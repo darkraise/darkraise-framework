@@ -5,6 +5,7 @@ using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.CodeHighlighting;
 using Darkraise.Win32UI.Controls.CodeLenses;
 using Darkraise.Win32UI.Controls.InlayHints;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>Inlay hints (inline annotations) and code lens (above-line clickable rows).</summary>
@@ -154,5 +155,72 @@ public class CodeDisplayInlayHintTests
                 Text = "x",
             };
         }
+    }
+
+    private sealed class ToneHintProvider(InlayHintTone tone) : IInlayHintProvider
+    {
+        public string Label = "ok";
+
+        public IEnumerable<InlayHint> GetInlayHints(InlayHintContext context)
+        {
+            yield return new InlayHint
+            {
+                Line = 0,
+                Column = 0,
+                Text = Label,
+                Tone = tone,
+            };
+        }
+    }
+
+    private static RecordingDrawingContext Render(CodeDisplay cd)
+    {
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(cd, ctx, cd.Width, cd.Height);
+        return ctx;
+    }
+
+    [Fact]
+    public void InlayHint_DefaultTone_KeepsTheMutedChip()
+    {
+        var cd = Editor("abc");
+        cd.AddInlayHintProvider(new ToneHintProvider(InlayHintTone.Default));
+        var ctx = Render(cd);
+        var t = ThemeManager.Current;
+        Assert.Contains(ctx.Texts, x => x.Text == "ok" && x.Color == t.ForegroundMuted);
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == t.Surface3);
+    }
+
+    [Theory]
+    [InlineData(InlayHintTone.Success)]
+    [InlineData(InlayHintTone.Warning)]
+    [InlineData(InlayHintTone.Destructive)]
+    public void InlayHint_Tone_TintsTextAndWash(InlayHintTone tone)
+    {
+        var cd = Editor("abc");
+        cd.AddInlayHintProvider(new ToneHintProvider(tone));
+        var ctx = Render(cd);
+        var t = ThemeManager.Current;
+        var set = tone switch
+        {
+            InlayHintTone.Success => t.Success,
+            InlayHintTone.Warning => t.Warning,
+            _ => t.Destructive,
+        };
+        Assert.Contains(ctx.Texts, x => x.Text == "ok" && x.Color == set.Base);
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == set.Base.WithAlpha(36));
+    }
+
+    [Fact]
+    public void InvalidateInlayHints_RequeriesProviders()
+    {
+        var cd = Editor("abc");
+        var provider = new ToneHintProvider(InlayHintTone.Default);
+        cd.AddInlayHintProvider(provider);
+        Assert.Equal("ok", cd.DebugInlayHints(0)[0].Text);
+        provider.Label = "changed";
+        Assert.Equal("ok", cd.DebugInlayHints(0)[0].Text);
+        cd.InvalidateInlayHints();
+        Assert.Equal("changed", cd.DebugInlayHints(0)[0].Text);
     }
 }
