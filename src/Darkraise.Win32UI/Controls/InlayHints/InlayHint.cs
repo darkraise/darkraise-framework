@@ -1,5 +1,7 @@
 namespace Darkraise.Win32UI.Controls.InlayHints;
 
+using System;
+
 /// <summary>The category of an <see cref="InlayHint"/> — drives its tint.</summary>
 public enum InlayHintKind
 {
@@ -10,6 +12,16 @@ public enum InlayHintKind
     Parameter,
 
     Other,
+}
+
+/// <summary>The colour family of a chip. Resolved from the theme at paint time, so a re-theme recolours every chip
+/// without asking the providers again.</summary>
+public enum InlayHintTone
+{
+    Default,
+    Success,
+    Warning,
+    Destructive,
 }
 
 /// <summary>
@@ -34,4 +46,13 @@ public sealed class InlayHint
 
     /// <summary>Reserve half a character of space after the chip (default true).</summary>
     public bool PaddingRight { get; init; } = true;
+
+    /// <summary>The chip's colour family; <see cref="InlayHintTone.Default"/> is the muted chip.</summary>
+    public InlayHintTone Tone { get; init; } = InlayHintTone.Default;
+
+    /// <summary>Text shown in the hover popup while the pointer rests on the chip; null shows none.</summary>
+    public string? Tooltip { get; init; }
+
+    /// <summary>Run when the chip is clicked; null leaves a click to place the caret as usual.</summary>
+    public Action? Click { get; init; }
 }

@@ -45,6 +45,14 @@ public partial class CodeDisplay
         Invalidate();
     }
 
+    /// <summary>Ask every inlay provider again on the next paint — for hints whose content changed while the text
+    /// did not.</summary>
+    public void InvalidateInlayHints()
+    {
+        _inlayDirty = true;
+        Invalidate();
+    }
+
     private void EnsureInlayHints()
     {
         if (!_inlayDirty)
@@ -117,19 +125,27 @@ public partial class CodeDisplay
                 float padL = h.PaddingLeft ? _charWidth * 0.5f : 0f;
                 if (x + w >= _textX && x <= right)
                 {
-                    ctx.FillRoundedRect(
-                        x + padL * 0.4f,
-                        y + 2.5f,
-                        w - padL * 0.6f,
-                        _lineHeight - 5,
-                        Tokens.RadiusSm,
-                        Tokens.Surface3
-                    );
-                    ctx.DrawText(h.Text, FontFamily, _fontSize, 0, Tokens.ForegroundMuted, x + padL, y, w, _lineHeight, 0, 1);
+                    var (fill, ink) = InlayColors(h.Tone);
+                    ctx.FillRoundedRect(x + padL * 0.4f, y + 2.5f, w - padL * 0.6f, _lineHeight - 5, Tokens.RadiusSm, fill);
+                    ctx.DrawText(h.Text, FontFamily, _fontSize, 0, ink, x + padL, y, w, _lineHeight, 0, 1);
                 }
             }
             cum += w;
         }
+    }
+
+    // A toned chip is its family's base colour on a 14% wash of the same colour (the bracket-match strength), so the
+    // state reads at a glance without a second hue; the default chip keeps the muted surface it always had.
+    private (Color Fill, Color Ink) InlayColors(InlayHintTone tone)
+    {
+        var set = tone switch
+        {
+            InlayHintTone.Success => Tokens.Success,
+            InlayHintTone.Warning => Tokens.Warning,
+            InlayHintTone.Destructive => Tokens.Destructive,
+            _ => null,
+        };
+        return set is null ? (Tokens.Surface3, Tokens.ForegroundMuted) : (set.Base.WithAlpha(36), set.Base);
     }
 
     /// <summary>The inlay hints on a line, in column order (test hook).</summary>
