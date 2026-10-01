@@ -140,6 +140,50 @@ internal static class RangeDemos
 
         stack.Add(
             Section(
+                "Two-sided fill (FillOrigin)",
+                """
+                new Slider { Min = -100, Max = 100, Value = 35, FillOrigin = 0, Width = 320 }
+                new Slider { Min = -100, Max = 100, Value = -60, FillOrigin = 0, Width = 320 }
+                new Slider { Min = -100, Max = 100, Value = 0, FillOrigin = 0, Width = 320 }
+                """,
+                LabeledSlider(
+                    "+35 from 0",
+                    new Slider
+                    {
+                        Min = -100,
+                        Max = 100,
+                        Value = 35,
+                        FillOrigin = 0,
+                        Width = 320,
+                    }
+                ),
+                LabeledSlider(
+                    "−60 from 0",
+                    new Slider
+                    {
+                        Min = -100,
+                        Max = 100,
+                        Value = -60,
+                        FillOrigin = 0,
+                        Width = 320,
+                    }
+                ),
+                LabeledSlider(
+                    "At the origin",
+                    new Slider
+                    {
+                        Min = -100,
+                        Max = 100,
+                        Value = 0,
+                        FillOrigin = 0,
+                        Width = 320,
+                    }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
                 "Step dots (in-track)",
                 """
                 new Slider
