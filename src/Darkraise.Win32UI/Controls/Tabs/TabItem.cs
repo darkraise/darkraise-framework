@@ -11,6 +11,12 @@ public sealed class TabItem
     /// that changes while the tab is open, and an init-only one could only ever show its opening
     /// value.</summary>
     public string? Badge { get; set; }
+
+    /// <summary>
+    /// How <see cref="Badge"/> paints. <see cref="TabBadgeStyle.Pill"/> shows its text in a pill;
+    /// <see cref="TabBadgeStyle.Dot"/> shows only a small dot (an unsaved marker), ignoring the text.
+    /// </summary>
+    public TabBadgeStyle BadgeStyle { get; set; } = TabBadgeStyle.Pill;
     public string? Tooltip { get; init; }
 
     /// <summary>Draws the header in italics, the convention for a tab holding something the user has

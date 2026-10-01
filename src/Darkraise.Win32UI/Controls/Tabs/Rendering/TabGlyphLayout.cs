@@ -13,6 +13,7 @@ public static class TabGlyphLayout
     public static int IconGap => ThemeManager.Current.SpacingSm;
     public const int BadgeHeight = 16;
     public const int BadgeMinWidth = 20;
+    public const int BadgeDotSize = 6;
 
     /// <summary>Horizontal inset of a badge's text inside its pill. Shared by the desired-width
     /// measure and the layout so a badge cannot be laid out wider than the width reserved for it.</summary>
@@ -75,7 +76,9 @@ public static class TabGlyphLayout
         // the difference out of the header text — so a tab with a badge clipped its own label, which
         // is the one thing the badge is there to qualify.
         int badgeWidth = 0;
-        if (item.Badge is not null)
+        if (item.Badge is not null && item.BadgeStyle == TabBadgeStyle.Dot)
+            badgeWidth = BadgeDotSize;
+        else if (item.Badge is not null)
         {
             var (badgeTextWidth, _) = mc.Renderer.MeasureText(ctx, item.Badge, mc.Tokens.FontSizeSm, mc.Tokens.FontWeightBold);
             badgeWidth = Math.Max(BadgeMinWidth, (int)MathF.Ceiling(badgeTextWidth) + BadgeTextPadding);
@@ -133,8 +136,10 @@ public static class TabGlyphLayout
 
         if (hasBadge)
         {
-            int badgeWidth = Math.Max(BadgeMinWidth, measuredBadgeTextWidth + BadgeTextPadding);
-            badgeRect = new Rectangle(right - badgeWidth, centerY - BadgeHeight / 2, badgeWidth, BadgeHeight);
+            bool dot = item.BadgeStyle == TabBadgeStyle.Dot;
+            int badgeWidth = dot ? BadgeDotSize : Math.Max(BadgeMinWidth, measuredBadgeTextWidth + BadgeTextPadding);
+            int badgeHeight = dot ? BadgeDotSize : BadgeHeight;
+            badgeRect = new Rectangle(right - badgeWidth, centerY - badgeHeight / 2, badgeWidth, badgeHeight);
             right -= badgeWidth + BadgeGap;
         }
 
@@ -234,7 +239,7 @@ public static class TabGlyphLayout
     )
     {
         int badgeTextWidth = 0;
-        if (item.Badge is not null)
+        if (item.Badge is not null && item.BadgeStyle == TabBadgeStyle.Pill)
         {
             var (bw, _) = renderer.MeasureText(ctx, item.Badge, tokens.FontSizeSm, tokens.FontWeightBold);
             badgeTextWidth = (int)MathF.Ceiling(bw);
@@ -259,33 +264,41 @@ public static class TabGlyphLayout
             fontWeight,
             hAlign: textHAlign,
             vAlign: 1,
+            trim: true,
             italic: item.IsPreview
         );
 
         if (parts.HasBadge && item.Badge is not null)
         {
-            float radius = parts.BadgeRect.Height / 2f;
-            ctx.FillRoundedRect(
-                parts.BadgeRect.X,
-                parts.BadgeRect.Y,
-                parts.BadgeRect.Width,
-                parts.BadgeRect.Height,
-                radius,
-                badgeFill
-            );
-            renderer.DrawText(
-                ctx,
-                item.Badge,
-                badgeText,
-                parts.BadgeRect.X,
-                parts.BadgeRect.Y,
-                parts.BadgeRect.Width,
-                parts.BadgeRect.Height,
-                tokens.FontSizeSm,
-                tokens.FontWeightBold,
-                hAlign: 1,
-                vAlign: 1
-            );
+            if (item.BadgeStyle == TabBadgeStyle.Dot)
+            {
+                ctx.FillEllipse(parts.BadgeRect.X, parts.BadgeRect.Y, parts.BadgeRect.Width, parts.BadgeRect.Height, badgeFill);
+            }
+            else
+            {
+                float radius = parts.BadgeRect.Height / 2f;
+                ctx.FillRoundedRect(
+                    parts.BadgeRect.X,
+                    parts.BadgeRect.Y,
+                    parts.BadgeRect.Width,
+                    parts.BadgeRect.Height,
+                    radius,
+                    badgeFill
+                );
+                renderer.DrawText(
+                    ctx,
+                    item.Badge,
+                    badgeText,
+                    parts.BadgeRect.X,
+                    parts.BadgeRect.Y,
+                    parts.BadgeRect.Width,
+                    parts.BadgeRect.Height,
+                    tokens.FontSizeSm,
+                    tokens.FontWeightBold,
+                    hAlign: 1,
+                    vAlign: 1
+                );
+            }
         }
 
         if (parts.HasClose)

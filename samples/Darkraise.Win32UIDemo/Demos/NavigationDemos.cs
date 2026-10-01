@@ -175,6 +175,19 @@ internal static class NavigationDemos
     {
         var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
 
+        stack.Add(
+            Section(
+                "Trimmed titles and a dot badge",
+                """
+                var tabs = new TabControl { Width = 520, Height = 120, MaxTabWidth = 200 };
+                tabs.AddTab(new TabItem { Header = "a-very-long-document-name-from-a-camera-export.dfp" });
+                tabs.AddTab(new TabItem { Header = "Unsaved", Badge = "●", BadgeStyle = TabBadgeStyle.Dot });
+                tabs.AddTab(new TabItem { Header = "Inbox", Badge = "3" });
+                """,
+                MakeTrimAndDotTabs()
+            )
+        );
+
         var contextTabs = MakePosVar(TabPosition.Top, TabVariant.Elevated);
         contextTabs.TabContextMenu = tab =>
         {
@@ -452,6 +465,41 @@ internal static class NavigationDemos
         tabs.AddTab(new TabItem("Overview", new Label { Text = "Overview content" }));
         tabs.AddTab(new TabItem("Details", new Label { Text = "Details content" }));
         tabs.AddTab(new TabItem("Activity", new Label { Text = "Activity content" }));
+        return tabs;
+    }
+
+    private static TabControl MakeTrimAndDotTabs()
+    {
+        var tabs = new TabControl
+        {
+            Width = 520,
+            Height = 120,
+            MaxTabWidth = 200,
+        };
+        tabs.AddTab(
+            new TabItem
+            {
+                Header = "a-very-long-document-name-from-a-camera-export.dfp",
+                Content = new Label { Text = "The title ends in an ellipsis." },
+            }
+        );
+        tabs.AddTab(
+            new TabItem
+            {
+                Header = "Unsaved",
+                Badge = "●",
+                BadgeStyle = TabBadgeStyle.Dot,
+                Content = new Label { Text = "A dot badge marks unsaved work." },
+            }
+        );
+        tabs.AddTab(
+            new TabItem
+            {
+                Header = "Inbox",
+                Badge = "3",
+                Content = new Label { Text = "A pill badge is unchanged." },
+            }
+        );
         return tabs;
     }
 
