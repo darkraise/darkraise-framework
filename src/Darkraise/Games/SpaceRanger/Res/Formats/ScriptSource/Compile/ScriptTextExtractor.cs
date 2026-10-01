@@ -196,16 +196,56 @@ public sealed class ScriptTextExtractor
     /// <summary>Whether the table already holds the text this literal would hoist to. A bare
     /// <c>&lt;N&gt;</c> always hoists to the body <c>&lt;0&gt;</c>, whatever N was, because Hoist
     /// numbers placeholders from zero as it meets them.</summary>
-    private bool TableHoldsHoistOf(string inner)
+    private bool TableHoldsHoistOf(string inner) => HoldsHoistOf(previous, inner);
+
+    private static bool HoldsHoistOf(IReadOnlyList<ScriptTextEntry> table, string inner)
     {
         string body = Hoist(inner, []);
-        foreach (var entry in previous)
+        foreach (var entry in table)
         {
             if (entry.Text == body)
                 return true;
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// The row a double-quoted literal with this <paramref name="inner"/> text compiles to under
+    /// <paramref name="table"/>, by the rules <see cref="Extract"/> applies, or null when it gets no row
+    /// of that table: a bare marker the table does not hold, or text no row holds yet.
+    /// <paramref name="formatHead"/> is whether the literal opens a <c>Format(</c> call in the code.
+    /// </summary>
+    public static int? RowIdOf(IReadOnlyList<ScriptTextEntry> table, string inner, bool formatHead = false)
+    {
+        ArgumentNullException.ThrowIfNull(table);
+        ArgumentNullException.ThrowIfNull(inner);
+
+        string whole = Unescape(inner);
+        int matched = -1;
+        foreach (var entry in table)
+        {
+            if (entry.Text == whole)
+            {
+                matched = entry.Id;
+                break;
+            }
+        }
+
+        if (IsPlaceholderLiteral(inner) && !HoldsHoistOf(table, inner))
+            return null;
+
+        if (matched >= 0 && (formatHead || !HasPositionalPlaceholder(inner)))
+            return matched;
+
+        string body = Unescape(Hoist(inner, []));
+        foreach (var entry in table)
+        {
+            if (entry.Text == body)
+                return entry.Id;
+        }
+
+        return null;
     }
 
     private string Rewrite(ScriptStringLiteral literal, bool formatHead)
