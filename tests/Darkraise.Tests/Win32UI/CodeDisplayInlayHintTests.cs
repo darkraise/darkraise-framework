@@ -306,6 +306,19 @@ public class CodeDisplayInlayHintTests
     }
 
     [Fact]
+    public void Hover_LeavingAHintBeforeTheDwell_ShowsNothing()
+    {
+        var cd = Editor("Msg(\"hello\");");
+        cd.AddInlayHintProvider(new ClickHintProvider());
+        Render(cd);
+        var (x, y) = HintCenter(cd);
+        cd.OnMouseMove(x, y);
+        cd.OnMouseMove(0, y);
+        cd.DebugHoverTick();
+        Assert.False(cd.DebugHoverActive);
+    }
+
+    [Fact]
     public void Hover_OverAHintWithoutTooltip_ShowsNothing()
     {
         var cd = Editor("Msg(\"hello\");");

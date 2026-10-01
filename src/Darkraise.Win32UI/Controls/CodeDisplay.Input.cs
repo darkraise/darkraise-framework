@@ -118,7 +118,7 @@ public partial class CodeDisplay
             && y < _textTop + _viewTextH
         )
             UpdateHoverTarget(x, y);
-        else if (_hoverActive || _hoverWordLine >= 0)
+        else if (_hoverActive || _hoverWordLine >= 0 || _hoverHint is not null)
             DismissHover();
     }
 
