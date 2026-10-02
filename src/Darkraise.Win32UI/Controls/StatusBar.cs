@@ -21,6 +21,7 @@ public class StatusBar : Panel
     private readonly Inline _messageZone = new();
     private readonly Label _message = MutedLabel(RestingMessage);
     private Control? _leading;
+    private StatusBarTone _tone;
 
     public StatusBar()
     {
@@ -63,7 +64,25 @@ public class StatusBar : Panel
                 _messageZone.Detach(occupant);
             _leading = value;
             _messageZone.Add(value ?? _message);
+            RefreshItemsIn(value ?? _message);
             RequestHostLayout();
+            Invalidate();
+        }
+    }
+
+    /// <summary>The bar's fill; <see cref="StatusBarTone.Neutral"/> is the header recipe every bar had before.</summary>
+    public StatusBarTone Tone
+    {
+        get => _tone;
+        set
+        {
+            if (_tone == value)
+                return;
+            _tone = value;
+            // The accent band is its own edge; a hairline across its top would read as a seam.
+            BorderThickness = value == StatusBarTone.Accent ? new BorderThickness(0, 0, 0, 0) : new BorderThickness(0, 1, 0, 0);
+            InvalidateBoxStyle(animate: false);
+            RefreshItemStyles();
             Invalidate();
         }
     }
@@ -76,8 +95,25 @@ public class StatusBar : Panel
     {
         ArgumentNullException.ThrowIfNull(cell);
         _cells.Add(cell);
+        RefreshItemsIn(cell);
         RequestHostLayout();
         Invalidate();
+    }
+
+    /// <summary>
+    /// Re-resolve every <see cref="StatusBarItem"/> in the bar. Items build their colours from the bar's
+    /// <see cref="Tone"/>, so one that was detached while the tone changed keeps the old colours; a caller
+    /// that swaps content inside its own container calls this after the swap.
+    /// </summary>
+    public void RefreshItemStyles() => RefreshItemsIn(this);
+
+    private static void RefreshItemsIn(Control control)
+    {
+        if (control is StatusBarItem item)
+            item.OnBarToneChanged();
+        if (control is ContainerControl container)
+            foreach (var child in container.Children)
+                RefreshItemsIn(child);
     }
 
     /// <summary>Plain text cell — Small/12 in <c>ForegroundMuted</c>.</summary>
@@ -102,7 +138,11 @@ public class StatusBar : Panel
     // Setting Control.BorderColor would store a concrete Color and re-apply it verbatim forever, leaving
     // a live theme flip with the previous theme's hairline; leaving it unset resolves to Tokens.Border,
     // one step stronger than the bar's spec. Reading the token here keeps both correct.
-    protected override BoxStyle ComputeBoxStyle() => base.ComputeBoxStyle() with { BorderColor = Tokens.BorderSubtle };
+    protected override BoxStyle ComputeBoxStyle()
+    {
+        var style = base.ComputeBoxStyle() with { BorderColor = Tokens.BorderSubtle };
+        return _tone == StatusBarTone.Accent ? style with { Background = Tokens.Primary.Base } : style;
+    }
 
     protected internal override void OnThemeChanged()
     {

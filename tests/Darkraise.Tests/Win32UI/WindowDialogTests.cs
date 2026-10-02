@@ -240,7 +240,7 @@ public class WindowDialogTests
         Assert.True(size.Height >= 560, $"height={size.Height}");
     }
 
-    private static int FrameLoss(WindowDialog d) => Window.NonClientLoss(d.LayoutDpi).Width;
+    private static int FrameLoss(WindowDialog d) => Window.NonClientLoss(d.LayoutDpi, d.LayoutUiScale).Width;
 
     [Fact]
     public void ContentPadding_DefaultsTo16_PreservingMeasuredWidth()
@@ -412,13 +412,13 @@ public class WindowDialogTests
     [Fact]
     public void WorkAreaClamp_LeavesADialogThatAlreadyFits()
     {
-        Assert.Equal(400, WindowDialog.ClampToWorkArea(400, workAreaHeightPhysical: 1040, dpi: 96));
+        Assert.Equal(400, WindowDialog.ClampToWorkArea(400, workAreaHeightPhysical: 1040, uiScale: 1f));
     }
 
     [Fact]
     public void WorkAreaClamp_CapsADialogTallerThanTheMonitor()
     {
-        Assert.Equal(1040, WindowDialog.ClampToWorkArea(4200, workAreaHeightPhysical: 1040, dpi: 96));
+        Assert.Equal(1040, WindowDialog.ClampToWorkArea(4200, workAreaHeightPhysical: 1040, uiScale: 1f));
     }
 
     [Fact]
@@ -426,19 +426,26 @@ public class WindowDialogTests
     {
         // 1440 physical at 150% is 960 logical — clamping in physical units would let the dialog
         // measure half again as tall as the screen can show.
-        Assert.Equal(960, WindowDialog.ClampToWorkArea(4200, workAreaHeightPhysical: 1440, dpi: 144));
+        Assert.Equal(960, WindowDialog.ClampToWorkArea(4200, workAreaHeightPhysical: 1440, uiScale: 1.5f));
+    }
+
+    [Fact]
+    public void WorkAreaClamp_DividesByTheUiScale()
+    {
+        // 1440 physical at 150% monitor and 1.2 zoom is 800 logical.
+        Assert.Equal(800, WindowDialog.ClampToWorkArea(4200, workAreaHeightPhysical: 1440, uiScale: 1.8f));
     }
 
     [Fact]
     public void WorkAreaClamp_NeverGoesBelowTheDialogMinimum()
     {
-        Assert.Equal(140, WindowDialog.ClampToWorkArea(400, workAreaHeightPhysical: 60, dpi: 96));
+        Assert.Equal(140, WindowDialog.ClampToWorkArea(400, workAreaHeightPhysical: 60, uiScale: 1f));
     }
 
     [Fact]
     public void WorkAreaClamp_IgnoresAnUnusableWorkArea()
     {
-        Assert.Equal(4200, WindowDialog.ClampToWorkArea(4200, workAreaHeightPhysical: 0, dpi: 96));
+        Assert.Equal(4200, WindowDialog.ClampToWorkArea(4200, workAreaHeightPhysical: 0, uiScale: 1f));
     }
 
     // ── Custom content that hugs its own height ──
@@ -446,6 +453,10 @@ public class WindowDialogTests
     // by the generic child.Measure path, where a plain ScrollViewer reports the whole 4096 measure
     // budget and grows the dialog to the work-area clamp. ScrollViewer.HugContent is the opt-in that
     // makes such a body content-driven.
+    // A screen tall enough that MeasureDialog's work-area clamp never engages. Without it these tests
+    // read the real monitor, and a 1024x768 CI runner clamps the tall case below the 620 body cap.
+    private static readonly Size UnclampedWorkArea = new(8000, 8000);
+
     private static (WindowDialog Dialog, ScrollViewer Scroll) HuggingBodyDialog(int childHeight, int footerHeight = 40)
     {
         var scroll = new ScrollViewer { HugContent = true, MaxHeight = 620 };
@@ -466,6 +477,7 @@ public class WindowDialogTests
                 Title = "Editor",
                 Content = body,
                 Buttons = null,
+                WorkAreaForTest = UnclampedWorkArea,
             },
             scroll
         );
@@ -511,6 +523,21 @@ public class WindowDialogTests
 
         Assert.Equal(620, scroll.Height); // MaxHeight, via Control.Measure's clamp
         Assert.True(scroll.MaxScrollY > 0, $"capped body must scroll; MaxScrollY={scroll.MaxScrollY}");
+    }
+
+    [Fact]
+    public void HuggingCustomBody_TallContent_OnAShortScreen_ShrinksBelowMaxHeightAndScrolls()
+    {
+        var (d, scroll) = HuggingBodyDialog(childHeight: 3000);
+        d.WorkAreaForTest = new Size(1024, 600);
+        var size = d.MeasureDialog();
+
+        Assert.Equal(WindowDialog.ClampToWorkArea(int.MaxValue, 600, d.LayoutUiScale), size.Height);
+
+        ArrangeAsShown(d, size);
+
+        Assert.True(scroll.Height < 620, $"the screen, not MaxHeight, should bound the body; height={scroll.Height}");
+        Assert.True(scroll.MaxScrollY > 0, $"clamped body must scroll; MaxScrollY={scroll.MaxScrollY}");
     }
 
     [Fact]
@@ -652,7 +679,7 @@ public class WindowDialogTests
         int padding = NativeMethods.GetSystemMetricsForDpi(NativeConstants.SM_CXPADDEDBORDER, dpi);
         double scale = dpi / 96.0;
 
-        var loss = Window.NonClientLoss(dpi);
+        var loss = Window.NonClientLoss(dpi, dpi / 96f);
 
         // Covers the shave, and overshoots it by strictly less than one logical pixel.
         Assert.InRange(loss.Width * scale, 2 * (frameX + padding), 2 * (frameX + padding) + scale - 0.001);

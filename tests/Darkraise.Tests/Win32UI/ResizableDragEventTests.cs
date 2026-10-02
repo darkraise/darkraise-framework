@@ -157,6 +157,40 @@ public class ResizableDragEventTests
     }
 
     [Fact]
+    public void Collapse_and_restore_raise_nothing()
+    {
+        var split = TwoPane();
+        split.ResizeFromHandleForTest(0, 130f);
+        bool raised = false;
+        split.LeftFractionCommitted += _ => raised = true;
+
+        split.SetPanelCollapsed(1, true);
+        split.SetPanelCollapsed(1, false);
+        split.SetPanelCollapsed(0, true);
+        split.SetPanelCollapsed(0, false);
+
+        Assert.False(raised);
+    }
+
+    [Fact]
+    public void A_drag_whose_pane_collapses_mid_gesture_commits_nothing()
+    {
+        var split = TwoPane();
+        var h = split.HandleForTest(0);
+        var seen = new List<float>();
+        split.LeftFractionCommitted += f => seen.Add(f);
+
+        h.IsPressed = true;
+        h.OnMouseDown(MouseButton.Left, 4, 60);
+        h.OnMouseMove(4 - 130, 60); // a confirmed drag
+        split.SetPanelCollapsed(1, true); // the split now reads 1
+        h.IsPressed = false;
+        h.OnMouseUp(MouseButton.Left, 4 - 130, 60);
+
+        Assert.Empty(seen);
+    }
+
+    [Fact]
     public void Enter_reset_reports_the_post_reset_fraction()
     {
         var split = TwoPane(); // declared 50/50

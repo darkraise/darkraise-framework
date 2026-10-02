@@ -235,11 +235,19 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
         return true;
     }
 
+    // GetClientRect reports physical pixels; layout and hit-testing run in logical units.
+    private (int Width, int Height) LogicalClientSize()
+    {
+        NativeMethods.GetClientRect(Handle, out var rect);
+        float scale = DpiUtil.ScaleFor(Handle);
+        return (DpiUtil.ToLogical(rect.Width, scale), DpiUtil.ToLogical(rect.Height, scale));
+    }
+
     private IntPtr ScrollVertical(int delta)
     {
         double scrollAmount = (double)delta / NativeConstants.WHEEL_DELTA * WheelLinesPerDetent * LineScrollAmount;
-        NativeMethods.GetClientRect(Handle, out var clientRect);
-        if (_vScroller.ScrollByPixels((int)scrollAmount, Math.Max(0, _contentHeight - clientRect.Height)))
+        var (_, viewH) = LogicalClientSize();
+        if (_vScroller.ScrollByPixels((int)scrollAmount, Math.Max(0, _contentHeight - viewH)))
         {
             (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
             PaintScrollbarOverlay();
@@ -251,8 +259,8 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
     private IntPtr ScrollHorizontal(int delta)
     {
         double scrollAmount = (double)delta / NativeConstants.WHEEL_DELTA * WheelLinesPerDetent * LineScrollAmount;
-        NativeMethods.GetClientRect(Handle, out var clientRect);
-        if (_hScroller.ScrollByPixels((int)scrollAmount, Math.Max(0, _contentWidth - clientRect.Width)))
+        var (viewW, _) = LogicalClientSize();
+        if (_hScroller.ScrollByPixels((int)scrollAmount, Math.Max(0, _contentWidth - viewW)))
         {
             (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
             RefreshHoverAfterScroll();
@@ -307,15 +315,10 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
 
     private void PaintScrollbarOverlay()
     {
-        NativeMethods.GetClientRect(Handle, out var cr);
+        var (viewW, viewH) = LogicalClientSize();
 
         // Vertical
-        if (
-            _scrollbarOverlay is not null
-            && _scrollbarOverlay.Handle != IntPtr.Zero
-            && cr.Height > 0
-            && _contentHeight > cr.Height
-        )
+        if (_scrollbarOverlay is not null && _scrollbarOverlay.Handle != IntPtr.Zero && viewH > 0 && _contentHeight > viewH)
         {
             NativeMethods.ShowWindow(_scrollbarOverlay.Handle, NativeConstants.SW_SHOWNOACTIVATE);
             NativeMethods.InvalidateRect(_scrollbarOverlay.Handle, IntPtr.Zero, true);
@@ -323,12 +326,7 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
         }
 
         // Horizontal
-        if (
-            _hScrollbarOverlay is not null
-            && _hScrollbarOverlay.Handle != IntPtr.Zero
-            && cr.Width > 0
-            && _contentWidth > cr.Width
-        )
+        if (_hScrollbarOverlay is not null && _hScrollbarOverlay.Handle != IntPtr.Zero && viewW > 0 && _contentWidth > viewW)
         {
             NativeMethods.ShowWindow(_hScrollbarOverlay.Handle, NativeConstants.SW_SHOWNOACTIVATE);
             NativeMethods.InvalidateRect(_hScrollbarOverlay.Handle, IntPtr.Zero, true);
@@ -622,11 +620,7 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
         {
             if (Handle == IntPtr.Zero || Children.Count == 0)
                 return;
-            NativeMethods.GetClientRect(Handle, out var clientRect);
-            // GetClientRect reports physical pixels; the layout below runs in logical units.
-            float scale = DpiUtil.ScaleFor(Handle);
-            viewW = DpiUtil.ToLogical(clientRect.Width, scale);
-            viewH = DpiUtil.ToLogical(clientRect.Height, scale);
+            (viewW, viewH) = LogicalClientSize();
         }
 
         // Resolve ONCE, against viewport width, before BOTH measure passes below. The two passes
@@ -738,8 +732,8 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
         {
             if (Handle == IntPtr.Zero)
                 return;
-            NativeMethods.GetClientRect(Handle, out var clientRect);
-            ArrangeChildren(clientRect.Width, clientRect.Height);
+            var (viewW, viewH) = LogicalClientSize();
+            ArrangeChildren(viewW, viewH);
         }
 
         ScrollChanged?.Invoke();

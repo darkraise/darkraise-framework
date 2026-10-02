@@ -83,6 +83,7 @@ public class MenuTests
             Width = 320,
             Height = 32,
             ItemPadding = 40,
+            ItemStyle = MenuItemStyle.Strip,
         };
         var item = new MenuItem { Text = "File" };
         menu.Items.Add(item);
@@ -140,5 +141,44 @@ public class MenuTests
         menu.ShowChrome = false;
 
         Assert.Null(menu.CurrentBoxStyle.Background);
+    }
+
+    [Fact]
+    public void DropdownOpening_LetsTheHostRefreshRowsBeforeThePopupIsBuilt()
+    {
+        var undo = new MenuItem { Text = "Undo", IsEnabled = false };
+        var edit = new MenuItem { Text = "Edit" };
+        edit.Children.Add(undo);
+        var menu = new Menu { Width = 320 };
+        menu.Items.Add(edit);
+
+        MenuItem? raisedFor = null;
+        bool openWhenRaised = true;
+        menu.DropdownOpening += item =>
+        {
+            raisedFor = item;
+            openWhenRaised = menu.IsDropdownOpenForTest;
+            undo.IsEnabled = true;
+        };
+
+        menu.OpenDropdownForTest(0);
+
+        Assert.Same(edit, raisedFor);
+        Assert.False(openWhenRaised);
+        Assert.True(menu.IsDropdownOpenForTest);
+        Assert.True(undo.IsEnabled);
+    }
+
+    [Fact]
+    public void DropdownOpening_IsNotRaisedForAChildlessItem()
+    {
+        var menu = new Menu { Width = 320 };
+        menu.Items.Add(new MenuItem { Text = "Run", Command = new Darkraise.Mvvm.RelayCommand(() => { }) });
+        int raised = 0;
+        menu.DropdownOpening += _ => raised++;
+
+        menu.OpenDropdownForTest(0);
+
+        Assert.Equal(0, raised);
     }
 }

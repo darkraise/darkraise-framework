@@ -30,6 +30,8 @@ internal static class NativeConstants
     internal const uint WM_ACTIVATEAPP = 0x001C;
     internal const uint WM_SETCURSOR = 0x0020;
     internal const uint WM_NCCALCSIZE = 0x0083;
+    internal const uint WM_ENTERSIZEMOVE = 0x0231;
+    internal const uint WM_EXITSIZEMOVE = 0x0232;
     internal const uint WM_NCHITTEST = 0x0084;
     internal const uint WM_NCPAINT = 0x0085;
     internal const uint WM_NCACTIVATE = 0x0086;
@@ -76,6 +78,8 @@ internal static class NativeConstants
     internal const uint WM_KEYUP = 0x0101;
     internal const uint WM_CHAR = 0x0102;
     internal const uint WM_SYSKEYDOWN = 0x0104;
+    internal const uint WM_SYSKEYUP = 0x0105;
+    internal const uint WM_SYSCHAR = 0x0106;
     internal const uint WM_TIMER = 0x0113;
     internal const uint WM_MOUSEMOVE = 0x0200;
     internal const uint WM_LBUTTONDOWN = 0x0201;

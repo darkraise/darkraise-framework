@@ -12,6 +12,13 @@ public sealed class TabItem
     /// value.</summary>
     public string? Badge { get; set; }
     public string? Tooltip { get; init; }
+
+    /// <summary>Draws the header in italics, the convention for a tab holding something the user has
+    /// only glanced at — an editor's preview tab, replaced by the next thing opened the same way.
+    /// <para>Settable, like <see cref="Header"/>: such a tab is promoted in place rather than rebuilt,
+    /// and an init-only flag could only ever show the state it opened in.</para></summary>
+    public bool IsPreview { get; set; }
+
     public bool IsClosable { get; init; }
     public bool IsEnabled { get; init; } = true;
 

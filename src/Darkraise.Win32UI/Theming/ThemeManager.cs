@@ -42,6 +42,10 @@ public static class ThemeManager
     public static int WindowBorderIntensity { get; private set; } = 2;
     public static bool AccentTitleBar { get; private set; }
 
+    /// <summary>UI font family override. Null means the active preset's family, which itself falls back
+    /// to Segoe UI. Set from Settings and persisted through <see cref="ThemeState.FontFamily"/>.</summary>
+    public static string? FontFamilyOverride { get; private set; }
+
     private static Color? _customAccentBase;
     private static Color? _customAccentForeground;
     private static SurfaceTokens? _customSurface;
@@ -83,14 +87,16 @@ public static class ThemeManager
         Style = Presets.For(preset).Surface;
         WindowBorderIntensity = Math.Clamp(windowBorderIntensity, 1, 4);
         AccentTitleBar = accentTitleBar;
+        FontFamilyOverride = null;
         _customAccentBase = null;
         _customAccentForeground = null;
         _customSurface = null;
         RebuildTokens();
     }
 
-    /// <summary>Read the eight persistable axes into a fresh <see cref="ThemeState"/>. Clamps a Custom
-    /// surface to Neutral (custom surface tokens are not persistable).</summary>
+    /// <summary>Read the eight persistable axes and the font family override into a fresh
+    /// <see cref="ThemeState"/>. Clamps a Custom surface to Neutral (custom surface tokens are not
+    /// persistable).</summary>
     public static ThemeState CaptureState() =>
         new()
         {
@@ -103,9 +109,11 @@ public static class ThemeManager
             WindowBorderIntensity = WindowBorderIntensity,
             AccentTitleBar = AccentTitleBar,
             Density = Density,
+            FontFamily = FontFamilyOverride,
         };
 
-    /// <summary>Apply a persisted <see cref="ThemeState"/> to all eight axes in one shot. Mirrors
+    /// <summary>Apply a persisted <see cref="ThemeState"/> to all eight axes and the font family override
+    /// in one shot. Mirrors
     /// <see cref="Initialize"/> (sets Style from the preset, clears custom overrides, clamps intensity),
     /// resolves <see cref="ThemeMode.System"/> to the OS theme, and rebuilds tokens. Raises
     /// <see cref="TokensChanged"/> unless <paramref name="notify"/> is explicitly false — a runtime
@@ -131,6 +139,9 @@ public static class ThemeManager
         WindowBorderIntensity = Math.Clamp(state.WindowBorderIntensity, 1, 4);
         AccentTitleBar = state.AccentTitleBar;
         Density = state.Density;
+        // Persisted, unlike the custom accent and surface nulled below: clearing it here would drop the
+        // user's font on every restart.
+        FontFamilyOverride = string.IsNullOrWhiteSpace(state.FontFamily) ? null : state.FontFamily.Trim();
         _customAccentBase = null;
         _customAccentForeground = null;
         _customSurface = null;
@@ -253,6 +264,20 @@ public static class ThemeManager
     public static void SetRadius(Radius radius)
     {
         RadiusAxis = radius;
+        RebuildTokens();
+        TokensChanged?.Invoke();
+    }
+
+    /// <summary>Set the UI font family, or clear it with null or blank. Mirrors <see cref="SetRadius"/>:
+    /// assign, rebuild, notify.</summary>
+    public static void SetFontFamily(string? family)
+    {
+        string? trimmed = string.IsNullOrWhiteSpace(family) ? null : family.Trim();
+        // An uninstalled family renders in whatever DirectWrite substitutes, which is worse than the
+        // preset default: treat it as unset rather than showing the user a font they did not pick.
+        if (trimmed is not null && !Graphics.Direct2D.FontRegistry.IsFamilyInstalled(trimmed))
+            trimmed = null;
+        FontFamilyOverride = trimmed;
         RebuildTokens();
         TokensChanged?.Invoke();
     }
@@ -395,7 +420,7 @@ public static class ThemeManager
             Raise2 = ramps.Raise2,
             Raise3 = ramps.Raise3,
 
-            FontFamily = def.FontFamily ?? "Segoe UI",
+            FontFamily = FontFamilyOverride ?? def.FontFamily ?? "Segoe UI",
             FontSizeCaption = metrics.FontSizeCaption,
             FontSizeSmall = metrics.FontSizeSmall,
             FontSizeBody = metrics.FontSizeBody,

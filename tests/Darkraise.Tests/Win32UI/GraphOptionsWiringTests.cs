@@ -214,6 +214,88 @@ public class GraphOptionsWiringTests
         Assert.False(graph.IsConnectingForTests);
     }
 
+    /// <summary>A host showing lock state cannot see the option group's own notification, which is
+    /// internal to the control — and a read-only graph refusing to unlock is a change the host has
+    /// to hear too, because its own write was the one that got refused.</summary>
+    [Fact]
+    public void InteractivityChanged_ReportsEveryFlip()
+    {
+        var graph = Canvas();
+        int flips = 0;
+        graph.InteractivityChanged += () => flips++;
+
+        graph.Options.Interaction.Interactive = false;
+        Assert.Equal(1, flips);
+
+        graph.Options.Interaction.Interactive = false;
+        Assert.Equal(1, flips); // an unchanged write announces nothing
+
+        graph.Options.Interaction.Interactive = true;
+        Assert.Equal(2, flips);
+
+        // Turning ReadOnly on locks a graph that was editable — one flip.
+        graph.Options.Toolbar.ReadOnly = true;
+        Assert.False(graph.Options.Interaction.Interactive);
+        Assert.Equal(3, flips);
+
+        // The refused unlock is the fourth and last: the value goes true and is forced back, so the
+        // host hears that its own write did not stand. An exact count, because ">= 3" would pass
+        // just as well on a graph that announced the refusal twice or not at all.
+        graph.Options.Interaction.Interactive = true;
+        Assert.False(graph.Options.Interaction.Interactive);
+        Assert.Equal(4, flips);
+    }
+
+    /// <summary>
+    /// A lock imposed by <c>ReadOnly</c> lifts with it. Clearing the flag used to leave the graph
+    /// locked, so a host that made a document writable again got a canvas nothing could be dragged
+    /// on, with a lock button saying so and no way to explain it.
+    /// </summary>
+    [Fact]
+    public void ClearingReadOnlyRestoresTheInteractivityTheHostAskedFor()
+    {
+        var graph = Canvas();
+
+        graph.Options.Toolbar.ReadOnly = true;
+        Assert.False(graph.Options.Interaction.Interactive);
+
+        graph.Options.Toolbar.ReadOnly = false;
+        Assert.True(graph.Options.Interaction.Interactive);
+    }
+
+    /// <summary>
+    /// The restore is to what the HOST last wanted, not unconditionally to editable: a canvas locked
+    /// for a reason of its own — a load still filling, a busy state — must stay locked when an
+    /// unrelated read-only flag clears.
+    /// </summary>
+    [Fact]
+    public void ClearingReadOnlyDoesNotUnlockAGraphTheHostLockedItself()
+    {
+        var graph = Canvas();
+
+        graph.Options.Interaction.Interactive = false;
+        graph.Options.Toolbar.ReadOnly = true;
+        graph.Options.Toolbar.ReadOnly = false;
+
+        Assert.False(graph.Options.Interaction.Interactive);
+    }
+
+    /// <summary>An unlock refused while read-only is still a request, and it is granted the moment
+    /// the flag clears — otherwise the refusal is silently forgotten.</summary>
+    [Fact]
+    public void AnUnlockRefusedWhileReadOnlyIsHonouredWhenTheFlagClears()
+    {
+        var graph = Canvas();
+
+        graph.Options.Interaction.Interactive = false;
+        graph.Options.Toolbar.ReadOnly = true;
+        graph.Options.Interaction.Interactive = true;
+        Assert.False(graph.Options.Interaction.Interactive);
+
+        graph.Options.Toolbar.ReadOnly = false;
+        Assert.True(graph.Options.Interaction.Interactive);
+    }
+
     [Fact]
     public void AssigningTwiceDoesNotBuildADuplicatePanel()
     {

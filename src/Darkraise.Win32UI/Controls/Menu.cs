@@ -13,7 +13,8 @@ public class Menu : Control
         UsesBoxModel = true;
     }
 
-    private int _highlightedIndex = -1;
+    private int _hoverIndex = -1;
+    private int _keyboardIndex = -1;
     private MenuPopup? _openPopup;
     private int _openIndex = -1;
 
@@ -32,6 +33,15 @@ public class Menu : Control
     private int ItemWidthFor(float textWidth) => (int)textWidth + ItemPaddingH * 2;
 
     public List<MenuItem> Items { get; } = [];
+
+    /// <summary>
+    /// Raised with the top-level item whose dropdown is about to open, before its popup is built from
+    /// <see cref="MenuItem.Children"/>. The place to refresh state that moves without the host being
+    /// told — whether Undo has anything to undo, whether the clipboard holds text — so a row is resolved
+    /// when it is seen rather than when the bar was last rebuilt. Not raised for a childless item, which
+    /// runs its command instead of opening.
+    /// </summary>
+    public event Action<MenuItem>? DropdownOpening;
 
     protected override string GetWindowClassName() => "DarkraiseMenu";
 
@@ -103,10 +113,10 @@ public class Menu : Control
     private int? _itemCornerRadiusOverride;
 
     /// <summary>
-    /// Corner radius for the per-item highlight fill (hover/open). Null paints the today-default sharp
-    /// <c>FillRectangle</c>; a value switches to <c>FillRoundedRect</c>. Unrelated to <see cref="BoxStyle.
-    /// Radius"/>/<see cref="BoxStyle.EffectiveRadius"/> — the bar's own outer chrome radius is a separate
-    /// concept from this per-item paint detail.
+    /// Corner radius for the per-item highlight. In <see cref="MenuItemStyle.Pill"/> it replaces
+    /// <see cref="ThemeTokens.RadiusSm"/>; in <see cref="MenuItemStyle.Strip"/> a value switches the full-slot
+    /// fill from <c>FillRectangle</c> to <c>FillRoundedRect</c> at exactly this radius; in Pill it is clamped to half
+    /// the fill height. Unrelated to the bar's own <see cref="BoxStyle.Radius"/>.
     /// </summary>
     public int? ItemCornerRadius
     {
@@ -152,6 +162,29 @@ public class Menu : Control
         }
     }
 
+    private MenuItemStyle _itemStyle = MenuItemStyle.Pill;
+
+    /// <summary>
+    /// How a hovered, keyboard-focused or open top-level item is marked. <see cref="ItemHoverFill"/> and
+    /// <see cref="ItemOpenFill"/> apply to <see cref="MenuItemStyle.Pill"/> and <see cref="MenuItemStyle.Strip"/>
+    /// only.
+    /// </summary>
+    public MenuItemStyle ItemStyle
+    {
+        get => _itemStyle;
+        set
+        {
+            if (_itemStyle == value)
+                return;
+            _itemStyle = value;
+            Invalidate();
+        }
+    }
+
+    private const int PillInsetX = 2;
+    private const int PillInsetYMax = 4;
+    private const float GhostUnderlineHeight = 2f;
+
     protected override BoxStyle ComputeBoxStyle() =>
         _showChrome
             ? new()
@@ -170,7 +203,6 @@ public class Menu : Control
     {
         var h = (float)contentArea.Height;
 
-        // Items
         int x = 0;
         for (int i = 0; i < Items.Count; i++)
         {
@@ -178,30 +210,25 @@ public class Menu : Control
             var (textW, _) = Renderer.MeasureText(ctx, item.Text);
             int itemWidth = ItemWidthFor(textW);
 
-            bool isHighlighted = i == _highlightedIndex || i == _openIndex;
-
+            bool isOpen = i == _openIndex;
+            bool isKeyboard = i == _keyboardIndex;
+            bool isHighlighted = isOpen || isKeyboard || i == _hoverIndex;
             if (isHighlighted)
-            {
-                // Fill the full content height (already inset by the 1px bottom border) so the highlight
-                // sits flush against the separator with no gap. This flush-fill invariant is guaranteed
-                // only for the sharp default (FillRectangle) — an opted-in ItemCornerRadius rounds all
-                // four corners of the same full-height rect, which can visually carve a gap at the top
-                // edge and the separator depending on the radius; there is no vertical inset knob to turn
-                // it into a pill, unlike e.g. SegmentedControl's inset selection. The open item uses the
-                // same translucent SelectionFill recipe as every other "current" marker (design-system.md
-                // §2) — never a solid accent block — so its label stays Foreground below rather than
-                // switching on-color.
-                var fillColor = i == _openIndex ? ItemOpenFill ?? Tokens.SelectionFill : ItemHoverFill ?? Tokens.Surface3;
-                if (ItemCornerRadius is { } radius)
-                    ctx.FillRoundedRect(x, 0, itemWidth, h, radius, fillColor);
-                else
-                    ctx.FillRectangle(x, 0, itemWidth, h, fillColor);
-            }
+                PaintHighlight(ctx, x, itemWidth, h, isOpen);
+            // While a dropdown is open the popup's roving highlight shows the keyboard position instead.
+            if (isKeyboard && IsFocusVisible && _openIndex < 0)
+                PaintFocusRing(ctx, x, itemWidth, h);
 
+            // An open item keeps a Foreground label on its translucent SelectionFill (design-system.md §2),
+            // never an on-accent colour. Ghost dims labels at rest because it has no fill to carry state.
+            var labelColor =
+                !item.IsEnabled ? Tokens.ForegroundSubtle
+                : ItemStyle == MenuItemStyle.Ghost && !isHighlighted ? Tokens.ForegroundMuted
+                : Tokens.Foreground;
             Renderer.DrawText(
                 ctx,
                 item.Text,
-                Tokens.Foreground,
+                labelColor,
                 x + ItemPaddingH,
                 0,
                 itemWidth - ItemPaddingH * 2,
@@ -216,18 +243,71 @@ public class Menu : Control
         }
     }
 
+    /// <summary>Paint only: hit-testing and dropdown anchoring keep the full slot, so the inset can never
+    /// move where an item opens.</summary>
+    private (float X, float Y, float W, float H) HighlightRect(int x, int itemWidth, float h)
+    {
+        if (ItemStyle == MenuItemStyle.Strip)
+            return (x, 0f, itemWidth, h);
+        int insetY = Math.Min(PillInsetYMax, (int)h / 4);
+        return (x + PillInsetX, insetY, itemWidth - PillInsetX * 2, h - insetY * 2);
+    }
+
+    private float HighlightRadius(float fillHeight) => Math.Min(ItemCornerRadius ?? Tokens.RadiusSm, fillHeight / 2f);
+
+    private void PaintHighlight(IDrawingContext ctx, int x, int itemWidth, float h, bool isOpen)
+    {
+        var (fx, fy, fw, fh) = HighlightRect(x, itemWidth, h);
+        if (ItemStyle == MenuItemStyle.Ghost)
+        {
+            if (isOpen)
+                ctx.FillRectangle(
+                    x + ItemPaddingH,
+                    fy + fh - GhostUnderlineHeight,
+                    itemWidth - ItemPaddingH * 2,
+                    GhostUnderlineHeight,
+                    Tokens.Primary.Base
+                );
+            return;
+        }
+
+        var fill = isOpen ? ItemOpenFill ?? Tokens.SelectionFill : ItemHoverFill ?? Tokens.Surface3;
+        if (ItemStyle != MenuItemStyle.Strip)
+            ctx.FillRoundedRect(fx, fy, fw, fh, HighlightRadius(fh), fill);
+        else if (ItemCornerRadius is { } stripRadius)
+            ctx.FillRoundedRect(fx, fy, fw, fh, stripRadius, fill);
+        else
+            ctx.FillRectangle(fx, fy, fw, fh, fill);
+    }
+
+    /// <summary>
+    /// The §6 focus treatment (navigation.md) on one item rather than the control's box. Both strokes sit on
+    /// the highlight's own rect: the backend rasterises a stroke inside its geometry, so neither spills over
+    /// the caption or the neighbouring item.
+    /// </summary>
+    private void PaintFocusRing(IDrawingContext ctx, int x, int itemWidth, float h)
+    {
+        var (fx, fy, fw, fh) = HighlightRect(x, itemWidth, h);
+        float radius = ItemStyle == MenuItemStyle.Strip ? Math.Min(ItemCornerRadius ?? 0, fh / 2f) : HighlightRadius(fh);
+        var ring = FocusRing.Default(Tokens);
+        ctx.DrawRoundedRect(fx, fy, fw, fh, radius, ring.Color, ring.Width);
+        if (ring.InnerColor is { } inner)
+            ctx.DrawRoundedRect(fx, fy, fw, fh, radius, inner, ring.InnerWidth);
+    }
+
     // ── Mouse interaction ──
 
     protected internal override void OnMouseMove(int x, int y)
     {
         base.OnMouseMove(x, y);
 
-        int newHighlight = IndexFromX(x);
+        int hit = IndexFromX(x);
+        int newHighlight = hit >= 0 && IsNavigable(hit) ? hit : -1;
         Cursor = newHighlight >= 0 ? CursorType.Hand : CursorType.Arrow;
-        if (newHighlight == _highlightedIndex)
+        if (newHighlight == _hoverIndex)
             return;
 
-        _highlightedIndex = newHighlight;
+        _hoverIndex = newHighlight;
         Invalidate();
 
         // If a popup is already open, switch to the new item's popup
@@ -241,7 +321,7 @@ public class Menu : Control
 
         if (_openPopup is null)
         {
-            _highlightedIndex = -1;
+            _hoverIndex = -1;
             Invalidate();
         }
     }
@@ -253,8 +333,11 @@ public class Menu : Control
             return;
 
         int index = IndexFromX(x);
-        if (index < 0 || index >= Items.Count)
+        if (index < 0 || index >= Items.Count || !IsNavigable(index))
             return;
+
+        _keyboardIndex = -1;
+        Invalidate();
 
         if (_openPopup is not null && _openIndex == index)
             CloseDropdown();
@@ -264,7 +347,7 @@ public class Menu : Control
 
     private void OpenDropdown(int index, bool highlightFirst = false)
     {
-        if (index < 0 || index >= Items.Count)
+        if (index < 0 || index >= Items.Count || !IsNavigable(index))
             return;
 
         var item = Items[index];
@@ -276,15 +359,21 @@ public class Menu : Control
 
         if (item.Children.Count == 0)
         {
-            // No children, just execute the command
+            _hoverIndex = -1;
+            _keyboardIndex = -1;
+            Invalidate();
             if (item.Command is { } cmd && cmd.CanExecute(item.CommandParameter))
                 cmd.Execute(item.CommandParameter);
             return;
         }
 
+        DropdownOpening?.Invoke(item);
+
         var host = HostClientPoint(0, 0).Host;
         _openIndex = index;
-        _openPopup = new MenuPopup(item.Children, CloseDropdown)
+        _keyboardIndex = index;
+        _returnToBarOnDismiss = false;
+        _openPopup = new MenuPopup(item.Children, OnDropdownDismissed)
         {
             TriggerScreenRect = ItemScreenRect(index),
             OwnerHandle = host,
@@ -464,7 +553,7 @@ public class Menu : Control
     private void MoveTopLevel(int delta)
     {
         bool wasOpen = _openPopup is not null;
-        int from = wasOpen ? _openIndex : _highlightedIndex;
+        int from = wasOpen ? _openIndex : _keyboardIndex;
         int next =
             from < 0
                 ? (delta > 0 ? RovingIndex.First(Items.Count, IsNavigable) : RovingIndex.Last(Items.Count, IsNavigable))
@@ -472,6 +561,9 @@ public class Menu : Control
         if (next < 0)
             return;
 
+        _keyboardIndex = next;
+        // A bar focused by a click has no ring until the keyboard moves it (TabControl does the same).
+        IsFocusVisible = true;
         if (wasOpen)
         {
             // Neighbor-hop: close the current dropdown and open the neighbor's, highlighting its first
@@ -480,32 +572,54 @@ public class Menu : Control
         }
         else
         {
-            _highlightedIndex = next;
             Invalidate();
         }
     }
 
     private void OpenFocusedDropdown()
     {
-        if (_highlightedIndex < 0)
-            _highlightedIndex = RovingIndex.First(Items.Count, IsNavigable);
-        if (_highlightedIndex >= 0)
-            OpenDropdown(_highlightedIndex, highlightFirst: true);
+        if (_keyboardIndex < 0)
+            _keyboardIndex = RovingIndex.First(Items.Count, IsNavigable);
+        if (_keyboardIndex < 0)
+            return;
+        IsFocusVisible = true;
+        OpenDropdown(_keyboardIndex, highlightFirst: true);
     }
 
-    /// <summary>Enter Alt/F10 menubar keyboard focus — highlight the first enabled top-level item.</summary>
+    /// <summary>Enter Alt/F10 menubar keyboard focus — the first enabled top-level item takes the keyboard.</summary>
     internal void BeginKeyboardFocus()
     {
-        _highlightedIndex = RovingIndex.First(Items.Count, IsNavigable);
+        _keyboardIndex = RovingIndex.First(Items.Count, IsNavigable);
         Invalidate();
     }
 
-    /// <summary>Leave menubar keyboard focus — clear the highlight when no dropdown is open.</summary>
+    /// <summary>Leave menubar keyboard focus — drop the keyboard item when no dropdown is open.</summary>
     internal void EndKeyboardFocus()
     {
         if (_openPopup is null)
         {
-            _highlightedIndex = -1;
+            _keyboardIndex = -1;
+            Invalidate();
+        }
+    }
+
+    protected internal override void OnGotFocus()
+    {
+        base.OnGotFocus();
+        // Tab-in: SetFocus has already set IsFocusVisible; Alt/F10 entry has already set the index.
+        if (IsFocusVisible && _keyboardIndex < 0)
+        {
+            _keyboardIndex = RovingIndex.First(Items.Count, IsNavigable);
+            Invalidate();
+        }
+    }
+
+    protected internal override void OnLostFocus()
+    {
+        base.OnLostFocus();
+        if (_keyboardIndex >= 0)
+        {
+            _keyboardIndex = -1;
             Invalidate();
         }
     }
@@ -553,11 +667,15 @@ public class Menu : Control
     /// so tests can exercise the open-item paint state without creating a native window.</summary>
     internal void SetOpenIndexForTest(int index) => _openIndex = index;
 
-    internal int HighlightedIndexForTest => _highlightedIndex;
+    internal int HighlightedIndexForTest => _hoverIndex;
+
+    internal int KeyboardIndexForTest => _keyboardIndex;
 
     internal int OpenIndexForTest => _openIndex;
 
-    internal bool IsDropdownOpenForTest => _openPopup is not null;
+    internal bool IsDropdownOpen => _openPopup is not null;
+
+    internal bool IsDropdownOpenForTest => IsDropdownOpen;
 
     internal MenuPopup? OpenPopupForTest => _openPopup;
 
@@ -590,14 +708,46 @@ public class Menu : Control
 
     internal void CloseDropdown()
     {
+        if (_openPopup is not { } popup)
+            return;
+
+        // Cleared before CloseAll: its ReleaseCapture sends the popup a synchronous WM_CAPTURECHANGED that
+        // dismisses back into OnDropdownDismissed, which must find the dropdown already closed.
+        _openPopup = null;
+        _openIndex = -1;
+        _hoverIndex = -1;
+        _keyboardIndex = -1;
+        popup.CloseAll();
+        Invalidate();
+    }
+
+    private bool _returnToBarOnDismiss;
+
+    /// <summary>Called by the open dropdown just before an Esc dismissal, so the close hands the selection
+    /// back to the item that was open and stays in menu mode, as a native menu bar does.</summary>
+    internal void ReturnToBarOnDismiss() => _returnToBarOnDismiss = true;
+
+    private void OnDropdownDismissed()
+    {
+        int wasOpen = _openIndex;
+        bool returnToBar = _returnToBarOnDismiss;
+        _returnToBarOnDismiss = false;
         if (_openPopup is null)
             return;
 
-        _openPopup.CloseAll();
-        _openPopup = null;
-        _openIndex = -1;
-        _highlightedIndex = -1;
-        Invalidate();
+        CloseDropdown();
+        if (returnToBar)
+        {
+            _keyboardIndex = wasOpen;
+            IsFocusVisible = true;
+            Invalidate();
+        }
+        // Any other dismissal (a command ran, an outside click) ends Alt/F10 menu mode here, before the
+        // command executes, so focus is back where it was and a command that moves focus keeps its move.
+        else if ((OwnerWindow ?? FindOwnerWindow())?.InputRouter is { IsMenuBarActive: true } router)
+        {
+            router.ExitMenuBar();
+        }
     }
 
     /// <summary>

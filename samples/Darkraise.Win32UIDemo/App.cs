@@ -15,7 +15,14 @@ public class App : DarkraiseApplication
         config.Theme = AppTheme.Dark;
         config.Surface = SurfacePalette.Neutral;
         config.PersistTheme = true;
+        config.EnableZoom = true;
+        config.PersistZoom = true;
+        // DRUI_ZOOM_LEVEL=<n>: a capture of a zoomed page that leaves the developer's saved level alone.
+        if (int.TryParse(Environment.GetEnvironmentVariable("DRUI_ZOOM_LEVEL"), out int zoomLevel))
+            config.StartupZoomLevel = zoomLevel;
         config.Assemblies = [typeof(App).Assembly];
+        if (Environment.GetEnvironmentVariable("DRUI_CAPTURE_DIR") is not null)
+            config.RootWindowShowMode = WindowShowMode.Hidden;
     }
 
     protected override void ConfigureServices(IServiceRegistry services) { }

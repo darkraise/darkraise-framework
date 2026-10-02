@@ -10,7 +10,7 @@ using Darkraise.Win32UI.Theming;
 /// Shared popup window used by both Menu (dropdown) and ContextMenu.
 /// Renders menu items vertically with icon area, text, shortcut, and sub-popup support.
 /// </summary>
-internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost
+internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, IScaleVolatilePopup
 {
     /// <summary>
     /// A self-painting leaf overlay: it clears its popup window to <c>SurfaceOverlay</c> and paints
@@ -202,6 +202,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost
             ph = DpiUtil.ToPhysical(h, _dpiScale);
         var pos = PopoverPositioner.Calculate(anchorScreenRect, pw, ph, placement, offset: 0, showArrow: false);
         CreateHandleCore(IntPtr.Zero, pos.X, pos.Y, pw, ph);
+        PopupSurfaces.Register(this);
 
         // DWM Radius-axis corner shape + themed border (Windows 11+), like Popover.
         PushCornerPreference();
@@ -210,7 +211,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost
         // A popup HWND needs its OWN D2D render target. Without it WM_PAINT falls through to
         // DefWindowProc and the menu never draws — the "right-click shows nothing" bug. Created
         // before ShowWindow so the first paint has a target.
-        _d2dManager = new D2DRenderTargetManager(Handle);
+        _d2dManager = new D2DRenderTargetManager(Handle, () => _dpiScale);
         _d2dManager.Create();
         _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext, _d2dManager);
 
@@ -368,6 +369,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost
         // Windows recycles HWND values, so a registration outliving its window would eventually make
         // an unrelated popup stand down for a stranger. Idempotent — CloseAll normally got here first.
         PopupCaptureArbiter.Shared.Unregister(Handle);
+        PopupSurfaces.Unregister(this);
         DestroyHandle();
     }
 
@@ -615,6 +617,27 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost
         ctx.RestoreState(clipState);
     }
 
+    /// <summary>
+    /// Paint this popup to an offscreen bitmap at its natural size, without a window.
+    /// <para>Everything needed is already windowless: <see cref="CalculateSize"/> is documented to run
+    /// before the HWND exists, and the paint below is the same pair <see cref="OnPaint"/> runs. A
+    /// documentation capture of a menu therefore never has to show one — which matters because a real
+    /// popup would take mouse capture and put itself on screen, and captures here run hidden.</para>
+    /// </summary>
+    internal (byte[] Bgra, int Width, int Height)? RenderOffscreen()
+    {
+        var (w, h) = CalculateSize(measureContext: null);
+        return Graphics.ControlRasterizer.Render(
+            w,
+            h,
+            (ctx, width, height) =>
+            {
+                VisualTreeRenderer.PaintBoxChrome(ctx, CurrentBoxStyle, width, height);
+                OnPaintContent(ctx, new Layout.Rectangle(0, 0, width, height));
+            }
+        );
+    }
+
     protected internal override void OnPaint(PaintEventArgs e)
     {
         // HWND mode: the visual-tree renderer doesn't run for popups, so consume the SAME central box-chrome
@@ -712,9 +735,23 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost
         if (item.IsSeparator || !item.IsEnabled || item.HasChildren)
             return;
 
-        if (item.Command is { } cmd && cmd.CanExecute(item.CommandParameter))
-            cmd.Execute(item.CommandParameter);
+        ActivateLeaf(h.Popup, index);
+    }
+
+    /// <summary>
+    /// Dismiss first, then execute: a command that opens a blocking dialog runs its own message loop,
+    /// and a menu dismissed after Execute stayed up — capture held, bar item painted open — until the
+    /// dialog closed. The popup HWND may be torn down inside that loop while the caller is still on the
+    /// stack; nothing after Execute touches instance state.
+    /// </summary>
+    private void ActivateLeaf(MenuPopup popup, int index)
+    {
+        var item = popup._items[index];
+        var command = item.Command;
+        var parameter = item.CommandParameter;
         Dismiss();
+        if (command is not null && command.CanExecute(parameter))
+            command.Execute(parameter);
     }
 
     /// <summary>Move this popup's highlight to <paramref name="idx"/>, opening/closing its sub-menu.
@@ -913,9 +950,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost
             return true;
         if (item.HasChildren)
             return EnterSubmenu();
-        if (item.Command is { } cmd && cmd.CanExecute(item.CommandParameter))
-            cmd.Execute(item.CommandParameter);
-        Dismiss();
+        ActivateLeaf(this, _highlightedIndex);
         return true;
     }
 
@@ -943,6 +978,17 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost
     }
 
     /// <summary>
+    /// A UI-scale change: dismiss through the host's own callback so a Menu or ContextMenu clears its
+    /// open state, then take the window down without waiting for the leave animation — a menu drawn at
+    /// the old scale must not sit on top of a window drawn at the new one.
+    /// </summary>
+    void IScaleVolatilePopup.DismissForScaleChange()
+    {
+        Dismiss();
+        Teardown();
+    }
+
+    /// <summary>
     /// Esc closes one level: the deepest open submenu if the chain has one (the chain itself stays
     /// registered on the router — a second Esc will land here again and close the rest), or the
     /// whole chain, refocusing <see cref="Trigger"/>, once no submenu remains open. Only ever
@@ -961,6 +1007,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost
             return null;
         }
 
+        (Trigger as Menu)?.ReturnToBarOnDismiss();
         Dismiss();
         return Trigger;
     }
@@ -986,6 +1033,9 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost
 
     /// <summary>Drive the dismissal an outside click / item activation triggers, without a cursor.</summary>
     internal void DismissForTest() => Dismiss();
+
+    /// <summary>Activate a leaf the way a click on it does, without the cursor hit-test that needs an HWND.</summary>
+    internal void ActivateIndexForTest(int index) => ActivateLeaf(this, index);
 
     /// <summary>
     /// Run <see cref="RunOpenSequence"/> — the SAME method <c>Show</c> runs, not a copy of it — with

@@ -43,10 +43,9 @@ public partial class NodeGraph
     /// the legibility cutoff: 25 to 90 ms on EVERY frame, pan and hover included, which is what held
     /// the working zoom band at 12-25 fps. The tile is rastered once per zoom and reused across pans.
     /// <para/>
-    /// Drawn in DEVICE space with the on-screen gap snapped to whole pixels, which is what lets the
-    /// tile land on the pixel grid and repeat exactly. The snap moves a dot by under half a pixel and
-    /// buys back the crispness that resampling a stretched tile would have cost. Dot centres sit at
-    /// the middle of their cell, so no dot straddles a tile edge and the raster needs no wraparound.
+    /// The raster is cached at whole-pixel resolution; its destination period retains the exact
+    /// transformed grid spacing. Rounding every cell's period would accumulate drift away from
+    /// the positions snapping uses. Dot centres sit inside the tile to avoid edge seams.
     /// </summary>
     private void PaintDots(
         IDrawingContext ctx,
@@ -65,10 +64,26 @@ public partial class NodeGraph
         if (columns <= 0 || rows <= 0)
             return;
 
-        // The transform in force maps graph units to device units by a uniform scale and a
-        // translation, so the graph origin's image and the zoom are between them the whole mapping.
         var (deviceOriginX, deviceOriginY) = ctx.TransformPoint(0f, 0f);
-        float zoom = Viewport.Zoom;
+        var (nextX, _) = ctx.TransformPoint(gapX, 0f);
+        var (_, nextY) = ctx.TransformPoint(0f, gapY);
+        float periodX = MathF.Abs(nextX - deviceOriginX);
+        float periodY = MathF.Abs(nextY - deviceOriginY);
+        if (!float.IsFinite(periodX) || !float.IsFinite(periodY) || periodX <= 0 || periodY <= 0)
+            return;
+        if (MathF.Max(periodX, periodY) > DotTileTarget)
+        {
+            for (int row = 0; row < rows; row++)
+            for (int column = 0; column < columns; column++)
+                ctx.FillEllipse(
+                    startX + column * gapX - DotRadius,
+                    startY + row * gapY - DotRadius,
+                    2 * DotRadius,
+                    2 * DotRadius,
+                    color
+                );
+            return;
+        }
 
         // The canvas's own corners in device space. Width and Height are logical and canvas-relative;
         // once the transform is reset the loop runs in window-relative device pixels, so a canvas
@@ -77,9 +92,12 @@ public partial class NodeGraph
         var (deviceLeft, deviceTop) = ctx.TransformPoint(canvasTopLeft.X, canvasTopLeft.Y);
         var (deviceRight, deviceBottom) = ctx.TransformPoint(canvasBottomRight.X, canvasBottomRight.Y);
 
-        int gapDeviceX = Math.Max(1, (int)MathF.Round(gapX * zoom));
-        int gapDeviceY = Math.Max(1, (int)MathF.Round(gapY * zoom));
-        int radius = Math.Max(1, (int)MathF.Round(DotRadius * zoom));
+        // The tile is drawn at DIP coordinates, so raster it at the target's pixels per DIP; a DIP-sized
+        // raster would be stretched and blurred by any DPI or zoom above 1.
+        float pixelScale = ctx.PixelScale;
+        int gapDeviceX = Math.Max(1, (int)MathF.Round(periodX * pixelScale));
+        int gapDeviceY = Math.Max(1, (int)MathF.Round(periodY * pixelScale));
+        int radius = Math.Max(1, (int)MathF.Round(DotRadius * periodX / gapX * pixelScale));
         int cells = Math.Max(1, DotTileTarget / Math.Max(gapDeviceX, gapDeviceY));
         int tileWidth = gapDeviceX * cells;
         int tileHeight = gapDeviceY * cells;
@@ -95,27 +113,38 @@ public partial class NodeGraph
 
         // Where the pattern's first dot lands on the device, and the tile origin that puts it there:
         // a dot sits at the centre of its cell, so the tile starts half a cell before it.
-        int tileOriginX = (int)MathF.Round(deviceOriginX + (startX * zoom)) - (gapDeviceX / 2);
-        int tileOriginY = (int)MathF.Round(deviceOriginY + (startY * zoom)) - (gapDeviceY / 2);
+        var (firstX, firstY) = ctx.TransformPoint(startX, startY);
+        float tilePeriodX = cells * periodX;
+        float tilePeriodY = cells * periodY;
+        float tileOriginX = firstX - periodX / 2;
+        float tileOriginY = firstY - periodY / 2;
 
         // The pattern starts at or before the visible area by construction, but a tile spans several
         // cells, so step back to the first tile that can still touch the canvas.
-        while (tileOriginX > deviceLeft)
-            tileOriginX -= tileWidth;
-        while (tileOriginY > deviceTop)
-            tileOriginY -= tileHeight;
+        if (tileOriginX > deviceLeft)
+            tileOriginX -= MathF.Ceiling((tileOriginX - deviceLeft) / tilePeriodX) * tilePeriodX;
+        if (tileOriginY > deviceTop)
+            tileOriginY -= MathF.Ceiling((tileOriginY - deviceTop) / tilePeriodY) * tilePeriodY;
+        int tileColumns = Math.Clamp((int)MathF.Ceiling((deviceRight - tileOriginX) / tilePeriodX), 0, columns / cells + 3);
+        int tileRows = Math.Clamp((int)MathF.Ceiling((deviceBottom - tileOriginY) / tilePeriodY), 0, rows / cells + 3);
 
         uint state = ctx.SaveState();
         try
         {
-            // Device space, so the tile blits one pixel to one pixel. The clip the caller set is in
-            // this same space, so the canvas still bounds the pattern.
             ctx.ResetTransform();
-            for (int y = tileOriginY; y < deviceBottom; y += tileHeight)
+            for (int row = 0; row < tileRows; row++)
             {
-                for (int x = tileOriginX; x < deviceRight; x += tileWidth)
+                for (int column = 0; column < tileColumns; column++)
                 {
-                    ctx.DrawImageData(_dotTile, tileWidth, tileHeight, x, y, tileWidth, tileHeight);
+                    ctx.DrawImageData(
+                        _dotTile,
+                        tileWidth,
+                        tileHeight,
+                        tileOriginX + column * tilePeriodX,
+                        tileOriginY + row * tilePeriodY,
+                        tilePeriodX,
+                        tilePeriodY
+                    );
                     BackgroundBlitCountForTests++;
                 }
             }
@@ -187,7 +216,10 @@ public partial class NodeGraph
     /// at positions nothing could snap to.
     /// </summary>
     private (float X, float Y) EffectiveBackgroundGap =>
-        (MathF.Max(1f, Options.Viewport.SnapGrid.Width), MathF.Max(1f, Options.Viewport.SnapGrid.Height));
+        (
+            MathF.Max(1f, Options.Chrome.GridSpacing?.X ?? Options.Viewport.SnapGrid.Width),
+            MathF.Max(1f, Options.Chrome.GridSpacing?.Y ?? Options.Viewport.SnapGrid.Height)
+        );
 
     private void InvalidateBackground()
     {

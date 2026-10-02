@@ -5,6 +5,14 @@ public partial class NodeGraph
     private GraphOptions _options = null!;
 
     /// <summary>
+    /// What the host last asked interactivity to be, ignoring what the read-only guard did about it.
+    /// Clearing <see cref="GraphToolbarOptions.ReadOnly"/> restores this rather than assuming true,
+    /// so a graph locked for some other reason stays locked. Starts at
+    /// <see cref="GraphInteractionOptions.Interactive"/>'s own default.
+    /// </summary>
+    private bool _interactiveWhenWritable = true;
+
+    /// <summary>
     /// One name per side effect in <see cref="OnOptionChanged"/> — where several properties share
     /// an arm, any one of them stands for the group. Ordered: a panel has to exist before its
     /// position can be forwarded. Properties that fall through to the default arm are left out,
@@ -13,6 +21,7 @@ public partial class NodeGraph
     private static readonly string[] ReconciledOptions =
     [
         nameof(GraphInteractionOptions.Interactive),
+        nameof(GraphToolbarOptions.ReadOnly),
         nameof(GraphViewportOptions.DetailFloor),
         nameof(GraphViewportOptions.MinZoom),
         nameof(GraphViewportOptions.MaxZoom),
@@ -24,6 +33,7 @@ public partial class NodeGraph
         nameof(GraphChromeOptions.ShowMinimap),
         nameof(GraphChromeOptions.ZoomControlsPosition),
         nameof(GraphChromeOptions.MinimapPosition),
+        nameof(GraphChromeOptions.MinimapWidth),
         nameof(GraphCursorOptions.Minimap),
     ];
 
@@ -65,6 +75,13 @@ public partial class NodeGraph
     }
 
     /// <summary>
+    /// Raised after the graph becomes editable or stops being editable, however that happened — the
+    /// toolbar's lock, a host write, or the read-only guard refusing one. A host showing lock state
+    /// cannot see the option group's own notification, which is internal to the control.
+    /// </summary>
+    public event Action? InteractivityChanged;
+
+    /// <summary>
     /// Maps an option change to the side effect its old property setter had. The default arm is
     /// load-bearing: most of these properties were inert auto-properties, and inventing a repaint
     /// for them would trip the invalidation counters the suite pins.
@@ -74,6 +91,21 @@ public partial class NodeGraph
         switch (name)
         {
             case nameof(GraphInteractionOptions.Interactive):
+                if (Options.Toolbar.ReadOnly && Options.Interaction.Interactive)
+                {
+                    // Refused, but remembered: the host asked to be editable, and clearing ReadOnly
+                    // is what grants it. Without this the refusal is silently forgotten and the
+                    // graph stays locked after the lock's own reason is gone.
+                    _interactiveWhenWritable = true;
+                    Options.Interaction.Interactive = false;
+                    break;
+                }
+
+                // Only a write that was ALLOWED states what the host wants; one made while read-only
+                // is the guard's, not the host's, and must not be mistaken for it.
+                if (!Options.Toolbar.ReadOnly)
+                    _interactiveWhenWritable = Options.Interaction.Interactive;
+
                 if (!Options.Interaction.Interactive)
                 {
                     CancelActiveGesture();
@@ -87,7 +119,8 @@ public partial class NodeGraph
                 }
 
                 // A programmatic write must not leave the lock button painting the opposite state.
-                _zoomControls?.SyncLockIcon();
+                _zoomControls?.SyncState();
+                InteractivityChanged?.Invoke();
                 break;
 
             case nameof(GraphViewportOptions.DetailFloor):
@@ -136,6 +169,7 @@ public partial class NodeGraph
                 break;
 
             case nameof(GraphChromeOptions.Background):
+            case nameof(GraphChromeOptions.GridSpacing):
             case nameof(GraphViewportOptions.SnapGrid):
                 // The backdrop is spaced by the snap grid, so a grid change moves the pattern.
                 InvalidateBackground();
@@ -156,15 +190,25 @@ public partial class NodeGraph
                     _zoomControls = null;
                 }
 
+                RepositionPanelHosting(_minimap, Options.Chrome.MinimapPosition);
                 Invalidate();
                 break;
 
             case nameof(GraphChromeOptions.ZoomControlsPosition):
                 RepositionPanelHosting(_zoomControls, Options.Chrome.ZoomControlsPosition);
+                RepositionPanelHosting(_minimap, Options.Chrome.MinimapPosition);
                 break;
 
             case nameof(GraphChromeOptions.MinimapPosition):
                 RepositionPanelHosting(_minimap, Options.Chrome.MinimapPosition);
+                _minimap?.PerformLayout();
+                break;
+
+            case nameof(GraphChromeOptions.MinimapWidth):
+            case nameof(GraphChromeOptions.MinimapHeight):
+            case nameof(GraphChromeOptions.MinimapMarkerInset):
+                RepositionPanelHosting(_minimap, Options.Chrome.MinimapPosition);
+                _minimap?.Invalidate();
                 break;
 
             case nameof(GraphChromeOptions.ShowMinimap):
@@ -194,9 +238,25 @@ public partial class NodeGraph
                 }
                 break;
 
+            case nameof(GraphToolbarOptions.ReadOnly):
+                if (Options.Toolbar.ReadOnly)
+                {
+                    _interactiveWhenWritable = Options.Interaction.Interactive;
+                    Options.Interaction.Interactive = false;
+                }
+                else if (_interactiveWhenWritable)
+                {
+                    // The lock lifts back to what the host last asked for, not unconditionally to
+                    // true: a canvas the host locked for a reason of its own — a load still filling,
+                    // a busy state — must stay locked when an unrelated read-only flag clears.
+                    Options.Interaction.Interactive = true;
+                }
+                break;
+
             default:
                 break;
         }
+        _zoomControls?.SyncState();
     }
 
     /// <summary>Called from the constructor before any option is read.</summary>

@@ -27,13 +27,31 @@ public record struct TreeViewItemContext
     /// <summary>Pointer position relative to <see cref="Bounds"/>, or null when not over this row.</summary>
     public (int X, int Y)? MousePosition { get; init; }
 
-    public void DrawIcon(IDrawingContext ctx, IconKind kind, float x, float y, float size, float strokeWidth = 2f)
+    /// <summary>Draw a row icon. <paramref name="strokeWidth"/> is in the glyph's own 24-unit grid,
+    /// not device pixels, and scales down with <paramref name="size"/> — see
+    /// <see cref="IconPainter.Stroke"/>.</summary>
+    public void DrawIcon(
+        IDrawingContext ctx,
+        IconKind kind,
+        float x,
+        float y,
+        float size,
+        float strokeWidth = IconPainter.DefaultStrokeWidth
+    )
     {
         var color = Node?.Foreground ?? Tokens.Foreground;
         DrawIcon(ctx, kind, x, y, size, color, strokeWidth);
     }
 
-    public void DrawIcon(IDrawingContext ctx, IconKind kind, float x, float y, float size, Color color, float strokeWidth = 2f)
+    public void DrawIcon(
+        IDrawingContext ctx,
+        IconKind kind,
+        float x,
+        float y,
+        float size,
+        Color color,
+        float strokeWidth = IconPainter.DefaultStrokeWidth
+    )
     {
         var pathData = IconData.GetPathData(kind);
         if (pathData is null)
@@ -45,7 +63,13 @@ public record struct TreeViewItemContext
 
         using var path = ctx.CreatePath();
         SvgPathParser.ParseToPath(path, pathData, scale);
-        ctx.StrokePath(path, color, strokeWidth, lineCap: NativeConstants.LineCapRound, lineJoin: NativeConstants.LineJoinRound);
+        ctx.StrokePath(
+            path,
+            color,
+            strokeWidth * scale,
+            lineCap: NativeConstants.LineCapRound,
+            lineJoin: NativeConstants.LineJoinRound
+        );
 
         ctx.RestoreState(state);
     }
@@ -76,10 +100,9 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     private readonly ScrollbarPainter _scrollbar = new();
     private Layout.Rectangle _scrollbarTrack;
 
-    // Disclosure-chevron rotation for the node currently expanding/collapsing
-    // (0° = collapsed/right, 90° = expanded/down). One node animates at a time.
+    // The folder currently sliding open or shut, whose chevron turns with the reveal. One at a time.
     private TreeNode? _animNode;
-    private readonly AngleTween _arrow = new();
+    private readonly TreeReveal _reveal = new();
 
     // Loading-spinner rotation, shared by every visible node with IsLoading set.
     private float _spinAngle;
@@ -110,7 +133,15 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
 
     internal int ScrollOffsetForTest => _scroller.Offset;
     internal bool IsScrollAnimatingForTest => _scroller.IsAnimating;
-    internal bool IsArrowAnimatingForTest => _arrow.IsAnimating;
+    internal bool IsArrowAnimatingForTest => _reveal.IsLive;
+    internal bool IsRevealLiveForTest => _reveal.IsLive;
+    internal float RevealProgressForTest => _reveal.Progress;
+    internal int HoveredIndexForTest => _hoveredIndex;
+
+    internal float ChevronAngleForTest(TreeNode node) => ChevronAngle(node);
+
+    internal void ToggleNodeForTest(TreeNode node, bool animate) => ToggleExpand(node, animate);
+
     internal bool HasLoadingNodeForTest => _anyLoading;
 
     internal void RebuildForTest() => RebuildFlatList();
@@ -230,10 +261,15 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
 
     private int ViewHeight => Math.Max(0, Height - (ShowBorder ? 2 : 0));
 
-    private int MaxScroll => Math.Max(0, _contentHeight - ViewHeight);
+    // _contentHeight stays the settled height; while a folder slides, the rows below it sit Shift away
+    // from it, so the range, the thumb and every clamp use the visual height instead.
+    private int VisualContentHeight => _contentHeight + _reveal.Shift(ItemHeight);
+
+    private int MaxScroll => Math.Max(0, VisualContentHeight - ViewHeight);
 
     bool IScrollable.HandleScroll(int delta, bool horizontal)
     {
+        SettleReveal();
         if (horizontal || MaxScroll <= 0 || _scrollbar.IsDragging)
             return false;
 
@@ -385,7 +421,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         var state = ctx.SaveState();
         ctx.SetClipRoundedRect(contentArea.X, contentArea.Y, w, h, new CornerRadius(InnerClipRadius));
 
-        bool overflowing = _contentHeight > h;
+        bool overflowing = VisualContentHeight > h;
         int reserve = overflowing ? ScrollbarPainter.StripWidth : 0;
         (int firstVisible, int lastVisible) = RowWindow.Compute(_scroller.Offset, h, itemHeight, _flatNodes.Count);
 
@@ -402,69 +438,48 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         if (AlignTrailingColumns)
             trailingCols = _trailingColWidths ??= ComputeTrailingColumns(ctx) ?? [];
 
+        if (_reveal.IsLive)
+        {
+            firstVisible = Math.Max(0, firstVisible - _reveal.Count);
+            lastVisible = Math.Min(_flatNodes.Count - 1, lastVisible + _reveal.Count);
+        }
+        int bandTop = contentArea.Y + _reveal.BandTop(itemHeight) - _scroller.Offset;
+        int bandBottom = bandTop + _reveal.BandHeight(itemHeight);
+
         for (int i = firstVisible; i <= lastVisible && i < _flatNodes.Count; i++)
         {
-            var node = _flatNodes[i];
-            int nodeY = contentArea.Y + i * itemHeight - _scroller.Offset;
-            int indent = IndentFor(node.Level);
-            // Every member of the selected set paints the fill (multi-select shows them all), not just
-            // the primary/current node — that additionally gets the focus outline in OnPaintForeground.
-            bool isSelected = node.IsSelected;
-            bool isHovered = i == _hoveredIndex;
-
-            // Row background: the hover step paints first (beneath), then the constant SelectionFill
-            // composites on top — hover is no longer mutually exclusive with selection (data.md: "hover
-            // paints its neutral surface step beneath the constant fill"). The pill stays SelectionFill
-            // regardless of focus (TreeView keeps its accent when unfocused). Fills are rounded with
-            // SelectionRadius so they match the cursor outline.
-            if (isHovered && Enabled)
-                ctx.FillRoundedRect(contentArea.X, nodeY, w - reserve, itemHeight, SelectionRadius, Tokens.Surface2);
-            if (isSelected)
+            int nodeY = contentArea.Y + _reveal.RowTop(i, itemHeight) - _scroller.Offset;
+            if (nodeY + itemHeight <= contentArea.Y || nodeY >= contentArea.Y + h)
+                continue;
+            if (_reveal.IsInBand(i))
             {
-                // SelectionVariant recolours the shared 14% recipe (T-2.6); Default/Custom resolve no
-                // ColorSet and fall back to the constant SelectionFill, keeping the neutral look intact.
-                var fill = SelectionVariant.Colors(Tokens) is { } variantSet
-                    ? Tokens.SelectionFillFor(variantSet)
-                    : Tokens.SelectionFill;
-                ctx.FillRoundedRect(contentArea.X, nodeY, w - reserve, itemHeight, SelectionRadius, fill);
+                if (nodeY >= bandBottom)
+                    continue;
+                var band = ctx.SaveState();
+                ctx.SetClip(contentArea.X, bandTop, w, bandBottom - bandTop);
+                anyLoading |= PaintRow(ctx, _flatNodes[i], i, nodeY, contentArea, reserve, selIndex, selLevel, trailingCols);
+                ctx.RestoreState(band);
+                continue;
             }
+            anyLoading |= PaintRow(ctx, _flatNodes[i], i, nodeY, contentArea, reserve, selIndex, selLevel, trailingCols);
+        }
 
-            // Indent guides: a vertical line per ancestor depth; the selected branch is highlighted.
-            if (ShowIndentGuides && node.Level > 0)
+        // A collapse took its rows out of the list already; they are painted from the snapshot inside the
+        // band while it shrinks.
+        if (_reveal.IsLive && !_reveal.Expanding && bandBottom > bandTop)
+        {
+            var band = ctx.SaveState();
+            ctx.SetClip(contentArea.X, bandTop, w, bandBottom - bandTop);
+            for (int j = 0; j < _reveal.Departed.Count; j++)
             {
-                for (int d = 0; d < node.Level; d++)
-                {
-                    int gx = contentArea.X + IndentFor(d) + ArrowAreaSize / 2;
-                    bool active = selIndex >= 0 && d < selLevel && AncestorAtDepth(i, d) == AncestorAtDepth(selIndex, d);
-                    ctx.DrawLine(gx, nodeY, gx, nodeY + itemHeight, active ? Tokens.BorderHover : Tokens.Border, 1f);
-                }
+                int y = bandTop + j * itemHeight;
+                if (y >= bandBottom || y >= contentArea.Y + h)
+                    break;
+                if (y + itemHeight <= contentArea.Y)
+                    continue;
+                anyLoading |= PaintRow(ctx, _reveal.Departed[j], -1, y, contentArea, reserve, selIndex, selLevel, trailingCols);
             }
-
-            // Expand/collapse arrow (or a spinner while the node loads its children).
-            if (node.ShowsExpander || node.IsLoading)
-                DrawArrow(ctx, contentArea.X + indent, nodeY, itemHeight, node);
-            if (node.IsLoading)
-                anyLoading = true;
-
-            // Checkbox column (when enabled): drawn between the expander and the content; the content
-            // shifts right by a fixed column for every node so labels stay aligned even where the box
-            // is suppressed (a non-checkable node reserves the space but paints no glyph).
-            if (ShowCheckBoxes)
-                DrawNodeCheckBox(ctx, node, contentArea.X + CheckBoxX(indent), nodeY, itemHeight);
-            int contentX = contentArea.X + NodeContentX(node);
-
-            // Node content — precedence: per-node paint hook → global template → structured.
-            int contentW = contentArea.X + w - contentX - 4 - reserve;
-            var bounds = new Layout.Rectangle(contentX, nodeY, contentW, itemHeight);
-
-            if (node.HostedContent is not null)
-                RenderHostedNode(ctx, node, bounds);
-            else if (node.PaintContent is not null)
-                node.PaintContent(ctx, BuildItemContext(node, bounds, isSelected, isHovered));
-            else if (ItemTemplate is not null)
-                ItemTemplate(ctx, BuildItemContext(node, bounds, isSelected, isHovered));
-            else
-                PaintStructuredContent(ctx, node, bounds, i == _hoveredIndex, isSelected, trailingCols);
+            ctx.RestoreState(band);
         }
 
         // Keep the loading spinner animating while any visible node loads.
@@ -482,12 +497,101 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
                 ScrollbarPainter.StripWidth,
                 h
             );
-            _scrollbar.Paint(ctx, _scrollbarTrack, _scroller.Offset, _contentHeight, h, Tokens);
+            _scrollbar.Paint(ctx, _scrollbarTrack, _scroller.Offset, VisualContentHeight, h, Tokens);
             if (_scrollbar.IsAnimating || _scroller.IsAnimating)
                 Invalidate();
         }
 
         ctx.RestoreState(state);
+    }
+
+    /// <returns>Whether the row shows a loading spinner.</returns>
+    private bool PaintRow(
+        IDrawingContext ctx,
+        TreeNode node,
+        int flatIndex,
+        int nodeY,
+        Layout.Rectangle contentArea,
+        int reserve,
+        int selIndex,
+        int selLevel,
+        IReadOnlyList<int>? trailingCols
+    )
+    {
+        var w = contentArea.Width;
+        var itemHeight = ItemHeight;
+        int indent = IndentFor(node.Level);
+        // Every member of the selected set paints the fill (multi-select shows them all), not just
+        // the primary/current node — that additionally gets the focus outline in OnPaintForeground.
+        bool isSelected = node.IsSelected;
+        bool isHovered = flatIndex >= 0 && flatIndex == _hoveredIndex;
+
+        // Row background: the hover step paints first (beneath), then the constant SelectionFill
+        // composites on top — hover is no longer mutually exclusive with selection (data.md: "hover
+        // paints its neutral surface step beneath the constant fill"). The pill stays SelectionFill
+        // regardless of focus (TreeView keeps its accent when unfocused). Fills are rounded with
+        // SelectionRadius so they match the cursor outline.
+        if (isHovered && Enabled)
+            ctx.FillRoundedRect(contentArea.X, nodeY, w - reserve, itemHeight, SelectionRadius, Tokens.Surface2);
+        if (isSelected)
+        {
+            // SelectionVariant recolours the shared 14% recipe (T-2.6); Default/Custom resolve no
+            // ColorSet and fall back to the constant SelectionFill, keeping the neutral look intact.
+            var fill = SelectionVariant.Colors(Tokens) is { } variantSet
+                ? Tokens.SelectionFillFor(variantSet)
+                : Tokens.SelectionFill;
+            ctx.FillRoundedRect(contentArea.X, nodeY, w - reserve, itemHeight, SelectionRadius, fill);
+        }
+
+        // Indent guides: a vertical line per ancestor depth; the selected branch is highlighted.
+        if (ShowIndentGuides && node.Level > 0)
+        {
+            for (int d = 0; d < node.Level; d++)
+            {
+                // Snapped to a pixel centre for the same reason every other hairline is: a 1px
+                // stroke on an integer axis straddles two pixel columns at half coverage each and
+                // reads as a soft 2px rail. It cannot go through Renderer.DrawDivider, which owns
+                // its colour, because the selected branch's guide is highlighted.
+                float gx = ThemeRenderer.SnapToPixelCentre(contentArea.X + IndentFor(d) + ArrowAreaSize / 2);
+                bool active =
+                    flatIndex >= 0
+                    && selIndex >= 0
+                    && d < selLevel
+                    && AncestorAtDepth(flatIndex, d) == AncestorAtDepth(selIndex, d);
+                ctx.DrawLine(gx, nodeY, gx, nodeY + itemHeight, active ? Tokens.BorderHover : Tokens.Border, 1f);
+            }
+        }
+
+        // Expand/collapse arrow (or a spinner while the node loads its children).
+        if (node.ShowsExpander || node.IsLoading)
+            DrawArrow(ctx, contentArea.X + indent, nodeY, itemHeight, node);
+
+        // Checkbox column (when enabled): drawn between the expander and the content; the content
+        // shifts right by a fixed column for every node so labels stay aligned even where the box
+        // is suppressed (a non-checkable node reserves the space but paints no glyph).
+        if (ShowCheckBoxes)
+            DrawNodeCheckBox(ctx, node, contentArea.X + CheckBoxX(indent), nodeY, itemHeight);
+        int contentX = contentArea.X + NodeContentX(node);
+
+        // Node content — precedence: per-node paint hook → global template → structured.
+        int contentW = contentArea.X + w - contentX - 4 - reserve;
+        var bounds = new Layout.Rectangle(contentX, nodeY, contentW, itemHeight);
+
+        if (node.HostedContent is not null)
+        {
+            // A departed row's hosted control was pruned with the rebuild; realizing it again for a few
+            // frames of a shrinking band would only churn it.
+            if (flatIndex >= 0)
+                RenderHostedNode(ctx, node, bounds);
+        }
+        else if (node.PaintContent is not null)
+            node.PaintContent(ctx, BuildItemContext(node, bounds, isSelected, isHovered));
+        else if (ItemTemplate is not null)
+            ItemTemplate(ctx, BuildItemContext(node, bounds, isSelected, isHovered));
+        else
+            PaintStructuredContent(ctx, node, bounds, isHovered, isSelected, trailingCols);
+
+        return node.IsLoading;
     }
 
     private float SelectionRadius => Tokens.RadiusSm;
@@ -532,11 +636,11 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         {
             int index = IndexOfFlat(_selectedNode);
             var itemHeight = ItemHeight;
-            int nodeY = contentArea.Y + index * itemHeight - _scroller.Offset;
+            int nodeY = contentArea.Y + _reveal.RowTop(index, itemHeight) - _scroller.Offset;
             bool visible = nodeY + itemHeight > contentArea.Y && nodeY < contentArea.Y + contentArea.Height;
             if (index >= 0 && visible)
             {
-                int reserve = _contentHeight > contentArea.Height ? ScrollbarPainter.StripWidth : 0;
+                int reserve = VisualContentHeight > contentArea.Height ? ScrollbarPainter.StripWidth : 0;
                 if (SelectionStyle == TreeSelectionStyle.Outlined)
                 {
                     // Follows SelectionVariant: a resolved ColorSet tints the outline to match the fill;
@@ -646,7 +750,9 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             Tokens.FontSizeMd,
             Tokens.FontWeightNormal,
             hAlign: 0,
-            vAlign: 1
+            vAlign: 1,
+            trim: true,
+            italic: node.Italic
         );
     }
 
@@ -839,9 +945,8 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             return;
         }
 
-        // ChevronRight rotated 0° (collapsed) → 90° (expanded). The toggling node
-        // eases via _arrow; all others sit at their static angle.
-        float angle = ReferenceEquals(node, _animNode) ? _arrow.Current : (node.IsExpanded ? 90f : 0f);
+        // ChevronRight rotated 0° (collapsed) → 90° (expanded), turning with the reveal of a sliding folder.
+        float angle = ChevronAngle(node);
         IconPainter.Stroke(
             ctx,
             IconKind.ChevronRight,
@@ -855,8 +960,16 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
 
     // ── Flattening ──
 
-    private void RebuildFlatList()
+    private void RebuildFlatList() => RebuildFlatList(clamp: true, fromToggle: false);
+
+    /// <param name="clamp">False only from <see cref="ToggleExpand"/>, which clamps after its reveal starts so
+    /// the range it clamps to is the visual one.</param>
+    /// <param name="fromToggle">A rebuild any other path asks for replaces the list a live reveal indexes, so
+    /// it settles the reveal first.</param>
+    private void RebuildFlatList(bool clamp, bool fromToggle)
     {
+        if (!fromToggle)
+            SettleReveal();
         // A structure change (expand/collapse/refresh/binding) invalidates any open rename position.
         CancelRename();
 
@@ -869,7 +982,8 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
 
         var effectiveHeight = ItemHeight;
         _contentHeight = _flatNodes.Count * effectiveHeight;
-        ClampScroll();
+        if (clamp)
+            ClampScroll();
 
         if (_hosted.Count > 0)
             PruneHostedControls();
@@ -948,7 +1062,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
 
         if (_scrollbar.IsDragging)
         {
-            _scroller.SnapTo(Math.Clamp(_scrollbar.DragTo(_scrollbarTrack, x, y, _contentHeight, ViewHeight), 0, MaxScroll));
+            _scroller.SnapTo(Math.Clamp(_scrollbar.DragTo(_scrollbarTrack, x, y, VisualContentHeight, ViewHeight), 0, MaxScroll));
             RaiseScrollChangedIfMoved();
             Invalidate();
             return;
@@ -961,9 +1075,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         int newHovered = -1;
         if (!_scrollbar.IsHovered)
         {
-            var itemHeight = ItemHeight;
-            int index = (y + _scroller.Offset) / itemHeight;
-            newHovered = index >= 0 && index < _flatNodes.Count ? index : -1;
+            newHovered = _reveal.FlatIndexAt(y + _scroller.Offset, ItemHeight, _flatNodes.Count);
         }
 
         if (newHovered != _hoveredIndex)
@@ -1020,6 +1132,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     /// </summary>
     protected internal void PressNode(MouseButton button, int x, int y, bool ctrl, bool shift)
     {
+        SettleReveal();
         base.OnMouseDown(button, x, y);
 
         // A painted rename editor has no visible HWND of its own, so its clicks arrive here rather
@@ -1060,7 +1173,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         if (button != MouseButton.Left)
             return;
 
-        if (_scrollbar.BeginDrag(_scrollbarTrack, x, y, _scroller.Offset, _contentHeight, ViewHeight) is int offset)
+        if (_scrollbar.BeginDrag(_scrollbarTrack, x, y, _scroller.Offset, VisualContentHeight, ViewHeight) is int offset)
         {
             _scroller.SnapTo(Math.Clamp(offset, 0, MaxScroll));
             if (_scrollbar.IsDragging) // stepper clicks don't drag — capturing would leak
@@ -1169,7 +1282,8 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
 
     private IntPtr HandleDoubleClick(IntPtr lParam)
     {
-        int y = HighWord(lParam);
+        SettleReveal();
+        int y = ToLogicalHere(HighWord(lParam));
 
         var node = NodeAt(y);
         if (node is not null && node.ShowsExpander)
@@ -1207,37 +1321,54 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     /// modifiers as arguments: this table is process-wide, so reading it anywhere a test can reach
     /// makes that test depend on what the rest of the desktop is holding down.
     /// </summary>
-    private static bool ControlIsDown() => (NativeMethods.GetKeyState(0x11) & 0x8000) != 0; // VK_CONTROL
+    private static bool ControlIsDown() => InputState.IsKeyDown(0x11); // VK_CONTROL
 
-    private static bool ShiftIsDown() => (NativeMethods.GetKeyState(0x10) & 0x8000) != 0; // VK_SHIFT
+    private static bool ShiftIsDown() => InputState.IsKeyDown(0x10); // VK_SHIFT
 
     private TreeNode? NodeAt(int y)
     {
-        var itemHeight = ItemHeight;
-        int index = (y + _scroller.Offset) / itemHeight;
-        return index >= 0 && index < _flatNodes.Count ? _flatNodes[index] : null;
+        int index = _reveal.FlatIndexAt(y + _scroller.Offset, ItemHeight, _flatNodes.Count);
+        return index >= 0 ? _flatNodes[index] : null;
     }
 
     private bool InScrollbarStrip(int x, int y) =>
-        _contentHeight > ViewHeight && x >= _scrollbarTrack.X && x < _scrollbarTrack.X + _scrollbarTrack.Width;
+        VisualContentHeight > ViewHeight && x >= _scrollbarTrack.X && x < _scrollbarTrack.X + _scrollbarTrack.Width;
 
-    private void ToggleExpand(TreeNode node)
+    private void ToggleExpand(TreeNode node, bool animate = true)
     {
+        SettleReveal();
         bool nowExpanded = !node.IsExpanded;
 
         // Fire before the flip so a handler can populate children (or set IsLoading) first.
         if (nowExpanded)
             NodeExpanding?.Invoke(node);
 
+        int anchor = IndexOfFlat(node);
+        int before = _flatNodes.Count;
+        List<TreeNode> departed = [];
+        if (!nowExpanded && anchor >= 0)
+        {
+            int end = anchor + 1;
+            while (end < _flatNodes.Count && _flatNodes[end].Level > node.Level)
+                end++;
+            departed = _flatNodes.GetRange(anchor + 1, end - anchor - 1);
+        }
+
         node.IsExpanded = nowExpanded;
+        RebuildFlatList(clamp: false, fromToggle: true);
 
-        // Spin this node's disclosure chevron from its prior angle to the new one.
-        _animNode = node;
-        _arrow.Snap(nowExpanded ? 0f : 90f);
-        _arrow.To(nowExpanded ? 90f : 0f);
-        OwnerWindow?.FrameScheduler?.RegisterContinuous(this);
-
-        RebuildFlatList();
+        if (animate && anchor >= 0 && CanReveal())
+        {
+            int count = nowExpanded ? _flatNodes.Count - before : departed.Count;
+            float duration = nowExpanded ? Tokens.MotionOpenMs : Tokens.MotionOpenMs * Tokens.MotionExitFactor;
+            _reveal.Start(nowExpanded, anchor, count, departed, duration);
+            if (_reveal.IsLive)
+            {
+                _animNode = node;
+                (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
+            }
+        }
+        ClampScroll();
 
         if (nowExpanded)
             NodeExpanded?.Invoke(node);
@@ -1245,17 +1376,45 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             NodeCollapsed?.Invoke(node);
     }
 
+    private bool CanReveal() => IsVisualNode && Width > 0 && Height > 0 && OwnerWindow?.FrameScheduler is not null;
+
+    /// <summary>Jump a live reveal to its end, so whatever runs next sees settled rows.</summary>
+    private void SettleReveal()
+    {
+        if (!_reveal.IsLive)
+            return;
+        _reveal.Stop();
+        EndReveal();
+    }
+
+    private void EndReveal()
+    {
+        _animNode = null;
+        ClampScroll();
+        if (MeasureToContent)
+            RequestHostLayout();
+        Invalidate();
+    }
+
+    private float ChevronAngle(TreeNode node) =>
+        ReferenceEquals(node, _animNode) && _reveal.IsLive ? _reveal.Progress * 90f
+        : node.IsExpanded ? 90f
+        : 0f;
+
     void IFrameTickable.OnFrameTick(float deltaMs)
     {
         bool scrolling = _scroller.Tick(deltaMs, MaxScroll);
         RaiseScrollChangedIfMoved();
-        bool arrow = _arrow.Tick(deltaMs);
-        if (!arrow)
-            _animNode = null;
+        bool wasRevealing = _reveal.IsLive;
+        bool revealing = _reveal.Tick(deltaMs);
+        if (wasRevealing && !revealing)
+            EndReveal();
+        else if (revealing && MeasureToContent)
+            RequestHostLayout();
         if (_anyLoading)
             _spinAngle = (_spinAngle + deltaMs * 0.36f) % 360f; // ~one revolution per second
         Invalidate();
-        if (!scrolling && !arrow && !_anyLoading)
+        if (!scrolling && !revealing && !_anyLoading)
             OwnerWindow?.FrameScheduler?.UnregisterContinuous(this);
     }
 
@@ -1269,6 +1428,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
 
     private bool HandleKey(int keyCode, bool ctrl, bool shift)
     {
+        SettleReveal();
         if (_flatNodes.Count == 0)
             return false;
 
@@ -1471,6 +1631,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     // IScrollable.HandleScroll by the Window instead, so this is only hit when the tree owns a HWND.
     private IntPtr HandleMouseWheel(IntPtr wParam)
     {
+        SettleReveal();
         int delta = HighWord(wParam);
         // Floating point for the same reason as IScrollable.HandleScroll above.
         int scrollAmount = (int)((double)delta / NativeConstants.WHEEL_DELTA * WheelLinesPerDetent * LineScrollAmount);
@@ -1543,7 +1704,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         int h;
         if (MeasureToContent)
             // Always report full content height, so expanding a node grows the scroll range.
-            h = Math.Max(_flatNodes.Count * itemHeight, itemHeight);
+            h = Math.Max(VisualContentHeight, itemHeight);
         else if (HasExplicitHeight)
             h = AuthoredHeight;
         else
@@ -1558,6 +1719,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     protected internal override void OnThemeChanged()
     {
         base.OnThemeChanged();
+        SettleReveal();
         CancelRename();
         InvalidateBoxStyle();
         var itemHeight = ItemHeight;

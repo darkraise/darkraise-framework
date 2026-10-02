@@ -25,9 +25,9 @@ public partial class Window
         }
         if (
             !key.Release
-            && PreviewKeyDown?.Invoke(
+            && DispatchPreviewChord(
                 new KeyChord(key.VirtualKey, (key.Modifiers & 4) != 0, (key.Modifiers & 1) != 0, (key.Modifiers & 2) != 0)
-            ) == true
+            )
         )
             return true;
         if (epoch != _nativeInputEpoch || !ReferenceEquals(target, _inputRouter.NativeInputTarget))

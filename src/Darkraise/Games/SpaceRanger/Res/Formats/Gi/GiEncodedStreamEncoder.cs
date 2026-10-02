@@ -7,7 +7,7 @@ namespace Darkraise.Games.SpaceRanger.Res.Formats.Gi;
 /// <summary>
 /// Encodes a Bgra32 source row buffer into the RLE byte stream used by GIType 1, 2, and 3
 /// layer payloads. Inverse of GiEncodedStreamDecoder.WalkStream — same control-byte vocabulary
-/// (0x00 no-op, 0x01..0x7F skip-run, 0x80 row-skip, 0x81..0xFF write-run).
+/// (0x00/0x80 end of row, 0x01..0x7F skip-run, 0x81..0xFF write-run).
 /// </summary>
 internal static class GiEncodedStreamEncoder
 {
@@ -71,51 +71,40 @@ internal static class GiEncodedStreamEncoder
         WritePixelData writePixel
     )
     {
-        int totalPixels = width * height;
-        int idx = 0;
-
-        while (idx < totalPixels)
+        for (int y = 0; y < height; y++)
         {
-            int rowStart = (idx / width) * width;
-            bool atRowStart = idx == rowStart;
+            int rowStart = y * width;
+            int end = width;
+            while (end > 0 && !PixelQualifiesAt(bgra32Pixels, rowStart + end - 1, qualifies))
+                end--;
 
-            // Row-skip optimization: emit 0x80 when starting a row that has no qualifying pixels.
-            if (atRowStart && RowHasNoQualifyingPixels(bgra32Pixels, rowStart, width, qualifies))
+            int x = 0;
+            while (x < end)
             {
-                body.WriteByte(0x80);
-                idx += width;
-                continue;
+                bool writes = PixelQualifiesAt(bgra32Pixels, rowStart + x, qualifies);
+                int run = 0;
+                while (
+                    x + run < end && run < MaxRunLength && PixelQualifiesAt(bgra32Pixels, rowStart + x + run, qualifies) == writes
+                )
+                    run++;
+                if (writes)
+                {
+                    body.WriteByte((byte)(0x80 | run));
+                    for (int n = 0; n < run; n++)
+                    {
+                        int off = (rowStart + x + n) * 4;
+                        writePixel(bgra32Pixels[off], bgra32Pixels[off + 1], bgra32Pixels[off + 2], bgra32Pixels[off + 3], body);
+                    }
+                }
+                else
+                {
+                    body.WriteByte((byte)run);
+                }
+                x += run;
             }
 
-            if (!PixelQualifiesAt(bgra32Pixels, idx, qualifies))
-            {
-                // Skip-run of non-qualifying pixels, bounded by row end and 127.
-                int rowEnd = rowStart + width;
-                int run = 0;
-                while (idx + run < rowEnd && run < MaxRunLength && !PixelQualifiesAt(bgra32Pixels, idx + run, qualifies))
-                {
-                    run++;
-                }
-                body.WriteByte((byte)run);
-                idx += run;
-            }
-            else
-            {
-                // Write-run of qualifying pixels, bounded by row end and 127.
-                int rowEnd = rowStart + width;
-                int run = 0;
-                while (idx + run < rowEnd && run < MaxRunLength && PixelQualifiesAt(bgra32Pixels, idx + run, qualifies))
-                {
-                    run++;
-                }
-                body.WriteByte((byte)(0x80 | run));
-                for (int n = 0; n < run; n++)
-                {
-                    int off = (idx + n) * 4;
-                    writePixel(bgra32Pixels[off + 0], bgra32Pixels[off + 1], bgra32Pixels[off + 2], bgra32Pixels[off + 3], body);
-                }
-                idx += run;
-            }
+            // The decoder moves to the next row only on 0x00/0x80, so every row ends with one, empty or not.
+            body.WriteByte(0x80);
         }
     }
 
@@ -123,18 +112,6 @@ internal static class GiEncodedStreamEncoder
     {
         int off = pixelIndex * 4;
         return qualifies(pixels[off + 0], pixels[off + 1], pixels[off + 2], pixels[off + 3]);
-    }
-
-    private static bool RowHasNoQualifyingPixels(byte[] pixels, int rowStartPixel, int width, PixelQualifies qualifies)
-    {
-        for (int x = 0; x < width; x++)
-        {
-            if (PixelQualifiesAt(pixels, rowStartPixel + x, qualifies))
-            {
-                return false;
-            }
-        }
-        return true;
     }
 
     // ---- predicates ----
@@ -155,32 +132,62 @@ internal static class GiEncodedStreamEncoder
         sink.WriteByte((byte)((packed >> 8) & 0xFF));
     }
 
+    /// <summary>
+    /// The stored color is premultiplied, and the decoder divides it back out with its own rounding, so a
+    /// naive premultiply-and-quantize does not invert it: a pixel read from a file came back up to 11 levels
+    /// off when saved. Each channel instead takes the stored value the decoder turns into the nearest color,
+    /// which for a pixel that was itself decoded is the one it came from.
+    /// </summary>
     private static void WritePremultipliedRgb565(byte b, byte g, byte r, byte a, Stream sink)
     {
-        // Pre-multiply BGR by alpha/255 before quantizing to 565.
-        int bm = (b * a + 127) / 255;
-        int gm = (g * a + 127) / 255;
-        int rm = (r * a + 127) / 255;
-        int r5 = (rm * 31 + 127) / 255;
-        int g6 = (gm * 63 + 127) / 255;
-        int b5 = (bm * 31 + 127) / 255;
+        int level = 63 - Shadow(a);
+        int r5 = NearestStored.Five[level][r];
+        int g6 = NearestStored.Six[level][g];
+        int b5 = NearestStored.Five[level][b];
         ushort packed = (ushort)((r5 << 11) | (g6 << 5) | b5);
         sink.WriteByte((byte)(packed & 0xFF));
         sink.WriteByte((byte)((packed >> 8) & 0xFF));
     }
 
-    private static void WriteAlphaShadow(byte b, byte g, byte r, byte a, Stream sink)
+    private static void WriteAlphaShadow(byte b, byte g, byte r, byte a, Stream sink) => sink.WriteByte((byte)Shadow(a));
+
+    // alpha = (63 - input) * 4 in the decoder, so input = 63 - (alpha / 4) clamped to 0..63.
+    private static int Shadow(byte a) => Math.Clamp(63 - (a / 4), 0, 63);
+
+    /// <summary>For each stored alpha level (alpha = level * 4) and each 8-bit target, the 5- or 6-bit value the
+    /// decoder turns into the color closest to that target. Built once, from the decoder's own arithmetic.</summary>
+    private static class NearestStored
     {
-        // alpha = (63 - input) * 4 in the decoder, so input = 63 - (alpha / 4) clamped to 0..63.
-        int shadow = 63 - (a / 4);
-        if (shadow < 0)
+        public static readonly byte[][] Five = Build(31);
+        public static readonly byte[][] Six = Build(63);
+
+        private static byte[][] Build(int max)
         {
-            shadow = 0;
+            var table = new byte[64][];
+            var decoded = new int[max + 1];
+            for (int level = 0; level < 64; level++)
+            {
+                int alpha = level << 2;
+                for (int value = 0; value <= max; value++)
+                {
+                    byte expanded = GiEncodedStreamDecoder.Expand(value, max);
+                    // A clear pixel keeps its color as stored; the decoder divides only a partial alpha out.
+                    decoded[value] = alpha == 0 ? expanded : GiEncodedStreamDecoder.UnPremultiplyChannel(expanded, alpha);
+                }
+                var row = new byte[256];
+                for (int target = 0; target < 256; target++)
+                {
+                    int best = 0;
+                    for (int value = 1; value <= max; value++)
+                    {
+                        if (Math.Abs(decoded[value] - target) < Math.Abs(decoded[best] - target))
+                            best = value;
+                    }
+                    row[target] = (byte)best;
+                }
+                table[level] = row;
+            }
+            return table;
         }
-        if (shadow > 63)
-        {
-            shadow = 63;
-        }
-        sink.WriteByte((byte)shadow);
     }
 }

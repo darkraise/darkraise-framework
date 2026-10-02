@@ -15,6 +15,8 @@ namespace Darkraise.Win32UI.Controls;
 public class DropdownMenu : Popover
 {
     private readonly System.Collections.Generic.List<MenuItem> _items = [];
+
+    internal IReadOnlyList<MenuItem> ItemsForTest => _items;
     private readonly MenuItemsView _view;
 
     public DropdownMenu()

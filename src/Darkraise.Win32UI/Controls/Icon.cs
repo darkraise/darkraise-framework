@@ -15,7 +15,7 @@ public class Icon : Control
     private IconKind _kind;
     private float _iconSize = 24f;
     private ThemeColor _color = ThemeColor.Default;
-    private float _strokeThickness = 2f;
+    private float _strokeThickness = IconPainter.DefaultStrokeWidth;
 
     private IPathBuilder? _cachedPath;
     private IconKind _cachedKind;
@@ -119,7 +119,7 @@ public class Icon : Control
         ctx.StrokePath(
             _cachedPath,
             color,
-            _strokeThickness,
+            IconPainter.DeviceStroke(_strokeThickness, scale),
             lineCap: NativeConstants.LineCapRound,
             lineJoin: NativeConstants.LineJoinRound
         );

@@ -14,7 +14,8 @@ using Xunit;
 /// load against the SAME shared ViewModel its shim hosts it with, so every <c>{Bind ...}</c> and
 /// <c>Command="..."</c> resolves against a real member (the loader reflects these at parse time and
 /// throws a positioned <see cref="DramlParseException"/> otherwise). The app-local custom elements
-/// (SettingRow/CardHead/AccentSwatchRow/...) are registered first, exactly as the app does at startup.
+/// (AccentSwatchRow/SelectionBar/AppMark) are registered first, exactly as the app does at startup;
+/// SettingRow and CardHead are library elements.
 /// The files are read from the source tree, so no ProjectReference to the sample app's output is needed.
 /// </summary>
 [Collection("ThemeManager")]

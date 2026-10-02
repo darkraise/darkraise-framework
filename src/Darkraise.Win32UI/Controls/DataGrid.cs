@@ -197,6 +197,20 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
     public event Action<int>? RowRightClicked;
 
     /// <summary>
+    /// A single left press on a body row, with the row's source index, after the selection moved. Not
+    /// raised for the header, the scrollbar, a checkbox glyph, a combo cell, a hosted cell control that
+    /// takes the press, or a press inside an open editor.
+    /// </summary>
+    public event Action<int>? RowClicked;
+
+    /// <summary>
+    /// The second press of a left double click on the same body cell, with the row's source index. Same
+    /// exclusions as <see cref="RowClicked"/>. Raised last, after any edit the double click begins, so a
+    /// handler may tear the grid down.
+    /// </summary>
+    public event Action<int>? RowDoubleClicked;
+
+    /// <summary>
     /// Raised before a cell edit is written. Set <see cref="DataGridCellEditEventArgs.Cancel"/>
     /// to veto the commit and keep the editor open.
     /// </summary>
@@ -256,6 +270,12 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
+        if (_pendingScroll >= 0 && Height > 0 && DataAreaHeight > 0)
+        {
+            int pending = _pendingScroll;
+            _pendingScroll = -1;
+            EnsureVisible(pending);
+        }
         EnsureSortStateInitialized();
         EnsureSelectionColumn();
         _scroller.ClampTo(MaxScroll);
@@ -490,7 +510,8 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                     Tokens.FontSizeSm,
                     Tokens.FontWeightBold,
                     hAlign: HAlign(col.EffectiveHeaderAlignment),
-                    vAlign: 1
+                    vAlign: 1,
+                    trim: true
                 );
 
                 if (ownsIcon)
@@ -505,7 +526,6 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                         iconY,
                         SortIconSize,
                         glyph.WithAlpha((byte)(glyph.A * _sortOpacity)),
-                        2f,
                         rotationDeg: _sortAngle.Current
                     );
                 }
@@ -513,7 +533,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                 {
                     float iconX = x + cw - CellPaddingH - SortIconSize;
                     float iconY = originY + (HeaderHeight - SortIconSize) / 2f;
-                    IconPainter.Stroke(ctx, IconKind.ArrowUp, iconX, iconY, SortIconSize, Tokens.ForegroundSubtle, 2f);
+                    IconPainter.Stroke(ctx, IconKind.ArrowUp, iconX, iconY, SortIconSize, Tokens.ForegroundSubtle);
                 }
             }
 
@@ -734,7 +754,8 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                         Tokens.FontSizeMd,
                         Tokens.FontWeightNormal,
                         hAlign: HAlign(col.Alignment),
-                        vAlign: 1
+                        vAlign: 1,
+                        trim: true
                     );
                 }
 
@@ -1416,8 +1437,8 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                     }
                 }
 
-                bool ctrl = (NativeMethods.GetKeyState(0x11) & 0x8000) != 0; // VK_CONTROL → toggle
-                bool shift = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0; // VK_SHIFT → range
+                bool ctrl = InputState.IsKeyDown(0x11); // VK_CONTROL → toggle
+                bool shift = InputState.IsKeyDown(0x10); // VK_SHIFT → range
 
                 if (
                     col >= 0
@@ -1568,8 +1589,8 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
 
     protected internal override bool OnKeyDown(int keyCode)
     {
-        bool ctrl = (NativeMethods.GetKeyState(0x11) & 0x8000) != 0; // VK_CONTROL
-        bool shift = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0; // VK_SHIFT
+        bool ctrl = InputState.IsKeyDown(0x11); // VK_CONTROL
+        bool shift = InputState.IsKeyDown(0x10); // VK_SHIFT
         return HandleKeyDown(keyCode, ctrl, shift);
     }
 
@@ -1795,6 +1816,22 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             default:
                 return false;
         }
+    }
+
+    // A row asked for before the grid had a data area, scrolled to on the first paint that has one.
+    private int _pendingScroll = -1;
+
+    /// <summary>Scroll so row <paramref name="index"/> is fully in view; a row already visible leaves the scroll
+    /// alone. Asked before the grid has a height, it waits for the first paint that has one.</summary>
+    public void ScrollIntoView(int index)
+    {
+        if (DataAreaHeight <= 0 || Height <= 0)
+        {
+            _pendingScroll = index;
+            return;
+        }
+        _pendingScroll = -1;
+        EnsureVisible(index);
     }
 
     private void EnsureVisible(int index)

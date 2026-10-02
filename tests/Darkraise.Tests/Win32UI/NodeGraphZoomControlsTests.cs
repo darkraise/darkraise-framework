@@ -199,19 +199,34 @@ public class NodeGraphZoomControlsTests
     /// existing under that icon.
     /// </summary>
     private static Button ButtonWithIcon(GraphZoomControls controls, IconKind icon) =>
-        controls.Children.OfType<Button>().Single(b => b.Icon == icon);
+        controls.ItemsForTests.OfType<Button>().Single(b => b.Icon == icon);
 
     private static void Click(Button button) => button.Command!.Execute(button.CommandParameter);
 
+    private static void Click(Toggle toggle) => toggle.OnClick();
+
+    /// <summary>
+    /// The whole cluster, in order, buttons and toggles alike. Asserted as an exact sequence rather
+    /// than as a handful of Contains checks: the point of the test is that nothing has been added,
+    /// dropped or reordered behind the suite's back, and Contains cannot see any of those.
+    /// </summary>
     [Fact]
-    public void TheClusterContainsExactlyTheFourExpectedButtons()
+    public void TheClusterContainsExactlyTheExpectedControls()
     {
         var graph = Canvas();
         graph.Options.Chrome.ShowZoomControls = true;
+        var items = graph.ZoomControlsForTests!.ItemsForTests;
 
-        var icons = graph.ZoomControlsForTests!.Children.OfType<Button>().Select(b => b.Icon).ToList();
+        Assert.Equal(
+            [IconKind.Plus, IconKind.Minus, IconKind.Maximize, IconKind.Focus, IconKind.Ratio, IconKind.LayoutGrid, IconKind.Settings],
+            items.OfType<Button>().Select(b => b.Icon).ToList()
+        );
 
-        Assert.Equal([IconKind.Plus, IconKind.Minus, IconKind.Maximize, IconKind.Lock], icons);
+        // Toggles carry the state they are IN, so the lock reads LockOpen on an editable graph.
+        Assert.Equal(
+            [IconKind.LockOpen, IconKind.Map, IconKind.Grid3x3, IconKind.Magnet],
+            items.OfType<Toggle>().Select(t => t.Icon).ToList()
+        );
     }
 
     [Fact]
@@ -255,12 +270,12 @@ public class NodeGraphZoomControlsTests
     {
         var graph = Canvas();
         graph.Options.Chrome.ShowZoomControls = true;
-        var lockButton = ButtonWithIcon(graph.ZoomControlsForTests!, IconKind.Lock);
+        var lockButton = graph.ZoomControlsForTests!.LockForTests;
 
         Click(lockButton);
 
         Assert.False(graph.Options.Interaction.Interactive);
-        Assert.Equal(IconKind.LockOpen, lockButton.Icon);
+        Assert.Equal(IconKind.Lock, lockButton.Icon);
     }
 
     /// <summary>The lock state can be set from code — a collaboration lock, a busy state, a timer —
@@ -271,15 +286,15 @@ public class NodeGraphZoomControlsTests
     {
         var graph = Canvas();
         graph.Options.Chrome.ShowZoomControls = true;
-        var lockButton = ButtonWithIcon(graph.ZoomControlsForTests!, IconKind.Lock);
+        var lockButton = graph.ZoomControlsForTests!.LockForTests;
 
         graph.Options.Interaction.Interactive = false;
 
-        Assert.Equal(IconKind.LockOpen, lockButton.Icon);
+        Assert.Equal(IconKind.Lock, lockButton.Icon);
 
         graph.Options.Interaction.Interactive = true;
 
-        Assert.Equal(IconKind.Lock, lockButton.Icon);
+        Assert.Equal(IconKind.LockOpen, lockButton.Icon);
     }
 
     /// <summary>
@@ -295,7 +310,7 @@ public class NodeGraphZoomControlsTests
 
         graph.Options.Chrome.ShowZoomControls = true;
 
-        var lockButton = ButtonWithIcon(graph.ZoomControlsForTests!, IconKind.LockOpen);
-        Assert.Equal(IconKind.LockOpen, lockButton.Icon);
+        var lockButton = graph.ZoomControlsForTests!.LockForTests;
+        Assert.Equal(IconKind.Lock, lockButton.Icon);
     }
 }

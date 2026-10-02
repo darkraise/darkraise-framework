@@ -18,6 +18,14 @@ public partial class Window : ContainerControl
     // ── Application lifetime (UI-thread state, like all window bookkeeping) ──
     private static readonly List<Window> _openWindows = [];
 
+    // Every shown window, dialogs included. _openWindows is the APPLICATION-LIFETIME registry and
+    // deliberately drops anything with ParticipatesInShutdown false, so it cannot answer "which
+    // windows are on screen" — which is the question a process-wide scale change asks.
+    private static readonly List<Window> _liveWindows = [];
+
+    /// <summary>Every window currently shown, in the order they were shown.</summary>
+    internal static IReadOnlyList<Window> LiveWindows => _liveWindows;
+
     /// <summary>When the application exits in response to windows closing.</summary>
     public static ShutdownMode ShutdownMode { get; set; } = ShutdownMode.OnLastWindowClose;
 
@@ -43,6 +51,15 @@ public partial class Window : ContainerControl
         _openWindows.Add(this);
         MainWindow ??= this;
     }
+
+    internal void RegisterLive()
+    {
+        // Guarded like RegisterShown: Show() can re-enter on a window that already has a handle.
+        if (!_liveWindows.Contains(this))
+            _liveWindows.Add(this);
+    }
+
+    internal void UnregisterLive() => _liveWindows.Remove(this);
 
     /// <summary>
     /// Removes a destroyed window from the registry and reports whether the application
@@ -130,16 +147,109 @@ public partial class Window : ContainerControl
     private bool _trackingMouse;
     private int _pressedNcButton = NativeConstants.HTNOWHERE;
     private CharSwallowLatch _charSwallow;
+    private CharSwallowLatch _sysCharSwallow;
 
-    // Per-monitor-V2 DPI: the visual tree, layout, and input all run in logical units
-    // (1 unit == 1 px at 96 DPI). The render target maps logical to physical via its DPI,
+    // Per-monitor-V2 DPI times app zoom: the visual tree, layout, and input all run in logical units
+    // (1 unit == 1 px at 96 DPI and zoom 1.0). The render target maps logical to physical via its DPI,
     // and these helpers convert at the window boundary (client rect, mouse, native children).
+    private float _monitorScale = 1f;
+    private float _appliedZoom = 1f;
     private float _dpiScale = 1f;
 
-    /// <summary>Current DPI scale of this window (1.0 at 96 DPI, 1.5 at 144, ...).</summary>
+    /// <summary>UI scale of this window: <see cref="MonitorScale"/> times the zoom it applied
+    /// (1.0 at 96 DPI and zoom 1.0, 1.5 at 144 DPI, 1.8 at 144 DPI and zoom 1.2, ...).</summary>
     public float DpiScale => _dpiScale;
 
-    private void UpdateDpiScale() => _dpiScale = DpiUtil.ScaleFor(Handle);
+    /// <summary>DPI scale of the monitor alone (1.0 at 96 DPI). Frame metrics, the resize border and a plain
+    /// window's outer size use this; content never does.</summary>
+    public float MonitorScale => _monitorScale;
+
+    /// <summary>The <see cref="UiZoom.Factor"/> this window laid out with.</summary>
+    internal float AppliedZoom => _appliedZoom;
+
+    private void UpdateDpiScale() => AdoptScales(DpiUtil.MonitorScaleFor(Handle), UiZoom.Factor);
+
+    private void AdoptScales(float monitorScale, float zoom)
+    {
+        _monitorScale = monitorScale;
+        _appliedZoom = zoom;
+        _dpiScale = monitorScale * zoom;
+    }
+
+    internal void SetScalesForTest(float monitorScale, float zoom) => AdoptScales(monitorScale, zoom);
+
+    private readonly ZoomChangeGate _zoomGate = new();
+
+    internal ZoomChangeGate ZoomGateForTest => _zoomGate;
+
+    /// <summary>The app zoom changed. Apply it now, or hold it until this window is free.</summary>
+    internal void RequestZoom(float factor)
+    {
+        _zoomGate.Request(factor);
+        ApplyPendingZoom();
+    }
+
+    /// <summary>Apply a held zoom change if nothing blocks it any more.</summary>
+    internal void ApplyPendingZoom()
+    {
+        if (_zoomGate.TryTake(out float factor))
+            ApplyZoom(factor);
+    }
+
+    /// <summary>The router tells the window when a mouse gesture starts and ends, so a zoom change
+    /// arriving mid-drag waits for the drag rather than re-laying the tree out under it.</summary>
+    internal void NotifyGestureStateChanged(bool inProgress)
+    {
+        _zoomGate.IsGesturing = inProgress;
+        if (!inProgress)
+            ApplyPendingZoom();
+    }
+
+    private void ApplyZoom(float factor)
+    {
+        if (factor == _appliedZoom)
+            return;
+
+        // The same order WM_DPICHANGED uses: adopt the scale, re-DPI the render target, then lay out
+        // and repaint. The tree hears the new scale before anything re-lays out under it — including
+        // ResizeForZoom, whose SetWindowPos sends a synchronous WM_SIZE that runs FillChildren — so a
+        // control anchoring itself across the reflow still sees its old layout when it records.
+        AdoptScales(_monitorScale, factor);
+        _d2dManager?.ApplyScale();
+        ContainerControl.RefreshScaleTree(this);
+        ResizeForZoom();
+        FillChildren();
+        InvalidateVisual();
+        // The pointer has not moved but what is under it has.
+        _inputRouter?.RefreshHoverAtCursor();
+    }
+
+    /// <summary>A window whose outer size is derived from its content resizes here. A plain window
+    /// keeps its physical bounds and lets the layout reflow into the new logical client area.</summary>
+    private protected virtual void ResizeForZoom() { }
+
+    /// <summary>A monitor change: the monitor scale moves, the applied zoom stays.</summary>
+    internal void AdoptMonitorDpi(uint dpi) => AdoptScales(dpi == 0 ? 1f : dpi / 96f, _appliedZoom);
+
+    /// <summary>True for a window whose size is measured from its content (a dialog), so its outer size and
+    /// minimum grow with zoom. A plain window's authored size is a desktop size and ignores zoom.</summary>
+    internal virtual bool SizeIsContentDerived => false;
+
+    /// <summary>The scale that turns <see cref="Control.Width"/>/<see cref="Control.MinWidth"/> into physical
+    /// window pixels.</summary>
+    internal float SizeScale => SizeIsContentDerived ? _dpiScale : _monitorScale;
+
+    /// <summary>UI scale layout must anticipate before the HWND exists: the <see cref="LayoutDpi"/> monitor
+    /// times the current zoom; the window's own UI scale once it exists.</summary>
+    internal float LayoutUiScale => Handle != IntPtr.Zero ? _dpiScale : LayoutDpi / 96f * UiZoom.Factor;
+
+    /// <summary>The resize border belongs to the Windows frame, so it is sized at the monitor scale.</summary>
+    internal static int ResizeBorderPhysical(int thicknessLogical, float monitorScale) =>
+        Math.Max(1, DpiUtil.ToPhysical(thicknessLogical, monitorScale));
+
+    /// <summary>Setting Width/Height/X/Y on a shown window is a desktop resize, so it follows the same rule
+    /// as <see cref="Show"/>.</summary>
+    internal override float BoundsScale => SizeScale;
 
     internal int ToLogical(int physical) => DpiUtil.ToLogical(physical, _dpiScale);
 
@@ -154,6 +264,15 @@ public partial class Window : ContainerControl
 
     /// <summary>Register a native child HWND for message routing to its owning control.</summary>
     internal void RegisterNativeChild(IntPtr childHwnd, Control owner) => _nativeChildOwners[childHwnd] = owner;
+
+    internal bool HasNativeChildForTest(IntPtr childHwnd) => _nativeChildOwners.ContainsKey(childHwnd);
+
+    /// <summary>Test seam: put a control in the blink set without a real window handle.
+    /// <see cref="RegisterCaretBlinker"/> refuses to when there is none, because it also starts the
+    /// timer — so a headless suite cannot observe the removal it is the point of.</summary>
+    internal void AddCaretBlinkerForTest(Control control) => _caretBlinkers.Add(control);
+
+    internal bool HasCaretBlinkerForTest(Control control) => _caretBlinkers.Contains(control);
 
     /// <summary>Unregister a native child HWND.</summary>
     internal void UnregisterNativeChild(IntPtr childHwnd) => _nativeChildOwners.Remove(childHwnd);
@@ -254,6 +373,48 @@ public partial class Window : ContainerControl
     /// app-global shortcuts like Ctrl+Shift+P.
     /// </summary>
     public event Func<KeyChord, bool>? PreviewKeyDown;
+
+    /// <summary>
+    /// The application's own key preview, consulted by EVERY window — including the internal hosts
+    /// behind the themed dialogs, which an app never constructs itself — before that window's own
+    /// <see cref="PreviewKeyDown"/>. Returning true swallows the key exactly as the instance event
+    /// does.
+    /// <para>
+    /// A single-owner property rather than an event, deliberately: <see cref="PreviewKeyDown"/> is
+    /// multicast and only the LAST subscriber's return value gates the swallow, so a second
+    /// subscriber silently disarms the ones before it. An app-wide chord must not depend on
+    /// subscription order.
+    /// </para>
+    /// </summary>
+    public static Func<KeyChord, bool>? AppPreviewKeyDown { get; set; }
+
+    /// <summary>App zoom first, then the app hook, then this window's own. True means the key was claimed
+    /// and the caller must swallow it. Zoom sits ahead of <see cref="AppPreviewKeyDown"/> rather than in
+    /// it, because that hook is single-owner and an app that turns zoom on keeps it.</summary>
+    internal bool DispatchPreviewChord(KeyChord chord) =>
+        AppZoom.HandleChord(chord) || AppPreviewKeyDown?.Invoke(chord) == true || PreviewKeyDown?.Invoke(chord) == true;
+
+    /// <summary>
+    /// Offers an Alt chord that arrived as WM_SYSKEYDOWN to the same preview hooks a WM_KEYDOWN chord reaches.
+    /// Alt itself and F10 keep their menubar meaning and are never offered. A claimed chord arms the swallow of
+    /// this keystroke's WM_SYSCHAR, which DefWindowProc would turn into SC_KEYMENU and a beep.
+    /// </summary>
+    internal bool DispatchSystemChord(int keyCode, bool ctrl, bool shift, bool alt)
+    {
+        _sysCharSwallow.OnKeyDown();
+        if (!alt || keyCode == VirtualKeys.Alt || keyCode == VirtualKeys.F10)
+            return false;
+        if (!DispatchPreviewChord(new KeyChord(keyCode, ctrl, shift, Alt: true)))
+            return false;
+        _sysCharSwallow.OnKeyDownSwallowed();
+        return true;
+    }
+
+    /// <summary>True when this WM_SYSCHAR belongs to a chord <see cref="DispatchSystemChord"/> claimed.</summary>
+    internal bool SwallowSysChar() => _sysCharSwallow.OnChar();
+
+    /// <summary>WM_SYSKEYDOWN's context code: set when Alt was held as the key went down.</summary>
+    internal static bool AltContext(IntPtr lParam) => (lParam.ToInt64() & (1L << 29)) != 0;
 
     /// <summary>
     /// Optional custom title bar. When non-null the OS caption is suppressed
@@ -493,6 +654,7 @@ public partial class Window : ContainerControl
 
     public void Show()
     {
+        UiZoomCoordinator.EnsureInstalled();
         if (Handle == IntPtr.Zero)
         {
             int x = X != 0 ? X : CW_USEDEFAULT;
@@ -502,16 +664,17 @@ public partial class Window : ContainerControl
             CreateHandleCore(OwnerHandle, x, y, w, h);
 
             // The monitor's DPI is only known once the window exists; grow an explicitly
-            // sized window so its logical size renders at the intended physical size.
+            // sized window so its size renders at the intended physical size.
             UpdateDpiScale();
-            if (_dpiScale != 1f && Width != 0 && Height != 0)
+            float sizeScale = SizeScale;
+            if (sizeScale != 1f && Width != 0 && Height != 0)
                 NativeMethods.SetWindowPos(
                     Handle,
                     IntPtr.Zero,
                     0,
                     0,
-                    ToPhysical(Width),
-                    ToPhysical(Height),
+                    DpiUtil.ToPhysical(Width, sizeScale),
+                    DpiUtil.ToPhysical(Height, sizeScale),
                     NativeConstants.SWP_NOMOVE | NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE
                 );
         }
@@ -523,8 +686,12 @@ public partial class Window : ContainerControl
 
         _inputRouter = new InputRouter(this);
 
+        // Refreshed unconditionally, not only in the handle-zero branch above: a Show() entered with an
+        // already-created handle would otherwise hand the render target a stale/default _dpiScale.
+        UpdateDpiScale();
+
         D2DFactoryManager.Initialize();
-        _d2dManager = new D2DRenderTargetManager(Handle);
+        _d2dManager = new D2DRenderTargetManager(Handle, () => _dpiScale);
         _d2dManager.Create();
         _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext, _d2dManager);
 
@@ -572,6 +739,7 @@ public partial class Window : ContainerControl
 
         FillChildren();
         RegisterShown();
+        RegisterLive();
     }
 
     /// <summary>Repaints so a frozen reduced-motion indicator gets a paint pass to re-arm on.</summary>
@@ -1204,19 +1372,22 @@ public partial class Window : ContainerControl
                     // A new keystroke supersedes any pending char suppression from a
                     // previously swallowed key that produced no WM_CHAR (e.g. an arrow key).
                     _charSwallow.OnKeyDown();
+                    _inputRouter.DisarmAlt();
 
                     // App-level shortcut preview (e.g. Ctrl+Shift+P) — fires before the
                     // key is routed to the focused control, so it works even while a
                     // TextBox has focus. A handler returning true swallows the key.
-                    if (PreviewKeyDown is not null)
+                    // The guard lets a window with no zoom and neither hook skip the three InputState
+                    // reads on every keystroke.
+                    if (AppZoom.Enabled || AppPreviewKeyDown is not null || PreviewKeyDown is not null)
                     {
                         var chord = new KeyChord(
                             (int)wParam,
-                            (NativeMethods.GetKeyState(0x11) & 0x8000) != 0,
-                            (NativeMethods.GetKeyState(0x10) & 0x8000) != 0,
-                            (NativeMethods.GetKeyState(0x12) & 0x8000) != 0
+                            InputState.IsKeyDown(0x11),
+                            InputState.IsKeyDown(0x10),
+                            InputState.IsKeyDown(0x12)
                         );
-                        if (PreviewKeyDown(chord))
+                        if (DispatchPreviewChord(chord))
                         {
                             // TranslateMessage already queued this keystroke's WM_CHAR before the
                             // keydown reached us — swallowing the key must swallow that char too,
@@ -1236,7 +1407,7 @@ public partial class Window : ContainerControl
                         && !_inputRouter.TopmostOverlayIsMenu
                     )
                     {
-                        if ((int)wParam == 0x41 && (NativeMethods.GetKeyState(0x11) & 0x8000) != 0)
+                        if ((int)wParam == 0x41 && InputState.IsKeyDown(0x11))
                         {
                             NativeMethods.SendMessage(tb.NativeEditHandle, NativeConstants.EM_SETSEL, IntPtr.Zero, (IntPtr)(-1));
                             tb.SyncAndInvalidate();
@@ -1252,17 +1423,19 @@ public partial class Window : ContainerControl
                 case NativeConstants.WM_SYSKEYDOWN:
                 {
                     int vk = (int)wParam;
-                    bool shift = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0; // VK_SHIFT
+                    bool shift = InputState.IsKeyDown(0x10); // VK_SHIFT
                     // Shift+F10 (F10 is a system key) opens the focused control's context menu.
                     if (vk == VirtualKeys.F10 && shift)
                     {
+                        _inputRouter.DisarmAlt();
                         if (_inputRouter.HandleShiftF10())
                             return IntPtr.Zero;
                         break; // no context menu — let DefWindowProc run
                     }
-                    // Alt or F10 alone enters/exits menubar keyboard focus; consume so DefWindowProc
-                    // does not open the system menu. Unhandled (no Menu in the tree) falls through.
-                    if (_inputRouter.HandleSystemKey(vk))
+                    // Alt arms here and enters menubar focus on release (WM_KEYUP / WM_SYSKEYUP); F10
+                    // toggles now. Consumed so DefWindowProc does not open the system menu. Unhandled (no
+                    // Menu in the tree) falls through.
+                    if (_inputRouter.HandleSystemKeyDown(vk, IsKeyRepeat(lParam), InputState.IsKeyDown(0x11)))
                         return IntPtr.Zero;
                     // Alt+Down opens a date/time picker's dropdown/popover (bare Down instead steps
                     // the active segment — date-time.md's TimePicker/DatePicker keyboard tables).
@@ -1270,10 +1443,22 @@ public partial class Window : ContainerControl
                     // code to the focused control's OnKeyDown chain rather than the raw VK_DOWN.
                     if (vk == VirtualKeys.Down && _inputRouter.BubbleKeyDown(_inputRouter.FocusedControl, VirtualKeys.AltDown))
                         return IntPtr.Zero;
+                    if (DispatchSystemChord(vk, InputState.IsKeyDown(0x11), shift, AltContext(lParam)))
+                        return IntPtr.Zero;
                     break;
                 }
+                case NativeConstants.WM_SYSKEYUP:
+                    if (_inputRouter.HandleSystemKeyUp((int)wParam))
+                        return IntPtr.Zero;
+                    break;
+                case NativeConstants.WM_SYSCHAR:
+                    if (SwallowSysChar())
+                        return IntPtr.Zero;
+                    break;
                 case NativeConstants.WM_KEYUP:
                 {
+                    if (_inputRouter.HandleSystemKeyUp((int)wParam))
+                        return IntPtr.Zero;
                     if (_inputRouter.FocusedControl is TextBox tb2 && tb2.NativeEditHandle != IntPtr.Zero)
                     {
                         NativeMethods.SendMessage(tb2.NativeEditHandle, msg, wParam, lParam);
@@ -1382,9 +1567,25 @@ public partial class Window : ContainerControl
             UnsubscribeFromAmbientChanges();
             TeardownWindowResources();
             DisposeContentTree();
+            // Before NotifyWindowDestroyed: that returns early for a window the shutdown registry
+            // never held, which is every dialog.
+            UnregisterLive();
             if (NotifyWindowDestroyed(this))
                 MessageLoop.Exit();
             return IntPtr.Zero;
+        }
+
+        if (msg == NativeConstants.WM_ENTERSIZEMOVE)
+        {
+            _zoomGate.IsInSizeMove = true;
+            return base.HandleMessage(msg, wParam, lParam);
+        }
+
+        if (msg == NativeConstants.WM_EXITSIZEMOVE)
+        {
+            _zoomGate.IsInSizeMove = false;
+            ApplyPendingZoom();
+            return base.HandleMessage(msg, wParam, lParam);
         }
 
         if (msg == NativeConstants.WM_PAINT)
@@ -1418,8 +1619,8 @@ public partial class Window : ContainerControl
         {
             // LOWORD(wParam) carries the new DPI; adopt it before resizing so the WM_SIZE
             // triggered by SetWindowPos lays out and renders at the new scale.
-            _dpiScale = LowWord(wParam) / 96f;
-            _d2dManager?.SetDpi((uint)LowWord(wParam));
+            AdoptMonitorDpi((uint)LowWord(wParam));
+            _d2dManager?.ApplyScale();
             unsafe
             {
                 var suggestedRect = (RECT*)lParam;
@@ -1483,24 +1684,26 @@ public partial class Window : ContainerControl
 
     /// <summary>
     /// Client area, in LOGICAL px, that <see cref="HandleNcCalcSize"/> takes back from a custom-frame
-    /// window (one with a <see cref="TitleBar"/> — a native-caption window sizes differently) at
-    /// <paramref name="dpi"/>: <c>Width</c> off the two sides together, <c>Height</c> off the bottom
+    /// window (one with a <see cref="TitleBar"/> — a native-caption window sizes differently) for a frame at
+    /// <paramref name="monitorDpi"/>, in units of <paramref name="uiScale"/>: <c>Width</c> off the two sides together, <c>Height</c> off the bottom
     /// alone, the top being left to the caption. <see cref="Show"/> passes a size straight through as the
     /// OUTER window rect and the shave lands afterwards, so anything sizing itself to fit its own content
     /// has to account for this. Reads the same metrics the handler does, so the two cannot drift, and
     /// rounds UP out of physical units (Show scales back through <c>ToPhysical</c>): under-compensating
     /// clips content, over-compensating costs a spare pixel.
     /// </summary>
-    internal static Size NonClientLoss(uint dpi)
+    internal static Size NonClientLoss(uint monitorDpi, float uiScale)
     {
-        if (dpi == 0)
-            dpi = 96;
-        int frameX = NativeMethods.GetSystemMetricsForDpi(NativeConstants.SM_CXFRAME, dpi);
-        int frameY = NativeMethods.GetSystemMetricsForDpi(NativeConstants.SM_CYFRAME, dpi);
-        int padding = NativeMethods.GetSystemMetricsForDpi(NativeConstants.SM_CXPADDEDBORDER, dpi);
-        return new Size(ToLogicalCeil(2 * (frameX + padding), dpi), ToLogicalCeil(frameY + padding, dpi));
+        if (monitorDpi == 0)
+            monitorDpi = 96;
+        if (!(uiScale > 0f))
+            uiScale = monitorDpi / 96f;
+        int frameX = NativeMethods.GetSystemMetricsForDpi(NativeConstants.SM_CXFRAME, monitorDpi);
+        int frameY = NativeMethods.GetSystemMetricsForDpi(NativeConstants.SM_CYFRAME, monitorDpi);
+        int padding = NativeMethods.GetSystemMetricsForDpi(NativeConstants.SM_CXPADDEDBORDER, monitorDpi);
+        return new Size(ToLogicalCeil(2 * (frameX + padding), uiScale), ToLogicalCeil(frameY + padding, uiScale));
 
-        static int ToLogicalCeil(int physical, uint dpi) => (int)Math.Ceiling(physical * 96.0 / dpi);
+        static int ToLogicalCeil(int physical, float scale) => (int)Math.Ceiling(physical / (double)scale);
     }
 
     /// <summary>
@@ -1524,22 +1727,21 @@ public partial class Window : ContainerControl
         int sy = unchecked((short)((long)lParam >> 16));
         var pt = new POINT { X = sx, Y = sy };
         NativeMethods.ScreenToClient(Handle, ref pt);
-        // Convert once to logical units: everything below (chrome thicknesses, title-bar
-        // bounds, hit-testing) lives in the logical coordinate space.
+        // The resize border is a frame metric tested in physical pixels; title-bar bounds and
+        // hit-testing below live in logical units.
         int cx = ToLogical(pt.X),
             cy = ToLogical(pt.Y);
 
         NativeMethods.GetClientRect(Handle, out var physRect);
-        var rect = new Rectangle(0, 0, ToLogical(physRect.Width), ToLogical(physRect.Height));
 
         // Resize borders: only meaningful when the window is restorable AND resizable.
         if (CanResize && !NativeMethods.IsZoomed(Handle))
         {
-            int border = Math.Max(1, _chrome.ResizeBorderThickness);
-            bool atTop = cy < border;
-            bool atBottom = cy >= rect.Height - border;
-            bool atLeft = cx < border;
-            bool atRight = cx >= rect.Width - border;
+            int border = ResizeBorderPhysical(_chrome.ResizeBorderThickness, _monitorScale);
+            bool atTop = pt.Y < border;
+            bool atBottom = pt.Y >= physRect.Height - border;
+            bool atLeft = pt.X < border;
+            bool atRight = pt.X >= physRect.Width - border;
             if (atTop && atLeft)
                 return (IntPtr)NativeConstants.HTTOPLEFT;
             if (atTop && atRight)
@@ -1768,6 +1970,7 @@ public partial class Window : ContainerControl
 
     private IntPtr HandleNcLButtonDown(IntPtr wParam, IntPtr lParam)
     {
+        InputRouter?.DisarmAlt();
         if (_titleBar is null)
             return NativeMethods.DefWindowProcW(Handle, NativeConstants.WM_NCLBUTTONDOWN, wParam, lParam);
         int hit = (int)wParam;
@@ -1848,9 +2051,9 @@ public partial class Window : ContainerControl
             mmi->ptMaxTrackSize.X = info.rcWork.Width;
             mmi->ptMaxTrackSize.Y = info.rcWork.Height;
             if (MinWidth > 0)
-                mmi->ptMinTrackSize.X = ToPhysical(MinWidth);
+                mmi->ptMinTrackSize.X = DpiUtil.ToPhysical(MinWidth, SizeScale);
             if (MinHeight > 0)
-                mmi->ptMinTrackSize.Y = ToPhysical(MinHeight);
+                mmi->ptMinTrackSize.Y = DpiUtil.ToPhysical(MinHeight, SizeScale);
         }
         return IntPtr.Zero;
     }
@@ -1878,6 +2081,7 @@ public partial class Window : ContainerControl
     /// </summary>
     internal void NotifyCaptureChanged(IntPtr lostTo)
     {
+        InputRouter?.DisarmAlt();
         if (lostTo == Handle)
             return;
 
@@ -1885,7 +2089,10 @@ public partial class Window : ContainerControl
         for (int i = 0; i < live.Count; i++)
         {
             if (live[i] == lostTo)
+            {
+                InputRouter?.NotifyCaptureHandedOff();
                 return;
+            }
         }
 
         InputRouter?.HandleCaptureLost();
@@ -1896,6 +2103,8 @@ public partial class Window : ContainerControl
         if (_isActive == active)
             return;
         _isActive = active;
+        if (!active)
+            InputRouter?.DisarmAlt();
         if (_titleBar is not null)
             _titleBar.WindowActive = active;
         else
@@ -1999,9 +2208,16 @@ public partial class Window : ContainerControl
 
     internal IntPtr HandleGetMinMaxInfoForTest(IntPtr lParam) => HandleGetMinMaxInfo(lParam);
 
+    /// <summary>Test seam — drives one window message on a Window with no HWND, for the arms that
+    /// only touch managed state (the move/size loop bracket).</summary>
+    internal IntPtr HandleMessageForTest(uint msg, IntPtr wParam, IntPtr lParam) => HandleMessage(msg, wParam, lParam);
+
     /// <summary>Test seam — wires an <see cref="InputRouter"/> without a real HWND's
     /// <c>OnHandleCreated</c>, so keyboard-bubbling tests can drive a Window's routing directly.</summary>
     internal void SetInputRouterForTest(InputRouter router) => _inputRouter = router;
+
+    /// <summary>lParam bit 30 of a key message: the key was already down, i.e. an auto-repeat (or any release).</summary>
+    internal static bool IsKeyRepeat(IntPtr lParam) => ((long)lParam & (1L << 30)) != 0;
 
     /// <summary>Test seam — receives the HCURSOR a cursor apply would hand to <c>SetCursor</c>, on a Window with no HWND.</summary>
     internal Action<IntPtr>? SetCursorForTest { get; set; }
@@ -2074,6 +2290,11 @@ public partial class Window : ContainerControl
         NativeMethods.EndPaint(Handle, in ps);
     }
 
+    /// <summary>Output pixels for a capture: the logical client size times the applied zoom. The monitor scale
+    /// stays out, so a capture depends on zoom only.</summary>
+    internal static (int Width, int Height) CapturePixelSize(int logicalWidth, int logicalHeight, float zoom) =>
+        ((int)MathF.Round(logicalWidth * zoom), (int)MathF.Round(logicalHeight * zoom));
+
     /// <summary>
     /// Render the current visual tree to an offscreen 32-bpp top-down DIB and
     /// return its BGRA pixels (4 bytes/pixel, row-major from the top). Renders
@@ -2090,10 +2311,14 @@ public partial class Window : ContainerControl
             return null;
 
         NativeMethods.GetClientRect(Handle, out var rc);
-        // Capture in logical units at 96 DPI so harness output is scale-invariant.
+        // Lay out in logical units and rasterize at 96 DPI times the applied zoom, so output is invariant to
+        // the monitor scale and byte-identical to a zoom-free capture at zoom 1.0.
         int w = ToLogical(rc.Width),
             h = ToLogical(rc.Height);
         if (w <= 0 || h <= 0)
+            return null;
+        var (pw, ph) = CapturePixelSize(w, h, _appliedZoom);
+        if (pw <= 0 || ph <= 0)
             return null;
 
         IntPtr screenDc = NativeMethods.GetDC(IntPtr.Zero);
@@ -2101,8 +2326,8 @@ public partial class Window : ContainerControl
         var bmi = new BITMAPINFOHEADER
         {
             biSize = (uint)System.Runtime.InteropServices.Marshal.SizeOf<BITMAPINFOHEADER>(),
-            biWidth = w,
-            biHeight = -h, // top-down
+            biWidth = pw,
+            biHeight = -ph, // top-down
             biPlanes = 1,
             biBitCount = 32,
             biCompression = 0, // BI_RGB
@@ -2124,8 +2349,8 @@ public partial class Window : ContainerControl
                     Format = DxgiFormat.B8G8R8A8_UNORM,
                     AlphaMode = D2D1_ALPHA_MODE.Premultiplied,
                 },
-                DpiX = 96,
-                DpiY = 96,
+                DpiX = 96f * _appliedZoom,
+                DpiY = 96f * _appliedZoom,
                 Usage = D2D1_RENDER_TARGET_USAGE.None,
                 MinLevel = D2D1_FEATURE_LEVEL.Default,
             };
@@ -2136,8 +2361,8 @@ public partial class Window : ContainerControl
             {
                 Left = 0,
                 Top = 0,
-                Right = w,
-                Bottom = h,
+                Right = pw,
+                Bottom = ph,
             };
             dcRt.BindDC(memDc, in bindRect);
 
@@ -2160,7 +2385,7 @@ public partial class Window : ContainerControl
             if (D2DErrors.RenderFailed(endHr))
                 return null;
 
-            pixels = new byte[w * h * 4];
+            pixels = new byte[pw * ph * 4];
             System.Runtime.InteropServices.Marshal.Copy(bits, pixels, 0, pixels.Length);
         }
         finally
@@ -2174,8 +2399,8 @@ public partial class Window : ContainerControl
             NativeMethods.ReleaseDC(IntPtr.Zero, screenDc);
         }
 
-        width = w;
-        height = h;
+        width = pw;
+        height = ph;
         return pixels;
     }
 
@@ -2199,8 +2424,17 @@ public partial class Window : ContainerControl
         ctx.FillRoundedRectGradient(0, 0, w, h, default(CornerRadius), gradient);
     }
 
+    /// <summary>
+    /// Diagnostic hook: every wheel message after routing has run, carrying the control the pointer
+    /// hit (null when it hit nothing) and whether anything consumed the wheel — the router itself or
+    /// a scrollable ancestor. Raised for observation only; a handler cannot change the routing that
+    /// already happened.
+    /// </summary>
+    public event Action<Control?, MouseWheelEventArgs, bool>? WheelRouted;
+
     private void HandleRetainedMouseWheel(uint msg, IntPtr wParam, IntPtr lParam)
     {
+        InputRouter?.DisarmAlt();
         int screenX = LowWord(lParam);
         int screenY = HighWord(lParam);
         var pt = new POINT { X = screenX, Y = screenY };
@@ -2212,16 +2446,17 @@ public partial class Window : ContainerControl
         bool horizontal = msg == NativeConstants.WM_MOUSEHWHEEL || (LowWord(wParam) & NativeConstants.MK_SHIFT) != 0;
 
         var mods = KeyModifiers.None;
-        if ((NativeMethods.GetKeyState(0x11) & 0x8000) != 0)
-            mods |= KeyModifiers.Ctrl; // VK_CONTROL
-        if ((NativeMethods.GetKeyState(0x10) & 0x8000) != 0)
-            mods |= KeyModifiers.Shift; // VK_SHIFT
-        if ((NativeMethods.GetKeyState(0x12) & 0x8000) != 0)
+        if ((LowWord(wParam) & NativeConstants.MK_CONTROL) != 0)
+            mods |= KeyModifiers.Ctrl;
+        if ((LowWord(wParam) & NativeConstants.MK_SHIFT) != 0)
+            mods |= KeyModifiers.Shift;
+        if (InputState.IsKeyDown(0x12))
             mods |= KeyModifiers.Alt; // VK_MENU
 
         var wheelArgs = new MouseWheelEventArgs(delta, horizontal, mods, lx, ly);
         if (WheelRouter.Dispatch(target, in wheelArgs))
         {
+            WheelRouted?.Invoke(target, wheelArgs, true);
             _inputRouter?.RefreshHoverAtCursor();
             return;
         }
@@ -2231,6 +2466,7 @@ public partial class Window : ContainerControl
         {
             if (current is IScrollable scrollable && scrollable.HandleScroll(delta, horizontal))
             {
+                WheelRouted?.Invoke(target, wheelArgs, true);
                 // The content moved under a stationary cursor: re-evaluate hover so the row/control
                 // now under the pointer highlights instead of the pre-scroll one (§M #7/#29/#39).
                 // Only after a consumed scroll — a wheel over a non-scrolling area must not churn hover.
@@ -2239,6 +2475,7 @@ public partial class Window : ContainerControl
             }
             current = current.Parent;
         }
+        WheelRouted?.Invoke(target, wheelArgs, false);
     }
 
     private void PropagateRetainedMode()

@@ -238,5 +238,5 @@ public partial class NodeGraph
         }
     }
 
-    private static bool IsControlDown() => (NativeMethods.GetKeyState(0x11) & 0x8000) != 0;
+    private static bool IsControlDown() => InputState.IsKeyDown(0x11);
 }

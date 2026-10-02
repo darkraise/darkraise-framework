@@ -175,6 +175,37 @@ internal static class NavigationDemos
     {
         var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
 
+        var contextTabs = MakePosVar(TabPosition.Top, TabVariant.Elevated);
+        contextTabs.TabContextMenu = tab =>
+        {
+            var menu = new ContextMenu();
+            menu.Items.Add(new MenuItem { Text = tab.Header, IsEnabled = false });
+            menu.Items.Add(
+                new MenuItem
+                {
+                    Text = "Select",
+                    Command = new Darkraise.Mvvm.RelayCommand(() =>
+                        contextTabs.ActiveTabIndex = contextTabs.Tabs.ToList().IndexOf(tab)
+                    ),
+                }
+            );
+            return menu;
+        };
+        stack.Add(
+            Section(
+                "Tab context menu",
+                """
+                tabs.TabContextMenu = tab =>
+                {
+                    var menu = new ContextMenu();
+                    menu.Items.Add(new MenuItem { Text = tab.Header });
+                    return menu;
+                };
+                """,
+                contextTabs
+            )
+        );
+
         // Every position x variant combination.
         foreach (var position in new[] { TabPosition.Top, TabPosition.Left })
         {

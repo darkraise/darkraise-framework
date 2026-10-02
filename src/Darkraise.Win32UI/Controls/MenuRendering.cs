@@ -111,6 +111,9 @@ internal static class MenuRendering
         return y;
     }
 
+    /// <summary>The glyph a row paints in its icon column: a check mark wins over the row's own icon.</summary>
+    internal static IconKind? RowIcon(MenuItem item) => item.IsChecked ? IconKind.Check : item.Icon;
+
     /// <summary>Paint the item rows starting at <paramref name="startY"/> within a list
     /// <paramref name="width"/> wide. <paramref name="highlightedIndex"/> draws the hover fill.
     /// Rows whose vertical span falls entirely outside [<paramref name="clipTop"/>,
@@ -170,14 +173,14 @@ internal static class MenuRendering
                     MenuRowFill(item, Tokens, host)
                 );
 
-            if (item.CustomIcon is { } custom)
+            if (!item.IsChecked && item.CustomIcon is { } custom)
             {
                 var (ix, iy) = IconSlot(4, y, itemHeight);
                 custom(ctx, ix, iy, ItemIconSize, fgColor);
             }
-            else if (item.Icon.HasValue)
+            else if (RowIcon(item) is { } icon)
             {
-                var pathData = IconData.GetPathData(item.Icon.Value);
+                var pathData = IconData.GetPathData(icon);
                 if (pathData is not null)
                     DrawIcon(ctx, pathData, 4, y, itemHeight, fgColor);
             }
@@ -248,7 +251,13 @@ internal static class MenuRendering
 
         using var path = ctx.CreatePath();
         SvgPathParser.ParseToPath(path, pathData, scale);
-        ctx.StrokePath(path, color, 2f, lineCap: NativeConstants.LineCapRound, lineJoin: NativeConstants.LineJoinRound);
+        ctx.StrokePath(
+            path,
+            color,
+            IconPainter.DeviceStroke(IconPainter.DefaultStrokeWidth, scale),
+            lineCap: NativeConstants.LineCapRound,
+            lineJoin: NativeConstants.LineJoinRound
+        );
 
         ctx.RestoreState(state);
     }

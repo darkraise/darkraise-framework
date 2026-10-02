@@ -11,8 +11,7 @@ internal sealed class DialogService : IDialogService
 {
     public Task ShowMessageAsync(string message, string? title = null, MessageIcon icon = MessageIcon.None)
     {
-        var dialog = new MessageDialog();
-        dialog.Show(GetActiveOwner(), message, title ?? "Message", DialogButtons.OK, icon);
+        MessageDialog.Show(message, title ?? "Message", DialogButtons.OK, icon);
         return Task.CompletedTask;
     }
 
@@ -27,17 +26,17 @@ internal sealed class DialogService : IDialogService
 
     public Task<bool> ShowConfirmationAsync(string message, string? title = null)
     {
-        var dialog = new MessageDialog();
-        var result = dialog.Show(GetActiveOwner(), message, title ?? "Confirm", DialogButtons.YesNo, MessageIcon.Question);
-        return Task.FromResult(result == DialogResult.Yes);
+        var result = MessageDialog.Show(message, title ?? "Confirm", DialogButtons.YesNo, MessageIcon.Question);
+        return Task.FromResult(MessageDialog.IsYes(result));
     }
 
     /// <summary>
     /// Shows a modal message dialog.
     /// <para>
     /// The returned task is already completed: the dialog runs a nested message pump and this
-    /// call blocks until the user answers. Awaiting it therefore does not yield, which matters
-    /// if the caller expected to keep processing while the dialog is open.
+    /// call blocks until the user answers. Esc and the title-bar close return <see cref="DialogResult.Cancel"/>.
+    /// Awaiting it therefore does not yield, which matters if the caller expected to keep processing while
+    /// the dialog is open.
     /// </para>
     /// </summary>
     public Task<DialogResult> ShowDialogAsync(
@@ -47,8 +46,7 @@ internal sealed class DialogService : IDialogService
         MessageIcon icon = MessageIcon.None
     )
     {
-        var dialog = new MessageDialog();
-        var result = dialog.Show(GetActiveOwner(), message, title, buttons, icon);
+        var result = MessageDialog.Show(message, title, buttons, icon);
         return Task.FromResult(result);
     }
 

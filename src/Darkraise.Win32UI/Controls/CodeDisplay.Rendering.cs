@@ -29,6 +29,10 @@ public partial class CodeDisplay
     [ThemeExempt("pill-cap geometry: 1.5 = half the 3px bookmark bar's width (the §5 min(w,h)/2 clamp value itself)")]
     private const float BookmarkCapRadius = 1.5f;
 
+    // The rule bounding the current-line band, top and bottom. One device pixel, like every other
+    // hairline this control draws (the gutter separator, the indent guides).
+    private const int CurrentLineEdgeW = 1;
+
     // ── Painting ──
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
@@ -71,6 +75,11 @@ public partial class CodeDisplay
             {
                 int hy = LineYCol(_caretLine, _caretCol);
                 ctx.FillRectangle(_textX, hy, _viewTextW, _lineHeight, Tokens.Surface1);
+                // Edges, not just a fill: against a busy line the band alone is easy to lose, and a
+                // rule top and bottom is what makes the caret's row readable at a glance. Inside the
+                // band's own height so the rows above and below keep their full leading.
+                ctx.FillRectangle(_textX, hy, _viewTextW, CurrentLineEdgeW, Tokens.BorderHover);
+                ctx.FillRectangle(_textX, hy + _lineHeight - CurrentLineEdgeW, _viewTextW, CurrentLineEdgeW, Tokens.BorderHover);
             }
 
             if (IsFocused && !HasMultipleCarets && GetOccurrences().Count > 0)
@@ -114,7 +123,7 @@ public partial class CodeDisplay
                 }
                 if (_showIndentGuides && segStart == 0)
                     PaintIndentGuides(ctx, line, y, palette);
-                PaintLine(ctx, line, y, palette, segBase);
+                PaintLine(ctx, line, y, palette, segBase, SegmentColumns(line, row, segBase));
                 if (bracketColors)
                     PaintBracketColors(ctx, line, y, palette, segBase);
                 if (_inlayProviders.Count > 0)
@@ -156,8 +165,15 @@ public partial class CodeDisplay
                 int line = RowToLine(row);
                 int y = _textTop - _scrollY + row * _lineHeight;
                 bool active = IsFocused && line == _caretLine;
+                // A wrapped line owns ONE of everything the gutter says about it, on its first row —
+                // repeating the number down its continuation rows is the thing every editor gets right
+                // by leaving them blank. The change bar is the exception below: it is a bar spanning the
+                // line, so drawing it on every row is what makes it continuous.
+                bool ownsGutter = IsLineFirstRow(row, line);
                 if (_baseline is not null)
                     PaintChangeGutter(ctx, line, y, contentArea, palette); // change bar first; markers draw on top
+                if (!ownsGutter)
+                    continue;
                 if (_bookmarks.Count > 0 && _bookmarks.Contains(line))
                 {
                     int mh = Math.Min(_lineHeight - 4, 12);
@@ -181,15 +197,20 @@ public partial class CodeDisplay
                         fx,
                         fy,
                         chev,
-                        Tokens.ForegroundSubtle,
-                        2.0f
+                        Tokens.ForegroundSubtle
                     );
                 }
+                // Bold as well as full-contrast on the caret's line: colour alone separates the two
+                // states only as far as the theme's Foreground/ForegroundSubtle gap, which is narrow.
+                // The weight bits are carried here too — the gutter width is measured with them
+                // (EnsureMetrics), so a literal 0 made a non-default FontWeight paint narrower than
+                // the space reserved for it. Monospace keeps the bold advance identical, so the
+                // number stays on the same right edge.
                 ctx.DrawText(
                     (line + 1).ToString(),
                     FontFamily,
                     _fontSize,
-                    0,
+                    FontStyleBits(active ? 1 : 0),
                     active ? Tokens.Foreground : Tokens.ForegroundSubtle,
                     numLeft,
                     y,
@@ -305,13 +326,59 @@ public partial class CodeDisplay
         return _lineStartDepth;
     }
 
-    private void PaintLine(IDrawingContext ctx, int lineIndex, int y, SyntaxTheme palette, int segBase = 0)
+    /// <summary>
+    /// Paint one visual row of <paramref name="lineIndex"/>.
+    /// <para>
+    /// A wrapped row is a SLICE of its line: the whole line is drawn shifted left by
+    /// <paramref name="segBase"/> columns and cut at the right. <paramref name="segCols"/> is how
+    /// many columns this row's own slice occupies — which is NOT the wrap width whenever the row
+    /// ended on a word boundary, because a word break leaves the row short. Cutting at the wrap
+    /// width instead let the first characters of the NEXT row's word paint in that leftover space,
+    /// which is what a reader sees as a word being chopped. Zero means "no slice": draw to the
+    /// viewport edge, which is what an unwrapped line and a fold header want.
+    /// </para>
+    /// </summary>
+    /// <summary>
+    /// How many visual columns the wrapped row <paramref name="row"/> actually holds, or 0 when the
+    /// row is a whole line and needs no cut. Measured from the segment's own end, so a row that broke
+    /// early on a space is cut where its last word ends rather than where the wrap width falls.
+    /// </summary>
+    /// <summary>Test hook: the column count a wrapped row is cut at, which must be the row's own
+    /// segment and not the wrap width whenever the row ended on a word boundary.</summary>
+    internal int DebugRowCutColumns(int row)
+    {
+        EnsureVisibleLines();
+        if ((uint)row >= (uint)_visibleLines.Count)
+            return 0;
+
+        int line = _visibleLines[row];
+        int segStart = _rowStart[row];
+        int segBase = segStart <= 0 ? 0 : VisualColumn(_document.GetLine(line), segStart);
+        return SegmentColumns(line, row, segBase);
+    }
+
+    private int SegmentColumns(int lineIndex, int row, int segBase)
+    {
+        if (!_wordWrap || (uint)row >= (uint)_rowEnd.Count)
+            return 0;
+
+        string line = _document.GetLine(lineIndex);
+        int end = _rowEnd[row];
+        if (end < 0 || end >= line.Length)
+            return 0; // the last segment of a line has nothing after it to keep out
+
+        return Math.Max(0, VisualColumn(line, end) - segBase);
+    }
+
+    private void PaintLine(IDrawingContext ctx, int lineIndex, int y, SyntaxTheme palette, int segBase = 0, int segCols = 0)
     {
         string line = _document.GetLine(lineIndex);
         var tokens = _lineTokens[lineIndex];
         int rawPos = 0;
         int visCol = 0;
         float right = _textX + _viewTextW;
+        if (segCols > 0)
+            right = MathF.Min(right, _textX - _scrollX + (segCols * _charWidth));
 
         foreach (var t in tokens)
         {
@@ -1038,6 +1105,6 @@ public partial class CodeDisplay
             : Tokens.ForegroundMuted;
         float ix = r.X + (r.Width - CopyIconSize) / 2f;
         float iy = r.Y + (r.Height - CopyIconSize) / 2f;
-        IconPainter.Stroke(ctx, kind, ix, iy, CopyIconSize, color, 2f);
+        IconPainter.Stroke(ctx, kind, ix, iy, CopyIconSize, color);
     }
 }

@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Dialogs;
 
 using Darkraise.Dialogs;
+using Darkraise.Win32UI.Controls;
 
 /// <summary>
 /// Public entry point for the framework's built-in themed dialogs (rendered with Win32UI
@@ -12,43 +13,54 @@ using Darkraise.Dialogs;
 /// </summary>
 public static class ThemedDialogs
 {
-    public static void Info(string message, string? title = null) =>
-        ShowMessage(message, title ?? "Information", DialogButtons.OK, MessageIcon.Information);
+    /// <summary>
+    /// Raised on the UI thread right after a blocking themed dialog is shown, before the user can answer.
+    /// The argument is the dialog's window. Meant for automation and screenshots; a handler must not
+    /// block.
+    /// </summary>
+    public static event Action<Window>? Shown;
 
-    public static void Warning(string message, string? title = null) =>
-        ShowMessage(message, title ?? "Warning", DialogButtons.OK, MessageIcon.Warning);
+    internal static void RaiseShown(Window dialog) => Shown?.Invoke(dialog);
 
-    public static void Error(string message, string? title = null) =>
-        ShowMessage(message, title ?? "Error", DialogButtons.OK, MessageIcon.Error);
+    /// <summary>The four message entry points, so each one's defaults are testable without showing it.</summary>
+    internal enum ThemedMessage
+    {
+        Info,
+        Warning,
+        Error,
+        Confirm,
+    }
+
+    internal static WindowDialog BuildMessage(ThemedMessage kind, string message, string? title) =>
+        kind switch
+        {
+            ThemedMessage.Info => MessageDialog.Build(message, title ?? "Information", DialogButtons.OK, MessageIcon.Information),
+            ThemedMessage.Warning => MessageDialog.Build(message, title ?? "Warning", DialogButtons.OK, MessageIcon.Warning),
+            ThemedMessage.Error => MessageDialog.Build(message, title ?? "Error", DialogButtons.OK, MessageIcon.Error),
+            _ => MessageDialog.Build(message, title ?? "Confirm", DialogButtons.YesNo, MessageIcon.Question),
+        };
+
+    public static void Info(string message, string? title = null) => ShowMessage(ThemedMessage.Info, message, title);
+
+    public static void Warning(string message, string? title = null) => ShowMessage(ThemedMessage.Warning, message, title);
+
+    public static void Error(string message, string? title = null) => ShowMessage(ThemedMessage.Error, message, title);
 
     /// <summary>Yes/No confirmation. Returns true when the user chooses Yes.</summary>
     public static bool Confirm(string message, string? title = null) =>
-        new MessageDialog().Show(
-            DialogModalHost.ActiveOwner(),
-            message,
-            title ?? "Confirm",
-            DialogButtons.YesNo,
-            MessageIcon.Question
-        ) == DialogResult.Yes;
+        MessageDialog.IsYes(ShowMessage(ThemedMessage.Confirm, message, title));
 
     /// <summary>Prompt for a single line of text. Returns null if cancelled.</summary>
     public static string? Prompt(string message, string? title = null, string? defaultValue = null) =>
-        new InputDialog().Show(DialogModalHost.ActiveOwner(), message, title ?? "Input", defaultValue);
+        InputDialog.Show(message, title ?? "Input", defaultValue);
 
     /// <summary>Pick an existing file to open. Returns null if cancelled.</summary>
     public static string? OpenFile(string? title = null, string? filter = null, string? initialDir = null) =>
-        new FileBrowserDialog().Show(
-            DialogModalHost.ActiveOwner(),
-            FileBrowserMode.Open,
-            title ?? "Open file",
-            filter,
-            initialDir,
-            null
-        );
+        RunPicker(FileBrowserMode.Open, title ?? "Open file", filter, initialDir, null, multiSelect: false).Path;
 
     /// <summary>Pick one or more existing files to open. Returns null if cancelled.</summary>
     public static IReadOnlyList<string>? OpenFiles(string? title = null, string? filter = null, string? initialDir = null) =>
-        new FileBrowserDialog().ShowMany(DialogModalHost.ActiveOwner(), title ?? "Open files", filter, initialDir);
+        RunPicker(FileBrowserMode.Open, title ?? "Open files", filter, initialDir, null, multiSelect: true).Paths;
 
     /// <summary>Pick a destination path to save to. Returns null if cancelled.</summary>
     public static string? SaveFile(
@@ -56,27 +68,26 @@ public static class ThemedDialogs
         string? filter = null,
         string? initialDir = null,
         string? defaultName = null
-    ) =>
-        new FileBrowserDialog().Show(
-            DialogModalHost.ActiveOwner(),
-            FileBrowserMode.Save,
-            title ?? "Save file",
-            filter,
-            initialDir,
-            defaultName
-        );
+    ) => RunPicker(FileBrowserMode.Save, title ?? "Save file", filter, initialDir, defaultName, multiSelect: false).Path;
 
     /// <summary>Pick a folder. Returns null if cancelled.</summary>
     public static string? SelectFolder(string? title = null, string? initialDir = null) =>
-        new FileBrowserDialog().Show(
-            DialogModalHost.ActiveOwner(),
-            FileBrowserMode.Folder,
-            title ?? "Select folder",
-            null,
-            initialDir,
-            null
-        );
+        RunPicker(FileBrowserMode.Folder, title ?? "Select folder", null, initialDir, null, multiSelect: false).Path;
 
-    private static void ShowMessage(string message, string title, DialogButtons buttons, MessageIcon icon) =>
-        new MessageDialog().Show(DialogModalHost.ActiveOwner(), message, title, buttons, icon);
+    private static FilePicker RunPicker(
+        FileBrowserMode mode,
+        string title,
+        string? filter,
+        string? initialDir,
+        string? defaultName,
+        bool multiSelect
+    )
+    {
+        var picker = FilePickerFactory.Create(mode, title, filter, initialDir, defaultName, multiSelect);
+        DialogModalHost.Run(picker.Dialog, DialogModalHost.ActiveOwnerWindow(), picker.View.FocusList);
+        return picker;
+    }
+
+    private static DialogResult ShowMessage(ThemedMessage kind, string message, string? title) =>
+        DialogModalHost.Run(BuildMessage(kind, message, title), DialogModalHost.ActiveOwnerWindow());
 }

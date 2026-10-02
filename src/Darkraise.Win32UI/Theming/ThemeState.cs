@@ -4,7 +4,7 @@ using Darkraise.Win32UI.Application;
 namespace Darkraise.Win32UI.Theming;
 
 /// <summary>
-/// The persisted theme state — the eight enum/scalar axes only. Stores <see cref="Mode"/> (not the
+/// The persisted theme state — the eight enum/scalar axes plus the font family override. Stores <see cref="Mode"/> (not the
 /// derived <c>Theme</c>) so a "follow system" choice survives. Custom accent/surface and the surface
 /// recipe are deferred (see spec §12).
 /// </summary>
@@ -24,6 +24,10 @@ public sealed class ThemeState
     /// <summary>UI density axis. Absent in pre-density saves ⇒ deserializes to Comfortable (back-compat).</summary>
     public Density Density { get; set; } = Density.Comfortable;
 
+    /// <summary>UI font family override. Null (the default, and the value in every pre-font save) means
+    /// the active preset's family.</summary>
+    public string? FontFamily { get; set; }
+
     /// <summary>Copy the persisted axes from <paramref name="other"/> into this instance (in place).</summary>
     public void CopyFrom(ThemeState other)
     {
@@ -37,6 +41,7 @@ public sealed class ThemeState
         WindowBorderIntensity = other.WindowBorderIntensity;
         AccentTitleBar = other.AccentTitleBar;
         Density = other.Density;
+        FontFamily = other.FontFamily;
     }
 
     /// <summary>Project an <see cref="ApplicationConfiguration"/> onto a ThemeState (first run / no saved file).</summary>
@@ -54,6 +59,7 @@ public sealed class ThemeState
             WindowBorderIntensity = config.WindowBorderIntensity,
             AccentTitleBar = config.AccentTitleBar,
             Density = config.Density,
+            FontFamily = null,
         };
     }
 }

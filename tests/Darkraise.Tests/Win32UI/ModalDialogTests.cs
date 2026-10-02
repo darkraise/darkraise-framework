@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Dialogs;
@@ -10,6 +10,63 @@ using Darkraise.Win32UI.Theming;
 public class ModalDialogTests
 {
     public ModalDialogTests() => ThemeManager.Initialize();
+
+    // A modal whose content is taller than the old hard 600px cap. The cap meant the only route to a
+    // taller dialog was an authored CardHeight, and a caller reaching for one had to reproduce the
+    // dialog's own private chrome constants to work out what to author.
+    private static ModalDialog TallContentDialog(int? maxAuto = null) =>
+        new()
+        {
+            Title = "Tall",
+            Content = new Panel { Width = 400, Height = 900 },
+            MaxAutoHeight = maxAuto,
+        };
+
+    [Fact]
+    public void TitlePainter_ReservesTheSameSlotAsATitleIcon()
+    {
+        var bounds = new Rectangle(0, 0, 1200, 900);
+        var withIcon = new ModalDialog { Title = "Ship", TitleIcon = IconKind.Rocket };
+        var withPainter = new ModalDialog { Title = "Ship", TitlePainter = (_, _, _, _, _) => { } };
+
+        Assert.Equal(withIcon.CardRectForTests(bounds).Width, withPainter.CardRectForTests(bounds).Width);
+    }
+
+    [Fact]
+    public void Subtitle_WidensTheCard()
+    {
+        var bounds = new Rectangle(0, 0, 1200, 900);
+        // Long enough on both sides to clear the MinCardW floor, or the clamp hides the difference.
+        var bare = new ModalDialog { Title = "Ship configuration" };
+        var named = new ModalDialog { Title = "Ship configuration", Subtitle = "PlayerFleetAlphaEscortWing" };
+
+        Assert.True(
+            named.CardRectForTests(bounds).Width > bare.CardRectForTests(bounds).Width,
+            "a header carrying a subtitle must measure wider than one without"
+        );
+    }
+
+    [Fact]
+    public void AutoHeight_GrowsPastSixHundred_WhenTheWindowAllows()
+    {
+        var card = TallContentDialog().CardRectForTests(new Rectangle(0, 0, 1200, 1100));
+        Assert.True(card.Height > 600, $"expected the card to exceed the old 600px cap, got {card.Height}");
+    }
+
+    [Fact]
+    public void AutoHeight_StillFitsInsideTheWindow()
+    {
+        var bounds = new Rectangle(0, 0, 1200, 700);
+        var card = TallContentDialog().CardRectForTests(bounds);
+        Assert.True(card.Height <= bounds.Height, $"card {card.Height} overflowed a {bounds.Height} window");
+    }
+
+    [Fact]
+    public void MaxAutoHeight_StillCapsWhenSet()
+    {
+        var card = TallContentDialog(maxAuto: 500).CardRectForTests(new Rectangle(0, 0, 1200, 1100));
+        Assert.Equal(500, card.Height);
+    }
 
     [Fact]
     public void CloseButton_Hover_PaintsSubtleHoverFillAtRadiusSm()
@@ -135,6 +192,29 @@ public class ModalDialogTests
         var ctx = new RecordingDrawingContext();
         VisualTreeRenderer.Render(dialog, ctx, w, h);
         return Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRectWithBorder");
+    }
+
+    [Fact]
+    public void ExplicitCard_UsesConfiguredOuterMargin_AcrossOwnerResizes()
+    {
+        using var dialog = new ModalDialog
+        {
+            CardWidth = 960,
+            CardHeight = 760,
+            OuterMargin = 24,
+        };
+        var small = RenderCard(dialog, 800, 600);
+        Assert.Equal(24, small.X);
+        Assert.Equal(24, small.Y);
+        Assert.Equal(752, small.W);
+        Assert.Equal(552, small.H);
+        var large = RenderCard(dialog, 1400, 1000);
+        Assert.Equal(960, large.W);
+        Assert.Equal(760, large.H);
+        dialog.OuterMargin = 12;
+        var changed = RenderCard(dialog, 800, 600);
+        Assert.Equal(12, changed.X);
+        Assert.Equal(776, changed.W);
     }
 
     [Fact]

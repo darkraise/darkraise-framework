@@ -125,6 +125,37 @@ public class AdornedInputTests
     }
 
     [Fact]
+    public void SuffixFillsEdge_DropsTheTrailingInset_AndKeepsTheLeadingOne()
+    {
+        var suffix = new NumberInputStepper { Width = 28 };
+        var adorned = new AdornedInput
+        {
+            Prefix = new Panel { Width = 10, Height = 10 },
+            Suffix = suffix,
+            SuffixFillsEdge = true,
+        };
+
+        var inset = adorned.InputBox.InnerTextPadding;
+        Assert.Equal(inset, adorned.Padding.Left);
+        Assert.Equal(0, adorned.Padding.Right);
+
+        adorned.IsVisualNode = true;
+        adorned.ArrangeOverride(new Darkraise.Win32UI.Layout.Rectangle(0, 0, 240, ThemeManager.Current.ControlHeight));
+        Assert.Equal(240 - suffix.Width, suffix.X); // flush against the surface, like NumberInput's own column
+    }
+
+    [Fact]
+    public void SuffixFillsEdge_SurvivesADensityChange()
+    {
+        var suffix = new NumberInputStepper { Width = 28 };
+        var adorned = new AdornedInput { Suffix = suffix, SuffixFillsEdge = true };
+
+        adorned.OnThemeChanged(); // a density switch re-applies the affix inset
+
+        Assert.Equal(0, adorned.Padding.Right);
+    }
+
+    [Fact]
     public void Affix_PadsOnlyItsOwnSide()
     {
         var adorned = new AdornedInput

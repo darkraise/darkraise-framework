@@ -408,4 +408,257 @@ public class ResizableTests
         Assert.Equal(60 + 40 + 8, size.Height);
         Assert.Equal(120, size.Width); // max of the two panels' hug widths
     }
+
+    // ── Collapse ──
+
+    [Fact]
+    public void Collapse_HidesThePaneAndItsHandle_AndTheSiblingFillsTheGroup()
+    {
+        var r = TwoPane(0.3f);
+        Arrange(r, 520, 120);
+        var right = r.Right!;
+
+        r.SetPanelCollapsed(1, true);
+
+        Assert.True(r.IsPanelCollapsed(1));
+        Assert.False(r.IsPanelCollapsed(0));
+        Assert.False(right.Visible);
+        Assert.Equal(0, r.PanelRectForTest(1).Width);
+        Assert.Equal(0f, r.SizeForTest(1));
+        Assert.Equal(100f, r.SizeForTest(0), 1);
+        Assert.Equal(new Rectangle(0, 0, 520, 120), r.PanelRectForTest(0));
+        Assert.False(r.HandleForTest(0).Visible);
+    }
+
+    [Fact]
+    public void Collapse_TheFirstPane_LetsTheSecondStartAtTheEdge()
+    {
+        var r = TwoPane(0.3f);
+        Arrange(r, 520, 120);
+
+        r.SetPanelCollapsed(0, true);
+
+        Assert.False(r.Left!.Visible);
+        Assert.Equal(new Rectangle(0, 0, 520, 120), r.PanelRectForTest(1));
+        Assert.False(r.HandleForTest(0).Visible);
+    }
+
+    [Fact]
+    public void Collapse_KeepsTheContentAChild_AndDoesNotDisposeIt()
+    {
+        var r = TwoPane();
+        Arrange(r, 520, 120);
+        var right = r.Right!;
+
+        r.SetPanelCollapsed(1, true);
+
+        Assert.Contains(right, r.Children);
+        Assert.Same(r, right.Parent);
+        Assert.Same(right, r.Right);
+        Assert.False(right.IsDisposed);
+    }
+
+    [Fact]
+    public void Restore_BringsBackTheDraggedShareAndTheHandle()
+    {
+        var r = TwoPane(0.3f);
+        Arrange(r, 520, 120);
+        r.ResizeFromHandleForTest(0, 350f);
+        float dragged = r.SizeForTest(0);
+        var leftBefore = r.PanelRectForTest(0);
+        var rightBefore = r.PanelRectForTest(1);
+        Assert.True(dragged > 40f);
+
+        r.SetPanelCollapsed(1, true);
+        Arrange(r, 520, 120);
+        r.SetPanelCollapsed(1, false);
+        Arrange(r, 520, 120);
+
+        Assert.False(r.IsPanelCollapsed(1));
+        Assert.True(r.Right!.Visible);
+        Assert.True(r.HandleForTest(0).Visible);
+        Assert.Equal(dragged, r.SizeForTest(0), 1);
+        Assert.Equal(leftBefore, r.PanelRectForTest(0));
+        Assert.Equal(rightBefore, r.PanelRectForTest(1));
+    }
+
+    [Fact]
+    public void Collapse_IsIdempotent_AndRestoreOfAnOpenPaneChangesNothing()
+    {
+        var r = TwoPane(0.3f);
+        Arrange(r, 520, 120);
+
+        r.SetPanelCollapsed(1, false);
+        Assert.Equal(30f, r.SizeForTest(0), 1);
+
+        r.SetPanelCollapsed(1, true);
+        r.SetPanelCollapsed(1, true);
+        r.SetPanelCollapsed(1, false);
+        Arrange(r, 520, 120);
+        Assert.Equal(30f, r.SizeForTest(0), 1);
+    }
+
+    [Fact]
+    public void Collapse_OutOfRangeIndex_Throws()
+    {
+        var r = TwoPane();
+        Assert.Throws<System.ArgumentOutOfRangeException>(() => r.SetPanelCollapsed(2, true));
+        Assert.Throws<System.ArgumentOutOfRangeException>(() => r.IsPanelCollapsed(-1));
+    }
+
+    [Fact]
+    public void Collapse_BlocksDragsAndNudgesOnTheHiddenPair()
+    {
+        var r = TwoPane(0.3f);
+        Arrange(r, 520, 120);
+        r.SetPanelCollapsed(1, true);
+
+        r.ResizeFromHandleForTest(0, 100f);
+        r.NudgeHandleForTest(0, -10f);
+        r.SetPanelCollapsed(1, false);
+
+        Assert.Equal(30f, r.SizeForTest(0), 1);
+    }
+
+    [Fact]
+    public void Collapse_ContentReplacedWhileCollapsed_StaysHidden()
+    {
+        var r = TwoPane();
+        r.SetPanelCollapsed(1, true);
+
+        var replacement = new Panel();
+        r.Right = replacement;
+
+        Assert.False(replacement.Visible);
+        Assert.True(r.IsPanelCollapsed(1));
+    }
+
+    [Fact]
+    public void Collapse_LastOfThree_HidesOnlyTheHandleBesideIt()
+    {
+        var r = new Resizable();
+        r.AddPanel(new Panel(), size: 30);
+        r.AddPanel(new Panel(), size: 30);
+        r.AddPanel(new Panel(), size: 40);
+        Arrange(r, 600, 100);
+
+        r.SetPanelCollapsed(2, true);
+
+        Assert.True(r.HandleForTest(0).Visible);
+        Assert.False(r.HandleForTest(1).Visible);
+        var a = r.PanelRectForTest(0);
+        var b = r.PanelRectForTest(1);
+        Assert.Equal(0, a.X);
+        Assert.Equal(a.X + a.Width, r.HandleForTest(0).X);
+        Assert.Equal(r.HandleForTest(0).X + 8, b.X);
+        Assert.Equal(600, b.X + b.Width); // the two left fill the group, one handle between them
+        Assert.True(System.Math.Abs(a.Width - b.Width) <= 1); // 30:30 shares
+    }
+
+    [Fact]
+    public void Collapse_MiddleOfThree_HidesBothHandlesBesideIt()
+    {
+        var r = new Resizable();
+        r.AddPanel(new Panel(), size: 30);
+        r.AddPanel(new Panel(), size: 40);
+        r.AddPanel(new Panel(), size: 30);
+        Arrange(r, 600, 100);
+
+        r.SetPanelCollapsed(1, true);
+
+        Assert.False(r.HandleForTest(0).Visible);
+        Assert.False(r.HandleForTest(1).Visible);
+        var a = r.PanelRectForTest(0);
+        var c = r.PanelRectForTest(2);
+        Assert.Equal(0, a.X);
+        Assert.Equal(a.X + a.Width, c.X);
+        Assert.Equal(600, c.X + c.Width);
+    }
+
+    private sealed class CountingHost : Panel
+    {
+        public int Layouts;
+
+        public override void PerformLayout()
+        {
+            Layouts++;
+            base.PerformLayout();
+        }
+    }
+
+    [Fact]
+    public void Collapse_AndRestore_EachAskTheHostForOneLayout()
+    {
+        var host = new CountingHost();
+        var r = TwoPane(0.3f);
+        host.Add(r);
+        Arrange(r, 520, 120);
+
+        host.Layouts = 0;
+        r.SetPanelCollapsed(1, true);
+        Assert.Equal(1, host.Layouts);
+
+        host.Layouts = 0;
+        r.SetPanelCollapsed(1, false);
+        Assert.Equal(1, host.Layouts);
+    }
+
+    private sealed class SeedingSplit : Resizable
+    {
+        public float SeedTo = 0.25f;
+
+        public override void PerformLayout()
+        {
+            if (Width > 0)
+                SeedLeftFraction(SeedTo);
+            base.PerformLayout();
+        }
+    }
+
+    [Fact]
+    public void SeedLeftFraction_SetsTheSplitFromInsideLayout_WithoutAskingTheHost()
+    {
+        var host = new CountingHost();
+        var r = new SeedingSplit { Left = new Panel(), Right = new Panel() };
+        host.Add(r);
+        Arrange(r, 520, 120);
+        Assert.Equal(25f, r.SizeForTest(0), 1);
+
+        host.Layouts = 0;
+        r.SeedTo = 0.4f;
+        r.PerformLayout();
+
+        Assert.Equal(40f, r.SizeForTest(0), 1);
+        Assert.Equal(205, r.PanelRectForTest(0).Width); // 40% of 512 usable
+        Assert.Equal(0, host.Layouts);
+    }
+
+    [Fact]
+    public void SeedLeftFraction_RaisesNoCommit()
+    {
+        var r = new SeedingSplit { Left = new Panel(), Right = new Panel() };
+        bool raised = false;
+        r.LeftFractionCommitted += _ => raised = true;
+
+        Arrange(r, 520, 120);
+
+        Assert.False(raised);
+    }
+
+    [Fact]
+    public void Collapse_MeasureLeavesOutTheHiddenPaneAndHandle()
+    {
+        var r = new Resizable
+        {
+            Orientation = Orientation.Horizontal,
+            Left = new Marker { FixedMeasure = new Size(100, 50) },
+            Right = new Marker { FixedMeasure = new Size(150, 80) },
+        };
+        r.SetPanelCollapsed(1, true);
+
+        var size = r.MeasureOverride(new Size(int.MaxValue, int.MaxValue));
+
+        Assert.Equal(100, size.Width);
+        Assert.Equal(50, size.Height);
+    }
 }

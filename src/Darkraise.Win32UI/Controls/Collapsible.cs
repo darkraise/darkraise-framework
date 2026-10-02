@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using System;
 using Darkraise.Win32UI.Graphics;
@@ -42,28 +42,101 @@ public class Collapsible : Panel, IFrameTickable
     protected override bool ActivatesOnEnter => true;
     protected override bool ActivatesOnSpace => true;
 
-    private bool _largeHeader;
+    private CollapsibleHeaderSize _headerSize = CollapsibleHeaderSize.Default;
 
     /// <summary>
-    /// When true, the header row is <c>Tokens.CellLg</c> (40) instead of the default
-    /// <c>Tokens.Cell</c> (32) — set by <see cref="Accordion.AddPane"/> for its panes
-    /// (containers.md: "Pane header: height CellLg (40) for the default reading-oriented accordion").
+    /// How tall the header row is. <see cref="CollapsibleHeaderSize.Large"/> is what
+    /// <see cref="Accordion.AddPane"/> gives its panes (containers.md: "Pane header: height CellLg
+    /// (40) for the default reading-oriented accordion"); <see cref="CollapsibleHeaderSize.Compact"/>
+    /// is for a sidebar section, which is a navigation row rather than something to read.
     /// </summary>
-    internal bool LargeHeader
+    public CollapsibleHeaderSize HeaderSize
     {
-        get => _largeHeader;
+        get => _headerSize;
         set
         {
-            if (_largeHeader == value)
+            if (_headerSize == value)
                 return;
-            _largeHeader = value;
+            _headerSize = value;
             Padding = HeaderStripPadding;
             RequestHostLayout();
             Invalidate();
         }
     }
 
-    private int HeaderHeight => _largeHeader ? Tokens.CellLg : Tokens.Cell;
+    private ChevronPlacement _chevronPlacement = ChevronPlacement.Trailing;
+
+    /// <summary>Which end of the header the chevron sits at. <see cref="ChevronPlacement.Leading"/> is the
+    /// sidebar-section look, where the chevron reads as the row's disclosure control.</summary>
+    public ChevronPlacement ChevronPlacement
+    {
+        get => _chevronPlacement;
+        set
+        {
+            if (_chevronPlacement == value)
+                return;
+            _chevronPlacement = value;
+            RequestHostLayout();
+            Invalidate();
+        }
+    }
+
+    private float TrailingInset => _chevronPlacement == ChevronPlacement.Trailing ? ChevronReserve : Tokens.SpacingSm;
+
+    private int HeaderHeight =>
+        _headerSize switch
+        {
+            CollapsibleHeaderSize.Compact => Tokens.CellSm,
+            CollapsibleHeaderSize.Large => Tokens.CellLg,
+            _ => Tokens.Cell,
+        };
+
+    private Control? _headerActions;
+
+    /// <summary>
+    /// A control seated at the trailing edge of the header row, inboard of the chevron — the actions
+    /// that belong to this section rather than to its content.
+    /// <para>It lives in <see cref="ContainerControl.Children"/> so it paints and hit-tests normally,
+    /// but it is arranged by <see cref="PerformLayout"/> rather than by the content flow: the header
+    /// is reserved padding, not a row the layout knows about. A press that lands on it does not reach
+    /// the header's own toggle, so a button here cannot also collapse the section.
+    /// </para>
+    /// </summary>
+    public Control? HeaderActions
+    {
+        get => _headerActions;
+        set
+        {
+            if (ReferenceEquals(_headerActions, value))
+                return;
+            if (_headerActions is not null)
+                Remove(_headerActions);
+            _headerActions = value;
+            if (value is not null)
+                Add(value);
+            RequestHostLayout();
+            Invalidate();
+        }
+    }
+
+    /// <summary>Width the chevron reserves at the trailing edge of the header.</summary>
+    private float ChevronReserve => Tokens.SpacingSm + ChevronSize;
+
+    private const float ChevronSize = 16f;
+
+    /// <summary>Whether this pane asks for a share of the accordion's leftover height instead of
+    /// being sized by its content. See <see cref="Accordion.AddPane"/>.</summary>
+    public bool FillsAvailableHeight { get; set; }
+
+    /// <summary>The live 0..1 reveal, for an <see cref="Accordion"/> sharing height by it.</summary>
+    internal float OpenFraction => _openFraction;
+
+    internal int HeaderHeightForLayout => HeaderHeight;
+
+    /// <summary>The whole pane's height when fully open, written by the hosting <see cref="Accordion"/>
+    /// for a filling pane. A filling pane's arranged height tracks its tween, so its content is laid out
+    /// at this height for the whole slide and the clip reveals it, instead of being resized every frame.</summary>
+    internal int FillOpenHeight { get; set; }
 
     // Header-row hover/press state, gated the same way as ToggleSwitch's _overSwitch/_pressInSwitch:
     // the whole control's IsHovered/IsPressed can in principle be set from anywhere in its bounds,
@@ -207,6 +280,51 @@ public class Collapsible : Panel, IFrameTickable
         return new Size(HasExplicitWidth ? AuthoredWidth : contentW, HeaderHeight + contentH);
     }
 
+    /// <summary>
+    /// Arranges the two things the content flow cannot: the seated header actions, which live in the
+    /// reserved strip, and the content, which is given the whole box beneath that strip when this pane
+    /// has been handed MORE height than its content needs (an <see cref="Accordion"/> filling pane).
+    /// <para>The content keeps its natural height whenever the pane is content-sized, tween included:
+    /// a slide works by clipping a full-height child, and re-arranging it to the tweened height every
+    /// frame would resize the content instead of revealing it.</para>
+    /// </summary>
+    public override void PerformLayout()
+    {
+        if (!IsVisualNode || Width <= 0 || Height <= 0)
+        {
+            base.PerformLayout();
+            return;
+        }
+
+        int header = HeaderHeight;
+
+        if (_headerActions is { Visible: true } actions)
+        {
+            int chevronReserve = _chevronPlacement == ChevronPlacement.Trailing ? (int)MathF.Ceiling(ChevronReserve) : 0;
+            int room = Math.Max(0, Width - chevronReserve - Tokens.SpacingSm * 2);
+            var seat = actions.Measure(new Size(room, header));
+            int w = Math.Min(seat.Width, room);
+            int h = Math.Min(seat.Height, header);
+            int x = Math.Max(0, Width - chevronReserve - Tokens.SpacingSm - w);
+            _actionsSeat = new Rectangle(x, Math.Max(0, (header - h) / 2), w, h);
+            actions.ArrangeOverride(_actionsSeat);
+        }
+        else
+        {
+            _actionsSeat = default;
+        }
+
+        if (_content is { Visible: true } content)
+        {
+            int natural = _animating ? _contentNaturalHeight : content.Measure(new Size(Math.Max(Width, 0), int.MaxValue)).Height;
+            int remaining = Math.Max(0, Height - header);
+            int arranged = Math.Max(natural, remaining);
+            if (_animating && FillsAvailableHeight)
+                arranged = Math.Max(arranged, FillOpenHeight - header);
+            content.ArrangeOverride(new Rectangle(0, header, Math.Max(0, Width), arranged));
+        }
+    }
+
     // Clip the content to the (animating) bounds only while sliding so the
     // naturally-sized content reveals from under the header; when fully open
     // or closed there is no overflow, so leave overflow:visible (Panel default)
@@ -243,13 +361,16 @@ public class Collapsible : Panel, IFrameTickable
         // Chevron rotates with the reveal: ChevronRight points right when collapsed (0°) and spins to
         // point down (90°) as the pane opens, in lock-step with the height slide. Declared ahead of
         // DrawText below so the title's width bound can stop exactly where the chevron begins.
-        const float chevronSize = 16f;
-        float chevronReserve = Tokens.SpacingSm + chevronSize;
+        float chevronSize = ChevronSize;
+        bool leading = _chevronPlacement == ChevronPlacement.Leading;
 
         // Label and chevron each inset SpacingSm from the header row's true edges (containers.md:
         // "leading padding SpacingSm", "trailing-aligned with SpacingSm right padding") — only the
         // hover/press fill above stays full-bleed.
-        int titleX = contentArea.X + Tokens.SpacingSm;
+        float chevronX = leading
+            ? contentArea.X + Tokens.SpacingSm
+            : contentArea.X + contentArea.Width - Tokens.SpacingSm - chevronSize;
+        int titleX = leading ? (int)MathF.Ceiling(chevronX + chevronSize + Tokens.SpacingXs) : contentArea.X + Tokens.SpacingSm;
         ctx.DrawText(
             Title,
             Tokens.FontFamily,
@@ -258,12 +379,11 @@ public class Collapsible : Panel, IFrameTickable
             Tokens.Foreground,
             titleX,
             headerY,
-            contentArea.Width - Tokens.SpacingSm - chevronReserve,
+            TitleWidth(contentArea, titleX),
             headerHeight,
             hAlign: 0,
             vAlign: 1
         );
-        float chevronX = contentArea.X + contentArea.Width - Tokens.SpacingSm - chevronSize;
         float chevronY = headerY + (headerHeight - chevronSize) / 2f;
         IconPainter.Stroke(
             ctx,
@@ -289,12 +409,41 @@ public class Collapsible : Panel, IFrameTickable
             );
     }
 
+    /// <summary>
+    /// How much room the title has: up to the chevron, and no further than the seated actions begin.
+    /// <para>Without the second bound a header wide enough for its name but not for its name AND its
+    /// buttons paints one over the other, which reads as neither. Clipped rather than hidden: on a wide
+    /// header both fit and both show, and on a narrow one the actions win — which is the trade a
+    /// header that has actions has already made.</para>
+    /// </summary>
+    internal float TitleWidth(Rectangle contentArea, int titleX)
+    {
+        float width = contentArea.X + contentArea.Width - TrailingInset - titleX;
+        if (_headerActions is { Visible: true } && _actionsSeat.Width > 0)
+            width = Math.Min(width, Math.Max(0, _actionsSeat.X - Tokens.SpacingSm - titleX));
+        return Math.Max(0, width);
+    }
+
     private bool IsHeaderPressed => IsPressed && _pressInHeader;
+
+    /// <summary>Where the seated actions were last put, in this control's coordinates. Kept here
+    /// rather than read back off the child: the seat is this pane's decision, and a child is free to
+    /// do what it likes with the bounds it is handed.</summary>
+    private Rectangle _actionsSeat;
+
+    /// <summary>Whether a header-strip point lands on the seated actions rather than the strip itself.</summary>
+    private bool OverHeaderActions(int x, int y) =>
+        _headerActions is { Visible: true }
+        && _actionsSeat.Width > 0
+        && x >= _actionsSeat.X
+        && x < _actionsSeat.X + _actionsSeat.Width
+        && y >= _actionsSeat.Y
+        && y < _actionsSeat.Y + _actionsSeat.Height;
 
     protected internal override void OnMouseMove(int x, int y)
     {
         base.OnMouseMove(x, y);
-        bool overHeader = y < HeaderHeight && !string.IsNullOrEmpty(Title);
+        bool overHeader = y < HeaderHeight && !string.IsNullOrEmpty(Title) && !OverHeaderActions(x, y);
         Cursor = overHeader ? CursorType.Hand : CursorType.Arrow;
         if (overHeader != _overHeader)
         {
@@ -321,7 +470,9 @@ public class Collapsible : Panel, IFrameTickable
         // Record whether the press started in the header strip; the actual toggle happens in
         // OnClick (fired on the matching mouse-up, or by the base keyboard activation contract) so
         // a drag that leaves the control before release doesn't toggle it.
-        _pressInHeader = y < HeaderHeight;
+        // A press inside the seated actions belongs to whatever button it landed on; treating it as a
+        // header press too would collapse the section out from under the click.
+        _pressInHeader = y < HeaderHeight && !OverHeaderActions(x, y);
     }
 
     protected internal override void OnClick()
@@ -370,8 +521,9 @@ public class Collapsible : Panel, IFrameTickable
 
         // Reflow the host only when the rounded pane height changes; the ease-out
         // tail produces several frames at the same integer height.
+        // A filling pane's arranged height comes from its fraction, not its content, so every tick moves it.
         int reported = ReportedHeight();
-        if (reported != _lastReportedHeight)
+        if (reported != _lastReportedHeight || FillsAvailableHeight)
         {
             _lastReportedHeight = reported;
             RequestHostLayout();

@@ -57,8 +57,15 @@ public static class TabGlyphLayout
     )
     {
         // Measure with the bold weight so every tab reserves room for the selected (bold) label — the
-        // active tab never clips, and widths don't shift when the selection changes.
-        var (textWidth, textHeight) = mc.Renderer.MeasureText(ctx, item.Header, mc.Tokens.FontSizeMd, mc.Tokens.FontWeightBold);
+        // active tab never clips, and widths don't shift when the selection changes. A preview tab
+        // reserves bold+italic for the same reason: the slant is wider than the upright it replaces.
+        var (textWidth, textHeight) = mc.Renderer.MeasureText(
+            ctx,
+            item.Header,
+            mc.Tokens.FontSizeMd,
+            mc.Tokens.FontWeightBold,
+            italic: item.IsPreview
+        );
 
         int iconWidth = item.Icon.HasValue ? IconSize : 0;
         int iconGap = item.Icon.HasValue ? IconGap : 0;
@@ -152,7 +159,13 @@ public static class TabGlyphLayout
     /// Paint a Lucide-style icon glyph into a rectangle using the SVG path data for <paramref name="kind"/>.
     /// Mirrors the inline pattern used by <c>Icon</c>, <c>MenuPopup</c>, and <c>SegmentedControl</c>.
     /// </summary>
-    public static void PaintIcon(IDrawingContext ctx, IconKind kind, Rectangle rect, Color color, float strokeThickness = 2f)
+    public static void PaintIcon(
+        IDrawingContext ctx,
+        IconKind kind,
+        Rectangle rect,
+        Color color,
+        float strokeThickness = IconPainter.DefaultStrokeWidth
+    )
     {
         var pathData = IconData.GetPathData(kind);
         if (pathData is null)
@@ -170,7 +183,7 @@ public static class TabGlyphLayout
         ctx.StrokePath(
             path,
             color,
-            strokeThickness,
+            IconPainter.DeviceStroke(strokeThickness, scale),
             lineCap: NativeConstants.LineCapRound,
             lineJoin: NativeConstants.LineJoinRound
         );
@@ -230,7 +243,7 @@ public static class TabGlyphLayout
         var parts = Compute(tabBounds, item, horizontalPadding, badgeTextWidth);
 
         if (parts.HasIcon && item.Icon.HasValue)
-            PaintIcon(ctx, item.Icon.Value, parts.IconRect, iconColor, strokeThickness: 2f);
+            PaintIcon(ctx, item.Icon.Value, parts.IconRect, iconColor);
 
         bool anyAccessory = parts.HasIcon || parts.HasBadge || parts.HasClose;
         int textHAlign = anyAccessory ? 0 : 1;
@@ -245,7 +258,8 @@ public static class TabGlyphLayout
             tokens.FontSizeMd,
             fontWeight,
             hAlign: textHAlign,
-            vAlign: 1
+            vAlign: 1,
+            italic: item.IsPreview
         );
 
         if (parts.HasBadge && item.Badge is not null)

@@ -350,17 +350,27 @@ public abstract partial class Control : IDisposable
         get => _visible;
         set
         {
-            if (_visible == value)
+            if (!SetVisibleWithoutLayout(value))
                 return;
-            _visible = value;
-            if (IsVisualNode)
-                InvalidateRenderHost();
-            else if (Handle != IntPtr.Zero)
-                NativeMethods.ShowWindow(Handle, value ? NativeConstants.SW_SHOW : NativeConstants.SW_HIDE);
             // Layout managers skip invisible children, so a visibility flip changes the
             // arrangement — a repaint alone would leave a stale gap or overlap siblings.
             RequestHostLayout();
         }
+    }
+
+    /// <summary>Sets <see cref="Visible"/> without asking the host for a layout, for a container that
+    /// flips several children as one structural change and then lays itself out once. Returns whether
+    /// the value changed.</summary>
+    internal bool SetVisibleWithoutLayout(bool value)
+    {
+        if (_visible == value)
+            return false;
+        _visible = value;
+        if (IsVisualNode)
+            InvalidateRenderHost();
+        else if (Handle != IntPtr.Zero)
+            NativeMethods.ShowWindow(Handle, value ? NativeConstants.SW_SHOW : NativeConstants.SW_HIDE);
+        return true;
     }
 
     public bool Enabled
@@ -546,6 +556,29 @@ public abstract partial class Control : IDisposable
             InvalidateBoxStyle(kind: value ? StateChangeKind.HoverIn : StateChangeKind.HoverOut);
         }
     }
+
+    private bool _isPointerWithin;
+
+    /// <summary>
+    /// Whether the pointer is over this control or any control inside it. <see cref="IsHovered"/> tracks
+    /// only the deepest control under the pointer, so a container is left whenever the pointer moves onto
+    /// one of its own children; chrome that belongs to a whole subtree, such as a toolbar shown while the
+    /// pointer is anywhere in a panel, follows this instead.
+    /// </summary>
+    public bool IsPointerWithin
+    {
+        get => _isPointerWithin;
+        internal set
+        {
+            if (_isPointerWithin == value)
+                return;
+            _isPointerWithin = value;
+            PointerWithinChanged?.Invoke();
+        }
+    }
+
+    /// <summary>Raised when <see cref="IsPointerWithin"/> changes.</summary>
+    public event Action? PointerWithinChanged;
 
     public bool IsPressed
     {
@@ -954,8 +987,15 @@ public abstract partial class Control : IDisposable
     public void CreateHandle(IntPtr parentHandle)
     {
         // Layout runs in logical units but CreateWindowExW takes physical pixels. This control has
-        // no handle to read a DPI from yet, so the parent's is the one that applies.
-        var (x, y, w, h) = DpiUtil.ToPhysicalBounds(_x, _y, _width, _height, DpiUtil.ScaleFor(parentHandle));
+        // no handle to read a DPI from yet, so the owner window's applied scale — or the parent
+        // window's, for a control not attached to one — is what applies.
+        var (x, y, w, h) = DpiUtil.ToPhysicalBounds(
+            _x,
+            _y,
+            _width,
+            _height,
+            OwnerWindow?.DpiScale ?? DpiUtil.ScaleFor(parentHandle)
+        );
         CreateHandleCore(parentHandle, x, y, w, h);
     }
 
@@ -1037,18 +1077,21 @@ public abstract partial class Control : IDisposable
 
     // ── Message handlers ──
 
+    // WM_SIZE and mouse messages carry physical pixels; the control itself lives in logical units.
+    private protected int ToLogicalHere(int physical) => DpiUtil.ToLogical(physical, SelfScale);
+
     private IntPtr HandleResize(IntPtr lParam)
     {
-        _width = LowWord(lParam);
-        _height = HighWord(lParam);
+        _width = ToLogicalHere(LowWord(lParam));
+        _height = ToLogicalHere(HighWord(lParam));
         OnResize();
         return IntPtr.Zero;
     }
 
     private IntPtr HandleMouseMove(IntPtr lParam)
     {
-        int x = LowWord(lParam);
-        int y = HighWord(lParam);
+        int x = ToLogicalHere(LowWord(lParam));
+        int y = ToLogicalHere(HighWord(lParam));
 
         if (!_trackingMouse)
         {
@@ -1088,8 +1131,8 @@ public abstract partial class Control : IDisposable
 
     private IntPtr HandleMouseDown(MouseButton button, IntPtr lParam)
     {
-        int x = LowWord(lParam);
-        int y = HighWord(lParam);
+        int x = ToLogicalHere(LowWord(lParam));
+        int y = ToLogicalHere(HighWord(lParam));
         IsPressed = true;
         OnMouseDown(button, x, y);
         return IntPtr.Zero;
@@ -1097,8 +1140,8 @@ public abstract partial class Control : IDisposable
 
     private IntPtr HandleMouseUp(MouseButton button, IntPtr lParam)
     {
-        int x = LowWord(lParam);
-        int y = HighWord(lParam);
+        int x = ToLogicalHere(LowWord(lParam));
+        int y = ToLogicalHere(HighWord(lParam));
         bool wasPressed = IsPressed;
         IsPressed = false;
         OnMouseUp(button, x, y);
@@ -1392,6 +1435,14 @@ public abstract partial class Control : IDisposable
     /// </summary>
     protected internal virtual void OnChar(char c) { }
 
+    /// <summary>
+    /// The app zoom applied to the window this control lives in has changed. Only zoom raises this —
+    /// the <c>WM_DPICHANGED</c> arm adopts a monitor's scale without walking the tree. Layout is re-run
+    /// by the window right after this, so an override is for state that layout will not rebuild:
+    /// cached pixel-sized rasters, and anything anchored to a position that the new scale invalidates.
+    /// </summary>
+    protected internal virtual void OnUiScaleChanged() { }
+
     protected internal virtual void OnThemeChanged()
     {
         _themeGeneration = ThemeManager.Generation;
@@ -1502,7 +1553,7 @@ public abstract partial class Control : IDisposable
         {
             // HWND mode: MoveWindow sends WM_SIZE which triggers OnResize → PerformLayout.
             // The arranged bounds are logical; MoveWindow takes physical pixels.
-            var (px, py, pw, ph) = DpiUtil.ToPhysicalBounds(_x, _y, _width, _height, DpiUtil.ScaleFor(Handle));
+            var (px, py, pw, ph) = DpiUtil.ToPhysicalBounds(_x, _y, _width, _height, BoundsScale);
             NativeMethods.MoveWindow(Handle, px, py, pw, ph, true);
         }
     }
@@ -1631,6 +1682,28 @@ public abstract partial class Control : IDisposable
 
     // ── Win32 helpers ──
 
+    /// <summary>
+    /// The scale this control converts its OWN bounds and its own window messages with.
+    ///
+    /// <para>The owner window's applied scale rather than <see cref="DpiUtil.ScaleFor"/>, which reads
+    /// the process-wide REQUESTED zoom: a window holding a zoom change for a drag has not adopted it
+    /// yet, and a child placed from the requested factor would be sized for a scale its window is not
+    /// drawing at.</para>
+    ///
+    /// <para>Only for a control with a parent. A parentless one either IS a window or owns a top-level
+    /// popup window, and such a popup can sit on a different monitor from the window that owns it —
+    /// it takes that window as its <see cref="OwnerWindow"/> but never its scale.</para>
+    /// </summary>
+    private protected float SelfScale =>
+        Parent is not null ? OwnerWindow?.DpiScale ?? DpiUtil.ScaleFor(Handle) : DpiUtil.ScaleFor(Handle);
+
+    /// <summary>The scale that turns this control's logical bounds into the physical rect
+    /// <see cref="UpdateBounds"/> moves its HWND to. A child HWND is content (UI scale); <see cref="Window"/>
+    /// overrides it for top-level desktop sizing.</summary>
+    internal virtual float BoundsScale => SelfScale;
+
+    internal float BoundsScaleForTest => BoundsScale;
+
     private void UpdateBounds()
     {
         if (IsResolvingResponsive)
@@ -1640,9 +1713,21 @@ public abstract partial class Control : IDisposable
             InvalidateRenderHost();
         else if (Handle != IntPtr.Zero)
         {
-            var (x, y, w, h) = DpiUtil.ToPhysicalBounds(_x, _y, _width, _height, DpiUtil.ScaleFor(Handle));
+            var (x, y, w, h) = DpiUtil.ToPhysicalBounds(_x, _y, _width, _height, BoundsScale);
             NativeMethods.MoveWindow(Handle, x, y, w, h, true);
         }
+    }
+
+    /// <summary>
+    /// Record a new logical size without touching the HWND. For a top-level control that owns its own
+    /// placement in screen coordinates: the <see cref="Width"/>/<see cref="Height"/> setters move the
+    /// window to <c>_x</c>/<c>_y</c>, which such a control never writes, so a resize through them
+    /// would teleport it to the screen origin.
+    /// </summary>
+    private protected void SetLogicalSizeWithoutBoundsUpdate(int width, int height)
+    {
+        _width = width;
+        _height = height;
     }
 
     private void InvalidateRenderHost()

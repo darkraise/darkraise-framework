@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using System.Text;
 using System.Text.RegularExpressions;
@@ -187,6 +187,26 @@ public partial class CodeDisplay
         }
     }
 
+    /// <summary>
+    /// Collapse every region if any is expanded, otherwise expand every one. Visual Studio's
+    /// Edit.ToggleAllOutlining, and one press either way — not <see cref="FoldAll"/> under another
+    /// name, which would leave a fully folded document with no toggle back.
+    /// </summary>
+    private void ToggleAllFolds()
+    {
+        int n = _document.LineCount;
+        for (int i = 0; i < n; i++)
+        {
+            if (IsFoldable(i) && !IsFolded(i))
+            {
+                FoldAll();
+                return;
+            }
+        }
+
+        UnfoldAll();
+    }
+
     /// <summary>Expand every collapsed region.</summary>
     public void UnfoldAll()
     {
@@ -332,6 +352,28 @@ public partial class CodeDisplay
         }
         return Math.Max(0, lo - 1); // line hidden → its fold header row
     }
+
+    // How many visual rows a document line occupies — one unless it wrapped.
+    private int LineSegmentCount(int line)
+    {
+        EnsureVisibleLines();
+        int first = LineToRow(line);
+        int count = 0;
+        for (int row = first; row < _visibleLines.Count && _visibleLines[row] == line; row++)
+            count++;
+        return Math.Max(1, count);
+    }
+
+    // Document line + wrap segment -> visual row, clamped into the line's real segments. The segment
+    // is an ORDINAL — the offset from the line's first row — never RowSegBase, which is a visual
+    // column. A line that has since been folded away resolves to its fold header's row.
+    private int LineSegmentToRow(int line, int segment) =>
+        LineToRow(line) + Math.Min(Math.Max(0, segment), LineSegmentCount(line) - 1);
+
+    /// <summary>Whether <paramref name="row"/> is where <paramref name="line"/> begins, rather than one of
+    /// its wrapped continuation rows. What the gutter keys off: a line's number, fold chevron, bookmark
+    /// and diagnostic marker belong to it once, not once per visual row.</summary>
+    private bool IsLineFirstRow(int row, int line) => LineToRow(line) == row;
 
     // Document (line, col) → the visual row containing that column (its wrap segment).
     private int LineColToRow(int line, int col)
@@ -510,6 +552,14 @@ public partial class CodeDisplay
         _wrapColumns = columns;
         _visibleDirty = true;
     }
+
+    /// <summary>A visual row's top edge in control coordinates, and the gutter's width — what a test needs
+    /// to look at, or click on, one row's gutter.</summary>
+    internal int DebugRowY(int row) => _textTop - _scrollY + row * _lineHeight;
+
+    internal int DebugGutterWidth() => _gutterW;
+
+    internal int DebugRowHeight() => _lineHeight;
 
     /// <summary>Each visual row's (line, segment-start, segment-end) for word-wrap tests.</summary>
     internal IReadOnlyList<(int Line, int Start, int End)> DebugVisualRows()

@@ -65,6 +65,25 @@ public sealed class SettingsStore
         return _document!.ContainsKey(name);
     }
 
+    /// <summary>
+    /// The file this store reads and writes. Null until something has loaded or saved, since the
+    /// path is resolved lazily.
+    /// <para>
+    /// Exposed because <see cref="Save"/> is deliberately best-effort — it logs an IO failure and
+    /// returns normally rather than crashing an application on its exit flush — so a caller that
+    /// needs to KNOW a write landed has to read the file back, and cannot do that without knowing
+    /// which file it is.
+    /// </para>
+    /// </summary>
+    public string? ResolvedPath
+    {
+        get
+        {
+            EnsureLoaded();
+            return _resolvedPath;
+        }
+    }
+
     /// <summary>Serialize every materialized section and write the whole file (routed through the marshaler).</summary>
     public void Save() => Dispatch(SaveCore);
 

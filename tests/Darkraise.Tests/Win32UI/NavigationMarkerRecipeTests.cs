@@ -31,7 +31,7 @@ public class NavigationMarkerRecipeTests
         menu.OnPaintContent(ctx, new Rectangle(0, 0, 320, 32));
 
         var tokens = ThemeManager.Current;
-        Assert.Contains(ctx.Rects, r => r.Op == "FillRectangle" && r.Color == tokens.SelectionFill);
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == tokens.SelectionFill);
         Assert.DoesNotContain(ctx.Rects, r => r.Color == tokens.Primary.Base);
     }
 
@@ -64,7 +64,7 @@ public class NavigationMarkerRecipeTests
         menu.OnPaintContent(ctx, new Rectangle(0, 0, 320, 32));
 
         var tokens = ThemeManager.Current;
-        Assert.Contains(ctx.Rects, r => r.Op == "FillRectangle" && r.Color == tokens.Surface3);
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == tokens.Surface3);
         Assert.DoesNotContain(ctx.Rects, r => r.Color == tokens.SelectionFill);
     }
 

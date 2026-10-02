@@ -12,6 +12,11 @@ internal static class NodeGraphDemos
 {
     public static IEnumerable<Entry> Entries()
     {
+        yield return new Entry("Graph fractional grid", IconKind.Grid3x3, FractionalGridDemo);
+        foreach (string state in new[] { "Unlocked", "Locked", "Read only", "Narrow" })
+            yield return new Entry("Graph toolbar " + state, IconKind.Settings, () => ToolbarDemo(state));
+        foreach (var (label, width, height) in new[] { ("Small", 140, 94), ("Medium", 180, 120), ("Large", 260, 174) })
+            yield return new Entry("Minimap " + label, IconKind.Map, () => MinimapDemo(width, height));
         yield return new Entry(
             "NodeGraph",
             IconKind.Waypoints,
@@ -38,6 +43,140 @@ internal static class NodeGraphDemos
     }
 
     private static readonly string[] AssigneeOptions = ["Ada", "Alan", "Grace", "Linus"];
+
+    private static Control FractionalGridDemo()
+    {
+        var graph = new NodeGraph { Width = 640, Height = 380 };
+        graph.Options.Chrome.Background = GraphBackground.Dots;
+        graph.Options.Chrome.GridSpacing = new GraphPoint(37.5f, 37.5f);
+        graph.SetViewport(new GraphViewport(7, 13, 0.75f));
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "grid",
+                Label = "37.5-unit grid at 75%",
+                X = 150,
+                Y = 75,
+                Width = 225,
+                Height = 150,
+            }
+        );
+        return Page(
+            "Fractional grid",
+            "The node corners stay on grid points at fractional zoom. Pan and zoom to inspect the repeated pattern.",
+            graph
+        );
+    }
+
+    private static Control ToolbarDemo(string state)
+    {
+        var graph = new NodeGraph { Width = state == "Narrow" ? 220 : 580, Height = state == "Narrow" ? 180 : 380 };
+        graph.Options.Chrome.ShowZoomControls = true;
+        graph.Options.Chrome.ShowMinimap = true;
+        graph.Options.Toolbar.ReadOnly = state == "Read only";
+        if (state == "Locked")
+            graph.Options.Interaction.Interactive = false;
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "example",
+                X = 160,
+                Y = 40,
+                Width = 160,
+                Height = 80,
+            }
+        );
+        graph.Options.Toolbar.Tidy = () => graph.Nodes["example"]!.SetPosition(160, 40);
+        var root = new Panel { Layout = new DockLayout() };
+        root.Add(
+            Page(
+                "Graph toolbar",
+                "Zoom, selection, layout and view controls. Locked graphs use an accent toggle; short canvases scroll the toolbar.",
+                graph
+            )
+        );
+        var minimap = new CheckBox { Text = "Show minimap", IsChecked = true };
+        minimap.CheckedChanged += enabled => graph.Options.Chrome.ShowMinimap = enabled;
+        var dialog = new ModalDialog { Title = "Graph settings", Content = minimap };
+        var close = new Button { Text = "Close" };
+        close.Click += () => dialog.IsOpen = false;
+        dialog.Footer = close;
+        root.Add(dialog);
+        graph.Options.Toolbar.OpenSettings = () =>
+        {
+            minimap.IsChecked = graph.Options.Chrome.ShowMinimap;
+            dialog.IsOpen = true;
+        };
+        return root;
+    }
+
+    private static Control MinimapDemo(int width, int height)
+    {
+        var root = new Panel { Layout = new DockLayout() };
+        var graph = new NodeGraph();
+        graph.RegisterNodeType("default", _ => new Panel());
+        graph.Options.Chrome.ShowMinimap = true;
+        graph.Options.Chrome.ShowZoomControls = true;
+        graph.Options.Chrome.MinimapWidth = width;
+        graph.Options.Chrome.MinimapHeight = height;
+        graph.Options.Chrome.MinimapMarkerInset = 1;
+        graph.Options.Chrome.MinimapPosition = GraphPanelPosition.BottomRight;
+        graph.Options.Chrome.ZoomControlsPosition = GraphPanelPosition.BottomLeft;
+        for (int i = 0; i < 9; i++)
+            graph.Nodes.Add(
+                new GraphNode
+                {
+                    Id = "sparse" + i,
+                    X = 80 + i % 3 * 130,
+                    Y = 50 + i / 3 * 70,
+                    Width = 80,
+                    Height = 40,
+                }
+            );
+        for (int i = 0; i < 18; i++)
+            graph.Nodes.Add(
+                new GraphNode
+                {
+                    Id = "adjacent" + i,
+                    X = 600 + i % 6 * 40,
+                    Y = 50 + i / 6 * 40,
+                    Width = 40,
+                    Height = 40,
+                }
+            );
+        for (int i = 0; i < 80; i++)
+            graph.Nodes.Add(
+                new GraphNode
+                {
+                    Id = "dense" + i,
+                    X = 340 + i % 10 * 3,
+                    Y = 390 + i / 10 * 3,
+                    Width = 40,
+                    Height = 40,
+                }
+            );
+        graph.SelectNode(graph.Nodes["dense0"]!);
+        var hint = new Label
+        {
+            Text = "Sparse, adjacent and overlapping nodes. Drag the minimap's upper-left grip to resize; click to navigate.",
+            Wrap = true,
+        };
+        var section = Section(
+            "Minimap",
+            """
+            graph.Options.Chrome.ShowMinimap = true;
+            graph.Options.Chrome.MinimapWidth = 180;
+            graph.Options.Chrome.MinimapHeight = 120;
+            graph.Options.Chrome.MinimapMarkerInset = 1;
+            graph.MinimapResizeCompleted += (width, height) => SaveSize(width, height);
+            """,
+            hint
+        );
+        ((DockLayout)root.Layout).SetDockPosition(section, DockPosition.Top);
+        root.Add(section);
+        root.Add(graph);
+        return root;
+    }
 
     private static readonly string[] PriorityOptions = ["Low", "Medium", "High"];
 

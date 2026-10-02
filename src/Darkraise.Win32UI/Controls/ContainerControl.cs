@@ -95,6 +95,7 @@ public partial class ContainerControl : Control
 
     public void Remove(Control child)
     {
+        ReleaseFocusWithin(child);
         _children.Remove(child);
 
         // Let the layout drop any per-child state (e.g. DockLayout's position map) so it
@@ -236,10 +237,29 @@ public partial class ContainerControl : Control
     /// </summary>
     public void Detach(Control child)
     {
+        ReleaseFocusWithin(child);
         _children.Remove(child);
         child.IsVisualNode = false;
         PropagateDetach(child);
         child.Parent = null;
+    }
+
+    /// <summary>
+    /// A subtree leaving the window must not keep its focus. The router would go on routing keys to a
+    /// control nobody can see, and Enter would still click a removed button — the common case being a
+    /// panel that rebuilds its buttons from inside one of their own click handlers.
+    /// </summary>
+    private void ReleaseFocusWithin(Control subtree)
+    {
+        var router = (this as Window ?? OwnerWindow ?? FindOwnerWindow())?.InputRouter;
+        for (var control = router?.FocusedControl; control is not null; control = control.Parent)
+        {
+            if (ReferenceEquals(control, subtree))
+            {
+                router!.SetFocus(null);
+                return;
+            }
+        }
     }
 
     /// <summary>
@@ -329,6 +349,24 @@ public partial class ContainerControl : Control
         }
     }
 
+    /// <summary>
+    /// Walk <paramref name="root"/> and its descendants, invoking
+    /// <see cref="Control.OnUiScaleChanged"/> on each. The window drives this after adopting a new UI
+    /// scale and before re-laying out, so a control sees the new scale while its old layout still
+    /// stands — which is what lets one anchor itself across the reflow.
+    /// </summary>
+    internal static void RefreshScaleTree(Control root)
+    {
+        root.OnUiScaleChanged();
+        if (root is ContainerControl cc)
+        {
+            // Snapshot: a handler may re-layout and mutate the children list.
+            var children = cc._children.ToArray();
+            foreach (var child in children)
+                RefreshScaleTree(child);
+        }
+    }
+
     public virtual void PerformLayout()
     {
         Rectangle bounds;
@@ -356,6 +394,9 @@ public partial class ContainerControl : Control
         if (IsExplicitQueryContainer)
             ResolveResponsive(bounds.Width - Padding.Horizontal, widthIsImposed: true);
 
+        if (ArrangesChildrenItself)
+            return;
+
         if (Layout is not null)
         {
             Layout.Arrange(_children, bounds, Padding);
@@ -367,6 +408,15 @@ public partial class ContainerControl : Control
                 ArrangeFill(child, bounds);
         }
     }
+
+    /// <summary>
+    /// True for a container that places its own children after this pass — a splitter, whose panes come
+    /// from its own model rather than from a <see cref="Layout"/>. The base pass then resolves geometry
+    /// and responsive queries but arranges nothing, so a child is not first stretched to the whole
+    /// container and then moved to its real slot: that second arrange recurses the child's entire
+    /// subtree, and a child keying a cache off its width rebuilds it once per layout for nothing.
+    /// </summary>
+    protected virtual bool ArrangesChildrenItself => false;
 
     /// <summary>
     /// Arrange <paramref name="child"/> to fill <paramref name="slot"/>, but never stretch an

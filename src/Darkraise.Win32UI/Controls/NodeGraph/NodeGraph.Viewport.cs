@@ -124,13 +124,34 @@ public partial class NodeGraph
         return true;
     }
 
+    public bool FitSelection(FitViewOptions? options = null)
+    {
+        if (
+            Width <= 0
+            || Height <= 0
+            || !TryVisibleBounds(out float minX, out float minY, out float maxX, out float maxY, selectedOnly: true)
+        )
+            return false;
+        float padding = options?.Padding ?? new FitViewOptions().Padding;
+        float zoom = Math.Clamp(
+            Math.Min(
+                Width * (1f - 2f * padding) / Math.Max(maxX - minX, 1f),
+                Height * (1f - 2f * padding) / Math.Max(maxY - minY, 1f)
+            ),
+            Options.Viewport.MinZoom,
+            Options.Viewport.MaxZoom
+        );
+        SetViewport(new GraphViewport(Width / 2f - (minX + maxX) / 2f * zoom, Height / 2f - (minY + maxY) / 2f * zoom, zoom));
+        return true;
+    }
+
     /// <summary>
     /// The union of every VISIBLE node's <see cref="VisualBounds"/>, or false when there is none.
     /// Shared by <see cref="FitView"/> and <see cref="FitZoom"/> so the two can never disagree
     /// about what "the content" is — a floor derived from one and applied to the other would drift
     /// the moment an outside caption or a hidden node changed the answer.
     /// </summary>
-    private bool TryVisibleBounds(out float minX, out float minY, out float maxX, out float maxY)
+    private bool TryVisibleBounds(out float minX, out float minY, out float maxX, out float maxY, bool selectedOnly = false)
     {
         minX = float.MaxValue;
         minY = float.MaxValue;
@@ -139,7 +160,7 @@ public partial class NodeGraph
 
         foreach (var node in Nodes)
         {
-            if (!node.Visible)
+            if (!node.Visible || selectedOnly && !node.Selected)
                 continue;
             var bounds = VisualBounds(node);
             minX = Math.Min(minX, bounds.X);
@@ -175,6 +196,7 @@ public partial class NodeGraph
 
     internal void OnNodeMoved(GraphNode node)
     {
+        InvalidateMinimapGeometry();
         InvalidateLastGeometryMetrics();
         NodeMovedCountForTests++;
         SyncNodeHostBounds(node);
@@ -195,6 +217,8 @@ public partial class NodeGraph
     /// </summary>
     internal void OnNodeVisibilityChanged(GraphNode node)
     {
+        _zoomControls?.SyncState();
+        InvalidateMinimapGeometry();
         InvalidateLastGeometryMetrics();
         SyncNodeHostBounds(node);
         if (Options.Edges.RouteAroundObstacles)

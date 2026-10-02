@@ -54,6 +54,8 @@ public class WindowDialog : Window, IFrameTickable
 {
     internal override bool ParticipatesInShutdown => false;
 
+    internal override bool SizeIsContentDerived => true;
+
     private int ContentPad => Tokens.SpacingLg;
     private const int ButtonWidth = 80;
     private int ButtonSpacing => Tokens.SpacingSm;
@@ -321,6 +323,13 @@ public class WindowDialog : Window, IFrameTickable
 
     /// <summary>The window chrome configured from the variant. Exposed for headless chrome tests.</summary>
     internal WindowChrome ChromeForTest => Chrome;
+
+    /// <summary>
+    /// Physical work-area size <see cref="MeasureDialog"/> clamps against instead of the real monitor.
+    /// Per instance, not a static override on <see cref="ScreenArea"/>, because test classes run in
+    /// parallel and a shared override would leak into them.
+    /// </summary>
+    internal Size? WorkAreaForTest { get; set; }
 
     // ── Composition (eager, HWND-free) ──
     private void BuildContent()
@@ -618,7 +627,7 @@ public class WindowDialog : Window, IFrameTickable
         //     it will really wrap into.
         // Height alone would be half a fix: a body measured against a column wider than the one it gets
         // picks up whole extra lines at runtime, which no amount of vertical compensation can absorb.
-        var ncLoss = NonClientLoss(LayoutDpi);
+        var ncLoss = NonClientLoss(LayoutDpi, LayoutUiScale);
 
         // Auto with explicitly-sized Content takes the content size directly (bypassing the [360,640]
         // preset clamp); otherwise measure the widest child. The body's measured size is its NATURAL
@@ -663,26 +672,57 @@ public class WindowDialog : Window, IFrameTickable
                 contentH += MeasureBodyChild(c, new Size(innerW, MeasureMaxH)).Height;
 
         int height = Math.Max(titleH + padV + contentH + ncLoss.Height, MinDialogHeight);
-        // Not redundant with the OS clamp in Window.HandleGetMinMaxInfo: this measured height is also
-        // the MINIMUM ShowCore pins under Resizable, and a minimum taller than the screen is one the
+        // Not redundant with the OS clamp in Window.HandleGetMinMaxInfo: this measured size is also
+        // the MINIMUM ShowCore pins under Resizable, and a minimum larger than the screen is one the
         // user can never resize back down to. The monitor asked is the one LayoutDpi resolves against
         // — the owner's — because an owned window opens there rather than on the primary.
-        height = ClampToWorkArea(height, ScreenArea.GetWorkArea(Handle != IntPtr.Zero ? Handle : OwnerHandle).Height, LayoutDpi);
-        return new Size(width, height);
+        var workArea = WorkAreaForTest;
+        if (workArea is null)
+        {
+            var work = ScreenArea.GetWorkArea(Handle != IntPtr.Zero ? Handle : OwnerHandle);
+            workArea = new Size(work.Width, work.Height);
+        }
+        return ClampToWorkArea(new Size(width, height), workArea.Value, LayoutUiScale);
     }
 
     /// <summary>
     /// Cap a measured dialog height at what the monitor can actually show, in LOGICAL pixels — the
     /// work area arrives in physical ones, and clamping before the conversion would let a dialog on a
     /// 150% display measure half again as tall as the screen. Pure so it is testable without a real
-    /// monitor; <see cref="Dialogs.MessageDialog"/> derives its own cap from the work area the same way.
+    /// monitor.
     /// </summary>
-    internal static int ClampToWorkArea(int height, int workAreaHeightPhysical, uint dpi)
+    internal static int ClampToWorkArea(int height, int workAreaHeightPhysical, float uiScale)
     {
-        if (workAreaHeightPhysical <= 0 || dpi == 0)
+        if (workAreaHeightPhysical <= 0 || !(uiScale > 0f))
             return height;
-        int logical = (int)(workAreaHeightPhysical * 96.0 / dpi);
+        int logical = (int)(workAreaHeightPhysical / (double)uiScale);
         return Math.Max(MinDialogHeight, Math.Min(height, logical));
+    }
+
+    /// <summary>
+    /// Both axes of <paramref name="logical"/> capped at what the monitor can show. The height keeps
+    /// the <see cref="MinDialogHeight"/> floor; the width has none, because a preset width is a
+    /// deliberate choice and only the screen may override it.
+    /// </summary>
+    internal static Size ClampToWorkArea(Size logical, Size workAreaPhysical, float uiScale)
+    {
+        int height = ClampToWorkArea(logical.Height, workAreaPhysical.Height, uiScale);
+        int width = logical.Width;
+        if (workAreaPhysical.Width > 0 && uiScale > 0f)
+            width = Math.Min(width, (int)(workAreaPhysical.Width / (double)uiScale));
+        return new Size(width, height);
+    }
+
+    /// <summary>
+    /// The window rect <paramref name="current"/> resized to <paramref name="newPhysical"/> about its
+    /// own centre — a dialog that grows with the zoom must not crawl towards a corner. All physical
+    /// screen pixels.
+    /// </summary>
+    internal static (int X, int Y, int Width, int Height) CentredResize(RECT current, Size newPhysical)
+    {
+        int centreX = current.Left + current.Width / 2;
+        int centreY = current.Top + current.Height / 2;
+        return (centreX - newPhysical.Width / 2, centreY - newPhysical.Height / 2, newPhysical.Width, newPhysical.Height);
     }
 
     // ── Show / lifecycle ──
@@ -811,6 +851,45 @@ public class WindowDialog : Window, IFrameTickable
         RefreshChrome();
     }
 
+    /// <summary>
+    /// A dialog is sized from its content, so a UI-scale change resizes its window. The measured size
+    /// is logical and barely moves with the zoom — what moves is the physical size it converts to —
+    /// but the re-measure still matters: the work-area clamp bites at high zoom, and wrapped text can
+    /// change the height.
+    /// </summary>
+    private protected override void ResizeForZoom()
+    {
+        if (Handle == IntPtr.Zero)
+            return;
+
+        var size = MeasureDialog();
+
+        if (Resizable)
+        {
+            // Keep the bounds the user chose; only the floor moves. These two setters request a
+            // layout and never touch the window, so the dialog stays where it was put.
+            MinWidth = size.Width;
+            MinHeight = size.Height;
+            return;
+        }
+
+        if (!NativeMethods.GetWindowRect(Handle, out var current))
+            return;
+        var physical = new Size(DpiUtil.ToPhysical(size.Width, DpiScale), DpiUtil.ToPhysical(size.Height, DpiScale));
+        var (x, y, w, h) = CentredResize(current, physical);
+        // SetWindowPos, never the X/Y/Width/Height setters: those are logical and BoundsScale would
+        // scale them a second time on the way out.
+        NativeMethods.SetWindowPos(
+            Handle,
+            IntPtr.Zero,
+            x,
+            y,
+            w,
+            h,
+            NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE
+        );
+    }
+
     private void PositionOnOwner()
     {
         if (Handle == IntPtr.Zero)
@@ -838,10 +917,9 @@ public class WindowDialog : Window, IFrameTickable
         }
         else
         {
-            int sw = NativeMethods.GetSystemMetrics(NativeConstants.SM_CXSCREEN);
-            int sh = NativeMethods.GetSystemMetrics(NativeConstants.SM_CYSCREEN);
-            cx = (sw - w) / 2;
-            cy = (sh - h) / 2;
+            var work = ScreenArea.GetWorkArea(Handle);
+            cx = work.Left + (work.Width - w) / 2;
+            cy = work.Top + (work.Height - h) / 2;
         }
         NativeMethods.SetWindowPos(Handle, IntPtr.Zero, cx, cy, 0, 0, NativeConstants.SWP_NOSIZE | NativeConstants.SWP_NOZORDER);
     }

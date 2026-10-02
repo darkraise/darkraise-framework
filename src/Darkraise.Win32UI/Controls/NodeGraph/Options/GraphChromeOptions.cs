@@ -8,6 +8,40 @@ public sealed class GraphChromeOptions : GraphOptionsGroup
     private GraphPanelPosition _zoomControlsPosition = GraphPanelPosition.BottomLeft;
     private GraphPanelPosition _minimapPosition = GraphPanelPosition.BottomRight;
     private GraphBackground _background;
+    private int _minimapWidth = 180;
+    private int _minimapHeight = 120;
+    private float _minimapMarkerInset = 1f;
+    private GraphPoint? _gridSpacing;
+
+    /// <summary>Display-coordinate grid spacing. Null follows the framework snap grid.</summary>
+    public GraphPoint? GridSpacing
+    {
+        get => _gridSpacing;
+        set
+        {
+            if (value is { } gap && (!float.IsFinite(gap.X) || !float.IsFinite(gap.Y) || gap.X <= 0 || gap.Y <= 0))
+                throw new ArgumentOutOfRangeException(nameof(value), "Grid spacing must be finite and positive.");
+            Set(ref _gridSpacing, value);
+        }
+    }
+
+    public int MinimapWidth
+    {
+        get => _minimapWidth;
+        set => Set(ref _minimapWidth, Math.Clamp(value, 120, 360));
+    }
+
+    public int MinimapHeight
+    {
+        get => _minimapHeight;
+        set => Set(ref _minimapHeight, Math.Clamp(value, 80, 240));
+    }
+
+    public float MinimapMarkerInset
+    {
+        get => _minimapMarkerInset;
+        set => Set(ref _minimapMarkerInset, float.IsFinite(value) ? Math.Clamp(value, 0f, 4f) : 1f);
+    }
 
     /// <summary>Show the graph overview minimap. Default false.</summary>
     public bool ShowMinimap

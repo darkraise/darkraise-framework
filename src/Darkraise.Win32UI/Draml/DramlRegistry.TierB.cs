@@ -180,7 +180,7 @@ public static partial class DramlRegistry
             children: new Dictionary<string, DramlChildHandler>
             {
                 ["Item"] = new(
-                    ["Text", "Icon", "Variant", "Enabled"],
+                    ["Text", "Icon", "Variant", "Enabled", "IsChecked"],
                     allowsContent: false,
                     (c, ctx) =>
                     {
@@ -189,6 +189,7 @@ public static partial class DramlRegistry
                             Text = ctx.Require("Text"),
                             Icon = ctx.EnumAttribute<IconKind>("Icon"),
                             IsEnabled = ctx.BoolAttribute("Enabled") ?? true,
+                            IsChecked = ctx.BoolAttribute("IsChecked") ?? false,
                         };
                         if (ctx.EnumAttribute<SemanticVariant>("Variant") is { } variant)
                             item.Variant = variant;

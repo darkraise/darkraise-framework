@@ -49,6 +49,7 @@ internal sealed class FileBrowserView : ContainerControl
 
     private ListBox _list = null!;
     private TextBox? _nameBox;
+    private TextBox _searchBox = null!; // assigned in Build, which the constructor always runs
     private BreadcrumbBar _breadcrumb = null!;
     private Panel _breadcrumbSlot = null!;
     private TextBox? _pathBox;
@@ -134,51 +135,14 @@ internal sealed class FileBrowserView : ContainerControl
     public void FocusList() => _list.Focus();
 
     /// <summary>The dialog's default action (Enter). <see cref="Confirm"/> routes a pending inline
-    /// edit to its own commit, so this stays correct even if the key was not claimed.</summary>
+    /// edit to its own commit, so this stays correct while an inline editor is open.</summary>
     public void TriggerConfirm() => Confirm();
 
-    /// <summary>
-    /// First refusal on Enter/Esc for the modal pump (<see cref="ModalHostWindow.KeyClaim"/>): while an
-    /// inline editor is open — the new-folder row, a rename, or the address-bar path box — those keys
-    /// belong to it, so Enter commits and Esc cancels. The pump inspects both keys before
-    /// <c>TranslateMessage</c> and swallows them, so they never reach the focused native EDIT; without
-    /// this claim Esc would close the whole file dialog and Enter would confirm it. The three editors
-    /// are mutually exclusive, so the order below only decides ties that cannot occur. With no editor
-    /// open every key is declined and the pump behaves exactly as it did before.
-    /// </summary>
-    internal bool TryClaimInlineEditorKey(int virtualKey)
+    /// <summary>Runs a keyboard-driven end of an inline edit, then hands focus back to the list.</summary>
+    private void AfterKeyEdit(Action end)
     {
-        if (virtualKey is not (VirtualKeys.Return or VirtualKeys.Escape))
-            return false;
-
-        if (_editingPath)
-        {
-            if (virtualKey == VirtualKeys.Return)
-                CommitPathEdit();
-            else
-                CancelPathEdit();
-            ReturnFocusAfterEdit();
-            return true;
-        }
-
-        if (IsRenaming)
-        {
-            if (virtualKey == VirtualKeys.Return)
-                CommitRename();
-            else
-                CancelRename();
-            ReturnFocusAfterEdit();
-            return true;
-        }
-
-        if (!IsCreatingFolder)
-            return false;
-        if (virtualKey == VirtualKeys.Return)
-            CommitNewFolder();
-        else
-            CancelNewFolder();
+        end();
         ReturnFocusAfterEdit();
-        return true;
     }
 
     /// <summary>
@@ -305,8 +269,8 @@ internal sealed class FileBrowserView : ContainerControl
         // HostSurfaceOverride: detached-host stamp (host-surface seam) — the box floats over a row on
         // the list's resolved host plate, attached by OwnerWindow only.
         _newFolderBox = new TextBox { Text = seed, HostSurfaceOverride = _list.HostSurface };
-        _newFolderBox.Submitted += CommitNewFolder; // Enter, where the key reaches the EDIT at all
-        _newFolderBox.Cancelled += CancelNewFolder; // Esc, likewise
+        _newFolderBox.Submitted += () => AfterKeyEdit(CommitNewFolder); // Enter
+        _newFolderBox.Cancelled += () => AfterKeyEdit(CancelNewFolder); // Esc
         _newFolderBox.FocusLost += OnNewFolderBlur; // click-away commits, like Explorer
         _newFolderHost.Open(_newFolderBox, _list.RowContentRect(row));
     }
@@ -364,8 +328,6 @@ internal sealed class FileBrowserView : ContainerControl
         _newFolderHost.Close();
         if (_newFolderBox is not null)
         {
-            _newFolderBox.Submitted -= CommitNewFolder;
-            _newFolderBox.Cancelled -= CancelNewFolder;
             _newFolderBox.FocusLost -= OnNewFolderBlur;
             _newFolderBox.Dispose();
             _newFolderBox = null;
@@ -539,8 +501,8 @@ internal sealed class FileBrowserView : ContainerControl
 
         _renameRow = row;
         _renameBox = new TextBox { Text = entry.Name, HostSurfaceOverride = _list.HostSurface };
-        _renameBox.Submitted += CommitRename;
-        _renameBox.Cancelled += CancelRename;
+        _renameBox.Submitted += () => AfterKeyEdit(CommitRename);
+        _renameBox.Cancelled += () => AfterKeyEdit(CancelRename);
         _renameBox.FocusLost += OnRenameBlur;
         _newFolderHost.Open(_renameBox, _list.RowContentRect(row));
     }
@@ -611,8 +573,6 @@ internal sealed class FileBrowserView : ContainerControl
         _newFolderHost.Close();
         if (_renameBox is not null)
         {
-            _renameBox.Submitted -= CommitRename;
-            _renameBox.Cancelled -= CancelRename;
             _renameBox.FocusLost -= OnRenameBlur;
             _renameBox.Dispose();
             _renameBox = null;
@@ -649,12 +609,10 @@ internal sealed class FileBrowserView : ContainerControl
             Placeholder = "This PC",
             SubmitOnEnter = true,
         };
-        box.Submitted += CommitPathEdit;
+        box.Submitted += () => AfterKeyEdit(CommitPathEdit);
         // Esc: TextBox.HandleEscapeKey lets a local Cancelled handler win before it forwards to
-        // InputRouter.HandleEscape, so in the async WindowDialog/ModalDialog hosts the key cancels this
-        // edit instead of closing the dialog around it. The synchronous host never gets here — its pump
-        // swallows Esc before TranslateMessage — which is what TryClaimInlineEditorKey is for.
-        box.Cancelled += CancelPathEdit;
+        // InputRouter.HandleEscape, so the key cancels this edit instead of closing the dialog around it.
+        box.Cancelled += () => AfterKeyEdit(CancelPathEdit);
         box.FocusLost += OnPathEditBlur;
 
         _pathBox = box;
@@ -679,8 +637,6 @@ internal sealed class FileBrowserView : ContainerControl
         _pathBox = null;
         if (box is not null)
         {
-            box.Submitted -= CommitPathEdit;
-            box.Cancelled -= CancelPathEdit;
             box.FocusLost -= OnPathEditBlur;
             _breadcrumbSlot.Remove(box); // the box is this view's alone, so Remove's DisposeTree is right
         }
@@ -818,6 +774,9 @@ internal sealed class FileBrowserView : ContainerControl
                 QueueSearch();
         };
         searchBox.Submitted += FlushSearch; // Enter searches now rather than waiting out the delay
+        // Esc in the search field cancels the picker, as Esc anywhere did under the old blocking pump.
+        searchBox.Cancelled += () => Cancelled?.Invoke();
+        _searchBox = searchBox;
         topDock.SetDockPosition(searchBox, DockPosition.Right);
         topBar.Add(searchBox);
 
@@ -843,6 +802,9 @@ internal sealed class FileBrowserView : ContainerControl
             Padding = new Padding(8, 4),
             Surface = SurfaceLevel.Sidebar,
             BorderThickness = new BorderThickness(0, 0, 1, 0), // right hairline
+            // A short, work-area-clamped window (high app zoom) would otherwise let the drive rows
+            // paint over the status strip below the pane.
+            Overflow = Overflow.Hidden,
         };
         var stack = new StackLayout(Orientation.Vertical, 2);
         pane.Layout = stack;
@@ -1040,6 +1002,10 @@ internal sealed class FileBrowserView : ContainerControl
     private Panel BuildNameRow(string? defaultName)
     {
         _nameBox = new TextBox { Placeholder = "File name", Text = defaultName ?? "" };
+        // The name box holds OS focus in its native EDIT, so a WindowDialog host never sees Enter or Esc
+        // typed here; the box's own events carry them.
+        _nameBox.Submitted += Confirm;
+        _nameBox.Cancelled += () => Cancelled?.Invoke();
 
         var filterCombo = new ComboBox { Width = 150 };
         foreach (var f in _filters)
@@ -1462,8 +1428,7 @@ internal sealed class FileBrowserView : ContainerControl
 
     private void Confirm()
     {
-        // An open inline editor owns the confirm gesture — the primary button (and any Enter the modal
-        // pump did not claim) commits the editor rather than the dialog.
+        // An open inline editor owns the confirm gesture — the primary button commits the editor rather than the dialog.
         if (_editingPath)
         {
             CommitPathEdit();
@@ -1661,6 +1626,10 @@ internal sealed class FileBrowserView : ContainerControl
 
     internal TextBox? RenameEditorForTest => _renameBox;
 
+    internal TextBox? NameBoxForTest => _nameBox;
+
+    internal TextBox SearchBoxForTest => _searchBox;
+
     internal int RenameRowForTest => _renameRow;
 
     internal void ActivateForTest(int index) => Activate(index);
@@ -1721,7 +1690,13 @@ internal sealed class FileBrowserView : ContainerControl
             {
                 var state = ctx.SaveState();
                 ctx.Translate(baseX + layer * Tokens.SpacingXs, baseY - layer * Tokens.SpacingXs);
-                ctx.StrokePath(_cachedPath, dim, 2f, NativeConstants.LineCapRound, NativeConstants.LineJoinRound);
+                ctx.StrokePath(
+                    _cachedPath,
+                    dim,
+                    IconPainter.DeviceStroke(IconPainter.DefaultStrokeWidth, GlyphSize / 24f),
+                    NativeConstants.LineCapRound,
+                    NativeConstants.LineJoinRound
+                );
                 ctx.RestoreState(state);
             }
         }

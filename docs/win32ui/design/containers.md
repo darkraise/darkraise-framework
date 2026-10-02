@@ -99,7 +99,8 @@ page (use **Popover**/**Drawer**).
 ### Anatomy
 - **Header row**: height `Cell` (32), full available width, transparent at rest (it belongs to the host surface).
   Label in Emphasis (14/600) `Foreground`, left-aligned, vertically centered, leading padding `SpacingSm` (8).
-- **Chevron**: 16px `ChevronRight` glyph, `ForegroundMuted`, trailing-aligned with `SpacingSm` right padding. Points
+- **Chevron**: 16px `ChevronRight` glyph, `ForegroundMuted`, trailing-aligned with `SpacingSm` right padding by
+  default (`ChevronPlacement` can lead instead; see Variants). Points
   right when closed, rotates to point down (90°) when open.
 - **Content region**: starts flush under the header, no extra top gap (the content brings its own padding). Indent
   content by `SpacingSm` only when the collapsible sits inside a form; otherwise flush left with the label.
@@ -108,8 +109,8 @@ page (use **Popover**/**Drawer**).
 ### Variants & sizes
 - **Default** (32px header): settings panes, tool options.
 - **Compact** (`CellSm` 24 header, Body 13/600 label): dense inspector sidebars.
-- **Leading-chevron variant**: none. The chevron is always trailing — one disclosure grammar across the system
-  (Accordion, tree rows keep their own specs).
+- **Leading chevron**: `ChevronPlacement` puts the chevron at the leading inset (`SpacingSm`) with the title
+  `SpacingXs` after it; header actions stay trailing. Default `Trailing`.
 
 ### States
 Applies to the header row only; content region has no states.
@@ -175,6 +176,9 @@ section (use **Collapsible**).
 - **Exclusive** (`SingleExpansion`, default): opening a pane closes the open sibling in the same gesture.
 - **Multi**: independent panes; use when users compare sections.
 - **Compact**: `Cell` (32) headers, Body 13/600 labels — inspector rails.
+- **Filling pane**: a filling pane's height follows its open fraction. The leftover pool is shared as
+  `pool × w_i / max(Σw, 1)` on top of each filler's header, so a closed filler is its header alone and a closing one
+  slides; its content keeps its fully-open height under the clip for the whole slide.
 
 ### States
 Per pane header; identical to Collapsible's matrix with these group rules:
@@ -239,6 +243,10 @@ floating tool windows (use **Drawer**).
 - **Horizontal split** (columns, `SizeWE` cursor) and **vertical split** (rows, `SizeNS` cursor).
 - **Two-pane** (the common case, `LeftFraction` convenience) and **n-pane** (a band between each pair).
 - Band width is fixed at `SpacingSm` (8); do not widen it for touch — the hit band already exceeds the 1px visual.
+- **Gap style**: `HandleStyle = Gap` paints only the three grip dots at rest, a rounded `Primary.Base` band at 22% on hover
+  and the same accent at 45% while dragging, radius `min(RadiusSm, thickness / 2)`. The dots paint over the band in the
+  Line style's colours and follow `ShowGrip`; with it off the gap is bare at rest. Hover was `SelectionFill` (the same
+  accent at 14%), which reads too faintly on a band this narrow.
 
 ### States
 Applies to each handle; panels have no states of their own.

@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using System.Text;
 using System.Text.RegularExpressions;
@@ -110,7 +110,7 @@ public partial class CodeDisplay
 
         // Hover tooltips: arm a dwell timer over the word under the pointer (only in the text area).
         if (
-            (_hoverProviders.Count > 0 || _diagnostics.Count > 0)
+            (_hoverProviders.Count > 0 || _diagnostics.Count > 0 || _inlayProviders.Count > 0)
             && !_completionActive
             && x >= _textX
             && x < _textX + _viewTextW
@@ -118,7 +118,7 @@ public partial class CodeDisplay
             && y < _textTop + _viewTextH
         )
             UpdateHoverTarget(x, y);
-        else if (_hoverActive || _hoverWordLine >= 0)
+        else if (_hoverActive || _hoverWordLine >= 0 || _hoverHint is not null)
             DismissHover();
     }
 
@@ -159,6 +159,9 @@ public partial class CodeDisplay
             if (IsLensRow(row))
                 return CursorType.Hand;
         }
+
+        if (InlayHintAt(x, y) is { Click: not null })
+            return CursorType.Hand;
 
         if (x >= _textX && x < _textX + _viewTextW && y >= _textTop && y < _textTop + _viewTextH)
             return CursorType.IBeam;
@@ -240,7 +243,9 @@ public partial class CodeDisplay
                 TogglePeek(gutterLine);
                 return;
             }
-            if (IsFoldable(gutterLine))
+            // Only where the chevron is drawn. Down a wrapped line's continuation rows the gutter is
+            // blank, and a blank gutter that folds on click is a click with nothing to click on.
+            if (IsFoldable(gutterLine) && IsLineFirstRow(gutterRow, gutterLine))
             {
                 ToggleFold(gutterLine);
                 return;
@@ -283,10 +288,17 @@ public partial class CodeDisplay
             }
         }
 
+        // A click on a chip that carries an action runs it instead of moving the caret.
+        if (InlayHintAt(x, y) is { Click: { } click })
+        {
+            click();
+            return;
+        }
+
         _coalesceBroken = true;
         DismissPeek(); // a click in the text area dismisses the original-text peek
-        bool altDown = (NativeMethods.GetKeyState(0x12) & 0x8000) != 0;
-        bool shiftDown = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0;
+        bool altDown = InputState.IsKeyDown(0x12);
+        bool shiftDown = InputState.IsKeyDown(0x10);
         var (line, col) = PositionFromPoint(x, y);
 
         if (altDown && shiftDown)
@@ -479,49 +491,56 @@ public partial class CodeDisplay
         if (editable)
         {
             bool hasClipboardText = !string.IsNullOrEmpty(ClipboardGet());
-            menu.Items.Add(ContextMenuCommand("Cut", HasSelection, Cut));
-            menu.Items.Add(ContextMenuCommand("Copy", HasSelection, Copy));
-            menu.Items.Add(ContextMenuCommand("Paste", hasClipboardText, Paste));
+            menu.Items.Add(ContextMenuCommand("Cut", IconKind.Scissors, HasSelection, Cut));
+            menu.Items.Add(ContextMenuCommand("Copy", IconKind.Copy, HasSelection, Copy));
+            menu.Items.Add(ContextMenuCommand("Paste", IconKind.ClipboardPaste, hasClipboardText, Paste));
         }
         else
         {
-            menu.Items.Add(ContextMenuCommand("Copy", HasSelection, Copy));
+            menu.Items.Add(ContextMenuCommand("Copy", IconKind.Copy, HasSelection, Copy));
         }
         menu.Items.Add(MenuItem.Separator());
-        menu.Items.Add(ContextMenuCommand("Select All", true, SelectAll));
+        menu.Items.Add(ContextMenuCommand("Select All", IconKind.TextSelect, true, SelectAll));
 
         if (editable)
         {
             menu.Items.Add(MenuItem.Separator());
-            menu.Items.Add(ContextMenuCommand("Undo", CanUndo, Undo));
-            menu.Items.Add(ContextMenuCommand("Redo", CanRedo, Redo));
+            menu.Items.Add(ContextMenuCommand("Undo", IconKind.Undo2, CanUndo, Undo));
+            menu.Items.Add(ContextMenuCommand("Redo", IconKind.Redo2, CanRedo, Redo));
             menu.Items.Add(MenuItem.Separator());
-            menu.Items.Add(ContextMenuCommand("Toggle Line Comment", true, ToggleLineComment));
+            menu.Items.Add(ContextMenuCommand("Toggle Line Comment", IconKind.MessageSquare, true, ToggleLineComment));
 
-            var transformCase = new MenuItem { Text = "Transform Case" };
-            transformCase.Children.Add(ContextMenuCommand("UPPERCASE", true, () => TransformCase(LetterCase.Upper)));
-            transformCase.Children.Add(ContextMenuCommand("lowercase", true, () => TransformCase(LetterCase.Lower)));
-            transformCase.Children.Add(ContextMenuCommand("Capitalize Each Word", true, () => TransformCase(LetterCase.Title)));
+            var transformCase = new MenuItem { Text = "Transform Case", Icon = IconKind.CaseSensitive };
+            transformCase.Children.Add(
+                ContextMenuCommand("UPPERCASE", IconKind.CaseUpper, true, () => TransformCase(LetterCase.Upper))
+            );
+            transformCase.Children.Add(
+                ContextMenuCommand("lowercase", IconKind.CaseLower, true, () => TransformCase(LetterCase.Lower))
+            );
+            transformCase.Children.Add(
+                ContextMenuCommand("Capitalize Each Word", IconKind.Type, true, () => TransformCase(LetterCase.Title))
+            );
             menu.Items.Add(transformCase);
 
             menu.Items.Add(MenuItem.Separator());
-            menu.Items.Add(ContextMenuCommand("Quick Fixes", true, ShowCodeActions));
-            menu.Items.Add(ContextMenuCommand("Rename", true, BeginRename));
+            menu.Items.Add(ContextMenuCommand("Quick Fixes", IconKind.Lightbulb, true, ShowCodeActions));
+            menu.Items.Add(ContextMenuCommand("Rename", IconKind.Pencil, true, BeginRename));
         }
 
         menu.Items.Add(MenuItem.Separator());
-        menu.Items.Add(ContextMenuCommand("Find", true, RequestFind));
-        menu.Items.Add(ContextMenuCommand("Go to Line", true, () => GoToLineRequested?.Invoke()));
+        menu.Items.Add(ContextMenuCommand("Find", IconKind.Search, true, RequestFind));
+        menu.Items.Add(ContextMenuCommand("Go to Line", IconKind.CornerDownRight, true, () => GoToLineRequested?.Invoke()));
         if (editable)
-            menu.Items.Add(ContextMenuCommand("Go to Symbol", true, ShowGoToSymbol));
+            menu.Items.Add(ContextMenuCommand("Go to Symbol", IconKind.Braces, true, RequestGoToSymbol));
 
         return menu;
     }
 
-    private static MenuItem ContextMenuCommand(string text, bool enabled, Action execute) =>
+    private static MenuItem ContextMenuCommand(string text, IconKind icon, bool enabled, Action execute) =>
         new()
         {
             Text = text,
+            Icon = icon,
             IsEnabled = enabled,
             Command = new Darkraise.Mvvm.RelayCommand(execute),
         };
@@ -576,6 +595,7 @@ public partial class CodeDisplay
     {
         base.OnLostFocus();
         _coalesceBroken = true;
+        CancelPendingPrefix(); // a half-typed sequence does not follow the caret into the next editor
         StopBlink();
         DismissCompletion();
         DismissHover();
@@ -728,9 +748,9 @@ public partial class CodeDisplay
     {
         DismissHover(); // any keystroke dismisses a hover tooltip
         DismissPeek();
-        bool ctrl = (NativeMethods.GetKeyState(0x11) & 0x8000) != 0;
-        bool shift = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0;
-        bool alt = (NativeMethods.GetKeyState(0x12) & 0x8000) != 0;
+        bool ctrl = InputState.IsKeyDown(0x11);
+        bool shift = InputState.IsKeyDown(0x10);
+        bool alt = InputState.IsKeyDown(0x12);
         return HandleKey(keyCode, ctrl, shift, alt);
     }
 
@@ -869,199 +889,25 @@ public partial class CodeDisplay
         if (HasMultipleCarets && TryHandleMultiCaretNav(keyCode, ctrl, shift, alt))
             return true;
 
+        // Every chord that names a COMMAND is claimed here: the installed keymap first — its exact
+        // chords and its two-stroke sequences — then the ordered table of bindings this editor
+        // shipped with. What is left below is what a keymap does not bind: caret motion, text input
+        // and selection, which are the editor's behaviour rather than its commands.
+        if (TryHandleKeymap(new KeyChord(keyCode, ctrl, shift, alt)))
+            return true;
+
         switch (keyCode)
         {
-            case 0x20 when ctrl && shift: // Ctrl+Shift+Space — trigger signature help
-                ShowSignatureHelp();
+            // The unmodified halves of the three editing keys. Their Ctrl halves are commands and
+            // are claimed above; what remains is typing.
+            case 0x08 when !ReadOnly: // Backspace
+                DeleteSelectionOrChar(forward: false);
                 return true;
-            case 0x4F when ctrl && shift: // Ctrl+Shift+O — Go to Symbol
-                ShowGoToSymbol();
-                return true;
-            case 0x77 when shift: // Shift+F8 — previous diagnostic
-                PreviousDiagnostic();
-                return true;
-            case 0x77: // F8 — next diagnostic
-                NextDiagnostic();
-                return true;
-            case 0x74 when alt && shift: // Shift+Alt+F5 — previous change
-                PreviousChange();
-                return true;
-            case 0x74 when alt: // Alt+F5 — next change
-                NextChange();
-                return true;
-            case 0x20 when ctrl && !ReadOnly: // Ctrl+Space — trigger autocomplete
-                TriggerCompletion();
-                return true;
-            case 0xBE when ctrl && !ReadOnly: // Ctrl+. — quick fixes / code actions
-                ShowCodeActions();
-                return true;
-            // Bookmark navigation shares F2 with rename, so it moves to the modified chords (the
-            // Notepad++ family's own scheme, with "next" displaced to Alt because plain F2 is rename
-            // here). These are placed BEFORE the plain-F2 rename case below so a modified press is
-            // claimed here first; an unmodified F2 still falls through to rename exactly as before.
-            // Navigation, not an edit, so — unlike rename — none of the three are gated on ReadOnly:
-            // this app opens files read-only whenever it cannot reproduce them, and bookmarks must
-            // still work there.
-            case 0x71 when ctrl && !shift && !alt: // Ctrl+F2 — toggle bookmark
-                ToggleBookmark();
-                return true;
-            case 0x71 when alt && !ctrl && !shift: // Alt+F2 — next bookmark
-                NextBookmark();
-                return true;
-            case 0x71 when shift && !ctrl && !alt: // Shift+F2 — previous bookmark
-                PreviousBookmark();
-                return true;
-            case 0x71 when !ReadOnly: // F2 — rename the symbol under the caret
-                BeginRename();
-                return true;
-            case 0x43 when ctrl: // Ctrl+C — copy
-                CopySelectionOrAll();
-                return true;
-            case 0x58 when ctrl && !ReadOnly: // Ctrl+X — cut
-                Cut();
-                return true;
-            case 0x56 when ctrl && !ReadOnly: // Ctrl+V — paste
-                Paste();
-                return true;
-            case 0x5A when ctrl && !ReadOnly && !shift: // Ctrl+Z — undo
-                Undo();
-                return true;
-            case 0x59 when ctrl && !ReadOnly: // Ctrl+Y — redo
-            case 0x5A when ctrl && !ReadOnly && shift: // Ctrl+Shift+Z — redo
-                Redo();
-                return true;
-            case 0x41 when ctrl: // Ctrl+A — select all
-                SelectAll();
-                return true;
-            case 0xBB when ctrl: // Ctrl++ — zoom in
-            case 0x6B when ctrl: // Ctrl+NumpadAdd
-                ZoomIn();
-                return true;
-            case 0xBD when ctrl: // Ctrl+- — zoom out
-            case 0x6D when ctrl: // Ctrl+NumpadSubtract
-                ZoomOut();
-                return true;
-            case 0x30 when ctrl: // Ctrl+0 — reset zoom
-                ResetZoom();
-                return true;
-            case 0x5A when alt: // Alt+Z — toggle word wrap
-                WordWrap = !WordWrap;
-                return true;
-            case 0xBF when ctrl && !ReadOnly: // Ctrl+/ — toggle line comment
-                ToggleLineComment();
-                return true;
-            case 0x41 when alt && shift && !ReadOnly: // Shift+Alt+A — toggle block comment
-                ToggleBlockComment();
-                return true;
-
-            case 0x46 when ctrl: // Ctrl+F — request find (+ show the built-in bar unless opted out)
-                RequestFind();
-                return true;
-            case 0x48 when ctrl && !ReadOnly: // Ctrl+H — request replace (+ expand the built-in bar's replace row)
-                ReplaceRequested?.Invoke();
-                if (UseBuiltInFindBar)
-                    ShowReplaceBar();
-                return true;
-            case 0x47 when ctrl: // Ctrl+G — request go-to-line
-                GoToLineRequested?.Invoke();
-                return true;
-            case 0x44 when ctrl && !ReadOnly: // Ctrl+D — select word / add caret at next occurrence
-                AddNextOccurrence();
-                return true;
-            case 0x4C when ctrl && shift && !ReadOnly: // Ctrl+Shift+L — caret on every occurrence
-                SelectAllOccurrences();
-                return true;
-            case 0x4C when ctrl && !shift: // Ctrl+L — select the current line
-                SelectCurrentLine();
-                return true;
-            case 0x72 when _matches.Count > 0: // F3 — next / previous match
-                if (shift)
-                    FindPrevious();
-                else
-                    FindNext();
-                return true;
-            case 0x1B when _signatureActive: // Esc — dismiss signature help
-                DismissSignature();
-                return true;
-            case 0x1B when HasMultipleCarets: // Esc — collapse multi-cursor to one caret
-                CollapseCarets();
-                return true;
-            case 0x1B when IsFindBarVisible: // Esc — close the find bar, focus back, clear search
-                CloseFindBar();
-                return true;
-            case 0x1B when _searchQuery.Length > 0: // Esc — clear active search (no bar / UseBuiltInFindBar=false)
-                ClearSearch();
-                return true;
-
-            case 0xDD when ctrl: // Ctrl+] — jump to (Shift: select to) the matching bracket
-                if (shift)
-                    SelectToMatchingBracket();
-                else
-                    JumpToMatchingBracket();
-                return true;
-
-            case 0x09 when !ReadOnly: // Tab / Shift+Tab — indent / outdent
-                if (shift)
-                    Outdent();
-                else
-                    Indent();
-                return true;
-
-            case 0x08 when !ReadOnly: // Backspace (Ctrl: delete the previous word)
-                if (ctrl)
-                    DeleteWord(forward: false);
-                else
-                    DeleteSelectionOrChar(forward: false);
-                return true;
-            case 0x2E when !ReadOnly: // Delete (Ctrl: delete the next word)
-                if (ctrl)
-                    DeleteWord(forward: true);
-                else
-                    DeleteSelectionOrChar(forward: true);
-                return true;
-            case 0x0D when ctrl && shift && !ReadOnly: // Ctrl+Shift+Enter — open a line above
-                InsertLineAbove();
-                return true;
-            case 0x0D when ctrl && !ReadOnly: // Ctrl+Enter — open a line below
-                InsertLineBelow();
+            case 0x2E when !ReadOnly: // Delete
+                DeleteSelectionOrChar(forward: true);
                 return true;
             case 0x0D when !ReadOnly: // Enter
                 InsertNewLine();
-                return true;
-            case 0x54 when ctrl && !ReadOnly: // Ctrl+T — transpose characters
-                TransposeChars();
-                return true;
-
-            case 0x26 when ctrl && alt && !ReadOnly: // Ctrl+Alt+Up — add a caret above
-                AddCaretAbove();
-                return true;
-            case 0x28 when ctrl && alt && !ReadOnly: // Ctrl+Alt+Down — add a caret below
-                AddCaretBelow();
-                return true;
-            case 0x26 when alt && !ReadOnly: // Alt+Up — move line up / Shift+Alt+Up — duplicate up
-                if (shift)
-                    DuplicateLines(below: false);
-                else
-                    MoveLines(down: false);
-                return true;
-            case 0x28 when alt && !ReadOnly: // Alt+Down — move line down / Shift+Alt+Down — duplicate down
-                if (shift)
-                    DuplicateLines(below: true);
-                else
-                    MoveLines(down: true);
-                return true;
-            case 0x4B when ctrl && shift && !ReadOnly: // Ctrl+Shift+K — delete line(s)
-                DeleteLines();
-                return true;
-            case 0x4A when ctrl && !ReadOnly: // Ctrl+J — join lines
-                JoinLines();
-                return true;
-
-            case 0x27 when alt && shift: // Shift+Alt+Right — expand selection
-                ExpandSelection();
-                return true;
-            case 0x25 when alt && shift: // Shift+Alt+Left — shrink selection
-                ShrinkSelection();
                 return true;
 
             case 0x25: // Left
@@ -1123,6 +969,53 @@ public partial class CodeDisplay
         // Nothing above claimed the key (e.g. a plain F1, or a Ctrl/Alt combo not mapped to a
         // command) — let it bubble to an ancestor (MS-2: Esc reaching an enclosing ModalDialog).
         return false;
+    }
+
+    // ── Wheel zoom ──
+
+    private int _wheelZoomDelta;
+
+    /// <summary>
+    /// Ctrl+wheel calls <see cref="ZoomIn"/> or <see cref="ZoomOut"/> once per full notch. Off by default:
+    /// a host turns it on where the editor's font size is something the user sets.
+    /// </summary>
+    public bool WheelZoom { get; set; }
+
+    protected internal override bool OnMouseWheel(in MouseWheelEventArgs e)
+    {
+        // Alt is refused because many layouts deliver AltGr as Ctrl+Alt; the same rule AppZoom's chords use.
+        if (
+            !WheelZoom
+            || e.Horizontal
+            || e.Delta == 0
+            || !e.Modifiers.HasFlag(KeyModifiers.Ctrl)
+            || e.Modifiers.HasFlag(KeyModifiers.Alt)
+        )
+        {
+            // Any other wheel ends the zoom gesture, so a fraction left from it cannot finish a later one.
+            _wheelZoomDelta = 0;
+            return base.OnMouseWheel(in e);
+        }
+
+        // A precision touchpad reports fractions of a notch, and stepping on each one would jump several
+        // sizes per gesture. A reversal drops what had built up the other way, so turning back zooms back
+        // at once instead of first cancelling the leftover.
+        if (Math.Sign(e.Delta) != Math.Sign(_wheelZoomDelta))
+            _wheelZoomDelta = 0;
+        _wheelZoomDelta += e.Delta;
+
+        while (_wheelZoomDelta >= NativeConstants.WHEEL_DELTA)
+        {
+            _wheelZoomDelta -= NativeConstants.WHEEL_DELTA;
+            ZoomIn();
+        }
+        while (_wheelZoomDelta <= -NativeConstants.WHEEL_DELTA)
+        {
+            _wheelZoomDelta += NativeConstants.WHEEL_DELTA;
+            ZoomOut();
+        }
+
+        return true;
     }
 
     // ── Scrolling ──

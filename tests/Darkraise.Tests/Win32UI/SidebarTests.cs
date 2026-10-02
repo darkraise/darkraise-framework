@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.Scrolling;
@@ -762,5 +762,279 @@ public class SidebarTests
         var section = new SidebarSection("Main");
         section.Title = "Pinned files";
         Assert.Equal("Pinned files", FindLabel(section).Text);
+    }
+
+    // ── Rail chrome: icon size, the reserved scrollbar lane, and a header that survives collapse ──
+
+    [Fact]
+    public void Item_IconSize_DefaultsToSixteenAndIsSettable()
+    {
+        var item = new SidebarItem(IconKind.House, "Files");
+        Assert.Equal(16f, item.IconSize);
+
+        item.IconSize = 20f;
+        Assert.Equal(20f, item.IconSize);
+        Assert.Equal(20f, FindIcon(item).IconSize);
+    }
+
+    [Fact]
+    public void Sidebar_ReservesTheScrollbarLaneByDefault()
+    {
+        var sidebar = new Sidebar();
+        Assert.True(sidebar.ReserveScrollbarLane);
+
+        var (strip, _) = FindCollapseToggle(sidebar);
+        Assert.Equal(ThemeManager.Current.SpacingSm + ScrollbarPainter.StripWidth, strip.Padding.Right);
+    }
+
+    [Fact]
+    public void Sidebar_LaneOff_CentersTheCollapsedToggleInTheFullWidth()
+    {
+        var sidebar = new Sidebar { ReserveScrollbarLane = false };
+        sidebar.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(sidebar);
+        sidebar.ArrangeOverride(new Rectangle(0, 0, sidebar.Width, 600));
+
+        sidebar.IsCollapsed = true;
+
+        // No dead lane on the right, so the gap either side of the toggle is equal.
+        var (strip, toggle) = FindCollapseToggle(sidebar);
+        int left = strip.X + toggle.X;
+        Assert.Equal(sidebar.Width - left - toggle.Width, left);
+    }
+
+    [Fact]
+    public void Sidebar_LaneOff_CentersACollapsedFooterItemInTheFullWidth()
+    {
+        var sidebar = new Sidebar { ReserveScrollbarLane = false };
+        sidebar.IsVisualNode = true;
+        var footer = new SidebarItem(IconKind.Settings, "Settings");
+        sidebar.Footer = footer;
+        ContainerControl.PropagateVisualMode(sidebar);
+        sidebar.IsCollapsed = true;
+        sidebar.ArrangeOverride(new Rectangle(0, 0, sidebar.Width, 600));
+
+        var host = (Panel)footer.Parent!;
+        int left = host.X + footer.X;
+        Assert.Equal(sidebar.Width - left - footer.Width, left);
+    }
+
+    [Fact]
+    public void Sidebar_LaneOn_LeavesACollapsedFooterItemOffCentre()
+    {
+        // The behaviour the opt-out exists to escape: the reserved lane pushes the square left.
+        var sidebar = new Sidebar();
+        sidebar.IsVisualNode = true;
+        var footer = new SidebarItem(IconKind.Settings, "Settings");
+        sidebar.Footer = footer;
+        ContainerControl.PropagateVisualMode(sidebar);
+        sidebar.IsCollapsed = true;
+        sidebar.ArrangeOverride(new Rectangle(0, 0, sidebar.Width, 600));
+
+        var host = (Panel)footer.Parent!;
+        int left = host.X + footer.X;
+        Assert.True(sidebar.Width - left - footer.Width > left);
+    }
+
+    [Fact]
+    public void Sidebar_Header_HiddenWhenCollapsed_ByDefault()
+    {
+        var sidebar = new Sidebar();
+        var header = new Label { Text = "Hangar" };
+        sidebar.Header = header;
+        Assert.False(sidebar.ShowHeaderWhenCollapsed);
+        Assert.True(header.Parent!.Visible);
+
+        sidebar.IsCollapsed = true;
+        Assert.False(header.Parent!.Visible);
+    }
+
+    [Fact]
+    public void Sidebar_HeaderOptedIn_SurvivesCollapse()
+    {
+        var sidebar = new Sidebar { ShowHeaderWhenCollapsed = true };
+        var header = new Label { Text = "SR" };
+        sidebar.Header = header;
+
+        sidebar.IsCollapsed = true;
+        Assert.True(header.Parent!.Visible);
+
+        sidebar.IsCollapsed = false;
+        Assert.True(header.Parent!.Visible);
+    }
+
+    [Fact]
+    public void Sidebar_HeaderOptedInWhileAlreadyCollapsed_AppearsImmediately()
+    {
+        var sidebar = new Sidebar();
+        var header = new Label { Text = "SR" };
+        sidebar.Header = header;
+        sidebar.IsCollapsed = true;
+        Assert.False(header.Parent!.Visible);
+
+        sidebar.ShowHeaderWhenCollapsed = true;
+        Assert.True(header.Parent!.Visible);
+    }
+
+    [Fact]
+    public void Sidebar_HeaderOptedIn_ClearedHeader_HidesTheSlotAgain()
+    {
+        // The opt-in must not leave an empty slot showing once the header is taken away.
+        var sidebar = new Sidebar { ShowHeaderWhenCollapsed = true };
+        var header = new Label { Text = "SR" };
+        sidebar.Header = header;
+        sidebar.IsCollapsed = true;
+        var slot = (Panel)header.Parent!;
+        Assert.True(slot.Visible);
+
+        sidebar.Header = null;
+        Assert.False(slot.Visible);
+    }
+
+    [Fact]
+    public void Sidebar_EdgeDivider_OnByDefault_AndOptOutIsHonoured()
+    {
+        var sidebar = new Sidebar();
+        Assert.True(sidebar.ShowEdgeDivider);
+
+        sidebar.ShowEdgeDivider = false;
+        Assert.False(sidebar.ShowEdgeDivider);
+    }
+
+    [Fact]
+    public void Sidebar_EdgeDividerOff_PaintsNoRightHairline()
+    {
+        var sidebar = new Sidebar { ShowEdgeDivider = false };
+        var ctx = new RecordingDrawingContext();
+        sidebar.OnPaintForeground(ctx, new Rectangle(0, 0, sidebar.Width, 600));
+
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawLine" && r.W == 0f);
+    }
+
+    [Fact]
+    public void Sidebar_EdgeDividerOn_PaintsTheRightHairline()
+    {
+        var sidebar = new Sidebar();
+        var ctx = new RecordingDrawingContext();
+        sidebar.OnPaintForeground(ctx, new Rectangle(0, 0, sidebar.Width, 600));
+
+        // A zero-width DrawLine down the last pixel column is the hairline.
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawLine" && r.W == 0f && r.X == sidebar.Width - 0.5f);
+    }
+
+    [Fact]
+    public void Sidebar_FooterDivider_OnByDefault_AndOptOutIsHonoured()
+    {
+        var sidebar = new Sidebar();
+        Assert.True(sidebar.ShowFooterDivider);
+
+        sidebar.ShowFooterDivider = false;
+        Assert.False(sidebar.ShowFooterDivider);
+    }
+
+    [Fact]
+    public void Sidebar_FooterDividerOn_PaintsTheHairlineAboveTheFooter()
+    {
+        var sidebar = new Sidebar { Footer = new SidebarItem(IconKind.Settings, "Settings") };
+        sidebar.ArrangeOverride(new Rectangle(0, 0, sidebar.Width, 600));
+        var ctx = new RecordingDrawingContext();
+        sidebar.OnPaintForeground(ctx, new Rectangle(0, 0, sidebar.Width, 600));
+
+        // A zero-height DrawLine spanning the full width is the footer hairline.
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawLine" && r.H == 0f && r.W == sidebar.Width);
+    }
+
+    [Fact]
+    public void Sidebar_FooterDividerOff_PaintsNoHairlineAboveTheFooter()
+    {
+        var sidebar = new Sidebar { Footer = new SidebarItem(IconKind.Settings, "Settings"), ShowFooterDivider = false };
+        sidebar.ArrangeOverride(new Rectangle(0, 0, sidebar.Width, 600));
+        var ctx = new RecordingDrawingContext();
+        sidebar.OnPaintForeground(ctx, new Rectangle(0, 0, sidebar.Width, 600));
+
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawLine" && r.H == 0f && r.W == sidebar.Width);
+    }
+
+    [Fact]
+    public void Sidebar_HeaderStrip_DefaultsToFortyEightWithSpacingSmInset()
+    {
+        var sidebar = new Sidebar();
+        Assert.Equal(48, sidebar.HeaderStripHeight);
+        Assert.Equal(new Padding(ThemeManager.Current.SpacingSm), sidebar.HeaderPadding);
+
+        var (strip, _) = FindCollapseToggle(sidebar);
+        Assert.Equal(48, strip.Height);
+        Assert.Equal(ThemeManager.Current.SpacingSm, strip.Padding.Left);
+    }
+
+    [Fact]
+    public void Sidebar_HeaderPadding_IsWhatTheStripInsetsBy()
+    {
+        var sidebar = new Sidebar { ReserveScrollbarLane = false, HeaderPadding = new Padding(4) };
+        var (strip, _) = FindCollapseToggle(sidebar);
+
+        Assert.Equal(new Padding(4), strip.Padding);
+    }
+
+    [Fact]
+    public void Sidebar_HeaderPadding_KeepsTheScrollbarLaneOutsideIt()
+    {
+        // The lane is added to the authored right inset, never folded into it, so the two stay
+        // independent: turning the lane off must restore exactly what was authored.
+        var sidebar = new Sidebar { HeaderPadding = new Padding(4) };
+        var (strip, _) = FindCollapseToggle(sidebar);
+        Assert.Equal(4 + ScrollbarPainter.StripWidth, strip.Padding.Right);
+
+        sidebar.ReserveScrollbarLane = false;
+        Assert.Equal(4, strip.Padding.Right);
+    }
+
+    [Fact]
+    public void Sidebar_HeaderStripHeight_IsHonouredInEitherOrder()
+    {
+        // Set before and after the lane opt-out, because both write the same strip.
+        var before = new Sidebar { HeaderStripHeight = 62, ReserveScrollbarLane = false };
+        var after = new Sidebar { ReserveScrollbarLane = false, HeaderStripHeight = 62 };
+
+        Assert.Equal(62, FindCollapseToggle(before).Strip.Height);
+        Assert.Equal(62, FindCollapseToggle(after).Strip.Height);
+    }
+
+    [Fact]
+    public void Sidebar_HeaderStrip_LeavesTheRailLessItsPaddingForTheHeader()
+    {
+        var sidebar = new Sidebar
+        {
+            ShowCollapseToggle = false,
+            ReserveScrollbarLane = false,
+            HeaderStripHeight = 62,
+            HeaderPadding = new Padding(4),
+        };
+        sidebar.Header = new Panel();
+        sidebar.ShowHeaderWhenCollapsed = true;
+        sidebar.IsCollapsed = true;
+        sidebar.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(sidebar);
+        sidebar.ArrangeOverride(new Rectangle(0, 0, sidebar.Width, 600));
+
+        // A 62px collapsed rail inset by 4 leaves a 54x54 square for a header that fills what it is
+        // offered — which is the shape the rail's logo slot depends on.
+        var (strip, _) = FindCollapseToggle(sidebar);
+        Assert.Equal(sidebar.Width, strip.Width);
+        Assert.Equal(54, strip.Width - strip.Padding.Horizontal);
+        Assert.Equal(54, strip.Height - strip.Padding.Vertical);
+    }
+
+    private static Icon FindIcon(Control root) => FindIconOrNull(root) ?? throw new Xunit.Sdk.XunitException("no Icon found");
+
+    private static Icon? FindIconOrNull(Control root)
+    {
+        if (root is Icon icon)
+            return icon;
+        if (root is ContainerControl cc)
+            foreach (var child in cc.Children)
+                if (FindIconOrNull(child) is { } found)
+                    return found;
+        return null;
     }
 }

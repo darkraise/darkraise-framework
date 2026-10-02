@@ -186,4 +186,64 @@ public class ResizablePixelBoundsTests
         Arrange(r, 2000, 120);
         Assert.Equal((300, 1700), Widths(r));
     }
+
+    // ── Collapsed panes ──
+
+    [Fact]
+    public void CollapsedPanesFloor_ClaimsNoSpace()
+    {
+        var r = new Resizable { HandleSize = 0 };
+        r.AddPanel(new Panel(), size: 50f);
+        r.AddPanel(new Panel(), size: 25f);
+        r.AddPanel(new Panel(), size: 25f, minPixels: 560);
+        Arrange(r, 700, 120);
+
+        r.SetPanelCollapsed(2, true);
+        Arrange(r, 700, 120);
+
+        Assert.InRange(r.PanelRectForTest(0).Width, 466, 467); // 2:1 of the whole extent
+        Assert.InRange(r.PanelRectForTest(1).Width, 233, 234);
+        Assert.Equal(0, r.PanelRectForTest(2).Width);
+    }
+
+    [Fact]
+    public void CollapsedEditorFloor_DoesNotSqueezeTheSidebar()
+    {
+        var r = Split(700, 180, 560);
+
+        r.SetPanelCollapsed(1, true);
+        Arrange(r, 700, 120);
+
+        Assert.Equal((700, 0), Widths(r));
+    }
+
+    [Fact]
+    public void LonePaneAfterCollapse_FillsDespiteItsCeilings()
+    {
+        var r = new Resizable { HandleSize = 0 };
+        r.AddPanel(new Panel(), size: 30f, maxSize: 40f, maxPixels: 300);
+        r.AddPanel(new Panel(), minPixels: 560);
+        Arrange(r, 1200, 120);
+
+        r.SetPanelCollapsed(1, true);
+        Arrange(r, 1200, 120);
+        Assert.Equal((1200, 0), Widths(r));
+
+        r.SetPanelCollapsed(1, false);
+        Arrange(r, 1200, 120);
+        Assert.Equal((300, 900), Widths(r)); // the ceiling is back with the sibling
+    }
+
+    [Fact]
+    public void RestoredPane_GetsItsFloorBack()
+    {
+        var r = Split(900, 180, 560);
+        r.SetPanelCollapsed(1, true);
+        Arrange(r, 900, 120);
+
+        r.SetPanelCollapsed(1, false);
+        Arrange(r, 900, 120);
+
+        Assert.Equal((340, 560), Widths(r));
+    }
 }

@@ -90,6 +90,34 @@ public class NodeGraphPanelTests
         Assert.Equal(GraphPanelPosition.TopLeft, panel.Position);
     }
 
+    private sealed class AdaptiveContent : Panel, IGraphPanelContent
+    {
+        public int OfferedWidth { get; private set; } = -1;
+        public int OfferedHeight { get; private set; } = -1;
+
+        public void SetAvailableSize(int width, int height)
+        {
+            OfferedWidth = width;
+            OfferedHeight = height;
+        }
+    }
+
+    /// <summary>A panel measures its content against an unbounded space, so content that wants more
+    /// room than the canvas has would hang off the edge. Consumer content can ask what it may use.</summary>
+    [Fact]
+    public void PanelContent_IsToldTheRoomInsideTheInset()
+    {
+        var graph = Canvas(); // 800 x 600
+        var content = new AdaptiveContent { Width = 100, Height = 50 };
+        var panel = graph.AddPanel(GraphPanelPosition.TopLeft, content);
+        panel.Inset = 10;
+
+        graph.PerformLayout();
+
+        Assert.Equal(780, content.OfferedWidth);
+        Assert.Equal(580, content.OfferedHeight);
+    }
+
     /// <summary>AddPanel handed back a panel with no way to retire it, so consumer chrome lived for
     /// the graph's lifetime.</summary>
     [Fact]

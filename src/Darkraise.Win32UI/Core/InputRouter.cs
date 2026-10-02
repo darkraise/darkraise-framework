@@ -97,12 +97,14 @@ internal sealed partial class InputRouter
     {
         _capturedControl = control;
         NativeMethods.SetCapture(_window.Handle);
+        SyncGestureState();
     }
 
     public void ReleaseCapture()
     {
         _capturedControl = null;
         NativeMethods.ReleaseCapture();
+        SyncGestureState();
     }
 
     /// <summary>
@@ -115,7 +117,20 @@ internal sealed partial class InputRouter
     {
         var lost = _capturedControl;
         _capturedControl = null;
+        _pressCaptureHeld = false;
         lost?.OnMouseCaptureLost();
+        SyncGestureState();
+    }
+
+    /// <summary>
+    /// The capture went to a popup this window raised, so the press that took it will never see its
+    /// mouse-up here. The arming itself stands — the next press un-presses it — but it no longer
+    /// holds the window against a re-layout.
+    /// </summary>
+    internal void NotifyCaptureHandedOff()
+    {
+        _pressCaptureHeld = false;
+        SyncGestureState();
     }
 
     /// <summary>True when <paramref name="control"/> currently owns the mouse capture.</summary>
@@ -137,6 +152,39 @@ internal sealed partial class InputRouter
 
     /// <summary>The control holding the mouse capture, or null.</summary>
     internal Control? CapturedControl => _capturedControl;
+
+    /// <summary>
+    /// Whether a mouse gesture currently owns this window — an explicit <see cref="Capture"/>, or the
+    /// implicit press capture every mouse-down takes. Both count: a drag that never calls Capture (the
+    /// node graph is one) owns the window just as completely, and a caller that re-lays the tree out
+    /// under it breaks the drag.
+    ///
+    /// <para>The press counts only while this window still holds the capture it took for it. An armed
+    /// control is routinely left behind when a popup takes the capture (its mouse-up is delivered
+    /// there instead, which is why a new press un-presses the stale one), and a gesture keyed on the
+    /// arming alone would then never end.</para>
+    /// </summary>
+    internal bool GestureInProgress => _capturedControl is not null || (_pressedControl is not null && _pressCaptureHeld);
+
+    private bool _gestureNotified;
+
+    private bool _pressCaptureHeld;
+
+    // Set for the length of HandleMouseUp: releasing the press capture there sends a synchronous
+    // WM_CAPTURECHANGED, and letting that sync the gesture state would end the gesture — and apply a
+    // deferred zoom — before the gesture's own OnMouseUp/OnClick handlers have run.
+    private bool _syncDeferred;
+
+    private void SyncGestureState()
+    {
+        if (_syncDeferred)
+            return;
+        bool inProgress = GestureInProgress;
+        if (inProgress == _gestureNotified)
+            return;
+        _gestureNotified = inProgress;
+        _window.NotifyGestureStateChanged(inProgress);
+    }
 
     /// <summary>
     /// The control hover is moving TO, readable only from inside an <see cref="Control.OnMouseLeave"/>
@@ -171,6 +219,7 @@ internal sealed partial class InputRouter
             }
 
             _hoveredControl = target;
+            UpdatePointerWithin(target);
 
             // G3: disabled paints its REST colors, dimmed — never the hover variant. Track the
             // control as "current" above (so re-entering it below is a no-op) but withhold
@@ -237,6 +286,7 @@ internal sealed partial class InputRouter
 
     public void HandleMouseDown(MouseButton button, int windowX, int windowY)
     {
+        DisarmAlt();
         _lastInputWasKeyboard = false;
         var target = _capturedControl ?? HitTestEngine.HitTest(_window, windowX, windowY);
         if (target is null)
@@ -266,6 +316,8 @@ internal sealed partial class InputRouter
             // Capture so the matching mouse-up reaches this window even when released outside it;
             // otherwise the armed control's pressed state would be stuck.
             NativeMethods.SetCapture(_window.Handle);
+            _pressCaptureHeld = true;
+            SyncGestureState();
         }
 
         var focusBefore = FocusedControl;
@@ -297,6 +349,7 @@ internal sealed partial class InputRouter
         var hit = HitTestEngine.HitTest(_window, windowX, windowY);
         var armed = _pressedControl;
         var target = _capturedControl ?? armed;
+        _syncDeferred = true;
 
         // Release the implicit press capture before routing the up, so a handler that opens a
         // capture-holding popup (menu, popover) isn't immediately un-captured by us.
@@ -307,16 +360,27 @@ internal sealed partial class InputRouter
         {
             armed.IsPressed = false;
             _pressedControl = null;
+            _pressCaptureHeld = false;
         }
 
-        if (target is null)
-            return;
+        try
+        {
+            if (target is null)
+                return;
 
-        var (localX, localY) = ToLocal(target, windowX, windowY);
-        target.OnMouseUp(button, localX, localY);
+            var (localX, localY) = ToLocal(target, windowX, windowY);
+            target.OnMouseUp(button, localX, localY);
 
-        if (button == MouseButton.Left && armed is not null && hit == armed)
-            armed.OnClick();
+            if (button == MouseButton.Left && armed is not null && hit == armed)
+                armed.OnClick();
+        }
+        finally
+        {
+            // After the gesture's own handlers, never before: a deferred zoom change applies here,
+            // and it must not re-lay the tree out while the drag is still finishing.
+            _syncDeferred = false;
+            SyncGestureState();
+        }
     }
 
     /// <summary>
@@ -350,6 +414,31 @@ internal sealed partial class InputRouter
             }
             _hoveredControl = null;
         }
+        UpdatePointerWithin(null);
+    }
+
+    // The controls marked IsPointerWithin: the hover target and its ancestors as they were when marked.
+    // Kept rather than recomputed from the previous target, whose parent chain may have changed since.
+    private HashSet<Control> _pointerWithin = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    /// Move <see cref="Control.IsPointerWithin"/> onto <paramref name="target"/> and its ancestors. A
+    /// control that stays on the chain hears nothing, so moving between two children of a panel never
+    /// tells the panel the pointer left it.
+    /// </summary>
+    private void UpdatePointerWithin(Control? target)
+    {
+        var entering = new HashSet<Control>(ReferenceEqualityComparer.Instance);
+        for (var control = target; control is not null; control = control.Parent)
+            entering.Add(control);
+        foreach (var control in _pointerWithin)
+        {
+            if (!entering.Contains(control))
+                control.IsPointerWithin = false;
+        }
+        foreach (var control in entering)
+            control.IsPointerWithin = true;
+        _pointerWithin = entering;
     }
 
     /// <summary>Returns <c>true</c> if some control in the focus chain consumed the key.</summary>
@@ -375,8 +464,8 @@ internal sealed partial class InputRouter
             // advances focus onward exactly once (overlays.md: "Tab closes and moves focus onward").
             navOverlay?.HandleNavigationKey(VirtualKeys.Tab);
 
-            bool ctrl = (NativeMethods.GetKeyState(0x11) & 0x8000) != 0; // VK_CONTROL
-            bool shift = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0; // VK_SHIFT
+            bool ctrl = InputState.IsKeyDown(0x11); // VK_CONTROL
+            bool shift = InputState.IsKeyDown(0x10); // VK_SHIFT
             if (HandleTabKey(ctrl, shift))
                 return true;
             // Ctrl+Tab falls through to the normal bubble below (e.g. TabControl cycling).
@@ -649,20 +738,58 @@ internal sealed partial class InputRouter
 
     // ── Menu-family entry seams (Task 4.5c, ON-7) ──
 
+    private bool _altArmed;
+
+    internal bool IsAltArmedForTest => _altArmed;
+
     /// <summary>
-    /// Alt / F10 toggle menubar keyboard focus. Called from the window's WM_SYSKEYDOWN. On entry it
-    /// captures the prior focus, moves focus to the window's first <see cref="Menu"/> (first enabled
-    /// top-level item, focus-visible), and consumes the key (return <c>true</c>) so DefWindowProc does
-    /// not open the system menu. A second Alt / F10 (or Esc, handled by <see cref="Menu.OnKeyDown"/>)
-    /// exits and restores the prior focus. Returns <c>false</c> when the window has no menu, so the
-    /// caller lets DefWindowProc run.
+    /// A system key-down from the window, or from a focused TextBox's EDIT. Alt only arms and waits for its
+    /// release, so an Alt+key chord and AltGr (Ctrl+Alt) never enter menubar focus and a held Alt does nothing
+    /// until it is released; F10 toggles at once. Returns true when consumed, so DefWindowProc does not open the system menu.
     /// </summary>
-    internal bool HandleSystemKey(int keyCode)
+    internal bool HandleSystemKeyDown(int keyCode, bool isRepeat, bool ctrlHeld)
     {
-        if (keyCode is not (VirtualKeys.Alt or VirtualKeys.F10))
+        if (keyCode != VirtualKeys.Alt)
+            DisarmAlt();
+
+        if (keyCode == VirtualKeys.F10)
+            return isRepeat ? FindMenu(_window) is not null : ToggleMenuBar();
+
+        if (keyCode != VirtualKeys.Alt || FindMenu(_window) is null)
+            return false;
+
+        if (!isRepeat && !ctrlHeld)
+            _altArmed = true;
+        return true;
+    }
+
+    /// <summary>An Alt release toggles menubar focus only when its own press armed and nothing came between.</summary>
+    internal bool HandleSystemKeyUp(int keyCode)
+    {
+        if (keyCode != VirtualKeys.Alt || !_altArmed)
+            return false;
+        _altArmed = false;
+        return ToggleMenuBar();
+    }
+
+    internal void DisarmAlt() => _altArmed = false;
+
+    private bool ToggleMenuBar()
+    {
+        var menu = _menuBarActive ?? FindMenu(_window);
+        if (menu is null)
             return false;
 
         _lastInputWasKeyboard = true;
+
+        // Windows' own convention: the menu key closes an open dropdown instead of toggling past it.
+        if (menu.IsDropdownOpen)
+        {
+            menu.CloseDropdown();
+            if (_menuBarActive is not null)
+                ExitMenuBar();
+            return true;
+        }
 
         if (_menuBarActive is not null)
         {
@@ -670,9 +797,6 @@ internal sealed partial class InputRouter
             return true;
         }
 
-        var menu = FindMenu(_window);
-        if (menu is null)
-            return false;
         EnterMenuBar(menu);
         return true;
     }
@@ -688,8 +812,9 @@ internal sealed partial class InputRouter
         SetFocus(menu, focusVisible: true);
     }
 
-    /// <summary>Leave menubar keyboard focus and restore the control focused before entry. Invoked by
-    /// the Alt/F10 toggle and by <see cref="Menu.OnKeyDown"/> on Esc while no dropdown is open.</summary>
+    /// <summary>Leave menubar keyboard focus and restore the control focused before entry. Invoked by the
+    /// Alt/F10 toggle (<see cref="ToggleMenuBar"/>), by <see cref="Menu.OnKeyDown"/> on Esc while no
+    /// dropdown is open, and by the menu when a dropdown is dismissed any way other than Esc.</summary>
     internal void ExitMenuBar()
     {
         var menu = _menuBarActive;

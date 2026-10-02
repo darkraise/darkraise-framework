@@ -43,7 +43,6 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
     private const int PresetButtonMinWidth = 80;
     private const int CloseHit = 28;
     private const int CloseGlyph = 13;
-    private const int TitleIconSize = 18;
     private int TitleIconGap => Tokens.SpacingSm;
 
     // Vertical breathing room around the body content — applied equally above and
@@ -59,8 +58,27 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
     // body height and scrolls.
     private const int MinCardW = 280;
     private const int MaxCardW = 560;
-    private const int MaxCardH = 600;
-    private const int Margin = 40;
+    private int _outerMargin = 40;
+
+    /// <summary>Upper bound for the CONTENT-SIZED height, in px. Null (default) lets the card grow to
+    /// the window minus <see cref="OuterMargin"/>. A hard 600 used to live here, which meant the only
+    /// way to a taller dialog was an authored <see cref="CardHeight"/> — and a caller reaching for one
+    /// had to reproduce this class's private chrome constants to compute it.</summary>
+    public int? MaxAutoHeight { get; set; }
+
+    public int OuterMargin
+    {
+        get => _outerMargin;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            if (_outerMargin == value)
+                return;
+            _outerMargin = value;
+            PerformLayout();
+            Invalidate();
+        }
+    }
 
     public ModalDialog()
     {
@@ -81,6 +99,34 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
 
     /// <summary>Optional icon shown to the left of the title, tinted with the variant accent.</summary>
     public IconKind? TitleIcon { get; set; }
+
+    /// <summary>Painter used in place of <see cref="TitleIcon"/> when set, into the same slot and with
+    /// the same accent. A caller whose icon is a delegate rather than an <see cref="IconKind"/> — a
+    /// themed icon set, a sprite from a game's own art — has no other way into the header.</summary>
+    public CustomIconPainter? TitlePainter { get; set; }
+
+    private int _titleIconSize = 18;
+
+    /// <summary>Side of the square slot <see cref="TitleIcon"/> or <see cref="TitlePainter"/> draws into.
+    /// Clamped to 8..40 so the slot stays inside the 56px header band with room above and below. The slot
+    /// counts toward the card's measured width, so a change relays the dialog out, not just repaints it.</summary>
+    public int TitleIconSize
+    {
+        get => _titleIconSize;
+        set
+        {
+            int clamped = System.Math.Clamp(value, 8, HeaderH - 16);
+            if (clamped == _titleIconSize)
+                return;
+            _titleIconSize = clamped;
+            PerformLayout();
+            Invalidate();
+        }
+    }
+
+    /// <summary>A second, quieter run after the title: the subject's own name, so a header can say
+    /// what it is editing without the title having to spell out a verb.</summary>
+    public string? Subtitle { get; set; }
 
     public bool Dismissible { get; set; } = true;
 
@@ -111,9 +157,9 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
     /// <summary>
     /// Fixed card width in DIPs, overriding the default content-sized [<see cref="MinCardW"/>,
     /// <see cref="MaxCardW"/>] clamp. Null (default) preserves the existing auto-sizing behavior
-    /// exactly. Still capped to the owner bounds minus <see cref="Margin"/> — a card wider than its
+    /// exactly. Still capped to the owner bounds minus <see cref="OuterMargin"/> — a card wider than its
     /// own window is a bug, not a feature — so a large value degrades gracefully in most owners,
-    /// floored at <see cref="MinCardW"/> below a <see cref="Margin"/>*2 + <see cref="MinCardW"/>-wide
+    /// floored at <see cref="MinCardW"/> below a <see cref="OuterMargin"/>*2 + <see cref="MinCardW"/>-wide
     /// owner. <see cref="AlertDialog"/> sets 360 (modals.md's fixed Small size), comfortably under
     /// that cap in any realistic window.
     /// </summary>
@@ -121,13 +167,52 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
 
     /// <summary>
     /// Fixed card height in DIPs, overriding the default content-sized clamp against
-    /// <see cref="MaxCardH"/>. Null (default) preserves the existing auto-sizing behavior exactly.
-    /// Capped to the owner bounds minus <see cref="Margin"/>, mirroring <see cref="CardWidth"/>'s
+    /// <see cref="MaxAutoHeight"/>. Null (default) preserves the existing auto-sizing behavior exactly.
+    /// Capped to the owner bounds minus <see cref="OuterMargin"/>, mirroring <see cref="CardWidth"/>'s
     /// window clamp above — floored at header height + <see cref="Pad"/>, or header height +
     /// <see cref="FooterH"/> when <see cref="Footer"/> is set (the card can never be shorter than
     /// its own header plus footer).
     /// </summary>
     public int? CardHeight { get; set; }
+
+    /// <summary>
+    /// The space between the card and its body, per side. Null (the default) keeps the standard inset:
+    /// <see cref="Pad"/> on the left, 6px on the right so a scrollbar sits near the edge, and 16px above
+    /// and below. A value is measured from inside the card's border and between the header and footer
+    /// hairlines, so <see cref="Padding.Zero"/> seats a body that brings its own padding flush against all
+    /// four without covering any of them. With no footer, a flush body reaches into the card's rounded
+    /// bottom corners; without a header row (<see cref="ShowHeaderRow"/> false), it likewise reaches the
+    /// top corners.
+    /// </summary>
+    public Padding? BodyInset { get; set; }
+
+    // What the card spends on the body beyond the content's own size, per axis. An explicit inset adds
+    // the 1px border on each side, the header hairline (or the top border without a header row) and,
+    // with no footer, the bottom border; the footer's hairline is the footer's own first row.
+    private int BodyChromeWidth => BodyInset is { } inset ? inset.Horizontal + 2 : Pad + BodyPadR;
+
+    private int BodyChromeHeight => BodyInset is { } inset ? inset.Vertical + (Footer is null ? 2 : 1) : BodyPad * 2;
+
+    private Rectangle BodyRect(Rectangle card)
+    {
+        if (BodyInset is not { } inset)
+        {
+            // Equal BodyPad above (below the header divider) and below (above the
+            // footer divider / card bottom) so the content is vertically balanced.
+            int bodyTop = card.Y + HeaderHeight + BodyPad;
+            int bodyBottom = card.Bottom - (Footer is not null ? FooterH : 0) - BodyPad;
+            return new Rectangle(card.X + Pad, bodyTop, card.Width - Pad - BodyPadR, System.Math.Max(bodyBottom - bodyTop, 0));
+        }
+
+        int top = card.Y + HeaderHeight + 1 + inset.Top;
+        int bottom = card.Bottom - (Footer is not null ? FooterH : 1) - inset.Bottom;
+        return new Rectangle(
+            card.X + 1 + inset.Left,
+            top,
+            System.Math.Max(card.Width - BodyChromeWidth, 0),
+            System.Math.Max(bottom - top, 0)
+        );
+    }
 
     /// <summary>
     /// Whether the Header row (title/icon/close-button + its divider hairline) is reserved and
@@ -312,6 +397,8 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
     internal Color TitleTextColorForTests => TitleTextColor;
 
     internal Color TitleIconColorForTests => AccentColor;
+
+    internal Rectangle CardRectForTests(Rectangle bounds) => CardRect(bounds);
 
     void IFrameTickable.OnFrameTick(float deltaMs)
     {
@@ -617,9 +704,27 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
             var close = CloseRect(card);
             int titleRight = ShowCloseButton ? close.X - 8 : card.Right - Pad;
             int titleX = card.X + Pad;
-            if (TitleIcon is { } icon)
+
+            // Icon and text are centred on ONE line box, not on the header band each in their own
+            // right. Centred independently they only agree when the font's line box happens to be
+            // symmetric about its ink, which it is not: a UI font's ascent runs well past its descent,
+            // so the visible text sat a little above a geometrically centred glyph.
+            float titleLineH = Renderer
+                .MeasureText(Title.Length > 0 ? Title : "X", Tokens.FontSizeLg, Tokens.FontWeightBold)
+                .Height;
+            float lineH = System.MathF.Max(titleLineH, TitleIconSize);
+            float lineTop = card.Y + ((HeaderH - lineH) / 2f);
+            float iconY = lineTop + ((lineH - TitleIconSize) / 2f);
+            int textY = (int)System.MathF.Round(lineTop);
+            int textH = (int)System.MathF.Ceiling(lineH);
+            if (TitlePainter is { } titlePainter)
             {
-                IconPainter.Stroke(ctx, icon, titleX, card.Y + (HeaderH - TitleIconSize) / 2f, TitleIconSize, AccentColor);
+                titlePainter(ctx, titleX, iconY, TitleIconSize, AccentColor);
+                titleX += TitleIconSize + TitleIconGap;
+            }
+            else if (TitleIcon is { } icon)
+            {
+                IconPainter.Stroke(ctx, icon, titleX, iconY, TitleIconSize, AccentColor);
                 titleX += TitleIconSize + TitleIconGap;
             }
             if (!string.IsNullOrEmpty(Title))
@@ -631,11 +736,31 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
                     fontStyle: 1,
                     TitleTextColor,
                     titleX,
-                    card.Y,
+                    textY,
                     System.Math.Max(titleRight - titleX, 0),
-                    HeaderH,
+                    textH,
                     hAlign: 0,
                     vAlign: 1
+                );
+                titleX +=
+                    (int)System.MathF.Ceiling(Renderer.MeasureText(Title, Tokens.FontSizeLg, Tokens.FontWeightBold).Width)
+                    + TitleIconGap;
+            }
+            if (!string.IsNullOrEmpty(Subtitle))
+            {
+                ctx.DrawText(
+                    Subtitle,
+                    Tokens.FontFamily,
+                    Tokens.FontSizeLg,
+                    fontStyle: 0,
+                    Tokens.ForegroundMuted,
+                    titleX,
+                    textY,
+                    System.Math.Max(titleRight - titleX, 0),
+                    textH,
+                    hAlign: 0,
+                    vAlign: 1,
+                    trim: true
                 );
             }
 
@@ -673,13 +798,7 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
         if (Content is not null)
         {
             Content.IsVisualNode = true;
-            // Equal BodyPad above (below the header divider) and below (above the
-            // footer divider / card bottom) so the content is vertically balanced.
-            int bodyTop = card.Y + HeaderHeight + BodyPad;
-            int bodyBottom = card.Bottom - (Footer is not null ? FooterH : 0) - BodyPad;
-            Content.ArrangeOverride(
-                new Rectangle(card.X + Pad, bodyTop, card.Width - Pad - BodyPadR, System.Math.Max(bodyBottom - bodyTop, 0))
-            );
+            Content.ArrangeOverride(BodyRect(card));
         }
         if (Footer is not null)
         {
@@ -712,7 +831,7 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
     }
 
     // Size the card to its content (header + body + footer), centered, and clamped
-    // to [MinCardW, MaxCardW] x [.., MaxCardH] and to the window minus a margin.
+    // to [MinCardW, MaxCardW] x [.., MaxAutoHeight] and to the window minus a margin.
     private Rectangle CardRect(Rectangle bounds)
     {
         int headerH = HeaderHeight;
@@ -729,15 +848,16 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
         // (client width below Margin*2 + MinCardW, or height below Margin*2 + headerH+Pad) can
         // still see the card extend past its edge — the guarantee is "degrades to the floor", not
         // "never overflows any owner".
-        int windowMaxW = System.Math.Max(bounds.Width - Margin * 2, MinCardW);
+        int windowMaxW = System.Math.Max(bounds.Width - OuterMargin * 2, MinCardW);
         int maxW = CardWidth is { } cardWidth
             ? System.Math.Min(cardWidth, windowMaxW)
-            : System.Math.Clamp(bounds.Width - Margin * 2, MinCardW, MaxCardW);
+            : System.Math.Clamp(bounds.Width - OuterMargin * 2, MinCardW, MaxCardW);
 
-        int windowMaxH = System.Math.Max(bounds.Height - Margin * 2, headerH + Pad);
-        int maxH = CardHeight is { } cardHeight ? System.Math.Min(cardHeight, windowMaxH) : System.Math.Min(MaxCardH, windowMaxH);
-        int innerMaxW = System.Math.Max(maxW - Pad - BodyPadR, 0);
-        int maxBodyH = System.Math.Max(maxH - headerH - BodyPad * 2 - footerReserve, 0);
+        int windowMaxH = System.Math.Max(bounds.Height - OuterMargin * 2, headerH + Pad);
+        int autoMaxH = MaxAutoHeight is { } autoCap ? System.Math.Min(autoCap, windowMaxH) : windowMaxH;
+        int maxH = CardHeight is { } cardHeight ? System.Math.Min(cardHeight, windowMaxH) : autoMaxH;
+        int innerMaxW = System.Math.Max(maxW - BodyChromeWidth, 0);
+        int maxBodyH = System.Math.Max(maxH - headerH - BodyChromeHeight - footerReserve, 0);
 
         // Measure the body. A ScrollViewer fills the finite height we offer (and
         // scrolls); natural content (Stack/Label/etc.) returns its own height, so
@@ -757,17 +877,23 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
             !ShowHeaderRow || string.IsNullOrEmpty(Title)
                 ? 0f
                 : Renderer.MeasureText(Title, Tokens.FontSizeLg, Tokens.FontWeightBold).Width;
+        float subtitleTextW =
+            !ShowHeaderRow || string.IsNullOrEmpty(Subtitle)
+                ? 0f
+                : Renderer.MeasureText(Subtitle, Tokens.FontSizeLg).Width + TitleIconGap;
         int titleW =
-            (ShowHeaderRow && TitleIcon is not null ? TitleIconSize + TitleIconGap : 0)
-            + (int)System.MathF.Ceiling(titleTextW)
+            (ShowHeaderRow && (TitleIcon is not null || TitlePainter is not null) ? TitleIconSize + TitleIconGap : 0)
+            + (int)System.MathF.Ceiling(titleTextW + subtitleTextW)
             + (ShowHeaderRow && ShowCloseButton ? CloseHit + 8 : 0);
 
-        int desiredW = System.Math.Max(System.Math.Max(contentW, footerW), titleW) + Pad * 2;
+        int desiredW = BodyInset is null
+            ? System.Math.Max(System.Math.Max(contentW, footerW), titleW) + Pad * 2
+            : System.Math.Max(contentW + BodyChromeWidth, System.Math.Max(footerW, titleW) + Pad * 2);
         // maxW is already the window-clamped value when CardWidth is set (see above), so using it
         // verbatim here is what actually applies the retro-clamp instead of CardWidth bypassing it.
         int w = CardWidth is not null ? maxW : System.Math.Clamp(desiredW, MinCardW, maxW);
 
-        int bodyH = Content is not null ? BodyPad * 2 + contentH : 0;
+        int bodyH = Content is not null ? BodyChromeHeight + contentH : 0;
         int desiredH = headerH + bodyH + footerReserve;
         // The floor can exceed the cap: headerH + footerReserve is a fixed 116 with a Footer, while
         // maxH shrinks with the window. Math.Clamp THROWS when min > max, so a host shorter than the

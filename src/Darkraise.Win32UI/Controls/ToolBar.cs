@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using System;
 using Darkraise.Mvvm;
@@ -66,6 +66,11 @@ public class ToolBar : ContainerControl
             if (_variant == value)
                 return;
             _variant = value;
+            // An even inset on all four edges for the one variant that draws its own edges: a bar with
+            // a visible border puts its first and last button against it, which the hairline variants
+            // never do because they have no side edge to crowd. Even, not just horizontal — a bar
+            // inset further on one axis than the other reads as misaligned inside its own frame.
+            Padding = value == ToolBarVariant.Card ? new Padding(Tokens.SpacingSm) : Padding.Zero;
             foreach (var child in Children)
                 if (child is SegmentedControl group)
                     group.SizeVariant = ToggleGroupSize(value);
@@ -189,6 +194,13 @@ public class ToolBar : ContainerControl
         _variant switch
         {
             ToolBarVariant.Flat => BoxStyle.Default,
+            ToolBarVariant.Card => new()
+            {
+                Background = Tokens.SurfaceHeader,
+                BorderColor = Tokens.Border,
+                BorderThickness = new BorderThickness(1),
+                Radius = new CornerRadius(Tokens.RadiusMd),
+            },
             ToolBarVariant.Elevated => new()
             {
                 Background = Tokens.SurfaceHeader,

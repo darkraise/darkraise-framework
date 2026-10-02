@@ -134,16 +134,17 @@ NOT for navigation between app sections (that is TabControl or Sidebar), NOT for
 ### Anatomy
 - Bar: `SurfaceHeader` strip, `Cell` (32px) tall, full window width, 1px `BorderSubtle` bottom hairline. Bar content
   left-aligned starting at `SpacingSm` from the window edge.
-- Top-level item: Body (13px) `Foreground` label, `SpacingMd` horizontal padding, fills bar height; no icons and no
+- Top-level item: Body (13px) `Foreground` label, `SpacingMd` horizontal padding, label box spans the bar height; no icons and no
   chevrons at the top level.
-- Hover fill on the bar: `Surface2` (one visible step above `SurfaceHeader`), square to the bar's edges.
-- Open item: `SelectionFill` (`Primary.Base` at 14% alpha, source-over `SurfaceHeader`) + `Foreground` text; the item
-  reads as "current" while its dropdown is open. Never a solid accent block: a menubar is chrome, not a CTA.
+- Item highlight, per `Menu.ItemStyle`: **Pill** (default) — a fill inset 2px horizontally and up to 4px vertically (a quarter of the bar height at most), radius `RadiusSm` so it follows the Radius axis, hover `Surface3`; **Strip** — the same fills across the full item slot, square; **Ghost** — no fill, the label `ForegroundMuted` at rest and `Foreground` when hovered, focused or open, and the open item underlined 2px in `Primary.Base`.
+- Open item (Pill and Strip; Ghost uses its underline instead): `SelectionFill` (`Primary.Base` at 14% alpha,
+  source-over `SurfaceHeader`) + `Foreground` text; the item reads as "current" while its dropdown is open. Never a solid accent block: a menubar is chrome, not a CTA.
 - Dropdowns: exactly the DropdownMenu panel and rows, placed `BottomStart` of the open item, gap 0 so the panel sits
   flush under the bar's hairline.
+- Checked rows (`MenuItem.IsChecked`) paint a `Check` glyph in the icon column in place of the row's icon; the host, not the menu, flips the state.
 
 ### Variants & sizes
-- **Standard menubar** (default), the only variant. Depth ≤ 2 submenu levels below a top-level dropdown.
+- **Standard menubar**, in three item styles (Pill default, Strip, Ghost; see Anatomy). Depth ≤ 2 submenu levels below a top-level dropdown.
 - Right-aligned auxiliary items (e.g. "Help") are permitted as a trailing group but stay in the same tab sequence.
 - One height (`Cell`). Overflow: a menubar never wraps; if the window is too narrow, trailing items collapse into a
   final "…" item whose dropdown lists them.
@@ -152,12 +153,13 @@ NOT for navigation between app sections (that is TabControl or Sidebar), NOT for
 | State | Recipe |
 | --- | --- |
 | Rest | `Foreground` label on `SurfaceHeader`. |
-| Hover | `Surface2` fill, 90ms in / 140ms out. |
-| Pressed | `Surface3` fill, instant in / 90ms out (visible for the click that opens the dropdown). |
-| Focus-visible | After Alt/F10 entry, the focused top-level item shows the §6 ring (1px `BorderFocus` + 3px 25% halo) *inside* the bar bounds; once a dropdown opens, the roving pill inside the dropdown takes over. |
-| Open (selected) | `Primary` 14% fill + `Foreground` text for the whole open duration. |
-| Disabled item | 45% opacity, skipped by arrow navigation. |
+| Hover | `Surface3` fill in the item style's shape (none for Ghost; its label brightens). |
+| Focus-visible | After Alt (on release, so a held Alt does nothing until it is let go; Alt+key chords and AltGr never enter), F10, Tab-in or an arrow key, the keyboard item shows the §6 ring (1px `BorderFocus` + 3px 25% halo) drawn inward on its highlight shape, inside the bar bounds. A mouse hover never moves it. Once a dropdown opens, the roving pill inside the dropdown takes over. Alt or F10 with a dropdown open closes it. Esc from a dropdown returns the ring to the item that was open, whether a key or the mouse opened it; any other dismissal (outside click, Alt/F10, running a command) drops the bar selection and ends menu mode. |
+| Open (selected) | `Primary` 14% fill + `Foreground` text for the whole open duration (Ghost: `Foreground` text + the 2px accent underline, no fill). |
+| Disabled item | `ForegroundSubtle` label, no hover or open fill, default cursor; clicks and hover-switch are inert, arrow navigation skips it, and it never opens. |
 | Invalid / busy | Not applicable to the bar. |
+
+There is no Pressed state: mouse-down opens the dropdown, so an item goes straight from Hover to Open.
 
 Hover-follow: while any dropdown is open, merely hovering another top-level item closes the current dropdown and opens
 that one (no click needed) — the open highlight (`SelectionFill`) and its dropdown re-anchor to that item instantly, a

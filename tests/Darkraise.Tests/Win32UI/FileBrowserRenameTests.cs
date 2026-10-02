@@ -1,5 +1,4 @@
 using Darkraise.Win32UI.Controls;
-using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Dialogs;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -81,13 +80,13 @@ public class FileBrowserRenameTests : IDisposable
     }
 
     [Fact]
-    public void Rename_EnterClaimsTheKey_RenamesOnDiskAndReselectsTheRow()
+    public void Rename_Enter_RenamesOnDiskAndReselectsTheRow()
     {
         var view = OpenArrangedViewWithOneFile(out var dir);
         view.BeginRenameForTest(1);
         view.RenameEditorForTest!.Text = "renamed.txt";
 
-        Assert.True(view.TryClaimInlineEditorKey(VirtualKeys.Return));
+        view.RenameEditorForTest!.RaiseSubmittedForTest();
 
         Assert.False(File.Exists(Path.Combine(dir, "a.txt")));
         Assert.True(File.Exists(Path.Combine(dir, "renamed.txt")));
@@ -100,13 +99,13 @@ public class FileBrowserRenameTests : IDisposable
     }
 
     [Fact]
-    public void Rename_WithAnInvalidName_StillClaimsEnter_AndKeepsTheEditorOpen()
+    public void Rename_WithAnInvalidName_KeepsTheEditorOpen()
     {
         var view = OpenArrangedViewWithOneFile(out var dir);
         view.BeginRenameForTest(1);
         view.RenameEditorForTest!.Text = "bad<>name";
 
-        Assert.True(view.TryClaimInlineEditorKey(VirtualKeys.Return));
+        view.RenameEditorForTest!.RaiseSubmittedForTest();
 
         Assert.True(view.NewFolderHostForTest.IsOpen);
         Assert.True(view.RenameRowForTest >= 0);
@@ -131,7 +130,7 @@ public class FileBrowserRenameTests : IDisposable
         view.BeginRenameForTest(1); // [0]="..", [1]=a.txt, [2]=b.txt
 
         view.RenameEditorForTest!.Text = "b.txt"; // collides with the existing b.txt
-        Assert.True(view.TryClaimInlineEditorKey(VirtualKeys.Return));
+        view.RenameEditorForTest!.RaiseSubmittedForTest();
 
         Assert.NotNull(capturedError);
         Assert.True(view.NewFolderHostForTest.IsOpen); // failure keeps the editor open
@@ -147,7 +146,7 @@ public class FileBrowserRenameTests : IDisposable
         view.BeginRenameForTest(1);
         view.RenameEditorForTest!.Text = "";
 
-        Assert.True(view.TryClaimInlineEditorKey(VirtualKeys.Return));
+        view.RenameEditorForTest!.RaiseSubmittedForTest();
 
         Assert.False(view.NewFolderHostForTest.IsOpen);
         Assert.True(File.Exists(Path.Combine(dir, "a.txt")));
@@ -160,7 +159,7 @@ public class FileBrowserRenameTests : IDisposable
         view.BeginRenameForTest(1);
         view.RenameEditorForTest!.Text = "renamed.txt";
 
-        Assert.True(view.TryClaimInlineEditorKey(VirtualKeys.Escape));
+        Assert.True(view.RenameEditorForTest!.HandleEscapeKey());
 
         Assert.False(view.NewFolderHostForTest.IsOpen);
         Assert.Equal(-1, view.RenameRowForTest);

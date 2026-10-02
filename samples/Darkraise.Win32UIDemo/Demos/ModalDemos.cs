@@ -57,6 +57,41 @@ internal static class ModalDemos
 
         stack.Add(
             Section(
+                "Large card",
+                """
+                new ModalDialog
+                {
+                    Title = "Preferences",
+                    CardWidth = 960,
+                    CardHeight = 760,
+                    OuterMargin = 24,
+                };
+                """,
+                BuildModalDemo(
+                    "Open preferences",
+                    () =>
+                    {
+                        var dialog = new ModalDialog
+                        {
+                            Title = "Preferences",
+                            CardWidth = 960,
+                            CardHeight = 760,
+                            OuterMargin = 24,
+                            Content = new Label
+                            {
+                                Text = "Resize the window to see the card keep its outer margin.",
+                                Wrap = true,
+                            },
+                        };
+                        dialog.Footer = DialogFooter(dialog, ("Close", ButtonVariant.Primary));
+                        return dialog;
+                    }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
                 "Flows",
                 """
                 var dialog = new ModalDialog

@@ -142,6 +142,18 @@ public partial class NodeGraph
 
                 return;
             }
+
+            // Last, matching the press order: an annotation is painted behind everything, so a node
+            // or an edge over it wins the point first. Same target a press takes — border or caption
+            // band, or the body of one already selected — so the thing a click selects is the thing
+            // a double-click opens.
+            var annotation = AnnotationAt(x, y) is { Selectable: true } bordered ? bordered : SelectedAnnotationBodyAt(x, y);
+            if (annotation is not null)
+            {
+                CancelActiveGesture();
+                AnnotationActivated?.Invoke(this, new GraphAnnotationEventArgs(annotation));
+                return;
+            }
         }
 
         base.OnMouseDoubleClick(button, x, y);
@@ -947,5 +959,5 @@ public partial class NodeGraph
     /// have a real keyboard state to synthesise, so they pass the modifiers explicitly through
     /// <c>OnMouseDownForTests</c> instead of going through this check.
     /// </summary>
-    private static bool IsShiftDown() => (NativeMethods.GetKeyState(0x10) & 0x8000) != 0;
+    private static bool IsShiftDown() => InputState.IsKeyDown(0x10);
 }

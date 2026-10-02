@@ -76,6 +76,34 @@ public class DashStyleCacheTests
         Assert.Equal(1, factoryCalls);
     }
 
+    /// <summary>
+    /// The property the name promises and the bound alone does not prove: eviction is by LAST USE,
+    /// not by insertion. An insertion-order cache passes every other test in this file while
+    /// throwing away the entry being asked for every frame — which is the one that costs most to
+    /// rebuild.
+    /// </summary>
+    [Fact]
+    public void Lru_EvictsTheLeastRecentlyUsedEntry_NotTheOldest()
+    {
+        var released = new List<nint>();
+        var lru = new StrokeStyleLru<nint>(capacity: 3, release: released.Add);
+        nint next = 1;
+        void Add(float offset)
+        {
+            var dash = DashStyle.Dash(4, 4, offset: offset);
+            lru.GetOrCreate(in dash, 0, 0, () => next++, out _);
+        }
+
+        Add(1f); // handle 1, the oldest by insertion
+        Add(2f); // handle 2
+        Add(3f); // handle 3
+        Add(1f); // a HIT on the oldest: it is now the most recently used
+        Add(4f); // over capacity — something must go
+
+        Assert.Equal([(nint)2], released);
+        Assert.Equal(3, lru.Count);
+    }
+
     [Fact]
     public void Clear_ReleasesEveryEntry_AndEmptiesTheCache()
     {

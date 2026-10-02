@@ -164,6 +164,13 @@ users can escape, and the editor announces the mode change via its status row. A
 4.5:1 on `SurfaceSunken`/`SurfaceOverlay`; selection alpha stays ≤ 25% so selected text still meets 4.5:1; severity is
 never color-only (dot + squiggle + message text); fold state is never color-alone (the `…` pill marks collapsed regions).
 
+**Font zoom.** `ZoomIn` / `ZoomOut` / `ResetZoom` step the font size by 1 DIP (reset: Body 13px). With
+`WheelZoom` on, Ctrl+wheel (never with Alt, never horizontal) steps once per full notch; sub-notch deltas
+accumulate and a reversal discards them. A host that keeps one size for every editor subscribes to
+`ZoomRequested`, and the editor then raises the request instead of changing its own size. Ctrl+= / Ctrl+- /
+Ctrl+0 belong to app zoom (`AppZoom`), never to the editor. The `VisualStudio2022` preset binds ZoomIn /
+ZoomOut to Ctrl+Shift+. / Ctrl+Shift+, (Visual Studio's own chords); `Current` binds no zoom command.
+
 ### Do / Don't
 - **Do** show the language chip on every multi-line snippet. **Don't** make the reader guess the language.
 - **Do** cap height and scroll long snippets. **Don't** let a 200-line snippet push the page layout.

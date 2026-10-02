@@ -60,6 +60,7 @@ public partial class NodeGraph
     /// </summary>
     internal void OnNodeMetricsChanged(GraphNode node)
     {
+        InvalidateMinimapGeometry();
         RemeasureContent(node);
         RelayoutContent(node);
         OnNodeRestyled(node);
@@ -94,8 +95,12 @@ public partial class NodeGraph
     {
         float pad = ResolvedPadding(node);
         var min = ResolvedMinSize(node);
-        node.MeasuredWidth = MathF.Max(content.Width + pad * 2f, min.Width);
-        node.MeasuredHeight = MathF.Max(content.Height + pad * 2f + ReservedCaptionBand(node), min.Height);
+        float width = MathF.Max(content.Width + pad * 2f, min.Width);
+        float height = MathF.Max(content.Height + pad * 2f + ReservedCaptionBand(node), min.Height);
+        if (node.MeasuredWidth != width || node.MeasuredHeight != height)
+            InvalidateMinimapGeometry();
+        node.MeasuredWidth = width;
+        node.MeasuredHeight = height;
     }
 
     /// <summary>
@@ -105,6 +110,7 @@ public partial class NodeGraph
     /// </summary>
     private void RemeasureAllContent()
     {
+        InvalidateMinimapGeometry();
         foreach (var node in Nodes)
         {
             RemeasureContent(node);

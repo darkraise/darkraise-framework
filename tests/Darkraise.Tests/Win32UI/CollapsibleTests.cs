@@ -1,4 +1,4 @@
-using Darkraise.Win32UI.Controls;
+﻿using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -26,6 +26,13 @@ public class CollapsibleTests
     }
 
     public CollapsibleTests() => ThemeManager.Initialize();
+
+    private static RecordingDrawingContext Render(Control control)
+    {
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(control, ctx, control.Width, control.Height);
+        return ctx;
+    }
 
     [Fact]
     public void OpenPane_MeasuresHeaderPlusContent()
@@ -421,5 +428,208 @@ public class CollapsibleTests
 
         Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawRectangle");
         Assert.Contains(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Radius == (float)ThemeManager.Current.RadiusSm);
+    }
+
+    // ── Sidebar sections: compact header, seated actions, a pane that fills ──
+
+    [Fact]
+    public void CompactHeader_UsesCellSm()
+    {
+        var pane = new Collapsible
+        {
+            IsVisualNode = true,
+            HeaderSize = CollapsibleHeaderSize.Compact,
+            Content = new TestControl(200, 100),
+        };
+
+        var measured = pane.MeasureOverride(new Size(300, int.MaxValue));
+
+        Assert.Equal(ThemeManager.Current.CellSm + 100, measured.Height);
+    }
+
+    [Fact]
+    public void HeaderActions_AreSeatedInTheHeaderStrip_InboardOfTheChevron()
+    {
+        var actions = new TestControl(48, 16);
+        var pane = new Collapsible
+        {
+            IsVisualNode = true,
+            Width = 300,
+            Height = HeaderHeight + 100,
+            Title = "Section",
+            Content = new TestControl(200, 100),
+            HeaderActions = actions,
+        };
+
+        pane.PerformLayout();
+
+        Assert.Equal(48, actions.ArrangedBounds.Width);
+        // Inside the header strip, vertically centred, and clear of the 16px chevron at the edge.
+        Assert.True(actions.ArrangedBounds.Y >= 0 && actions.ArrangedBounds.Y + actions.ArrangedBounds.Height <= HeaderHeight);
+        Assert.True(actions.ArrangedBounds.X + actions.ArrangedBounds.Width <= 300 - 16);
+    }
+
+    /// <summary>The title stops where the actions start. Painting it under them reads as neither, and
+    /// a narrow sidebar header is exactly where both want the same pixels.</summary>
+    [Fact]
+    public void HeaderTitle_StopsWhereTheSeatedActionsBegin()
+    {
+        var actions = new TestControl(200, 16);
+        var pane = new Collapsible
+        {
+            IsVisualNode = true,
+            Width = 300,
+            Height = HeaderHeight + 100,
+            Title = "A very long section name",
+            Content = new TestControl(200, 100),
+            HeaderActions = actions,
+        };
+        pane.PerformLayout();
+
+        var header = new Rectangle(0, HeaderHeight, 300, 100);
+        int titleX = ThemeManager.Current.SpacingSm;
+        float withActions = pane.TitleWidth(header, titleX);
+        Assert.True(withActions <= actions.ArrangedBounds.X - titleX);
+
+        // Scoped to actions that are actually showing: hidden ones take none of the row.
+        actions.Visible = false;
+        pane.PerformLayout();
+        Assert.True(pane.TitleWidth(header, titleX) > withActions);
+    }
+
+    /// <summary>Dividers go BETWEEN panes — never above the first or below the last, where the line
+    /// would read as a border the accordion does not have — and they take no height, so turning them
+    /// on cannot move a pane.</summary>
+    [Fact]
+    public void ShowDividers_DrawsBetweenPanesOnly_WithoutChangingLayout()
+    {
+        static Accordion Build(bool dividers)
+        {
+            var acc = new Accordion
+            {
+                IsVisualNode = true,
+                SingleExpansion = false,
+                ShowDividers = dividers,
+                Width = 300,
+                Height = 400,
+            };
+            acc.AddPane("One", new TestControl(200, 60), startOpen: true);
+            acc.AddPane("Two", new TestControl(200, 40), startOpen: true);
+            acc.AddPane("Three", new TestControl(200, 30), startOpen: true);
+            acc.PerformLayout();
+            return acc;
+        }
+
+        var plain = Build(dividers: false);
+        var ruled = Build(dividers: true);
+
+        // Three panes, so two gaps, so two lines.
+        var lines = Render(ruled).Rects.Where(r => r.Op == "DrawLine").ToList();
+        Assert.Equal(2, lines.Count);
+        Assert.Empty(Render(plain).Rects.Where(r => r.Op == "DrawLine"));
+
+        // Each one sits in a gap, above the pane it separates and below the previous pane's bottom.
+        for (var i = 0; i < 2; i++)
+        {
+            var above = ruled.Children[i];
+            var below = ruled.Children[i + 1];
+            Assert.Contains(lines, l => l.Y > above.Y + above.Height - 1 && l.Y < below.Y);
+        }
+
+        // Identical geometry with and without: the line is painted in space the layout already left.
+        Assert.Equal(plain.Children.Select(c => (c.Y, c.Height)), ruled.Children.Select(c => (c.Y, c.Height)));
+    }
+
+    /// <summary>A press on a seated button must not also collapse the section it sits in.</summary>
+    [Fact]
+    public void PressOnTheHeaderActions_DoesNotToggleThePane()
+    {
+        var actions = new TestControl(48, 16);
+        var pane = new Collapsible
+        {
+            IsVisualNode = true,
+            Width = 300,
+            Height = HeaderHeight + 100,
+            Title = "Section",
+            Content = new TestControl(200, 100),
+            HeaderActions = actions,
+            IsOpen = true,
+        };
+        pane.PerformLayout();
+
+        int insideActions = actions.ArrangedBounds.X + 2;
+        pane.OnMouseDown(MouseButton.Left, insideActions, HeaderHeight / 2);
+        pane.OnClick();
+        Assert.True(pane.IsOpen);
+
+        // The rest of the strip still toggles, so the guard is scoped rather than inert.
+        pane.OnMouseDown(MouseButton.Left, 4, HeaderHeight / 2);
+        pane.OnClick();
+        Assert.False(pane.IsOpen);
+    }
+
+    [Fact]
+    public void FillingPane_TakesTheHeightLeftOverByItsSiblings()
+    {
+        var filling = new TestControl(200, 40);
+        var fixedContent = new TestControl(200, 60);
+        var acc = new Accordion
+        {
+            IsVisualNode = true,
+            SingleExpansion = false,
+            Width = 300,
+            Height = 400,
+        };
+        acc.AddPane("Fixed", fixedContent, startOpen: true);
+        acc.AddPane("Fills", filling, startOpen: true, fill: true);
+
+        acc.PerformLayout();
+
+        int gap = ThemeManager.Current.SpacingXs;
+        int fixedPaneHeight = AccordionHeaderHeight + 60;
+        // Everything the fixed pane and the gap did not take.
+        Assert.Equal(400 - fixedPaneHeight - gap - AccordionHeaderHeight, filling.ArrangedBounds.Height);
+    }
+
+    [Fact]
+    public void CollapsingASibling_GivesItsSpaceToTheFillingPane()
+    {
+        var filling = new TestControl(200, 40);
+        var acc = new Accordion
+        {
+            IsVisualNode = true,
+            SingleExpansion = false,
+            Width = 300,
+            Height = 400,
+        };
+        acc.AddPane("Fixed", new TestControl(200, 60), startOpen: true);
+        acc.AddPane("Fills", filling, startOpen: true, fill: true);
+        acc.PerformLayout();
+        int before = filling.ArrangedBounds.Height;
+
+        ((Collapsible)acc.Children[0]).IsOpen = false;
+        acc.PerformLayout();
+
+        Assert.Equal(before + 60, filling.ArrangedBounds.Height);
+    }
+
+    /// <summary>An accordion with no filling pane lays out exactly as it did before filling existed.</summary>
+    [Fact]
+    public void WithoutAFillingPane_TheStackIsUnchanged()
+    {
+        var first = new TestControl(200, 60);
+        var acc = new Accordion
+        {
+            IsVisualNode = true,
+            SingleExpansion = false,
+            Width = 300,
+            Height = 400,
+        };
+        acc.AddPane("One", first, startOpen: true);
+        acc.AddPane("Two", new TestControl(200, 60), startOpen: true);
+
+        acc.PerformLayout();
+
+        Assert.Equal(60, first.ArrangedBounds.Height);
     }
 }

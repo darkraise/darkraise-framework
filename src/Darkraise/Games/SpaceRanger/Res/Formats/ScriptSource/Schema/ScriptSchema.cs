@@ -182,11 +182,11 @@ public static class ScriptSchema
         [
             // The Min field's label names the PAIR, because the row it renders holds both halves. The
             // Max label is never painted but stays descriptive for anything reading the schema directly.
+            // One rating per row: chaining the three onto one row read as a single six-box property.
             new("StatusTraderMin", "Trader", ScriptFieldKind.Int)
             {
                 Section = "Status",
                 PairWith = "StatusTraderMax",
-                RowWith = "StatusWarriorMin",
                 Help = "Trader rating the spawned ships get, chosen between min and max.",
             },
             new("StatusTraderMax", "Trader status max", ScriptFieldKind.Int)
@@ -198,7 +198,6 @@ public static class ScriptSchema
             {
                 Section = "Status",
                 PairWith = "StatusWarriorMax",
-                RowWith = "StatusPirateMin",
                 Help = "Warrior rating the spawned ships get, chosen between min and max.",
             },
             new("StatusWarriorMax", "Warrior status max", ScriptFieldKind.Int)
@@ -225,13 +224,13 @@ public static class ScriptSchema
     private const string ShipTypeHelp =
         "Roles and hull classes the ships are drawn from: Ranger, Warrior, Pirate, Transport, Liner, Diplomat, Tranclucator, and per-race hull levels.";
     private const string RuinsHelp =
-        "Written as the entry's Ruins text; RScript places it beside the type mask. The game's reading is not documented here.";
+        "Written as the entry's Ruins text. The game's reading is not documented here.";
     private const string WeaponHelp = "Whether the spawned ships are armed: Any leaves it to the game, Yes armed, No unarmed.";
     private const string SpeedHelp = "Speed the spawned ships get, chosen between min and max.";
     private const string CargoHookHelp =
         "Cargo hook the spawned ships carry: Any leaves it to the game, otherwise the hook type number.";
     private const string EmptySpaceHelp =
-        "Written as the entry's EmptySpace value; RScript captions it 'Empty space'. The game's reading is not documented here.";
+        "Free storage space aboard the spawned ships. A ship's hull capacity is both its maximum hit points and the most cargo it can hold, and Empty space is the unused part of that capacity.";
     private const string StrengthHelp =
         "Strength of the spawned ships relative to an average ranger, chosen between min and max; 1 is average.";
 
@@ -426,6 +425,10 @@ public static class ScriptSchema
                 },
                 new("Attack.Count", "Attack count", ScriptFieldKind.Int)
                 {
+                    // Derived, never authored: ScriptAttackTargets.Write sets it from the target list on
+                    // every edit and the compiler emits the list's own count regardless. Hidden rather
+                    // than deleted, so the key stays seeded and written the way the file expects.
+                    Hidden = true,
                     ReadOnly = true,
                     Section = "Combat",
                     Help = "How many attack targets the file records; follows the list above.",
@@ -441,7 +444,7 @@ public static class ScriptSchema
                 {
                     Section = "Combat",
                     Help =
-                        "Written as TakeAllItem beside the item above; RScript captions it 'Take all item'. The game's reading is not documented here.",
+                        "Written as TakeAllItem beside the item above. The game's reading is not documented here.",
                 },
                 new("OnTalk", "On talk", ScriptFieldKind.DialogNameOrCode)
                 {
@@ -484,13 +487,15 @@ public static class ScriptSchema
                 new("AddPlayer", "Include Player", ScriptFieldKind.Bool)
                 {
                     Help =
-                        "Written as the group's AddPlayer flag; RScript captions it 'Add Player'. The game's reading is not documented here.",
+                        "Written as the group's AddPlayer flag. The game's reading is not documented here.",
                 },
-                // The order below follows Form_Group.dfm top to bottom, and RowWith pairs what it pairs.
+                // Sections below run Owner, Type, Configuration, Status, and every property takes a row
+                // of its own — no RowWith. PairWith stays: a min-max range is ONE property drawn as one
+                // "A to B" row, not two properties sharing one.
                 new("Owner", "Owner", ScriptFieldKind.Flags)
                 {
                     Bits = ScriptValueTables.Owner,
-                    Section = "Ownership",
+                    Section = "Owner",
                     Help = OwnerHelp,
                 },
                 // A bitmask in the corpus (126, 33554433, 1409286144), not an enumeration. "Type",
@@ -502,65 +507,62 @@ public static class ScriptSchema
                     Help = ShipTypeHelp,
                 },
                 new("Ruins", "Ruins", ScriptFieldKind.Text) { Section = "Type", Help = RuinsHelp },
+                new("Weapon", "Weapon", ScriptFieldKind.Choice)
+                {
+                    Choices = ScriptValueTables.Weapon,
+                    Section = "Configuration",
+                    Help = WeaponHelp,
+                },
+                new("CargoHook", "Cargo hook", ScriptFieldKind.Choice)
+                {
+                    Choices = ScriptValueTables.CargoHook,
+                    Section = "Configuration",
+                    Help = CargoHookHelp,
+                },
+                new("SpeedMin", "Speed", ScriptFieldKind.Int)
+                {
+                    Section = "Configuration",
+                    PairWith = "SpeedMax",
+                    Help = SpeedHelp,
+                },
+                new("SpeedMax", "Speed max", ScriptFieldKind.Int) { Section = "Configuration", Help = "Upper end of the speed range." },
+                new("EmptySpace", "Empty space", ScriptFieldKind.Int) { Section = "Configuration", Help = EmptySpaceHelp },
+                new("StrengthMin", "Strength", ScriptFieldKind.Float)
+                {
+                    Section = "Configuration",
+                    PairWith = "StrengthMax",
+                    Help = StrengthHelp,
+                },
+                new("StrengthMax", "Strength max", ScriptFieldKind.Float)
+                {
+                    Section = "Configuration",
+                    Help = "Upper end of the strength range.",
+                },
                 new("CntShipMin", "Ships", ScriptFieldKind.Int)
                 {
-                    Section = "Fleet",
+                    Section = "Configuration",
                     PairWith = "CntShipMax",
                     Help = "How many ships the group spawns with, chosen between min and max.",
                 },
                 new("CntShipMax", "Ships max", ScriptFieldKind.Int)
                 {
-                    Section = "Fleet",
+                    Section = "Configuration",
                     Help = "Upper end of the ship count range.",
                 },
-                new("Weapon", "Weapon", ScriptFieldKind.Choice)
-                {
-                    Choices = ScriptValueTables.Weapon,
-                    Section = "Fleet",
-                    RowWith = "SpeedMin",
-                    Help = WeaponHelp,
-                },
-                new("SpeedMin", "Speed", ScriptFieldKind.Int)
-                {
-                    Section = "Fleet",
-                    PairWith = "SpeedMax",
-                    Help = SpeedHelp,
-                },
-                new("SpeedMax", "Speed max", ScriptFieldKind.Int) { Section = "Fleet", Help = "Upper end of the speed range." },
-                new("CargoHook", "Cargo hook", ScriptFieldKind.Choice)
-                {
-                    Choices = ScriptValueTables.CargoHook,
-                    Section = "Fleet",
-                    RowWith = "EmptySpace",
-                    Help = CargoHookHelp,
-                },
-                new("EmptySpace", "Empty space", ScriptFieldKind.Int) { Section = "Fleet", Help = EmptySpaceHelp },
-                .. Statuses(),
                 new("Dialog", "Dialog", ScriptFieldKind.ObjectRef)
                 {
                     RefType = "TDialog",
-                    Section = "Behaviour",
+                    Section = "Configuration",
                     Help =
                         "Dialog opened when the player talks to a ship of the group, unless the ship's current state names one of its own.",
                 },
-                new("StrengthMin", "Strength", ScriptFieldKind.Float)
-                {
-                    Section = "Behaviour",
-                    PairWith = "StrengthMax",
-                    RowWith = "DistSearch",
-                    Help = StrengthHelp,
-                },
-                new("StrengthMax", "Strength max", ScriptFieldKind.Float)
-                {
-                    Section = "Behaviour",
-                    Help = "Upper end of the strength range.",
-                },
                 new("DistSearch", "Search distance (px)", ScriptFieldKind.Int)
                 {
-                    Section = "Behaviour",
+                    Section = "Configuration",
                     Help =
-                        "How far, in pixels, the group's ships look for their targets. RScript captions it 'Max dist search' and defaults to 10000.",
+                        "How far, in pixels, the group's ships look for their targets. Defaults to 10000.",
                 },
+                .. Statuses(),
             ]
         ),
         new(
@@ -639,7 +641,7 @@ public static class ScriptSchema
                     Section = "Population",
                     PairWith = "RangeMax",
                     Help =
-                        "Written as RangeMin and RangeMax; RScript captions it 'Range (min,max)' and defaults to 0,100. The game's reading is not documented here.",
+                        "Written as RangeMin and RangeMax, defaulting to 0,100. The game's reading is not documented here.",
                 },
                 new("RangeMax", "Range max", ScriptFieldKind.Int) { Section = "Population", Help = "Upper end of the range." },
                 new("Dialog", "Dialog", ScriptFieldKind.ObjectRef)
@@ -661,7 +663,7 @@ public static class ScriptSchema
                 new("Priority", "Priority", ScriptFieldKind.Int)
                 {
                     Help =
-                        "Written as the star's Priority value; RScript captions it 'Priority'. The game's reading is not documented here.",
+                        "Written as the star's Priority value. The game's reading is not documented here.",
                 },
                 new("NoKling", "No Dominators", ScriptFieldKind.Bool)
                 {
@@ -670,7 +672,7 @@ public static class ScriptSchema
                 },
                 new("NoComeKling", "No incoming Dominators", ScriptFieldKind.Bool)
                 {
-                    Help = "Stops the Dominators from flying into this star system; RScript captions it 'No come kling'.",
+                    Help = "Stops the Dominators from flying into this star system; the file stores the flag as NoComeKling.",
                 },
             ]
         ),
@@ -682,13 +684,18 @@ public static class ScriptSchema
                 new("Player", "Is Player", ScriptFieldKind.Bool)
                 {
                     Help =
-                        "Written as the ship's Player flag; RScript captions it 'Player'. The game's reading is not documented here.",
+                        "Written as the ship's Player flag. The game's reading is not documented here.",
                 },
-                // The order below follows Form_StarShip.dfm top to bottom, and RowWith pairs what it pairs.
+                // Second, still unsectioned: how many ships the entry spawns is a property of the entry,
+                // not of the fleet's configuration, and the owner reads it directly under the player flag.
+                new("Count", "Count", ScriptFieldKind.Int) { Help = "How many ships this entry spawns." },
+                // Sections below run Owner, Type, Configuration, Status, and every property takes a row
+                // of its own — no RowWith. PairWith stays: a min-max range is ONE property drawn as one
+                // "A to B" row, not two properties sharing one.
                 new("Owner", "Owner", ScriptFieldKind.Flags)
                 {
                     Bits = ScriptValueTables.Owner,
-                    Section = "Ownership",
+                    Section = "Owner",
                     Help = OwnerHelp,
                 },
                 new("Ship.Type", "Type", ScriptFieldKind.Flags)
@@ -698,41 +705,38 @@ public static class ScriptSchema
                     Help = ShipTypeHelp,
                 },
                 new("Ruins", "Ruins", ScriptFieldKind.Text) { Section = "Type", Help = RuinsHelp },
-                new("Count", "Count", ScriptFieldKind.Int) { Section = "Fleet", Help = "How many ships this entry spawns." },
                 new("Weapon", "Weapon", ScriptFieldKind.Choice)
                 {
                     Choices = ScriptValueTables.Weapon,
-                    Section = "Fleet",
-                    RowWith = "SpeedMin",
+                    Section = "Configuration",
                     Help = WeaponHelp,
                 },
-                new("SpeedMin", "Speed", ScriptFieldKind.Int)
-                {
-                    Section = "Fleet",
-                    PairWith = "SpeedMax",
-                    Help = SpeedHelp,
-                },
-                new("SpeedMax", "Speed max", ScriptFieldKind.Int) { Section = "Fleet", Help = "Upper end of the speed range." },
                 new("CargoHook", "Cargo hook", ScriptFieldKind.Choice)
                 {
                     Choices = ScriptValueTables.CargoHook,
-                    Section = "Fleet",
-                    RowWith = "EmptySpace",
+                    Section = "Configuration",
                     Help = CargoHookHelp,
                 },
-                new("EmptySpace", "Empty space", ScriptFieldKind.Int) { Section = "Fleet", Help = EmptySpaceHelp },
-                .. Statuses(),
+                new("SpeedMin", "Speed", ScriptFieldKind.Int)
+                {
+                    Section = "Configuration",
+                    PairWith = "SpeedMax",
+                    Help = SpeedHelp,
+                },
+                new("SpeedMax", "Speed max", ScriptFieldKind.Int) { Section = "Configuration", Help = "Upper end of the speed range." },
+                new("EmptySpace", "Empty space", ScriptFieldKind.Int) { Section = "Configuration", Help = EmptySpaceHelp },
                 new("StrengthMin", "Strength", ScriptFieldKind.Float)
                 {
-                    Section = "Behaviour",
+                    Section = "Configuration",
                     PairWith = "StrengthMax",
                     Help = StrengthHelp,
                 },
                 new("StrengthMax", "Strength max", ScriptFieldKind.Float)
                 {
-                    Section = "Behaviour",
+                    Section = "Configuration",
                     Help = "Upper end of the strength range.",
                 },
+                .. Statuses(),
             ]
         ),
         new(
@@ -842,7 +846,7 @@ public static class ScriptSchema
                     PresentWhenValues = [0, 3, 5],
                     Section = "Geometry",
                     Help =
-                        "Direction from the system centre in degrees, 0 to 360. For a star or group place, RScript captions it 'Angle add'.",
+                        "Direction from the system centre in degrees, 0 to 360.",
                 },
                 new("Dist", "Distance (0-1)", ScriptFieldKind.Float)
                 {
@@ -879,7 +883,7 @@ public static class ScriptSchema
                 new("Priority", "Priority", ScriptFieldKind.Int)
                 {
                     Help =
-                        "Written as the transition's Priority value; RScript captions it 'Priority'. The game's reading is not documented here.",
+                        "Written as the transition's Priority value. The game's reading is not documented here.",
                 },
             ]
         ),
@@ -896,7 +900,7 @@ public static class ScriptSchema
                 new("Hole", "Hole", ScriptFieldKind.Bool)
                 {
                     Help =
-                        "Written as the link's Hole flag; RScript captions it 'Hole'. The game's reading is not documented here.",
+                        "Written as the link's Hole flag. The game's reading is not documented here.",
                 },
             ]
         ),
@@ -920,7 +924,7 @@ public static class ScriptSchema
                 {
                     PairWith = "WarWeightMax",
                     Help =
-                        "Written as WarWeightMin and WarWeightMax with the relation; RScript captions it 'War weight'. The game's reading is not documented here.",
+                        "Written as WarWeightMin and WarWeightMax with the relation. The game's reading is not documented here.",
                 },
                 new("WarWeightMax", "War weight max", ScriptFieldKind.Float) { Help = "Upper end of the war weight range." },
             ]

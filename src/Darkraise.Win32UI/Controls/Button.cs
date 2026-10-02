@@ -21,7 +21,7 @@ public class Button : Control, IFrameTickable
 
     private string _text = "";
     private (float W, float H) _textSize;
-    private (string Text, float FontSize)? _measuredFor;
+    private (string Text, float FontSize, string Family)? _measuredFor;
 
     public string Text
     {
@@ -103,6 +103,10 @@ public class Button : Control, IFrameTickable
     {
         Leading,
         Trailing,
+
+        /// <summary>Icon centred above the label, both centred in the button. For tile-shaped
+        /// buttons in a grid, where a leading icon would push the label out of a narrow cell.</summary>
+        Above,
     }
 
     private IconKind? _icon;
@@ -124,7 +128,7 @@ public class Button : Control, IFrameTickable
         }
     }
 
-    /// <summary>Whether the icon sits before (Leading) or after (Trailing) the text.</summary>
+    /// <summary>Whether the icon sits before (Leading), after (Trailing) or above (Above) the text.</summary>
     public IconPlacement IconPosition
     {
         get => _iconPosition;
@@ -148,6 +152,28 @@ public class Button : Control, IFrameTickable
             _iconSize = value;
             Invalidate();
             RequestHostLayout(); // measured width reserves the icon edge length
+        }
+    }
+
+    private Color? _iconColor;
+
+    /// <summary>
+    /// Paints the glyph in this colour instead of the button's foreground. Null (the default) keeps
+    /// the variant's own foreground, so nothing changes for a button that does not ask.
+    /// <para>Applies to <see cref="CustomIcon"/> and <see cref="Icon"/> alike — a caller colouring a
+    /// glyph means the glyph, whichever of the two is drawing it — and never to the label, which
+    /// stays on the variant's contrast ladder. The counterpart of <c>Icon.ColorOverride</c> for chrome
+    /// that carries its subject's own hue: a class, a status, a swatch.</para>
+    /// </summary>
+    public Color? IconColor
+    {
+        get => _iconColor;
+        set
+        {
+            if (_iconColor == value)
+                return;
+            _iconColor = value;
+            Invalidate();
         }
     }
 
@@ -335,35 +361,58 @@ public class Button : Control, IFrameTickable
             // Cache text measurement to avoid per-frame COM allocations. Keyed on (Text, fontSize)
             // so every vector that changes the resolved font — Size, live density/theme token
             // rewrites — invalidates structurally; a Text-only key painted stale metrics after
-            // ThemeManager.SetDensity because nothing else clears this cache.
-            if (_measuredFor != (Text, fontSize))
+            // ThemeManager.SetDensity because nothing else clears this cache. The family is in the
+            // key for the same reason: ThemeManager.SetFontFamily changes neither Text nor fontSize.
+            string family = Tokens.FontFamily;
+            if (_measuredFor != (Text, fontSize, family))
             {
-                _textSize = ctx.MeasureText(Text, Tokens.FontFamily, fontSize, fontStyle, contentArea.Width);
-                _measuredFor = (Text, fontSize);
+                _textSize = ctx.MeasureText(Text, family, fontSize, fontStyle, contentArea.Width);
+                _measuredFor = (Text, fontSize, family);
             }
             (tw, th) = _textSize;
         }
 
-        // Lay out icon + text as a single centred group so the icon reads as part
-        // of the button rather than sitting beside it.
-        float iconW = hasIcon ? IconSize : 0f;
-        float gap = hasIcon && hasText ? Tokens.SpacingSm : 0f;
-        float groupW = iconW + gap + tw;
-        float startX = contentArea.X + (contentArea.Width - groupW) / 2f;
-        float iconX = IconPosition == IconPlacement.Leading ? startX : startX + tw + gap;
-        float textX = IconPosition == IconPlacement.Leading ? startX + iconW + gap : startX;
+        float iconX,
+            iconY,
+            textX,
+            textY;
+        if (IconPosition == IconPlacement.Above && hasIcon && hasText)
+        {
+            // One centred column: icon, gap, label. Both are centred on the button's own axis rather
+            // than on each other, so a wide label and a narrow glyph still share a centre line.
+            float stackH = IconSize + Tokens.SpacingSm + th;
+            float stackTop = contentArea.Y + ((contentArea.Height - stackH) / 2f);
+            iconX = contentArea.X + ((contentArea.Width - IconSize) / 2f);
+            iconY = stackTop;
+            textX = contentArea.X + MathF.Floor((contentArea.Width - tw) / 2f);
+            textY = stackTop + IconSize + Tokens.SpacingSm;
+        }
+        else
+        {
+            // Lay out icon + text as a single centred group so the icon reads as part
+            // of the button rather than sitting beside it.
+            float iconW = hasIcon ? IconSize : 0f;
+            float gap = hasIcon && hasText ? Tokens.SpacingSm : 0f;
+            float groupW = iconW + gap + tw;
+            float startX = contentArea.X + (contentArea.Width - groupW) / 2f;
+            iconX = IconPosition == IconPlacement.Leading ? startX : startX + tw + gap;
+            textX = IconPosition == IconPlacement.Leading ? startX + iconW + gap : startX;
+            iconY = contentArea.Y + (contentArea.Height - IconSize) / 2f;
+            textY = contentArea.Y + MathF.Floor((contentArea.Height - th) / 2f);
+        }
 
         if (hasIcon)
         {
-            float iconY = contentArea.Y + (contentArea.Height - IconSize) / 2f;
+            // The label keeps the button's own foreground; only the glyph takes the override, so a
+            // coloured icon never drags the text off the variant's contrast ladder with it.
+            var iconFg = _iconColor ?? fg;
             if (_customIcon is { } custom)
-                custom(ctx, iconX, iconY, IconSize, fg);
+                custom(ctx, iconX, iconY, IconSize, iconFg);
             else if (Icon is { } icon)
-                IconPainter.Stroke(ctx, icon, iconX, iconY, IconSize, fg);
+                IconPainter.Stroke(ctx, icon, iconX, iconY, IconSize, iconFg);
         }
         if (hasText)
         {
-            float textY = contentArea.Y + MathF.Floor((contentArea.Height - th) / 2f);
             ctx.DrawText(Text, Tokens.FontFamily, fontSize, fontStyle, fg, textX, textY, tw + 1, th + 1, hAlign: 0, vAlign: 0);
         }
     }
@@ -545,6 +594,14 @@ public class Button : Control, IFrameTickable
         UpdateGroupZOrder();
     }
 
+    protected internal override void OnThemeChanged()
+    {
+        // Tokens.FontFamily and the resolved font size both move with the theme; the cached paint
+        // metrics were taken under the old ones.
+        _measuredFor = null;
+        base.OnThemeChanged();
+    }
+
     /// <summary>
     /// actions.md §ButtonGroup States: "the focused segment draws its own ring + halo and must
     /// render above its neighbors" — extended to hover/pressed too (mechanism decision 4) since an
@@ -574,6 +631,16 @@ public class Button : Control, IFrameTickable
         // 16px glyph into a 40x32 pill. Exempt from the min-text-width clamp below.
         if (IsIconOnly)
             return new Size(HasExplicitWidth ? AuthoredWidth : h, h);
+        if (IconPosition == IconPlacement.Above && HasIcon && !string.IsNullOrEmpty(Text))
+        {
+            // Stacked: the two boxes no longer share a row, so width is the wider of them and height
+            // grows by the icon plus the gap. Height is computed rather than taken from SizeMetrics,
+            // which describes a single-row button.
+            var stackedText = Renderer.MeasureText(Text, labelFontSize, Tokens.FontWeightBold);
+            int stackedW = (int)MathF.Ceiling(Math.Max(stackedText.Width, IconSize)) + (padX * 2);
+            int stackedH = (int)MathF.Ceiling(IconSize + Tokens.SpacingSm + stackedText.Height) + (Tokens.SpacingSm * 2);
+            return new Size(HasExplicitWidth ? AuthoredWidth : stackedW, HasExplicitHeight ? AuthoredHeight : stackedH);
+        }
         var textW = string.IsNullOrEmpty(Text) ? 0 : (int)Renderer.MeasureText(Text, labelFontSize, Tokens.FontWeightBold).Width;
         int iconW = HasIcon ? (int)MathF.Ceiling(IconSize) : 0;
         int gap = HasIcon && !string.IsNullOrEmpty(Text) ? Tokens.SpacingSm : 0;

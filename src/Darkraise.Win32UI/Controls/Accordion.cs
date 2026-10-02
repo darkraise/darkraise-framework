@@ -1,5 +1,6 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 
 /// <summary>
@@ -22,6 +23,31 @@ public class Accordion : Panel
     /// </summary>
     public bool SingleExpansion { get; set; } = true;
 
+    /// <summary>
+    /// Draw a hairline between consecutive panes, so sections read as separate regions rather than
+    /// as one list that happens to have bold rows in it.
+    /// <para>Painted in the gap the layout already leaves, not inserted as a child: a divider that
+    /// took height of its own would change every pane's arithmetic, including the share a filling
+    /// pane is given. Off by default, so accordions that existed before this look unchanged.</para>
+    /// </summary>
+    public bool ShowDividers { get; set; }
+
+    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
+    {
+        base.OnPaintContent(ctx, contentArea);
+        if (!ShowDividers)
+            return;
+
+        var panes = Children.Where(c => c.Visible).ToList();
+        // Between panes only — never above the first or below the last, where the line would read as
+        // a border this control does not have.
+        for (int i = 1; i < panes.Count; i++)
+        {
+            float y = panes[i].Y - Tokens.SpacingXs / 2f;
+            Renderer.DrawDivider(ctx, contentArea.X, y, contentArea.X + contentArea.Width, y);
+        }
+    }
+
     public override Size MeasureOverride(Size available)
     {
         // Height is content-driven (sum of pane heights) so the hosting layout
@@ -34,13 +60,18 @@ public class Accordion : Panel
         return new Size(HasExplicitWidth ? AuthoredWidth : measured.Width, measured.Height);
     }
 
-    public Accordion AddPane(string title, Control content, bool startOpen = false)
+    /// <param name="fill">When true this pane takes a share of whatever height is left after the
+    /// content-sized panes and the collapsed headers, instead of being sized by its own content — the
+    /// shape a sidebar needs, where one section is a tree that should reach the bottom. Several
+    /// filling panes share the slack equally.</param>
+    public Accordion AddPane(string title, Control content, bool startOpen = false, bool fill = false)
     {
         var pane = new Collapsible
         {
+            FillsAvailableHeight = fill,
             // Set first: Padding (which reserves the header strip) is recomputed from HeaderHeight
-            // in LargeHeader's setter, so it must land before Content/IsOpen can trigger a layout.
-            LargeHeader = true,
+            // in HeaderSize's setter, so it must land before Content/IsOpen can trigger a layout.
+            HeaderSize = CollapsibleHeaderSize.Large,
             Title = title,
             Content = content,
             IsOpen = startOpen,
@@ -54,6 +85,75 @@ public class Accordion : Panel
         }
         Add(pane);
         return this;
+    }
+
+    /// <summary>Smallest a fully open filling pane is squeezed to: its header, plus one row of whatever it
+    /// holds. Below that the pane is a header claiming to show something, so the overflow is better spent on
+    /// the scroll the host already has.</summary>
+    private int FillFloorOpen => Tokens.Cell * 2;
+
+    /// <summary>
+    /// Vertical stack, except that panes which asked to fill divide the leftover height between them in
+    /// proportion to how open each is, so a closing filler slides down to its header and an open sibling
+    /// takes what it gives back.
+    /// <para>With no such pane this defers to the base layout entirely, so every accordion that
+    /// existed before filling did lays out exactly as it did.</para>
+    /// </summary>
+    public override void PerformLayout()
+    {
+        var fillers = Children.OfType<Collapsible>().Where(p => p.Visible && p.FillsAvailableHeight).ToList();
+        if (fillers.Count == 0 || !IsVisualNode || Width <= 0 || Height <= 0)
+        {
+            base.PerformLayout();
+            return;
+        }
+
+        var ep = GetEffectivePadding();
+        int innerW = System.Math.Max(0, Width - ep.Horizontal);
+        int innerH = System.Math.Max(0, Height - ep.Vertical);
+        int gap = Tokens.SpacingXs;
+
+        var panes = Children.Where(c => c.Visible).ToList();
+        var natural = panes
+            .Where(c => !fillers.Contains(c))
+            .ToDictionary(c => c, c => c.Measure(new Size(innerW, int.MaxValue)).Height);
+
+        int gaps = panes.Count > 0 ? gap * (panes.Count - 1) : 0;
+        int pool = System.Math.Max(0, innerH - gaps - natural.Values.Sum() - fillers.Sum(f => f.HeaderHeightForLayout));
+        float totalWeight = fillers.Sum(f => f.OpenFraction);
+        float denominator = System.MathF.Max(totalWeight, 1f);
+
+        // Extras are rounded cumulatively so the fillers' shares add up to the pool exactly.
+        var extras = new Dictionary<Collapsible, int>();
+        float running = 0f;
+        int allocated = 0;
+        foreach (var f in fillers)
+        {
+            running += pool * f.OpenFraction / denominator;
+            int upTo = (int)System.MathF.Round(running);
+            extras[f] = upTo - allocated;
+            allocated = upTo;
+        }
+
+        int y = ep.Top;
+        foreach (var child in panes)
+        {
+            int h;
+            if (child is Collapsible f && extras.TryGetValue(f, out int extra))
+            {
+                int header = f.HeaderHeightForLayout;
+                h = header + System.Math.Max(extra, (int)System.MathF.Round((FillFloorOpen - header) * f.OpenFraction));
+                float openDenominator = System.MathF.Max(totalWeight - f.OpenFraction + 1f, 1f);
+                f.FillOpenHeight =
+                    header + System.Math.Max((int)System.MathF.Round(pool / openDenominator), FillFloorOpen - header);
+            }
+            else
+            {
+                h = natural[child];
+            }
+            child.ArrangeOverride(new Rectangle(ep.Left, y, innerW, h));
+            y += h + gap;
+        }
     }
 
     private void CoordinateSingleExpansion(Collapsible justInteracted)

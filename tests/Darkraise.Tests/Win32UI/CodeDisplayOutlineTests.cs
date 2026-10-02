@@ -5,6 +5,7 @@ using System.Linq;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.CodeHighlighting;
 using Darkraise.Win32UI.Controls.Symbols;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>
@@ -31,6 +32,20 @@ public class CodeDisplayOutlineTests
             Language = CodeLanguage.CSharp,
             Width = 600,
             Height = 400,
+        };
+
+    // Editable, because the context menu offers "Go to Symbol" only on an editable buffer; the clipboard
+    // hooks keep the menu build off the real system clipboard.
+    private static CodeDisplay EditableEditor(string code) =>
+        new()
+        {
+            Code = code,
+            Language = CodeLanguage.CSharp,
+            Width = 600,
+            Height = 400,
+            ReadOnly = false,
+            ClipboardGet = () => null,
+            ClipboardSet = _ => true,
         };
 
     [Fact]
@@ -148,5 +163,43 @@ public class CodeDisplayOutlineTests
         // EndLine left unset must default to Line so the symbol is still found by containment.
         var sym = new DocumentSymbol { Name = "X", Line = 3 };
         Assert.Equal(3, sym.EndLine);
+    }
+
+    [Fact]
+    public void GoToSymbolRequested_ReplacesThePickerOnTheChord()
+    {
+        var cd = Editor(Sample);
+        int requests = 0;
+        cd.GoToSymbolRequested += () => requests++;
+
+        cd.HandleKey(CtrlShiftO, ctrl: true, shift: true);
+
+        Assert.Equal(1, requests);
+        Assert.False(cd.DebugSymbolPickerActive);
+    }
+
+    [Fact]
+    public void GoToSymbolRequested_ReplacesThePickerOnTheContextMenu()
+    {
+        var cd = EditableEditor(Sample);
+        int requests = 0;
+        cd.GoToSymbolRequested += () => requests++;
+
+        cd.OnMouseDown(MouseButton.Right, 5, 5);
+        Assert.Single(cd.DebugLastContextMenu!.Items, i => i.Text == "Go to Symbol").Command!.Execute(null);
+
+        Assert.Equal(1, requests);
+        Assert.False(cd.DebugSymbolPickerActive);
+    }
+
+    [Fact]
+    public void GoToSymbol_WithoutAHandler_TheContextMenuOpensThePicker()
+    {
+        var cd = EditableEditor(Sample);
+
+        cd.OnMouseDown(MouseButton.Right, 5, 5);
+        Assert.Single(cd.DebugLastContextMenu!.Items, i => i.Text == "Go to Symbol").Command!.Execute(null);
+
+        Assert.True(cd.DebugSymbolPickerActive);
     }
 }

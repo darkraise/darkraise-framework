@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using System.Text;
 using System.Text.RegularExpressions;
@@ -52,6 +52,14 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     private const int BorderW = 1;
     private const int TopPad = 6;
     private const int BottomPad = 6;
+
+    /// <summary>
+    /// Gutter kept clear on the trailing edge. Wrapped text derived its column count from the full
+    /// text width, so the last column was painted flush against the edge and a glyph wider than the
+    /// column average was clipped by it. Reserving a gutter costs one column and gives the text the
+    /// same air on the right that <see cref="TopPad"/> gives it above.
+    /// </summary>
+    private const int RightPad = 8;
     private const int GutterLeftPad = 10;
     private const int GutterRightPad = 18;
     private const int TextLeftPad = 10;
@@ -188,6 +196,11 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     private readonly List<int> _rowEnd = []; // segment end raw-col for each visual row (line length unless wrapped)
     private bool _visibleDirty = true;
 
+    // Where the view was anchored when the UI scale changed: the top visible document line and which
+    // of its wrap segments sat on top. A scale change reflows the text, so the pixel offset alone
+    // would land on a different line.
+    private (int Line, int Segment)? _scaleAnchor;
+
     // Undo / redo. Each entry is one logically-undoable edit; consecutive typing or deletes coalesce.
     private readonly List<EditRecord> _undo = [];
     private readonly List<EditRecord> _redo = [];
@@ -211,6 +224,10 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     // returns whether the write reached the clipboard, so callers can surface a failure instead of
     // silently swallowing it; its default is wired in the constructor because it needs the owner HWND.
     internal Func<string?> ClipboardGet { get; set; } = () => CodeClipboard.GetText();
+
+    // Separate from ClipboardGet because availability is asked far more often than text is read, and a
+    // read opens the clipboard, which is a lock other processes contend for.
+    internal Func<bool> ClipboardHasText { get; set; } = CodeClipboard.HasText;
     internal Func<string, bool> ClipboardSet { get; set; }
 
     // Search state. Matches are line-local (the query never contains a newline) and kept sorted by
@@ -559,8 +576,14 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
             _hScroller.SnapTo(0);
             _visibleDirty = true;
             InvalidateAndRelayout();
+            WordWrapChanged?.Invoke(value);
         }
     }
+
+    /// <summary>Raised whenever <see cref="WordWrap"/> changes, however it changed. The
+    /// <see cref="CodeEditorCommand.ToggleWordWrap"/> chord flips the property from inside this
+    /// control, so a host that keeps wrap as a saved preference has no other way to hear about it.</summary>
+    public event Action<bool>? WordWrapChanged;
 
     private void InvalidateAndRelayout()
     {
@@ -716,6 +739,11 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     /// <summary>Raised when the user presses Ctrl+G — a host can use it to prompt for a line number.</summary>
     public event Action? GoToLineRequested;
 
+    /// <summary>Raised by Ctrl+Shift+O and the context menu's "Go to Symbol" INSTEAD of opening the built-in
+    /// picker, once a host handles it: a host with its own symbol navigation takes both over. With no handler
+    /// both open the built-in picker, which <see cref="ShowGoToSymbol"/> still opens directly.</summary>
+    public event Action? GoToSymbolRequested;
+
     // A named scheme (SyntaxThemeName) is resolved HERE, on every access, never stored as a built
     // instance -- storing the resolved SyntaxTheme in _customTheme (as an earlier version of this
     // property did) would snapshot it at assignment time, so it would go stale after a live
@@ -806,7 +834,7 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
         // oscillate). A changed wrap column invalidates the row segmentation.
         if (_wordWrap && !_debugWrapOverride)
         {
-            int cols = Math.Max(1, (int)(Math.Max(0, viewW0 - ScrollbarSize) / Math.Max(1f, _charWidth)));
+            int cols = Math.Max(1, (int)(Math.Max(0, viewW0 - ScrollbarSize - RightPad) / Math.Max(1f, _charWidth)));
             if (cols != _wrapColumns)
             {
                 _wrapColumns = cols;
@@ -835,10 +863,25 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
             _viewTextW = Math.Max(0, _viewTextW - ScrollbarSize);
         }
 
+        // Wrapped text is CLIPPED to its own wrap width, not to the whole text viewport. PaintLine
+        // draws the entire line shifted by the segment's start column and lets the clip show only
+        // this segment's slice — so a clip wider than the wrap width let the FOLLOWING segment's
+        // first characters bleed onto the end of every wrapped row, which reads as words being cut.
+        // Clipping to the wrap width ends each row exactly where its segment ends and leaves
+        // RightPad of clear gutter after it.
+        if (_wordWrap && _wrapColumns != int.MaxValue)
+            _viewTextW = Math.Min(_viewTextW, (int)Math.Ceiling(_wrapColumns * _charWidth));
+
         _maxScrollX = Math.Max(0, contentPixelW - _viewTextW);
         _maxScrollY = Math.Max(0, contentPixelH - _viewTextH);
         _hScroller.ClampTo(_maxScrollX);
         _vScroller.ClampTo(_maxScrollY);
+
+        if (_scaleAnchor is { } anchor)
+        {
+            _scaleAnchor = null;
+            _vScroller.SnapTo(Math.Clamp(LineSegmentToRow(anchor.Line, anchor.Segment) * _lineHeight, 0, _maxScrollY));
+        }
 
         // Never affects any of the metrics above — the bar is measured/arranged after they're final,
         // and touches only its own fields (decision 1: the bar never influences the editor's own
@@ -925,6 +968,7 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     protected override void OnDisposing()
     {
         _document.Changed -= OnDocumentChanged;
+        CancelPendingPrefix(); // also the arbiter subscription an armed prefix holds
         // Make BlinkTick a no-op for any callback already queued (via BeginInvoke) before disposal: its
         // gate checks _caretBlink first, so clearing it here is reliable even though IsFocused may not be
         // cleared at teardown. Then stop and release the timer.
@@ -1007,6 +1051,34 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
 
     internal int ScrollYForTest => _vScroller.Offset;
     internal int MaxScrollYForTest => _maxScrollY;
+
+    /// <summary>The document line at the top of the view, and which of its wrap segments.</summary>
+    internal (int Line, int Segment) TopVisibleAnchorForTest => CurrentTopAnchor();
+
+    private (int Line, int Segment) CurrentTopAnchor()
+    {
+        if (_lineHeight <= 0)
+            return (0, 0);
+        int row = _vScroller.Offset / _lineHeight;
+        int line = RowToLine(row);
+        return (line, Math.Max(0, row - LineToRow(line)));
+    }
+
+    protected internal override void OnUiScaleChanged()
+    {
+        base.OnUiScaleChanged();
+        // Read the anchor while the OLD row table still stands: UpdateLayout rebuilds it on the next
+        // paint, and by then this offset means a different line. No metrics yet means nothing to
+        // anchor and a division by zero if we tried.
+        if (_lineHeight > 0)
+            _scaleAnchor = CurrentTopAnchor();
+        // Drawn at the old scale, with no reopen path of their own.
+        DismissCompletion();
+        DismissCodeActions();
+        DismissSignature();
+        DismissHover();
+    }
+
     internal bool IsScrollAnimatingForTest => _vScroller.IsAnimating || _hScroller.IsAnimating;
 
     /// <summary>The copy-button "copied" confirmation state — set only when the clipboard write succeeded.</summary>

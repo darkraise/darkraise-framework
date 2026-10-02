@@ -58,6 +58,17 @@ internal sealed class ResizableHandle : Control
     public int Index { get; set; }
     public bool ShowGrip { get; set; } = true;
 
+    public ResizeHandleStyle HandleStyle { get; set; } = ResizeHandleStyle.Line;
+
+    [ThemeExempt(
+        "hover strength of the gap-handle tint. SelectionFill (the same accent at 14%) was reported as "
+            + "hard to see on a 6px band, which is a narrower target than the list rows that token is sized for"
+    )]
+    private const float GapHoverAlpha = 0.22f;
+
+    [ThemeExempt("pressed strength of the gap-handle tint; it has to read stronger than GapHoverAlpha")]
+    private const float GapPressedAlpha = 0.45f;
+
     public void UpdateCursor(Orientation orientation) =>
         Cursor = orientation == Orientation.Horizontal ? CursorType.SizeWE : CursorType.SizeNS;
 
@@ -149,7 +160,7 @@ internal sealed class ResizableHandle : Control
     protected internal override bool OnKeyDown(int keyCode)
     {
         base.OnKeyDown(keyCode);
-        return OnKeyDown(keyCode, (NativeMethods.GetKeyState(VkShift) & 0x8000) != 0);
+        return OnKeyDown(keyCode, InputState.IsKeyDown(VkShift));
     }
 
     /// <summary>Test seam mirroring Slider's explicit-modifier overload: <c>GetKeyState</c> reads
@@ -193,6 +204,14 @@ internal sealed class ResizableHandle : Control
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle area)
     {
+        if (HandleStyle == ResizeHandleStyle.Gap)
+        {
+            PaintGap(ctx, area);
+            if (ShowGrip)
+                PaintGrip(ctx, area);
+            return;
+        }
+
         bool horizontal = _owner.Orientation == Orientation.Horizontal;
 
         // CL-33 (containers.md states, D6 recipe): NO band fill ("a filled 8px bar reads as a
@@ -212,10 +231,17 @@ internal sealed class ResizableHandle : Control
         if (!ShowGrip)
             return;
 
-        // Three dots along the band's long axis: a vertical split shows a horizontal row, a
-        // horizontal split shows a vertical column. ForegroundMuted so the affordance stays visible
-        // against either adjacent surface (a Border/Surface tint would vanish). Hover dims toward
-        // the same accent as the hairline (D6 recipe); pressed/dragging is the full, stronger color.
+        PaintGrip(ctx, area);
+    }
+
+    // Three dots along the band's long axis: a vertical split shows a horizontal row, a
+    // horizontal split shows a vertical column. ForegroundMuted so the affordance stays visible
+    // against either adjacent surface (a Border/Surface tint would vanish). Hover dims toward
+    // the same accent as the hairline (D6 recipe); pressed/dragging is the full, stronger color.
+    // Both styles paint through here so their dots cannot drift apart.
+    private void PaintGrip(IDrawingContext ctx, Rectangle area)
+    {
+        bool horizontal = _owner.Orientation == Orientation.Horizontal;
         float cx = area.X + area.Width / 2f;
         float cy = area.Y + area.Height / 2f;
         var dotColor =
@@ -230,6 +256,15 @@ internal sealed class ResizableHandle : Control
             float dy = horizontal ? cy + i * spacing : cy;
             ctx.FillEllipse(dx - radius, dy - radius, 2 * radius, 2 * radius, dotColor);
         }
+    }
+
+    private void PaintGap(IDrawingContext ctx, Rectangle area)
+    {
+        if (!IsPressed && !_hover)
+            return;
+        var fill = Tokens.Primary.Base.WithAlpha((byte)(255 * (IsPressed ? GapPressedAlpha : GapHoverAlpha)));
+        float radius = Math.Min(Tokens.RadiusSm, Math.Min(area.Width, area.Height) / 2f);
+        ctx.FillRoundedRect(area.X, area.Y, area.Width, area.Height, radius, fill);
     }
 
     internal void PaintContentForTest(IDrawingContext ctx, Rectangle area) => OnPaintContent(ctx, area);

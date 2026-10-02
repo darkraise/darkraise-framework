@@ -7,14 +7,19 @@ namespace Darkraise.Win32UI.Core;
 /// </summary>
 internal static class DpiUtil
 {
-    /// <summary>DPI scale of the monitor hosting <paramref name="hwnd"/>; 1.0 when the handle is unusable.</summary>
-    internal static float ScaleFor(IntPtr hwnd)
+    /// <summary>DPI scale of the monitor hosting <paramref name="hwnd"/>; 1.0 when the handle is unusable.
+    /// Frame metrics and screen placement use this; content never does.</summary>
+    internal static float MonitorScaleFor(IntPtr hwnd)
     {
         if (hwnd == IntPtr.Zero)
             return 1f;
         uint dpi = NativeMethods.GetDpiForWindow(hwnd);
         return dpi == 0 ? 1f : dpi / 96f;
     }
+
+    /// <summary>UI scale for content hosted by <paramref name="hwnd"/>: the monitor scale times the app zoom.
+    /// With no usable handle the monitor part is 1.0, so windowless measurement still follows zoom.</summary>
+    internal static float ScaleFor(IntPtr hwnd) => MonitorScaleFor(hwnd) * UiZoom.Factor;
 
     internal static int ToPhysical(int logical, float scale) => (int)MathF.Round(logical * scale);
 

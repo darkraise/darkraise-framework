@@ -49,6 +49,13 @@ internal static partial class CodeClipboard
         }
     }
 
+    /// <summary>
+    /// Whether the clipboard holds Unicode text. Asks for the format without opening the clipboard, so
+    /// it takes no machine-global lock and is cheap enough to ask each time a menu opens. Text that is
+    /// present but empty still answers true.
+    /// </summary>
+    public static bool HasText() => IsClipboardFormatAvailable(CF_UNICODETEXT);
+
     /// <summary>Place <paramref name="text"/> on the clipboard as Unicode text. Returns true on success.</summary>
     /// <param name="text">The text to publish.</param>
     /// <param name="owner">

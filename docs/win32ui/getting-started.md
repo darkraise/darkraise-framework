@@ -186,6 +186,20 @@ protected override void Configure(ApplicationConfiguration config)
 With `PersistTheme = true`, any runtime theme change is captured and saved (debounced) to the settings file and
 restored on the next launch; the `Configure` values then only seed the very first run.
 
+### App zoom
+
+```csharp
+config.EnableZoom = true;        // Ctrl+= / Ctrl+- / Ctrl+0 zoom every window
+config.PersistZoom = true;       // with EnableZoom: the level survives restarts ("zoom" section of the settings file)
+config.StartupZoomLevel = null;  // a level for this run only, never saved (tests, captures)
+```
+
+The level runs on VS Code's ladder, −8..+8 with a factor of 1.2 per step. Drive it from code through the static
+`AppZoom` (`Darkraise.Win32UI.Core`): `ZoomIn()`, `ZoomOut()`, `Reset()`, `SetLevel(n)`, `Percent` for a label and
+`Changed` to follow it. While a shortcut recorder is listening, set `AppZoom.ChordsSuspended = true` so pressing
+Ctrl+= records the chord instead of zooming. The zoom chords are checked before `Window.AppPreviewKeyDown`, which
+stays free for the app.
+
 Change the theme at runtime through the static `ThemeManager`:
 
 ```csharp

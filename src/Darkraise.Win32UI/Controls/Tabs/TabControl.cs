@@ -12,7 +12,7 @@ using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
-public class TabControl : ContainerControl, IScrollable
+public partial class TabControl : ContainerControl, IScrollable
 {
     // Strip sits along the top or left edge; content fills the remainder.
     private const int LeftStripWidth = 160;
@@ -37,10 +37,17 @@ public class TabControl : ContainerControl, IScrollable
 
     private int _hoverIndex = -1;
     private int _pressedCloseIndex = -1;
+
+    // Double-click pairing for TabDoubleClicked. Same window TreeView uses, for the same reason:
+    // neither control is its own HWND, so neither receives WM_LBUTTONDBLCLK.
+    private const long DoubleClickMs = 500;
+    private int _lastClickTabIndex = -1;
+    private long _lastClickTicks;
     private int _closeHoverIndex = -1;
     private TabStripLayoutResult _lastLayout = new();
     private int _currentStripHeight = ThemeManager.Current.Cell;
     private bool _layoutDirty = true;
+    private bool _layoutHasDragShift;
 
     private readonly TabKeyboardController _keyboard;
     private readonly TabOverflowController _overflow = new();
@@ -301,6 +308,11 @@ public class TabControl : ContainerControl, IScrollable
     public event Action<TabItem, int, int>? TabReordered;
     public event Action<TabClosingEventArgs>? TabClosing;
     public event Action<TabItem>? TabClosed;
+
+    /// <summary>Two clicks on one tab header inside the double-click window, carrying its index.
+    /// Closing a tab and dragging one to reorder each return before this is reached, so neither can
+    /// be half of a pair.</summary>
+    public event Action<int>? TabDoubleClicked;
 
     public void AddTab(TabItem tab)
     {
@@ -714,7 +726,11 @@ public class TabControl : ContainerControl, IScrollable
 
     protected override string GetWindowClassName() => "DarkraiseTabControl";
 
-    protected override BoxStyle ComputeBoxStyle() => new() { Background = Tokens.SurfaceBase };
+    // Rounded, not square. Every strip renderer already rounds its own top corners with the theme
+    // radius, but they paint onto THIS box — a square SurfaceBase rectangle showed through at the two
+    // top corners, so the strip read as square however the theme was set.
+    protected override BoxStyle ComputeBoxStyle() =>
+        new() { Background = Tokens.SurfaceBase, Radius = new CornerRadius(Tokens.RadiusMd) };
 
     public override Color GetPaintedBackground() => Tokens.SurfaceBase;
 
@@ -802,7 +818,10 @@ public class TabControl : ContainerControl, IScrollable
     {
         base.OnMouseLeave();
         if (_drag.Phase != TabDragPhase.Idle)
+        {
             _drag.HandleMouseExit();
+            Invalidate();
+        }
         if (_hoverIndex != -1)
         {
             _hoverIndex = -1;
@@ -833,6 +852,12 @@ public class TabControl : ContainerControl, IScrollable
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
         base.OnMouseDown(button, x, y);
+
+        if (button == MouseButton.Right)
+        {
+            ShowTabContextMenu(x, y);
+            return;
+        }
 
         if (button == MouseButton.Left)
         {
@@ -1037,7 +1062,23 @@ public class TabControl : ContainerControl, IScrollable
 
         int hit = HitTestTab(x, y);
         if (hit >= 0 && _tabs[hit].IsEnabled)
+        {
             ActiveTabIndex = hit;
+            // Paired on the RELEASE, where activation already happens, and after the close-button and
+            // reorder branches above have each returned — so neither a close nor a drag can be half of
+            // a double-click. Timed the way TreeView does it rather than through WM_LBUTTONDBLCLK: the
+            // strip is custom-drawn inside its owner's window and never sees that message.
+            long now = Environment.TickCount64;
+            bool second = hit == _lastClickTabIndex && now - _lastClickTicks <= DoubleClickMs;
+            _lastClickTabIndex = second ? -1 : hit; // a third click starts a new pair, not another double
+            _lastClickTicks = now;
+            if (second)
+                TabDoubleClicked?.Invoke(hit);
+        }
+        else
+        {
+            _lastClickTabIndex = -1;
+        }
     }
 
     private int HitTestTab(int x, int y)
@@ -1157,8 +1198,8 @@ public class TabControl : ContainerControl, IScrollable
     {
         base.OnKeyDown(keyCode);
 
-        bool ctrl = (NativeMethods.GetKeyState(0x11) & 0x8000) != 0; // VK_CONTROL
-        bool shift = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0; // VK_SHIFT
+        bool ctrl = InputState.IsKeyDown(0x11); // VK_CONTROL
+        bool shift = InputState.IsKeyDown(0x10); // VK_SHIFT
 
         if (keyCode == 0x1B) // VK_ESCAPE — only cancelling an in-flight drag counts as consumed
         {
@@ -1189,7 +1230,9 @@ public class TabControl : ContainerControl, IScrollable
 
         var stripBounds = GetStripBounds(contentArea, Tokens.Cell);
         var renderer = GetActiveRenderer();
-        bool needsLayout = _layoutDirty || _drag.Phase == TabDragPhase.Dragging;
+        // A drag that ends in its own slot, or is cancelled, changes no tab, so nothing else dirties the
+        // layout: the cached bounds would keep the last drag frame and leave the tab where it was dropped.
+        bool needsLayout = _layoutDirty || _drag.Phase == TabDragPhase.Dragging || _layoutHasDragShift;
 
         if (needsLayout)
         {
@@ -1262,6 +1305,7 @@ public class TabControl : ContainerControl, IScrollable
                 overflow: OverflowMode
             );
             _layoutDirty = false;
+            _layoutHasDragShift = _drag.Phase == TabDragPhase.Dragging;
             _measureCtx = null;
         }
 

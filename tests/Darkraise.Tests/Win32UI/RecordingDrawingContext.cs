@@ -186,6 +186,9 @@ internal sealed class RecordingDrawingContext : IDrawingContext
 
     public void ResetTransform() => _m = (1, 0, 0, 1, 0, 0);
 
+    /// <summary>Stands in for the render target's DPI / 96.</summary>
+    public float PixelScale { get; set; } = 1f;
+
     public (float X, float Y) TransformPoint(float x, float y) =>
         (x * _m.M11 + y * _m.M21 + _m.M31, x * _m.M12 + y * _m.M22 + _m.M32);
 

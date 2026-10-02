@@ -15,8 +15,8 @@ using Xunit;
 /// an orphaned, topmost, undismissable menu window.
 ///
 /// <see cref="PopupCaptureArbiter.ShouldReclaim(IntPtr, IReadOnlyList{IntPtr}, IntPtr)"/> is the pure
-/// decision extracted from that handler so the policy is pinned without a live HWND (the
-/// <c>DialogModalHost.ClassifyKeyDown</c> precedent). The registry half is an instance, so these tests
+/// decision extracted from that handler so the policy is pinned without a live HWND. The registry half
+/// is an instance, so these tests
 /// never touch the process-wide <see cref="PopupCaptureArbiter.Shared"/> that the real windows use.
 /// </summary>
 public class PopupCaptureArbiterTests

@@ -193,6 +193,8 @@ public partial class NodeGraph
         SyncNodeToolbars();
         SyncEdgeToolbars();
         Invalidate();
+        _minimap?.InvalidateSelection();
+        _zoomControls?.SyncState();
         SelectionChanged?.Invoke(this, EventArgs.Empty);
     }
 

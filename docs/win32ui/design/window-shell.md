@@ -539,7 +539,7 @@ transient success feedback (`Toast`). Secondary and dialog windows get no status
   bottom.
 - **Cells**: full bar height, horizontal padding `SpacingSm`, `RadiusSm` on hover fill; text Small (12px / 400) in
   `ForegroundMuted`; glyphs 16px, `SpacingXs` before their text. Numeric cells (line/column, zoom) use Cascadia Mono
-  so widths do not jitter.
+  so widths do not jitter. The framework cell is `StatusBarItem`: glyph 14px, `Activated` makes it interactive.
 - **Inline progress**: one trailing cell of fixed 120px width holding a mini determinate bar (4px track,
   `SurfaceSunken` track / `Primary` fill, full-radius caps) plus a Small label.
 - **Resize grip**: on resizable windows, the bottom-right corner cell doubles as the HTBOTTOMRIGHT grip; no drawn
@@ -553,6 +553,12 @@ transient success feedback (`Toast`). Secondary and dialog windows get no status
   the point.
 - **Progress-bearing**: adds the inline progress cell while background work runs; the cell appears and disappears
   with the work. There is exactly one status bar height — never a double-decker bar.
+- **Accent tone** (`StatusBar.Tone = Accent`): the whole band takes `Primary.Base` with `Primary.Foreground`
+  content and no top hairline. It is a workspace-state signal, not decoration: the modder shows it while a
+  folder is open and drops back to the neutral header surface with none, as VS Code does. Cells on the band are
+  square segments; hover and pressed overlay the band's own text colour (`Primary.Foreground` at 14% / 24%).
+  Items resolve these colours from the bar, so content swapped in outside `Leading`/`AddCell` calls
+  `StatusBar.RefreshItemStyles()`.
 
 ### States
 
@@ -561,6 +567,8 @@ transient success feedback (`Toast`). Secondary and dialog windows get no status
 | Rest | Cell text `ForegroundMuted` on the bar fill; interactive and inert cells look identical. |
 | Hover (interactive cells only) | Fill `Surface2` (visible step above `SurfaceHeader`), text `Foreground`; 90ms in / 140ms out. Inert cells show nothing. |
 | Pressed | `Surface3`, instant in, 90ms out. |
+| Prominent | The segment the bar leads with (the modder's game item): resting fill `Surface2` on the neutral band, `Primary.Pressed` on the accent band, text `Foreground` / `Primary.Foreground`. |
+| Emphasis | `StatusBarItem.Emphasis` Warning/Error: the whole cell fills with that set's `Base` (`Hover`/`Pressed` on interaction) and its `Foreground` text, glyph + text as always. |
 | Focus-visible | 1px `BorderFocus` + 3px `Primary` halo at 25% alpha around the cell; the bar must not clip the halo. |
 | Selected / checked | Toggle cells (e.g. "Insert/Overwrite"): active state = `Primary` 14% `SelectionFill` + `Foreground` text. No current-item marker — the bar is not navigation. |
 | Disabled | Cell content at 45% opacity, no hover; use only for temporarily unavailable pickers. |

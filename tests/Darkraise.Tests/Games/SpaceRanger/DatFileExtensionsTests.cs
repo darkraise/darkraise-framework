@@ -1,5 +1,6 @@
 using Darkraise.Games.SpaceRanger.Enums;
 using Darkraise.Games.SpaceRanger.Extensions;
+using Darkraise.Games.SpaceRanger.Loaders;
 using Darkraise.Games.SpaceRanger.Models;
 
 namespace Darkraise.Tests.Games.SpaceRanger;
@@ -136,5 +137,30 @@ public sealed class DatFileExtensionsTests : IDisposable
 
         // Signed should be 8 bytes larger
         Assert.Equal(unsignedBytes.Length + 8, signedBytes.Length);
+    }
+
+    [Fact]
+    public void ToDatBytes_LoadsBackAsTheSameTree()
+    {
+        var datFile = DatFileLoader.FromText("Script ^{\n    MyMod ^{\n        1=Hello\n    }\n}\n", SupportedFormats.HDMain);
+        var filePath = Path.Combine(_tempDir, "bytes.dat");
+
+        File.WriteAllBytes(filePath, datFile.ToDatBytes());
+
+        var reloaded = DatFileLoader.FromDatFile(filePath);
+        Assert.NotNull(reloaded);
+        Assert.Equal(SupportedFormats.HDMain, reloaded.Format);
+        Assert.Equal(datFile.ToString(), reloaded.ToString());
+    }
+
+    [Fact]
+    public void SaveToDatFile_WritesWhatToDatBytesReturns()
+    {
+        var datFile = DatFileLoader.FromText("Data ^{\n    Key=Value\n}\n", SupportedFormats.HDMain);
+        var filePath = Path.Combine(_tempDir, "same.dat");
+
+        datFile.SaveToDatFile(filePath);
+
+        Assert.Equal(datFile.ToDatBytes(), File.ReadAllBytes(filePath));
     }
 }

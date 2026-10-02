@@ -5,6 +5,7 @@ using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout.Graph;
 using Xunit.Abstractions;
 
+[Collection("LayoutTiming")]
 public class StressLayoutTimingTests(ITestOutputHelper output)
 {
     private static long BestOfThree(Func<LayoutResult> run)
@@ -22,6 +23,7 @@ public class StressLayoutTimingTests(ITestOutputHelper output)
     }
 
     [Fact]
+    [Trait("Category", "Timing")]
     public void CorpusSizedComponentLaysOutWithinBudget()
     {
         var graph = LayoutTestGraphs.Clustered(7, 1, 1250, 1500, 300);

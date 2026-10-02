@@ -24,6 +24,7 @@ public static partial class DramlRegistry
                     (c, v) => ((Collapsible)c).IsOpen = v,
                     (c, push) => ((Collapsible)c).OpenChanged += b => push(b)
                 ),
+                ["ChevronPlacement"] = DramlSetter.Enum<ChevronPlacement>((c, v) => ((Collapsible)c).ChevronPlacement = v),
             },
             children: new Dictionary<string, DramlChildHandler>
             {
@@ -34,6 +35,52 @@ public static partial class DramlRegistry
                     {
                         if (ctx.BuildContent() is { } content)
                             ((Collapsible)c).Content = content;
+                    }
+                ),
+            }
+        );
+
+        // SettingRow / CardHead — the settings-card pieces; their one hosted control is a <Content> slot
+        // (the row's control, or the head's trailing control), matching the showcase markup they replace.
+        RegisterElement(
+            "SettingRow",
+            () => new SettingRow(),
+            new Dictionary<string, DramlSetter>
+            {
+                ["Title"] = DramlSetter.String((c, v) => ((SettingRow)c).Title = v),
+                ["Description"] = DramlSetter.String((c, v) => ((SettingRow)c).Description = v),
+                ["Stacked"] = DramlSetter.Bool((c, v) => ((SettingRow)c).Stacked = v),
+            },
+            children: new Dictionary<string, DramlChildHandler>
+            {
+                ["Content"] = new(
+                    [],
+                    allowsContent: true,
+                    (c, ctx) =>
+                    {
+                        if (ctx.BuildContent() is { } content)
+                            ((SettingRow)c).Content = content;
+                    }
+                ),
+            }
+        );
+        RegisterElement(
+            "CardHead",
+            () => new CardHead(),
+            new Dictionary<string, DramlSetter>
+            {
+                ["Icon"] = DramlSetter.Enum<IconKind>((c, v) => ((CardHead)c).Icon = v),
+                ["Title"] = DramlSetter.String((c, v) => ((CardHead)c).Title = v),
+            },
+            children: new Dictionary<string, DramlChildHandler>
+            {
+                ["Content"] = new(
+                    [],
+                    allowsContent: true,
+                    (c, ctx) =>
+                    {
+                        if (ctx.BuildContent() is { } trailing)
+                            ((CardHead)c).Trailing = trailing;
                     }
                 ),
             }
@@ -482,6 +529,7 @@ public static partial class DramlRegistry
                 ["Orientation"] = DramlSetter.Enum<Orientation>((c, v) => ((Resizable)c).Orientation = v),
                 ["HandleSize"] = DramlSetter.Int((c, v) => ((Resizable)c).HandleSize = v),
                 ["ShowGrip"] = DramlSetter.Bool((c, v) => ((Resizable)c).ShowGrip = v),
+                ["HandleStyle"] = DramlSetter.Enum<ResizeHandleStyle>((c, v) => ((Resizable)c).HandleStyle = v),
                 ["LeftFraction"] = DramlSetter.Double((c, v) => ((Resizable)c).LeftFraction = (float)v),
             },
             children: new Dictionary<string, DramlChildHandler>

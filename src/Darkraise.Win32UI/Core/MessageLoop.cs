@@ -139,7 +139,7 @@ public static class MessageLoop
         return exitCode;
     }
 
-    private static void HandleMessageInline(in MSG msg)
+    internal static void HandleMessageInline(in MSG msg)
     {
         if (NativeWindow.TryDispatchNativeInput(in msg))
             return;
@@ -149,7 +149,7 @@ public static class MessageLoop
         if (
             msg.message == NativeConstants.WM_KEYDOWN
             && (int)msg.wParam == 0x41 // VK_A
-            && (NativeMethods.GetKeyState(0x11) & 0x8000) != 0
+            && InputState.IsKeyDown(0x11)
         ) // VK_CONTROL held
         {
             // Check if the target is an EDIT control

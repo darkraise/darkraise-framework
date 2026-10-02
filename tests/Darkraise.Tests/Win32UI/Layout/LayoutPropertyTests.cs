@@ -228,6 +228,7 @@ public class LayoutPropertyTests(ITestOutputHelper output)
     }
 
     [Fact]
+    [Trait("Category", "Timing")]
     public void LargeGraphStaysWithinBudget()
     {
         // Script-shaped: links are local, so few edges span many layers. The gate is on this one.
@@ -266,6 +267,7 @@ public class LayoutPropertyTests(ITestOutputHelper output)
     }
 
     [Fact]
+    [Trait("Category", "Timing")]
     public void OrganicOnAScriptShapedGraphStaysWithinBudget()
     {
         // 60 copies of one known-applied constrained component: 1,260 cards, 1,500 local edges.

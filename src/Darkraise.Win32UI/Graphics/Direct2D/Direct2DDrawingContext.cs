@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Graphics.Direct2D;
 
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 
@@ -51,6 +52,23 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
     // Bounded to keep the cache from growing without limit when text content
     // varies widely (e.g. log views, table cells).
     private const int MaxMeasureCacheEntries = 256;
+
+    // Layouts are heavier than measurements and only underlined text needs one, so the bound is
+    // smaller. Each entry holds a native object, released on eviction and on dispose — and evicted
+    // least-recently-used, so a label redrawn every frame is not thrown out by a burst of one-off
+    // strings that happen to arrive after it.
+    private const int MaxLayoutCacheEntries = 64;
+    private readonly NativeLru<
+        (string Text, string Family, float Size, int Style, int HAlign, int VAlign, bool Wrap, bool Trim, float W, float H),
+        IDWriteTextLayout
+    > _textLayoutCache = new(
+        MaxLayoutCacheEntries,
+        layout =>
+        {
+            var l = layout;
+            ComHelper.Release(ref l);
+        }
+    );
     private readonly Dictionary<
         (string Text, string Family, float Size, int Style, float MaxWidth, bool Wrap),
         (float W, float H)
@@ -125,6 +143,8 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
         // Grayscale AA works correctly inside opacity layers (PushLayer);
         // ClearType requires opaque background knowledge and breaks in composited layers.
         _rt.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE.Grayscale);
+        ImageBytesDrawnThisFrame = 0;
+        SweepDeadImages();
     }
 
     // ── Brush management ──
@@ -629,9 +649,67 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
         bool trim = false
     )
     {
+        // Underline is not a text-format property — DirectWrite puts it on a text LAYOUT, over a
+        // range — so an underlined draw takes the layout path and everything else keeps the cheaper
+        // format one.
+        if ((fontStyle & UnderlineStyleBit) != 0 && text.Length > 0)
+        {
+            var layout = GetUnderlinedLayout(text, fontFamily, fontSize, fontStyle, hAlign, vAlign, wordWrap, trim, w, h);
+            _rt.DrawTextLayout(new D2D1_POINT_2F(x, y), layout, GetBrush(color), 2); // CLIP, as below
+            return;
+        }
+
         var format = GetTextFormat(fontFamily, fontSize, fontStyle, hAlign, vAlign, wordWrap, trim);
         var rect = new D2D1_RECT_F(x, y, x + w, y + h);
         _rt.DrawText(text, (uint)text.Length, format, in rect, GetBrush(color), 2, 0); // D2D1_DRAW_TEXT_OPTIONS_CLIP = 2 — prevent text overflow
+    }
+
+    /// <summary>Bit 2 of the fontStyle bitfield (bit 0 bold, bit 1 italic, bits 16+ an explicit
+    /// weight). The first of the documented free bits.</summary>
+    internal const int UnderlineStyleBit = 4;
+
+    /// <summary>
+    /// A layout for one underlined string in one box.
+    /// <para>
+    /// The key deliberately excludes the COLOUR: the brush is supplied at draw time, so recolouring
+    /// text — a hover, a theme change, a selection — reuses the layout instead of rebuilding it.
+    /// It includes the layout box, because that is what wrapping and alignment are resolved against,
+    /// and DPI needs no separate term: the box arrives already in DIPs.
+    /// </para>
+    /// </summary>
+    private IDWriteTextLayout GetUnderlinedLayout(
+        string text,
+        string fontFamily,
+        float fontSize,
+        int fontStyle,
+        int hAlign,
+        int vAlign,
+        bool wordWrap,
+        bool trim,
+        float w,
+        float h
+    )
+    {
+        var key = (text, fontFamily, fontSize, fontStyle, hAlign, vAlign, wordWrap, trim, w, h);
+        return _textLayoutCache.GetOrCreate(
+            key,
+            () =>
+            {
+                var format = GetTextFormat(fontFamily, fontSize, fontStyle, hAlign, vAlign, wordWrap, trim);
+                int hr = D2DFactoryManager.DWriteFactory.CreateTextLayout(
+                    text,
+                    (uint)text.Length,
+                    format,
+                    MathF.Max(0f, w),
+                    MathF.Max(0f, h),
+                    out var layout
+                );
+                Marshal.ThrowExceptionForHR(hr);
+                Marshal.ThrowExceptionForHR(layout.SetUnderline(1, DWRITE_TEXT_RANGE.All((uint)text.Length)));
+                return layout;
+            },
+            out _
+        );
     }
 
     public (float Width, float Height) MeasureText(
@@ -1207,8 +1285,11 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
     {
         rt = null;
         bmp = IntPtr.Zero;
+        // Equal DIP and pixel sizes pin the level at 96 DPI. Given only a pixel size the target would inherit
+        // the parent's DPI, and the pixel-valued rectangles below would no longer match the bitmap.
         var size = new D2D1_SIZE_U(dstW, dstH);
-        if (_rt.CreateCompatibleRenderTarget(IntPtr.Zero, (IntPtr)(&size), IntPtr.Zero, 0, out var crt) < 0 || crt is null)
+        var dipSize = new D2D1_SIZE_F { Width = dstW, Height = dstH };
+        if (_rt.CreateCompatibleRenderTarget((IntPtr)(&dipSize), (IntPtr)(&size), IntPtr.Zero, 0, out var crt) < 0 || crt is null)
             return false;
         var s = new D2D1_RECT_F(0, 0, srcW, srcH);
         var d = new D2D1_RECT_F(0, 0, dstW, dstH);
@@ -1251,6 +1332,9 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
         );
         return rt.EndDraw(out _, out _) >= 0;
     }
+
+    /// <summary>Test hook: "gaussian" or "fallback" for the last backdrop blur this context drew.</summary>
+    internal string? LastBackdropBlurPathForTests { get; private set; }
 
     // Real backdrop blur. Snapshot the already-rendered region into an offscreen
     // bitmap (ID2D1Bitmap::CopyFromRenderTarget), then composite a few slightly
@@ -1354,6 +1438,7 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
             // dual-filter pyramid below on older systems / software rasterizers.
             if (_deviceContext is { IsAvailable: true } && TryGaussianBlur(bmpPtr, x, y, w, h, radius, blurRadius))
             {
+                LastBackdropBlurPathForTests = "gaussian";
                 FillRoundedRect(x, y, w, h, radius.TopLeft, tint);
                 return;
             }
@@ -1364,6 +1449,7 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
             // the region. Progressive up/down sampling approximates a Gaussian far
             // better than a single big upscale (which leaves visible linear facets),
             // giving the smooth frosted-glass look of CSS backdrop-filter: blur().
+            LastBackdropBlurPathForTests = "fallback";
             int levels = (int)Math.Clamp(MathF.Log2(MathF.Max(blurRadius, 2f)) + 1f, 2f, 6f);
             IntPtr srcBmp = bmpPtr;
             uint cw = pw,
@@ -1438,24 +1524,51 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
 
     // ── Images ──
 
-    // The most recently uploaded pixel buffer and its D2D bitmap. Panning or zooming repaints the
-    // same buffer every frame, so a one-entry cache serves that at a 100% hit rate while capping the
-    // GPU-side bitmaps this context can hold at one. The bitmap belongs to _rt, so it is released on
-    // Dispose alongside the brush and stroke caches — device loss disposes the context and builds a
-    // new one, which is what keeps the two from outliving their render target.
-    private byte[]? _imageCacheKey;
-    private int _imageCacheWidth;
-    private int _imageCacheHeight;
-    private IntPtr _imageCacheBitmap;
+    // Uploaded pixel buffers and their D2D bitmaps, least recently drawn first, keyed by the array's
+    // REFERENCE. The index is a ConditionalWeakTable and entries hold the array weakly, so the cache
+    // never keeps pixels alive after their owner drops them; BeginFrame sweeps those entries. Bounded
+    // by bytes, not count: a screen of thumbnails is many small buffers, a decoded image one large one.
+    // The bitmaps belong to _rt, so Dispose releases them with the brush and stroke caches, and device
+    // loss disposes this context.
+    private sealed class ImageCacheEntry(WeakReference<byte[]> pixels, int width, int height, IntPtr bitmap)
+    {
+        public readonly WeakReference<byte[]> Pixels = pixels;
+        public readonly int Width = width;
+        public readonly int Height = height;
+        public readonly IntPtr Bitmap = bitmap;
+
+        public long Bytes => (long)Width * Height * 4;
+    }
+
+    internal const long DefaultImageCacheBudgetBytes = 64L * 1024 * 1024;
+
+    private readonly LinkedList<ImageCacheEntry> _imageLru = new();
+    private readonly ConditionalWeakTable<byte[], LinkedListNode<ImageCacheEntry>> _imageIndex = new();
+    private long _imageCacheBytes;
+    private long _imageCacheBudget = DefaultImageCacheBudgetBytes;
+
+    internal long ImageCacheBytesForTest => _imageCacheBytes;
+
+    internal int ImageCacheCountForTest => _imageLru.Count;
+
+    internal long ImageCacheBudgetForTest
+    {
+        get => _imageCacheBudget;
+        set => _imageCacheBudget = value;
+    }
 
     internal int ImageUploadsForTest { get; private set; }
 
+    /// <summary>Pixel bytes handed to <see cref="DrawImageData"/> since the last <see cref="BeginFrame"/>.</summary>
+    internal long ImageBytesDrawnThisFrame { get; private set; }
+
     /// <summary>
-    /// Blit premultiplied BGRA8 pixels into the destination rect (the current transform applies).
-    /// The bitmap is cached against <paramref name="bgraPremultiplied"/>'s REFERENCE, so callers must
-    /// hand over a new array to show new pixels — mutating one already drawn keeps the old image.
+    /// Blit premultiplied BGRA8 pixels into the destination rect (the current transform applies), linearly
+    /// filtered. Bitmaps are cached against <paramref name="bgraPremultiplied"/>'s REFERENCE (least recently
+    /// drawn evicted past a byte budget), so callers must hand over a new array, or call
+    /// <see cref="RefreshImageData"/>, to show new pixels.
     /// </summary>
-    public unsafe void DrawImageData(
+    public void DrawImageData(
         byte[] bgraPremultiplied,
         int width,
         int height,
@@ -1464,12 +1577,81 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
         float dw,
         float dh,
         float opacity = 1f
+    ) => DrawImageDataCore(bgraPremultiplied, width, height, dx, dy, dw, dh, 1, opacity);
+
+    public void DrawImageData(
+        byte[] bgraPremultiplied,
+        int width,
+        int height,
+        float dx,
+        float dy,
+        float dw,
+        float dh,
+        BitmapInterpolation interpolation,
+        float opacity = 1f
+    ) =>
+        DrawImageDataCore(
+            bgraPremultiplied,
+            width,
+            height,
+            dx,
+            dy,
+            dw,
+            dh,
+            interpolation == BitmapInterpolation.NearestNeighbor ? 0 : 1,
+            opacity
+        );
+
+    /// <summary>Region copies <see cref="RefreshImageData"/> made into a cached bitmap.</summary>
+    internal int ImageRegionRefreshesForTest { get; private set; }
+
+    public void RefreshImageData(byte[] bgraPremultiplied, int width, int height, int x, int y, int regionWidth, int regionHeight)
+    {
+        // Subtracted rather than added: x + regionWidth can overflow to a negative that passes the bound.
+        if (regionWidth <= 0 || regionHeight <= 0 || x < 0 || y < 0 || regionWidth > width - x || regionHeight > height - y)
+            return;
+        if (bgraPremultiplied.Length < (long)width * height * 4)
+            return;
+        // A miss needs nothing: the next DrawImageData uploads the whole array, new pixels included.
+        if (!_imageIndex.TryGetValue(bgraPremultiplied, out var node) || node.Value.Width != width || node.Value.Height != height)
+            return;
+        try
+        {
+            int stride = width * 4;
+            var rect = new D2D1_RECT_U((uint)x, (uint)y, (uint)(x + regionWidth), (uint)(y + regionHeight));
+            int hr = D2D1Interfaces.Bitmap_CopyFromMemory(
+                node.Value.Bitmap,
+                rect,
+                bgraPremultiplied.AsSpan(y * stride + x * 4),
+                (uint)stride
+            );
+            if (hr >= 0)
+                ImageRegionRefreshesForTest++;
+        }
+        catch
+        {
+            // Same contract as a draw: paint must never throw.
+        }
+    }
+
+    private unsafe void DrawImageDataCore(
+        byte[] bgraPremultiplied,
+        int width,
+        int height,
+        float dx,
+        float dy,
+        float dw,
+        float dh,
+        int mode,
+        float opacity
     )
     {
         if (width <= 0 || height <= 0)
             return;
         if (bgraPremultiplied.Length < (long)width * height * 4)
             return;
+
+        ImageBytesDrawnThisFrame += (long)width * height * 4;
 
         try
         {
@@ -1478,14 +1660,7 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
                 return;
 
             var dst = new D2D1_RECT_F(dx, dy, dx + dw, dy + dh);
-            _rt.DrawBitmap(
-                bmpPtr,
-                (IntPtr)(&dst),
-                Math.Clamp(opacity, 0f, 1f),
-                1 /* linear */
-                ,
-                IntPtr.Zero
-            );
+            _rt.DrawBitmap(bmpPtr, (IntPtr)(&dst), Math.Clamp(opacity, 0f, 1f), mode, IntPtr.Zero);
         }
         catch
         {
@@ -1499,8 +1674,16 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
     /// </summary>
     private unsafe IntPtr GetOrUploadBitmap(byte[] pixels, int width, int height)
     {
-        if (ReferenceEquals(_imageCacheKey, pixels) && _imageCacheWidth == width && _imageCacheHeight == height)
-            return _imageCacheBitmap;
+        if (_imageIndex.TryGetValue(pixels, out var node))
+        {
+            if (node.Value.Width == width && node.Value.Height == height)
+            {
+                _imageLru.Remove(node);
+                _imageLru.AddLast(node);
+                return node.Value.Bitmap;
+            }
+            RemoveImageEntry(node, pixels);
+        }
 
         var props = new D2D1_BITMAP_PROPERTIES
         {
@@ -1527,21 +1710,54 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
                 return IntPtr.Zero;
         }
 
-        ReleaseImageCache();
-        _imageCacheKey = pixels;
-        _imageCacheWidth = width;
-        _imageCacheHeight = height;
-        _imageCacheBitmap = bmpPtr;
+        var added = _imageLru.AddLast(new ImageCacheEntry(new WeakReference<byte[]>(pixels), width, height, bmpPtr));
+        _imageIndex.AddOrUpdate(pixels, added);
+        _imageCacheBytes += added.Value.Bytes;
         ImageUploadsForTest++;
+        EvictImagesOverBudget(added);
         return bmpPtr;
+    }
+
+    // Mid-frame release is safe: the single-entry cache this replaced released a drawn bitmap on
+    // every miss. The entry just added is never evicted, so one image larger than the budget still
+    // draws (and is the only thing cached).
+    private void EvictImagesOverBudget(LinkedListNode<ImageCacheEntry> keep)
+    {
+        while (_imageCacheBytes > _imageCacheBudget && _imageLru.First is { } oldest && oldest != keep)
+        {
+            oldest.Value.Pixels.TryGetTarget(out var key);
+            RemoveImageEntry(oldest, key);
+        }
+    }
+
+    private void RemoveImageEntry(LinkedListNode<ImageCacheEntry> node, byte[]? key)
+    {
+        _imageLru.Remove(node);
+        _imageCacheBytes -= node.Value.Bytes;
+        Marshal.Release(node.Value.Bitmap);
+        if (key is not null)
+            _imageIndex.Remove(key);
+    }
+
+    private void SweepDeadImages()
+    {
+        var node = _imageLru.First;
+        while (node is not null)
+        {
+            var next = node.Next;
+            if (!node.Value.Pixels.TryGetTarget(out _))
+                RemoveImageEntry(node, null);
+            node = next;
+        }
     }
 
     private void ReleaseImageCache()
     {
-        if (_imageCacheBitmap != IntPtr.Zero)
-            Marshal.Release(_imageCacheBitmap);
-        _imageCacheBitmap = IntPtr.Zero;
-        _imageCacheKey = null;
+        while (_imageLru.First is { } node)
+        {
+            node.Value.Pixels.TryGetTarget(out var key);
+            RemoveImageEntry(node, key);
+        }
     }
 
     // ── Retained bitmaps (FX-01) ──
@@ -1728,6 +1944,15 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
         _rt.SetTransform(in _currentTransform);
     }
 
+    public float PixelScale
+    {
+        get
+        {
+            _rt.GetDpi(out float dpiX, out _);
+            return dpiX / 96f;
+        }
+    }
+
     public (float X, float Y) TransformPoint(float x, float y)
     {
         var m = _currentTransform;
@@ -1865,6 +2090,9 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
         ReleaseAll(_gradientBrushCachePrev);
         ReleaseAll(_gradientStopsCache);
         ReleaseAll(_gradientStopsCachePrev);
+
+        // Layouts hold their format, so they go out first.
+        _textLayoutCache.Clear();
 
         foreach (var format in _textFormatCache.Values)
         {

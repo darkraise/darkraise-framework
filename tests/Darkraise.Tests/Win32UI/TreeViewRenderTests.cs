@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
@@ -322,9 +322,23 @@ public class TreeViewRenderTests
     {
         var ctx = Render(Nested(guides: true));
         var border = ThemeManager.Current.Border;
-        // Border X = 1. Guides at x = 1 + d*20 + 8 → depth 0 = 9, depth 1 = 29.
-        Assert.Contains(ctx.Rects, r => r.Op == "DrawLine" && r.W == 0 && r.X == 9 && SameRgb(r.Color, border));
-        Assert.Contains(ctx.Rects, r => r.Op == "DrawLine" && r.W == 0 && r.X == 29 && SameRgb(r.Color, border));
+        // Border X = 1. Guides at x = 1 + d*20 + 8 → depth 0 = 9, depth 1 = 29, each snapped to the
+        // pixel centre: a 1px stroke on the integer itself straddles two pixel columns at half
+        // coverage and draws the rail as a soft 2px line.
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawLine" && r.W == 0 && r.X == 9.5f && SameRgb(r.Color, border));
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawLine" && r.W == 0 && r.X == 29.5f && SameRgb(r.Color, border));
+    }
+
+    /// <summary>Every guide sits on a half-pixel, whatever the indent works out to — the property the
+    /// crispness depends on, rather than the two coordinates the case above happens to produce.</summary>
+    [Fact]
+    public void IndentGuides_SitOnPixelCentres()
+    {
+        var ctx = Render(Nested(guides: true));
+
+        var guides = ctx.Rects.Where(r => r.Op == "DrawLine" && r.W == 0).ToList();
+        Assert.NotEmpty(guides);
+        Assert.All(guides, r => Assert.Equal(0.5f, r.X - MathF.Floor(r.X)));
     }
 
     [Fact]
@@ -382,5 +396,24 @@ public class TreeViewRenderTests
         var style = tree.CurrentBoxStyle;
         Assert.Equal(ThemeManager.Current.Border, style.BorderColor);
         Assert.NotNull(style.FocusRing);
+    }
+
+    [Fact]
+    public void ItalicNode_DrawsItsLabelSlanted_AndLeavesItsNeighboursUpright()
+    {
+        var tree = new TreeView
+        {
+            Width = W,
+            Height = H,
+            NodeHeight = NodeH,
+        };
+        tree.Nodes.Add(new TreeNode { Text = "Alpha", Italic = true });
+        tree.Nodes.Add(new TreeNode { Text = "Beta" });
+        tree.RefreshNodes();
+
+        var ctx = Render(tree);
+
+        Assert.Contains(ctx.Texts, t => t.Text == "Alpha" && (t.FontStyle & 2) == 2);
+        Assert.Contains(ctx.Texts, t => t.Text == "Beta" && (t.FontStyle & 2) == 0);
     }
 }

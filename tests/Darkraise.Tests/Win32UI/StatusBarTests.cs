@@ -297,4 +297,97 @@ public class StatusBarTests
         Assert.Equal(pad, messageZone.X);
         Assert.Equal(400 - 2 * pad - cellRow.Width, messageZone.Width);
     }
+
+    // ── Tone ──
+
+    [Fact]
+    public void Tone_DefaultsToNeutral_WithTheHairline()
+    {
+        var bar = new StatusBar();
+
+        Assert.Equal(StatusBarTone.Neutral, bar.Tone);
+        Assert.Equal(new BorderThickness(0, 1, 0, 0), bar.BorderThickness);
+    }
+
+    [Fact]
+    public void AccentTone_FillsWithThePrimaryBase_AndDropsTheHairline()
+    {
+        var bar = new StatusBar { Tone = StatusBarTone.Accent };
+
+        Assert.Equal(ThemeManager.Current.Primary.Base, bar.CurrentBoxStyle.Background);
+        Assert.Equal(new BorderThickness(0, 0, 0, 0), bar.BorderThickness);
+    }
+
+    [Fact]
+    public void BackToNeutral_RestoresTheHeaderRecipe()
+    {
+        var bar = new StatusBar { Tone = StatusBarTone.Accent };
+        bar.Tone = StatusBarTone.Neutral;
+
+        Assert.Equal(new BorderThickness(0, 1, 0, 0), bar.BorderThickness);
+        Assert.NotEqual(ThemeManager.Current.Primary.Base, bar.CurrentBoxStyle.Background);
+    }
+
+    [Fact]
+    public void AccentTone_FollowsALiveAccentChange()
+    {
+        try
+        {
+            ThemeManager.Initialize(AppTheme.Dark, AccentPreset.Blue, SurfacePalette.Neutral);
+            var bar = new StatusBar { Tone = StatusBarTone.Accent };
+            var blue = bar.CurrentBoxStyle.Background;
+
+            ThemeManager.SetAccent(AccentPreset.Orange);
+            bar.OnThemeChanged();
+
+            Assert.NotEqual(blue, bar.CurrentBoxStyle.Background);
+            Assert.Equal(ThemeManager.Current.Primary.Base, bar.CurrentBoxStyle.Background);
+        }
+        finally
+        {
+            ThemeManager.Initialize();
+        }
+    }
+
+    [Fact]
+    public void ToneChange_RestylesItemsAlreadyInTheBar()
+    {
+        var bar = new StatusBar();
+        var item = new StatusBarItem { Text = "Game", Prominent = true };
+        bar.AddCell(item);
+        Assert.Equal(ThemeManager.Current.Surface2, item.CurrentBoxStyle.Background);
+
+        bar.Tone = StatusBarTone.Accent;
+
+        Assert.Equal(ThemeManager.Current.Primary.Pressed, item.CurrentBoxStyle.Background);
+    }
+
+    [Fact]
+    public void RefreshItemStyles_CatchesAnItemThatWasAwayDuringAToneChange()
+    {
+        var bar = new StatusBar();
+        var host = new Panel();
+        var item = new StatusBarItem { Text = "Game", Prominent = true };
+        host.Add(item);
+        bar.AddCell(host);
+        host.Detach(item);
+        bar.Tone = StatusBarTone.Accent;
+        host.Add(item);
+
+        bar.RefreshItemStyles();
+
+        Assert.Equal(ThemeManager.Current.Primary.Pressed, item.CurrentBoxStyle.Background);
+    }
+
+    [Fact]
+    public void Leading_RestylesTheItemsItBrings()
+    {
+        var bar = new StatusBar { Tone = StatusBarTone.Accent };
+        var item = new StatusBarItem { Text = "Game", Prominent = true };
+        _ = item.CurrentBoxStyle; // resolved while detached: neutral
+
+        bar.Leading = item;
+
+        Assert.Equal(ThemeManager.Current.Primary.Pressed, item.CurrentBoxStyle.Background);
+    }
 }

@@ -8,9 +8,11 @@ using Darkraise.Win32UI.Theming;
 /// <summary>
 /// A resizable split of two or more panels separated by draggable handles — mirrors the web
 /// template's <c>&lt;ResizablePanelGroup&gt;</c>. Panel sizes are percentages of the available space
-/// that always sum to 100; dragging a handle redistributes size between its two adjacent panels only,
-/// honouring each panel's <see cref="AddPanel"/> min/max. Use <see cref="Left"/>/<see cref="Right"/>
-/// (and <see cref="LeftFraction"/>) for the common two-pane case, or <see cref="AddPanel"/> for more.
+/// that always sum to 100 across the panels not collapsed; dragging a handle redistributes size between
+/// its two adjacent panels only, honouring each panel's <see cref="AddPanel"/> min/max. Use
+/// <see cref="Left"/>/<see cref="Right"/> (and <see cref="LeftFraction"/>) for the common two-pane
+/// case, or <see cref="AddPanel"/> for more. <see cref="SetPanelCollapsed"/> hides a pane without
+/// removing it.
 /// </summary>
 public class Resizable : ContainerControl, Graphics.IFrameTickable
 {
@@ -25,6 +27,7 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         public int MinPixels; // 0 = unset
         public int MaxPixels; // 0 = unset
         public float? Initial; // first-normalized percent — the Enter/double-click reset target
+        public bool Collapsed; // hidden with a zero share; Requested keeps the share to restore
     }
 
     private readonly List<PanelInfo> _panels = [];
@@ -77,6 +80,20 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
     }
     private bool _showGrip = true;
 
+    /// <summary>How each divider band is drawn. Both styles paint the grip dots while <see cref="ShowGrip"/> is true.</summary>
+    public ResizeHandleStyle HandleStyle
+    {
+        get => _handleStyle;
+        set
+        {
+            _handleStyle = value;
+            foreach (var h in _handles)
+                h.HandleStyle = value;
+            Invalidate();
+        }
+    }
+    private ResizeHandleStyle _handleStyle = ResizeHandleStyle.Line;
+
     public Control? Left
     {
         get => _panels.Count > 0 ? _panels[0].Content : null;
@@ -111,6 +128,17 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
     /// directly — only a completed pointer drag commits, so loading a persisted width doesn't echo
     /// straight back into a save.</summary>
     public event System.Action<float>? LeftFractionCommitted;
+
+    /// <summary>Sets the two-pane split as <see cref="LeftFraction"/> does, but without asking the host
+    /// for a layout — for a subclass that re-seeds the split from inside its own
+    /// <see cref="PerformLayout"/>, where the host is already mid-pass and asking again would nest a
+    /// second one. Never raises <see cref="LeftFractionCommitted"/>.</summary>
+    protected void SeedLeftFraction(float fraction)
+    {
+        _leftFraction = System.Math.Clamp(fraction, 0f, 1f);
+        _leftFractionSet = true;
+        Normalize();
+    }
 
     /// <summary>Append a panel. <paramref name="size"/> is a percentage (0 = auto/even); min/max clamp it.
     /// <paramref name="minPixels"/> (0 = unset) is a floor in pixels for a panel whose content has a
@@ -148,6 +176,71 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         });
     }
 
+    /// <summary>Collapse or restore one pane. A collapsed pane stays in the tree — never removed, never
+    /// disposed — but is hidden, takes no share of the extent, and the handle(s) beside it are hidden,
+    /// so the remaining panes fill the group. Restoring brings back the share it had before.</summary>
+    /// <remarks>A collapsed pane's min/max and pixel bounds claim nothing, and when a collapse leaves a
+    /// single pane showing, that pane fills the group whatever its own bounds say. With the middle pane
+    /// of three collapsed, its neighbours meet with no handle between them. Collapsing never raises
+    /// <see cref="LeftFractionCommitted"/>; <see cref="LeftFraction"/> reads the live split, so it
+    /// reports 1 or 0 while one pane of a two-pane split is collapsed.</remarks>
+    public void SetPanelCollapsed(int index, bool collapsed)
+    {
+        System.ArgumentOutOfRangeException.ThrowIfNegative(index);
+        System.ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _panels.Count);
+        var panel = _panels[index];
+        if (panel.Collapsed == collapsed)
+            return;
+        CancelReset();
+        Restructure(() =>
+        {
+            panel.Collapsed = collapsed;
+            panel.Content?.SetVisibleWithoutLayout(!collapsed);
+        });
+    }
+
+    /// <summary>Whether the pane at <paramref name="index"/> is collapsed by
+    /// <see cref="SetPanelCollapsed"/>.</summary>
+    public bool IsPanelCollapsed(int index)
+    {
+        System.ArgumentOutOfRangeException.ThrowIfNegative(index);
+        System.ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _panels.Count);
+        return _panels[index].Collapsed;
+    }
+
+    private bool HandleShown(int handleIndex) => !_panels[handleIndex].Collapsed && !_panels[handleIndex + 1].Collapsed;
+
+    private int ShownHandleCount()
+    {
+        int count = 0;
+        for (int i = 0; i + 1 < _panels.Count; i++)
+            if (HandleShown(i))
+                count++;
+        return count;
+    }
+
+    private void SyncHandleVisibility()
+    {
+        for (int i = 0; i < _handles.Count && i + 1 < _panels.Count; i++)
+            _handles[i].SetVisibleWithoutLayout(HandleShown(i));
+    }
+
+    // The one pane left showing when a collapse hides all the others. A group declared with a single
+    // pane is not this case: its bounds still apply as they always have.
+    private PanelInfo? LonePaneAfterCollapse()
+    {
+        PanelInfo? lone = null;
+        int shown = 0;
+        foreach (var p in _panels)
+        {
+            if (p.Collapsed)
+                continue;
+            lone = p;
+            shown++;
+        }
+        return shown == 1 && _panels.Count > 1 ? lone : null;
+    }
+
     private void SetPanelContent(int index, Control? value)
     {
         while (_panels.Count <= index)
@@ -162,7 +255,11 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
                 Remove(slot.Content); // disposes the replaced content (matches replace semantics)
             slot.Content = value;
             if (value is not null)
+            {
+                if (slot.Collapsed)
+                    value.SetVisibleWithoutLayout(false);
                 Add(value);
+            }
         });
     }
 
@@ -173,6 +270,7 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         _suspendLayout = true;
         mutate();
         EnsureHandles();
+        SyncHandleVisibility();
         Normalize();
         _suspendLayout = false;
         PerformLayout();
@@ -185,8 +283,18 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         int needed = System.Math.Max(0, _panels.Count - 1);
         while (_handles.Count < needed)
         {
-            var h = new ResizableHandle(this) { Index = _handles.Count, ShowGrip = _showGrip };
-            h.DragCompleted += OnHandleDragCompleted;
+            var h = new ResizableHandle(this)
+            {
+                Index = _handles.Count,
+                ShowGrip = _showGrip,
+                HandleStyle = _handleStyle,
+            };
+            // A pane collapsed mid-gesture leaves the split at 1 or 0; committing that would persist it.
+            h.DragCompleted += () =>
+            {
+                if (HandleShown(h.Index))
+                    OnHandleDragCompleted();
+            };
             _handles.Add(h);
             Add(h);
         }
@@ -221,8 +329,12 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
 
         float fixedSum = 0f;
         int autos = 0;
+        int shown = 0;
         foreach (var p in _panels)
         {
+            if (p.Collapsed)
+                continue;
+            shown++;
             if (p.Auto)
                 autos++;
             else
@@ -233,11 +345,14 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
             // When the fixed panels already fill (or over-fill) the group, give each auto an even
             // share rather than 0 so a late-added pane is visible; the renormalize below scales back.
             float remaining = 100f - fixedSum;
-            float each = remaining > 0f ? remaining / autos : 100f / _panels.Count;
+            float each = remaining > 0f ? remaining / autos : 100f / shown;
             foreach (var p in _panels)
-                if (p.Auto)
+                if (p.Auto && !p.Collapsed)
                     p.Size = each;
         }
+        foreach (var p in _panels)
+            if (p.Collapsed)
+                p.Size = 0f;
 
         float sum = 0f;
         foreach (var p in _panels)
@@ -249,6 +364,11 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
                 p.Size *= factor;
         }
 
+        if (LonePaneAfterCollapse() is { } lone)
+        {
+            lone.Size = 100f;
+            return;
+        }
         ClampToConstraints();
     }
 
@@ -261,6 +381,8 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
             float sum = 0f;
             foreach (var p in _panels)
             {
+                if (p.Collapsed)
+                    continue;
                 p.Size = System.Math.Clamp(p.Size, p.Min, p.Max);
                 sum += p.Size;
             }
@@ -270,12 +392,15 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
 
             float headroom = 0f;
             foreach (var p in _panels)
-                headroom += residual > 0f ? p.Max - p.Size : p.Size - p.Min;
+                if (!p.Collapsed)
+                    headroom += residual > 0f ? p.Max - p.Size : p.Size - p.Min;
             if (headroom < 0.01f)
                 return; // constraints cannot sum to 100; leave the closest feasible layout
 
             foreach (var p in _panels)
             {
+                if (p.Collapsed)
+                    continue;
                 float room = residual > 0f ? p.Max - p.Size : p.Size - p.Min;
                 p.Size += residual * (room / headroom);
             }
@@ -306,7 +431,7 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
     private int UsableExtent()
     {
         int total = Orientation == Orientation.Horizontal ? Width : Height;
-        return total - System.Math.Max(_panels.Count - 1, 0) * HandleSize;
+        return total - ShownHandleCount() * HandleSize;
     }
 
     /// <summary>
@@ -326,12 +451,13 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
     /// </remarks>
     private void ApplyPixelFloors(int usableExtent)
     {
-        if (usableExtent <= 0)
+        if (usableExtent <= 0 || LonePaneAfterCollapse() is not null)
             return;
 
         int demanded = 0;
         foreach (var p in _panels)
-            demanded += p.MinPixels;
+            if (!p.Collapsed)
+                demanded += p.MinPixels;
         if (demanded == 0)
             return;
 
@@ -351,7 +477,7 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         _floorOrder.Clear();
         foreach (var p in _panels)
         {
-            if (p.MinPixels == 0)
+            if (p.MinPixels == 0 || p.Collapsed)
                 continue;
             int at = _floorOrder.Count;
             while (at > 0 && _floorOrder[at - 1].MinPixels < p.MinPixels)
@@ -395,13 +521,15 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
     /// </summary>
     private void ApplyPixelCeilings(int usableExtent)
     {
-        if (usableExtent <= 0)
+        if (usableExtent <= 0 || LonePaneAfterCollapse() is not null)
             return;
 
         bool anyCap = false;
         int demanded = 0;
         foreach (var p in _panels)
         {
+            if (p.Collapsed)
+                continue;
             anyCap |= p.MaxPixels > 0;
             demanded += p.MinPixels;
         }
@@ -416,6 +544,8 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         float freeSum = 0f;
         foreach (var p in _panels)
         {
+            if (p.Collapsed)
+                continue;
             if (p.MaxPixels > 0)
             {
                 float cap = p.MaxPixels * 100f / usableExtent;
@@ -435,7 +565,7 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         foreach (var p in _panels)
         {
             bool capped = p.MaxPixels > 0 && p.Size >= p.MaxPixels * 100f / usableExtent - 0.0001f;
-            if (!capped)
+            if (!capped && !p.Collapsed)
                 p.Size += surplus * (p.Size / freeSum);
         }
     }
@@ -451,6 +581,8 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         float freeSum = 0f;
         foreach (var p in _panels)
         {
+            if (p.Collapsed)
+                continue;
             float floor = p.MinPixels > 0 ? p.MinPixels * 100f / usableExtent : 0f;
             if (floor > p.Size)
             {
@@ -517,25 +649,29 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
     {
         int sum = 0;
         foreach (var p in _panels)
-            if (p.Content is { } c)
+            if (p.Content is { } c && !p.Collapsed)
             {
                 var natural = c.Measure(new Layout.Size(int.MaxValue, int.MaxValue));
                 sum += Orientation == Orientation.Horizontal ? natural.Width : natural.Height;
             }
-        return sum + System.Math.Max(_panels.Count - 1, 0) * HandleSize;
+        return sum + ShownHandleCount() * HandleSize;
     }
 
     private int NaturalCrossExtent()
     {
         int max = 0;
         foreach (var p in _panels)
-            if (p.Content is { } c)
+            if (p.Content is { } c && !p.Collapsed)
             {
                 var natural = c.Measure(new Layout.Size(int.MaxValue, int.MaxValue));
                 max = System.Math.Max(max, Orientation == Orientation.Horizontal ? natural.Height : natural.Width);
             }
         return max;
     }
+
+    /// <summary>Panel contents and handles are placed by <see cref="PerformLayout"/> from the panel
+    /// model, so the base pass must leave them alone.</summary>
+    protected override bool ArrangesChildrenItself => true;
 
     public override void PerformLayout()
     {
@@ -552,7 +688,7 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
             return;
 
         int handleCount = _panels.Count - 1;
-        float available = total - handleCount * HandleSize;
+        float available = total - ShownHandleCount() * HandleSize;
         if (available <= 0f)
             return;
 
@@ -560,17 +696,23 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         ApplyPixelCeilings((int)available);
 
         float accPercent = 0f;
+        int handlesBefore = 0;
         for (int i = 0; i < _panels.Count; i++)
         {
-            int start = (int)System.MathF.Round(accPercent / 100f * available) + i * HandleSize;
+            int start = (int)System.MathF.Round(accPercent / 100f * available) + handlesBefore * HandleSize;
             accPercent += _panels[i].Size;
-            int end = (int)System.MathF.Round(accPercent / 100f * available) + i * HandleSize;
+            int end = (int)System.MathF.Round(accPercent / 100f * available) + handlesBefore * HandleSize;
 
             ArrangeAt(_panels[i].Content, start, end - start, cross, horizontal);
             // A panel's Add() relayouts before its handle is created; tolerate the transient gap
             // (EnsureHandles triggers a complete relayout right after).
             if (i < handleCount && i < _handles.Count)
-                ArrangeAt(_handles[i], end, HandleSize, cross, horizontal);
+            {
+                bool shown = HandleShown(i);
+                ArrangeAt(_handles[i], end, shown ? HandleSize : 0, cross, horizontal);
+                if (shown)
+                    handlesBefore++;
+            }
         }
     }
 
@@ -587,22 +729,27 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
     // Drive a handle drag: pointer is in the owner's content space along the main axis.
     internal void ResizeFromHandle(int handleIndex, float pointer)
     {
-        if (handleIndex < 0 || handleIndex >= _panels.Count - 1)
+        if (handleIndex < 0 || handleIndex >= _panels.Count - 1 || !HandleShown(handleIndex))
             return;
         CancelReset();
         bool horizontal = Orientation == Orientation.Horizontal;
         int total = horizontal ? Width : Height;
-        float available = total - (_panels.Count - 1) * HandleSize;
+        float available = total - ShownHandleCount() * HandleSize;
         if (available <= 0f)
             return;
 
         float beforePercent = 0f;
+        int handlesBefore = 0;
         for (int k = 0; k < handleIndex; k++)
+        {
             beforePercent += _panels[k].Size;
+            if (HandleShown(k))
+                handlesBefore++;
+        }
         float beforePx = beforePercent / 100f * available;
 
         // pointer = (left panels) + (handles before) + half the dragged handle + (this panel's px).
-        float desiredLeftPx = pointer - handleIndex * HandleSize - HandleSize / 2f - beforePx;
+        float desiredLeftPx = pointer - handlesBefore * HandleSize - HandleSize / 2f - beforePx;
         float desiredLeftPercent = desiredLeftPx / available * 100f;
         ApplyResize(handleIndex, desiredLeftPercent);
         PerformLayout();
@@ -611,7 +758,7 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
 
     internal void NudgeHandle(int handleIndex, float deltaPercent)
     {
-        if (handleIndex < 0 || handleIndex >= _panels.Count - 1)
+        if (handleIndex < 0 || handleIndex >= _panels.Count - 1 || !HandleShown(handleIndex))
             return;
         CancelReset();
         ApplyResize(handleIndex, _panels[handleIndex].Size + deltaPercent);
@@ -623,7 +770,7 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
     /// the extreme request to the pair's actual [lo, hi], so 0/100 land exactly on the limits.</summary>
     internal void SnapHandle(int handleIndex, bool toMin)
     {
-        if (handleIndex < 0 || handleIndex >= _panels.Count - 1)
+        if (handleIndex < 0 || handleIndex >= _panels.Count - 1 || !HandleShown(handleIndex))
             return;
         CancelReset();
         ApplyResize(handleIndex, toMin ? 0f : 100f);
@@ -648,7 +795,7 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
     /// alone here.)</param>
     internal void ResetHandle(int handleIndex, bool reportCommit = false)
     {
-        if (handleIndex < 0 || handleIndex >= _panels.Count - 1)
+        if (handleIndex < 0 || handleIndex >= _panels.Count - 1 || !HandleShown(handleIndex))
             return;
         var a = _panels[handleIndex];
         var b = _panels[handleIndex + 1];

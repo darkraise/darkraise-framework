@@ -14,7 +14,7 @@ using Darkraise.Win32UI.Theming;
 /// (global scope, outside any single window). Hosts the shared <see cref="NotificationCard"/> so it
 /// supports rich content. For a notification confined to a single window, use <see cref="Toast"/>.
 /// </summary>
-public class NotificationBanner : ContainerControl
+public class NotificationBanner : ContainerControl, IScaleVolatileSurface
 {
     private static readonly List<NotificationBanner> _active = [];
 
@@ -468,7 +468,7 @@ public class NotificationBanner : ContainerControl
         uint borderColor = (uint)(border.R | (border.G << 8) | (border.B << 16));
         DwmSafe.SetWindowAttribute(Handle, NativeConstants.DWMWA_BORDER_COLOR, ref borderColor, sizeof(uint));
 
-        _d2dManager = new D2DRenderTargetManager(Handle);
+        _d2dManager = new D2DRenderTargetManager(Handle, () => _dpiScale);
         _d2dManager.Create();
         _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext, _d2dManager);
 
@@ -621,6 +621,32 @@ public class NotificationBanner : ContainerControl
         }
     }
 
+    /// <summary>
+    /// Where one banner's window goes, in physical pixels relative to the work area's top-left. Pure,
+    /// so the corner arithmetic can be checked without a monitor.
+    /// </summary>
+    private static (int X, int Y) Place(
+        NotificationPosition position,
+        int workWidth,
+        int workHeight,
+        int bannerWidth,
+        int bannerHeight,
+        float scale,
+        int offset
+    )
+    {
+        int pad = DpiUtil.ToPhysical(ScreenPadding, scale);
+        return NotificationLayout.Place(
+            position,
+            workWidth,
+            workHeight,
+            DpiUtil.ToPhysical(bannerWidth, scale),
+            DpiUtil.ToPhysical(bannerHeight, scale),
+            pad,
+            offset < 0 ? pad : offset
+        );
+    }
+
     private static void PositionBanners()
     {
         // rcWork is already physical screen pixels (see ScreenArea) — fed straight into Place as
@@ -636,15 +662,7 @@ public class NotificationBanner : ContainerControl
             float s = banner._dpiScale;
             int pad = DpiUtil.ToPhysical(ScreenPadding, s);
             int off = offsets.TryGetValue(pos, out var o) ? o : pad;
-            var (relX, relY) = NotificationLayout.Place(
-                pos,
-                work.Width,
-                work.Height,
-                DpiUtil.ToPhysical(banner.Width, s),
-                DpiUtil.ToPhysical(banner.Height, s),
-                pad,
-                off
-            );
+            var (relX, relY) = Place(pos, work.Width, work.Height, banner.Width, banner.Height, s, off);
             int x = work.Left + relX;
             int y = work.Top + relY;
             banner._targetX = x;
@@ -696,6 +714,58 @@ public class NotificationBanner : ContainerControl
     }
 
     internal static int ActiveCountForTest => _active.Count;
+
+    /// <summary>Every banner currently on screen — what a UI-scale change walks.</summary>
+    internal static IReadOnlyList<IScaleVolatileSurface> LiveBanners => _active;
+
+    /// <summary>
+    /// The UI scale moved. A banner is persistent, so it re-measures its card, resizes its window and
+    /// re-places itself rather than closing. The size is issued here because every other placement
+    /// path passes SWP_NOSIZE.
+    /// </summary>
+    void IScaleVolatileSurface.RefreshScale()
+    {
+        if (Handle != IntPtr.Zero)
+            _dpiScale = DpiUtil.ScaleFor(Handle);
+
+        int width = _card.Width;
+        int height = _card.Measure(new Size(width, int.MaxValue)).Height;
+        SetLogicalSizeWithoutBoundsUpdate(width, height);
+
+        if (Handle != IntPtr.Zero)
+        {
+            _d2dManager?.ApplyScale();
+            NativeMethods.SetWindowPos(
+                Handle,
+                IntPtr.Zero,
+                0,
+                0,
+                DpiUtil.ToPhysical(width, _dpiScale),
+                DpiUtil.ToPhysical(height, _dpiScale),
+                NativeConstants.SWP_NOMOVE | NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE
+            );
+        }
+
+        _card.ArrangeOverride(new Rectangle(0, 0, width, height));
+        // Re-stack every corner: this banner's new height moves the ones below it too. A banner
+        // mid-slide needs no special case — AdvanceAnim re-reads the target every frame.
+        PositionBanners();
+        if (Handle != IntPtr.Zero)
+            NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
+    }
+
+    /// <summary>Test seam — the placement arithmetic on its own, with no window and no work area.</summary>
+    internal static (int X, int Y) PlaceForTest(
+        NotificationPosition position,
+        int workWidth,
+        int workHeight,
+        int bannerWidth,
+        int bannerHeight,
+        float scale
+    ) => Place(position, workWidth, workHeight, bannerWidth, bannerHeight, scale, offset: -1);
+
+    /// <summary>Test seam — sets a logical size the way <c>RefreshScale</c> does, without moving the window.</summary>
+    internal void SetLogicalSizeForTest(int width, int height) => SetLogicalSizeWithoutBoundsUpdate(width, height);
 
     /// <summary>
     /// Closest DWM window-corner preference for an effective <c>RadiusLg</c> value: a square

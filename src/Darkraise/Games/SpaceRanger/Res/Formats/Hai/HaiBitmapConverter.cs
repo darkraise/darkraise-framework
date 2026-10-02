@@ -12,9 +12,14 @@ public static class HaiBitmapConverter
             throw new ArgumentOutOfRangeException(nameof(frameIndex));
         }
 
-        HaiFrame frame = animation.Frames[frameIndex];
-        int width = animation.Header.Width;
-        int height = animation.Header.Height;
+        return ToRawBitmap(animation.Frames[frameIndex], animation.Header.Width, animation.Header.Height);
+    }
+
+    /// <summary>The conversion proper, over one frame. A streaming reader holds a frame without an animation
+    /// around it, so the palette walk lives here rather than in the animation-shaped entry point.</summary>
+    public static RawBitmap ToRawBitmap(HaiFrame frame, int width, int height)
+    {
+        ArgumentNullException.ThrowIfNull(frame);
         byte[] pixels = new byte[width * height * 4];
         ReadOnlySpan<byte> indices = frame.Indices;
         ReadOnlySpan<byte> palette = frame.Palette;

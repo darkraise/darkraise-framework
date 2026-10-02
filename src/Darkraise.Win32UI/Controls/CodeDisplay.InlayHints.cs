@@ -45,6 +45,14 @@ public partial class CodeDisplay
         Invalidate();
     }
 
+    /// <summary>Ask every inlay provider again on the next paint — for hints whose content changed while the text
+    /// did not.</summary>
+    public void InvalidateInlayHints()
+    {
+        _inlayDirty = true;
+        Invalidate();
+    }
+
     private void EnsureInlayHints()
     {
         if (!_inlayDirty)
@@ -117,19 +125,100 @@ public partial class CodeDisplay
                 float padL = h.PaddingLeft ? _charWidth * 0.5f : 0f;
                 if (x + w >= _textX && x <= right)
                 {
-                    ctx.FillRoundedRect(
-                        x + padL * 0.4f,
-                        y + 2.5f,
-                        w - padL * 0.6f,
-                        _lineHeight - 5,
-                        Tokens.RadiusSm,
-                        Tokens.Surface3
-                    );
-                    ctx.DrawText(h.Text, FontFamily, _fontSize, 0, Tokens.ForegroundMuted, x + padL, y, w, _lineHeight, 0, 1);
+                    var (fill, ink) = InlayColors(h.Tone);
+                    ctx.FillRoundedRect(x + padL * 0.4f, y + 2.5f, w - padL * 0.6f, _lineHeight - 5, Tokens.RadiusSm, fill);
+                    ctx.DrawText(h.Text, FontFamily, _fontSize, 0, ink, x + padL, y, w, _lineHeight, 0, 1);
                 }
             }
             cum += w;
         }
+    }
+
+    // A toned chip is its family's base colour on a 14% wash of the same colour (the bracket-match strength), so the
+    // state reads at a glance without a second hue; the default chip keeps the muted surface it always had.
+    private (Color Fill, Color Ink) InlayColors(InlayHintTone tone)
+    {
+        var set = tone switch
+        {
+            InlayHintTone.Success => Tokens.Success,
+            InlayHintTone.Warning => Tokens.Warning,
+            InlayHintTone.Destructive => Tokens.Destructive,
+            _ => null,
+        };
+        return set is null ? (Tokens.Surface3, Tokens.ForegroundMuted) : (set.Base.WithAlpha(36), set.Base);
+    }
+
+    // The hover target while the pointer rests on a chip with a tooltip; cleared by DismissHover.
+    private InlayHint? _hoverHint;
+
+    // Screen spans of the chips drawn on visual row `row`, with the same geometry PaintInlayHints uses.
+    private List<(InlayHint Hint, float Left, float Width)> InlayHintSpans(int row)
+    {
+        var spans = new List<(InlayHint, float, float)>();
+        if (_inlayProviders.Count == 0 || (uint)row >= (uint)VisibleRowCount() || IsLensRow(row))
+            return spans;
+        EnsureInlayHints();
+        int line = RowToLine(row);
+        if (!_inlayByLine.TryGetValue(line, out var hints))
+            return spans;
+        string s = _document.GetLine(line);
+        int segStart = _rowStart[row];
+        int segEnd = _rowEnd[row];
+        int segBase = segStart == 0 ? 0 : VisualColumn(s, segStart);
+        float cum = 0f;
+        foreach (var h in hints)
+        {
+            float w = InlayWidth(h);
+            if (h.Column >= segStart && h.Column <= segEnd)
+            {
+                int visCol = VisualColumn(s, Math.Clamp(h.Column, 0, s.Length));
+                spans.Add((h, _textX - _scrollX + (visCol - segBase) * _charWidth + cum, w));
+            }
+            cum += w;
+        }
+        return spans;
+    }
+
+    private InlayHint? InlayHintAt(int x, int y)
+    {
+        if (_inlayProviders.Count == 0 || y < _textTop || y >= _textTop + _viewTextH || x < _textX || x >= _textX + _viewTextW)
+            return null;
+        int row = (y - _textTop + _scrollY) / Math.Max(1, _lineHeight);
+        foreach (var (hint, left, width) in InlayHintSpans(row))
+        {
+            if (x >= left && x < left + width)
+                return hint;
+        }
+        return null;
+    }
+
+    private void ShowHintHover(InlayHint hint)
+    {
+        if (hint.Tooltip is null || (uint)hint.Line >= (uint)_document.LineCount)
+        {
+            DismissHover();
+            return;
+        }
+        _hoverActive = true;
+        _hoverInfo = new HoverInfo { Content = hint.Tooltip };
+        _hoverAnchorLine = hint.Line;
+        _hoverAnchorStart = Math.Clamp(hint.Column, 0, _document.GetLine(hint.Line).Length);
+        OpenPopupMotion(_hoverMotion);
+        Invalidate();
+    }
+
+    /// <summary>The chip spans on every visual row of a line, in paint order (test hook).</summary>
+    internal IReadOnlyList<(float Left, float Width, int Row)> DebugInlayHintBounds(int line)
+    {
+        var result = new List<(float, float, int)>();
+        for (int row = 0; row < VisibleRowCount(); row++)
+        {
+            if (RowToLine(row) != line)
+                continue;
+            foreach (var (_, left, width) in InlayHintSpans(row))
+                result.Add((left, width, row));
+        }
+        return result;
     }
 
     /// <summary>The inlay hints on a line, in column order (test hook).</summary>
