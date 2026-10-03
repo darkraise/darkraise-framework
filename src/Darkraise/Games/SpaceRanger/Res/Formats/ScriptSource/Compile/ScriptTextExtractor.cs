@@ -29,13 +29,22 @@ public sealed class ScriptTextExtractor
     private readonly string textPath;
     private readonly List<ScriptTextEntry> table = [];
     private readonly bool preserve;
+    private readonly IReadOnlySet<int> reserved;
     private int nextId;
 
-    public ScriptTextExtractor(IReadOnlyList<ScriptTextEntry> previous, string textPath, bool preserve = false)
+    /// <param name="reserved">Ids new text must not take: rows another script writes into the same Lang.dat
+    /// table. Text <paramref name="previous"/> already holds keeps its id even when it is reserved.</param>
+    public ScriptTextExtractor(
+        IReadOnlyList<ScriptTextEntry> previous,
+        string textPath,
+        bool preserve = false,
+        IReadOnlySet<int>? reserved = null
+    )
     {
         this.previous = previous;
         this.textPath = textPath;
         this.preserve = preserve;
+        this.reserved = reserved ?? new HashSet<int>();
 
         int max = -1;
         foreach (var entry in previous)
@@ -329,6 +338,8 @@ public sealed class ScriptTextExtractor
                 return entry.Id;
         }
 
+        while (reserved.Contains(nextId))
+            nextId++;
         int id = nextId++;
         table.Add(new ScriptTextEntry { Id = id, Text = text });
         return id;
