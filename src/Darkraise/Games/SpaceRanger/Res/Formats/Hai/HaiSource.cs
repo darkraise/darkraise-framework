@@ -81,8 +81,10 @@ public sealed class HaiSource : IDisposable
             long length = RandomAccess.GetLength(handle);
             if (length < HeaderSize)
             {
+                Span<byte> prefix = stackalloc byte[(int)length];
+                ReadExactlyAt(handle, prefix, 0);
                 handle.Dispose();
-                return HaiOpenOutcome.NotHai;
+                return ShortSourceOutcome(prefix);
             }
             Span<byte> head = stackalloc byte[HeaderSize];
             ReadExactlyAt(handle, head, 0);
@@ -106,7 +108,7 @@ public sealed class HaiSource : IDisposable
     {
         header = null!;
         if (head.Length < HeaderSize || length < HeaderSize)
-            return HaiOpenOutcome.NotHai;
+            return ShortSourceOutcome(head[..(int)Math.Min(head.Length, length)]);
         if (BinaryPrimitives.ReadUInt32LittleEndian(head) != Magic)
             return HaiOpenOutcome.NotHai;
 
@@ -143,6 +145,12 @@ public sealed class HaiSource : IDisposable
         header = new HaiHeader(width, height, rowBytes, count, frameSize, r1, r2, r3, r4, r5, r6, palSize);
         return HaiOpenOutcome.Ok;
     }
+
+    // A source too short for the header is still a HAI when it starts with the magic: truncated, not foreign.
+    private static HaiOpenOutcome ShortSourceOutcome(ReadOnlySpan<byte> prefix) =>
+        prefix.Length >= 4 && BinaryPrimitives.ReadUInt32LittleEndian(prefix) == Magic
+            ? HaiOpenOutcome.MalformedHeader
+            : HaiOpenOutcome.NotHai;
 
     /// <summary>Fills <paramref name="destination"/> completely. A single positioned read may legitimately
     /// return fewer bytes than asked for, so this loops and fails only on premature EOF.</summary>
