@@ -375,6 +375,48 @@ public partial class TabControl : ContainerControl, IScrollable
         return true;
     }
 
+    /// <summary>
+    /// Disposes the <see cref="TabItem.Content"/> of a tab this control no longer holds. A
+    /// <see cref="TabItem.ContentFactory"/> page is disposed on removal already; a page assigned directly is
+    /// the caller's, so it goes only when the caller says so, after its own close-time cleanup, which may
+    /// still need the page alive. A page still fading out is cut from the transition first. A tab still in
+    /// this control, a page already disposed, and a page another parent has taken over are left alone.
+    /// </summary>
+    public void ReleaseRemovedContent(TabItem tab)
+    {
+        ArgumentNullException.ThrowIfNull(tab);
+        if (tab.Content is not { } page || page.IsDisposed)
+            return;
+        for (int i = 0; i < _tabs.Count; i++)
+        {
+            if (ReferenceEquals(_tabs[i], tab))
+                return;
+        }
+
+        if (page.Parent is { } owner && !ReferenceEquals(owner, this))
+        {
+            // Taken over by another parent, so no longer this control's. Detach does not check ownership and
+            // would clear the new parent, so the stale fade reference is dropped without touching the page.
+            if (ReferenceEquals(_outgoingContent, page))
+            {
+                page.Opacity = 1f;
+                _outgoingContent = null;
+            }
+            return;
+        }
+
+        if (ReferenceEquals(_outgoingContent, page))
+        {
+            page.Opacity = 1f;
+            Detach(page);
+            _outgoingContent = null;
+            Invalidate();
+        }
+
+        if (page.Parent is null)
+            DisposeTree(page);
+    }
+
     private void OnItemAdded(TabItem tab)
     {
         _hoverIndex = -1;
