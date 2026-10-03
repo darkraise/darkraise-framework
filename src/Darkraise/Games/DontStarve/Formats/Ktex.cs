@@ -119,8 +119,8 @@ public static class KtexDecoder
 }
 
 /// <summary>
-/// Writer for Klei KTEX textures: encodes straight RGBA8 (top-down) into a single-mip KTEX
-/// as DXT1, DXT5 or raw RGBA. Reverses the decoder's vertical flip so a
+/// Writer for Klei KTEX textures: encodes straight RGBA8 (top-down) into a KTEX, one mip level
+/// or a halving chain, as DXT1, DXT5 or raw RGBA. Reverses the decoder's vertical flip so a
 /// decode→encode→decode round-trip preserves orientation. Pure BCL.
 /// </summary>
 public static class KtexEncoder
@@ -137,7 +137,16 @@ public static class KtexEncoder
             _ => throw new NotSupportedException($"KtexEncoder writes Dxt1, Dxt5 or Rgba; got {format}."),
         };
 
-    public static byte[] Encode(byte[] rgba, int width, int height, KtexPixelFormat format = KtexPixelFormat.Dxt5)
+    /// <param name="mipCount">How many levels to write, the full-size image first and each next one half the size of
+    /// the last; capped where a level would reach one pixel in both directions. The smaller levels are built from
+    /// <paramref name="rgba"/>, so a texture opened with a chain can be saved with one.</param>
+    public static byte[] Encode(
+        byte[] rgba,
+        int width,
+        int height,
+        KtexPixelFormat format = KtexPixelFormat.Dxt5,
+        int mipCount = 1
+    )
     {
         int maxWidth = MaxWidth(format);
         if (width <= 0 || width > maxWidth || height is <= 0 or > 16384)
@@ -146,34 +155,118 @@ public static class KtexEncoder
                 $"A {format} KTEX must be 1-{maxWidth} px wide and 1-16384 px tall; got {width} x {height}."
             );
 
-        // Klei stores rows bottom-up; the decoder flips on read, so flip on write.
-        var flipped = FlipVertical(rgba, width, height);
-        byte[] data = format switch
+        // The header's mip count field holds 5 bits.
+        int levels = Math.Clamp(Math.Min(mipCount, FullChain(width, height)), 1, 31);
+        var mips = new List<(int Width, int Height, ushort Pitch, byte[] Data)>(levels);
+        byte[] level = rgba;
+        int w = width,
+            h = height;
+        for (int i = 0; i < levels; i++)
         {
-            KtexPixelFormat.Dxt1 => BlockCompression.EncodeBc1(flipped, width, height),
-            KtexPixelFormat.Rgba => RgbaToBgra(flipped),
-            _ => BlockCompression.EncodeBc3(flipped, width, height),
-        };
+            if (i > 0)
+                (level, w, h) = Halve(level, w, h);
+            // Klei stores rows bottom-up; the decoder flips on read, so flip on write.
+            var flipped = FlipVertical(level, w, h);
+            byte[] data = format switch
+            {
+                KtexPixelFormat.Dxt1 => BlockCompression.EncodeBc1(flipped, w, h),
+                KtexPixelFormat.Rgba => RgbaToBgra(flipped),
+                _ => BlockCompression.EncodeBc3(flipped, w, h),
+            };
+            ushort pitch = checked(
+                (ushort)(format == KtexPixelFormat.Rgba ? w * 4 : (w + 3) / 4 * (format == KtexPixelFormat.Dxt1 ? 8 : 16))
+            );
+            mips.Add((w, h, pitch, data));
+        }
 
         uint header = 0;
         header |= ((uint)format & 0x1F) << 4; // pixel format
         header |= (1u & 0xF) << 9; // texture type = 1 (2D)
-        header |= (1u & 0x1F) << 13; // mipmap count = 1
+        header |= ((uint)levels & 0x1F) << 13; // mipmap count
         header |= 0xFFFu << 20; // fill bits (Klei convention)
 
-        ushort pitch = checked(
-            (ushort)(format == KtexPixelFormat.Rgba ? width * 4 : (width + 3) / 4 * (format == KtexPixelFormat.Dxt1 ? 8 : 16))
-        );
-
+        // Every level's header first, then every level's data in the same order: the layout the decoder reads.
         using var ms = new MemoryStream();
         WriteU32(ms, Magic);
         WriteU32(ms, header);
-        WriteU16(ms, (ushort)width);
-        WriteU16(ms, (ushort)height);
-        WriteU16(ms, pitch);
-        WriteU32(ms, (uint)data.Length);
-        ms.Write(data);
+        foreach (var mip in mips)
+        {
+            WriteU16(ms, (ushort)mip.Width);
+            WriteU16(ms, (ushort)mip.Height);
+            WriteU16(ms, mip.Pitch);
+            WriteU32(ms, (uint)mip.Data.Length);
+        }
+        foreach (var mip in mips)
+            ms.Write(mip.Data);
         return ms.ToArray();
+    }
+
+    private static int FullChain(int width, int height)
+    {
+        int levels = 1;
+        while (width > 1 || height > 1)
+        {
+            width = Math.Max(1, width / 2);
+            height = Math.Max(1, height / 2);
+            levels++;
+        }
+        return levels;
+    }
+
+    // A 2x2 box filter on straight alpha. Colour is weighted by alpha, so the invisible colour of a transparent pixel
+    // does not bleed into its visible neighbours as a dark fringe.
+    private static (byte[] Rgba, int Width, int Height) Halve(byte[] rgba, int width, int height)
+    {
+        int w = Math.Max(1, width / 2),
+            h = Math.Max(1, height / 2);
+        var outp = new byte[w * h * 4];
+        for (int y = 0; y < h; y++)
+        {
+            for (int x = 0; x < w; x++)
+            {
+                long r = 0,
+                    g = 0,
+                    b = 0,
+                    a = 0,
+                    plainR = 0,
+                    plainG = 0,
+                    plainB = 0;
+                int count = 0;
+                for (int dy = 0; dy < 2; dy++)
+                {
+                    int sy = Math.Min(height - 1, y * 2 + dy);
+                    for (int dx = 0; dx < 2; dx++)
+                    {
+                        int sx = Math.Min(width - 1, x * 2 + dx);
+                        int i = (sy * width + sx) * 4;
+                        int alpha = rgba[i + 3];
+                        r += rgba[i] * alpha;
+                        g += rgba[i + 1] * alpha;
+                        b += rgba[i + 2] * alpha;
+                        a += alpha;
+                        plainR += rgba[i];
+                        plainG += rgba[i + 1];
+                        plainB += rgba[i + 2];
+                        count++;
+                    }
+                }
+                int o = (y * w + x) * 4;
+                if (a > 0)
+                {
+                    outp[o] = (byte)((r + a / 2) / a);
+                    outp[o + 1] = (byte)((g + a / 2) / a);
+                    outp[o + 2] = (byte)((b + a / 2) / a);
+                }
+                else
+                {
+                    outp[o] = (byte)((plainR + count / 2) / count);
+                    outp[o + 1] = (byte)((plainG + count / 2) / count);
+                    outp[o + 2] = (byte)((plainB + count / 2) / count);
+                }
+                outp[o + 3] = (byte)((a + count / 2) / count);
+            }
+        }
+        return (outp, w, h);
     }
 
     private static byte[] FlipVertical(byte[] rgba, int width, int height)

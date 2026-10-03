@@ -108,6 +108,53 @@ public class KtexEncoderTests
         );
     }
 
+    private static int MipCount(byte[] ktex) => (int)((BinaryPrimitives.ReadUInt32LittleEndian(ktex.AsSpan(4)) >> 13) & 0x1F);
+
+    private static (int Width, int Height, int Pitch, uint DataSize) MipHeader(byte[] ktex, int level)
+    {
+        int at = 8 + level * 10;
+        return (
+            BinaryPrimitives.ReadUInt16LittleEndian(ktex.AsSpan(at)),
+            BinaryPrimitives.ReadUInt16LittleEndian(ktex.AsSpan(at + 2)),
+            BinaryPrimitives.ReadUInt16LittleEndian(ktex.AsSpan(at + 4)),
+            BinaryPrimitives.ReadUInt32LittleEndian(ktex.AsSpan(at + 6))
+        );
+    }
+
+    [Fact]
+    public void AMipChain_HasOneHeaderPerHalvedLevel_AndKeepsTheFullSizeImage()
+    {
+        var rgba = Pattern(8, 4);
+        var bytes = KtexEncoder.Encode(rgba, 8, 4, KtexPixelFormat.Rgba, mipCount: 4);
+        Assert.Equal(4, MipCount(bytes));
+        Assert.Equal((8, 4, 32, 128u), MipHeader(bytes, 0));
+        Assert.Equal((4, 2, 16, 32u), MipHeader(bytes, 1));
+        Assert.Equal((2, 1, 8, 8u), MipHeader(bytes, 2));
+        Assert.Equal((1, 1, 4, 4u), MipHeader(bytes, 3));
+        Assert.Equal(8 + 4 * 10 + 128 + 32 + 8 + 4, bytes.Length);
+        Assert.True(KtexDecoder.TryDecode(bytes, out var image));
+        Assert.Equal(rgba, image!.Rgba);
+    }
+
+    [Fact]
+    public void LevelsBeyondAOneByOnePixel_AreNotWritten()
+    {
+        var bytes = KtexEncoder.Encode(Pattern(4, 4), 4, 4, KtexPixelFormat.Dxt5, mipCount: 10);
+        Assert.Equal(3, MipCount(bytes));
+        Assert.Equal((1, 1), (MipHeader(bytes, 2).Width, MipHeader(bytes, 2).Height));
+    }
+
+    [Fact]
+    public void ASmallerLevel_WeighsColourByAlpha()
+    {
+        // One opaque red pixel among three transparent black ones: the halved pixel stays red rather than darkening.
+        var rgba = new byte[] { 255, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+        var bytes = KtexEncoder.Encode(rgba, 2, 2, KtexPixelFormat.Rgba, mipCount: 2);
+        int level1 = 8 + 2 * 10 + 16;
+        // Raw KTEX pixels are BGRA.
+        Assert.Equal(new byte[] { 0, 0, 255, 64 }, bytes.AsSpan(level1, 4).ToArray());
+    }
+
     [Theory]
     [InlineData(KtexPixelFormat.Dxt1, false)]
     [InlineData(KtexPixelFormat.Dxt5, true)]
