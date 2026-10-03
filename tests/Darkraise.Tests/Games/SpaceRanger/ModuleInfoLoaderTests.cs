@@ -170,4 +170,28 @@ public sealed class ModuleInfoLoaderTests : IDisposable
         var info = ModuleInfoLoader.FromFile(filePath);
         Assert.Equal("Unicode Test", info.Name);
     }
+
+    [Fact]
+    public void Parse_MatchesFromFile()
+    {
+        var content =
+            "Name=Mod\r\nAuthor=A\r\nCustom=one\r\nCustom=two\r\nSectionGer=Abschnitt\r\nFullDescription=a\r\nFullDescription=b\r\n";
+        var filePath = CreateModuleInfoFile(content, Encoding.Unicode);
+
+        var fromFile = ModuleInfoLoader.FromFile(filePath);
+        var parsed = ModuleInfoLoader.Parse(filePath, content);
+
+        Assert.Equal(fromFile.ToString(), parsed.ToString());
+        Assert.Equal(filePath, parsed.FilePath);
+        Assert.Equal("two", parsed.AdditionalData["Custom"]);
+    }
+
+    [Fact]
+    public void Parse_IgnoresALeadingByteOrderMark()
+    {
+        var info = ModuleInfoLoader.Parse("ModuleInfo.txt", "﻿Name=Mod\nAuthor=A\n");
+
+        Assert.Equal("Mod", info.Name);
+        Assert.Equal("A", info.Author);
+    }
 }

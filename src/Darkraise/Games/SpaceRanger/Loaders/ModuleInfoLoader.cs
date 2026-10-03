@@ -23,13 +23,17 @@ public static class ModuleInfoLoader
         if (!File.Exists(moduleInfoFile))
             throw new FileNotFoundException("ModuleInfo file not found.", moduleInfoFile);
 
-        var moduleInfo = new ModuleInfo(moduleInfoFile);
         var fileBytes = File.ReadAllBytes(moduleInfoFile);
-
         var encoding = guessEncoding ? EncodingHelpers.DetectEncoding(fileBytes) : Encoding.Unicode;
+        return Parse(moduleInfoFile, encoding.GetString(fileBytes));
+    }
 
-        var text = encoding.GetString(fileBytes).TrimStart('\uFEFF');
-        var lines = text.Split(["\r", "\n", "\r\n"], StringSplitOptions.RemoveEmptyEntries);
+    /// <summary>Parses ModuleInfo text the caller has already decoded, exactly as <see cref="FromFile"/> parses a
+    /// file, so a caller that edits the text can read its edit back.</summary>
+    public static ModuleInfo Parse(string moduleInfoFile, string text)
+    {
+        var moduleInfo = new ModuleInfo(moduleInfoFile);
+        var lines = text.TrimStart('\uFEFF').Split(["\r", "\n", "\r\n"], StringSplitOptions.RemoveEmptyEntries);
 
         foreach (var line in lines)
         {
