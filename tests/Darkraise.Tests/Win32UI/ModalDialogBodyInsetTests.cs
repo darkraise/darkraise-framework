@@ -105,4 +105,46 @@ public class ModalDialogBodyInsetTests
 
         Assert.Equal((398, 100), (body.Y, body.Height));
     }
+
+    // No CardWidth below, so the card's width comes from the body: the branch every fixed-width test bypasses.
+    private static (Panel Body, Rectangle Card) AutoWidthBody(Padding? inset, int bodyWidth)
+    {
+        var dialog = new ModalDialog { Title = "Settings", BodyInset = inset };
+        dialog.OwnerWindow = new Window { Width = 1000, Height = 900 };
+        dialog.IsVisualNode = true;
+        var body = new Panel { Width = bodyWidth, Height = 100 };
+        dialog.Content = body;
+        dialog.Footer = new Panel();
+        var bounds = new Rectangle(0, 0, 1000, 900);
+        dialog.ArrangeOverride(bounds);
+        return (body, dialog.CardRectForTests(bounds));
+    }
+
+    [Fact]
+    public void ZeroInset_AutoWidthCardIsTheBodyPlusItsBorder()
+    {
+        // 400 body + the 1 px border on each side, wider than the title row and under the 560 cap.
+        var (body, card) = AutoWidthBody(Padding.Zero, 400);
+
+        Assert.Equal(402, card.Width);
+        Assert.Equal((card.X + 1, 400), (body.X, body.Width));
+    }
+
+    [Fact]
+    public void Inset_AutoWidthCardAddsTheInsetToTheBody()
+    {
+        // Left 10 + right 30 + the 2 px border.
+        var (body, card) = AutoWidthBody(new Padding(10, 20, 30, 40), 400);
+
+        Assert.Equal(442, card.Width);
+        Assert.Equal((card.X + 11, 400), (body.X, body.Width));
+    }
+
+    [Fact]
+    public void Inset_AutoWidthCardStillFloorsAtTheMinimumWidth()
+    {
+        var (_, card) = AutoWidthBody(Padding.Zero, 50);
+
+        Assert.Equal(280, card.Width);
+    }
 }
