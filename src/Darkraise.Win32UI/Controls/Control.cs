@@ -1780,7 +1780,9 @@ public abstract partial class Control : IDisposable
     private bool _disposed;
 
     /// <summary>True once <see cref="Dispose"/> has run, so holders of handed-out control references can prune dead entries.</summary>
-    internal bool IsDisposed => _disposed;
+    /// <summary>True once <see cref="Dispose"/> has run. Public so a consumer that hands a page to a control
+    /// can confirm the page was released.</summary>
+    public bool IsDisposed => _disposed;
 
     public void Dispose()
     {

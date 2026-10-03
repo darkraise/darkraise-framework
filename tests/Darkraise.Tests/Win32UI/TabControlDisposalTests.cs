@@ -108,4 +108,95 @@ public class TabControlDisposalTests
         Assert.True(made.IsDisposed);
         Assert.True(deep.IsDisposed, "flat Dispose on a composite page strands every descendant");
     }
+
+    [Fact]
+    public void ReleasingARemovedTab_DisposesItsDirectPageAndDescendants()
+    {
+        var tabs = ThreePages(out var seatedThenDetached, out var nested, out _);
+        var first = tabs.Tabs[0];
+        tabs.ActiveTabIndex = 1;
+        tabs.RemoveTab(first);
+        Assert.False(seatedThenDetached.IsDisposed, "a direct page stays the caller's until the caller releases it");
+
+        tabs.ReleaseRemovedContent(first);
+
+        Assert.True(seatedThenDetached.IsDisposed);
+        Assert.True(nested.IsDisposed, "the release has to recurse into the page");
+    }
+
+    [Fact]
+    public void ReleasingATabStillPresent_DoesNothing()
+    {
+        var tabs = ThreePages(out var seatedThenDetached, out _, out _);
+
+        tabs.ReleaseRemovedContent(tabs.Tabs[0]);
+
+        Assert.False(seatedThenDetached.IsDisposed);
+    }
+
+    [Fact]
+    public void ReleasingAPageReparentedElsewhere_LeavesIt()
+    {
+        var tabs = ThreePages(out var seatedThenDetached, out _, out _);
+        var first = tabs.Tabs[0];
+        tabs.ActiveTabIndex = 1;
+        tabs.RemoveTab(first);
+        var newOwner = new Panel();
+        newOwner.Add(seatedThenDetached);
+
+        tabs.ReleaseRemovedContent(first);
+
+        Assert.False(seatedThenDetached.IsDisposed, "a page another parent has taken over is no longer the tab's to dispose");
+    }
+
+    [Fact]
+    public void ReleasingAPageStillFadingOut_CutsTheFadeAndDisposesIt()
+    {
+        using var motion = new MotionSettingsScope(true);
+        var tabs = new TabControl { ContentAnimation = TabContentAnimation.Fade };
+        var keep = new Panel();
+        var nested = new Label { Text = "under the closing page" };
+        var closingPage = new Panel();
+        closingPage.Add(nested);
+        tabs.AddTab(new TabItem("Keep", keep));
+        var closing = new TabItem("Close", closingPage);
+        tabs.AddTab(closing);
+        tabs.ActiveTabIndex = 1;
+
+        Assert.True(tabs.RequestCloseTab(1));
+        Assert.Same(closingPage, tabs.GetOutgoingContentForTests());
+
+        tabs.ReleaseRemovedContent(closing);
+
+        Assert.Null(tabs.GetOutgoingContentForTests());
+        Assert.Null(closingPage.Parent);
+        Assert.True(closingPage.IsDisposed);
+        Assert.True(nested.IsDisposed);
+    }
+
+    [Fact]
+    public void ReleasingAFadingPageTakenOverElsewhere_LeavesItWithItsNewOwner()
+    {
+        using var motion = new MotionSettingsScope(true);
+        var tabs = new TabControl { ContentAnimation = TabContentAnimation.Fade };
+        var closingPage = new Panel();
+        tabs.AddTab(new TabItem("Keep", new Panel()));
+        var closing = new TabItem("Close", closingPage);
+        tabs.AddTab(closing);
+        tabs.ActiveTabIndex = 1;
+        Assert.True(tabs.RequestCloseTab(1));
+        Assert.Same(closingPage, tabs.GetOutgoingContentForTests());
+
+        // The caller takes the fading page over before releasing the tab.
+        tabs.Detach(closingPage);
+        var newOwner = new Panel();
+        newOwner.Add(closingPage);
+
+        tabs.ReleaseRemovedContent(closing);
+
+        Assert.Same(newOwner, closingPage.Parent);
+        Assert.False(closingPage.IsDisposed, "a page another parent has taken over is not the tab control's to dispose");
+        Assert.Null(tabs.GetOutgoingContentForTests());
+        Assert.Equal(1f, closingPage.Opacity);
+    }
 }
