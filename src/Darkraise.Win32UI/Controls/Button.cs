@@ -552,6 +552,15 @@ public class Button : Control, IFrameTickable
             Command.Execute(CommandParameter);
     }
 
+    /// <summary>Activates the button as a click would: raises <see cref="Control.Click"/> and runs its command. A
+    /// disabled or busy button ignores it, as it ignores the pointer and the keyboard.</summary>
+    public void PerformClick()
+    {
+        if (!Enabled)
+            return;
+        OnClick();
+    }
+
     protected internal override void OnMouseEnter()
     {
         base.OnMouseEnter();

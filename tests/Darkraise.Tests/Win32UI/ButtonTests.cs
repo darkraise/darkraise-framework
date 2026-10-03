@@ -62,4 +62,40 @@ public class ButtonTests
             trailing.Measure(new Size(int.MaxValue, int.MaxValue))
         );
     }
+
+    [Fact]
+    public void PerformClick_RaisesClickOnAnEnabledButton()
+    {
+        int clicks = 0;
+        var button = new Button { Text = "Resize" };
+        button.Click += () => clicks++;
+
+        button.PerformClick();
+
+        Assert.Equal(1, clicks);
+    }
+
+    [Fact]
+    public void PerformClick_DoesNothingOnADisabledButton()
+    {
+        int clicks = 0;
+        var button = new Button { Text = "Resize", Enabled = false };
+        button.Click += () => clicks++;
+
+        button.PerformClick();
+
+        Assert.Equal(0, clicks);
+    }
+
+    [Fact]
+    public void PerformClick_DoesNothingOnABusyButton()
+    {
+        int clicks = 0;
+        var button = new Button { Text = "Resize", IsBusy = true };
+        button.Click += () => clicks++;
+
+        button.PerformClick();
+
+        Assert.Equal(0, clicks);
+    }
 }
