@@ -20,13 +20,6 @@ public class ImageViewBuilder : ViewBuilder<ImageView, ImageViewBuilder>
         return this;
     }
 
-    /// <summary>Snaps sampling to whole pixels so magnified images stay crisp instead of smoothed.</summary>
-    public ImageViewBuilder PixelPerfect(bool pixelPerfect = true)
-    {
-        Control.PixelPerfect = pixelPerfect;
-        return this;
-    }
-
     /// <summary>Shows or hides the transparency checkerboard behind the image.</summary>
     public ImageViewBuilder ShowCheckerboard(bool show = true)
     {

@@ -38,9 +38,6 @@ public class ImageView : Control
     public int ImageHeight => _imgH;
     public bool HasImage => _pixels is not null && _imgW > 0 && _imgH > 0;
 
-    /// <summary>Use nearest-neighbour-ish crisp scaling intent (currently informational).</summary>
-    public bool PixelPerfect { get; set; }
-
     /// <summary>
     /// The scale <see cref="ImageSizeMode.None"/> draws with: the owning window's UI scale (monitor scale ×
     /// applied app zoom), or 1 with no window. One image pixel then covers one physical screen pixel, so

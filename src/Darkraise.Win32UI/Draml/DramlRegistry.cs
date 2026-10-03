@@ -447,7 +447,6 @@ public static partial class DramlRegistry
                     }
                 ),
                 ["Zoom"] = DramlSetter.Double((c, v) => ((ImageView)c).Zoom = (float)v),
-                ["PixelPerfect"] = DramlSetter.Bool((c, v) => ((ImageView)c).PixelPerfect = v),
                 ["SizeMode"] = DramlSetter.Enum<ImageSizeMode>((c, v) => ((ImageView)c).SizeMode = v),
             }
         );
