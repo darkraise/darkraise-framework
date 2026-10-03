@@ -379,17 +379,18 @@ public partial class TabControl : ContainerControl, IScrollable
     /// Disposes the <see cref="TabItem.Content"/> of a tab this control no longer holds. A
     /// <see cref="TabItem.ContentFactory"/> page is disposed on removal already; a page assigned directly is
     /// the caller's, so it goes only when the caller says so, after its own close-time cleanup, which may
-    /// still need the page alive. A page still fading out is cut from the transition first. A tab still in
-    /// this control, a page already disposed, and a page another parent has taken over are left alone.
+    /// still need the page alive. A page still fading out is cut from the transition first. A page the
+    /// caller already disposed flat is still walked, so its descendants go too. A tab still in this control,
+    /// a page another tab still holds, and a page another parent has taken over are left alone.
     /// </summary>
     public void ReleaseRemovedContent(TabItem tab)
     {
         ArgumentNullException.ThrowIfNull(tab);
-        if (tab.Content is not { } page || page.IsDisposed)
+        if (tab.Content is not { } page)
             return;
         for (int i = 0; i < _tabs.Count; i++)
         {
-            if (ReferenceEquals(_tabs[i], tab))
+            if (ReferenceEquals(_tabs[i], tab) || ReferenceEquals(_tabs[i].Content, page))
                 return;
         }
 
