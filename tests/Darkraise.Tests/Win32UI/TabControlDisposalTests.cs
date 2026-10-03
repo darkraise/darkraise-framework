@@ -199,4 +199,35 @@ public class TabControlDisposalTests
         Assert.Null(tabs.GetOutgoingContentForTests());
         Assert.Equal(1f, closingPage.Opacity);
     }
+
+    [Fact]
+    public void ReleasingAPageTheCallerDisposedFlat_StillDisposesItsDescendants()
+    {
+        var tabs = ThreePages(out var seatedThenDetached, out var nested, out _);
+        var first = tabs.Tabs[0];
+        tabs.ActiveTabIndex = 1;
+        tabs.RemoveTab(first);
+        // A close-time disposer that calls the page's own flat Dispose must not stop the release from recursing.
+        seatedThenDetached.Dispose();
+        Assert.False(nested.IsDisposed);
+
+        tabs.ReleaseRemovedContent(first);
+
+        Assert.True(nested.IsDisposed, "a flat-disposed page's children are still the release's to dispose");
+    }
+
+    [Fact]
+    public void ReleasingAPageAnotherTabStillHolds_LeavesIt()
+    {
+        var tabs = ThreePages(out var seatedThenDetached, out var nested, out _);
+        var first = tabs.Tabs[0];
+        tabs.ActiveTabIndex = 1;
+        tabs.RemoveTab(first);
+        tabs.AddTab(new TabItem("A again", seatedThenDetached));
+
+        tabs.ReleaseRemovedContent(first);
+
+        Assert.False(seatedThenDetached.IsDisposed, "a page a remaining tab holds is still in use");
+        Assert.False(nested.IsDisposed);
+    }
 }
