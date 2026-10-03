@@ -160,7 +160,12 @@ public static class ScriptCompiler
                 options.ScriptNameOverride ?? (document.TextTableName.Length > 0 ? document.TextTableName : document.ScriptName);
             // The mode comes off the DOCUMENT, never off save-time options: a document reopened from
             // .rson must compile the same way it did when it was derived.
-            extractor = new ScriptTextExtractor(document.Text, "Script." + name + ".", document.PreserveTextReferences);
+            extractor = new ScriptTextExtractor(
+                document.Text,
+                "Script." + name + ".",
+                document.PreserveTextReferences,
+                options.ReservedTextIds
+            );
 
             dialogNames = context.Dialogs.Select(d => d.Name).ToHashSet(StringComparer.Ordinal);
         }
