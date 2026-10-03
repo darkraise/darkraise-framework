@@ -1,5 +1,4 @@
 using System;
-using System.Buffers.Binary;
 using System.IO;
 
 namespace Darkraise.Games.SpaceRanger.Res.Formats.Hai;
@@ -29,9 +28,27 @@ public static class HaiStreamWriter
         if (!edit.IsPermutationOf(source.FrameCount))
             throw new ArgumentException("A HAI edit's Order must name every source frame exactly once.", nameof(edit));
 
-        WriteHeader(source, destination);
-
         var header = source.Header;
+        // Every refusal is decided before the first byte: a throw after the header leaves a truncated file in
+        // whatever the caller was writing to.
+        if (edit.ReplacedOutputIndex is { } replacedAt)
+        {
+            if (replacedAt < 0 || replacedAt >= edit.Order.Length)
+                throw new ArgumentException("A HAI edit's replaced frame index is outside the animation.", nameof(edit));
+            if (edit.ReplacementFrame is not { } replacement)
+                throw new ArgumentException("A HAI edit names a frame to replace but carries no replacement.", nameof(edit));
+            if (replacement.Indices.Length != header.Width * header.Height || replacement.Palette.Length != header.PalSize)
+                throw new ArgumentException("A HAI replacement frame must match the animation's frame shape.", nameof(edit));
+        }
+        else if (edit.ReplacementFrame is not null)
+        {
+            throw new ArgumentException("A HAI edit carries a replacement frame but names no frame to replace.", nameof(edit));
+        }
+
+        Span<byte> head = stackalloc byte[HaiSource.HeaderSize];
+        HaiWriter.WriteHeader(head, header, header.Count);
+        destination.Write(head);
+
         int payload = header.Width * header.Height + header.PalSize;
         int slack = header.FrameSize - payload;
         // Bounded and reused rather than one allocation the size of the slack: an admitted HAI can still
@@ -42,12 +59,11 @@ public static class HaiStreamWriter
 
         for (int output = 0; output < edit.Order.Length; output++)
         {
-            if (edit.ReplacedOutputIndex == output && edit.ReplacementFrame is { } replacement)
+            if (edit.ReplacedOutputIndex == output)
             {
-                if (replacement.Indices.Length != header.Width * header.Height || replacement.Palette.Length != header.PalSize)
-                    throw new ArgumentException("A HAI replacement frame must match the animation's frame shape.", nameof(edit));
-                destination.Write(replacement.Indices, 0, replacement.Indices.Length);
-                destination.Write(replacement.Palette, 0, replacement.Palette.Length);
+                var frame = edit.ReplacementFrame!;
+                destination.Write(frame.Indices, 0, frame.Indices.Length);
+                destination.Write(frame.Palette, 0, frame.Palette.Length);
             }
             else
             {
@@ -64,26 +80,5 @@ public static class HaiStreamWriter
                 remaining -= chunk;
             }
         }
-    }
-
-    private static void WriteHeader(HaiSource source, Stream destination)
-    {
-        var header = source.Header;
-        Span<byte> head = stackalloc byte[HaiSource.HeaderSize];
-        head.Clear();
-        BinaryPrimitives.WriteUInt32LittleEndian(head, HaiSource.Magic);
-        BinaryPrimitives.WriteUInt32LittleEndian(head[4..], (uint)header.Width);
-        BinaryPrimitives.WriteUInt32LittleEndian(head[8..], (uint)header.Height);
-        BinaryPrimitives.WriteUInt32LittleEndian(head[12..], (uint)header.RowBytes);
-        BinaryPrimitives.WriteUInt32LittleEndian(head[16..], (uint)header.Count);
-        BinaryPrimitives.WriteUInt32LittleEndian(head[20..], (uint)header.FrameSize);
-        BinaryPrimitives.WriteUInt32LittleEndian(head[24..], header.Reserved1);
-        BinaryPrimitives.WriteUInt32LittleEndian(head[28..], header.Reserved2);
-        BinaryPrimitives.WriteUInt32LittleEndian(head[32..], header.Reserved3);
-        BinaryPrimitives.WriteUInt32LittleEndian(head[36..], header.Reserved4);
-        BinaryPrimitives.WriteUInt32LittleEndian(head[40..], header.Reserved5);
-        BinaryPrimitives.WriteUInt32LittleEndian(head[44..], header.Reserved6);
-        BinaryPrimitives.WriteUInt32LittleEndian(head[48..], (uint)header.PalSize);
-        destination.Write(head);
     }
 }

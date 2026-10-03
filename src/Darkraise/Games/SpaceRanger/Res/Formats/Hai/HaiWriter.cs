@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using Darkraise.Games.SpaceRanger.Res.Io;
 
@@ -13,7 +14,9 @@ public static class HaiWriter
 
         if (frames.Count == 0)
         {
-            return WriteHeader(hdr, 0);
+            var empty = new byte[HaiReader.HeaderSize];
+            WriteHeader(empty, hdr, 0);
+            return empty;
         }
 
         // Validate that all frames share the same frame size.
@@ -32,22 +35,8 @@ public static class HaiWriter
 
         int totalSize = HaiReader.HeaderSize + frames.Count * frameSize;
         byte[] output = new byte[totalSize];
+        WriteHeader(output, hdr, frames.Count);
         var writer = new SpanWriter(output);
-
-        // Header.
-        writer.WriteUInt32LE(HaiReader.Magic);
-        writer.WriteUInt32LE((uint)hdr.Width);
-        writer.WriteUInt32LE((uint)hdr.Height);
-        writer.WriteUInt32LE((uint)hdr.RowBytes);
-        writer.WriteUInt32LE((uint)frames.Count);
-        writer.WriteUInt32LE((uint)hdr.FrameSize);
-        writer.WriteUInt32LE(hdr.Reserved1);
-        writer.WriteUInt32LE(hdr.Reserved2);
-        writer.WriteUInt32LE(hdr.Reserved3);
-        writer.WriteUInt32LE(hdr.Reserved4);
-        writer.WriteUInt32LE(hdr.Reserved5);
-        writer.WriteUInt32LE(hdr.Reserved6);
-        writer.WriteUInt32LE((uint)hdr.PalSize);
 
         // Frame data: indices then palette, each frame packed to frameSize bytes.
         for (int i = 0; i < frames.Count; i++)
@@ -62,24 +51,22 @@ public static class HaiWriter
         return output;
     }
 
-    private static byte[] WriteHeader(HaiHeader hdr, int frameCount)
+    /// <summary>The 52-byte header, shared with <see cref="HaiStreamWriter"/> so the eager and the streamed
+    /// file cannot disagree on a field. <paramref name="head"/> must hold at least 52 bytes.</summary>
+    internal static void WriteHeader(Span<byte> head, HaiHeader header, int frameCount)
     {
-        int totalSize = HaiReader.HeaderSize;
-        byte[] output = new byte[totalSize];
-        var writer = new SpanWriter(output);
-        writer.WriteUInt32LE(HaiReader.Magic);
-        writer.WriteUInt32LE((uint)hdr.Width);
-        writer.WriteUInt32LE((uint)hdr.Height);
-        writer.WriteUInt32LE((uint)hdr.RowBytes);
-        writer.WriteUInt32LE((uint)frameCount);
-        writer.WriteUInt32LE((uint)hdr.FrameSize);
-        writer.WriteUInt32LE(hdr.Reserved1);
-        writer.WriteUInt32LE(hdr.Reserved2);
-        writer.WriteUInt32LE(hdr.Reserved3);
-        writer.WriteUInt32LE(hdr.Reserved4);
-        writer.WriteUInt32LE(hdr.Reserved5);
-        writer.WriteUInt32LE(hdr.Reserved6);
-        writer.WriteUInt32LE((uint)hdr.PalSize);
-        return output;
+        BinaryPrimitives.WriteUInt32LittleEndian(head, HaiReader.Magic);
+        BinaryPrimitives.WriteUInt32LittleEndian(head[4..], (uint)header.Width);
+        BinaryPrimitives.WriteUInt32LittleEndian(head[8..], (uint)header.Height);
+        BinaryPrimitives.WriteUInt32LittleEndian(head[12..], (uint)header.RowBytes);
+        BinaryPrimitives.WriteUInt32LittleEndian(head[16..], (uint)frameCount);
+        BinaryPrimitives.WriteUInt32LittleEndian(head[20..], (uint)header.FrameSize);
+        BinaryPrimitives.WriteUInt32LittleEndian(head[24..], header.Reserved1);
+        BinaryPrimitives.WriteUInt32LittleEndian(head[28..], header.Reserved2);
+        BinaryPrimitives.WriteUInt32LittleEndian(head[32..], header.Reserved3);
+        BinaryPrimitives.WriteUInt32LittleEndian(head[36..], header.Reserved4);
+        BinaryPrimitives.WriteUInt32LittleEndian(head[40..], header.Reserved5);
+        BinaryPrimitives.WriteUInt32LittleEndian(head[44..], header.Reserved6);
+        BinaryPrimitives.WriteUInt32LittleEndian(head[48..], (uint)header.PalSize);
     }
 }
