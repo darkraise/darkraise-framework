@@ -112,6 +112,32 @@ public sealed class HaiSourceTests : IDisposable
     }
 
     [Fact]
+    public void TryOpen_ShortSourceWithTheMagic_IsMalformed()
+    {
+        var bytes = BuildHai(8, 8, 1)[..20];
+        var path = Path.Combine(_dir, "short.hai");
+        File.WriteAllBytes(path, bytes);
+
+        Assert.Equal(HaiOpenOutcome.MalformedHeader, HaiSource.TryOpen(bytes, Limits, out var fromBytes));
+        Assert.Null(fromBytes);
+        Assert.Equal(HaiOpenOutcome.MalformedHeader, HaiSource.TryOpen(path, Limits, out var fromFile));
+        Assert.Null(fromFile);
+    }
+
+    [Fact]
+    public void TryOpen_ShortSourceWithoutTheMagic_IsNotHai()
+    {
+        byte[] bytes = [1, 2, 3, 4, 5, 6];
+        byte[] tiny = [0x20, 0x04];
+        var path = Path.Combine(_dir, "other.hai");
+        File.WriteAllBytes(path, bytes);
+
+        Assert.Equal(HaiOpenOutcome.NotHai, HaiSource.TryOpen(bytes, Limits, out _));
+        Assert.Equal(HaiOpenOutcome.NotHai, HaiSource.TryOpen(tiny, Limits, out _));
+        Assert.Equal(HaiOpenOutcome.NotHai, HaiSource.TryOpen(path, Limits, out _));
+    }
+
+    [Fact]
     public void TryOpen_ZeroFrameCount_IsMalformed()
     {
         var bytes = BuildHai(8, 8, 1);
