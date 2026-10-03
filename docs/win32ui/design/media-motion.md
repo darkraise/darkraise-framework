@@ -174,8 +174,7 @@ exempt from the contrast floors.
 
 `DrawImageData` blits a premultiplied BGRA bitmap — cache the decoded buffer on the control (it does) and never decode
 per frame. Contain-fit math floors to whole device pixels so the image edge stays crisp. The checkerboard is a grid of
-solid `FillRectangle` cells — free-tier,
-zero per-frame cost at rest. Release the (potentially multi-megabyte) pixel buffer on dispose.
+solid `FillRectangle` cells — free-tier, zero per-frame cost at rest. Release the (potentially multi-megabyte) pixel buffer on dispose.
 
 ---
 
