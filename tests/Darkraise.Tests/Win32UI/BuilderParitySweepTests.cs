@@ -56,10 +56,9 @@ public class BuilderParitySweepTests
     [Fact]
     public void View_ImageView_ChainsDisplayKnobs()
     {
-        var imageView = View.ImageView().SizeMode(ImageSizeMode.Fill).PixelPerfect().ShowCheckerboard(false).AlphaOnly().Build();
+        var imageView = View.ImageView().SizeMode(ImageSizeMode.Fill).ShowCheckerboard(false).AlphaOnly().Build();
 
         Assert.Equal(ImageSizeMode.Fill, imageView.SizeMode);
-        Assert.True(imageView.PixelPerfect);
         Assert.False(imageView.ShowCheckerboard);
         Assert.True(imageView.AlphaOnly);
     }

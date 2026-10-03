@@ -8,6 +8,12 @@ Living log of decisions, deviations, tradeoffs, and open questions encountered w
 
 ---
 
+## 2026-10-03 — `ImageView.PixelPerfect` removed (sanctioned public API break)
+
+`ImageView.PixelPerfect` was documented as informational and nothing read it: the image was drawn the same way
+whatever its value. The property, `ImageViewBuilder.PixelPerfect(...)` and the Draml `PixelPerfect` attribute are
+gone. Nearest-neighbour sampling, where wanted, is the `BitmapInterpolation` argument of `DrawImageData`.
+
 ## 2026-09-08 — Recoverable tray registration and window hiding
 
 TrayIcon now owns a hidden top-level notification window. Message-only windows do

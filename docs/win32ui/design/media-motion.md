@@ -173,8 +173,8 @@ exempt from the contrast floors.
 ### D2D notes
 
 `DrawImageData` blits a premultiplied BGRA bitmap — cache the decoded buffer on the control (it does) and never decode
-per frame. Contain-fit math floors to whole device pixels so the image edge stays crisp; `PixelPerfect` signals
-nearest-neighbour intent for crisp upscaling. The checkerboard is a grid of solid `FillRectangle` cells — free-tier,
+per frame. Contain-fit math floors to whole device pixels so the image edge stays crisp. The checkerboard is a grid of
+solid `FillRectangle` cells — free-tier,
 zero per-frame cost at rest. Release the (potentially multi-megabyte) pixel buffer on dispose.
 
 ---
