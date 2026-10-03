@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using Darkraise.Games.SpaceRanger.Res.Formats.Hai;
 using Xunit;
 
@@ -21,7 +22,9 @@ public sealed class HaiSourceTests : IDisposable
 
     internal static HaiLimits Limits => new(MaxPixelsPerFrame: 16_777_216, MaxPaletteBytes: 1 << 20, MaxFrames: 65_535);
 
-    /// <summary>A structurally valid HAI: 52-byte header, then frameSize bytes per frame, then trailing.</summary>
+    /// <summary>A structurally valid HAI: 52-byte header, then frameSize bytes per frame, then trailing.
+    /// The modder's <c>HaiTest.BuildHai</c> is a copy (the modder cannot reference this test assembly); both pin
+    /// <see cref="BuildHaiDigest"/>, so changing either one fails its own repo until the other matches.</summary>
     internal static byte[] BuildHai(int width, int height, int count, int palSize = 1024, int slack = 0, int trailing = 0)
     {
         int frameSize = width * height + palSize + slack;
@@ -48,6 +51,12 @@ public sealed class HaiSourceTests : IDisposable
             bytes[52 + count * frameSize + i] = (byte)(i & 0xFF);
         return bytes;
     }
+
+    internal const string BuildHaiDigest = "59E4044CA9630F5C6B2E4E7B89051544306A42E1553439B03167424122663E04";
+
+    [Fact]
+    public void BuildHai_MatchesTheDigestTheModderCopyPins() =>
+        Assert.Equal(BuildHaiDigest, Convert.ToHexString(SHA256.HashData(BuildHai(2, 1, 2, palSize: 4, slack: 1, trailing: 3))));
 
     internal string WriteFixture(string name, byte[] bytes)
     {
