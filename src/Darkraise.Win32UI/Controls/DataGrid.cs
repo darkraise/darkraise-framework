@@ -96,6 +96,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             _hoveredRow = -1;
             _hoverCol = -1;
             _scroller.SnapTo(0);
+            _pendingScroll = -1; // a row index asked for under the old source names nothing in the new one
             _sortedIndices = null;
             Invalidate();
         }

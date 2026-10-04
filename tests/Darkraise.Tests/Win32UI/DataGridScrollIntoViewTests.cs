@@ -57,4 +57,27 @@ public class DataGridScrollIntoViewTests
         Assert.True(grid.ScrollOffsetForTest > 0);
         Assert.True(40 * grid.RowHeight >= grid.ScrollOffsetForTest);
     }
+
+    [Fact]
+    public void ANewItemsSource_DropsAPendingScroll()
+    {
+        // The index was asked for under the old rows; it names nothing in the new ones.
+        var grid = Grid(50, height: 0);
+        grid.ScrollIntoView(40);
+        grid.ItemsSource = Enumerable.Range(0, 50).Select(i => new Row($"M{i}")).ToList();
+        grid.Height = 200;
+        VisualTreeRenderer.Render(grid, new RecordingDrawingContext(), grid.Width, grid.Height);
+        Assert.Equal(0, grid.ScrollOffsetForTest);
+    }
+
+    [Fact]
+    public void ALaterRequest_ReplacesAPendingOne()
+    {
+        var grid = Grid(50, height: 0);
+        grid.ScrollIntoView(40);
+        grid.Height = 200;
+        grid.ScrollIntoView(1);
+        VisualTreeRenderer.Render(grid, new RecordingDrawingContext(), grid.Width, grid.Height);
+        Assert.Equal(0, grid.ScrollOffsetForTest);
+    }
 }
