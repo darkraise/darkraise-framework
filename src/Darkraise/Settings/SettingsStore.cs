@@ -159,6 +159,26 @@ public sealed class SettingsStore
         return new T();
     }
 
+    private const int SaveAttempts = 5;
+
+    // A reader (a second instance, an editor, a suite polling the file) holding settings.json makes the write's open fail
+    // with a sharing violation; swallowed, that save is lost until the next one. A held file is released within moments.
+    private static void WriteWithRetry(string path, string text)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                File.WriteAllText(path, text, Encoding.UTF8);
+                return;
+            }
+            catch (IOException ex) when (attempt < SaveAttempts && (ex.HResult & 0xFFFF) is 32 or 33)
+            {
+                Thread.Sleep(50 * attempt);
+            }
+        }
+    }
+
     private void SaveCore()
     {
         _ioLock.Wait();
@@ -181,7 +201,7 @@ public sealed class SettingsStore
                 Directory.CreateDirectory(directory);
             }
 
-            File.WriteAllText(_resolvedPath!, _document!.ToJsonString(_json), Encoding.UTF8);
+            WriteWithRetry(_resolvedPath!, _document!.ToJsonString(_json));
         }
         catch (Exception ex)
             when (ex

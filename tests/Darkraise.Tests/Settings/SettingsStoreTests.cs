@@ -86,6 +86,29 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void Save_WhileAReaderHoldsTheFile_LandsOnceItIsReleased()
+    {
+        var path = PathFor("settings.json");
+        var store = new SettingsStore(new SettingsOptions { FilePath = path });
+        store.Section<Prefs>().Settings.Name = "before";
+        store.Save();
+
+        store.Section<Prefs>().Settings.Name = "after";
+        // A reader opened as File.ReadAllText opens: read access, read sharing. A suite polling the file holds it so.
+        var reader = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var release = Task.Run(async () =>
+        {
+            await Task.Delay(100);
+            reader.Dispose();
+        });
+        store.Save();
+        release.Wait();
+
+        var reloaded = new SettingsStore(new SettingsOptions { FilePath = path });
+        Assert.Equal("after", reloaded.Section<Prefs>().Settings.Name);
+    }
+
+    [Fact]
     public void Section_ReturnsSameCachedView()
     {
         var store = new SettingsStore(new SettingsOptions { FilePath = PathFor("s.json") });
