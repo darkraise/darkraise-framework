@@ -312,7 +312,13 @@ public partial class CodeDisplay
         if (InlayHintAt(x, y) is { Tooltip: not null } hint)
         {
             // By position, not reference: a status refresh rebuilds the hint objects under a resting pointer.
-            if (_hoverHint is { } current && current.Line == hint.Line && current.Column == hint.Column)
+            int ordinal = OrdinalAtColumn(hint);
+            if (
+                _hoverHint is { } current
+                && current.Line == hint.Line
+                && current.Column == hint.Column
+                && _hoverHintOrdinal == ordinal
+            )
             {
                 _hoverHint = hint;
                 _hoverPointerX = x;
@@ -321,6 +327,7 @@ public partial class CodeDisplay
             }
             DismissHover();
             _hoverHint = hint;
+            _hoverHintOrdinal = ordinal;
             ScheduleHover(x, y);
             return;
         }
@@ -380,6 +387,8 @@ public partial class CodeDisplay
     private void HoverTick()
     {
         _hoverTickPending = false;
+        // The chip may have been refreshed away since the dwell started; this drops a hover on a vanished chip.
+        EnsureInlayHints();
         if (_hoverHint is { } pendingHint)
         {
             if (!_completionActive)
@@ -430,6 +439,7 @@ public partial class CodeDisplay
         _hoverWordEnd = end > start ? end : col;
         _hoverAnchorLine = _hoverWordLine; // paint anchor snapshot — survives DismissHover's pending-word reset
         _hoverAnchorStart = _hoverWordStart;
+        _hoverAnchorBack = 0f;
         OpenPopupMotion(_hoverMotion);
         Invalidate();
     }
@@ -493,7 +503,7 @@ public partial class CodeDisplay
         int boxH = rows.Count * _lineHeight + 8;
 
         int wy = LineYCol(_hoverAnchorLine, _hoverAnchorStart);
-        int px = (int)ColX(_hoverAnchorLine, _hoverAnchorStart);
+        int px = (int)HoverAnchorX();
         int py = wy + _lineHeight + 2;
         if (py + boxH > _contentRect.Y + _contentRect.Height)
             py = wy - boxH - 2; // flip above the word when no room below
@@ -565,6 +575,8 @@ public partial class CodeDisplay
 
     /// <summary>The shown hover's info, or null when none is shown (test hook).</summary>
     internal HoverInfo? DebugHoverInfo => _hoverActive ? _hoverInfo : null;
+
+    private float HoverAnchorX() => ColX(_hoverAnchorLine, _hoverAnchorStart) - _hoverAnchorBack;
 
     // ── Signature help ──
 
