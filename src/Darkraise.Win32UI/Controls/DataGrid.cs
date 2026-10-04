@@ -894,6 +894,20 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
 
     private int SourceIndex(int displayRow) => _sortedIndices is not null ? _sortedIndices[displayRow] : displayRow;
 
+    /// <summary>The SOURCE row indices in the order the grid draws them: the current sort's order, or source order when
+    /// unsorted. What a consumer walks for "next row" so it follows the screen.</summary>
+    public IReadOnlyList<int> DisplayOrder
+    {
+        get
+        {
+            int count = _itemsSource?.Count ?? 0;
+            var order = new int[count];
+            for (int i = 0; i < count; i++)
+                order[i] = _sortedIndices is { } sorted && sorted.Length == count ? sorted[i] : i;
+            return order;
+        }
+    }
+
     private void ApplySort(DataGridColumn column, SortDirection? direction)
     {
         if (_itemsSource is null || _itemsSource.Count == 0 || direction is null || column.ValueGetter is null)

@@ -188,6 +188,26 @@ public partial class DataGrid
         CheckedChanged?.Invoke(CheckedItems);
     }
 
+    /// <summary>
+    /// Replaces the checked set with <paramref name="sourceRows"/> (SOURCE indices; rows outside the source are ignored)
+    /// and raises <see cref="CheckedChanged"/> when the set changed. For a consumer that ticks rows from code: a keyboard
+    /// select-all, or ticks kept across a refreshed <see cref="ItemsSource"/>.
+    /// </summary>
+    public void SetChecked(IEnumerable<int> sourceRows)
+    {
+        ArgumentNullException.ThrowIfNull(sourceRows);
+        var next = sourceRows.Where(i => i >= 0 && i < RowCount).ToHashSet();
+        if (next.SetEquals(_checkedRows))
+            return;
+        _checkedRows.Clear();
+        _checkedRows.UnionWith(next);
+        Invalidate();
+        CheckedChanged?.Invoke(CheckedItems);
+    }
+
+    /// <summary>Clears the checked set; raises <see cref="CheckedChanged"/> when anything was checked.</summary>
+    public void ClearChecked() => SetChecked([]);
+
     /// <summary>Draws the per-row selection checkbox, centered in the cell, reflecting the row's checked state.</summary>
     internal void PaintSelectionCell(IDrawingContext ctx, int sourceRow, int cellX, int rowY, int cellWidth, bool rowHovered)
     {
