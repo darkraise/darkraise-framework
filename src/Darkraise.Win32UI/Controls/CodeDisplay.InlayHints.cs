@@ -60,7 +60,10 @@ public partial class CodeDisplay
         _inlayDirty = false;
         _inlayByLine.Clear();
         if (_inlayProviders.Count == 0)
+        {
+            FollowHoverHint();
             return;
+        }
         int n = _document.LineCount;
         var ctx = new InlayHintContext
         {
@@ -79,8 +82,10 @@ public partial class CodeDisplay
                 _inlayByLine[hint.Line] = list = [];
             list.Add(hint);
         }
-        foreach (var list in _inlayByLine.Values)
-            list.Sort((a, b) => a.Column.CompareTo(b.Column));
+        // Stable: chips that share a column keep their provider order on every rebuild, which the hover relies on.
+        foreach (int key in _inlayByLine.Keys.ToList())
+            _inlayByLine[key] = [.. _inlayByLine[key].OrderBy(h => h.Column)];
+        FollowHoverHint();
     }
 
     // The reserved pixel width of an inlay-hint chip (text plus optional half-cell of padding on each side).
@@ -112,8 +117,28 @@ public partial class CodeDisplay
         EnsureInlayHints();
         if (_inlayByLine.Count == 0 || !_inlayByLine.TryGetValue(line, out var hints))
             return;
-        string s = _document.GetLine(line);
         float right = _textX + _viewTextW;
+        foreach (var (h, x, w) in ChipsOnSegment(_document.GetLine(line), hints, segStart, segEnd, segBase))
+        {
+            if (x + w < _textX || x > right)
+                continue;
+            float padL = h.PaddingLeft ? _charWidth * 0.5f : 0f;
+            var (fill, ink) = InlayColors(h.Tone);
+            ctx.FillRoundedRect(x + padL * 0.4f, y + 2.5f, w - padL * 0.6f, _lineHeight - 5, Tokens.RadiusSm, fill);
+            ctx.DrawText(h.Text, FontFamily, _fontSize, 0, ink, x + padL, y, w, _lineHeight, 0, 1);
+        }
+    }
+
+    // Each chip of one wrap segment with its screen left and reserved width. Painting and hit-testing share it, so a
+    // chip is clicked and hovered exactly where it is drawn.
+    private IEnumerable<(InlayHint Hint, float Left, float Width)> ChipsOnSegment(
+        string s,
+        List<InlayHint> hints,
+        int segStart,
+        int segEnd,
+        int segBase
+    )
+    {
         float cum = 0f;
         foreach (var h in hints)
         {
@@ -121,14 +146,7 @@ public partial class CodeDisplay
             if (h.Column >= segStart && h.Column <= segEnd)
             {
                 int visCol = VisualColumn(s, Math.Clamp(h.Column, 0, s.Length));
-                float x = _textX - _scrollX + (visCol - segBase) * _charWidth + cum;
-                float padL = h.PaddingLeft ? _charWidth * 0.5f : 0f;
-                if (x + w >= _textX && x <= right)
-                {
-                    var (fill, ink) = InlayColors(h.Tone);
-                    ctx.FillRoundedRect(x + padL * 0.4f, y + 2.5f, w - padL * 0.6f, _lineHeight - 5, Tokens.RadiusSm, fill);
-                    ctx.DrawText(h.Text, FontFamily, _fontSize, 0, ink, x + padL, y, w, _lineHeight, 0, 1);
-                }
+                yield return (h, _textX - _scrollX + (visCol - segBase) * _charWidth + cum, w);
             }
             cum += w;
         }
@@ -151,6 +169,80 @@ public partial class CodeDisplay
     // The hover target while the pointer rests on a chip with a tooltip; cleared by DismissHover.
     private InlayHint? _hoverHint;
 
+    // Which of the chips sharing the hovered chip's line and column it is: several providers can put chips there.
+    private int _hoverHintOrdinal;
+
+    // How far the hover's anchor column sits right of the hovered chip's left edge; 0 for a word hover.
+    private float _hoverAnchorBack;
+
+    private int OrdinalAtColumn(InlayHint hint)
+    {
+        if (!_inlayByLine.TryGetValue(hint.Line, out var hints))
+            return 0;
+        int ordinal = 0;
+        foreach (var h in hints)
+        {
+            if (ReferenceEquals(h, hint))
+                return ordinal;
+            if (h.Column == hint.Column)
+                ordinal++;
+        }
+        return 0;
+    }
+
+    // A refresh rebuilds the hint objects under a resting pointer: follow the chip at the same position (line, column
+    // and place among that column's chips), so a shown tooltip takes its new text, and drop the hover when the chip
+    // or its tooltip is gone.
+    private void FollowHoverHint()
+    {
+        if (_hoverHint is not { } old)
+            return;
+        InlayHint? now = null;
+        if (_inlayByLine.TryGetValue(old.Line, out var list))
+        {
+            int seen = 0;
+            foreach (var h in list)
+            {
+                if (h.Column != old.Column)
+                    continue;
+                if (seen++ == _hoverHintOrdinal)
+                {
+                    now = h;
+                    break;
+                }
+            }
+        }
+        if (now?.Tooltip is null)
+        {
+            DismissHover();
+            return;
+        }
+        _hoverHint = now;
+        if (_hoverActive)
+        {
+            _hoverInfo = new HoverInfo { Content = now.Tooltip };
+            _hoverAnchorBack = AnchorBack(now);
+        }
+    }
+
+    // Column-to-x mapping counts every chip at or before the column, so the hovered chip and any later chip on the
+    // same column are taken back off to put the popup at the chip's left edge.
+    private float AnchorBack(InlayHint hint)
+    {
+        if (!_inlayByLine.TryGetValue(hint.Line, out var hints))
+            return 0f;
+        float back = 0f;
+        bool reached = false;
+        foreach (var h in hints)
+        {
+            if (ReferenceEquals(h, hint))
+                reached = true;
+            if (reached && h.Column == hint.Column)
+                back += InlayWidth(h);
+        }
+        return back;
+    }
+
     // Screen spans of the chips drawn on visual row `row`, with the same geometry PaintInlayHints uses.
     private List<(InlayHint Hint, float Left, float Width)> InlayHintSpans(int row)
     {
@@ -165,17 +257,7 @@ public partial class CodeDisplay
         int segStart = _rowStart[row];
         int segEnd = _rowEnd[row];
         int segBase = segStart == 0 ? 0 : VisualColumn(s, segStart);
-        float cum = 0f;
-        foreach (var h in hints)
-        {
-            float w = InlayWidth(h);
-            if (h.Column >= segStart && h.Column <= segEnd)
-            {
-                int visCol = VisualColumn(s, Math.Clamp(h.Column, 0, s.Length));
-                spans.Add((h, _textX - _scrollX + (visCol - segBase) * _charWidth + cum, w));
-            }
-            cum += w;
-        }
+        spans.AddRange(ChipsOnSegment(s, hints, segStart, segEnd, segBase));
         return spans;
     }
 
@@ -203,6 +285,7 @@ public partial class CodeDisplay
         _hoverInfo = new HoverInfo { Content = hint.Tooltip };
         _hoverAnchorLine = hint.Line;
         _hoverAnchorStart = Math.Clamp(hint.Column, 0, _document.GetLine(hint.Line).Length);
+        _hoverAnchorBack = AnchorBack(hint);
         OpenPopupMotion(_hoverMotion);
         Invalidate();
     }
@@ -221,12 +304,17 @@ public partial class CodeDisplay
         return result;
     }
 
-    /// <summary>The inlay hints on a line, in column order (test hook).</summary>
-    internal IReadOnlyList<InlayHint> DebugInlayHints(int line)
+    /// <summary>The inlay hints on a line, in column order, as the editor holds them for painting: read through its own
+    /// provider list and cache, so a provider that was never registered, or a refresh that never invalidated the cache,
+    /// shows here.</summary>
+    public IReadOnlyList<InlayHint> InlayHintsOn(int line)
     {
         EnsureInlayHints();
-        return _inlayByLine.TryGetValue(line, out var list) ? list : [];
+        return _inlayByLine.TryGetValue(line, out var list) ? [.. list] : [];
     }
+
+    /// <summary>The framework suites' name for <see cref="InlayHintsOn"/> (test hook).</summary>
+    internal IReadOnlyList<InlayHint> DebugInlayHints(int line) => InlayHintsOn(line);
 
     // ── Code lens (clickable annotation row above a line) ──
 

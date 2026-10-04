@@ -229,9 +229,12 @@ public class CodeDisplayInlayHintTests
         public int Clicks;
         public string? Tooltip = "Translated\nHello";
         public bool Clickable = true;
+        public bool Present = true;
 
         public IEnumerable<InlayHint> GetInlayHints(InlayHintContext context)
         {
+            if (!Present)
+                yield break;
             yield return new InlayHint
             {
                 Line = 0,
@@ -328,6 +331,123 @@ public class CodeDisplayInlayHintTests
         cd.OnMouseMove(x, y);
         cd.DebugHoverTick();
         Assert.False(cd.DebugHoverActive);
+    }
+
+    [Fact]
+    public void Hover_ARefreshUnderAShownTooltip_ShowsTheNewText()
+    {
+        var cd = Editor("Msg(\"hello\");");
+        var provider = new ClickHintProvider();
+        cd.AddInlayHintProvider(provider);
+        Render(cd);
+        var (x, y) = HintCenter(cd);
+        cd.OnMouseMove(x, y);
+        cd.DebugHoverTick();
+        provider.Tooltip = "Approved\nBye";
+        cd.InvalidateInlayHints();
+        Render(cd);
+        Assert.True(cd.DebugHoverActive);
+        Assert.Equal("Approved\nBye", cd.DebugHoverInfo!.Content);
+    }
+
+    [Fact]
+    public void Hover_ARefreshThatRemovesTheChip_ClosesTheTooltip()
+    {
+        var cd = Editor("Msg(\"hello\");");
+        var provider = new ClickHintProvider();
+        cd.AddInlayHintProvider(provider);
+        Render(cd);
+        var (x, y) = HintCenter(cd);
+        cd.OnMouseMove(x, y);
+        cd.DebugHoverTick();
+        provider.Present = false;
+        cd.InvalidateInlayHints();
+        Render(cd);
+        Assert.False(cd.DebugHoverActive);
+    }
+
+    [Fact]
+    public void HoverTick_AfterTheChipWentAway_ShowsNothing()
+    {
+        var cd = Editor("Msg(\"hello\");");
+        var provider = new ClickHintProvider();
+        cd.AddInlayHintProvider(provider);
+        Render(cd);
+        var (x, y) = HintCenter(cd);
+        cd.OnMouseMove(x, y);
+        provider.Present = false;
+        cd.InvalidateInlayHints();
+        cd.DebugHoverTick();
+        Assert.False(cd.DebugHoverActive);
+    }
+
+    [Fact]
+    public void InlayHintsOn_ReadsTheEditorsOwnHints()
+    {
+        var cd = Editor("var x = 5;");
+        Assert.Empty(cd.InlayHintsOn(0));
+        cd.AddInlayHintProvider(new TypeHintProvider());
+        Assert.Equal([": int"], cd.InlayHintsOn(0).Select(h => h.Text).ToArray());
+        Assert.Empty(cd.InlayHintsOn(1));
+    }
+
+    [Fact]
+    public void Hover_PaintsItsPopupAtTheChipsLeftEdge()
+    {
+        var cd = Editor("Msg(\"hello\");");
+        cd.AddInlayHintProvider(new ClickHintProvider());
+        Render(cd);
+        var (x, y) = HintCenter(cd);
+        cd.OnMouseMove(x, y);
+        cd.DebugHoverTick();
+        var (left, _, _) = cd.DebugInlayHintBounds(0)[0];
+        var ctx = Render(cd);
+        float textX = ctx.Texts.Single(t => t.Text == "Translated").X;
+        // The popup's text sits 8 px inside its left edge; the pop-in scale (0.98 at least) pulls it in by under 0.2 px.
+        // PaintHover truncates the anchor to whole pixels (CodeDisplay.Completion.cs:496), so allow for up to one pixel below.
+        Assert.InRange(textX, left + 6f, left + 8.5f);
+    }
+
+    private sealed class SameColumnProvider : IInlayHintProvider
+    {
+        public string First = "One";
+        public string Second = "Two";
+
+        public IEnumerable<InlayHint> GetInlayHints(InlayHintContext context)
+        {
+            yield return new InlayHint
+            {
+                Line = 0,
+                Column = 4,
+                Text = "a",
+                Tooltip = First,
+            };
+            yield return new InlayHint
+            {
+                Line = 0,
+                Column = 4,
+                Text = "b",
+                Tooltip = Second,
+            };
+        }
+    }
+
+    [Fact]
+    public void Hover_ARefreshUnderTheSecondOfTwoChipsOnAColumn_StaysOnTheSecond()
+    {
+        var cd = Editor("Msg(\"hello\");");
+        var provider = new SameColumnProvider();
+        cd.AddInlayHintProvider(provider);
+        Render(cd);
+        var (left, width, row) = cd.DebugInlayHintBounds(0)[1];
+        cd.OnMouseMove((int)(left + width / 2), cd.DebugRowY(row) + 2);
+        cd.DebugHoverTick();
+        Assert.Equal("Two", cd.DebugHoverInfo!.Content);
+        provider.First = "One again";
+        provider.Second = "Two again";
+        cd.InvalidateInlayHints();
+        Render(cd);
+        Assert.Equal("Two again", cd.DebugHoverInfo!.Content);
     }
 
     [Fact]
