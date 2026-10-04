@@ -395,6 +395,13 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
         _deferStateChanged = true;
         try
         {
+            // Every live session indexes the old text; setting Code ends them the same way.
+            DismissCompletion();
+            DismissSignature();
+            DismissCodeActions();
+            CancelRename();
+            EndSnippetSession();
+            _expandStack.Clear();
             ApplyEdit(0, 0, lastLine, _document.GetLine(lastLine).Length, text, EditKind.Other);
             MoveCaret(caretLine, caretCol, false);
         }

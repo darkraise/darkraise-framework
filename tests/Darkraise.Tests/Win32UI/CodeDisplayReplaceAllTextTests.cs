@@ -31,6 +31,65 @@ public class CodeDisplayReplaceAllTextTests
     private static void Render(CodeDisplay cd) =>
         VisualTreeRenderer.Render(cd, new RecordingDrawingContext(), cd.Width, cd.Height);
 
+    private const int Down = 0x28;
+    private const int F2 = 0x71;
+
+    private static CodeDisplay WithCompletion()
+    {
+        var cd = Editor("foobar\nfo");
+        cd.HandleKey(Down, false, false);
+        cd.HandleKey(End, false, false);
+        cd.TriggerCompletion();
+        Assert.True(cd.IsCompletionActive);
+        return cd;
+    }
+
+    [Fact]
+    public void ReplaceAllText_EndsCompletion()
+    {
+        var cd = WithCompletion();
+        cd.ReplaceAllText("different text\n");
+        Assert.False(cd.IsCompletionActive);
+    }
+
+    [Fact]
+    public void ReplaceAllText_WithTheSameText_KeepsCompletion()
+    {
+        var cd = WithCompletion();
+        cd.ReplaceAllText("foobar\nfo");
+        Assert.True(cd.IsCompletionActive);
+    }
+
+    [Fact]
+    public void ReplaceAllText_EndsRename()
+    {
+        var cd = Editor("foo = 1");
+        cd.HandleKey(F2, false, false);
+        Assert.True(cd.DebugRenameActive);
+        cd.ReplaceAllText("bar = 2\n");
+        Assert.False(cd.DebugRenameActive);
+    }
+
+    [Fact]
+    public void ReplaceAllText_EndsSnippet()
+    {
+        var cd = Editor("");
+        cd.InsertSnippet("for ($1) {\n    $0\n}");
+        Assert.True(cd.DebugSnippetActive);
+        cd.ReplaceAllText("different text\n");
+        Assert.False(cd.DebugSnippetActive);
+    }
+
+    [Fact]
+    public void ReplaceAllText_DropsSecondaryCarets()
+    {
+        var cd = Editor("one\ntwo\nthree");
+        cd.AddCaretBelow();
+        Assert.Equal(2, cd.CaretCount);
+        cd.ReplaceAllText("uno\ndos\ntres");
+        Assert.Equal(1, cd.CaretCount);
+    }
+
     [Fact]
     public void ReplaceAllText_IsOneUndoStep()
     {
