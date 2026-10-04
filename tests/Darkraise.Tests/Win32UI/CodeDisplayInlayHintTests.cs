@@ -351,6 +351,20 @@ public class CodeDisplayInlayHintTests
     }
 
     [Fact]
+    public void ClearInlayHintProviders_DismissesAChipHover()
+    {
+        var cd = Editor("Msg(\"hello\");");
+        cd.AddInlayHintProvider(new ClickHintProvider());
+        Render(cd);
+        var (x, y) = HintCenter(cd);
+        cd.OnMouseMove(x, y);
+        cd.DebugHoverTick();
+        Assert.True(cd.DebugHoverActive);
+        cd.ClearInlayHintProviders();
+        Assert.False(cd.DebugHoverActive);
+    }
+
+    [Fact]
     public void Hover_ARefreshThatRemovesTheChip_ClosesTheTooltip()
     {
         var cd = Editor("Msg(\"hello\");");

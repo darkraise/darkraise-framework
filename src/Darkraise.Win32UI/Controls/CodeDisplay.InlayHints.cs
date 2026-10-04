@@ -42,6 +42,8 @@ public partial class CodeDisplay
         _inlayProviders.Clear();
         _inlayByLine.Clear();
         _inlayDirty = true;
+        // Now, not at the next paint: until then the tooltip would keep the gone chip's anchor offset.
+        FollowHoverHint();
         Invalidate();
     }
 
