@@ -159,11 +159,15 @@ public sealed class SettingsStore
         return new T();
     }
 
-    private const int SaveAttempts = 5;
+    private const int SaveAttempts = 3;
+
+    /// <summary>Test seam: called with the attempt number after a write the file share refused, before the wait.</summary>
+    internal Action<int>? SaveRefusedForTest { get; set; }
 
     // A reader (a second instance, an editor, a suite polling the file) holding settings.json makes the write's open fail
-    // with a sharing violation; swallowed, that save is lost until the next one. A held file is released within moments.
-    private static void WriteWithRetry(string path, string text)
+    // with a sharing violation; swallowed, that save is lost until the next one. A read holds the file for moments. The
+    // waits stay short (75 ms in all) because the Win32UI marshal runs saves on the UI thread.
+    private void WriteWithRetry(string path, string text)
     {
         for (int attempt = 1; ; attempt++)
         {
@@ -174,7 +178,8 @@ public sealed class SettingsStore
             }
             catch (IOException ex) when (attempt < SaveAttempts && (ex.HResult & 0xFFFF) is 32 or 33)
             {
-                Thread.Sleep(50 * attempt);
+                SaveRefusedForTest?.Invoke(attempt);
+                Thread.Sleep(25 * attempt);
             }
         }
     }
