@@ -366,6 +366,55 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
         set => _document.SetText(value);
     }
 
+    /// <summary>The vertical scroll offset in pixels, as painted, for a host that keeps a document's view across a
+    /// refresh.</summary>
+    public int VerticalScrollOffset => _vScroller.Offset;
+
+    /// <summary>
+    /// Replace the whole text as one undoable edit, for a host refreshing a document from disk. Unlike setting
+    /// <see cref="Code"/>, the undo history survives (one Undo brings the old text back), the caret keeps its line and
+    /// column (clamped to the new text) and the view keeps its scroll offset. Works on a read-only editor too: the host,
+    /// not the user, changes the text. Line breaks are normalised to LF, as the document does for every edit. No-op when
+    /// the text is unchanged. Each changing call keeps the whole old and new text in one undo record (up to the editor's
+    /// 500-record undo limit), which is the price of an undoable refresh.
+    /// </summary>
+    public void ReplaceAllText(string text)
+    {
+        // Normalised before the comparison, so a CRLF copy of the current text is no change.
+        text = (text ?? "").Replace("\r\n", "\n").Replace("\r", "\n");
+        if (text == _document.Text)
+            return;
+        EnsureInputLayout();
+        int caretLine = _caretLine;
+        int caretCol = _caretCol;
+        int scrollX = _hScroller.Offset;
+        int scrollY = _vScroller.Offset;
+        int lastLine = _document.LineCount - 1;
+        // One edit over the whole document, as ReplaceAll does, so the refresh is a single undo unit.
+        _coalesceBroken = true;
+        _deferStateChanged = true;
+        try
+        {
+            ApplyEdit(0, 0, lastLine, _document.GetLine(lastLine).Length, text, EditKind.Other);
+            MoveCaret(caretLine, caretCol, false);
+        }
+        finally
+        {
+            _deferStateChanged = false;
+        }
+        // ApplyEdit and MoveCaret scroll the caret into view; a refresh must not move the view, so put it back, clamped to
+        // the new content once a layout exists.
+        if (_lineHeight > 0 && _viewTextH > 0)
+        {
+            scrollY = Math.Clamp(scrollY, 0, Math.Max(0, VisibleRowCount() * _lineHeight - _viewTextH));
+            scrollX = Math.Clamp(scrollX, 0, Math.Max(0, (int)Math.Ceiling(_maxLineCols * _charWidth) - _viewTextW));
+        }
+        _vScroller.SnapTo(scrollY);
+        _hScroller.SnapTo(scrollX);
+        Invalidate();
+        RaiseStateChanged();
+    }
+
     /// <summary>The language used for syntax highlighting.</summary>
     public CodeLanguage Language
     {
