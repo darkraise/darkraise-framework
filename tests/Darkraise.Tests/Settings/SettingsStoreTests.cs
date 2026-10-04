@@ -95,14 +95,17 @@ public sealed class SettingsStoreTests : IDisposable
 
         store.Section<Prefs>().Settings.Name = "after";
         // A reader opened as File.ReadAllText opens: read access, read sharing. A suite polling the file holds it so.
+        // Released when the first write is refused, so the retry, not the scheduler, decides the outcome.
         var reader = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        var release = Task.Run(async () =>
+        int refusals = 0;
+        store.SaveRefusedForTest = _ =>
         {
-            await Task.Delay(100);
+            refusals++;
             reader.Dispose();
-        });
+        };
         store.Save();
-        release.Wait();
+        reader.Dispose();
+        Assert.Equal(1, refusals);
 
         var reloaded = new SettingsStore(new SettingsOptions { FilePath = path });
         Assert.Equal("after", reloaded.Section<Prefs>().Settings.Name);
