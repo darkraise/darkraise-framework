@@ -10,3 +10,4 @@ tests/Darkraise.Imaging.Tests/assets/verification/corpus/malformed/** !filter !d
 tests/Darkraise.Imaging.Tests/assets/verification/corpus/malformed/*.dfp -text
 tests/Darkraise.Imaging.Tests/assets/verification/corpus/malformed/*.dcp -text
 tests/Darkraise.Imaging.Tests/assets/verification/corpus/dfp-premove/README.md !filter !diff !merge text
+tests/Darkraise.Imaging.Tests/assets/verification/raw-fixtures/** -text

@@ -1,9 +1,222 @@
 {
   "schemaVersion": 1,
   "assets": [
-    { "id": "tolerances", "kind": "table", "requirementIds": ["NFR-13"], "owningDoc": "14",
-      "pathGlob": "tolerances.json", "storage": "git", "gate": "commit" },
-    { "id": "corpus.dcp", "kind": "corpus", "requirementIds": ["FR-FILE-09"], "owningDoc": "10",
-      "pathGlob": "corpus/dcp/*.dcp", "storage": "lfs", "gate": "nightly" }
+    {
+      "id": "tolerances",
+      "kind": "table",
+      "requirementIds": [
+        "NFR-13"
+      ],
+      "owningDoc": "14",
+      "pathGlob": "tolerances.json",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "corpus.format-roundtrip",
+      "kind": "corpus",
+      "requirementIds": [
+        "NFR-13"
+      ],
+      "owningDoc": "10",
+      "pathGlob": "corpus/format-roundtrip/*.bin",
+      "storage": "lfs",
+      "gate": "nightly"
+    },
+    {
+      "id": "corpus.psd",
+      "kind": "corpus",
+      "requirementIds": [
+        "FR-FILE-06"
+      ],
+      "owningDoc": "10",
+      "pathGlob": "corpus/psd/*.psd",
+      "storage": "lfs",
+      "gate": "nightly",
+      "passCriteriaRef": "tier-1 raster layers parse with bounds and alpha; an adjustment layer degrades to a hidden placeholder carrying an ImportWarning (D26)"
+    },
+    {
+      "id": "corpus.psb",
+      "kind": "corpus",
+      "requirementIds": [
+        "FR-FILE-06"
+      ],
+      "owningDoc": "10",
+      "pathGlob": "corpus/psd/*.psb",
+      "storage": "lfs",
+      "gate": "nightly",
+      "passCriteriaRef": "refused at the version byte with UnsupportedFormatException; never parsed as PSD, whose 32-bit section lengths would read this file as flattened"
+    },
+    {
+      "id": "corpus.dcp",
+      "kind": "corpus",
+      "requirementIds": [
+        "FR-FILE-09"
+      ],
+      "owningDoc": "10",
+      "pathGlob": "corpus/dcp/*.dcp",
+      "storage": "lfs",
+      "gate": "nightly",
+      "passCriteriaRef": "DcpReader parses identity, both illuminants and both colour matrices; ColorMatrix2 equals LibRaw's published adobe_coeff entry for the body"
+    },
+    {
+      "id": "corpus.malformed-dcp",
+      "kind": "corpus",
+      "requirementIds": [
+        "NFR-10"
+      ],
+      "owningDoc": "10",
+      "pathGlob": "corpus/malformed/*.dcp",
+      "storage": "git",
+      "gate": "commit",
+      "passCriteriaRef": "each item rejected with a typed MalformedFileException, no crash/hang"
+    },
+    {
+      "id": "corpus.malformed",
+      "kind": "corpus",
+      "requirementIds": [
+        "NFR-10"
+      ],
+      "owningDoc": "10",
+      "pathGlob": "corpus/malformed/*.dfp",
+      "storage": "git",
+      "gate": "commit",
+      "passCriteriaRef": "each item rejected with a typed FileFormatException, no crash/hang"
+    },
+    {
+      "id": "corpus.dfp-premove",
+      "kind": "corpus",
+      "requirementIds": [
+        "FR-FILE-01"
+      ],
+      "owningDoc": "10",
+      "pathGlob": "corpus/dfp-premove/*.dfp",
+      "storage": "lfs",
+      "gate": "commit",
+      "passCriteriaRef": "opening each <name>.dfp and saving it writes <name>.rewrite.dfp again, every entry byte-identical and the preview pixel-identical (imaging engine move spec §3.4)"
+    },
+    {
+      "id": "golden.blend-modes",
+      "kind": "golden",
+      "requirementIds": [
+        "FR-DOC-04",
+        "FR-COLR-01"
+      ],
+      "owningDoc": "02",
+      "pathGlob": "golden/blend-modes/**",
+      "storage": "git",
+      "gate": "commit",
+      "provenance": "ps-ref rendered by owner (Photoshop 27.1.0, render-goldens.jsx 1.2.0); see golden/blend-modes/ps-ref/provenance.json",
+      "passCriteriaRef": "blend-modes/*"
+    },
+    {
+      "id": "golden.compositing",
+      "kind": "golden",
+      "requirementIds": [
+        "FR-DOC-03",
+        "FR-DOC-09",
+        "FR-DOC-10"
+      ],
+      "owningDoc": "02",
+      "pathGlob": "golden/compositing/**",
+      "storage": "git",
+      "gate": "commit",
+      "provenance": "ps-ref rendered by owner (Photoshop 27.1.0, render-goldens.jsx 1.2.0); see golden/compositing/ps-ref/provenance.json",
+      "passCriteriaRef": "compositing/*"
+    },
+    {
+      "id": "golden.curves",
+      "kind": "golden",
+      "requirementIds": [
+        "FR-DOC-06"
+      ],
+      "owningDoc": "06",
+      "pathGlob": "golden/curves/**",
+      "storage": "git",
+      "gate": "commit",
+      "provenance": "ps-ref rendered by owner (Photoshop 27.1.0, render-goldens.jsx 1.2.0); see golden/curves/ps-ref/provenance.json",
+      "passCriteriaRef": "curves/*"
+    },
+    {
+      "id": "golden.text",
+      "kind": "golden",
+      "requirementIds": [
+        "FR-TXT-01"
+      ],
+      "owningDoc": "07",
+      "pathGlob": "golden/text/**",
+      "storage": "git",
+      "gate": "commit",
+      "provenance": "Self-referential regression goldens (D25) rendered by the engine DirectWrite glyph-run-analysis rasterizer using system 'Segoe UI'; NFR-13(a). A bundled OFL font is an owner task — these are not portable across Windows font updates. Photoshop parity is not claimed for glyph AA.",
+      "passCriteriaRef": "text/*"
+    },
+    {
+      "id": "xfrm.resample-corpus",
+      "kind": "golden",
+      "requirementIds": [
+        "NFR-13"
+      ],
+      "owningDoc": "08",
+      "pathGlob": "golden/transforms/**",
+      "storage": "git",
+      "gate": "commit",
+      "provenance": "self-bootstrapped Lanczos-3 half-downscale references of the procedural resample-quality corpus generated in ImageSizeTests; basis=self, no Photoshop reference (X3)",
+      "passCriteriaRef": "transforms/lanczos-half"
+    },
+    {
+      "id": "golden.paint",
+      "kind": "golden",
+      "requirementIds": [
+        "FR-TOOL-01",
+        "FR-TOOL-02"
+      ],
+      "owningDoc": "05",
+      "pathGlob": "paint/**",
+      "storage": "git",
+      "gate": "commit",
+      "provenance": "self-basis: engine-rendered by the deterministic integer dab engine, bootstrapped on first run under the Release gate",
+      "passCriteriaRef": "paint/*"
+    },
+    {
+      "id": "shapes.goldens",
+      "kind": "golden",
+      "requirementIds": [
+        "FR-TXT-06",
+        "FR-TXT-07",
+        "FR-TOOL-06"
+      ],
+      "owningDoc": "07",
+      "pathGlob": "shapes/**",
+      "storage": "git",
+      "gate": "commit",
+      "provenance": "self-basis: engine-rendered by the deterministic integer shape rasterizer and hash-dithered gradient renderer, bootstrapped on first run under the Release gate",
+      "passCriteriaRef": "shapes/*"
+    },
+    {
+      "id": "effects.goldens",
+      "kind": "golden",
+      "requirementIds": [
+        "FR-DOC-14"
+      ],
+      "owningDoc": "07",
+      "pathGlob": "effects/**",
+      "storage": "git",
+      "gate": "commit",
+      "provenance": "self-basis: engine-rendered layer-effect passes (drop shadow, outer glow, stroke) over the deterministic integer EDT/Gaussian kernels, bootstrapped on first run under the Release gate; no Photoshop pixel parity (doc 07 open issue 2)",
+      "passCriteriaRef": "effects/*"
+    },
+    {
+      "id": "develop.goldens",
+      "kind": "golden",
+      "requirementIds": [
+        "FR-DEV-02"
+      ],
+      "owningDoc": "15",
+      "pathGlob": "develop/**",
+      "storage": "git",
+      "gate": "commit",
+      "provenance": "self-basis: CompiledDevelopPlan chain output (white balance + exposure + tone-range + presence, doc 15 pipeline steps 2-6) over a synthetic 64x64 gradient-and-swatch fixture, bootstrapped on first run under the Release gate; bit-exact CPU (doc 06 issue-2 basis)",
+      "passCriteriaRef": "develop/*"
+    }
   ]
 }

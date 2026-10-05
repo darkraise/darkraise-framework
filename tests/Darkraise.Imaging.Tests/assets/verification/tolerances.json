@@ -1,1 +1,77 @@
-{ "schemaVersion": 1, "rows": [] }
+{
+  "schemaVersion": 1,
+  "rows": [
+    { "id": "blend/normal", "depth": 8,  "basis": "photoshop", "maxPerChannelDelta": 2, "meanDelta": 0.5 },
+    { "id": "blend/normal", "depth": 16, "basis": "photoshop", "maxPerChannelDelta": 514, "meanDelta": 128.5 },
+    { "id": "parity/gpu-cpu", "depth": 8, "basis": "self", "maxPerChannelDelta": 1 },
+
+    { "id": "blend-modes/Normal",      "depth": 8,  "basis": "photoshop", "maxPerChannelDelta": 2,   "meanDelta": 0.5 },
+    { "id": "blend-modes/Normal",      "depth": 16, "basis": "photoshop", "maxPerChannelDelta": 514, "meanDelta": 128.5 },
+    { "id": "blend-modes/Multiply",    "depth": 8,  "basis": "photoshop", "maxPerChannelDelta": 2,   "meanDelta": 0.5 },
+    { "id": "blend-modes/Multiply",    "depth": 16, "basis": "photoshop", "maxPerChannelDelta": 514, "meanDelta": 128.5 },
+    { "id": "blend-modes/Screen",      "depth": 8,  "basis": "photoshop", "maxPerChannelDelta": 2,   "meanDelta": 0.5 },
+    { "id": "blend-modes/Screen",      "depth": 16, "basis": "photoshop", "maxPerChannelDelta": 514, "meanDelta": 128.5 },
+    { "id": "blend-modes/Overlay",     "depth": 8,  "basis": "photoshop", "maxPerChannelDelta": 2,   "meanDelta": 0.5 },
+    { "id": "blend-modes/Overlay",     "depth": 16, "basis": "photoshop", "maxPerChannelDelta": 514, "meanDelta": 128.5 },
+    { "id": "blend-modes/SoftLight",   "depth": 8,  "basis": "photoshop", "maxPerChannelDelta": 2,   "meanDelta": 0.5 },
+    { "id": "blend-modes/SoftLight",   "depth": 16, "basis": "photoshop", "maxPerChannelDelta": 514, "meanDelta": 128.5 },
+    { "id": "blend-modes/HardLight",   "depth": 8,  "basis": "photoshop", "maxPerChannelDelta": 2,   "meanDelta": 0.5 },
+    { "id": "blend-modes/HardLight",   "depth": 16, "basis": "photoshop", "maxPerChannelDelta": 514, "meanDelta": 128.5 },
+    { "id": "blend-modes/ColorDodge",  "depth": 8,  "basis": "photoshop", "maxPerChannelDelta": 2,   "meanDelta": 0.5 },
+    { "id": "blend-modes/ColorDodge",  "depth": 16, "basis": "photoshop", "maxPerChannelDelta": 514, "meanDelta": 128.5 },
+    { "id": "blend-modes/ColorBurn",   "depth": 8,  "basis": "photoshop", "maxPerChannelDelta": 2,   "meanDelta": 0.5 },
+    { "id": "blend-modes/ColorBurn",   "depth": 16, "basis": "photoshop", "maxPerChannelDelta": 514, "meanDelta": 128.5 },
+    { "id": "blend-modes/LinearDodge", "depth": 8,  "basis": "photoshop", "maxPerChannelDelta": 2,   "meanDelta": 0.5 },
+    { "id": "blend-modes/LinearDodge", "depth": 16, "basis": "photoshop", "maxPerChannelDelta": 514, "meanDelta": 128.5 },
+    { "id": "blend-modes/Darken",      "depth": 8,  "basis": "photoshop", "maxPerChannelDelta": 2,   "meanDelta": 0.5 },
+    { "id": "blend-modes/Darken",      "depth": 16, "basis": "photoshop", "maxPerChannelDelta": 514, "meanDelta": 128.5 },
+    { "id": "blend-modes/Lighten",     "depth": 8,  "basis": "photoshop", "maxPerChannelDelta": 2,   "meanDelta": 0.5 },
+    { "id": "blend-modes/Lighten",     "depth": 16, "basis": "photoshop", "maxPerChannelDelta": 514, "meanDelta": 128.5 },
+    { "id": "blend-modes/Difference",  "depth": 8,  "basis": "photoshop", "maxPerChannelDelta": 2,   "meanDelta": 0.5 },
+    { "id": "blend-modes/Difference",  "depth": 16, "basis": "photoshop", "maxPerChannelDelta": 514, "meanDelta": 128.5 },
+    { "id": "blend-modes/Hue",         "depth": 8,  "basis": "photoshop", "maxPerChannelDelta": 8,   "meanDelta": 0.5, "decisionRef": "D32" },
+    { "id": "blend-modes/Hue",         "depth": 16, "basis": "photoshop", "maxPerChannelDelta": 514, "meanDelta": 128.5 },
+    { "id": "blend-modes/Saturation",  "depth": 8,  "basis": "photoshop", "maxPerChannelDelta": 8,   "meanDelta": 0.5, "decisionRef": "D32" },
+    { "id": "blend-modes/Saturation",  "depth": 16, "basis": "photoshop", "maxPerChannelDelta": 514, "meanDelta": 128.5 },
+    { "id": "blend-modes/Color",       "depth": 8,  "basis": "photoshop", "maxPerChannelDelta": 8,   "meanDelta": 0.5, "decisionRef": "D32" },
+    { "id": "blend-modes/Color",       "depth": 16, "basis": "photoshop", "maxPerChannelDelta": 514, "meanDelta": 128.5 },
+    { "id": "blend-modes/Luminosity",  "depth": 8,  "basis": "photoshop", "maxPerChannelDelta": 8,   "meanDelta": 0.5, "decisionRef": "D32" },
+    { "id": "blend-modes/Luminosity",  "depth": 16, "basis": "photoshop", "maxPerChannelDelta": 514, "meanDelta": 128.5 },
+
+    { "id": "compositing/passthrough-vs-isolated", "depth": 8, "basis": "photoshop", "maxPerChannelDelta": 2, "meanDelta": 0.5 },
+    { "id": "compositing/clipping-chain",          "depth": 8, "basis": "photoshop", "maxPerChannelDelta": 2, "meanDelta": 0.5 },
+    { "id": "compositing/mask-default",            "depth": 8, "basis": "photoshop", "maxPerChannelDelta": 2, "meanDelta": 0.5 },
+    { "id": "compositing/mask-unlinked",           "depth": 8, "basis": "photoshop", "maxPerChannelDelta": 2, "meanDelta": 0.5 },
+    { "id": "compositing/mask-disabled",           "depth": 8, "basis": "photoshop", "maxPerChannelDelta": 2, "meanDelta": 0.5 },
+
+    { "id": "curves/composite-3pt", "depth": 8,  "basis": "photoshop", "maxPerChannelDelta": 2,   "meanDelta": 0.5 },
+    { "id": "curves/composite-3pt", "depth": 16, "basis": "photoshop", "maxPerChannelDelta": 514, "meanDelta": 128.5 },
+
+    { "id": "transforms/scale-half", "depth": 8, "basis": "self", "maxPerChannelDelta": 1, "decisionRef": "X1-separable-vs-direct" },
+    { "id": "transforms/lanczos-half", "depth": 8, "basis": "self", "maxPerChannelDelta": 2, "minSsim": 0.98, "decisionRef": "X3-lanczos-downscale-corpus" },
+    { "id": "transforms/perspective-keystone", "depth": 8, "basis": "self", "maxPerChannelDelta": 2, "meanDelta": 0.5, "minSsim": 0.98, "decisionRef": "X9-perspective-keystone" },
+
+    { "id": "text/point-render",     "depth": 8,  "basis": "self", "maxPerChannelDelta": 2,   "meanDelta": 0.5,   "decisionRef": "D25" },
+    { "id": "text/point-render",     "depth": 16, "basis": "self", "maxPerChannelDelta": 514, "meanDelta": 128.5, "decisionRef": "D25" },
+    { "id": "text/paragraph-render", "depth": 8,  "basis": "self", "maxPerChannelDelta": 2,   "meanDelta": 0.5,   "decisionRef": "D25" },
+
+    { "id": "paint/brush-aa",    "depth": 8, "basis": "self", "maxPerChannelDelta": 2, "meanDelta": 0.5, "decisionRef": "P2-paint-self-basis" },
+    { "id": "paint/pencil-hard", "depth": 8, "basis": "self", "maxPerChannelDelta": 1, "meanDelta": 0.5, "decisionRef": "P2-paint-self-basis" },
+
+    { "id": "shapes/fill",     "depth": 8, "basis": "self", "maxPerChannelDelta": 2, "meanDelta": 0.5, "decisionRef": "T4-shapes-self-basis" },
+    { "id": "shapes/stroke",   "depth": 8, "basis": "self", "maxPerChannelDelta": 2, "meanDelta": 0.5, "decisionRef": "T4-shapes-self-basis" },
+    { "id": "shapes/gradient", "depth": 8,  "basis": "self", "maxPerChannelDelta": 2,   "meanDelta": 0.5,   "decisionRef": "T4-shapes-self-basis" },
+    { "id": "shapes/gradient", "depth": 16, "basis": "self", "maxPerChannelDelta": 514, "meanDelta": 128.5, "decisionRef": "T5-16bit-shape-gradient-self-basis" },
+
+    { "id": "effects/drop-shadow", "depth": 8, "basis": "self", "maxPerChannelDelta": 2, "meanDelta": 0.5, "decisionRef": "T7-effects-self-basis" },
+    { "id": "effects/outer-glow",  "depth": 8, "basis": "self", "maxPerChannelDelta": 2, "meanDelta": 0.5, "decisionRef": "T7-effects-self-basis" },
+    { "id": "effects/stroke",      "depth": 8, "basis": "self", "maxPerChannelDelta": 2, "meanDelta": 0.5, "decisionRef": "T7-effects-self-basis" },
+
+    { "id": "develop/tone",     "depth": 8,  "basis": "self", "maxPerChannelDelta": 2,   "meanDelta": 0.5,   "decisionRef": "FR-DEV-02-develop-chain-self-basis" },
+    { "id": "develop/tone",     "depth": 16, "basis": "self", "maxPerChannelDelta": 2,   "meanDelta": 0.5,   "decisionRef": "FR-DEV-02-develop-chain-16bit-deterministic" },
+    { "id": "develop/presence", "depth": 8,  "basis": "self", "maxPerChannelDelta": 2,   "meanDelta": 0.5,   "decisionRef": "FR-DEV-02-develop-chain-self-basis" },
+    { "id": "develop/presence", "depth": 16, "basis": "self", "maxPerChannelDelta": 2,   "meanDelta": 0.5,   "decisionRef": "FR-DEV-02-develop-chain-16bit-deterministic" },
+    { "id": "develop/both",     "depth": 8,  "basis": "self", "maxPerChannelDelta": 2,   "meanDelta": 0.5,   "decisionRef": "FR-DEV-02-develop-chain-self-basis" },
+    { "id": "develop/both",     "depth": 16, "basis": "self", "maxPerChannelDelta": 2,   "meanDelta": 0.5,   "decisionRef": "FR-DEV-02-develop-chain-16bit-deterministic" }
+  ]
+}

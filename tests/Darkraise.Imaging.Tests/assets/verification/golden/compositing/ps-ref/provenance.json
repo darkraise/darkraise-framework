@@ -1,0 +1,9 @@
+{
+  "generatedBy": "render-goldens.jsx",
+  "scriptVersion": "1.2.0",
+  "photoshopName": "Adobe Photoshop",
+  "photoshopVersion": "27.1.0",
+  "os": "Windows",
+  "timestamp": "2026-07-12T23:22:06",
+  "note": "16-bit rendered at Photoshop internal 15-bit (0-32768), PNG-exported to 0-65535; the x257 tolerance rows absorb the export scaling."
+}
