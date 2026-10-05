@@ -1,0 +1,40 @@
+using System.Collections.Concurrent;
+using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Primitives;
+
+namespace Darkraise.Imaging.Compositing;
+
+public sealed class LayerTreeCompositeProvider : ICompositeProvider
+{
+    private readonly ConcurrentDictionary<TileFormat, LayerCompositor> _byFormat = new();
+
+    private LayerCompositor For(TileFormat format) =>
+        _byFormat.GetOrAdd(format, f => new LayerCompositor(f));
+
+    public bool RenderBaseTile(DocumentRevision revision, TileIndex tile, Span<byte> dst)
+    {
+        var compositor = For(revision.Format);
+        return revision.TransformPreview is { } preview && preview.TouchesTile(0, tile)
+            ? compositor.CompositePreviewTile(revision, preview, 0, tile, dst)
+            : compositor.CompositeRootTile(revision, tile, dst);
+    }
+
+    /// <summary>
+    /// A transform preview is drawn straight at the viewport's level, because deriving that level from level 0
+    /// would recomposite the whole transformed area at full resolution on every frame. Only tiles that can
+    /// show what the preview changes are drawn this way; every other tile is derived exactly as before, so no
+    /// draft tile ever lands outside the region the preview dirties.
+    /// </summary>
+    public bool TryRenderLevelTile(
+        DocumentRevision revision,
+        int level,
+        TileIndex tile,
+        Span<byte> dst
+    )
+    {
+        if (revision.TransformPreview is not { } preview || !preview.TouchesTile(level, tile))
+            return false;
+        For(revision.Format).CompositePreviewTile(revision, preview, level, tile, dst);
+        return true;
+    }
+}

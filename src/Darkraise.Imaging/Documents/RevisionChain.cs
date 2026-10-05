@@ -1,0 +1,91 @@
+namespace Darkraise.Imaging.Documents;
+
+internal sealed class RevisionChain
+{
+    private DocumentRevision _current;
+    private long _nextId;
+    private long _contentVersion;
+    private int _nextLayerId; // 0 is the root; per-document, deterministic, no global static
+
+    // `takenIdFloor` covers ids that are TAKEN but absent from the live tree, so a scan of revision0
+    // cannot see them: a .dfp's preserved unknown nodes are dropped from the editable tree yet keep their
+    // ids, because the sidecar splices them back at save (doc 10 §Versioning). Seeding above them is what
+    // stops a later edit from minting a colliding id. Saturating at int.MaxValue keeps a hostile file's
+    // id from wrapping the allocator negative — ids arrive from untrusted manifest input.
+    public RevisionChain(DocumentRevision revision0, uint takenIdFloor = 0)
+    {
+        _current = revision0;
+        _nextId = revision0.Id.Value + 1;
+        _contentVersion = revision0.ContentVersion;
+        uint highest = Math.Max(HighestLayerId(revision0.Root), takenIdFloor);
+        _nextLayerId = (int)Math.Min(highest, (uint)int.MaxValue); // first NextLayerId() = highest + 1
+    }
+
+    public DocumentRevision Current => Volatile.Read(ref _current);
+
+    public RevisionId NextId() => new(Interlocked.Increment(ref _nextId) - 1);
+
+    public long NextContentVersion() => Interlocked.Increment(ref _contentVersion);
+
+    public LayerId NextLayerId() => new((uint)Interlocked.Increment(ref _nextLayerId));
+
+    private static uint HighestLayerId(LayerNode node)
+    {
+        uint max = node.Id.Value;
+        if (node is GroupLayer g)
+            foreach (var c in g.Children)
+                max = Math.Max(max, HighestLayerId(c));
+        return max;
+    }
+
+    public DocumentRevision Publish(DocumentRevision next)
+    {
+        var previous = Interlocked.Exchange(ref _current, next);
+        previous.Release(); // drop the old publishing reference
+        return next;
+    }
+
+    // Swap the current-for-display revision WITHOUT appending an undo entry (doc 00 §Two-tier model):
+    // used for live scrub previews and to restore the pinned baseline on commit/cancel. Unlike Publish
+    // (which adopts the caller's created-list reference), this takes the chain's OWN reference via
+    // TryRetain — the volatile-preview path then releases every created revision unconditionally,
+    // leaving exactly the chain's ref. The caller must keep a live reference to `revision` (a session
+    // pin or a fresh created revision), so TryRetain cannot observe zero.
+    public void PublishVolatile(DocumentRevision revision)
+    {
+        // Self-publish guard: republishing the already-current revision (commit with no preview shown,
+        // or an idempotent re-publish) would Exchange it for itself and then Release it — dropping the
+        // live publishing reference toward zero and freeing the tree out from under the document.
+        if (ReferenceEquals(Volatile.Read(ref _current), revision))
+            return;
+        if (!revision.TryRetain())
+            throw new InvalidOperationException(
+                "PublishVolatile target has already been released to zero"
+            );
+        var previous = Interlocked.Exchange(ref _current, revision);
+        previous.Release(); // drop the previously-current publishing reference
+    }
+
+    // Progress is guaranteed: Publish's Interlocked.Exchange (barrier) is sequenced before
+    // previous.Release() (barrier), so a reader that observes c's refcount hit zero will also
+    // observe the advanced _current on reload — the retry never spins on the same dead revision.
+    //
+    // That argument assumes a Publish is in flight to do the advancing, which is a CALLER's obligation
+    // and not something this loop can check. Once Document.CloseAsync has dropped _current's publishing
+    // reference there is no Publish left, the refcount stays at zero and this spins forever. So every
+    // caller that can race a close has to exclude it rather than rely on the loop noticing:
+    // Document.RearmInteractive takes the interactive-state gate, RecoveryManager drains its in-flight
+    // snapshot before the close tears the revision down.
+    public DocumentRevision Pin()
+    {
+        while (true)
+        {
+            var c = Current;
+            if (!c.TryRetain())
+                continue; // c hit zero concurrently; reload Current — must not resurrect a freed revision
+            if (ReferenceEquals(c, Current))
+                return c; // won the race: c is still current
+            c.Release(); // superseded mid-pin; retry
+        }
+    }
+}

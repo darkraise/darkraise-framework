@@ -1,0 +1,166 @@
+using System.IO.Compression;
+using System.Text.Json;
+using Darkraise.Imaging.Compositing;
+using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Formats.Wic;
+using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Tiles;
+
+namespace Darkraise.Imaging.Formats.Dfp;
+
+public sealed record DfpSaveOptions(int PreviewMaxEdge = 2048);
+
+// Assembles the .dfp Zip64 container (doc 10 §The .dfp container). Entry order is BINDING and fixed:
+//   1. mimetype      STORED, first — "application/x-darkfoto" (externally inspectable)
+//   2. manifest.json Deflate — the DTO graph, written with FINAL tile offsets
+//   3. preview.png   STORED — already PNG-compressed
+//   4. profiles/<hash>.icc + metadata/{exif.bin,xmp.xml} — when present (absent in M1)
+//   5. tiles/000001.bin … STORED chunks — tiles are individually Deflate-compressed inside
+//
+// Offset finalization: the serializer streams every non-uniform tile through ChunkCollector, which assigns a
+// CHUNK-RELATIVE (chunk, offset, length, crc32) as each tile lands. ToManifest therefore returns a manifest
+// whose tile map is already final, so the writer serializes first, then places the chunks, and never patches
+// the manifest — a reader resolves a tile by opening tiles/{chunk+1:D6}.bin and seeking to the offset.
+//
+// Zip64 auto-enables on the seekable output (documents can exceed 4 GiB). WIC (for the preview) and the tile
+// store (for the flattened composite) are injected — Task 11's SaveAsync supplies the engine's real instances.
+internal sealed class DfpWriter
+{
+    private readonly WicEncoder _wic;
+    private readonly TileStore _store;
+    private readonly Darkraise.Imaging.Color.ColorEngine _color;
+
+    public DfpWriter(WicEncoder wic, TileStore store, Darkraise.Imaging.Color.ColorEngine color)
+    {
+        ArgumentNullException.ThrowIfNull(wic);
+        ArgumentNullException.ThrowIfNull(store);
+        _wic = wic;
+        _store = store;
+        _color = color;
+    }
+
+    public SaveResult Write(
+        Stream output,
+        DocumentRevision revision,
+        DfpSaveOptions options,
+        DfpUnknownNodeSidecar? unknownNodes,
+        IProgress<OperationProgress>? progress,
+        CancellationToken ct
+    )
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(revision);
+        ArgumentNullException.ThrowIfNull(options);
+        if (!output.CanSeek)
+            throw new FileFormatException("The .dfp container requires a seekable output stream.");
+
+        long startPos = output.Position;
+
+        // Phase 1 — serialize: the collector fills the manifest's chunk-relative tile offsets as it stages
+        // chunks. The document's unknown-node sidecar is threaded so a .dfp opened and re-saved re-emits its
+        // forward-compat nodes verbatim (doc 10 §Versioning round-trip promise).
+        var collector = new ChunkCollector(new DeflateTileCodec(), progress, ct);
+        var manifest = new DfpDocumentSerializer().ToManifest(revision, collector, unknownNodes);
+        var chunks = collector.FinishChunks();
+
+        // Phase 2 — preview: composite the flattened document and box-downscale to <= maxEdge. The Compositor
+        // is disposed before returning so its regenerable composite cache releases every pool ref, leaving the
+        // tile pool balanced.
+        progress?.Report(new OperationProgress(null, "Rendering preview"));
+        byte[] preview;
+        using (var compositor = new Compositor(new LayerTreeCompositeProvider(), _store))
+        {
+            var sampler = new CompositeSampler(compositor);
+            preview = DfpPreview.RenderPng(revision, options.PreviewMaxEdge, _wic, sampler, ct);
+        }
+
+        // Phase 3 — place: entries in the mandated order; the manifest offsets are already final.
+        try
+        {
+            using var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true);
+            WriteStored(zip, "mimetype", "application/x-darkfoto"u8);
+            using (var entry = zip.CreateEntry("manifest.json", CompressionLevel.Optimal).Open())
+                JsonSerializer.Serialize(entry, manifest, DfpJsonContext.Default.DfpManifest);
+            WriteStored(zip, "preview.png", preview);
+            WriteProfilesAndMetadata(zip, manifest, revision.Metadata);
+
+            int n = 1;
+            foreach (var chunk in chunks)
+            {
+                ct.ThrowIfCancellationRequested();
+                progress?.Report(new OperationProgress((double)n / chunks.Count, "Writing tiles"));
+                using var e = zip.CreateEntry($"tiles/{n:D6}.bin", CompressionLevel.NoCompression)
+                    .Open();
+                e.Write(chunk);
+                n++;
+            }
+        }
+        catch (IOException ex)
+        {
+            throw new FileFormatException("Failed to write the .dfp container.", ex);
+        }
+
+        progress?.Report(new OperationProgress(1.0, "Done"));
+        return new SaveResult(
+            output.Position - startPos,
+            collector.TileCount,
+            WasIncremental: false
+        );
+    }
+
+    private static void WriteStored(ZipArchive zip, string name, ReadOnlySpan<byte> content)
+    {
+        using var entry = zip.CreateEntry(name, CompressionLevel.NoCompression).Open();
+        entry.Write(content);
+    }
+
+    // profiles/<hash>.icc and metadata/{exif.bin,xmp.xml} occupy this slot in the entry order (doc 10).
+    //
+    // The ICC half is now live. Without it a reopened document carried a profile REFERENCE that nothing
+    // could resolve — the id is a content hash of bytes the container did not hold — so the canvas fell
+    // back to sRGB and every embedded-profile document came back desaturated with no warning.
+    //
+    // The metadata half writes the RAW blocks (owner decision, 2026-08-10) rather than our own carrier:
+    // a .dfp entry has to mean what doc 10 says it means, so another tool can read exif.bin and
+    // xmp.xml. The carrier stays an in-memory implementation detail and is never persisted.
+    private void WriteProfilesAndMetadata(
+        ZipArchive zip,
+        DfpManifest manifest,
+        DocumentMetadata metadata
+    )
+    {
+        if (!metadata.ExifBlock.IsEmpty)
+        {
+            WriteStored(zip, "metadata/exif.bin", metadata.ExifBlock.Span);
+        }
+        if (!metadata.XmpBlock.IsEmpty)
+        {
+            WriteStored(zip, "metadata/xmp.xml", metadata.XmpBlock.Span);
+        }
+
+        if (!ProfileEntryName(manifest.Canvas.ProfileRef, out string? name))
+        {
+            return; // a built-in: its id names it outright and it carries no bytes to store
+        }
+        if (!_color.TryGetProfile(new ColorProfileId(manifest.Canvas.ProfileRef), out var profile))
+        {
+            return; // unresolvable at save time; the reference is written either way
+        }
+        WriteStored(zip, name!, profile.IccBytes.Span);
+    }
+
+    // Embedded profiles are identified by a content hash written as "icc:<hex>"; the hex is the entry
+    // name, so a reader can find the bytes from the reference alone with no manifest addition.
+    internal static bool ProfileEntryName(string profileRef, out string? name)
+    {
+        const string prefix = "icc:";
+        if (!profileRef.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            name = null;
+            return false;
+        }
+        name = $"profiles/{profileRef[prefix.Length..]}.icc";
+        return true;
+    }
+}
