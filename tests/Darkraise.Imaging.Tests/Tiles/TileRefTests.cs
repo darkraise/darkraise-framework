@@ -19,9 +19,7 @@ public sealed class TileRefTests
     {
         var r = TileRef.InlineUniform(0x3FFF_FFFF_FFFF_FFFFul);
         Assert.Equal(0x3FFF_FFFF_FFFF_FFFFul, r.Payload);
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
-            TileRef.InlineUniform(0x4000_0000_0000_0000ul)
-        );
+        Assert.Throws<ArgumentOutOfRangeException>(() => TileRef.InlineUniform(0x4000_0000_0000_0000ul));
     }
 
     [Fact]

@@ -34,8 +34,7 @@ public sealed class ImageCompareTests
         return b;
     }
 
-    private static ToleranceSpec Tol(double max, double? mean = null) =>
-        new(max, mean, null, null, ReferenceBasis.Self, null);
+    private static ToleranceSpec Tol(double max, double? mean = null) => new(max, mean, null, null, ReferenceBasis.Self, null);
 
     [Fact]
     public void Diff_WithinTolerance_Passes()

@@ -46,9 +46,7 @@ public sealed class DiagnosticsTests
         var tempPath = Path.Combine(Path.GetTempPath(), $"darkfoto-marks-{Guid.NewGuid():N}.log");
         try
         {
-            VerificationHooks.ResetForTests(
-                new Dictionary<string, string?> { ["DARKFOTO_MARKS"] = tempPath }
-            );
+            VerificationHooks.ResetForTests(new Dictionary<string, string?> { ["DARKFOTO_MARKS"] = tempPath });
             Parallel.For(0, 500, i => VerificationHooks.Mark($"m{i}"));
 
             var lines = File.ReadAllLines(tempPath);

@@ -20,10 +20,7 @@ internal static class DcpTestCorpus
         {
             dir = dir.Parent;
         }
-        return Path.Combine(
-            dir!.FullName,
-            "assets/verification/corpus/dcp/sony-ilce6400-adobe-standard.dcp"
-        );
+        return Path.Combine(dir!.FullName, "assets/verification/corpus/dcp/sony-ilce6400-adobe-standard.dcp");
     }
 
     /// <summary>
@@ -42,10 +39,7 @@ internal static class DcpTestCorpus
         {
             dir = dir.Parent;
         }
-        return Path.Combine(
-            dir!.FullName,
-            "assets/verification/corpus/dcp/sony-ilce6400-adobe-standard-no-tables.dcp"
-        );
+        return Path.Combine(dir!.FullName, "assets/verification/corpus/dcp/sony-ilce6400-adobe-standard-no-tables.dcp");
     }
 
     /// <summary>

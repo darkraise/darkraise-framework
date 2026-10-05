@@ -94,9 +94,7 @@ public sealed class RobertsonLocusTests
     [Fact]
     public void UvRoundTrips_WithinTolerance_AcrossTheRange()
     {
-        foreach (
-            double kelvin in new[] { 2000.0, 2856.0, 4000.0, 5500.0, 6500.0, 12000.0, 40000.0 }
-        )
+        foreach (double kelvin in new[] { 2000.0, 2856.0, 4000.0, 5500.0, 6500.0, 12000.0, 40000.0 })
         foreach (double tint in new[] { -100.0, 0.0, 100.0 })
         {
             RobertsonLocus.UvFor(kelvin, tint, out double u, out double v);

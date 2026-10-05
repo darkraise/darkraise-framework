@@ -17,10 +17,6 @@ internal static class IccTestProfiles
             1.8 => IccFixtures.Bytes("gamma-1.8.icc"),
             2.2 => IccFixtures.Bytes("gamma-2.2.icc"),
             2.6 => IccFixtures.Bytes("gamma-2.6.icc"),
-            _ => throw new ArgumentOutOfRangeException(
-                nameof(gamma),
-                gamma,
-                "No committed fixture has this gamma."
-            ),
+            _ => throw new ArgumentOutOfRangeException(nameof(gamma), gamma, "No committed fixture has this gamma."),
         };
 }

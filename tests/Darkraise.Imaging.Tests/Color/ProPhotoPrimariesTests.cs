@@ -6,8 +6,7 @@ namespace Darkraise.Imaging.Tests.Color;
 public sealed class ProPhotoPrimariesTests
 {
     // sRGB linear -> XYZ -> ProPhoto linear, both matrices D65-referenced (Matrix3.cs:80).
-    private static Matrix3 SRgbToProPhoto() =>
-        Matrix3.ProPhotoToXyz.Inverse().Multiply(Matrix3.SRgbToXyz);
+    private static Matrix3 SRgbToProPhoto() => Matrix3.ProPhotoToXyz.Inverse().Multiply(Matrix3.SRgbToXyz);
 
     [Fact]
     public void SRgbWhite_LandsOnProPhotoWhite()
@@ -42,14 +41,8 @@ public sealed class ProPhotoPrimariesTests
         foreach (var (r0, g0, b0) in new[] { (1f, 0f, 0f), (0f, 1f, 0f), (0f, 0f, 1f) })
         {
             fwd.Apply(r0, g0, b0, out float r, out float g, out float b);
-            Assert.True(
-                r >= -0.0001f && g >= -0.0001f && b >= -0.0001f,
-                $"({r},{g},{b}) left the gamut"
-            );
-            Assert.True(
-                r <= 1.0001f && g <= 1.0001f && b <= 1.0001f,
-                $"({r},{g},{b}) exceeded unity"
-            );
+            Assert.True(r >= -0.0001f && g >= -0.0001f && b >= -0.0001f, $"({r},{g},{b}) left the gamut");
+            Assert.True(r <= 1.0001f && g <= 1.0001f && b <= 1.0001f, $"({r},{g},{b}) exceeded unity");
         }
     }
 }

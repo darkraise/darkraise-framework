@@ -16,9 +16,7 @@ public sealed class IccProfileReaderTests
 
         Assert.Equal(ColorSpaceClass.Rgb, profile.ColorSpace);
         foreach (float encoded in new[] { 0f, 0.02f, 0.25f, 0.5f, 0.75f, 1f })
-            Assert.True(
-                Math.Abs(Srgb.Decode(encoded) - profile.Trc.Red.ToLinear(encoded)) < 0.001f
-            );
+            Assert.True(Math.Abs(Srgb.Decode(encoded) - profile.Trc.Red.ToLinear(encoded)) < 0.001f);
     }
 
     [Theory]
@@ -42,17 +40,12 @@ public sealed class IccProfileReaderTests
         // s15Fixed16 precision. Columns are recovered by applying unit vectors (Matrix3 has no
         // element accessor), with IccProfileLoadTests' tolerance.
         const float tolerance = 0.003f;
-        foreach (
-            (float r, float g, float b) in ((float, float, float)[])
-                [(1, 0, 0), (0, 1, 0), (0, 0, 1)]
-        )
+        foreach ((float r, float g, float b) in ((float, float, float)[])[(1, 0, 0), (0, 1, 0), (0, 0, 1)])
         {
             profile.RgbToXyz.Apply(r, g, b, out float ax, out float ay, out float az);
             Matrix3.SRgbToXyz.Apply(r, g, b, out float ex, out float ey, out float ez);
             Assert.True(
-                Math.Abs(ax - ex) < tolerance
-                    && Math.Abs(ay - ey) < tolerance
-                    && Math.Abs(az - ez) < tolerance,
+                Math.Abs(ax - ex) < tolerance && Math.Abs(ay - ey) < tolerance && Math.Abs(az - ez) < tolerance,
                 $"primary ({r},{g},{b}) mapped to ({ax},{ay},{az}), expected about ({ex},{ey},{ez})"
             );
         }
@@ -92,14 +85,11 @@ public sealed class IccProfileReaderTests
     [InlineData("bad-truncated.icc")]
     [InlineData("bad-magic.icc")]
     [InlineData("bad-too-many-tags.icc")]
-    public void AnUnreadableHeader_IsMalformed(string name) =>
-        Assert.Throws<MalformedFileException>(() => Read(name));
+    public void AnUnreadableHeader_IsMalformed(string name) => Assert.Throws<MalformedFileException>(() => Read(name));
 
     [Fact]
     public void AnEmptyBuffer_IsMalformed() =>
-        Assert.Throws<MalformedFileException>(() =>
-            IccProfileReader.Read(ReadOnlyMemory<byte>.Empty)
-        );
+        Assert.Throws<MalformedFileException>(() => IccProfileReader.Read(ReadOnlyMemory<byte>.Empty));
 
     [Theory]
     [InlineData("bad-colorant-past-end.icc")]
@@ -111,15 +101,11 @@ public sealed class IccProfileReaderTests
     [InlineData("bad-trc-past-end.icc")]
     [InlineData("bad-trc-zero-size.icc")]
     [InlineData("bad-curve-count.icc")]
-    public void AnUnreadableRedCurve_FallsBackToSrgb(string name) =>
-        Assert.Same(SrgbToneCurve.Instance, Read(name).Trc.Red);
+    public void AnUnreadableRedCurve_FallsBackToSrgb(string name) => Assert.Same(SrgbToneCurve.Instance, Read(name).Trc.Red);
 
     // The description tag's payload, patched in place: a hostile count or record size must never
     // reach a slice, whatever it multiplies to.
-    private static byte[] WithDescriptionPayload(
-        string fixture,
-        params (int At, uint Value)[] patches
-    )
+    private static byte[] WithDescriptionPayload(string fixture, params (int At, uint Value)[] patches)
     {
         byte[] bytes = IccFixtures.Bytes(fixture);
         int tagCount = (int)BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(128));
@@ -141,14 +127,9 @@ public sealed class IccProfileReaderTests
     [InlineData(0x80000000u, 0x80000000u)]
     [InlineData(0xFFFFFFFFu, 12u)]
     [InlineData(2u, 0xFFFFFFFFu)]
-    public void AMultiLocalizedDescription_WhoseRecordsOverflowTheTag_FallsBackToTheDefaultName(
-        uint count,
-        uint recordSize
-    )
+    public void AMultiLocalizedDescription_WhoseRecordsOverflowTheTag_FallsBackToTheDefaultName(uint count, uint recordSize)
     {
-        var profile = IccProfileReader.Read(
-            WithDescriptionPayload("desc-multilang-us.icc", (8, count), (12, recordSize))
-        );
+        var profile = IccProfileReader.Read(WithDescriptionPayload("desc-multilang-us.icc", (8, count), (12, recordSize)));
 
         Assert.Equal("Embedded ICC profile", profile.Description);
     }
@@ -156,9 +137,7 @@ public sealed class IccProfileReaderTests
     [Fact]
     public void ATextDescription_WhoseLengthOverrunsTheTag_FallsBackToTheDefaultName()
     {
-        var profile = IccProfileReader.Read(
-            WithDescriptionPayload("v2-srgb.icc", (8, 0xFFFFFFFFu))
-        );
+        var profile = IccProfileReader.Read(WithDescriptionPayload("v2-srgb.icc", (8, 0xFFFFFFFFu)));
 
         Assert.Equal("Embedded ICC profile", profile.Description);
     }
@@ -191,25 +170,18 @@ public sealed class IccProfileReaderTests
     // Function 4 with sRGB's constants and f 0.001: the linear toe starts at 0.001 rather than 0.
     [Fact]
     public void ParametricFunction4_RaisesTheToeByItsOffset() =>
-        AssertCurve(
-            "para-type4.icc",
-            x => x >= 0.04045 ? Srgb.Decode((float)x) : (x / 12.92) + 0.001,
-            0.0004
-        );
+        AssertCurve("para-type4.icc", x => x >= 0.04045 ? Srgb.Decode((float)x) : (x / 12.92) + 0.001, 0.0004);
 
     [Fact]
-    public void ATabulatedCurve_InterpolatesItsEntries() =>
-        AssertCurve("table-256.icc", x => x * x, 0.002);
+    public void ATabulatedCurve_InterpolatesItsEntries() => AssertCurve("table-256.icc", x => x * x, 0.002);
 
     [Fact]
-    public void AV2Srgb_DecodesLikeSrgb() =>
-        AssertCurve("v2-srgb.icc", x => Srgb.Decode((float)x), 0.002);
+    public void AV2Srgb_DecodesLikeSrgb() => AssertCurve("v2-srgb.icc", x => Srgb.Decode((float)x), 0.002);
 
     [Fact]
     public void ANonAsciiDescription_IsFoldedToLatin1BytesAndQuestionMarks() =>
         Assert.Equal("Caf� profil ?", Read("desc-non-ascii.icc").Description);
 
     [Fact]
-    public void AV2TextDescription_IsRead() =>
-        Assert.Equal("sRGB built-in", Read("v2-srgb.icc").Description);
+    public void AV2TextDescription_IsRead() => Assert.Equal("sRGB built-in", Read("v2-srgb.icc").Description);
 }

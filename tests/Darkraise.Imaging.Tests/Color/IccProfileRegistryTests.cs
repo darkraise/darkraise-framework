@@ -96,11 +96,7 @@ public sealed class IccProfileRegistryTests
         var registered = engine.RegisterProfile(IccTestProfiles.SRgb());
 
         var transform = engine.GetTransform(
-            new ColorTransformKey(
-                registered.Id,
-                ColorProfile.DisplayP3.Id,
-                PixelLayout.Bgra8Straight
-            )
+            new ColorTransformKey(registered.Id, ColorProfile.DisplayP3.Id, PixelLayout.Bgra8Straight)
         );
 
         // Registered sRGB to Display P3 is a real conversion, so it must not collapse to identity.

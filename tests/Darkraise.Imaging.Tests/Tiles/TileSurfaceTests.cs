@@ -10,12 +10,7 @@ public sealed class TileSurfaceTests
     public void CreateUniform_AllTilesReportTheUniformValue_NoBuffersAllocated()
     {
         var store = TileStore.CreateForTests(512L * 1024 * 1024);
-        var s = TileSurface.CreateUniform(
-            new SizeI(10_000, 10_000),
-            TileFormat.Bgra8,
-            0xFFFF0000ul,
-            store
-        );
+        var s = TileSurface.CreateUniform(new SizeI(10_000, 10_000), TileFormat.Bgra8, 0xFFFF0000ul, store);
         Assert.Equal((40, 40), (s.TilesX, s.TilesY));
         Assert.True(s.TryGetUniform(new TileIndex(39, 39), out var v));
         Assert.Equal(0xFFFF0000ul, v);
@@ -26,12 +21,7 @@ public sealed class TileSurfaceTests
     public void CreateUniform_FullWidthBgra16_GoesThroughInternTable()
     {
         var store = TileStore.CreateForTests(512L * 1024 * 1024);
-        var s = TileSurface.CreateUniform(
-            new SizeI(512, 512),
-            TileFormat.Bgra16,
-            ulong.MaxValue,
-            store
-        );
+        var s = TileSurface.CreateUniform(new SizeI(512, 512), TileFormat.Bgra16, ulong.MaxValue, store);
         Assert.True(s.TryGetUniform(new TileIndex(0, 0), out var v));
         Assert.Equal(ulong.MaxValue, v);
         Assert.Equal(TileRefKind.InternedUniform, s.GetRef(new TileIndex(0, 0)).Kind);

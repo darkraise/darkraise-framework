@@ -11,14 +11,7 @@ public sealed class HsvMathTests
     [InlineData(0f, 0f, 1f, 240f, 1f, 1f)]
     [InlineData(0f, 1f, 1f, 180f, 1f, 1f)]
     [InlineData(0.5f, 0.5f, 0.5f, 0f, 0f, 0.5f)]
-    public void RgbToHsv_MatchesTheStandardDefinition(
-        float r,
-        float g,
-        float b,
-        float h,
-        float s,
-        float v
-    )
+    public void RgbToHsv_MatchesTheStandardDefinition(float r, float g, float b, float h, float s, float v)
     {
         HsvMath.RgbToHsv(r, g, b, out float ah, out float @as, out float av);
         Assert.Equal(h, ah, 4);

@@ -24,11 +24,7 @@ public sealed class FormatFoundationsTests
     [Fact]
     public void ImportWarning_CarriesKindAndLayerName()
     {
-        var w = new ImportWarning(
-            ImportWarningKind.DevelopSourceMissing,
-            "RAW source not found",
-            "Background"
-        );
+        var w = new ImportWarning(ImportWarningKind.DevelopSourceMissing, "RAW source not found", "Background");
         Assert.Equal(ImportWarningKind.DevelopSourceMissing, w.Kind);
         Assert.Equal("Background", w.LayerName);
     }

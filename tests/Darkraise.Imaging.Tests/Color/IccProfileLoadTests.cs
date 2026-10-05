@@ -43,9 +43,7 @@ public sealed class IccProfileLoadTests
     [Fact]
     public void LoadProfile_OfAnEmptyBuffer_ReportsMalformed()
     {
-        Assert.Throws<MalformedFileException>(() =>
-            ColorEngine.LoadProfile(ReadOnlyMemory<byte>.Empty)
-        );
+        Assert.Throws<MalformedFileException>(() => ColorEngine.LoadProfile(ReadOnlyMemory<byte>.Empty));
     }
 
     [Fact]
@@ -65,18 +63,13 @@ public sealed class IccProfileLoadTests
         // Tolerance is loose enough for the profile's fixed-point colorant encoding, tight enough
         // that an unadapted D50 matrix fails (its entries differ in the third decimal).
         const float tolerance = 0.003f;
-        foreach (
-            (float r, float g, float b) in ((float, float, float)[])
-                [(1, 0, 0), (0, 1, 0), (0, 0, 1)]
-        )
+        foreach ((float r, float g, float b) in ((float, float, float)[])[(1, 0, 0), (0, 1, 0), (0, 0, 1)])
         {
             profile.RgbToXyz.Apply(r, g, b, out float ax, out float ay, out float az);
             Matrix3.SRgbToXyz.Apply(r, g, b, out float ex, out float ey, out float ez);
 
             Assert.True(
-                Math.Abs(ax - ex) < tolerance
-                    && Math.Abs(ay - ey) < tolerance
-                    && Math.Abs(az - ez) < tolerance,
+                Math.Abs(ax - ex) < tolerance && Math.Abs(ay - ey) < tolerance && Math.Abs(az - ez) < tolerance,
                 $"Primary ({r},{g},{b}) mapped to ({ax},{ay},{az}); expected about ({ex},{ey},{ez}). "
                     + "A D50 matrix that was never adapted to D65 fails here."
             );
