@@ -16,8 +16,5 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Darkraise.Imaging.Tests" />
     <InternalsVisibleTo Include="Darkraise.Imaging.Testing" />
-    <!-- D-IM11: darkfoto's core compiles against the base's internals until phase 1d moves it here. -->
-    <InternalsVisibleTo Include="Darkfoto.Engine" />
-    <InternalsVisibleTo Include="Darkfoto.Engine.Tests" />
   </ItemGroup>
 </Project>
