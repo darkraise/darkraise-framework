@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using Darkraise.Automation.Interop;
 using Darkraise.Automation.Types;
 using Darkraise.Automation.Windows;
@@ -8,93 +7,104 @@ namespace Darkraise.Automation.Input;
 /// <summary>
 /// Static class for mouse operations.
 /// </summary>
+/// <remarks>
+/// Clicks, moves and drags take a <see cref="CancellationToken"/>. It is checked before every injected event and
+/// ends every hold, click or movement delay early; a button the call pressed is released before the
+/// <see cref="OperationCanceledException"/> propagates.
+/// </remarks>
 public static class Mouse
 {
     /// <summary>Gets the current cursor position.</summary>
-    public static AutoPoint Position
-    {
-        get
-        {
-            NativeMethods.GetCursorPos(out var pt);
-            return new AutoPoint(pt.X, pt.Y);
-        }
-    }
+    public static AutoPoint Position => InputSink.Current.GetCursorPos();
 
     /// <summary>Left-clicks at the specified screen coordinates.</summary>
-    public static void Click(int x, int y) => ClickCore(MouseButton.Left, x, y, 1);
+    public static void Click(int x, int y, CancellationToken cancellationToken = default) =>
+        ClickCore(MouseButton.Left, x, y, 1, cancellationToken);
 
     /// <summary>Left-clicks at the specified point.</summary>
-    public static void Click(AutoPoint point) => Click(point.X, point.Y);
+    public static void Click(AutoPoint point, CancellationToken cancellationToken = default) =>
+        Click(point.X, point.Y, cancellationToken);
 
     /// <summary>Left-clicks at coordinates relative to a window's client area.</summary>
-    public static void Click(WindowHandle window, int x, int y)
+    public static void Click(WindowHandle window, int x, int y, CancellationToken cancellationToken = default)
     {
         var pt = window.ClientToScreen(new AutoPoint(x, y));
-        Click(pt.X, pt.Y);
+        Click(pt.X, pt.Y, cancellationToken);
     }
 
     /// <summary>Left-clicks at coordinates relative to a window using Coord.</summary>
-    public static void Click(WindowHandle window, Coord x, Coord y)
+    public static void Click(WindowHandle window, Coord x, Coord y, CancellationToken cancellationToken = default)
     {
         var rect = window.ClientRect;
         var sx = x.Resolve(0, rect.Width);
         var sy = y.Resolve(0, rect.Height);
-        Click(window, sx, sy);
+        Click(window, sx, sy, cancellationToken);
     }
 
     /// <summary>Right-clicks at the specified screen coordinates.</summary>
-    public static void RightClick(int x, int y) => ClickCore(MouseButton.Right, x, y, 1);
+    public static void RightClick(int x, int y, CancellationToken cancellationToken = default) =>
+        ClickCore(MouseButton.Right, x, y, 1, cancellationToken);
 
     /// <summary>Right-clicks at coordinates relative to a window's client area.</summary>
-    public static void RightClick(WindowHandle window, int x, int y)
+    public static void RightClick(WindowHandle window, int x, int y, CancellationToken cancellationToken = default)
     {
         var pt = window.ClientToScreen(new AutoPoint(x, y));
-        RightClick(pt.X, pt.Y);
+        RightClick(pt.X, pt.Y, cancellationToken);
     }
 
     /// <summary>Double-clicks at the specified screen coordinates.</summary>
-    public static void DoubleClick(int x, int y) => ClickCore(MouseButton.Left, x, y, 2);
+    public static void DoubleClick(int x, int y, CancellationToken cancellationToken = default) =>
+        ClickCore(MouseButton.Left, x, y, 2, cancellationToken);
 
     /// <summary>Double-clicks at coordinates relative to a window's client area.</summary>
-    public static void DoubleClick(WindowHandle window, int x, int y)
+    public static void DoubleClick(WindowHandle window, int x, int y, CancellationToken cancellationToken = default)
     {
         var pt = window.ClientToScreen(new AutoPoint(x, y));
-        DoubleClick(pt.X, pt.Y);
+        DoubleClick(pt.X, pt.Y, cancellationToken);
     }
 
     /// <summary>Middle-clicks at the specified screen coordinates.</summary>
-    public static void MiddleClick(int x, int y) => ClickCore(MouseButton.Middle, x, y, 1);
+    public static void MiddleClick(int x, int y, CancellationToken cancellationToken = default) =>
+        ClickCore(MouseButton.Middle, x, y, 1, cancellationToken);
 
     /// <summary>Clicks with the specified button at the specified coordinates.</summary>
-    public static void ClickEx(MouseButton button, int x, int y, int clickCount = 1) => ClickCore(button, x, y, clickCount);
+    public static void ClickEx(
+        MouseButton button,
+        int x,
+        int y,
+        int clickCount = 1,
+        CancellationToken cancellationToken = default
+    ) => ClickCore(button, x, y, clickCount, cancellationToken);
 
     /// <summary>Moves the cursor to the specified screen coordinates.</summary>
-    public static void Move(int x, int y)
+    public static void Move(int x, int y, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var speed = AutomationSettings.Mouse.MoveSpeed;
         if (speed <= 0)
         {
-            NativeMethods.SetCursorPos(x, y);
+            InputSink.Current.SetCursorPos(x, y);
             return;
         }
-        SmoothMove(x, y, speed);
+        SmoothMove(x, y, speed, cancellationToken);
     }
 
     /// <summary>Moves the cursor to a point.</summary>
-    public static void Move(AutoPoint point) => Move(point.X, point.Y);
+    public static void Move(AutoPoint point, CancellationToken cancellationToken = default) =>
+        Move(point.X, point.Y, cancellationToken);
 
     /// <summary>Moves the cursor relative to a window's client area.</summary>
-    public static void Move(WindowHandle window, int x, int y)
+    public static void Move(WindowHandle window, int x, int y, CancellationToken cancellationToken = default)
     {
         var pt = window.ClientToScreen(new AutoPoint(x, y));
-        Move(pt.X, pt.Y);
+        Move(pt.X, pt.Y, cancellationToken);
     }
 
     /// <summary>Moves the cursor by a relative offset.</summary>
-    public static void MoveBy(int dx, int dy)
+    public static void MoveBy(int dx, int dy, CancellationToken cancellationToken = default)
     {
         var pos = Position;
-        Move(pos.X + dx, pos.Y + dy);
+        Move(pos.X + dx, pos.Y + dy, cancellationToken);
     }
 
     /// <summary>Presses the left mouse button down.</summary>
@@ -117,30 +127,55 @@ public static class Mouse
     public static void HWheel(int clicks) => SendMouseEvent(NativeConstants.MOUSEEVENTF_HWHEEL, (uint)(clicks * 120));
 
     /// <summary>Drags from one point to another using the left mouse button.</summary>
-    public static void Drag(int x1, int y1, int x2, int y2, MouseButton button = MouseButton.Left)
+    /// <remarks>A cancelled drag releases the button where the cursor is, which can drop the item early.</remarks>
+    public static void Drag(
+        int x1,
+        int y1,
+        int x2,
+        int y2,
+        MouseButton button = MouseButton.Left,
+        CancellationToken cancellationToken = default
+    )
     {
         var (downFlag, upFlag, data) = GetButtonFlags(button);
-        Move(x1, y1);
+        Move(x1, y1, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         SendMouseEvent(downFlag, data);
-        var holdTime = AutomationSettings.Mouse.ClickHoldTime;
-        if (holdTime > 0)
-            Thread.Sleep(holdTime);
-        Move(x2, y2);
-        if (holdTime > 0)
-            Thread.Sleep(holdTime);
-        SendMouseEvent(upFlag, data);
+        try
+        {
+            var holdTime = AutomationSettings.Mouse.ClickHoldTime;
+            Delay(holdTime, cancellationToken);
+            Move(x2, y2, cancellationToken);
+            Delay(holdTime, cancellationToken);
+        }
+        finally
+        {
+            SendMouseEvent(upFlag, data);
+        }
     }
 
     /// <summary>Drags from one point to another.</summary>
-    public static void Drag(AutoPoint from, AutoPoint to, MouseButton button = MouseButton.Left) =>
-        Drag(from.X, from.Y, to.X, to.Y, button);
+    public static void Drag(
+        AutoPoint from,
+        AutoPoint to,
+        MouseButton button = MouseButton.Left,
+        CancellationToken cancellationToken = default
+    ) => Drag(from.X, from.Y, to.X, to.Y, button, cancellationToken);
 
     /// <summary>Drags relative to a window's client area.</summary>
-    public static void Drag(WindowHandle window, int x1, int y1, int x2, int y2, MouseButton button = MouseButton.Left)
+    public static void Drag(
+        WindowHandle window,
+        int x1,
+        int y1,
+        int x2,
+        int y2,
+        MouseButton button = MouseButton.Left,
+        CancellationToken cancellationToken = default
+    )
     {
         var pt1 = window.ClientToScreen(new AutoPoint(x1, y1));
         var pt2 = window.ClientToScreen(new AutoPoint(x2, y2));
-        Drag(pt1.X, pt1.Y, pt2.X, pt2.Y, button);
+        Drag(pt1.X, pt1.Y, pt2.X, pt2.Y, button, cancellationToken);
     }
 
     /// <summary>Waits for a mouse click.</summary>
@@ -166,28 +201,33 @@ public static class Mouse
         );
     }
 
-    static void ClickCore(MouseButton button, int x, int y, int clickCount)
+    static void ClickCore(MouseButton button, int x, int y, int clickCount, CancellationToken cancellationToken)
     {
         var opts = AutomationSettings.Mouse;
-        Move(x, y);
+        Move(x, y, cancellationToken);
 
         var (downFlag, upFlag, data) = GetButtonFlags(button);
 
         for (int i = 0; i < clickCount; i++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             SendMouseEvent(downFlag, data);
-            if (opts.ClickHoldTime > 0)
-                Thread.Sleep(opts.ClickHoldTime);
-            SendMouseEvent(upFlag, data);
-            if (i < clickCount - 1 && opts.ClickSpeed > 0)
-                Thread.Sleep(opts.ClickSpeed);
+            try
+            {
+                Delay(opts.ClickHoldTime, cancellationToken);
+            }
+            finally
+            {
+                SendMouseEvent(upFlag, data);
+            }
+            if (i < clickCount - 1)
+                Delay(opts.ClickSpeed, cancellationToken);
         }
 
-        if (opts.ClickSpeed > 0)
-            Thread.Sleep(opts.ClickSpeed);
+        Delay(opts.ClickSpeed, cancellationToken);
     }
 
-    static (uint down, uint up, uint data) GetButtonFlags(MouseButton button) =>
+    internal static (uint down, uint up, uint data) GetButtonFlags(MouseButton button) =>
         button switch
         {
             MouseButton.Left => (NativeConstants.MOUSEEVENTF_LEFTDOWN, NativeConstants.MOUSEEVENTF_LEFTUP, 0),
@@ -197,6 +237,12 @@ public static class Mouse
             MouseButton.X2 => (NativeConstants.MOUSEEVENTF_XDOWN, NativeConstants.MOUSEEVENTF_XUP, NativeConstants.XBUTTON2),
             _ => (NativeConstants.MOUSEEVENTF_LEFTDOWN, NativeConstants.MOUSEEVENTF_LEFTUP, 0),
         };
+
+    static void Delay(int milliseconds, CancellationToken cancellationToken)
+    {
+        if (milliseconds > 0)
+            AutomationWait.Ms(milliseconds, cancellationToken);
+    }
 
     static void SendMouseEvent(uint flags, uint data)
     {
@@ -208,16 +254,17 @@ public static class Mouse
                 Mouse = new MOUSEINPUT { Flags = flags, MouseData = data },
             },
         };
-        NativeMethods.SendInput(1, [input], Marshal.SizeOf<INPUT>());
+        InputSink.Current.SendInput([input]);
     }
 
-    static void SmoothMove(int targetX, int targetY, int durationMs)
+    static void SmoothMove(int targetX, int targetY, int durationMs, CancellationToken cancellationToken)
     {
-        NativeMethods.GetCursorPos(out var start);
+        var start = InputSink.Current.GetCursorPos();
         var startTime = Environment.TickCount64;
 
         while (true)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var elapsed = Environment.TickCount64 - startTime;
             if (elapsed >= durationMs)
                 break;
@@ -227,13 +274,13 @@ public static class Mouse
             t = 1 - Math.Pow(1 - t, 3);
             var cx = (int)(start.X + (targetX - start.X) * t);
             var cy = (int)(start.Y + (targetY - start.Y) * t);
-            NativeMethods.SetCursorPos(cx, cy);
-            // NOTE: Thread.Sleep(1) has approximately 15 ms resolution on Windows due to the default
+            InputSink.Current.SetCursorPos(cx, cy);
+            // NOTE: A 1 ms wait has approximately 15 ms resolution on Windows due to the default
             // system timer resolution. Use timeBeginPeriod(1) before this loop if higher precision
             // is required, and restore it with timeEndPeriod(1) afterwards.
-            Thread.Sleep(1);
+            AutomationWait.Ms(1, cancellationToken);
         }
 
-        NativeMethods.SetCursorPos(targetX, targetY);
+        InputSink.Current.SetCursorPos(targetX, targetY);
     }
 }
