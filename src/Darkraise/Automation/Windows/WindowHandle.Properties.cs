@@ -90,6 +90,56 @@ public readonly partial struct WindowHandle
         }
     }
 
+    /// <summary>
+    /// True if the process that owns this window runs with an elevated token.
+    /// </summary>
+    /// <remarks>
+    /// A process that is not elevated cannot move, close or send input to such a window (UIPI). False for a null or
+    /// destroyed window, and when the owning process cannot be queried, which is the case for processes of other
+    /// accounts such as SYSTEM services.
+    /// </remarks>
+    public bool IsElevated
+    {
+        get
+        {
+            if (IsNull)
+                return false;
+            NativeMethods.GetWindowThreadProcessId(_handle, out var pid);
+            if (pid == 0)
+                return false;
+
+            var process = NativeMethods.OpenProcess(NativeConstants.PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+            if (process == 0)
+                return false;
+            try
+            {
+                if (!NativeMethods.OpenProcessToken(process, NativeMethods.TOKEN_QUERY, out var token))
+                    return false;
+                try
+                {
+                    var buffer = Marshal.AllocHGlobal(sizeof(uint));
+                    try
+                    {
+                        return NativeMethods.GetTokenInformation(token, NativeMethods.TokenElevation, buffer, sizeof(uint), out _)
+                            && Marshal.ReadInt32(buffer) != 0;
+                    }
+                    finally
+                    {
+                        Marshal.FreeHGlobal(buffer);
+                    }
+                }
+                finally
+                {
+                    NativeMethods.CloseHandle(token);
+                }
+            }
+            finally
+            {
+                NativeMethods.CloseHandle(process);
+            }
+        }
+    }
+
     /// <summary>Gets the thread ID that created the window.</summary>
     public uint ThreadId => NativeMethods.GetWindowThreadProcessId(_handle, out _);
 
