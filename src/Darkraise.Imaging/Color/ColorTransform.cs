@@ -8,11 +8,7 @@ public enum PixelLayout : byte
     Bgra16Straight,
 }
 
-public readonly record struct ColorTransformKey(
-    ColorProfileId From,
-    ColorProfileId To,
-    PixelLayout Layout
-);
+public readonly record struct ColorTransformKey(ColorProfileId From, ColorProfileId To, PixelLayout Layout);
 
 public sealed class ColorTransform
 {
@@ -21,13 +17,7 @@ public sealed class ColorTransform
     private readonly ToneCurveSet _from;
     private readonly ToneCurveSet _to;
 
-    internal ColorTransform(
-        Matrix3 srcToDst,
-        bool isIdentity,
-        PixelLayout layout,
-        ToneCurveSet from,
-        ToneCurveSet to
-    )
+    internal ColorTransform(Matrix3 srcToDst, bool isIdentity, PixelLayout layout, ToneCurveSet from, ToneCurveSet to)
     {
         _srcToDst = srcToDst;
         IsIdentity = isIdentity;

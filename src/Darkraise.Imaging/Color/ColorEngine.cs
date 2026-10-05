@@ -79,21 +79,14 @@ public sealed class ColorEngine : IDisposable
     /// now: LUT-based profiles carry no colorant tags and are reported as unsupported rather than
     /// silently resolved to sRGB.
     /// </summary>
-    public static ColorProfile LoadProfile(ReadOnlyMemory<byte> iccBytes) =>
-        IccProfileReader.Read(iccBytes);
+    public static ColorProfile LoadProfile(ReadOnlyMemory<byte> iccBytes) => IccProfileReader.Read(iccBytes);
 
     private ColorTransform Build(ColorTransformKey key)
     {
         var from = Resolve(key.From);
         var to = Resolve(key.To);
         if (from.Id == to.Id)
-            return new ColorTransform(
-                Matrix3.Identity,
-                isIdentity: true,
-                key.Layout,
-                from.Trc,
-                to.Trc
-            ); // export fast path
+            return new ColorTransform(Matrix3.Identity, isIdentity: true, key.Layout, from.Trc, to.Trc); // export fast path
         var srcToDst = to.RgbToXyz.Inverse().Multiply(from.RgbToXyz); // src-linear -> XYZ -> dest-linear
         return new ColorTransform(srcToDst, isIdentity: false, key.Layout, from.Trc, to.Trc);
     }
@@ -102,8 +95,7 @@ public sealed class ColorEngine : IDisposable
     // transforms through its real primaries. An id that is still unknown falls back to sRGB rather
     // than throwing, because a transform is requested on the render path where refusing to draw is
     // worse than drawing untagged.
-    private ColorProfile Resolve(ColorProfileId id) =>
-        TryGetProfile(id, out var profile) ? profile : ColorProfile.SRgb;
+    private ColorProfile Resolve(ColorProfileId id) => TryGetProfile(id, out var profile) ? profile : ColorProfile.SRgb;
 
     public void Dispose() { }
 }

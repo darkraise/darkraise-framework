@@ -17,8 +17,4 @@ public enum ImportWarningKind
     CameraProfileMissing,
 }
 
-public sealed record ImportWarning(
-    ImportWarningKind Kind,
-    string Message,
-    string? LayerName = null
-);
+public sealed record ImportWarning(ImportWarningKind Kind, string Message, string? LayerName = null);

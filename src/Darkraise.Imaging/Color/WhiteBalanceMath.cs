@@ -60,8 +60,7 @@ internal static class WhiteBalanceMath
     /// closeness, which is the one link between this file and the D65-referenced rails in
     /// <see cref="Matrix3"/> that no arithmetic here depends on and so nothing here would catch.
     /// </summary>
-    internal static void ReferenceWhiteXy(out double x, out double y) =>
-        CctToXy(ReferenceTemperatureK, out x, out y);
+    internal static void ReferenceWhiteXy(out double x, out double y) => CctToXy(ReferenceTemperatureK, out x, out y);
 
     /// <summary>
     /// Bradford adaptation FROM the illuminant the user says the scene was lit by, TO the reference
@@ -210,14 +209,8 @@ internal static class WhiteBalanceMath
         double inverse3 = inverse2 * inverse;
         x =
             temperatureK <= 4000
-                ? -0.2661239e9 * inverse3
-                    - 0.2343589e6 * inverse2
-                    + 0.8776956e3 * inverse
-                    + 0.179910
-                : -3.0258469e9 * inverse3
-                    + 2.1070379e6 * inverse2
-                    + 0.2226347e3 * inverse
-                    + 0.240390;
+                ? -0.2661239e9 * inverse3 - 0.2343589e6 * inverse2 + 0.8776956e3 * inverse + 0.179910
+                : -3.0258469e9 * inverse3 + 2.1070379e6 * inverse2 + 0.2226347e3 * inverse + 0.240390;
         double x2 = x * x;
         double x3 = x2 * x;
         y = temperatureK switch

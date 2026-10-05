@@ -19,9 +19,7 @@ public readonly struct TileRef : IEquatable<TileRef>
     public ulong Payload => _bits & PayloadMask;
     public bool IsUniform => Kind != TileRefKind.Buffer;
     public int BufferHandle =>
-        Kind == TileRefKind.Buffer
-            ? (int)Payload
-            : throw new InvalidOperationException("Not a buffer ref.");
+        Kind == TileRefKind.Buffer ? (int)Payload : throw new InvalidOperationException("Not a buffer ref.");
 
     public static readonly TileRef Transparent;
 
@@ -34,8 +32,7 @@ public readonly struct TileRef : IEquatable<TileRef>
     public static TileRef InternedUniform(int tableIndex) =>
         new(((ulong)TileRefKind.InternedUniform << TagShift) | (uint)tableIndex);
 
-    public static TileRef Buffer(int handle) =>
-        new(((ulong)TileRefKind.Buffer << TagShift) | (uint)handle);
+    public static TileRef Buffer(int handle) => new(((ulong)TileRefKind.Buffer << TagShift) | (uint)handle);
 
     public ulong ResolveUniform(UniformValueTable interns) =>
         Kind switch

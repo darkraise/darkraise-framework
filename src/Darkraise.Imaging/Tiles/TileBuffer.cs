@@ -60,9 +60,7 @@ internal sealed class TileBuffer
     // tile and recycles the handle rather than this object: pooling TileBuffer instances would leave
     // every reused one permanently unreclaimable.
     private bool TryClaimReclaim() =>
-        Volatile.Read(ref _pinCount) == 0
-        && Volatile.Read(ref _refCount) == 0
-        && Interlocked.Exchange(ref _reclaimed, 1) == 0;
+        Volatile.Read(ref _pinCount) == 0 && Volatile.Read(ref _refCount) == 0 && Interlocked.Exchange(ref _reclaimed, 1) == 0;
 
     public void Seal() => IsSealed = true;
 

@@ -6,10 +6,7 @@ namespace Darkraise.Imaging.Kernels;
 
 public delegate void TileKernelAction(TileIndex tile, CancellationToken ct);
 
-public readonly record struct TileJobOptions(
-    JobLane Lane = JobLane.Background,
-    int? WorkerOverride = null
-);
+public readonly record struct TileJobOptions(JobLane Lane = JobLane.Background, int? WorkerOverride = null);
 
 public static class TileJobs
 {
@@ -93,9 +90,7 @@ public static class TileJobs
         }
         done.Wait(CancellationToken.None); // caller is an engine worker or test thread
         if (errors.TryDequeue(out var first))
-            throw first is OperationCanceledException
-                ? first
-                : new AggregateException(errors.Prepend(first));
+            throw first is OperationCanceledException ? first : new AggregateException(errors.Prepend(first));
         ct.ThrowIfCancellationRequested();
     }
 }

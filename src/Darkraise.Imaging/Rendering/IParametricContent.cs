@@ -6,12 +6,7 @@ namespace Darkraise.Imaging.Rendering;
 // A rasterization request for one region of a parametric content unit at one scale (doc 07 §Vector
 // rasterization into the compositor). The caller owns Target and its delta/publication lifecycle —
 // Rasterize only writes straight RGBA into the tiles overlapping Region; it never completes the writer.
-public readonly record struct ContentRasterRequest(
-    RectI Region,
-    double Scale,
-    SurfaceWriter Target,
-    CancellationToken Ct
-);
+public readonly record struct ContentRasterRequest(RectI Region, double Scale, SurfaceWriter Target, CancellationToken Ct);
 
 // The single seam through which doc 01's renderer pulls text/shape/effect pixels (doc 07). Doc 01 caches
 // the output per (ContentVersion, scale bucket); this contract is the rasterization primitive only.

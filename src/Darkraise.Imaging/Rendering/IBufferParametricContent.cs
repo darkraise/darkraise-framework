@@ -10,11 +10,5 @@ namespace Darkraise.Imaging.Rendering;
 // row-major over `region` (stride = region.Width * format.BytesPerPixel), transparent outside coverage.
 internal interface IBufferParametricContent
 {
-    void RasterizeToBuffer(
-        RectI region,
-        double scale,
-        Span<byte> dest,
-        TileFormat format,
-        CancellationToken ct
-    );
+    void RasterizeToBuffer(RectI region, double scale, Span<byte> dest, TileFormat format, CancellationToken ct);
 }

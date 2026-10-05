@@ -12,17 +12,7 @@ internal readonly struct Matrix3
         _m21,
         _m22;
 
-    public Matrix3(
-        float m00,
-        float m01,
-        float m02,
-        float m10,
-        float m11,
-        float m12,
-        float m20,
-        float m21,
-        float m22
-    )
+    public Matrix3(float m00, float m01, float m02, float m10, float m11, float m12, float m20, float m21, float m22)
     {
         _m00 = m00;
         _m01 = m01;
@@ -59,10 +49,7 @@ internal readonly struct Matrix3
 
     public Matrix3 Inverse()
     {
-        float det =
-            _m00 * (_m11 * _m22 - _m12 * _m21)
-            - _m01 * (_m10 * _m22 - _m12 * _m20)
-            + _m02 * (_m10 * _m21 - _m11 * _m20);
+        float det = _m00 * (_m11 * _m22 - _m12 * _m21) - _m01 * (_m10 * _m22 - _m12 * _m20) + _m02 * (_m10 * _m21 - _m11 * _m20);
         float inv = 1f / det;
         return new(
             (_m11 * _m22 - _m12 * _m21) * inv,

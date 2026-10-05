@@ -11,6 +11,5 @@ public static class DepthMath
     public static TileFormat ToTileFormat(ColorDepth depth, TileChannels ch) =>
         new(depth == ColorDepth.Bpc8 ? PixelDepth.Unorm8 : PixelDepth.Unorm16, ch);
 
-    public static ColorDepth FromTileFormat(TileFormat f) =>
-        f.Depth == PixelDepth.Unorm8 ? ColorDepth.Bpc8 : ColorDepth.Bpc16;
+    public static ColorDepth FromTileFormat(TileFormat f) => f.Depth == PixelDepth.Unorm8 ? ColorDepth.Bpc8 : ColorDepth.Bpc16;
 }

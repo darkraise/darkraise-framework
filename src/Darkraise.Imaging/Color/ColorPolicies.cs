@@ -13,11 +13,7 @@ public enum ImportColorPolicy
     DiscardEmbedded,
 }
 
-public readonly record struct ImportColorDecision(
-    ColorProfileId Working,
-    bool NeedsConversion,
-    ImportWarning? Warning
-);
+public readonly record struct ImportColorDecision(ColorProfileId Working, bool NeedsConversion, ImportWarning? Warning);
 
 public readonly record struct ExportColorDecision(ColorProfileId Target, bool NeedsConversion);
 
@@ -41,16 +37,8 @@ public static class ColorPolicies
 
         return policy switch
         {
-            ImportColorPolicy.PreserveEmbedded => new ImportColorDecision(
-                embeddedId,
-                NeedsConversion: false,
-                Warning: null
-            ),
-            ImportColorPolicy.ConvertToWorking => new ImportColorDecision(
-                workingDefault,
-                NeedsConversion: true,
-                Warning: null
-            ),
+            ImportColorPolicy.PreserveEmbedded => new ImportColorDecision(embeddedId, NeedsConversion: false, Warning: null),
+            ImportColorPolicy.ConvertToWorking => new ImportColorDecision(workingDefault, NeedsConversion: true, Warning: null),
             _ => new ImportColorDecision(
                 workingDefault,
                 NeedsConversion: false,
@@ -63,10 +51,7 @@ public static class ColorPolicies
         };
     }
 
-    public static ExportColorDecision PlanExport(
-        ColorProfileId documentProfile,
-        ExportColorMode mode
-    ) =>
+    public static ExportColorDecision PlanExport(ColorProfileId documentProfile, ExportColorMode mode) =>
         mode switch
         {
             ExportColorMode.ConvertToSRgb => new ExportColorDecision(

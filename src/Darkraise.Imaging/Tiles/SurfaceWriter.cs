@@ -6,10 +6,7 @@ public sealed class SurfaceWriter : IDisposable
 {
     private readonly TileSurface _source;
     private readonly TileStore _store;
-    private readonly Dictionary<
-        TileIndex,
-        (TileRef Before, TileRef After, TileBuffer? Buffer)
-    > _touched = new();
+    private readonly Dictionary<TileIndex, (TileRef Before, TileRef After, TileBuffer? Buffer)> _touched = new();
     private bool _completed;
 
     internal SurfaceWriter(TileSurface source, TileStore store)
@@ -35,11 +32,7 @@ public sealed class SurfaceWriter : IDisposable
         }
         else
         {
-            TileSurface.FillUniform(
-                buffer.Data!,
-                _source.Format,
-                before.ResolveUniform(_store.Interns)
-            );
+            TileSurface.FillUniform(buffer.Data!, _source.Format, before.ResolveUniform(_store.Interns));
         }
         _store.Diagnostics.AddTileBuffersCloned(1);
         ReleasePendingAfter(index);
@@ -53,9 +46,7 @@ public sealed class SurfaceWriter : IDisposable
         var before = _touched.TryGetValue(index, out var t) ? t.Before : _source.GetRef(index);
         ReleasePendingAfter(index);
         TileRef after =
-            value <= (1ul << 62) - 1
-                ? TileRef.InlineUniform(value)
-                : TileRef.InternedUniform(_store.Interns.Intern(value));
+            value <= (1ul << 62) - 1 ? TileRef.InlineUniform(value) : TileRef.InternedUniform(_store.Interns.Intern(value));
         _touched[index] = (before, after, null);
     }
 
@@ -76,9 +67,7 @@ public sealed class SurfaceWriter : IDisposable
         foreach (var (index, t) in _touched)
         {
             t.Buffer?.Seal(); // sealed once published (doc 01)
-            int pageIdx =
-                (index.Y >> TileSurface.PageBits) * _source.PagesX
-                + (index.X >> TileSurface.PageBits);
+            int pageIdx = (index.Y >> TileSurface.PageBits) * _source.PagesX + (index.X >> TileSurface.PageBits);
             if (copiedPages.Add(pageIdx))
                 pages[pageIdx] = (TileRef[])pages[pageIdx].Clone();
             pages[pageIdx][((index.Y & 31) << TileSurface.PageBits) | (index.X & 31)] = t.After;

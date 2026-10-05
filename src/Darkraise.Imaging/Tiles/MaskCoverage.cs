@@ -29,12 +29,7 @@ internal static class MaskCoverage
             return false;
 
         var size = mask.Size;
-        if (
-            region.X < 0
-            || region.Y < 0
-            || region.Right > size.Width
-            || region.Bottom > size.Height
-        )
+        if (region.X < 0 || region.Y < 0 || region.Right > size.Width || region.Bottom > size.Height)
             return false;
 
         const int T = TileFormat.TileSize;
@@ -48,10 +43,7 @@ internal static class MaskCoverage
         {
             // (byte) rather than a comparison against 255ul: the Alpha8 uniform convention is the raw
             // coverage byte in the low bits, which is how MaskPixelReader.Load reads it back.
-            if (
-                !mask.Surface.TryGetUniform(new TileIndex(tx, ty), out ulong value)
-                || (byte)value != 255
-            )
+            if (!mask.Surface.TryGetUniform(new TileIndex(tx, ty), out ulong value) || (byte)value != 255)
                 return false;
         }
         return true;

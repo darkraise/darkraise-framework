@@ -42,9 +42,7 @@ internal static class IccProfileReader
             throw new MalformedFileException("An empty buffer is not an ICC profile.");
 
         ReadOnlySpan<byte> bytes = iccBytes.Span;
-        var tags =
-            ReadTagTable(bytes)
-            ?? throw new MalformedFileException("The bytes are not a readable ICC profile.");
+        var tags = ReadTagTable(bytes) ?? throw new MalformedFileException("The bytes are not a readable ICC profile.");
 
         uint space = BinaryPrimitives.ReadUInt32BigEndian(bytes[16..]);
         var colorSpace = space switch
@@ -52,16 +50,11 @@ internal static class IccProfileReader
             SpaceRgb => ColorSpaceClass.Rgb,
             SpaceGray => ColorSpaceClass.Gray,
             SpaceCmyk => ColorSpaceClass.Cmyk,
-            _ => throw new UnsupportedFormatException(
-                $"ICC colour space 0x{space:X8} is not supported."
-            ),
+            _ => throw new UnsupportedFormatException($"ICC colour space 0x{space:X8} is not supported."),
         };
 
         string description = ReadDescription(bytes, tags);
-        var rgbToXyz =
-            colorSpace == ColorSpaceClass.Rgb
-                ? ReadAdaptedPrimaries(bytes, tags)
-                : Matrix3.SRgbToXyz;
+        var rgbToXyz = colorSpace == ColorSpaceClass.Rgb ? ReadAdaptedPrimaries(bytes, tags) : Matrix3.SRgbToXyz;
         var trc =
             colorSpace == ColorSpaceClass.Rgb
                 ? new ToneCurveSet(
@@ -71,14 +64,7 @@ internal static class IccProfileReader
                 )
                 : ToneCurveSet.Srgb;
 
-        return new ColorProfile(
-            new ColorProfileId(ContentId(bytes)),
-            description,
-            colorSpace,
-            rgbToXyz,
-            iccBytes,
-            trc
-        );
+        return new ColorProfile(new ColorProfileId(ContentId(bytes)), description, colorSpace, rgbToXyz, iccBytes, trc);
     }
 
     // Entries a reader cannot use are skipped rather than fatal, so one bad tag costs that tag alone.
@@ -115,17 +101,12 @@ internal static class IccProfileReader
         uint signature
     ) => tags.TryGetValue(signature, out var t) ? bytes.Slice(t.Offset, t.Size) : default;
 
-    private static uint TypeOf(ReadOnlySpan<byte> tag) =>
-        tag.Length >= 8 ? BinaryPrimitives.ReadUInt32BigEndian(tag) : 0;
+    private static uint TypeOf(ReadOnlySpan<byte> tag) => tag.Length >= 8 ? BinaryPrimitives.ReadUInt32BigEndian(tag) : 0;
 
-    private static double S15Fixed16(ReadOnlySpan<byte> b) =>
-        BinaryPrimitives.ReadInt32BigEndian(b) / 65536.0;
+    private static double S15Fixed16(ReadOnlySpan<byte> b) => BinaryPrimitives.ReadInt32BigEndian(b) / 65536.0;
 
     // ICC stores colorants adapted to the D50 connection space; every built-in matrix here is D65.
-    private static Matrix3 ReadAdaptedPrimaries(
-        ReadOnlySpan<byte> bytes,
-        Dictionary<uint, (int, int)> tags
-    )
+    private static Matrix3 ReadAdaptedPrimaries(ReadOnlySpan<byte> bytes, Dictionary<uint, (int, int)> tags)
     {
         var r = ReadXyz(Tag(bytes, tags, TagRedColorant));
         var g = ReadXyz(Tag(bytes, tags, TagGreenColorant));
@@ -153,11 +134,7 @@ internal static class IccProfileReader
         return (S15Fixed16(tag[8..]), S15Fixed16(tag[12..]), S15Fixed16(tag[16..]));
     }
 
-    private static ToneCurve ReadToneCurve(
-        ReadOnlySpan<byte> bytes,
-        Dictionary<uint, (int, int)> tags,
-        uint signature
-    )
+    private static ToneCurve ReadToneCurve(ReadOnlySpan<byte> bytes, Dictionary<uint, (int, int)> tags, uint signature)
     {
         var evaluate = CurveOf(Tag(bytes, tags, signature));
         if (evaluate is null)
@@ -254,10 +231,7 @@ internal static class IccProfileReader
         };
     }
 
-    private static string ReadDescription(
-        ReadOnlySpan<byte> bytes,
-        Dictionary<uint, (int, int)> tags
-    )
+    private static string ReadDescription(ReadOnlySpan<byte> bytes, Dictionary<uint, (int, int)> tags)
     {
         var tag = Tag(bytes, tags, TagDescription);
         string? text = TypeOf(tag) switch

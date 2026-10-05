@@ -32,12 +32,7 @@ public sealed class TileSurface
     public static TileSurface CreateUniform(SizeI size, TileFormat format, ulong uniformValue) =>
         CreateUniform(size, format, uniformValue, store: null);
 
-    internal static TileSurface CreateUniform(
-        SizeI size,
-        TileFormat format,
-        ulong uniformValue,
-        TileStore? store
-    )
+    internal static TileSurface CreateUniform(SizeI size, TileFormat format, ulong uniformValue, TileStore? store)
     {
         TileRef uniform =
             uniformValue <= (1ul << 62) - 1

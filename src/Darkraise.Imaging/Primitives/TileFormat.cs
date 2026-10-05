@@ -16,8 +16,7 @@ public readonly record struct TileFormat(PixelDepth Depth, TileChannels Channels
 {
     public const int TileSize = 256;
 
-    public int BytesPerPixel =>
-        (Channels == TileChannels.Alpha ? 1 : 4) * (Depth == PixelDepth.Unorm16 ? 2 : 1);
+    public int BytesPerPixel => (Channels == TileChannels.Alpha ? 1 : 4) * (Depth == PixelDepth.Unorm16 ? 2 : 1);
 
     public int BytesPerTile => BytesPerPixel * TileSize * TileSize;
 
