@@ -555,3 +555,56 @@ A move cannot be mutation-swept meaningfully; the guard is that every test moves
 
 It is recorded because findings 1, 2 and 4 would each have stopped phase 2a's step 4 or 5, findings 6 to 8 would have
 left 2a red at step 6 or blocked 2b, and finding 5 would have shipped a change in which shortcut wins.
+
+## 9. Amendments made while planning phase 2a
+
+Planning read the code at the level a task needs, through four surveys of darkfoto (settings, commands and keys, the
+window builder, the test infrastructure), and refined the design in ten places. None changes an owner decision
+(D-ED1 to D-ED3); where they differ from the sections above, this section governs.
+
+1. **Three plans, not two** (amends §3.8). Phase 2a splits into **2a-1, seams** — the application name, the settings
+   seam, the commands' window hook, the namespace sort, the editor-layer architecture test and every upward edge cut
+   — and **2a-2, extraction** — the session and workspace out of `ShellWindowBuilder`, `EditorStatus`, the dialog
+   host, the save flow, the projects, the testing library, the test sort, the minimal host and the guards. 2a-2's
+   plan is written after 2a-1 lands, because its instructions are line ranges in a `ShellWindowBuilder` that 2a-1
+   edits. 2b follows 2a-2 as before. The plans are
+   `docs/superpowers/plans/2026-10-06-imaging-2a1-seams.md`, `…-2a2-extract.md` and `…-2b-move.md`.
+2. **`CommandId` stays one enum and moves to the editor whole** (amends §3.4 and D-ED5). Its eleven application
+   members — `NewDocument`, `Open`, `Save`, `SaveAs`, `ExportAs`, `CloseDocument`, `Exit`, `Preferences`,
+   `ShowShortcutCheatSheet`, `OpenLogFolder`, `ShowAbout` — are declared by the editor and registered by the host,
+   as WPF's `ApplicationCommands` are. Splitting it would have touched 105 files, 109 `[InlineData]` attributes that
+   need compile-time constants, and GuiVerify's mixed dictionaries, for no behaviour. One dispatcher, owned by the
+   session from 2a-2, holds both halves' handlers; one `ShortcutTable` and one resolution follow for free, so
+   override precedence, the Shortcuts page and the cheat sheet are unchanged. Persisted overrides keep their keys.
+   A host that registers no handler for an application id (the modder's Save) sees `TryHandleKey` return false for
+   its chord and handles the key itself.
+3. **The workspace exposes its parts** (amends §3.2). GuiVerify derives every sample point from the canvas
+   control's bounds and requires every control the shell docks to be a direct child of the window
+   (`Shell/ShellWindowBuilder.cs:1948-1953`), so a workspace that wrapped the canvas in a container would break
+   every on-screen check without failing a build. `ImageEditorWorkspace` is therefore a component, not a control: it
+   owns the canvas, the two rulers, the rail, the options bar and the panel pane and exposes them; darkfoto docks
+   them exactly as today, and `CreateView()` composes them into one control for a host that wants one (the modder,
+   and the minimal host test).
+4. **The host supplies the document set** (amends §3.2 and D-ED4's last sentence). `IEditorDocuments` — the open
+   documents as a `ReadOnlyObservableCollection<DocumentWorkspace>`, the active one, and `ActiveChanged` — is what
+   the editor reads; darkfoto's `DocumentRegistry` implements it. The session keeps no list of its own, and
+   `session.Documents`, `DocumentAdded` and `Adopt` are dropped. Recovery adoption stays in darkfoto entirely:
+   `IRecoveryPort` and `EngineRecoveryPort` move to the shell with the recovery prompt.
+5. **`DevelopSessionCoordinator` is workspace-held** (amends §3.2). It drives one workspace's panels and canvas.
+6. **Namespaces during 2a.** The editor folders (`Canvas`, `Controls`, `Develop`, `Dialogs`, `Input`, `Mvvm`,
+   `Panels`, `Ports`, `Tools`) keep their `Darkfoto.App.*` namespaces until 2a-2 creates the project. The editor
+   classes that live in `Shell/` and `Services/` today move in 2a-1 to `src/Darkfoto.App/Editor/` (namespace
+   `Darkfoto.App.Editor`); the shell's dialogs move from `Dialogs/` to `src/Darkfoto.App/Shell/Dialogs/` (namespace
+   `Darkfoto.App.Shell.Dialogs`); `IRecoveryPort` and its adapters move to `Shell/`.
+7. **`EditorSettings` is a projection** (amends §3.3). It holds `DarkfotoSettings`' existing `ToolOptions`, `View`,
+   `PanelLayout`, `ExportDefaults` and `Shortcuts` members, so `settings.json` gains no object. darkfoto's
+   `PreferencesEditorSettingsStore` projects it out of `PreferencesStore` and writes it back. `Changed` joins
+   `IEditorSettingsStore` in 2a-2, when the workspace first needs it.
+8. **`DocumentWorkspace` keeps its name** until 2b's rename commit makes it `EditorDocument`.
+9. **The tab-switch timing** (§5.1) is a GuiVerify developer tool, `tab-switch-timing`, run only by name. It opens
+   two pictures, activates them alternately twenty times through `DocumentRegistry.SetActive`, and times each switch
+   from activation until the canvas shows the incoming picture's pixels; it prints the median, minimum and maximum.
+10. **The application name's engine API** (§3.5): `ImagingProcess` holds the process-wide name (`Configure`,
+    `ApplicationName`, `DefaultApplicationName`); `ApplicationPaths` derives every path, prefix and variable name
+    from a name as pure functions, which darkfoto's pin test calls; `EngineRuntime.ApplicationName` reports the name
+    an engine resolved.
