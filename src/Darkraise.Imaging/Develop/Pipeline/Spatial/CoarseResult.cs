@@ -1,0 +1,156 @@
+using System.Collections.Concurrent;
+using Darkraise.Imaging.Primitives;
+
+namespace Darkraise.Imaging.Develop;
+
+/// <summary>The level the coarse pass runs at (spec §3.3): the first whose long edge is 768 px or less.</summary>
+internal static class CoarseLevel
+{
+    internal const int MaxLongEdge = 768;
+
+    internal static int CeilShift(int value, int level) => (value + (1 << level) - 1) >> level;
+
+    internal static int For(SizeI canvas)
+    {
+        int longEdge = Math.Max(canvas.Width, canvas.Height);
+        int level = 0;
+        while (CeilShift(longEdge, level) > MaxLongEdge)
+            level++;
+        return level;
+    }
+}
+
+/// <summary>
+/// Everything the coarse pass reads: what <see cref="CompiledDevelopPlan.Front"/> depends on, plus the
+/// two coarse controls. The source, the document primaries and the camera are fixed per provider.
+/// White balance compares by record equality, so temperature and tint count even in As Shot, which costs
+/// only a rebuild.
+/// </summary>
+internal sealed record CoarseKey(
+    WhiteBalanceSettings WhiteBalance,
+    double ExposureEv,
+    string? CameraProfileId,
+    long? CameraProfileBytes,
+    double Clarity,
+    double Dehaze,
+    PixelDepth Depth
+)
+{
+    internal static CoarseKey For(DevelopParameters p, PixelDepth depth) =>
+        new(
+            p.WhiteBalance,
+            p.Tone.ExposureEv,
+            p.CameraProfileId,
+            p.CameraProfileBytes,
+            p.Presence.Clarity,
+            p.Presence.Dehaze,
+            depth
+        );
+}
+
+/// <summary>
+/// Fast-guided-filter coefficients <c>ā</c>, <c>b̄</c> at one pyramid level (He and Sun 2015). A finer level
+/// reads them by bilinear interpolation between this level's pixel centres; a coarser level reads a
+/// <see cref="Downsampled"/> copy, whose level is that coarser level.
+/// </summary>
+internal sealed class CoefficientMap(int level, int width, int height, float[] a, float[] b)
+{
+    internal int Level { get; } = level;
+    internal int Width { get; } = width;
+    internal int Height { get; } = height;
+    internal float[] A { get; } = a;
+    internal float[] B { get; } = b;
+
+    internal CoefficientMap Downsampled(int level)
+    {
+        int f = 1 << (level - Level);
+        int w = (Width + f - 1) / f,
+            h = (Height + f - 1) / f;
+        var a = new float[w * h];
+        var b = new float[w * h];
+        for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++)
+        {
+            double sa = 0,
+                sb = 0;
+            int count = 0;
+            for (int j = y * f; j < Math.Min((y + 1) * f, Height); j++)
+            for (int i = x * f; i < Math.Min((x + 1) * f, Width); i++)
+            {
+                sa += A[j * Width + i];
+                sb += B[j * Width + i];
+                count++;
+            }
+            a[y * w + x] = (float)(sa / count);
+            b[y * w + x] = (float)(sb / count);
+        }
+        return new CoefficientMap(level, w, h, a, b);
+    }
+
+    /// <summary>The coefficients at level-<paramref name="level"/> pixel (<paramref name="x"/>,
+    /// <paramref name="y"/>). At or above this map's level it reads the map's own pixel, so a caller at
+    /// a coarser level passes the map <see cref="CoarseResult.MapsFor"/> returned.</summary>
+    internal void Sample(int level, int x, int y, out float a, out float b)
+    {
+        if (level >= Level)
+        {
+            int i = Math.Clamp(y, 0, Height - 1) * Width + Math.Clamp(x, 0, Width - 1);
+            a = A[i];
+            b = B[i];
+            return;
+        }
+        float scale = 1f / (1 << (Level - level));
+        float fx = (x + 0.5f) * scale - 0.5f,
+            fy = (y + 0.5f) * scale - 0.5f;
+        int x0 = (int)MathF.Floor(fx),
+            y0 = (int)MathF.Floor(fy);
+        float tx = fx - x0,
+            ty = fy - y0;
+        int xa = Math.Clamp(x0, 0, Width - 1),
+            xb = Math.Clamp(x0 + 1, 0, Width - 1),
+            ya = Math.Clamp(y0, 0, Height - 1) * Width,
+            yb = Math.Clamp(y0 + 1, 0, Height - 1) * Width;
+        a = Lerp(Lerp(A[ya + xa], A[ya + xb], tx), Lerp(A[yb + xa], A[yb + xb], tx), ty);
+        b = Lerp(Lerp(B[ya + xa], B[ya + xb], tx), Lerp(B[yb + xa], B[yb + xb], tx), ty);
+    }
+
+    private static float Lerp(float p, float q, float t) => p + (q - p) * t;
+}
+
+/// <summary>
+/// One coarse pass's output (spec §3.3): the haze colour and the dehaze and clarity coefficient maps
+/// at <see cref="Level"/>, each null when its control is zero. Coarser copies are built on first use,
+/// once, however many tile renders ask at the same time.
+/// </summary>
+internal sealed class CoarseResult(
+    int level,
+    (float R, float G, float B) haze,
+    CoefficientMap? dehaze,
+    CoefficientMap? clarity
+)
+{
+    private readonly ConcurrentDictionary<
+        int,
+        Lazy<(CoefficientMap? Dehaze, CoefficientMap? Clarity)>
+    > _coarser = new();
+
+    internal int Level { get; } = level;
+    internal (float R, float G, float B) Haze { get; } = haze;
+    internal CoefficientMap? Dehaze { get; } = dehaze;
+    internal CoefficientMap? Clarity { get; } = clarity;
+
+    internal (CoefficientMap? Dehaze, CoefficientMap? Clarity) MapsFor(int level)
+    {
+        if (level <= Level)
+            return (Dehaze, Clarity);
+        return _coarser
+            .GetOrAdd(
+                level,
+                l => new Lazy<(CoefficientMap?, CoefficientMap?)>(
+                    () => (Dehaze?.Downsampled(l), Clarity?.Downsampled(l)),
+                    LazyThreadSafetyMode.ExecutionAndPublication
+                )
+            )
+            .Value;
+    }
+}

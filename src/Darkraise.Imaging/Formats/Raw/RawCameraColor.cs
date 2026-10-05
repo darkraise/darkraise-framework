@@ -1,0 +1,44 @@
+namespace Darkraise.Imaging.Formats.Raw;
+
+/// <summary>
+/// The colour facts a raw file carries about the camera that made it, read through LibRaw's exported
+/// accessors. These are measurements from the file, not choices this code makes: <see cref="CamMul"/>
+/// is the white balance the photographer's camera recorded at capture, and <see cref="RgbCam"/> is the
+/// matrix that takes that camera's native sensor primaries to sRGB.
+/// </summary>
+/// <param name="CamMul">
+/// As-shot per-channel multipliers, four entries in LibRaw's order: R, G1, B, G2. The second green is
+/// separate because most Bayer sensors carry two green sites per cell.
+/// </param>
+/// <param name="PreMul">
+/// The camera's daylight (D65) neutral gains, four entries in LibRaw's order. Distinct from
+/// <see cref="CamMul"/>: that is the balance this particular photograph was shot at, this is the
+/// body's own calibration. LibRaw normalises <see cref="RgbCam"/> by these values, so recovering the
+/// DNG ColorMatrix means dividing them back out.
+/// <para>⚠ BEFORE DIVIDING BY THESE, read both of the following. They are measured from the corpus
+/// Sony ILCE-6400, which reports (2.6526406, 0.93576473, 1.4023277, 0).</para>
+/// <para>These gains arrive UNNORMALISED, exactly as LibRaw reports them -- this type passes the
+/// value through rather than scaling it, because scaling would invent a convention LibRaw did not
+/// state. Green is NOT unity: it is 0.936 on that body. Divide the array through by its green entry
+/// to get the ratios the matrix arithmetic actually wants.</para>
+/// <para>The fourth entry, the second green, is ZERO on a three-colour sensor -- it is absent, not
+/// merely small, so dividing by it faults. Substitute the first green for it, as dcraw does.</para>
+/// </param>
+/// <param name="RgbCam">
+/// The 3x4 camera-to-sRGB matrix, row-major, twelve entries. Four columns rather than three for the
+/// same reason: the fourth is the second green's contribution, and it is zero on three-colour sensors.
+/// </param>
+/// <remarks>
+/// ⚠ The three numeric members are arrays, so the equality a record struct generates is REFERENCE equality over
+/// them: two instances read from the same file, one after the other, compare unequal. Nothing compares
+/// these today -- the develop plan cache keys on <c>Parameters</c> alone -- but this type reaches
+/// <c>RawFileSource</c> and so <c>DevelopState</c>, and anything that starts comparing those inherits
+/// the surprise. Value semantics would mean writing <c>Equals</c> and <c>GetHashCode</c> by hand.
+/// </remarks>
+public readonly record struct RawCameraColor(
+    float[] CamMul,
+    float[] PreMul,
+    float[] RgbCam,
+    string Make,
+    string Model
+);

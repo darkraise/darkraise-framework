@@ -1,0 +1,20 @@
+namespace Darkraise.Imaging;
+
+public enum GpuMode
+{
+    Auto,
+    ForceOn,
+    Off,
+}
+
+public sealed record EngineOptions
+{
+    public long? MemoryBudgetBytes { get; init; } // default: 70% of physical RAM (FR-ENG-06)
+    public string? ScratchDirectory { get; init; } // user-selectable drive (FR-ENG-06)
+    public int? WorkerThreads { get; init; } // default: physical cores
+    public GpuMode Gpu { get; init; } = GpuMode.Auto;
+    public Func<Darkraise.Imaging.Gpu.ITileAccelerator>? AcceleratorFactory { get; init; }
+    public RecoveryOptions Recovery { get; init; } = new();
+    public Formats.Raw.IRawDecoder? RawDecoder { get; init; }
+    public IReadOnlyList<Formats.IImageCodecPlugin>? Codecs { get; init; }
+}

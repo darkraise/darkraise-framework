@@ -1,0 +1,72 @@
+using System.Collections.Immutable;
+using System.Text.Json.Serialization;
+using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Formats.Wic;
+using Darkraise.Imaging.Transforms;
+using Darkraise.Imaging.Color;
+
+namespace Darkraise.Imaging.Formats.Export;
+
+public enum ResizeAxis
+{
+    LongEdge,
+    Width,
+    Height,
+    Percent,
+}
+
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
+[JsonDerivedType(typeof(JpegOptions), "jpeg")]
+[JsonDerivedType(typeof(PngOptions), "png")]
+[JsonDerivedType(typeof(TiffOptions), "tiff")]
+[JsonDerivedType(typeof(WebPOptions), "webp")]
+public abstract record FormatOptions;
+
+public sealed record JpegOptions(int Quality, ChromaSubsampling Subsampling) : FormatOptions;
+
+public sealed record PngOptions(PixelDepthOption Depth, bool Alpha) : FormatOptions;
+
+public sealed record TiffOptions(TiffCompression Compression, PixelDepthOption Depth)
+    : FormatOptions;
+
+// The codec itself lands in Stage 7 (doc 10 §Export pipeline); the option shape is reserved now so
+// presets and the export dialog can round-trip a WebP choice before ExportService can encode one.
+public sealed record WebPOptions(bool Lossless, int Quality) : FormatOptions;
+
+// doc 08's resample-filter enum (Stage 4) — the same type Image Size uses, so export resize shares its
+// kernels and quality exactly.
+public sealed record ResizeOnExport(ResizeAxis Axis, double Value, ResampleFilter Filter);
+
+public sealed record ExportSettings(
+    FileFormat Format,
+    FormatOptions Options,
+    ResizeOnExport? Resize,
+    MetadataPolicy Metadata,
+    ExportColorMode ColorMode
+);
+
+/// <summary>
+/// What an export reports back. Warnings are lossy-but-successful outcomes (doc 00 rule): the file was
+/// written, but something the settings asked for could not be honoured — today, metadata that the
+/// destination container cannot carry.
+/// </summary>
+public sealed record ExportResult(ImmutableArray<Documents.OperationWarning> Warnings);
+
+public sealed record ExportPreset(string Name, ExportSettings Settings);
+
+public sealed record BatchRequest(
+    ImmutableArray<string> Inputs,
+    string OutputDirectory,
+    string NamingPattern,
+    ExportSettings Settings
+);
+
+public sealed record BatchItemError(string Path, string Message);
+
+public sealed record BatchReport(int Succeeded, int Failed, ImmutableArray<BatchItemError> Errors);
+
+public readonly record struct BatchProgress(
+    int CompletedFiles,
+    int TotalFiles,
+    OperationProgress Current
+);

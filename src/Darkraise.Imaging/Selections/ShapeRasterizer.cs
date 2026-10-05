@@ -1,0 +1,380 @@
+using System.Collections.Immutable;
+using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Tiles;
+
+namespace Darkraise.Imaging.Selections;
+
+public abstract record SelectionShape;
+
+public sealed record RectangleShape(RectD Rect) : SelectionShape;
+
+public sealed record EllipseShape(RectD Bounds) : SelectionShape;
+
+public sealed record PolygonShape(ImmutableArray<PointD> Points) : SelectionShape;
+
+// Directed edge; the winding sign follows A->B (downward = +1, upward = -1).
+internal readonly record struct Edge(PointD A, PointD B);
+
+// Internal because it consumes the internal TileStore; callers reach shape rasterization through the
+// public SetSelectionShapeCommand, and S6's Feather reuses SelectionKernels within this assembly.
+internal static class ShapeRasterizer
+{
+    // Rasterize a geometric shape into an Alpha8 coverage mask under nonzero winding. Every surface the
+    // fill materializes reports its delta through recordDelta so the caller (a command) can hand the
+    // written tiles to the adopting revision and release the pre-images.
+    public static MaskSurface Rasterize(
+        SelectionShape shape,
+        SizeI canvas,
+        bool antiAlias,
+        TileStore store,
+        Action<TileDeltaSet> recordDelta
+    )
+    {
+        var edges = shape switch
+        {
+            RectangleShape r => RectEdges(r.Rect),
+            EllipseShape e => FlattenEllipse(e.Bounds, chordError: 0.2),
+            PolygonShape p => ClosePolygon(p.Points),
+            _ => throw new ArgumentOutOfRangeException(nameof(shape)),
+        };
+        return CellRasterizer.Fill(edges, canvas, antiAlias, store, recordDelta);
+    }
+
+    private static Edge[] RectEdges(RectD r)
+    {
+        double left = r.X,
+            top = r.Y,
+            right = r.X + r.Width,
+            bottom = r.Y + r.Height;
+        var tl = new PointD(left, top);
+        var tr = new PointD(right, top);
+        var br = new PointD(right, bottom);
+        var bl = new PointD(left, bottom);
+        return new[] { new Edge(tl, tr), new Edge(tr, br), new Edge(br, bl), new Edge(bl, tl) };
+    }
+
+    private static Edge[] FlattenEllipse(RectD b, double chordError)
+    {
+        double rx = b.Width / 2,
+            ry = b.Height / 2,
+            cx = b.X + rx,
+            cy = b.Y + ry,
+            rmax = Math.Max(rx, ry);
+        // Segment count so the max chord deviation stays under chordError: dTheta <= 2*acos(1 - e/rmax).
+        int n = Math.Max(
+            8,
+            (int)Math.Ceiling(Math.PI / Math.Acos(Math.Max(1e-9, 1 - (chordError / rmax))))
+        );
+        var pts = ImmutableArray.CreateBuilder<PointD>(n);
+        for (int i = 0; i < n; i++)
+        {
+            double a = 2 * Math.PI * i / n;
+            pts.Add(new PointD(cx + (rx * Math.Cos(a)), cy + (ry * Math.Sin(a))));
+        }
+        return ClosePolygon(pts.MoveToImmutable());
+    }
+
+    private static Edge[] ClosePolygon(ImmutableArray<PointD> pts)
+    {
+        var edges = new Edge[pts.Length];
+        for (int i = 0; i < pts.Length; i++)
+            edges[i] = new Edge(pts[i], pts[(i + 1) % pts.Length]); // auto-closed
+        return edges;
+    }
+}
+
+// Signed-area cell accumulation (FreeType-smooth / stb_truetype class): per scanline, every edge
+// deposits a signed sub-pixel *area* into the cell it crosses and signed *cover* into the cell to its
+// right; a left-to-right prefix sum over cover plus the local area yields exact analytic coverage under
+// nonzero winding — no supersampling (doc 04 §Shape rasterization).
+internal static class CellRasterizer
+{
+    public static MaskSurface Fill(
+        Edge[] edges,
+        SizeI canvas,
+        bool antiAlias,
+        TileStore store,
+        Action<TileDeltaSet> recordDelta
+    )
+    {
+        int width = canvas.Width,
+            height = canvas.Height;
+        var surface = TileSurface.CreateUniform(canvas, TileFormat.Alpha8, 0);
+        using var writer = new SurfaceWriter(surface, store);
+
+        var (y0, y1) = RowSpan(edges, height);
+        var (colLo, colHi) = ColumnSpan(edges, width);
+        if (y1 > y0 && colHi > colLo)
+        {
+            const int T = TileFormat.TileSize;
+            var area = new float[width + 1]; // per-scanline local area, reused each row
+            var cover = new float[width + 1]; // per-scanline running cover, reused each row
+            var row = new byte[width];
+            int txLo = colLo / T,
+                txHi = (colHi - 1) / T;
+            for (int y = y0; y < y1; y++)
+            {
+                Array.Clear(area);
+                Array.Clear(cover);
+                foreach (var e in edges)
+                    DepositCell(e, y, area, cover, width);
+
+                float acc = 0f;
+                for (int x = 0; x < width; x++)
+                {
+                    acc += cover[x]; // winding integral
+                    float c = Math.Min(Math.Abs(acc + area[x]), 1f); // nonzero-winding coverage
+                    row[x] = antiAlias
+                        ? (byte)MathF.Round(c * 255f)
+                        : (c >= 0.5f ? (byte)255 : (byte)0);
+                }
+
+                int ty = y / T,
+                    ly = y % T;
+                int rowBase = ly * T;
+                for (int tx = txLo; tx <= txHi; tx++)
+                {
+                    int tileX0 = tx * T;
+                    int xEnd = Math.Min(width, tileX0 + T);
+                    var span = writer.GetTileSpan(new TileIndex(tx, ty));
+                    for (int x = tileX0; x < xEnd; x++)
+                        span[rowBase + (x - tileX0)] = row[x];
+                }
+            }
+        }
+
+        var mask = MaskSurface.FromSurface(writer.Complete(out var delta));
+        recordDelta(delta);
+        return mask;
+    }
+
+    // Distribute one edge's crossing of scanline strip [y, y+1) into per-cell area/cover. The strip is
+    // split at integer x boundaries so each sub-segment lies in a single cell, where a straight edge's
+    // coverage equals the trapezoid to the right of its midpoint (exact).
+    private static void DepositCell(Edge e, int y, float[] area, float[] cover, int width)
+    {
+        double ay = e.A.Y,
+            by = e.B.Y;
+        if (ay == by)
+            return; // horizontal edge carries no winding
+
+        double dir,
+            topX,
+            topY,
+            botX,
+            botY;
+        if (ay < by)
+        {
+            dir = 1.0;
+            topX = e.A.X;
+            topY = ay;
+            botX = e.B.X;
+            botY = by;
+        }
+        else
+        {
+            dir = -1.0;
+            topX = e.B.X;
+            topY = by;
+            botX = e.A.X;
+            botY = ay;
+        }
+
+        double segTop = Math.Max(topY, y);
+        double segBot = Math.Min(botY, y + 1);
+        if (segBot <= segTop)
+            return; // edge does not cross this scanline
+
+        double dxdy = (botX - topX) / (botY - topY);
+        double xEnter = topX + ((segTop - topY) * dxdy);
+        double xExit = topX + ((segBot - topY) * dxdy);
+        double d = dir * (segBot - segTop); // signed cover for this crossing
+
+        double xL = Math.Min(xEnter, xExit),
+            xR = Math.Max(xEnter, xExit);
+        if (xR - xL < 1e-9)
+        {
+            DepositSpan(area, cover, width, (int)Math.Floor(xL), d, xL);
+            return;
+        }
+
+        double totalSpan = xR - xL;
+        int c0 = (int)Math.Floor(xL),
+            c1 = (int)Math.Ceiling(xR);
+        double xa = xL;
+        for (int c = c0; c < c1; c++)
+        {
+            double xb = Math.Min(xR, c + 1);
+            double dsub = d * ((xb - xa) / totalSpan);
+            double xm = 0.5 * (xa + xb);
+            DepositSpan(area, cover, width, c, dsub, xm);
+            xa = xb;
+        }
+    }
+
+    private static void DepositSpan(
+        float[] area,
+        float[] cover,
+        int width,
+        int cell,
+        double dsub,
+        double xm
+    )
+    {
+        if (cell >= width)
+            return; // off the right edge: no on-canvas cell lies to its right
+        if (cell < 0)
+        {
+            cover[0] += (float)dsub; // off the left edge: full cover to every on-canvas cell
+            return;
+        }
+        area[cell] += (float)(dsub * (cell + 1 - xm)); // trapezoid inside the crossing cell
+        cover[cell + 1] += (float)dsub; // full cover carried to cells further right
+    }
+
+    private static (int, int) RowSpan(Edge[] edges, int height)
+    {
+        double lo = height,
+            hi = 0;
+        foreach (var e in edges)
+        {
+            lo = Math.Min(lo, Math.Min(e.A.Y, e.B.Y));
+            hi = Math.Max(hi, Math.Max(e.A.Y, e.B.Y));
+        }
+        return (Math.Max(0, (int)Math.Floor(lo)), Math.Min(height, (int)Math.Ceiling(hi)));
+    }
+
+    private static (int, int) ColumnSpan(Edge[] edges, int width)
+    {
+        double lo = width,
+            hi = 0;
+        foreach (var e in edges)
+        {
+            lo = Math.Min(lo, Math.Min(e.A.X, e.B.X));
+            hi = Math.Max(hi, Math.Max(e.A.X, e.B.X));
+        }
+        return (Math.Max(0, (int)Math.Floor(lo)), Math.Min(width, (int)Math.Ceiling(hi)));
+    }
+}
+
+// Separable Gaussian over a mask (doc 04 §Modify — Feather): sigma from the caller, kernel truncated at
+// 3-sigma, fixed-point ushort accumulators (no quantization drift), row pass then column pass over the
+// radius-inflated bounds. Shared: S4 shape feather and S6 Feather both call this.
+internal static class SelectionKernels
+{
+    public static MaskSurface GaussianBlurMask(
+        MaskSurface m,
+        double sigma,
+        RectI bounds,
+        TileStore store,
+        Action<TileDeltaSet> recordDelta
+    )
+    {
+        if (sigma <= 0 || bounds.IsEmpty)
+            return m;
+        int radius = (int)Math.Ceiling(3 * sigma);
+        if (radius < 1)
+            return m;
+        var kernel = BuildKernel(sigma, radius);
+        var work = RectI.Intersect(
+            Inflate(bounds, radius),
+            new RectI(0, 0, m.Size.Width, m.Size.Height)
+        );
+        // Both separable passes surface their delta: the intermediate row pass is an interior product
+        // the caller must still release, and the final column pass is the returned mask.
+        var horizontal = SeparablePass(
+            m,
+            kernel,
+            radius,
+            work,
+            store,
+            vertical: false,
+            recordDelta
+        );
+        return SeparablePass(horizontal, kernel, radius, work, store, vertical: true, recordDelta);
+    }
+
+    private static int[] BuildKernel(double sigma, int radius)
+    {
+        var w = new double[(2 * radius) + 1];
+        double sum = 0;
+        for (int i = -radius; i <= radius; i++)
+        {
+            double v = Math.Exp(-(i * i) / (2 * sigma * sigma));
+            w[i + radius] = v;
+            sum += v;
+        }
+        var k = new int[w.Length];
+        int acc = 0;
+        for (int i = 0; i < w.Length; i++)
+        {
+            k[i] = (int)Math.Round(w[i] / sum * 65536);
+            acc += k[i];
+        }
+        // Fold rounding drift into the center tap so the taps sum to exactly 65536 — a uniform region
+        // then blurs to itself with no droop.
+        k[radius] += 65536 - acc;
+        return k;
+    }
+
+    private static MaskSurface SeparablePass(
+        MaskSurface src,
+        int[] kernel,
+        int radius,
+        RectI work,
+        TileStore store,
+        bool vertical,
+        Action<TileDeltaSet> recordDelta
+    )
+    {
+        using var writer = new SurfaceWriter(src.Surface, store);
+        int width = src.Size.Width,
+            height = src.Size.Height;
+        const int T = TileFormat.TileSize;
+        foreach (var tile in TileMath.TilesCovering(work))
+        {
+            int tileX0 = tile.X * T,
+                tileY0 = tile.Y * T;
+            int cols = Math.Min(T, width - tileX0),
+                rows = Math.Min(T, height - tileY0);
+            var dst = writer.GetTileSpan(tile);
+            for (int ty = 0; ty < rows; ty++)
+            for (int tx = 0; tx < cols; tx++)
+            {
+                int gx = tileX0 + tx,
+                    gy = tileY0 + ty;
+                long acc = 0;
+                for (int t = -radius; t <= radius; t++)
+                {
+                    int sx = vertical ? gx : gx + t;
+                    int sy = vertical ? gy + t : gy;
+                    acc += (long)kernel[t + radius] * MaskReads.Clamped(src, sx, sy);
+                }
+                dst[(ty * T) + tx] = (byte)((acc + 32768) >> 16);
+            }
+        }
+        var mask = MaskSurface.FromSurface(writer.Complete(out var delta));
+        recordDelta(delta);
+        return mask;
+    }
+
+    private static RectI Inflate(RectI r, int d) =>
+        new(r.X - d, r.Y - d, r.Width + (2 * d), r.Height + (2 * d));
+}
+
+internal static class MaskReads
+{
+    // Read mask coverage at (x,y), clamping the coordinate to the canvas edge (doc 04 boundary handling).
+    // Tiles are 256-stride buffers regardless of canvas edge, so the row offset is (y%256)*256.
+    public static byte Clamped(MaskSurface m, int x, int y)
+    {
+        x = Math.Clamp(x, 0, m.Size.Width - 1);
+        y = Math.Clamp(y, 0, m.Size.Height - 1);
+        const int T = TileFormat.TileSize;
+        var tile = new TileIndex(x / T, y / T);
+        if (m.Surface.TryGetUniform(tile, out ulong v))
+            return (byte)v;
+        using var lease = m.Surface.ReadTile(tile);
+        return lease.Pixels[((y % T) * T) + (x % T)];
+    }
+}
