@@ -37,6 +37,9 @@ if [ ${#SHARDS[@]} -eq 0 ]; then
   LISTED=$(echo "$LISTING" | sed -nE 's/^Test discovery summary: found ([0-9]+) test.*/\1/p' | tail -1)
   mapfile -t SHARDS < <(echo "$LISTING" \
     | sed -nE 's/^[[:space:]]+(Darkraise\.Imaging\.Tests(\.[^ .(]+)*)\.[^ .(]+\.[^ .(]+([ (].*)?$/\1/p' | sort -u)
+  if [ -z "$LISTED" ]; then
+    echo "the suite's listing reports no test count"; build_server_shutdown; exit 1
+  fi
   if [ ${#SHARDS[@]} -eq 0 ]; then
     echo "no test shards discovered (listing reported ${LISTED:-no count})"; build_server_shutdown; exit 1
   fi
