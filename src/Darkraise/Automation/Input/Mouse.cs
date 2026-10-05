@@ -144,7 +144,11 @@ public static class Mouse
     }
 
     /// <summary>Waits for a mouse click.</summary>
-    public static bool WaitForClick(double timeoutSeconds, MouseButton button = MouseButton.Left)
+    public static bool WaitForClick(
+        double timeoutSeconds,
+        MouseButton button = MouseButton.Left,
+        CancellationToken cancellationToken = default
+    )
     {
         var vk = button switch
         {
@@ -155,7 +159,11 @@ public static class Mouse
             MouseButton.X2 => 0x06,
             _ => 0x01,
         };
-        return AutomationWait.WaitFor(timeoutSeconds, () => (NativeMethods.GetAsyncKeyState(vk) & 0x8000) != 0);
+        return AutomationWait.WaitFor(
+            timeoutSeconds,
+            () => (NativeMethods.GetAsyncKeyState(vk) & 0x8000) != 0,
+            cancellationToken
+        );
     }
 
     static void ClickCore(MouseButton button, int x, int y, int clickCount)
