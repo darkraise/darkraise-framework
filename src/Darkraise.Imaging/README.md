@@ -36,8 +36,9 @@ decoding reach it through `IRawDecoder` and `IImageCodecPlugin`, supplied by the
 | `Darkraise.Imaging.Interop` | `Darkfoto.Engine.Interop` | DirectWrite interop |
 
 Strings the engine writes still carry darkfoto's name, so existing users' files and folders are found:
-the recovery root (`%LOCALAPPDATA%\darkfoto\recovery`, `DARKFOTO_RECOVERY_ROOT`), scratch files
-(`darkfoto-scratch-*`), worker thread names, the `DARKFOTO_*` verification hooks and the `.dfp` mime type.
+the recovery root (`%LOCALAPPDATA%\darkfoto\recovery`, `DARKFOTO_RECOVERY_ROOT`), the export presets
+file (`%APPDATA%\darkfoto\export-presets.json`), scratch files (`darkfoto-scratch-*`), worker thread names,
+the `DARKFOTO_*` verification hooks and the `.dfp` mime type.
 Making them host-supplied is step 2 of the programme.
 
 darkfoto's design documents remain its design record: `docs/design/` in the darkfoto repository.
