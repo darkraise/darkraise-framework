@@ -9,27 +9,17 @@ public static partial class TreeOps
     {
         if (at.Anchor == LayerId.Root)
             return root.WithChildren(
-                at.Relation == InsertRelation.InsideBottom
-                    ? root.Children.Insert(0, node)
-                    : root.Children.Add(node)
+                at.Relation == InsertRelation.InsideBottom ? root.Children.Insert(0, node) : root.Children.Add(node)
             );
         var parent =
             FindParent(root, at.Anchor, out int idx)
-            ?? throw new InvalidLayerOperationException(
-                LayerOperationError.UnknownLayer,
-                "anchor missing"
-            );
+            ?? throw new InvalidLayerOperationException(LayerOperationError.UnknownLayer, "anchor missing");
         if (at.Relation is InsertRelation.InsideTop or InsertRelation.InsideBottom)
         {
             if (parent.Children[idx] is not GroupLayer g)
-                throw new InvalidLayerOperationException(
-                    LayerOperationError.UnknownLayer,
-                    "anchor not a group"
-                );
+                throw new InvalidLayerOperationException(LayerOperationError.UnknownLayer, "anchor not a group");
             var ng = g.WithChildren(
-                at.Relation == InsertRelation.InsideBottom
-                    ? g.Children.Insert(0, node)
-                    : g.Children.Add(node)
+                at.Relation == InsertRelation.InsideBottom ? g.Children.Insert(0, node) : g.Children.Add(node)
             );
             return Replace(root, g.Id, ng);
         }
@@ -52,8 +42,7 @@ public static partial class TreeOps
         return g.WithChildren(b.ToImmutable());
     }
 
-    public static GroupLayer Remove(GroupLayer root, LayerId id) =>
-        (GroupLayer)RemoveNode(root, id);
+    public static GroupLayer Remove(GroupLayer root, LayerId id) => (GroupLayer)RemoveNode(root, id);
 
     private static LayerNode RemoveNode(LayerNode node, LayerId id)
     {

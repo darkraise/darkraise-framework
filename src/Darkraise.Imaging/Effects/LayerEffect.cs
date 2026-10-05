@@ -1,6 +1,6 @@
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Vector;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Vector;
 
 namespace Darkraise.Imaging.Effects;
 
@@ -42,14 +42,8 @@ public sealed record DropShadowEffect(
 
 // Below-content pass: alpha → dilate(spread) → Gaussian blur(size) → clamp to outside the content
 // (× 1 − alpha) → tint → composite under the content.
-public sealed record OuterGlowEffect(
-    ColorRgba Color,
-    float Opacity,
-    double SizePx,
-    float SpreadPct,
-    BlendMode Mode,
-    bool Enabled
-) : LayerEffect
+public sealed record OuterGlowEffect(ColorRgba Color, float Opacity, double SizePx, float SpreadPct, BlendMode Mode, bool Enabled)
+    : LayerEffect
 {
     internal override LayerEffect WithEnabled(bool enabled) => this with { Enabled = enabled };
 

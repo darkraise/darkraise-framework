@@ -15,8 +15,7 @@ internal readonly record struct LevelSource(TileSurface Surface, ulong Outside)
 {
     internal static LevelSource Color(TileSurface surface) => new(surface, 0ul);
 
-    internal static LevelSource Mask(LayerMask mask) =>
-        new(mask.Surface.Surface, mask.DefaultValue);
+    internal static LevelSource Mask(LayerMask mask) => new(mask.Surface.Surface, mask.DefaultValue);
 }
 
 /// <summary>
@@ -38,10 +37,7 @@ internal sealed class LevelTileCache : IEvictionHandler
 
     private readonly TileStore _store;
     private readonly ConcurrentDictionary<LevelSource, CompositeCache> _tiles = new();
-    private readonly ConcurrentDictionary<
-        (LevelSource Source, int Level, TileIndex Tile),
-        ulong
-    > _uniforms = new();
+    private readonly ConcurrentDictionary<(LevelSource Source, int Level, TileIndex Tile), ulong> _uniforms = new();
     private readonly IDisposable _registration;
     private int _refs = 1;
     private int _buildCount;
@@ -49,11 +45,7 @@ internal sealed class LevelTileCache : IEvictionHandler
     internal LevelTileCache(TileStore store)
     {
         _store = store;
-        _registration = store.Memory.Register(
-            "preview-level-tiles",
-            this,
-            EvictionTier.DerivedData
-        );
+        _registration = store.Memory.Register("preview-level-tiles", this, EvictionTier.DerivedData);
     }
 
     internal int BuildCount => Volatile.Read(ref _buildCount);
@@ -103,10 +95,7 @@ internal sealed class LevelTileCache : IEvictionHandler
             if (
                 !TryGetUniform(source, level - 1, child, out ulong v)
                 || (q > 0 && v != first)
-                || (
-                    v != source.Outside
-                    && (HoldsOddEnd(childW, child.X) || HoldsOddEnd(childH, child.Y))
-                )
+                || (v != source.Outside && (HoldsOddEnd(childW, child.X) || HoldsOddEnd(childH, child.Y)))
             )
             {
                 value = 0;
@@ -119,12 +108,7 @@ internal sealed class LevelTileCache : IEvictionHandler
         return true;
     }
 
-    internal TileReadLease GetTile(
-        in LevelSource source,
-        int level,
-        TileIndex tile,
-        CancellationToken ct
-    )
+    internal TileReadLease GetTile(in LevelSource source, int level, TileIndex tile, CancellationToken ct)
     {
         var format = source.Surface.Format;
         if (TryGetUniform(source, level, tile, out ulong uniform))
@@ -151,25 +135,12 @@ internal sealed class LevelTileCache : IEvictionHandler
             throw;
         }
         // Nothing invalidates this cache while it lives: its sources are the pinned baseline's surfaces.
-        if (
-            cache.TryInsertOrAcquire(
-                key,
-                handle,
-                cache.Generation,
-                _store.Pool,
-                out int finalHandle
-            ) == CompositeInsert.Lost
-        )
+        if (cache.TryInsertOrAcquire(key, handle, cache.Generation, _store.Pool, out int finalHandle) == CompositeInsert.Lost)
             _store.Pool.Release(TileRef.Buffer(handle));
-        return TileReadLease.OwningMaterialized(
-            _store.Pool,
-            finalHandle,
-            _store.Pool.Get(finalHandle)
-        );
+        return TileReadLease.OwningMaterialized(_store.Pool, finalHandle, _store.Pool.Get(finalHandle));
     }
 
-    private static bool HoldsOddEnd(int extent, int tileIndex) =>
-        (extent & 1) == 1 && (extent - 1) / T == tileIndex;
+    private static bool HoldsOddEnd(int extent, int tileIndex) => (extent & 1) == 1 && (extent - 1) / T == tileIndex;
 
     private static bool InRange(in LevelSource source, int level, TileIndex tile)
     {
@@ -185,13 +156,7 @@ internal sealed class LevelTileCache : IEvictionHandler
         return TileReadLease.OwningMaterialized(_store.Pool, handle, buffer);
     }
 
-    private void Build(
-        in LevelSource source,
-        int level,
-        TileIndex tile,
-        Span<byte> dst,
-        CancellationToken ct
-    )
+    private void Build(in LevelSource source, int level, TileIndex tile, Span<byte> dst, CancellationToken ct)
     {
         var format = source.Surface.Format;
         int childW = Extent(source.Surface.Size.Width, level - 1),
@@ -235,14 +200,7 @@ internal sealed class LevelTileCache : IEvictionHandler
             {
                 int sum = 0;
                 for (int k = 0; k < 4; k++)
-                    sum += MaskAt(
-                        src,
-                        (2 * dx) + (k & 1),
-                        (2 * dy) + (k >> 1),
-                        outside,
-                        validW,
-                        validH
-                    );
+                    sum += MaskAt(src, (2 * dx) + (k & 1), (2 * dy) + (k >> 1), outside, validW, validH);
                 dst[dstPixel] = (byte)((sum + 2) / 4);
                 continue;
             }
@@ -307,14 +265,8 @@ internal sealed class LevelTileCache : IEvictionHandler
         : v > (int)max ? (int)max
         : v;
 
-    private static int MaskAt(
-        ReadOnlySpan<byte> src,
-        int x,
-        int y,
-        ulong outside,
-        int validW,
-        int validH
-    ) => x >= validW || y >= validH ? (int)(outside & 0xFF) : src[(y * T) + x];
+    private static int MaskAt(ReadOnlySpan<byte> src, int x, int y, ulong outside, int validW, int validH) =>
+        x >= validW || y >= validH ? (int)(outside & 0xFF) : src[(y * T) + x];
 
     private static void ColorAt(
         ReadOnlySpan<byte> src,
@@ -375,11 +327,7 @@ internal sealed class LevelTileCache : IEvictionHandler
         {
             if (freed >= targetBytes)
                 break;
-            freed += cache.Evict(
-                targetBytes - freed,
-                _store.Pool,
-                source.Surface.Format.BytesPerTile
-            );
+            freed += cache.Evict(targetBytes - freed, _store.Pool, source.Surface.Format.BytesPerTile);
         }
         return freed;
     }

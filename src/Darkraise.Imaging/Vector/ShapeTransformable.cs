@@ -1,8 +1,8 @@
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
-using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Rendering;
+using Darkraise.Imaging.Transforms;
 
 namespace Darkraise.Imaging.Vector;
 
@@ -30,12 +30,7 @@ internal static class ShapeTransformable
         }
         // The whole new geometry→canvas map: the content's existing transform applies first, then the affine.
         var combined = affine.Matrix * content.Transform;
-        transformed = TryFold(content, combined, out var folded)
-            ? folded
-            : content with
-            {
-                Transform = combined,
-            }; // compose the residual; parameters unchanged
+        transformed = TryFold(content, combined, out var folded) ? folded : content with { Transform = combined }; // compose the residual; parameters unchanged
         return true;
     }
 
@@ -63,10 +58,7 @@ internal static class ShapeTransformable
                     return false;
                 folded = content with
                 {
-                    Geometry = new RectangleGeometry(
-                        MapRect(r.Rect, m),
-                        uniform ? r.CornerRadius * sx : r.CornerRadius
-                    ),
+                    Geometry = new RectangleGeometry(MapRect(r.Rect, m), uniform ? r.CornerRadius * sx : r.CornerRadius),
                     Stroke = ScaleStroke(content.Stroke, uniform, sx),
                     Transform = Matrix3x2D.Identity,
                 };
@@ -88,12 +80,7 @@ internal static class ShapeTransformable
                     return false;
                 folded = content with
                 {
-                    Geometry = new LineGeometry(
-                        m.Transform(l.Start),
-                        m.Transform(l.End),
-                        l.StartCap,
-                        l.EndCap
-                    ),
+                    Geometry = new LineGeometry(m.Transform(l.Start), m.Transform(l.End), l.StartCap, l.EndCap),
                     Stroke = ScaleStroke(content.Stroke, uniform: true, sx),
                     Transform = Matrix3x2D.Identity,
                 };
@@ -109,12 +96,7 @@ internal static class ShapeTransformable
     {
         var p0 = m.Transform(new PointD(r.X, r.Y));
         var p1 = m.Transform(new PointD(r.X + r.Width, r.Y + r.Height));
-        return new RectD(
-            Math.Min(p0.X, p1.X),
-            Math.Min(p0.Y, p1.Y),
-            Math.Abs(p1.X - p0.X),
-            Math.Abs(p1.Y - p0.Y)
-        );
+        return new RectD(Math.Min(p0.X, p1.X), Math.Min(p0.Y, p1.Y), Math.Abs(p1.X - p0.X), Math.Abs(p1.Y - p0.Y));
     }
 
     private static ShapeStroke? ScaleStroke(ShapeStroke? stroke, bool uniform, double s)
@@ -129,11 +111,6 @@ internal static class ShapeTransformable
                 b.Add(dash[i] * s);
             dash = b.MoveToImmutable();
         }
-        return stroke with
-        {
-            Width = stroke.Width * s,
-            DashPattern = dash,
-            DashOffset = stroke.DashOffset * s,
-        };
+        return stroke with { Width = stroke.Width * s, DashPattern = dash, DashOffset = stroke.DashOffset * s };
     }
 }

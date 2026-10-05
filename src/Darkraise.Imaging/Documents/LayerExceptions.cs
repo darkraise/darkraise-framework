@@ -16,14 +16,12 @@ public enum LayerOperationError
     NotAShape,
 }
 
-public sealed class InvalidLayerOperationException(LayerOperationError reason, string message)
-    : ImagingException(message)
+public sealed class InvalidLayerOperationException(LayerOperationError reason, string message) : ImagingException(message)
 {
     public LayerOperationError Reason { get; } = reason;
 }
 
-public sealed class LayerLockedException(LayerLocks violated, string message)
-    : ImagingException(message)
+public sealed class LayerLockedException(LayerLocks violated, string message) : ImagingException(message)
 {
     public LayerLocks Violated { get; } = violated;
 }

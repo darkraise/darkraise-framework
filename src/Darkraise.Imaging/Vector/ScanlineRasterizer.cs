@@ -146,14 +146,7 @@ internal static class ScanlineRasterizer
         }
     }
 
-    private static void DepositSpan(
-        float[] area,
-        float[] cover,
-        int width,
-        int cell,
-        double dsub,
-        double xm
-    )
+    private static void DepositSpan(float[] area, float[] cover, int width, int cell, double dsub, double xm)
     {
         if (cell >= width)
             return; // off the right edge: no on-region cell lies to its right

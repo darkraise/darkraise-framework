@@ -1,5 +1,5 @@
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 
@@ -8,13 +8,7 @@ namespace Darkraise.Imaging.Formats.Dfp;
 // Where one encoded tile landed in the container's chunk stream (doc 10 §The .dfp container). Returned by
 // ISurfaceCollector.WriteTile so the tile map can point at it; the tuple mirrors DfpTileEntry's non-uniform
 // fields (uniform tiles never reach the collector — they inline into the map with their solid value).
-internal readonly record struct TilePlacement(
-    TileEncoding Encoding,
-    int Chunk,
-    long Offset,
-    int Length,
-    uint Crc32
-);
+internal readonly record struct TilePlacement(TileEncoding Encoding, int Chunk, long Offset, int Length, uint Crc32);
 
 // The write-side sink for surface pixels (doc 10 §Data structures — engine-internal seam shared with doc 11).
 // Register assigns a stable SurfaceId per DISTINCT surface, deduped by reference so a source surface shared
@@ -46,11 +40,7 @@ internal interface ITileResolver
 // promise across an edit cycle).
 internal interface IDocumentSerializer
 {
-    DfpManifest ToManifest(
-        DocumentRevision revision,
-        ISurfaceCollector surfaces,
-        DfpUnknownNodeSidecar? unknownNodes = null
-    );
+    DfpManifest ToManifest(DocumentRevision revision, ISurfaceCollector surfaces, DfpUnknownNodeSidecar? unknownNodes = null);
 
     DocumentRevision FromManifest(
         DfpManifest manifest,

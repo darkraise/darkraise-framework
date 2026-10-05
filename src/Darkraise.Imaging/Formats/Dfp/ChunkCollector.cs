@@ -29,11 +29,7 @@ internal sealed class ChunkCollector : ISurfaceCollector
     private int _tileCount;
     private bool _finished;
 
-    public ChunkCollector(
-        ITileCodec codec,
-        IProgress<OperationProgress>? progress,
-        CancellationToken ct
-    )
+    public ChunkCollector(ITileCodec codec, IProgress<OperationProgress>? progress, CancellationToken ct)
     {
         _codec = codec;
         _progress = progress;

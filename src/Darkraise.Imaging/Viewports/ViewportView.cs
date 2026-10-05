@@ -1,6 +1,6 @@
-using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Memory;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Selections;
 
 namespace Darkraise.Imaging.Viewports;
 
@@ -104,15 +104,7 @@ public sealed class ViewportView : IDisposable
                 _pendingDirty = dirt;
                 return;
             }
-            if (
-                !_pool.TryBeginFrame(
-                    dirt,
-                    _fullFrameRequested,
-                    out index,
-                    out buffer,
-                    out copyRegion
-                )
-            )
+            if (!_pool.TryBeginFrame(dirt, _fullFrameRequested, out index, out buffer, out copyRegion))
             {
                 _pendingDirty = dirt; // pause + coalesce, no torn frame
                 return;
@@ -157,9 +149,7 @@ public sealed class ViewportView : IDisposable
             return;
         }
         if (FrameAvailable is { } deliver)
-            deliver(
-                new ViewportFrameLease(_pool, index, buffer, stride, copyRegion, preview, selection)
-            );
+            deliver(new ViewportFrameLease(_pool, index, buffer, stride, copyRegion, preview, selection));
         else
         {
             // Unsubscribed between the reservation above and this delivery — a teardown race. Reclaim

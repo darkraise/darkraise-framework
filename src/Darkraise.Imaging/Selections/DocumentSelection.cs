@@ -39,11 +39,7 @@ public sealed class SelectionState
 // and only becomes the selection on exit, so nothing that reads the selection sees a half-painted mask.
 public sealed record QuickMaskState(MaskSurface Mask, ColorRgba OverlayColor, float OverlayOpacity);
 
-public sealed record DocumentSelection(
-    SelectionState Active,
-    MaskSurface? Stored,
-    QuickMaskState? QuickMask
-)
+public sealed record DocumentSelection(SelectionState Active, MaskSurface? Stored, QuickMaskState? QuickMask)
 {
     public static DocumentSelection Empty { get; } = new(SelectionState.None, null, null);
 }

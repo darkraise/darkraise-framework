@@ -125,12 +125,7 @@ public static class MaskCombine
 
     // dst enters holding a's bytes (SurfaceWriter seeds it from a's tile); combine b's coverage in
     // place. b absent (null) or outside its stored domain contributes 0.
-    private static void CombineInto(
-        Span<byte> dst,
-        MaskSurface? b,
-        TileIndex tile,
-        SelectionCombineMode mode
-    )
+    private static void CombineInto(Span<byte> dst, MaskSurface? b, TileIndex tile, SelectionCombineMode mode)
     {
         if (b is not null && !b.Surface.TryGetUniform(tile, out _))
         {

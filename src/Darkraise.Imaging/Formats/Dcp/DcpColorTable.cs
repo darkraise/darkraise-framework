@@ -90,13 +90,7 @@ public sealed record DcpColorTable(
         {
             entries[i] = (float)((weightForA * a.Entries[i]) + ((1.0 - weightForA) * b.Entries[i]));
         }
-        return new DcpColorTable(
-            a.HueDivisions,
-            a.SaturationDivisions,
-            a.ValueDivisions,
-            a.Encoding,
-            entries
-        );
+        return new DcpColorTable(a.HueDivisions, a.SaturationDivisions, a.ValueDivisions, a.Encoding, entries);
     }
 
     /// <summary>
@@ -138,14 +132,7 @@ public sealed record DcpColorTable(
         HsvMath.HsvToRgb(h, s, v, out r, out g, out b);
     }
 
-    private void Sample(
-        float h,
-        float s,
-        float v,
-        out float hueShift,
-        out float satScale,
-        out float valScale
-    )
+    private void Sample(float h, float s, float v, out float hueShift, out float satScale, out float valScale)
     {
         // Hue is indexed with WRAP-AROUND math: with three divisions the samples sit at 0, 120 and
         // 240 degrees and the interval above 240 interpolates back to the one at 0. A clamp here
@@ -203,14 +190,7 @@ public sealed record DcpColorTable(
         f = scaled - i0;
     }
 
-    private void Entry(
-        int v,
-        int h,
-        int s,
-        out float hueShift,
-        out float satScale,
-        out float valScale
-    )
+    private void Entry(int v, int h, int s, out float hueShift, out float satScale, out float valScale)
     {
         int i = ((((v * HueDivisions) + h) * SaturationDivisions) + s) * 3;
         hueShift = Entries[i];

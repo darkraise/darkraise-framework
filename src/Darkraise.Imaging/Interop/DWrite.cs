@@ -42,11 +42,7 @@ internal static partial class DWrite
     internal const int TextureClearType3x1 = 1;
 
     [LibraryImport("dwrite.dll")]
-    internal static partial int DWriteCreateFactory(
-        FactoryType factoryType,
-        in Guid iid,
-        out nint factory
-    );
+    internal static partial int DWriteCreateFactory(FactoryType factoryType, in Guid iid, out nint factory);
 }
 
 // RECT (windows.h) — LONG left/top/right/bottom; glyph-run analysis reports and consumes texture bounds here.

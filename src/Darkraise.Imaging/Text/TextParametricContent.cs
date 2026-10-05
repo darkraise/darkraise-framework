@@ -13,10 +13,7 @@ namespace Darkraise.Imaging.Text;
 // and writes straight RGBA into request.Target — the caller owns the writer's delta/publication. No raster
 // caching lives here: doc 01's compositor owns the per-(ContentVersion, scale) cache; ContentVersion is
 // exposed for that key.
-public sealed class TextParametricContent
-    : IParametricContent,
-        IBufferParametricContent,
-        IDisposable
+public sealed class TextParametricContent : IParametricContent, IBufferParametricContent, IDisposable
 {
     public const double DefaultPpi = 96.0;
 
@@ -35,10 +32,7 @@ public sealed class TextParametricContent
         _content = content;
         _ppi = ppi;
         _contentVersion = content.GetHashCode();
-        _factory = new Lazy<IDWriteFactory>(
-            CreateFactory,
-            LazyThreadSafetyMode.ExecutionAndPublication
-        );
+        _factory = new Lazy<IDWriteFactory>(CreateFactory, LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
     // A cache token for doc 01's per-(ContentVersion, scale) raster cache; changes when the content does.
@@ -62,12 +56,7 @@ public sealed class TextParametricContent
         var renderer = BuildRenderer(out var factory, out var layout);
         try
         {
-            renderer.RenderInto(
-                factory,
-                _content.Style.Color,
-                ResolveTransform(request.Scale),
-                request
-            );
+            renderer.RenderInto(factory, _content.Style.Color, ResolveTransform(request.Scale), request);
         }
         finally
         {
@@ -91,14 +80,7 @@ public sealed class TextParametricContent
         var renderer = BuildRenderer(out var factory, out var layout);
         try
         {
-            renderer.RenderIntoBuffer(
-                factory,
-                _content.Style.Color,
-                ResolveTransform(scale),
-                region,
-                dest,
-                format
-            );
+            renderer.RenderIntoBuffer(factory, _content.Style.Color, ResolveTransform(scale), region, dest, format);
         }
         finally
         {
@@ -116,9 +98,7 @@ public sealed class TextParametricContent
         try
         {
             var renderer = new GlyphRasterizer();
-            Marshal.ThrowExceptionForHR(
-                layout.Draw(0, renderer, (float)_content.Anchor.X, (float)_content.Anchor.Y)
-            );
+            Marshal.ThrowExceptionForHR(layout.Draw(0, renderer, (float)_content.Anchor.X, (float)_content.Anchor.Y));
             return renderer;
         }
         catch
@@ -156,12 +136,7 @@ public sealed class TextParametricContent
         try
         {
             Marshal.ThrowExceptionForHR(layout.GetMetrics(out var metrics));
-            return new RectD(
-                _content.Anchor.X + metrics.Left,
-                _content.Anchor.Y + metrics.Top,
-                metrics.Width,
-                metrics.Height
-            );
+            return new RectD(_content.Anchor.X + metrics.Left, _content.Anchor.Y + metrics.Top, metrics.Width, metrics.Height);
         }
         finally
         {
@@ -171,17 +146,9 @@ public sealed class TextParametricContent
 
     private static IDWriteFactory CreateFactory()
     {
-        int hr = DWrite.DWriteCreateFactory(
-            DWrite.FactoryType.Shared,
-            typeof(IDWriteFactory).GUID,
-            out nint factoryPtr
-        );
+        int hr = DWrite.DWriteCreateFactory(DWrite.FactoryType.Shared, typeof(IDWriteFactory).GUID, out nint factoryPtr);
         Marshal.ThrowExceptionForHR(hr);
-        var factory = (IDWriteFactory)
-            ComWrappers.GetOrCreateObjectForComInstance(
-                factoryPtr,
-                CreateObjectFlags.UniqueInstance
-            );
+        var factory = (IDWriteFactory)ComWrappers.GetOrCreateObjectForComInstance(factoryPtr, CreateObjectFlags.UniqueInstance);
         Marshal.Release(factoryPtr);
         return factory;
     }

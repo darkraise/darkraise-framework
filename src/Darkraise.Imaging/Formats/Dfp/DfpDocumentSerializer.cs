@@ -1,19 +1,19 @@
 using System.Buffers;
 using System.Collections.Immutable;
 using System.Text.Json;
+using Darkraise.Imaging;
 using Darkraise.Imaging.Adjustments;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Effects;
 using Darkraise.Imaging.Formats.Hardening;
 using Darkraise.Imaging.Formats.Raw;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Text;
-using Darkraise.Imaging.Vector;
-using Darkraise.Imaging;
-using Darkraise.Imaging.Color;
-using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Vector;
 
 namespace Darkraise.Imaging.Formats.Dfp;
 
@@ -77,26 +77,13 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
         var alpha = ImmutableArray.CreateBuilder<DfpAlphaChannelDto>(revision.AlphaChannels.Length);
         foreach (var c in revision.AlphaChannels)
         {
-            int surfaceId = RegisterAndRecord(
-                c.Surface.Surface,
-                surfaces,
-                entries,
-                surfaceDtos,
-                recorded
-            );
+            int surfaceId = RegisterAndRecord(c.Surface.Surface, surfaces, entries, surfaceDtos, recorded);
             alpha.Add(new DfpAlphaChannelDto(c.Id.Value, c.Name, surfaceId));
         }
 
         // Last in the registration order (the determinism contract above), so entering Develop cannot
         // renumber a single surface the layer tree or the alpha channels already own.
-        var develop = MapDevelop(
-            revision,
-            unknownNodes?.PreservedDevelop,
-            surfaces,
-            entries,
-            surfaceDtos,
-            recorded
-        );
+        var develop = MapDevelop(revision, unknownNodes?.PreservedDevelop, surfaces, entries, surfaceDtos, recorded);
 
         var guides = ImmutableArray.CreateBuilder<DfpGuideDto>(revision.Guides.Length);
         foreach (var g in revision.Guides)
@@ -158,25 +145,15 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
                 Parameters = SerializeAdjustment(a.Parameters),
             },
             // LiveFilterContent is an opaque Stage-9 stub with no persisted kind/params in M1.
-            LiveFilterLayer => new DfpLiveFilterDto
-            {
-                FilterKind = string.Empty,
-                Parameters = null,
-            },
+            LiveFilterLayer => new DfpLiveFilterDto { FilterKind = string.Empty, Parameters = null },
             FillLayer fl => new DfpFillDto { Content = SerializeFill(fl.Fill) },
             TextLayer t => new DfpTextDto
             {
-                Content = JsonSerializer.SerializeToElement(
-                    t.Content,
-                    DfpJsonContext.Default.TextContent
-                ),
+                Content = JsonSerializer.SerializeToElement(t.Content, DfpJsonContext.Default.TextContent),
             },
             ShapeLayer sh => new DfpShapeDto
             {
-                Content = JsonSerializer.SerializeToElement(
-                    sh.Content,
-                    DfpJsonContext.Default.ShapeContent
-                ),
+                Content = JsonSerializer.SerializeToElement(sh.Content, DfpJsonContext.Default.ShapeContent),
             },
             // LinkedLayer derives from PlacedLayer, so it must be matched first.
             LinkedLayer ln => new DfpLinkedDto
@@ -190,9 +167,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
                 SourceSurfaceId = MapPlacedSource(p.Content, s, e, surf, recorded),
                 Transform = p.Content.Transform,
             },
-            _ => throw new NotSupportedException(
-                $"Unmapped layer node type '{node.GetType().Name}'."
-            ),
+            _ => throw new NotSupportedException($"Unmapped layer node type '{node.GetType().Name}'."),
         };
         return WithCommon(dto, node, mask);
     }
@@ -227,10 +202,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
     // order (pre-sorted by the caller) so their original interleaving is restored. An unknown node whose
     // recorded parent group no longer exists — deleted after load — is dropped with it, which is correct: it
     // lived inside that group. Recursion runs before insertion so a nested group receives its own unknowns.
-    private static DfpNodeDto SpliceUnknownNodes(
-        DfpNodeDto node,
-        Dictionary<uint, List<DfpUnknownNodeEntry>> byParent
-    )
+    private static DfpNodeDto SpliceUnknownNodes(DfpNodeDto node, Dictionary<uint, List<DfpUnknownNodeEntry>> byParent)
     {
         if (node is not DfpGroupDto group)
             return node;
@@ -268,14 +240,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
         if (mask is null)
             return null;
         int surfaceId = RegisterAndRecord(mask.Surface.Surface, s, e, surf, recorded);
-        return new DfpMaskDto(
-            surfaceId,
-            mask.DefaultValue,
-            mask.Offset.X,
-            mask.Offset.Y,
-            mask.Enabled,
-            mask.LinkedToLayer
-        );
+        return new DfpMaskDto(surfaceId, mask.DefaultValue, mask.Offset.X, mask.Offset.Y, mask.Enabled, mask.LinkedToLayer);
     }
 
     // The develop section (doc 15 §3.7, D30). The pristine source persists as an ordinary surface in the
@@ -345,16 +310,9 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
                     )
                 ),
             },
-            _ => throw new NotSupportedException(
-                $"Unmapped develop source '{state.Source.GetType().Name}'."
-            ),
+            _ => throw new NotSupportedException($"Unmapped develop source '{state.Source.GetType().Name}'."),
         };
-        return new DfpDevelopDto(
-            MapDevelopParameters(state),
-            sourceDto,
-            state.BaseLayerId.Value,
-            state.SchemaToWrite
-        )
+        return new DfpDevelopDto(MapDevelopParameters(state), sourceDto, state.BaseLayerId.Value, state.SchemaToWrite)
         {
             CommittedSha256 = state.CommittedPixelsHash,
             Geometry = state.Geometry.IsIdentity
@@ -414,8 +372,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
         try
         {
             return
-                JsonSerializer.Deserialize(element, DfpJsonContext.Default.DfpRawCameraDto)
-                    is { } parsed
+                JsonSerializer.Deserialize(element, DfpJsonContext.Default.DfpRawCameraDto) is { } parsed
                 && IsWritableCamera(parsed)
                 ? element
                 : null;
@@ -457,10 +414,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
     /// </summary>
     private static JsonElement MapDevelopParameters(DevelopState state)
     {
-        var known = JsonSerializer.SerializeToElement(
-            state.Parameters,
-            DevelopJsonContext.Default.DevelopParameters
-        );
+        var known = JsonSerializer.SerializeToElement(state.Parameters, DevelopJsonContext.Default.DevelopParameters);
         if (
             state.PersistedSection is not { ValueKind: JsonValueKind.Object } section
             || !section.TryGetProperty("parameters", out var stored)
@@ -475,10 +429,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
             foreach (var member in known.EnumerateObject())
                 member.WriteTo(writer);
             foreach (var member in stored.EnumerateObject())
-                if (
-                    Array.IndexOf(KnownDevelopParameterMembers, member.Name) < 0
-                    && !known.TryGetProperty(member.Name, out _)
-                )
+                if (Array.IndexOf(KnownDevelopParameterMembers, member.Name) < 0 && !known.TryGetProperty(member.Name, out _))
                     member.WriteTo(writer);
             writer.WriteEndObject();
         }
@@ -570,10 +521,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
                 {
                     DropShadowEffect d => new DfpEffectDto(
                         "DropShadow",
-                        JsonSerializer.SerializeToElement(
-                            d,
-                            DfpJsonContext.Default.DropShadowEffect
-                        )
+                        JsonSerializer.SerializeToElement(d, DfpJsonContext.Default.DropShadowEffect)
                     ),
                     OuterGlowEffect o => new DfpEffectDto(
                         "OuterGlow",
@@ -583,9 +531,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
                         "Stroke",
                         JsonSerializer.SerializeToElement(st, DfpJsonContext.Default.StrokeEffect)
                     ),
-                    _ => throw new NotSupportedException(
-                        $"Unmapped layer effect '{effect.GetType().Name}'."
-                    ),
+                    _ => throw new NotSupportedException($"Unmapped layer effect '{effect.GetType().Name}'."),
                 }
             );
         return b.ToImmutable();
@@ -605,14 +551,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
         int id = s.Register(surface);
         if (!recorded.Add(id))
             return id;
-        surf.Add(
-            new DfpSurfaceDto(
-                id,
-                surface.Size.Width,
-                surface.Size.Height,
-                FormatToken(surface.Format)
-            )
-        );
+        surf.Add(new DfpSurfaceDto(id, surface.Size.Width, surface.Size.Height, FormatToken(surface.Format)));
         for (int ty = 0; ty < surface.TilesY; ty++)
         for (int tx = 0; tx < surface.TilesX; tx++)
         {
@@ -644,10 +583,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
     // Only Bgra surfaces are considered: masks and alpha channels are Alpha8 by invariant at every depth,
     // and every reader resolves them as such, so their token never matches the canvas and never means the
     // file needs a newer reader.
-    private static bool HasOffDepthContentSurface(
-        ImmutableArray<DfpSurfaceDto>.Builder surfaces,
-        ColorDepth canvasDepth
-    )
+    private static bool HasOffDepthContentSurface(ImmutableArray<DfpSurfaceDto>.Builder surfaces, ColorDepth canvasDepth)
     {
         string canvasToken = FormatToken(ColorMapping.ToTileFormat(canvasDepth));
         foreach (var surface in surfaces)
@@ -673,42 +609,18 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
     private static JsonElement SerializeAdjustment(AdjustmentParameters p) =>
         p switch
         {
-            CurvesParameters c => JsonSerializer.SerializeToElement(
-                c,
-                DfpJsonContext.Default.CurvesParameters
-            ),
-            LevelsParameters l => JsonSerializer.SerializeToElement(
-                l,
-                DfpJsonContext.Default.LevelsParameters
-            ),
-            HueSaturationParameters h => JsonSerializer.SerializeToElement(
-                h,
-                DfpJsonContext.Default.HueSaturationParameters
-            ),
+            CurvesParameters c => JsonSerializer.SerializeToElement(c, DfpJsonContext.Default.CurvesParameters),
+            LevelsParameters l => JsonSerializer.SerializeToElement(l, DfpJsonContext.Default.LevelsParameters),
+            HueSaturationParameters h => JsonSerializer.SerializeToElement(h, DfpJsonContext.Default.HueSaturationParameters),
             BrightnessContrastParameters bc => JsonSerializer.SerializeToElement(
                 bc,
                 DfpJsonContext.Default.BrightnessContrastParameters
             ),
-            ExposureParameters ex => JsonSerializer.SerializeToElement(
-                ex,
-                DfpJsonContext.Default.ExposureParameters
-            ),
-            VibranceParameters vb => JsonSerializer.SerializeToElement(
-                vb,
-                DfpJsonContext.Default.VibranceParameters
-            ),
-            ColorBalanceParameters cb => JsonSerializer.SerializeToElement(
-                cb,
-                DfpJsonContext.Default.ColorBalanceParameters
-            ),
-            BlackAndWhiteParameters bw => JsonSerializer.SerializeToElement(
-                bw,
-                DfpJsonContext.Default.BlackAndWhiteParameters
-            ),
-            InvertParameters iv => JsonSerializer.SerializeToElement(
-                iv,
-                DfpJsonContext.Default.InvertParameters
-            ),
+            ExposureParameters ex => JsonSerializer.SerializeToElement(ex, DfpJsonContext.Default.ExposureParameters),
+            VibranceParameters vb => JsonSerializer.SerializeToElement(vb, DfpJsonContext.Default.VibranceParameters),
+            ColorBalanceParameters cb => JsonSerializer.SerializeToElement(cb, DfpJsonContext.Default.ColorBalanceParameters),
+            BlackAndWhiteParameters bw => JsonSerializer.SerializeToElement(bw, DfpJsonContext.Default.BlackAndWhiteParameters),
+            InvertParameters iv => JsonSerializer.SerializeToElement(iv, DfpJsonContext.Default.InvertParameters),
             _ => throw new NotSupportedException(
                 $"Adjustment '{p.Kind}' has no M1 parameter serializer (tier-2 lands in Stage 9)."
             ),
@@ -725,17 +637,11 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
         {
             case FillContent.SolidFill solid:
                 kind = "solid";
-                value = JsonSerializer.SerializeToElement(
-                    solid,
-                    DfpFillJsonContext.Default.SolidFill
-                );
+                value = JsonSerializer.SerializeToElement(solid, DfpFillJsonContext.Default.SolidFill);
                 break;
             case FillContent.GradientFill gradient:
                 kind = "gradient";
-                value = JsonSerializer.SerializeToElement(
-                    gradient,
-                    DfpFillJsonContext.Default.GradientFill
-                );
+                value = JsonSerializer.SerializeToElement(gradient, DfpFillJsonContext.Default.GradientFill);
                 break;
             default:
                 throw new NotSupportedException($"Unmapped fill content '{fill.GetType().Name}'.");
@@ -777,31 +683,18 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
         // Unknown-node capture (doc 10 §Versioning): each unrecognized node is dropped from the editable
         // tree but recorded here with its position so a later save re-emits it verbatim (see the sidecar).
         var unknown = ImmutableArray.CreateBuilder<DfpUnknownNodeEntry>();
-        var root = (GroupLayer)
-            Rebuild(manifest.Root, canvas, surfaces, rasterFormat, tiles, warn, unknown)!;
+        var root = (GroupLayer)Rebuild(manifest.Root, canvas, surfaces, rasterFormat, tiles, warn, unknown)!;
 
         var channels = ImmutableArray.CreateBuilder<AlphaChannel>(manifest.AlphaChannels.Length);
         foreach (var c in manifest.AlphaChannels)
         {
-            var surface = tiles.Resolve(
-                c.SurfaceId,
-                SurfaceSize(surfaces, c.SurfaceId, canvas),
-                TileFormat.Alpha8
-            );
-            channels.Add(
-                new AlphaChannel(new ChannelId(c.Id), c.Name, MaskSurface.FromSurface(surface))
-            );
+            var surface = tiles.Resolve(c.SurfaceId, SurfaceSize(surfaces, c.SurfaceId, canvas), TileFormat.Alpha8);
+            channels.Add(new AlphaChannel(new ChannelId(c.Id), c.Name, MaskSurface.FromSurface(surface)));
         }
 
         var guides = ImmutableArray.CreateBuilder<Guide>(manifest.Guides.Length);
         foreach (var g in manifest.Guides)
-            guides.Add(
-                new Guide(
-                    new GuideId(g.Id),
-                    Enum.Parse<GuideOrientation>(g.Orientation),
-                    g.Position
-                )
-            );
+            guides.Add(new Guide(new GuideId(g.Id), Enum.Parse<GuideOrientation>(g.Orientation), g.Position));
 
         var develop = ReadDevelop(
             manifest,
@@ -818,11 +711,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
         unknownNodes =
             unknown.Count == 0 && preservedDevelop is null
                 ? DfpUnknownNodeSidecar.Empty
-                : new DfpUnknownNodeSidecar
-                {
-                    Entries = unknown.ToImmutable(),
-                    PreservedDevelop = preservedDevelop,
-                };
+                : new DfpUnknownNodeSidecar { Entries = unknown.ToImmutable(), PreservedDevelop = preservedDevelop };
 
         return new DocumentRevision(
             new RevisionId(0),
@@ -892,10 +781,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
             return null;
         }
 
-        if (
-            dto.Source.EmbeddedSurfaceId is not { } surfaceId
-            || !HasSurface(manifest, surfaces, surfaceId)
-        )
+        if (dto.Source.EmbeddedSurfaceId is not { } surfaceId || !HasSurface(manifest, surfaces, surfaceId))
         {
             preserved = dto;
             warn(
@@ -926,15 +812,13 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
         try
         {
             parameters =
-                JsonSerializer.Deserialize(payload, DevelopJsonContext.Default.DevelopParameters)
-                ?? DevelopParameters.Defaults;
+                JsonSerializer.Deserialize(payload, DevelopJsonContext.Default.DevelopParameters) ?? DevelopParameters.Defaults;
             // Untrusted input reaches the develop pipeline through nothing but this record, so the range
             // checks run HERE rather than at the first commit -- a file carrying a 40-stop exposure must
             // not become a document that renders garbage until someone tries to bake it.
             parameters.Validate();
         }
-        catch (Exception ex)
-            when (ex is JsonException or DevelopParameterException or InvalidOperationException)
+        catch (Exception ex) when (ex is JsonException or DevelopParameterException or InvalidOperationException)
         {
             preserved = dto;
             warn(DevelopDropped($"they are unreadable ({ex.Message})"));
@@ -982,10 +866,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
             // because the write arm now persists what it holds, such a file upgrades itself on its next
             // save.
             if (
-                (
-                    ReadRawCamera(dto.Source.Camera)
-                    ?? ReadRawCameraFromRawFile(dto.Source.Path, dto.Source.Sha256, rawDecoder)
-                )
+                (ReadRawCamera(dto.Source.Camera) ?? ReadRawCameraFromRawFile(dto.Source.Path, dto.Source.Sha256, rawDecoder))
                 is not { } camera
             )
             {
@@ -997,12 +878,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
             // time here would return an equal-but-distinct surface, and the base-edit warning's
             // identity check compares by reference, so it would start firing on documents that share
             // one surface id between the develop source and the base layer.
-            developSource = new RawFileSource(
-                dto.Source.Path ?? string.Empty,
-                dto.Source.Sha256 ?? string.Empty,
-                source,
-                camera
-            );
+            developSource = new RawFileSource(dto.Source.Path ?? string.Empty, dto.Source.Sha256 ?? string.Empty, source, camera);
         }
         else
         {
@@ -1022,13 +898,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
         if (
             parameters.CameraProfileId is { Length: > 0 } profileId
             && cameraProfiles is not null
-            && cameraProfiles.Resolve(
-                profileId,
-                parameters.CameraProfileBytes,
-                make: null,
-                model: null
-            )
-                is null
+            && cameraProfiles.Resolve(profileId, parameters.CameraProfileBytes, make: null, model: null) is null
         )
         {
             warn(
@@ -1048,22 +918,13 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
             return null;
         }
         var baseLayerId = new LayerId(dto.BaseLayerId);
-        var baseShape = ReadBaseShape(
-            dto.BaseShape,
-            root,
-            baseLayerId,
-            developSource.Pixels,
-            ref geometry
-        );
+        var baseShape = ReadBaseShape(dto.BaseShape, root, baseLayerId, developSource.Pixels, ref geometry);
         return new DevelopState(developSource, parameters, baseLayerId, dto.SchemaVersion)
         {
             CameraProfiles = cameraProfiles,
             CommittedPixelsHash = dto.CommittedSha256,
             CommittedPixels = VerifyCommittedPixels(root, baseLayerId, dto.CommittedSha256),
-            PersistedSection = JsonSerializer.SerializeToElement(
-                dto,
-                DfpJsonContext.Default.DfpDevelopDto
-            ),
+            PersistedSection = JsonSerializer.SerializeToElement(dto, DfpJsonContext.Default.DfpDevelopDto),
             Geometry = geometry,
             BaseShape = baseShape,
         };
@@ -1083,11 +944,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
             || !double.IsFinite(dto.OriginY)
         )
             return false;
-        geometry = new DevelopGeometry(
-            (DevelopOrientation)dto.Orientation,
-            dto.Angle,
-            new PointD(dto.OriginX, dto.OriginY)
-        );
+        geometry = new DevelopGeometry((DevelopOrientation)dto.Orientation, dto.Angle, new PointD(dto.OriginX, dto.OriginY));
         return true;
     }
 
@@ -1105,10 +962,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
     {
         if (dto is not null)
             return
-                dto.Width > 0
-                && dto.Height > 0
-                && dto.Format is "Bgra8" or "Bgra16"
-                && TryParseDepth(dto.Format, out var depth)
+                dto.Width > 0 && dto.Height > 0 && dto.Format is "Bgra8" or "Bgra16" && TryParseDepth(dto.Format, out var depth)
                 ? new DevelopBaseShape(
                     new PointI(dto.X, dto.Y),
                     new SizeI(dto.Width, dto.Height),
@@ -1122,11 +976,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
             || baseLayer.Surface.Format != source.Format
         )
             return null;
-        geometry = new DevelopGeometry(
-            DevelopOrientation.Normal,
-            0,
-            new PointD(baseLayer.Offset.X, baseLayer.Offset.Y)
-        );
+        geometry = new DevelopGeometry(DevelopOrientation.Normal, 0, new PointD(baseLayer.Offset.X, baseLayer.Offset.Y));
         return DevelopBaseShape.Of(baseLayer);
     }
 
@@ -1190,11 +1040,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
     // DfpReader.CheckRawSource is REUSED rather than hashed a second way here, so "is this the file the
     // document names" has one definition: it already decides that an empty recorded hash means nothing
     // to compare against, and that a path which no longer resolves is Missing rather than a throw.
-    private static RawCameraColor? ReadRawCameraFromRawFile(
-        string? path,
-        string? sha256,
-        Formats.Raw.IRawDecoder? rawDecoder
-    )
+    private static RawCameraColor? ReadRawCameraFromRawFile(string? path, string? sha256, Formats.Raw.IRawDecoder? rawDecoder)
     {
         if (
             rawDecoder is null
@@ -1216,8 +1062,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
             var camera = rawDecoder.ReadCameraColor(bytes);
             return IsUsableCameraColor(camera.CamMul, camera.PreMul, camera.RgbCam) ? camera : null;
         }
-        catch (Exception ex)
-            when (ex is RawDecodeException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is RawDecodeException or IOException or UnauthorizedAccessException)
         {
             return null;
         }
@@ -1228,11 +1073,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
     // is a silent-wrong-picture risk rather than a fault.
     private static bool IsUsableCameraColor(float[]? camMul, float[]? preMul, float[]? rgbCam)
     {
-        if (
-            camMul is not { Length: 4 }
-            || preMul is not { Length: 4 }
-            || rgbCam is not { Length: 12 }
-        )
+        if (camMul is not { Length: 4 } || preMul is not { Length: 4 } || rgbCam is not { Length: 12 })
             return false;
         foreach (var value in camMul)
             if (!float.IsFinite(value))
@@ -1264,22 +1105,11 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
     // file records a digest of the pixels that commit wrote, and the token comes back only when the base
     // layer still hashes to it. No digest at all (an older or foreign file) reads as "cannot verify",
     // which lands on warn: over-warning is the safe direction across a file boundary.
-    private static TileSurface? VerifyCommittedPixels(
-        GroupLayer root,
-        LayerId baseLayerId,
-        string? committedSha256
-    )
+    private static TileSurface? VerifyCommittedPixels(GroupLayer root, LayerId baseLayerId, string? committedSha256)
     {
-        if (
-            string.IsNullOrEmpty(committedSha256)
-            || FindNode(root, baseLayerId) is not RasterLayer baseLayer
-        )
+        if (string.IsNullOrEmpty(committedSha256) || FindNode(root, baseLayerId) is not RasterLayer baseLayer)
             return null;
-        return string.Equals(
-            DevelopPixelDigest.OfSurface(baseLayer.Surface),
-            committedSha256,
-            StringComparison.OrdinalIgnoreCase
-        )
+        return string.Equals(DevelopPixelDigest.OfSurface(baseLayer.Surface), committedSha256, StringComparison.OrdinalIgnoreCase)
             ? baseLayer.Surface
             : null;
     }
@@ -1288,11 +1118,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
     // reason to refuse the file. Checked against the surface table when there is one, and against the
     // tile map itself when a writer omitted it, because the resolver would happily hand back a blank
     // surface for an id nothing ever wrote.
-    private static bool HasSurface(
-        DfpManifest manifest,
-        Dictionary<int, DfpSurfaceDto>? surfaces,
-        int surfaceId
-    )
+    private static bool HasSurface(DfpManifest manifest, Dictionary<int, DfpSurfaceDto>? surfaces, int surfaceId)
     {
         if (surfaceId < 0)
             return false;
@@ -1353,15 +1179,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
                         );
                         continue;
                     }
-                    var n = Rebuild(
-                        child,
-                        canvas,
-                        surfaces,
-                        rasterFormat,
-                        tiles,
-                        warn,
-                        unknownEntries
-                    );
+                    var n = Rebuild(child, canvas, surfaces, rasterFormat, tiles, warn, unknownEntries);
                     if (n is not null)
                         kids.Add(n);
                 }
@@ -1391,16 +1209,9 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
                 return new ShapeLayer(common, ReadShape(sh.Content));
             // DfpLinkedDto derives from DfpPlacedDto, so it must be matched first.
             case DfpLinkedDto ln:
-                return new LinkedLayer(
-                    common,
-                    ReadPlaced(ln, canvas, surfaces, rasterFormat, tiles),
-                    ln.SourcePath
-                );
+                return new LinkedLayer(common, ReadPlaced(ln, canvas, surfaces, rasterFormat, tiles), ln.SourcePath);
             case DfpPlacedDto p:
-                return new PlacedLayer(
-                    common,
-                    ReadPlaced(p, canvas, surfaces, rasterFormat, tiles)
-                );
+                return new PlacedLayer(common, ReadPlaced(p, canvas, surfaces, rasterFormat, tiles));
             default:
                 // Defensive net: an unknown child is captured with its tree position in the group loop
                 // above (never reaching here). This fires only for a degenerate manifest whose ROOT node is
@@ -1465,21 +1276,10 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
             b.Add(
                 effect.Kind switch
                 {
-                    "DropShadow" => JsonSerializer.Deserialize(
-                        effect.Parameters,
-                        DfpJsonContext.Default.DropShadowEffect
-                    )!,
-                    "OuterGlow" => JsonSerializer.Deserialize(
-                        effect.Parameters,
-                        DfpJsonContext.Default.OuterGlowEffect
-                    )!,
-                    "Stroke" => JsonSerializer.Deserialize(
-                        effect.Parameters,
-                        DfpJsonContext.Default.StrokeEffect
-                    )!,
-                    _ => throw new NotSupportedException(
-                        $"Unknown layer effect kind '{effect.Kind}'."
-                    ),
+                    "DropShadow" => JsonSerializer.Deserialize(effect.Parameters, DfpJsonContext.Default.DropShadowEffect)!,
+                    "OuterGlow" => JsonSerializer.Deserialize(effect.Parameters, DfpJsonContext.Default.OuterGlowEffect)!,
+                    "Stroke" => JsonSerializer.Deserialize(effect.Parameters, DfpJsonContext.Default.StrokeEffect)!,
+                    _ => throw new NotSupportedException($"Unknown layer effect kind '{effect.Kind}'."),
                 }
             );
         return new LayerEffectStack(b.ToImmutable());
@@ -1488,9 +1288,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
     // Per-surface lookup from the additive Surfaces table. Null when the table is absent/empty (a
     // pre-surfaces-table writer, or a document with no surfaces), which routes every Resolve to canvas size
     // and the document's own depth.
-    private static Dictionary<int, DfpSurfaceDto>? BuildSurfaceTable(
-        ImmutableArray<DfpSurfaceDto> surfaces
-    )
+    private static Dictionary<int, DfpSurfaceDto>? BuildSurfaceTable(ImmutableArray<DfpSurfaceDto> surfaces)
     {
         if (surfaces.IsDefaultOrEmpty)
             return null;
@@ -1500,28 +1298,16 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
         return map;
     }
 
-    private static SizeI SurfaceSize(
-        Dictionary<int, DfpSurfaceDto>? surfaces,
-        int surfaceId,
-        SizeI canvas
-    ) =>
-        surfaces is not null && surfaces.TryGetValue(surfaceId, out var dto)
-            ? new SizeI(dto.Width, dto.Height)
-            : canvas;
+    private static SizeI SurfaceSize(Dictionary<int, DfpSurfaceDto>? surfaces, int surfaceId, SizeI canvas) =>
+        surfaces is not null && surfaces.TryGetValue(surfaceId, out var dto) ? new SizeI(dto.Width, dto.Height) : canvas;
 
     // A placed source may legitimately have been authored at the other depth from the document that hosts
     // it (PlacedParametricContent converts while compositing), so a content surface is resolved at ITS
     // recorded depth, not the document's. Only the depth is taken from the token: these call sites are Bgra
     // content surfaces by construction, and a hostile token must not be able to hand the compositor an
     // alpha-only raster. An absent or unrecognized token falls back to the document's format.
-    private static TileFormat SurfaceFormat(
-        Dictionary<int, DfpSurfaceDto>? surfaces,
-        int surfaceId,
-        TileFormat fallback
-    ) =>
-        surfaces is not null
-        && surfaces.TryGetValue(surfaceId, out var dto)
-        && TryParseDepth(dto.Format, out var recorded)
+    private static TileFormat SurfaceFormat(Dictionary<int, DfpSurfaceDto>? surfaces, int surfaceId, TileFormat fallback) =>
+        surfaces is not null && surfaces.TryGetValue(surfaceId, out var dto) && TryParseDepth(dto.Format, out var recorded)
             ? fallback with
             {
                 Depth = recorded,
@@ -1554,11 +1340,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
     {
         if (dto is null)
             return null;
-        var surface = tiles.Resolve(
-            dto.SurfaceId,
-            SurfaceSize(surfaces, dto.SurfaceId, canvas),
-            TileFormat.Alpha8
-        );
+        var surface = tiles.Resolve(dto.SurfaceId, SurfaceSize(surfaces, dto.SurfaceId, canvas), TileFormat.Alpha8);
         return new LayerMask(
             MaskSurface.FromSurface(surface),
             dto.DefaultValue,
@@ -1571,79 +1353,39 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
     private static AdjustmentParameters ReadAdjustment(AdjustmentKind kind, JsonElement? parameters)
     {
         if (parameters is not { } el)
-            throw new MalformedFileException(
-                $"Adjustment layer '{kind}' is missing its parameters payload."
-            );
+            throw new MalformedFileException($"Adjustment layer '{kind}' is missing its parameters payload.");
         return kind switch
         {
-            AdjustmentKind.Curves => JsonSerializer.Deserialize(
-                el,
-                DfpJsonContext.Default.CurvesParameters
-            )!,
-            AdjustmentKind.Levels => JsonSerializer.Deserialize(
-                el,
-                DfpJsonContext.Default.LevelsParameters
-            )!,
-            AdjustmentKind.HueSaturation => JsonSerializer.Deserialize(
-                el,
-                DfpJsonContext.Default.HueSaturationParameters
-            )!,
+            AdjustmentKind.Curves => JsonSerializer.Deserialize(el, DfpJsonContext.Default.CurvesParameters)!,
+            AdjustmentKind.Levels => JsonSerializer.Deserialize(el, DfpJsonContext.Default.LevelsParameters)!,
+            AdjustmentKind.HueSaturation => JsonSerializer.Deserialize(el, DfpJsonContext.Default.HueSaturationParameters)!,
             AdjustmentKind.BrightnessContrast => JsonSerializer.Deserialize(
                 el,
                 DfpJsonContext.Default.BrightnessContrastParameters
             )!,
-            AdjustmentKind.Exposure => JsonSerializer.Deserialize(
-                el,
-                DfpJsonContext.Default.ExposureParameters
-            )!,
-            AdjustmentKind.Vibrance => JsonSerializer.Deserialize(
-                el,
-                DfpJsonContext.Default.VibranceParameters
-            )!,
-            AdjustmentKind.ColorBalance => JsonSerializer.Deserialize(
-                el,
-                DfpJsonContext.Default.ColorBalanceParameters
-            )!,
-            AdjustmentKind.BlackAndWhite => JsonSerializer.Deserialize(
-                el,
-                DfpJsonContext.Default.BlackAndWhiteParameters
-            )!,
-            AdjustmentKind.Invert => JsonSerializer.Deserialize(
-                el,
-                DfpJsonContext.Default.InvertParameters
-            )!,
-            _ => throw new NotSupportedException(
-                $"Adjustment '{kind}' has no M1 parameter reader (tier-2 lands in Stage 9)."
-            ),
+            AdjustmentKind.Exposure => JsonSerializer.Deserialize(el, DfpJsonContext.Default.ExposureParameters)!,
+            AdjustmentKind.Vibrance => JsonSerializer.Deserialize(el, DfpJsonContext.Default.VibranceParameters)!,
+            AdjustmentKind.ColorBalance => JsonSerializer.Deserialize(el, DfpJsonContext.Default.ColorBalanceParameters)!,
+            AdjustmentKind.BlackAndWhite => JsonSerializer.Deserialize(el, DfpJsonContext.Default.BlackAndWhiteParameters)!,
+            AdjustmentKind.Invert => JsonSerializer.Deserialize(el, DfpJsonContext.Default.InvertParameters)!,
+            _ => throw new NotSupportedException($"Adjustment '{kind}' has no M1 parameter reader (tier-2 lands in Stage 9)."),
         };
     }
 
-    private static FillContent ReadFill(
-        JsonElement? content,
-        string layerName,
-        Action<ImportWarning> warn
-    )
+    private static FillContent ReadFill(JsonElement? content, string layerName, Action<ImportWarning> warn)
     {
         if (content is not { } el || el.ValueKind != JsonValueKind.Object)
             return new FillContent.SolidFill(default);
         string kind =
-            el.TryGetProperty("fillKind", out var k) && k.ValueKind == JsonValueKind.String
-                ? k.GetString()!
-                : string.Empty;
+            el.TryGetProperty("fillKind", out var k) && k.ValueKind == JsonValueKind.String ? k.GetString()! : string.Empty;
         var value = el.TryGetProperty("value", out var v) ? v : default;
         switch (kind)
         {
             case "solid":
                 return JsonSerializer.Deserialize(value, DfpFillJsonContext.Default.SolidFill)!;
             case "gradient":
-                var gradient = JsonSerializer.Deserialize(
-                    value,
-                    DfpFillJsonContext.Default.GradientFill
-                )!;
-                ManifestCaps.CheckGradientStops(
-                    gradient.Spec.Stops.IsDefault ? 0 : gradient.Spec.Stops.Length,
-                    0
-                );
+                var gradient = JsonSerializer.Deserialize(value, DfpFillJsonContext.Default.GradientFill)!;
+                ManifestCaps.CheckGradientStops(gradient.Spec.Stops.IsDefault ? 0 : gradient.Spec.Stops.Length, 0);
                 return gradient;
             default:
                 // Forward compat: a fill kind a newer writer added falls back to a transparent solid fill;

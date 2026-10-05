@@ -1,6 +1,6 @@
 using System.Collections.Immutable;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 
@@ -13,8 +13,7 @@ namespace Darkraise.Imaging.Formats;
 // reference. Because the surface is entirely fresh — no tile is shared with any other surface —
 // ReleaseAll's blanket walk is exactly equivalent to the TileDeltaSet.ReleaseAfters() handoff OpenAsync
 // performs for the same reason, so no delta needs to travel with the result.
-public sealed record PlacedSourceResult(TileSurface Surface, ImmutableArray<ImportWarning> Warnings)
-    : IDisposable
+public sealed record PlacedSourceResult(TileSurface Surface, ImmutableArray<ImportWarning> Warnings) : IDisposable
 {
     private int _disposed;
 
@@ -59,10 +58,7 @@ public sealed class PlacedSourceLoader
 
         var probe = await _documents.ProbeForDecodeAsync(path, progress, ct).ConfigureAwait(false);
         if (probe.Format == FileFormat.Dfp)
-            throw new UnsupportedPlaceSourceException(
-                path,
-                "a layered .dfp document must be opened, not placed"
-            );
+            throw new UnsupportedPlaceSourceException(path, "a layered .dfp document must be opened, not placed");
 
         // Place wants the pixels only; the metadata carrier is an open-path concern (FR-FILE-12).
         var (image, delta, frameCount, _, _) = await _documents
@@ -98,15 +94,9 @@ public sealed class PlacedSourceLoader
     public static Matrix3x2D CenterAndFit(SizeI source, SizeI canvas)
     {
         if (source.Width <= 0 || source.Height <= 0)
-            throw new ArgumentOutOfRangeException(
-                nameof(source),
-                "A placed source has no area to fit."
-            );
+            throw new ArgumentOutOfRangeException(nameof(source), "A placed source has no area to fit.");
 
-        double scale = Math.Min(
-            1.0,
-            Math.Min((double)canvas.Width / source.Width, (double)canvas.Height / source.Height)
-        );
+        double scale = Math.Min(1.0, Math.Min((double)canvas.Width / source.Width, (double)canvas.Height / source.Height));
         double tx = (canvas.Width - (source.Width * scale)) / 2.0;
         double ty = (canvas.Height - (source.Height * scale)) / 2.0;
         return Matrix3x2D.Translation(tx, ty) * Matrix3x2D.Scale(scale, scale);

@@ -83,13 +83,7 @@ internal static class CoarseKernels
     private static float Padded(ReadOnlySpan<float> x, int r, int i) =>
         i >= r && i < r + x.Length ? x[i - r] : float.PositiveInfinity;
 
-    private static void MinLine(
-        ReadOnlySpan<float> x,
-        Span<float> y,
-        int r,
-        float[] forward,
-        float[] backward
-    )
+    private static void MinLine(ReadOnlySpan<float> x, Span<float> y, int r, float[] forward, float[] backward)
     {
         int n = x.Length,
             k = 2 * r + 1;
@@ -97,8 +91,7 @@ internal static class CoarseKernels
         for (int i = 0; i < m; i++)
             forward[i] = i % k == 0 ? Padded(x, r, i) : Math.Min(forward[i - 1], Padded(x, r, i));
         for (int i = m - 1; i >= 0; i--)
-            backward[i] =
-                i % k == k - 1 ? Padded(x, r, i) : Math.Min(backward[i + 1], Padded(x, r, i));
+            backward[i] = i % k == k - 1 ? Padded(x, r, i) : Math.Min(backward[i + 1], Padded(x, r, i));
         for (int j = 0; j < n; j++)
             y[j] = Math.Min(backward[j], forward[j + 2 * r]);
     }
@@ -151,8 +144,7 @@ internal static class CoarseKernels
         }
         return ((float)(sr / taken), (float)(sg / taken), (float)(sb / taken));
 
-        static int BinOf(float v, float max) =>
-            Math.Clamp((int)(v / max * (Bins - 1)), 0, Bins - 1);
+        static int BinOf(float v, float max) => Math.Clamp((int)(v / max * (Bins - 1)), 0, Bins - 1);
     }
 
     /// <summary>

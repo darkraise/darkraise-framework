@@ -12,25 +12,16 @@ public sealed class GroupLayersCommand(ImmutableArray<LayerId> ids) : DocumentCo
     protected internal override DocumentRevision Apply(CommandContext ctx)
     {
         if (ids.IsDefaultOrEmpty)
-            throw new InvalidLayerOperationException(
-                LayerOperationError.UnknownLayer,
-                "no layers selected"
-            );
+            throw new InvalidLayerOperationException(LayerOperationError.UnknownLayer, "no layers selected");
 
         DocumentLimits.ValidateLayerCount(ctx.Revision.NodeCount + 1);
 
         var parent =
             TreeOps.FindParent(ctx.Revision.Root, ids[0], out _)
-            ?? throw new InvalidLayerOperationException(
-                LayerOperationError.UnknownLayer,
-                "missing"
-            );
+            ?? throw new InvalidLayerOperationException(LayerOperationError.UnknownLayer, "missing");
         foreach (var id in ids) // require one common parent
             if (TreeOps.FindParent(ctx.Revision.Root, id, out _)?.Id != parent.Id)
-                throw new InvalidLayerOperationException(
-                    LayerOperationError.UnknownLayer,
-                    "grouped layers must share a parent"
-                );
+                throw new InvalidLayerOperationException(LayerOperationError.UnknownLayer, "grouped layers must share a parent");
 
         var selected = new HashSet<LayerId>();
         foreach (var id in ids)
@@ -86,10 +77,7 @@ public sealed class GroupLayersCommand(ImmutableArray<LayerId> ids) : DocumentCo
             // the parent must be re-located by id in the post-removal root.
             var parentAfter =
                 FindGroup(rootAfter, parent.Id)
-                ?? throw new InvalidLayerOperationException(
-                    LayerOperationError.UnknownLayer,
-                    "parent missing after removal"
-                );
+                ?? throw new InvalidLayerOperationException(LayerOperationError.UnknownLayer, "parent missing after removal");
             nextRoot = TreeOps.Replace(
                 rootAfter,
                 parentAfter.Id,
@@ -126,23 +114,15 @@ public sealed class UngroupCommand(LayerId groupId) : DocumentCommand
     protected internal override DocumentRevision Apply(CommandContext ctx)
     {
         if (groupId == LayerId.Root)
-            throw new InvalidLayerOperationException(
-                LayerOperationError.ModifyRoot,
-                "cannot ungroup root"
-            );
+            throw new InvalidLayerOperationException(LayerOperationError.ModifyRoot, "cannot ungroup root");
         if (ctx.RequireLayer(groupId) is not GroupLayer g)
-            throw new InvalidLayerOperationException(
-                LayerOperationError.UnknownLayer,
-                "not a group"
-            );
+            throw new InvalidLayerOperationException(LayerOperationError.UnknownLayer, "not a group");
         var parent = TreeOps.FindParent(ctx.Revision.Root, groupId, out int idx)!;
         var children = parent.Children.RemoveAt(idx);
         for (int i = 0; i < g.Children.Length; i++)
             children = children.Insert(idx + i, g.Children[i]);
         ctx.MarkWholeCanvas();
-        return ctx.With(
-            root: TreeOps.Replace(ctx.Revision.Root, parent.Id, parent.WithChildren(children))
-        );
+        return ctx.With(root: TreeOps.Replace(ctx.Revision.Root, parent.Id, parent.WithChildren(children)));
     }
 }
 
@@ -154,22 +134,13 @@ public sealed class SetClippingCommand(LayerId id, bool clipsToBelow) : Document
     {
         var node = ctx.RequireLayer(id);
         if (node is GroupLayer && clipsToBelow)
-            throw new InvalidLayerOperationException(
-                LayerOperationError.ClipGroup,
-                "groups cannot clip"
-            );
+            throw new InvalidLayerOperationException(LayerOperationError.ClipGroup, "groups cannot clip");
         ctx.MarkWholeCanvas();
         return ctx.With(
             root: TreeOps.Replace(
                 ctx.Revision.Root,
                 id,
-                node.WithCommon(
-                    node.Common with
-                    {
-                        ClipsToBelow = clipsToBelow,
-                        ContentVersion = ctx.NextContentVersion(),
-                    }
-                )
+                node.WithCommon(node.Common with { ClipsToBelow = clipsToBelow, ContentVersion = ctx.NextContentVersion() })
             )
         );
     }

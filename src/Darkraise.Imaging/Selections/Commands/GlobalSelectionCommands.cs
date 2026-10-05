@@ -1,5 +1,5 @@
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 
@@ -16,8 +16,7 @@ public enum SelectionErrorReason
     AlreadyInQuickMask,
 }
 
-public sealed class InvalidSelectionOperationException(SelectionErrorReason reason, string message)
-    : ImagingException(message)
+public sealed class InvalidSelectionOperationException(SelectionErrorReason reason, string message) : ImagingException(message)
 {
     public SelectionErrorReason Reason { get; } = reason;
 }
@@ -26,8 +25,7 @@ public sealed class InvalidSelectionOperationException(SelectionErrorReason reas
 // outline cache keyed (in part) on Version never serves a stale ants path for a new mask.
 internal static class SelectionVersion
 {
-    public static ulong Next(DocumentRevision rev) =>
-        (rev.Selection.Active.IsActive ? rev.Selection.Active.Version : 0ul) + 1;
+    public static ulong Next(DocumentRevision rev) => (rev.Selection.Active.IsActive ? rev.Selection.Active.Version : 0ul) + 1;
 }
 
 public sealed class SelectAllCommand : DocumentCommand
@@ -46,8 +44,7 @@ public sealed class SelectAllCommand : DocumentCommand
         return ctx.With(selection: sel);
     }
 
-    internal static RectI CanvasRect(DocumentRevision rev) =>
-        new(0, 0, rev.CanvasSize.Width, rev.CanvasSize.Height);
+    internal static RectI CanvasRect(DocumentRevision rev) => new(0, 0, rev.CanvasSize.Width, rev.CanvasSize.Height);
 }
 
 // Active mask moves to Stored (so Reselect can restore it); Active becomes None. Nothing active is a

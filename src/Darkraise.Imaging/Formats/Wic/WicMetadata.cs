@@ -43,10 +43,7 @@ internal static class WicMetadata
                 return 1;
             }
             var reader = (IWICMetadataQueryReader)
-                ComWrappers.GetOrCreateObjectForComInstance(
-                    readerPtr,
-                    CreateObjectFlags.UniqueInstance
-                );
+                ComWrappers.GetOrCreateObjectForComInstance(readerPtr, CreateObjectFlags.UniqueInstance);
             try
             {
                 int value =
@@ -79,11 +76,7 @@ internal static class WicMetadata
 
     // Writes the EXIF orientation tag (0x0112) on an encode frame's metadata query writer. The path is
     // container-specific: JPEG carries the tag inside the APP1/EXIF IFD, TIFF in the top-level IFD.
-    public static int WriteOrientation(
-        IWICMetadataQueryWriter writer,
-        ushort orientation,
-        string path
-    )
+    public static int WriteOrientation(IWICMetadataQueryWriter writer, ushort orientation, string path)
     {
         var value = new PropVariant { Vt = Wic.VtUi2, ValueLow = orientation };
         return writer.SetMetadataByName(path, in value);
@@ -174,9 +167,7 @@ internal static class WicMetadata
             frame,
             reader =>
             {
-                string ifd0 =
-                    (reader.GetContainerFormat(out var container) >= 0 ? Ifd0Path(container) : null)
-                    ?? "/ifd";
+                string ifd0 = (reader.GetContainerFormat(out var container) >= 0 ? Ifd0Path(container) : null) ?? "/ifd";
                 foreach (string block in SubBlocks)
                 {
                     any |= Exists(reader, SubBlockPath(ifd0, block));
@@ -230,11 +221,7 @@ internal static class WicMetadata
         0x0213, // YCbCrPositioning — describes the source's chroma siting, harmless to carry
     ];
 
-    private static void CopyAcrossContainers(
-        IWICBitmapFrameDecode source,
-        IWICBitmapFrameEncode destination,
-        Guid container
-    )
+    private static void CopyAcrossContainers(IWICBitmapFrameDecode source, IWICBitmapFrameEncode destination, Guid container)
     {
         string? destinationIfd0 = Ifd0Path(container);
         if (destinationIfd0 is null)
@@ -252,28 +239,15 @@ internal static class WicMetadata
                         // The source's own container decides how to ADDRESS it, and it is discovered
                         // from the frame rather than assumed: the caller only knows where it is going.
                         string sourceIfd0 =
-                            (
-                                reader.GetContainerFormat(out var sourceContainer) >= 0
-                                    ? Ifd0Path(sourceContainer)
-                                    : null
-                            ) ?? "/ifd";
+                            (reader.GetContainerFormat(out var sourceContainer) >= 0 ? Ifd0Path(sourceContainer) : null)
+                            ?? "/ifd";
                         foreach (string block in SubBlocks)
                         {
-                            CopyOne(
-                                reader,
-                                writer,
-                                SubBlockPath(sourceIfd0, block),
-                                SubBlockPath(destinationIfd0, block)
-                            );
+                            CopyOne(reader, writer, SubBlockPath(sourceIfd0, block), SubBlockPath(destinationIfd0, block));
                         }
                         foreach (ushort tag in Ifd0Tags)
                         {
-                            CopyOne(
-                                reader,
-                                writer,
-                                $"{sourceIfd0}/{{ushort={tag}}}",
-                                $"{destinationIfd0}/{{ushort={tag}}}"
-                            );
+                            CopyOne(reader, writer, $"{sourceIfd0}/{{ushort={tag}}}", $"{destinationIfd0}/{{ushort={tag}}}");
                         }
                     }
                 )
@@ -318,8 +292,7 @@ internal static class WicMetadata
         }
     }
 
-    private static bool SameContainer(IWICBitmapFrameDecode source, Guid destination) =>
-        SourceContainer(source) == destination;
+    private static bool SameContainer(IWICBitmapFrameDecode source, Guid destination) => SourceContainer(source) == destination;
 
     private static Guid? SourceContainerOrNull(IWICBitmapFrameDecode source)
     {
@@ -331,10 +304,7 @@ internal static class WicMetadata
                 return null;
             }
             var reader = (IWICMetadataQueryReader)
-                ComWrappers.GetOrCreateObjectForComInstance(
-                    readerPtr,
-                    CreateObjectFlags.UniqueInstance
-                );
+                ComWrappers.GetOrCreateObjectForComInstance(readerPtr, CreateObjectFlags.UniqueInstance);
             try
             {
                 return reader.GetContainerFormat(out var format) >= 0 ? format : null;
@@ -361,13 +331,9 @@ internal static class WicMetadata
         }
     }
 
-    private static Guid SourceContainer(IWICBitmapFrameDecode source) =>
-        SourceContainerOrNull(source) ?? Guid.Empty;
+    private static Guid SourceContainer(IWICBitmapFrameDecode source) => SourceContainerOrNull(source) ?? Guid.Empty;
 
-    private static void WithQueryReader(
-        IWICBitmapFrameDecode frame,
-        Action<IWICMetadataQueryReader> action
-    )
+    private static void WithQueryReader(IWICBitmapFrameDecode frame, Action<IWICMetadataQueryReader> action)
     {
         nint readerPtr = 0;
         try
@@ -377,10 +343,7 @@ internal static class WicMetadata
                 return;
             }
             var reader = (IWICMetadataQueryReader)
-                ComWrappers.GetOrCreateObjectForComInstance(
-                    readerPtr,
-                    CreateObjectFlags.UniqueInstance
-                );
+                ComWrappers.GetOrCreateObjectForComInstance(readerPtr, CreateObjectFlags.UniqueInstance);
             try
             {
                 action(reader);
@@ -429,10 +392,7 @@ internal static class WicMetadata
         return [];
     }
 
-    private static void WithQueryWriter(
-        IWICBitmapFrameEncode frame,
-        Action<IWICMetadataQueryWriter> action
-    )
+    private static void WithQueryWriter(IWICBitmapFrameEncode frame, Action<IWICMetadataQueryWriter> action)
     {
         nint writerPtr = 0;
         try
@@ -442,10 +402,7 @@ internal static class WicMetadata
                 return; // container has no metadata writer; policy is trivially satisfied
             }
             var writer = (IWICMetadataQueryWriter)
-                ComWrappers.GetOrCreateObjectForComInstance(
-                    writerPtr,
-                    CreateObjectFlags.UniqueInstance
-                );
+                ComWrappers.GetOrCreateObjectForComInstance(writerPtr, CreateObjectFlags.UniqueInstance);
             try
             {
                 action(writer);

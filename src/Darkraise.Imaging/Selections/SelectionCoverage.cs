@@ -36,15 +36,11 @@ public sealed class SelectionCoverage : IDisposable
         var active = revision.Selection.Active;
         return active.IsActive
             ? new SelectionCoverage(active.Mask, active.Bounds)
-            : new SelectionCoverage(
-                null,
-                new RectI(0, 0, revision.CanvasSize.Width, revision.CanvasSize.Height)
-            );
+            : new SelectionCoverage(null, new RectI(0, 0, revision.CanvasSize.Width, revision.CanvasSize.Height));
     }
 
     // The Quick Mask being painted IS the selection, so a stroke on it is clipped by nothing (doc 05 §Targets).
-    internal static SelectionCoverage Full(SizeI canvas) =>
-        new(null, new RectI(0, 0, canvas.Width, canvas.Height));
+    internal static SelectionCoverage Full(SizeI canvas) => new(null, new RectI(0, 0, canvas.Width, canvas.Height));
 
     // The mask is always canvas-sized (doc 04 §Selection representation), so its tile grid matches
     // the canvas grid every caller derives its TileIndex values from — no range check is needed here.

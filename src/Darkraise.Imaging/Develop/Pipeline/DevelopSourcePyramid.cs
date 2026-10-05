@@ -37,11 +37,7 @@ internal sealed class DevelopSourcePyramid : IEvictionHandler, IDisposable, IDev
     {
         _source = source;
         _store = store;
-        _registration = store.Memory.Register(
-            "develop-source-pyramid",
-            this,
-            EvictionTier.DerivedData
-        );
+        _registration = store.Memory.Register("develop-source-pyramid", this, EvictionTier.DerivedData);
     }
 
     public TileReadLease GetTile(int level, TileIndex tile, CancellationToken ct)
@@ -71,22 +67,10 @@ internal sealed class DevelopSourcePyramid : IEvictionHandler, IDisposable, IDev
         // because the pyramid is keyed on a source surface that does not change for its lifetime. So
         // it hands back the stamp it just read and CompositeInsert.Superseded is unreachable here —
         // only the ordinary lost-the-race outcome, which owes the pool its redundant build.
-        if (
-            _cache.TryInsertOrAcquire(
-                key,
-                handle,
-                _cache.Generation,
-                _store.Pool,
-                out int finalHandle
-            ) == CompositeInsert.Lost
-        )
+        if (_cache.TryInsertOrAcquire(key, handle, _cache.Generation, _store.Pool, out int finalHandle) == CompositeInsert.Lost)
             _store.Pool.Release(TileRef.Buffer(handle));
 
-        return TileReadLease.OwningMaterialized(
-            _store.Pool,
-            finalHandle,
-            _store.Pool.Get(finalHandle)
-        );
+        return TileReadLease.OwningMaterialized(_store.Pool, finalHandle, _store.Pool.Get(finalHandle));
     }
 
     private void RenderLevel(int level, TileIndex tile, Span<byte> dst, CancellationToken ct)
@@ -104,8 +88,7 @@ internal sealed class DevelopSourcePyramid : IEvictionHandler, IDisposable, IDev
     // Mirrors Compositor's own IEvictionHandler implementation: DerivedData is dropped, never spilled.
     long IEvictionHandler.TrySpill(long targetBytes) => 0;
 
-    long IEvictionHandler.TryRelease(long targetBytes) =>
-        _cache.Evict(targetBytes, _store.Pool, _source.Format.BytesPerTile);
+    long IEvictionHandler.TryRelease(long targetBytes) => _cache.Evict(targetBytes, _store.Pool, _source.Format.BytesPerTile);
 
     public void Dispose()
     {

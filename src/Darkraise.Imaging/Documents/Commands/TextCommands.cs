@@ -1,5 +1,5 @@
-using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Text;
 
 namespace Darkraise.Imaging.Documents.Commands;
 
@@ -9,11 +9,7 @@ namespace Darkraise.Imaging.Documents.Commands;
 // the whole canvas: a precise ink rect would need a DirectWrite relayout here. A preview may pass the
 // region its editing session already computed from its own layout; the commit keeps the whole canvas.
 
-public sealed class SetTextContentCommand(
-    LayerId id,
-    TextContent content,
-    RectI? previewDirty = null
-) : DocumentCommand
+public sealed class SetTextContentCommand(LayerId id, TextContent content, RectI? previewDirty = null) : DocumentCommand
 {
     public override string DisplayName => "Edit Text";
 
@@ -21,9 +17,7 @@ public sealed class SetTextContentCommand(
     {
         var target = TextTarget.Require(ctx, id);
         ctx.EnsureUnlocked(target, LayerMutationKind.Pixels);
-        var next = target
-            .WithContent(content)
-            .WithCommon(target.Common with { ContentVersion = ctx.NextContentVersion() });
+        var next = target.WithContent(content).WithCommon(target.Common with { ContentVersion = ctx.NextContentVersion() });
         if (ctx.IsPreview && previewDirty is { } region)
             ctx.MarkDirty(region);
         else
@@ -69,8 +63,5 @@ internal static class TextTarget
     public static TextLayer Require(CommandContext ctx, LayerId id) =>
         ctx.RequireLayer(id) is TextLayer t
             ? t
-            : throw new InvalidLayerOperationException(
-                LayerOperationError.NotAText,
-                $"Layer {id.Value} is not a text layer"
-            );
+            : throw new InvalidLayerOperationException(LayerOperationError.NotAText, $"Layer {id.Value} is not a text layer");
 }

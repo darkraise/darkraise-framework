@@ -1,10 +1,10 @@
 using System.Runtime.InteropServices;
-using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Rendering;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms;
 
 namespace Darkraise.Imaging.Compositing;
 
@@ -25,9 +25,7 @@ internal sealed class PlacedParametricContent : IBufferParametricContent
     internal PlacedParametricContent(PlacedContent content)
     {
         ArgumentNullException.ThrowIfNull(content);
-        _source =
-            content.Source
-            ?? throw new ArgumentException("Placed content carries no source.", nameof(content));
+        _source = content.Source ?? throw new ArgumentException("Placed content carries no source.", nameof(content));
         _transform = content.Transform;
     }
 
@@ -70,29 +68,10 @@ internal sealed class PlacedParametricContent : IBufferParametricContent
             for (int x = footprint.X; x < footprint.Right; x++)
             {
                 var sp = inverse.Transform(new PointD(x + 0.5, y + 0.5));
-                var (r, g, b, a) = Sample(
-                    cache,
-                    filter,
-                    sp,
-                    widenX,
-                    widenY,
-                    wx,
-                    wy,
-                    sourceMax,
-                    invSourceMax
-                );
+                var (r, g, b, a) = Sample(cache, filter, sp, widenX, widenY, wx, wy, sourceMax, invSourceMax);
                 if (a == 0)
                     continue;
-                Write(
-                    dest,
-                    ((y - region.Y) * region.Width) + (x - region.X),
-                    r,
-                    g,
-                    b,
-                    a,
-                    sourceMax,
-                    destWide
-                );
+                Write(dest, ((y - region.Y) * region.Width) + (x - region.X), r, g, b, a, sourceMax, destWide);
             }
         }
     }
@@ -103,12 +82,7 @@ internal sealed class PlacedParametricContent : IBufferParametricContent
     private RectI Footprint(in Matrix3x2D device, ResampleFilter filter, double widen, RectI region)
     {
         double pad = ResampleKernels.Radius(filter) * widen;
-        var grown = new RectD(
-            -pad,
-            -pad,
-            _source.Size.Width + (2 * pad),
-            _source.Size.Height + (2 * pad)
-        );
+        var grown = new RectD(-pad, -pad, _source.Size.Width + (2 * pad), _source.Size.Height + (2 * pad));
         var mapped = MapBounds(grown, device);
         int x0 = (int)Math.Floor(mapped.X),
             y0 = (int)Math.Floor(mapped.Y);
@@ -133,9 +107,7 @@ internal sealed class PlacedParametricContent : IBufferParametricContent
         {
             int nx = (int)Math.Floor(sp.X),
                 ny = (int)Math.Floor(sp.Y);
-            return cache.TryRead(nx, ny, out int nr, out int ng, out int nb, out int na)
-                ? (nr, ng, nb, na)
-                : (0, 0, 0, 0);
+            return cache.TryRead(nx, ny, out int nr, out int ng, out int nb, out int na) ? (nr, ng, nb, na) : (0, 0, 0, 0);
         }
         var (sx0, cntX) = ResampleKernels.BuildWeights(filter, sp.X - 0.5, widenX, wx);
         var (sy0, cntY) = ResampleKernels.BuildWeights(filter, sp.Y - 0.5, widenY, wy);
@@ -164,16 +136,7 @@ internal sealed class PlacedParametricContent : IBufferParametricContent
 
     // Straight BGRA into the caller's dense region-local buffer, converted to the document's depth when the
     // placed source was authored at the other one.
-    private static void Write(
-        Span<byte> dest,
-        int i,
-        int r,
-        int g,
-        int b,
-        int a,
-        int sourceMax,
-        bool destWide
-    )
+    private static void Write(Span<byte> dest, int i, int r, int g, int b, int a, int sourceMax, bool destWide)
     {
         bool sourceWide = sourceMax == 65535;
         if (destWide)
@@ -193,11 +156,9 @@ internal sealed class PlacedParametricContent : IBufferParametricContent
         }
     }
 
-    private static ushort Widen(int v, bool sourceWide) =>
-        sourceWide ? (ushort)v : DepthMath.Expand8To16((byte)v);
+    private static ushort Widen(int v, bool sourceWide) => sourceWide ? (ushort)v : DepthMath.Expand8To16((byte)v);
 
-    private static byte Narrow(int v, bool sourceWide) =>
-        sourceWide ? DepthMath.Reduce16To8((ushort)v) : (byte)v;
+    private static byte Narrow(int v, bool sourceWide) => sourceWide ? DepthMath.Reduce16To8((ushort)v) : (byte)v;
 
     private static RectD MapBounds(RectD r, in Matrix3x2D m)
     {

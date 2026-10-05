@@ -15,8 +15,7 @@ public abstract record TransformModel
 
     // Projective (4-point homography) map. Inverse-mapping and per-tile Jacobian minification are handled
     // by HomographySampler; PerspectiveTransform lives there so all projective math stays in one file.
-    public static TransformModel Perspective(in Homography homography) =>
-        new PerspectiveTransform(homography);
+    public static TransformModel Perspective(in Homography homography) => new PerspectiveTransform(homography);
 
     // The dest→source model (M⁻¹ for affine): its Map takes a destination point to source space.
     internal abstract TransformModel Inverse();
@@ -42,8 +41,7 @@ internal sealed record AffineTransform(Matrix3x2D Matrix) : TransformModel
             Math.Sqrt(Matrix.M12 * Matrix.M12 + Matrix.M22 * Matrix.M22)
         );
 
-    internal override bool IsPureAxisAlignedScale() =>
-        Math.Abs(Matrix.M12) < 1e-9 && Math.Abs(Matrix.M21) < 1e-9;
+    internal override bool IsPureAxisAlignedScale() => Math.Abs(Matrix.M12) < 1e-9 && Math.Abs(Matrix.M21) < 1e-9;
 }
 
 internal enum ResampleStrategy : byte
@@ -69,18 +67,7 @@ internal static class Resampler
         out TileDeltaSet delta,
         IProgress<OperationProgress>? progress = null,
         CancellationToken ct = default
-    ) =>
-        Resample(
-            source,
-            model,
-            filter,
-            destBounds,
-            store,
-            ResampleStrategy.Auto,
-            out delta,
-            progress,
-            ct
-        );
+    ) => Resample(source, model, filter, destBounds, store, ResampleStrategy.Auto, out delta, progress, ct);
 
     internal static TileSurface Resample(
         TileSurface source,
@@ -102,10 +89,7 @@ internal static class Resampler
             var inv = model.Inverse();
             var src = new SourceTileCache(source);
             int maxVal = source.Format.Depth == PixelDepth.Unorm16 ? 65535 : 255;
-            bool canSeparable =
-                filter != ResampleFilter.Nearest
-                && model.IsPureAxisAlignedScale()
-                && inv is AffineTransform;
+            bool canSeparable = filter != ResampleFilter.Nearest && model.IsPureAxisAlignedScale() && inv is AffineTransform;
             bool separable = strategy switch
             {
                 ResampleStrategy.DirectSampling => false,
@@ -125,18 +109,7 @@ internal static class Resampler
                     ct
                 );
             else if (separable)
-                ResampleSeparable(
-                    source,
-                    src,
-                    (AffineTransform)inv,
-                    filter,
-                    destBounds,
-                    dest,
-                    writer,
-                    maxVal,
-                    progress,
-                    ct
-                );
+                ResampleSeparable(source, src, (AffineTransform)inv, filter, destBounds, dest, writer, maxVal, progress, ct);
             else
                 ResampleDirect(src, inv, filter, destBounds, dest, writer, maxVal, progress, ct);
         }
@@ -169,9 +142,7 @@ internal static class Resampler
             {
                 int nx = (int)Math.Floor(sp.X),
                     ny = (int)Math.Floor(sp.Y);
-                return src.TryRead(nx, ny, out int r, out int g, out int b, out int a)
-                    ? (r, g, b, a)
-                    : (0, 0, 0, 0);
+                return src.TryRead(nx, ny, out int r, out int g, out int b, out int a) ? (r, g, b, a) : (0, 0, 0, 0);
             }
             var (sx0, cntX) = ResampleKernels.BuildWeights(filter, sp.X - 0.5, scaleX, wx);
             var (sy0, cntY) = ResampleKernels.BuildWeights(filter, sp.Y - 0.5, scaleY, wy);
@@ -394,13 +365,7 @@ internal static class Resampler
     // Un-premultiply the accumulated premultiplied color, round to nearest, clamp. A resolved alpha
     // at or below zero (fully uncovered, or a negative-lobe undershoot) yields a transparent pixel,
     // which also guards the division.
-    internal static (int R, int G, int B, int A) Resolve(
-        double pr,
-        double pg,
-        double pb,
-        double pa,
-        int maxVal
-    )
+    internal static (int R, int G, int B, int A) Resolve(double pr, double pg, double pb, double pa, int maxVal)
     {
         int ia = (int)Math.Round(pa, MidpointRounding.AwayFromZero);
         if (ia <= 0)

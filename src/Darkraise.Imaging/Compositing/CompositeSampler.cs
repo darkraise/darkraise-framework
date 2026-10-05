@@ -94,29 +94,14 @@ public sealed class CompositeSampler
         // Fans out onto the .NET thread pool rather than the engine's own WorkerPool, so it cannot starve
         // the lanes or the command queue, and Parallel.For runs the calling thread as one of its workers
         // so it still makes progress under EngineOptions.WorkerThreads = 1.
-        var options = new ParallelOptions
-        {
-            CancellationToken = ct,
-            MaxDegreeOfParallelism = Environment.ProcessorCount,
-        };
+        var options = new ParallelOptions { CancellationToken = ct, MaxDegreeOfParallelism = Environment.ProcessorCount };
         try
         {
             Parallel.For(
                 0,
                 tiles.Length,
                 options,
-                i =>
-                    CompositeTileInto(
-                        revision,
-                        stamp,
-                        level,
-                        tiles[i],
-                        region,
-                        dst,
-                        stride,
-                        bpp,
-                        ct
-                    )
+                i => CompositeTileInto(revision, stamp, level, tiles[i], region, dst, stride, bpp, ct)
             );
         }
         catch (AggregateException)
@@ -153,14 +138,7 @@ public sealed class CompositeSampler
     }
 
     // Copy the overlap of a 256² composite tile into the contiguous output at (region-relative) coordinates.
-    private static void CopyTileOverlap(
-        ReadOnlySpan<byte> tile,
-        TileIndex t,
-        RectI region,
-        byte[] dst,
-        int stride,
-        int bpp
-    )
+    private static void CopyTileOverlap(ReadOnlySpan<byte> tile, TileIndex t, RectI region, byte[] dst, int stride, int bpp)
     {
         const int S = TileFormat.TileSize;
         var tileRect = new RectI(t.X * S, t.Y * S, S, S);

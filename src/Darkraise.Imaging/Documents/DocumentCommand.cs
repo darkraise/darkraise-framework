@@ -10,11 +10,7 @@ public sealed record CommandFailure(string Code, string Message);
 
 public sealed class CommandResult
 {
-    private CommandResult(
-        bool ok,
-        IReadOnlyList<OperationWarning> warnings,
-        CommandFailure? failure
-    )
+    private CommandResult(bool ok, IReadOnlyList<OperationWarning> warnings, CommandFailure? failure)
     {
         Succeeded = ok;
         Warnings = warnings;
@@ -25,8 +21,7 @@ public sealed class CommandResult
     public IReadOnlyList<OperationWarning> Warnings { get; }
     public CommandFailure? Failure { get; }
 
-    public static CommandResult Ok(IReadOnlyList<OperationWarning>? warnings = null) =>
-        new(true, warnings ?? [], null);
+    public static CommandResult Ok(IReadOnlyList<OperationWarning>? warnings = null) => new(true, warnings ?? [], null);
 
     public static CommandResult Fail(CommandFailure failure) => new(false, [], failure);
 }

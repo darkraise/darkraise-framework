@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 
@@ -33,10 +33,7 @@ public static class ColorSampler
     )
     {
         if (scope == SampleScope.ActiveLayer && activeLayer is null)
-            throw new ArgumentException(
-                "activeLayer is required for SampleScope.ActiveLayer.",
-                nameof(activeLayer)
-            );
+            throw new ArgumentException("activeLayer is required for SampleScope.ActiveLayer.", nameof(activeLayer));
 
         int radius = average switch
         {
@@ -59,12 +56,7 @@ public static class ColorSampler
             : SampleActiveLayer(revision, region, activeLayer!.Value);
     }
 
-    private static ColorRgba? SampleComposite(
-        DocumentRevision revision,
-        int stamp,
-        CompositeSampler composite,
-        RectI region
-    )
+    private static ColorRgba? SampleComposite(DocumentRevision revision, int stamp, CompositeSampler composite, RectI region)
     {
         using var lease = composite.ReadCompositeRegion(revision, stamp, region, ct: default);
         int bpp = lease.Format.BytesPerPixel;
@@ -77,35 +69,19 @@ public static class ColorSampler
         {
             int rowOffset = y * lease.Stride;
             for (int x = 0; x < region.Width; x++)
-                Accumulate(
-                    lease.Pixels.Slice(rowOffset + x * bpp, bpp),
-                    is16,
-                    ref sumB,
-                    ref sumG,
-                    ref sumR,
-                    ref sumA
-                );
+                Accumulate(lease.Pixels.Slice(rowOffset + x * bpp, bpp), is16, ref sumB, ref sumG, ref sumR, ref sumA);
         }
         return ToColor(sumB, sumG, sumR, sumA, region.Width * region.Height);
     }
 
-    private static ColorRgba? SampleActiveLayer(
-        DocumentRevision revision,
-        RectI canvasRegion,
-        LayerId activeLayer
-    )
+    private static ColorRgba? SampleActiveLayer(DocumentRevision revision, RectI canvasRegion, LayerId activeLayer)
     {
         if (revision.FindLayer(activeLayer) is not RasterLayer layer)
             return null;
 
         var surface = layer.Surface;
         var localRegion = RectI.Intersect(
-            new RectI(
-                canvasRegion.X - layer.Offset.X,
-                canvasRegion.Y - layer.Offset.Y,
-                canvasRegion.Width,
-                canvasRegion.Height
-            ),
+            new RectI(canvasRegion.X - layer.Offset.X, canvasRegion.Y - layer.Offset.Y, canvasRegion.Width, canvasRegion.Height),
             new RectI(0, 0, surface.Size.Width, surface.Size.Height)
         );
         if (localRegion.IsEmpty)
@@ -131,14 +107,7 @@ public static class ColorSampler
             for (int x = overlap.X; x < overlap.Right; x++)
             {
                 int inner = ((y - tileRect.Y) * tileSize + (x - tileRect.X)) * bpp;
-                Accumulate(
-                    lease.Pixels.Slice(inner, bpp),
-                    is16,
-                    ref sumB,
-                    ref sumG,
-                    ref sumR,
-                    ref sumA
-                );
+                Accumulate(lease.Pixels.Slice(inner, bpp), is16, ref sumB, ref sumG, ref sumR, ref sumA);
                 count++;
             }
         }

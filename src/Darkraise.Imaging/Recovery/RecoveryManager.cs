@@ -1,9 +1,9 @@
 using System.Collections.Concurrent;
+using Darkraise.Imaging;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Dfp;
 using Darkraise.Imaging.Formats.Wic;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Scheduling;
 
 namespace Darkraise.Imaging;
@@ -24,11 +24,7 @@ public enum StorageHealthKind : byte
     SnapshotFailed,
 }
 
-public sealed class StorageHealthChangedEventArgs(
-    StorageHealthKind kind,
-    string message,
-    string? path
-) : EventArgs
+public sealed class StorageHealthChangedEventArgs(StorageHealthKind kind, string message, string? path) : EventArgs
 {
     public StorageHealthKind Kind { get; } = kind;
     public string Message { get; } = message;
@@ -112,8 +108,7 @@ public sealed class RecoveryManager : IDisposable
 
     // Lets StorageHygiene's own StorageHealthChanged (LowDisk, RecoveryNearCap) surface through this
     // manager's public event, so an app-shell subscriber has one signal to listen to instead of two.
-    internal void RaiseStorageHealth(StorageHealthChangedEventArgs args) =>
-        StorageHealthChanged?.Invoke(args);
+    internal void RaiseStorageHealth(StorageHealthChangedEventArgs args) => StorageHealthChanged?.Invoke(args);
 
     // Runs the hygiene sweep under the same gate the relaunch scan holds. EngineRuntime owns the
     // StorageHygiene instance but drives it through here so this engine's sweep and scan — both on the
@@ -134,16 +129,11 @@ public sealed class RecoveryManager : IDisposable
         // ScanAsync's liveness probe (doc 11 §Recovery-on-relaunch flow step 1) has nothing else to check.
         Directory.CreateDirectory(_sessionRoot);
         _sessionLock = Recovery.SessionLock.Acquire(Path.Combine(_sessionRoot, "session.lock"));
-        _scheduler = new Recovery.AutosaveScheduler(
-            this,
-            runtime.Documents,
-            options.AutosaveInterval
-        );
+        _scheduler = new Recovery.AutosaveScheduler(this, runtime.Documents, options.AutosaveInterval);
         runtime.Documents.Changed += OnDocumentLifecycleChanged;
     }
 
-    public Task SnapshotNowAsync(DocumentId id, CancellationToken ct = default) =>
-        RunBackground(() => SnapshotCore(id), ct);
+    public Task SnapshotNowAsync(DocumentId id, CancellationToken ct = default) => RunBackground(() => SnapshotCore(id), ct);
 
     // Stamps cleanAtGeneration via the background lane (doc 11: called by SaveAsync on success).
     // Fire-and-forget by design (the public API sketch's `void` return) — a document with no recovery
@@ -168,8 +158,7 @@ public sealed class RecoveryManager : IDisposable
             }
         });
 
-    public int HeadGeneration(DocumentId id) =>
-        _stores.TryGetValue(id, out var store) ? store.HeadGeneration : -1;
+    public int HeadGeneration(DocumentId id) => _stores.TryGetValue(id, out var store) ? store.HeadGeneration : -1;
 
     // ---- Recovery-on-relaunch (doc 11 §Recovery-on-relaunch flow, Task 20) --------------------------
 
@@ -321,10 +310,7 @@ public sealed class RecoveryManager : IDisposable
             if (doc is null || !doc.History.IsDirty)
                 return;
 
-            var store = _stores.GetOrAdd(
-                id,
-                _ => new Recovery.RecoveryStore(_sessionRoot, id.Value)
-            );
+            var store = _stores.GetOrAdd(id, _ => new Recovery.RecoveryStore(_sessionRoot, id.Value));
             BeforePinForTests?.Invoke();
             var pinned = doc.Revisions.Pin(); // editing continues while this snapshot writes
             try
@@ -338,9 +324,7 @@ public sealed class RecoveryManager : IDisposable
                 // forever; releasing it before this swap (or skipping the retain) reopens the
                 // use-after-free class this store's ownership contract exists to avoid.
                 if (!pinned.TryRetain())
-                    throw new InvalidOperationException(
-                        "snapshotted revision was released while this snapshot still held it"
-                    );
+                    throw new InvalidOperationException("snapshotted revision was released while this snapshot still held it");
                 _lastSnapshotted[id] = pinned;
                 last?.Release();
             }
@@ -443,11 +427,7 @@ public sealed class RecoveryManager : IDisposable
     private static string ResolveBaseDirectory(string? configured) =>
         configured
         ?? Environment.GetEnvironmentVariable("DARKFOTO_RECOVERY_ROOT")
-        ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "darkfoto",
-            "recovery"
-        );
+        ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "darkfoto", "recovery");
 
     private Task RunBackground(Action action, CancellationToken ct = default)
     {

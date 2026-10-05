@@ -29,41 +29,11 @@ public sealed class ModifySelectionCommand(SelectionModification modification) :
         var bounds = active.Bounds;
         var modified = _modification switch
         {
-            FeatherModification f => ModifyOps.Feather(
-                mask,
-                bounds,
-                f.Radius,
-                ctx.Store,
-                ctx.RecordDelta
-            ),
-            ExpandModification e => ModifyOps.ExpandContract(
-                mask,
-                bounds,
-                e.Pixels,
-                ctx.Store,
-                ctx.RecordDelta
-            ),
-            ContractModification c => ModifyOps.ExpandContract(
-                mask,
-                bounds,
-                -c.Pixels,
-                ctx.Store,
-                ctx.RecordDelta
-            ),
-            BorderModification b => ModifyOps.Border(
-                mask,
-                bounds,
-                b.Width,
-                ctx.Store,
-                ctx.RecordDelta
-            ),
-            SmoothModification s => ModifyOps.Smooth(
-                mask,
-                bounds,
-                s.Radius,
-                ctx.Store,
-                ctx.RecordDelta
-            ),
+            FeatherModification f => ModifyOps.Feather(mask, bounds, f.Radius, ctx.Store, ctx.RecordDelta),
+            ExpandModification e => ModifyOps.ExpandContract(mask, bounds, e.Pixels, ctx.Store, ctx.RecordDelta),
+            ContractModification c => ModifyOps.ExpandContract(mask, bounds, -c.Pixels, ctx.Store, ctx.RecordDelta),
+            BorderModification b => ModifyOps.Border(mask, bounds, b.Width, ctx.Store, ctx.RecordDelta),
+            SmoothModification s => ModifyOps.Smooth(mask, bounds, s.Radius, ctx.Store, ctx.RecordDelta),
             _ => throw new InvalidSelectionOperationException(
                 SelectionErrorReason.ParameterOutOfRange,
                 $"Unknown modification {_modification.GetType().Name}."
@@ -74,10 +44,7 @@ public sealed class ModifySelectionCommand(SelectionModification modification) :
         var newBounds = result.Active.IsActive ? result.Active.Bounds : default;
         // Old-bounds inflated by the op radius covers the region the modify could touch; union the new
         // active bounds so a growth beyond the inflated old region still repaints its ants.
-        var dirty = RectI.Union(
-            Inflate(bounds, DirtyRadius(_modification), ctx.Revision),
-            newBounds
-        );
+        var dirty = RectI.Union(Inflate(bounds, DirtyRadius(_modification), ctx.Revision), newBounds);
         ctx.MarkDirty(dirty);
         return ctx.With(selection: result);
     }
@@ -99,11 +66,7 @@ public sealed class ModifySelectionCommand(SelectionModification modification) :
         }
     }
 
-    private static InvalidSelectionOperationException OutOfRange(
-        string name,
-        double value,
-        string range
-    ) =>
+    private static InvalidSelectionOperationException OutOfRange(string name, double value, string range) =>
         new(SelectionErrorReason.ParameterOutOfRange, $"{name} {value} is out of range ({range}).");
 
     private static int DirtyRadius(SelectionModification m) =>
@@ -120,9 +83,6 @@ public sealed class ModifySelectionCommand(SelectionModification modification) :
     private static RectI Inflate(RectI r, int d, DocumentRevision rev)
     {
         var inflated = new RectI(r.X - d, r.Y - d, r.Width + (2 * d), r.Height + (2 * d));
-        return RectI.Intersect(
-            inflated,
-            new RectI(0, 0, rev.CanvasSize.Width, rev.CanvasSize.Height)
-        );
+        return RectI.Intersect(inflated, new RectI(0, 0, rev.CanvasSize.Width, rev.CanvasSize.Height));
     }
 }

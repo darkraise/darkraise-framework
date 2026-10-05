@@ -180,8 +180,7 @@ internal abstract class PinnedPreviewSession : IInteractiveSession
         CommandResult result;
         try
         {
-            result = await Doc.ExecuteAsync(command, HistoryEntryKind.Session, ct)
-                .ConfigureAwait(false);
+            result = await Doc.ExecuteAsync(command, HistoryEntryKind.Session, ct).ConfigureAwait(false);
         }
         catch
         {

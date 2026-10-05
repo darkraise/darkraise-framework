@@ -1,8 +1,8 @@
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Vector;
-using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Effects;
 
@@ -118,15 +118,7 @@ public static class LayerEffectRenderer
         var dilated = Dilate(translated, w, h, ShadowDilate(size, d.SpreadPct));
         var blurred = GaussianBlur(dilated, w, h, ShadowSigma(size, d.SpreadPct));
 
-        CompositeCoverField(
-            ctx,
-            blurred,
-            d.Color,
-            d.Opacity,
-            d.Mode,
-            knockout: true,
-            outsideOnly: false
-        );
+        CompositeCoverField(ctx, blurred, d.Color, d.Opacity, d.Mode, knockout: true, outsideOnly: false);
     }
 
     private static void RenderOuterGlow(in EffectRenderContext ctx, OuterGlowEffect g)
@@ -139,15 +131,7 @@ public static class LayerEffectRenderer
 
         // Glow is clamped to the outside of the content (× 1 − alpha); knockout not needed (the outside clamp
         // already removes the interior).
-        CompositeCoverField(
-            ctx,
-            blurred,
-            g.Color,
-            g.Opacity,
-            g.Mode,
-            knockout: false,
-            outsideOnly: true
-        );
+        CompositeCoverField(ctx, blurred, g.Color, g.Opacity, g.Mode, knockout: false, outsideOnly: true);
     }
 
     private static void RenderStroke(in EffectRenderContext ctx, StrokeEffect s)
@@ -212,13 +196,7 @@ public static class LayerEffectRenderer
         }
     }
 
-    private static void CompositeUnit(
-        float[] unit,
-        int pixel,
-        ColorRgba color,
-        double alpha,
-        BlendMode mode
-    )
+    private static void CompositeUnit(float[] unit, int pixel, ColorRgba color, double alpha, BlendMode mode)
     {
         int o = pixel * 4;
         BlendMath.OverPixel(

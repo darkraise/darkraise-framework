@@ -1,11 +1,11 @@
 using System.Collections.Immutable;
-using Darkraise.Imaging.Effects;
-using Darkraise.Imaging.Text;
-using Darkraise.Imaging.Vector;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Effects;
 using Darkraise.Imaging.Kernels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Text;
+using Darkraise.Imaging.Vector;
 
 namespace Darkraise.Imaging.Documents.Commands;
 
@@ -58,25 +58,14 @@ public sealed class ConvertToProfileCommand(ColorProfile target) : DocumentComma
         if (ctx.Revision.Profile == target.Id)
             return ctx.Revision;
 
-        var layout =
-            ctx.Revision.Depth == ColorDepth.Bpc16
-                ? PixelLayout.Bgra16Straight
-                : PixelLayout.Bgra8Straight;
-        var transform = ctx.Color.GetTransform(
-            new ColorTransformKey(ctx.Revision.Profile, registered.Id, layout)
-        );
+        var layout = ctx.Revision.Depth == ColorDepth.Bpc16 ? PixelLayout.Bgra16Straight : PixelLayout.Bgra8Straight;
+        var transform = ctx.Color.GetTransform(new ColorTransformKey(ctx.Revision.Profile, registered.Id, layout));
         // Stored parameters are 8-bit ColorRgba whatever the document's depth, so they convert through
         // their own transform rather than the document's.
         var parameterTransform =
             layout == PixelLayout.Bgra8Straight
                 ? transform
-                : ctx.Color.GetTransform(
-                    new ColorTransformKey(
-                        ctx.Revision.Profile,
-                        registered.Id,
-                        PixelLayout.Bgra8Straight
-                    )
-                );
+                : ctx.Color.GetTransform(new ColorTransformKey(ctx.Revision.Profile, registered.Id, PixelLayout.Bgra8Straight));
 
         var converter = new TreeConverter(ctx, transform, parameterTransform, LayoutTransform);
 
@@ -87,9 +76,7 @@ public sealed class ConvertToProfileCommand(ColorProfile target) : DocumentComma
                     new ColorTransformKey(
                         ctx.Revision.Profile,
                         registered.Id,
-                        format.Depth == PixelDepth.Unorm16
-                            ? PixelLayout.Bgra16Straight
-                            : PixelLayout.Bgra8Straight
+                        format.Depth == PixelDepth.Unorm16 ? PixelLayout.Bgra16Straight : PixelLayout.Bgra8Straight
                     )
                 );
         var root = converter.ConvertGroup(ctx.Revision.Root);
@@ -169,13 +156,7 @@ public sealed class ConvertToProfileCommand(ColorProfile target) : DocumentComma
                 case RasterLayer raster:
                     return raster
                         .WithSurface(
-                            ColorConvert.Convert(
-                                raster.Surface,
-                                pixels,
-                                ctx.Store,
-                                ctx.RecordDelta,
-                                ctx.Cancellation
-                            ),
+                            ColorConvert.Convert(raster.Surface, pixels, ctx.Store, ctx.RecordDelta, ctx.Cancellation),
                             raster.Offset
                         )
                         .WithCommon(WithConvertedEffects(raster.Common));
@@ -202,8 +183,7 @@ public sealed class ConvertToProfileCommand(ColorProfile target) : DocumentComma
                     );
 
                 case FillLayer fill:
-                    return fill.WithFill(ConvertFill(fill.Fill))
-                        .WithCommon(WithConvertedEffects(fill.Common));
+                    return fill.WithFill(ConvertFill(fill.Fill)).WithCommon(WithConvertedEffects(fill.Common));
 
                 case ShapeLayer shape:
                     return shape
@@ -222,8 +202,7 @@ public sealed class ConvertToProfileCommand(ColorProfile target) : DocumentComma
                         .WithCommon(WithConvertedEffects(shape.Common));
 
                 case TextLayer text:
-                    return text.WithContent(ConvertText(text.Content))
-                        .WithCommon(WithConvertedEffects(text.Common));
+                    return text.WithContent(ConvertText(text.Content)).WithCommon(WithConvertedEffects(text.Common));
 
                 case AdjustmentLayer:
                     // D26-adjacent, and doc 03 states it: curve/levels/channel-relative parameters are
@@ -256,10 +235,7 @@ public sealed class ConvertToProfileCommand(ColorProfile target) : DocumentComma
             paint switch
             {
                 SolidPaint solid => new SolidPaint(Convert(solid.Color)),
-                GradientPaint gradient => new GradientPaint(
-                    ConvertPaintGradient(gradient.Spec),
-                    gradient.Placement
-                ),
+                GradientPaint gradient => new GradientPaint(ConvertPaintGradient(gradient.Spec), gradient.Placement),
                 _ => paint,
             };
 

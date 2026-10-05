@@ -34,27 +34,13 @@ internal static class SpatialKernels
 
     /// <summary>The B3-spline <c>[1, 4, 6, 4, 1] / 16</c>, separable, with holes of <paramref name="hole"/>
     /// pixels (the à-trous transform's scale).</summary>
-    internal static void B3Smooth(
-        float[] src,
-        float[] dst,
-        float[] scratch,
-        int w,
-        int h,
-        int hole
-    ) => B3Smooth(src, dst, scratch, w, h, hole, Vector256.IsHardwareAccelerated);
+    internal static void B3Smooth(float[] src, float[] dst, float[] scratch, int w, int h, int hole) =>
+        B3Smooth(src, dst, scratch, w, h, hole, Vector256.IsHardwareAccelerated);
 
     // The vector path evaluates each output with the same operations in the same order as the scalar
     // one, and the JIT never fuses a multiply into an add, so the two agree bit for bit (the tests
     // compare them); `vectorize` exists only so they can.
-    internal static void B3Smooth(
-        float[] src,
-        float[] dst,
-        float[] scratch,
-        int w,
-        int h,
-        int hole,
-        bool vectorize
-    )
+    internal static void B3Smooth(float[] src, float[] dst, float[] scratch, int w, int h, int hole, bool vectorize)
     {
         int mx = w - 1,
             my = h - 1;
@@ -72,8 +58,7 @@ internal static class SpatialKernels
                 {
                     var s =
                         Vector256.Create(6f) * Load(src, row + x)
-                        + Vector256.Create(4f)
-                            * (Load(src, row + x - hole) + Load(src, row + x + hole))
+                        + Vector256.Create(4f) * (Load(src, row + x - hole) + Load(src, row + x + hole))
                         + (Load(src, row + x - 2 * hole) + Load(src, row + x + 2 * hole));
                     Store(s * Vector256.Create(1f / 16f), scratch, row + x);
                 }
@@ -103,9 +88,7 @@ internal static class SpatialKernels
             for (; x < w; x++)
             {
                 float s =
-                    6f * scratch[row + x]
-                    + 4f * (scratch[up1 + x] + scratch[dn1 + x])
-                    + (scratch[up2 + x] + scratch[dn2 + x]);
+                    6f * scratch[row + x] + 4f * (scratch[up1 + x] + scratch[dn1 + x]) + (scratch[up2 + x] + scratch[dn2 + x]);
                 dst[row + x] = s * (1f / 16f);
             }
         }
@@ -113,11 +96,9 @@ internal static class SpatialKernels
 
     private const int Lanes = 8;
 
-    private static Vector256<float> Load(float[] a, int index) =>
-        Vector256.Create(new ReadOnlySpan<float>(a, index, Lanes));
+    private static Vector256<float> Load(float[] a, int index) => Vector256.Create(new ReadOnlySpan<float>(a, index, Lanes));
 
-    private static void Store(Vector256<float> v, float[] a, int index) =>
-        v.CopyTo(new Span<float>(a, index, Lanes));
+    private static void Store(Vector256<float> v, float[] a, int index) => v.CopyTo(new Span<float>(a, index, Lanes));
 
     private static float B3Tap(float[] src, int row, int x, int hole, int mx)
     {
@@ -144,24 +125,10 @@ internal static class SpatialKernels
         return weights;
     }
 
-    internal static void Gaussian(
-        float[] src,
-        float[] dst,
-        float[] scratch,
-        int w,
-        int h,
-        float[] weights
-    ) => Gaussian(src, dst, scratch, w, h, weights, Vector256.IsHardwareAccelerated);
+    internal static void Gaussian(float[] src, float[] dst, float[] scratch, int w, int h, float[] weights) =>
+        Gaussian(src, dst, scratch, w, h, weights, Vector256.IsHardwareAccelerated);
 
-    internal static void Gaussian(
-        float[] src,
-        float[] dst,
-        float[] scratch,
-        int w,
-        int h,
-        float[] weights,
-        bool vectorize
-    )
+    internal static void Gaussian(float[] src, float[] dst, float[] scratch, int w, int h, float[] weights, bool vectorize)
     {
         int r = weights.Length / 2,
             mx = w - 1,
@@ -196,9 +163,7 @@ internal static class SpatialKernels
                 {
                     var s = Vector256<float>.Zero;
                     for (int k = -r; k <= r; k++)
-                        s +=
-                            Vector256.Create(weights[k + r])
-                            * Load(scratch, Clamp(y + k, my) * w + x);
+                        s += Vector256.Create(weights[k + r]) * Load(scratch, Clamp(y + k, my) * w + x);
                     Store(s, dst, row + x);
                 }
             }

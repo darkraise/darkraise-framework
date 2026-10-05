@@ -122,10 +122,7 @@ internal sealed class CompositeCache
             // an invalidation to slip into.
             // Refused only for a key an invalidate named after this render read its stamp, or after a
             // whole-cache invalidate. Clean keys cache as normal during an overlapping edit.
-            if (
-                stamp < _floor
-                || (_dropStamps.TryGetValue(key, out int dropped) && stamp < dropped)
-            )
+            if (stamp < _floor || (_dropStamps.TryGetValue(key, out int dropped) && stamp < dropped))
             {
                 finalHandle = candidate;
                 return CompositeInsert.Superseded;

@@ -15,9 +15,7 @@ public sealed partial class Document
     // snapshot read, so no lock is needed.
     private Selections.TransformSelectionSession? _activeTransformSelection;
 
-    public Selections.ITransformSelectionSession BeginTransformSelection(
-        Selections.TransformSelectionDescriptor descriptor
-    )
+    public Selections.ITransformSelectionSession BeginTransformSelection(Selections.TransformSelectionDescriptor descriptor)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
         if (Interlocked.CompareExchange(ref _interactiveActive, 1, 0) != 0)

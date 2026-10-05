@@ -25,10 +25,7 @@ public sealed class FontCatalog : IDisposable
 
     public FontCatalog()
     {
-        _handles = new Lazy<CatalogHandles>(
-            CreateHandles,
-            LazyThreadSafetyMode.ExecutionAndPublication
-        );
+        _handles = new Lazy<CatalogHandles>(CreateHandles, LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
     public FontResolution Resolve(string family, FontWeight weight, FontStyle style)
@@ -72,9 +69,7 @@ public sealed class FontCatalog : IDisposable
         }
     }
 
-    public Task<ImmutableArray<FontFamilyInfo>> GetFamiliesAsync(
-        CancellationToken cancellationToken
-    )
+    public Task<ImmutableArray<FontFamilyInfo>> GetFamiliesAsync(CancellationToken cancellationToken)
     {
         return Task.Run(() => Enumerate(cancellationToken), cancellationToken);
     }
@@ -192,18 +187,10 @@ public sealed class FontCatalog : IDisposable
 
     private static CatalogHandles CreateHandles()
     {
-        int hr = DWrite.DWriteCreateFactory(
-            DWrite.FactoryType.Shared,
-            typeof(IDWriteFactory).GUID,
-            out nint factoryPtr
-        );
+        int hr = DWrite.DWriteCreateFactory(DWrite.FactoryType.Shared, typeof(IDWriteFactory).GUID, out nint factoryPtr);
         Marshal.ThrowExceptionForHR(hr);
 
-        var factory = (IDWriteFactory)
-            ComWrappers.GetOrCreateObjectForComInstance(
-                factoryPtr,
-                CreateObjectFlags.UniqueInstance
-            );
+        var factory = (IDWriteFactory)ComWrappers.GetOrCreateObjectForComInstance(factoryPtr, CreateObjectFlags.UniqueInstance);
         Marshal.Release(factoryPtr);
 
         bool bound = false;
@@ -212,10 +199,7 @@ public sealed class FontCatalog : IDisposable
             int chr = factory.GetSystemFontCollection(out nint collectionPtr, 0);
             Marshal.ThrowExceptionForHR(chr);
             var collection = (IDWriteFontCollection)
-                ComWrappers.GetOrCreateObjectForComInstance(
-                    collectionPtr,
-                    CreateObjectFlags.UniqueInstance
-                );
+                ComWrappers.GetOrCreateObjectForComInstance(collectionPtr, CreateObjectFlags.UniqueInstance);
             Marshal.Release(collectionPtr);
             var handles = new CatalogHandles(factory, collection);
             bound = true;

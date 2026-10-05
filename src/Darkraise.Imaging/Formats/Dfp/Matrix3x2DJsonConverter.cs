@@ -11,16 +11,10 @@ namespace Darkraise.Imaging.Formats.Dfp;
 // agnostic). The element order is the Matrix3x2D constructor order and is part of the format.
 internal sealed class Matrix3x2DJsonConverter : JsonConverter<Matrix3x2D>
 {
-    public override Matrix3x2D Read(
-        ref Utf8JsonReader reader,
-        Type typeToConvert,
-        JsonSerializerOptions options
-    )
+    public override Matrix3x2D Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         if (reader.TokenType != JsonTokenType.StartArray)
-            throw new JsonException(
-                "Matrix3x2D must be a 6-element array [M11,M12,M21,M22,Tx,Ty]."
-            );
+            throw new JsonException("Matrix3x2D must be a 6-element array [M11,M12,M21,M22,Tx,Ty].");
 
         Span<double> v = stackalloc double[6];
         for (int i = 0; i < 6; i++)
@@ -35,11 +29,7 @@ internal sealed class Matrix3x2DJsonConverter : JsonConverter<Matrix3x2D>
         return new Matrix3x2D(v[0], v[1], v[2], v[3], v[4], v[5]);
     }
 
-    public override void Write(
-        Utf8JsonWriter writer,
-        Matrix3x2D value,
-        JsonSerializerOptions options
-    )
+    public override void Write(Utf8JsonWriter writer, Matrix3x2D value, JsonSerializerOptions options)
     {
         writer.WriteStartArray();
         writer.WriteNumberValue(value.M11);

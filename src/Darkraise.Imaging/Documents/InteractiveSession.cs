@@ -44,11 +44,7 @@ internal sealed class InteractiveSession : IInteractiveSession
     // counts it BEFORE counting itself done, so this never reads zero while work is chained.
     private int _outstanding;
 
-    internal InteractiveSession(
-        Document doc,
-        InteractiveDescriptor descriptor,
-        IInteractiveHandler handler
-    )
+    internal InteractiveSession(Document doc, InteractiveDescriptor descriptor, IInteractiveHandler handler)
         : this(doc, descriptor, handler, doc.Revisions.Pin()) { }
 
     // Adopts a pin the caller already took, so a handler built against that same revision composites from
@@ -159,8 +155,7 @@ internal sealed class InteractiveSession : IInteractiveSession
     {
         try
         {
-            await _doc.PreviewInteractiveAsync(command, _preSession, CancellationToken.None)
-                .ConfigureAwait(false);
+            await _doc.PreviewInteractiveAsync(command, _preSession, CancellationToken.None).ConfigureAwait(false);
         }
         catch
         {
@@ -176,9 +171,7 @@ internal sealed class InteractiveSession : IInteractiveSession
     }
 
     private bool HasPending() =>
-        _descriptor.Coalescing == InteractiveCoalescing.PointQueue
-            ? !_queue.IsEmpty
-            : Volatile.Read(ref _hasLatest) == 1;
+        _descriptor.Coalescing == InteractiveCoalescing.PointQueue ? !_queue.IsEmpty : Volatile.Read(ref _hasLatest) == 1;
 
     public async Task<CommandResult> CommitAsync(CancellationToken ct = default)
     {
@@ -247,8 +240,7 @@ internal sealed class InteractiveSession : IInteractiveSession
         (_handler as IDisposable)?.Dispose();
     }
 
-    private sealed class InteractiveCommitCommand(string name, IInteractiveHandler handler)
-        : DocumentCommand
+    private sealed class InteractiveCommitCommand(string name, IInteractiveHandler handler) : DocumentCommand
     {
         public override string DisplayName => name;
 
@@ -264,11 +256,7 @@ internal sealed class InteractiveSession : IInteractiveSession
 
             var fallback = (RasterLayer)ctx.Revision.Root.Children[0];
             return ctx.With(
-                root: TreeOps.Replace(
-                    ctx.Revision.Root,
-                    fallback.Id,
-                    fallback.WithSurface(surface, fallback.Offset)
-                )
+                root: TreeOps.Replace(ctx.Revision.Root, fallback.Id, fallback.WithSurface(surface, fallback.Offset))
             );
         }
     }

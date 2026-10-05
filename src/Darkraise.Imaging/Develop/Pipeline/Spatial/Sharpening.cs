@@ -14,21 +14,13 @@ internal static class Sharpening
 
     internal static float SigmaAt(SpatialSettings s, int level) => s.SharpenRadius / (1 << level);
 
-    internal static bool RunsAt(SpatialSettings s, int level) =>
-        s.HasSharpening && SigmaAt(s, level) >= MinSigma;
+    internal static bool RunsAt(SpatialSettings s, int level) => s.HasSharpening && SigmaAt(s, level) >= MinSigma;
 
     /// <summary>The Gaussian's reach, plus one for the 3×3 range and the gradient.</summary>
     internal static int MarginAt(SpatialSettings s, int level) =>
         RunsAt(s, level) ? (int)MathF.Ceiling(3f * SigmaAt(s, level)) + 1 : 0;
 
-    internal static void Apply(
-        FloatPlane r,
-        FloatPlane g,
-        FloatPlane b,
-        SpatialSettings s,
-        int level,
-        PlanePool pool
-    )
+    internal static void Apply(FloatPlane r, FloatPlane g, FloatPlane b, SpatialSettings s, int level, PlanePool pool)
     {
         if (!RunsAt(s, level))
             return;
@@ -59,14 +51,7 @@ internal static class Sharpening
             luma[i] = WorkingLuma.Of(er, eg, eb);
         }
 
-        SpatialKernels.Gaussian(
-            luma,
-            blur,
-            scratch.Data,
-            w,
-            h,
-            SpatialKernels.GaussianWeights(SigmaAt(s, level))
-        );
+        SpatialKernels.Gaussian(luma, blur, scratch.Data, w, h, SpatialKernels.GaussianWeights(SigmaAt(s, level)));
         SpatialKernels.Range3x3(luma, w, h, lo, hi);
 
         float amount = s.SharpenAmount / 100f;
@@ -92,9 +77,7 @@ internal static class Sharpening
                 float mask = 1f;
                 if (masking > 0f)
                 {
-                    float gx =
-                        (blur[row + (x == mx ? mx : x + 1)] - blur[row + (x == 0 ? 0 : x - 1)])
-                        * 0.5f;
+                    float gx = (blur[row + (x == mx ? mx : x + 1)] - blur[row + (x == 0 ? 0 : x - 1)]) * 0.5f;
                     float gy = (blur[down + x] - blur[up + x]) * 0.5f;
                     float gradient = MathF.Sqrt(gx * gx + gy * gy) * perPixel;
                     mask = 1f - SmoothStep(0f, 0.05f, threshold - gradient);

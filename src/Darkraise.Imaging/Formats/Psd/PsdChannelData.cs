@@ -18,19 +18,11 @@ internal static class PsdChannelData
     private const int ZipCompression = 2;
     private const int ZipPredictedCompression = 3;
 
-    internal static void Decode(
-        ReadOnlySpan<byte> channel,
-        int width,
-        int height,
-        int depth,
-        Span<byte> destination
-    )
+    internal static void Decode(ReadOnlySpan<byte> channel, int width, int height, int depth, Span<byte> destination)
     {
         if (channel.Length < 2)
         {
-            throw new MalformedFileException(
-                "PSD layer channel is too short to declare a compression method."
-            );
+            throw new MalformedFileException("PSD layer channel is too short to declare a compression method.");
         }
 
         int compression = (channel[0] << 8) | channel[1];
@@ -62,8 +54,7 @@ internal static class PsdChannelData
                 return;
             default:
                 throw new UnsupportedFormatException(
-                    $"PSD layer channel compression method {compression} is not supported; "
-                        + "0, 1, 2 and 3 are."
+                    $"PSD layer channel compression method {compression} is not supported; " + "0, 1, 2 and 3 are."
                 );
         }
     }
@@ -71,19 +62,12 @@ internal static class PsdChannelData
     // Each row is length-prefixed in a table at the head of the channel, so a row is only ever expanded
     // from the bytes its own entry claims — a count that lies short fails inside PsdRle rather than
     // quietly borrowing the next row's bytes.
-    private static void DecodeRle(
-        ReadOnlySpan<byte> payload,
-        int height,
-        int rowBytes,
-        Span<byte> destination
-    )
+    private static void DecodeRle(ReadOnlySpan<byte> payload, int height, int rowBytes, Span<byte> destination)
     {
         int table = height * 2;
         if (payload.Length < table)
         {
-            throw new MalformedFileException(
-                $"PSD layer channel is too short for its {height}-entry scanline table."
-            );
+            throw new MalformedFileException($"PSD layer channel is too short for its {height}-entry scanline table.");
         }
 
         int cursor = table;
@@ -92,14 +76,9 @@ internal static class PsdChannelData
             int count = (payload[row * 2] << 8) | payload[(row * 2) + 1];
             if (cursor + count > payload.Length)
             {
-                throw new MalformedFileException(
-                    $"PSD layer scanline {row} runs past the end of its channel."
-                );
+                throw new MalformedFileException($"PSD layer scanline {row} runs past the end of its channel.");
             }
-            PsdRle.DecodeScanline(
-                payload.Slice(cursor, count),
-                destination.Slice(row * rowBytes, rowBytes)
-            );
+            PsdRle.DecodeScanline(payload.Slice(cursor, count), destination.Slice(row * rowBytes, rowBytes));
             cursor += count;
         }
     }
@@ -122,8 +101,7 @@ internal static class PsdChannelData
                 if (read == 0)
                 {
                     throw new MalformedFileException(
-                        $"PSD layer channel inflated to {filled} of the {destination.Length} "
-                            + "bytes its plane needs."
+                        $"PSD layer channel inflated to {filled} of the {destination.Length} " + "bytes its plane needs."
                     );
                 }
                 filled += read;

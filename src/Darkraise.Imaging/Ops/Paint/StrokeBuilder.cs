@@ -142,10 +142,7 @@ public sealed class StrokeBuilder
                 double need = _spacing - _distSinceLastDab;
                 consumed += need;
                 double t = Math.Clamp(consumed / edgeLen, 0.0, 1.0);
-                EmitDab(
-                    into,
-                    new PointD(_lastFlattenedPoint.X + dx * t, _lastFlattenedPoint.Y + dy * t)
-                );
+                EmitDab(into, new PointD(_lastFlattenedPoint.X + dx * t, _lastFlattenedPoint.Y + dy * t));
                 _distSinceLastDab = 0.0;
             }
             _distSinceLastDab += edgeLen - consumed;
@@ -153,8 +150,7 @@ public sealed class StrokeBuilder
         _lastFlattenedPoint = next;
     }
 
-    private void EmitDab(List<Dab> into, PointD center) =>
-        into.Add(new Dab(center, _radius, _brush.Flow, _brush.Hardness));
+    private void EmitDab(List<Dab> into, PointD center) => into.Add(new Dab(center, _radius, _brush.Flow, _brush.Hardness));
 
     // Generic recursive Catmull-Rom evaluator (Barry-Goldman form). Degenerate spans (ta == tb,
     // which only happens at the duplicated phantom endpoints) collapse to the far point: since a

@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Tiles;
 
 namespace Darkraise.Imaging.Transforms.Commands;
@@ -45,13 +45,7 @@ public sealed class ResizeImageCommand(SizeI newSize, ResampleFilter filter) : D
         ctx.MarkWholeCanvas(); // old extent
         ctx.MarkDirty(new RectI(0, 0, newSize.Width, newSize.Height)); // new extent (covers upscale)
 
-        return ctx.With(
-            root: root,
-            guides: guides,
-            channels: channels,
-            selection: selection,
-            canvasSize: newSize
-        );
+        return ctx.With(root: root, guides: guides, channels: channels, selection: selection, canvasSize: newSize);
     }
 
     private static int CountSurfaces(LayerNode node)
@@ -70,10 +64,7 @@ public sealed class ResizeImageCommand(SizeI newSize, ResampleFilter filter) : D
         return n;
     }
 
-    private static ImmutableArray<AlphaChannel> ScaleChannels(
-        Rescaler rescaler,
-        ImmutableArray<AlphaChannel> channels
-    )
+    private static ImmutableArray<AlphaChannel> ScaleChannels(Rescaler rescaler, ImmutableArray<AlphaChannel> channels)
     {
         if (channels.Length == 0)
             return channels;
@@ -87,11 +78,7 @@ public sealed class ResizeImageCommand(SizeI newSize, ResampleFilter filter) : D
     // as a separate op, doc 08 lists only layers/masks/guides/canvas). Photoshop scales the selection
     // with the image, so scale both Active and Stored via the doc-04 Alpha8 bilinear kernel. An
     // Active mask that resolves all-zero auto-deselects with a warning (doc 04 warnings-not-errors).
-    private static DocumentSelection ScaleSelection(
-        CommandContext ctx,
-        Rescaler rescaler,
-        DocumentSelection sel
-    )
+    private static DocumentSelection ScaleSelection(CommandContext ctx, Rescaler rescaler, DocumentSelection sel)
     {
         if (!sel.Active.IsActive && sel.Stored is null && sel.QuickMask is null)
             return sel;
@@ -113,9 +100,7 @@ public sealed class ResizeImageCommand(SizeI newSize, ResampleFilter filter) : D
             else
                 active = state;
         }
-        var stored = sel.Stored is null
-            ? null
-            : rescaler.ScaleMaskOnly(sel.Stored, ResampleFilter.Bilinear);
+        var stored = sel.Stored is null ? null : rescaler.ScaleMaskOnly(sel.Stored, ResampleFilter.Bilinear);
         var quickMask = sel.QuickMask is null
             ? null
             : sel.QuickMask with
@@ -126,11 +111,7 @@ public sealed class ResizeImageCommand(SizeI newSize, ResampleFilter filter) : D
     }
 
     // Horizontal guides sit at a y-coordinate (scale by sy); vertical guides at an x-coordinate (sx).
-    private static ImmutableArray<Guide> ScaleGuides(
-        ImmutableArray<Guide> guides,
-        double sx,
-        double sy
-    )
+    private static ImmutableArray<Guide> ScaleGuides(ImmutableArray<Guide> guides, double sx, double sy)
     {
         if (guides.Length == 0)
             return guides;
@@ -145,8 +126,7 @@ public sealed class ResizeImageCommand(SizeI newSize, ResampleFilter filter) : D
 
     // Maps a destination fraction into this surface's slice of the whole operation so a many-layer
     // resize reports smooth, monotonic progress (constraint 5; the Resampler itself is cancellable).
-    private sealed class SliceProgress(IProgress<OperationProgress>? inner, int index, int total)
-        : IProgress<OperationProgress>
+    private sealed class SliceProgress(IProgress<OperationProgress>? inner, int index, int total) : IProgress<OperationProgress>
     {
         public void Report(OperationProgress value)
         {
@@ -157,13 +137,7 @@ public sealed class ResizeImageCommand(SizeI newSize, ResampleFilter filter) : D
         }
     }
 
-    private sealed class Rescaler(
-        CommandContext ctx,
-        double sx,
-        double sy,
-        ResampleFilter filter,
-        int total
-    )
+    private sealed class Rescaler(CommandContext ctx, double sx, double sy, ResampleFilter filter, int total)
     {
         private int _done;
 
@@ -202,17 +176,10 @@ public sealed class ResizeImageCommand(SizeI newSize, ResampleFilter filter) : D
             }
             var (surface, offset) = ScaleSurface(c.Mask.Surface.Surface, c.Mask.Offset, filter);
             changed = true;
-            return c with
-            {
-                Mask = c.Mask.With(surface: MaskSurface.FromSurface(surface), offset: offset),
-            };
+            return c with { Mask = c.Mask.With(surface: MaskSurface.FromSurface(surface), offset: offset) };
         }
 
-        private LayerCommon Bump(in LayerCommon c) =>
-            c with
-            {
-                ContentVersion = ctx.NextContentVersion(),
-            };
+        private LayerCommon Bump(in LayerCommon c) => c with { ContentVersion = ctx.NextContentVersion() };
 
         // Canvas-space mask (selection / alpha channel): no offset to carry.
         internal MaskSurface ScaleMaskOnly(MaskSurface m, ResampleFilter? f = null)
@@ -221,11 +188,7 @@ public sealed class ResizeImageCommand(SizeI newSize, ResampleFilter filter) : D
             return MaskSurface.FromSurface(surface);
         }
 
-        private (TileSurface Surface, PointI Offset) ScaleSurface(
-            TileSurface src,
-            PointI oldOffset,
-            ResampleFilter f
-        )
+        private (TileSurface Surface, PointI Offset) ScaleSurface(TileSurface src, PointI oldOffset, ResampleFilter f)
         {
             int newW = Math.Max(1, RoundScaled(src.Size.Width, sx));
             int newH = Math.Max(1, RoundScaled(src.Size.Height, sy));
@@ -248,7 +211,6 @@ public sealed class ResizeImageCommand(SizeI newSize, ResampleFilter filter) : D
             return (scaled, new PointI(RoundScaled(oldOffset.X, sx), RoundScaled(oldOffset.Y, sy)));
         }
 
-        private static int RoundScaled(int v, double s) =>
-            (int)Math.Round(v * s, MidpointRounding.AwayFromZero);
+        private static int RoundScaled(int v, double s) => (int)Math.Round(v * s, MidpointRounding.AwayFromZero);
     }
 }

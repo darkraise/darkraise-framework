@@ -30,10 +30,7 @@ public sealed class DevelopScrubDescriptor : IInteractiveDescriptor<DevelopSessi
         // after the user has done the work. The command checks it too -- it is reachable outside a
         // session -- but the gesture has to refuse here, before it pins anything.
         if ((baseLayer.Locks & LayerLocks.Pixels) != 0)
-            throw new LayerLockedException(
-                baseLayer.Locks,
-                $"Layer {baseLayer.Name} is locked for Pixels"
-            );
+            throw new LayerLockedException(baseLayer.Locks, $"Layer {baseLayer.Name} is locked for Pixels");
         return new Handler();
     }
 
@@ -42,7 +39,6 @@ public sealed class DevelopScrubDescriptor : IInteractiveDescriptor<DevelopSessi
         // One command for both halves of the gesture, which is the seam's contract: the session runs
         // it through Document.PreviewInteractiveAsync for a frame and through CommitInteractiveAsync
         // for the commit, and the command reads CommandContext.IsPreview to tell which it is.
-        public DocumentCommand BuildCommand(DevelopSessionValue value) =>
-            new CommitDevelopCommand(value);
+        public DocumentCommand BuildCommand(DevelopSessionValue value) => new CommitDevelopCommand(value);
     }
 }

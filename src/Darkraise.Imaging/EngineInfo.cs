@@ -1,5 +1,3 @@
-
-
 namespace Darkraise.Imaging;
 
 public static class EngineInfo

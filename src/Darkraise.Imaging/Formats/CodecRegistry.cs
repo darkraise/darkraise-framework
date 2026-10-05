@@ -2,9 +2,9 @@ using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
+using Darkraise.Imaging;
 using Darkraise.Imaging.Formats.Hardening;
 using Darkraise.Imaging.Formats.Wic;
-using Darkraise.Imaging;
 using WicNative = Darkraise.Imaging.Formats.Wic.Wic;
 
 namespace Darkraise.Imaging.Formats;
@@ -19,12 +19,7 @@ public sealed record CodecDescriptor(
 
 public sealed record ProbeResult(FileFormat Format, CodecSource Source, bool NeedsDevelop);
 
-public sealed record StoreCodecStatus(
-    FileFormat Format,
-    bool Installed,
-    string StoreProductId,
-    string? Requirement
-);
+public sealed record StoreCodecStatus(FileFormat Format, bool Installed, string StoreProductId, string? Requirement);
 
 // The probe funnel and capability catalogue (doc 10 §Probe funnel / §Codec registry). Open/import decides
 // the format by sniffing the leading bytes — the extension is only a hint, content governs (FR-FILE-03).
@@ -64,13 +59,9 @@ public sealed class CodecRegistry
     }
 
     // EngineRuntime runs this before it allocates anything, so a rejected list leaves nothing behind.
-    internal static void Validate(IReadOnlyList<IImageCodecPlugin> plugins) =>
-        Validate(plugins, BuildDescriptors());
+    internal static void Validate(IReadOnlyList<IImageCodecPlugin> plugins) => Validate(plugins, BuildDescriptors());
 
-    private static void Validate(
-        IReadOnlyList<IImageCodecPlugin> plugins,
-        ImmutableArray<CodecDescriptor> builtIn
-    )
+    private static void Validate(IReadOnlyList<IImageCodecPlugin> plugins, ImmutableArray<CodecDescriptor> builtIn)
     {
         foreach (var plugin in plugins)
         {
@@ -80,10 +71,7 @@ public sealed class CodecRegistry
                     nameof(plugins)
                 );
             if (plugins.Count(p => p.Format == plugin.Format) > 1)
-                throw new ArgumentException(
-                    $"Two plug-ins claim {plugin.Format}.",
-                    nameof(plugins)
-                );
+                throw new ArgumentException($"Two plug-ins claim {plugin.Format}.", nameof(plugins));
         }
     }
 
@@ -110,13 +98,7 @@ public sealed class CodecRegistry
             psd++;
         rows.InsertRange(
             psd,
-            plugins.Select(p => new CodecDescriptor(
-                p.Format,
-                p.Extensions,
-                true,
-                p.AdvertisesEncode,
-                CodecSource.BuiltIn
-            ))
+            plugins.Select(p => new CodecDescriptor(p.Format, p.Extensions, true, p.AdvertisesEncode, CodecSource.BuiltIn))
         );
         return rows.ToImmutable();
     }
@@ -133,19 +115,10 @@ public sealed class CodecRegistry
         int read;
         ProbeResult probe;
         await using (
-            var stream = new FileStream(
-                path,
-                FileMode.Open,
-                FileAccess.Read,
-                FileShare.Read,
-                HeaderBytes,
-                useAsync: true
-            )
+            var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, HeaderBytes, useAsync: true)
         )
         {
-            read = await stream
-                .ReadAtLeastAsync(header, HeaderBytes, throwOnEndOfStream: false, ct)
-                .ConfigureAwait(false);
+            read = await stream.ReadAtLeastAsync(header, HeaderBytes, throwOnEndOfStream: false, ct).ConfigureAwait(false);
             probe = Sniff(header.AsSpan(0, read));
 
             // Camera raw is the one format the leading bytes CANNOT identify: CR2, NEF, ARW and DNG all
@@ -197,12 +170,7 @@ public sealed class CodecRegistry
     // when it is a TIFF that either DECLARES itself a DNG (content alone) or carries a camera Make tag
     // AND wears a raw extension. A genuine TIFF from an editor has no Make tag and no raw extension, so
     // it fails both.
-    private static async Task<ProbeResult> RefineTiffAsync(
-        Stream stream,
-        string path,
-        byte[] header,
-        CancellationToken ct
-    )
+    private static async Task<ProbeResult> RefineTiffAsync(Stream stream, string path, byte[] header, CancellationToken ct)
     {
         bool bigEndian = header[0] == 0x4D;
         int length = (int)Math.Min(stream.Length, RawInspectionBytes);
@@ -213,17 +181,10 @@ public sealed class CodecRegistry
 
         byte[] front = new byte[length];
         stream.Position = 0;
-        int got = await stream
-            .ReadAtLeastAsync(front, length, throwOnEndOfStream: false, ct)
-            .ConfigureAwait(false);
+        int got = await stream.ReadAtLeastAsync(front, length, throwOnEndOfStream: false, ct).ConfigureAwait(false);
 
         var (hasMake, isDng) = ReadIfd0Markers(front.AsSpan(0, got), bigEndian);
-        bool raw =
-            isDng
-            || (
-                hasMake
-                && RawExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase)
-            );
+        bool raw = isDng || (hasMake && RawExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase));
         return raw
             ? new ProbeResult(FileFormat.CameraRaw, CodecSource.BuiltIn, NeedsDevelop: true)
             : new ProbeResult(FileFormat.Tiff, CodecSource.WicInbox, NeedsDevelop: false);
@@ -232,10 +193,7 @@ public sealed class CodecRegistry
     // Walks IFD0's entry list for the two tags that decide it. Every read goes through the hardening
     // reader, and a declared entry count that runs past what was read simply stops the walk — a
     // truncated or hostile file must fall back to TIFF, never throw out of a probe.
-    private static (bool HasMake, bool IsDng) ReadIfd0Markers(
-        ReadOnlySpan<byte> front,
-        bool bigEndian
-    )
+    private static (bool HasMake, bool IsDng) ReadIfd0Markers(ReadOnlySpan<byte> front, bool bigEndian)
     {
         try
         {
@@ -291,18 +249,8 @@ public sealed class CodecRegistry
         bool heif = HeifDecoderInstalled();
         return
         [
-            new StoreCodecStatus(
-                FileFormat.Heic,
-                heif,
-                "9NMZLZ57R3T7",
-                heif ? null : "HEVC Video Extensions"
-            ),
-            new StoreCodecStatus(
-                FileFormat.Avif,
-                heif,
-                "9MVZQVXJBQ9V",
-                heif ? null : "AV1 Video Extension"
-            ),
+            new StoreCodecStatus(FileFormat.Heic, heif, "9NMZLZ57R3T7", heif ? null : "HEVC Video Extensions"),
+            new StoreCodecStatus(FileFormat.Avif, heif, "9MVZQVXJBQ9V", heif ? null : "AV1 Video Extension"),
             new StoreCodecStatus(FileFormat.JpegXl, false, "", "No in-box JPEG XL decoder"),
         ];
     }
@@ -314,9 +262,7 @@ public sealed class CodecRegistry
                 return new ProbeResult(format, source, NeedsDevelop: false);
         if (IsRiffWebp(header))
             return new ProbeResult(FileFormat.WebP, CodecSource.BuiltIn, NeedsDevelop: false);
-        throw new UnsupportedFormatException(
-            "The file matches no known image signature (content, not extension, governs)."
-        );
+        throw new UnsupportedFormatException("The file matches no known image signature (content, not extension, governs).");
     }
 
     // Bounds-checked leading-byte compare through the hardening reader (NFR-10): a file shorter than the

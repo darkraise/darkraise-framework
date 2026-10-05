@@ -42,17 +42,9 @@ public static class SpotHeal
     public static double HealRadius(double radius, float hardness)
     {
         if (!(radius > 0) || double.IsInfinity(radius))
-            throw new ArgumentOutOfRangeException(
-                nameof(radius),
-                radius,
-                "Radius must be positive."
-            );
+            throw new ArgumentOutOfRangeException(nameof(radius), radius, "Radius must be positive.");
         if (hardness is < 0f or > 1f || float.IsNaN(hardness))
-            throw new ArgumentOutOfRangeException(
-                nameof(hardness),
-                hardness,
-                "Hardness is 0 to 1."
-            );
+            throw new ArgumentOutOfRangeException(nameof(hardness), hardness, "Hardness is 0 to 1.");
         float r = (float)radius;
         // Coverage falls monotonically with distance, so bisection finds where it crosses one half.
         float inside = 0f,
@@ -94,23 +86,13 @@ public static class SpotHeal
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(request.Path);
         if (request.Path.Count == 0)
-            throw new ArgumentException(
-                "A spot-heal stroke needs at least one point.",
-                nameof(request)
-            );
+            throw new ArgumentException("A spot-heal stroke needs at least one point.", nameof(request));
         double heal = HealRadius(request.Radius, request.Hardness);
         var options = request.Options ?? new InpaintOptions();
         options = options with { SampleBandPx = SampleBand(request.Radius, options) };
         return InpaintOperation.RunAsync(
             document,
-            new InpaintJob(
-                request.Target,
-                request.SampleAllLayers,
-                1f,
-                options,
-                new StrokeRegion([.. request.Path], heal),
-                Text
-            ),
+            new InpaintJob(request.Target, request.SampleAllLayers, 1f, options, new StrokeRegion([.. request.Path], heal), Text),
             progress,
             afterCompute,
             ct
@@ -137,10 +119,7 @@ public static class SpotHeal
 
         public RectI? HoleBounds(DocumentRevision revision)
         {
-            var bounds = RectI.Intersect(
-                _reach,
-                new RectI(0, 0, revision.CanvasSize.Width, revision.CanvasSize.Height)
-            );
+            var bounds = RectI.Intersect(_reach, new RectI(0, 0, revision.CanvasSize.Width, revision.CanvasSize.Height));
             if (revision.Selection.Active.IsActive)
                 bounds = RectI.Intersect(bounds, revision.Selection.Active.Bounds);
             // Only this much is ever rasterized: the reach of a large brush dragged off the canvas can be
@@ -252,14 +231,7 @@ public static class SpotHeal
                     to = double.PositiveInfinity;
                 bool any =
                     Within(dx / len2, ((y - a.Y) * dyS - a.X * dx) / len2, 0, 1, ref from, ref to)
-                    && Within(
-                        -dyS / len,
-                        (a.X * dyS + (y - a.Y) * dx) / len,
-                        -_radius,
-                        _radius,
-                        ref from,
-                        ref to
-                    );
+                    && Within(-dyS / len, (a.X * dyS + (y - a.Y) * dx) / len, -_radius, _radius, ref from, ref to);
                 if (any)
                     Add(from, to);
             }
@@ -267,14 +239,7 @@ public static class SpotHeal
         }
 
         // Narrows [from, to] to the x for which c·x + e lies in [min, max].
-        private static bool Within(
-            double c,
-            double e,
-            double min,
-            double max,
-            ref double from,
-            ref double to
-        )
+        private static bool Within(double c, double e, double min, double max, ref double from, ref double to)
         {
             if (Math.Abs(c) < 1e-12)
                 return e >= min && e <= max;

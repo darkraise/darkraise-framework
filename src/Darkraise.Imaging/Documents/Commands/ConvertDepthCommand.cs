@@ -20,10 +20,7 @@ public sealed class ConvertDepthCommand(ColorDepth target) : DocumentCommand
             for (int i = 0; i < b.Count; i++)
                 b[i] = b[i] switch
                 {
-                    RasterLayer r => r.WithSurface(
-                            DepthConvert.Convert(r.Surface, target, ctx.Store, ctx.RecordDelta),
-                            r.Offset
-                        )
+                    RasterLayer r => r.WithSurface(DepthConvert.Convert(r.Surface, target, ctx.Store, ctx.RecordDelta), r.Offset)
                         .WithCommon(r.Common with { ContentVersion = ctx.NextContentVersion() }),
                     GroupLayer g => ConvertTree(g),
                     var other => other, // masks stay Alpha8, unchanged

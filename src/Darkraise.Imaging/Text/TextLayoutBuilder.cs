@@ -43,27 +43,15 @@ internal sealed class TextLayoutBuilder
         Marshal.ThrowExceptionForHR(hr);
         try
         {
+            Marshal.ThrowExceptionForHR(format.SetTextAlignment(ToNativeAlignment(style.Alignment)));
             Marshal.ThrowExceptionForHR(
-                format.SetTextAlignment(ToNativeAlignment(style.Alignment))
-            );
-            Marshal.ThrowExceptionForHR(
-                format.SetWordWrapping(
-                    content.Kind == TextKind.Paragraph
-                        ? DWrite.WordWrappingWrap
-                        : DWrite.WordWrappingNoWrap
-                )
+                format.SetWordWrapping(content.Kind == TextKind.Paragraph ? DWrite.WordWrappingWrap : DWrite.WordWrappingNoWrap)
             );
             if (style.LineHeightFactor is double factor)
             {
                 float lineSpacing = (float)(fontSizeDip * factor);
                 // Baseline at 80% of the line box is DirectWrite's conventional default for uniform spacing.
-                Marshal.ThrowExceptionForHR(
-                    format.SetLineSpacing(
-                        DWrite.LineSpacingUniform,
-                        lineSpacing,
-                        lineSpacing * 0.8f
-                    )
-                );
+                Marshal.ThrowExceptionForHR(format.SetLineSpacing(DWrite.LineSpacingUniform, lineSpacing, lineSpacing * 0.8f));
             }
 
             (float maxWidth, float maxHeight) =
@@ -95,11 +83,7 @@ internal sealed class TextLayoutBuilder
         {
             if (run.LengthUtf16 <= 0)
                 continue;
-            var range = new DWriteTextRange
-            {
-                StartPosition = (uint)run.StartUtf16,
-                Length = (uint)run.LengthUtf16,
-            };
+            var range = new DWriteTextRange { StartPosition = (uint)run.StartUtf16, Length = (uint)run.LengthUtf16 };
             var o = run.Overrides;
             if (o.FontFamily is string family)
                 Marshal.ThrowExceptionForHR(layout.SetFontFamilyName(family, range));
@@ -114,8 +98,7 @@ internal sealed class TextLayoutBuilder
 
     // Font size in the layout's DIP space, chosen so 1 DIP == 1 document pixel at the document's ppi
     // (a point is 1/72 inch). Rendering at scale 1.0 with pixelsPerDip 1.0 then hits document resolution.
-    private static float FontSizeDip(double sizePt, double ppi) =>
-        (float)(sizePt * ppi / PointsPerInch);
+    private static float FontSizeDip(double sizePt, double ppi) => (float)(sizePt * ppi / PointsPerInch);
 
     private static int ToNativeStyle(FontStyle style) =>
         style switch

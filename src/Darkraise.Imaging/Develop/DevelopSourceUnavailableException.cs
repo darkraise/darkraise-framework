@@ -7,5 +7,4 @@ namespace Darkraise.Imaging.Develop;
 /// rasterising (spec §3.7): the document's bottom layer is not a raster layer, or a saved develop
 /// source can no longer be reached.
 /// </summary>
-public sealed class DevelopSourceUnavailableException(string message)
-    : ImagingException(message) { }
+public sealed class DevelopSourceUnavailableException(string message) : ImagingException(message) { }

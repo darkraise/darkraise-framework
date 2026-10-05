@@ -100,14 +100,7 @@ public sealed record DevelopPresetTone
     public ToneSettings AppliedTo(ToneSettings current)
     {
         ArgumentNullException.ThrowIfNull(current);
-        return current with
-        {
-            Contrast = Contrast,
-            Highlights = Highlights,
-            Shadows = Shadows,
-            Whites = Whites,
-            Blacks = Blacks,
-        };
+        return current with { Contrast = Contrast, Highlights = Highlights, Shadows = Shadows, Whites = Whites, Blacks = Blacks };
     }
 
     /// <summary>Validated through <see cref="ToneSettings"/>'s own ranges rather than a second copy of
@@ -158,17 +151,13 @@ public sealed record DevelopPreset
     /// document, no file — which is what lets the subset semantics be proved directly rather than
     /// inferred from what the canvas did.
     /// </summary>
-    public DevelopParameters AppliedTo(DevelopParameters current) =>
-        AppliedTo(current, DevelopPresetSourceKind.Any).Parameters;
+    public DevelopParameters AppliedTo(DevelopParameters current) => AppliedTo(current, DevelopPresetSourceKind.Any).Parameters;
 
     /// <summary>
     /// As <see cref="AppliedTo(DevelopParameters)"/>, but refuses the white-balance group when the
     /// preset and the document disagree about source kind (spec §3.8).
     /// </summary>
-    public DevelopPresetApplication AppliedTo(
-        DevelopParameters current,
-        DevelopPresetSourceKind documentKind
-    )
+    public DevelopPresetApplication AppliedTo(DevelopParameters current, DevelopPresetSourceKind documentKind)
     {
         ArgumentNullException.ThrowIfNull(current);
         // Any on either side means nothing can conflict: a preset carrying no white balance has no
@@ -216,24 +205,13 @@ public sealed record DevelopPreset
         return new DevelopPreset
         {
             Name = name,
-            SourceKind = groups.HasFlag(DevelopPresetGroups.WhiteBalance)
-                ? sourceKind
-                : DevelopPresetSourceKind.Any,
-            WhiteBalance = groups.HasFlag(DevelopPresetGroups.WhiteBalance)
-                ? parameters.WhiteBalance
-                : null,
-            Tone = groups.HasFlag(DevelopPresetGroups.Tone)
-                ? DevelopPresetTone.From(parameters.Tone)
-                : null,
-            ExposureEv = groups.HasFlag(DevelopPresetGroups.Exposure)
-                ? parameters.Tone.ExposureEv
-                : null,
+            SourceKind = groups.HasFlag(DevelopPresetGroups.WhiteBalance) ? sourceKind : DevelopPresetSourceKind.Any,
+            WhiteBalance = groups.HasFlag(DevelopPresetGroups.WhiteBalance) ? parameters.WhiteBalance : null,
+            Tone = groups.HasFlag(DevelopPresetGroups.Tone) ? DevelopPresetTone.From(parameters.Tone) : null,
+            ExposureEv = groups.HasFlag(DevelopPresetGroups.Exposure) ? parameters.Tone.ExposureEv : null,
             Presence = groups.HasFlag(DevelopPresetGroups.Presence) ? parameters.Presence : null,
             CameraProfile = groups.HasFlag(DevelopPresetGroups.CameraProfile)
-                ? new DevelopPresetCameraProfile(
-                    parameters.CameraProfileId,
-                    parameters.CameraProfileBytes
-                )
+                ? new DevelopPresetCameraProfile(parameters.CameraProfileId, parameters.CameraProfileBytes)
                 : null,
             ToneCurve = groups.HasFlag(DevelopPresetGroups.ToneCurve) ? parameters.ToneCurve : null,
             Hsl = groups.HasFlag(DevelopPresetGroups.Hsl) ? parameters.Hsl : null,
@@ -265,7 +243,4 @@ public sealed record DevelopPreset
 /// refused because the preset and the document disagree about source kind (spec §3.8). A bool rather
 /// than a thrown exception because skipping one group is a partial success the person is told about,
 /// not a failure to apply the preset.</summary>
-public readonly record struct DevelopPresetApplication(
-    DevelopParameters Parameters,
-    bool WhiteBalanceSkipped
-);
+public readonly record struct DevelopPresetApplication(DevelopParameters Parameters, bool WhiteBalanceSkipped);

@@ -46,12 +46,8 @@ internal sealed class HslStage
 
     // Fixed, and independent of the document's space or the source kind: that independence is what lets
     // the centres above be constants. Both primaries are D65-referenced (Matrix3.cs:80).
-    private static readonly Matrix3 ProPhotoToSrgb = Matrix3
-        .SRgbToXyz.Inverse()
-        .Multiply(Matrix3.ProPhotoToXyz);
-    private static readonly Matrix3 SrgbToProPhoto = Matrix3
-        .ProPhotoToXyz.Inverse()
-        .Multiply(Matrix3.SRgbToXyz);
+    private static readonly Matrix3 ProPhotoToSrgb = Matrix3.SRgbToXyz.Inverse().Multiply(Matrix3.ProPhotoToXyz);
+    private static readonly Matrix3 SrgbToProPhoto = Matrix3.ProPhotoToXyz.Inverse().Multiply(Matrix3.SRgbToXyz);
 
     // Radians about the grey axis that carry band i's anchor onto the next band's anchor (Up, positive)
     // or the previous band's (Down, negative). A rotation about grey preserves the chroma radius, and the
@@ -122,41 +118,19 @@ internal sealed class HslStage
         FromSrgb(sr, sg, sb, out r, out g, out b);
     }
 
-    private float AngleFor(int band) =>
-        _hue[band] >= 0f ? _hue[band] * UpRadians[band] : -_hue[band] * DownRadians[band];
+    private float AngleFor(int band) => _hue[band] >= 0f ? _hue[band] * UpRadians[band] : -_hue[band] * DownRadians[band];
 
     private static void ToSrgb(float r, float g, float b, out float sr, out float sg, out float sb)
     {
-        ProPhotoToSrgb.Apply(
-            SrgbTransfer.Decode(r),
-            SrgbTransfer.Decode(g),
-            SrgbTransfer.Decode(b),
-            out sr,
-            out sg,
-            out sb
-        );
+        ProPhotoToSrgb.Apply(SrgbTransfer.Decode(r), SrgbTransfer.Decode(g), SrgbTransfer.Decode(b), out sr, out sg, out sb);
         sr = EncodeSigned(sr);
         sg = EncodeSigned(sg);
         sb = EncodeSigned(sb);
     }
 
-    private static void FromSrgb(
-        float sr,
-        float sg,
-        float sb,
-        out float r,
-        out float g,
-        out float b
-    )
+    private static void FromSrgb(float sr, float sg, float sb, out float r, out float g, out float b)
     {
-        SrgbToProPhoto.Apply(
-            DecodeSigned(sr),
-            DecodeSigned(sg),
-            DecodeSigned(sb),
-            out r,
-            out g,
-            out b
-        );
+        SrgbToProPhoto.Apply(DecodeSigned(sr), DecodeSigned(sg), DecodeSigned(sb), out r, out g, out b);
         // SrgbTransfer.Encode returns 0 at or below 0, so only the top needs clamping.
         r = System.Math.Clamp(SrgbTransfer.Encode(r), 0f, 1f);
         g = System.Math.Clamp(SrgbTransfer.Encode(g), 0f, 1f);
@@ -165,11 +139,9 @@ internal sealed class HslStage
 
     // SrgbTransfer returns 0 for any input at or below 0 (SrgbTransfer.cs:60-80), which would clip every
     // out-of-sRGB colour; mirroring through the sign keeps the round trip lossless.
-    private static float EncodeSigned(float l) =>
-        l < 0f ? -SrgbTransfer.Encode(-l) : SrgbTransfer.Encode(l);
+    private static float EncodeSigned(float l) => l < 0f ? -SrgbTransfer.Encode(-l) : SrgbTransfer.Encode(l);
 
-    private static float DecodeSigned(float e) =>
-        e < 0f ? -SrgbTransfer.Decode(-e) : SrgbTransfer.Decode(e);
+    private static float DecodeSigned(float e) => e < 0f ? -SrgbTransfer.Decode(-e) : SrgbTransfer.Decode(e);
 
     private static float Smoothstep(float t)
     {
@@ -239,23 +211,13 @@ internal sealed class HslStage
         return (sr, sg, sb);
     }
 
-    internal static (float R, float G, float B) FromSrgbCoordinatesForTests(
-        float sr,
-        float sg,
-        float sb
-    )
+    internal static (float R, float G, float B) FromSrgbCoordinatesForTests(float sr, float sg, float sb)
     {
         FromSrgb(sr, sg, sb, out float r, out float g, out float b);
         return (r, g, b);
     }
 
-    internal static void MeasureForTests(
-        float r,
-        float g,
-        float b,
-        out float hue,
-        out float saturation
-    )
+    internal static void MeasureForTests(float r, float g, float b, out float hue, out float saturation)
     {
         ToSrgb(r, g, b, out float sr, out float sg, out float sb);
         HsvMath.RgbToHsv(
@@ -268,11 +230,6 @@ internal sealed class HslStage
         );
     }
 
-    internal static void WeighForTests(
-        float hueDeg,
-        out int lo,
-        out int hi,
-        out float wLo,
-        out float wHi
-    ) => Weigh(hueDeg, out lo, out hi, out wLo, out wHi);
+    internal static void WeighForTests(float hueDeg, out int lo, out int hi, out float wLo, out float wHi) =>
+        Weigh(hueDeg, out lo, out hi, out wLo, out wHi);
 }

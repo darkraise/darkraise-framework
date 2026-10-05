@@ -1,7 +1,7 @@
 using Darkraise.Imaging.Adjustments;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Formats.Dcp;
 using Darkraise.Imaging.Formats.Raw;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Develop;
@@ -153,16 +153,11 @@ internal sealed class CompiledDevelopPlan
             // Same three-hop shape RawColorMath.CameraToWorking composes, with the source standing in
             // for the embedded camera-to-XYZ matrix. The source returns BALANCED camera to XYZ, which
             // is what Transform needs: it has already multiplied the gains by the time it applies this.
-            _cameraToWorking = Matrix3
-                .ProPhotoToXyz.Inverse()
-                .Multiply(source.CameraToXyzAt(kelvin, gains));
+            _cameraToWorking = Matrix3.ProPhotoToXyz.Inverse().Multiply(source.CameraToXyzAt(kelvin, gains));
         }
         if (camera is ProfileCameraColor profiled)
         {
-            var lut = DcpToneCurve.BuildToneLut(
-                profiled.Profile.ToneCurve,
-                ProfileToneCurveSamples
-            );
+            var lut = DcpToneCurve.BuildToneLut(profiled.Profile.ToneCurve, ProfileToneCurveSamples);
             _profileToneLut = lut.Length == 0 ? null : lut;
             // Blended at the SAME temperature the matrices were interpolated at, which is the
             // _cameraNeutral this constructor already resolved -- never a second, independently
@@ -201,14 +196,7 @@ internal sealed class CompiledDevelopPlan
         // Both matrices are D65-referenced (Matrix3.cs:80), so they compose without adaptation here.
         var toWorking = Matrix3.ProPhotoToXyz.Inverse().Multiply(documentRgbToXyz);
         var fromWorking = documentRgbToXyz.Inverse().Multiply(Matrix3.ProPhotoToXyz);
-        return new CompiledDevelopPlan(
-            parameters,
-            depth,
-            toWorking,
-            fromWorking,
-            exactTransfer,
-            camera
-        );
+        return new CompiledDevelopPlan(parameters, depth, toWorking, fromWorking, exactTransfer, camera);
     }
 
     /// <summary>
@@ -280,13 +268,7 @@ internal sealed class CompiledDevelopPlan
     /// <summary><see cref="ProcessRow(ReadOnlySpan{byte}, Span{byte})"/> for a row that starts at
     /// level pixel (<paramref name="x0"/>, <paramref name="y"/>), so the vignette knows where each
     /// pixel is. Without a vignette it is exactly the positionless row loop.</summary>
-    public void ProcessRow(
-        ReadOnlySpan<byte> source,
-        Span<byte> destination,
-        in VignettePlacement placement,
-        int x0,
-        int y
-    )
+    public void ProcessRow(ReadOnlySpan<byte> source, Span<byte> destination, in VignettePlacement placement, int x0, int y)
     {
         if (_vignette is null)
         {
@@ -363,8 +345,7 @@ internal sealed class CompiledDevelopPlan
     /// DOCUMENT's transfer -- the file being written is sRGB whatever profile the picture was rendered
     /// through -- and applying the curve there as well would push the picture through it twice.</para>
     /// </summary>
-    private float EncodeToDisplay(float l) =>
-        _profileToneLut is { } lut ? Encode(SampleProfileLut(lut, l)) : Encode(l);
+    private float EncodeToDisplay(float l) => _profileToneLut is { } lut ? Encode(SampleProfileLut(lut, l)) : Encode(l);
 
     // Clamped, not extrapolated, for the same reason SampleToneLut is: a strong +EV pixel arrives well
     // above 1.0 and saturates at the curve's white-point response rather than running off its knots.
@@ -384,8 +365,7 @@ internal sealed class CompiledDevelopPlan
         return lut[i] + (lut[i + 1] - lut[i]) * (x - i);
     }
 
-    private void Transform(ref float r, ref float g, ref float b) =>
-        Transform(ref r, ref g, ref b, out _, out _, out _);
+    private void Transform(ref float r, ref float g, ref float b) => Transform(ref r, ref g, ref b, out _, out _, out _);
 
     /// <summary>
     /// Test-only overload of <see cref="Transform(ref float, ref float, ref float)"/> that also hands
@@ -481,8 +461,7 @@ internal sealed class CompiledDevelopPlan
 
     /// <summary>Steps 4-7: the clamp at zero and the encode, the display-referred stages, and the
     /// conversion to the document space, ending in the [0, 1] clamp.</summary>
-    internal void Back(ref float r, ref float g, ref float b) =>
-        Back(ref r, ref g, ref b, 0f, out _, out _, out _);
+    internal void Back(ref float r, ref float g, ref float b) => Back(ref r, ref g, ref b, 0f, out _, out _, out _);
 
     /// <summary>Steps 4-7 with the vignette as the last display-referred stage (D118).</summary>
     internal void Back(ref float r, ref float g, ref float b, float vignetteMask) =>
@@ -521,13 +500,7 @@ internal sealed class CompiledDevelopPlan
         b = System.Math.Clamp(Encode(System.Math.Max(0f, ob)), 0f, 1f);
     }
 
-    private void ApplyVignette(
-        VignetteStage v,
-        ref float dr,
-        ref float dg,
-        ref float db,
-        float mask
-    )
+    private void ApplyVignette(VignetteStage v, ref float dr, ref float dg, ref float db, float mask)
     {
         if (v.Amount < 0)
         {
@@ -658,10 +631,7 @@ internal sealed class CompiledDevelopPlan
     }
 
     internal bool HasCurveStagesForTests =>
-        _redCurveLut is not null
-        || _greenCurveLut is not null
-        || _blueCurveLut is not null
-        || _masterCurveLut is not null;
+        _redCurveLut is not null || _greenCurveLut is not null || _blueCurveLut is not null || _masterCurveLut is not null;
 
     internal HslStage? HslStageForTests => _hsl;
 

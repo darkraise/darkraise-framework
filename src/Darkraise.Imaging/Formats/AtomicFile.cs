@@ -42,12 +42,7 @@ internal static partial class AtomicFile
     // faultScope identifies WHICH writer this is (an engine session, a recovery document), so an armed fault
     // can be narrowed past the channel to one of them. Channels stop subsystems colliding; the scope stops
     // two engines on the same channel colliding. Null means "unscoped", which every armed fault still matches.
-    public static void Replace(
-        string finalPath,
-        ReadOnlySpan<byte> bytes,
-        AtomicWriteChannel channel,
-        string? faultScope = null
-    )
+    public static void Replace(string finalPath, ReadOnlySpan<byte> bytes, AtomicWriteChannel channel, string? faultScope = null)
     {
         ArgumentNullException.ThrowIfNull(finalPath);
         ArgumentNullException.ThrowIfNull(channel);
@@ -69,12 +64,7 @@ internal static partial class AtomicFile
         }
     }
 
-    private static void WriteTemp(
-        string tmp,
-        ReadOnlySpan<byte> bytes,
-        AtomicWriteChannel channel,
-        string? faultScope
-    )
+    private static void WriteTemp(string tmp, ReadOnlySpan<byte> bytes, AtomicWriteChannel channel, string? faultScope)
     {
         using var fs = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         // Per-channel fault id. Distinct from doc-01's ScratchFile "scratch.write" for the same reason it
@@ -97,10 +87,7 @@ internal static partial class AtomicFile
         if (!MoveFileEx(tmp, finalPath, MoveFileReplaceExisting | MoveFileWriteThrough))
         {
             int error = Marshal.GetLastWin32Error();
-            throw new IOException(
-                $"MoveFileEx failed with Win32 error {error}.",
-                MakeHResult(error)
-            );
+            throw new IOException($"MoveFileEx failed with Win32 error {error}.", MakeHResult(error));
         }
     }
 
@@ -111,9 +98,9 @@ internal static partial class AtomicFile
                 FreeBytes(finalPath),
                 neededBytes
             ),
-            IOException io
-                when (io.HResult & 0xFFFF) is ErrorSharingViolation or ErrorLockViolation =>
-                new FileInUseException(finalPath),
+            IOException io when (io.HResult & 0xFFFF) is ErrorSharingViolation or ErrorLockViolation => new FileInUseException(
+                finalPath
+            ),
             UnauthorizedAccessException => new ReadOnlyDestinationException(finalPath),
             _ => ex,
         };
@@ -121,9 +108,7 @@ internal static partial class AtomicFile
     private static long FreeBytes(string finalPath)
     {
         string dir = Path.GetDirectoryName(finalPath)!;
-        return GetDiskFreeSpaceEx(dir, out ulong freeAvailable, out _, out _)
-            ? (long)freeAvailable
-            : 0;
+        return GetDiskFreeSpaceEx(dir, out ulong freeAvailable, out _, out _) ? (long)freeAvailable : 0;
     }
 
     private static void SafeDelete(string path)
@@ -136,15 +121,9 @@ internal static partial class AtomicFile
         catch (UnauthorizedAccessException) { }
     }
 
-    private static int MakeHResult(int win32Error) =>
-        unchecked((int)(0x80070000u | (uint)win32Error));
+    private static int MakeHResult(int win32Error) => unchecked((int)(0x80070000u | (uint)win32Error));
 
-    [LibraryImport(
-        "kernel32.dll",
-        EntryPoint = "MoveFileExW",
-        StringMarshalling = StringMarshalling.Utf16,
-        SetLastError = true
-    )]
+    [LibraryImport("kernel32.dll", EntryPoint = "MoveFileExW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool MoveFileEx(string existingFileName, string newFileName, uint flags);
 

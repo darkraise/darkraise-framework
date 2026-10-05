@@ -15,6 +15,5 @@ public interface ICompositeProvider
     /// level k would re-run the pipeline over every full-resolution pixel on every slider frame, which
     /// is the <c>recomposite.full</c> budget (250 ms) per frame against NFR-04's 30 fps.</para>
     /// </summary>
-    bool TryRenderLevelTile(DocumentRevision revision, int level, TileIndex tile, Span<byte> dst) =>
-        false;
+    bool TryRenderLevelTile(DocumentRevision revision, int level, TileIndex tile, Span<byte> dst) => false;
 }

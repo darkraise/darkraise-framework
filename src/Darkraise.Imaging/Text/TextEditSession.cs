@@ -169,10 +169,7 @@ internal sealed class TextEditSession : PinnedPreviewSession, ITextEditSession
         : base(doc, "text edit")
     {
         _descriptor = descriptor;
-        _factory = new Lazy<IDWriteFactory>(
-            CreateFactory,
-            LazyThreadSafetyMode.ExecutionAndPublication
-        );
+        _factory = new Lazy<IDWriteFactory>(CreateFactory, LazyThreadSafetyMode.ExecutionAndPublication);
         _ppi = PreSession.Ppi;
         try
         {
@@ -285,10 +282,7 @@ internal sealed class TextEditSession : PinnedPreviewSession, ITextEditSession
                 // the same split ShapeEditSession draws (T5), so callers can tell the two apart.
                 var node =
                     PreSession.FindLayer(d.LayerId)
-                    ?? throw new InvalidLayerOperationException(
-                        LayerOperationError.UnknownLayer,
-                        $"No layer {d.LayerId.Value}"
-                    );
+                    ?? throw new InvalidLayerOperationException(LayerOperationError.UnknownLayer, $"No layer {d.LayerId.Value}");
                 var layer =
                     node as TextLayer
                     ?? throw new InvalidLayerOperationException(
@@ -296,10 +290,7 @@ internal sealed class TextEditSession : PinnedPreviewSession, ITextEditSession
                         $"Layer {d.LayerId.Value} is not a text layer"
                     );
                 if ((layer.Locks & LayerLocks.Pixels) != 0)
-                    throw new LayerLockedException(
-                        layer.Locks,
-                        $"Layer {layer.Name} is locked for editing"
-                    );
+                    throw new LayerLockedException(layer.Locks, $"Layer {layer.Name} is locked for editing");
                 _effects = layer.Effects;
                 _targetId = d.LayerId;
                 var c = layer.Content;
@@ -423,26 +414,12 @@ internal sealed class TextEditSession : PinnedPreviewSession, ITextEditSession
                     break;
                 case CaretMove.Char:
                     Refresh(l =>
-                        SetCaret(
-                            StepTarget(
-                                extend,
-                                forward: true,
-                                () => NextBoundary(ClusterBoundaries(l), _caret)
-                            ),
-                            extend
-                        )
+                        SetCaret(StepTarget(extend, forward: true, () => NextBoundary(ClusterBoundaries(l), _caret)), extend)
                     );
                     break;
                 case CaretMove.CharBack:
                     Refresh(l =>
-                        SetCaret(
-                            StepTarget(
-                                extend,
-                                forward: false,
-                                () => PrevBoundary(ClusterBoundaries(l), _caret)
-                            ),
-                            extend
-                        )
+                        SetCaret(StepTarget(extend, forward: false, () => PrevBoundary(ClusterBoundaries(l), _caret)), extend)
                     );
                     break;
                 case CaretMove.LineStart:
@@ -555,9 +532,7 @@ internal sealed class TextEditSession : PinnedPreviewSession, ITextEditSession
     // clipped to the canvas.
     private RectI InkRegion(RectD layoutBoundsDoc)
     {
-        double grow =
-            Math.Ceiling(MaxSizePt() * _ppi / 72.0)
-            + LayerEffectRenderer.MeasureOutset(_effects, 1.0);
+        double grow = Math.Ceiling(MaxSizePt() * _ppi / 72.0) + LayerEffectRenderer.MeasureOutset(_effects, 1.0);
         int x0 = (int)Math.Floor(layoutBoundsDoc.X - grow);
         int y0 = (int)Math.Floor(layoutBoundsDoc.Y - grow);
         int x1 = (int)Math.Ceiling(layoutBoundsDoc.X + layoutBoundsDoc.Width + grow);
@@ -771,11 +746,9 @@ internal sealed class TextEditSession : PinnedPreviewSession, ITextEditSession
 
     // --- DirectWrite layout + caret math ---
 
-    private IDWriteTextLayout BuildLayout(TextContent content) =>
-        new TextLayoutBuilder(_factory.Value).Build(content, _ppi);
+    private IDWriteTextLayout BuildLayout(TextContent content) => new TextLayoutBuilder(_factory.Value).Build(content, _ppi);
 
-    private static void Release(IDWriteTextLayout layout) =>
-        ((ComObject)(object)layout).FinalRelease();
+    private static void Release(IDWriteTextLayout layout) => ((ComObject)(object)layout).FinalRelease();
 
     private int PrevClusterBoundaryLive(int caret)
     {
@@ -842,43 +815,25 @@ internal sealed class TextEditSession : PinnedPreviewSession, ITextEditSession
 
     private static int LineEdge(IDWriteTextLayout layout, int caret, bool toStart)
     {
-        Marshal.ThrowExceptionForHR(
-            layout.HitTestTextPosition((uint)caret, 0, out _, out float y, out var m)
-        );
+        Marshal.ThrowExceptionForHR(layout.HitTestTextPosition((uint)caret, 0, out _, out float y, out var m));
         float midY = y + m.Height * 0.5f;
         float px = toStart ? 0f : 1_000_000f;
-        Marshal.ThrowExceptionForHR(
-            layout.HitTestPoint(px, midY, out int trailing, out _, out var hit)
-        );
+        Marshal.ThrowExceptionForHR(layout.HitTestPoint(px, midY, out int trailing, out _, out var hit));
         return (int)hit.TextPosition + (trailing != 0 ? (int)hit.Length : 0);
     }
 
     private static int VerticalMove(IDWriteTextLayout layout, int caret, int direction)
     {
-        Marshal.ThrowExceptionForHR(
-            layout.HitTestTextPosition((uint)caret, 0, out float x, out float y, out var m)
-        );
+        Marshal.ThrowExceptionForHR(layout.HitTestTextPosition((uint)caret, 0, out float x, out float y, out var m));
         float targetY = direction < 0 ? y - m.Height * 0.5f : y + m.Height * 1.5f;
-        Marshal.ThrowExceptionForHR(
-            layout.HitTestPoint(x, targetY, out int trailing, out _, out var hit)
-        );
+        Marshal.ThrowExceptionForHR(layout.HitTestPoint(x, targetY, out int trailing, out _, out var hit));
         return (int)hit.TextPosition + (trailing != 0 ? (int)hit.Length : 0);
     }
 
     private int HitTestDoc(IDWriteTextLayout layout, PointD docPoint)
     {
-        var local = _transform
-            .Invert()
-            .Transform(new PointD(docPoint.X - _contentAnchor.X, docPoint.Y - _contentAnchor.Y));
-        Marshal.ThrowExceptionForHR(
-            layout.HitTestPoint(
-                (float)local.X,
-                (float)local.Y,
-                out int trailing,
-                out _,
-                out var hit
-            )
-        );
+        var local = _transform.Invert().Transform(new PointD(docPoint.X - _contentAnchor.X, docPoint.Y - _contentAnchor.Y));
+        Marshal.ThrowExceptionForHR(layout.HitTestPoint((float)local.X, (float)local.Y, out int trailing, out _, out var hit));
         return (int)hit.TextPosition + (trailing != 0 ? (int)hit.Length : 0);
     }
 
@@ -886,12 +841,9 @@ internal sealed class TextEditSession : PinnedPreviewSession, ITextEditSession
     {
         Marshal.ThrowExceptionForHR(layout.GetMetrics(out var m));
         var layoutBounds = LayoutToDoc(new RectD(m.Left, m.Top, m.Width, m.Height));
-        bool overflow =
-            _kind == TextKind.Paragraph && _box.Height > 0 && m.Height > _box.Height + 0.5;
+        bool overflow = _kind == TextKind.Paragraph && _box.Height > 0 && m.Height > _box.Height + 0.5;
 
-        Marshal.ThrowExceptionForHR(
-            layout.HitTestTextPosition((uint)_caret, 0, out float cx, out float cy, out var cm)
-        );
+        Marshal.ThrowExceptionForHR(layout.HitTestTextPosition((uint)_caret, 0, out float cx, out float cy, out var cm));
         var caretRect = LayoutToDoc(new RectD(cx, cy, 1.0, cm.Height));
 
         var (start, len) = SelectionRange();
@@ -901,20 +853,14 @@ internal sealed class TextEditSession : PinnedPreviewSession, ITextEditSession
 
     // Two-call DirectWrite idiom: probe with a null buffer for the visual-range count, then re-query into
     // a right-sized buffer.
-    private unsafe ImmutableArray<RectD> SelectionRects(
-        IDWriteTextLayout layout,
-        int start,
-        int len
-    )
+    private unsafe ImmutableArray<RectD> SelectionRects(IDWriteTextLayout layout, int start, int len)
     {
         layout.HitTestTextRange((uint)start, (uint)len, 0f, 0f, null, 0, out uint actual);
         if (actual == 0)
             return ImmutableArray<RectD>.Empty;
         var buffer = new DWriteHitTestMetrics[actual];
         fixed (DWriteHitTestMetrics* p = buffer)
-            Marshal.ThrowExceptionForHR(
-                layout.HitTestTextRange((uint)start, (uint)len, 0f, 0f, p, actual, out actual)
-            );
+            Marshal.ThrowExceptionForHR(layout.HitTestTextRange((uint)start, (uint)len, 0f, 0f, p, actual, out actual));
         var b = ImmutableArray.CreateBuilder<RectD>((int)actual);
         for (int i = 0; i < actual; i++)
         {
@@ -935,17 +881,9 @@ internal sealed class TextEditSession : PinnedPreviewSession, ITextEditSession
     private static IDWriteFactory CreateFactory()
     {
         Marshal.ThrowExceptionForHR(
-            DWrite.DWriteCreateFactory(
-                DWrite.FactoryType.Shared,
-                typeof(IDWriteFactory).GUID,
-                out nint factoryPtr
-            )
+            DWrite.DWriteCreateFactory(DWrite.FactoryType.Shared, typeof(IDWriteFactory).GUID, out nint factoryPtr)
         );
-        var factory = (IDWriteFactory)
-            ComWrappers.GetOrCreateObjectForComInstance(
-                factoryPtr,
-                CreateObjectFlags.UniqueInstance
-            );
+        var factory = (IDWriteFactory)ComWrappers.GetOrCreateObjectForComInstance(factoryPtr, CreateObjectFlags.UniqueInstance);
         Marshal.Release(factoryPtr);
         return factory;
     }
@@ -953,11 +891,7 @@ internal sealed class TextEditSession : PinnedPreviewSession, ITextEditSession
     // One committed gesture folds into one undo entry: build the TextLayer and insert it in a single Apply.
     // An exactly-empty new layer is discarded (returns the input revision — the no-op guard keeps history
     // and refcounts intact); whitespace-only text still commits a layer.
-    private sealed class NewTextLayerCommand(
-        string name,
-        TextContent content,
-        RectI? previewDirty = null
-    ) : DocumentCommand
+    private sealed class NewTextLayerCommand(string name, TextContent content, RectI? previewDirty = null) : DocumentCommand
     {
         public override string DisplayName => name;
 
@@ -986,9 +920,7 @@ internal sealed class TextEditSession : PinnedPreviewSession, ITextEditSession
                 ctx.MarkDirty(region);
             else
                 ctx.MarkWholeCanvas();
-            return ctx.With(
-                root: TreeOps.Insert(ctx.Revision.Root, layer, LayerInsertion.AboveTop)
-            );
+            return ctx.With(root: TreeOps.Insert(ctx.Revision.Root, layer, LayerInsertion.AboveTop));
         }
     }
 }

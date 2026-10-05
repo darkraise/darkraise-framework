@@ -1,9 +1,9 @@
 using System.Collections.Immutable;
 using System.Text.Json.Serialization;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Wic;
 using Darkraise.Imaging.Transforms;
-using Darkraise.Imaging.Color;
 
 namespace Darkraise.Imaging.Formats.Export;
 
@@ -26,8 +26,7 @@ public sealed record JpegOptions(int Quality, ChromaSubsampling Subsampling) : F
 
 public sealed record PngOptions(PixelDepthOption Depth, bool Alpha) : FormatOptions;
 
-public sealed record TiffOptions(TiffCompression Compression, PixelDepthOption Depth)
-    : FormatOptions;
+public sealed record TiffOptions(TiffCompression Compression, PixelDepthOption Depth) : FormatOptions;
 
 // The codec itself lands in Stage 7 (doc 10 §Export pipeline); the option shape is reserved now so
 // presets and the export dialog can round-trip a WebP choice before ExportService can encode one.
@@ -65,8 +64,4 @@ public sealed record BatchItemError(string Path, string Message);
 
 public sealed record BatchReport(int Succeeded, int Failed, ImmutableArray<BatchItemError> Errors);
 
-public readonly record struct BatchProgress(
-    int CompletedFiles,
-    int TotalFiles,
-    OperationProgress Current
-);
+public readonly record struct BatchProgress(int CompletedFiles, int TotalFiles, OperationProgress Current);

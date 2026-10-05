@@ -61,10 +61,7 @@ internal static class ShapeRasterizer
             cy = b.Y + ry,
             rmax = Math.Max(rx, ry);
         // Segment count so the max chord deviation stays under chordError: dTheta <= 2*acos(1 - e/rmax).
-        int n = Math.Max(
-            8,
-            (int)Math.Ceiling(Math.PI / Math.Acos(Math.Max(1e-9, 1 - (chordError / rmax))))
-        );
+        int n = Math.Max(8, (int)Math.Ceiling(Math.PI / Math.Acos(Math.Max(1e-9, 1 - (chordError / rmax)))));
         var pts = ImmutableArray.CreateBuilder<PointD>(n);
         for (int i = 0; i < n; i++)
         {
@@ -89,13 +86,7 @@ internal static class ShapeRasterizer
 // nonzero winding — no supersampling (doc 04 §Shape rasterization).
 internal static class CellRasterizer
 {
-    public static MaskSurface Fill(
-        Edge[] edges,
-        SizeI canvas,
-        bool antiAlias,
-        TileStore store,
-        Action<TileDeltaSet> recordDelta
-    )
+    public static MaskSurface Fill(Edge[] edges, SizeI canvas, bool antiAlias, TileStore store, Action<TileDeltaSet> recordDelta)
     {
         int width = canvas.Width,
             height = canvas.Height;
@@ -124,9 +115,7 @@ internal static class CellRasterizer
                 {
                     acc += cover[x]; // winding integral
                     float c = Math.Min(Math.Abs(acc + area[x]), 1f); // nonzero-winding coverage
-                    row[x] = antiAlias
-                        ? (byte)MathF.Round(c * 255f)
-                        : (c >= 0.5f ? (byte)255 : (byte)0);
+                    row[x] = antiAlias ? (byte)MathF.Round(c * 255f) : (c >= 0.5f ? (byte)255 : (byte)0);
                 }
 
                 int ty = y / T,
@@ -212,14 +201,7 @@ internal static class CellRasterizer
         }
     }
 
-    private static void DepositSpan(
-        float[] area,
-        float[] cover,
-        int width,
-        int cell,
-        double dsub,
-        double xm
-    )
+    private static void DepositSpan(float[] area, float[] cover, int width, int cell, double dsub, double xm)
     {
         if (cell >= width)
             return; // off the right edge: no on-canvas cell lies to its right
@@ -276,21 +258,10 @@ internal static class SelectionKernels
         if (radius < 1)
             return m;
         var kernel = BuildKernel(sigma, radius);
-        var work = RectI.Intersect(
-            Inflate(bounds, radius),
-            new RectI(0, 0, m.Size.Width, m.Size.Height)
-        );
+        var work = RectI.Intersect(Inflate(bounds, radius), new RectI(0, 0, m.Size.Width, m.Size.Height));
         // Both separable passes surface their delta: the intermediate row pass is an interior product
         // the caller must still release, and the final column pass is the returned mask.
-        var horizontal = SeparablePass(
-            m,
-            kernel,
-            radius,
-            work,
-            store,
-            vertical: false,
-            recordDelta
-        );
+        var horizontal = SeparablePass(m, kernel, radius, work, store, vertical: false, recordDelta);
         return SeparablePass(horizontal, kernel, radius, work, store, vertical: true, recordDelta);
     }
 
@@ -358,8 +329,7 @@ internal static class SelectionKernels
         return mask;
     }
 
-    private static RectI Inflate(RectI r, int d) =>
-        new(r.X - d, r.Y - d, r.Width + (2 * d), r.Height + (2 * d));
+    private static RectI Inflate(RectI r, int d) => new(r.X - d, r.Y - d, r.Width + (2 * d), r.Height + (2 * d));
 }
 
 internal static class MaskReads

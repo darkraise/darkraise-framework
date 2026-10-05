@@ -56,13 +56,7 @@ internal static class ModifyOps
 
     // Soft band centred on the contour: coverage = clamp01((w/2 + 0.5) − |d|) (doc 04). Full inside
     // |d| ≤ w/2 − 0.5, ramps to 0 by |d| = w/2 + 0.5, so the 50% band width is ~w.
-    public static MaskSurface Border(
-        MaskSurface m,
-        RectI bounds,
-        int width,
-        TileStore store,
-        Action<TileDeltaSet> recordDelta
-    )
+    public static MaskSurface Border(MaskSurface m, RectI bounds, int width, TileStore store, Action<TileDeltaSet> recordDelta)
     {
         var work = Inflate(bounds, (width / 2) + 2, m.Size);
         var sdf = SignedDistanceField(m, work);
@@ -74,13 +68,7 @@ internal static class ModifyOps
     // seeded for each row's first column then updated by dropping the trailing column and adding the
     // leading one (O(r) per pixel, O(1) bins). The window has an odd pixel count, so the median is the
     // unique middle element at rank (N+1)/2 (the lower median if an even window ever arose).
-    public static MaskSurface Smooth(
-        MaskSurface m,
-        RectI bounds,
-        int radius,
-        TileStore store,
-        Action<TileDeltaSet> recordDelta
-    )
+    public static MaskSurface Smooth(MaskSurface m, RectI bounds, int radius, TileStore store, Action<TileDeltaSet> recordDelta)
     {
         var work = Inflate(bounds, radius, m.Size);
         int side = (2 * radius) + 1;
@@ -208,11 +196,7 @@ internal static class ModifyOps
     // edge pixel like `MaskReads.Clamped`. Interior queries never leave the canvas, so this only changes
     // the result for the 4-neighbour reads of pixels adjacent to the canvas boundary.
     private static bool InsideAt(MaskSurface m, int x, int y) =>
-        x >= 0
-        && x < m.Size.Width
-        && y >= 0
-        && y < m.Size.Height
-        && MaskReads.Clamped(m, x, y) >= 128;
+        x >= 0 && x < m.Size.Width && y >= 0 && y < m.Size.Height && MaskReads.Clamped(m, x, y) >= 128;
 
     // Exact Felzenszwalb–Huttenlocher squared Euclidean distance transform (separable, O(wh)). On entry
     // f holds 0 at sites and Inf elsewhere; on return f holds the squared distance to the nearest site
@@ -271,9 +255,7 @@ internal static class ModifyOps
             while (true)
             {
                 int vk = v[k];
-                s =
-                    ((f[q] + ((double)q * q)) - (f[vk] + ((double)vk * vk)))
-                    / ((2.0 * q) - (2.0 * vk));
+                s = ((f[q] + ((double)q * q)) - (f[vk] + ((double)vk * vk))) / ((2.0 * q) - (2.0 * vk));
                 if (s > z[k])
                     break;
                 k--;

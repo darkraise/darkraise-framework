@@ -1,5 +1,5 @@
-using Darkraise.Imaging.Vector;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Vector;
 
 namespace Darkraise.Imaging.Documents;
 

@@ -1,8 +1,8 @@
 ﻿using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
-using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Rendering;
+using Darkraise.Imaging.Transforms;
 
 namespace Darkraise.Imaging.Text;
 
@@ -51,11 +51,7 @@ public sealed record RunStyleOverrides(
     double? BaselineShiftPt
 );
 
-public readonly record struct StyleRun(
-    int StartUtf16,
-    int LengthUtf16,
-    RunStyleOverrides Overrides
-);
+public readonly record struct StyleRun(int StartUtf16, int LengthUtf16, RunStyleOverrides Overrides);
 
 public sealed record TextContent : ITransformableContent
 {
@@ -74,10 +70,8 @@ public sealed record TextContent : ITransformableContent
 
     // Free-Transform adapter (FR-DOC-11): an affine composes into the editable Transform and stays
     // parametric; a projective/mesh map returns false so the app offers a rasterize.
-    public bool TryApplyTransform(
-        in TransformModel model,
-        [NotNullWhen(true)] out ITransformableContent? transformed
-    ) => TextTransformable.TryCompose(this, model, out transformed);
+    public bool TryApplyTransform(in TransformModel model, [NotNullWhen(true)] out ITransformableContent? transformed) =>
+        TextTransformable.TryCompose(this, model, out transformed);
 
     // A neutral placeholder for layers that carry no authored text yet (dormant TextLayer, round-trip
     // scaffolding). Never laid out by the dormant compositor arm, so the style values are inert defaults.

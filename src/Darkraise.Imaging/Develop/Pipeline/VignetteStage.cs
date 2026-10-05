@@ -4,11 +4,7 @@ namespace Darkraise.Imaging.Develop;
 
 /// <summary>Where a rendered pixel sits for the vignette: the level it was rendered at, the map from
 /// full-resolution source positions to the document, and the crop frame in document coordinates.</summary>
-internal readonly record struct VignettePlacement(
-    int Level,
-    Matrix3x2D SourceToDocument,
-    RectD Frame
-);
+internal readonly record struct VignettePlacement(int Level, Matrix3x2D SourceToDocument, RectD Frame);
 
 /// <summary>
 /// Post-crop vignetting's shape (spec §3.6): a superellipse in the crop frame whose roundness runs from
@@ -53,9 +49,7 @@ internal sealed class VignetteStage
         double u = Math.Abs(x - cx) / a,
             v = Math.Abs(y - cy) / b;
         double delta =
-            _exponent == 2
-                ? Math.Sqrt(u * u + v * v)
-                : Math.Pow(Math.Pow(u, _exponent) + Math.Pow(v, _exponent), 1 / _exponent);
+            _exponent == 2 ? Math.Sqrt(u * u + v * v) : Math.Pow(Math.Pow(u, _exponent) + Math.Pow(v, _exponent), 1 / _exponent);
         return (float)SmoothStep(_lo, _hi, delta);
     }
 

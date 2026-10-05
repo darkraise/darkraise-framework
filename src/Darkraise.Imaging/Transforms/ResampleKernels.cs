@@ -36,12 +36,7 @@ internal static class ResampleKernels
     // Builds normalized weights for the taps covering a center-aligned coordinate. `scale` (>= 1)
     // widens the kernel for minification; weights sum to one over the full (unclipped) tap range so
     // that out-of-source taps drop coverage instead of biasing color.
-    internal static (int Start, int Count) BuildWeights(
-        ResampleFilter filter,
-        double center,
-        double scale,
-        Span<double> weights
-    )
+    internal static (int Start, int Count) BuildWeights(ResampleFilter filter, double center, double scale, Span<double> weights)
     {
         double radius = Radius(filter) * scale;
         int start = (int)Math.Ceiling(center - radius);

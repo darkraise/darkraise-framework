@@ -4,8 +4,7 @@ public sealed class AddGuideCommand(Guide guide) : DocumentCommand
 {
     public override string DisplayName => "Add Guide";
 
-    protected internal override DocumentRevision Apply(CommandContext ctx) =>
-        ctx.With(guides: ctx.Revision.Guides.Add(guide));
+    protected internal override DocumentRevision Apply(CommandContext ctx) => ctx.With(guides: ctx.Revision.Guides.Add(guide));
 }
 
 public sealed class MoveGuideCommand(GuideId id, double position) : DocumentCommand
@@ -23,10 +22,7 @@ public sealed class MoveGuideCommand(GuideId id, double position) : DocumentComm
                 break;
             }
         if (i < 0)
-            throw new InvalidLayerOperationException(
-                LayerOperationError.UnknownLayer,
-                $"No guide {id.Value}"
-            );
+            throw new InvalidLayerOperationException(LayerOperationError.UnknownLayer, $"No guide {id.Value}");
         b[i] = b[i] with { Position = position };
         return ctx.With(guides: b.ToImmutable());
     }

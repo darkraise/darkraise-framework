@@ -102,9 +102,7 @@ public sealed class InteractiveSession<TValue> : IAsyncDisposable
     {
         try
         {
-            return await _document
-                .CommitInteractiveAsync(_handler.BuildCommand(_last), ct, TryClaimRearm)
-                .ConfigureAwait(false);
+            return await _document.CommitInteractiveAsync(_handler.BuildCommand(_last), ct, TryClaimRearm).ConfigureAwait(false);
         }
         finally
         {
@@ -122,8 +120,7 @@ public sealed class InteractiveSession<TValue> : IAsyncDisposable
     // this either wins — and finds Committing, so it leaves the document alone and this claim fails,
     // and the document undoes the revival — or loses, and finds a session already back at Open with a
     // baseline pinned, which it rolls back itself.
-    private bool TryClaimRearm() =>
-        Interlocked.CompareExchange(ref _state, Open, Committing) == Committing;
+    private bool TryClaimRearm() => Interlocked.CompareExchange(ref _state, Open, Committing) == Committing;
 
     public Task CancelAsync()
     {
@@ -146,9 +143,7 @@ public sealed class InteractiveSession<TValue> : IAsyncDisposable
     public ValueTask DisposeAsync()
     {
         var previous = Interlocked.Exchange(ref _state, Closed);
-        return previous == Open
-            ? new ValueTask(_document.RollbackInteractiveAsync())
-            : ValueTask.CompletedTask;
+        return previous == Open ? new ValueTask(_document.RollbackInteractiveAsync()) : ValueTask.CompletedTask;
     }
 }
 
@@ -181,8 +176,7 @@ public sealed class LayerOpacityScrubDescriptor(LayerId id) : IInteractiveDescri
     }
 }
 
-public sealed class AdjustmentScrubDescriptor(LayerId id)
-    : IInteractiveDescriptor<AdjustmentParameters>
+public sealed class AdjustmentScrubDescriptor(LayerId id) : IInteractiveDescriptor<AdjustmentParameters>
 {
     public string DisplayName => "Edit Adjustment";
 
@@ -198,7 +192,6 @@ public sealed class AdjustmentScrubDescriptor(LayerId id)
 
     private sealed class Handler(LayerId id) : IInteractiveHandler<AdjustmentParameters>
     {
-        public DocumentCommand BuildCommand(AdjustmentParameters value) =>
-            new SetAdjustmentParametersCommand(id, value);
+        public DocumentCommand BuildCommand(AdjustmentParameters value) => new SetAdjustmentParametersCommand(id, value);
     }
 }

@@ -1,11 +1,11 @@
 using System.Collections.Immutable;
 using System.Runtime.InteropServices;
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Selections;
-using Darkraise.Imaging.Transforms.Commands;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Rendering;
+using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms.Commands;
 
 namespace Darkraise.Imaging.Transforms;
 
@@ -42,24 +42,13 @@ internal static class PerTypeTransform
 
     // Apply the canvas-space affine to one node subtree, resampling with `filter`. Validated targets never
     // reach the typed-rejection arm; it stands as the single source of the routing decision regardless.
-    internal static LayerNode Transform(
-        LayerNode node,
-        in Matrix3x2D matrix,
-        ResampleFilter filter,
-        CommandContext ctx
-    )
+    internal static LayerNode Transform(LayerNode node, in Matrix3x2D matrix, ResampleFilter filter, CommandContext ctx)
     {
         switch (node)
         {
             case RasterLayer r:
             {
-                var (surface, offset) = SurfaceResample.Rotate(
-                    ctx,
-                    r.Surface,
-                    r.Offset,
-                    matrix,
-                    filter
-                );
+                var (surface, offset) = SurfaceResample.Rotate(ctx, r.Surface, r.Offset, matrix, filter);
                 var common = TransformLinkedMask(r.Common, matrix, filter, ctx) with
                 {
                     ContentVersion = ctx.NextContentVersion(),
@@ -98,13 +87,7 @@ internal static class PerTypeTransform
     {
         if (c.Mask is not { LinkedToLayer: true } mask)
             return c;
-        var (surface, offset) = SurfaceResample.RotateMask(
-            ctx,
-            mask.Surface,
-            mask.Offset,
-            matrix,
-            filter
-        );
+        var (surface, offset) = SurfaceResample.RotateMask(ctx, mask.Surface, mask.Offset, matrix, filter);
         return c with { Mask = mask.With(surface: surface, offset: offset) };
     }
 
@@ -126,11 +109,7 @@ internal static class PerTypeTransform
     // varies per position, so — unlike the affine column-norm test — the decision is taken from the FORWARD
     // Jacobian at the content-bounds centre (a single representative point). The same ≤ 0.5 forward-scale (≥
     // 2× minification) rule then upgrades the default Bicubic to Lanczos3; an explicit filter is honoured.
-    internal static ResampleFilter CommitFilterFor(
-        ResampleFilter requested,
-        in Homography h,
-        PointD contentCenter
-    )
+    internal static ResampleFilter CommitFilterFor(ResampleFilter requested, in Homography h, PointD contentCenter)
     {
         if (requested != ResampleFilter.Bicubic)
             return requested;
@@ -154,13 +133,7 @@ internal static class PerTypeTransform
         {
             case RasterLayer r:
             {
-                var (surface, offset) = SurfaceResample.RotatePerspective(
-                    ctx,
-                    r.Surface,
-                    r.Offset,
-                    homography,
-                    filter
-                );
+                var (surface, offset) = SurfaceResample.RotatePerspective(ctx, r.Surface, r.Offset, homography, filter);
                 var common = TransformLinkedMaskPerspective(r.Common, homography, filter, ctx) with
                 {
                     ContentVersion = ctx.NextContentVersion(),
@@ -177,10 +150,7 @@ internal static class PerTypeTransform
             }
             default:
             {
-                if (
-                    ContentTransforms.TryApply(node, TransformModel.Perspective(homography), ctx) is
-                    { } rebuilt
-                )
+                if (ContentTransforms.TryApply(node, TransformModel.Perspective(homography), ctx) is { } rebuilt)
                     return rebuilt;
                 throw new InvalidTransformException(
                     TransformErrorReason.TargetNotTransformable,
@@ -200,13 +170,7 @@ internal static class PerTypeTransform
     {
         if (c.Mask is not { LinkedToLayer: true } mask)
             return c;
-        var (surface, offset) = SurfaceResample.RotatePerspectiveMask(
-            ctx,
-            mask.Surface,
-            mask.Offset,
-            homography,
-            filter
-        );
+        var (surface, offset) = SurfaceResample.RotatePerspectiveMask(ctx, mask.Surface, mask.Offset, homography, filter);
         return c with { Mask = mask.With(surface: surface, offset: offset) };
     }
 }
@@ -215,11 +179,8 @@ internal static class PerTypeTransform
 // matrix at L0 through PerTypeTransform for each target subtree, in ONE revision (one history entry). The
 // same command instance backs numeric entry and interactive drag — the session always commits the latest
 // matrix from the pinned baseline — so identical final matrices produce bit-identical content (FR-XFRM-05).
-internal sealed class LayerTransformCommand(
-    ImmutableArray<LayerId> targets,
-    Matrix3x2D matrix,
-    ResampleFilter commitFilter
-) : DocumentCommand
+internal sealed class LayerTransformCommand(ImmutableArray<LayerId> targets, Matrix3x2D matrix, ResampleFilter commitFilter)
+    : DocumentCommand
 {
     public override string DisplayName => "Free Transform";
 
@@ -238,18 +199,12 @@ internal sealed class LayerTransformCommand(
         {
             var node =
                 ctx.Revision.FindLayer(id)
-                ?? throw new InvalidLayerOperationException(
-                    LayerOperationError.UnknownLayer,
-                    $"No layer {id.Value}."
-                );
+                ?? throw new InvalidLayerOperationException(LayerOperationError.UnknownLayer, $"No layer {id.Value}.");
             var transformed = PerTypeTransform.Transform(node, matrix, filter, ctx);
             root = TreeOps.Replace(root, id, transformed);
             if (wholeCanvas)
                 continue;
-            if (
-                LayerFootprint.TryMeasure(node) is { } was
-                && LayerFootprint.TryMeasure(transformed) is { } now
-            )
+            if (LayerFootprint.TryMeasure(node) is { } was && LayerFootprint.TryMeasure(transformed) is { } now)
                 dirty = RectI.Union(dirty, RectI.Union(was, now));
             else
                 wholeCanvas = true;
@@ -299,18 +254,12 @@ internal sealed class LayerHomographyTransformCommand(
         {
             var node =
                 ctx.Revision.FindLayer(id)
-                ?? throw new InvalidLayerOperationException(
-                    LayerOperationError.UnknownLayer,
-                    $"No layer {id.Value}."
-                );
+                ?? throw new InvalidLayerOperationException(LayerOperationError.UnknownLayer, $"No layer {id.Value}.");
             var transformed = PerTypeTransform.TransformPerspective(node, h, filter, ctx);
             root = TreeOps.Replace(root, id, transformed);
             if (wholeCanvas)
                 continue;
-            if (
-                LayerFootprint.TryMeasure(node) is { } was
-                && LayerFootprint.TryMeasure(transformed) is { } now
-            )
+            if (LayerFootprint.TryMeasure(node) is { } was && LayerFootprint.TryMeasure(transformed) is { } now)
                 dirty = RectI.Union(dirty, RectI.Union(was, now));
             else
                 wholeCanvas = true;
@@ -327,11 +276,8 @@ internal sealed class LayerHomographyTransformCommand(
 // source layer keeps content×(1−coverage) (the cut, pinned at begin by the FloatingPixels lift), the
 // floating buffer is resampled by the final matrix and over-composited back onto the cut source at its
 // transformed position, and the selection mask is replaced by the transformed coverage — all one revision.
-internal sealed class FloatTransformCommand(
-    FloatingPixels floating,
-    Matrix3x2D matrix,
-    ResampleFilter commitFilter
-) : DocumentCommand
+internal sealed class FloatTransformCommand(FloatingPixels floating, Matrix3x2D matrix, ResampleFilter commitFilter)
+    : DocumentCommand
 {
     public override string DisplayName => "Free Transform";
 
@@ -353,13 +299,7 @@ internal sealed class FloatTransformCommand(
 
         // Resample the lifted float by the transform BEFORE opening the source writer: the resample rents
         // its own tiles and records its own delta, and the transformed origin is the float's new placement.
-        var (transformedFloat, floatOffset) = SurfaceResample.Rotate(
-            ctx,
-            floating.Pixels,
-            origin,
-            matrix,
-            filter
-        );
+        var (transformedFloat, floatOffset) = SurfaceResample.Rotate(ctx, floating.Pixels, origin, matrix, filter);
         var floatSize = transformedFloat.Size;
 
         using var writer = ctx.OpenWriter(src.Surface);
@@ -396,22 +336,13 @@ internal sealed class FloatTransformCommand(
 
         var newSurface = writer.Complete(out var pixelDelta);
         ctx.RecordDelta(pixelDelta);
-        var root = TreeOps.Replace(
-            ctx.Revision.Root,
-            src.Id,
-            src.WithSurface(newSurface, src.Offset)
-        );
+        var root = TreeOps.Replace(ctx.Revision.Root, src.Id, src.WithSurface(newSurface, src.Offset));
 
         // The selection follows the transformed coverage (doc 04's transform-selection, this doc's kernel):
         // resample the lifted coverage by the same map into a canvas-clipped mask. An empty result deselects.
         var selection = ctx.Revision.Selection;
         var active = selection.Active;
-        var canvasBounds = new RectI(
-            0,
-            0,
-            ctx.Revision.CanvasSize.Width,
-            ctx.Revision.CanvasSize.Height
-        );
+        var canvasBounds = new RectI(0, 0, ctx.Revision.CanvasSize.Width, ctx.Revision.CanvasSize.Height);
         var coverageToCanvas = matrix * Matrix3x2D.Translation(origin.X, origin.Y);
         var movedCoverage = SurfaceResample.RotateCanvasMask(
             ctx,
@@ -447,24 +378,9 @@ internal static class FloatComposite
     private const int T = TileFormat.TileSize;
 
     internal static void CutAlpha(SurfaceWriter w, int lx, int ly, bool is16, int keepCoverage) =>
-        FloatingPixels.CutAlpha(
-            w.GetTileSpan(new TileIndex(lx / T, ly / T)),
-            (ly % T) * T + (lx % T),
-            is16,
-            keepCoverage
-        );
+        FloatingPixels.CutAlpha(w.GetTileSpan(new TileIndex(lx / T, ly / T)), (ly % T) * T + (lx % T), is16, keepCoverage);
 
-    internal static void MergeOver(
-        SurfaceWriter w,
-        int lx,
-        int ly,
-        bool is16,
-        int unit,
-        int fb,
-        int fg,
-        int fr,
-        int fa
-    )
+    internal static void MergeOver(SurfaceWriter w, int lx, int ly, bool is16, int unit, int fb, int fg, int fr, int fa)
     {
         var span = w.GetTileSpan(new TileIndex(lx / T, ly / T));
         int pix = (ly % T) * T + (lx % T);

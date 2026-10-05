@@ -21,12 +21,7 @@ public sealed class SetSelectionFromMaskCommand : DocumentCommand
 
     protected internal override DocumentRevision Apply(CommandContext ctx)
     {
-        var canvasRect = new RectI(
-            0,
-            0,
-            ctx.Revision.CanvasSize.Width,
-            ctx.Revision.CanvasSize.Height
-        );
+        var canvasRect = new RectI(0, 0, ctx.Revision.CanvasSize.Width, ctx.Revision.CanvasSize.Height);
         MaskSurface clipped;
         if (_mask.Size == ctx.Revision.CanvasSize)
         {
@@ -48,14 +43,7 @@ public sealed class SetSelectionFromMaskCommand : DocumentCommand
         var current = ctx.Revision.Selection.Active.IsActive
             ? ctx.Revision.Selection.Active.Mask
             : MaskSurface.CreateUniform(ctx.Revision.CanvasSize, 0);
-        var combined = MaskCombine.Combine(
-            current,
-            clipped,
-            _mode,
-            canvasRect,
-            ctx.Store,
-            out var combineDelta
-        );
+        var combined = MaskCombine.Combine(current, clipped, _mode, canvasRect, ctx.Store, out var combineDelta);
         ctx.RecordDelta(combineDelta);
         ctx.MarkDirty(canvasRect);
         return ctx.With(selection: SelectionResult.From(ctx, combined));

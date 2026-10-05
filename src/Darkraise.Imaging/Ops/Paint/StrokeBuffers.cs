@@ -68,8 +68,7 @@ internal sealed class StrokeBuffers
         pixel.CopyTo(buf.AsSpan(idx, bpp));
     }
 
-    public byte[]? ContentTile(TileIndex index) =>
-        _content.TryGetValue(index, out var t) ? t : null;
+    public byte[]? ContentTile(TileIndex index) => _content.TryGetValue(index, out var t) ? t : null;
 
     private byte[] GetOrAddContent(TileIndex index, TileFormat format)
     {
@@ -114,8 +113,7 @@ internal sealed class StrokeBuffers
     }
 
     // Layer-local bounding box of every accumulated pixel; empty when nothing was stamped.
-    public RectI DirtyRect =>
-        _hasDirty ? new RectI(_minX, _minY, _maxX - _minX + 1, _maxY - _minY + 1) : default;
+    public RectI DirtyRect => _hasDirty ? new RectI(_minX, _minY, _maxX - _minX + 1, _maxY - _minY + 1) : default;
 
     private ushort[] GetOrAdd(TileIndex index)
     {

@@ -1,10 +1,10 @@
 // Content carriers for the non-raster layer kinds. LiveFilterContent stays dormant — an opaque round-trip
 // through the Stage 5 `.dfp` STJ layer until Stage 9 gives it a typed model.
 using System.Diagnostics.CodeAnalysis;
-using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Rendering;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms;
 
 namespace Darkraise.Imaging.Documents;
 
@@ -24,10 +24,7 @@ public sealed record PlacedContent : ITransformableContent
     // Free-Transform adapter (doc 07 §Transform adapter): the canvas-space affine lands AFTER the content's
     // existing placement, exactly as it does for text. The placement is an affine, so a projective/mesh map
     // cannot be represented and is rejected — the caller offers a rasterize.
-    public bool TryApplyTransform(
-        in TransformModel model,
-        [NotNullWhen(true)] out ITransformableContent? transformed
-    )
+    public bool TryApplyTransform(in TransformModel model, [NotNullWhen(true)] out ITransformableContent? transformed)
     {
         if (model is not AffineTransform affine)
         {

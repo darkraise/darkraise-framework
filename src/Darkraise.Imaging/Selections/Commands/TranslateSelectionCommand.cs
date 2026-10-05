@@ -31,12 +31,7 @@ public sealed class TranslateSelectionCommand(PointI delta) : DocumentCommand
             return ctx.Revision; // true no-op: ExecuteAsync's ReferenceEquals guard skips publishing
 
         var moved = MaskTranslate.Translate(active.Mask, delta, ctx.Store, ctx.RecordDelta);
-        var shifted = new RectI(
-            active.Bounds.X + delta.X,
-            active.Bounds.Y + delta.Y,
-            active.Bounds.Width,
-            active.Bounds.Height
-        );
+        var shifted = new RectI(active.Bounds.X + delta.X, active.Bounds.Y + delta.Y, active.Bounds.Width, active.Bounds.Height);
         ctx.MarkDirty(RectI.Union(active.Bounds, shifted));
         return ctx.With(selection: SelectionResult.From(ctx, moved));
     }

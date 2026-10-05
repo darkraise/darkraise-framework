@@ -20,8 +20,7 @@ public readonly record struct BackgroundFill(BackgroundFillKind Kind, uint Color
 
 internal static class ColorMapping
 {
-    public static TileFormat ToTileFormat(ColorDepth depth) =>
-        depth == ColorDepth.Bpc16 ? TileFormat.Bgra16 : TileFormat.Bgra8;
+    public static TileFormat ToTileFormat(ColorDepth depth) => depth == ColorDepth.Bpc16 ? TileFormat.Bgra16 : TileFormat.Bgra8;
 
     public static ulong ResolveFill(BackgroundFill bg, TileFormat fmt)
     {

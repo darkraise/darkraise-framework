@@ -16,8 +16,7 @@ internal static class InpaintHash
         return Step(h, (uint)e);
     }
 
-    internal static int Range(ulong h, int lo, int hi) =>
-        lo + (int)((h >> 33) % (ulong)(hi - lo + 1));
+    internal static int Range(ulong h, int lo, int hi) => lo + (int)((h >> 33) % (ulong)(hi - lo + 1));
 
     private static ulong Step(ulong h, uint v)
     {

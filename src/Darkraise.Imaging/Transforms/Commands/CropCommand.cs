@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Tiles;
 
 namespace Darkraise.Imaging.Transforms.Commands;
@@ -28,12 +28,8 @@ namespace Darkraise.Imaging.Transforms.Commands;
 // four edges (left, top, right, bottom) independently to the nearest integer, then take width/height as
 // the difference between the rounded edges. Rounding edges — not origin and size independently — keeps
 // adjacent/abutting crops edge-consistent and avoids a compounding one-pixel width drift.
-public sealed class CropCommand(
-    RectD cropRect,
-    double straightenDegrees,
-    bool deletePixelsOutside,
-    ResampleFilter filter
-) : DocumentCommand
+public sealed class CropCommand(RectD cropRect, double straightenDegrees, bool deletePixelsOutside, ResampleFilter filter)
+    : DocumentCommand
 {
     public override string DisplayName => "Crop";
 
@@ -62,10 +58,7 @@ public sealed class CropCommand(
         if (straightenDegrees != 0)
         {
             double radians = straightenDegrees * Math.PI / 180.0;
-            var pivot = new PointD(
-                cropRect.X + cropRect.Width / 2.0,
-                cropRect.Y + cropRect.Height / 2.0
-            );
+            var pivot = new PointD(cropRect.X + cropRect.Width / 2.0, cropRect.Y + cropRect.Height / 2.0);
             var rotate = Matrix3x2D.Rotation(radians, pivot);
 
             root = new ArbitraryRotate.Walker(ctx, rotate, filter).Rewrite(root);
@@ -100,11 +93,7 @@ public sealed class CropCommand(
         );
 
         var finalRoot = deletePixelsOutside
-            ? (GroupLayer)TrimNode(
-                shiftedRoot,
-                new RectI(0, 0, newCanvas.Width, newCanvas.Height),
-                ctx
-            )
+            ? (GroupLayer)TrimNode(shiftedRoot, new RectI(0, 0, newCanvas.Width, newCanvas.Height), ctx)
             : shiftedRoot;
 
         ctx.MarkWholeCanvas(); // old extent (ctx.Revision's true, pre-command canvas)
@@ -154,14 +143,7 @@ public sealed class CropCommand(
         var b = ImmutableArray.CreateBuilder<AlphaChannel>(channels.Length);
         foreach (var ch in channels)
         {
-            var mask = SurfaceResample.RotateCanvasMask(
-                ctx,
-                ch.Surface,
-                rotate,
-                destBounds,
-                filter,
-                out _
-            );
+            var mask = SurfaceResample.RotateCanvasMask(ctx, ch.Surface, rotate, destBounds, filter, out _);
             b.Add(new AlphaChannel(ch.Id, ch.Name, mask));
         }
         return b.ToImmutable();
@@ -199,14 +181,7 @@ public sealed class CropCommand(
         }
         var stored = sel.Stored is null
             ? null
-            : SurfaceResample.RotateCanvasMask(
-                ctx,
-                sel.Stored,
-                rotate,
-                destBounds,
-                ResampleFilter.Bilinear,
-                out _
-            );
+            : SurfaceResample.RotateCanvasMask(ctx, sel.Stored, rotate, destBounds, ResampleFilter.Bilinear, out _);
         var quickMask = sel.QuickMask is null
             ? null
             : sel.QuickMask with
@@ -245,37 +220,15 @@ public sealed class CropCommand(
 
     private static RasterLayer TrimRaster(RasterLayer r, RectI canvasRect, CommandContext ctx)
     {
-        var layerRect = new RectI(
-            r.Offset.X,
-            r.Offset.Y,
-            r.Surface.Size.Width,
-            r.Surface.Size.Height
-        );
-        var (surface, offset, layerChanged) = TrimSurface(
-            r.Surface,
-            r.Offset,
-            layerRect,
-            canvasRect,
-            ctx
-        );
+        var layerRect = new RectI(r.Offset.X, r.Offset.Y, r.Surface.Size.Width, r.Surface.Size.Height);
+        var (surface, offset, layerChanged) = TrimSurface(r.Surface, r.Offset, layerRect, canvasRect, ctx);
 
         var mask = r.Common.Mask;
         bool maskChanged = false;
         if (mask is not null)
         {
-            var maskRect = new RectI(
-                mask.Offset.X,
-                mask.Offset.Y,
-                mask.Surface.Size.Width,
-                mask.Surface.Size.Height
-            );
-            var (maskSurface, maskOffset, changed) = TrimSurface(
-                mask.Surface.Surface,
-                mask.Offset,
-                maskRect,
-                canvasRect,
-                ctx
-            );
+            var maskRect = new RectI(mask.Offset.X, mask.Offset.Y, mask.Surface.Size.Width, mask.Surface.Size.Height);
+            var (maskSurface, maskOffset, changed) = TrimSurface(mask.Surface.Surface, mask.Offset, maskRect, canvasRect, ctx);
             maskChanged = changed;
             if (changed)
                 mask = mask.With(surface: MaskSurface.FromSurface(maskSurface), offset: maskOffset);
@@ -309,23 +262,12 @@ public sealed class CropCommand(
                 Math.Clamp(srcRect.X, 0, Math.Max(0, canvasRect.Width - 1)),
                 Math.Clamp(srcRect.Y, 0, Math.Max(0, canvasRect.Height - 1))
             );
-            return (
-                TileSurface.CreateUniform(new SizeI(1, 1), src.Format, 0ul, ctx.Store),
-                clamped,
-                true
-            );
+            return (TileSurface.CreateUniform(new SizeI(1, 1), src.Format, 0ul, ctx.Store), clamped, true);
         }
 
         int dx = srcOffset.X - overlap.X;
         int dy = srcOffset.Y - overlap.Y;
-        var trimmed = CanvasReanchor.TranslateSurface(
-            src,
-            new SizeI(overlap.Width, overlap.Height),
-            dx,
-            dy,
-            0ul,
-            ctx
-        );
+        var trimmed = CanvasReanchor.TranslateSurface(src, new SizeI(overlap.Width, overlap.Height), dx, dy, 0ul, ctx);
         return (trimmed, new PointI(overlap.X, overlap.Y), true);
     }
 }

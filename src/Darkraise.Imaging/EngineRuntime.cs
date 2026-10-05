@@ -50,9 +50,7 @@ public sealed class EngineRuntime : IAsyncDisposable
         CodecPlugins = options.Codecs ?? [];
         Formats.CodecRegistry.Validate(CodecPlugins);
         SessionId = Guid.NewGuid().ToString("N")[..12];
-        long budget =
-            options.MemoryBudgetBytes
-            ?? (long)(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes * 0.70);
+        long budget = options.MemoryBudgetBytes ?? (long)(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes * 0.70);
         Memory = new MemoryManager(budget);
         Diagnostics = new EngineDiagnostics();
         var pool = new TileBufferPool(Memory);
@@ -70,11 +68,7 @@ public sealed class EngineRuntime : IAsyncDisposable
         TileJobs.ConfigurePool(Workers);
         Documents = new Documents.DocumentManager(this);
         Recovery = new RecoveryManager(this, options.Recovery);
-        Hygiene = new Recovery.StorageHygiene(
-            Recovery.RecoveryRoot,
-            scratchDirectory,
-            options.Recovery
-        );
+        Hygiene = new Recovery.StorageHygiene(Recovery.RecoveryRoot, scratchDirectory, options.Recovery);
         Hygiene.StorageHealthChanged += Recovery.RaiseStorageHealth;
         // Queued onto the SAME background lane RecoveryManager's own snapshots use, not run inline:
         // a sweep walks the whole recovery tree (every session, not just this one), so running it

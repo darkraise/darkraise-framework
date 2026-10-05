@@ -14,12 +14,7 @@ internal static class SelectionResult
         var bounds = MaskCombine.TightBounds(combined);
         if (bounds.IsEmpty)
         {
-            ctx.AddWarning(
-                new OperationWarning(
-                    "NoPixelsSelected",
-                    "No pixels are selected; the selection was cleared."
-                )
-            );
+            ctx.AddWarning(new OperationWarning("NoPixelsSelected", "No pixels are selected; the selection was cleared."));
             return new DocumentSelection(SelectionState.None, prior.Stored, prior.QuickMask);
         }
         return new DocumentSelection(
@@ -56,50 +51,24 @@ public sealed class SetSelectionShapeCommand : DocumentCommand
     {
         if (IsDegenerate(_shape))
         {
-            ctx.AddWarning(
-                new OperationWarning("EmptySelectionRegion", "The selection region is empty.")
-            );
+            ctx.AddWarning(new OperationWarning("EmptySelectionRegion", "The selection region is empty."));
             return ctx.Revision; // no-op guard: leave the revision unchanged
         }
 
-        var canvasRect = new RectI(
-            0,
-            0,
-            ctx.Revision.CanvasSize.Width,
-            ctx.Revision.CanvasSize.Height
-        );
-        var region = ShapeRasterizer.Rasterize(
-            _shape,
-            ctx.Revision.CanvasSize,
-            _antiAlias,
-            ctx.Store,
-            ctx.RecordDelta
-        );
+        var canvasRect = new RectI(0, 0, ctx.Revision.CanvasSize.Width, ctx.Revision.CanvasSize.Height);
+        var region = ShapeRasterizer.Rasterize(_shape, ctx.Revision.CanvasSize, _antiAlias, ctx.Store, ctx.RecordDelta);
         if (_feather > 0)
         {
             // Feather the NEW region BEFORE combining it (Photoshop order, doc 04).
             var featherBounds = MaskCombine.TightBounds(region);
             if (!featherBounds.IsEmpty)
-                region = SelectionKernels.GaussianBlurMask(
-                    region,
-                    _feather / 2.0,
-                    featherBounds,
-                    ctx.Store,
-                    ctx.RecordDelta
-                );
+                region = SelectionKernels.GaussianBlurMask(region, _feather / 2.0, featherBounds, ctx.Store, ctx.RecordDelta);
         }
 
         var current = ctx.Revision.Selection.Active.IsActive
             ? ctx.Revision.Selection.Active.Mask
             : MaskSurface.CreateUniform(ctx.Revision.CanvasSize, 0);
-        var combined = MaskCombine.Combine(
-            current,
-            region,
-            _mode,
-            canvasRect,
-            ctx.Store,
-            out var combineDelta
-        );
+        var combined = MaskCombine.Combine(current, region, _mode, canvasRect, ctx.Store, out var combineDelta);
         ctx.RecordDelta(combineDelta);
         ctx.MarkDirty(canvasRect);
         return ctx.With(selection: SelectionResult.From(ctx, combined));

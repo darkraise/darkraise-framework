@@ -58,12 +58,7 @@ internal static class HealPass
             return;
         // Layer-local and deliberately not clipped to the canvas: the composite paints off-canvas coverage
         // on a layer larger than the canvas, and the heal must cover whatever it paints.
-        var work = new RectI(
-            dirty.X - RingPx,
-            dirty.Y - RingPx,
-            dirty.Width + 2 * RingPx,
-            dirty.Height + 2 * RingPx
-        );
+        var work = new RectI(dirty.X - RingPx, dirty.Y - RingPx, dirty.Width + 2 * RingPx, dirty.Height + 2 * RingPx);
         int w = work.Width,
             h = work.Height;
 
@@ -109,12 +104,7 @@ internal static class HealPass
     )
     {
         int w = work.Width;
-        var canvasWork = new RectI(
-            work.X + targetOffset.X,
-            work.Y + targetOffset.Y,
-            work.Width,
-            work.Height
-        );
+        var canvasWork = new RectI(work.X + targetOffset.X, work.Y + targetOffset.Y, work.Width, work.Height);
         // One read per canvas tile the ring passes through, never one over the whole rectangle: under the
         // write gate, a whole-rectangle composite read would render the picture.
         var tiles = new HashSet<(int X, int Y)>();
@@ -159,13 +149,7 @@ internal static class HealPass
         return any;
     }
 
-    private static void Correct(
-        StrokeBuffers buffers,
-        byte[] region,
-        RectI work,
-        TileFormat format,
-        float[] error
-    )
+    private static void Correct(StrokeBuffers buffers, byte[] region, RectI work, TileFormat format, float[] error)
     {
         bool is16 = format.Depth == PixelDepth.Unorm16;
         float scale = is16 ? 65535f : 255f;
@@ -190,10 +174,7 @@ internal static class HealPass
                 for (int c = 0; c < 3; c++)
                 {
                     float v = (is16 ? content16[p + c] : content[p + c]) / scale + error[i * 3 + c];
-                    float q = MathF.Round(
-                        Math.Clamp(v, 0f, 1f) * scale,
-                        MidpointRounding.AwayFromZero
-                    );
+                    float q = MathF.Round(Math.Clamp(v, 0f, 1f) * scale, MidpointRounding.AwayFromZero);
                     if (is16)
                         content16[p + c] = (ushort)q;
                     else

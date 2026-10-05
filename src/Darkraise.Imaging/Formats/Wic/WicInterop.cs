@@ -38,23 +38,15 @@ internal static partial class Wic
 
     // WICImagingFactory2-safe classic CLSID (wincodec) creating a v1 IWICImagingFactory; supported on every
     // target Windows and used by WicNetCore-style interop. The Queried interface IID is the v1 factory.
-    internal static readonly Guid ClsidWicImagingFactory = new(
-        "cacaf262-9370-4615-a13b-9f5539da4c0a"
-    );
-    internal static readonly Guid IidWicImagingFactory = new(
-        "ec5ec8a9-c395-4314-9c77-54d7a935ff70"
-    );
+    internal static readonly Guid ClsidWicImagingFactory = new("cacaf262-9370-4615-a13b-9f5539da4c0a");
+    internal static readonly Guid IidWicImagingFactory = new("ec5ec8a9-c395-4314-9c77-54d7a935ff70");
 
     // Canonical ingest targets: 8bpc sources convert to 32bpp BGRA (engine tile order); >8bpc sources
     // convert to 64bpp RGBA and are swizzled R<->B into the BGRA16 tile order during ingest. The 64bpp
     // RGBA GUID is the classic wincodec value the default format converter actually supports as a target
     // (the later 161868a5 RGBA GUID returns WINCODEC_ERR_COMPONENTNOTFOUND from IWICFormatConverter).
-    internal static readonly Guid PixelFormat32bppBGRA = new(
-        "6fddc324-4e03-4bfe-b185-3d77768dc90f"
-    );
-    internal static readonly Guid PixelFormat64bppRGBA = new(
-        "6fddc324-4e03-4bfe-b185-3d77768dc916"
-    );
+    internal static readonly Guid PixelFormat32bppBGRA = new("6fddc324-4e03-4bfe-b185-3d77768dc90f");
+    internal static readonly Guid PixelFormat64bppRGBA = new("6fddc324-4e03-4bfe-b185-3d77768dc916");
 
     // 24bppBGR is the JPEG encoder's native RGB format (WIC's JPEG frame does not accept 32bppBGRA); the
     // BGRA8 tile buffer drops its alpha byte into this on encode.
@@ -77,13 +69,7 @@ internal static partial class Wic
     internal static partial int CoInitializeEx(nint reserved, int coInit);
 
     [LibraryImport("ole32.dll")]
-    internal static partial int CoCreateInstance(
-        in Guid clsid,
-        nint outer,
-        int context,
-        in Guid iid,
-        out nint instance
-    );
+    internal static partial int CoCreateInstance(in Guid clsid, nint outer, int context, in Guid iid, out nint instance);
 
     [LibraryImport("ole32.dll")]
     internal static partial int PropVariantClear(ref PropVariant pv);

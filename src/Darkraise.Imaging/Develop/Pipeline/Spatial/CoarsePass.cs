@@ -11,12 +11,7 @@ internal static class CoarsePass
     internal const float TransmissionEpsilon = 1e-3f;
     internal const float ClarityEpsilon = 0.10f;
 
-    internal static CoarseResult Build(
-        CompiledDevelopPlan plan,
-        IDevelopLevelSource source,
-        PlanePool pool,
-        CancellationToken ct
-    )
+    internal static CoarseResult Build(CompiledDevelopPlan plan, IDevelopLevelSource source, PlanePool pool, CancellationToken ct)
     {
         var s = plan.Spatial;
         int level = CoarseLevel.For(source.Size);
@@ -68,17 +63,7 @@ internal static class CoarsePass
 
             var a = new float[n];
             var b0 = new float[n];
-            CoarseKernels.GuidedCoefficients(
-                guide,
-                dark,
-                w,
-                h,
-                4 * scale,
-                TransmissionEpsilon,
-                a,
-                b0,
-                pool
-            );
+            CoarseKernels.GuidedCoefficients(guide, dark, w, h, 4 * scale, TransmissionEpsilon, a, b0, pool);
             dehaze = new CoefficientMap(level, w, h, a, b0);
 
             bool positive = s.Dehaze > 0;

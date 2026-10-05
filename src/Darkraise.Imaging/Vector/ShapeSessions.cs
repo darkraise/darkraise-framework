@@ -146,13 +146,8 @@ internal static class ShapeGeometryOps
     ) =>
         kind switch
         {
-            ShapeKind.Rectangle => new RectangleGeometry(
-                RectBounds(anchor, point, constrain, fromCenter),
-                cornerRadius
-            ),
-            ShapeKind.Ellipse => new EllipseGeometry(
-                RectBounds(anchor, point, constrain, fromCenter)
-            ),
+            ShapeKind.Rectangle => new RectangleGeometry(RectBounds(anchor, point, constrain, fromCenter), cornerRadius),
+            ShapeKind.Ellipse => new EllipseGeometry(RectBounds(anchor, point, constrain, fromCenter)),
             ShapeKind.Line => BuildLine(anchor, point, constrain, fromCenter, startCap, endCap),
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
@@ -161,10 +156,8 @@ internal static class ShapeGeometryOps
     public static bool IsDegenerate(ShapeGeometry g) =>
         g switch
         {
-            RectangleGeometry r => r.Rect.Width < DegenerateEpsilon
-                || r.Rect.Height < DegenerateEpsilon,
-            EllipseGeometry e => e.Rect.Width < DegenerateEpsilon
-                || e.Rect.Height < DegenerateEpsilon,
+            RectangleGeometry r => r.Rect.Width < DegenerateEpsilon || r.Rect.Height < DegenerateEpsilon,
+            EllipseGeometry e => e.Rect.Width < DegenerateEpsilon || e.Rect.Height < DegenerateEpsilon,
             LineGeometry l => Math.Abs(l.End.X - l.Start.X) < DegenerateEpsilon
                 && Math.Abs(l.End.Y - l.Start.Y) < DegenerateEpsilon,
             _ => true,
@@ -187,12 +180,7 @@ internal sealed class ShapeCreateSession : PinnedPreviewSession, IShapeCreateSes
         _latestPoint = anchor;
     }
 
-    public Task DragToAsync(
-        PointD point,
-        bool constrain,
-        bool fromCenter,
-        CancellationToken ct = default
-    )
+    public Task DragToAsync(PointD point, bool constrain, bool fromCenter, CancellationToken ct = default)
     {
         ShapeContent content;
         lock (Gate)
@@ -242,22 +230,13 @@ internal sealed class ShapeCreateSession : PinnedPreviewSession, IShapeCreateSes
             _descriptor.EndCap,
             _descriptor.CornerRadius
         );
-        return new ShapeContent(
-            geometry,
-            _descriptor.Fill,
-            _descriptor.Stroke,
-            Matrix3x2D.Identity
-        );
+        return new ShapeContent(geometry, _descriptor.Fill, _descriptor.Stroke, Matrix3x2D.Identity);
     }
 
     // One committed gesture folds into one undo entry: build the ShapeLayer and insert it in a single Apply.
     // A degenerate drag (zero-area rect/ellipse, zero-length line) discards — the command returns the input
     // revision, a no-op that keeps history and refcounts intact (the empty-text precedent).
-    private sealed class NewShapeLayerCommand(
-        string undoName,
-        string layerName,
-        ShapeContent content
-    ) : DocumentCommand
+    private sealed class NewShapeLayerCommand(string undoName, string layerName, ShapeContent content) : DocumentCommand
     {
         public override string DisplayName => undoName;
 
@@ -283,9 +262,7 @@ internal sealed class ShapeCreateSession : PinnedPreviewSession, IShapeCreateSes
                 content
             );
             ctx.MarkWholeCanvas();
-            return ctx.With(
-                root: TreeOps.Insert(ctx.Revision.Root, layer, LayerInsertion.AboveTop)
-            );
+            return ctx.With(root: TreeOps.Insert(ctx.Revision.Root, layer, LayerInsertion.AboveTop));
         }
     }
 }
@@ -311,10 +288,7 @@ internal sealed class ShapeEditSession : PinnedPreviewSession, IShapeEditSession
         {
             var node =
                 PreSession.FindLayer(id)
-                ?? throw new InvalidLayerOperationException(
-                    LayerOperationError.UnknownLayer,
-                    $"No layer {id.Value}"
-                );
+                ?? throw new InvalidLayerOperationException(LayerOperationError.UnknownLayer, $"No layer {id.Value}");
             var layer =
                 node as ShapeLayer
                 ?? throw new InvalidLayerOperationException(
@@ -322,10 +296,7 @@ internal sealed class ShapeEditSession : PinnedPreviewSession, IShapeEditSession
                     $"Layer {id.Value} is not a shape layer"
                 );
             if ((layer.Locks & LayerLocks.Pixels) != 0)
-                throw new LayerLockedException(
-                    layer.Locks,
-                    $"Layer {layer.Name} is locked for editing"
-                );
+                throw new LayerLockedException(layer.Locks, $"Layer {layer.Name} is locked for editing");
             _targetId = id;
             _content = layer.Content;
         }
@@ -356,9 +327,7 @@ internal sealed class ShapeEditSession : PinnedPreviewSession, IShapeEditSession
         {
             ThrowIfClosed();
             if (_content.Geometry is not RectangleGeometry rect)
-                throw new InvalidOperationException(
-                    "corner radius applies only to rectangle shapes"
-                );
+                throw new InvalidOperationException("corner radius applies only to rectangle shapes");
             _content = _content with { Geometry = rect with { CornerRadius = radius } };
             snapshot = _content;
         }

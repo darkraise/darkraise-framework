@@ -10,6 +10,5 @@ namespace Darkraise.Imaging.Develop;
 /// </summary>
 public readonly record struct DevelopBaseShape(PointI Offset, SizeI Size, TileFormat Format)
 {
-    internal static DevelopBaseShape Of(RasterLayer layer) =>
-        new(layer.Offset, layer.Surface.Size, layer.Surface.Format);
+    internal static DevelopBaseShape Of(RasterLayer layer) => new(layer.Offset, layer.Surface.Size, layer.Surface.Format);
 }

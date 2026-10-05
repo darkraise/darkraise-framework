@@ -1,10 +1,10 @@
 using System.IO.Compression;
 using System.Text.Json;
+using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Wic;
-using Darkraise.Imaging;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Tiles;
 
 namespace Darkraise.Imaging.Formats.Dfp;
@@ -90,8 +90,7 @@ internal sealed class DfpWriter
             {
                 ct.ThrowIfCancellationRequested();
                 progress?.Report(new OperationProgress((double)n / chunks.Count, "Writing tiles"));
-                using var e = zip.CreateEntry($"tiles/{n:D6}.bin", CompressionLevel.NoCompression)
-                    .Open();
+                using var e = zip.CreateEntry($"tiles/{n:D6}.bin", CompressionLevel.NoCompression).Open();
                 e.Write(chunk);
                 n++;
             }
@@ -102,11 +101,7 @@ internal sealed class DfpWriter
         }
 
         progress?.Report(new OperationProgress(1.0, "Done"));
-        return new SaveResult(
-            output.Position - startPos,
-            collector.TileCount,
-            WasIncremental: false
-        );
+        return new SaveResult(output.Position - startPos, collector.TileCount, WasIncremental: false);
     }
 
     private static void WriteStored(ZipArchive zip, string name, ReadOnlySpan<byte> content)
@@ -124,11 +119,7 @@ internal sealed class DfpWriter
     // The metadata half writes the RAW blocks (owner decision, 2026-08-10) rather than our own carrier:
     // a .dfp entry has to mean what doc 10 says it means, so another tool can read exif.bin and
     // xmp.xml. The carrier stays an in-memory implementation detail and is never persisted.
-    private void WriteProfilesAndMetadata(
-        ZipArchive zip,
-        DfpManifest manifest,
-        DocumentMetadata metadata
-    )
+    private void WriteProfilesAndMetadata(ZipArchive zip, DfpManifest manifest, DocumentMetadata metadata)
     {
         if (!metadata.ExifBlock.IsEmpty)
         {

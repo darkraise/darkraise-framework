@@ -2,9 +2,9 @@ using System.Buffers;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Darkraise.Imaging;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Hardening;
-using Darkraise.Imaging;
 
 namespace Darkraise.Imaging.Formats.Dfp;
 
@@ -81,15 +81,7 @@ internal sealed class DfpReader
         DocumentRevision revision;
         DfpUnknownNodeSidecar sidecar;
         using (var resolver = new ZipTileResolver(zip, manifest, runtime.Store, _codec, ct))
-            revision = Rebuild(
-                manifest,
-                resolver,
-                warnings,
-                blocks,
-                runtime.CameraProfiles,
-                runtime.RawDecoder,
-                out sidecar
-            );
+            revision = Rebuild(manifest, resolver, warnings, blocks, runtime.CameraProfiles, runtime.RawDecoder, out sidecar);
         // The resolver dropped its own surface refs on dispose, so the revision — which AddRef'd every
         // surface in its constructor — is now sole owner. A throw inside the using frees them instead.
 
@@ -125,10 +117,7 @@ internal sealed class DfpReader
         // base, so a genuine disk fault still propagates as an IO error instead of a "malformed file".
         catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException)
         {
-            throw new MalformedFileException(
-                "The file is not a readable .dfp container (corrupt or truncated archive).",
-                ex
-            );
+            throw new MalformedFileException("The file is not a readable .dfp container (corrupt or truncated archive).", ex);
         }
     }
 
@@ -154,9 +143,7 @@ internal sealed class DfpReader
         }
         if (entry.Length > cap)
         {
-            throw new MalformedFileException(
-                $"'{name}' declares {entry.Length} bytes, over the {cap}-byte cap."
-            );
+            throw new MalformedFileException($"'{name}' declares {entry.Length} bytes, over the {cap}-byte cap.");
         }
         try
         {
@@ -172,11 +159,7 @@ internal sealed class DfpReader
 
     // Best-effort: a document whose profile bytes are missing or unreadable still opens, and still
     // falls back to sRGB — the same behaviour as before, just no longer the ONLY behaviour.
-    private static void RestoreEmbeddedProfile(
-        ZipArchive zip,
-        DfpManifest manifest,
-        EngineRuntime runtime
-    )
+    private static void RestoreEmbeddedProfile(ZipArchive zip, DfpManifest manifest, EngineRuntime runtime)
     {
         if (!DfpWriter.ProfileEntryName(manifest.Canvas.ProfileRef, out string? name))
         {
@@ -192,9 +175,7 @@ internal sealed class DfpReader
         // would turn a zip bomb into a silent sRGB fallback (doc 10 §Error handling wants it named).
         if (entry.Length > FormatCaps.IccBytes)
         {
-            throw new MalformedFileException(
-                $"'{name}' declares {entry.Length} bytes, over the {FormatCaps.IccBytes}-byte cap."
-            );
+            throw new MalformedFileException($"'{name}' declares {entry.Length} bytes, over the {FormatCaps.IccBytes}-byte cap.");
         }
         byte[] icc;
         try
@@ -218,9 +199,7 @@ internal sealed class DfpReader
 
     private static void ValidateMimetype(ZipArchive zip)
     {
-        var entry =
-            zip.GetEntry("mimetype")
-            ?? throw new MalformedFileException("Not a .dfp: the mimetype entry is missing.");
+        var entry = zip.GetEntry("mimetype") ?? throw new MalformedFileException("Not a .dfp: the mimetype entry is missing.");
         byte[] bytes = ReadEntryCapped(entry, MimetypeCapBytes, "mimetype");
         if (!bytes.AsSpan().SequenceEqual(Mimetype))
             throw new MalformedFileException("Not a .dfp: unexpected mimetype content.");
@@ -228,9 +207,7 @@ internal sealed class DfpReader
 
     private static DfpManifest ReadManifest(ZipArchive zip)
     {
-        var entry =
-            zip.GetEntry("manifest.json")
-            ?? throw new MalformedFileException("The .dfp container has no manifest.");
+        var entry = zip.GetEntry("manifest.json") ?? throw new MalformedFileException("The .dfp container has no manifest.");
         byte[] bytes = ReadEntryCapped(entry, FormatCaps.ManifestBytes, "manifest.json");
         try
         {
@@ -254,9 +231,7 @@ internal sealed class DfpReader
     internal static byte[] ReadEntryCapped(ZipArchiveEntry entry, long cap, string what)
     {
         if (entry.Length > cap)
-            throw new MalformedFileException(
-                $"'{what}' declares {entry.Length} bytes, over the {cap}-byte cap."
-            );
+            throw new MalformedFileException($"'{what}' declares {entry.Length} bytes, over the {cap}-byte cap.");
         try
         {
             using var source = entry.Open();
@@ -324,8 +299,7 @@ internal sealed class DfpReader
     // Unknown nodes count too: DfpUnknownDto is preserved via the sidecar rather than mapped into a
     // LayerNode, but it is still one node in the tree, so a hostile file cannot dodge the cap by declaring
     // nonsense "kind" values.
-    private static void ValidateLayerCount(DfpManifest manifest) =>
-        DocumentLimits.CheckLayerCount(CountNodes(manifest.Root));
+    private static void ValidateLayerCount(DfpManifest manifest) => DocumentLimits.CheckLayerCount(CountNodes(manifest.Root));
 
     private static int CountNodes(DfpNodeDto node)
     {
@@ -364,10 +338,7 @@ internal sealed class DfpReader
         }
         catch (Exception ex) when (IsManifestDataError(ex))
         {
-            throw new MalformedFileException(
-                "The .dfp manifest describes an unreadable document.",
-                ex
-            );
+            throw new MalformedFileException("The .dfp manifest describes an unreadable document.", ex);
         }
     }
 
@@ -411,10 +382,7 @@ internal sealed class DfpReader
             return;
         // An embedded source persists its pristine pixels as an ordinary surface in the tile map, so
         // there is no external file to verify.
-        if (
-            !string.Equals(source.Kind, "raw", StringComparison.Ordinal)
-            || string.IsNullOrEmpty(source.Path)
-        )
+        if (!string.Equals(source.Kind, "raw", StringComparison.Ordinal) || string.IsNullOrEmpty(source.Path))
             return;
 
         switch (CheckRawSource(source.Path, source.Sha256))

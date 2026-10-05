@@ -72,8 +72,7 @@ public sealed record WhiteBalanceSettings
     /// numbers behind in every file written before it. Public because the App's panel reads it;
     /// <see cref="JsonIgnoreAttribute"/> is what keeps it off the wire.</para></summary>
     [JsonIgnore]
-    public double ResolvedTemperatureK =>
-        PresetFor(Mode) is { K: > 0 } preset ? preset.K : TemperatureK;
+    public double ResolvedTemperatureK => PresetFor(Mode) is { K: > 0 } preset ? preset.K : TemperatureK;
 
     /// <summary>The tint this setting actually means. See <see cref="ResolvedTemperatureK"/>, whose
     /// note on why this is not serialised applies here too.</summary>
@@ -102,13 +101,7 @@ public sealed record ToneSettings
         DevelopParameterException.Range(nameof(Blacks), Blacks, -100, 100);
     }
 
-    internal bool IsIdentity =>
-        ExposureEv == 0
-        && Contrast == 0
-        && Highlights == 0
-        && Shadows == 0
-        && Whites == 0
-        && Blacks == 0;
+    internal bool IsIdentity => ExposureEv == 0 && Contrast == 0 && Highlights == 0 && Shadows == 0 && Whites == 0 && Blacks == 0;
 }
 
 public sealed record PresenceSettings

@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
+using Darkraise.Imaging;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Hardening;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Formats.Psd;
@@ -179,22 +179,12 @@ public static class PsdReader
             // the composite's extra plane would then be read as a saved user channel. Photoshop emits
             // the key ahead of the records; one written after them would still be missed.
             mergedTransparency =
-                mergedTransparency
-                || key.SequenceEqual("Mtrn"u8)
-                || key.SequenceEqual("Mt16"u8)
-                || key.SequenceEqual("Mt32"u8);
+                mergedTransparency || key.SequenceEqual("Mtrn"u8) || key.SequenceEqual("Mt16"u8) || key.SequenceEqual("Mt32"u8);
             uint blockLength = r.ReadU32BE();
             if (isRelocated)
             {
                 var (records, firstAlpha) = ReadLayerRecords(ref r);
-                return new PsdStructure(
-                    size,
-                    channels,
-                    depth,
-                    colorMode,
-                    records,
-                    firstAlpha || mergedTransparency
-                );
+                return new PsdStructure(size, channels, depth, colorMode, records, firstAlpha || mergedTransparency);
             }
 
             r.Skip((int)blockLength + (int)(blockLength & 1)); // blocks are word-aligned
@@ -203,10 +193,9 @@ public static class PsdReader
         return new PsdStructure(size, channels, depth, colorMode, [], false);
     }
 
-    private static (
-        ImmutableArray<PsdLayerRecord> Records,
-        bool FirstAlphaIsTransparency
-    ) ReadLayerRecords(ref SafeBinaryReader r)
+    private static (ImmutableArray<PsdLayerRecord> Records, bool FirstAlphaIsTransparency) ReadLayerRecords(
+        ref SafeBinaryReader r
+    )
     {
         // A negative count means the first alpha channel is the document's transparency.
         short rawCount = unchecked((short)r.ReadU16BE());
@@ -288,11 +277,7 @@ public static class PsdReader
             }
             else if (
                 rasterized == PsdRasterizedKind.None
-                && (
-                    key.SequenceEqual("SoLd"u8)
-                    || key.SequenceEqual("SoLE"u8)
-                    || key.SequenceEqual("PlLd"u8)
-                )
+                && (key.SequenceEqual("SoLd"u8) || key.SequenceEqual("SoLE"u8) || key.SequenceEqual("PlLd"u8))
             )
             {
                 rasterized = PsdRasterizedKind.SmartObject;
@@ -354,11 +339,7 @@ public static class PsdReader
             int right = unchecked((int)r.ReadU32BE());
             byte defaultValue = r.ReadU8();
             byte flags = r.ReadU8();
-            mask = new PsdMaskInfo(
-                new RectI(left, top, right - left, bottom - top),
-                defaultValue,
-                Disabled: (flags & 0x02) != 0
-            );
+            mask = new PsdMaskInfo(new RectI(left, top, right - left, bottom - top), defaultValue, Disabled: (flags & 0x02) != 0);
         }
         r.Skip(end - r.Position);
         return mask;

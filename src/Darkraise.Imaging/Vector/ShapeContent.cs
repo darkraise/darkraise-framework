@@ -2,9 +2,9 @@ using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
 using Darkraise.Imaging.Ops.Paint;
-using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Rendering;
+using Darkraise.Imaging.Transforms;
 
 namespace Darkraise.Imaging.Vector;
 
@@ -27,12 +27,7 @@ public sealed record RectangleGeometry(RectD Rect, double CornerRadius) : ShapeG
 public sealed record EllipseGeometry(RectD Rect) : ShapeGeometry;
 
 // An open segment with an arrowhead per end. Stroke-only: LineGeometry carries no fill region.
-public sealed record LineGeometry(
-    PointD Start,
-    PointD End,
-    ArrowheadSpec StartCap,
-    ArrowheadSpec EndCap
-) : ShapeGeometry;
+public sealed record LineGeometry(PointD Start, PointD End, ArrowheadSpec StartCap, ArrowheadSpec EndCap) : ShapeGeometry;
 
 public enum ArrowheadKind : byte
 {
@@ -43,11 +38,7 @@ public enum ArrowheadKind : byte
 
 // LengthFactor/WidthFactor are multiples of the stroke width: the arrowhead is `LengthFactor * width`
 // long and `WidthFactor * width` wide at its base.
-public readonly record struct ArrowheadSpec(
-    ArrowheadKind Kind,
-    double LengthFactor,
-    double WidthFactor
-)
+public readonly record struct ArrowheadSpec(ArrowheadKind Kind, double LengthFactor, double WidthFactor)
 {
     public static ArrowheadSpec None => new(ArrowheadKind.None, 0, 0);
 }
@@ -81,18 +72,12 @@ public sealed record ShapeStroke(
 
 // A complete shape: geometry, optional fill and stroke, and a document-space Transform. Fill is painted
 // first, stroke composited over it.
-public sealed record ShapeContent(
-    ShapeGeometry Geometry,
-    PaintSpec? Fill,
-    ShapeStroke? Stroke,
-    Matrix3x2D Transform
-) : ITransformableContent
+public sealed record ShapeContent(ShapeGeometry Geometry, PaintSpec? Fill, ShapeStroke? Stroke, Matrix3x2D Transform)
+    : ITransformableContent
 {
     // Free-Transform adapter: an affine bakes into the geometry (axis-aligned scale+translate folds into the
     // parameters; residual rotation/shear composes into Transform); a projective/mesh map returns false so
     // the app offers a rasterize.
-    public bool TryApplyTransform(
-        in TransformModel model,
-        [NotNullWhen(true)] out ITransformableContent? transformed
-    ) => ShapeTransformable.TryBake(this, model, out transformed);
+    public bool TryApplyTransform(in TransformModel model, [NotNullWhen(true)] out ITransformableContent? transformed) =>
+        ShapeTransformable.TryBake(this, model, out transformed);
 }

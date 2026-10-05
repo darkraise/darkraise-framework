@@ -31,18 +31,11 @@ internal sealed class SessionLock : IDisposable
         {
             try
             {
-                var stream = new FileStream(
-                    lockPath,
-                    FileMode.OpenOrCreate,
-                    FileAccess.ReadWrite,
-                    FileShare.None
-                );
+                var stream = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
                 return new SessionLock(stream);
             }
             catch (Exception ex)
-                when (attempt < MaxAcquireAttempts
-                    && ex is DirectoryNotFoundException or FileNotFoundException or IOException
-                )
+                when (attempt < MaxAcquireAttempts && ex is DirectoryNotFoundException or FileNotFoundException or IOException)
             {
                 // Vanished-parent shapes Windows can surface for a directory deleted mid-open. The lock
                 // path is unique to this session, so there is no legitimate sharing contender here — the
@@ -82,12 +75,7 @@ internal sealed class SessionLock : IDisposable
         {
             try
             {
-                using var probe = new FileStream(
-                    lockPath,
-                    FileMode.Open,
-                    FileAccess.Read,
-                    FileShare.None
-                );
+                using var probe = new FileStream(lockPath, FileMode.Open, FileAccess.Read, FileShare.None);
                 return true;
             }
             catch (FileNotFoundException)

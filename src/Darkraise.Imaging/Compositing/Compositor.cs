@@ -58,13 +58,7 @@ internal sealed class Compositor : IEvictionHandler, IDisposable
     /// </summary>
     internal int TakeStamp() => _cache.Generation;
 
-    public TileReadLease CompositeTile(
-        DocumentRevision revision,
-        int stamp,
-        int level,
-        TileIndex tile,
-        CancellationToken ct
-    )
+    public TileReadLease CompositeTile(DocumentRevision revision, int stamp, int level, TileIndex tile, CancellationToken ct)
     {
         var key = new CompositeKey(level, tile);
         if (_cache.TryAcquire(key, _store.Pool, out int cached)) // hit: lease ref AddRef'd under the lock
@@ -112,11 +106,7 @@ internal sealed class Compositor : IEvictionHandler, IDisposable
                 _store.Pool.Release(TileRef.Buffer(handle)); // lost the race: drop our loser (winner AddRef'd under lock)
                 break;
         }
-        return TileReadLease.OwningMaterialized(
-            _store.Pool,
-            finalHandle,
-            _store.Pool.Get(finalHandle)
-        );
+        return TileReadLease.OwningMaterialized(_store.Pool, finalHandle, _store.Pool.Get(finalHandle));
     }
 
     private void RenderPyramidTile(
@@ -178,8 +168,7 @@ internal sealed class Compositor : IEvictionHandler, IDisposable
     // reclaimed only via this cache's TryRelease — never spilled to scratch (regenerable data).
     long IEvictionHandler.TrySpill(long targetBytes) => 0; // regenerable: never spilled
 
-    long IEvictionHandler.TryRelease(long targetBytes) =>
-        _cache.Evict(targetBytes, _store.Pool, TileFormat.Bgra16.BytesPerTile);
+    long IEvictionHandler.TryRelease(long targetBytes) => _cache.Evict(targetBytes, _store.Pool, TileFormat.Bgra16.BytesPerTile);
 
     public void Dispose()
     {

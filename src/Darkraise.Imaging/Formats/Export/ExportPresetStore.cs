@@ -13,11 +13,7 @@ public sealed class ExportPresetStore(string? path = null)
     private readonly string _path = path ?? DefaultPath();
 
     private static string DefaultPath() =>
-        Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "darkfoto",
-            "export-presets.json"
-        );
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "darkfoto", "export-presets.json");
 
     public ImmutableArray<ExportPreset> Load()
     {
@@ -26,18 +22,14 @@ public sealed class ExportPresetStore(string? path = null)
         try
         {
             byte[] bytes = File.ReadAllBytes(_path);
-            var file = JsonSerializer.Deserialize(
-                bytes,
-                ExportJsonContext.Default.ExportPresetFile
-            );
+            var file = JsonSerializer.Deserialize(bytes, ExportJsonContext.Default.ExportPresetFile);
             return file?.Presets ?? ImmutableArray<ExportPreset>.Empty;
         }
         // A corrupt or mid-write export-presets.json (bad JSON, or the right shape's wrong type, e.g. a
         // number where the array should be) must never crash the app; losing presets is recoverable, a
         // crash on launch is not. A locked/unreadable file degrades the same way, matching
         // DfpReader.CheckRawSource's precedent for an optional file that can't be read right now.
-        catch (Exception ex)
-            when (ex is JsonException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
             return ImmutableArray<ExportPreset>.Empty;
         }

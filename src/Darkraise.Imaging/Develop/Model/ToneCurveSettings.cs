@@ -27,10 +27,7 @@ public sealed record DevelopCurve
     /// <summary>Exactly the two-point diagonal, matching the editor's <c>CurveModel.IsIdentity</c>. A
     /// curve with extra points on the diagonal costs a table lookup and changes no pixel.</summary>
     internal bool IsIdentity =>
-        !Points.IsDefault
-        && Points.Length == 2
-        && Points[0] == new PointD(0, 0)
-        && Points[1] == new PointD(1, 1);
+        !Points.IsDefault && Points.Length == 2 && Points[0] == new PointD(0, 0) && Points[1] == new PointD(1, 1);
 
     public bool Equals(DevelopCurve? other)
     {
@@ -56,9 +53,7 @@ public sealed record DevelopCurve
         // NullReferenceException that nothing upstream catches.
         int count = Points.IsDefault ? 0 : Points.Length;
         if (count is < MinPoints or > MaxPoints)
-            throw new DevelopParameterException(
-                $"A tone curve needs {MinPoints} to {MaxPoints} points; this one has {count}."
-            );
+            throw new DevelopParameterException($"A tone curve needs {MinPoints} to {MaxPoints} points; this one has {count}.");
         for (int i = 0; i < count; i++)
         {
             DevelopParameterException.Finite("curve point x", Points[i].X);
@@ -66,9 +61,7 @@ public sealed record DevelopCurve
             DevelopParameterException.Range("curve point x", Points[i].X, 0, 1);
             DevelopParameterException.Range("curve point y", Points[i].Y, 0, 1);
             if (i > 0 && Points[i].X <= Points[i - 1].X)
-                throw new DevelopParameterException(
-                    "A tone curve's x values must be strictly increasing."
-                );
+                throw new DevelopParameterException("A tone curve's x values must be strictly increasing.");
         }
     }
 }
@@ -100,8 +93,7 @@ public sealed record ToneCurveSettings
     public DevelopCurve? Green { get; init; }
     public DevelopCurve? Blue { get; init; }
 
-    internal bool IsParametricIdentity =>
-        Highlights == 0 && Lights == 0 && Darks == 0 && Shadows == 0;
+    internal bool IsParametricIdentity => Highlights == 0 && Lights == 0 && Darks == 0 && Shadows == 0;
 
     /// <summary>Renders as identity. Split points do not count: with every region slider at zero they
     /// move nothing. This is NOT the wire test — a moved split must still be saved.</summary>

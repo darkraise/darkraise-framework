@@ -1,10 +1,10 @@
 using System.Collections.Immutable;
 using System.Text.Json;
+using Darkraise.Imaging;
+using Darkraise.Imaging.Diagnostics;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Dfp;
-using Darkraise.Imaging;
-using Darkraise.Imaging.Diagnostics;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 
@@ -83,9 +83,7 @@ internal sealed class RecoveryStore
         string tilesPath = Path.Combine(_dir, $"tiles-g{generation:D4}.bin");
         RecoverySnapshotCollector collector;
         DfpManifest manifest;
-        using (
-            var fs = new FileStream(tilesPath, FileMode.Create, FileAccess.Write, FileShare.None)
-        )
+        using (var fs = new FileStream(tilesPath, FileMode.Create, FileAccess.Write, FileShare.None))
         {
             collector = new RecoverySnapshotCollector(
                 new DeflateTileCodec(),
@@ -119,12 +117,7 @@ internal sealed class RecoveryStore
         // file, and the next successful snapshot always re-publishes both together.
         if (!previewPng.IsEmpty)
         {
-            AtomicFile.Replace(
-                Path.Combine(_dir, "preview.png"),
-                previewPng,
-                AtomicWriteChannel.Recovery,
-                _faultScope
-            );
+            AtomicFile.Replace(Path.Combine(_dir, "preview.png"), previewPng, AtomicWriteChannel.Recovery, _faultScope);
             VerificationHooks.Checkpoint("autosave.preview-write");
         }
 
@@ -133,12 +126,7 @@ internal sealed class RecoveryStore
             RecoveryJsonContext.Default.CurrentPointer
         );
         VerificationHooks.Checkpoint("autosave.pointer-swap");
-        AtomicFile.Replace(
-            Path.Combine(_dir, "current.json"),
-            pointerBytes,
-            AtomicWriteChannel.Recovery,
-            _faultScope
-        ); // live only from here (NFR-07)
+        AtomicFile.Replace(Path.Combine(_dir, "current.json"), pointerBytes, AtomicWriteChannel.Recovery, _faultScope); // live only from here (NFR-07)
 
         _generation = generation;
         _lastRevision = revision;
@@ -157,21 +145,14 @@ internal sealed class RecoveryStore
             },
             RecoveryJsonContext.Default.CurrentPointer
         );
-        AtomicFile.Replace(
-            Path.Combine(_dir, "current.json"),
-            bytes,
-            AtomicWriteChannel.Recovery,
-            _faultScope
-        );
+        AtomicFile.Replace(Path.Combine(_dir, "current.json"), bytes, AtomicWriteChannel.Recovery, _faultScope);
     }
 
     public DocumentRevision Load(EngineRuntime runtime, out ImmutableArray<ImportWarning> warnings)
     {
         ArgumentNullException.ThrowIfNull(runtime);
         var pointer = ReadPointer();
-        var manifest = ReadManifestFile(
-            Path.Combine(_dir, $"manifest-g{pointer.Generation:D4}.json")
-        );
+        var manifest = ReadManifestFile(Path.Combine(_dir, $"manifest-g{pointer.Generation:D4}.json"));
 
         // Same hardening funnel as DfpReader, in the same order: dimensions (canvas + every declared
         // surface) before any allocation, then the layer-count cap on the DTO tree before FromManifest
@@ -183,14 +164,7 @@ internal sealed class RecoveryStore
 
         var warns = new List<ImportWarning>();
         DocumentRevision revision;
-        using (
-            var resolver = new RecoveryTileResolver(
-                _dir,
-                manifest,
-                runtime.Store,
-                new DeflateTileCodec()
-            )
-        )
+        using (var resolver = new RecoveryTileResolver(_dir, manifest, runtime.Store, new DeflateTileCodec()))
             revision = Rebuild(manifest, resolver, warns.Add, runtime.RawDecoder);
         warnings = warns.Count == 0 ? ImmutableArray<ImportWarning>.Empty : [.. warns];
         _generation = pointer.Generation;
@@ -221,26 +195,14 @@ internal sealed class RecoveryStore
         }
         catch (MalformedFileException)
         {
-            return new RecoveryStoreProbe(
-                RecoveryStoreState.Unreadable,
-                lastSnapshotUtc,
-                bytes,
-                preview
-            );
+            return new RecoveryStoreProbe(RecoveryStoreState.Unreadable, lastSnapshotUtc, bytes, preview);
         }
         if (pointer.CleanAtGeneration == pointer.Generation)
-            return new RecoveryStoreProbe(
-                RecoveryStoreState.Clean,
-                lastSnapshotUtc,
-                bytes,
-                preview
-            );
+            return new RecoveryStoreProbe(RecoveryStoreState.Clean, lastSnapshotUtc, bytes, preview);
 
         try
         {
-            var manifest = ReadManifestFile(
-                Path.Combine(_dir, $"manifest-g{pointer.Generation:D4}.json")
-            );
+            var manifest = ReadManifestFile(Path.Combine(_dir, $"manifest-g{pointer.Generation:D4}.json"));
             DocumentLimits.CheckDimensions(manifest.Canvas.Width, manifest.Canvas.Height);
             foreach (var surface in manifest.Surfaces)
                 DocumentLimits.CheckDimensions(surface.Width, surface.Height);
@@ -248,12 +210,7 @@ internal sealed class RecoveryStore
         }
         catch (MalformedFileException)
         {
-            return new RecoveryStoreProbe(
-                RecoveryStoreState.Unreadable,
-                lastSnapshotUtc,
-                bytes,
-                preview
-            );
+            return new RecoveryStoreProbe(RecoveryStoreState.Unreadable, lastSnapshotUtc, bytes, preview);
         }
         return new RecoveryStoreProbe(RecoveryStoreState.Dirty, lastSnapshotUtc, bytes, preview);
     }
@@ -281,9 +238,7 @@ internal sealed class RecoveryStore
         try
         {
             pointer = ReadPointer();
-            manifest = ReadManifestFile(
-                Path.Combine(_dir, $"manifest-g{pointer.Generation:D4}.json")
-            );
+            manifest = ReadManifestFile(Path.Combine(_dir, $"manifest-g{pointer.Generation:D4}.json"));
         }
         catch (MalformedFileException)
         {
@@ -307,8 +262,7 @@ internal sealed class RecoveryStore
         const string prefix = "tiles-g";
         string name = Path.GetFileNameWithoutExtension(tilesFilePath);
         generation = 0;
-        return name.StartsWith(prefix, StringComparison.Ordinal)
-            && int.TryParse(name.AsSpan(prefix.Length), out generation);
+        return name.StartsWith(prefix, StringComparison.Ordinal) && int.TryParse(name.AsSpan(prefix.Length), out generation);
     }
 
     // doc 11 §Hygiene & caps (Task 21): a byte-size-only tally, deliberately NOT part of Probe() — Probe()
@@ -376,20 +330,11 @@ internal sealed class RecoveryStore
     {
         try
         {
-            return new DfpDocumentSerializer().FromManifest(
-                manifest,
-                resolver,
-                warn,
-                out _,
-                rawDecoder: rawDecoder
-            );
+            return new DfpDocumentSerializer().FromManifest(manifest, resolver, warn, out _, rawDecoder: rawDecoder);
         }
         catch (Exception ex) when (IsManifestDataError(ex))
         {
-            throw new MalformedFileException(
-                "The recovery manifest describes an unreadable document.",
-                ex
-            );
+            throw new MalformedFileException("The recovery manifest describes an unreadable document.", ex);
         }
     }
 
@@ -439,10 +384,7 @@ internal sealed class RecoveryStore
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            throw new MalformedFileException(
-                $"The recovery store is missing '{Path.GetFileName(path)}'.",
-                ex
-            );
+            throw new MalformedFileException($"The recovery store is missing '{Path.GetFileName(path)}'.", ex);
         }
         try
         {
@@ -473,10 +415,7 @@ internal sealed class RecoveryStore
     // tile against its own predecessor via TileRef identity (TileSurface.GetRef), which IS preserved
     // per-slot across a partial edit — SurfaceWriter.Complete clones only the touched PAGE, copying
     // every untouched slot's ref into the clone verbatim (doc 01/Stage-2 COW).
-    private static Dictionary<TileSurface, TileSurface> BuildSurfaceMap(
-        DocumentRevision revision,
-        DocumentRevision? old
-    )
+    private static Dictionary<TileSurface, TileSurface> BuildSurfaceMap(DocumentRevision revision, DocumentRevision? old)
     {
         var map = new Dictionary<TileSurface, TileSurface>(ReferenceEqualityComparer.Instance);
         if (old is null)
@@ -492,11 +431,7 @@ internal sealed class RecoveryStore
         return map;
     }
 
-    private static void CollectSurfaceMap(
-        LayerNode node,
-        DocumentRevision old,
-        Dictionary<TileSurface, TileSurface> map
-    )
+    private static void CollectSurfaceMap(LayerNode node, DocumentRevision old, Dictionary<TileSurface, TileSurface> map)
     {
         var match = old.FindLayer(node.Id);
         if (node.Mask is not null && match?.Mask is not null)
@@ -508,9 +443,7 @@ internal sealed class RecoveryStore
                 CollectSurfaceMap(child, old, map);
     }
 
-    private static Dictionary<int, Dictionary<TileCoord, DfpTileEntry>> GroupEntriesBySurface(
-        DfpManifest manifest
-    )
+    private static Dictionary<int, Dictionary<TileCoord, DfpTileEntry>> GroupEntriesBySurface(DfpManifest manifest)
     {
         var bySurface = new Dictionary<int, Dictionary<TileCoord, DfpTileEntry>>();
         foreach (var entry in manifest.TileMap.Entries)
@@ -611,13 +544,7 @@ internal sealed class RecoverySnapshotCollector : ISurfaceCollector
     {
         var reuse = _plan!.Dequeue();
         if (reuse is { } old)
-            return new TilePlacement(
-                Enum.Parse<TileEncoding>(old.Encoding),
-                old.Chunk,
-                old.Offset,
-                old.Length,
-                old.Crc32
-            );
+            return new TilePlacement(Enum.Parse<TileEncoding>(old.Encoding), old.Chunk, old.Offset, old.Length, old.Crc32);
 
         int max = tile.Length + (tile.Length / 1000) + 64;
         if (_scratch.Length < max)
@@ -751,19 +678,9 @@ internal sealed class RecoveryTileResolver : ITileResolver, IDisposable
         return surface;
     }
 
-    private void WriteTile(
-        DfpTileEntry entry,
-        TileSurface surface,
-        in TileFormat format,
-        SurfaceWriter writer
-    )
+    private void WriteTile(DfpTileEntry entry, TileSurface surface, in TileFormat format, SurfaceWriter writer)
     {
-        if (
-            entry.TileX < 0
-            || entry.TileY < 0
-            || entry.TileX >= surface.TilesX
-            || entry.TileY >= surface.TilesY
-        )
+        if (entry.TileX < 0 || entry.TileY < 0 || entry.TileX >= surface.TilesX || entry.TileY >= surface.TilesY)
             throw new MalformedFileException(
                 $"Tile ({entry.TileX},{entry.TileY}) lies outside surface {entry.SurfaceId}'s "
                     + $"{surface.TilesX}x{surface.TilesY} grid."
@@ -794,12 +711,7 @@ internal sealed class RecoveryTileResolver : ITileResolver, IDisposable
         byte[] file = GetGenerationFile(entry.Chunk);
         // Offset is bounded against the file BEFORE the sum is formed, so a hostile near-long.MaxValue
         // offset cannot overflow the range check into a false pass.
-        if (
-            entry.Offset < 0
-            || entry.Length < 0
-            || entry.Offset > file.Length
-            || entry.Offset + entry.Length > file.Length
-        )
+        if (entry.Offset < 0 || entry.Length < 0 || entry.Offset > file.Length || entry.Offset + entry.Length > file.Length)
             throw new MalformedFileException(
                 $"Tile slice ({entry.Offset}, {entry.Length}) runs outside its {file.Length}-byte "
                     + $"generation {entry.Chunk} file."
@@ -812,9 +724,7 @@ internal sealed class RecoveryTileResolver : ITileResolver, IDisposable
         if (_generationCache.TryGetValue(generation, out var cached))
             return cached;
         if (generation < 0)
-            throw new MalformedFileException(
-                $"Tile map references negative generation {generation}."
-            );
+            throw new MalformedFileException($"Tile map references negative generation {generation}.");
         string name = $"tiles-g{generation:D4}.bin";
         byte[] bytes;
         try
@@ -823,10 +733,7 @@ internal sealed class RecoveryTileResolver : ITileResolver, IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            throw new MalformedFileException(
-                $"The recovery store is missing generation file '{name}'.",
-                ex
-            );
+            throw new MalformedFileException($"The recovery store is missing generation file '{name}'.", ex);
         }
         _generationCache[generation] = bytes;
         return bytes;

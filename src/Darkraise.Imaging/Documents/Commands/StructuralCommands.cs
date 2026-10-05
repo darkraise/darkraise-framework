@@ -19,12 +19,7 @@ public sealed class AddLayerCommand(LayerNode layer, LayerInsertion at) : Docume
     protected internal override DocumentRevision Apply(CommandContext ctx)
     {
         DocumentLimits.ValidateLayerCount(ctx.Revision.NodeCount + 1);
-        var placed = layer.WithCommon(
-            layer.Common with
-            {
-                ContentVersion = ctx.NextContentVersion(),
-            }
-        );
+        var placed = layer.WithCommon(layer.Common with { ContentVersion = ctx.NextContentVersion() });
         var root = TreeOps.Insert(ctx.Revision.Root, placed, at);
         ctx.MarkWholeCanvas();
         return ctx.With(root: root);
@@ -41,10 +36,7 @@ public sealed class DeleteLayersCommand(ImmutableArray<LayerId> ids) : DocumentC
         foreach (var id in ids)
         {
             if (id == LayerId.Root)
-                throw new InvalidLayerOperationException(
-                    LayerOperationError.ModifyRoot,
-                    "cannot delete root"
-                );
+                throw new InvalidLayerOperationException(LayerOperationError.ModifyRoot, "cannot delete root");
             ctx.RequireLayer(id);
             root = TreeOps.Remove(root, id);
         }
@@ -63,8 +55,7 @@ public sealed class DeleteLayersCommand(ImmutableArray<LayerId> ids) : DocumentC
 /// surface built outside the engine cannot become store-backed: any tile of it that later turns
 /// non-uniform is unreadable, since ReadTile dereferences the store unconditionally.
 /// </summary>
-public sealed class AddEmptyLayerCommand(string layerName, LayerInsertion? insertion = null)
-    : DocumentCommand
+public sealed class AddEmptyLayerCommand(string layerName, LayerInsertion? insertion = null) : DocumentCommand
 {
     /// <summary>
     /// Where the layer goes. Null keeps the top of the stack; the panel passes "above the topmost
@@ -93,12 +84,7 @@ public sealed class AddEmptyLayerCommand(string layerName, LayerInsertion? inser
             ),
             // Sized and formatted from the revision this command builds on, read here under the
             // write gate, so a depth conversion racing the click cannot leave a mismatched surface.
-            Darkraise.Imaging.Tiles.TileSurface.CreateUniform(
-                ctx.Revision.CanvasSize,
-                ctx.Revision.Format,
-                0ul,
-                ctx.Store
-            ),
+            Darkraise.Imaging.Tiles.TileSurface.CreateUniform(ctx.Revision.CanvasSize, ctx.Revision.Format, 0ul, ctx.Store),
             new Darkraise.Imaging.Primitives.PointI(0, 0)
         );
         var root = TreeOps.Insert(ctx.Revision.Root, layer, Insertion);
@@ -214,12 +200,7 @@ public sealed class PasteLayerCommand : DocumentCommand
     ) =>
         source.Format == ctx.Revision.Format
             ? source
-            : Darkraise.Imaging.Kernels.DepthConvert.Convert(
-                source,
-                ctx.Revision.Depth,
-                ctx.Store,
-                ctx.RecordDelta
-            );
+            : Darkraise.Imaging.Kernels.DepthConvert.Convert(source, ctx.Revision.Depth, ctx.Store, ctx.RecordDelta);
 }
 
 public sealed class DuplicateLayersCommand(ImmutableArray<LayerId> ids) : DocumentCommand
@@ -288,18 +269,11 @@ public sealed class RenameLayerCommand(LayerId id, string name) : DocumentComman
     protected internal override DocumentRevision Apply(CommandContext ctx)
     {
         var node = ctx.RequireLayer(id);
-        return ctx.With(
-            root: TreeOps.Replace(
-                ctx.Revision.Root,
-                id,
-                node.WithCommon(node.Common with { Name = name })
-            )
-        );
+        return ctx.With(root: TreeOps.Replace(ctx.Revision.Root, id, node.WithCommon(node.Common with { Name = name })));
     }
 }
 
-public sealed class ReorderLayersCommand(ImmutableArray<LayerId> ids, LayerInsertion target)
-    : DocumentCommand
+public sealed class ReorderLayersCommand(ImmutableArray<LayerId> ids, LayerInsertion target) : DocumentCommand
 {
     public override string DisplayName => "Reorder Layers";
 
@@ -309,10 +283,7 @@ public sealed class ReorderLayersCommand(ImmutableArray<LayerId> ids, LayerInser
         foreach (var id in ids)
         {
             if (id == LayerId.Root)
-                throw new InvalidLayerOperationException(
-                    LayerOperationError.ModifyRoot,
-                    "cannot move root"
-                );
+                throw new InvalidLayerOperationException(LayerOperationError.ModifyRoot, "cannot move root");
             var node = ctx.RequireLayer(id);
             root = TreeOps.Insert(TreeOps.Remove(root, id), node, target);
         }

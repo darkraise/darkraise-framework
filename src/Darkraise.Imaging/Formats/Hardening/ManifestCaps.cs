@@ -25,18 +25,14 @@ internal static class ManifestCaps
     internal static void CheckStyleRuns(int runs)
     {
         if (runs > FormatCaps.StyleRuns)
-            throw new MalformedFileException(
-                $"A text layer declares {runs} style runs, over the {FormatCaps.StyleRuns} cap."
-            );
+            throw new MalformedFileException($"A text layer declares {runs} style runs, over the {FormatCaps.StyleRuns} cap.");
     }
 
     internal static void CheckGradientStops(int colorStops, int alphaStops)
     {
         int stops = Math.Max(colorStops, alphaStops);
         if (stops > FormatCaps.GradientStops)
-            throw new MalformedFileException(
-                $"A gradient declares {stops} stops, over the {FormatCaps.GradientStops} cap."
-            );
+            throw new MalformedFileException($"A gradient declares {stops} stops, over the {FormatCaps.GradientStops} cap.");
     }
 
     internal static void CheckTextContentBytes(JsonElement? content) =>

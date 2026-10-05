@@ -1,8 +1,8 @@
 using System.Collections.Immutable;
-using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Tiles;
 
 namespace Darkraise.Imaging.Transforms.Commands;
@@ -27,11 +27,7 @@ public enum CanvasAnchor : byte
 // offset of their own — they are rebuilt at the new size instead of shifted, since doc 04's MaskSurface
 // is exactly canvas-sized. Shrinking never resamples or clips an ordinary raster surface, only slides
 // the crop window (doc 08: "non-destructive crop, pixels retained" — FR-DOC-02).
-public sealed class ResizeCanvasCommand(
-    SizeI newSize,
-    CanvasAnchor anchor,
-    ColorRgba? extensionColor
-) : DocumentCommand
+public sealed class ResizeCanvasCommand(SizeI newSize, CanvasAnchor anchor, ColorRgba? extensionColor) : DocumentCommand
 {
     public override string DisplayName => "Canvas Size";
 
@@ -74,13 +70,7 @@ internal static class CanvasReanchor
         return (dx, dy);
     }
 
-    public static DocumentRevision Apply(
-        CommandContext ctx,
-        SizeI newCanvas,
-        int dx,
-        int dy,
-        ColorRgba? extensionColor
-    )
+    public static DocumentRevision Apply(CommandContext ctx, SizeI newCanvas, int dx, int dy, ColorRgba? extensionColor)
     {
         var rev = ctx.Revision;
         var (root, channels, selection, guides) = Remap(
@@ -136,19 +126,9 @@ internal static class CanvasReanchor
         ColorRgba? extensionColor
     )
     {
-        var fillTargetId = extensionColor is not null
-            ? FindOpaqueBottomLayerId(root, oldCanvas)
-            : null;
+        var fillTargetId = extensionColor is not null ? FindOpaqueBottomLayerId(root, oldCanvas) : null;
 
-        var newRoot = (GroupLayer)ShiftNode(
-            root,
-            dx,
-            dy,
-            fillTargetId,
-            extensionColor,
-            newCanvas,
-            ctx
-        );
+        var newRoot = (GroupLayer)ShiftNode(root, dx, dy, fillTargetId, extensionColor, newCanvas, ctx);
         var newChannels = RemapChannels(channels, newCanvas, dx, dy, ctx);
         var newSelection = RemapSelection(ctx, selection, dx, dy, newCanvas);
         var newGuides = ShiftGuides(guides, dx, dy);
@@ -165,12 +145,7 @@ internal static class CanvasReanchor
         if (root.Children.Length == 0 || root.Children[0] is not RasterLayer r)
             return null;
         bool coversCanvas = r.Offset == new PointI(0, 0) && r.Surface.Size == oldCanvas;
-        bool opaque =
-            r.IsVisible
-            && r.Opacity >= 1f
-            && r.FillOpacity >= 1f
-            && r.BlendMode == BlendMode.Normal
-            && r.Mask is null;
+        bool opaque = r.IsVisible && r.Opacity >= 1f && r.FillOpacity >= 1f && r.BlendMode == BlendMode.Normal && r.Mask is null;
         return coversCanvas && opaque ? r.Id : null;
     }
 
@@ -190,11 +165,7 @@ internal static class CanvasReanchor
             case RasterLayer r when fillTargetId is { } id && id == r.Id:
                 return ExtendAndFill(r, common, dx, dy, newCanvas, extensionColor!.Value, ctx);
             case RasterLayer r:
-                return new RasterLayer(
-                    common,
-                    r.Surface,
-                    new PointI(r.Offset.X + dx, r.Offset.Y + dy)
-                );
+                return new RasterLayer(common, r.Surface, new PointI(r.Offset.X + dx, r.Offset.Y + dy));
             case GroupLayer g:
                 var b = g.Children.ToBuilder();
                 for (int i = 0; i < b.Count; i++)
@@ -208,12 +179,7 @@ internal static class CanvasReanchor
     // Position-only change: no ContentVersion bump (mirrors the Move tool's offset-only fast path — the
     // per-layer content/thumbnail caches key on pixel content, which nothing here touches).
     private static LayerCommon ShiftMask(in LayerCommon c, int dx, int dy) =>
-        c.Mask is null
-            ? c
-            : c with
-            {
-                Mask = c.Mask.With(offset: new PointI(c.Mask.Offset.X + dx, c.Mask.Offset.Y + dy)),
-            };
+        c.Mask is null ? c : c with { Mask = c.Mask.With(offset: new PointI(c.Mask.Offset.X + dx, c.Mask.Offset.Y + dy)) };
 
     // Grows (never shrinks) the opaque bottom layer's own surface to cover every pixel the new canvas
     // newly exposes, filling only the band with no prior content — old pixels are always copied verbatim,
@@ -234,14 +200,7 @@ internal static class CanvasReanchor
         int localDx = dx - extended.X;
         int localDy = dy - extended.Y;
         ulong fillValue = PackBgraUniform(extensionColor, r.Surface.Format);
-        var filled = TranslateSurface(
-            r.Surface,
-            new SizeI(extended.Width, extended.Height),
-            localDx,
-            localDy,
-            fillValue,
-            ctx
-        );
+        var filled = TranslateSurface(r.Surface, new SizeI(extended.Width, extended.Height), localDx, localDy, fillValue, ctx);
         return new RasterLayer(
             common with
             {
@@ -274,13 +233,7 @@ internal static class CanvasReanchor
     // Selection masks are canvas-domain (doc 04): rebuilt at the new size with old coverage translated to
     // (dx, dy); a resize that clips away every selected pixel auto-deselects with a warning, mirroring
     // ResizeImageCommand's ScaleSelection (doc 04 warnings-not-errors).
-    private static DocumentSelection RemapSelection(
-        CommandContext ctx,
-        DocumentSelection sel,
-        int dx,
-        int dy,
-        SizeI newCanvas
-    )
+    private static DocumentSelection RemapSelection(CommandContext ctx, DocumentSelection sel, int dx, int dy, SizeI newCanvas)
     {
         if (!sel.Active.IsActive && sel.Stored is null && sel.QuickMask is null)
             return sel;
@@ -303,16 +256,12 @@ internal static class CanvasReanchor
         }
         MaskSurface? stored = sel.Stored is null
             ? null
-            : MaskSurface.FromSurface(
-                TranslateSurface(sel.Stored.Surface, newCanvas, dx, dy, 0ul, ctx)
-            );
+            : MaskSurface.FromSurface(TranslateSurface(sel.Stored.Surface, newCanvas, dx, dy, 0ul, ctx));
         var quickMask = sel.QuickMask is null
             ? null
             : sel.QuickMask with
             {
-                Mask = MaskSurface.FromSurface(
-                    TranslateSurface(sel.QuickMask.Mask.Surface, newCanvas, dx, dy, 0ul, ctx)
-                ),
+                Mask = MaskSurface.FromSurface(TranslateSurface(sel.QuickMask.Mask.Surface, newCanvas, dx, dy, 0ul, ctx)),
             };
         return new DocumentSelection(active, stored, quickMask);
     }
@@ -369,10 +318,7 @@ internal static class CanvasReanchor
                     tileFullyCovered
                     && dx % tileSize == 0
                     && dy % tileSize == 0
-                    && src.TryGetUniform(
-                        new TileIndex(tile.X - dx / tileSize, tile.Y - dy / tileSize),
-                        out ulong uniform
-                    )
+                    && src.TryGetUniform(new TileIndex(tile.X - dx / tileSize, tile.Y - dy / tileSize), out ulong uniform)
                 )
                 {
                     writer.SetUniform(tile, uniform);
@@ -389,15 +335,7 @@ internal static class CanvasReanchor
                     int srcY = destY - dy;
                     int localDestY = destY - tileY0;
                     int destByteOffset = (localDestY * tileSize + (rowStartX - tileX0)) * bpp;
-                    CopyRow(
-                        src,
-                        srcY,
-                        rowStartX - dx,
-                        rowEndX - rowStartX,
-                        destSpan,
-                        destByteOffset,
-                        bpp
-                    );
+                    CopyRow(src, srcY, rowStartX - dx, rowEndX - rowStartX, destSpan, destByteOffset, bpp);
                 }
             }
         }
@@ -406,15 +344,7 @@ internal static class CanvasReanchor
         return result;
     }
 
-    private static void CopyRow(
-        TileSurface src,
-        int srcY,
-        int srcX0,
-        int count,
-        Span<byte> destSpan,
-        int destByteOffset,
-        int bpp
-    )
+    private static void CopyRow(TileSurface src, int srcY, int srcX0, int count, Span<byte> destSpan, int destByteOffset, int bpp)
     {
         int tileSize = TileFormat.TileSize;
         int remaining = count;
@@ -453,10 +383,7 @@ internal static class CanvasReanchor
     private static ulong PackBgraUniform(ColorRgba color, TileFormat format)
     {
         if (format.Depth == PixelDepth.Unorm8)
-            return color.B
-                | ((ulong)color.G << 8)
-                | ((ulong)color.R << 16)
-                | ((ulong)color.A << 24);
+            return color.B | ((ulong)color.G << 8) | ((ulong)color.R << 16) | ((ulong)color.A << 24);
 
         ushort b = DepthMath.Expand8To16(color.B);
         ushort g = DepthMath.Expand8To16(color.G);

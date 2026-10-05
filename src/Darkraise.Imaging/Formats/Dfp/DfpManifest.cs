@@ -162,24 +162,14 @@ public sealed record DfpDevelopDto(
 }
 
 // Orientation is the EXIF Orientation value, 1 to 8 (doc 10 §Develop geometry).
-public sealed record DfpDevelopGeometryDto(
-    int Orientation,
-    double Angle,
-    double OriginX,
-    double OriginY
-);
+public sealed record DfpDevelopGeometryDto(int Orientation, double Angle, double OriginX, double OriginY);
 
 // Format is the surface table's token (Bgra8 | Bgra16).
 public sealed record DfpBaseShapeDto(int X, int Y, int Width, int Height, string Format);
 
 // Kind is raw | embedded. A raw source stores path + SHA-256 only (never RAW bytes); an embedded source
 // persists its pristine pixels as an ordinary surface (EmbeddedSurfaceId) in the tile map.
-public sealed record DfpDevelopSourceDto(
-    string Kind,
-    string? Path,
-    string? Sha256,
-    int? EmbeddedSurfaceId
-)
+public sealed record DfpDevelopSourceDto(string Kind, string? Path, string? Sha256, int? EmbeddedSurfaceId)
 {
     // JsonElement, not DfpRawCameraDto, for the same reason DfpDevelopDto.Parameters is one line
     // apart from it: this section's contract is that an unreadable recipe degrades to a warning and
@@ -206,13 +196,7 @@ public sealed record DfpDevelopSourceDto(
 // read: PreMul's green is not unity, its fourth entry is zero on a three-colour sensor, and RgbCam is
 // 3x4 with a zero fourth column. Every consumer already compensates; a helpful normalisation at this
 // boundary would silently change rendered colour.
-public sealed record DfpRawCameraDto(
-    float[] CamMul,
-    float[] PreMul,
-    float[] RgbCam,
-    string Make,
-    string Model
-)
+public sealed record DfpRawCameraDto(float[] CamMul, float[] PreMul, float[] RgbCam, string Make, string Model)
 {
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? Unknown { get; set; }

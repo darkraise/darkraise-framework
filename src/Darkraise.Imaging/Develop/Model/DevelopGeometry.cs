@@ -25,26 +25,19 @@ public enum DevelopOrientation : byte
 /// orientation, so two records that describe the same map are equal. Equality, the identity test that
 /// picks the file schema (D119) and the renderer's exact path all rely on that.</para>
 /// </summary>
-public sealed record DevelopGeometry(
-    DevelopOrientation Orientation,
-    double AngleDegrees,
-    PointD Origin
-)
+public sealed record DevelopGeometry(DevelopOrientation Orientation, double AngleDegrees, PointD Origin)
 {
     // Composing a rotation with its inverse leaves rounding residue; without these snaps a canvas
     // rotated by 90 and back would no longer be identity and would resample on every frame.
     private const double AngleSnap = 1e-7;
     private const double OriginSnap = 1e-6;
 
-    public static DevelopGeometry Identity { get; } =
-        new(DevelopOrientation.Normal, 0, new PointD(0, 0));
+    public static DevelopGeometry Identity { get; } = new(DevelopOrientation.Normal, 0, new PointD(0, 0));
 
     public bool IsIdentity => Equals(Identity);
 
     public static SizeI OrientedSize(DevelopOrientation orientation, SizeI source) =>
-        orientation >= DevelopOrientation.Transpose
-            ? new SizeI(source.Height, source.Width)
-            : source;
+        orientation >= DevelopOrientation.Transpose ? new SizeI(source.Height, source.Width) : source;
 
     internal static Matrix3x2D OrientationMatrix(DevelopOrientation orientation, SizeI source)
     {
@@ -114,8 +107,7 @@ public sealed record DevelopGeometry(
         return new RectI(x0, y0, Math.Max(1, x1 - x0), Math.Max(1, y1 - y0));
     }
 
-    internal DevelopGeometry Then(Matrix3x2D documentMap, SizeI source) =>
-        FromMatrix(documentMap * ToDocument(source), source);
+    internal DevelopGeometry Then(Matrix3x2D documentMap, SizeI source) => FromMatrix(documentMap * ToDocument(source), source);
 
     /// <summary>
     /// The normal form of a rigid map from the source to the document. For each orientation O the
@@ -131,11 +123,7 @@ public sealed record DevelopGeometry(
                 r12 = map.M11 * lo.M21 + map.M12 * lo.M22,
                 r21 = map.M21 * lo.M11 + map.M22 * lo.M12,
                 r22 = map.M21 * lo.M21 + map.M22 * lo.M22;
-            if (
-                Math.Abs(r11 - r22) > 1e-9
-                || Math.Abs(r12 + r21) > 1e-9
-                || Math.Abs(r11 * r11 + r21 * r21 - 1) > 1e-9
-            )
+            if (Math.Abs(r11 - r22) > 1e-9 || Math.Abs(r12 + r21) > 1e-9 || Math.Abs(r11 * r11 + r21 * r21 - 1) > 1e-9)
                 continue;
             double angle = Math.Atan2(r21, r11) * 180.0 / Math.PI;
             if (Math.Abs(angle) < AngleSnap)
@@ -145,11 +133,7 @@ public sealed record DevelopGeometry(
             if (angle > 45)
                 angle = 45;
             var shape = new DevelopGeometry(o, angle, new PointD(0, 0)).ToDocument(source);
-            return new DevelopGeometry(
-                o,
-                angle,
-                new PointD(Snap(map.Tx - shape.Tx), Snap(map.Ty - shape.Ty))
-            );
+            return new DevelopGeometry(o, angle, new PointD(Snap(map.Tx - shape.Tx), Snap(map.Ty - shape.Ty)));
         }
         throw new ArgumentException(
             "The map is not a rotation, a mirror and a translation, so no geometry describes it.",

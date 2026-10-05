@@ -1,8 +1,8 @@
 using System.Diagnostics.CodeAnalysis;
 using Darkraise.Imaging.Ops.Paint;
-using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms;
 
 namespace Darkraise.Imaging.Documents;
 
@@ -12,10 +12,7 @@ public enum InteractiveCoalescing
     PointQueue,
 }
 
-public readonly record struct InteractiveDescriptor(
-    string DisplayName,
-    InteractiveCoalescing Coalescing
-);
+public readonly record struct InteractiveDescriptor(string DisplayName, InteractiveCoalescing Coalescing);
 
 public readonly struct InteractiveInputValue
 {
@@ -52,18 +49,15 @@ public static class InteractiveInput
     public static InteractiveInputValue Pointer(PointD point, float pressure = 1f) =>
         new() { Point = point, Pressure = pressure };
 
-    public static InteractiveInputValue Parameters(object parameters) =>
-        new() { Parameters = parameters };
+    public static InteractiveInputValue Parameters(object parameters) => new() { Parameters = parameters };
 
     public static InteractiveInputValue Stroke(in StrokePoint point) => new() { Stroke = point };
 
     public static InteractiveInputValue MoveDelta(PointI delta) => new() { MoveDelta = delta };
 
-    public static InteractiveInputValue AffineMatrix(in Matrix3x2D matrix) =>
-        new() { AffineMatrix = matrix };
+    public static InteractiveInputValue AffineMatrix(in Matrix3x2D matrix) => new() { AffineMatrix = matrix };
 
-    public static InteractiveInputValue HomographyCorners(in QuadD corners) =>
-        new() { HomographyCorners = corners };
+    public static InteractiveInputValue HomographyCorners(in QuadD corners) => new() { HomographyCorners = corners };
 }
 
 public sealed class InteractiveContext
@@ -82,8 +76,7 @@ public sealed class InteractiveContext
 
     internal RectI PreviewDirty { get; private set; }
 
-    public void PublishPreview(TileSurface content, RectI dirty) =>
-        PreviewDirty = RectI.Union(PreviewDirty, dirty);
+    public void PublishPreview(TileSurface content, RectI dirty) => PreviewDirty = RectI.Union(PreviewDirty, dirty);
 }
 
 public interface IInteractiveHandler

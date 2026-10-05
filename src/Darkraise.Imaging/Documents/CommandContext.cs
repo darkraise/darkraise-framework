@@ -1,9 +1,9 @@
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
-using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Diagnostics;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Tiles;
 
 namespace Darkraise.Imaging.Documents;
@@ -112,26 +112,20 @@ public sealed class CommandContext
         return taken;
     }
 
-    public void MarkDirty(RectI region) =>
-        _dirty = _dirty.IsEmpty ? region : RectI.Union(_dirty, region);
+    public void MarkDirty(RectI region) => _dirty = _dirty.IsEmpty ? region : RectI.Union(_dirty, region);
 
-    public void MarkWholeCanvas() =>
-        MarkDirty(new RectI(0, 0, Revision.CanvasSize.Width, Revision.CanvasSize.Height));
+    public void MarkWholeCanvas() => MarkDirty(new RectI(0, 0, Revision.CanvasSize.Width, Revision.CanvasSize.Height));
 
     public void AddWarning(OperationWarning w) => _warnings.Add(w);
 
     public LayerNode RequireLayer(LayerId id) =>
         Revision.FindLayer(id)
-        ?? throw new InvalidLayerOperationException(
-            LayerOperationError.UnknownLayer,
-            $"No layer {id.Value}"
-        );
+        ?? throw new InvalidLayerOperationException(LayerOperationError.UnknownLayer, $"No layer {id.Value}");
 
     [SuppressMessage(
         "Performance",
         "CA1822:Mark members as static",
-        Justification = "Part of the CommandContext instance API (callers write ctx.EnsureUnlocked); "
-            + "not a static utility."
+        Justification = "Part of the CommandContext instance API (callers write ctx.EnsureUnlocked); " + "not a static utility."
     )]
     public void EnsureUnlocked(LayerNode node, LayerMutationKind kind)
     {
@@ -180,11 +174,7 @@ public sealed class CommandContext
 
     internal DocumentRevision WithTransformPreview(Transforms.TransformPreview preview)
     {
-        var rev = Revision.WithTransformPreview(
-            preview,
-            _chain.NextId(),
-            (long)NextContentVersion()
-        );
+        var rev = Revision.WithTransformPreview(preview, _chain.NextId(), (long)NextContentVersion());
         _created.Add(rev);
         return rev;
     }

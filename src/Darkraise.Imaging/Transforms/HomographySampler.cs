@@ -21,14 +21,12 @@ internal sealed record PerspectiveTransform(Homography Homography) : TransformMo
     // Position-independent base value (Jacobian at the dest origin). The homography's true local scale is
     // position-dependent, so the resampler re-queries SourceAxisScaleAt per tile; this exists only to
     // satisfy the abstract surface and is never used to size the projective kernel.
-    internal override (double X, double Y) SourceAxisScale() =>
-        HomographySampler.JacobianAxes(Homography, new PointD(0, 0));
+    internal override (double X, double Y) SourceAxisScale() => HomographySampler.JacobianAxes(Homography, new PointD(0, 0));
 
     // The per-tile Jacobian query (doc 08 X9): local source-per-dest axis spans at a specific dest point,
     // the column norms of ∂source/∂dest. HomographySampler evaluates this at each tile center to widen the
     // minification kernel exactly as AffineTransform's constant SourceAxisScale does for the affine path.
-    internal (double X, double Y) SourceAxisScaleAt(PointD destPoint) =>
-        HomographySampler.JacobianAxes(Homography, destPoint);
+    internal (double X, double Y) SourceAxisScaleAt(PointD destPoint) => HomographySampler.JacobianAxes(Homography, destPoint);
 
     internal override bool IsPureAxisAlignedScale() => false;
 
@@ -111,10 +109,7 @@ internal static class HomographySampler
 
         void OnTileBegin(int baseX, int baseY, int cols, int rows)
         {
-            var center = new PointD(
-                destBounds.X + baseX + cols / 2.0,
-                destBounds.Y + baseY + rows / 2.0
-            );
+            var center = new PointD(destBounds.X + baseX + cols / 2.0, destBounds.Y + baseY + rows / 2.0);
             var (axisX, axisY) = inverse.SourceAxisScaleAt(center);
             scaleX = Math.Min(MaxAxisScale, Math.Max(1.0, axisX));
             scaleY = Math.Min(MaxAxisScale, Math.Max(1.0, axisY));
@@ -124,21 +119,14 @@ internal static class HomographySampler
 
         Resampler.PixelSampler sampler = (dx, dy) =>
         {
-            if (
-                !inverse.TryProject(
-                    new PointD(destBounds.X + dx + 0.5, destBounds.Y + dy + 0.5),
-                    out var sp
-                )
-            )
+            if (!inverse.TryProject(new PointD(destBounds.X + dx + 0.5, destBounds.Y + dy + 0.5), out var sp))
                 return (0, 0, 0, 0); // horizon crossing → maps to infinity → transparent
 
             if (filter == ResampleFilter.Nearest)
             {
                 int nx = (int)Math.Floor(sp.X),
                     ny = (int)Math.Floor(sp.Y);
-                return src.TryRead(nx, ny, out int r, out int g, out int b, out int a)
-                    ? (r, g, b, a)
-                    : (0, 0, 0, 0);
+                return src.TryRead(nx, ny, out int r, out int g, out int b, out int a) ? (r, g, b, a) : (0, 0, 0, 0);
             }
 
             var (sx0, cntX) = ResampleKernels.BuildWeights(filter, sp.X - 0.5, scaleX, wx);

@@ -31,11 +31,7 @@ public sealed class WicFactory : IDisposable
         );
         Marshal.ThrowExceptionForHR(hr);
 
-        Factory = (IWICImagingFactory)
-            ComWrappers.GetOrCreateObjectForComInstance(
-                factoryPtr,
-                CreateObjectFlags.UniqueInstance
-            );
+        Factory = (IWICImagingFactory)ComWrappers.GetOrCreateObjectForComInstance(factoryPtr, CreateObjectFlags.UniqueInstance);
         Marshal.Release(factoryPtr);
     }
 

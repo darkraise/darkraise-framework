@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
 using System.Text;
-using Darkraise.Imaging.Formats.Hardening;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Formats.Hardening;
 using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Formats.Dcp;
@@ -65,17 +65,13 @@ public static class DcpReader
         var header = new SafeBinaryReader(bytes);
         if (!header.ReadBytes(2).SequenceEqual("II"u8))
         {
-            throw new MalformedFileException(
-                "Not a camera profile: missing the little-endian 'II' byte order mark at 0."
-            );
+            throw new MalformedFileException("Not a camera profile: missing the little-endian 'II' byte order mark at 0.");
         }
 
         ushort magic = header.ReadU16LE();
         if (magic != DcpMagic)
         {
-            throw new MalformedFileException(
-                $"Not a camera profile: magic 0x{magic:X4} at 2 is not 0x{DcpMagic:X4}."
-            );
+            throw new MalformedFileException($"Not a camera profile: magic 0x{magic:X4} at 2 is not 0x{DcpMagic:X4}.");
         }
 
         uint ifdOffset = header.ReadU32LE();
@@ -84,8 +80,7 @@ public static class DcpReader
         if (entryCount > FormatCaps.DcpIfdEntries)
         {
             throw new MalformedFileException(
-                $"Camera profile declares {entryCount} IFD entries, over the "
-                    + $"{FormatCaps.DcpIfdEntries}-entry cap."
+                $"Camera profile declares {entryCount} IFD entries, over the " + $"{FormatCaps.DcpIfdEntries}-entry cap."
             );
         }
 
@@ -139,8 +134,7 @@ public static class DcpReader
             if (valueAt + size > bytes.Length)
             {
                 throw new MalformedFileException(
-                    $"Camera profile tag 0x{tag:X4} points at {valueAt}+{size}, past its "
-                        + $"{bytes.Length}-byte input."
+                    $"Camera profile tag 0x{tag:X4} points at {valueAt}+{size}, past its " + $"{bytes.Length}-byte input."
                 );
             }
 
@@ -203,9 +197,7 @@ public static class DcpReader
 
         if (colorMatrix1 is null)
         {
-            throw new MalformedFileException(
-                $"Camera profile carries no ColorMatrix1 (tag 0x{TagColorMatrix1:X4})."
-            );
+            throw new MalformedFileException($"Camera profile carries no ColorMatrix1 (tag 0x{TagColorMatrix1:X4}).");
         }
 
         // Dims and data are separate tags and the IFD may present them in either order, so the tables
@@ -268,19 +260,11 @@ public static class DcpReader
         );
     }
 
-    private static float[] ReadMatrix(
-        ReadOnlySpan<byte> bytes,
-        ushort type,
-        long valueAt,
-        uint count,
-        ushort tag
-    )
+    private static float[] ReadMatrix(ReadOnlySpan<byte> bytes, ushort type, long valueAt, uint count, ushort tag)
     {
         if (type != TypeSrational)
         {
-            throw new MalformedFileException(
-                $"Camera profile tag 0x{tag:X4} at {valueAt} has type {type}, not SRATIONAL."
-            );
+            throw new MalformedFileException($"Camera profile tag 0x{tag:X4} at {valueAt} has type {type}, not SRATIONAL.");
         }
         // A four-channel body's matrix has twelve entries. Truncating it to nine would silently
         // render through the wrong coefficients, so a matrix that is not 3x3 is refused outright.
@@ -299,34 +283,22 @@ public static class DcpReader
             int denominator = r.ReadI32LE();
             if (denominator == 0)
             {
-                throw new MalformedFileException(
-                    $"Camera profile tag 0x{tag:X4} entry {i} at {valueAt} has a zero denominator."
-                );
+                throw new MalformedFileException($"Camera profile tag 0x{tag:X4} entry {i} at {valueAt} has a zero denominator.");
             }
             matrix[i] = (float)((double)numerator / denominator);
         }
         return matrix;
     }
 
-    private static (int H, int S, int V) ReadDims(
-        ReadOnlySpan<byte> bytes,
-        ushort type,
-        long valueAt,
-        uint count,
-        ushort tag
-    )
+    private static (int H, int S, int V) ReadDims(ReadOnlySpan<byte> bytes, ushort type, long valueAt, uint count, ushort tag)
     {
         if (type != TypeLong)
         {
-            throw new MalformedFileException(
-                $"Camera profile tag 0x{tag:X4} at {valueAt} has type {type}, not LONG."
-            );
+            throw new MalformedFileException($"Camera profile tag 0x{tag:X4} at {valueAt} has type {type}, not LONG.");
         }
         if (count != 3)
         {
-            throw new MalformedFileException(
-                $"Camera profile tag 0x{tag:X4} at {valueAt} has {count} entries, not 3."
-            );
+            throw new MalformedFileException($"Camera profile tag 0x{tag:X4} at {valueAt} has {count} entries, not 3.");
         }
 
         var r = ReaderAt(bytes, valueAt);
@@ -353,19 +325,11 @@ public static class DcpReader
         return (hue, saturation, value);
     }
 
-    private static float[] ReadFloats(
-        ReadOnlySpan<byte> bytes,
-        ushort type,
-        long valueAt,
-        uint count,
-        ushort tag
-    )
+    private static float[] ReadFloats(ReadOnlySpan<byte> bytes, ushort type, long valueAt, uint count, ushort tag)
     {
         if (type != TypeFloat)
         {
-            throw new MalformedFileException(
-                $"Camera profile tag 0x{tag:X4} at {valueAt} has type {type}, not FLOAT."
-            );
+            throw new MalformedFileException($"Camera profile tag 0x{tag:X4} at {valueAt} has type {type}, not FLOAT.");
         }
 
         var r = ReaderAt(bytes, valueAt);
@@ -377,13 +341,7 @@ public static class DcpReader
         return values;
     }
 
-    private static int ReadEncoding(
-        ReadOnlySpan<byte> bytes,
-        ushort type,
-        long valueAt,
-        uint count,
-        ushort tag
-    )
+    private static int ReadEncoding(ReadOnlySpan<byte> bytes, ushort type, long valueAt, uint count, ushort tag)
     {
         if (type != TypeLong || count != 1)
         {
@@ -418,15 +376,13 @@ public static class DcpReader
         if (dims is null)
         {
             throw new MalformedFileException(
-                $"Camera profile carries tag 0x{dataTag:X4} with no dimensions "
-                    + $"(tag 0x{dimsTag:X4})."
+                $"Camera profile carries tag 0x{dataTag:X4} with no dimensions " + $"(tag 0x{dimsTag:X4})."
             );
         }
         if (data is null)
         {
             throw new MalformedFileException(
-                $"Camera profile carries dimensions (tag 0x{dimsTag:X4}) with no data "
-                    + $"(tag 0x{dataTag:X4})."
+                $"Camera profile carries dimensions (tag 0x{dimsTag:X4}) with no data " + $"(tag 0x{dataTag:X4})."
             );
         }
         var (h, s, v) = dims.Value;
@@ -451,17 +407,13 @@ public static class DcpReader
     {
         if (type != TypeFloat)
         {
-            throw new MalformedFileException(
-                $"Camera profile tag 0x{tag:X4} at {valueAt} has type {type}, not FLOAT."
-            );
+            throw new MalformedFileException($"Camera profile tag 0x{tag:X4} at {valueAt} has type {type}, not FLOAT.");
         }
         // The curve is stored as x,y pairs, so an odd float count is a profile that cannot be read
         // as points at all.
         if (count % 2 != 0 || count / 2 > MaxToneCurvePoints)
         {
-            throw new MalformedFileException(
-                $"Camera profile tag 0x{tag:X4} at {valueAt} declares {count} tone-curve floats."
-            );
+            throw new MalformedFileException($"Camera profile tag 0x{tag:X4} at {valueAt} declares {count} tone-curve floats.");
         }
 
         var r = ReaderAt(bytes, valueAt);
@@ -483,8 +435,7 @@ public static class DcpReader
             if (!float.IsFinite(x) || !float.IsFinite(y))
             {
                 throw new MalformedFileException(
-                    $"Camera profile tag 0x{tag:X4} at {valueAt} has a non-finite tone-curve "
-                        + $"coordinate at point {i}."
+                    $"Camera profile tag 0x{tag:X4} at {valueAt} has a non-finite tone-curve " + $"coordinate at point {i}."
                 );
             }
             if (x <= previousX)
@@ -500,25 +451,16 @@ public static class DcpReader
         return points.MoveToImmutable();
     }
 
-    private static string ReadAscii(
-        ReadOnlySpan<byte> bytes,
-        ushort type,
-        long valueAt,
-        uint count,
-        ushort tag
-    )
+    private static string ReadAscii(ReadOnlySpan<byte> bytes, ushort type, long valueAt, uint count, ushort tag)
     {
         if (type != TypeAscii)
         {
-            throw new MalformedFileException(
-                $"Camera profile tag 0x{tag:X4} at {valueAt} has type {type}, not ASCII."
-            );
+            throw new MalformedFileException($"Camera profile tag 0x{tag:X4} at {valueAt} has type {type}, not ASCII.");
         }
         if (count > MaxStringBytes)
         {
             throw new MalformedFileException(
-                $"Camera profile tag 0x{tag:X4} at {valueAt} declares {count} bytes, over the "
-                    + $"{MaxStringBytes}-byte cap."
+                $"Camera profile tag 0x{tag:X4} at {valueAt} declares {count} bytes, over the " + $"{MaxStringBytes}-byte cap."
             );
         }
 
@@ -528,19 +470,12 @@ public static class DcpReader
         return Encoding.ASCII.GetString(nul < 0 ? text : text[..nul]);
     }
 
-    private static int ReadShort(
-        ReadOnlySpan<byte> bytes,
-        ushort type,
-        long valueAt,
-        uint count,
-        ushort tag
-    )
+    private static int ReadShort(ReadOnlySpan<byte> bytes, ushort type, long valueAt, uint count, ushort tag)
     {
         if (type != TypeShort || count != 1)
         {
             throw new MalformedFileException(
-                $"Camera profile tag 0x{tag:X4} at {valueAt} is not a single SHORT (type {type}, "
-                    + $"count {count})."
+                $"Camera profile tag 0x{tag:X4} at {valueAt} is not a single SHORT (type {type}, " + $"count {count})."
             );
         }
 
@@ -552,9 +487,7 @@ public static class DcpReader
     {
         if (offset < 0 || offset > bytes.Length)
         {
-            throw new MalformedFileException(
-                $"Camera profile offset {offset} is outside its {bytes.Length}-byte input."
-            );
+            throw new MalformedFileException($"Camera profile offset {offset} is outside its {bytes.Length}-byte input.");
         }
         return new SafeBinaryReader(bytes[(int)offset..]);
     }

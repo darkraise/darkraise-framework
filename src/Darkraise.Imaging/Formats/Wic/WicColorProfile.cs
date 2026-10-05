@@ -47,10 +47,7 @@ internal static class WicColorProfile
             }
 
             var context = (IWICColorContext)
-                ComWrappers.GetOrCreateObjectForComInstance(
-                    contextPtr,
-                    CreateObjectFlags.UniqueInstance
-                );
+                ComWrappers.GetOrCreateObjectForComInstance(contextPtr, CreateObjectFlags.UniqueInstance);
             try
             {
                 if (context.GetType(out uint kind) < 0 || kind != ContextProfile)

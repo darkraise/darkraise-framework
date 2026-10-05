@@ -277,12 +277,7 @@ internal partial interface IDWriteGlyphRunAnalysis
     int GetAlphaTextureBounds(int textureType, out Rect textureBounds); // slot 3
 
     [PreserveSig]
-    unsafe int CreateAlphaTexture(
-        int textureType,
-        in Rect textureBounds,
-        byte* alphaValues,
-        uint bufferSize
-    ); // slot 4
+    unsafe int CreateAlphaTexture(int textureType, in Rect textureBounds, byte* alphaValues, uint bufferSize); // slot 4
 }
 
 // IDWritePixelSnapping — base of the text renderer callback (slots 3-5). Implemented by the managed

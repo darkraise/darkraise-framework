@@ -1,9 +1,9 @@
 using System.Collections.Immutable;
 using System.Security.Cryptography;
-using Darkraise.Imaging.Formats;
-using Darkraise.Imaging.Formats.Wic;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Formats;
+using Darkraise.Imaging.Formats.Wic;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 
@@ -52,8 +52,7 @@ namespace Darkraise.Imaging.Documents
             if (probe.Format == FileFormat.Psd)
                 return await OpenPsdTieredAsync(path, probe, progress, ct).ConfigureAwait(false);
 
-            return await OpenThroughDecodeAsync(path, probe, [], progress, ct)
-                .ConfigureAwait(false);
+            return await OpenThroughDecodeAsync(path, probe, [], progress, ct).ConfigureAwait(false);
         }
 
         // The single-surface open: a probed path in, a one-raster document out. Every format except
@@ -68,12 +67,7 @@ namespace Darkraise.Imaging.Documents
             CancellationToken ct
         )
         {
-            var (decoded, delta, frameCount, metadataBlocks, blocks) = await DecodeToSurfaceAsync(
-                    path,
-                    probe,
-                    progress,
-                    ct
-                )
+            var (decoded, delta, frameCount, metadataBlocks, blocks) = await DecodeToSurfaceAsync(path, probe, progress, ct)
                 .ConfigureAwait(false);
 
             DocumentRevision? rev0 = null;
@@ -81,12 +75,7 @@ namespace Darkraise.Imaging.Documents
             try
             {
                 warnings = extraWarnings.AddRange(BuildWarnings(path, frameCount));
-                rev0 = BuildInitialRevision(
-                    decoded,
-                    ResolveEmbeddedProfile(decoded.IccProfile),
-                    metadataBlocks,
-                    blocks
-                );
+                rev0 = BuildInitialRevision(decoded, ResolveEmbeddedProfile(decoded.IccProfile), metadataBlocks, blocks);
                 // Ownership handoff: the revision AddRef'd every ingested tile in its constructor, so drop
                 // the decoder's writer-Rent transient refs — the revision is now sole owner. Mirrors
                 // CommandContext.FinalizeDeltas' ReleaseAfters on the command path.
@@ -109,10 +98,7 @@ namespace Darkraise.Imaging.Documents
             {
                 doc = new Document(_runtime, DocumentId.New(), rev0);
                 _docs[doc.Id] = doc;
-                Changed?.Invoke(
-                    this,
-                    new DocumentLifecycleEventArgs(doc, DocumentLifecycle.Opened)
-                );
+                Changed?.Invoke(this, new DocumentLifecycleEventArgs(doc, DocumentLifecycle.Opened));
             }
             catch
             {
@@ -157,9 +143,7 @@ namespace Darkraise.Imaging.Documents
             {
                 var decoder =
                     _runtime.RawDecoder
-                    ?? throw new CodecUnavailableException(
-                        "No camera raw decoder is available in this build."
-                    );
+                    ?? throw new CodecUnavailableException("No camera raw decoder is available in this build.");
                 color = decoder.DecodeCameraSpace(bytes, sink, ct);
                 image = sink.Complete(out delta);
             }
@@ -192,10 +176,7 @@ namespace Darkraise.Imaging.Documents
                 // without the source that says what its camera-space pixels mean.
                 doc.SeedDevelopSource(new Develop.RawFileSource(path, sha, image.Surface, color));
                 _docs[doc.Id] = doc;
-                Changed?.Invoke(
-                    this,
-                    new DocumentLifecycleEventArgs(doc, DocumentLifecycle.Opened)
-                );
+                Changed?.Invoke(this, new DocumentLifecycleEventArgs(doc, DocumentLifecycle.Opened));
             }
             catch
             {
@@ -240,9 +221,7 @@ namespace Darkraise.Imaging.Documents
         {
             var plugin = Codecs.PluginFor(probe.Format);
             if (plugin is null && probe.Format != FileFormat.Psd && !IsWicDecodable(probe.Format))
-                throw new CodecUnavailableException(
-                    $"No decoder is available for {probe.Format} in this build."
-                );
+                throw new CodecUnavailableException($"No decoder is available for {probe.Format} in this build.");
 
             byte[] bytes = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
@@ -257,37 +236,16 @@ namespace Darkraise.Imaging.Documents
                     plugin.Decode(bytes, sink, ct);
                     image = sink.Complete(out pluginDelta);
                 }
-                return new HardenedDecode(
-                    image,
-                    pluginDelta,
-                    FrameCount: 1,
-                    MetadataBlocks: default,
-                    Blocks: default
-                );
+                return new HardenedDecode(image, pluginDelta, FrameCount: 1, MetadataBlocks: default, Blocks: default);
             }
 
             if (probe.Format == FileFormat.Psd)
             {
-                var psd = Formats.Psd.PsdCodec.DecodeToSurface(
-                    bytes,
-                    _runtime.Store,
-                    out var psdDelta
-                );
-                return new HardenedDecode(
-                    psd,
-                    psdDelta,
-                    FrameCount: 1,
-                    MetadataBlocks: default,
-                    Blocks: default
-                );
+                var psd = Formats.Psd.PsdCodec.DecodeToSurface(bytes, _runtime.Store, out var psdDelta);
+                return new HardenedDecode(psd, psdDelta, FrameCount: 1, MetadataBlocks: default, Blocks: default);
             }
 
-            var decoded = _runtime.WicDecoder.Decode(
-                bytes,
-                _runtime.Store,
-                out int frameCount,
-                out var delta
-            );
+            var decoded = _runtime.WicDecoder.Decode(bytes, _runtime.Store, out int frameCount, out var delta);
             return new HardenedDecode(
                 decoded,
                 delta,
@@ -316,10 +274,7 @@ namespace Darkraise.Imaging.Documents
                 bufferSize: 64 * 1024,
                 useAsync: false
             );
-            return await Task.Run(
-                    () => new Formats.Dfp.DfpReader().ReadAsync(stream, _runtime, progress, ct),
-                    ct
-                )
+            return await Task.Run(() => new Formats.Dfp.DfpReader().ReadAsync(stream, _runtime, progress, ct), ct)
                 .ConfigureAwait(false);
         }
 
@@ -375,8 +330,7 @@ namespace Darkraise.Imaging.Documents
                         + "path decodes only PSD composites."
                 );
             }
-            return await OpenThroughDecodeAsync(path, probe, [], progress, ct)
-                .ConfigureAwait(false);
+            return await OpenThroughDecodeAsync(path, probe, [], progress, ct).ConfigureAwait(false);
         }
 
         // Doc 10's three-tier degradation ladder (FR-FILE-06). Tier 1 is the layered parse and tier 2 is
@@ -428,8 +382,7 @@ namespace Darkraise.Imaging.Documents
                 // degradation this import actually performed counts.
                 revision.Release(); // sole owner: nothing has adopted it
                 revision = null;
-                fellBackBecause =
-                    "every layer in it degraded to a placeholder with no visible pixels";
+                fellBackBecause = "every layer in it degraded to a placeholder with no visible pixels";
             }
 
             if (revision is null)
@@ -469,21 +422,14 @@ namespace Darkraise.Imaging.Documents
             return true;
         }
 
-        private async Task<(
-            DocumentRevision Revision,
-            List<ImportWarning> Warnings
-        )> BuildPsdLayersAsync(byte[] bytes, CancellationToken ct)
+        private async Task<(DocumentRevision Revision, List<ImportWarning> Warnings)> BuildPsdLayersAsync(
+            byte[] bytes,
+            CancellationToken ct
+        )
         {
             var warnings = new List<ImportWarning>();
             var revision = await Task.Run(
-                    () =>
-                        Formats.Psd.PsdLayerImporter.BuildRevision(
-                            bytes,
-                            _runtime.Store,
-                            DefaultPpi,
-                            warnings.Add,
-                            ct
-                        ),
+                    () => Formats.Psd.PsdLayerImporter.BuildRevision(bytes, _runtime.Store, DefaultPpi, warnings.Add, ct),
                     ct
                 )
                 .ConfigureAwait(false);
@@ -495,20 +441,14 @@ namespace Darkraise.Imaging.Documents
         // surfaces and this only wires identity: the unknown-node sidecar rides along so a later save
         // re-emits the file's forward-compat nodes, and — because those nodes are absent from the live
         // tree — it also seeds the layer-id allocator above their ids (see Document's constructor).
-        internal async Task<Document> AdoptAsync(
-            DocumentRevision revision,
-            Formats.Dfp.DfpUnknownNodeSidecar? unknownNodes
-        )
+        internal async Task<Document> AdoptAsync(DocumentRevision revision, Formats.Dfp.DfpUnknownNodeSidecar? unknownNodes)
         {
             Document? doc = null;
             try
             {
                 doc = new Document(_runtime, DocumentId.New(), revision, unknownNodes);
                 _docs[doc.Id] = doc;
-                Changed?.Invoke(
-                    this,
-                    new DocumentLifecycleEventArgs(doc, DocumentLifecycle.Opened)
-                );
+                Changed?.Invoke(this, new DocumentLifecycleEventArgs(doc, DocumentLifecycle.Opened));
                 return doc;
             }
             catch
@@ -573,12 +513,7 @@ namespace Darkraise.Imaging.Documents
                 // Ask the SOURCE whether it has anything, rather than inferring it from the carrier's
                 // size: the carrier is an encoded 1x1 image and is never byte-empty, so a document with
                 // no metadata would otherwise look like one whose metadata was about to be lost.
-                if (
-                    !_runtime.WicDecoder.ReadFrameMetadata<bool>(
-                        bytes,
-                        Formats.Wic.WicMetadata.HasAnyBlocks
-                    )
-                )
+                if (!_runtime.WicDecoder.ReadFrameMetadata<bool>(bytes, Formats.Wic.WicMetadata.HasAnyBlocks))
                 {
                     return default;
                 }
@@ -601,10 +536,7 @@ namespace Darkraise.Imaging.Documents
             }
             try
             {
-                return _runtime.WicDecoder.ReadFrameMetadata(
-                    bytes,
-                    Formats.Wic.WicMetadataBlocks.Read
-                );
+                return _runtime.WicDecoder.ReadFrameMetadata(bytes, Formats.Wic.WicMetadataBlocks.Read);
             }
             catch (FileFormatException)
             {
@@ -642,9 +574,7 @@ namespace Darkraise.Imaging.Documents
                 decoded.Surface,
                 new PointI(0, 0)
             );
-            var root = GroupLayer
-                .NewRoot(size)
-                .WithChildren(ImmutableArray.Create<LayerNode>(background));
+            var root = GroupLayer.NewRoot(size).WithChildren(ImmutableArray.Create<LayerNode>(background));
             // Depth follows the decoded surface (8bpc vs 16bpc); profile is sRGB (doc 03 M1 import slice).
             // The orientation the decoder baked is recorded rather than discarded: the pixels are
             // upright either way, but only the tag says what was applied to get them there.
@@ -669,11 +599,6 @@ namespace Darkraise.Imaging.Documents
         // and PSD through this build's own reader, so neither belongs in this list; anything else the probe recognizes but no
         // codec here can read is reported unavailable rather than handed to WIC as an unknown container.
         private static bool IsWicDecodable(FileFormat format) =>
-            format
-                is FileFormat.Jpeg
-                    or FileFormat.Png
-                    or FileFormat.Tiff
-                    or FileFormat.Bmp
-                    or FileFormat.Gif;
+            format is FileFormat.Jpeg or FileFormat.Png or FileFormat.Tiff or FileFormat.Bmp or FileFormat.Gif;
     }
 }

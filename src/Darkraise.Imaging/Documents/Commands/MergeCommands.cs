@@ -12,26 +12,13 @@ public sealed class MergeDownCommand(LayerId top) : DocumentCommand
     {
         var parent =
             TreeOps.FindParent(ctx.Revision.Root, top, out int idx)
-            ?? throw new InvalidLayerOperationException(
-                LayerOperationError.UnknownLayer,
-                "missing"
-            );
+            ?? throw new InvalidLayerOperationException(LayerOperationError.UnknownLayer, "missing");
         if (idx == 0)
-            throw new InvalidLayerOperationException(
-                LayerOperationError.MergeTargetNotBakeable,
-                "no layer below"
-            );
+            throw new InvalidLayerOperationException(LayerOperationError.MergeTargetNotBakeable, "no layer below");
         var below = parent.Children[idx - 1];
         if (below is AdjustmentLayer)
-            throw new InvalidLayerOperationException(
-                LayerOperationError.MergeTargetNotBakeable,
-                "cannot merge onto adjustment"
-            );
-        var merged = SubtreeRasterizer.Render(
-            ImmutableArray.Create(below, parent.Children[idx]),
-            ctx,
-            opaqueWhite: false
-        );
+            throw new InvalidLayerOperationException(LayerOperationError.MergeTargetNotBakeable, "cannot merge onto adjustment");
+        var merged = SubtreeRasterizer.Render(ImmutableArray.Create(below, parent.Children[idx]), ctx, opaqueWhite: false);
         var rasterId = ctx.NewLayerId();
         var node = new RasterLayer(
             new LayerCommon(
@@ -52,9 +39,7 @@ public sealed class MergeDownCommand(LayerId top) : DocumentCommand
         );
         var children = parent.Children.RemoveAt(idx).SetItem(idx - 1, node);
         ctx.MarkWholeCanvas();
-        return ctx.With(
-            root: TreeOps.Replace(ctx.Revision.Root, parent.Id, parent.WithChildren(children))
-        );
+        return ctx.With(root: TreeOps.Replace(ctx.Revision.Root, parent.Id, parent.WithChildren(children)));
     }
 }
 
@@ -123,9 +108,7 @@ public sealed class FlattenCommand : DocumentCommand
             new PointI(0, 0)
         );
         ctx.MarkWholeCanvas();
-        return ctx.With(
-            root: ctx.Revision.Root.WithChildren(ImmutableArray.Create<LayerNode>(node))
-        );
+        return ctx.With(root: ctx.Revision.Root.WithChildren(ImmutableArray.Create<LayerNode>(node)));
     }
 }
 
@@ -174,22 +157,11 @@ public sealed class RasterizeLayerCommand(LayerId id) : DocumentCommand
             Mask = null,
             Effects = LayerEffectStack.Empty,
         };
-        var surface = SubtreeRasterizer.Render(
-            ImmutableArray.Create(node.WithCommon(neutral)),
-            ctx,
-            opaqueWhite: false
-        );
+        var surface = SubtreeRasterizer.Render(ImmutableArray.Create(node.WithCommon(neutral)), ctx, opaqueWhite: false);
         // Canvas-sized rather than cropped to the content's own bounds (owner's call, v0.13): the empty
         // tiles dedupe back to one shared uniform inside SubtreeRasterizer, so a small text layer on a
         // large canvas costs almost nothing, and this stays the same render the merge path already uses.
-        var raster = new RasterLayer(
-            node.Common with
-            {
-                ContentVersion = ctx.NextContentVersion(),
-            },
-            surface,
-            new PointI(0, 0)
-        );
+        var raster = new RasterLayer(node.Common with { ContentVersion = ctx.NextContentVersion() }, surface, new PointI(0, 0));
         ctx.MarkWholeCanvas();
         return ctx.With(root: TreeOps.Replace(ctx.Revision.Root, id, raster));
     }

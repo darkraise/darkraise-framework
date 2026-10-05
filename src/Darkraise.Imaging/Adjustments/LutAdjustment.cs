@@ -10,13 +10,7 @@ public sealed class LutAdjustment : CompiledAdjustment
     public ushort[] LutG { get; }
     public ushort[] LutR { get; }
 
-    private LutAdjustment(
-        AdjustmentParameters p,
-        PixelDepth depth,
-        ushort[] b,
-        ushort[] g,
-        ushort[] r
-    )
+    private LutAdjustment(AdjustmentParameters p, PixelDepth depth, ushort[] b, ushort[] g, ushort[] r)
         : base(p, depth)
     {
         _is16 = depth == PixelDepth.Unorm16;
@@ -109,8 +103,7 @@ public sealed class LutAdjustment : CompiledAdjustment
         return new LutAdjustment(p, depth, Fuse(bC), Fuse(gC), Fuse(rC));
     }
 
-    private static ushort Q(float unit, int size) =>
-        (ushort)System.Math.Clamp((int)(unit * (size - 1) + 0.5f), 0, size - 1);
+    private static ushort Q(float unit, int size) => (ushort)System.Math.Clamp((int)(unit * (size - 1) + 0.5f), 0, size - 1);
 
     private static float[] LevelsLut(LevelsChannel c, int size)
     {
@@ -140,10 +133,6 @@ public sealed class LutAdjustment : CompiledAdjustment
     {
         float lin = Srgb.Decode(v) * System.MathF.Pow(2f, (float)ex.Exposure) + (float)ex.Offset;
         lin = System.Math.Max(0f, lin);
-        return System.Math.Clamp(
-            Srgb.Encode(System.MathF.Pow(lin, 1f / (float)ex.GammaCorrection)),
-            0f,
-            1f
-        );
+        return System.Math.Clamp(Srgb.Encode(System.MathF.Pow(lin, 1f / (float)ex.GammaCorrection)), 0f, 1f);
     }
 }

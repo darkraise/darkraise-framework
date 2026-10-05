@@ -132,16 +132,7 @@ public sealed class WicEncoder(WicFactory factory)
     internal byte[] ExtractMetadataCarrier(ReadOnlySpan<byte> source, Guid container)
     {
         Span<byte> onePixel = stackalloc byte[4];
-        return Encode(
-            onePixel,
-            new SizeI(1, 1),
-            TileFormat.Bgra8,
-            container,
-            0,
-            default,
-            source,
-            MetadataPolicy.Preserve
-        );
+        return Encode(onePixel, new SizeI(1, 1), TileFormat.Bgra8, container, 0, default, source, MetadataPolicy.Preserve);
     }
 
     internal byte[] ReencodeWithMetadata(
@@ -153,14 +144,9 @@ public sealed class WicEncoder(WicFactory factory)
         MetadataPolicy policy
     ) => Encode(pixels, size, fmt, container, 0, default, metadataSource, policy);
 
-    private readonly record struct EncoderProps(
-        float? ImageQuality,
-        byte? JpegSubsampling,
-        byte? TiffCompression
-    )
+    private readonly record struct EncoderProps(float? ImageQuality, byte? JpegSubsampling, byte? TiffCompression)
     {
-        public bool Any =>
-            ImageQuality is not null || JpegSubsampling is not null || TiffCompression is not null;
+        public bool Any => ImageQuality is not null || JpegSubsampling is not null || TiffCompression is not null;
     }
 
     private byte[] Encode(
@@ -183,9 +169,7 @@ public sealed class WicEncoder(WicFactory factory)
         long needed = (long)size.Width * size.Height * fmt.BytesPerPixel;
         if (pixels.Length < needed)
         {
-            throw new FileFormatException(
-                $"Pixel buffer too small for {size.Width}x{size.Height}: {pixels.Length} < {needed}."
-            );
+            throw new FileFormatException($"Pixel buffer too small for {size.Width}x{size.Height}: {pixels.Length} < {needed}.");
         }
 
         var (buffer, pixelFormat, stride) = PrepareBuffer(pixels, size, fmt, container);
@@ -218,14 +202,8 @@ public sealed class WicEncoder(WicFactory factory)
                 ThrowIfFailed(metaDecoder.GetFrame(0, out metaFrame), "get metadata frame");
             }
 
-            ThrowIfFailed(
-                factory.Factory.CreateEncoder(container, 0, out encoder),
-                "create encoder"
-            );
-            ThrowIfFailed(
-                encoder.Initialize(streamPtr, Wic.WicBitmapEncoderNoCache),
-                "initialize encoder"
-            );
+            ThrowIfFailed(factory.Factory.CreateEncoder(container, 0, out encoder), "create encoder");
+            ThrowIfFailed(encoder.Initialize(streamPtr, Wic.WicBitmapEncoderNoCache), "initialize encoder");
             ThrowIfFailed(encoder.CreateNewFrame(out frame, out optionsPtr), "create frame");
             if (props.Any && optionsPtr != 0)
             {
@@ -354,21 +332,12 @@ public sealed class WicEncoder(WicFactory factory)
 
     private static void WriteProperties(nint optionsPtr, in EncoderProps props)
     {
-        var bag = (IPropertyBag2)
-            ComWrappers.GetOrCreateObjectForComInstance(
-                optionsPtr,
-                CreateObjectFlags.UniqueInstance
-            );
+        var bag = (IPropertyBag2)ComWrappers.GetOrCreateObjectForComInstance(optionsPtr, CreateObjectFlags.UniqueInstance);
         try
         {
             if (props.ImageQuality is { } quality)
             {
-                WriteProperty(
-                    bag,
-                    "ImageQuality",
-                    Wic.VtR4,
-                    BitConverter.SingleToUInt32Bits(quality)
-                );
+                WriteProperty(bag, "ImageQuality", Wic.VtR4, BitConverter.SingleToUInt32Bits(quality));
             }
             if (props.JpegSubsampling is { } subsampling)
             {
@@ -416,18 +385,10 @@ public sealed class WicEncoder(WicFactory factory)
         ReadOnlySpan<(ushort Tag, ushort Value)> tags
     ) => Encode(pixels, size, fmt, container, 0, default, default, default, tags);
 
-    private static void WriteOrientationTag(
-        IWICBitmapFrameEncode frame,
-        Guid container,
-        ushort orientation
-    ) => WriteUShortTag(frame, container, 274, orientation);
+    private static void WriteOrientationTag(IWICBitmapFrameEncode frame, Guid container, ushort orientation) =>
+        WriteUShortTag(frame, container, 274, orientation);
 
-    private static void WriteUShortTag(
-        IWICBitmapFrameEncode frame,
-        Guid container,
-        ushort tag,
-        ushort orientation
-    )
+    private static void WriteUShortTag(IWICBitmapFrameEncode frame, Guid container, ushort tag, ushort orientation)
     {
         string? path =
             container == Wic.ContainerFormatJpeg ? $"/app1/ifd/{{ushort={tag}}}"
@@ -443,16 +404,10 @@ public sealed class WicEncoder(WicFactory factory)
         {
             ThrowIfFailed(frame.GetMetadataQueryWriter(out writerPtr), "get query writer");
             var writer = (IWICMetadataQueryWriter)
-                ComWrappers.GetOrCreateObjectForComInstance(
-                    writerPtr,
-                    CreateObjectFlags.UniqueInstance
-                );
+                ComWrappers.GetOrCreateObjectForComInstance(writerPtr, CreateObjectFlags.UniqueInstance);
             try
             {
-                ThrowIfFailed(
-                    WicMetadata.WriteOrientation(writer, orientation, path),
-                    "write orientation"
-                );
+                ThrowIfFailed(WicMetadata.WriteOrientation(writer, orientation, path), "write orientation");
             }
             finally
             {
@@ -468,19 +423,11 @@ public sealed class WicEncoder(WicFactory factory)
         }
     }
 
-    private static unsafe void WriteAllPixels(
-        IWICBitmapFrameEncode frame,
-        int height,
-        int stride,
-        byte[] buffer
-    )
+    private static unsafe void WriteAllPixels(IWICBitmapFrameEncode frame, int height, int stride, byte[] buffer)
     {
         fixed (byte* p = buffer)
         {
-            ThrowIfFailed(
-                frame.WritePixels((uint)height, (uint)stride, (uint)(height * stride), (nint)p),
-                "write pixels"
-            );
+            ThrowIfFailed(frame.WritePixels((uint)height, (uint)stride, (uint)(height * stride), (nint)p), "write pixels");
         }
     }
 
@@ -503,11 +450,7 @@ public sealed class WicEncoder(WicFactory factory)
 
     private static unsafe byte[] ReadStreamBytes(nint streamPtr)
     {
-        var stream = (IStream)
-            ComWrappers.GetOrCreateObjectForComInstance(
-                streamPtr,
-                CreateObjectFlags.UniqueInstance
-            );
+        var stream = (IStream)ComWrappers.GetOrCreateObjectForComInstance(streamPtr, CreateObjectFlags.UniqueInstance);
         try
         {
             ThrowIfFailed(stream.Seek(0, Wic.StreamSeekEnd, out ulong size), "seek end");
@@ -523,10 +466,7 @@ public sealed class WicEncoder(WicFactory factory)
             {
                 while (total < length)
                 {
-                    ThrowIfFailed(
-                        stream.Read((nint)(p + total), (uint)(length - total), out uint read),
-                        "read stream"
-                    );
+                    ThrowIfFailed(stream.Read((nint)(p + total), (uint)(length - total), out uint read), "read stream");
                     if (read == 0)
                     {
                         break;
@@ -536,9 +476,7 @@ public sealed class WicEncoder(WicFactory factory)
             }
             if (total != length)
             {
-                throw new FileFormatException(
-                    $"Short read from encode stream: {total} of {length} bytes."
-                );
+                throw new FileFormatException($"Short read from encode stream: {total} of {length} bytes.");
             }
             return result;
         }

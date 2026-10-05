@@ -122,17 +122,9 @@ internal sealed class CoefficientMap(int level, int width, int height, float[] a
 /// at <see cref="Level"/>, each null when its control is zero. Coarser copies are built on first use,
 /// once, however many tile renders ask at the same time.
 /// </summary>
-internal sealed class CoarseResult(
-    int level,
-    (float R, float G, float B) haze,
-    CoefficientMap? dehaze,
-    CoefficientMap? clarity
-)
+internal sealed class CoarseResult(int level, (float R, float G, float B) haze, CoefficientMap? dehaze, CoefficientMap? clarity)
 {
-    private readonly ConcurrentDictionary<
-        int,
-        Lazy<(CoefficientMap? Dehaze, CoefficientMap? Clarity)>
-    > _coarser = new();
+    private readonly ConcurrentDictionary<int, Lazy<(CoefficientMap? Dehaze, CoefficientMap? Clarity)>> _coarser = new();
 
     internal int Level { get; } = level;
     internal (float R, float G, float B) Haze { get; } = haze;

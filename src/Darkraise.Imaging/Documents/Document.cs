@@ -1,6 +1,6 @@
-using Darkraise.Imaging.Develop;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Scheduling;
 
@@ -11,8 +11,7 @@ public readonly record struct DocumentId(Guid Value)
     public static DocumentId New() => new(Guid.NewGuid());
 }
 
-public sealed class DocumentChangedEventArgs(DocumentRevision revision, RectI dirtyRegion)
-    : EventArgs
+public sealed class DocumentChangedEventArgs(DocumentRevision revision, RectI dirtyRegion) : EventArgs
 {
     public DocumentRevision Revision { get; } = revision;
     public RectI DirtyRegion { get; } = dirtyRegion;
@@ -211,12 +210,7 @@ public sealed partial class Document : IDisposable
         var compositor = Compositor; // resolve (and cache) before taking _lazyGate for the director
         var vp = new Viewports.ViewportView(spec, _runtime.Memory);
         lock (_lazyGate)
-            _director ??= new Viewports.RenderDirector(
-                this,
-                _runtime.Workers,
-                compositor,
-                _runtime.Diagnostics
-            );
+            _director ??= new Viewports.RenderDirector(this, _runtime.Workers, compositor, _runtime.Diagnostics);
         _director.Register(vp);
         return vp;
     }
@@ -224,11 +218,7 @@ public sealed partial class Document : IDisposable
     // Extraction runs off the UI thread on the render job that calls this (RenderDirector). The
     // revision is pinned for the render's lifetime, so the mask stays alive across the read. No ants
     // are emitted in Quick Mask mode or with no active selection (doc 04): the lease then carries null.
-    internal Selections.SelectionOutline? GetSelectionOutline(
-        DocumentRevision revision,
-        RectI viewportDocRect,
-        int level
-    )
+    internal Selections.SelectionOutline? GetSelectionOutline(DocumentRevision revision, RectI viewportDocRect, int level)
     {
         // S7 hook: while a transform-selection gesture is live, its transformed-polyline preview
         // supersedes the cached extraction entirely (the gesture touches no mask pixels until commit, so
@@ -248,11 +238,7 @@ public sealed partial class Document : IDisposable
         // Extract outside the lock so concurrent viewport publishes do not serialize on it. Two racing
         // misses may both extract, but the result is deterministic and immutable, so last-writer-wins
         // is harmless.
-        var outline = Selections.SelectionOutlineExtractor.Extract(
-            revision,
-            viewportDocRect,
-            level
-        );
+        var outline = Selections.SelectionOutlineExtractor.Extract(revision, viewportDocRect, level);
         lock (_outlineGate)
         {
             if (_outlineCache.Count >= OutlineCacheCap)
@@ -262,10 +248,8 @@ public sealed partial class Document : IDisposable
         return outline;
     }
 
-    public IInteractiveSession BeginInteractive(
-        InteractiveDescriptor descriptor,
-        IInteractiveHandler handler
-    ) => new InteractiveSession(this, descriptor, handler);
+    public IInteractiveSession BeginInteractive(InteractiveDescriptor descriptor, IInteractiveHandler handler) =>
+        new InteractiveSession(this, descriptor, handler);
 
     // FR-TOOL-01/02: a brush/pencil/eraser stroke over the dab mailbox. Target and lock validation run
     // here, before the session pins the baseline, so a locked or non-raster target throws with no
@@ -276,9 +260,7 @@ public sealed partial class Document : IDisposable
         // A stroke's pixels are not visible through the develop composite, and a clone stroke's source
         // compositor renders the layer tree rather than the develop pipeline.
         if (Volatile.Read(ref _developComposite) == 1)
-            throw new NotSupportedException(
-                "Painting is not available while the document is in Develop."
-            );
+            throw new NotSupportedException("Painting is not available while the document is in Develop.");
         // One pin, handed to both the handler and the session: two separate reads of the current revision
         // could land on different revisions if anything published in between.
         var baseline = _revisions.Pin();
@@ -286,33 +268,16 @@ public sealed partial class Document : IDisposable
         try
         {
             var sampler = Composite;
-            if (
-                descriptor.Tool
-                is Ops.Paint.BrushToolKind.CloneStamp
-                    or Ops.Paint.BrushToolKind.HealingBrush
-            )
+            if (descriptor.Tool is Ops.Paint.BrushToolKind.CloneStamp or Ops.Paint.BrushToolKind.HealingBrush)
             {
                 // The shared cache holds this stroke's own previews once they render, and its hit path
                 // does not check revisions, so a clone or a heal reading through it could sample the
                 // stroke's in-flight pixels. This compositor only ever composites the pinned baseline.
-                cloneCompositor = new Compositing.Compositor(
-                    new Compositing.LayerTreeCompositeProvider(),
-                    _runtime.Store
-                );
+                cloneCompositor = new Compositing.Compositor(new Compositing.LayerTreeCompositeProvider(), _runtime.Store);
                 sampler = new Compositing.CompositeSampler(cloneCompositor);
             }
-            var handler = Ops.Paint.BrushStrokeHandler.Create(
-                baseline,
-                sampler,
-                descriptor,
-                cloneCompositor
-            );
-            return new InteractiveSession(
-                this,
-                descriptor.ToInteractiveDescriptor(),
-                handler,
-                baseline
-            );
+            var handler = Ops.Paint.BrushStrokeHandler.Create(baseline, sampler, descriptor, cloneCompositor);
+            return new InteractiveSession(this, descriptor.ToInteractiveDescriptor(), handler, baseline);
         }
         catch
         {
@@ -322,9 +287,7 @@ public sealed partial class Document : IDisposable
         }
     }
 
-    public InteractiveSession<TValue> BeginInteractive<TValue>(
-        IInteractiveDescriptor<TValue> descriptor
-    )
+    public InteractiveSession<TValue> BeginInteractive<TValue>(IInteractiveDescriptor<TValue> descriptor)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
         // One gesture at a time: a second scrub would overwrite the single-slot baseline pin and leak
@@ -376,9 +339,7 @@ public sealed partial class Document : IDisposable
     /// <exception cref="DevelopSourceUnavailableException">
     /// The bottom layer is not a raster layer, so there are no pristine pixels to develop from.
     /// </exception>
-    public async Task<InteractiveSession<DevelopSessionValue>> BeginDevelopAsync(
-        CancellationToken ct = default
-    )
+    public async Task<InteractiveSession<DevelopSessionValue>> BeginDevelopAsync(CancellationToken ct = default)
     {
         // The same write gate every other writer takes, taken the same way. The seed below PUBLISHES,
         // and an unguarded publish races a command's own Publish and CloseAsync's drain — whose comment
@@ -403,17 +364,11 @@ public sealed partial class Document : IDisposable
             var source = state.Source;
             var sourceSize = source.Pixels.Size;
             if (sourceSize.Width <= 0 || sourceSize.Height <= 0)
-                throw new DevelopSourceUnavailableException(
-                    "This document's develop source has no pixels to develop from."
-                );
+                throw new DevelopSourceUnavailableException("This document's develop source has no pixels to develop from.");
             var session = BeginInteractive(new DevelopScrubDescriptor());
             try
             {
-                InstallDevelopComposite(
-                    source.Pixels,
-                    revision.Profile,
-                    (source as Develop.RawFileSource)?.Camera
-                );
+                InstallDevelopComposite(source.Pixels, revision.Profile, (source as Develop.RawFileSource)?.Camera);
             }
             catch
             {
@@ -449,11 +404,7 @@ public sealed partial class Document : IDisposable
         {
             CameraProfiles = _runtime.CameraProfiles,
             BaseShape = DevelopBaseShape.Of(baseLayer),
-            Geometry = new DevelopGeometry(
-                DevelopOrientation.Normal,
-                0,
-                new PointD(baseLayer.Offset.X, baseLayer.Offset.Y)
-            ),
+            Geometry = new DevelopGeometry(DevelopOrientation.Normal, 0, new PointD(baseLayer.Offset.X, baseLayer.Offset.Y)),
         };
     }
 
@@ -514,9 +465,7 @@ public sealed partial class Document : IDisposable
             provider = _developProvider ??= new DevelopCompositeProvider(
                 source,
                 _runtime.Store,
-                _runtime.Color.TryGetProfile(profile, out var resolved)
-                    ? resolved.RgbToXyz
-                    : Matrix3.SRgbToXyz,
+                _runtime.Color.TryGetProfile(profile, out var resolved) ? resolved.RgbToXyz : Matrix3.SRgbToXyz,
                 camera
             );
         }
@@ -561,18 +510,8 @@ public sealed partial class Document : IDisposable
         try
         {
             var current = _revisions.Current;
-            var ctx = new CommandContext(
-                current,
-                _revisions,
-                _runtime.Store,
-                _runtime.Diagnostics,
-                _runtime.Color,
-                progress,
-                ct
-            );
-            var tcs = new TaskCompletionSource<CommandResult>(
-                TaskCreationOptions.RunContinuationsAsynchronously
-            );
+            var ctx = new CommandContext(current, _revisions, _runtime.Store, _runtime.Diagnostics, _runtime.Color, progress, ct);
+            var tcs = new TaskCompletionSource<CommandResult>(TaskCreationOptions.RunContinuationsAsynchronously);
             // Discrete commands run on the Refine lane so they never jump ahead of interactive dab
             // rendering; per-document serialization is the write gate above (doc 01 §Engine hosting).
             _runtime.Workers.Enqueue(
@@ -625,10 +564,7 @@ public sealed partial class Document : IDisposable
                                 _compositor?.Invalidate(TileMath.TilesCovering(repaint));
                                 try
                                 {
-                                    Changed?.Invoke(
-                                        this,
-                                        new DocumentChangedEventArgs(next, repaint)
-                                    );
+                                    Changed?.Invoke(this, new DocumentChangedEventArgs(next, repaint));
                                 }
                                 catch
                                 {
@@ -653,8 +589,7 @@ public sealed partial class Document : IDisposable
                                     ex switch
                                     {
                                         InvalidLayerOperationException i => i.Reason.ToString(),
-                                        Ops.Paint.Inpainting.InpaintException p =>
-                                            p.Reason.ToString(),
+                                        Ops.Paint.Inpainting.InpaintException p => p.Reason.ToString(),
                                         _ => ex.GetType().Name,
                                     },
                                     ex.Message
@@ -738,9 +673,7 @@ public sealed partial class Document : IDisposable
         try
         {
             bundle = new TileDeltaBundle(sets);
-            var kind =
-                forcedKind
-                ?? (sets.Length > 0 ? HistoryEntryKind.Raster : HistoryEntryKind.Structural);
+            var kind = forcedKind ?? (sets.Length > 0 ? HistoryEntryKind.Raster : HistoryEntryKind.Structural);
             ((IHistoryRecorder)History).Record(
                 new HistoryRecord(
                     command.DisplayName,
@@ -773,9 +706,7 @@ public sealed partial class Document : IDisposable
         _revisions.Publish(anchor);
         // A structural entry carries no tile deltas (empty dirty): invalidate the whole canvas so a
         // visible structural undo (e.g. a reorder) still recomposites.
-        var region = dirty.IsEmpty
-            ? new RectI(0, 0, anchor.CanvasSize.Width, anchor.CanvasSize.Height)
-            : dirty;
+        var region = dirty.IsEmpty ? new RectI(0, 0, anchor.CanvasSize.Width, anchor.CanvasSize.Height) : dirty;
         _compositor?.Invalidate(TileMath.TilesCovering(region));
         try
         {
@@ -790,17 +721,12 @@ public sealed partial class Document : IDisposable
     // Mirrors ExecuteAsync's write-gate + Refine-lane + TCS discipline for a history action that
     // carries a CommandResult (undo/redo). Serializes with edits and interactive previews on the same
     // gate; cleanup inside the action happens-before any awaiter observes completion.
-    internal async Task<CommandResult> RunHistoryActionAsync(
-        Func<CommandResult> action,
-        CancellationToken ct
-    )
+    internal async Task<CommandResult> RunHistoryActionAsync(Func<CommandResult> action, CancellationToken ct)
     {
         await _writeGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            var tcs = new TaskCompletionSource<CommandResult>(
-                TaskCreationOptions.RunContinuationsAsynchronously
-            );
+            var tcs = new TaskCompletionSource<CommandResult>(TaskCreationOptions.RunContinuationsAsynchronously);
             _runtime.Workers.Enqueue(
                 EngineJob.FromAction(
                     JobLane.Refine,
@@ -848,11 +774,7 @@ public sealed partial class Document : IDisposable
     /// their pin because they validate a target in their constructor. Taking the baseline as a parameter
     /// rather than reading a field is what lets a second kind of session share this path at all.
     /// </summary>
-    internal Task PreviewInteractiveAsync(
-        DocumentCommand command,
-        DocumentRevision baseline,
-        CancellationToken ct
-    )
+    internal Task PreviewInteractiveAsync(DocumentCommand command, DocumentRevision baseline, CancellationToken ct)
     {
         return RunOnWriterLaneAsync(
             () =>
@@ -994,8 +916,7 @@ public sealed partial class Document : IDisposable
             // an IInteractiveSession gesture fold (Move/FreeTransform/TransformSelection/adjustment
             // scrub) — force Kind=Session so it records as one step named from the session, not
             // Raster/Structural.
-            result = await ExecuteAsync(command, HistoryEntryKind.Session, ct)
-                .ConfigureAwait(false);
+            result = await ExecuteAsync(command, HistoryEntryKind.Session, ct).ConfigureAwait(false);
         }
         catch
         {
@@ -1089,10 +1010,7 @@ public sealed partial class Document : IDisposable
         _revisions.PublishVolatile(baseline);
         // A preview may have published a larger canvas (a Develop crop-mode frame), and the area it
         // painted outside the baseline's canvas has to be repainted too.
-        var canvas = RectI.Union(
-            new RectI(0, 0, baseline.CanvasSize.Width, baseline.CanvasSize.Height),
-            _previewDirty
-        );
+        var canvas = RectI.Union(new RectI(0, 0, baseline.CanvasSize.Width, baseline.CanvasSize.Height), _previewDirty);
         _previewDirty = default;
         _compositor?.Invalidate(TileMath.TilesCovering(canvas));
         try

@@ -13,20 +13,11 @@ public sealed class AddLayerMaskCommand(LayerId Id, MaskInitialContent Content) 
     {
         var node = ctx.RequireLayer(Id);
         if (node.Mask is not null)
-            throw new InvalidLayerOperationException(
-                LayerOperationError.MaskStateInvalid,
-                "mask already present"
-            );
+            throw new InvalidLayerOperationException(LayerOperationError.MaskStateInvalid, "mask already present");
         var (surface, def) = Content switch
         {
-            MaskInitialContent.RevealAll => (
-                MaskSurface.CreateUniform(ctx.Revision.CanvasSize, 255),
-                (byte)255
-            ),
-            MaskInitialContent.HideAll => (
-                MaskSurface.CreateUniform(ctx.Revision.CanvasSize, 0),
-                (byte)0
-            ),
+            MaskInitialContent.RevealAll => (MaskSurface.CreateUniform(ctx.Revision.CanvasSize, 255), (byte)255),
+            MaskInitialContent.HideAll => (MaskSurface.CreateUniform(ctx.Revision.CanvasSize, 0), (byte)0),
             MaskInitialContent.FromSurface s => (s.Surface, (byte)0),
             // doc 02 §Layer operations: convert-selection-to-mask. The active selection already IS an
             // Alpha8 coverage surface on the revision, which is exactly what MaskSurface.FromSurface
@@ -41,25 +32,10 @@ public sealed class AddLayerMaskCommand(LayerId Id, MaskInitialContent Content) 
                     ),
                 (byte)0
             ),
-            _ => throw new InvalidLayerOperationException(
-                LayerOperationError.MaskStateInvalid,
-                "unknown mask initial content"
-            ),
+            _ => throw new InvalidLayerOperationException(LayerOperationError.MaskStateInvalid, "unknown mask initial content"),
         };
-        var mask = new LayerMask(
-            surface,
-            def,
-            new PointI(0, 0),
-            enabled: true,
-            linkedToLayer: true
-        );
-        var next = node.WithCommon(
-            node.Common with
-            {
-                Mask = mask,
-                ContentVersion = ctx.NextContentVersion(),
-            }
-        );
+        var mask = new LayerMask(surface, def, new PointI(0, 0), enabled: true, linkedToLayer: true);
+        var next = node.WithCommon(node.Common with { Mask = mask, ContentVersion = ctx.NextContentVersion() });
         ctx.MarkWholeCanvas();
         return ctx.With(root: TreeOps.Replace(ctx.Revision.Root, Id, next));
     }
@@ -96,24 +72,14 @@ public sealed class DeleteLayerMaskCommand(LayerId Id) : DocumentCommand
     {
         var node = ctx.RequireLayer(Id);
         if (node.Mask is null)
-            throw new InvalidLayerOperationException(
-                LayerOperationError.MaskStateInvalid,
-                "no mask"
-            );
-        var next = node.WithCommon(
-            node.Common with
-            {
-                Mask = null,
-                ContentVersion = ctx.NextContentVersion(),
-            }
-        );
+            throw new InvalidLayerOperationException(LayerOperationError.MaskStateInvalid, "no mask");
+        var next = node.WithCommon(node.Common with { Mask = null, ContentVersion = ctx.NextContentVersion() });
         ctx.MarkWholeCanvas();
         return ctx.With(root: TreeOps.Replace(ctx.Revision.Root, Id, next));
     }
 }
 
-public sealed class SetLayerMaskStateCommand(LayerId Id, bool? Enabled, bool? Linked)
-    : DocumentCommand
+public sealed class SetLayerMaskStateCommand(LayerId Id, bool? Enabled, bool? Linked) : DocumentCommand
 {
     public override string DisplayName => "Layer Mask State";
 
@@ -121,10 +87,7 @@ public sealed class SetLayerMaskStateCommand(LayerId Id, bool? Enabled, bool? Li
     {
         var node = ctx.RequireLayer(Id);
         if (node.Mask is null)
-            throw new InvalidLayerOperationException(
-                LayerOperationError.MaskStateInvalid,
-                "no mask"
-            );
+            throw new InvalidLayerOperationException(LayerOperationError.MaskStateInvalid, "no mask");
         var next = node.WithCommon(
             node.Common with
             {
@@ -145,12 +108,7 @@ internal static class MaskBake
     // the canvas coord (lx + offset.X, ly + offset.Y) — matching LayerCompositor.CompositeRaster. A
     // zero offset reduces to the historical layer-local sampling; a non-zero one (Move tool) no longer
     // misaligns the bake against the live composite.
-    internal static void MultiplyAlpha(
-        TileSurface color,
-        LayerMask mask,
-        SurfaceWriter dst,
-        PointI offset
-    )
+    internal static void MultiplyAlpha(TileSurface color, LayerMask mask, SurfaceWriter dst, PointI offset)
     {
         const int S = TileFormat.TileSize;
         var (tilesX, tilesY) = TileMath.TileCount(color.Size);

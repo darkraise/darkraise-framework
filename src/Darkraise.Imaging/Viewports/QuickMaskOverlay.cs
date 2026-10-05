@@ -1,5 +1,5 @@
-using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Tiles;
 
 namespace Darkraise.Imaging.Viewports;
@@ -26,10 +26,7 @@ internal static class QuickMaskOverlay
         int x0 = Math.Max(0, region.X);
         int x1 = Math.Min(Math.Min(region.Right, spec.OutputPixels.Width), stride / outBpp);
         int y0 = Math.Max(0, region.Y);
-        int y1 = Math.Min(
-            Math.Min(region.Bottom, spec.OutputPixels.Height),
-            buffer.Length / stride
-        );
+        int y1 = Math.Min(Math.Min(region.Bottom, spec.OutputPixels.Height), buffer.Length / stride);
         if (x1 <= x0 || y1 <= y0)
             return;
 
@@ -82,8 +79,7 @@ internal static class QuickMaskOverlay
                             }
                         }
                     }
-                    int mask =
-                        uniform >= 0 ? uniform : lease!.Pixels[((dy & 255) << 8) | (dx & 255)];
+                    int mask = uniform >= 0 ? uniform : lease!.Pixels[((dy & 255) << 8) | (dx & 255)];
                     int a = weight[mask];
                     if (a == 0)
                         continue;

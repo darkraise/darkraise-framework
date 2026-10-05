@@ -8,14 +8,7 @@ namespace Darkraise.Imaging.Ops.Paint.Inpainting;
 /// </summary>
 internal static class RingSmoothing
 {
-    internal static void LowPass(
-        float[] values,
-        float[] weights,
-        int width,
-        int height,
-        int channels,
-        int radius
-    )
+    internal static void LowPass(float[] values, float[] weights, int width, int height, int channels, int radius)
     {
         var smoothed = new float[values.Length];
         Span<double> acc = stackalloc double[channels];

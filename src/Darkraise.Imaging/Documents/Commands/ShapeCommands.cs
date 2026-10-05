@@ -16,9 +16,7 @@ public sealed class SetShapeContentCommand(LayerId id, ShapeContent content) : D
         ArgumentNullException.ThrowIfNull(content);
         var target = ShapeTarget.Require(ctx, id);
         ctx.EnsureUnlocked(target, LayerMutationKind.Pixels);
-        var next = target
-            .WithContent(content)
-            .WithCommon(target.Common with { ContentVersion = ctx.NextContentVersion() });
+        var next = target.WithContent(content).WithCommon(target.Common with { ContentVersion = ctx.NextContentVersion() });
         ctx.MarkWholeCanvas();
         return ctx.With(root: TreeOps.Replace(ctx.Revision.Root, id, next));
     }
@@ -29,8 +27,5 @@ internal static class ShapeTarget
     public static ShapeLayer Require(CommandContext ctx, LayerId id) =>
         ctx.RequireLayer(id) is ShapeLayer s
             ? s
-            : throw new InvalidLayerOperationException(
-                LayerOperationError.NotAShape,
-                $"Layer {id.Value} is not a shape layer"
-            );
+            : throw new InvalidLayerOperationException(LayerOperationError.NotAShape, $"Layer {id.Value} is not a shape layer");
 }

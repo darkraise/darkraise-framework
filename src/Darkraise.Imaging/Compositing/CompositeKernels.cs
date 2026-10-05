@@ -1,8 +1,8 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Documents;
 
 namespace Darkraise.Imaging.Compositing;
 
@@ -33,12 +33,7 @@ internal static class CompositeKernels
     /// mask·opacity replicated across its four lanes. The unpack is fused into the blend so a source
     /// row is never materialized as floats.
     /// </summary>
-    internal static void OverNormal8(
-        Span<float> acc,
-        ReadOnlySpan<byte> src,
-        ReadOnlySpan<float> cover,
-        int count
-    )
+    internal static void OverNormal8(Span<float> acc, ReadOnlySpan<byte> src, ReadOnlySpan<float> cover, int count)
     {
         ref float a = ref MemoryMarshal.GetReference(acc);
         ref readonly byte s = ref MemoryMarshal.GetReference(src);
@@ -58,25 +53,12 @@ internal static class CompositeKernels
         for (; i < count; i++)
         {
             int o = i * 4;
-            OverOnePixel(
-                acc,
-                o,
-                src[o + 2] / 255f,
-                src[o + 1] / 255f,
-                src[o] / 255f,
-                src[o + 3] / 255f,
-                cover[o]
-            );
+            OverOnePixel(acc, o, src[o + 2] / 255f, src[o + 1] / 255f, src[o] / 255f, src[o + 3] / 255f, cover[o]);
         }
     }
 
     /// <summary><see cref="OverNormal8"/> for a 16-bit-per-channel document.</summary>
-    internal static void OverNormal16(
-        Span<float> acc,
-        ReadOnlySpan<ushort> src,
-        ReadOnlySpan<float> cover,
-        int count
-    )
+    internal static void OverNormal16(Span<float> acc, ReadOnlySpan<ushort> src, ReadOnlySpan<float> cover, int count)
     {
         ref float a = ref MemoryMarshal.GetReference(acc);
         ref readonly ushort s = ref MemoryMarshal.GetReference(src);
@@ -95,15 +77,7 @@ internal static class CompositeKernels
         for (; i < count; i++)
         {
             int o = i * 4;
-            OverOnePixel(
-                acc,
-                o,
-                src[o + 2] / 65535f,
-                src[o + 1] / 65535f,
-                src[o] / 65535f,
-                src[o + 3] / 65535f,
-                cover[o]
-            );
+            OverOnePixel(acc, o, src[o + 2] / 65535f, src[o + 1] / 65535f, src[o] / 65535f, src[o + 3] / 65535f, cover[o]);
         }
     }
 
@@ -126,27 +100,13 @@ internal static class CompositeKernels
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void BlendOne(
-        ref float acc,
-        ref readonly float cover,
-        int offset,
-        Vector256<float> source
-    )
+    private static void BlendOne(ref float acc, ref readonly float cover, int offset, Vector256<float> source)
     {
         var backdrop = Vector256.LoadUnsafe(in acc, (nuint)offset);
-        Over(backdrop, source, source, Vector256.LoadUnsafe(in cover, (nuint)offset))
-            .StoreUnsafe(ref acc, (nuint)offset);
+        Over(backdrop, source, source, Vector256.LoadUnsafe(in cover, (nuint)offset)).StoreUnsafe(ref acc, (nuint)offset);
     }
 
-    private static void OverOnePixel(
-        Span<float> acc,
-        int o,
-        float sr,
-        float sg,
-        float sb,
-        float sa,
-        float cover
-    ) =>
+    private static void OverOnePixel(Span<float> acc, int o, float sr, float sg, float sb, float sa, float cover) =>
         BlendMath.OverPixel(
             BlendMode.Normal,
             acc[o],
@@ -245,18 +205,13 @@ internal static class CompositeKernels
             var bA = Vector256.Shuffle(backdrop, AlphaOfPixel);
             var notAS = one - aS;
             oA = aS + (bA * notAS);
-            term =
-                (((aS * (one - bA)) * source) + ((aS * bA) * blended)) + ((notAS * bA) * backdrop);
+            term = (((aS * (one - bA)) * source) + ((aS * bA) * blended)) + ((notAS * bA) * backdrop);
         }
         var result = term / oA;
         // A vanished pixel keeps the alpha the scalar path writes and zeroes the colour it leaves
         // undefined; the divide above has already produced a NaN there and this discards it.
         var vanished = Vector256.LessThanOrEqual(oA, Vector256<float>.Zero);
-        return Vector256.ConditionalSelect(
-            alphaLane,
-            oA,
-            Vector256.ConditionalSelect(vanished, Vector256<float>.Zero, result)
-        );
+        return Vector256.ConditionalSelect(alphaLane, oA, Vector256.ConditionalSelect(vanished, Vector256<float>.Zero, result));
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -289,9 +244,7 @@ internal static class CompositeKernels
                 var q1 = Round(in a, (i * 4) + 8, 255f, ceiling, ref seen);
                 var q2 = Round(in a, (i * 4) + 16, 255f, ceiling, ref seen);
                 var q3 = Round(in a, (i * 4) + 24, 255f, ceiling, ref seen);
-                Vector256
-                    .Narrow(Vector256.Narrow(q0, q1), Vector256.Narrow(q2, q3))
-                    .StoreUnsafe(ref d, (nuint)(i * 4));
+                Vector256.Narrow(Vector256.Narrow(q0, q1), Vector256.Narrow(q2, q3)).StoreUnsafe(ref d, (nuint)(i * 4));
             }
         }
         bool any = seen != Vector256<int>.Zero;
@@ -354,8 +307,7 @@ internal static class CompositeKernels
     {
         var v = Vector256.LoadUnsafe(in acc, (nuint)offset);
         seen |= Vector256.GreaterThan(v, Vector256<float>.Zero).AsInt32() & AlphaLane;
-        var scaled =
-            (Vector256.Shuffle(v, SwapRedBlue) * Vector256.Create(max)) + Vector256.Create(0.5f);
+        var scaled = (Vector256.Shuffle(v, SwapRedBlue) * Vector256.Create(max)) + Vector256.Create(0.5f);
         var whole = Vector256.ConvertToInt32(scaled);
         return Vector256.Min(Vector256.Max(whole, Vector256<int>.Zero).AsUInt32(), ceiling);
     }

@@ -1,7 +1,7 @@
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Raw;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 
@@ -80,12 +80,8 @@ public sealed class DevelopCompositeProvider : ICompositeProvider, IDisposable
     public bool RenderBaseTile(DocumentRevision revision, TileIndex tile, Span<byte> dst) =>
         RenderAtLevel(revision, 0, tile, dst);
 
-    public bool TryRenderLevelTile(
-        DocumentRevision revision,
-        int level,
-        TileIndex tile,
-        Span<byte> dst
-    ) => RenderAtLevel(revision, level, tile, dst);
+    public bool TryRenderLevelTile(DocumentRevision revision, int level, TileIndex tile, Span<byte> dst) =>
+        RenderAtLevel(revision, level, tile, dst);
 
     private bool RenderAtLevel(DocumentRevision revision, int level, TileIndex tile, Span<byte> dst)
     {
@@ -104,8 +100,7 @@ public sealed class DevelopCompositeProvider : ICompositeProvider, IDisposable
                 _pyramid,
                 plan.Spatial.HasCoarse ? CoarseFor(plan) : null,
                 state.Geometry,
-                state.PreviewFrame
-                    ?? new RectD(0, 0, revision.CanvasSize.Width, revision.CanvasSize.Height),
+                state.PreviewFrame ?? new RectD(0, 0, revision.CanvasSize.Width, revision.CanvasSize.Height),
                 level,
                 new RectI(tile.X * S, tile.Y * S, S, S),
                 dst,
@@ -118,8 +113,7 @@ public sealed class DevelopCompositeProvider : ICompositeProvider, IDisposable
         var placement = new VignettePlacement(
             level,
             Matrix3x2D.Identity,
-            state.PreviewFrame
-                ?? new RectD(0, 0, revision.CanvasSize.Width, revision.CanvasSize.Height)
+            state.PreviewFrame ?? new RectD(0, 0, revision.CanvasSize.Width, revision.CanvasSize.Height)
         );
         if (plan.HasSpatial)
         {
@@ -214,16 +208,10 @@ public sealed class DevelopCompositeProvider : ICompositeProvider, IDisposable
     /// <c>docs/v0.22-deferred-findings.md</c> §8 rather than fixed here because reaching it needs a
     /// file that fails one read and succeeds the next.</para>
     /// </summary>
-    private CameraColorSource? ColorSourceFor(
-        DevelopParameters parameters,
-        Formats.Dcp.ICameraProfileResolver? profiles
-    )
+    private CameraColorSource? ColorSourceFor(DevelopParameters parameters, Formats.Dcp.ICameraProfileResolver? profiles)
     {
         string id = parameters.CameraProfileId ?? "";
-        if (
-            _colorSourceIdentity is { } previous
-            && string.Equals(previous, id, StringComparison.Ordinal)
-        )
+        if (_colorSourceIdentity is { } previous && string.Equals(previous, id, StringComparison.Ordinal))
             return _colorSource;
         _colorSource = DevelopColorSource.For(_camera, parameters, profiles);
         _colorSourceIdentity = id;
