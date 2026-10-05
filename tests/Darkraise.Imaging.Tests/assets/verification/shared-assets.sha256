@@ -1,0 +1,5 @@
+e40aced09ce867d51a4ee4160bca2c5d5b476ba8b1fa5707244a3536adb3c832  golden/blend-modes/inputs/backdrop.png
+9bb3e2db6fc1e7d39a0f85ca8c51df7b51672d3423d4fdb342f704c2caebf4ae  golden/blend-modes/inputs/source.png
+6696c0fd11f9271535dde578aa554e63284e84bbc11e12d03228c88d84e8b458  corpus/dcp/sony-ilce6400-adobe-standard-no-tables.dcp
+9d5f0bef5a089823f3da8c38c64fe284ad4635796222315922b7415c46049001  corpus/dcp/sony-ilce6400-adobe-standard.dcp
+74cb11b9fbf6efe132ec9aae875df7c1187f4e661b7a85691818cead747c1e6b  raw-fixtures/sony-ilce6400.camera.txt
