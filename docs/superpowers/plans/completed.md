@@ -1,0 +1,1 @@
+- 2026-10-05 `docs/superpowers/plans/2026-10-05-imaging-1a-seams.md` — merged into `main` at 3a709ee8 (darkfoto repository)
