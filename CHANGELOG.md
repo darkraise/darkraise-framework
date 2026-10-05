@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `Darkraise.Imaging`: a tiled, layered image engine (documents, layers and history, compositing and
+  blend modes, colour management with a managed ICC reader, raw develop, `.dfp`, PSD and WIC formats,
+  text and shapes), moved from darkfoto. Windows only, NativeAOT compatible, references only .NET; raw
+  and WebP decoders plug in through `IRawDecoder` and `IImageCodecPlugin`.
+- `Darkraise.Imaging.Testing`: image comparison, tolerance tables and asset registers for imaging tests
+  (not packed).
 - `AppZoom` (`Darkraise.Win32UI.Core`): app-wide zoom on a −8..+8 level ladder (factor 1.2 per step)
   with the Ctrl+= / Ctrl+- / Ctrl+0 chords, checked in every window ahead of `Window.AppPreviewKeyDown`.
 - `ApplicationConfiguration.EnableZoom`, `PersistZoom` (a `"zoom"` settings section) and

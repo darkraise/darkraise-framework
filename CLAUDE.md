@@ -64,6 +64,7 @@ branch is checked out, and the bug it fixed comes back.
 ## Key Design Principles
 
 1. **Zero Dependencies in Core** - `Darkraise` uses only .NET BCL. Third-party dependencies go in separate projects.
+1a. **Darkraise.Imaging is Windows-only and references only .NET** - WIC, DirectWrite and other Windows system DLLs are allowed; third-party native libraries are not (raw and WebP decoders are host plug-ins). Its tests use xUnit v3 under Microsoft Testing Platform: `tools/test-imaging.sh`.
 2. **Core DI First** - Use `ServiceContainer` (`IServiceRegistry`, `IServiceResolver`). MS DI only for external frameworks (ASP.NET Core).
 3. **Target Framework** - .NET 10 (`net10.0`), WPF projects use `net10.0-windows`; source generators target `netstandard2.0` (Roslyn requirement)
 4. **Modern C#** - Primary constructors, file-scoped namespaces, collection expressions
