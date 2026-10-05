@@ -7,6 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ```bash
 tools/build.sh [project|solution]        # dotnet build; diagnostics printed once (MSBuild double-emits), errors never filtered
 tools/test.sh [filter] [--no-build]      # dotnet test with a timeout; failures once; leftover testhosts killed; build server shut down
+tools/test-imaging.sh [namespace] [--no-build]  # Darkraise.Imaging.Tests (Microsoft Testing Platform), one namespace shard per process
 tools/capture.sh <page label|index>...   # headless PNG of demo pages (--mode dark,light --preset glass); prints the file paths
 tools/app.sh demo|modder start|stop|log  # run the Win32UI demo or the modder with a recorded PID
 pwsh -NoProfile -File tools/orphans.ps1  # list stray darkraise processes (-Kill only when the owner asks)

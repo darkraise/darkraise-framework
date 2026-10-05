@@ -15,6 +15,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          lfs: true
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -30,6 +32,10 @@ jobs:
       # ~2x slower and fail them without any regression. They still run locally via tools/test.sh.
       - name: Test
         run: dotnet test tests/Darkraise.Tests/Darkraise.Tests.csproj --no-build -c Release --filter "Category!=Timing" --logger "trx"
+
+      # Microsoft Testing Platform, not VSTest: the suite is its own executable.
+      - name: Imaging tests
+        run: tests/Darkraise.Imaging.Tests/bin/Release/net10.0/Darkraise.Imaging.Tests.exe
 
       - name: Upload test results
         if: failure()
