@@ -1,7 +1,7 @@
 using System.IO.Compression;
+using Darkraise.Imaging;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Psd;
-using Darkraise.Imaging;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats;

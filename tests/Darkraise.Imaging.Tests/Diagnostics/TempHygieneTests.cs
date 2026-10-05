@@ -1,5 +1,5 @@
-using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Gpu;
+using Darkraise.Imaging.Testing;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Diagnostics;
@@ -21,9 +21,7 @@ public sealed class TempHygieneTests : IDisposable
     private readonly DateTimeOffset _now = new(2026, 9, 7, 12, 0, 0, TimeSpan.Zero);
 
     /// <summary>A private stand-in for <c>%TEMP%</c>, so no test here can touch the real one.</summary>
-    private readonly string _root = Directory
-        .CreateTempSubdirectory("df-temphygiene-tests-")
-        .FullName;
+    private readonly string _root = Directory.CreateTempSubdirectory("df-temphygiene-tests-").FullName;
 
     public void Dispose()
     {
@@ -37,8 +35,7 @@ public sealed class TempHygieneTests : IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    private int Sweep(string? protectedPath = null) =>
-        TempHygiene.Sweep(_root, Bar, EvidenceBar, _now, protectedPath);
+    private int Sweep(string? protectedPath = null) => TempHygiene.Sweep(_root, Bar, EvidenceBar, _now, protectedPath);
 
     private string Dir(string name, TimeSpan age)
     {
@@ -69,10 +66,7 @@ public sealed class TempHygieneTests : IDisposable
         int removed = Sweep();
 
         Assert.False(Directory.Exists(shell), "a stale darkfoto-shell-* directory should be swept");
-        Assert.False(
-            Directory.Exists(rawReopen),
-            "a stale df-rawreopen-* directory should be swept"
-        );
+        Assert.False(Directory.Exists(rawReopen), "a stale df-rawreopen-* directory should be swept");
         Assert.Equal(2, removed);
     }
 
@@ -150,10 +144,7 @@ public sealed class TempHygieneTests : IDisposable
             "the Visual Studio installer's own random-named payload directories must survive — they are "
                 + "the bulk of %TEMP% on a dev box and none of darkfoto's business"
         );
-        Assert.True(
-            Directory.Exists(looksClose),
-            "prefix matching must be anchored: 'darkfotoish-' is not 'darkfoto-'"
-        );
+        Assert.True(Directory.Exists(looksClose), "prefix matching must be anchored: 'darkfotoish-' is not 'darkfoto-'");
         Assert.True(System.IO.File.Exists(file), "an unrelated file must survive");
         Assert.Equal(0, removed);
     }
@@ -186,17 +177,11 @@ public sealed class TempHygieneTests : IDisposable
     public void FreshOwnedEntries_AreLeftAlone()
     {
         string live = Dir("darkfoto-shell-" + Path.GetRandomFileName(), TimeSpan.FromMinutes(5));
-        string justUnder = Dir(
-            "df-ghost-" + Path.GetRandomFileName(),
-            Bar - TimeSpan.FromMinutes(1)
-        );
+        string justUnder = Dir("df-ghost-" + Path.GetRandomFileName(), Bar - TimeSpan.FromMinutes(1));
 
         int removed = Sweep();
 
-        Assert.True(
-            Directory.Exists(live),
-            "a directory a concurrently running test process may still be using must survive"
-        );
+        Assert.True(Directory.Exists(live), "a directory a concurrently running test process may still be using must survive");
         Assert.True(Directory.Exists(justUnder), "the age bar is a floor, not a rounding target");
         Assert.Equal(0, removed);
     }
@@ -211,14 +196,8 @@ public sealed class TempHygieneTests : IDisposable
     [Fact]
     public void Evidence_OutlivesTheScratchBar()
     {
-        string transcript = File_(
-            "darkfoto-guiverify-run-20260904-180000-000-1234.log",
-            TimeSpan.FromDays(3)
-        );
-        string capture = File_(
-            "darkfoto-guiverify-pan-moves-the-picture-20260904-180000-000.png",
-            TimeSpan.FromDays(3)
-        );
+        string transcript = File_("darkfoto-guiverify-run-20260904-180000-000-1234.log", TimeSpan.FromDays(3));
+        string capture = File_("darkfoto-guiverify-pan-moves-the-picture-20260904-180000-000.png", TimeSpan.FromDays(3));
 
         int removed = Sweep();
 
@@ -230,14 +209,8 @@ public sealed class TempHygieneTests : IDisposable
     [Fact]
     public void StaleEvidence_IsDeletedAfterItsOwnBar()
     {
-        string transcript = File_(
-            "darkfoto-guiverify-run-20260801-180000-000-1234.log",
-            TimeSpan.FromDays(15)
-        );
-        string capture = File_(
-            "darkfoto-guiverify-pan-moves-the-picture-20260801-180000-000.png",
-            TimeSpan.FromDays(15)
-        );
+        string transcript = File_("darkfoto-guiverify-run-20260801-180000-000-1234.log", TimeSpan.FromDays(15));
+        string capture = File_("darkfoto-guiverify-pan-moves-the-picture-20260801-180000-000.png", TimeSpan.FromDays(15));
 
         int removed = Sweep();
 
@@ -268,14 +241,8 @@ public sealed class TempHygieneTests : IDisposable
 
         int removed = Sweep(protectedPath: preserved);
 
-        Assert.True(
-            Directory.Exists(preserved),
-            "the preserved recovery root must survive, however stale it looks"
-        );
-        Assert.False(
-            Directory.Exists(sibling),
-            "protection is per path, not per container: a stale sibling still goes"
-        );
+        Assert.True(Directory.Exists(preserved), "the preserved recovery root must survive, however stale it looks");
+        Assert.False(Directory.Exists(sibling), "protection is per path, not per container: a stale sibling still goes");
         Assert.True(Directory.Exists(container));
         Assert.Equal(1, removed);
     }
@@ -288,10 +255,7 @@ public sealed class TempHygieneTests : IDisposable
 
         int removed = Sweep(protectedPath: deeper);
 
-        Assert.True(
-            Directory.Exists(shell),
-            "an entry with the recovery root somewhere beneath it must survive"
-        );
+        Assert.True(Directory.Exists(shell), "an entry with the recovery root somewhere beneath it must survive");
         Assert.Equal(0, removed);
     }
 
@@ -304,10 +268,7 @@ public sealed class TempHygieneTests : IDisposable
         int removed = Sweep(protectedPath: _root);
 
         Assert.True(Directory.Exists(shell));
-        Assert.True(
-            Directory.Exists(emptyContainer),
-            "an emptied container under the recovery root is not removed either"
-        );
+        Assert.True(Directory.Exists(emptyContainer), "an emptied container under the recovery root is not removed either");
         Assert.Equal(0, removed);
     }
 
@@ -379,23 +340,11 @@ public sealed class TempHygieneTests : IDisposable
         string tmp = Path.Combine(_root, "tmp");
         string session = Path.Combine(_root, "AppData", "Local", "Temp", "2");
 
-        Assert.False(
-            TempHygiene.IsTempRoot(profile, []),
-            "the user-profile fallback must be refused"
-        );
-        Assert.False(
-            TempHygiene.IsTempRoot(windows, []),
-            "the Windows-directory fallback must be refused"
-        );
-        Assert.True(
-            TempHygiene.IsTempRoot(temp, []),
-            "a root whose leaf is Temp is the ordinary case"
-        );
+        Assert.False(TempHygiene.IsTempRoot(profile, []), "the user-profile fallback must be refused");
+        Assert.False(TempHygiene.IsTempRoot(windows, []), "the Windows-directory fallback must be refused");
+        Assert.True(TempHygiene.IsTempRoot(temp, []), "a root whose leaf is Temp is the ordinary case");
         Assert.True(TempHygiene.IsTempRoot(tmp, []), "and so is /tmp");
-        Assert.True(
-            TempHygiene.IsTempRoot(session, [session]),
-            "a per-session Temp\\2 is fine when TMP or TEMP names it"
-        );
+        Assert.True(TempHygiene.IsTempRoot(session, [session]), "a per-session Temp\\2 is fine when TMP or TEMP names it");
         Assert.False(
             TempHygiene.IsTempRoot(profile, [Path.Combine(_root, "elsewhere"), null, ""]),
             "a declared temp path somewhere else does not license the profile"
@@ -407,12 +356,7 @@ public sealed class TempHygieneTests : IDisposable
     [Fact]
     public void MissingRoot_IsNotAnError()
     {
-        int removed = TempHygiene.Sweep(
-            Path.Combine(_root, "no-such-directory"),
-            Bar,
-            EvidenceBar,
-            _now
-        );
+        int removed = TempHygiene.Sweep(Path.Combine(_root, "no-such-directory"), Bar, EvidenceBar, _now);
 
         Assert.Equal(0, removed);
     }
@@ -432,14 +376,7 @@ public sealed class TempHygieneTests : IDisposable
         string locked = Dir("df-locked-" + Guid32(), TimeSpan.FromDays(3));
         string other = Dir("df-sweepable-" + Guid32(), TimeSpan.FromDays(3));
 
-        using (
-            var hold = new FileStream(
-                Path.Combine(locked, "held.bin"),
-                FileMode.Create,
-                FileAccess.Write,
-                FileShare.None
-            )
-        )
+        using (var hold = new FileStream(Path.Combine(locked, "held.bin"), FileMode.Create, FileAccess.Write, FileShare.None))
         {
             Directory.SetLastWriteTimeUtc(locked, (_now - TimeSpan.FromDays(3)).UtcDateTime);
 
@@ -472,12 +409,7 @@ public sealed class TempHygieneTests : IDisposable
         string scratch = runtime.Scratch.FilePath;
         Assert.Equal(_root, Path.GetDirectoryName(scratch));
 
-        int removed = TempHygiene.Sweep(
-            _root,
-            Bar,
-            EvidenceBar,
-            DateTimeOffset.UtcNow + TimeSpan.FromDays(400)
-        );
+        int removed = TempHygiene.Sweep(_root, Bar, EvidenceBar, DateTimeOffset.UtcNow + TimeSpan.FromDays(400));
 
         Assert.True(
             System.IO.File.Exists(scratch),

@@ -1,13 +1,13 @@
 using System.Collections.Immutable;
 using System.Runtime.InteropServices;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
 using Darkraise.Imaging.Ops.Paint;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Selections.Commands;
-using Darkraise.Imaging.Color;
-using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
 
@@ -15,8 +15,7 @@ namespace Darkraise.Imaging.Tests.Paint;
 
 // Paints every pixel of a raster layer from a function of its CANVAS coordinate. The function answers a
 // grey level and an alpha in 0..1, so one picture definition serves 8- and 16-bit documents.
-file sealed class PaintFunctionCommand(LayerId layer, Func<int, int, (double V, double A)> pixel)
-    : DocumentCommand
+file sealed class PaintFunctionCommand(LayerId layer, Func<int, int, (double V, double A)> pixel) : DocumentCommand
 {
     public override string DisplayName => "Paint function";
 
@@ -64,20 +63,12 @@ file sealed class PaintFunctionCommand(LayerId layer, Func<int, int, (double V, 
         var surface = writer.Complete(out var delta);
         ctx.RecordDelta(delta);
         ctx.MarkWholeCanvas();
-        return ctx.With(
-            root: TreeOps.Replace(
-                ctx.Revision.Root,
-                node.Id,
-                node.WithSurface(surface, node.Offset)
-            )
-        );
+        return ctx.With(root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(surface, node.Offset)));
     }
 
-    private static byte To8(double v) =>
-        (byte)Math.Round(Math.Clamp(v, 0, 1) * 255, MidpointRounding.AwayFromZero);
+    private static byte To8(double v) => (byte)Math.Round(Math.Clamp(v, 0, 1) * 255, MidpointRounding.AwayFromZero);
 
-    private static ushort To16(double v) =>
-        (ushort)Math.Round(Math.Clamp(v, 0, 1) * 65535, MidpointRounding.AwayFromZero);
+    private static ushort To16(double v) => (ushort)Math.Round(Math.Clamp(v, 0, 1) * 65535, MidpointRounding.AwayFromZero);
 }
 
 // FR-TOOL-09 (D86-D91). Every test drives a real Document.BeginBrushStroke gesture.
@@ -92,17 +83,14 @@ public sealed class HealingBrushTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     // Period 9 in both axes: a clone offset that is a multiple of 9 lands the source's texture exactly in
     // phase with the target's, so only the base brightness differs between them.
-    private static double Texture(int x, int y) =>
-        0.06 * Math.Sin(2 * Math.PI * x / 9.0) * Math.Sin(2 * Math.PI * y / 9.0);
+    private static double Texture(int x, int y) => 0.06 * Math.Sin(2 * Math.PI * x / 9.0) * Math.Sin(2 * Math.PI * y / 9.0);
 
     // Lit on the left half, shadow on the right, both carrying the same texture.
-    private static (double V, double A) LitAndShadow(int x, int y) =>
-        ((x < Size / 2 ? Lit : Shadow) + Texture(x, y), 1.0);
+    private static (double V, double A) LitAndShadow(int x, int y) => ((x < Size / 2 ? Lit : Shadow) + Texture(x, y), 1.0);
 
     private static RasterLayer Raster(
         LayerId id,
@@ -120,19 +108,7 @@ public sealed class HealingBrushTests
             : depth == ColorDepth.Bpc8 ? 0xFF000000ul
             : 0xFFFF_0000_0000_0000ul;
         return new RasterLayer(
-            new LayerCommon(
-                id,
-                $"L{id.Value}",
-                true,
-                1f,
-                1f,
-                BlendMode.Normal,
-                locks,
-                false,
-                null,
-                LayerEffectStack.Empty,
-                0
-            ),
+            new LayerCommon(id, $"L{id.Value}", true, 1f, 1f, BlendMode.Normal, locks, false, null, LayerEffectStack.Empty, 0),
             TileSurface.CreateUniform(size, format, fill, store),
             offset
         );
@@ -142,9 +118,7 @@ public sealed class HealingBrushTests
     private static Document DocWith(EngineRuntime e, ColorDepth depth, params RasterLayer[] layers)
     {
         var canvas = new SizeI(Size, Size);
-        var root = GroupLayer
-            .NewRoot(canvas)
-            .WithChildren(ImmutableArray.Create<LayerNode>(layers));
+        var root = GroupLayer.NewRoot(canvas).WithChildren(ImmutableArray.Create<LayerNode>(layers));
         var rev0 = new DocumentRevision(
             new RevisionId(0),
             canvas,
@@ -163,19 +137,10 @@ public sealed class HealingBrushTests
         return new Document(e, DocumentId.New(), rev0);
     }
 
-    private static async Task Paint(
-        Document doc,
-        LayerId layer,
-        Func<int, int, (double V, double A)> pixel
-    ) =>
-        Assert.True(
-            (await doc.ExecuteAsync(new PaintFunctionCommand(layer, pixel), ct: Ct)).Succeeded
-        );
+    private static async Task Paint(Document doc, LayerId layer, Func<int, int, (double V, double A)> pixel) =>
+        Assert.True((await doc.ExecuteAsync(new PaintFunctionCommand(layer, pixel), ct: Ct)).Succeeded);
 
-    private static async Task<Document> LitShadowDoc(
-        EngineRuntime e,
-        ColorDepth depth = ColorDepth.Bpc8
-    )
+    private static async Task<Document> LitShadowDoc(EngineRuntime e, ColorDepth depth = ColorDepth.Bpc8)
     {
         var doc = DocWith(e, depth, Raster(Background, new SizeI(Size, Size), depth, e.Store));
         await Paint(doc, Background, LitAndShadow);
@@ -206,17 +171,11 @@ public sealed class HealingBrushTests
             },
         };
 
-    private static async Task Draw(
-        Document doc,
-        BrushStrokeDescriptor d,
-        params (double X, double Y)[] points
-    )
+    private static async Task Draw(Document doc, BrushStrokeDescriptor d, params (double X, double Y)[] points)
     {
         using var s = doc.BeginBrushStroke(d);
         foreach (var (x, y) in points)
-            s.Update(
-                InteractiveInput.Stroke(new StrokePoint(new PointD(x, y), 1f, PointerKind.Mouse, 0))
-            );
+            s.Update(InteractiveInput.Stroke(new StrokePoint(new PointD(x, y), 1f, PointerKind.Mouse, 0)));
         Assert.True((await s.CommitAsync(Ct)).Succeeded);
     }
 
@@ -284,12 +243,7 @@ public sealed class HealingBrushTests
         await using var e = NewEngine();
         var doc = await LitShadowDoc(e);
         Assert.True(
-            (
-                await doc.ExecuteAsync(
-                    new AddLayerMaskCommand(Background, new MaskInitialContent.RevealAll()),
-                    ct: Ct
-                )
-            ).Succeeded
+            (await doc.ExecuteAsync(new AddLayerMaskCommand(Background, new MaskInitialContent.RevealAll()), ct: Ct)).Succeeded
         );
 
         Assert.Throws<NotSupportedException>(() =>
@@ -313,18 +267,10 @@ public sealed class HealingBrushTests
         var doc = DocWith(
             e,
             ColorDepth.Bpc8,
-            Raster(
-                Background,
-                new SizeI(Size, Size),
-                ColorDepth.Bpc8,
-                e.Store,
-                locks: LayerLocks.Pixels
-            )
+            Raster(Background, new SizeI(Size, Size), ColorDepth.Bpc8, e.Store, locks: LayerLocks.Pixels)
         );
 
-        Assert.Throws<LayerLockedException>(() =>
-            doc.BeginBrushStroke(Heal(Background, From(63, 128)))
-        );
+        Assert.Throws<LayerLockedException>(() => doc.BeginBrushStroke(Heal(Background, From(63, 128))));
     }
 
     [Fact]
@@ -358,10 +304,7 @@ public sealed class HealingBrushTests
             double dx = bx - ax,
                 dy = by - ay;
             double t = Math.Clamp(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy), 0, 1);
-            best = Math.Min(
-                best,
-                Math.Sqrt(Math.Pow(px - ax - t * dx, 2) + Math.Pow(py - ay - t * dy, 2))
-            );
+            best = Math.Min(best, Math.Sqrt(Math.Pow(px - ax - t * dx, 2) + Math.Pow(py - ay - t * dy, 2)));
         }
         return best;
     }
@@ -440,13 +383,8 @@ public sealed class HealingBrushTests
 
         await Draw(doc, Heal(Background, From(198 - shift, 128)), InShadow);
 
-        var correction = Stats(
-            edge.Select(p => Read(doc, Background, p.X, p.Y).V - LitAndShadow(p.X - shift, p.Y).V)
-        );
-        Assert.True(
-            correction.Sd < 0.0128,
-            $"the correction's spread along the edge is {correction.Sd}"
-        );
+        var correction = Stats(edge.Select(p => Read(doc, Background, p.X, p.Y).V - LitAndShadow(p.X - shift, p.Y).V));
+        Assert.True(correction.Sd < 0.0128, $"the correction's spread along the edge is {correction.Sd}");
     }
 
     // A halo is a band of the wrong brightness along the edge. The band just inside the stroke must
@@ -457,11 +395,7 @@ public sealed class HealingBrushTests
     public async Task AHeal_LeavesNoHaloAlongItsEdge(bool flatTarget)
     {
         await using var e = NewEngine();
-        var doc = DocWith(
-            e,
-            ColorDepth.Bpc8,
-            Raster(Background, new SizeI(Size, Size), ColorDepth.Bpc8, e.Store)
-        );
+        var doc = DocWith(e, ColorDepth.Bpc8, Raster(Background, new SizeI(Size, Size), ColorDepth.Bpc8, e.Store));
         await Paint(
             doc,
             Background,
@@ -473,10 +407,8 @@ public sealed class HealingBrushTests
 
         await Draw(doc, Heal(Background, From(OutOfPhaseSourceX, 128)), InShadow);
 
-        double inner = Band(InShadow, Radius - 4, Radius - 1)
-            .Average(p => Read(doc, Background, p.X, p.Y).V);
-        double outer = Band(InShadow, Radius + 1, Radius + 4)
-            .Average(p => Read(doc, Background, p.X, p.Y).V);
+        double inner = Band(InShadow, Radius - 4, Radius - 1).Average(p => Read(doc, Background, p.X, p.Y).V);
+        double outer = Band(InShadow, Radius + 1, Radius + 4).Average(p => Read(doc, Background, p.X, p.Y).V);
         Assert.InRange(inner - outer, -3 / 255.0, 3 / 255.0);
     }
 
@@ -492,10 +424,7 @@ public sealed class HealingBrushTests
         await Paint(
             blemished,
             Background,
-            (x, y) =>
-                Math.Pow(x + 0.5 - 210, 2) + Math.Pow(y + 0.5 - 128, 2) <= 25
-                    ? (0.0, 1.0)
-                    : LitAndShadow(x, y)
+            (x, y) => Math.Pow(x + 0.5 - 210, 2) + Math.Pow(y + 0.5 - 128, 2) <= 25 ? (0.0, 1.0) : LitAndShadow(x, y)
         );
         Assert.NotEqual(LayerBytes(clean, Background), LayerBytes(blemished, Background));
 
@@ -514,22 +443,13 @@ public sealed class HealingBrushTests
     {
         await using var e = NewEngine();
         (double, double)[] path = [(150, 128), (170, 128), (190, 128)];
-        var clone = new CloneOptions(
-            new PointD(180, 128),
-            null,
-            Aligned: true,
-            SampleAllLayers: true
-        );
+        var clone = new CloneOptions(new PointD(180, 128), null, Aligned: true, SampleAllLayers: true);
 
         var previewed = await LitShadowDoc(e);
         using (var s = previewed.BeginBrushStroke(Heal(Background, clone)))
         {
             foreach (var (x, y) in path)
-                s.Update(
-                    InteractiveInput.Stroke(
-                        new StrokePoint(new PointD(x, y), 1f, PointerKind.Mouse, 0)
-                    )
-                );
+                s.Update(InteractiveInput.Stroke(new StrokePoint(new PointD(x, y), 1f, PointerKind.Mouse, 0)));
             await ((InteractiveSession)s).WaitForIdleForTests();
             using (
                 previewed.Composite.ReadCompositeRegion(
@@ -545,10 +465,7 @@ public sealed class HealingBrushTests
         var direct = await LitShadowDoc(e);
         await Draw(
             direct,
-            Heal(
-                Background,
-                new CloneOptions(new PointD(180, 128), null, Aligned: true, SampleAllLayers: true)
-            ),
+            Heal(Background, new CloneOptions(new PointD(180, 128), null, Aligned: true, SampleAllLayers: true)),
             path
         );
 
@@ -567,11 +484,7 @@ public sealed class HealingBrushTests
         using (var s = doc.BeginBrushStroke(Heal(Background, From(InPhaseSourceX, 128))))
         {
             foreach (var (x, y) in InShadow)
-                s.Update(
-                    InteractiveInput.Stroke(
-                        new StrokePoint(new PointD(x, y), 1f, PointerKind.Mouse, 0)
-                    )
-                );
+                s.Update(InteractiveInput.Stroke(new StrokePoint(new PointD(x, y), 1f, PointerKind.Mouse, 0)));
             await ((InteractiveSession)s).WaitForIdleForTests();
             previewInside = Read(doc, Background, 205, 128).V;
             preview = LayerBytes(doc, Background);
@@ -604,11 +517,7 @@ public sealed class HealingBrushTests
     public async Task ASelection_LimitsTheHeal_AndTheHealIsSeamlessAtItsEdge()
     {
         await using var e = NewEngine();
-        var doc = DocWith(
-            e,
-            ColorDepth.Bpc8,
-            Raster(Background, new SizeI(Size, Size), ColorDepth.Bpc8, e.Store)
-        );
+        var doc = DocWith(e, ColorDepth.Bpc8, Raster(Background, new SizeI(Size, Size), ColorDepth.Bpc8, e.Store));
         await Paint(doc, Background, (x, y) => x >= 214 ? (0.95, 1.0) : LitAndShadow(x, y));
         Assert.True(
             (
@@ -622,8 +531,7 @@ public sealed class HealingBrushTests
                 )
             ).Succeeded
         );
-        var original = Band(InShadow, 0, Radius + 4)
-            .ToDictionary(p => p, p => Read(doc, Background, p.X, p.Y).V);
+        var original = Band(InShadow, 0, Radius + 4).ToDictionary(p => p, p => Read(doc, Background, p.X, p.Y).V);
 
         await Draw(doc, Heal(Background, From(InPhaseSourceX, 128)), InShadow);
 
@@ -655,20 +563,11 @@ public sealed class HealingBrushTests
         // sits at x = 219. The opaque band is measured from the dabs, not the input path.
         (double X, double Y)[] painted = [(198, 128), (219, 128)];
         var inside = Band(painted, 0, Radius - 2);
-        double surroundMean = Band(InShadow, Radius + 1, Radius + 4)
-            .Average(p => Read(doc, Background, p.X, p.Y).V);
+        double surroundMean = Band(InShadow, Radius + 1, Radius + 4).Average(p => Read(doc, Background, p.X, p.Y).V);
 
         await Draw(
             doc,
-            Heal(
-                Retouch,
-                new CloneOptions(
-                    new PointD(InPhaseSourceX, 128),
-                    null,
-                    Aligned: true,
-                    SampleAllLayers: true
-                )
-            ),
+            Heal(Retouch, new CloneOptions(new PointD(InPhaseSourceX, 128), null, Aligned: true, SampleAllLayers: true)),
             InShadow
         );
 
@@ -686,11 +585,7 @@ public sealed class HealingBrushTests
     {
         await using var e = NewEngine();
         var offset = new PointI(-64, 0);
-        var doc = DocWith(
-            e,
-            ColorDepth.Bpc8,
-            Raster(Background, new SizeI(Size + 64, Size), ColorDepth.Bpc8, e.Store, offset)
-        );
+        var doc = DocWith(e, ColorDepth.Bpc8, Raster(Background, new SizeI(Size + 64, Size), ColorDepth.Bpc8, e.Store, offset));
         await Paint(doc, Background, (x, y) => ((x < 64 ? Shadow : Lit) + Texture(x, y), 1.0));
         int[] xs = [-5, 15]; // canvas x: off the canvas, then on it
         var before = xs.Select(x => Read(doc, Background, x, 128).V).ToArray();
@@ -699,11 +594,7 @@ public sealed class HealingBrushTests
         await Draw(doc, Heal(Background, From(134, 128)), (-10, 128), (5, 128), (20, 128));
 
         for (int i = 0; i < xs.Length; i++)
-            Assert.InRange(
-                Read(doc, Background, xs[i], 128).V,
-                before[i] - 4 / 255.0,
-                before[i] + 4 / 255.0
-            );
+            Assert.InRange(Read(doc, Background, xs[i], 128).V, before[i] - 4 / 255.0, before[i] + 4 / 255.0);
     }
 
     // With nothing usable around the stroke (the reference is an empty layer), the heal leaves the clone.
@@ -726,11 +617,7 @@ public sealed class HealingBrushTests
         var cloned = await Twin();
 
         await Draw(healed, Heal(Retouch, From(InPhaseSourceX, 128)), InShadow);
-        await Draw(
-            cloned,
-            Heal(Retouch, From(InPhaseSourceX, 128), BrushToolKind.CloneStamp),
-            InShadow
-        );
+        await Draw(cloned, Heal(Retouch, From(InPhaseSourceX, 128), BrushToolKind.CloneStamp), InShadow);
 
         Assert.Equal(LayerBytes(cloned, Retouch), LayerBytes(healed, Retouch));
     }

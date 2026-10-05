@@ -1,15 +1,15 @@
 using System.Collections.Immutable;
 using System.Security.Cryptography;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
+using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tests.Goldens;
+using Darkraise.Imaging.Tiles;
 using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Transforms.Commands;
-using Darkraise.Imaging.Testing;
-using Darkraise.Imaging.Color;
-using Darkraise.Imaging.Primitives;
-using Darkraise.Imaging.Tiles;
 using Xunit;
 using RectI = Darkraise.Imaging.Primitives.RectI;
 
@@ -20,39 +20,17 @@ namespace Darkraise.Imaging.Tests.Transforms;
 // resamples every layer and expands the canvas.
 public sealed class RotateFlipTests
 {
-    private static EngineRuntime NewRuntime() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewRuntime() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
-    private static Document DocFromRevision(EngineRuntime rt, DocumentRevision rev0) =>
-        new(rt, DocumentId.New(), rev0);
+    private static Document DocFromRevision(EngineRuntime rt, DocumentRevision rev0) => new(rt, DocumentId.New(), rev0);
 
     private static LayerCommon Common(uint id, LayerMask? mask = null) =>
-        new(
-            new LayerId(id),
-            $"L{id}",
-            true,
-            1f,
-            1f,
-            BlendMode.Normal,
-            LayerLocks.None,
-            false,
-            mask,
-            LayerEffectStack.Empty,
-            id
-        );
+        new(new LayerId(id), $"L{id}", true, 1f, 1f, BlendMode.Normal, LayerLocks.None, false, mask, LayerEffectStack.Empty, id);
 
-    private static RasterLayer Raster(
-        uint id,
-        TileSurface surface,
-        PointI offset,
-        LayerMask? mask = null
-    ) => new(Common(id, mask), surface, offset);
+    private static RasterLayer Raster(uint id, TileSurface surface, PointI offset, LayerMask? mask = null) =>
+        new(Common(id, mask), surface, offset);
 
-    private static DocumentRevision Rev(
-        SizeI canvas,
-        ColorDepth depth,
-        params LayerNode[] children
-    ) =>
+    private static DocumentRevision Rev(SizeI canvas, ColorDepth depth, params LayerNode[] children) =>
         DocumentRevision.CreateInitial(
             new RevisionId(0),
             canvas,
@@ -110,12 +88,7 @@ public sealed class RotateFlipTests
         GoldenSurfaces.FromPixelBuffer(NoiseImage(w, h, depth, seed), depth, rt.Store);
 
     private static TileSurface Uniform(EngineRuntime rt, SizeI size, ColorDepth depth) =>
-        TileSurface.CreateUniform(
-            size,
-            DepthMath.ToTileFormat(depth, TileChannels.Bgra),
-            0ul,
-            rt.Store
-        );
+        TileSurface.CreateUniform(size, DepthMath.ToTileFormat(depth, TileChannels.Bgra), 0ul, rt.Store);
 
     // Opaque-black BGRA surface with one bright-red pixel at (mx,my) — a locatable marker.
     private static TileSurface MarkedSurface(EngineRuntime rt, int w, int h, int mx, int my)
@@ -139,14 +112,7 @@ public sealed class RotateFlipTests
         return result;
     }
 
-    private static MaskSurface PaintedFilled(
-        EngineRuntime rt,
-        SizeI size,
-        int x0,
-        int y0,
-        int x1,
-        int y1
-    )
+    private static MaskSurface PaintedFilled(EngineRuntime rt, SizeI size, int x0, int y0, int x1, int y1)
     {
         var surface = TileSurface.CreateUniform(size, TileFormat.Alpha8, 0ul, rt.Store);
         using var writer = new SurfaceWriter(surface, rt.Store);
@@ -212,19 +178,13 @@ public sealed class RotateFlipTests
         var ti = new TileIndex(x / ts, y / ts);
         int i = ((y % ts) * ts + (x % ts)) * 4;
         if (s.TryGetUniform(ti, out ulong v))
-            return (
-                (int)(v & 0xFF),
-                (int)((v >> 8) & 0xFF),
-                (int)((v >> 16) & 0xFF),
-                (int)((v >> 24) & 0xFF)
-            );
+            return ((int)(v & 0xFF), (int)((v >> 8) & 0xFF), (int)((v >> 16) & 0xFF), (int)((v >> 24) & 0xFF));
         using var lease = s.ReadTile(ti);
         var p = lease.Pixels;
         return (p[i], p[i + 1], p[i + 2], p[i + 3]);
     }
 
-    private static RasterLayer Layer(Document doc, uint id) =>
-        (RasterLayer)doc.CurrentRevision.FindLayer(new LayerId(id))!;
+    private static RasterLayer Layer(Document doc, uint id) => (RasterLayer)doc.CurrentRevision.FindLayer(new LayerId(id))!;
 
     // ---- brief step 1: rotate-90×4 = bit-exact identity, both depths ------------------------------
 
@@ -237,21 +197,13 @@ public sealed class RotateFlipTests
             var rt = NewRuntime();
             var doc = DocFromRevision(
                 rt,
-                Rev(
-                    new SizeI(300, 200),
-                    depth,
-                    Raster(1, Noise(rt, 300, 200, depth, 0xC0FFEEu), new PointI(0, 0))
-                )
+                Rev(new SizeI(300, 200), depth, Raster(1, Noise(rt, 300, 200, depth, 0xC0FFEEu), new PointI(0, 0)))
             );
             byte[] hash0 = HashSurface(Layer(doc, 1).Surface);
 
             for (int i = 0; i < 4; i++)
             {
-                var r = await doc.ExecuteAsync(
-                    new RotateCanvasCommand(RotationKind.Cw90),
-                    null,
-                    ct
-                );
+                var r = await doc.ExecuteAsync(new RotateCanvasCommand(RotationKind.Cw90), null, ct);
                 Assert.True(r.Succeeded);
             }
 
@@ -271,20 +223,12 @@ public sealed class RotateFlipTests
             var rt = NewRuntime();
             var doc = DocFromRevision(
                 rt,
-                Rev(
-                    new SizeI(300, 200),
-                    depth,
-                    Raster(1, Noise(rt, 300, 200, depth, 7u), new PointI(0, 0))
-                )
+                Rev(new SizeI(300, 200), depth, Raster(1, Noise(rt, 300, 200, depth, 7u), new PointI(0, 0)))
             );
             byte[] hash0 = HashSurface(Layer(doc, 1).Surface);
 
             for (int i = 0; i < 2; i++)
-                Assert.True(
-                    (
-                        await doc.ExecuteAsync(new RotateCanvasCommand(RotationKind.Half), null, ct)
-                    ).Succeeded
-                );
+                Assert.True((await doc.ExecuteAsync(new RotateCanvasCommand(RotationKind.Half), null, ct)).Succeeded);
 
             Assert.Equal(new SizeI(300, 200), doc.CurrentRevision.CanvasSize);
             Assert.Equal(hash0, HashSurface(Layer(doc, 1).Surface));
@@ -298,23 +242,13 @@ public sealed class RotateFlipTests
         var rt = NewRuntime();
         var doc = DocFromRevision(
             rt,
-            Rev(
-                new SizeI(300, 200),
-                ColorDepth.Bpc8,
-                Raster(1, Noise(rt, 300, 200, ColorDepth.Bpc8, 3u), new PointI(0, 0))
-            )
+            Rev(new SizeI(300, 200), ColorDepth.Bpc8, Raster(1, Noise(rt, 300, 200, ColorDepth.Bpc8, 3u), new PointI(0, 0)))
         );
         byte[] hash0 = HashSurface(Layer(doc, 1).Surface);
 
-        Assert.True(
-            (await doc.ExecuteAsync(new RotateCanvasCommand(RotationKind.Cw90), null, ct)).Succeeded
-        );
+        Assert.True((await doc.ExecuteAsync(new RotateCanvasCommand(RotationKind.Cw90), null, ct)).Succeeded);
         Assert.Equal(new SizeI(200, 300), doc.CurrentRevision.CanvasSize);
-        Assert.True(
-            (
-                await doc.ExecuteAsync(new RotateCanvasCommand(RotationKind.Ccw90), null, ct)
-            ).Succeeded
-        );
+        Assert.True((await doc.ExecuteAsync(new RotateCanvasCommand(RotationKind.Ccw90), null, ct)).Succeeded);
 
         Assert.Equal(new SizeI(300, 200), doc.CurrentRevision.CanvasSize);
         Assert.Equal(hash0, HashSurface(Layer(doc, 1).Surface));
@@ -329,18 +263,12 @@ public sealed class RotateFlipTests
             var rt = NewRuntime();
             var doc = DocFromRevision(
                 rt,
-                Rev(
-                    new SizeI(300, 200),
-                    ColorDepth.Bpc8,
-                    Raster(1, Noise(rt, 300, 200, ColorDepth.Bpc8, 42u), new PointI(0, 0))
-                )
+                Rev(new SizeI(300, 200), ColorDepth.Bpc8, Raster(1, Noise(rt, 300, 200, ColorDepth.Bpc8, 42u), new PointI(0, 0)))
             );
             byte[] hash0 = HashSurface(Layer(doc, 1).Surface);
 
             for (int i = 0; i < 2; i++)
-                Assert.True(
-                    (await doc.ExecuteAsync(new FlipCanvasCommand(axis), null, ct)).Succeeded
-                );
+                Assert.True((await doc.ExecuteAsync(new FlipCanvasCommand(axis), null, ct)).Succeeded);
 
             Assert.Equal(new SizeI(300, 200), doc.CurrentRevision.CanvasSize);
             Assert.Equal(hash0, HashSurface(Layer(doc, 1).Surface));
@@ -392,16 +320,10 @@ public sealed class RotateFlipTests
             my = 20;
         var doc = DocFromRevision(
             rt,
-            Rev(
-                new SizeI(w, h),
-                ColorDepth.Bpc8,
-                Raster(1, MarkedSurface(rt, w, h, mx, my), new PointI(0, 0))
-            )
+            Rev(new SizeI(w, h), ColorDepth.Bpc8, Raster(1, MarkedSurface(rt, w, h, mx, my), new PointI(0, 0)))
         );
 
-        Assert.True(
-            (await doc.ExecuteAsync(new RotateCanvasCommand(RotationKind.Cw90), null, ct)).Succeeded
-        );
+        Assert.True((await doc.ExecuteAsync(new RotateCanvasCommand(RotationKind.Cw90), null, ct)).Succeeded);
 
         var surface = Layer(doc, 1).Surface;
         Assert.Equal(new SizeI(h, w), surface.Size); // dims swapped
@@ -430,9 +352,7 @@ public sealed class RotateFlipTests
             )
         );
 
-        Assert.True(
-            (await doc.ExecuteAsync(new RotateCanvasCommand(RotationKind.Cw90), null, ct)).Succeeded
-        );
+        Assert.True((await doc.ExecuteAsync(new RotateCanvasCommand(RotationKind.Cw90), null, ct)).Succeeded);
         Assert.Equal(new SizeI(80, 100), doc.CurrentRevision.CanvasSize);
 
         // Cw90: newOffset = (CH - oy - lh, ox); dims swap to (lh, lw).
@@ -457,24 +377,14 @@ public sealed class RotateFlipTests
         var root = GroupLayer
             .NewRoot(new SizeI(200, 100))
             .WithChildren(
-                ImmutableArray.Create<LayerNode>(
-                    Raster(1, Uniform(rt, new SizeI(200, 100), ColorDepth.Bpc8), new PointI(0, 0))
-                )
+                ImmutableArray.Create<LayerNode>(Raster(1, Uniform(rt, new SizeI(200, 100), ColorDepth.Bpc8), new PointI(0, 0)))
             );
         var doc = DocFromRevision(
             rt,
-            RevFull(
-                new SizeI(200, 100),
-                root,
-                selection,
-                ImmutableArray<Guide>.Empty,
-                ImmutableArray<AlphaChannel>.Empty
-            )
+            RevFull(new SizeI(200, 100), root, selection, ImmutableArray<Guide>.Empty, ImmutableArray<AlphaChannel>.Empty)
         );
 
-        Assert.True(
-            (await doc.ExecuteAsync(new RotateCanvasCommand(RotationKind.Cw90), null, ct)).Succeeded
-        );
+        Assert.True((await doc.ExecuteAsync(new RotateCanvasCommand(RotationKind.Cw90), null, ct)).Succeeded);
 
         var active = doc.CurrentRevision.Selection.Active;
         Assert.True(active.IsActive);
@@ -498,24 +408,14 @@ public sealed class RotateFlipTests
         var root = GroupLayer
             .NewRoot(new SizeI(200, 100))
             .WithChildren(
-                ImmutableArray.Create<LayerNode>(
-                    Raster(1, Uniform(rt, new SizeI(200, 100), ColorDepth.Bpc8), new PointI(0, 0))
-                )
+                ImmutableArray.Create<LayerNode>(Raster(1, Uniform(rt, new SizeI(200, 100), ColorDepth.Bpc8), new PointI(0, 0)))
             );
         var doc = DocFromRevision(
             rt,
-            RevFull(
-                new SizeI(200, 100),
-                root,
-                DocumentSelection.Empty,
-                guides,
-                ImmutableArray<AlphaChannel>.Empty
-            )
+            RevFull(new SizeI(200, 100), root, DocumentSelection.Empty, guides, ImmutableArray<AlphaChannel>.Empty)
         );
 
-        Assert.True(
-            (await doc.ExecuteAsync(new RotateCanvasCommand(RotationKind.Cw90), null, ct)).Succeeded
-        );
+        Assert.True((await doc.ExecuteAsync(new RotateCanvasCommand(RotationKind.Cw90), null, ct)).Succeeded);
 
         var g = doc.CurrentRevision.Guides;
         // Cw90: vertical(x) → horizontal(x); horizontal(y) → vertical(CH - y).
@@ -542,38 +442,21 @@ public sealed class RotateFlipTests
             linkedToLayer: true
         );
         var channels = ImmutableArray.Create(
-            new AlphaChannel(
-                new ChannelId(1),
-                "spot",
-                PaintedFilled(rt, new SizeI(100, 80), 0, 0, 100, 80)
-            )
+            new AlphaChannel(new ChannelId(1), "spot", PaintedFilled(rt, new SizeI(100, 80), 0, 0, 100, 80))
         );
         var root = GroupLayer
             .NewRoot(new SizeI(100, 80))
             .WithChildren(
                 ImmutableArray.Create<LayerNode>(
-                    Raster(
-                        1,
-                        Uniform(rt, new SizeI(10, 20), ColorDepth.Bpc8),
-                        new PointI(30, 40),
-                        mask
-                    )
+                    Raster(1, Uniform(rt, new SizeI(10, 20), ColorDepth.Bpc8), new PointI(30, 40), mask)
                 )
             );
         var doc = DocFromRevision(
             rt,
-            RevFull(
-                new SizeI(100, 80),
-                root,
-                DocumentSelection.Empty,
-                ImmutableArray<Guide>.Empty,
-                channels
-            )
+            RevFull(new SizeI(100, 80), root, DocumentSelection.Empty, ImmutableArray<Guide>.Empty, channels)
         );
 
-        Assert.True(
-            (await doc.ExecuteAsync(new RotateCanvasCommand(RotationKind.Cw90), null, ct)).Succeeded
-        );
+        Assert.True((await doc.ExecuteAsync(new RotateCanvasCommand(RotationKind.Cw90), null, ct)).Succeeded);
 
         var layer = Layer(doc, 1);
         Assert.NotNull(layer.Mask);
@@ -592,28 +475,13 @@ public sealed class RotateFlipTests
         var rt = NewRuntime();
         var doc = DocFromRevision(
             rt,
-            Rev(
-                new SizeI(200, 100),
-                ColorDepth.Bpc8,
-                Raster(1, Noise(rt, 200, 100, ColorDepth.Bpc8, 9u), new PointI(0, 0))
-            )
+            Rev(new SizeI(200, 100), ColorDepth.Bpc8, Raster(1, Noise(rt, 200, 100, ColorDepth.Bpc8, 9u), new PointI(0, 0)))
         );
 
-        Assert.True(
-            (
-                await doc.ExecuteAsync(
-                    new RotateCanvasCommand(RotationKind.Arbitrary, 45),
-                    null,
-                    ct
-                )
-            ).Succeeded
-        );
+        Assert.True((await doc.ExecuteAsync(new RotateCanvasCommand(RotationKind.Arbitrary, 45), null, ct)).Succeeded);
 
         var canvas = doc.CurrentRevision.CanvasSize;
-        Assert.True(
-            canvas.Width > 200 && canvas.Height > 100,
-            $"expected expansion, got {canvas.Width}×{canvas.Height}"
-        );
+        Assert.True(canvas.Width > 200 && canvas.Height > 100, $"expected expansion, got {canvas.Width}×{canvas.Height}");
         var layer = Layer(doc, 1);
         Assert.True(layer.Surface.Size.Width > 200); // the layer surface grew to the rotated bounds
     }
@@ -634,11 +502,7 @@ public sealed class RotateFlipTests
         );
         var before = doc.CurrentRevision;
 
-        var r = await doc.ExecuteAsync(
-            new RotateCanvasCommand(RotationKind.Arbitrary, 45),
-            null,
-            ct
-        );
+        var r = await doc.ExecuteAsync(new RotateCanvasCommand(RotationKind.Arbitrary, 45), null, ct);
         Assert.False(r.Succeeded);
         Assert.Equal(nameof(DocumentLimitException), r.Failure!.Code);
         Assert.Same(before, doc.CurrentRevision); // document untouched
@@ -649,32 +513,18 @@ public sealed class RotateFlipTests
     {
         var ct = TestContext.Current.CancellationToken;
         var rt = NewRuntime();
-        var guides = ImmutableArray.Create(
-            new Guide(new GuideId(1), GuideOrientation.Vertical, 50)
-        );
+        var guides = ImmutableArray.Create(new Guide(new GuideId(1), GuideOrientation.Vertical, 50));
         var root = GroupLayer
             .NewRoot(new SizeI(200, 100))
             .WithChildren(
-                ImmutableArray.Create<LayerNode>(
-                    Raster(1, Noise(rt, 200, 100, ColorDepth.Bpc8, 5u), new PointI(0, 0))
-                )
+                ImmutableArray.Create<LayerNode>(Raster(1, Noise(rt, 200, 100, ColorDepth.Bpc8, 5u), new PointI(0, 0)))
             );
         var doc = DocFromRevision(
             rt,
-            RevFull(
-                new SizeI(200, 100),
-                root,
-                DocumentSelection.Empty,
-                guides,
-                ImmutableArray<AlphaChannel>.Empty
-            )
+            RevFull(new SizeI(200, 100), root, DocumentSelection.Empty, guides, ImmutableArray<AlphaChannel>.Empty)
         );
 
-        var r = await doc.ExecuteAsync(
-            new RotateCanvasCommand(RotationKind.Arbitrary, 30),
-            null,
-            ct
-        );
+        var r = await doc.ExecuteAsync(new RotateCanvasCommand(RotationKind.Arbitrary, 30), null, ct);
         Assert.True(r.Succeeded);
         Assert.Empty(doc.CurrentRevision.Guides);
         Assert.Contains(r.Warnings, w => w.Code == "GuidesDroppedOnRotate");
@@ -721,18 +571,10 @@ public sealed class RotateFlipTests
         var rt = NewRuntime();
         var doc = DocFromRevision(
             rt,
-            Rev(
-                new SizeI(64, 64),
-                ColorDepth.Bpc8,
-                Raster(1, Uniform(rt, new SizeI(64, 64), ColorDepth.Bpc8), new PointI(0, 0))
-            )
+            Rev(new SizeI(64, 64), ColorDepth.Bpc8, Raster(1, Uniform(rt, new SizeI(64, 64), ColorDepth.Bpc8), new PointI(0, 0)))
         );
 
-        var r = await doc.ExecuteAsync(
-            new RotateLayersCommand(ImmutableArray<LayerId>.Empty, RotationKind.Cw90),
-            null,
-            ct
-        );
+        var r = await doc.ExecuteAsync(new RotateLayersCommand(ImmutableArray<LayerId>.Empty, RotationKind.Cw90), null, ct);
         Assert.False(r.Succeeded);
         Assert.Equal(nameof(InvalidTransformException), r.Failure!.Code);
     }
@@ -746,20 +588,12 @@ public sealed class RotateFlipTests
         var rt = NewRuntime();
         var doc = DocFromRevision(
             rt,
-            Rev(
-                new SizeI(300, 200),
-                ColorDepth.Bpc8,
-                Raster(1, Noise(rt, 300, 200, ColorDepth.Bpc8, 99u), new PointI(0, 0))
-            )
+            Rev(new SizeI(300, 200), ColorDepth.Bpc8, Raster(1, Noise(rt, 300, 200, ColorDepth.Bpc8, 99u), new PointI(0, 0)))
         );
         long baseline = rt.Store.Pool.ResidentBytes;
 
-        Assert.True(
-            (await doc.ExecuteAsync(new RotateCanvasCommand(RotationKind.Cw90), null, ct)).Succeeded
-        );
-        Assert.True(
-            (await doc.ExecuteAsync(new FlipCanvasCommand(FlipAxis.Horizontal), null, ct)).Succeeded
-        );
+        Assert.True((await doc.ExecuteAsync(new RotateCanvasCommand(RotationKind.Cw90), null, ct)).Succeeded);
+        Assert.True((await doc.ExecuteAsync(new FlipCanvasCommand(FlipAxis.Horizontal), null, ct)).Succeeded);
 
         await doc.CloseAsync();
         Assert.Equal(baseline, rt.Store.Pool.ResidentBytes); // every rented tile released

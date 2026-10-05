@@ -1,11 +1,11 @@
 using System.Collections.Immutable;
 using System.Runtime.InteropServices;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
 using Darkraise.Imaging.Formats.Clipboard;
-using Darkraise.Imaging.Selections;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Tiles;
 using Xunit;
 
@@ -26,29 +26,13 @@ public sealed class PasteLayerCommandTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static LayerCommon FillerCommon(uint id) =>
-        new(
-            new LayerId(id),
-            $"L{id}",
-            true,
-            1f,
-            1f,
-            BlendMode.Normal,
-            LayerLocks.None,
-            false,
-            null,
-            LayerEffectStack.Empty,
-            id
-        );
+        new(new LayerId(id), $"L{id}", true, 1f, 1f, BlendMode.Normal, LayerLocks.None, false, null, LayerEffectStack.Empty, id);
 
-    private static Document DocWith(
-        EngineRuntime engine,
-        SizeI canvas,
-        DocumentSelection selection
-    ) => DocWith(engine, canvas, selection, ImmutableArray<LayerNode>.Empty);
+    private static Document DocWith(EngineRuntime engine, SizeI canvas, DocumentSelection selection) =>
+        DocWith(engine, canvas, selection, ImmutableArray<LayerNode>.Empty);
 
     private static Document DocWith(
         EngineRuntime engine,
@@ -57,12 +41,8 @@ public sealed class PasteLayerCommandTests
         ImmutableArray<LayerNode> layers
     ) => DocWith(engine, canvas, ColorDepth.Bpc8, selection, layers);
 
-    private static Document DocWith(
-        EngineRuntime engine,
-        SizeI canvas,
-        ColorDepth depth,
-        DocumentSelection selection
-    ) => DocWith(engine, canvas, depth, selection, ImmutableArray<LayerNode>.Empty);
+    private static Document DocWith(EngineRuntime engine, SizeI canvas, ColorDepth depth, DocumentSelection selection) =>
+        DocWith(engine, canvas, depth, selection, ImmutableArray<LayerNode>.Empty);
 
     private static Document DocWith(
         EngineRuntime engine,
@@ -94,19 +74,8 @@ public sealed class PasteLayerCommandTests
     // A document registered with the runtime's own DocumentManager, needed only where a test must
     // release the document through engine.Documents.CloseAsync (the ownership tests) -- a hand-built
     // Document via DocWith is never in that registry.
-    private static Task<Document> NewManagedDocAsync(
-        EngineRuntime engine,
-        SizeI canvas,
-        ColorDepth depth
-    ) =>
-        engine.Documents.CreateAsync(
-            canvas,
-            72.0,
-            depth,
-            ColorProfileId.SRgb,
-            BackgroundFill.Transparent,
-            Ct
-        );
+    private static Task<Document> NewManagedDocAsync(EngineRuntime engine, SizeI canvas, ColorDepth depth) =>
+        engine.Documents.CreateAsync(canvas, 72.0, depth, ColorProfileId.SRgb, BackgroundFill.Transparent, Ct);
 
     private static TileSurface Uniform(EngineRuntime engine, SizeI size) =>
         TileSurface.CreateUniform(size, TileFormat.Bgra8, 0ul, engine.Store);
@@ -181,9 +150,7 @@ public sealed class PasteLayerCommandTests
     private static RasterLayer PastedLayer(Document doc, PasteLayerCommand command)
     {
         Assert.True(command.PastedLayerId.HasValue);
-        return Assert.IsType<RasterLayer>(
-            doc.CurrentRevision.FindLayer(command.PastedLayerId!.Value)
-        );
+        return Assert.IsType<RasterLayer>(doc.CurrentRevision.FindLayer(command.PastedLayerId!.Value));
     }
 
     // ── Centring ──────────────────────────────────────────────────────────────────────────────────
@@ -261,10 +228,7 @@ public sealed class PasteLayerCommandTests
         Assert.Equal(TileFormat.Bgra16, layer.Surface.Format); // matches the document's own depth
         Assert.NotSame(source, layer.Surface); // a real conversion, not the 8-bit source reinterpreted
         // DepthMath.Expand8To16 is exact: v*257. A naive v<<8 would give 10240/20480/30720/65280 instead.
-        Assert.Equal(
-            (10280, 20560, 30840, 65535),
-            ReadPixel16(layer, layer.Offset.X, layer.Offset.Y)
-        );
+        Assert.Equal((10280, 20560, 30840, 65535), ReadPixel16(layer, layer.Offset.X, layer.Offset.Y));
     }
 
     [Fact]
@@ -294,9 +258,7 @@ public sealed class PasteLayerCommandTests
     {
         await using var engine = NewEngine();
         var canvas = new SizeI(20, 16);
-        var mask = MaskSurface.FromSurface(
-            TileSurface.CreateUniform(canvas, TileFormat.Alpha8, 255ul, engine.Store)
-        );
+        var mask = MaskSurface.FromSurface(TileSurface.CreateUniform(canvas, TileFormat.Alpha8, 255ul, engine.Store));
         var selectionBefore = new DocumentSelection(SelectionState.FromMask(mask, 1), null, null);
         var doc = DocWith(engine, canvas, selectionBefore);
         Assert.True(doc.CurrentRevision.Selection.Active.IsActive); // sanity: the fixture starts selected
@@ -320,32 +282,18 @@ public sealed class PasteLayerCommandTests
     {
         await using var engine = NewEngine();
         var canvas = new SizeI(20, 16);
-        var activeMask = MaskSurface.FromSurface(
-            TileSurface.CreateUniform(canvas, TileFormat.Alpha8, 255ul, engine.Store)
-        );
-        var storedMask = MaskSurface.FromSurface(
-            TileSurface.CreateUniform(canvas, TileFormat.Alpha8, 128ul, engine.Store)
-        );
+        var activeMask = MaskSurface.FromSurface(TileSurface.CreateUniform(canvas, TileFormat.Alpha8, 255ul, engine.Store));
+        var storedMask = MaskSurface.FromSurface(TileSurface.CreateUniform(canvas, TileFormat.Alpha8, 128ul, engine.Store));
         var quickMask = new QuickMaskState(
-            MaskSurface.FromSurface(
-                TileSurface.CreateUniform(canvas, TileFormat.Alpha8, 64ul, engine.Store)
-            ),
+            MaskSurface.FromSurface(TileSurface.CreateUniform(canvas, TileFormat.Alpha8, 64ul, engine.Store)),
             new ColorRgba(255, 0, 0, 255),
             0.5f
         );
-        var selectionBefore = new DocumentSelection(
-            SelectionState.FromMask(activeMask, 1),
-            storedMask,
-            quickMask
-        );
+        var selectionBefore = new DocumentSelection(SelectionState.FromMask(activeMask, 1), storedMask, quickMask);
         var doc = DocWith(engine, canvas, selectionBefore);
         var source = Uniform(engine, new SizeI(8, 6));
 
-        var result = await doc.ExecuteAsync(
-            new PasteLayerCommand(source, "Pasted Layer"),
-            null,
-            Ct
-        );
+        var result = await doc.ExecuteAsync(new PasteLayerCommand(source, "Pasted Layer"), null, Ct);
 
         Assert.True(result.Succeeded);
         var selectionAfter = doc.CurrentRevision.Selection;
@@ -365,20 +313,13 @@ public sealed class PasteLayerCommandTests
         var fillers = ImmutableArray.CreateRange(
             Enumerable
                 .Range(1, DocumentLimits.MaxLayers - 1)
-                .Select(i =>
-                    (LayerNode)
-                        new GroupLayer(FillerCommon((uint)i), ImmutableArray<LayerNode>.Empty)
-                )
+                .Select(i => (LayerNode)new GroupLayer(FillerCommon((uint)i), ImmutableArray<LayerNode>.Empty))
         );
         var doc = DocWith(engine, canvas, DocumentSelection.Empty, fillers);
         Assert.Equal(DocumentLimits.MaxLayers, doc.CurrentRevision.NodeCount);
         var source = Uniform(engine, new SizeI(8, 6));
 
-        var result = await doc.ExecuteAsync(
-            new PasteLayerCommand(source, "Pasted Layer"),
-            null,
-            Ct
-        );
+        var result = await doc.ExecuteAsync(new PasteLayerCommand(source, "Pasted Layer"), null, Ct);
 
         Assert.False(result.Succeeded);
         Assert.Equal(nameof(DocumentLimitException), result.Failure!.Code);
@@ -392,18 +333,12 @@ public sealed class PasteLayerCommandTests
     {
         await using var engine = NewEngine();
         var canvas = new SizeI(20, 16);
-        var mask = MaskSurface.FromSurface(
-            TileSurface.CreateUniform(canvas, TileFormat.Alpha8, 255ul, engine.Store)
-        );
+        var mask = MaskSurface.FromSurface(TileSurface.CreateUniform(canvas, TileFormat.Alpha8, 255ul, engine.Store));
         var selectionBefore = new DocumentSelection(SelectionState.FromMask(mask, 1), null, null);
         var doc = DocWith(engine, canvas, selectionBefore);
         var source = Uniform(engine, new SizeI(8, 6));
 
-        var result = await doc.ExecuteAsync(
-            new PasteLayerCommand(source, "Pasted Layer"),
-            null,
-            Ct
-        );
+        var result = await doc.ExecuteAsync(new PasteLayerCommand(source, "Pasted Layer"), null, Ct);
         Assert.True(result.Succeeded);
         Assert.Single(doc.CurrentRevision.Root.Children);
         Assert.False(doc.CurrentRevision.Selection.Active.IsActive);
@@ -432,11 +367,7 @@ public sealed class PasteLayerCommandTests
         Assert.Equal(Bgra8TileBytes, pool.ResidentBytes);
 
         using var decoded = new ClipboardDecodeResult(source, ImmutableArray<string>.Empty, true);
-        var result = await doc.ExecuteAsync(
-            new PasteLayerCommand(source, "Pasted Layer"),
-            null,
-            Ct
-        );
+        var result = await doc.ExecuteAsync(new PasteLayerCommand(source, "Pasted Layer"), null, Ct);
         Assert.True(result.Succeeded);
 
         decoded.Dispose(); // the caller's single required release
@@ -459,11 +390,7 @@ public sealed class PasteLayerCommandTests
         Assert.Equal(Bgra8TileBytes, pool.ResidentBytes);
 
         using var decoded = new ClipboardDecodeResult(source, ImmutableArray<string>.Empty, true);
-        var result = await doc.ExecuteAsync(
-            new PasteLayerCommand(source, "Pasted Layer"),
-            null,
-            Ct
-        );
+        var result = await doc.ExecuteAsync(new PasteLayerCommand(source, "Pasted Layer"), null, Ct);
         Assert.True(result.Succeeded);
         // The original 8-bit tile and the freshly converted 16-bit tile are BOTH resident at once: the
         // conversion is a genuine second allocation, not an in-place reinterpretation of the source.

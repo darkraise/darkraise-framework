@@ -1,10 +1,10 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Selections.Commands;
-using Darkraise.Imaging.Color;
-using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
 
@@ -18,18 +18,10 @@ public sealed class QuickMaskCommandTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static Task<Document> NewDoc(EngineRuntime e) =>
-        e.Documents.CreateAsync(
-            Canvas,
-            72,
-            ColorDepth.Bpc8,
-            ColorProfileId.SRgb,
-            BackgroundFill.White,
-            Ct
-        );
+        e.Documents.CreateAsync(Canvas, 72, ColorDepth.Bpc8, ColorProfileId.SRgb, BackgroundFill.White, Ct);
 
     private static Document DocInQuickMask(EngineRuntime e, byte value)
     {
@@ -63,10 +55,7 @@ public sealed class QuickMaskCommandTests
     }
 
     private static Task SelectRect(Document doc, RectD rect) =>
-        Run(
-            doc,
-            new SetSelectionShapeCommand(new RectangleShape(rect), SelectionCombineMode.Replace)
-        );
+        Run(doc, new SetSelectionShapeCommand(new RectangleShape(rect), SelectionCombineMode.Replace));
 
     private static byte UniformAt(MaskSurface mask, int tx, int ty)
     {

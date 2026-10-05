@@ -1,6 +1,6 @@
 using System.Collections.Immutable;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
@@ -10,8 +10,7 @@ namespace Darkraise.Imaging.Tests.Documents;
 public sealed class DocumentRevisionTests
 {
     // Interim WithRasterContent bridge is gone (Task 18) — reach the surface via the tree directly.
-    private static TileSurface SurfaceOf(DocumentRevision rev) =>
-        ((RasterLayer)rev.Root.Children[0]).Surface;
+    private static TileSurface SurfaceOf(DocumentRevision rev) => ((RasterLayer)rev.Root.Children[0]).Surface;
 
     private static RasterLayer Raster(TileSurface surface) =>
         new(
@@ -34,11 +33,7 @@ public sealed class DocumentRevisionTests
 
     // Builds the next revision by swapping the single background raster's surface, mirroring what the
     // command spine does via ctx.With — the interim WithRasterContent bridge is gone.
-    private static DocumentRevision NextRev(
-        DocumentRevision rev,
-        RevisionChain chain,
-        TileSurface content
-    )
+    private static DocumentRevision NextRev(DocumentRevision rev, RevisionChain chain, TileSurface content)
     {
         var node = (RasterLayer)rev.Root.Children[0];
         var root = TreeOps.Replace(rev.Root, node.Id, node.WithSurface(content, node.Offset));
@@ -63,9 +58,7 @@ public sealed class DocumentRevisionTests
     {
         var store = TileStore.CreateForTests(1L * 1024 * 1024 * 1024);
         var content = TileSurface.CreateUniform(new SizeI(px, px), TileFormat.Bgra8, 0ul, store);
-        var root = GroupLayer
-            .NewRoot(new SizeI(px, px))
-            .WithChildren(ImmutableArray.Create<LayerNode>(Raster(content)));
+        var root = GroupLayer.NewRoot(new SizeI(px, px)).WithChildren(ImmutableArray.Create<LayerNode>(Raster(content)));
         var rev = DocumentRevision.CreateInitial(
             new RevisionId(0),
             new SizeI(px, px),

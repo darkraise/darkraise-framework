@@ -1,7 +1,7 @@
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Ops.Paint;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Xunit;
 
@@ -17,27 +17,16 @@ public sealed class BrushStrokeLifecycleTests
     // run.
     private static readonly TimeSpan Bound = TimeSpan.FromSeconds(30);
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static Task<Document> NewDoc(EngineRuntime e) =>
-        e.Documents.CreateAsync(
-            new SizeI(512, 512),
-            72,
-            ColorDepth.Bpc8,
-            ColorProfileId.SRgb,
-            BackgroundFill.White,
-            Ct
-        );
+        e.Documents.CreateAsync(new SizeI(512, 512), 72, ColorDepth.Bpc8, ColorProfileId.SRgb, BackgroundFill.White, Ct);
 
     private static BrushStrokeDescriptor Brush(Document doc) =>
         new()
         {
             Tool = BrushToolKind.Brush,
-            Target = new PaintTarget(
-                doc.CurrentRevision.Root.Children[0].Id,
-                PaintTargetKind.LayerPixels
-            ),
+            Target = new PaintTarget(doc.CurrentRevision.Root.Children[0].Id, PaintTargetKind.LayerPixels),
             Foreground = Black,
             Brush = new BrushParameters
             {
@@ -51,9 +40,7 @@ public sealed class BrushStrokeLifecycleTests
     private static void Points(IInteractiveSession s, params (double X, double Y)[] points)
     {
         foreach (var (x, y) in points)
-            s.Update(
-                InteractiveInput.Stroke(new StrokePoint(new PointD(x, y), 1f, PointerKind.Mouse, 0))
-            );
+            s.Update(InteractiveInput.Stroke(new StrokePoint(new PointD(x, y), 1f, PointerKind.Mouse, 0)));
     }
 
     private static List<RectI> Record(Document doc)
@@ -122,9 +109,7 @@ public sealed class BrushStrokeLifecycleTests
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            s.CommitAsync(cancelled.Token).WaitAsync(Bound, Ct)
-        );
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => s.CommitAsync(cancelled.Token).WaitAsync(Bound, Ct));
 
         Assert.Same(baseline, doc.CurrentRevision);
         lock (regions)

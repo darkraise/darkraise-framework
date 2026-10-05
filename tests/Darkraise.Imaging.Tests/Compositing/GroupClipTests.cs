@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
@@ -21,19 +21,7 @@ public sealed class GroupClipTests
         bool clip = false
     ) =>
         new(
-            new LayerCommon(
-                new LayerId(id),
-                "L",
-                true,
-                1f,
-                1f,
-                mode,
-                LayerLocks.None,
-                clip,
-                null,
-                LayerEffectStack.Empty,
-                id
-            ),
+            new LayerCommon(new LayerId(id), "L", true, 1f, 1f, mode, LayerLocks.None, clip, null, LayerEffectStack.Empty, id),
             TileSurface.CreateUniform(
                 new SizeI(256, 256),
                 TileFormat.Bgra8,

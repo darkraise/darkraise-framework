@@ -43,21 +43,11 @@ internal static class RecoveryProbe
         }
     }
 
-    internal static bool TryFindStoreDirectory(
-        string recoveryRoot,
-        DocumentId id,
-        out string storeDir
-    )
+    internal static bool TryFindStoreDirectory(string recoveryRoot, DocumentId id, out string storeDir)
     {
         string name = id.Value.ToString("N");
         if (Directory.Exists(recoveryRoot))
-            foreach (
-                var dir in Directory.EnumerateDirectories(
-                    recoveryRoot,
-                    name,
-                    SearchOption.AllDirectories
-                )
-            )
+            foreach (var dir in Directory.EnumerateDirectories(recoveryRoot, name, SearchOption.AllDirectories))
             {
                 storeDir = dir;
                 return true;

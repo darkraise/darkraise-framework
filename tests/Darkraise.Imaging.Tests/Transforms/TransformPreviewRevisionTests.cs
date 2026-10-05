@@ -1,11 +1,11 @@
 using System.Collections.Immutable;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Selections;
-using Darkraise.Imaging.Transforms;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Transforms;
@@ -34,14 +34,7 @@ public sealed class TransformPreviewRevisionTests
             default
         );
         var root = GroupLayer.NewRoot(canvas).WithChildren(ImmutableArray.Create<LayerNode>(layer));
-        return DocumentRevision.CreateInitial(
-            new RevisionId(1),
-            canvas,
-            72,
-            ColorDepth.Bpc8,
-            ColorProfileId.SRgb,
-            root
-        );
+        return DocumentRevision.CreateInitial(new RevisionId(1), canvas, 72, ColorDepth.Bpc8, ColorProfileId.SRgb, root);
     }
 
     [Fact]
@@ -92,9 +85,7 @@ public sealed class TransformPreviewRevisionTests
 
         var developed = withPreview.WithDevelop(
             new Darkraise.Imaging.Develop.DevelopState(
-                new Darkraise.Imaging.Develop.EmbeddedSource(
-                    ((RasterLayer)baseline.Root.Children[0]).Surface
-                ),
+                new Darkraise.Imaging.Develop.EmbeddedSource(((RasterLayer)baseline.Root.Children[0]).Surface),
                 Darkraise.Imaging.Develop.DevelopParameters.Defaults,
                 new LayerId(1),
                 Darkraise.Imaging.Develop.DevelopState.CurrentSchemaVersion

@@ -1,9 +1,9 @@
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
-using Darkraise.Imaging.Vector;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Vector;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Vector;
@@ -17,28 +17,14 @@ public sealed class ShapeSessionTests
     private static readonly ColorRgba Blue = new(40, 80, 220, 255);
     private static readonly ColorRgba Red = new(220, 40, 40, 255);
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static Task<Document> NewDoc(EngineRuntime e, CancellationToken ct) =>
-        e.Documents.CreateAsync(
-            new SizeI(300, 300),
-            72,
-            ColorDepth.Bpc8,
-            ColorProfileId.SRgb,
-            BackgroundFill.White,
-            ct
-        );
+        e.Documents.CreateAsync(new SizeI(300, 300), 72, ColorDepth.Bpc8, ColorProfileId.SRgb, BackgroundFill.White, ct);
 
-    private static ShapeCreateDescriptor RectDescriptor() =>
-        new(ShapeKind.Rectangle, new SolidPaint(Blue), Stroke: null);
+    private static ShapeCreateDescriptor RectDescriptor() => new(ShapeKind.Rectangle, new SolidPaint(Blue), Stroke: null);
 
-    private static async Task<LayerId> AddRect(
-        Document doc,
-        PointD anchor,
-        PointD drag,
-        CancellationToken ct
-    )
+    private static async Task<LayerId> AddRect(Document doc, PointD anchor, PointD drag, CancellationToken ct)
     {
         using var s = doc.BeginShapeCreate(RectDescriptor(), anchor);
         await s.DragToAsync(drag, constrain: false, fromCenter: false, ct);
@@ -63,12 +49,7 @@ public sealed class ShapeSessionTests
             ),
             new PointD(50, 50)
         );
-        await s.DragToAsync(
-            new PointD(250, 250),
-            constrain: false,
-            fromCenter: false,
-            TestContext.Current.CancellationToken
-        );
+        await s.DragToAsync(new PointD(250, 250), constrain: false, fromCenter: false, TestContext.Current.CancellationToken);
         await s.CommitAsync(TestContext.Current.CancellationToken);
 
         var layer = Assert.IsType<ShapeLayer>(doc.CurrentRevision.Root.Children[^1]);
@@ -83,12 +64,7 @@ public sealed class ShapeSessionTests
         await using var e = NewEngine();
         var doc = await NewDoc(e, TestContext.Current.CancellationToken);
         using var s = doc.BeginShapeCreate(RectDescriptor(), new PointD(50, 50));
-        await s.DragToAsync(
-            new PointD(150, 120),
-            constrain: false,
-            fromCenter: false,
-            TestContext.Current.CancellationToken
-        );
+        await s.DragToAsync(new PointD(150, 120), constrain: false, fromCenter: false, TestContext.Current.CancellationToken);
         await s.CommitAsync(TestContext.Current.CancellationToken);
 
         var layer = Assert.IsType<ShapeLayer>(doc.CurrentRevision.Root.Children[^1]);
@@ -106,12 +82,7 @@ public sealed class ShapeSessionTests
             new ShapeCreateDescriptor(ShapeKind.Ellipse, new SolidPaint(Blue), Stroke: null),
             new PointD(50, 50)
         );
-        await s.DragToAsync(
-            new PointD(150, 120),
-            constrain: true,
-            fromCenter: false,
-            TestContext.Current.CancellationToken
-        ); // circle: side = larger delta
+        await s.DragToAsync(new PointD(150, 120), constrain: true, fromCenter: false, TestContext.Current.CancellationToken); // circle: side = larger delta
 
         await s.CommitAsync(TestContext.Current.CancellationToken);
         var layer = Assert.IsType<ShapeLayer>(doc.CurrentRevision.Root.Children[^1]);
@@ -125,12 +96,7 @@ public sealed class ShapeSessionTests
         await using var e = NewEngine();
         var doc = await NewDoc(e, TestContext.Current.CancellationToken);
         using var s = doc.BeginShapeCreate(RectDescriptor(), new PointD(100, 100));
-        await s.DragToAsync(
-            new PointD(150, 130),
-            constrain: false,
-            fromCenter: true,
-            TestContext.Current.CancellationToken
-        ); // anchor is the center
+        await s.DragToAsync(new PointD(150, 130), constrain: false, fromCenter: true, TestContext.Current.CancellationToken); // anchor is the center
 
         await s.CommitAsync(TestContext.Current.CancellationToken);
         var layer = Assert.IsType<ShapeLayer>(doc.CurrentRevision.Root.Children[^1]);
@@ -154,12 +120,7 @@ public sealed class ShapeSessionTests
         );
         // Raw drag delta (3, 4): a 3-4-5 triangle at 53.13°, closer to 45° than to 0°/90°, so it snaps to
         // exactly 45° while preserving the drag length (5).
-        await s.DragToAsync(
-            new PointD(53, 54),
-            constrain: true,
-            fromCenter: false,
-            TestContext.Current.CancellationToken
-        );
+        await s.DragToAsync(new PointD(53, 54), constrain: true, fromCenter: false, TestContext.Current.CancellationToken);
         await s.CommitAsync(TestContext.Current.CancellationToken);
 
         var layer = Assert.IsType<ShapeLayer>(doc.CurrentRevision.Root.Children[^1]);
@@ -184,12 +145,7 @@ public sealed class ShapeSessionTests
             ),
             anchor
         );
-        await s.DragToAsync(
-            new PointD(140, 130),
-            constrain: false,
-            fromCenter: true,
-            TestContext.Current.CancellationToken
-        ); // delta (40, 30)
+        await s.DragToAsync(new PointD(140, 130), constrain: false, fromCenter: true, TestContext.Current.CancellationToken); // delta (40, 30)
         await s.CommitAsync(TestContext.Current.CancellationToken);
 
         var layer = Assert.IsType<ShapeLayer>(doc.CurrentRevision.Root.Children[^1]);
@@ -205,12 +161,7 @@ public sealed class ShapeSessionTests
         var doc = await NewDoc(e, TestContext.Current.CancellationToken);
         var before = doc.CurrentRevision;
         using var s = doc.BeginShapeCreate(RectDescriptor(), new PointD(50, 50));
-        await s.DragToAsync(
-            new PointD(50, 50),
-            constrain: false,
-            fromCenter: false,
-            TestContext.Current.CancellationToken
-        ); // zero area
+        await s.DragToAsync(new PointD(50, 50), constrain: false, fromCenter: false, TestContext.Current.CancellationToken); // zero area
 
         var result = await s.CommitAsync(TestContext.Current.CancellationToken);
         Assert.True(result.Succeeded); // degenerate commit is a successful no-op
@@ -232,12 +183,7 @@ public sealed class ShapeSessionTests
             ),
             new PointD(80, 80)
         );
-        await s.DragToAsync(
-            new PointD(80, 80),
-            constrain: false,
-            fromCenter: false,
-            TestContext.Current.CancellationToken
-        ); // zero length
+        await s.DragToAsync(new PointD(80, 80), constrain: false, fromCenter: false, TestContext.Current.CancellationToken); // zero length
 
         await s.CommitAsync(TestContext.Current.CancellationToken);
         Assert.Same(before, doc.CurrentRevision);
@@ -249,12 +195,7 @@ public sealed class ShapeSessionTests
     {
         await using var e = NewEngine();
         var doc = await NewDoc(e, TestContext.Current.CancellationToken);
-        var id = await AddRect(
-            doc,
-            new PointD(20, 20),
-            new PointD(220, 160),
-            TestContext.Current.CancellationToken
-        );
+        var id = await AddRect(doc, new PointD(20, 20), new PointD(220, 160), TestContext.Current.CancellationToken);
         int entriesAfterAdd = doc.History.Snapshot.Entries.Length;
 
         using (var s = doc.BeginShapeEdit(id))
@@ -278,12 +219,7 @@ public sealed class ShapeSessionTests
     {
         await using var e = NewEngine();
         var doc = await NewDoc(e, TestContext.Current.CancellationToken);
-        var id = await AddRect(
-            doc,
-            new PointD(10, 10),
-            new PointD(110, 90),
-            TestContext.Current.CancellationToken
-        );
+        var id = await AddRect(doc, new PointD(10, 10), new PointD(110, 90), TestContext.Current.CancellationToken);
 
         var replacement = new ShapeContent(
             new EllipseGeometry(new RectD(0, 0, 50, 50)),
@@ -291,15 +227,9 @@ public sealed class ShapeSessionTests
             Stroke: null,
             Matrix3x2D.Identity
         );
-        var ok = await doc.ExecuteAsync(
-            new SetShapeContentCommand(id, replacement),
-            null,
-            TestContext.Current.CancellationToken
-        );
+        var ok = await doc.ExecuteAsync(new SetShapeContentCommand(id, replacement), null, TestContext.Current.CancellationToken);
         Assert.True(ok.Succeeded);
-        Assert.IsType<EllipseGeometry>(
-            ((ShapeLayer)doc.CurrentRevision.FindLayer(id)!).Content.Geometry
-        );
+        Assert.IsType<EllipseGeometry>(((ShapeLayer)doc.CurrentRevision.FindLayer(id)!).Content.Geometry);
 
         var background = doc.CurrentRevision.Root.Children[0].Id;
         var bad = await doc.ExecuteAsync(
@@ -318,23 +248,13 @@ public sealed class ShapeSessionTests
         var doc = await NewDoc(e, TestContext.Current.CancellationToken);
         var before = doc.CurrentRevision;
         var s = doc.BeginShapeCreate(RectDescriptor(), new PointD(50, 50));
-        await s.DragToAsync(
-            new PointD(150, 120),
-            constrain: false,
-            fromCenter: false,
-            TestContext.Current.CancellationToken
-        );
+        await s.DragToAsync(new PointD(150, 120), constrain: false, fromCenter: false, TestContext.Current.CancellationToken);
         s.Cancel();
 
         Assert.Same(before, doc.CurrentRevision);
 
         // The document is still functional after a cancelled session (no refcount corruption).
-        var id = await AddRect(
-            doc,
-            new PointD(10, 10),
-            new PointD(60, 60),
-            TestContext.Current.CancellationToken
-        );
+        var id = await AddRect(doc, new PointD(10, 10), new PointD(60, 60), TestContext.Current.CancellationToken);
         Assert.IsType<ShapeLayer>(doc.CurrentRevision.FindLayer(id));
     }
 
@@ -344,9 +264,7 @@ public sealed class ShapeSessionTests
         await using var e = NewEngine();
         var doc = await NewDoc(e, TestContext.Current.CancellationToken);
         var background = doc.CurrentRevision.Root.Children[0].Id;
-        var ex = Assert.Throws<InvalidLayerOperationException>(() =>
-            doc.BeginShapeEdit(background)
-        );
+        var ex = Assert.Throws<InvalidLayerOperationException>(() => doc.BeginShapeEdit(background));
         Assert.Equal(LayerOperationError.NotAShape, ex.Reason);
     }
 
@@ -358,9 +276,7 @@ public sealed class ShapeSessionTests
     {
         await using var e = NewEngine();
         var doc = await NewDoc(e, TestContext.Current.CancellationToken);
-        var ex = Assert.Throws<InvalidLayerOperationException>(() =>
-            doc.BeginShapeEdit(new LayerId(9999))
-        );
+        var ex = Assert.Throws<InvalidLayerOperationException>(() => doc.BeginShapeEdit(new LayerId(9999)));
         Assert.Equal(LayerOperationError.UnknownLayer, ex.Reason);
     }
 
@@ -369,12 +285,7 @@ public sealed class ShapeSessionTests
     {
         await using var e = NewEngine();
         var doc = await NewDoc(e, TestContext.Current.CancellationToken);
-        var id = await AddRect(
-            doc,
-            new PointD(10, 10),
-            new PointD(110, 90),
-            TestContext.Current.CancellationToken
-        );
+        var id = await AddRect(doc, new PointD(10, 10), new PointD(110, 90), TestContext.Current.CancellationToken);
         await doc.ExecuteAsync(
             new SetLayerPropertiesCommand(id, new LayerPropertyChanges(Locks: LayerLocks.Pixels)),
             null,
@@ -394,23 +305,13 @@ public sealed class ShapeSessionTests
         using (var s = doc.BeginShapeCreate(RectDescriptor(), new PointD(50, 50)))
         {
             Assert.Equal(beforeRc + 1, before.RefCount); // publishing ref + session pin
-            await s.DragToAsync(
-                new PointD(150, 120),
-                constrain: false,
-                fromCenter: false,
-                TestContext.Current.CancellationToken
-            );
+            await s.DragToAsync(new PointD(150, 120), constrain: false, fromCenter: false, TestContext.Current.CancellationToken);
             var res = await s.CommitAsync(TestContext.Current.CancellationToken);
             Assert.True(res.Succeeded);
         }
 
         // Pin released exactly once — the document is still functional (no leak, no use-after-free).
-        var id = await AddRect(
-            doc,
-            new PointD(10, 10),
-            new PointD(60, 60),
-            TestContext.Current.CancellationToken
-        );
+        var id = await AddRect(doc, new PointD(10, 10), new PointD(60, 60), TestContext.Current.CancellationToken);
         Assert.IsType<ShapeLayer>(doc.CurrentRevision.FindLayer(id));
     }
 
@@ -434,12 +335,7 @@ public sealed class ShapeSessionTests
             )
         )
         {
-            await s.DragToAsync(
-                new PointD(200, 160),
-                constrain: false,
-                fromCenter: false,
-                TestContext.Current.CancellationToken
-            ); // rents preview tiles
+            await s.DragToAsync(new PointD(200, 160), constrain: false, fromCenter: false, TestContext.Current.CancellationToken); // rents preview tiles
             await s.CommitAsync(TestContext.Current.CancellationToken);
         }
 

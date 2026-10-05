@@ -1,8 +1,8 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using Darkraise.Imaging;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Raw;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Tests.Formats;
@@ -18,9 +18,7 @@ internal sealed class FixtureRawDecoder : IRawDecoder
 
     internal static readonly SizeI PixelSize = new(600, 400);
 
-    private static readonly RawCameraColor Fixture = RawCameraFixture.Read(
-        RawCameraFixture.FixturePath()
-    );
+    private static readonly RawCameraColor Fixture = RawCameraFixture.Read(RawCameraFixture.FixturePath());
 
     internal int CameraColorReads;
     internal int CameraSpaceDecodes;
@@ -44,11 +42,7 @@ internal sealed class FixtureRawDecoder : IRawDecoder
         return Camera;
     }
 
-    public RawCameraColor DecodeCameraSpace(
-        ReadOnlySpan<byte> file,
-        IRasterSink sink,
-        CancellationToken ct
-    )
+    public RawCameraColor DecodeCameraSpace(ReadOnlySpan<byte> file, IRasterSink sink, CancellationToken ct)
     {
         Require(file);
         Interlocked.Increment(ref CameraSpaceDecodes);
@@ -74,8 +68,6 @@ internal sealed class FixtureRawDecoder : IRawDecoder
     private static void Require(ReadOnlySpan<byte> file)
     {
         if (!file.StartsWith(Magic))
-            throw new RawDecodeException(
-                "LibRaw could not open the file (not a fixture stand-in)."
-            );
+            throw new RawDecodeException("LibRaw could not open the file (not a fixture stand-in).");
     }
 }

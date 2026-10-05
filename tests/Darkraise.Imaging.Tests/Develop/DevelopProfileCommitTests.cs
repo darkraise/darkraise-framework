@@ -17,10 +17,7 @@ namespace Darkraise.Imaging.Tests.Develop;
 /// </summary>
 public sealed class DevelopProfileCommitTests : IDisposable
 {
-    private readonly string _root = Path.Combine(
-        Path.GetTempPath(),
-        $"df-commit-profiles-{Guid.NewGuid():N}"
-    );
+    private readonly string _root = Path.Combine(Path.GetTempPath(), $"df-commit-profiles-{Guid.NewGuid():N}");
 
     private (CameraProfileStore Store, string Sha256, long Bytes) ScannedCorpus()
     {
@@ -54,10 +51,7 @@ public sealed class DevelopProfileCommitTests : IDisposable
             )
         );
 
-    private static async Task<(byte[] Preview, byte[] Baked)> PreviewAndBake(
-        DevelopTestHarness h,
-        DevelopParameters parameters
-    )
+    private static async Task<(byte[] Preview, byte[] Baked)> PreviewAndBake(DevelopTestHarness h, DevelopParameters parameters)
     {
         var ct = TestContext.Current.CancellationToken;
         await using var session = await h.Document.BeginDevelopAsync(ct);
@@ -80,11 +74,7 @@ public sealed class DevelopProfileCommitTests : IDisposable
         using var h = DevelopTestHarness.SingleLayerDocument(512, 512);
         h.Engine.CameraProfiles = store;
         SeedRawSource(h);
-        var withProfile = DevelopParameters.Defaults with
-        {
-            CameraProfileId = sha256,
-            CameraProfileBytes = bytes,
-        };
+        var withProfile = DevelopParameters.Defaults with { CameraProfileId = sha256, CameraProfileBytes = bytes };
 
         var (preview, baked) = await PreviewAndBake(h, withProfile);
 
@@ -115,10 +105,7 @@ public sealed class DevelopProfileCommitTests : IDisposable
                 CameraProfileBytes = bytes,
             }
         );
-        var (embeddedPreview, embeddedBaked) = await PreviewAndBake(
-            embedded,
-            DevelopParameters.Defaults
-        );
+        var (embeddedPreview, embeddedBaked) = await PreviewAndBake(embedded, DevelopParameters.Defaults);
 
         Assert.NotEqual(embeddedPreview, profilePreview);
         Assert.NotEqual(embeddedBaked, profileBaked);

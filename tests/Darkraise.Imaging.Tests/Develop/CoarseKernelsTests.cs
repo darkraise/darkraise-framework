@@ -6,10 +6,7 @@ namespace Darkraise.Imaging.Tests.Develop;
 public sealed class CoarseKernelsTests
 {
     private static void Near(float expected, float actual, float tolerance) =>
-        Assert.True(
-            MathF.Abs(expected - actual) <= tolerance,
-            $"{actual} is not within {tolerance} of {expected}"
-        );
+        Assert.True(MathF.Abs(expected - actual) <= tolerance, $"{actual} is not within {tolerance} of {expected}");
 
     private static float[] Noise(int n, int seed)
     {
@@ -20,15 +17,7 @@ public sealed class CoarseKernelsTests
         return a;
     }
 
-    private static float Brute(
-        float[] src,
-        int w,
-        int h,
-        int x,
-        int y,
-        int r,
-        Func<IEnumerable<float>, float> reduce
-    )
+    private static float Brute(float[] src, int w, int h, int x, int y, int r, Func<IEnumerable<float>, float> reduce)
     {
         var window = new List<float>();
         for (int j = Math.Max(0, y - r); j <= Math.Min(h - 1, y + r); j++)

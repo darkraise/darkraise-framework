@@ -1,8 +1,8 @@
 using Darkraise.Imaging;
 using Darkraise.Imaging.Adjustments;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
@@ -32,9 +32,7 @@ file sealed class FillHalvesCommand(byte leftValue, byte rightValue) : DocumentC
         var s = w.Complete(out var delta);
         ctx.RecordDelta(delta);
         ctx.MarkDirty(new RectI(0, 0, T, T));
-        return ctx.With(
-            root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s, node.Offset))
-        );
+        return ctx.With(root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s, node.Offset)));
     }
 }
 
@@ -44,9 +42,7 @@ public sealed class LayerThumbnailTests
     public async Task RasterLayer_ThumbnailFitsMaxSize_HasContent()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var doc = await e.Documents.CreateAsync(
             new SizeI(400, 200),
             72,
@@ -67,9 +63,7 @@ public sealed class LayerThumbnailTests
     public async Task AdjustmentLayer_HasNoContentRaster()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var doc = await e.Documents.CreateAsync(
             new SizeI(64, 64),
             72,
@@ -104,9 +98,7 @@ public sealed class LayerThumbnailTests
     public async Task RasterLayer_PaintedTile_ThumbnailAveragesEachHalf()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var doc = await e.Documents.CreateAsync(
             new SizeI(256, 256),
             72,
@@ -134,9 +126,7 @@ public sealed class LayerThumbnailTests
     public async Task MaskThumbnail_OfARevealAllMask_IsWhite()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var doc = await e.Documents.CreateAsync(
             new SizeI(64, 64),
             72,
@@ -146,10 +136,7 @@ public sealed class LayerThumbnailTests
             ct
         );
         var id = doc.CurrentRevision.Root.Children[0].Id;
-        await doc.ExecuteAsync(
-            new AddLayerMaskCommand(id, new MaskInitialContent.RevealAll()),
-            ct: ct
-        );
+        await doc.ExecuteAsync(new AddLayerMaskCommand(id, new MaskInitialContent.RevealAll()), ct: ct);
 
         var thumb = await doc.Thumbnails.RenderMaskThumbnailAsync(id, 16, ct);
 
@@ -165,9 +152,7 @@ public sealed class LayerThumbnailTests
     public async Task MaskThumbnail_OfAHideAllMask_IsBlack()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var doc = await e.Documents.CreateAsync(
             new SizeI(64, 64),
             72,
@@ -177,10 +162,7 @@ public sealed class LayerThumbnailTests
             ct
         );
         var id = doc.CurrentRevision.Root.Children[0].Id;
-        await doc.ExecuteAsync(
-            new AddLayerMaskCommand(id, new MaskInitialContent.HideAll()),
-            ct: ct
-        );
+        await doc.ExecuteAsync(new AddLayerMaskCommand(id, new MaskInitialContent.HideAll()), ct: ct);
 
         var thumb = await doc.Thumbnails.RenderMaskThumbnailAsync(id, 16, ct);
 
@@ -195,9 +177,7 @@ public sealed class LayerThumbnailTests
     public async Task MaskThumbnail_OfALayerWithNoMask_HasNoContent()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var doc = await e.Documents.CreateAsync(
             new SizeI(64, 64),
             72,
@@ -221,9 +201,7 @@ public sealed class LayerThumbnailTests
     public async Task LayerThumbnailAndMaskThumbnail_ForSameIdAndSize_Differ()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var doc = await e.Documents.CreateAsync(
             new SizeI(256, 256),
             72,
@@ -234,10 +212,7 @@ public sealed class LayerThumbnailTests
         );
         var id = doc.CurrentRevision.Root.Children[0].Id;
         await doc.ExecuteAsync(new FillHalvesCommand(0x40, 0x40), ct: ct); // layer pixels: flat 0x40
-        await doc.ExecuteAsync(
-            new AddLayerMaskCommand(id, new MaskInitialContent.RevealAll()),
-            ct: ct
-        ); // mask coverage: flat 0xFF
+        await doc.ExecuteAsync(new AddLayerMaskCommand(id, new MaskInitialContent.RevealAll()), ct: ct); // mask coverage: flat 0xFF
 
         var layerThumb = await doc.Thumbnails.RenderLayerThumbnailAsync(id, 16, ct);
         var maskThumb = await doc.Thumbnails.RenderMaskThumbnailAsync(id, 16, ct);
@@ -249,13 +224,7 @@ public sealed class LayerThumbnailTests
         Assert.False(layerThumb.Bgra.Span.SequenceEqual(maskThumb.Bgra.Span));
     }
 
-    private static void AssertPixelInRange(
-        ReadOnlyMemory<byte> bgra,
-        int y,
-        int x,
-        byte lo,
-        byte hi
-    )
+    private static void AssertPixelInRange(ReadOnlyMemory<byte> bgra, int y, int x, byte lo, byte hi)
     {
         int o = (y * 8 + x) * 4;
         var span = bgra.Span;

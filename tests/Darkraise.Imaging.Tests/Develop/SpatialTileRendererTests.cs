@@ -1,5 +1,5 @@
-using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
@@ -19,18 +19,9 @@ public sealed class SpatialTileRendererTests
         {
             "luminance" => d with
             {
-                Detail = new DetailSettings
-                {
-                    NoiseReduction = new NoiseReductionSettings { Luminance = 60 },
-                },
+                Detail = new DetailSettings { NoiseReduction = new NoiseReductionSettings { Luminance = 60 } },
             },
-            "color" => d with
-            {
-                Detail = new DetailSettings
-                {
-                    NoiseReduction = new NoiseReductionSettings { Color = 60 },
-                },
-            },
+            "color" => d with { Detail = new DetailSettings { NoiseReduction = new NoiseReductionSettings { Color = 60 } } },
             "sharpen" => d with
             {
                 Detail = new DetailSettings
@@ -107,16 +98,7 @@ public sealed class SpatialTileRendererTests
         for (int ty = 0; ty * S < hgt; ty++)
         for (int tx = 0; tx * S < w; tx++)
         {
-            SpatialTileRenderer.RenderTile(
-                plan,
-                pyramid,
-                coarse,
-                level,
-                new TileIndex(tx, ty),
-                tile,
-                new PlanePool(),
-                Ct
-            );
+            SpatialTileRenderer.RenderTile(plan, pyramid, coarse, level, new TileIndex(tx, ty), tile, new PlanePool(), Ct);
             for (int y = 0; y < S && ty * S + y < hgt; y++)
             for (int x = 0; x < S && tx * S + x < w; x++)
             {
@@ -138,8 +120,7 @@ public sealed class SpatialTileRendererTests
     [InlineData("dehaze")]
     [InlineData("negative")]
     [InlineData("all")]
-    public void TileByTile_EqualsOneBuffer_AtLevel0(string control) =>
-        AssertSeamless(768, 768, control, 0);
+    public void TileByTile_EqualsOneBuffer_AtLevel0(string control) => AssertSeamless(768, 768, control, 0);
 
     [Theory]
     [InlineData("luminance")]
@@ -148,8 +129,7 @@ public sealed class SpatialTileRendererTests
     [InlineData("clarity")]
     [InlineData("dehaze")]
     [InlineData("all")]
-    public void TileByTile_EqualsOneBuffer_AtLevel2(string control) =>
-        AssertSeamless(2304, 1280, control, 2);
+    public void TileByTile_EqualsOneBuffer_AtLevel2(string control) => AssertSeamless(2304, 1280, control, 2);
 
     // 1600x1200 has coarse level 2, so a level-0 tile reads the coefficients by interpolation between
     // coarse pixel centres, and a level-3 tile reads a copy averaged down from them.
@@ -157,21 +137,18 @@ public sealed class SpatialTileRendererTests
     [InlineData("clarity")]
     [InlineData("dehaze")]
     [InlineData("all")]
-    public void TileByTile_EqualsOneBuffer_FinerThanTheCoarseLevel(string control) =>
-        AssertSeamless(1600, 1200, control, 0);
+    public void TileByTile_EqualsOneBuffer_FinerThanTheCoarseLevel(string control) => AssertSeamless(1600, 1200, control, 0);
 
     [Theory]
     [InlineData("clarity")]
     [InlineData("dehaze")]
     [InlineData("all")]
-    public void TileByTile_EqualsOneBuffer_CoarserThanTheCoarseLevel(string control) =>
-        AssertSeamless(2304, 1280, control, 3);
+    public void TileByTile_EqualsOneBuffer_CoarserThanTheCoarseLevel(string control) => AssertSeamless(2304, 1280, control, 3);
 
     [Theory]
     [InlineData("all")]
     [InlineData("sharpen")]
-    public void APartPaddingEdge_IsSeamlessToo(string control) =>
-        AssertSeamless(2303, 1279, control, 2);
+    public void APartPaddingEdge_IsSeamlessToo(string control) => AssertSeamless(2303, 1279, control, 2);
 
     [Theory]
     [InlineData("luminance")]
@@ -319,16 +296,7 @@ public sealed class SpatialTileRendererTests
         var coarse = Coarse(plan, pyramid);
         var counting = new CountingSource(pyramid);
 
-        SpatialTileRenderer.RenderTile(
-            plan,
-            counting,
-            coarse,
-            0,
-            new TileIndex(1, 1),
-            new byte[S * S * 4],
-            new PlanePool(),
-            Ct
-        );
+        SpatialTileRenderer.RenderTile(plan, counting, coarse, 0, new TileIndex(1, 1), new byte[S * S * 4], new PlanePool(), Ct);
 
         Assert.Equal(tiles, counting.Read.Count);
     }
@@ -349,16 +317,7 @@ public sealed class SpatialTileRendererTests
         );
         var counting = new CountingSource(pyramid);
 
-        SpatialTileRenderer.RenderTile(
-            plan,
-            counting,
-            null,
-            0,
-            new TileIndex(1, 1),
-            new byte[S * S * 4],
-            new PlanePool(),
-            Ct
-        );
+        SpatialTileRenderer.RenderTile(plan, counting, null, 0, new TileIndex(1, 1), new byte[S * S * 4], new PlanePool(), Ct);
 
         Assert.False(plan.HasSpatial);
         Assert.Equal(0, SpatialTileRenderer.MarginAt(plan.Spatial, 0));
@@ -368,29 +327,11 @@ public sealed class SpatialTileRendererTests
     [Fact]
     public void ASixteenBitTile_WritesChannelsAndAlphaAsTheRowLoopDoes()
     {
-        using var h = DevelopTestHarness.WithPaintedSource(
-            300,
-            300,
-            (_, _) => (40, 120, 200),
-            sixteenBit: true
-        );
+        using var h = DevelopTestHarness.WithPaintedSource(300, 300, (_, _) => (40, 120, 200), sixteenBit: true);
         using var pyramid = h.CreateSourcePyramid();
-        var plan = CompiledDevelopPlan.Compile(
-            Control("clarity"),
-            PixelDepth.Unorm16,
-            Matrix3.SRgbToXyz
-        );
+        var plan = CompiledDevelopPlan.Compile(Control("clarity"), PixelDepth.Unorm16, Matrix3.SRgbToXyz);
         var tile = new byte[S * S * 8];
-        SpatialTileRenderer.RenderTile(
-            plan,
-            pyramid,
-            Coarse(plan, pyramid),
-            0,
-            new TileIndex(0, 0),
-            tile,
-            new PlanePool(),
-            Ct
-        );
+        SpatialTileRenderer.RenderTile(plan, pyramid, Coarse(plan, pyramid), 0, new TileIndex(0, 0), tile, new PlanePool(), Ct);
 
         // On a flat picture clarity finds no detail, so the spatial path must land within a hair of
         // the row loop: a swapped channel or a lost alpha would be off by thousands.
@@ -405,10 +346,7 @@ public sealed class SpatialTileRendererTests
             {
                 int want = BitConverter.ToUInt16(expected, c * 2);
                 int got = BitConverter.ToUInt16(tile, o + c * 2);
-                Assert.True(
-                    Math.Abs(want - got) <= 64,
-                    $"pixel ({x}, {y}) channel {c}: {got} vs {want}"
-                );
+                Assert.True(Math.Abs(want - got) <= 64, $"pixel ({x}, {y}) channel {c}: {got} vs {want}");
             }
             Assert.Equal(BitConverter.ToUInt16(expected, 6), BitConverter.ToUInt16(tile, o + 6));
         }
@@ -421,16 +359,7 @@ public sealed class SpatialTileRendererTests
         using var pyramid = h.CreateSourcePyramid();
         var plan = Plan(Control("sharpen"));
         var tile = new byte[S * S * 4];
-        SpatialTileRenderer.RenderTile(
-            plan,
-            pyramid,
-            null,
-            0,
-            new TileIndex(1, 1),
-            tile,
-            new PlanePool(),
-            Ct
-        );
+        SpatialTileRenderer.RenderTile(plan, pyramid, null, 0, new TileIndex(1, 1), tile, new PlanePool(), Ct);
 
         using var lease = pyramid.GetTile(0, new TileIndex(1, 1), Ct);
         var expected = new byte[4];

@@ -1,15 +1,15 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Darkraise.Imaging;
 using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Dcp;
 using Darkraise.Imaging.Formats.Dfp;
 using Darkraise.Imaging.Formats.Raw;
-using Darkraise.Imaging.Tests.Develop;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Tests.Develop;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats;
@@ -43,29 +43,17 @@ public sealed class DfpDevelopRoundTripTests
     {
         var h = DevelopTestHarness.SingleLayerDocument(512, 512);
         h.Document.SeedDevelopSourceForTests(
-            new RawFileSource(
-                "C:/photos/IMG_0001.ARW",
-                new string('a', 64),
-                h.Document.BaseRasterForTests(),
-                camera
-            )
+            new RawFileSource("C:/photos/IMG_0001.ARW", new string('a', 64), h.Document.BaseRasterForTests(), camera)
         );
         return h;
     }
 
-    private static DevelopTestHarness RawDocumentWith(
-        RawCameraColor camera,
-        bool withRawDecoder,
-        string path,
-        string sha256
-    )
+    private static DevelopTestHarness RawDocumentWith(RawCameraColor camera, bool withRawDecoder, string path, string sha256)
     {
         var h = withRawDecoder
             ? DevelopTestHarness.SingleLayerDocument(512, 512)
             : DevelopTestHarness.SingleLayerDocumentWithoutRawDecoder(512, 512);
-        h.Document.SeedDevelopSourceForTests(
-            new RawFileSource(path, sha256, h.Document.BaseRasterForTests(), camera)
-        );
+        h.Document.SeedDevelopSourceForTests(new RawFileSource(path, sha256, h.Document.BaseRasterForTests(), camera));
         return h;
     }
 
@@ -87,10 +75,7 @@ public sealed class DfpDevelopRoundTripTests
     /// carries it in. <c>Assert.IsType</c> on the element is the PRESENCE half: a section that wrote no
     /// camera at all fails here rather than deep in a value comparison.</summary>
     private static DfpRawCameraDto PersistedCameraOf(DfpDevelopDto dto) =>
-        JsonSerializer.Deserialize(
-            Assert.IsType<JsonElement>(dto.Source.Camera),
-            DfpJsonContext.Default.DfpRawCameraDto
-        )!;
+        JsonSerializer.Deserialize(Assert.IsType<JsonElement>(dto.Source.Camera), DfpJsonContext.Default.DfpRawCameraDto)!;
 
     [Fact]
     public async Task Parameters_SurviveASaveAndOpen()
@@ -123,10 +108,7 @@ public sealed class DfpDevelopRoundTripTests
         await h.SaveAsync(path);
         var reloaded = await h.OpenAsync(path);
 
-        Assert.Equal(
-            WhiteBalanceMode.Cloudy,
-            reloaded.CurrentRevision.Develop!.Parameters.WhiteBalance.Mode
-        );
+        Assert.Equal(WhiteBalanceMode.Cloudy, reloaded.CurrentRevision.Develop!.Parameters.WhiteBalance.Mode);
     }
 
     [Fact]
@@ -165,12 +147,7 @@ public sealed class DfpDevelopRoundTripTests
         );
         string hash = new string('a', 64);
         h.Document.SeedDevelopSourceForTests(
-            new RawFileSource(
-                "C:/photos/IMG_0001.ARW",
-                hash,
-                h.Document.BaseRasterForTests(),
-                camera
-            )
+            new RawFileSource("C:/photos/IMG_0001.ARW", hash, h.Document.BaseRasterForTests(), camera)
         );
 
         string path = h.TempDfpPath();
@@ -239,8 +216,7 @@ public sealed class DfpDevelopRoundTripTests
         Assert.Equal(0f, persisted.PreMul[3]);
         for (int i = 0; i < camera.PreMul.Length; i++)
             Assert.True(
-                BitConverter.SingleToInt32Bits(camera.PreMul[i])
-                    == BitConverter.SingleToInt32Bits(persisted.PreMul[i]),
+                BitConverter.SingleToInt32Bits(camera.PreMul[i]) == BitConverter.SingleToInt32Bits(persisted.PreMul[i]),
                 $"PreMul[{i}]: expected bit pattern of {camera.PreMul[i]}, got {persisted.PreMul[i]}"
             );
     }
@@ -316,10 +292,7 @@ public sealed class DfpDevelopRoundTripTests
             opened.Warnings,
             w =>
                 w.Kind == ImportWarningKind.DevelopSourceMissing
-                && w.Message.Contains(
-                    "the link between this document and that negative is broken",
-                    StringComparison.Ordinal
-                )
+                && w.Message.Contains("the link between this document and that negative is broken", StringComparison.Ordinal)
         );
         // The warning must not assert either fate of the recipe -- neither the old "opened from its
         // baked base layer" (dropped) nor a "settings loaded" claim (survived, Task 5 fix round 1's
@@ -353,9 +326,7 @@ public sealed class DfpDevelopRoundTripTests
         // Saved from inside the scrub, the same idiom the rendered-source tests use: it publishes the
         // parameters onto the revision without a commit, so what comes back is what was persisted
         // rather than anything a bake re-seeded.
-        await using (
-            var session = await h.Document.BeginDevelopAsync(TestContext.Current.CancellationToken)
-        )
+        await using (var session = await h.Document.BeginDevelopAsync(TestContext.Current.CancellationToken))
         {
             await session.UpdateAsync(saved, TestContext.Current.CancellationToken);
             await h.SaveAsync(path);
@@ -392,9 +363,7 @@ public sealed class DfpDevelopRoundTripTests
     [Theory]
     [InlineData(WrongLengthRgbCam)]
     [InlineData(NonFiniteCamMul)]
-    public async Task ARawDevelopSectionWithAnUnusableCamera_IsTreatedAsHavingNoColour(
-        string replacement
-    )
+    public async Task ARawDevelopSectionWithAnUnusableCamera_IsTreatedAsHavingNoColour(string replacement)
     {
         using var h = RawDocumentWith(ACorpusShapedCamera());
         var opened = await h.OpenWithWarningsAsync(await ABrokenCameraFileAsync(h, replacement));
@@ -415,10 +384,7 @@ public sealed class DfpDevelopRoundTripTests
         // block above IS present (a wrong-length RgbCam, not an absent one), so a reintroduced presence
         // check would satisfy CheckDevelopSource's old branch and produce that contradiction again. No
         // warning on this document may claim the settings loaded, whatever wording it uses.
-        Assert.DoesNotContain(
-            opened.Warnings,
-            w => w.Message.Contains("settings loaded", StringComparison.Ordinal)
-        );
+        Assert.DoesNotContain(opened.Warnings, w => w.Message.Contains("settings loaded", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -435,9 +401,7 @@ public sealed class DfpDevelopRoundTripTests
     [Theory]
     [InlineData(WrongLengthRgbCam)]
     [InlineData(NonFiniteCamMul)]
-    public async Task ARawSectionDeclinedForItsCamera_IsStillPreservedOnTheNextSave(
-        string replacement
-    )
+    public async Task ARawSectionDeclinedForItsCamera_IsStillPreservedOnTheNextSave(string replacement)
     {
         using var h = RawDocumentWith(ACorpusShapedCamera());
         var opened = await h.OpenWithWarningsAsync(await ABrokenCameraFileAsync(h, replacement));
@@ -447,9 +411,7 @@ public sealed class DfpDevelopRoundTripTests
         await h.SaveAsync(opened.Document, resaved);
         using var kept = JsonDocument.Parse(
             await DevelopTestHarness.ReadManifestDevelopAsync(resaved)
-                ?? throw new InvalidOperationException(
-                    "the raw develop section was deleted on save"
-                )
+                ?? throw new InvalidOperationException("the raw develop section was deleted on save")
         );
         var source = kept.RootElement.GetProperty("source");
         Assert.Equal("raw", source.GetProperty("kind").GetString());
@@ -468,18 +430,14 @@ public sealed class DfpDevelopRoundTripTests
     public async Task ANonFiniteCameraBlock_IsDroppedRatherThanFailingTheSave()
     {
         using var h = RawDocumentWith(ACorpusShapedCamera());
-        var opened = await h.OpenWithWarningsAsync(
-            await ABrokenCameraFileAsync(h, NonFiniteCamMul)
-        );
+        var opened = await h.OpenWithWarningsAsync(await ABrokenCameraFileAsync(h, NonFiniteCamMul));
 
         string resaved = h.TempDfpPath();
         await h.SaveAsync(opened.Document, resaved); // must not throw
 
         using var kept = JsonDocument.Parse(
             await DevelopTestHarness.ReadManifestDevelopAsync(resaved)
-                ?? throw new InvalidOperationException(
-                    "the raw develop section was deleted on save"
-                )
+                ?? throw new InvalidOperationException("the raw develop section was deleted on save")
         );
         var source = kept.RootElement.GetProperty("source");
         // PRESENCE CONTROL: the section really was re-emitted, so the absence below is the camera block
@@ -547,10 +505,7 @@ public sealed class DfpDevelopRoundTripTests
             await DevelopTestHarness.ReadManifestDevelopAsync(resaved)
                 ?? throw new InvalidOperationException("the develop section was deleted on save")
         );
-        Assert.Equal(
-            "C:/photos/IMG_0001.ARW",
-            kept.RootElement.GetProperty("source").GetProperty("path").GetString()
-        );
+        Assert.Equal("C:/photos/IMG_0001.ARW", kept.RootElement.GetProperty("source").GetProperty("path").GetString());
     }
 
     /// <summary>
@@ -596,9 +551,7 @@ public sealed class DfpDevelopRoundTripTests
         await h.SaveAsync(opened.Document, resaved);
         using var kept = JsonDocument.Parse(
             await DevelopTestHarness.ReadManifestDevelopAsync(resaved)
-                ?? throw new InvalidOperationException(
-                    "the raw develop section was deleted on save"
-                )
+                ?? throw new InvalidOperationException("the raw develop section was deleted on save")
         );
         var source = kept.RootElement.GetProperty("source");
         Assert.Equal("raw", source.GetProperty("kind").GetString());
@@ -607,18 +560,14 @@ public sealed class DfpDevelopRoundTripTests
         Assert.False(source.TryGetProperty("camera", out _));
     }
 
-    private const string WrongLengthRgbCam =
-        "\"rgbCam\":[1.7,-0.7,0.05,0,-0.2,1.5,-0.3,0,0.02,-0.4,1.4]";
+    private const string WrongLengthRgbCam = "\"rgbCam\":[1.7,-0.7,0.05,0,-0.2,1.5,-0.3,0,0.02,-0.4,1.4]";
     private const string NonFiniteCamMul = "\"camMul\":[1e39,1,1.4,0]";
     private const string TypeMismatchedCamMul = "\"camMul\":\"not an array\"";
 
     /// <summary>Saves the harness's raw document, then writes a copy whose develop section has one
     /// camera array replaced. The unmutated file is opened first as a PRESENCE CONTROL, so a reader
     /// that never rebuilds a raw source at all cannot pass the callers by accident.</summary>
-    private static async Task<string> ABrokenCameraFileAsync(
-        DevelopTestHarness h,
-        string replacement
-    )
+    private static async Task<string> ABrokenCameraFileAsync(DevelopTestHarness h, string replacement)
     {
         string good = h.TempDfpPath();
         await h.SaveAsync(good);
@@ -653,11 +602,7 @@ public sealed class DfpDevelopRoundTripTests
     /// at <paramref name="rawPath"/> / <paramref name="sha256"/>, and NO persisted camera at all --
     /// Camera is a v0.23 addition (Task 2), so nothing older ever wrote one.
     /// </summary>
-    private static async Task<string> APreV023RawFileAsync(
-        DevelopTestHarness h,
-        string rawPath,
-        string sha256
-    )
+    private static async Task<string> APreV023RawFileAsync(DevelopTestHarness h, string rawPath, string sha256)
     {
         string good = h.TempDfpPath();
         await h.SaveAsync(good);
@@ -722,9 +667,7 @@ public sealed class DfpDevelopRoundTripTests
         await h.SaveAsync(opened.Document, resaved);
         using var kept = JsonDocument.Parse(
             await DevelopTestHarness.ReadManifestDevelopAsync(resaved)
-                ?? throw new InvalidOperationException(
-                    "the raw develop section was deleted on save"
-                )
+                ?? throw new InvalidOperationException("the raw develop section was deleted on save")
         );
         Assert.True(kept.RootElement.GetProperty("source").TryGetProperty("camera", out _));
     }
@@ -748,10 +691,7 @@ public sealed class DfpDevelopRoundTripTests
         // ARawSectionWithNoPersistedCamera_ReconstructsFromAReadableRawFile is the presence control:
         // the same readable raw file rebuilds there, so this exit is the missing decoder's.
         Assert.Null(opened.Document.CurrentRevision.Develop);
-        Assert.Contains(
-            opened.Warnings,
-            w => w.Message.Contains("no usable camera colour", StringComparison.Ordinal)
-        );
+        Assert.Contains(opened.Warnings, w => w.Message.Contains("no usable camera colour", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -770,10 +710,7 @@ public sealed class DfpDevelopRoundTripTests
 
         var develop = opened.Document.CurrentRevision.Develop;
         Assert.NotNull(develop);
-        Assert.Equal(
-            ACorpusShapedCamera().Model,
-            Assert.IsType<RawFileSource>(develop.Source).Camera.Model
-        );
+        Assert.Equal(ACorpusShapedCamera().Model, Assert.IsType<RawFileSource>(develop.Source).Camera.Model);
         Assert.Empty(opened.Warnings);
     }
 
@@ -803,9 +740,7 @@ public sealed class DfpDevelopRoundTripTests
         await h.SaveAsync(opened.Document, resaved);
         using var kept = JsonDocument.Parse(
             await DevelopTestHarness.ReadManifestDevelopAsync(resaved)
-                ?? throw new InvalidOperationException(
-                    "the raw develop section was deleted on save"
-                )
+                ?? throw new InvalidOperationException("the raw develop section was deleted on save")
         );
         var source = kept.RootElement.GetProperty("source");
         Assert.Equal("raw", source.GetProperty("kind").GetString());
@@ -837,9 +772,7 @@ public sealed class DfpDevelopRoundTripTests
         string realHash = Convert.ToHexStringLower(SHA256.HashData(RawTestCorpus.SonyArw()));
 
         // PRESENCE CONTROL.
-        var matching = await h.OpenWithWarningsAsync(
-            await APreV023RawFileAsync(h, corpusPath, realHash)
-        );
+        var matching = await h.OpenWithWarningsAsync(await APreV023RawFileAsync(h, corpusPath, realHash));
         var rebuilt = matching.Document.CurrentRevision.Develop;
         Assert.NotNull(rebuilt);
         Assert.Equal("ILCE-6400", Assert.IsType<RawFileSource>(rebuilt.Source).Camera.Model);
@@ -847,9 +780,7 @@ public sealed class DfpDevelopRoundTripTests
         // The identical fixture, pointed at the identical file, with a hash it does not have.
         string wrongHash = new string('b', 64);
         Assert.NotEqual(realHash, wrongHash);
-        var opened = await h.OpenWithWarningsAsync(
-            await APreV023RawFileAsync(h, corpusPath, wrongHash)
-        );
+        var opened = await h.OpenWithWarningsAsync(await APreV023RawFileAsync(h, corpusPath, wrongHash));
 
         Assert.Null(opened.Document.CurrentRevision.Develop);
         Assert.Contains(
@@ -865,9 +796,7 @@ public sealed class DfpDevelopRoundTripTests
         await h.SaveAsync(opened.Document, resaved);
         using var kept = JsonDocument.Parse(
             await DevelopTestHarness.ReadManifestDevelopAsync(resaved)
-                ?? throw new InvalidOperationException(
-                    "the raw develop section was deleted on save"
-                )
+                ?? throw new InvalidOperationException("the raw develop section was deleted on save")
         );
         var source = kept.RootElement.GetProperty("source");
         Assert.Equal("raw", source.GetProperty("kind").GetString());
@@ -906,14 +835,9 @@ public sealed class DfpDevelopRoundTripTests
             await h.SaveAsync(opened.Document, resaved);
             using var kept = JsonDocument.Parse(
                 await DevelopTestHarness.ReadManifestDevelopAsync(resaved)
-                    ?? throw new InvalidOperationException(
-                        "the raw develop section was deleted on save"
-                    )
+                    ?? throw new InvalidOperationException("the raw develop section was deleted on save")
             );
-            Assert.Equal(
-                "raw",
-                kept.RootElement.GetProperty("source").GetProperty("kind").GetString()
-            );
+            Assert.Equal("raw", kept.RootElement.GetProperty("source").GetProperty("kind").GetString());
         }
         finally
         {
@@ -964,9 +888,7 @@ public sealed class DfpDevelopRoundTripTests
         await h.SaveAsync(opened.Document, resaved);
         using var kept = JsonDocument.Parse(
             await DevelopTestHarness.ReadManifestDevelopAsync(resaved)
-                ?? throw new InvalidOperationException(
-                    "the raw develop section was deleted on save"
-                )
+                ?? throw new InvalidOperationException("the raw develop section was deleted on save")
         );
         Assert.Equal("raw", kept.RootElement.GetProperty("source").GetProperty("kind").GetString());
     }
@@ -980,9 +902,7 @@ public sealed class DfpDevelopRoundTripTests
         await h.SaveAsync(path);
 
         var reopened = await h.OpenAsync(path);
-        await using var session = await reopened.BeginDevelopAsync(
-            TestContext.Current.CancellationToken
-        );
+        await using var session = await reopened.BeginDevelopAsync(TestContext.Current.CancellationToken);
         Assert.Equal(Sample, reopened.CurrentRevision.Develop!.Parameters);
     }
 
@@ -1014,15 +934,9 @@ public sealed class DfpDevelopRoundTripTests
         // grouping a later version's reader will look it up by.
         using var section = JsonDocument.Parse(
             await DevelopTestHarness.ReadManifestDevelopAsync(resaved)
-                ?? throw new InvalidOperationException(
-                    "the resaved file carries no develop section"
-                )
+                ?? throw new InvalidOperationException("the resaved file carries no develop section")
         );
-        Assert.True(
-            section
-                .RootElement.GetProperty("parameters")
-                .TryGetProperty("futureGroup", out var carried)
-        );
+        Assert.True(section.RootElement.GetProperty("parameters").TryGetProperty("futureGroup", out var carried));
         Assert.Equal(42, carried.GetInt32());
     }
 
@@ -1037,8 +951,7 @@ public sealed class DfpDevelopRoundTripTests
         await h.SaveAsync(path);
         await DevelopTestHarness.RewriteManifestAsync(
             path,
-            manifest =>
-                Regex.Replace(manifest, "\"embeddedSurfaceId\":\\d+", "\"embeddedSurfaceId\":9999")
+            manifest => Regex.Replace(manifest, "\"embeddedSurfaceId\":\\d+", "\"embeddedSurfaceId\":9999")
         );
 
         var result = await h.OpenWithWarningsAsync(path);
@@ -1070,10 +983,7 @@ public sealed class DfpDevelopRoundTripTests
         // The commit has to have MOVED pixels, or the warning could not fire whatever the loader did
         // and this guard would pass on any implementation at all.
         Assert.NotEqual(beforeTheCommit, DevelopTestHarness.SampleBaseTileOf(reopened));
-        Assert.DoesNotContain(
-            result.Warnings,
-            w => w.Code == DevelopWarning.BaseLayerEditsDiscarded
-        );
+        Assert.DoesNotContain(result.Warnings, w => w.Code == DevelopWarning.BaseLayerEditsDiscarded);
     }
 
     [Fact]
@@ -1104,9 +1014,7 @@ public sealed class DfpDevelopRoundTripTests
         // Saved from INSIDE the scrub, which is the real gesture: a slider is live and the user saves.
         // Leaving the session first would roll the parameters back to the seeded defaults and there
         // would be nothing scrubbed left to assert.
-        await using (
-            var session = await h.Document.BeginDevelopAsync(TestContext.Current.CancellationToken)
-        )
+        await using (var session = await h.Document.BeginDevelopAsync(TestContext.Current.CancellationToken))
         {
             await session.UpdateAsync(Sample, TestContext.Current.CancellationToken);
             await h.SaveAsync(path);
@@ -1119,10 +1027,7 @@ public sealed class DfpDevelopRoundTripTests
         Assert.Equal(Sample, reopened.CurrentRevision.Develop!.Parameters);
 
         var result = await DevelopTestHarness.CommitDevelopOnAsync(reopened, Brighter);
-        Assert.DoesNotContain(
-            result.Warnings,
-            w => w.Code == DevelopWarning.BaseLayerEditsDiscarded
-        );
+        Assert.DoesNotContain(result.Warnings, w => w.Code == DevelopWarning.BaseLayerEditsDiscarded);
     }
 
     // ---- the base-edit warning survives a reopen for a raw source too (v0.23, Task 7) -------------
@@ -1143,9 +1048,7 @@ public sealed class DfpDevelopRoundTripTests
         // Saved from INSIDE the scrub, which is the real gesture: a slider is live and the user saves.
         // Leaving the session first would roll the parameters back to the seeded defaults and there
         // would be nothing scrubbed left to assert.
-        await using (
-            var session = await h.Document.BeginDevelopAsync(TestContext.Current.CancellationToken)
-        )
+        await using (var session = await h.Document.BeginDevelopAsync(TestContext.Current.CancellationToken))
         {
             await session.UpdateAsync(Sample, TestContext.Current.CancellationToken);
             await h.SaveAsync(path);
@@ -1159,10 +1062,7 @@ public sealed class DfpDevelopRoundTripTests
         Assert.Equal(Sample, reopened.CurrentRevision.Develop!.Parameters);
 
         var result = await DevelopTestHarness.CommitDevelopOnAsync(reopened, Brighter);
-        Assert.DoesNotContain(
-            result.Warnings,
-            w => w.Code == DevelopWarning.BaseLayerEditsDiscarded
-        );
+        Assert.DoesNotContain(result.Warnings, w => w.Code == DevelopWarning.BaseLayerEditsDiscarded);
     }
 
     /// <summary>
@@ -1176,9 +1076,7 @@ public sealed class DfpDevelopRoundTripTests
     {
         using var h = RawDocumentWith(ACorpusShapedCamera());
         string path = h.TempDfpPath();
-        await using (
-            var session = await h.Document.BeginDevelopAsync(TestContext.Current.CancellationToken)
-        )
+        await using (var session = await h.Document.BeginDevelopAsync(TestContext.Current.CancellationToken))
         {
             await session.UpdateAsync(Sample, TestContext.Current.CancellationToken);
             await h.SaveAsync(path);
@@ -1222,11 +1120,7 @@ public sealed class DfpDevelopRoundTripTests
     /// <summary>Saves the harness's raw document, then splices <paramref name="rawJson"/> into its
     /// develop section as a sibling of "parameters": the member a NEWER build wrote and this one has
     /// no property for.</summary>
-    private static async Task<string> ARawFileWithAnUnknownSectionMemberAsync(
-        DevelopTestHarness h,
-        string name,
-        string rawJson
-    )
+    private static async Task<string> ARawFileWithAnUnknownSectionMemberAsync(DevelopTestHarness h, string name, string rawJson)
     {
         string path = h.TempDfpPath();
         await h.SaveAsync(path);
@@ -1234,10 +1128,7 @@ public sealed class DfpDevelopRoundTripTests
             await DevelopTestHarness.ReadManifestDevelopAsync(path)
             ?? throw new InvalidOperationException("no develop section was written");
         Assert.StartsWith("{", section, StringComparison.Ordinal);
-        await DevelopTestHarness.SetManifestDevelopAsync(
-            path,
-            $"{{\"{name}\":{rawJson},{section[1..]}"
-        );
+        await DevelopTestHarness.SetManifestDevelopAsync(path, $"{{\"{name}\":{rawJson},{section[1..]}");
         return path;
     }
 
@@ -1271,9 +1162,7 @@ public sealed class DfpDevelopRoundTripTests
         await h.SaveAsync(opened.Document, resaved);
         using var section = JsonDocument.Parse(
             await DevelopTestHarness.ReadManifestDevelopAsync(resaved)
-                ?? throw new InvalidOperationException(
-                    "the raw develop section was deleted on save"
-                )
+                ?? throw new InvalidOperationException("the raw develop section was deleted on save")
         );
         var source = section.RootElement.GetProperty("source");
         Assert.Equal("raw", source.GetProperty("kind").GetString());
@@ -1313,15 +1202,9 @@ public sealed class DfpDevelopRoundTripTests
         await h.SaveAsync(reopened, resaved);
         using var section = JsonDocument.Parse(
             await DevelopTestHarness.ReadManifestDevelopAsync(resaved)
-                ?? throw new InvalidOperationException(
-                    "the raw develop section was deleted on save"
-                )
+                ?? throw new InvalidOperationException("the raw develop section was deleted on save")
         );
-        Assert.True(
-            section
-                .RootElement.GetProperty("parameters")
-                .TryGetProperty("futureGroup", out var carried)
-        );
+        Assert.True(section.RootElement.GetProperty("parameters").TryGetProperty("futureGroup", out var carried));
         Assert.Equal(42, carried.GetInt32());
     }
 
@@ -1336,17 +1219,11 @@ public sealed class DfpDevelopRoundTripTests
     [Fact]
     public async Task AnUncommittedRawDocument_ComesBackPastTheFirstEntryGate()
     {
-        var chosen = DevelopParameters.Defaults with
-        {
-            CameraProfileId = new string('c', 64),
-            CameraProfileBytes = 8192,
-        };
+        var chosen = DevelopParameters.Defaults with { CameraProfileId = new string('c', 64), CameraProfileBytes = 8192 };
 
         using var h = RawDocumentWith(ACorpusShapedCamera());
         string path = h.TempDfpPath();
-        await using (
-            var session = await h.Document.BeginDevelopAsync(TestContext.Current.CancellationToken)
-        )
+        await using (var session = await h.Document.BeginDevelopAsync(TestContext.Current.CancellationToken))
         {
             await session.UpdateAsync(chosen, TestContext.Current.CancellationToken);
             // PRESENCE CONTROL: in memory, before any save, this state IS a first entry -- so the
@@ -1400,9 +1277,7 @@ public sealed class DfpDevelopRoundTripTests
         await h.SaveAsync(reopened, resaved);
         using var second = JsonDocument.Parse(
             await DevelopTestHarness.ReadManifestDevelopAsync(resaved)
-                ?? throw new InvalidOperationException(
-                    "the raw develop section was deleted on save"
-                )
+                ?? throw new InvalidOperationException("the raw develop section was deleted on save")
         );
         Assert.True(second.RootElement.TryGetProperty("committedSha256", out var again));
         Assert.Equal(hash, again.GetString());
@@ -1434,9 +1309,7 @@ public sealed class DfpDevelopRoundTripTests
         await h.SaveAsync(opened.Document, resaved);
         using var kept = JsonDocument.Parse(
             await DevelopTestHarness.ReadManifestDevelopAsync(resaved)
-                ?? throw new InvalidOperationException(
-                    "the future-schema section was deleted on save"
-                )
+                ?? throw new InvalidOperationException("the future-schema section was deleted on save")
         );
         Assert.Equal(3, kept.RootElement.GetProperty("schemaVersion").GetInt32());
     }
@@ -1458,10 +1331,7 @@ public sealed class DfpDevelopRoundTripTests
             )
         )
         {
-            int surfaceId = written
-                .RootElement.GetProperty("source")
-                .GetProperty("embeddedSurfaceId")
-                .GetInt32();
+            int surfaceId = written.RootElement.GetProperty("source").GetProperty("embeddedSurfaceId").GetInt32();
             await DevelopTestHarness.SetManifestDevelopAsync(
                 path,
                 $$"""
@@ -1498,9 +1368,7 @@ public sealed class DfpDevelopRoundTripTests
         // optional section taking down an open the mandatory data survives.
         using var h = DevelopTestHarness.SingleLayerDocument(512, 512);
         string path = h.TempDfpPath();
-        await using (
-            var session = await h.Document.BeginDevelopAsync(TestContext.Current.CancellationToken)
-        )
+        await using (var session = await h.Document.BeginDevelopAsync(TestContext.Current.CancellationToken))
         {
             await session.UpdateAsync(Sample, TestContext.Current.CancellationToken);
             await h.SaveAsync(path);
@@ -1508,10 +1376,7 @@ public sealed class DfpDevelopRoundTripTests
         await DevelopTestHarness.SetDevelopSurfaceAsync(path, "Bgra16", size: null);
 
         var opened = await h.OpenWithWarningsAsync(path);
-        Assert.DoesNotContain(
-            opened.Warnings,
-            w => w.Kind == ImportWarningKind.DevelopSourceMissing
-        );
+        Assert.DoesNotContain(opened.Warnings, w => w.Kind == ImportWarningKind.DevelopSourceMissing);
         Assert.NotNull(opened.Document.CurrentRevision.Develop);
     }
 
@@ -1578,9 +1443,7 @@ public sealed class DfpDevelopRoundTripTests
         Assert.True(kept.RootElement.TryGetProperty("parameters", out _));
         // ... but the pristine PIXELS are not: nothing registered that surface into this container, so
         // the section must not keep pointing at an id this file's numbering never gave it.
-        Assert.False(
-            kept.RootElement.GetProperty("source").TryGetProperty("embeddedSurfaceId", out _)
-        );
+        Assert.False(kept.RootElement.GetProperty("source").TryGetProperty("embeddedSurfaceId", out _));
 
         // And the loss is loud rather than silent on the next open.
         var again = await h.OpenWithWarningsAsync(resaved);
@@ -1602,10 +1465,7 @@ public sealed class DfpDevelopRoundTripTests
                     ?? throw new InvalidOperationException("no develop section was written")
             )
         )
-            staleId = written
-                .RootElement.GetProperty("source")
-                .GetProperty("embeddedSurfaceId")
-                .GetInt32();
+            staleId = written.RootElement.GetProperty("source").GetProperty("embeddedSurfaceId").GetInt32();
         await DevelopTestHarness.SetDevelopSurfaceAsync(path, formatToken: null, size: 256);
 
         var opened = await h.OpenWithWarningsAsync(path);
@@ -1637,12 +1497,7 @@ public sealed class DfpDevelopRoundTripTests
 
     // A temporary profile directory holding the one corpus profile, laid out the way Adobe does, so a
     // store can be scanned against it without touching the machine's own %ProgramData%.
-    private static (
-        CameraProfileStore Store,
-        string Sha256,
-        long Bytes,
-        string Root
-    ) ScannedCorpus()
+    private static (CameraProfileStore Store, string Sha256, long Bytes, string Root) ScannedCorpus()
     {
         string root = Path.Combine(Path.GetTempPath(), $"df-profiles-{Guid.NewGuid():N}");
         string dir = Path.Combine(root, "Camera", "Sony ILCE-6400");
@@ -1682,10 +1537,7 @@ public sealed class DfpDevelopRoundTripTests
 
             var reopened = await h.OpenWithWarningsAsync(path);
 
-            Assert.Equal(
-                sha256,
-                reopened.Document.CurrentRevision.Develop!.Parameters.CameraProfileId
-            );
+            Assert.Equal(sha256, reopened.Document.CurrentRevision.Develop!.Parameters.CameraProfileId);
             using var section = JsonDocument.Parse(
                 await DevelopTestHarness.ReadManifestDevelopAsync(path)
                     ?? throw new InvalidOperationException("no develop section was written")
@@ -1693,10 +1545,7 @@ public sealed class DfpDevelopRoundTripTests
             Assert.Equal(1, section.RootElement.GetProperty("schemaVersion").GetInt32());
             // PRESENCE CONTROL for the missing-profile test below: the profile IS on this machine, so
             // nothing warns. Without this the warning there could fire for every document alike.
-            Assert.DoesNotContain(
-                reopened.Warnings,
-                w => w.Kind == ImportWarningKind.CameraProfileMissing
-            );
+            Assert.DoesNotContain(reopened.Warnings, w => w.Kind == ImportWarningKind.CameraProfileMissing);
         }
         finally
         {
@@ -1727,9 +1576,7 @@ public sealed class DfpDevelopRoundTripTests
             h.Engine.CameraProfiles = new CameraProfileStore(Array.Empty<string>());
             var reopened = await h.OpenWithWarningsAsync(path);
 
-            var warning = Assert.Single(
-                reopened.Warnings.Where(w => w.Kind == ImportWarningKind.CameraProfileMissing)
-            );
+            var warning = Assert.Single(reopened.Warnings.Where(w => w.Kind == ImportWarningKind.CameraProfileMissing));
             Assert.Contains(sha256, warning.Message, StringComparison.Ordinal);
             // The recipe is KEPT, not dropped: the document can be reopened on the machine that has
             // the profile and render as it was developed.
@@ -1783,17 +1630,10 @@ public sealed class DfpDevelopRoundTripTests
                 await DevelopTestHarness.ReadManifestDevelopAsync(second)
                     ?? throw new InvalidOperationException("no develop section was written")
             );
-            Assert.False(
-                section
-                    .RootElement.GetProperty("parameters")
-                    .TryGetProperty("cameraProfileId", out _)
-            );
+            Assert.False(section.RootElement.GetProperty("parameters").TryGetProperty("cameraProfileId", out _));
             // PRESENCE CONTROL: the rest of the recipe survived the same cycle, so the absence above
             // is this member being cleared rather than the whole section having been dropped.
-            Assert.Equal(
-                Sample.Tone.ExposureEv,
-                again.CurrentRevision.Develop!.Parameters.Tone.ExposureEv
-            );
+            Assert.Equal(Sample.Tone.ExposureEv, again.CurrentRevision.Develop!.Parameters.Tone.ExposureEv);
         }
         finally
         {
@@ -1817,16 +1657,9 @@ public sealed class DfpDevelopRoundTripTests
             using var h = RawDocumentWith(ACorpusShapedCamera());
             h.Engine.CameraProfiles = store;
             string path = h.TempDfpPath();
-            await using (
-                var session = await h.Document.BeginDevelopAsync(
-                    TestContext.Current.CancellationToken
-                )
-            )
+            await using (var session = await h.Document.BeginDevelopAsync(TestContext.Current.CancellationToken))
             {
-                await session.UpdateAsync(
-                    WithProfile(sha256, bytes),
-                    TestContext.Current.CancellationToken
-                );
+                await session.UpdateAsync(WithProfile(sha256, bytes), TestContext.Current.CancellationToken);
                 await h.SaveAsync(path);
             }
 
@@ -1836,10 +1669,7 @@ public sealed class DfpDevelopRoundTripTests
             Assert.NotNull(develop);
             Assert.IsType<RawFileSource>(develop.Source);
             Assert.Equal(sha256, develop.Parameters.CameraProfileId);
-            Assert.DoesNotContain(
-                reopened.Warnings,
-                w => w.Kind == ImportWarningKind.CameraProfileMissing
-            );
+            Assert.DoesNotContain(reopened.Warnings, w => w.Kind == ImportWarningKind.CameraProfileMissing);
         }
         finally
         {
@@ -1867,16 +1697,9 @@ public sealed class DfpDevelopRoundTripTests
             using var h = RawDocumentWith(ACorpusShapedCamera());
             h.Engine.CameraProfiles = store;
             string path = h.TempDfpPath();
-            await using (
-                var session = await h.Document.BeginDevelopAsync(
-                    TestContext.Current.CancellationToken
-                )
-            )
+            await using (var session = await h.Document.BeginDevelopAsync(TestContext.Current.CancellationToken))
             {
-                await session.UpdateAsync(
-                    WithProfile(sha256, bytes),
-                    TestContext.Current.CancellationToken
-                );
+                await session.UpdateAsync(WithProfile(sha256, bytes), TestContext.Current.CancellationToken);
                 await h.SaveAsync(path);
             }
 
@@ -1893,9 +1716,7 @@ public sealed class DfpDevelopRoundTripTests
             Assert.IsType<RawFileSource>(develop.Source);
             Assert.Equal(sha256, develop.Parameters.CameraProfileId);
 
-            var warning = Assert.Single(
-                reopened.Warnings.Where(w => w.Kind == ImportWarningKind.CameraProfileMissing)
-            );
+            var warning = Assert.Single(reopened.Warnings.Where(w => w.Kind == ImportWarningKind.CameraProfileMissing));
             Assert.Contains(sha256, warning.Message, StringComparison.Ordinal);
         }
         finally

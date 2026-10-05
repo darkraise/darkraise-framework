@@ -1,10 +1,10 @@
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
-using Darkraise.Imaging.Tests.Color;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Gpu;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Tests.Color;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats;
@@ -20,8 +20,7 @@ public sealed class DfpProfileRoundTripTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     [Fact]
     public async Task AnEmbeddedProfile_SurvivesASaveAndReopen()
@@ -40,9 +39,7 @@ public sealed class DfpProfileRoundTripTests
                     BackgroundFill.White,
                     Ct
                 );
-                var embedded = engine.Color.RegisterProfile(
-                    IccTestProfiles.SRgbPrimariesWithGamma(2.6)
-                );
+                var embedded = engine.Color.RegisterProfile(IccTestProfiles.SRgbPrimariesWithGamma(2.6));
                 var assign = await doc.ExecuteAsync(new AssignProfileCommand(embedded), null, Ct);
                 Assert.True(assign.Succeeded, assign.Failure?.Message);
                 saved = doc.CurrentRevision.Profile;
@@ -56,9 +53,7 @@ public sealed class DfpProfileRoundTripTests
             var result = await reopened.Documents.OpenAsync(path, ct: Ct);
 
             Assert.Equal(saved, result.Document.CurrentRevision.Profile);
-            Assert.True(
-                reopened.Color.TryGetProfile(result.Document.CurrentRevision.Profile, out var got)
-            );
+            Assert.True(reopened.Color.TryGetProfile(result.Document.CurrentRevision.Profile, out var got));
             Assert.False(got.IccBytes.IsEmpty); // the real profile, not the sRGB fallback
             Assert.NotEqual(ColorProfile.SRgb.Id, got.Id);
         }

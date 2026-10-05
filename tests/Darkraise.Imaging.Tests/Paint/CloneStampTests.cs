@@ -1,13 +1,13 @@
 using System.Collections.Immutable;
 using System.Runtime.InteropServices;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Ops.Paint;
-using Darkraise.Imaging.Selections;
-using Darkraise.Imaging.Transforms.Commands;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms.Commands;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Paint;
@@ -46,13 +46,7 @@ file sealed class RampFillCommand(LayerId layer) : DocumentCommand
         var surface = writer.Complete(out var delta);
         ctx.RecordDelta(delta);
         ctx.MarkWholeCanvas();
-        return ctx.With(
-            root: TreeOps.Replace(
-                ctx.Revision.Root,
-                node.Id,
-                node.WithSurface(surface, node.Offset)
-            )
-        );
+        return ctx.With(root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(surface, node.Offset)));
     }
 }
 
@@ -71,8 +65,7 @@ public sealed class CloneStampTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static ulong Pack(ColorRgba c, ColorDepth depth)
     {
@@ -85,13 +78,7 @@ public sealed class CloneStampTests
         return b | (g << 16) | (r << 32) | (a << 48);
     }
 
-    private static RasterLayer Raster(
-        LayerId id,
-        ColorRgba fill,
-        SizeI size,
-        ColorDepth depth,
-        TileStore store
-    )
+    private static RasterLayer Raster(LayerId id, ColorRgba fill, SizeI size, ColorDepth depth, TileStore store)
     {
         var format = DepthMath.ToTileFormat(depth, TileChannels.Bgra);
         var surface = TileSurface.CreateUniform(size, format, Pack(fill, depth), store);
@@ -114,12 +101,7 @@ public sealed class CloneStampTests
         );
     }
 
-    private static Document DocWith(
-        EngineRuntime engine,
-        SizeI size,
-        ColorDepth depth,
-        params RasterLayer[] layers
-    )
+    private static Document DocWith(EngineRuntime engine, SizeI size, ColorDepth depth, params RasterLayer[] layers)
     {
         var root = GroupLayer.NewRoot(size).WithChildren(ImmutableArray.Create<LayerNode>(layers));
         var rev0 = new DocumentRevision(
@@ -148,20 +130,10 @@ public sealed class CloneStampTests
     )
     {
         var canvas = new SizeI(size, size);
-        return DocWith(
-            engine,
-            canvas,
-            depth,
-            Raster(Background, fill, canvas, depth, engine.Store)
-        );
+        return DocWith(engine, canvas, depth, Raster(Background, fill, canvas, depth, engine.Store));
     }
 
-    private static (int B, int G, int R, int A) ReadPixel(
-        Document doc,
-        LayerId layerId,
-        int x,
-        int y
-    )
+    private static (int B, int G, int R, int A) ReadPixel(Document doc, LayerId layerId, int x, int y)
     {
         var layer = (RasterLayer)doc.CurrentRevision.FindLayer(layerId)!;
         int lx = x - layer.Offset.X,
@@ -177,13 +149,7 @@ public sealed class CloneStampTests
         return (p[idx * 4], p[idx * 4 + 1], p[idx * 4 + 2], p[idx * 4 + 3]);
     }
 
-    private static async Task PaintDab(
-        Document doc,
-        LayerId target,
-        PointD at,
-        ColorRgba color,
-        double diameter = 20
-    )
+    private static async Task PaintDab(Document doc, LayerId target, PointD at, ColorRgba color, double diameter = 20)
     {
         using var s = doc.BeginBrushStroke(
             new BrushStrokeDescriptor
@@ -205,12 +171,7 @@ public sealed class CloneStampTests
         await s.CommitAsync(Ct);
     }
 
-    private static async Task EraseDab(
-        Document doc,
-        LayerId target,
-        PointD at,
-        double diameter = 20
-    )
+    private static async Task EraseDab(Document doc, LayerId target, PointD at, double diameter = 20)
     {
         using var s = doc.BeginBrushStroke(
             new BrushStrokeDescriptor
@@ -231,13 +192,7 @@ public sealed class CloneStampTests
         await s.CommitAsync(Ct);
     }
 
-    private static async Task CloneDab(
-        Document doc,
-        LayerId target,
-        CloneOptions clone,
-        PointD at,
-        double diameter = 20
-    )
+    private static async Task CloneDab(Document doc, LayerId target, CloneOptions clone, PointD at, double diameter = 20)
     {
         using var s = doc.BeginBrushStroke(
             new BrushStrokeDescriptor
@@ -269,12 +224,7 @@ public sealed class CloneStampTests
         var doc = SingleLayerDoc(engine, Black);
         await PaintDab(doc, Background, new PointD(60, 60), White, diameter: 12);
 
-        var clone = new CloneOptions(
-            new PointD(60, 60),
-            Background,
-            Aligned: true,
-            SampleAllLayers: false
-        );
+        var clone = new CloneOptions(new PointD(60, 60), Background, Aligned: true, SampleAllLayers: false);
         await CloneDab(doc, Background, clone, new PointD(20, 20), diameter: 12);
 
         Assert.Equal((255, 255, 255, 255), ReadPixel(doc, Background, 20, 20)); // marker displaced exactly
@@ -293,12 +243,7 @@ public sealed class CloneStampTests
         await doc.ExecuteAsync(new MoveLayersCommand([Background], new PointI(40, 0)), null, Ct);
         Assert.Equal((255, 255, 255, 255), ReadPixel(doc, Background, 100, 60)); // the marker moved
 
-        var clone = new CloneOptions(
-            new PointD(100, 60),
-            Background,
-            Aligned: true,
-            SampleAllLayers: false
-        );
+        var clone = new CloneOptions(new PointD(100, 60), Background, Aligned: true, SampleAllLayers: false);
         await CloneDab(doc, Background, clone, new PointD(60, 140), diameter: 12);
 
         Assert.Equal((255, 255, 255, 255), ReadPixel(doc, Background, 60, 140));
@@ -315,12 +260,7 @@ public sealed class CloneStampTests
         var doc = SingleLayerDoc(engine, Black);
         await doc.ExecuteAsync(new RampFillCommand(Background), ct: Ct);
 
-        var clone = new CloneOptions(
-            new PointD(10, 10),
-            Background,
-            Aligned: true,
-            SampleAllLayers: false
-        );
+        var clone = new CloneOptions(new PointD(10, 10), Background, Aligned: true, SampleAllLayers: false);
         await CloneDab(doc, Background, clone, new PointD(60, 60), diameter: 4); // offset := (-50,-50)
         await CloneDab(doc, Background, clone, new PointD(90, 90), diameter: 4); // reuses (-50,-50)
 
@@ -338,12 +278,7 @@ public sealed class CloneStampTests
         var doc = SingleLayerDoc(engine, Black);
         await doc.ExecuteAsync(new RampFillCommand(Background), ct: Ct);
 
-        var clone = new CloneOptions(
-            new PointD(10, 10),
-            Background,
-            Aligned: false,
-            SampleAllLayers: false
-        );
+        var clone = new CloneOptions(new PointD(10, 10), Background, Aligned: false, SampleAllLayers: false);
         await CloneDab(doc, Background, clone, new PointD(60, 60), diameter: 4); // offset (-50,-50), this stroke only
         await CloneDab(doc, Background, clone, new PointD(90, 90), diameter: 4); // re-derived: (-80,-80)
 
@@ -370,12 +305,7 @@ public sealed class CloneStampTests
                 Raster(Background, Blue, size, ColorDepth.Bpc8, engineA.Store),
                 Raster(Overlay, Red, size, ColorDepth.Bpc8, engineA.Store)
             );
-            var cloneLayer = new CloneOptions(
-                new PointD(90, 90),
-                Background,
-                Aligned: true,
-                SampleAllLayers: false
-            );
+            var cloneLayer = new CloneOptions(new PointD(90, 90), Background, Aligned: true, SampleAllLayers: false);
             await CloneDab(docA, Background, cloneLayer, new PointD(20, 20));
             Assert.Equal((255, 0, 0, 255), ReadPixel(docA, Background, 20, 20)); // layer-only: Background's own Blue
         }
@@ -389,12 +319,7 @@ public sealed class CloneStampTests
                 Raster(Background, Blue, size, ColorDepth.Bpc8, engineB.Store),
                 Raster(Overlay, Red, size, ColorDepth.Bpc8, engineB.Store)
             );
-            var cloneComposite = new CloneOptions(
-                new PointD(90, 90),
-                null,
-                Aligned: true,
-                SampleAllLayers: true
-            );
+            var cloneComposite = new CloneOptions(new PointD(90, 90), null, Aligned: true, SampleAllLayers: true);
             await CloneDab(docB, Background, cloneComposite, new PointD(20, 20));
             Assert.Equal((0, 0, 255, 255), ReadPixel(docB, Background, 20, 20)); // composite: Overlay's Red on top
         }
@@ -411,12 +336,7 @@ public sealed class CloneStampTests
         var doc = SingleLayerDoc(engine, Black);
         await doc.ExecuteAsync(new RampFillCommand(Background), ct: Ct);
 
-        var clone = new CloneOptions(
-            new PointD(60, 64),
-            Background,
-            Aligned: true,
-            SampleAllLayers: false
-        );
+        var clone = new CloneOptions(new PointD(60, 64), Background, Aligned: true, SampleAllLayers: false);
         using (
             var s = doc.BeginBrushStroke(
                 new BrushStrokeDescriptor
@@ -437,11 +357,7 @@ public sealed class CloneStampTests
         )
         {
             foreach (var x in new[] { 40, 44, 48, 52, 56, 60, 64, 68 })
-                s.Update(
-                    InteractiveInput.Stroke(
-                        new StrokePoint(new PointD(x, 64), 1f, PointerKind.Mouse, 0)
-                    )
-                );
+                s.Update(InteractiveInput.Stroke(new StrokePoint(new PointD(x, 64), 1f, PointerKind.Mouse, 0)));
             await s.CommitAsync(Ct);
         }
 
@@ -465,12 +381,7 @@ public sealed class CloneStampTests
         await PaintDab(doc, Background, new PointD(20, 20), White, diameter: 20); // dest's pre-existing color
         await EraseDab(doc, Background, new PointD(60, 60), diameter: 20); // transparent hole; RGB stays Green
 
-        var clone = new CloneOptions(
-            new PointD(60, 60),
-            Background,
-            Aligned: true,
-            SampleAllLayers: false
-        );
+        var clone = new CloneOptions(new PointD(60, 60), Background, Aligned: true, SampleAllLayers: false);
         await CloneDab(doc, Background, clone, new PointD(20, 20), diameter: 20);
 
         Assert.Equal((255, 255, 255, 0), ReadPixel(doc, Background, 20, 20)); // White RGB kept, alpha erased
@@ -483,12 +394,7 @@ public sealed class CloneStampTests
         var doc = SingleLayerDoc(engine, Black, depth: ColorDepth.Bpc16);
         await PaintDab(doc, Background, new PointD(60, 60), White, diameter: 12);
 
-        var clone = new CloneOptions(
-            new PointD(60, 60),
-            Background,
-            Aligned: true,
-            SampleAllLayers: false
-        );
+        var clone = new CloneOptions(new PointD(60, 60), Background, Aligned: true, SampleAllLayers: false);
         await CloneDab(doc, Background, clone, new PointD(20, 20), diameter: 12);
 
         Assert.Equal((65535, 65535, 65535, 65535), ReadPixel(doc, Background, 20, 20));
@@ -579,12 +485,7 @@ public sealed class CloneStampTests
         );
         await PaintDab(doc, Background, new PointD(60, 60), White, diameter: 20);
 
-        var clone = new CloneOptions(
-            new PointD(60, 60),
-            Background,
-            Aligned: true,
-            SampleAllLayers: false
-        );
+        var clone = new CloneOptions(new PointD(60, 60), Background, Aligned: true, SampleAllLayers: false);
         await CloneDab(doc, Background, clone, new PointD(150, 150), diameter: 20);
 
         Assert.True(pool.ResidentBytes > 0);

@@ -10,11 +10,7 @@ public sealed class LevelTileCacheTests
     private const int T = TileFormat.TileSize;
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static TileSurface Painted(
-        TileStore store,
-        SizeI size,
-        Func<int, int, (byte B, byte G, byte R, byte A)> pixel
-    )
+    private static TileSurface Painted(TileStore store, SizeI size, Func<int, int, (byte B, byte G, byte R, byte A)> pixel)
     {
         var surface = TileSurface.CreateUniform(size, TileFormat.Bgra8, 0ul, store);
         using var writer = new SurfaceWriter(surface, store);
@@ -60,10 +56,7 @@ public sealed class LevelTileCacheTests
         var surface = Painted(
             store,
             new SizeI(T, T),
-            (x, _) =>
-                x % 2 == 0
-                    ? ((byte)0, (byte)0, (byte)255, (byte)255)
-                    : ((byte)0, (byte)0, (byte)0, (byte)0)
+            (x, _) => x % 2 == 0 ? ((byte)0, (byte)0, (byte)255, (byte)255) : ((byte)0, (byte)0, (byte)0, (byte)0)
         );
         var cache = new LevelTileCache(store);
         try
@@ -107,18 +100,11 @@ public sealed class LevelTileCacheTests
     {
         var store = TileStore.CreateForTests(256L * 1024 * 1024);
         ulong white = 0xFFFF_FFFFul;
-        var surface = TileSurface.CreateUniform(
-            new SizeI(4 * T, 4 * T),
-            TileFormat.Bgra8,
-            white,
-            store
-        );
+        var surface = TileSurface.CreateUniform(new SizeI(4 * T, 4 * T), TileFormat.Bgra8, white, store);
         var cache = new LevelTileCache(store);
         try
         {
-            Assert.True(
-                cache.TryGetUniform(LevelSource.Color(surface), 2, new TileIndex(0, 0), out ulong v)
-            );
+            Assert.True(cache.TryGetUniform(LevelSource.Color(surface), 2, new TileIndex(0, 0), out ulong v));
             Assert.Equal(white, v);
             Assert.Equal(0, cache.BuildCount);
         }
@@ -138,12 +124,7 @@ public sealed class LevelTileCacheTests
         var cache = new LevelTileCache(store);
         try
         {
-            using var shortcut = cache.GetTile(
-                LevelSource.Color(uniform),
-                1,
-                new TileIndex(0, 0),
-                Ct
-            );
+            using var shortcut = cache.GetTile(LevelSource.Color(uniform), 1, new TileIndex(0, 0), Ct);
             using var built = cache.GetTile(LevelSource.Color(painted), 1, new TileIndex(0, 0), Ct);
 
             // Level 1 is 151 wide: its pixel x = 150 covers source x = 300 and x = 301, past the edge.
@@ -153,9 +134,7 @@ public sealed class LevelTileCacheTests
             {
                 int row = y * T * 4;
                 Assert.True(
-                    shortcut
-                        .Pixels.Slice(row, extent * 4)
-                        .SequenceEqual(built.Pixels.Slice(row, extent * 4)),
+                    shortcut.Pixels.Slice(row, extent * 4).SequenceEqual(built.Pixels.Slice(row, extent * 4)),
                     $"row {y} differs"
                 );
             }
@@ -190,13 +169,7 @@ public sealed class LevelTileCacheTests
     {
         var store = TileStore.CreateForTests(256L * 1024 * 1024);
         var maskSurface = TileSurface.CreateUniform(new SizeI(1, 1), TileFormat.Alpha8, 0ul, store);
-        var mask = new Darkraise.Imaging.Documents.LayerMask(
-            MaskSurface.FromSurface(maskSurface),
-            255,
-            default,
-            true,
-            true
-        );
+        var mask = new Darkraise.Imaging.Documents.LayerMask(MaskSurface.FromSurface(maskSurface), 255, default, true, true);
         var cache = new LevelTileCache(store);
         try
         {

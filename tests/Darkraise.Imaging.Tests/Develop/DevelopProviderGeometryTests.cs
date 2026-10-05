@@ -15,16 +15,11 @@ public sealed class DevelopProviderGeometryTests
         using var h = DevelopTestHarness.TexturedDocument(512, 512);
         await h.CommitDevelopAsync(DevelopParameters.Defaults);
         byte[] sourceTile = DevelopTestHarness.SampleBaseTileOf(h.Document, new TileIndex(0, 0));
-        await h.SetDevelopGeometryAsync(
-            new DevelopGeometry(DevelopOrientation.Normal, 0, new PointD(S, 0))
-        );
+        await h.SetDevelopGeometryAsync(new DevelopGeometry(DevelopOrientation.Normal, 0, new PointD(S, 0)));
 
         await using var session = await h.Document.BeginDevelopAsync(Ct);
         Assert.Equal(sourceTile, DevelopTestHarness.PreviewTileOf(h.Document, new TileIndex(1, 0)));
-        Assert.All(
-            DevelopTestHarness.PreviewTileOf(h.Document, new TileIndex(0, 0)),
-            b => Assert.Equal(0, b)
-        );
+        Assert.All(DevelopTestHarness.PreviewTileOf(h.Document, new TileIndex(0, 0)), b => Assert.Equal(0, b));
     }
 
     [Fact]
@@ -41,11 +36,7 @@ public sealed class DevelopProviderGeometryTests
         using var pyramid = h.CreateSourcePyramid();
         var expected = new byte[S * S * 4];
         DevelopRegionRenderer.Render(
-            CompiledDevelopPlan.Compile(
-                DevelopParameters.Defaults,
-                PixelDepth.Unorm8,
-                Darkraise.Imaging.Color.Matrix3.SRgbToXyz
-            ),
+            CompiledDevelopPlan.Compile(DevelopParameters.Defaults, PixelDepth.Unorm8, Darkraise.Imaging.Color.Matrix3.SRgbToXyz),
             pyramid,
             null,
             g,

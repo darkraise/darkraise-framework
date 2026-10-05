@@ -1,9 +1,9 @@
 using System.Collections.Generic;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Wic;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
@@ -14,8 +14,7 @@ public sealed class OpenAsyncTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static async Task<string> WriteTempAsync(string extension, byte[] bytes)
     {
@@ -102,18 +101,12 @@ public sealed class OpenAsyncTests
         // ProfileDiscarded warning is raised.
         await using var engine = NewEngine();
         var size = new SizeI(16, 16);
-        string path = await WriteTempAsync(
-            ".png",
-            PngBuilder.FromBgra8(SyntheticImage.Bgra8(16, 16, seed: 1), size)
-        );
+        string path = await WriteTempAsync(".png", PngBuilder.FromBgra8(SyntheticImage.Bgra8(16, 16, seed: 1), size));
         try
         {
             var result = await engine.Documents.OpenAsync(path, ct: Ct);
             Assert.Equal(ColorProfileId.SRgb, result.Document.CurrentRevision.Profile);
-            Assert.DoesNotContain(
-                result.Warnings,
-                w => w.Kind == ImportWarningKind.ProfileDiscarded
-            );
+            Assert.DoesNotContain(result.Warnings, w => w.Kind == ImportWarningKind.ProfileDiscarded);
         }
         finally
         {
@@ -148,15 +141,10 @@ public sealed class OpenAsyncTests
     {
         await using var engine = NewEngine();
         // Header lies about a 40k x 40k image (> DocumentLimits.MaxAxisPixels); rejected before allocation.
-        string path = await WriteTempAsync(
-            ".png",
-            MalformedImages.PngWithDeclaredDims(40_000, 40_000)
-        );
+        string path = await WriteTempAsync(".png", MalformedImages.PngWithDeclaredDims(40_000, 40_000));
         try
         {
-            await Assert.ThrowsAsync<MalformedFileException>(async () =>
-                await engine.Documents.OpenAsync(path, ct: Ct)
-            );
+            await Assert.ThrowsAsync<MalformedFileException>(async () => await engine.Documents.OpenAsync(path, ct: Ct));
             Assert.Equal(0, engine.Store.Pool.ResidentBytes); // nothing allocated on the reject path
         }
         finally
@@ -175,10 +163,7 @@ public sealed class OpenAsyncTests
         Assert.Equal(0, pool.ResidentBytes); // fresh engine
 
         var size = new SizeI(300, 300); // 2x2 tiles of non-uniform pixels
-        string path = await WriteTempAsync(
-            ".png",
-            PngBuilder.FromBgra8(SyntheticImage.Bgra8(300, 300, seed: 7), size)
-        );
+        string path = await WriteTempAsync(".png", PngBuilder.FromBgra8(SyntheticImage.Bgra8(300, 300, seed: 7), size));
         try
         {
             var result = await engine.Documents.OpenAsync(path, ct: Ct);
@@ -200,10 +185,7 @@ public sealed class OpenAsyncTests
     {
         var codecs = new CodecRegistry();
         // PNG bytes deliberately written to a .jpg file: content must govern, not the extension.
-        string path = await WriteTempAsync(
-            ".jpg",
-            PngBuilder.FromBgra8(SyntheticImage.Bgra8(8, 8, seed: 1), new SizeI(8, 8))
-        );
+        string path = await WriteTempAsync(".jpg", PngBuilder.FromBgra8(SyntheticImage.Bgra8(8, 8, seed: 1), new SizeI(8, 8)));
         try
         {
             var probe = await codecs.ProbeAsync(path, Ct);
@@ -217,11 +199,7 @@ public sealed class OpenAsyncTests
 
     public static IEnumerable<object[]> SignatureCases()
     {
-        yield return
-        [
-            FileFormat.Png,
-            new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A },
-        ];
+        yield return [FileFormat.Png, new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }];
         yield return [FileFormat.Jpeg, new byte[] { 0xFF, 0xD8, 0xFF, 0xE0 }];
         yield return [FileFormat.Gif, "GIF89a"u8.ToArray()];
         yield return [FileFormat.Bmp, "BM\0\0\0\0"u8.ToArray()];
@@ -229,11 +207,7 @@ public sealed class OpenAsyncTests
         yield return [FileFormat.Tiff, new byte[] { 0x4D, 0x4D, 0x00, 0x2A }]; // big-endian
         yield return [FileFormat.Psd, "8BPS\0\0"u8.ToArray()];
         yield return [FileFormat.Dfp, new byte[] { 0x50, 0x4B, 0x03, 0x04 }]; // ZIP local header
-        yield return
-        [
-            FileFormat.WebP,
-            new byte[] { 0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50 },
-        ];
+        yield return [FileFormat.WebP, new byte[] { 0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50 }];
     }
 
     [Theory]
@@ -260,9 +234,7 @@ public sealed class OpenAsyncTests
         string path = await WriteTempAsync(".bin", [0x7A, 0x7A, 0x7A, 0x7A, 0x00, 0x01]);
         try
         {
-            await Assert.ThrowsAsync<UnsupportedFormatException>(async () =>
-                await codecs.ProbeAsync(path, Ct)
-            );
+            await Assert.ThrowsAsync<UnsupportedFormatException>(async () => await codecs.ProbeAsync(path, Ct));
         }
         finally
         {

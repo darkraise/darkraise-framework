@@ -1,9 +1,9 @@
 using Darkraise.Imaging;
-using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Viewports;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Viewports;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Viewports;
@@ -39,13 +39,7 @@ file sealed class AttachVaryingMaskCommand : DocumentCommand
             enabled: true,
             linkedToLayer: true
         );
-        return ctx.With(
-            root: TreeOps.Replace(
-                ctx.Revision.Root,
-                node.Id,
-                node.WithCommon(node.Common with { Mask = mask })
-            )
-        );
+        return ctx.With(root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithCommon(node.Common with { Mask = mask })));
     }
 }
 
@@ -74,17 +68,11 @@ file sealed class FillTileCommand(TileIndex tile, byte value) : DocumentCommand
         var s = w.Complete(out var delta);
         ctx.RecordDelta(delta);
         ctx.MarkDirty(new RectI(tile.X * 256, tile.Y * 256, 256, 256));
-        return ctx.With(
-            root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s, node.Offset))
-        );
+        return ctx.With(root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s, node.Offset)));
     }
 }
 
-file sealed class GatedFillCommand(
-    ManualResetEventSlim started,
-    ManualResetEventSlim release,
-    TileIndex tile
-) : DocumentCommand
+file sealed class GatedFillCommand(ManualResetEventSlim started, ManualResetEventSlim release, TileIndex tile) : DocumentCommand
 {
     public override string DisplayName => "GatedFill";
 
@@ -98,16 +86,13 @@ file sealed class GatedFillCommand(
         var s = w.Complete(out var delta);
         ctx.RecordDelta(delta);
         ctx.MarkDirty(new RectI(tile.X * 256, tile.Y * 256, 256, 256));
-        return ctx.With(
-            root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s, node.Offset))
-        );
+        return ctx.With(root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s, node.Offset)));
     }
 }
 
 public sealed class RenderDirectorTests
 {
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     /// <summary>
     /// A HANG GUARD, not a latency budget. Nothing in this class asserts how FAST a frame arrives —
@@ -159,12 +144,7 @@ public sealed class RenderDirectorTests
         // fit an 8192-wide document into a 1024-wide viewport → scale 1/16 → level 4
         int received = 0;
         var vp = doc.CreateViewport(
-            new ViewportSpec(
-                new RectD(0, 0, 16384, 8192),
-                1.0 / 16,
-                new SizeI(1024, 512),
-                MonitorProfileId.Default
-            )
+            new ViewportSpec(new RectD(0, 0, 16384, 8192), 1.0 / 16, new SizeI(1024, 512), MonitorProfileId.Default)
         );
         vp.FrameAvailable += f =>
         {
@@ -174,14 +154,7 @@ public sealed class RenderDirectorTests
         Assert.True(await WaitFor(() => received >= 1));
         engine.Diagnostics.ResetForTests();
         for (int x = 0; x < 8000; x += 1000) // pan across the document
-            vp.Update(
-                new ViewportSpec(
-                    new RectD(x, 0, 16384, 8192),
-                    1.0 / 16,
-                    new SizeI(1024, 512),
-                    MonitorProfileId.Default
-                )
-            );
+            vp.Update(new ViewportSpec(new RectD(x, 0, 16384, 8192), 1.0 / 16, new SizeI(1024, 512), MonitorProfileId.Default));
         await WaitFor(() => received >= 5);
         Assert.Equal(0, engine.Diagnostics.FullResTileReads); // FR-ENG-02
     }
@@ -199,23 +172,11 @@ public sealed class RenderDirectorTests
             TestContext.Current.CancellationToken
         );
         var vp = doc.CreateViewport(
-            new ViewportSpec(
-                new RectD(0, 0, 8192, 8192),
-                1.0,
-                new SizeI(2048, 2048),
-                MonitorProfileId.Default
-            )
+            new ViewportSpec(new RectD(0, 0, 8192, 8192), 1.0, new SizeI(2048, 2048), MonitorProfileId.Default)
         );
         vp.FrameAvailable += f => f.Dispose();
         for (int i = 0; i < 40; i++) // rapid targets supersede one another
-            vp.Update(
-                new ViewportSpec(
-                    new RectD(i, 0, 8192, 8192),
-                    1.0,
-                    new SizeI(2048, 2048),
-                    MonitorProfileId.Default
-                )
-            );
+            vp.Update(new ViewportSpec(new RectD(i, 0, 8192, 8192), 1.0, new SizeI(2048, 2048), MonitorProfileId.Default));
         Assert.True(await WaitFor(() => engine.Diagnostics.RendersCancelled > 0)); // FR-ENG-03
     }
 
@@ -233,12 +194,7 @@ public sealed class RenderDirectorTests
         );
         var qualities = new List<bool>();
         var vp = doc.CreateViewport(
-            new ViewportSpec(
-                new RectD(0, 0, 2048, 2048),
-                1.0,
-                new SizeI(2048, 2048),
-                MonitorProfileId.Default
-            )
+            new ViewportSpec(new RectD(0, 0, 2048, 2048), 1.0, new SizeI(2048, 2048), MonitorProfileId.Default)
         );
         vp.FrameAvailable += f =>
         {
@@ -246,10 +202,7 @@ public sealed class RenderDirectorTests
                 qualities.Add(f.IsPreviewQuality);
             f.Dispose();
         };
-        await doc.ExecuteAsync(
-            new FillTileCommand(new TileIndex(2, 2), 0x77),
-            ct: TestContext.Current.CancellationToken
-        );
+        await doc.ExecuteAsync(new FillTileCommand(new TileIndex(2, 2), 0x77), ct: TestContext.Current.CancellationToken);
         Assert.True(
             await WaitFor(() =>
             {
@@ -278,12 +231,7 @@ public sealed class RenderDirectorTests
         );
         int received = 0;
         var vp = doc.CreateViewport(
-            new ViewportSpec(
-                new RectD(0, 0, 512, 512),
-                1.0,
-                new SizeI(512, 512),
-                MonitorProfileId.Default
-            )
+            new ViewportSpec(new RectD(0, 0, 512, 512), 1.0, new SizeI(512, 512), MonitorProfileId.Default)
         );
         vp.FrameAvailable += f =>
         {
@@ -292,10 +240,7 @@ public sealed class RenderDirectorTests
         };
         // Drain the registration render (preview, then refine) so the next frame is attributable to
         // the request below and nothing else.
-        Assert.True(
-            await WaitFor(() => received >= 2),
-            "the registration render never delivered its preview and refine frames"
-        );
+        Assert.True(await WaitFor(() => received >= 2), "the registration render never delivered its preview and refine frames");
         int before = received;
 
         vp.RequestFullFrame();
@@ -316,9 +261,7 @@ public sealed class RenderDirectorTests
     [Fact]
     public async Task Schedule_PinsRevisionForRenderLifetime_SurvivesConcurrentPublish()
     {
-        await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-        );
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
         var doc = await engine.Documents.CreateAsync(
             new SizeI(512, 512),
             72,
@@ -348,12 +291,7 @@ public sealed class RenderDirectorTests
 
             // CreateViewport → RenderDirector.Register → Schedule runs synchronously and must pin r0.
             var vp = doc.CreateViewport(
-                new ViewportSpec(
-                    new RectD(0, 0, 512, 512),
-                    1.0,
-                    new SizeI(512, 512),
-                    MonitorProfileId.Default
-                )
+                new ViewportSpec(new RectD(0, 0, 512, 512), 1.0, new SizeI(512, 512), MonitorProfileId.Default)
             );
             vp.FrameAvailable += f => f.Dispose();
 
@@ -365,10 +303,7 @@ public sealed class RenderDirectorTests
         }
 
         // The command Publishes r1 and Releases r0's publishing reference; the render pin kept r0 alive.
-        var result = await blocker.WaitAsync(
-            HangGuard.Timeout,
-            TestContext.Current.CancellationToken
-        );
+        var result = await blocker.WaitAsync(HangGuard.Timeout, TestContext.Current.CancellationToken);
         Assert.True(result.Succeeded); // engine stays consistent; teardown drains renders cleanly
     }
 
@@ -396,33 +331,19 @@ public sealed class RenderDirectorTests
         );
         // Two filled tiles among plain white: a loop that blitted a tile into the wrong place, or let
         // two tiles overlap, has visibly differing pixels to produce rather than uniform ones.
-        await doc.ExecuteAsync(
-            new FillTileCommand(new TileIndex(1, 2), 0x33),
-            ct: TestContext.Current.CancellationToken
-        );
-        await doc.ExecuteAsync(
-            new FillTileCommand(new TileIndex(5, 3), 0x91),
-            ct: TestContext.Current.CancellationToken
-        );
+        await doc.ExecuteAsync(new FillTileCommand(new TileIndex(1, 2), 0x33), ct: TestContext.Current.CancellationToken);
+        await doc.ExecuteAsync(new FillTileCommand(new TileIndex(5, 3), 0x91), ct: TestContext.Current.CancellationToken);
         // A spatially varying mask, so the coverage each tile computes is its own rather than one
         // constant the whole canvas shares — otherwise a race over per-tile composite scratch writes
         // identical bytes from every thread and no amount of repetition can see it.
-        await doc.ExecuteAsync(
-            new AttachVaryingMaskCommand(),
-            ct: TestContext.Current.CancellationToken
-        );
+        await doc.ExecuteAsync(new AttachVaryingMaskCommand(), ct: TestContext.Current.CancellationToken);
 
         var gate = new Lock();
         byte[]? reference = null;
         int compared = 0,
             mismatches = 0;
         var vp = doc.CreateViewport(
-            new ViewportSpec(
-                new RectD(0, 0, 2048, 2048),
-                1.0,
-                new SizeI(2048, 2048),
-                MonitorProfileId.Default
-            )
+            new ViewportSpec(new RectD(0, 0, 2048, 2048), 1.0, new SizeI(2048, 2048), MonitorProfileId.Default)
         );
         vp.FrameAvailable += f =>
         {
@@ -483,20 +404,12 @@ public sealed class RenderDirectorTests
             BackgroundFill.White,
             TestContext.Current.CancellationToken
         );
-        var spec = new ViewportSpec(
-            new RectD(0, 0, 512, 512),
-            1.0,
-            new SizeI(512, 512),
-            MonitorProfileId.Default
-        );
+        var spec = new ViewportSpec(new RectD(0, 0, 512, 512), 1.0, new SizeI(512, 512), MonitorProfileId.Default);
         var vp = doc.CreateViewport(spec); // Register schedules the first render synchronously
         vp.FrameAvailable += f => f.Dispose();
 
         long atRegistration = vp.Generation;
-        Assert.True(
-            atRegistration > 0,
-            "registration schedules a render, which must have taken a generation of its own"
-        );
+        Assert.True(atRegistration > 0, "registration schedules a render, which must have taken a generation of its own");
 
         // Update reaches Schedule synchronously through RequestFullFrame, so the count is exact rather
         // than a race with the render jobs those calls enqueued.
@@ -536,12 +449,7 @@ public sealed class RenderDirectorTests
         );
         int received = 0;
         var vp = doc.CreateViewport(
-            new ViewportSpec(
-                new RectD(0, 0, 2048, 2048),
-                0.5,
-                new SizeI(1024, 1024),
-                MonitorProfileId.Default
-            )
+            new ViewportSpec(new RectD(0, 0, 2048, 2048), 0.5, new SizeI(1024, 1024), MonitorProfileId.Default)
         );
         vp.FrameAvailable += f =>
         {
@@ -614,12 +522,7 @@ public sealed class RenderDirectorTests
         );
         // The viewport sits wholly inside the document, so every output pixel is covered by a tile and
         // a complete frame is one exact picture. Anything else is a frame that was published torn.
-        var spec = new ViewportSpec(
-            new RectD(0, 0, 2048, 2048),
-            1.0,
-            new SizeI(2048, 2048),
-            MonitorProfileId.Default
-        );
+        var spec = new ViewportSpec(new RectD(0, 0, 2048, 2048), 1.0, new SizeI(2048, 2048), MonitorProfileId.Default);
         var gate = new Lock();
         byte[]? whole = null;
         int delivered = 0,
@@ -681,12 +584,7 @@ public sealed class RenderDirectorTests
         );
         int received = 0;
         var vp = doc.CreateViewport(
-            new ViewportSpec(
-                new RectD(0, 0, 256, 256),
-                1.0,
-                new SizeI(256, 256),
-                MonitorProfileId.Default
-            )
+            new ViewportSpec(new RectD(0, 0, 256, 256), 1.0, new SizeI(256, 256), MonitorProfileId.Default)
         );
         vp.FrameAvailable += f =>
         {
@@ -700,9 +598,6 @@ public sealed class RenderDirectorTests
         var thrown = Record.Exception(vp.RequestFullFrame);
 
         Assert.Null(thrown);
-        Assert.False(
-            await WaitFor(() => Volatile.Read(ref received) > before, 1_000),
-            "a render ran for a closed document"
-        );
+        Assert.False(await WaitFor(() => Volatile.Read(ref received) > before, 1_000), "a render ran for a closed document");
     }
 }

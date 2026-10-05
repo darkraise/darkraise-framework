@@ -1,9 +1,9 @@
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Selections;
-using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms;
 using Xunit;
 using H = Darkraise.Imaging.Tests.Compositing.PreviewCompositeHarness;
 
@@ -17,9 +17,7 @@ public sealed class PreviewFloatTests
     [Fact]
     public async Task AFloatedSelectionPreviewsAsItCommits()
     {
-        await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var h = new H(engine.Store);
         var layer = new RasterLayer(
             H.Common(1),
@@ -27,10 +25,7 @@ public sealed class PreviewFloatTests
             default
         );
         var selection = new DocumentSelection(
-            SelectionState.FromMask(
-                H.RectMask(Canvas, new RectI(64, 64, 128, 128), engine.Store),
-                1
-            ),
+            SelectionState.FromMask(H.RectMask(Canvas, new RectI(64, 64, 128, 128), engine.Store), 1),
             null,
             null
         );
@@ -39,10 +34,7 @@ public sealed class PreviewFloatTests
         floating.BuildCut(baseline, engine.Store);
         var map = PreviewMap.Affine(Matrix3x2D.Translation(160, 96));
         var cache = new LevelTileCache(engine.Store);
-        var preview = H.WithPreview(
-            baseline,
-            TransformPreview.ForFloat(Canvas, floating, 0, map, cache)
-        );
+        var preview = H.WithPreview(baseline, TransformPreview.ForFloat(Canvas, floating, 0, map, cache));
         cache.Release();
 
         var doc = new Document(engine, DocumentId.New(), baseline);
@@ -70,9 +62,7 @@ public sealed class PreviewFloatTests
     [Fact]
     public async Task AFloatDraggedPastItsLayersEdgeIsClippedAsItCommits()
     {
-        await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var h = new H(engine.Store);
         var layer = new RasterLayer(
             H.Common(1),
@@ -80,10 +70,7 @@ public sealed class PreviewFloatTests
             new PointI(100, 0)
         );
         var selection = new DocumentSelection(
-            SelectionState.FromMask(
-                H.RectMask(Canvas, new RectI(128, 64, 128, 128), engine.Store),
-                1
-            ),
+            SelectionState.FromMask(H.RectMask(Canvas, new RectI(128, 64, 128, 128), engine.Store), 1),
             null,
             null
         );
@@ -93,10 +80,7 @@ public sealed class PreviewFloatTests
         // Lands at x 32..160, so its left part falls off the layer, which starts at x 100.
         var map = PreviewMap.Affine(Matrix3x2D.Translation(-96, 96));
         var cache = new LevelTileCache(engine.Store);
-        var preview = H.WithPreview(
-            baseline,
-            TransformPreview.ForFloat(Canvas, floating, 0, map, cache)
-        );
+        var preview = H.WithPreview(baseline, TransformPreview.ForFloat(Canvas, floating, 0, map, cache));
         cache.Release();
 
         var doc = new Document(engine, DocumentId.New(), baseline);

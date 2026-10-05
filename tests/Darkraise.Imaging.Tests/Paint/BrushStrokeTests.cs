@@ -1,13 +1,13 @@
 using System.Collections.Immutable;
 using System.Runtime.InteropServices;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Ops.Paint;
-using Darkraise.Imaging.Selections;
-using Darkraise.Imaging.Transforms.Commands;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms.Commands;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Paint;
@@ -22,8 +22,7 @@ public sealed class BrushStrokeTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static ulong Pack(ColorRgba c, ColorDepth depth)
     {
@@ -48,19 +47,7 @@ public sealed class BrushStrokeTests
         var format = DepthMath.ToTileFormat(depth, TileChannels.Bgra);
         var surface = TileSurface.CreateUniform(size, format, Pack(fill, depth), store);
         return new RasterLayer(
-            new LayerCommon(
-                id,
-                $"L{id.Value}",
-                true,
-                1f,
-                1f,
-                BlendMode.Normal,
-                locks,
-                false,
-                null,
-                LayerEffectStack.Empty,
-                0
-            ),
+            new LayerCommon(id, $"L{id.Value}", true, 1f, 1f, BlendMode.Normal, locks, false, null, LayerEffectStack.Empty, 0),
             surface,
             new PointI(0, 0)
         );
@@ -106,21 +93,10 @@ public sealed class BrushStrokeTests
         var selection = selectionMask is null
             ? DocumentSelection.Empty
             : new DocumentSelection(SelectionState.FromMask(selectionMask, 1), null, null);
-        return DocWith(
-            engine,
-            canvas,
-            depth,
-            selection,
-            Raster(Background, fill, canvas, depth, engine.Store, locks)
-        );
+        return DocWith(engine, canvas, depth, selection, Raster(Background, fill, canvas, depth, engine.Store, locks));
     }
 
-    private static (int B, int G, int R, int A) ReadPixel(
-        Document doc,
-        LayerId layerId,
-        int x,
-        int y
-    )
+    private static (int B, int G, int R, int A) ReadPixel(Document doc, LayerId layerId, int x, int y)
     {
         var layer = (RasterLayer)doc.CurrentRevision.FindLayer(layerId)!;
         int lx = x - layer.Offset.X,
@@ -145,12 +121,7 @@ public sealed class BrushStrokeTests
     private static IEnumerable<StrokePoint> BackAndForth(int x0, int x1, int y, int passes)
     {
         for (int i = 0; i <= passes; i++)
-            yield return new StrokePoint(
-                new PointD(i % 2 == 0 ? x0 : x1, y),
-                1f,
-                PointerKind.Mouse,
-                0
-            );
+            yield return new StrokePoint(new PointD(i % 2 == 0 ? x0 : x1, y), 1f, PointerKind.Mouse, 0);
     }
 
     private static async Task Post(IInteractiveSession s, IEnumerable<StrokePoint> points)
@@ -183,10 +154,7 @@ public sealed class BrushStrokeTests
             }
         );
         await Post(s, BackAndForth(56, 72, 64, passes: 40));
-        Assert.True(
-            MaxChannel(doc, 64, 64) <= 128 + 1,
-            $"max channel {MaxChannel(doc, 64, 64)} exceeded the 50% cap"
-        );
+        Assert.True(MaxChannel(doc, 64, 64) <= 128 + 1, $"max channel {MaxChannel(doc, 64, 64)} exceeded the 50% cap");
     }
 
     // Stroke points are document coordinates, so a stroke on a moved layer lands under the pointer.
@@ -238,9 +206,7 @@ public sealed class BrushStrokeTests
                 },
             }
         );
-        s.Update(
-            InteractiveInput.Stroke(new StrokePoint(new PointD(64, 64), 1f, PointerKind.Mouse, 0))
-        );
+        s.Update(InteractiveInput.Stroke(new StrokePoint(new PointD(64, 64), 1f, PointerKind.Mouse, 0)));
         await s.CommitAsync(Ct);
         var (_, _, _, a) = ReadPixel(doc, Background, 64, 64);
         Assert.Equal(0, a); // out.α = pre.α·(1 − 1) = 0
@@ -269,9 +235,7 @@ public sealed class BrushStrokeTests
                 },
             }
         );
-        s.Update(
-            InteractiveInput.Stroke(new StrokePoint(new PointD(64, 64), 1f, PointerKind.Mouse, 0))
-        );
+        s.Update(InteractiveInput.Stroke(new StrokePoint(new PointD(64, 64), 1f, PointerKind.Mouse, 0)));
         await s.CommitAsync(Ct);
         var (b, g, r, a) = ReadPixel(doc, Background, 64, 64);
         Assert.Equal((255, 0, 0, 255), (r, g, b, a)); // painted red, alpha preserved (not erased)
@@ -321,9 +285,7 @@ public sealed class BrushStrokeTests
                 },
             }
         );
-        s.Update(
-            InteractiveInput.Stroke(new StrokePoint(new PointD(64, 64), 1f, PointerKind.Mouse, 0))
-        );
+        s.Update(InteractiveInput.Stroke(new StrokePoint(new PointD(64, 64), 1f, PointerKind.Mouse, 0)));
         await s.CommitAsync(Ct);
 
         // Full-selection paint at the saturated center is white (255); the uniform-128 selection lerps
@@ -333,10 +295,7 @@ public sealed class BrushStrokeTests
         Assert.Equal(expected, r);
         Assert.Equal(expected, g);
         Assert.Equal(expected, b);
-        Assert.True(
-            expected is > 120 and < 135,
-            $"128-selection paint should be ~half; got {expected}"
-        );
+        Assert.True(expected is > 120 and < 135, $"128-selection paint should be ~half; got {expected}");
     }
 
     // Pencil: thresholded tip, no antialiasing — every committed channel is either pre or foreground.
@@ -361,12 +320,8 @@ public sealed class BrushStrokeTests
                 },
             }
         );
-        s.Update(
-            InteractiveInput.Stroke(new StrokePoint(new PointD(10, 10), 1f, PointerKind.Mouse, 0))
-        );
-        s.Update(
-            InteractiveInput.Stroke(new StrokePoint(new PointD(50, 50), 1f, PointerKind.Mouse, 0))
-        );
+        s.Update(InteractiveInput.Stroke(new StrokePoint(new PointD(10, 10), 1f, PointerKind.Mouse, 0)));
+        s.Update(InteractiveInput.Stroke(new StrokePoint(new PointD(50, 50), 1f, PointerKind.Mouse, 0)));
         await s.CommitAsync(Ct);
 
         bool sawPainted = false;
@@ -375,10 +330,7 @@ public sealed class BrushStrokeTests
         {
             var (b, g, r, _) = ReadPixel(doc, Background, x, y);
             foreach (int v in new[] { b, g, r })
-                Assert.True(
-                    v == 0 || v == 255,
-                    $"pencil left an antialiased value {v} at ({x},{y})"
-                );
+                Assert.True(v == 0 || v == 255, $"pencil left an antialiased value {v} at ({x},{y})");
             if (r == 0)
                 sawPainted = true;
         }
@@ -407,9 +359,7 @@ public sealed class BrushStrokeTests
                 },
             }
         );
-        s.Update(
-            InteractiveInput.Stroke(new StrokePoint(new PointD(64, 64), 1f, PointerKind.Mouse, 0))
-        );
+        s.Update(InteractiveInput.Stroke(new StrokePoint(new PointD(64, 64), 1f, PointerKind.Mouse, 0)));
         await s.CommitAsync(Ct);
 
         bool sawIntermediate = false;
@@ -423,10 +373,7 @@ public sealed class BrushStrokeTests
                 break;
             }
         }
-        Assert.True(
-            sawIntermediate,
-            "the antialiased brush rim should produce intermediate values"
-        );
+        Assert.True(sawIntermediate, "the antialiased brush rim should produce intermediate values");
     }
 
     // Flow < 1 accumulates toward, but never past, the opacity cap.
@@ -478,9 +425,7 @@ public sealed class BrushStrokeTests
                 },
             }
         );
-        s.Update(
-            InteractiveInput.Stroke(new StrokePoint(new PointD(64, 64), 1f, PointerKind.Mouse, 0))
-        );
+        s.Update(InteractiveInput.Stroke(new StrokePoint(new PointD(64, 64), 1f, PointerKind.Mouse, 0)));
         await s.CommitAsync(Ct);
         var (_, _, r, a) = ReadPixel(doc, Background, 64, 64);
         Assert.Equal(65535, r); // full white at 16-bit depth
@@ -518,9 +463,7 @@ public sealed class BrushStrokeTests
                 },
             }
         );
-        s.Update(
-            InteractiveInput.Stroke(new StrokePoint(new PointD(64, 64), 1f, PointerKind.Mouse, 0))
-        );
+        s.Update(InteractiveInput.Stroke(new StrokePoint(new PointD(64, 64), 1f, PointerKind.Mouse, 0)));
         await s.CommitAsync(Ct);
         Assert.Equal(255, ReadPixel(doc, top, 64, 64).R); // top painted
         Assert.Equal(0, ReadPixel(doc, Background, 64, 64).R); // background untouched
@@ -591,9 +534,7 @@ public sealed class BrushStrokeTests
                 },
             }
         );
-        s.Update(
-            InteractiveInput.Stroke(new StrokePoint(new PointD(64, 64), 1f, PointerKind.Mouse, 0))
-        );
+        s.Update(InteractiveInput.Stroke(new StrokePoint(new PointD(64, 64), 1f, PointerKind.Mouse, 0)));
         s.Cancel();
         Assert.Same(before, doc.CurrentRevision);
         Assert.Equal(0, MaxChannel(doc, 64, 64));
@@ -633,11 +574,7 @@ public sealed class BrushStrokeTests
             )
         )
         {
-            s.Update(
-                InteractiveInput.Stroke(
-                    new StrokePoint(new PointD(64, 64), 1f, PointerKind.Mouse, 0)
-                )
-            );
+            s.Update(InteractiveInput.Stroke(new StrokePoint(new PointD(64, 64), 1f, PointerKind.Mouse, 0)));
             await s.CommitAsync(Ct);
         }
         Assert.True(pool.ResidentBytes > 0); // the committed tile(s) are resident while the doc is open

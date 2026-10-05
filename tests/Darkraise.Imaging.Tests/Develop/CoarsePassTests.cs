@@ -1,5 +1,5 @@
-using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Primitives;
 using Xunit;
 
@@ -28,8 +28,7 @@ public sealed class CoarsePassTests
 
     private static float Transmission(int x) => Math.Max(0f, 1f - x / (0.9f * (HazeWidth - 1)));
 
-    private static byte Encode(float linear) =>
-        Depth8.FromUnit(SrgbTransfer.Encode(Math.Clamp(linear, 0f, 1f)));
+    private static byte Encode(float linear) => Depth8.FromUnit(SrgbTransfer.Encode(Math.Clamp(linear, 0f, 1f)));
 
     private static (byte B, byte G, byte R) Hazed(int x, int y)
     {
@@ -42,17 +41,10 @@ public sealed class CoarsePassTests
             jg = 0.1f + 0.4f * n2,
             jb = 0.02f;
         float t = Transmission(x);
-        return (
-            Encode(jb * t + Haze.B * (1 - t)),
-            Encode(jg * t + Haze.G * (1 - t)),
-            Encode(jr * t + Haze.R * (1 - t))
-        );
+        return (Encode(jb * t + Haze.B * (1 - t)), Encode(jg * t + Haze.G * (1 - t)), Encode(jr * t + Haze.R * (1 - t)));
     }
 
-    private static (float R, float G, float B) FrontOf(
-        CompiledDevelopPlan plan,
-        (byte B, byte G, byte R) px
-    )
+    private static (float R, float G, float B) FrontOf(CompiledDevelopPlan plan, (byte B, byte G, byte R) px)
     {
         float r = px.R / 255f,
             g = px.G / 255f,

@@ -1,10 +1,10 @@
 using System.Collections.Immutable;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Formats.Dcp;
 using Darkraise.Imaging.Formats.Raw;
-using Darkraise.Imaging.Tests.Formats;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Tests.Formats;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Develop;
@@ -17,33 +17,16 @@ public sealed class CompiledDevelopPlanTests
         DevelopParameters p,
         PixelDepth depth = PixelDepth.Unorm8,
         RawCameraColor? camera = null
-    ) =>
-        CompiledDevelopPlan.Compile(
-            p,
-            depth,
-            Matrix3.SRgbToXyz,
-            camera: camera is { } c ? new EmbeddedCameraColor(c) : null
-        );
+    ) => CompiledDevelopPlan.Compile(p, depth, Matrix3.SRgbToXyz, camera: camera is { } c ? new EmbeddedCameraColor(c) : null);
 
     private static byte[] Row(params byte[] bgra) => bgra;
 
     /// <summary>A single pixel through the plan's PUBLIC entry point at 16 bits, so the passthrough
     /// short-circuit is exercised too and the quantiser costs about 1/65535 rather than 1/255. The
     /// plan must have been compiled at <see cref="PixelDepth.Unorm16"/>.</summary>
-    private static (float R, float G, float B) TransformOne(
-        CompiledDevelopPlan plan,
-        float r,
-        float g,
-        float b
-    )
+    private static (float R, float G, float B) TransformOne(CompiledDevelopPlan plan, float r, float g, float b)
     {
-        ushort[] src =
-        [
-            Depth16.FromUnit(b),
-            Depth16.FromUnit(g),
-            Depth16.FromUnit(r),
-            ushort.MaxValue,
-        ];
+        ushort[] src = [Depth16.FromUnit(b), Depth16.FromUnit(g), Depth16.FromUnit(r), ushort.MaxValue];
         var dst = new ushort[4];
         plan.ProcessRow(
             System.Runtime.InteropServices.MemoryMarshal.AsBytes(src.AsSpan()),
@@ -83,13 +66,7 @@ public sealed class CompiledDevelopPlanTests
     /// <summary>A camera whose green response is twice its red and 1.5x its blue, with an identity
     /// camera-to-sRGB matrix so the gains are the only thing under test.</summary>
     private static RawCameraColor TestCamera() =>
-        new(
-            [2.0f, 1.0f, 1.5f, 1.0f],
-            [1f, 1f, 1f, 1f],
-            [1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f],
-            "Test",
-            "Bayer"
-        );
+        new([2.0f, 1.0f, 1.5f, 1.0f], [1f, 1f, 1f, 1f], [1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f], "Test", "Bayer");
 
     /// <summary>The same Sony ILCE-6400 measurement as <see cref="SonyCamera"/>, but carrying the
     /// file's REAL recorded as-shot multipliers (RawColorMathTests.SonyCamera, Task 6) instead of the
@@ -139,32 +116,21 @@ public sealed class CompiledDevelopPlanTests
     /// pre-matrix, clipping it to white and hiding a real gain difference behind two identical
     /// saturated channels -- measured during this task, at 0.5 the R and B channels both read 1.0000
     /// and only G carried the signal. At 0.3 all three channels stay unclipped.</summary>
-    private static (float R, float G, float B) RenderProbe(CompiledDevelopPlan plan) =>
-        TransformOne(plan, 0.3f, 0.3f, 0.3f);
+    private static (float R, float G, float B) RenderProbe(CompiledDevelopPlan plan) => TransformOne(plan, 0.3f, 0.3f, 0.3f);
 
     /// <summary>Reaches the compiled white-balance matrix through <see
     /// cref="CompiledDevelopPlan.WhiteBalanceMatrixForTests"/>, so its presence or absence can be
     /// asserted directly rather than inferred from pixels.</summary>
-    private static Matrix3? WhiteBalanceMatrixOf(CompiledDevelopPlan plan) =>
-        plan.WhiteBalanceMatrixForTests;
+    private static Matrix3? WhiteBalanceMatrixOf(CompiledDevelopPlan plan) => plan.WhiteBalanceMatrixForTests;
 
-    private static float MaxChannelDelta255(
-        (float R, float G, float B) a,
-        (float R, float G, float B) b
-    ) =>
-        System.Math.Max(
-            System.Math.Abs(a.R - b.R),
-            System.Math.Max(System.Math.Abs(a.G - b.G), System.Math.Abs(a.B - b.B))
-        ) * 255f;
+    private static float MaxChannelDelta255((float R, float G, float B) a, (float R, float G, float B) b) =>
+        System.Math.Max(System.Math.Abs(a.R - b.R), System.Math.Max(System.Math.Abs(a.G - b.G), System.Math.Abs(a.B - b.B)))
+        * 255f;
 
     /// <summary>Both probe helpers below compare in 8-bit-equivalent counts, even though the plans
     /// under test are compiled at 16 bits, so the tolerance argument reads against this file's other
     /// 8-bit-count assertions rather than a near-invisible unit-scale fraction.</summary>
-    private static void AssertProbesClose(
-        (float R, float G, float B) a,
-        (float R, float G, float B) b,
-        double toleranceCounts255
-    )
+    private static void AssertProbesClose((float R, float G, float B) a, (float R, float G, float B) b, double toleranceCounts255)
     {
         float delta = MaxChannelDelta255(a, b);
         Assert.True(
@@ -174,11 +140,7 @@ public sealed class CompiledDevelopPlanTests
         );
     }
 
-    private static void AssertProbesApart(
-        (float R, float G, float B) a,
-        (float R, float G, float B) b,
-        double toleranceCounts255
-    )
+    private static void AssertProbesApart((float R, float G, float B) a, (float R, float G, float B) b, double toleranceCounts255)
     {
         float delta = MaxChannelDelta255(a, b);
         Assert.True(
@@ -223,12 +185,7 @@ public sealed class CompiledDevelopPlanTests
         float linear = Srgb.Decode(128f / 255f) * 2f;
         byte expected = (byte)System.Math.Round(Srgb.Encode(linear) * 255f);
 
-        var plan = Compile(
-            DevelopParameters.Defaults with
-            {
-                Tone = new ToneSettings { ExposureEv = 1 },
-            }
-        );
+        var plan = Compile(DevelopParameters.Defaults with { Tone = new ToneSettings { ExposureEv = 1 } });
         var dst = new byte[4];
         plan.ProcessRow(Row(128, 128, 128, 255), dst);
 
@@ -273,12 +230,7 @@ public sealed class CompiledDevelopPlanTests
     [Fact]
     public void Exposure_LeavesAlphaAlone()
     {
-        var plan = Compile(
-            DevelopParameters.Defaults with
-            {
-                Tone = new ToneSettings { ExposureEv = -2 },
-            }
-        );
+        var plan = Compile(DevelopParameters.Defaults with { Tone = new ToneSettings { ExposureEv = -2 } });
         var dst = new byte[4];
         plan.ProcessRow(Row(200, 100, 50, 77), dst);
         Assert.Equal(77, dst[3]);
@@ -289,12 +241,7 @@ public sealed class CompiledDevelopPlanTests
     {
         // The D50/D65 guard at pipeline level: a neutral input must stay neutral through the ProPhoto
         // round trip, whatever the exposure. A misadapted matrix tints greys and nothing else shows it.
-        var plan = Compile(
-            DevelopParameters.Defaults with
-            {
-                Tone = new ToneSettings { ExposureEv = 0.75 },
-            }
-        );
+        var plan = Compile(DevelopParameters.Defaults with { Tone = new ToneSettings { ExposureEv = 0.75 } });
         var dst = new byte[4];
         plan.ProcessRow(Row(120, 120, 120, 255), dst);
         Assert.Equal(dst[0], dst[1]);
@@ -308,19 +255,11 @@ public sealed class CompiledDevelopPlanTests
         // the picture. A no-op here would put two inert sliders on the panel.
         var warm = DevelopParameters.Defaults with
         {
-            WhiteBalance = new WhiteBalanceSettings
-            {
-                Mode = WhiteBalanceMode.Custom,
-                TemperatureK = 8000,
-            },
+            WhiteBalance = new WhiteBalanceSettings { Mode = WhiteBalanceMode.Custom, TemperatureK = 8000 },
         };
         var cool = DevelopParameters.Defaults with
         {
-            WhiteBalance = new WhiteBalanceSettings
-            {
-                Mode = WhiteBalanceMode.Custom,
-                TemperatureK = 4500,
-            },
+            WhiteBalance = new WhiteBalanceSettings { Mode = WhiteBalanceMode.Custom, TemperatureK = 4500 },
         };
         var w = new byte[4];
         var c = new byte[4];
@@ -335,12 +274,7 @@ public sealed class CompiledDevelopPlanTests
     [Fact]
     public void AsShotWhiteBalance_ChangesNothing()
     {
-        var plan = Compile(
-            DevelopParameters.Defaults with
-            {
-                Tone = new ToneSettings { Contrast = 10 },
-            }
-        );
+        var plan = Compile(DevelopParameters.Defaults with { Tone = new ToneSettings { Contrast = 10 } });
         var a = new byte[4];
         plan.ProcessRow(Row(90, 140, 200, 255), a);
 
@@ -348,11 +282,7 @@ public sealed class CompiledDevelopPlanTests
             DevelopParameters.Defaults with
             {
                 Tone = new ToneSettings { Contrast = 10 },
-                WhiteBalance = new WhiteBalanceSettings
-                {
-                    Mode = WhiteBalanceMode.AsShot,
-                    TemperatureK = 9000,
-                },
+                WhiteBalance = new WhiteBalanceSettings { Mode = WhiteBalanceMode.AsShot, TemperatureK = 9000 },
             }
         );
         var b = new byte[4];
@@ -363,12 +293,7 @@ public sealed class CompiledDevelopPlanTests
     [Fact]
     public void ClippingIsSaturating_NotWrapping()
     {
-        var plan = Compile(
-            DevelopParameters.Defaults with
-            {
-                Tone = new ToneSettings { ExposureEv = 5 },
-            }
-        );
+        var plan = Compile(DevelopParameters.Defaults with { Tone = new ToneSettings { ExposureEv = 5 } });
         var dst = new byte[4];
         plan.ProcessRow(Row(250, 250, 250, 255), dst);
         Assert.Equal(255, dst[0]);
@@ -427,10 +352,7 @@ public sealed class CompiledDevelopPlanTests
         int worst = 0;
         for (int i = 0; i < t.Length; i++)
             worst = System.Math.Max(worst, System.Math.Abs(t[i] - e[i]));
-        Assert.True(
-            worst <= 1,
-            $"tabled pipeline differs from exact by {worst} counts, budget is 1"
-        );
+        Assert.True(worst <= 1, $"tabled pipeline differs from exact by {worst} counts, budget is 1");
     }
 
     // A raw capture is unbalanced by construction: the sensor's green response is roughly twice red and
@@ -464,8 +386,7 @@ public sealed class CompiledDevelopPlanTests
         );
 
         static float Spread((float R, float G, float B) p) =>
-            System.Math.Max(p.R, System.Math.Max(p.G, p.B))
-            - System.Math.Min(p.R, System.Math.Min(p.G, p.B));
+            System.Math.Max(p.R, System.Math.Max(p.G, p.B)) - System.Math.Min(p.R, System.Math.Min(p.G, p.B));
     }
 
     // The defect this guards is invisible to any test that calls the transform directly: a raw file
@@ -508,18 +429,8 @@ public sealed class CompiledDevelopPlanTests
         const float g = 0.35f;
         const float b = 0.25f;
 
-        var mapped = TransformOne(
-            Compile(DevelopParameters.Defaults, PixelDepth.Unorm16, sony),
-            r,
-            g,
-            b
-        );
-        var flat = TransformOne(
-            Compile(DevelopParameters.Defaults, PixelDepth.Unorm16, unmapped),
-            r,
-            g,
-            b
-        );
+        var mapped = TransformOne(Compile(DevelopParameters.Defaults, PixelDepth.Unorm16, sony), r, g, b);
+        var flat = TransformOne(Compile(DevelopParameters.Defaults, PixelDepth.Unorm16, unmapped), r, g, b);
 
         // The Sony matrix pulls red UP and blue DOWN on this sample -- roughly +27 and -13 counts of
         // 255. Asserting both directions, rather than a bare inequality, is what makes a transposed or
@@ -602,35 +513,19 @@ public sealed class CompiledDevelopPlanTests
 
         // It reaches the pixels: a preset renders differently from As-Shot, which on a rendered source
         // is the byte-for-byte passthrough.
-        var asShot = CompiledDevelopPlan.Compile(
-            DevelopParameters.Defaults,
-            PixelDepth.Unorm16,
-            Matrix3.SRgbToXyz
-        );
+        var asShot = CompiledDevelopPlan.Compile(DevelopParameters.Defaults, PixelDepth.Unorm16, Matrix3.SRgbToXyz);
         AssertProbesApart(RenderProbe(plan), RenderProbe(asShot), 3);
 
         // ...and it is the PRESET's own illuminant that got through, not the stored 6500/0 default:
         // Custom at Tungsten's 2850 K renders the same picture, and Custom at the default does not.
         AssertProbesClose(
             RenderProbe(plan),
-            RenderProbe(
-                CompiledDevelopPlan.Compile(
-                    ParametersAt(2850),
-                    PixelDepth.Unorm16,
-                    Matrix3.SRgbToXyz
-                )
-            ),
+            RenderProbe(CompiledDevelopPlan.Compile(ParametersAt(2850), PixelDepth.Unorm16, Matrix3.SRgbToXyz)),
             0.5
         );
         AssertProbesApart(
             RenderProbe(plan),
-            RenderProbe(
-                CompiledDevelopPlan.Compile(
-                    ParametersAt(6500),
-                    PixelDepth.Unorm16,
-                    Matrix3.SRgbToXyz
-                )
-            ),
+            RenderProbe(CompiledDevelopPlan.Compile(ParametersAt(6500), PixelDepth.Unorm16, Matrix3.SRgbToXyz)),
             3
         );
     }
@@ -713,9 +608,7 @@ public sealed class CompiledDevelopPlanTests
 
     /// <summary>The corpus profile, parsed once. <see cref="DcpProfile"/> is immutable and the file is
     /// 120 KB, so re-reading it per test would be the slowest thing in this class for nothing.</summary>
-    private static readonly DcpProfile SonyProfile = DcpReader.Read(
-        DcpTestCorpus.SonyAdobeStandard()
-    );
+    private static readonly DcpProfile SonyProfile = DcpReader.Read(DcpTestCorpus.SonyAdobeStandard());
 
     [Fact]
     public void ARawPlanWithAProfile_RendersDifferentlyFromTheEmbeddedMatrix()
@@ -800,9 +693,7 @@ public sealed class CompiledDevelopPlanTests
             forward[7],
             forward[8]
         );
-        xyzToWorking
-            .Multiply(unadapted)
-            .Apply(1f, 1f, 1f, out float ur, out float ug, out float ub);
+        xyzToWorking.Multiply(unadapted).Apply(1f, 1f, 1f, out float ur, out float ug, out float ub);
         float raw = WorkingSaturation(ur, ug, ub);
         Assert.True(
             raw > 0.1f,
@@ -843,13 +734,7 @@ public sealed class CompiledDevelopPlanTests
         }
 
         RawColorMath.ReadingFor(Step, gains, out double first, out _, out int passes);
-        RawColorMath.ReadingFor(
-            k => k > 5200 ? cool : warm,
-            gains,
-            out double second,
-            out _,
-            out _
-        );
+        RawColorMath.ReadingFor(k => k > 5200 ? cool : warm, gains, out double second, out _, out _);
 
         Assert.Equal(RawColorMath.MaxReadingPasses, passes);
         Assert.Equal(first, second, 1e-9); // deterministic, not whatever the loop happened to end on
@@ -869,8 +754,7 @@ public sealed class CompiledDevelopPlanTests
         // squeaking through its tolerance.
         Assert.True(
             System.Math.Abs(first - seen[^1]) > 300 && System.Math.Abs(first - seen[^2]) > 300,
-            $"the averaged {first:F2} K should sit well away from both iterates, "
-                + $"{seen[^1]:F2} K and {seen[^2]:F2} K"
+            $"the averaged {first:F2} K should sit well away from both iterates, " + $"{seen[^1]:F2} K and {seen[^2]:F2} K"
         );
     }
 
@@ -911,10 +795,7 @@ public sealed class CompiledDevelopPlanTests
         // illuminants -- about 27 K apart on this body -- so the equality above cannot be satisfied by
         // a plan still solving against the embedded matrix.
         Assert.True(
-            System.Math.Abs(
-                embedded.CameraNeutral!.Value.TemperatureK
-                    - profiled.CameraNeutral!.Value.TemperatureK
-            ) > 10,
+            System.Math.Abs(embedded.CameraNeutral!.Value.TemperatureK - profiled.CameraNeutral!.Value.TemperatureK) > 10,
             $"embedded read {embedded.CameraNeutral!.Value.TemperatureK:F4} K and the profile "
                 + $"{profiled.CameraNeutral!.Value.TemperatureK:F4} K -- too close to tell apart"
         );
@@ -931,12 +812,7 @@ public sealed class CompiledDevelopPlanTests
         var camera = SonyCameraWithRecordedBalance();
         var source = new ProfileCameraColor(camera, SonyProfile, "h");
         var parameters = ParametersAt(3000);
-        var profiled = CompiledDevelopPlan.Compile(
-            parameters,
-            PixelDepth.Unorm16,
-            Matrix3.SRgbToXyz,
-            camera: source
-        );
+        var profiled = CompiledDevelopPlan.Compile(parameters, PixelDepth.Unorm16, Matrix3.SRgbToXyz, camera: source);
         var embedded = CompiledDevelopPlan.Compile(
             parameters,
             PixelDepth.Unorm16,
@@ -944,10 +820,7 @@ public sealed class CompiledDevelopPlanTests
             camera: new EmbeddedCameraColor(camera)
         );
 
-        Assert.Equal(
-            RawColorMath.GainsFor(source.XyzToCameraAt(3000), 3000, 0),
-            profiled.CameraGainsForTests
-        );
+        Assert.Equal(RawColorMath.GainsFor(source.XyzToCameraAt(3000), 3000, 0), profiled.CameraGainsForTests);
 
         // PRESENCE CONTROL: the profile's matrix at 3000 K really is a different matrix, so the
         // equality above is not one the embedded path would satisfy as well.
@@ -977,10 +850,7 @@ public sealed class CompiledDevelopPlanTests
 
         RawColorMath.ReadingFor(source.XyzToCameraAt, gains, out _, out _, out int passes);
 
-        Assert.True(
-            passes < RawColorMath.MaxReadingPasses / 2,
-            $"a continuous profile took {passes} passes at {kelvin} K"
-        );
+        Assert.True(passes < RawColorMath.MaxReadingPasses / 2, $"a continuous profile took {passes} passes at {kelvin} K");
     }
 
     /// <summary>
@@ -994,8 +864,7 @@ public sealed class CompiledDevelopPlanTests
     /// profile carries no ProfileToneCurve tag --
     /// <see cref="TheShippedProfile_CarriesNoToneCurve_AndKeepsTheDocumentTransfer"/> pins that.
     /// </summary>
-    private static ImmutableArray<PointD> ARealProfileToneCurve() =>
-        DcpTestFixtures.CameraStandardToneCurve();
+    private static ImmutableArray<PointD> ARealProfileToneCurve() => DcpTestFixtures.CameraStandardToneCurve();
 
     /// <summary>The corpus profile's matrices carrying the real curve above, so a rendered comparison
     /// isolates the curve: both sides of every probe below render through identical colour, and the
@@ -1107,9 +976,7 @@ public sealed class CompiledDevelopPlanTests
     {
         // PRESENCE CONTROL, FIRST: two points DO build a table, so the emptiness below is the length
         // guard speaking rather than a builder that returns nothing whatever it is given.
-        Assert.NotEmpty(
-            DcpToneCurve.BuildToneLut([new PointD(0.0, 0.0), new PointD(1.0, 1.0)], 8192)
-        );
+        Assert.NotEmpty(DcpToneCurve.BuildToneLut([new PointD(0.0, 0.0), new PointD(1.0, 1.0)], 8192));
 
         Assert.Empty(DcpToneCurve.BuildToneLut([new PointD(0.4, 0.6)], 8192));
     }
@@ -1172,19 +1039,12 @@ public sealed class CompiledDevelopPlanTests
     /// <c>ForwardMatrixAt</c> unmixed with any camera-specific gain) so every render below isolates the
     /// PROFILE -- its matrices, illuminant blend and tables -- from a second, independent camera
     /// fixture's own numbers.</summary>
-    private static CompiledDevelopPlan PlanForProfile(DcpProfile profile) =>
-        PlanFor(UnityCamera(), profile);
+    private static CompiledDevelopPlan PlanForProfile(DcpProfile profile) => PlanFor(UnityCamera(), profile);
 
     // Tolerance is two 16-bit LSBs (1.5e-5 each). The measured residual is under 8e-6 at every level
     // and channel; the slack absorbs the transfer tables' own round trip, which the outer encode
     // amplifies by its own slope, and nothing more.
-    private static void AssertEncodedCurveOfDecoded(
-        float[] lut,
-        float plain,
-        float curved,
-        float level,
-        string channel
-    )
+    private static void AssertEncodedCurveOfDecoded(float[] lut, float plain, float curved, float level, string channel)
     {
         float linear = SampleCurve(lut, SrgbTransfer.Decode(plain));
         float expected = SrgbTransfer.Encode(linear);
@@ -1267,11 +1127,8 @@ public sealed class CompiledDevelopPlanTests
         float[] b = RenderLinear(atOne, 0.4f, 0.1f, 0.05f);
 
         Assert.False(
-            Math.Abs((a[0] * 2f) - b[0]) < 1e-4f
-                && Math.Abs((a[1] * 2f) - b[1]) < 1e-4f
-                && Math.Abs((a[2] * 2f) - b[2]) < 1e-4f,
-            "a LookTable applied before exposure would scale exactly, which is the placement bug "
-                + "this test exists to catch"
+            Math.Abs((a[0] * 2f) - b[0]) < 1e-4f && Math.Abs((a[1] * 2f) - b[1]) < 1e-4f && Math.Abs((a[2] * 2f) - b[2]) < 1e-4f,
+            "a LookTable applied before exposure would scale exactly, which is the placement bug " + "this test exists to catch"
         );
     }
 
@@ -1316,15 +1173,9 @@ public sealed class CompiledDevelopPlanTests
     [InlineData(TableSlot.HueSatMap, 0f, 0.5f, 0f)] // pins the wr pin line
     [InlineData(TableSlot.LookTable, 0.5f, -0.1f, -0.3f)]
     [InlineData(TableSlot.LookTable, 0f, 0.5f, 0f)]
-    public void ANegativeChannel_RendersTheSameWithAndWithoutATable(
-        TableSlot slot,
-        float r,
-        float g,
-        float b
-    )
+    public void ANegativeChannel_RendersTheSameWithAndWithoutATable(TableSlot slot, float r, float g, float b)
     {
-        var plan =
-            slot == TableSlot.LookTable ? PlanWithIdentityLookTable() : PlanWithIdentityHueSatMap();
+        var plan = slot == TableSlot.LookTable ? PlanWithIdentityLookTable() : PlanWithIdentityHueSatMap();
         float[] withTable = RenderLinear(plan, r, g, b);
         float[] without = RenderLinear(PlanWithNoTables(), r, g, b);
         for (int i = 0; i < 3; i++)
@@ -1728,13 +1579,7 @@ public sealed class CompiledDevelopPlanTests
     /// PreMul are only exercised by <see cref="EmbeddedCameraPlan"/>; both are identity-shaped so
     /// that path is inert too.</summary>
     private static RawCameraColor UnityCamera() =>
-        new(
-            [1f, 1f, 1f, 1f],
-            [1f, 1f, 1f, 1f],
-            [1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f],
-            "Test",
-            "Synthetic"
-        );
+        new([1f, 1f, 1f, 1f], [1f, 1f, 1f, 1f], [1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f], "Test", "Synthetic");
 
     /// <summary>ForwardMatrix1 scaled to one half of the identity. The tables see the pixel AFTER
     /// cameraToWorking.Apply, so this matrix is deliberately non-trivial rather than the identity --
@@ -1745,18 +1590,7 @@ public sealed class CompiledDevelopPlanTests
     /// pushes the exposed case's pre-encode value past 1.0, where the clamp erases the exact
     /// difference these two tests exist to detect.
     /// </summary>
-    private static readonly float[] PlacementForwardMatrix =
-    [
-        0.5f,
-        0f,
-        0f,
-        0f,
-        0.5f,
-        0f,
-        0f,
-        0f,
-        0.5f,
-    ];
+    private static readonly float[] PlacementForwardMatrix = [0.5f, 0f, 0f, 0f, 0.5f, 0f, 0f, 0f, 0.5f];
 
     /// <summary>ForwardMatrix1 set to ProPhotoToXyzD50's own nine values (Matrix3.cs). Composed with
     /// the Bradford adaptation CameraToXyzAt applies, this reproduces Matrix3.ProPhotoToXyz exactly,
@@ -1790,11 +1624,7 @@ public sealed class CompiledDevelopPlanTests
     /// anything this file checks -- CameraToXyzAt takes the ForwardMatrix1 branch unconditionally --
     /// so it is a placeholder invertible matrix, present only because RawColorMath.ReadingFor needs
     /// SOME finite matrix to resolve an As-Shot temperature against.</summary>
-    private static DcpProfile SyntheticProfile(
-        float[] forwardMatrix1,
-        DcpColorTable? hueSatMap,
-        DcpColorTable? lookTable
-    ) =>
+    private static DcpProfile SyntheticProfile(float[] forwardMatrix1, DcpColorTable? hueSatMap, DcpColorTable? lookTable) =>
         new(
             ProfileName: "Synthetic",
             UniqueCameraModel: "Test Synthetic",
@@ -1857,8 +1687,7 @@ public sealed class CompiledDevelopPlanTests
     /// carrying hueShift 0 / satScale 1 / valScale 1, one value division -- a true no-op multiplier,
     /// unlike PlacementTable, whose entire job is to NOT be one. One shape serves either slot, as
     /// DcpColorTable itself does.</summary>
-    private static DcpColorTable IdentityTable() =>
-        new(1, 2, 1, DcpTableEncoding.Linear, [0f, 1f, 1f, 0f, 1f, 1f]);
+    private static DcpColorTable IdentityTable() => new(1, 2, 1, DcpTableEncoding.Linear, [0f, 1f, 1f, 0f, 1f, 1f]);
 
     /// <summary>Cached rather than a method: AProfiledRawPlan_CarriesBothTablesFromItsOwnProfile needs
     /// the SAME DcpProfile instance the plan was compiled from, to assert reference identity rather
@@ -1904,20 +1733,8 @@ public sealed class CompiledDevelopPlanTests
             ForwardMatrix1: [1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f],
             ForwardMatrix2: [1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f],
             ToneCurve: ImmutableArray<PointD>.Empty,
-            HueSatMap1: new DcpColorTable(
-                1,
-                2,
-                1,
-                DcpTableEncoding.Linear,
-                [0f, 1f, 1f, 10f, 1f, 1f]
-            ),
-            HueSatMap2: new DcpColorTable(
-                1,
-                2,
-                1,
-                DcpTableEncoding.Linear,
-                [0f, 1f, 1f, 20f, 1f, 1f]
-            )
+            HueSatMap1: new DcpColorTable(1, 2, 1, DcpTableEncoding.Linear, [0f, 1f, 1f, 10f, 1f, 1f]),
+            HueSatMap2: new DcpColorTable(1, 2, 1, DcpTableEncoding.Linear, [0f, 1f, 1f, 20f, 1f, 1f])
         );
 
     /// <summary>Overload of <see cref="PlanFor(RawCameraColor, DcpProfile)"/> above that also sets
@@ -1939,11 +1756,7 @@ public sealed class CompiledDevelopPlanTests
     /// collapse to the identity (up to float rounding), removing the clamp risk along with the
     /// matrix, so every test using this overload reasons about the pre-encode value directly.
     /// </summary>
-    private static CompiledDevelopPlan PlanFor(
-        RawCameraColor camera,
-        DcpProfile profile,
-        double exposureEv
-    ) =>
+    private static CompiledDevelopPlan PlanFor(RawCameraColor camera, DcpProfile profile, double exposureEv) =>
         CompiledDevelopPlan.Compile(
             DevelopParameters.Defaults with
             {
@@ -1955,38 +1768,21 @@ public sealed class CompiledDevelopPlanTests
         );
 
     private static CompiledDevelopPlan PlanWithHueSatMapOnly(double exposureEv) =>
-        PlanFor(
-            UnityCamera(),
-            SyntheticProfile(PlacementForwardMatrix, PlacementTable(), null),
-            exposureEv
-        );
+        PlanFor(UnityCamera(), SyntheticProfile(PlacementForwardMatrix, PlacementTable(), null), exposureEv);
 
     private static CompiledDevelopPlan PlanWithLookTableOnly(double exposureEv) =>
-        PlanFor(
-            UnityCamera(),
-            SyntheticProfile(PlacementForwardMatrix, null, PlacementTable()),
-            exposureEv
-        );
+        PlanFor(UnityCamera(), SyntheticProfile(PlacementForwardMatrix, null, PlacementTable()), exposureEv);
 
     private static CompiledDevelopPlan PlanWithIdentityHueSatMap() =>
-        PlanFor(
-            UnityCamera(),
-            SyntheticProfile(PlacementForwardMatrix, IdentityTable(), null),
-            exposureEv: 0
-        );
+        PlanFor(UnityCamera(), SyntheticProfile(PlacementForwardMatrix, IdentityTable(), null), exposureEv: 0);
 
     private static CompiledDevelopPlan PlanWithIdentityLookTable() =>
-        PlanFor(
-            UnityCamera(),
-            SyntheticProfile(PlacementForwardMatrix, null, IdentityTable()),
-            exposureEv: 0
-        );
+        PlanFor(UnityCamera(), SyntheticProfile(PlacementForwardMatrix, null, IdentityTable()), exposureEv: 0);
 
     private static CompiledDevelopPlan PlanWithNoTables() =>
         PlanFor(UnityCamera(), SyntheticProfile(PlacementForwardMatrix, null, null), exposureEv: 0);
 
-    private static CompiledDevelopPlan PlanWithBothTables() =>
-        PlanFor(UnityCamera(), BothTablesProfile, exposureEv: 0);
+    private static CompiledDevelopPlan PlanWithBothTables() => PlanFor(UnityCamera(), BothTablesProfile, exposureEv: 0);
 
     /// <summary>Single-entry table (every division is 1, so hue/saturation/value all collapse to the
     /// one entry) carrying a NONZERO hue shift, which is load-bearing: a hueShift of 0 makes the
@@ -2002,15 +1798,8 @@ public sealed class CompiledDevelopPlanTests
     private static CompiledDevelopPlan PlanWithHueSatMapValueScale(float valueScale) =>
         PlanWithHueSatMapValueScale(valueScale, exposureEv: 0);
 
-    private static CompiledDevelopPlan PlanWithHueSatMapValueScale(
-        float valueScale,
-        double exposureEv
-    ) =>
-        PlanFor(
-            UnityCamera(),
-            SyntheticProfile(IdentityForwardMatrix, ValueScaleTable(10f, valueScale), null),
-            exposureEv
-        );
+    private static CompiledDevelopPlan PlanWithHueSatMapValueScale(float valueScale, double exposureEv) =>
+        PlanFor(UnityCamera(), SyntheticProfile(IdentityForwardMatrix, ValueScaleTable(10f, valueScale), null), exposureEv);
 
     /// <summary>Mirror of <see cref="PlanWithHueSatMapValueScale(float)"/> with the SAME table shape
     /// in the LookTable slot instead, so <see
@@ -2019,14 +1808,9 @@ public sealed class CompiledDevelopPlanTests
     /// EncodeToDisplay, since that placement would leave the PRE-ENCODE value at the raw camera-space
     /// input, untouched by any table.</summary>
     private static CompiledDevelopPlan PlanWithLookTableValueScale(float valueScale) =>
-        PlanFor(
-            UnityCamera(),
-            SyntheticProfile(IdentityForwardMatrix, null, ValueScaleTable(10f, valueScale)),
-            exposureEv: 0
-        );
+        PlanFor(UnityCamera(), SyntheticProfile(IdentityForwardMatrix, null, ValueScaleTable(10f, valueScale)), exposureEv: 0);
 
-    private static CompiledDevelopPlan RenderedDocumentPlan() =>
-        Compile(DevelopParameters.Defaults, PixelDepth.Unorm16);
+    private static CompiledDevelopPlan RenderedDocumentPlan() => Compile(DevelopParameters.Defaults, PixelDepth.Unorm16);
 
     private static CompiledDevelopPlan EmbeddedCameraPlan() =>
         Compile(DevelopParameters.Defaults, PixelDepth.Unorm16, UnityCamera());
@@ -2061,12 +1845,7 @@ public sealed class CompiledDevelopPlanTests
     /// <see cref="CompiledDevelopPlan.TransformBeforeEncodeForTests"/> -- needed because D53's
     /// headroom claim is about a value the display-referred clamp would otherwise erase before a
     /// full-pipeline render (<see cref="RenderLinear"/>) could ever see it.</summary>
-    private static float[] RenderLinearBeforeEncode(
-        CompiledDevelopPlan plan,
-        float r,
-        float g,
-        float b
-    )
+    private static float[] RenderLinearBeforeEncode(CompiledDevelopPlan plan, float r, float g, float b)
     {
         var (pr, pg, pb) = plan.TransformBeforeEncodeForTests(r, g, b);
         return [pr, pg, pb];

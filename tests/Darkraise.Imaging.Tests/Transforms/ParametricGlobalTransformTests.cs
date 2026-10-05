@@ -1,14 +1,14 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
+using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Text;
+using Darkraise.Imaging.Tiles;
 using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Transforms.Commands;
-using Darkraise.Imaging.Testing;
-using Darkraise.Imaging.Color;
-using Darkraise.Imaging.Primitives;
-using Darkraise.Imaging.Tiles;
 using Xunit;
 using EngineRectI = Darkraise.Imaging.Primitives.RectI;
 
@@ -27,18 +27,10 @@ public sealed class ParametricGlobalTransformTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static Task<Document> NewDoc(EngineRuntime e, SizeI size) =>
-        e.Documents.CreateAsync(
-            size,
-            72,
-            ColorDepth.Bpc8,
-            ColorProfileId.SRgb,
-            BackgroundFill.White,
-            Ct
-        );
+        e.Documents.CreateAsync(size, 72, ColorDepth.Bpc8, ColorProfileId.SRgb, BackgroundFill.White, Ct);
 
     private static TextStyle Style(double sizePt) =>
         new()
@@ -51,12 +43,7 @@ public sealed class ParametricGlobalTransformTests
             Alignment = TextAlignment.Left,
         };
 
-    private static async Task<LayerId> AddText(
-        Document doc,
-        PointD anchor,
-        double sizePt,
-        string text
-    )
+    private static async Task<LayerId> AddText(Document doc, PointD anchor, double sizePt, string text)
     {
         using var s = doc.BeginTextEdit(TextEditDescriptor.NewPointText(anchor, Style(sizePt)));
         s.InsertText(text);
@@ -88,31 +75,19 @@ public sealed class ParametricGlobalTransformTests
             id
         );
 
-    private static RasterLayer UniformRaster(
-        uint id,
-        ColorRgba color,
-        SizeI size,
-        TileStore store
-    ) =>
+    private static RasterLayer UniformRaster(uint id, ColorRgba color, SizeI size, TileStore store) =>
         new(
             Common(id),
             TileSurface.CreateUniform(
                 size,
                 TileFormat.Bgra8,
-                (ulong)color.B
-                    | ((ulong)color.G << 8)
-                    | ((ulong)color.R << 16)
-                    | ((ulong)color.A << 24),
+                (ulong)color.B | ((ulong)color.G << 8) | ((ulong)color.R << 16) | ((ulong)color.A << 24),
                 store
             ),
             new PointI(0, 0)
         );
 
-    private static DocumentRevision Rev(
-        TileStore store,
-        SizeI canvas,
-        params LayerNode[] children
-    ) =>
+    private static DocumentRevision Rev(TileStore store, SizeI canvas, params LayerNode[] children) =>
         DocumentRevision.CreateInitial(
             new RevisionId(0),
             canvas,
@@ -182,11 +157,7 @@ public sealed class ParametricGlobalTransformTests
         var (inkB, cxB, cyB) = Ink(before, 128);
         Assert.True(inkB > 40, $"baseline glyphs must composite, got {inkB}");
 
-        var result = await doc.ExecuteAsync(
-            new MoveLayersCommand([new LayerId(2)], new PointI(50, 0)),
-            null,
-            Ct
-        );
+        var result = await doc.ExecuteAsync(new MoveLayersCommand([new LayerId(2)], new PointI(50, 0)), null, Ct);
         Assert.True(result.Succeeded);
 
         var moved = Assert.IsType<TextLayer>(doc.CurrentRevision.FindLayer(new LayerId(2)));
@@ -223,10 +194,7 @@ public sealed class ParametricGlobalTransformTests
         Assert.Equal(new LayerId(1), LayerHitTest.TopmostAt(rev, new PointD(195, 118)));
 
         // Invisible text is not selectable: the pick falls through to the backdrop even inside its ink.
-        var invisibleText = new TextLayer(
-            Common(2, visible: false),
-            InkText("Hg", new PointD(20, 30))
-        );
+        var invisibleText = new TextLayer(Common(2, visible: false), InkText("Hg", new PointD(20, 30)));
         var revInvisible = Rev(store.Store, canvas, backdrop, invisibleText);
         Assert.Equal(new LayerId(1), LayerHitTest.TopmostAt(revInvisible, inside));
     }
@@ -265,11 +233,7 @@ public sealed class ParametricGlobalTransformTests
         var before = RenderProbe.RenderRegion(doc, new EngineRectI(0, 0, 200, 120), ct: Ct);
 
         for (int i = 0; i < 4; i++)
-            Assert.True(
-                (
-                    await doc.ExecuteAsync(new RotateCanvasCommand(RotationKind.Cw90), null, Ct)
-                ).Succeeded
-            );
+            Assert.True((await doc.ExecuteAsync(new RotateCanvasCommand(RotationKind.Cw90), null, Ct)).Succeeded);
 
         Assert.Equal(new SizeI(200, 120), doc.CurrentRevision.CanvasSize);
         var text = Assert.IsType<TextLayer>(doc.CurrentRevision.FindLayer(id));
@@ -290,24 +254,14 @@ public sealed class ParametricGlobalTransformTests
         var doc = await NewDoc(e, new SizeI(200, 120));
         var id = await AddText(doc, new PointD(20, 30), 40, "Hg");
 
-        var inkBefore = TransformGeometry.GetContentBounds(
-            doc.CurrentRevision,
-            ImmutableArray.Create(id)
-        );
+        var inkBefore = TransformGeometry.GetContentBounds(doc.CurrentRevision, ImmutableArray.Create(id));
 
-        var result = await doc.ExecuteAsync(
-            new ResizeImageCommand(new SizeI(400, 240), ResampleFilter.Bicubic),
-            null,
-            Ct
-        );
+        var result = await doc.ExecuteAsync(new ResizeImageCommand(new SizeI(400, 240), ResampleFilter.Bicubic), null, Ct);
         Assert.True(result.Succeeded);
         Assert.IsType<TextLayer>(doc.CurrentRevision.FindLayer(id)); // still parametric
         Assert.Equal(new SizeI(400, 240), doc.CurrentRevision.CanvasSize);
 
-        var inkAfter = TransformGeometry.GetContentBounds(
-            doc.CurrentRevision,
-            ImmutableArray.Create(id)
-        );
+        var inkAfter = TransformGeometry.GetContentBounds(doc.CurrentRevision, ImmutableArray.Create(id));
         Assert.InRange(inkAfter.Width, inkBefore.Width * 2 - 3, inkBefore.Width * 2 + 3);
         Assert.InRange(inkAfter.Height, inkBefore.Height * 2 - 3, inkBefore.Height * 2 + 3);
 
@@ -326,9 +280,7 @@ public sealed class ParametricGlobalTransformTests
         for (int x = 0; x < a.Width; x++)
         for (int c = 0; c < 4; c++)
             if (a.SampleAt(x, y, c) != b.SampleAt(x, y, c))
-                Assert.Fail(
-                    $"pixel ({x},{y}) ch{c}: {a.SampleAt(x, y, c)} != {b.SampleAt(x, y, c)}"
-                );
+                Assert.Fail($"pixel ({x},{y}) ch{c}: {a.SampleAt(x, y, c)} != {b.SampleAt(x, y, c)}");
     }
 
     private sealed class TestStore : IDisposable

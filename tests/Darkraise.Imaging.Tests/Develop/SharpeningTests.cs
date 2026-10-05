@@ -1,5 +1,5 @@
-using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Develop;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Develop;
@@ -10,22 +10,12 @@ public sealed class SharpeningTests
         H = 32;
 
     private static void Near(float expected, float actual, float tolerance) =>
-        Assert.True(
-            MathF.Abs(expected - actual) <= tolerance,
-            $"{actual} is not within {tolerance} of {expected}"
-        );
+        Assert.True(MathF.Abs(expected - actual) <= tolerance, $"{actual} is not within {tolerance} of {expected}");
 
-    private static SpatialSettings Settings(
-        float amount,
-        float radius = 1f,
-        float detail = 25,
-        float masking = 0
-    ) => new(0, 0, amount, radius, detail, masking, 0, 0);
+    private static SpatialSettings Settings(float amount, float radius = 1f, float detail = 25, float masking = 0) =>
+        new(0, 0, amount, radius, detail, masking, 0, 0);
 
-    private static (FloatPlane R, FloatPlane G, FloatPlane B) Grey(
-        PlanePool pool,
-        Func<int, int, float> encoded
-    )
+    private static (FloatPlane R, FloatPlane G, FloatPlane B) Grey(PlanePool pool, Func<int, int, float> encoded)
     {
         var r = pool.Rent(W, H);
         var g = pool.Rent(W, H);
@@ -45,17 +35,12 @@ public sealed class SharpeningTests
     {
         var y = new float[W * H];
         for (int i = 0; i < y.Length; i++)
-            y[i] = WorkingLuma.Of(
-                SrgbTransfer.Encode(r.Data[i]),
-                SrgbTransfer.Encode(g.Data[i]),
-                SrgbTransfer.Encode(b.Data[i])
-            );
+            y[i] = WorkingLuma.Of(SrgbTransfer.Encode(r.Data[i]), SrgbTransfer.Encode(g.Data[i]), SrgbTransfer.Encode(b.Data[i]));
         return y;
     }
 
     // A soft step from 0.3 to 0.7, shaped like a blurred edge so an unsharp mask can steepen it.
-    private static float SoftStep(int x, int _) =>
-        0.3f + 0.4f / (1f + MathF.Exp(-(x - 23.5f) / 1.2f));
+    private static float SoftStep(int x, int _) => 0.3f + 0.4f / (1f + MathF.Exp(-(x - 23.5f) / 1.2f));
 
     private static int InsideTheBand(float[] luma)
     {
@@ -80,10 +65,7 @@ public sealed class SharpeningTests
         Sharpening.Apply(r, g, b, Settings(100, detail: 100), level: 0, pool);
 
         int after = InsideTheBand(EncodedLuma(r, g, b));
-        Assert.True(
-            after < before,
-            $"{before} samples inside the 10-90% band before, {after} after"
-        );
+        Assert.True(after < before, $"{before} samples inside the 10-90% band before, {after} after");
     }
 
     [Fact]
@@ -122,10 +104,7 @@ public sealed class SharpeningTests
         var clamped = EncodedLuma(r, g, b);
         var plain = EncodedLuma(r2, g2, b2);
         int edge = (H / 2) * W + W / 2;
-        Assert.True(
-            plain[edge] > hi[edge] + 0.01f,
-            $"Detail 100 gave {plain[edge]}, range top {hi[edge]}"
-        );
+        Assert.True(plain[edge] > hi[edge] + 0.01f, $"Detail 100 gave {plain[edge]}, range top {hi[edge]}");
         for (int i = 0; i < clamped.Length; i++)
             Assert.InRange(clamped[i], lo[i] - 1e-3f, hi[i] + 1e-3f);
     }
@@ -137,14 +116,7 @@ public sealed class SharpeningTests
         var (r, g, b) = Grey(pool, SoftStep);
         var input = EncodedLuma(r, g, b);
         var blur = new float[W * H];
-        SpatialKernels.Gaussian(
-            input,
-            blur,
-            new float[W * H],
-            W,
-            H,
-            SpatialKernels.GaussianWeights(1.5f)
-        );
+        SpatialKernels.Gaussian(input, blur, new float[W * H], W, H, SpatialKernels.GaussianWeights(1.5f));
 
         Sharpening.Apply(r, g, b, Settings(80, radius: 1.5f, detail: 100), level: 0, pool);
 
@@ -161,10 +133,7 @@ public sealed class SharpeningTests
         var noise = new float[W * H];
         for (int i = 0; i < noise.Length; i++)
             noise[i] = 0.017f * (float)(rng.NextDouble() * 2 - 1);
-        var (r, g, b) = Grey(
-            pool,
-            (x, y) => x < W / 2 ? 0.5f + noise[y * W + x] : (y < H / 2 ? 0.25f : 0.75f)
-        );
+        var (r, g, b) = Grey(pool, (x, y) => x < W / 2 ? 0.5f + noise[y * W + x] : (y < H / 2 ? 0.25f : 0.75f));
         var before = (float[])r.Data.Clone();
         var input = EncodedLuma(r, g, b);
 

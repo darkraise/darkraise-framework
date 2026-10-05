@@ -1,12 +1,12 @@
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Selections.Commands;
+using Darkraise.Imaging.Tiles;
 using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Transforms.Commands;
-using Darkraise.Imaging.Color;
-using Darkraise.Imaging.Primitives;
-using Darkraise.Imaging.Tiles;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Transforms;
@@ -19,28 +19,13 @@ public sealed class QuickMaskGeometryTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
-    private static async Task<Document> DocInQuickMask(
-        EngineRuntime e,
-        SizeI size,
-        RectD? selected = null
-    )
+    private static async Task<Document> DocInQuickMask(EngineRuntime e, SizeI size, RectD? selected = null)
     {
-        var doc = await e.Documents.CreateAsync(
-            size,
-            72,
-            ColorDepth.Bpc8,
-            ColorProfileId.SRgb,
-            BackgroundFill.White,
-            Ct
-        );
+        var doc = await e.Documents.CreateAsync(size, 72, ColorDepth.Bpc8, ColorProfileId.SRgb, BackgroundFill.White, Ct);
         if (selected is { } rect)
-            await Run(
-                doc,
-                new SetSelectionShapeCommand(new RectangleShape(rect), SelectionCombineMode.Replace)
-            );
+            await Run(doc, new SetSelectionShapeCommand(new RectangleShape(rect), SelectionCombineMode.Replace));
         await Run(doc, new EnterQuickMaskCommand(Red, 0.5f));
         return doc;
     }
@@ -51,8 +36,7 @@ public sealed class QuickMaskGeometryTests
         Assert.True(result.Succeeded, result.Failure?.Message);
     }
 
-    private static MaskSurface QuickMask(Document doc) =>
-        doc.CurrentRevision.Selection.QuickMask!.Mask;
+    private static MaskSurface QuickMask(Document doc) => doc.CurrentRevision.Selection.QuickMask!.Mask;
 
     private static byte MaskAt(Document doc, int x, int y)
     {

@@ -1,9 +1,9 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Transforms.Commands;
-using Darkraise.Imaging.Primitives;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Develop;
@@ -41,10 +41,7 @@ public sealed class DevelopFollowsLayerMovesTests
         var editor = DevelopFollowsGeometryTests.CanvasTiles(h.Document);
 
         await using var session = await h.Document.BeginDevelopAsync(Ct);
-        DevelopFollowsGeometryTests.AssertOpaquePixelsAgree(
-            editor,
-            DevelopFollowsGeometryTests.CanvasTiles(h.Document)
-        );
+        DevelopFollowsGeometryTests.AssertOpaquePixelsAgree(editor, DevelopFollowsGeometryTests.CanvasTiles(h.Document));
     }
 
     [Fact]
@@ -52,10 +49,7 @@ public sealed class DevelopFollowsLayerMovesTests
     {
         using var h = DevelopTestHarness.DocumentWithLayerAbove(512, 384);
         await h.CommitDevelopAsync(DevelopParameters.Defaults);
-        await h.Document.ExecuteAsync(
-            new MoveLayersCommand(ImmutableArray.Create(h.TopLayerId), new PointI(5, 5)),
-            ct: Ct
-        );
+        await h.Document.ExecuteAsync(new MoveLayersCommand(ImmutableArray.Create(h.TopLayerId), new PointI(5, 5)), ct: Ct);
         Assert.True(h.Document.CurrentRevision.Develop!.Geometry.IsIdentity);
     }
 }

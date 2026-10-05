@@ -1,14 +1,14 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
+using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tests.Goldens;
+using Darkraise.Imaging.Tiles;
 using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Transforms.Commands;
-using Darkraise.Imaging.Testing;
-using Darkraise.Imaging.Color;
-using Darkraise.Imaging.Primitives;
-using Darkraise.Imaging.Tiles;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Transforms;
@@ -20,47 +20,20 @@ public sealed class ImageSizeTests
 {
     private const int Corpus = 256;
 
-    private static EngineRuntime NewRuntime() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewRuntime() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
-    private static Document DocFromRevision(EngineRuntime rt, DocumentRevision rev0) =>
-        new(rt, DocumentId.New(), rev0);
+    private static Document DocFromRevision(EngineRuntime rt, DocumentRevision rev0) => new(rt, DocumentId.New(), rev0);
 
     private static LayerCommon Common(uint id, LayerMask? mask = null) =>
-        new(
-            new LayerId(id),
-            $"L{id}",
-            true,
-            1f,
-            1f,
-            BlendMode.Normal,
-            LayerLocks.None,
-            false,
-            mask,
-            LayerEffectStack.Empty,
-            id
-        );
+        new(new LayerId(id), $"L{id}", true, 1f, 1f, BlendMode.Normal, LayerLocks.None, false, mask, LayerEffectStack.Empty, id);
 
-    private static RasterLayer Raster(
-        uint id,
-        TileSurface surface,
-        PointI offset,
-        LayerMask? mask = null
-    ) => new(Common(id, mask), surface, offset);
+    private static RasterLayer Raster(uint id, TileSurface surface, PointI offset, LayerMask? mask = null) =>
+        new(Common(id, mask), surface, offset);
 
     private static TileSurface Uniform(EngineRuntime rt, SizeI size, ColorDepth depth) =>
-        TileSurface.CreateUniform(
-            size,
-            DepthMath.ToTileFormat(depth, TileChannels.Bgra),
-            0ul,
-            rt.Store
-        );
+        TileSurface.CreateUniform(size, DepthMath.ToTileFormat(depth, TileChannels.Bgra), 0ul, rt.Store);
 
-    private static DocumentRevision Rev(
-        SizeI canvas,
-        ColorDepth depth,
-        params LayerNode[] children
-    ) =>
+    private static DocumentRevision Rev(SizeI canvas, ColorDepth depth, params LayerNode[] children) =>
         DocumentRevision.CreateInitial(
             new RevisionId(0),
             canvas,
@@ -158,8 +131,7 @@ public sealed class ImageSizeTests
         buf.SetSample(x, y, 3, 255);
     }
 
-    public static TheoryData<string> CorpusItems() =>
-        new() { "checkerboard", "zoneplate", "stripes", "gradient" };
+    public static TheoryData<string> CorpusItems() => new() { "checkerboard", "zoneplate", "stripes", "gradient" };
 
     private static PixelBuffer CorpusImage(string name) =>
         name switch
@@ -183,10 +155,7 @@ public sealed class ImageSizeTests
 
         var src = CorpusImage(name);
         var surface = GoldenSurfaces.FromPixelBuffer(src, ColorDepth.Bpc8, rt.Store);
-        var doc = DocFromRevision(
-            rt,
-            Rev(new SizeI(Corpus, Corpus), ColorDepth.Bpc8, Raster(1, surface, new PointI(0, 0)))
-        );
+        var doc = DocFromRevision(rt, Rev(new SizeI(Corpus, Corpus), ColorDepth.Bpc8, Raster(1, surface, new PointI(0, 0))));
 
         var result = await doc.ExecuteAsync(
             new ResizeImageCommand(new SizeI(Corpus / 2, Corpus / 2), ResampleFilter.Lanczos3),
@@ -208,10 +177,7 @@ public sealed class ImageSizeTests
         var expected = Png.Decode(refPath);
         var tol = assets.Tolerances.For("transforms", "lanczos-half", BitDepth.Eight);
         var diff = ImageCompare.Diff(actual, expected, tol);
-        Assert.True(
-            diff.Pass,
-            $"{name}: maxDelta={diff.MaxDelta} meanDelta={diff.MeanDelta} ssim={diff.Ssim}"
-        );
+        Assert.True(diff.Pass, $"{name}: maxDelta={diff.MaxDelta} meanDelta={diff.MeanDelta} ssim={diff.Ssim}");
     }
 
     [Fact]
@@ -282,20 +248,11 @@ public sealed class ImageSizeTests
             enabled: true,
             linkedToLayer: true
         );
-        var offsetLayer = Raster(
-            2,
-            Uniform(rt, new SizeI(100, 100), ColorDepth.Bpc8),
-            new PointI(40, 60),
-            mask
-        );
+        var offsetLayer = Raster(2, Uniform(rt, new SizeI(100, 100), ColorDepth.Bpc8), new PointI(40, 60), mask);
         var group = new GroupLayer(Common(3), ImmutableArray.Create<LayerNode>(full, offsetLayer));
         var doc = DocFromRevision(rt, Rev(new SizeI(256, 256), ColorDepth.Bpc8, group));
 
-        var result = await doc.ExecuteAsync(
-            new ResizeImageCommand(new SizeI(128, 128), ResampleFilter.Bilinear),
-            null,
-            ct
-        );
+        var result = await doc.ExecuteAsync(new ResizeImageCommand(new SizeI(128, 128), ResampleFilter.Bilinear), null, ct);
         Assert.True(result.Succeeded);
         Assert.Equal(new SizeI(128, 128), doc.CurrentRevision.CanvasSize);
 
@@ -323,16 +280,9 @@ public sealed class ImageSizeTests
         var rt = NewRuntime();
 
         var surface = GoldenSurfaces.FromPixelBuffer(Gradient(), ColorDepth.Bpc16, rt.Store);
-        var doc = DocFromRevision(
-            rt,
-            Rev(new SizeI(256, 256), ColorDepth.Bpc16, Raster(1, surface, new PointI(0, 0)))
-        );
+        var doc = DocFromRevision(rt, Rev(new SizeI(256, 256), ColorDepth.Bpc16, Raster(1, surface, new PointI(0, 0))));
 
-        var result = await doc.ExecuteAsync(
-            new ResizeImageCommand(new SizeI(128, 128), ResampleFilter.Lanczos3),
-            null,
-            ct
-        );
+        var result = await doc.ExecuteAsync(new ResizeImageCommand(new SizeI(128, 128), ResampleFilter.Lanczos3), null, ct);
         Assert.True(result.Succeeded);
         Assert.Equal(PixelDepth.Unorm16, doc.CurrentRevision.Format.Depth);
         var a = (RasterLayer)doc.CurrentRevision.FindLayer(new LayerId(1))!;
@@ -353,11 +303,7 @@ public sealed class ImageSizeTests
         var patch = Raster(2, Uniform(rt, new SizeI(40, 40), ColorDepth.Bpc8), new PointI(10, 10));
         var doc = DocFromRevision(rt, Rev(new SizeI(100, 100), ColorDepth.Bpc8, back, patch));
 
-        var result = await doc.ExecuteAsync(
-            new ResizeImageCommand(new SizeI(200, 200), ResampleFilter.Bicubic),
-            null,
-            ct
-        );
+        var result = await doc.ExecuteAsync(new ResizeImageCommand(new SizeI(200, 200), ResampleFilter.Bicubic), null, ct);
         Assert.True(result.Succeeded);
         Assert.Equal(new SizeI(200, 200), doc.CurrentRevision.CanvasSize);
 
@@ -375,19 +321,12 @@ public sealed class ImageSizeTests
         var rt = NewRuntime();
         var doc = DocFromRevision(
             rt,
-            Rev(
-                new SizeI(64, 64),
-                ColorDepth.Bpc8,
-                Raster(1, Uniform(rt, new SizeI(64, 64), ColorDepth.Bpc8), new PointI(0, 0))
-            )
+            Rev(new SizeI(64, 64), ColorDepth.Bpc8, Raster(1, Uniform(rt, new SizeI(64, 64), ColorDepth.Bpc8), new PointI(0, 0)))
         );
         var before = doc.CurrentRevision;
 
         var r = await doc.ExecuteAsync(
-            new ResizeImageCommand(
-                new SizeI(DocumentLimits.MaxAxisPixels + 1, 64),
-                ResampleFilter.Bilinear
-            ),
+            new ResizeImageCommand(new SizeI(DocumentLimits.MaxAxisPixels + 1, 64), ResampleFilter.Bilinear),
             null,
             ct
         );
@@ -410,26 +349,14 @@ public sealed class ImageSizeTests
         var root = GroupLayer
             .NewRoot(new SizeI(256, 256))
             .WithChildren(
-                ImmutableArray.Create<LayerNode>(
-                    Raster(1, Uniform(rt, new SizeI(256, 256), ColorDepth.Bpc8), new PointI(0, 0))
-                )
+                ImmutableArray.Create<LayerNode>(Raster(1, Uniform(rt, new SizeI(256, 256), ColorDepth.Bpc8), new PointI(0, 0)))
             );
         var doc = DocFromRevision(
             rt,
-            RevFull(
-                new SizeI(256, 256),
-                root,
-                selection,
-                ImmutableArray<Guide>.Empty,
-                ImmutableArray<AlphaChannel>.Empty
-            )
+            RevFull(new SizeI(256, 256), root, selection, ImmutableArray<Guide>.Empty, ImmutableArray<AlphaChannel>.Empty)
         );
 
-        var result = await doc.ExecuteAsync(
-            new ResizeImageCommand(new SizeI(128, 128), ResampleFilter.Bilinear),
-            null,
-            ct
-        );
+        var result = await doc.ExecuteAsync(new ResizeImageCommand(new SizeI(128, 128), ResampleFilter.Bilinear), null, ct);
         Assert.True(result.Succeeded);
 
         var active = doc.CurrentRevision.Selection.Active;
@@ -453,26 +380,14 @@ public sealed class ImageSizeTests
         var root = GroupLayer
             .NewRoot(new SizeI(256, 256))
             .WithChildren(
-                ImmutableArray.Create<LayerNode>(
-                    Raster(1, Uniform(rt, new SizeI(256, 256), ColorDepth.Bpc8), new PointI(0, 0))
-                )
+                ImmutableArray.Create<LayerNode>(Raster(1, Uniform(rt, new SizeI(256, 256), ColorDepth.Bpc8), new PointI(0, 0)))
             );
         var doc = DocFromRevision(
             rt,
-            RevFull(
-                new SizeI(256, 256),
-                root,
-                selection,
-                ImmutableArray<Guide>.Empty,
-                ImmutableArray<AlphaChannel>.Empty
-            )
+            RevFull(new SizeI(256, 256), root, selection, ImmutableArray<Guide>.Empty, ImmutableArray<AlphaChannel>.Empty)
         );
 
-        var result = await doc.ExecuteAsync(
-            new ResizeImageCommand(new SizeI(128, 128), ResampleFilter.Bilinear),
-            null,
-            ct
-        );
+        var result = await doc.ExecuteAsync(new ResizeImageCommand(new SizeI(128, 128), ResampleFilter.Bilinear), null, ct);
         Assert.True(result.Succeeded);
         Assert.False(doc.CurrentRevision.Selection.Active.IsActive);
         Assert.Contains(result.Warnings, w => w.Code == "SelectionEmptyAfterResize");
@@ -493,27 +408,15 @@ public sealed class ImageSizeTests
         var root = GroupLayer
             .NewRoot(new SizeI(200, 100))
             .WithChildren(
-                ImmutableArray.Create<LayerNode>(
-                    Raster(1, Uniform(rt, new SizeI(200, 100), ColorDepth.Bpc8), new PointI(0, 0))
-                )
+                ImmutableArray.Create<LayerNode>(Raster(1, Uniform(rt, new SizeI(200, 100), ColorDepth.Bpc8), new PointI(0, 0)))
             );
         var doc = DocFromRevision(
             rt,
-            RevFull(
-                new SizeI(200, 100),
-                root,
-                DocumentSelection.Empty,
-                guides,
-                ImmutableArray<AlphaChannel>.Empty
-            )
+            RevFull(new SizeI(200, 100), root, DocumentSelection.Empty, guides, ImmutableArray<AlphaChannel>.Empty)
         );
 
         // Non-uniform scale (sx=0.25, sy=0.8) so the per-axis choice is observable.
-        var result = await doc.ExecuteAsync(
-            new ResizeImageCommand(new SizeI(50, 80), ResampleFilter.Bilinear),
-            null,
-            ct
-        );
+        var result = await doc.ExecuteAsync(new ResizeImageCommand(new SizeI(50, 80), ResampleFilter.Bilinear), null, ct);
         Assert.True(result.Succeeded);
 
         var g = doc.CurrentRevision.Guides;
@@ -532,19 +435,12 @@ public sealed class ImageSizeTests
         var rt = NewRuntime();
 
         var surface = GoldenSurfaces.FromPixelBuffer(Checkerboard(), ColorDepth.Bpc8, rt.Store);
-        var doc = DocFromRevision(
-            rt,
-            Rev(new SizeI(256, 256), ColorDepth.Bpc8, Raster(1, surface, new PointI(0, 0)))
-        );
+        var doc = DocFromRevision(rt, Rev(new SizeI(256, 256), ColorDepth.Bpc8, Raster(1, surface, new PointI(0, 0))));
         // Baseline after the source revision exists: the resize + close must return the pool to
         // exactly this level (every tile the resize rents is released on close).
         long baseline = rt.Store.Pool.ResidentBytes;
 
-        var result = await doc.ExecuteAsync(
-            new ResizeImageCommand(new SizeI(128, 128), ResampleFilter.Lanczos3),
-            null,
-            ct
-        );
+        var result = await doc.ExecuteAsync(new ResizeImageCommand(new SizeI(128, 128), ResampleFilter.Lanczos3), null, ct);
         Assert.True(result.Succeeded);
 
         await doc.CloseAsync();
@@ -552,14 +448,7 @@ public sealed class ImageSizeTests
     }
 
     // Reveal-all (filled) Alpha8 surface with a black hole painted at [x0,y0)-[x1,y1).
-    private static MaskSurface PaintedMask(
-        EngineRuntime rt,
-        SizeI size,
-        int x0,
-        int y0,
-        int x1,
-        int y1
-    )
+    private static MaskSurface PaintedMask(EngineRuntime rt, SizeI size, int x0, int y0, int x1, int y1)
     {
         var surface = TileSurface.CreateUniform(size, TileFormat.Alpha8, 255ul, rt.Store);
         using var writer = new SurfaceWriter(surface, rt.Store);
@@ -573,14 +462,7 @@ public sealed class ImageSizeTests
     }
 
     // Empty (0) Alpha8 surface with a filled (255) rectangle at [x0,y0)-[x1,y1).
-    private static MaskSurface PaintedFilled(
-        EngineRuntime rt,
-        SizeI size,
-        int x0,
-        int y0,
-        int x1,
-        int y1
-    )
+    private static MaskSurface PaintedFilled(EngineRuntime rt, SizeI size, int x0, int y0, int x1, int y1)
     {
         var surface = TileSurface.CreateUniform(size, TileFormat.Alpha8, 0ul, rt.Store);
         using var writer = new SurfaceWriter(surface, rt.Store);

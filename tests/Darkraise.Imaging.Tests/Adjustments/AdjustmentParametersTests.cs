@@ -61,7 +61,5 @@ public sealed class AdjustmentParametersTests
     // so a document carrying NaN behind a false flag would still fail to serialize.
     [Fact]
     public void HueSaturation_ColorizeDisabled_StillRejectsBadColorizeValues() =>
-        Assert.Throws<AdjustmentParameterException>(
-            new HueSaturationParameters(0, 0, 0, false, double.NaN, 25, 0).Validate
-        );
+        Assert.Throws<AdjustmentParameterException>(new HueSaturationParameters(0, 0, 0, false, double.NaN, 25, 0).Validate);
 }

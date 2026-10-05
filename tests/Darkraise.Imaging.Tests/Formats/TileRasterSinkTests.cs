@@ -1,6 +1,6 @@
+using Darkraise.Imaging;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Ingest;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
@@ -30,14 +30,7 @@ public sealed class TileRasterSinkTests
         new Random(width * 31 + height).NextBytes(pixels);
         var store = NewStore();
 
-        var expected = BandLoop(
-            store,
-            new SizeI(width, height),
-            format,
-            pixels,
-            stride,
-            out var expectedDelta
-        );
+        var expected = BandLoop(store, new SizeI(width, height), format, pixels, stride, out var expectedDelta);
         using var sink = new TileRasterSink(store);
         sink.Begin(new SizeI(width, height), format);
         int[] chunks = [1, 7, 256, 3, 100];
@@ -123,9 +116,7 @@ public sealed class TileRasterSinkTests
     public void AnOversizedImage_IsRefusedBeforeAnythingIsAllocated()
     {
         using var sink = new TileRasterSink(NewStore());
-        Assert.ThrowsAny<FileFormatException>(() =>
-            sink.Begin(new SizeI(400_000, 400_000), TileFormat.Bgra8)
-        );
+        Assert.ThrowsAny<FileFormatException>(() => sink.Begin(new SizeI(400_000, 400_000), TileFormat.Bgra8));
     }
 
     [Fact]
@@ -155,14 +146,7 @@ public sealed class TileRasterSinkTests
         for (int y = 0; y < size.Height; y += 256)
         {
             int rows = Math.Min(256, size.Height - y);
-            SurfaceIngest.WriteBands(
-                writer,
-                pixels.AsSpan(y * stride, rows * stride),
-                y,
-                rows,
-                stride,
-                format
-            );
+            SurfaceIngest.WriteBands(writer, pixels.AsSpan(y * stride, rows * stride), y, rows, stride, format);
         }
         return writer.Complete(out delta);
     }

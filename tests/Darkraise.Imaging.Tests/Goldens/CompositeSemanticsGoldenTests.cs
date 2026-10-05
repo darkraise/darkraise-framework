@@ -1,9 +1,9 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging.Adjustments;
-using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tiles;
 using Xunit;
 
@@ -17,12 +17,10 @@ public sealed class CompositeSemanticsGoldenTests
     private const int Size = 256;
 
     [Fact]
-    public void PassThroughGroup_MatchesPhotoshopReference() =>
-        AssertGroupScene(BlendMode.PassThrough, "passthrough.png");
+    public void PassThroughGroup_MatchesPhotoshopReference() => AssertGroupScene(BlendMode.PassThrough, "passthrough.png");
 
     [Fact]
-    public void IsolatedGroup_MatchesPhotoshopReference() =>
-        AssertGroupScene(BlendMode.Normal, "isolated.png");
+    public void IsolatedGroup_MatchesPhotoshopReference() => AssertGroupScene(BlendMode.Normal, "isolated.png");
 
     // group(PassThrough|Normal) -> source(Multiply @50%) over backdrop(Normal). A Multiply child
     // (not Normal) is required for the two exports to differ at all — see SCENES.md's rationale.
@@ -44,10 +42,7 @@ public sealed class CompositeSemanticsGoldenTests
             GoldenSurfaces.FromPixelBuffer(sourceBuf, ColorDepth.Bpc8, store),
             new PointI(0, 0)
         );
-        var group = new GroupLayer(
-            GoldenSurfaces.Layer(3, "group", groupMode, 1f),
-            ImmutableArray.Create<LayerNode>(source)
-        );
+        var group = new GroupLayer(GoldenSurfaces.Layer(3, "group", groupMode, 1f), ImmutableArray.Create<LayerNode>(source));
 
         var rev = DocumentRevision.CreateInitial(
             new RevisionId(0),
@@ -106,11 +101,7 @@ public sealed class CompositeSemanticsGoldenTests
             72,
             ColorDepth.Bpc8,
             ColorProfileId.SRgb,
-            GroupLayer
-                .NewRoot(size)
-                .WithChildren(
-                    ImmutableArray.Create<LayerNode>(backdrop, baseLayer, clipSolid, invert)
-                )
+            GroupLayer.NewRoot(size).WithChildren(ImmutableArray.Create<LayerNode>(backdrop, baseLayer, clipSolid, invert))
         );
         var actual = GoldenSurfaces.CompositeToBuffer(rev);
         AssertMatches(assets, actual, "clipping-chain.png", "clipping-chain");
@@ -120,53 +111,17 @@ public sealed class CompositeSemanticsGoldenTests
     // position, the linked flag, and the enabled flag (SCENES.md §Masks).
     [Fact]
     public void MaskDefault_MatchesPhotoshopReference() =>
-        AssertMaskScene(
-            64,
-            64,
-            192,
-            192,
-            enabled: true,
-            linked: true,
-            "mask-default.png",
-            "mask-default"
-        );
+        AssertMaskScene(64, 64, 192, 192, enabled: true, linked: true, "mask-default.png", "mask-default");
 
     [Fact]
     public void MaskUnlinked_MatchesPhotoshopReference() =>
-        AssertMaskScene(
-            96,
-            96,
-            224,
-            224,
-            enabled: true,
-            linked: false,
-            "mask-unlinked.png",
-            "mask-unlinked"
-        );
+        AssertMaskScene(96, 96, 224, 224, enabled: true, linked: false, "mask-unlinked.png", "mask-unlinked");
 
     [Fact]
     public void MaskDisabled_MatchesPhotoshopReference() =>
-        AssertMaskScene(
-            64,
-            64,
-            192,
-            192,
-            enabled: false,
-            linked: true,
-            "mask-disabled.png",
-            "mask-disabled"
-        );
+        AssertMaskScene(64, 64, 192, 192, enabled: false, linked: true, "mask-disabled.png", "mask-disabled");
 
-    private static void AssertMaskScene(
-        int x0,
-        int y0,
-        int x1,
-        int y1,
-        bool enabled,
-        bool linked,
-        string refFile,
-        string op
-    )
+    private static void AssertMaskScene(int x0, int y0, int x1, int y1, bool enabled, bool linked, string refFile, string op)
     {
         var assets = VerificationAssets.Locate();
         var backdropBuf = Png.Decode(assets.Resolve("golden.blend-modes", "inputs/backdrop.png"));
@@ -179,13 +134,7 @@ public sealed class CompositeSemanticsGoldenTests
             GoldenSurfaces.FromPixelBuffer(backdropBuf, ColorDepth.Bpc8, store),
             new PointI(0, 0)
         );
-        var mask = new LayerMask(
-            PaintedMask(store, size, x0, y0, x1, y1),
-            255,
-            new PointI(0, 0),
-            enabled,
-            linked
-        );
+        var mask = new LayerMask(PaintedMask(store, size, x0, y0, x1, y1), 255, new PointI(0, 0), enabled, linked);
         var source = new RasterLayer(
             GoldenSurfaces.Layer(2, "source", BlendMode.Normal, 1f, mask: mask),
             GoldenSurfaces.FromPixelBuffer(sourceBuf, ColorDepth.Bpc8, store),
@@ -198,23 +147,14 @@ public sealed class CompositeSemanticsGoldenTests
             72,
             ColorDepth.Bpc8,
             ColorProfileId.SRgb,
-            GroupLayer
-                .NewRoot(size)
-                .WithChildren(ImmutableArray.Create<LayerNode>(backdrop, source))
+            GroupLayer.NewRoot(size).WithChildren(ImmutableArray.Create<LayerNode>(backdrop, source))
         );
         var actual = GoldenSurfaces.CompositeToBuffer(rev);
         AssertMatches(assets, actual, refFile, op);
     }
 
     // Reveal-all (255) Alpha8 surface with a black (0) rectangle painted at the given bounds.
-    private static MaskSurface PaintedMask(
-        TileStore store,
-        SizeI size,
-        int x0,
-        int y0,
-        int x1,
-        int y1
-    )
+    private static MaskSurface PaintedMask(TileStore store, SizeI size, int x0, int y0, int x1, int y1)
     {
         var surface = TileSurface.CreateUniform(size, TileFormat.Alpha8, 255ul, store);
         using var writer = new SurfaceWriter(surface, store);
@@ -227,12 +167,7 @@ public sealed class CompositeSemanticsGoldenTests
         return MaskSurface.FromSurface(result);
     }
 
-    private static void AssertMatches(
-        VerificationAssets assets,
-        in PixelBuffer actual,
-        string refFile,
-        string op
-    )
+    private static void AssertMatches(VerificationAssets assets, in PixelBuffer actual, string refFile, string op)
     {
         var expected = Png.Decode(assets.Resolve("golden.compositing", $"ps-ref/{refFile}"));
         var tol = assets.Tolerances.For("compositing", op, BitDepth.Eight);

@@ -2,8 +2,8 @@ using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Dcp;
 using Darkraise.Imaging.Formats.Raw;
-using Darkraise.Imaging.Tests.Formats;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Tests.Formats;
 using Darkraise.Imaging.Tiles;
 using Xunit;
 
@@ -37,35 +37,20 @@ public sealed class DevelopStateTests
 
     /// <summary>The same body under a heavily green-biased balance, the shape a fluorescent or
     /// underwater capture takes, whose reading falls outside what the sliders accept.</summary>
-    private static RawCameraColor CameraWithExtremeBalance() =>
-        SonyCamera() with
-        {
-            CamMul = [0.4f, 1f, 0.35f, 1f],
-        };
+    private static RawCameraColor CameraWithExtremeBalance() => SonyCamera() with { CamMul = [0.4f, 1f, 0.35f, 1f] };
 
-    private static TileSurface Pixels() =>
-        TileSurface.CreateUniform(new SizeI(4, 4), TileFormat.Bgra8, 0);
+    private static TileSurface Pixels() => TileSurface.CreateUniform(new SizeI(4, 4), TileFormat.Bgra8, 0);
 
     private static DevelopState RawBackedState(RawCameraColor? camera = null) =>
         new(
-            new RawFileSource(
-                "C:/photos/IMG_0001.ARW",
-                new string('a', 64),
-                Pixels(),
-                camera ?? SonyCamera()
-            ),
+            new RawFileSource("C:/photos/IMG_0001.ARW", new string('a', 64), Pixels(), camera ?? SonyCamera()),
             DevelopParameters.Defaults,
             new LayerId(1),
             DevelopState.CurrentSchemaVersion
         );
 
     private static DevelopState EmbeddedBackedState() =>
-        new(
-            new EmbeddedSource(Pixels()),
-            DevelopParameters.Defaults,
-            new LayerId(1),
-            DevelopState.CurrentSchemaVersion
-        );
+        new(new EmbeddedSource(Pixels()), DevelopParameters.Defaults, new LayerId(1), DevelopState.CurrentSchemaVersion);
 
     [Fact]
     public void ARawSourcedState_ReportsTheCamerasReading()
@@ -106,10 +91,8 @@ public sealed class DevelopStateTests
         Assert.Null(EmbeddedBackedState().CameraReading);
     }
 
-    private const string ChosenProfileId =
-        "1111111111111111111111111111111111111111111111111111111111111111";
-    private const string AbsentProfileId =
-        "2222222222222222222222222222222222222222222222222222222222222222";
+    private const string ChosenProfileId = "1111111111111111111111111111111111111111111111111111111111111111";
+    private const string AbsentProfileId = "2222222222222222222222222222222222222222222222222222222222222222";
 
     /// <summary>Resolves exactly one identity, so "chosen" and "absent" differ by nothing but the
     /// string -- the same corpus profile, the same body, the same everything else.</summary>
@@ -117,12 +100,7 @@ public sealed class DevelopStateTests
     {
         internal const long ByteLength = 4096;
 
-        public CameraProfileSelection? Resolve(
-            string contentSha256,
-            long? byteLength,
-            string? make,
-            string? model
-        ) =>
+        public CameraProfileSelection? Resolve(string contentSha256, long? byteLength, string? make, string? model) =>
             string.Equals(contentSha256, ChosenProfileId, StringComparison.Ordinal)
                 ? new CameraProfileSelection(profile, ChosenProfileId, ByteLength)
                 : null;
@@ -135,8 +113,7 @@ public sealed class DevelopStateTests
             CameraProfiles = resolver,
         };
 
-    private static OneProfile CorpusResolver() =>
-        new OneProfile(DcpReader.Read(DcpTestCorpus.SonyAdobeStandard()));
+    private static OneProfile CorpusResolver() => new OneProfile(DcpReader.Read(DcpTestCorpus.SonyAdobeStandard()));
 
     /// <summary>
     /// THE PANEL-AND-RENDERER AGREEMENT. With a profile chosen, the renderer interpolates its matrix at
@@ -157,8 +134,7 @@ public sealed class DevelopStateTests
         // sensor LibRaw published a matrix for; the thresholds are set well inside the measurement so
         // reading through the embedded matrix -- which reproduces the first pair EXACTLY -- fails here.
         Assert.True(
-            Math.Abs(through.TemperatureK - embedded.TemperatureK) > 10.0
-                && Math.Abs(through.Tint - embedded.Tint) > 1.0,
+            Math.Abs(through.TemperatureK - embedded.TemperatureK) > 10.0 && Math.Abs(through.Tint - embedded.Tint) > 1.0,
             $"embedded {embedded.TemperatureK:F0} K / {embedded.Tint:F1}, profile "
                 + $"{through.TemperatureK:F0} K / {through.Tint:F1}"
         );
@@ -194,11 +170,7 @@ public sealed class DevelopStateTests
         Assert.Equal(embedded.Tint, noResolver.Tint, 1e-6);
         // PRESENCE CONTROL: the same resolver DOES answer for the identity the document could have
         // carried, so the fallback above is the hash missing rather than the resolver being inert.
-        Assert.IsType<ProfileCameraColor>(
-            WithProfile(ChosenProfileId, CorpusResolver()).ColorSource
-        );
-        Assert.IsType<EmbeddedCameraColor>(
-            WithProfile(AbsentProfileId, CorpusResolver()).ColorSource
-        );
+        Assert.IsType<ProfileCameraColor>(WithProfile(ChosenProfileId, CorpusResolver()).ColorSource);
+        Assert.IsType<EmbeddedCameraColor>(WithProfile(AbsentProfileId, CorpusResolver()).ColorSource);
     }
 }

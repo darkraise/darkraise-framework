@@ -11,11 +11,7 @@ public sealed class DevelopSourcePyramidTests
     {
         using var h = DevelopTestHarness.WithSolidSource(512, 512, 0x40, 0x80, 0xC0);
         using var pyramid = h.CreateSourcePyramid();
-        using var lease = pyramid.GetTile(
-            0,
-            new TileIndex(0, 0),
-            TestContext.Current.CancellationToken
-        );
+        using var lease = pyramid.GetTile(0, new TileIndex(0, 0), TestContext.Current.CancellationToken);
         Assert.Equal(0x40, lease.Pixels[0]);
         Assert.Equal(0x80, lease.Pixels[1]);
         Assert.Equal(0xC0, lease.Pixels[2]);
@@ -27,11 +23,7 @@ public sealed class DevelopSourcePyramidTests
         // A 2x2 checker of 0 and 255 must average to 128 (+/- rounding) one level up.
         using var h = DevelopTestHarness.WithCheckerSource(512, 512);
         using var pyramid = h.CreateSourcePyramid();
-        using var lease = pyramid.GetTile(
-            1,
-            new TileIndex(0, 0),
-            TestContext.Current.CancellationToken
-        );
+        using var lease = pyramid.GetTile(1, new TileIndex(0, 0), TestContext.Current.CancellationToken);
         Assert.InRange(lease.Pixels[0], 126, 130);
     }
 
@@ -60,12 +52,7 @@ public sealed class DevelopSourcePyramidTests
         pyramid.GetTile(2, new TileIndex(0, 0), TestContext.Current.CancellationToken).Dispose();
         int after = pyramid.BuildCount;
 
-        h.PublishParameterChange(
-            DevelopParameters.Defaults with
-            {
-                Tone = new ToneSettings { ExposureEv = 2 },
-            }
-        );
+        h.PublishParameterChange(DevelopParameters.Defaults with { Tone = new ToneSettings { ExposureEv = 2 } });
 
         pyramid.GetTile(2, new TileIndex(0, 0), TestContext.Current.CancellationToken).Dispose();
         Assert.Equal(after, pyramid.BuildCount);

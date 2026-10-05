@@ -1,9 +1,9 @@
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Formats.Wic;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Gpu;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
@@ -23,8 +23,7 @@ public sealed class MetadataPreserveTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static readonly Guid Jpeg = new("19e4a5aa-5662-4fc5-a0c0-1758028e1057");
     private static readonly Guid Tiff = new("163bcc30-e2e9-4f0b-961d-a3e9fdb788a3");
@@ -144,10 +143,7 @@ public sealed class MetadataPreserveTests
     [Theory]
     [InlineData(MetadataPolicy.Preserve, 2)]
     [InlineData(MetadataPolicy.StripAll, null)]
-    public async Task Export_HonoursThePolicy_AfterTheSourceFileIsGone(
-        MetadataPolicy policy,
-        int? expected
-    )
+    public async Task Export_HonoursThePolicy_AfterTheSourceFileIsGone(MetadataPolicy policy, int? expected)
     {
         await using var engine = NewEngine();
         string source = await SourceWithOrientation(Jpeg, "jpg");
@@ -159,13 +155,7 @@ public sealed class MetadataPreserveTests
         var service = new ExportService(new WicEncoder(new WicFactory()), engine.Color);
         try
         {
-            await service.ExportAsync(
-                result.Document.CurrentRevision,
-                destination,
-                Settings(FileFormat.Jpeg, policy),
-                null,
-                Ct
-            );
+            await service.ExportAsync(result.Document.CurrentRevision, destination, Settings(FileFormat.Jpeg, policy), null, Ct);
 
             // Orientation is normalised either way; the MARKER is what says whether the block came.
             Assert.Equal(1, await OrientationOf(destination, engine.Store));
@@ -180,10 +170,7 @@ public sealed class MetadataPreserveTests
     [Theory]
     [InlineData(FileFormat.Jpeg, "jpg")]
     [InlineData(FileFormat.Tiff, "tif")]
-    public async Task Export_Preserve_StampsOrientationUpright_BecauseThePixelsAlreadyAre(
-        FileFormat format,
-        string extension
-    )
+    public async Task Export_Preserve_StampsOrientationUpright_BecauseThePixelsAlreadyAre(FileFormat format, string extension)
     {
         // The decoder BAKES the source's orientation into the pixels at ingest, so the surface is
         // always upright and DocumentMetadata.ExifOrientation records what was applied, not what to

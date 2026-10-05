@@ -271,26 +271,14 @@ public sealed class DcpColorTableTests
     [Fact]
     public void AnSrgbEncodedTable_AppliesTheValueScaleInTheEncodedDomain()
     {
-        var identity = Table(
-            1,
-            2,
-            2,
-            [0f, 1f, 1f, 0f, 1f, 1f, 0f, 1f, 1f, 0f, 1f, 1f],
-            DcpTableEncoding.Srgb
-        );
+        var identity = Table(1, 2, 2, [0f, 1f, 1f, 0f, 1f, 1f, 0f, 1f, 1f, 0f, 1f, 1f], DcpTableEncoding.Srgb);
         float r = 0.25f,
             g = 0.1f,
             b = 0.05f;
         identity.Apply(ref r, ref g, ref b);
         Assert.Equal(0.25f, r, 4);
 
-        var lifted = Table(
-            1,
-            2,
-            2,
-            [0f, 1f, 1.2f, 0f, 1f, 1.2f, 0f, 1f, 1.2f, 0f, 1f, 1.2f],
-            DcpTableEncoding.Srgb
-        );
+        var lifted = Table(1, 2, 2, [0f, 1f, 1.2f, 0f, 1f, 1.2f, 0f, 1f, 1.2f, 0f, 1f, 1.2f], DcpTableEncoding.Srgb);
         float lr = 0.25f,
             lg = 0.1f,
             lb = 0.05f;

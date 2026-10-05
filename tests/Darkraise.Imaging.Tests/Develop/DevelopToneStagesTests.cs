@@ -1,5 +1,5 @@
-using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Primitives;
 using Xunit;
 
@@ -15,11 +15,7 @@ public sealed class DevelopToneStagesTests
         return dst;
     }
 
-    private static DevelopParameters Tone(ToneSettings t) =>
-        DevelopParameters.Defaults with
-        {
-            Tone = t,
-        };
+    private static DevelopParameters Tone(ToneSettings t) => DevelopParameters.Defaults with { Tone = t };
 
     [Fact]
     public void PositiveShadows_LiftDarkPixelsMoreThanBrightOnes()
@@ -28,10 +24,7 @@ public sealed class DevelopToneStagesTests
         int darkLift = Apply(p, 40, 40, 40)[0] - 40;
         int brightLift = Apply(p, 210, 210, 210)[0] - 210;
         Assert.True(darkLift > 0, $"shadows did not lift the dark pixel (delta {darkLift})");
-        Assert.True(
-            darkLift > brightLift,
-            $"shadows lifted {darkLift} dark vs {brightLift} bright"
-        );
+        Assert.True(darkLift > brightLift, $"shadows lifted {darkLift} dark vs {brightLift} bright");
     }
 
     [Fact]
@@ -40,14 +33,8 @@ public sealed class DevelopToneStagesTests
         var p = Tone(new ToneSettings { Highlights = -60 });
         int darkDrop = 40 - Apply(p, 40, 40, 40)[0];
         int brightDrop = 210 - Apply(p, 210, 210, 210)[0];
-        Assert.True(
-            brightDrop > 0,
-            $"highlights did not pull the bright pixel (delta {brightDrop})"
-        );
-        Assert.True(
-            brightDrop > darkDrop,
-            $"highlights pulled {brightDrop} bright vs {darkDrop} dark"
-        );
+        Assert.True(brightDrop > 0, $"highlights did not pull the bright pixel (delta {brightDrop})");
+        Assert.True(brightDrop > darkDrop, $"highlights pulled {brightDrop} bright vs {darkDrop} dark");
     }
 
     [Fact]
@@ -113,10 +100,7 @@ public sealed class DevelopToneStagesTests
     [Fact]
     public void Saturation_MinusHundred_ProducesGrey()
     {
-        var p = DevelopParameters.Defaults with
-        {
-            Presence = new PresenceSettings { Saturation = -100 },
-        };
+        var p = DevelopParameters.Defaults with { Presence = new PresenceSettings { Saturation = -100 } };
         var outp = Apply(p, 40, 160, 220);
         Assert.InRange(System.Math.Abs(outp[0] - outp[1]), 0, 2);
         Assert.InRange(System.Math.Abs(outp[1] - outp[2]), 0, 2);
@@ -125,18 +109,12 @@ public sealed class DevelopToneStagesTests
     [Fact]
     public void Vibrance_MovesAMutedColourMoreThanASaturatedOne()
     {
-        var p = DevelopParameters.Defaults with
-        {
-            Presence = new PresenceSettings { Vibrance = 80 },
-        };
+        var p = DevelopParameters.Defaults with { Presence = new PresenceSettings { Vibrance = 80 } };
         var muted = Apply(p, 110, 130, 150);
         var vivid = Apply(p, 0, 20, 250);
         int mutedSpread = System.Math.Abs(muted[2] - muted[0]) - System.Math.Abs(150 - 110);
         int vividSpread = System.Math.Abs(vivid[2] - vivid[0]) - System.Math.Abs(250 - 0);
-        Assert.True(
-            mutedSpread > vividSpread,
-            $"muted moved {mutedSpread}, vivid moved {vividSpread}"
-        );
+        Assert.True(mutedSpread > vividSpread, $"muted moved {mutedSpread}, vivid moved {vividSpread}");
     }
 
     [Fact]
@@ -165,11 +143,7 @@ public sealed class DevelopToneStagesTests
     [Fact]
     public void AllToneStagesZero_StaysPassthrough()
     {
-        var plan = CompiledDevelopPlan.Compile(
-            DevelopParameters.Defaults,
-            PixelDepth.Unorm8,
-            Matrix3.SRgbToXyz
-        );
+        var plan = CompiledDevelopPlan.Compile(DevelopParameters.Defaults, PixelDepth.Unorm8, Matrix3.SRgbToXyz);
         Assert.True(plan.IsPassthrough);
     }
 }

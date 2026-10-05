@@ -1,5 +1,5 @@
-using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Primitives;
 using Xunit;
 
@@ -15,10 +15,7 @@ public sealed class HslStageTests
     private static (float R, float G, float B) InWorkingSpace((float R, float G, float B) s) =>
         HslStage.FromSrgbCoordinatesForTests(s.R, s.G, s.B);
 
-    private static (float R, float G, float B) Run(
-        HslSettings settings,
-        (float R, float G, float B) v
-    )
+    private static (float R, float G, float B) Run(HslSettings settings, (float R, float G, float B) v)
     {
         var stage = new HslStage(settings);
         float r = v.R,
@@ -43,10 +40,7 @@ public sealed class HslStageTests
         {
             var w = InWorkingSpace(Anchor(id));
             HslStage.MeasureForTests(w.R, w.G, w.B, out float hue, out float saturation);
-            Assert.True(
-                CircularDistance(hue, HslStage.CentresDeg[(int)id]) < 0.5f,
-                $"{id} measured at {hue}°"
-            );
+            Assert.True(CircularDistance(hue, HslStage.CentresDeg[(int)id]) < 0.5f, $"{id} measured at {hue}°");
             Assert.True(saturation > 0.99f, $"{id} measured saturation {saturation}");
         }
     }
@@ -98,11 +92,7 @@ public sealed class HslStageTests
             var s = HslStage.ToSrgbCoordinatesForTests(result.R, result.G, result.B);
 
             Assert.True(MathF.Abs(s.R - s.G) < Eps && MathF.Abs(s.G - s.B) < Eps, $"{id}: {s}");
-            Assert.Equal(
-                HslMath.Luma601(anchor.R, anchor.G, anchor.B),
-                HslMath.Luma601(s.R, s.G, s.B),
-                Eps
-            );
+            Assert.Equal(HslMath.Luma601(anchor.R, anchor.G, anchor.B), HslMath.Luma601(s.R, s.G, s.B), Eps);
         }
     }
 
@@ -116,16 +106,10 @@ public sealed class HslStageTests
             var result = Run(Only(id, new HslBand { Luminance = -100 }), InWorkingSpace(anchor));
             var s = HslStage.ToSrgbCoordinatesForTests(result.R, result.G, result.B);
 
-            Assert.Equal(
-                HslMath.Luma601(anchor.R, anchor.G, anchor.B) * ratio,
-                HslMath.Luma601(s.R, s.G, s.B),
-                Eps
-            );
+            Assert.Equal(HslMath.Luma601(anchor.R, anchor.G, anchor.B) * ratio, HslMath.Luma601(s.R, s.G, s.B), Eps);
             Assert.True(
-                CircularDistance(
-                    HslStage.PlaneAngleDeg(s.R, s.G, s.B),
-                    HslStage.PlaneAngleDeg(anchor.R, anchor.G, anchor.B)
-                ) < 0.5f,
+                CircularDistance(HslStage.PlaneAngleDeg(s.R, s.G, s.B), HslStage.PlaneAngleDeg(anchor.R, anchor.G, anchor.B))
+                    < 0.5f,
                 $"{id} hue moved"
             );
         }
@@ -147,10 +131,7 @@ public sealed class HslStageTests
         {
             int i = (int)id;
             var neighbour = HslStage.Anchors[slider > 0 ? (i + 1) % 8 : (i + 7) % 8];
-            var result = Run(
-                Only(id, new HslBand { Hue = slider }),
-                InWorkingSpace(HalfSaturated(Anchor(id)))
-            );
+            var result = Run(Only(id, new HslBand { Hue = slider }), InWorkingSpace(HalfSaturated(Anchor(id))));
             var s = HslStage.ToSrgbCoordinatesForTests(result.R, result.G, result.B);
 
             float got = HslStage.PlaneAngleDeg(s.R, s.G, s.B);
@@ -178,11 +159,7 @@ public sealed class HslStageTests
     [Fact]
     public void ThePlan_CompilesNoHslStage_AtIdentity()
     {
-        var plain = CompiledDevelopPlan.Compile(
-            DevelopParameters.Defaults,
-            PixelDepth.Unorm8,
-            Matrix3.SRgbToXyz
-        );
+        var plain = CompiledDevelopPlan.Compile(DevelopParameters.Defaults, PixelDepth.Unorm8, Matrix3.SRgbToXyz);
         var tinted = CompiledDevelopPlan.Compile(
             DevelopParameters.Defaults with
             {
@@ -244,9 +221,7 @@ public sealed class HslStageTests
             "raw" => new EmbeddedCameraColor(unity),
             "profiled" => new ProfileCameraColor(
                 unity,
-                Darkraise.Imaging.Formats.Dcp.DcpReader.Read(
-                    Darkraise.Imaging.Tests.Formats.DcpTestCorpus.SonyAdobeStandard()
-                ),
+                Darkraise.Imaging.Formats.Dcp.DcpReader.Read(Darkraise.Imaging.Tests.Formats.DcpTestCorpus.SonyAdobeStandard()),
                 "h"
             ),
             _ => null,
@@ -268,13 +243,8 @@ public sealed class HslStageTests
 
         for (int i = 0; i < dst.Length; i += 4)
         {
-            int spread =
-                Math.Max(dst[i], Math.Max(dst[i + 1], dst[i + 2]))
-                - Math.Min(dst[i], Math.Min(dst[i + 1], dst[i + 2]));
-            Assert.True(
-                spread <= 3,
-                $"pixel {i / 4} came out ({dst[i + 2]},{dst[i + 1]},{dst[i]}), not grey"
-            );
+            int spread = Math.Max(dst[i], Math.Max(dst[i + 1], dst[i + 2])) - Math.Min(dst[i], Math.Min(dst[i + 1], dst[i + 2]));
+            Assert.True(spread <= 3, $"pixel {i / 4} came out ({dst[i + 2]},{dst[i + 1]},{dst[i]}), not grey");
         }
     }
 
@@ -350,10 +320,7 @@ public sealed class HslStageTests
         var fromClipped = Run(settings, clipped);
         var out_ = HslStage.ToSrgbCoordinatesForTests(fromWide.R, fromWide.G, fromWide.B);
 
-        Assert.True(
-            MathF.Min(out_.R, MathF.Min(out_.G, out_.B)) < 0f,
-            $"the adjusted colour {out_} was pulled inside sRGB"
-        );
+        Assert.True(MathF.Min(out_.R, MathF.Min(out_.G, out_.B)) < 0f, $"the adjusted colour {out_} was pulled inside sRGB");
         float apart = MathF.Max(
             MathF.Abs(fromWide.R - fromClipped.R),
             MathF.Max(MathF.Abs(fromWide.G - fromClipped.G), MathF.Abs(fromWide.B - fromClipped.B))

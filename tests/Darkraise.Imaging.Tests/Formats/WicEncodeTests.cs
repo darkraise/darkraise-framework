@@ -87,12 +87,7 @@ public sealed class WicEncodeTests
     [InlineData(6, 3, 2, new[] { 4, 2, 0, 5, 3, 1 })] // rotate 90 CW
     [InlineData(7, 3, 2, new[] { 5, 3, 1, 4, 2, 0 })] // transverse
     [InlineData(8, 3, 2, new[] { 1, 3, 5, 0, 2, 4 })] // rotate 90 CCW
-    public void Bake_AllOrientations_ProducesUprightPixels(
-        int orientation,
-        int destW,
-        int destH,
-        int[] expectedSourceIndex
-    )
+    public void Bake_AllOrientations_ProducesUprightPixels(int orientation, int destW, int destH, int[] expectedSourceIndex)
     {
         var factory = new WicFactory();
         var store = NewStore();
@@ -218,22 +213,9 @@ public sealed class WicEncodeTests
         byte[] px = SyntheticImage.Bgra8(size.Width, size.Height, seed: 29);
         var encoder = new WicEncoder(factory);
 
-        byte[] source = encoder.EncodeWithOrientation(
-            px,
-            size,
-            TileFormat.Bgra8,
-            GetContainerJpeg(),
-            exifOrientation: 3
-        );
+        byte[] source = encoder.EncodeWithOrientation(px, size, TileFormat.Bgra8, GetContainerJpeg(), exifOrientation: 3);
 
-        byte[] reencoded = encoder.ReencodeWithMetadata(
-            px,
-            size,
-            TileFormat.Bgra8,
-            GetContainerJpeg(),
-            source,
-            policy
-        );
+        byte[] reencoded = encoder.ReencodeWithMetadata(px, size, TileFormat.Bgra8, GetContainerJpeg(), source, policy);
 
         var decoded = new WicDecoder(factory).Decode(reencoded, store, out _, out var delta);
         try
@@ -294,13 +276,7 @@ public sealed class WicEncodeTests
         Guid source = from == "jpeg" ? GetContainerJpeg() : GetContainerTiff();
         Guid destination = to == "jpeg" ? GetContainerJpeg() : GetContainerTiff();
 
-        byte[] original = encoder.EncodeWithOrientation(
-            px,
-            size,
-            TileFormat.Bgra8,
-            source,
-            exifOrientation: 3
-        );
+        byte[] original = encoder.EncodeWithOrientation(px, size, TileFormat.Bgra8, source, exifOrientation: 3);
         // The control: the source really does carry the tag, so a failure below is the transfer and
         // not a source that never had it.
         Assert.Equal(3, DecodeOrientation(factory, store, original));

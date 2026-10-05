@@ -1,8 +1,8 @@
 using System.Collections.Immutable;
 using System.Runtime.InteropServices;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
@@ -51,12 +51,7 @@ public sealed class LayerCompositorTests
         );
     }
 
-    private static DocumentRevision Rev(
-        TileStore store,
-        SizeI canvas,
-        ColorDepth depth,
-        params LayerNode[] children
-    ) =>
+    private static DocumentRevision Rev(TileStore store, SizeI canvas, ColorDepth depth, params LayerNode[] children) =>
         DocumentRevision.CreateInitial(
             new RevisionId(0),
             canvas,
@@ -86,11 +81,7 @@ public sealed class LayerCompositorTests
     public void HalfOpacityWhiteOverBlack_IsMidGray()
     {
         var store = TileStore.CreateForTests(1L << 30);
-        var rev = Rev(
-            store,
-            Fill(1, store, 0, 0, 0, 255),
-            Fill(2, store, 255, 255, 255, 255, 0.5f)
-        );
+        var rev = Rev(store, Fill(1, store, 0, 0, 0, 255), Fill(2, store, 255, 255, 255, 255, 0.5f));
         var comp = new LayerCompositor(TileFormat.Bgra8);
         var dst = new byte[256 * 256 * 4];
         comp.CompositeRootTile(rev, new TileIndex(0, 0), dst);
@@ -102,9 +93,7 @@ public sealed class LayerCompositorTests
     {
         var store = TileStore.CreateForTests(1L << 30);
         var comp = new LayerCompositor(TileFormat.Bgra8);
-        Assert.False(
-            comp.CompositeRootTile(Rev(store), new TileIndex(0, 0), new byte[256 * 256 * 4])
-        );
+        Assert.False(comp.CompositeRootTile(Rev(store), new TileIndex(0, 0), new byte[256 * 256 * 4]));
     }
 
     // Buffer-backed, multi-tile mask AND raster color spanning a 512x512 (2x2 tile) canvas. Both
@@ -223,9 +212,7 @@ public sealed class LayerCompositorTests
         var comp = new LayerCompositor(TileFormat.Bgra8);
 
         var withText = new byte[256 * 256 * 4];
-        Assert.True(
-            comp.CompositeRootTile(Rev(store, raster, text), new TileIndex(0, 0), withText)
-        );
+        Assert.True(comp.CompositeRootTile(Rev(store, raster, text), new TileIndex(0, 0), withText));
 
         var rasterOnly = new byte[256 * 256 * 4];
         Assert.True(comp.CompositeRootTile(Rev(store, raster), new TileIndex(0, 0), rasterOnly));
@@ -297,11 +284,7 @@ public sealed class LayerCompositorTests
         comp.CompositeRootTile(Rev(store, backdrop, group), new TileIndex(0, 0), grouped);
 
         var ungrouped = new byte[256 * 256 * 4];
-        comp.CompositeRootTile(
-            Rev(store, backdrop, multiplyRaster),
-            new TileIndex(0, 0),
-            ungrouped
-        );
+        comp.CompositeRootTile(Rev(store, backdrop, multiplyRaster), new TileIndex(0, 0), ungrouped);
 
         Assert.Equal(ungrouped, grouped);
     }

@@ -181,13 +181,7 @@ internal static class PngBuilder
         return AssembleChunks(w, h, bitDepth, deflated.ToArray(), icc);
     }
 
-    private static byte[] AssembleChunks(
-        int w,
-        int h,
-        int bitDepth,
-        byte[] idat,
-        byte[]? icc = null
-    )
+    private static byte[] AssembleChunks(int w, int h, int bitDepth, byte[] idat, byte[]? icc = null)
     {
         using var body = new MemoryStream();
         body.Write([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]); // PNG signature

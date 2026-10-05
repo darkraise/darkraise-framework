@@ -1,6 +1,6 @@
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Tests.Develop;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Tests.Develop;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Documents;

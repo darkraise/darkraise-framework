@@ -1,12 +1,12 @@
 using System.Collections.Immutable;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Ops.Paint.Inpainting;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Selections.Commands;
-using Darkraise.Imaging.Transforms;
-using Darkraise.Imaging.Color;
-using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Paint.Inpainting;
@@ -18,23 +18,10 @@ internal static class InpaintTestDocs
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    internal static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    internal static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     internal static LayerCommon Common(uint id, LayerLocks locks = LayerLocks.None) =>
-        new(
-            new LayerId(id),
-            $"L{id}",
-            true,
-            1f,
-            1f,
-            BlendMode.Normal,
-            locks,
-            false,
-            null,
-            LayerEffectStack.Empty,
-            id
-        );
+        new(new LayerId(id), $"L{id}", true, 1f, 1f, BlendMode.Normal, locks, false, null, LayerEffectStack.Empty, id);
 
     // Straight BGRA8: vertical stripes of period 12, with a magenta object at (40..56, 40..56).
     internal static RasterLayer Striped(
@@ -95,14 +82,7 @@ internal static class InpaintTestDocs
     }
 
     internal static Task<CommandResult> Select(Document doc, RectD rect, bool antiAlias = false) =>
-        doc.ExecuteAsync(
-            new SetSelectionShapeCommand(
-                new RectangleShape(rect),
-                SelectionCombineMode.Replace,
-                antiAlias
-            ),
-            ct: Ct
-        );
+        doc.ExecuteAsync(new SetSelectionShapeCommand(new RectangleShape(rect), SelectionCombineMode.Replace, antiAlias), ct: Ct);
 
     internal static (int B, int G, int R, int A) Px(Document doc, uint id, int x, int y)
     {

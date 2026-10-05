@@ -1,13 +1,13 @@
 using System.Collections.Immutable;
 using System.Runtime.InteropServices;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Tests.Goldens;
-using Darkraise.Imaging.Transforms.Commands;
-using Darkraise.Imaging.Color;
-using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms.Commands;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Transforms;
@@ -16,55 +16,23 @@ namespace Darkraise.Imaging.Tests.Transforms;
 // re-expand), both routed through the shared CanvasReanchor helper.
 public sealed class CanvasSizeTests
 {
-    private static EngineRuntime NewRuntime() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewRuntime() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
-    private static Document DocFromRevision(EngineRuntime rt, DocumentRevision rev0) =>
-        new(rt, DocumentId.New(), rev0);
+    private static Document DocFromRevision(EngineRuntime rt, DocumentRevision rev0) => new(rt, DocumentId.New(), rev0);
 
     private static LayerCommon Common(uint id, LayerMask? mask = null) =>
-        new(
-            new LayerId(id),
-            $"L{id}",
-            true,
-            1f,
-            1f,
-            BlendMode.Normal,
-            LayerLocks.None,
-            false,
-            mask,
-            LayerEffectStack.Empty,
-            id
-        );
+        new(new LayerId(id), $"L{id}", true, 1f, 1f, BlendMode.Normal, LayerLocks.None, false, mask, LayerEffectStack.Empty, id);
 
-    private static RasterLayer Raster(
-        uint id,
-        TileSurface surface,
-        PointI offset,
-        LayerMask? mask = null
-    ) => new(Common(id, mask), surface, offset);
+    private static RasterLayer Raster(uint id, TileSurface surface, PointI offset, LayerMask? mask = null) =>
+        new(Common(id, mask), surface, offset);
 
-    private static TileSurface Uniform(
-        EngineRuntime rt,
-        SizeI size,
-        ColorDepth depth,
-        ulong fill = 0ul
-    ) =>
-        TileSurface.CreateUniform(
-            size,
-            DepthMath.ToTileFormat(depth, TileChannels.Bgra),
-            fill,
-            rt.Store
-        );
+    private static TileSurface Uniform(EngineRuntime rt, SizeI size, ColorDepth depth, ulong fill = 0ul) =>
+        TileSurface.CreateUniform(size, DepthMath.ToTileFormat(depth, TileChannels.Bgra), fill, rt.Store);
 
     private static ulong PackBgra8(byte r, byte g, byte b, byte a) =>
         (ulong)b | ((ulong)g << 8) | ((ulong)r << 16) | ((ulong)a << 24);
 
-    private static DocumentRevision Rev(
-        SizeI canvas,
-        ColorDepth depth,
-        params LayerNode[] children
-    ) =>
+    private static DocumentRevision Rev(SizeI canvas, ColorDepth depth, params LayerNode[] children) =>
         DocumentRevision.CreateInitial(
             new RevisionId(0),
             canvas,
@@ -98,14 +66,7 @@ public sealed class CanvasSizeTests
         );
 
     // Filled (255) Alpha8 rect at [x0,y0)-[x1,y1) over an otherwise-empty (0) canvas-sized surface.
-    private static MaskSurface PaintedFilled(
-        EngineRuntime rt,
-        SizeI size,
-        int x0,
-        int y0,
-        int x1,
-        int y1
-    )
+    private static MaskSurface PaintedFilled(EngineRuntime rt, SizeI size, int x0, int y0, int x1, int y1)
     {
         var surface = TileSurface.CreateUniform(size, TileFormat.Alpha8, 0ul, rt.Store);
         using var writer = new SurfaceWriter(surface, rt.Store);
@@ -153,20 +114,11 @@ public sealed class CanvasSizeTests
     // Uniform BGRA8 surface with a single marked pixel at (markX, markY): lets a composite probe
     // discriminate x from y, since an OriginShift axis swap lands the mark at a different, provably
     // wrong canvas position instead of merely producing an out-of-range read.
-    private static TileSurface MarkedRaster(
-        EngineRuntime rt,
-        SizeI size,
-        ulong background,
-        int markX,
-        int markY,
-        ulong mark
-    )
+    private static TileSurface MarkedRaster(EngineRuntime rt, SizeI size, ulong background, int markX, int markY, ulong mark)
     {
         var surface = TileSurface.CreateUniform(size, TileFormat.Bgra8, background, rt.Store);
         using var writer = new SurfaceWriter(surface, rt.Store);
-        var span = writer.GetTileSpan(
-            new TileIndex(markX / TileFormat.TileSize, markY / TileFormat.TileSize)
-        );
+        var span = writer.GetTileSpan(new TileIndex(markX / TileFormat.TileSize, markY / TileFormat.TileSize));
         int lx = markX % TileFormat.TileSize;
         int ly = markY % TileFormat.TileSize;
         int o = (ly * TileFormat.TileSize + lx) * TileFormat.Bgra8.BytesPerPixel;
@@ -196,11 +148,7 @@ public sealed class CanvasSizeTests
         );
 
         var result = await doc.ExecuteAsync(
-            new ResizeCanvasCommand(
-                new SizeI(300, 300),
-                CanvasAnchor.TopLeft,
-                extensionColor: null
-            ),
+            new ResizeCanvasCommand(new SizeI(300, 300), CanvasAnchor.TopLeft, extensionColor: null),
             null,
             ct
         );
@@ -218,20 +166,12 @@ public sealed class CanvasSizeTests
         var rt = NewRuntime();
         var doc = DocFromRevision(
             rt,
-            Rev(
-                new SizeI(64, 64),
-                ColorDepth.Bpc8,
-                Raster(1, Uniform(rt, new SizeI(64, 64), ColorDepth.Bpc8), new PointI(0, 0))
-            )
+            Rev(new SizeI(64, 64), ColorDepth.Bpc8, Raster(1, Uniform(rt, new SizeI(64, 64), ColorDepth.Bpc8), new PointI(0, 0)))
         );
         var before = doc.CurrentRevision;
 
         var result = await doc.ExecuteAsync(
-            new ResizeCanvasCommand(
-                new SizeI(DocumentLimits.MaxAxisPixels + 1, 64),
-                CanvasAnchor.TopLeft,
-                extensionColor: null
-            ),
+            new ResizeCanvasCommand(new SizeI(DocumentLimits.MaxAxisPixels + 1, 64), CanvasAnchor.TopLeft, extensionColor: null),
             null,
             ct
         );
@@ -288,11 +228,7 @@ public sealed class CanvasSizeTests
         // BottomRight anchor shrink 100x100 -> 60x60: dx = dy = 60-100 = -40 (content shifts up-left so
         // its bottom-right corner stays flush with the new canvas's bottom-right corner).
         var result = await doc.ExecuteAsync(
-            new ResizeCanvasCommand(
-                new SizeI(60, 60),
-                CanvasAnchor.BottomRight,
-                extensionColor: null
-            ),
+            new ResizeCanvasCommand(new SizeI(60, 60), CanvasAnchor.BottomRight, extensionColor: null),
             null,
             ct
         );
@@ -319,19 +255,11 @@ public sealed class CanvasSizeTests
         var root = GroupLayer
             .NewRoot(new SizeI(100, 100))
             .WithChildren(
-                ImmutableArray.Create<LayerNode>(
-                    Raster(1, Uniform(rt, new SizeI(100, 100), ColorDepth.Bpc8), new PointI(0, 0))
-                )
+                ImmutableArray.Create<LayerNode>(Raster(1, Uniform(rt, new SizeI(100, 100), ColorDepth.Bpc8), new PointI(0, 0)))
             );
         var doc = DocFromRevision(
             rt,
-            RevFull(
-                new SizeI(100, 100),
-                root,
-                selection,
-                ImmutableArray<Guide>.Empty,
-                ImmutableArray<AlphaChannel>.Empty
-            )
+            RevFull(new SizeI(100, 100), root, selection, ImmutableArray<Guide>.Empty, ImmutableArray<AlphaChannel>.Empty)
         );
 
         // Center anchor, 100x100 -> 140x140: dx = dy = 20.
@@ -361,19 +289,11 @@ public sealed class CanvasSizeTests
         var root = GroupLayer
             .NewRoot(new SizeI(100, 100))
             .WithChildren(
-                ImmutableArray.Create<LayerNode>(
-                    Raster(1, Uniform(rt, new SizeI(100, 100), ColorDepth.Bpc8), new PointI(0, 0))
-                )
+                ImmutableArray.Create<LayerNode>(Raster(1, Uniform(rt, new SizeI(100, 100), ColorDepth.Bpc8), new PointI(0, 0)))
             );
         var doc = DocFromRevision(
             rt,
-            RevFull(
-                new SizeI(100, 100),
-                root,
-                selection,
-                ImmutableArray<Guide>.Empty,
-                ImmutableArray<AlphaChannel>.Empty
-            )
+            RevFull(new SizeI(100, 100), root, selection, ImmutableArray<Guide>.Empty, ImmutableArray<AlphaChannel>.Empty)
         );
 
         var result = await doc.ExecuteAsync(
@@ -396,34 +316,20 @@ public sealed class CanvasSizeTests
         var rt = NewRuntime();
 
         var channelMask = PaintedFilled(rt, new SizeI(100, 100), 0, 0, 20, 20);
-        var channels = ImmutableArray.Create(
-            new AlphaChannel(new ChannelId(1), "Spot", channelMask)
-        );
+        var channels = ImmutableArray.Create(new AlphaChannel(new ChannelId(1), "Spot", channelMask));
         var root = GroupLayer
             .NewRoot(new SizeI(100, 100))
             .WithChildren(
-                ImmutableArray.Create<LayerNode>(
-                    Raster(1, Uniform(rt, new SizeI(100, 100), ColorDepth.Bpc8), new PointI(0, 0))
-                )
+                ImmutableArray.Create<LayerNode>(Raster(1, Uniform(rt, new SizeI(100, 100), ColorDepth.Bpc8), new PointI(0, 0)))
             );
         var doc = DocFromRevision(
             rt,
-            RevFull(
-                new SizeI(100, 100),
-                root,
-                DocumentSelection.Empty,
-                ImmutableArray<Guide>.Empty,
-                channels
-            )
+            RevFull(new SizeI(100, 100), root, DocumentSelection.Empty, ImmutableArray<Guide>.Empty, channels)
         );
 
         // TopLeft anchor grow: dx = dy = 0, so the channel content should land at the same place.
         var result = await doc.ExecuteAsync(
-            new ResizeCanvasCommand(
-                new SizeI(150, 150),
-                CanvasAnchor.TopLeft,
-                extensionColor: null
-            ),
+            new ResizeCanvasCommand(new SizeI(150, 150), CanvasAnchor.TopLeft, extensionColor: null),
             null,
             ct
         );
@@ -447,11 +353,7 @@ public sealed class CanvasSizeTests
         var rt = NewRuntime();
 
         var bottomColor = PackBgra8(200, 100, 50, 255);
-        var bottom = Raster(
-            1,
-            Uniform(rt, new SizeI(64, 64), ColorDepth.Bpc8, bottomColor),
-            new PointI(0, 0)
-        );
+        var bottom = Raster(1, Uniform(rt, new SizeI(64, 64), ColorDepth.Bpc8, bottomColor), new PointI(0, 0));
         var top = Raster(2, Uniform(rt, new SizeI(20, 20), ColorDepth.Bpc8), new PointI(5, 5));
         var doc = DocFromRevision(rt, Rev(new SizeI(64, 64), ColorDepth.Bpc8, bottom, top));
 
@@ -488,19 +390,11 @@ public sealed class CanvasSizeTests
         // Bottom layer does not cover the full canvas, so it doesn't qualify as "opaque bottom".
         var doc = DocFromRevision(
             rt,
-            Rev(
-                new SizeI(64, 64),
-                ColorDepth.Bpc8,
-                Raster(1, Uniform(rt, new SizeI(20, 20), ColorDepth.Bpc8), new PointI(5, 5))
-            )
+            Rev(new SizeI(64, 64), ColorDepth.Bpc8, Raster(1, Uniform(rt, new SizeI(20, 20), ColorDepth.Bpc8), new PointI(5, 5)))
         );
 
         var result = await doc.ExecuteAsync(
-            new ResizeCanvasCommand(
-                new SizeI(128, 128),
-                CanvasAnchor.TopLeft,
-                new ColorRgba(9, 9, 9, 255)
-            ),
+            new ResizeCanvasCommand(new SizeI(128, 128), CanvasAnchor.TopLeft, new ColorRgba(9, 9, 9, 255)),
             null,
             ct
         );
@@ -519,20 +413,9 @@ public sealed class CanvasSizeTests
         var ct = TestContext.Current.CancellationToken;
         var rt = NewRuntime();
 
-        var background = Raster(
-            1,
-            Uniform(rt, new SizeI(50, 50), ColorDepth.Bpc8),
-            new PointI(0, 0)
-        );
-        var overhanging = Raster(
-            2,
-            Uniform(rt, new SizeI(30, 30), ColorDepth.Bpc8),
-            new PointI(-10, -10)
-        );
-        var doc = DocFromRevision(
-            rt,
-            Rev(new SizeI(50, 50), ColorDepth.Bpc8, background, overhanging)
-        );
+        var background = Raster(1, Uniform(rt, new SizeI(50, 50), ColorDepth.Bpc8), new PointI(0, 0));
+        var overhanging = Raster(2, Uniform(rt, new SizeI(30, 30), ColorDepth.Bpc8), new PointI(-10, -10));
+        var doc = DocFromRevision(rt, Rev(new SizeI(50, 50), ColorDepth.Bpc8, background, overhanging));
 
         var result = await doc.ExecuteAsync(new RevealAllCommand(), null, ct);
 
@@ -546,18 +429,8 @@ public sealed class CanvasSizeTests
         Assert.Equal(new PointI(0, 0), over.Offset); // normalized to non-negative
 
         // Content bounds after the shift exactly fill the new canvas — nothing left off-canvas.
-        var overBounds = new RectI(
-            over.Offset.X,
-            over.Offset.Y,
-            over.Surface.Size.Width,
-            over.Surface.Size.Height
-        );
-        var bgBounds = new RectI(
-            bg.Offset.X,
-            bg.Offset.Y,
-            bg.Surface.Size.Width,
-            bg.Surface.Size.Height
-        );
+        var overBounds = new RectI(over.Offset.X, over.Offset.Y, over.Surface.Size.Width, over.Surface.Size.Height);
+        var bgBounds = new RectI(bg.Offset.X, bg.Offset.Y, bg.Surface.Size.Width, bg.Surface.Size.Height);
         Assert.Equal(new RectI(0, 0, 60, 60), RectI.Union(overBounds, bgBounds));
     }
 
@@ -568,11 +441,7 @@ public sealed class CanvasSizeTests
         var rt = NewRuntime();
         var doc = DocFromRevision(
             rt,
-            Rev(
-                new SizeI(50, 50),
-                ColorDepth.Bpc8,
-                Raster(1, Uniform(rt, new SizeI(50, 50), ColorDepth.Bpc8), new PointI(0, 0))
-            )
+            Rev(new SizeI(50, 50), ColorDepth.Bpc8, Raster(1, Uniform(rt, new SizeI(50, 50), ColorDepth.Bpc8), new PointI(0, 0)))
         );
         var before = doc.CurrentRevision;
 
@@ -596,21 +465,13 @@ public sealed class CanvasSizeTests
             Rev(
                 new SizeI(64, 64),
                 ColorDepth.Bpc8,
-                Raster(
-                    1,
-                    Uniform(rt, new SizeI(64, 64), ColorDepth.Bpc8, bottomColor),
-                    new PointI(0, 0)
-                )
+                Raster(1, Uniform(rt, new SizeI(64, 64), ColorDepth.Bpc8, bottomColor), new PointI(0, 0))
             )
         );
         long baseline = rt.Store.Pool.ResidentBytes;
 
         var result = await doc.ExecuteAsync(
-            new ResizeCanvasCommand(
-                new SizeI(128, 128),
-                CanvasAnchor.Center,
-                new ColorRgba(5, 6, 7, 255)
-            ),
+            new ResizeCanvasCommand(new SizeI(128, 128), CanvasAnchor.Center, new ColorRgba(5, 6, 7, 255)),
             null,
             ct
         );
@@ -637,21 +498,13 @@ public sealed class CanvasSizeTests
             Rev(
                 new SizeI(200, 100),
                 ColorDepth.Bpc8,
-                Raster(
-                    1,
-                    MarkedRaster(rt, new SizeI(200, 100), backgroundColor, 150, 40, markColor),
-                    new PointI(0, 0)
-                )
+                Raster(1, MarkedRaster(rt, new SizeI(200, 100), backgroundColor, 150, 40, markColor), new PointI(0, 0))
             )
         );
 
         // 200x100 -> 260x130: dw=60, dh=30 (distinct). BottomRight anchor: dx=dw=60, dy=dh=30.
         var result = await doc.ExecuteAsync(
-            new ResizeCanvasCommand(
-                new SizeI(260, 130),
-                CanvasAnchor.BottomRight,
-                extensionColor: null
-            ),
+            new ResizeCanvasCommand(new SizeI(260, 130), CanvasAnchor.BottomRight, extensionColor: null),
             null,
             ct
         );
@@ -686,21 +539,13 @@ public sealed class CanvasSizeTests
             Rev(
                 new SizeI(300, 200),
                 ColorDepth.Bpc8,
-                Raster(
-                    1,
-                    MarkedRaster(rt, new SizeI(300, 200), backgroundColor, 250, 150, markColor),
-                    new PointI(0, 0)
-                )
+                Raster(1, MarkedRaster(rt, new SizeI(300, 200), backgroundColor, 250, 150, markColor), new PointI(0, 0))
             )
         );
 
         // 300x200 -> 240x160: dw=-60, dh=-40 (distinct). BottomRight anchor: dx=dw=-60, dy=dh=-40.
         var result = await doc.ExecuteAsync(
-            new ResizeCanvasCommand(
-                new SizeI(240, 160),
-                CanvasAnchor.BottomRight,
-                extensionColor: null
-            ),
+            new ResizeCanvasCommand(new SizeI(240, 160), CanvasAnchor.BottomRight, extensionColor: null),
             null,
             ct
         );
@@ -734,9 +579,7 @@ public sealed class CanvasSizeTests
         var root = GroupLayer
             .NewRoot(new SizeI(100, 80))
             .WithChildren(
-                ImmutableArray.Create<LayerNode>(
-                    Raster(1, Uniform(rt, new SizeI(100, 80), ColorDepth.Bpc8), new PointI(0, 0))
-                )
+                ImmutableArray.Create<LayerNode>(Raster(1, Uniform(rt, new SizeI(100, 80), ColorDepth.Bpc8), new PointI(0, 0)))
             );
         var guides = ImmutableArray.Create(
             new Guide(new GuideId(1), GuideOrientation.Horizontal, 15),
@@ -744,22 +587,12 @@ public sealed class CanvasSizeTests
         );
         var doc = DocFromRevision(
             rt,
-            RevFull(
-                new SizeI(100, 80),
-                root,
-                DocumentSelection.Empty,
-                guides,
-                ImmutableArray<AlphaChannel>.Empty
-            )
+            RevFull(new SizeI(100, 80), root, DocumentSelection.Empty, guides, ImmutableArray<AlphaChannel>.Empty)
         );
 
         // 100x80 -> 150x100: dw=50, dh=20 (distinct). BottomRight anchor: dx=dw=50, dy=dh=20.
         var result = await doc.ExecuteAsync(
-            new ResizeCanvasCommand(
-                new SizeI(150, 100),
-                CanvasAnchor.BottomRight,
-                extensionColor: null
-            ),
+            new ResizeCanvasCommand(new SizeI(150, 100), CanvasAnchor.BottomRight, extensionColor: null),
             null,
             ct
         );
@@ -798,11 +631,7 @@ public sealed class CanvasSizeTests
 
         // 80x60 -> 150x110: dw=70, dh=50 (distinct). BottomRight anchor: dx=70, dy=50.
         var result = await doc.ExecuteAsync(
-            new ResizeCanvasCommand(
-                new SizeI(150, 110),
-                CanvasAnchor.BottomRight,
-                extensionColor: null
-            ),
+            new ResizeCanvasCommand(new SizeI(150, 110), CanvasAnchor.BottomRight, extensionColor: null),
             null,
             ct
         );
@@ -824,11 +653,7 @@ public sealed class CanvasSizeTests
         var rt = NewRuntime();
 
         var bottomColor = PackBgra8(200, 100, 50, 255);
-        var bottom = Raster(
-            1,
-            Uniform(rt, new SizeI(100, 80), ColorDepth.Bpc8, bottomColor),
-            new PointI(0, 0)
-        );
+        var bottom = Raster(1, Uniform(rt, new SizeI(100, 80), ColorDepth.Bpc8, bottomColor), new PointI(0, 0));
         var doc = DocFromRevision(rt, Rev(new SizeI(100, 80), ColorDepth.Bpc8, bottom));
 
         var extensionColor = new ColorRgba(9, 8, 7, 255);
@@ -868,11 +693,7 @@ public sealed class CanvasSizeTests
         var rt = NewRuntime();
 
         ulong bottomColor16 = PackBgra16(1000, 2000, 3000, 65535);
-        var bottom = Raster(
-            1,
-            Uniform(rt, new SizeI(64, 64), ColorDepth.Bpc16, bottomColor16),
-            new PointI(0, 0)
-        );
+        var bottom = Raster(1, Uniform(rt, new SizeI(64, 64), ColorDepth.Bpc16, bottomColor16), new PointI(0, 0));
         var doc = DocFromRevision(rt, Rev(new SizeI(64, 64), ColorDepth.Bpc16, bottom));
 
         var extensionColor = new ColorRgba(11, 22, 33, 255);
@@ -891,9 +712,6 @@ public sealed class CanvasSizeTests
 
         var newPixel = ReadPixel16(filled.Surface, 100, 100); // in the newly exposed band
         // DepthMath.Expand8To16 widens each 8-bit channel exactly: value * 257.
-        Assert.Equal(
-            ((ushort)(33 * 257), (ushort)(22 * 257), (ushort)(11 * 257), (ushort)65535),
-            newPixel
-        );
+        Assert.Equal(((ushort)(33 * 257), (ushort)(22 * 257), (ushort)(11 * 257), (ushort)65535), newPixel);
     }
 }

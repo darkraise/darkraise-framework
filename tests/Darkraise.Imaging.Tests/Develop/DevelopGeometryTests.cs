@@ -9,8 +9,7 @@ public sealed class DevelopGeometryTests
     private static readonly SizeI Source = new(400, 300);
     private static readonly PointD Centre = new(200, 150);
 
-    private static Matrix3x2D Degrees(double degrees, PointD pivot) =>
-        Matrix3x2D.Rotation(degrees * Math.PI / 180.0, pivot);
+    private static Matrix3x2D Degrees(double degrees, PointD pivot) => Matrix3x2D.Rotation(degrees * Math.PI / 180.0, pivot);
 
     private static void AssertSameMap(Matrix3x2D expected, Matrix3x2D actual)
     {
@@ -39,13 +38,7 @@ public sealed class DevelopGeometryTests
     [InlineData(6, 300, 0, 300, 400)]
     [InlineData(7, 300, 400, 300, 400)]
     [InlineData(8, 0, 400, 300, 400)]
-    public void EachOrientation_PutsTheSourceOriginWhereExifSays(
-        int orientation,
-        double x,
-        double y,
-        int width,
-        int height
-    )
+    public void EachOrientation_PutsTheSourceOriginWhereExifSays(int orientation, double x, double y, int width, int height)
     {
         var o = (DevelopOrientation)orientation;
         var g = new DevelopGeometry(o, 0, new PointD(0, 0));
@@ -144,9 +137,7 @@ public sealed class DevelopGeometryTests
     [Fact]
     public void FromMatrix_RefusesAScale()
     {
-        Assert.Throws<ArgumentException>(() =>
-            DevelopGeometry.FromMatrix(Matrix3x2D.Scale(2, 2), Source)
-        );
+        Assert.Throws<ArgumentException>(() => DevelopGeometry.FromMatrix(Matrix3x2D.Scale(2, 2), Source));
     }
 
     [Theory]

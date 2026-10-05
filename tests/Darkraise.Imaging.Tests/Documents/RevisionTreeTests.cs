@@ -1,6 +1,6 @@
 using System.Collections.Immutable;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
@@ -30,9 +30,7 @@ public sealed class RevisionTreeTests
 
     private static DocumentRevision Rev(TileStore store, params LayerNode[] children)
     {
-        var root = GroupLayer
-            .NewRoot(new SizeI(512, 512))
-            .WithChildren(children.ToImmutableArray());
+        var root = GroupLayer.NewRoot(new SizeI(512, 512)).WithChildren(children.ToImmutableArray());
         return DocumentRevision.CreateInitial(
             new RevisionId(0),
             new SizeI(512, 512),

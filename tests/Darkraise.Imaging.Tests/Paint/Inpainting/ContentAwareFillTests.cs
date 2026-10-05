@@ -1,12 +1,12 @@
 using System.Collections.Immutable;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Ops.Paint.Inpainting;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Selections.Commands;
-using Darkraise.Imaging.Transforms;
-using Darkraise.Imaging.Color;
-using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms;
 using Xunit;
 using static Darkraise.Imaging.Tests.Paint.Inpainting.InpaintTestDocs;
 
@@ -20,8 +20,7 @@ public sealed class ContentAwareFillTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static ContentAwareFillRequest Req(uint target, bool all = false) =>
-        new(new LayerId(target), all, 1f);
+    private static ContentAwareFillRequest Req(uint target, bool all = false) => new(new LayerId(target), all, 1f);
 
     [Fact]
     public async Task OnlySelectedPixelsChangeAndTheObjectIsGone()
@@ -63,12 +62,7 @@ public sealed class ContentAwareFillTests
     {
         await using var engine = NewEngine();
         var canvas = new SizeI(160, 160);
-        var doc = DocWith(
-            engine,
-            canvas,
-            Striped(1, canvas, engine.Store),
-            Empty(2, canvas, engine.Store)
-        );
+        var doc = DocWith(engine, canvas, Striped(1, canvas, engine.Store), Empty(2, canvas, engine.Store));
         await Select(doc, new RectD(38, 38, 20, 20));
         var baseBefore = Px(doc, 1, 45, 45);
 
@@ -121,12 +115,7 @@ public sealed class ContentAwareFillTests
     {
         await using var engine = NewEngine();
         var canvas = kind == "toolarge" ? new SizeI(4000, 3200) : new SizeI(160, 160);
-        var layer = Striped(
-            1,
-            canvas,
-            engine.Store,
-            locks: kind == "locked" ? LayerLocks.Pixels : LayerLocks.None
-        );
+        var layer = Striped(1, canvas, engine.Store, locks: kind == "locked" ? LayerLocks.Pixels : LayerLocks.None);
         var doc = DocWith(engine, canvas, layer);
         if (kind == "toolarge")
             await Select(doc, new RectD(100, 100, 3800, 3000));
@@ -193,9 +182,7 @@ public sealed class ContentAwareFillTests
             null,
             afterCompute: () =>
             {
-                session = doc.BeginTransform(
-                    new TransformDescriptor { Target = TransformTarget.Layers([new LayerId(1)]) }
-                );
+                session = doc.BeginTransform(new TransformDescriptor { Target = TransformTarget.Layers([new LayerId(1)]) });
                 return Task.CompletedTask;
             },
             Ct
@@ -203,10 +190,7 @@ public sealed class ContentAwareFillTests
         session!.Cancel();
 
         Assert.Equal("DocumentChanged", result.Failure!.Code);
-        Assert.DoesNotContain(
-            doc.History.Snapshot.Entries,
-            e => e.DisplayName == "Content-Aware Fill"
-        );
+        Assert.DoesNotContain(doc.History.Snapshot.Entries, e => e.DisplayName == "Content-Aware Fill");
     }
 
     [Fact]
@@ -247,9 +231,7 @@ public sealed class ContentAwareFillTests
         using var cts = new CancellationTokenSource();
         cts.Cancel();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            ContentAwareFill.RunAsync(doc, Req(1), null, cts.Token)
-        );
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ContentAwareFill.RunAsync(doc, Req(1), null, cts.Token));
 
         Assert.Equal(refs, before.RefCount);
     }

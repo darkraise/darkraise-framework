@@ -7,20 +7,11 @@ namespace Darkraise.Imaging.Tests.Develop;
 
 public sealed class DevelopCurveTests
 {
-    private static DevelopCurve Curve(params (double X, double Y)[] points) =>
-        new([.. points.Select(p => new PointD(p.X, p.Y))]);
+    private static DevelopCurve Curve(params (double X, double Y)[] points) => new([.. points.Select(p => new PointD(p.X, p.Y))]);
 
-    private static DevelopParameters WithToneCurve(ToneCurveSettings t) =>
-        DevelopParameters.Defaults with
-        {
-            ToneCurve = t,
-        };
+    private static DevelopParameters WithToneCurve(ToneCurveSettings t) => DevelopParameters.Defaults with { ToneCurve = t };
 
-    private static DevelopParameters WithHsl(HslSettings h) =>
-        DevelopParameters.Defaults with
-        {
-            Hsl = h,
-        };
+    private static DevelopParameters WithHsl(HslSettings h) => DevelopParameters.Defaults with { Hsl = h };
 
     [Fact]
     public void TwoCurvesBuiltSeparately_AreEqualAndHashEqual()
@@ -31,10 +22,7 @@ public sealed class DevelopCurveTests
         Assert.NotSame(a, b);
         Assert.Equal(a, b);
         Assert.Equal(a.GetHashCode(), b.GetHashCode());
-        Assert.Equal(
-            WithToneCurve(new ToneCurveSettings { Red = a }),
-            WithToneCurve(new ToneCurveSettings { Red = b })
-        );
+        Assert.Equal(WithToneCurve(new ToneCurveSettings { Red = a }), WithToneCurve(new ToneCurveSettings { Red = b }));
     }
 
     [Fact]
@@ -52,23 +40,16 @@ public sealed class DevelopCurveTests
     [Fact]
     public void ADiagonalCurveAndAMovedSplit_AreStillIdentity()
     {
-        var p = WithToneCurve(
-            new ToneCurveSettings { ShadowSplit = 40, Composite = Curve((0, 0), (1, 1)) }
-        );
+        var p = WithToneCurve(new ToneCurveSettings { ShadowSplit = 40, Composite = Curve((0, 0), (1, 1)) });
         Assert.True(p.IsIdentity);
     }
 
     [Fact]
     public void ACurveWithAnExtraPointOnTheDiagonal_IsNotIdentity() =>
-        Assert.False(
-            WithToneCurve(
-                new ToneCurveSettings { Composite = Curve((0, 0), (0.5, 0.5), (1, 1)) }
-            ).IsIdentity
-        );
+        Assert.False(WithToneCurve(new ToneCurveSettings { Composite = Curve((0, 0), (0.5, 0.5), (1, 1)) }).IsIdentity);
 
     [Fact]
-    public void AParametricSlider_IsNotIdentity() =>
-        Assert.False(WithToneCurve(new ToneCurveSettings { Darks = 1 }).IsIdentity);
+    public void AParametricSlider_IsNotIdentity() => Assert.False(WithToneCurve(new ToneCurveSettings { Darks = 1 }).IsIdentity);
 
     [Fact]
     public void AnHslSlider_IsNotIdentity() =>
@@ -94,54 +75,30 @@ public sealed class DevelopCurveTests
             { "shadows NaN", WithToneCurve(new ToneCurveSettings { Shadows = double.NaN }) },
             { "split below min", WithToneCurve(new ToneCurveSettings { ShadowSplit = 5 }) },
             { "split above max", WithToneCurve(new ToneCurveSettings { HighlightSplit = 95 }) },
-            {
-                "splits out of order",
-                WithToneCurve(new ToneCurveSettings { ShadowSplit = 55, MidtoneSplit = 50 })
-            },
-            {
-                "splits too close",
-                WithToneCurve(new ToneCurveSettings { ShadowSplit = 47, MidtoneSplit = 50 })
-            },
+            { "splits out of order", WithToneCurve(new ToneCurveSettings { ShadowSplit = 55, MidtoneSplit = 50 }) },
+            { "splits too close", WithToneCurve(new ToneCurveSettings { ShadowSplit = 47, MidtoneSplit = 50 }) },
             { "one point", WithToneCurve(new ToneCurveSettings { Composite = Curve((0, 0)) }) },
             {
                 "seventeen points",
                 WithToneCurve(
                     new ToneCurveSettings
                     {
-                        Red = new DevelopCurve([
-                            .. Enumerable.Range(0, 17).Select(i => new PointD(i / 16.0, i / 16.0)),
-                        ]),
+                        Red = new DevelopCurve([.. Enumerable.Range(0, 17).Select(i => new PointD(i / 16.0, i / 16.0))]),
                     }
                 )
             },
             {
                 "x not increasing",
-                WithToneCurve(
-                    new ToneCurveSettings { Green = Curve((0, 0), (0.5, 0.4), (0.5, 0.6), (1, 1)) }
-                )
+                WithToneCurve(new ToneCurveSettings { Green = Curve((0, 0), (0.5, 0.4), (0.5, 0.6), (1, 1)) })
             },
-            {
-                "y above one",
-                WithToneCurve(new ToneCurveSettings { Blue = Curve((0, 0), (0.5, 1.2), (1, 1)) })
-            },
+            { "y above one", WithToneCurve(new ToneCurveSettings { Blue = Curve((0, 0), (0.5, 1.2), (1, 1)) }) },
             {
                 "x infinite",
-                WithToneCurve(
-                    new ToneCurveSettings
-                    {
-                        Composite = Curve((0, 0), (double.PositiveInfinity, 0.5), (1, 1)),
-                    }
-                )
+                WithToneCurve(new ToneCurveSettings { Composite = Curve((0, 0), (double.PositiveInfinity, 0.5), (1, 1)) })
             },
-            {
-                "default point array",
-                WithToneCurve(new ToneCurveSettings { Composite = new DevelopCurve() })
-            },
+            { "default point array", WithToneCurve(new ToneCurveSettings { Composite = new DevelopCurve() }) },
             { "hsl hue", WithHsl(new HslSettings { Red = new HslBand { Hue = 101 } }) },
-            {
-                "hsl luminance NaN",
-                WithHsl(new HslSettings { Magenta = new HslBand { Luminance = double.NaN } })
-            },
+            { "hsl luminance NaN", WithHsl(new HslSettings { Magenta = new HslBand { Luminance = double.NaN } }) },
         };
 
     [Theory]
@@ -166,9 +123,7 @@ public sealed class DevelopCurveTests
                 ShadowSplit = 10,
                 MidtoneSplit = 15,
                 HighlightSplit = 90,
-                Composite = new DevelopCurve([
-                    .. Enumerable.Range(0, 16).Select(i => new PointD(i / 15.0, 1 - i / 15.0)),
-                ]),
+                Composite = new DevelopCurve([.. Enumerable.Range(0, 16).Select(i => new PointD(i / 15.0, 1 - i / 15.0))]),
             },
             Hsl = new HslSettings
             {

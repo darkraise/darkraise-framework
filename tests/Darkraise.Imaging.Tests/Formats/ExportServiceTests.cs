@@ -1,13 +1,13 @@
 using System.Collections.Immutable;
+using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Formats.Wic;
-using Darkraise.Imaging.Transforms;
-using Darkraise.Imaging;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats;
@@ -33,13 +33,7 @@ public sealed class ExportServiceTests
                 MetadataPolicy.Preserve,
                 ExportColorMode.ConvertToSRgb
             );
-            await svc.ExportAsync(
-                revision,
-                path,
-                settings,
-                null,
-                TestContext.Current.CancellationToken
-            );
+            await svc.ExportAsync(revision, path, settings, null, TestContext.Current.CancellationToken);
 
             var decoded = new WicDecoder(new WicFactory()).Decode(
                 await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken),
@@ -76,21 +70,11 @@ public sealed class ExportServiceTests
             MetadataPolicy.StripAll,
             ExportColorMode.ConvertToSRgb
         );
-        long estimate = await svc.EstimateSizeAsync(
-            revision,
-            settings,
-            TestContext.Current.CancellationToken
-        );
+        long estimate = await svc.EstimateSizeAsync(revision, settings, TestContext.Current.CancellationToken);
         string path = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.png");
         try
         {
-            await svc.ExportAsync(
-                revision,
-                path,
-                settings,
-                null,
-                TestContext.Current.CancellationToken
-            );
+            await svc.ExportAsync(revision, path, settings, null, TestContext.Current.CancellationToken);
             Assert.Equal(new FileInfo(path).Length, estimate); // exact counting-stream design
         }
         finally
@@ -176,13 +160,7 @@ public sealed class ExportServiceTests
                 MetadataPolicy.Preserve,
                 ExportColorMode.ConvertToSRgb
             );
-            await svc.ExportAsync(
-                revision,
-                path,
-                settings,
-                null,
-                TestContext.Current.CancellationToken
-            );
+            await svc.ExportAsync(revision, path, settings, null, TestContext.Current.CancellationToken);
 
             var decoded = new WicDecoder(new WicFactory()).Decode(
                 await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken),
@@ -222,13 +200,7 @@ public sealed class ExportServiceTests
                 MetadataPolicy.StripAll,
                 ExportColorMode.KeepWorkingProfile
             );
-            await svc.ExportAsync(
-                revision,
-                path,
-                settings,
-                null,
-                TestContext.Current.CancellationToken
-            );
+            await svc.ExportAsync(revision, path, settings, null, TestContext.Current.CancellationToken);
 
             var decoded = new WicDecoder(new WicFactory()).Decode(
                 await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken),
@@ -270,13 +242,7 @@ public sealed class ExportServiceTests
                 ExportColorMode.KeepWorkingProfile
             );
             await Assert.ThrowsAsync<CodecUnavailableException>(() =>
-                svc.ExportAsync(
-                    revision,
-                    path,
-                    settings,
-                    null,
-                    TestContext.Current.CancellationToken
-                )
+                svc.ExportAsync(revision, path, settings, null, TestContext.Current.CancellationToken)
             );
             Assert.False(File.Exists(path));
         }
@@ -297,12 +263,7 @@ public sealed class ExportServiceTests
             MetadataPolicy.StripAll,
             ExportColorMode.KeepWorkingProfile
         );
-        var request = new BatchRequest(
-            ImmutableArray.Create("a.jpg"),
-            Path.GetTempPath(),
-            "{name}",
-            settings
-        );
+        var request = new BatchRequest(ImmutableArray.Create("a.jpg"), Path.GetTempPath(), "{name}", settings);
         await Assert.ThrowsAsync<NotSupportedException>(() =>
             svc.ExportBatchAsync(request, null, TestContext.Current.CancellationToken)
         );
@@ -310,10 +271,7 @@ public sealed class ExportServiceTests
 
     // A single-layer document at a chosen color profile — TestDocs.TwoLayerRgb8 hardcodes sRGB, so this
     // mirrors its construction with the profile parametrized to exercise the ConvertToSRgb color path.
-    private static (TileStore Store, DocumentRevision Revision) SingleLayerWithProfile(
-        int px,
-        ColorProfileId profile
-    )
+    private static (TileStore Store, DocumentRevision Revision) SingleLayerWithProfile(int px, ColorProfileId profile)
     {
         var store = TileStore.CreateForTests(1L << 30);
         var size = new SizeI(px, px);
@@ -321,14 +279,7 @@ public sealed class ExportServiceTests
         var surface = TestDocs.Paint(store, size, TileFormat.Bgra8, 0x80, deltas);
         var layer = new RasterLayer(TestDocs.Common(1, "A"), surface, new PointI(0, 0));
         var root = GroupLayer.NewRoot(size).WithChildren(ImmutableArray.Create<LayerNode>(layer));
-        var revision = DocumentRevision.CreateInitial(
-            new RevisionId(0),
-            size,
-            72.0,
-            ColorDepth.Bpc8,
-            profile,
-            root
-        );
+        var revision = DocumentRevision.CreateInitial(new RevisionId(0), size, 72.0, ColorDepth.Bpc8, profile, root);
         foreach (var d in deltas)
         {
             d.ReleaseAfters();
@@ -347,14 +298,7 @@ public sealed class ExportServiceTests
         var surface = TestDocs.Paint(store, size, TileFormat.Bgra16, 0x80, deltas);
         var layer = new RasterLayer(TestDocs.Common(1, "A"), surface, new PointI(0, 0));
         var root = GroupLayer.NewRoot(size).WithChildren(ImmutableArray.Create<LayerNode>(layer));
-        var revision = DocumentRevision.CreateInitial(
-            new RevisionId(0),
-            size,
-            72.0,
-            ColorDepth.Bpc16,
-            ColorProfileId.SRgb,
-            root
-        );
+        var revision = DocumentRevision.CreateInitial(new RevisionId(0), size, 72.0, ColorDepth.Bpc16, ColorProfileId.SRgb, root);
         foreach (var d in deltas)
         {
             d.ReleaseAfters();

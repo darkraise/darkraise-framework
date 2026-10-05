@@ -1,13 +1,13 @@
 using System.Collections.Immutable;
 using System.Security.Cryptography;
 using Darkraise.Imaging.Adjustments;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Effects;
-using Darkraise.Imaging.Vector;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Vector;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Compositing;
@@ -60,33 +60,17 @@ public sealed class CompositeBytesPinTests
             )
         );
 
-        var maskedShape = Shape(
-            22,
-            new RectangleGeometry(new RectD(60, 300, 330, 140), 18),
-            Yellow,
-            mask: Mask(store, 3, 0)
-        );
+        var maskedShape = Shape(22, new RectangleGeometry(new RectD(60, 300, 330, 140), 18), Yellow, mask: Mask(store, 3, 0));
         var passThrough = new GroupLayer(
             Common(20, mode: BlendMode.PassThrough, opacity: 0.6f, mask: Mask(store, 2, 0)),
             ImmutableArray.Create<LayerNode>(Raster(store, 21, 5, new PointI(70, -10)), maskedShape)
         );
 
-        var invert = new AdjustmentLayer(
-            Common(30, mask: Mask(store, 4, 0)),
-            AdjustmentKind.Invert,
-            new InvertParameters()
-        );
+        var invert = new AdjustmentLayer(Common(30, mask: Mask(store, 4, 0)), AdjustmentKind.Invert, new InvertParameters());
 
         var effects = new LayerEffectStack([
             new DropShadowEffect(Black, 0.8f, 9, 135, 6, 0.1f, BlendMode.Multiply, true),
-            new StrokeEffect(
-                new SolidPaint(Blue),
-                3,
-                StrokeAlignment.Outside,
-                BlendMode.Normal,
-                1f,
-                true
-            ),
+            new StrokeEffect(new SolidPaint(Blue), 3, StrokeAlignment.Outside, BlendMode.Normal, 1f, true),
         ]);
         var rasterWithEffects = Raster(
             store,
@@ -103,32 +87,13 @@ public sealed class CompositeBytesPinTests
                 mask: Mask(store, 6, 0),
                 effects: new LayerEffectStack([
                     new DropShadowEffect(Black, 0.7f, 14, 60, 10, 0f, BlendMode.Normal, true),
-                    new StrokeEffect(
-                        new SolidPaint(Red),
-                        4,
-                        StrokeAlignment.Center,
-                        BlendMode.Normal,
-                        0.8f,
-                        true
-                    ),
+                    new StrokeEffect(new SolidPaint(Red), 4, StrokeAlignment.Center, BlendMode.Normal, 0.8f, true),
                 ])
             ),
-            new ShapeContent(
-                new EllipseGeometry(new RectD(240, 230, 200, 170)),
-                new SolidPaint(Green),
-                null,
-                Matrix3x2D.Identity
-            )
+            new ShapeContent(new EllipseGeometry(new RectD(240, 230, 200, 170)), new SolidPaint(Green), null, Matrix3x2D.Identity)
         );
 
-        var clipBase = Raster(
-            store,
-            60,
-            11,
-            new PointI(20, 250),
-            size: new SizeI(300, 230),
-            mask: Mask(store, 7, 255)
-        );
+        var clipBase = Raster(store, 60, 11, new PointI(20, 250), size: new SizeI(300, 230), mask: Mask(store, 7, 255));
         var clipped = Raster(store, 61, 13, new PointI(0, 200), clip: true);
         var clippedShape = new ShapeLayer(
             Common(62, clip: true, opacity: 0.75f),
@@ -155,14 +120,7 @@ public sealed class CompositeBytesPinTests
                     clippedShape
                 )
             );
-        return DocumentRevision.CreateInitial(
-            new RevisionId(0),
-            size,
-            72,
-            ColorDepth.Bpc8,
-            ColorProfileId.SRgb,
-            root
-        );
+        return DocumentRevision.CreateInitial(new RevisionId(0), size, 72, ColorDepth.Bpc8, ColorProfileId.SRgb, root);
     }
 
     private static readonly ColorRgba Red = new(220, 30, 30, 255);
@@ -193,16 +151,8 @@ public sealed class CompositeBytesPinTests
             id
         );
 
-    private static ShapeLayer Shape(
-        uint id,
-        ShapeGeometry geometry,
-        ColorRgba fill,
-        LayerMask? mask = null
-    ) =>
-        new(
-            Common(id, mask: mask),
-            new ShapeContent(geometry, new SolidPaint(fill), null, Matrix3x2D.Identity)
-        );
+    private static ShapeLayer Shape(uint id, ShapeGeometry geometry, ColorRgba fill, LayerMask? mask = null) =>
+        new(Common(id, mask: mask), new ShapeContent(geometry, new SolidPaint(fill), null, Matrix3x2D.Identity));
 
     // Premultiplied BGRA with alpha and colour varying per pixel, so every tile differs and a derived
     // level genuinely blends four distinct children.
@@ -241,11 +191,7 @@ public sealed class CompositeBytesPinTests
         }
         var result = writer.Complete(out var delta);
         delta.Dispose();
-        return new RasterLayer(
-            Common(id, clip: clip, mask: mask, effects: effects),
-            result,
-            offset
-        );
+        return new RasterLayer(Common(id, clip: clip, mask: mask, effects: effects), result, offset);
     }
 
     // A mask smaller than the canvas and offset from it, so both painted coverage and the default value

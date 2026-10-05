@@ -9,12 +9,10 @@ public sealed class CodecPluginRegistryTests
     private sealed class Plugin(FileFormat format, bool encode = false) : IImageCodecPlugin
     {
         public FileFormat Format => format;
-        public ImmutableArray<string> Extensions { get; } =
-        [".x" + format.ToString().ToLowerInvariant()];
+        public ImmutableArray<string> Extensions { get; } = [".x" + format.ToString().ToLowerInvariant()];
         public bool AdvertisesEncode => encode;
 
-        public void Decode(ReadOnlySpan<byte> file, IRasterSink sink, CancellationToken ct) =>
-            throw new NotSupportedException();
+        public void Decode(ReadOnlySpan<byte> file, IRasterSink sink, CancellationToken ct) => throw new NotSupportedException();
     }
 
     [Fact]
@@ -38,13 +36,9 @@ public sealed class CodecPluginRegistryTests
     [Fact]
     public void TwoPluginsCannotClaimOneFormat() =>
         Assert.Throws<ArgumentException>(() =>
-            new CodecRegistry([
-                new Plugin(FileFormat.OpenRaster),
-                new Plugin(FileFormat.OpenRaster),
-            ])
+            new CodecRegistry([new Plugin(FileFormat.OpenRaster), new Plugin(FileFormat.OpenRaster)])
         );
 
     [Fact]
-    public void AFormatWithNoPlugin_HasNone() =>
-        Assert.Null(new CodecRegistry().PluginFor(FileFormat.OpenRaster));
+    public void AFormatWithNoPlugin_HasNone() => Assert.Null(new CodecRegistry().PluginFor(FileFormat.OpenRaster));
 }

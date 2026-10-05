@@ -62,12 +62,7 @@ internal static class DcpTestFixtures
     /// </summary>
     internal static byte[] WithNames(string profileName, string uniqueCameraModel) =>
         Build(
-            (
-                TagUniqueCameraModel,
-                TypeAscii,
-                (uint)(uniqueCameraModel.Length + 1),
-                NulTerminated(uniqueCameraModel)
-            ),
+            (TagUniqueCameraModel, TypeAscii, (uint)(uniqueCameraModel.Length + 1), NulTerminated(uniqueCameraModel)),
             (TagColorMatrix1, TypeSrational, 9u, Srationals(9)),
             (TagProfileName, TypeAscii, (uint)(profileName.Length + 1), NulTerminated(profileName))
         );
@@ -110,11 +105,7 @@ internal static class DcpTestFixtures
         for (int i = 0; i < points.Length; i++)
         {
             Write32(value, i * 8, unchecked((uint)BitConverter.SingleToInt32Bits(points[i].X)));
-            Write32(
-                value,
-                (i * 8) + 4,
-                unchecked((uint)BitConverter.SingleToInt32Bits(points[i].Y))
-            );
+            Write32(value, (i * 8) + 4, unchecked((uint)BitConverter.SingleToInt32Bits(points[i].Y)));
         }
         return Build(
             (TagColorMatrix1, TypeSrational, 9u, Srationals(9)),
@@ -504,10 +495,7 @@ internal static class DcpTestFixtures
                 {
                     BitConverter.TryWriteBytes(bytes.AsSpan(at), (float)(h - s));
                     BitConverter.TryWriteBytes(bytes.AsSpan(at + 4), 1f + (0.01f * s));
-                    BitConverter.TryWriteBytes(
-                        bytes.AsSpan(at + 8),
-                        s == 0 ? 1f : 1f + (0.02f * v)
-                    );
+                    BitConverter.TryWriteBytes(bytes.AsSpan(at + 8), s == 0 ? 1f : 1f + (0.02f * v));
                     at += 12;
                 }
             }
@@ -515,8 +503,7 @@ internal static class DcpTestFixtures
         return bytes;
     }
 
-    private static uint Floats(int hue, int saturation, int value) =>
-        (uint)(hue * saturation * value * 3);
+    private static uint Floats(int hue, int saturation, int value) => (uint)(hue * saturation * value * 3);
 
     internal static byte[] WithSingleHueSatMap() =>
         Build(
@@ -580,10 +567,7 @@ internal static class DcpTestFixtures
         );
 
     internal static byte[] WithHueSatMapDimsButNoData() =>
-        Build(
-            (TagColorMatrix1, TypeSrational, 9u, Srationals(9)),
-            (TagProfileHueSatMapDims, TypeLong, 3u, Dims(4, 2, 1))
-        );
+        Build((TagColorMatrix1, TypeSrational, 9u, Srationals(9)), (TagProfileHueSatMapDims, TypeLong, 3u, Dims(4, 2, 1)));
 
     internal static byte[] WithHueSatMapTwoOnly() =>
         Build(
@@ -671,10 +655,7 @@ internal static class DcpTestFixtures
     /// three ints into a 12-byte array regardless of their value.
     /// </summary>
     internal static byte[] WithHueSatMapDimsAtTheCeiling() =>
-        Build(
-            (TagColorMatrix1, TypeSrational, 9u, Srationals(9)),
-            (TagProfileHueSatMapDims, TypeLong, 3u, Dims(699050, 2, 1))
-        );
+        Build((TagColorMatrix1, TypeSrational, 9u, Srationals(9)), (TagProfileHueSatMapDims, TypeLong, 3u, Dims(699050, 2, 1)));
 
     internal static byte[] WithLookTableEncodingWrongType()
     {
@@ -706,31 +687,17 @@ internal static class DcpTestFixtures
         string dir = MalformedDir();
         File.WriteAllBytes(Path.Combine(dir, "dcp-wrong-magic.dcp"), WithOrdinaryTiffMagic());
         File.WriteAllBytes(Path.Combine(dir, "dcp-truncated.dcp"), Truncated());
-        File.WriteAllBytes(
-            Path.Combine(dir, "dcp-twelve-entry-matrix.dcp"),
-            WithMatrixEntryCount(12)
-        );
-        File.WriteAllBytes(
-            Path.Combine(dir, "dcp-table-count-mismatch.dcp"),
-            WithHueSatMapCountMismatch()
-        );
-        File.WriteAllBytes(
-            Path.Combine(dir, "dcp-table-saturation-one.dcp"),
-            WithHueSatMapDims(4, 1, 1)
-        );
-        File.WriteAllBytes(
-            Path.Combine(dir, "dcp-table-data-without-dims.dcp"),
-            WithHueSatMapDataButNoDims()
-        );
+        File.WriteAllBytes(Path.Combine(dir, "dcp-twelve-entry-matrix.dcp"), WithMatrixEntryCount(12));
+        File.WriteAllBytes(Path.Combine(dir, "dcp-table-count-mismatch.dcp"), WithHueSatMapCountMismatch());
+        File.WriteAllBytes(Path.Combine(dir, "dcp-table-saturation-one.dcp"), WithHueSatMapDims(4, 1, 1));
+        File.WriteAllBytes(Path.Combine(dir, "dcp-table-data-without-dims.dcp"), WithHueSatMapDataButNoDims());
         File.WriteAllBytes(Path.Combine(dir, "dcp-huesatmap-two-only.dcp"), WithHueSatMapTwoOnly());
     }
 
     // Lays out a TIFF container holding one IFD. A value of four bytes or fewer is written INLINE,
     // into the entry's own last four bytes, matching how DcpReader computes valueAt (size <= 4 reads
     // from the entry itself); a longer value is written to the value area past the entries instead.
-    private static byte[] Build(
-        params (ushort Tag, ushort Type, uint Count, byte[] Value)[] entries
-    )
+    private static byte[] Build(params (ushort Tag, ushort Type, uint Count, byte[] Value)[] entries)
     {
         int valueArea = 10 + (entries.Length * 12) + 4; // header, entry count, entries, next-IFD
         int total = valueArea;

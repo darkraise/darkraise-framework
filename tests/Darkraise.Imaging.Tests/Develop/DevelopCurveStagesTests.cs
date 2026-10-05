@@ -1,7 +1,7 @@
 using Darkraise.Imaging.Adjustments;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Formats.Raw;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Xunit;
 
@@ -11,29 +11,16 @@ public sealed class DevelopCurveStagesTests
 {
     private const float Eps = 2e-3f;
 
-    private static DevelopCurve Curve(params (double X, double Y)[] points) =>
-        new([.. points.Select(p => new PointD(p.X, p.Y))]);
+    private static DevelopCurve Curve(params (double X, double Y)[] points) => new([.. points.Select(p => new PointD(p.X, p.Y))]);
 
-    private static CompiledDevelopPlan Compile(
-        DevelopParameters p,
-        CameraColorSource? camera = null
-    ) => CompiledDevelopPlan.Compile(p, PixelDepth.Unorm8, Matrix3.SRgbToXyz, camera: camera);
+    private static CompiledDevelopPlan Compile(DevelopParameters p, CameraColorSource? camera = null) =>
+        CompiledDevelopPlan.Compile(p, PixelDepth.Unorm8, Matrix3.SRgbToXyz, camera: camera);
 
-    private static DevelopParameters WithCurve(ToneCurveSettings t) =>
-        DevelopParameters.Defaults with
-        {
-            ToneCurve = t,
-        };
+    private static DevelopParameters WithCurve(ToneCurveSettings t) => DevelopParameters.Defaults with { ToneCurve = t };
 
     // Identity camera matrix and unity gains, so only the pipeline's own stages act.
     private static RawCameraColor UnityCamera() =>
-        new(
-            [1f, 1f, 1f, 1f],
-            [1f, 1f, 1f, 1f],
-            [1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f],
-            "Test",
-            "Unity"
-        );
+        new([1f, 1f, 1f, 1f], [1f, 1f, 1f, 1f], [1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f], "Test", "Unity");
 
     private static byte[] Render(CompiledDevelopPlan plan)
     {
@@ -53,9 +40,7 @@ public sealed class DevelopCurveStagesTests
     [Fact]
     public void AnIdentityCurveAndAMovedSplit_CompileNoCurveStage_OnARenderedSource()
     {
-        var p = WithCurve(
-            new ToneCurveSettings { ShadowSplit = 40, Composite = Curve((0, 0), (1, 1)) }
-        );
+        var p = WithCurve(new ToneCurveSettings { ShadowSplit = 40, Composite = Curve((0, 0), (1, 1)) });
         var plan = Compile(p);
 
         Assert.False(plan.HasCurveStagesForTests);
@@ -69,18 +54,13 @@ public sealed class DevelopCurveStagesTests
         var camera = new EmbeddedCameraColor(UnityCamera());
         var p = WithCurve(new ToneCurveSettings { Red = Curve((0, 0), (1, 1)) });
 
-        Assert.Equal(
-            Render(Compile(DevelopParameters.Defaults, camera)),
-            Render(Compile(p, camera))
-        );
+        Assert.Equal(Render(Compile(DevelopParameters.Defaults, camera)), Render(Compile(p, camera)));
     }
 
     [Fact]
     public void ARedCurve_MovesOnlyRed()
     {
-        var plan = Compile(
-            WithCurve(new ToneCurveSettings { Red = Curve((0, 0), (0.5, 0.8), (1, 1)) })
-        );
+        var plan = Compile(WithCurve(new ToneCurveSettings { Red = Curve((0, 0), (0.5, 0.8), (1, 1)) }));
 
         var (r, g, b) = plan.DisplayReferredForTests(0.5f, 0.5f, 0.5f);
 
@@ -109,13 +89,7 @@ public sealed class DevelopCurveStagesTests
     public void ChannelCurves_RunBeforeTheComposite()
     {
         var plan = Compile(
-            WithCurve(
-                new ToneCurveSettings
-                {
-                    Red = Curve((0, 0), (0.5, 0.8), (1, 1)),
-                    Composite = Curve((0, 0), (1, 0.5)),
-                }
-            )
+            WithCurve(new ToneCurveSettings { Red = Curve((0, 0), (0.5, 0.8), (1, 1)), Composite = Curve((0, 0), (1, 0.5)) })
         );
 
         var (r, g, _) = plan.DisplayReferredForTests(0.5f, 0.5f, 0.5f);
@@ -141,10 +115,7 @@ public sealed class DevelopCurveStagesTests
         {
             var lut = ParametricCurve.BuildMaster(t, 1024)!;
             for (int i = 1; i < lut.Length; i++)
-                Assert.True(
-                    lut[i] >= lut[i - 1],
-                    $"not monotone at {i} for {t}: {lut[i - 1]} then {lut[i]}"
-                );
+                Assert.True(lut[i] >= lut[i - 1], $"not monotone at {i} for {t}: {lut[i - 1]} then {lut[i]}");
         }
     }
 
@@ -178,13 +149,7 @@ public sealed class DevelopCurveStagesTests
 
     private static IEnumerable<ToneCurveSettings> Extremes()
     {
-        (double S, double M, double H)[] splits =
-        [
-            (10, 15, 20),
-            (25, 50, 75),
-            (80, 85, 90),
-            (10, 50, 90),
-        ];
+        (double S, double M, double H)[] splits = [(10, 15, 20), (25, 50, 75), (80, 85, 90), (10, 50, 90)];
         foreach (var (s, m, h) in splits)
             for (int mask = 0; mask < 16; mask++)
                 yield return new ToneCurveSettings

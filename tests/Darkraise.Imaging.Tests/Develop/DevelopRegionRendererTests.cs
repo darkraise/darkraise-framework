@@ -1,8 +1,8 @@
-using Darkraise.Imaging.Develop;
-using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Develop;
@@ -58,42 +58,24 @@ public sealed class DevelopRegionRendererTests
             using var lease = surface.ReadTile(new TileIndex(tx, ty));
             for (int y = 0; y < S && ty * S + y < h; y++)
             for (int x = 0; x < S && tx * S + x < w; x++)
-                lease
-                    .Pixels.Slice((y * S + x) * 4, 4)
-                    .CopyTo(all.AsSpan(((ty * S + y) * w + tx * S + x) * 4, 4));
+                lease.Pixels.Slice((y * S + x) * 4, 4).CopyTo(all.AsSpan(((ty * S + y) * w + tx * S + x) * 4, 4));
         }
         return all;
     }
 
-    private static ReadOnlySpan<byte> At(byte[] image, int width, int x, int y) =>
-        image.AsSpan((y * width + x) * 4, 4);
+    private static ReadOnlySpan<byte> At(byte[] image, int width, int x, int y) => image.AsSpan((y * width + x) * 4, 4);
 
     [Fact]
     public void AtIdentity_AWholeTileIsTodaysTile()
     {
         using var h = DevelopTestHarness.WithPaintedSource(512, 512);
         using var pyramid = h.CreateSourcePyramid();
-        var plan = Plan(
-            DevelopParameters.Defaults with
-            {
-                Tone = new ToneSettings { ExposureEv = 0.7 },
-            }
-        );
+        var plan = Plan(DevelopParameters.Defaults with { Tone = new ToneSettings { ExposureEv = 0.7 } });
         var expected = new byte[S * S * 4];
         using (var lease = pyramid.GetTile(0, new TileIndex(1, 0), Ct))
             for (int y = 0; y < S; y++)
-                plan.ProcessRow(
-                    lease.Pixels.Slice(y * S * 4, S * 4),
-                    expected.AsSpan(y * S * 4, S * 4)
-                );
-        var actual = Render(
-            h,
-            pyramid,
-            plan.Parameters,
-            DevelopGeometry.Identity,
-            0,
-            new RectI(S, 0, S, S)
-        );
+                plan.ProcessRow(lease.Pixels.Slice(y * S * 4, S * 4), expected.AsSpan(y * S * 4, S * 4));
+        var actual = Render(h, pyramid, plan.Parameters, DevelopGeometry.Identity, 0, new RectI(S, 0, S, S));
         Assert.Equal(expected, actual);
     }
 
@@ -104,24 +86,8 @@ public sealed class DevelopRegionRendererTests
         using var pyramid = h.CreateSourcePyramid();
         var plan = Plan(Sharpened);
         var expected = new byte[S * S * 4];
-        SpatialTileRenderer.RenderTile(
-            plan,
-            pyramid,
-            null,
-            0,
-            new TileIndex(1, 1),
-            expected,
-            PlanePool.Shared,
-            Ct
-        );
-        var actual = Render(
-            h,
-            pyramid,
-            Sharpened,
-            DevelopGeometry.Identity,
-            0,
-            new RectI(S, S, S, S)
-        );
+        SpatialTileRenderer.RenderTile(plan, pyramid, null, 0, new TileIndex(1, 1), expected, PlanePool.Shared, Ct);
+        var actual = Render(h, pyramid, Sharpened, DevelopGeometry.Identity, 0, new RectI(S, S, S, S));
         Assert.Equal(expected, actual);
     }
 
@@ -142,10 +108,7 @@ public sealed class DevelopRegionRendererTests
             if (sx < 0)
                 Assert.Equal(new byte[4], At(actual, region.Width, x, y).ToArray());
             else
-                Assert.Equal(
-                    At(source, 512, sx, sy).ToArray(),
-                    At(actual, region.Width, x, y).ToArray()
-                );
+                Assert.Equal(At(source, 512, sx, sy).ToArray(), At(actual, region.Width, x, y).ToArray());
         }
     }
 
@@ -241,10 +204,7 @@ public sealed class DevelopRegionRendererTests
         using var lease = pyramid.GetTile(1, new TileIndex(0, 0), Ct);
         for (int y = 16; y < S; y += 3)
         for (int x = 32; x < S; x += 3)
-            Assert.Equal(
-                lease.Pixels.Slice(((y - 16) * S + (x - 32)) * 4, 4).ToArray(),
-                At(actual, S, x, y).ToArray()
-            );
+            Assert.Equal(lease.Pixels.Slice(((y - 16) * S + (x - 32)) * 4, 4).ToArray(), At(actual, S, x, y).ToArray());
     }
 
     [Fact]

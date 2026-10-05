@@ -12,17 +12,13 @@ public sealed class DevelopEffectsParametersTests
             Effects = new EffectsSettings { Vignette = v },
         };
 
-    private static string Json(DevelopParameters p) =>
-        JsonSerializer.Serialize(p, DevelopJsonContext.Default.DevelopParameters);
+    private static string Json(DevelopParameters p) => JsonSerializer.Serialize(p, DevelopJsonContext.Default.DevelopParameters);
 
     [Fact]
     public void TheDefaults_AreLightroomsAndAreIdentity()
     {
         var v = new VignetteSettings();
-        Assert.Equal(
-            (0d, 50d, 0d, 50d, 0d),
-            (v.Amount, v.Midpoint, v.Roundness, v.Feather, v.Highlights)
-        );
+        Assert.Equal((0d, 50d, 0d, 50d, 0d), (v.Amount, v.Midpoint, v.Roundness, v.Feather, v.Highlights));
         Assert.True(DevelopParameters.Defaults.IsIdentity);
     }
 
@@ -36,11 +32,7 @@ public sealed class DevelopEffectsParametersTests
     [Fact]
     public void AnUntouchedDocument_WritesNoEffects()
     {
-        Assert.DoesNotContain(
-            "effects",
-            Json(DevelopParameters.Defaults),
-            StringComparison.Ordinal
-        );
+        Assert.DoesNotContain("effects", Json(DevelopParameters.Defaults), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -49,10 +41,7 @@ public sealed class DevelopEffectsParametersTests
         var p = WithVignette(new VignetteSettings { Midpoint = 30 });
         string json = Json(p);
         Assert.Contains("\"effects\"", json, StringComparison.Ordinal);
-        Assert.Equal(
-            p,
-            JsonSerializer.Deserialize(json, DevelopJsonContext.Default.DevelopParameters)
-        );
+        Assert.Equal(p, JsonSerializer.Deserialize(json, DevelopJsonContext.Default.DevelopParameters));
     }
 
     [Fact]

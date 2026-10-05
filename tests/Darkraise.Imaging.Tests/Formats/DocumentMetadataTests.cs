@@ -95,11 +95,7 @@ public sealed class DocumentMetadataTests
         await using var engine = NewEngine([new FixtureCodecPlugin()]);
         var size = new SizeI(16, 16);
         string path = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.webp");
-        await File.WriteAllBytesAsync(
-            path,
-            FixtureWebP.Encode(SyntheticImage.Gradient(size.Width, size.Height), size),
-            Ct
-        );
+        await File.WriteAllBytesAsync(path, FixtureWebP.Encode(SyntheticImage.Gradient(size.Width, size.Height), size), Ct);
         try
         {
             var result = await engine.Documents.OpenAsync(path, ct: Ct);

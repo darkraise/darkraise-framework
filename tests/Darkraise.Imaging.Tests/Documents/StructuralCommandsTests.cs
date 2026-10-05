@@ -1,9 +1,9 @@
 using System.Collections.Immutable;
 using System.Linq;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
@@ -27,19 +27,7 @@ public sealed class StructuralCommandsTests
 
     private static RasterLayer NewRaster(Document doc, LayerId id) =>
         new(
-            new LayerCommon(
-                id,
-                "New",
-                true,
-                1f,
-                1f,
-                BlendMode.Normal,
-                LayerLocks.None,
-                false,
-                null,
-                LayerEffectStack.Empty,
-                0
-            ),
+            new LayerCommon(id, "New", true, 1f, 1f, BlendMode.Normal, LayerLocks.None, false, null, LayerEffectStack.Empty, 0),
             TileSurface.CreateUniform(new SizeI(256, 256), TileFormat.Bgra8, 0ul),
             new PointI(0, 0)
         );
@@ -59,20 +47,14 @@ public sealed class StructuralCommandsTests
         var id = doc.CurrentRevision.Root.Children[0].Id; // background
         var newId = new LayerId(50);
         await doc.ExecuteAsync(
-            new AddLayerCommand(
-                NewRaster(doc, newId),
-                new LayerInsertion(id, InsertRelation.Above)
-            ),
+            new AddLayerCommand(NewRaster(doc, newId), new LayerInsertion(id, InsertRelation.Above)),
             null,
             TestContext.Current.CancellationToken
         );
         Assert.Equal(2, doc.CurrentRevision.Root.Children.Length);
 
         await doc.ExecuteAsync(
-            new SetLayerPropertiesCommand(
-                newId,
-                new LayerPropertyChanges(Opacity: 0.4f, IsVisible: false)
-            ),
+            new SetLayerPropertiesCommand(newId, new LayerPropertyChanges(Opacity: 0.4f, IsVisible: false)),
             null,
             TestContext.Current.CancellationToken
         );
@@ -80,11 +62,7 @@ public sealed class StructuralCommandsTests
         Assert.Equal(0.4f, n.Opacity);
         Assert.False(n.IsVisible);
 
-        var dup = await doc.ExecuteAsync(
-            new DuplicateLayersCommand([newId]),
-            null,
-            TestContext.Current.CancellationToken
-        );
+        var dup = await doc.ExecuteAsync(new DuplicateLayersCommand([newId]), null, TestContext.Current.CancellationToken);
         Assert.True(dup.Succeeded);
         Assert.Equal(3, doc.CurrentRevision.Root.Children.Length);
     }
@@ -95,10 +73,7 @@ public sealed class StructuralCommandsTests
         var doc = await Doc();
         var id = doc.CurrentRevision.Root.Children[0].Id;
         var r = await doc.ExecuteAsync(
-            new SetLayerPropertiesCommand(
-                id,
-                new LayerPropertyChanges(BlendMode: BlendMode.PassThrough)
-            ),
+            new SetLayerPropertiesCommand(id, new LayerPropertyChanges(BlendMode: BlendMode.PassThrough)),
             null,
             TestContext.Current.CancellationToken
         );
@@ -129,17 +104,9 @@ public sealed class StructuralCommandsTests
             ),
             ImmutableArray.Create<LayerNode>(child)
         );
-        await doc.ExecuteAsync(
-            new AddLayerCommand(group, LayerInsertion.AboveTop),
-            null,
-            TestContext.Current.CancellationToken
-        );
+        await doc.ExecuteAsync(new AddLayerCommand(group, LayerInsertion.AboveTop), null, TestContext.Current.CancellationToken);
 
-        var dup = await doc.ExecuteAsync(
-            new DuplicateLayersCommand([groupId]),
-            null,
-            TestContext.Current.CancellationToken
-        );
+        var dup = await doc.ExecuteAsync(new DuplicateLayersCommand([groupId]), null, TestContext.Current.CancellationToken);
         Assert.True(dup.Succeeded);
 
         var ids = new List<LayerId>();
@@ -148,9 +115,7 @@ public sealed class StructuralCommandsTests
 
         var originalGroup = (GroupLayer)doc.CurrentRevision.FindLayer(groupId)!;
         var originalChild = (RasterLayer)originalGroup.Children[0];
-        var dupGroup = doc
-            .CurrentRevision.Root.Children.OfType<GroupLayer>()
-            .Single(g => g.Id != groupId);
+        var dupGroup = doc.CurrentRevision.Root.Children.OfType<GroupLayer>().Single(g => g.Id != groupId);
         var dupChild = (RasterLayer)dupGroup.Children[0];
 
         Assert.Equal("Group copy", dupGroup.Name);
@@ -164,11 +129,7 @@ public sealed class StructuralCommandsTests
         var doc = await Doc();
         var background = doc.CurrentRevision.Root.Children[0].Id;
 
-        var result = await doc.ExecuteAsync(
-            new AddEmptyLayerCommand("Layer"),
-            null,
-            TestContext.Current.CancellationToken
-        );
+        var result = await doc.ExecuteAsync(new AddEmptyLayerCommand("Layer"), null, TestContext.Current.CancellationToken);
 
         Assert.True(result.Succeeded);
         Assert.Equal(2, doc.CurrentRevision.Root.Children.Length);
@@ -187,17 +148,10 @@ public sealed class StructuralCommandsTests
     {
         var doc = await Doc();
         var background = doc.CurrentRevision.Root.Children[0].Id;
-        await doc.ExecuteAsync(
-            new AddEmptyLayerCommand("Top"),
-            null,
-            TestContext.Current.CancellationToken
-        );
+        await doc.ExecuteAsync(new AddEmptyLayerCommand("Top"), null, TestContext.Current.CancellationToken);
 
         await doc.ExecuteAsync(
-            new AddEmptyLayerCommand(
-                "Middle",
-                new LayerInsertion(background, InsertRelation.Above)
-            ),
+            new AddEmptyLayerCommand("Middle", new LayerInsertion(background, InsertRelation.Above)),
             null,
             TestContext.Current.CancellationToken
         );

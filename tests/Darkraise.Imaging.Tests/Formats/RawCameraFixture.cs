@@ -15,13 +15,7 @@ internal static class RawCameraFixture
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "assets")))
             dir = dir.Parent;
-        return Path.Combine(
-            dir!.FullName,
-            "assets",
-            "verification",
-            "raw-fixtures",
-            "sony-ilce6400.camera.txt"
-        );
+        return Path.Combine(dir!.FullName, "assets", "verification", "raw-fixtures", "sony-ilce6400.camera.txt");
     }
 
     internal static RawCameraColor Read(string path)
@@ -34,9 +28,7 @@ internal static class RawCameraFixture
             [
                 .. text.Split(' ')
                     .Select(h =>
-                        BitConverter.Int32BitsToSingle(
-                            int.Parse(h, NumberStyles.HexNumber, CultureInfo.InvariantCulture)
-                        )
+                        BitConverter.Int32BitsToSingle(int.Parse(h, NumberStyles.HexNumber, CultureInfo.InvariantCulture))
                     ),
             ];
         return new RawCameraColor(

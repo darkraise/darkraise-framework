@@ -1,6 +1,6 @@
 using Darkraise.Imaging;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Memory;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
@@ -23,9 +23,7 @@ file sealed class FillTileCommand(TileIndex tile, byte value) : DocumentCommand
         var s = w.Complete(out var delta);
         ctx.RecordDelta(delta);
         ctx.MarkDirty(new RectI(tile.X * 256, tile.Y * 256, 256, 256));
-        return ctx.With(
-            root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s, node.Offset))
-        );
+        return ctx.With(root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s, node.Offset)));
     }
 }
 
@@ -33,27 +31,17 @@ public sealed class JumpTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static Task<Document> DocAsync(EngineRuntime e) =>
-        e.Documents.CreateAsync(
-            new SizeI(2048, 2048),
-            72,
-            ColorDepth.Bpc8,
-            ColorProfileId.SRgb,
-            BackgroundFill.Transparent,
-            Ct
-        );
+        e.Documents.CreateAsync(new SizeI(2048, 2048), 72, ColorDepth.Bpc8, ColorProfileId.SRgb, BackgroundFill.Transparent, Ct);
 
     private static bool TryTileUniform(Document doc, TileIndex tile, out ulong value) =>
         ((RasterLayer)doc.CurrentRevision.Root.Children[0]).Surface.TryGetUniform(tile, out value);
 
     private static byte TilePixel0(Document doc, TileIndex tile)
     {
-        using var lease = ((RasterLayer)doc.CurrentRevision.Root.Children[0]).Surface.ReadTile(
-            tile
-        );
+        using var lease = ((RasterLayer)doc.CurrentRevision.Root.Children[0]).Surface.ReadTile(tile);
         return lease.Pixels[0];
     }
 

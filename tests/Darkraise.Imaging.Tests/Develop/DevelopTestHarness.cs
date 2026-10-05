@@ -3,6 +3,7 @@ using System.Collections.Immutable;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Documents;
@@ -10,9 +11,8 @@ using Darkraise.Imaging.Documents.Commands;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Dcp;
 using Darkraise.Imaging.Formats.Raw;
-using Darkraise.Imaging.Text;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Tiles;
 using Xunit;
 
@@ -52,15 +52,13 @@ internal sealed class DevelopTestHarness : IDisposable
         _engine = engine;
     }
 
-    public EngineRuntime Engine =>
-        _engine ?? throw new InvalidOperationException("Harness has no engine runtime.");
+    public EngineRuntime Engine => _engine ?? throw new InvalidOperationException("Harness has no engine runtime.");
 
     public DocumentRevision Revision => _revision;
 
     public TileStore Store => _store;
 
-    public Document Document =>
-        _document ?? throw new InvalidOperationException("Harness has no document.");
+    public Document Document => _document ?? throw new InvalidOperationException("Harness has no document.");
 
     /// <summary>The bottom-most layer of the harness document -- the develop base layer.</summary>
     public LayerId BaseLayerId => _revision.Root.Children[0].Id;
@@ -98,8 +96,7 @@ internal sealed class DevelopTestHarness : IDisposable
 
     /// <summary>Exposure as the current revision carries it; no develop state at all reads as zero,
     /// which is what the defaults compile to.</summary>
-    public double DevelopExposureEv() =>
-        Document.CurrentRevision.Develop?.Parameters.Tone.ExposureEv ?? 0.0;
+    public double DevelopExposureEv() => Document.CurrentRevision.Develop?.Parameters.Tone.ExposureEv ?? 0.0;
 
     /// <summary>
     /// Sets the base layer's locks through the shipped command, so the fixture reaches the state the
@@ -133,10 +130,7 @@ internal sealed class DevelopTestHarness : IDisposable
     /// a test can reach a composed state before any editor command composes one.</summary>
     public async Task SetDevelopGeometryAsync(DevelopGeometry geometry)
     {
-        var result = await Document.ExecuteAsync(
-            new SetGeometryCommand(geometry),
-            ct: TestContext.Current.CancellationToken
-        );
+        var result = await Document.ExecuteAsync(new SetGeometryCommand(geometry), ct: TestContext.Current.CancellationToken);
         Assert.True(result.Succeeded, result.Failure?.Message ?? "setting the geometry failed");
     }
 
@@ -172,8 +166,7 @@ internal sealed class DevelopTestHarness : IDisposable
         }
     }
 
-    private sealed class ReshapeBaseCommand(LayerId id, PointI? offset, SizeI? size)
-        : DocumentCommand
+    private sealed class ReshapeBaseCommand(LayerId id, PointI? offset, SizeI? size) : DocumentCommand
     {
         public override string DisplayName => "Reshape Base";
 
@@ -221,26 +214,19 @@ internal sealed class DevelopTestHarness : IDisposable
     }
 
     /// <summary>One whole develop gesture: enter, scrub once, commit.</summary>
-    public Task<CommandResult> CommitDevelopAsync(DevelopParameters parameters) =>
-        CommitDevelopOnAsync(Document, parameters);
+    public Task<CommandResult> CommitDevelopAsync(DevelopParameters parameters) => CommitDevelopOnAsync(Document, parameters);
 
     /// <summary>
     /// The same gesture against any document, so a document REOPENED from a .dfp is developed through
     /// exactly the path the harness's own document takes rather than a second, subtly different one.
     /// </summary>
-    public static async Task<CommandResult> CommitDevelopOnAsync(
-        Document document,
-        DevelopParameters parameters
-    )
+    public static async Task<CommandResult> CommitDevelopOnAsync(Document document, DevelopParameters parameters)
     {
         var ct = TestContext.Current.CancellationToken;
         await using var session = await document.BeginDevelopAsync(ct);
         await session.UpdateAsync(parameters, ct);
         var result = await session.CommitAsync(ct);
-        Assert.True(
-            result.Succeeded,
-            result.Failure?.Message ?? "the develop commit reported failure"
-        );
+        Assert.True(result.Succeeded, result.Failure?.Message ?? "the develop commit reported failure");
         return result;
     }
 
@@ -252,10 +238,7 @@ internal sealed class DevelopTestHarness : IDisposable
     /// </summary>
     public static async Task AddEmptyLayerOnAsync(Document document, string name)
     {
-        var result = await document.ExecuteAsync(
-            new AddEmptyLayerCommand(name),
-            ct: TestContext.Current.CancellationToken
-        );
+        var result = await document.ExecuteAsync(new AddEmptyLayerCommand(name), ct: TestContext.Current.CancellationToken);
         Assert.True(result.Succeeded, result.Failure?.Message ?? "adding a layer failed");
     }
 
@@ -272,11 +255,7 @@ internal sealed class DevelopTestHarness : IDisposable
 
     public async Task SaveAsync(Document document, string path)
     {
-        var result = await Engine.Documents.SaveAsync(
-            document,
-            path,
-            ct: TestContext.Current.CancellationToken
-        );
+        var result = await Engine.Documents.SaveAsync(document, path, ct: TestContext.Current.CancellationToken);
         Assert.True(result.BytesWritten > 0, "the save wrote no bytes");
     }
 
@@ -292,10 +271,7 @@ internal sealed class DevelopTestHarness : IDisposable
 
     public async Task<OpenResult> OpenWithWarningsAsync(string path)
     {
-        var result = await Engine.Documents.OpenAsync(
-            path,
-            ct: TestContext.Current.CancellationToken
-        );
+        var result = await Engine.Documents.OpenAsync(path, ct: TestContext.Current.CancellationToken);
         _reopened.Add(result.Document);
         return result;
     }
@@ -309,18 +285,15 @@ internal sealed class DevelopTestHarness : IDisposable
     public static byte[] SampleDevelopSourceOf(Document document)
     {
         var state =
-            document.CurrentRevision.Develop
-            ?? throw new InvalidOperationException("The document carries no develop state.");
+            document.CurrentRevision.Develop ?? throw new InvalidOperationException("The document carries no develop state.");
         var source =
-            state.Source as EmbeddedSource
-            ?? throw new InvalidOperationException("The develop source is not embedded pixels.");
+            state.Source as EmbeddedSource ?? throw new InvalidOperationException("The develop source is not embedded pixels.");
         using var lease = source.Pixels.ReadTile(new TileIndex(0, 0));
         return lease.Pixels.ToArray();
     }
 
     /// <summary>The base layer's top-left tile of any document, for comparing against the capture.</summary>
-    public static byte[] SampleBaseTileOf(Document document) =>
-        SampleBaseTileOf(document, new TileIndex(0, 0));
+    public static byte[] SampleBaseTileOf(Document document) => SampleBaseTileOf(document, new TileIndex(0, 0));
 
     public static byte[] SampleBaseTileOf(Document document, TileIndex tile)
     {
@@ -334,9 +307,7 @@ internal sealed class DevelopTestHarness : IDisposable
     {
         await using var file = File.OpenRead(path);
         using var zip = new ZipArchive(file, ZipArchiveMode.Read);
-        var entry =
-            zip.GetEntry("manifest.json")
-            ?? throw new InvalidOperationException($"'{path}' has no manifest.");
+        var entry = zip.GetEntry("manifest.json") ?? throw new InvalidOperationException($"'{path}' has no manifest.");
         await using var stream = entry.Open();
         using var reader = new StreamReader(stream);
         return await reader.ReadToEndAsync(TestContext.Current.CancellationToken);
@@ -346,9 +317,7 @@ internal sealed class DevelopTestHarness : IDisposable
     public static async Task<string?> ReadManifestDevelopAsync(string path)
     {
         using var doc = JsonDocument.Parse(await ReadRawManifestAsync(path));
-        return
-            doc.RootElement.TryGetProperty("develop", out var develop)
-            && develop.ValueKind != JsonValueKind.Null
+        return doc.RootElement.TryGetProperty("develop", out var develop) && develop.ValueKind != JsonValueKind.Null
             ? develop.GetRawText()
             : null;
     }
@@ -377,8 +346,7 @@ internal sealed class DevelopTestHarness : IDisposable
                 byte[] content = string.Equals(name, "manifest.json", StringComparison.Ordinal)
                     ? Encoding.UTF8.GetBytes(transform(Encoding.UTF8.GetString(bytes)))
                     : bytes;
-                await using var stream = zip.CreateEntry(name, CompressionLevel.NoCompression)
-                    .Open();
+                await using var stream = zip.CreateEntry(name, CompressionLevel.NoCompression).Open();
                 await stream.WriteAsync(content, TestContext.Current.CancellationToken);
             }
         File.WriteAllBytes(path, rebuilt.ToArray());
@@ -466,10 +434,7 @@ internal sealed class DevelopTestHarness : IDisposable
                             {
                                 if (formatToken is not null && field.NameEquals("format"))
                                     writer.WriteString("format", formatToken);
-                                else if (
-                                    size is { } px
-                                    && (field.NameEquals("width") || field.NameEquals("height"))
-                                )
+                                else if (size is { } px && (field.NameEquals("width") || field.NameEquals("height")))
                                     writer.WriteNumber(field.Name, px);
                                 else
                                     field.WriteTo(writer);
@@ -488,11 +453,7 @@ internal sealed class DevelopTestHarness : IDisposable
     /// Adds a member a v0.18 reader knows nothing about to the develop section's PARAMETERS object --
     /// the shape a later version's additive parameter group arrives in (doc 10 tolerance rules).
     /// </summary>
-    public static Task InjectUnknownDevelopFieldAsync(
-        string path,
-        string name,
-        string rawJsonValue
-    ) =>
+    public static Task InjectUnknownDevelopFieldAsync(string path, string name, string rawJsonValue) =>
         RewriteManifestAsync(
             path,
             manifest =>
@@ -562,11 +523,7 @@ internal sealed class DevelopTestHarness : IDisposable
                 CollectNodes(child, into);
     }
 
-    private static void CollectTouched(
-        LayerNode node,
-        Dictionary<LayerId, LayerNode> before,
-        List<LayerId> touched
-    )
+    private static void CollectTouched(LayerNode node, Dictionary<LayerId, LayerNode> before, List<LayerId> touched)
     {
         if (!before.TryGetValue(node.Id, out var was) || !ReferenceEquals(was, node))
             touched.Add(node.Id);
@@ -575,16 +532,14 @@ internal sealed class DevelopTestHarness : IDisposable
                 CollectTouched(child, before, touched);
     }
 
-    private TileSurface Source =>
-        _source ?? throw new InvalidOperationException("Harness has no source surface.");
+    private TileSurface Source => _source ?? throw new InvalidOperationException("Harness has no source surface.");
 
     /// <summary>
     /// The provider under test, over this harness's own source. Held rather than rebuilt per call so
     /// its plan cache and its source pyramid survive across frames, which is what the cache guards
     /// assert on.
     /// </summary>
-    public DevelopCompositeProvider Provider =>
-        _provider ??= new DevelopCompositeProvider(Source, _store, Matrix3.SRgbToXyz);
+    public DevelopCompositeProvider Provider => _provider ??= new DevelopCompositeProvider(Source, _store, Matrix3.SRgbToXyz);
 
     /// <summary>Forwards the provider's own source pyramid build counter (Ruling 11).</summary>
     public int SourcePyramidBuildCount => Provider.SourceBuildCount;
@@ -594,29 +549,19 @@ internal sealed class DevelopTestHarness : IDisposable
     /// <see cref="Provider"/> has none of. Deliberately NOT memoised: a caller comparing two colour
     /// paths needs providers whose profile memo has not been warmed by the other's frames.
     /// </summary>
-    public DevelopCompositeProvider ProviderWithCamera(RawCameraColor? camera) =>
-        new(Source, _store, Matrix3.SRgbToXyz, camera);
+    public DevelopCompositeProvider ProviderWithCamera(RawCameraColor? camera) => new(Source, _store, Matrix3.SRgbToXyz, camera);
 
     /// <summary>
     /// A revision carrying develop state over this harness's source. Every other node is shared with
     /// the harness revision by reference, so two of these differ by their parameters and nothing else.
     /// </summary>
-    public DocumentRevision RevisionWithDevelop(DevelopParameters parameters) =>
-        RevisionWithDevelop(parameters, profiles: null);
+    public DocumentRevision RevisionWithDevelop(DevelopParameters parameters) => RevisionWithDevelop(parameters, profiles: null);
 
     /// <summary>As <see cref="RevisionWithDevelop(DevelopParameters)"/>, carrying the resolver a
     /// provider asks when the parameters name a camera profile.</summary>
-    public DocumentRevision RevisionWithDevelop(
-        DevelopParameters parameters,
-        ICameraProfileResolver? profiles
-    ) =>
+    public DocumentRevision RevisionWithDevelop(DevelopParameters parameters, ICameraProfileResolver? profiles) =>
         _revision.WithDevelop(
-            new DevelopState(
-                new EmbeddedSource(Source),
-                parameters,
-                BaseLayerId,
-                DevelopState.CurrentSchemaVersion
-            )
+            new DevelopState(new EmbeddedSource(Source), parameters, BaseLayerId, DevelopState.CurrentSchemaVersion)
             {
                 CameraProfiles = profiles,
             }
@@ -641,12 +586,7 @@ internal sealed class DevelopTestHarness : IDisposable
             GroupLayer.NewRoot(_revision.CanvasSize)
         );
         var withDevelop = empty.WithDevelop(
-            new DevelopState(
-                new EmbeddedSource(Source),
-                parameters,
-                BaseLayerId,
-                DevelopState.CurrentSchemaVersion
-            )
+            new DevelopState(new EmbeddedSource(Source), parameters, BaseLayerId, DevelopState.CurrentSchemaVersion)
         );
         empty.Release();
         return withDevelop;
@@ -673,18 +613,8 @@ internal sealed class DevelopTestHarness : IDisposable
     public TileSurface PublishDevelopSource(byte b, byte g, byte r)
     {
         var current = Document.CurrentRevision;
-        var replacement = TileSurface.CreateUniform(
-            current.CanvasSize,
-            TileFormat.Bgra8,
-            Bgra(b, g, r),
-            _store
-        );
-        var next = current.WithDevelop(
-            current.Develop! with
-            {
-                Source = new EmbeddedSource(replacement),
-            }
-        );
+        var replacement = TileSurface.CreateUniform(current.CanvasSize, TileFormat.Bgra8, Bgra(b, g, r), _store);
+        var next = current.WithDevelop(current.Develop! with { Source = new EmbeddedSource(replacement) });
         Document.Revisions.PublishVolatile(next);
         next.Release(); // PublishVolatile took the chain's own reference
         return replacement;
@@ -696,11 +626,7 @@ internal sealed class DevelopTestHarness : IDisposable
     /// </summary>
     public byte[] RenderSourceTileThroughPlan(DevelopParameters parameters, TileIndex tile)
     {
-        var plan = CompiledDevelopPlan.Compile(
-            parameters,
-            _revision.Format.Depth,
-            Matrix3.SRgbToXyz
-        );
+        var plan = CompiledDevelopPlan.Compile(parameters, _revision.Format.Depth, Matrix3.SRgbToXyz);
         using var lease = Source.ReadTile(tile);
         var dst = new byte[_revision.Format.BytesPerTile];
         int stride = TileFormat.TileSize * _revision.Format.BytesPerPixel;
@@ -709,11 +635,7 @@ internal sealed class DevelopTestHarness : IDisposable
         return dst;
     }
 
-    public static DevelopTestHarness WithProvider(
-        ICompositeProvider provider,
-        int width,
-        int height
-    )
+    public static DevelopTestHarness WithProvider(ICompositeProvider provider, int width, int height)
     {
         var store = TileStore.CreateForTests(1L * 1024 * 1024 * 1024);
         var revision = CreateRevision(store, width, height, patch: false);
@@ -726,22 +648,13 @@ internal sealed class DevelopTestHarness : IDisposable
         // A patch layer keeps the level-0 tiles unequal, so a derived level is genuinely a blend of
         // four different children rather than a value any implementation would land on by accident.
         var revision = CreateRevision(store, width, height, patch: true);
-        return new DevelopTestHarness(
-            store,
-            revision,
-            new Compositor(new LayerTreeCompositeProvider(), store)
-        );
+        return new DevelopTestHarness(store, revision, new Compositor(new LayerTreeCompositeProvider(), store));
     }
 
     public static DevelopTestHarness WithSolidSource(int width, int height, byte b, byte g, byte r)
     {
         var store = TileStore.CreateForTests(1L * 1024 * 1024 * 1024);
-        var source = TileSurface.CreateUniform(
-            new SizeI(width, height),
-            TileFormat.Bgra8,
-            Bgra(b, g, r),
-            store
-        );
+        var source = TileSurface.CreateUniform(new SizeI(width, height), TileFormat.Bgra8, Bgra(b, g, r), store);
         return FromSource(store, width, height, source);
     }
 
@@ -750,8 +663,7 @@ internal sealed class DevelopTestHarness : IDisposable
     /// makes a downsampled level a meaningful check of the box average rather than a value any
     /// implementation -- even a wrong one -- would land on by accident, the way a uniform source would.
     /// </summary>
-    public static DevelopTestHarness WithCheckerSource(int width, int height) =>
-        WithCheckerSource(width, height, 0x00, 0xFF);
+    public static DevelopTestHarness WithCheckerSource(int width, int height) => WithCheckerSource(width, height, 0x00, 0xFF);
 
     /// <summary>
     /// The same checker between two chosen greys. Mid-tone values make a level-0-versus-level-k
@@ -860,11 +772,7 @@ internal sealed class DevelopTestHarness : IDisposable
         int noise = (int)(hash % 41) - 20;
         int block = ((x / 37) + (y / 29)) % 2 == 0 ? 0 : 60;
         int value = 40 + (x * 3 + y * 2) % 120 + block;
-        return (
-            Clamp(value * 4 / 5 + noise),
-            Clamp(value + noise / 2),
-            Clamp(value * 11 / 10 - noise)
-        );
+        return (Clamp(value * 4 / 5 + noise), Clamp(value + noise / 2), Clamp(value * 11 / 10 - noise));
 
         static byte Clamp(int v) => (byte)Math.Clamp(v, 0, 255);
     }
@@ -874,33 +782,14 @@ internal sealed class DevelopTestHarness : IDisposable
     /// <paramref name="source"/> directly, while <see cref="PublishParameterChange"/> needs the
     /// compositor this also builds.
     /// </summary>
-    private static DevelopTestHarness FromSource(
-        TileStore store,
-        int width,
-        int height,
-        TileSurface source
-    )
+    private static DevelopTestHarness FromSource(TileStore store, int width, int height, TileSurface source)
     {
         var size = new SizeI(width, height);
         var root = GroupLayer
             .NewRoot(size)
-            .WithChildren(
-                ImmutableArray.Create<LayerNode>(Raster(1, "Source", source, new PointI(0, 0)))
-            );
-        var revision = DocumentRevision.CreateInitial(
-            new RevisionId(0),
-            size,
-            72,
-            ColorDepth.Bpc8,
-            ColorProfileId.SRgb,
-            root
-        );
-        return new DevelopTestHarness(
-            store,
-            revision,
-            new Compositor(new LayerTreeCompositeProvider(), store),
-            source
-        );
+            .WithChildren(ImmutableArray.Create<LayerNode>(Raster(1, "Source", source, new PointI(0, 0))));
+        var revision = DocumentRevision.CreateInitial(new RevisionId(0), size, 72, ColorDepth.Bpc8, ColorProfileId.SRgb, root);
+        return new DevelopTestHarness(store, revision, new Compositor(new LayerTreeCompositeProvider(), store), source);
     }
 
     /// <summary>A real <see cref="Document"/> whose only layer is a raster base -- what Develop expects.</summary>
@@ -947,17 +836,8 @@ internal sealed class DevelopTestHarness : IDisposable
         var surface = writer.Complete(out var delta);
         var root = GroupLayer
             .NewRoot(size)
-            .WithChildren(
-                ImmutableArray.Create<LayerNode>(Raster(1, "Background", surface, new PointI(0, 0)))
-            );
-        var revision = DocumentRevision.CreateInitial(
-            new RevisionId(0),
-            size,
-            72,
-            ColorDepth.Bpc8,
-            ColorProfileId.SRgb,
-            root
-        );
+            .WithChildren(ImmutableArray.Create<LayerNode>(Raster(1, "Background", surface, new PointI(0, 0))));
+        var revision = DocumentRevision.CreateInitial(new RevisionId(0), size, 72, ColorDepth.Bpc8, ColorProfileId.SRgb, root);
         // The same ownership handoff WithCheckerSource makes.
         delta.ReleaseAfters();
         delta.Dispose();
@@ -996,14 +876,7 @@ internal sealed class DevelopTestHarness : IDisposable
         if (layerAbove)
             children.Add(Patch(engine.Store, (uint)children.Count + 1, 0xC0, new PointI(0, 0)));
         var root = GroupLayer.NewRoot(size).WithChildren(children.ToImmutable());
-        var revision = DocumentRevision.CreateInitial(
-            new RevisionId(0),
-            size,
-            72,
-            ColorDepth.Bpc8,
-            ColorProfileId.SRgb,
-            root
-        );
+        var revision = DocumentRevision.CreateInitial(new RevisionId(0), size, 72, ColorDepth.Bpc8, ColorProfileId.SRgb, root);
         return new DevelopTestHarness(
             engine.Store,
             revision,
@@ -1015,10 +888,7 @@ internal sealed class DevelopTestHarness : IDisposable
     }
 
     public DevelopSourcePyramid CreateSourcePyramid() =>
-        new(
-            _source ?? throw new InvalidOperationException("Harness has no source surface."),
-            _store
-        );
+        new(_source ?? throw new InvalidOperationException("Harness has no source surface."), _store);
 
     /// <summary>
     /// One frame of a slider drag: a revision carrying the new parameters, rendered through the real
@@ -1038,8 +908,7 @@ internal sealed class DevelopTestHarness : IDisposable
     /// the preview a person is looking at mid-gesture, taken through the provider Develop installed
     /// rather than through a plan a test compiled for itself.
     /// </summary>
-    public static byte[] PreviewTileOf(Document document) =>
-        PreviewTileOf(document, new TileIndex(0, 0));
+    public static byte[] PreviewTileOf(Document document) => PreviewTileOf(document, new TileIndex(0, 0));
 
     public static byte[] PreviewTileOf(Document document, TileIndex tile)
     {
@@ -1078,10 +947,7 @@ internal sealed class DevelopTestHarness : IDisposable
         var dst = new byte[_revision.Format.BytesPerTile];
         for (int q = 0; q < 4; q++)
         {
-            var child = DeriveFromLevelZero(
-                level - 1,
-                new TileIndex(tile.X * 2 + (q & 1), tile.Y * 2 + (q >> 1))
-            );
+            var child = DeriveFromLevelZero(level - 1, new TileIndex(tile.X * 2 + (q & 1), tile.Y * 2 + (q >> 1)));
             PyramidMath.Downsample2x2(child, dst, q & 1, q >> 1, _revision.Format);
         }
         return dst;
@@ -1102,22 +968,12 @@ internal sealed class DevelopTestHarness : IDisposable
         _tempFiles.Clear();
     }
 
-    private static DocumentRevision CreateRevision(
-        TileStore store,
-        int width,
-        int height,
-        bool patch
-    )
+    private static DocumentRevision CreateRevision(TileStore store, int width, int height, bool patch)
     {
         var size = new SizeI(width, height);
         var children = ImmutableArray.CreateBuilder<LayerNode>();
         children.Add(
-            Raster(
-                1,
-                "Background",
-                TileSurface.CreateUniform(size, TileFormat.Bgra8, Opaque(0x30), store),
-                new PointI(0, 0)
-            )
+            Raster(1, "Background", TileSurface.CreateUniform(size, TileFormat.Bgra8, Opaque(0x30), store), new PointI(0, 0))
         );
         if (patch)
         {
@@ -1127,14 +983,7 @@ internal sealed class DevelopTestHarness : IDisposable
             children.Add(Patch(store, 3, 0x80, new PointI(TileFormat.TileSize, 0)));
         }
         var root = GroupLayer.NewRoot(size).WithChildren(children.ToImmutable());
-        return DocumentRevision.CreateInitial(
-            new RevisionId(0),
-            size,
-            72,
-            ColorDepth.Bpc8,
-            ColorProfileId.SRgb,
-            root
-        );
+        return DocumentRevision.CreateInitial(new RevisionId(0), size, 72, ColorDepth.Bpc8, ColorProfileId.SRgb, root);
     }
 
     private static RasterLayer Patch(TileStore store, uint id, byte value, PointI origin) =>
@@ -1152,8 +1001,7 @@ internal sealed class DevelopTestHarness : IDisposable
 
     private static ulong Opaque(byte v) => (ulong)(v | (uint)v << 8 | (uint)v << 16 | 0xFF000000u);
 
-    private static ulong Bgra(byte b, byte g, byte r) =>
-        (ulong)(b | (uint)g << 8 | (uint)r << 16 | 0xFF000000u);
+    private static ulong Bgra(byte b, byte g, byte r) => (ulong)(b | (uint)g << 8 | (uint)r << 16 | 0xFF000000u);
 
     private static void FillChecker(Span<byte> tile, byte low, byte high)
     {

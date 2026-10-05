@@ -1,11 +1,11 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
 using Darkraise.Imaging.Ops.Paint;
-using Darkraise.Imaging.Selections;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Tiles;
 using Xunit;
 
@@ -32,8 +32,7 @@ public sealed class StrokePreviewBuildTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static Document BlackDoc(
         EngineRuntime e,
@@ -47,19 +46,7 @@ public sealed class StrokePreviewBuildTests
         var format = DepthMath.ToTileFormat(depth, TileChannels.Bgra);
         ulong black = depth == ColorDepth.Bpc8 ? 0xFF000000ul : 0xFFFF_0000_0000_0000ul;
         var layer = new RasterLayer(
-            new LayerCommon(
-                Background,
-                "L1",
-                true,
-                1f,
-                1f,
-                BlendMode.Normal,
-                locks,
-                false,
-                null,
-                LayerEffectStack.Empty,
-                0
-            ),
+            new LayerCommon(Background, "L1", true, 1f, 1f, BlendMode.Normal, locks, false, null, LayerEffectStack.Empty, 0),
             TileSurface.CreateUniform(canvas, format, black, e.Store),
             new PointI(0, 0)
         );
@@ -85,12 +72,7 @@ public sealed class StrokePreviewBuildTests
         return new Document(e, DocumentId.New(), rev0);
     }
 
-    private sealed class Probe(
-        EngineRuntime e,
-        Document doc,
-        DocumentRevision baseline,
-        BrushStrokeHandler handler
-    ) : IDisposable
+    private sealed class Probe(EngineRuntime e, Document doc, DocumentRevision baseline, BrushStrokeHandler handler) : IDisposable
     {
         // Parameters copied into fields rather than captured: a primary-constructor parameter used both
         // in an initializer and in a member is warning CS9124, an error under this repo's build.
@@ -104,28 +86,17 @@ public sealed class StrokePreviewBuildTests
         public void Stroke(params (double X, double Y)[] points)
         {
             foreach (var (x, y) in points)
-                Handler.OnUpdate(
-                    InteractiveInput.Stroke(
-                        new StrokePoint(new PointD(x, y), 1f, PointerKind.Mouse, 0)
-                    ),
-                    _ctx
-                );
+                Handler.OnUpdate(InteractiveInput.Stroke(new StrokePoint(new PointD(x, y), 1f, PointerKind.Mouse, 0)), _ctx);
         }
 
         public async Task Preview()
         {
-            var command =
-                Handler.BuildPreviewCommand(_store)
-                ?? throw new InvalidOperationException("no preview was due");
+            var command = Handler.BuildPreviewCommand(_store) ?? throw new InvalidOperationException("no preview was due");
             await Doc.PreviewInteractiveAsync(command, Baseline, CancellationToken.None);
         }
 
         public async Task Commit() =>
-            Assert.True(
-                (
-                    await Doc.ExecuteAsync(new HandlerCommit(Handler), HistoryEntryKind.Session, Ct)
-                ).Succeeded
-            );
+            Assert.True((await Doc.ExecuteAsync(new HandlerCommit(Handler), HistoryEntryKind.Session, Ct)).Succeeded);
 
         public void Dispose()
         {
@@ -179,12 +150,7 @@ public sealed class StrokePreviewBuildTests
             Background = Red,
             CloneOptions =
                 tool == BrushToolKind.CloneStamp
-                    ? new CloneOptions(
-                        new PointD(300, 60),
-                        null,
-                        Aligned: true,
-                        SampleAllLayers: true
-                    )
+                    ? new CloneOptions(new PointD(300, 60), null, Aligned: true, SampleAllLayers: true)
                     : null,
             Brush = new BrushParameters
             {
@@ -233,10 +199,7 @@ public sealed class StrokePreviewBuildTests
         var compared = preview.Keys.Where(t => !tail.Contains(t)).ToArray();
         Assert.Contains(compared, t => !preview[t].SequenceEqual(untouched[t])); // the preview painted
         foreach (var t in compared)
-            Assert.True(
-                preview[t].SequenceEqual(committed[t]),
-                $"tile {t} differs between the last preview and the commit"
-            );
+            Assert.True(preview[t].SequenceEqual(committed[t]), $"tile {t} differs between the last preview and the commit");
     }
 
     [Theory]
@@ -258,12 +221,7 @@ public sealed class StrokePreviewBuildTests
     {
         await using var e = NewEngine();
         var doc = BlackDoc(e, 1024, depth, locks);
-        await AssertPreviewEqualsCommitOutsideTheTail(
-            e,
-            doc,
-            Descriptor(tool, stabilization),
-            false
-        );
+        await AssertPreviewEqualsCommitOutsideTheTail(e, doc, Descriptor(tool, stabilization), false);
     }
 
     [Fact]
@@ -272,12 +230,7 @@ public sealed class StrokePreviewBuildTests
         await using var e = NewEngine();
         var doc = BlackDoc(e, 1024);
         Assert.True(
-            (
-                await doc.ExecuteAsync(
-                    new AddLayerMaskCommand(Background, new MaskInitialContent.RevealAll()),
-                    ct: Ct
-                )
-            ).Succeeded
+            (await doc.ExecuteAsync(new AddLayerMaskCommand(Background, new MaskInitialContent.RevealAll()), ct: Ct)).Succeeded
         );
         var d = Descriptor(BrushToolKind.Brush, target: PaintTargetKind.LayerMask) with
         {
@@ -290,17 +243,8 @@ public sealed class StrokePreviewBuildTests
     public async Task APreviewUnderAPartialSelection_EqualsItsCommit()
     {
         await using var e = NewEngine();
-        var doc = BlackDoc(
-            e,
-            1024,
-            selection: MaskSurface.CreateUniform(new SizeI(1024, 1024), 128)
-        );
-        await AssertPreviewEqualsCommitOutsideTheTail(
-            e,
-            doc,
-            Descriptor(BrushToolKind.Brush),
-            false
-        );
+        var doc = BlackDoc(e, 1024, selection: MaskSurface.CreateUniform(new SizeI(1024, 1024), 128));
+        await AssertPreviewEqualsCommitOutsideTheTail(e, doc, Descriptor(BrushToolKind.Brush), false);
     }
 
     // Every preview re-composites a changed tile from the BASELINE with the stroke's whole coverage, so

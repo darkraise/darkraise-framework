@@ -1,8 +1,8 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
@@ -39,9 +39,7 @@ public sealed class LayerTreeProviderTests
             72,
             ColorDepth.Bpc8,
             ColorProfileId.SRgb,
-            GroupLayer
-                .NewRoot(new SizeI(256, 256))
-                .WithChildren(ImmutableArray.Create<LayerNode>(bg))
+            GroupLayer.NewRoot(new SizeI(256, 256)).WithChildren(ImmutableArray.Create<LayerNode>(bg))
         );
         var dst = new byte[256 * 256 * 4];
         Assert.True(new LayerTreeCompositeProvider().RenderBaseTile(rev, new TileIndex(0, 0), dst));
@@ -51,9 +49,7 @@ public sealed class LayerTreeProviderTests
     [Fact]
     public async Task CompositeSampler_ReadsTreeComposite()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var doc = await e.Documents.CreateAsync(
             new SizeI(256, 256),
             72,

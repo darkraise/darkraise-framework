@@ -1,5 +1,5 @@
-using Darkraise.Imaging.Develop;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Primitives;
 using Xunit;
 
@@ -42,8 +42,7 @@ public sealed class CommitDevelopSpatialTests
     {
         using var h = DevelopTestHarness.TexturedDocument(520, 520, workerThreads: 1);
 
-        var result = await h.CommitDevelopAsync(Everything)
-            .WaitAsync(TimeSpan.FromSeconds(120), Ct);
+        var result = await h.CommitDevelopAsync(Everything).WaitAsync(TimeSpan.FromSeconds(120), Ct);
 
         Assert.True(result.Succeeded);
     }

@@ -1,6 +1,6 @@
 using Darkraise.Imaging;
-using Darkraise.Imaging.Documents; // ColorProfileId / EngineOptions live in the engine
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Documents; // ColorProfileId / EngineOptions live in the engine
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Color;
@@ -18,15 +18,9 @@ public sealed class ColorEngineTests
     [Fact]
     public async Task GetTransform_SameProfile_IsIdentity()
     {
-        await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-        );
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
         var t = engine.Color.GetTransform(
-            new ColorTransformKey(
-                ColorProfileId.SRgb,
-                ColorProfileId.SRgb,
-                PixelLayout.Bgra8Straight
-            )
+            new ColorTransformKey(ColorProfileId.SRgb, ColorProfileId.SRgb, PixelLayout.Bgra8Straight)
         );
         Assert.True(t.IsIdentity);
     }
@@ -34,15 +28,9 @@ public sealed class ColorEngineTests
     [Fact]
     public async Task SRgbToAdobe_IsNonIdentity_MapsWhiteToWhite_AlphaUntouched()
     {
-        await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-        );
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
         var t = engine.Color.GetTransform(
-            new ColorTransformKey(
-                ColorProfile.SRgb.Id,
-                ColorProfile.AdobeRgbCompatible.Id,
-                PixelLayout.Bgra8Straight
-            )
+            new ColorTransformKey(ColorProfile.SRgb.Id, ColorProfile.AdobeRgbCompatible.Id, PixelLayout.Bgra8Straight)
         );
         Assert.False(t.IsIdentity);
         var src = new byte[] { 255, 255, 255, 200 }; // opaque-ish white (BGRA)

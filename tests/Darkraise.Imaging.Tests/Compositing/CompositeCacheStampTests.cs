@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
@@ -17,8 +17,7 @@ public sealed class CompositeCacheStampTests
 
     private static int Rent(TileStore store) => store.Pool.Rent(TileFormat.Bgra8).Handle;
 
-    private static void Release(TileStore store, int handle) =>
-        store.Pool.Release(TileRef.Buffer(handle));
+    private static void Release(TileStore store, int handle) => store.Pool.Release(TileRef.Buffer(handle));
 
     // An overlapping invalidate refuses only the keys it dropped. Against one global generation, the
     // clean key below would be refused too, which is the doubling of composite work v0.24 measured.
@@ -32,15 +31,9 @@ public sealed class CompositeCacheStampTests
         cache.InvalidateKeys([Dirty], store.Pool);
 
         int clean = Rent(store);
-        Assert.Equal(
-            CompositeInsert.Inserted,
-            cache.TryInsertOrAcquire(Clean, clean, stamp, store.Pool, out _)
-        );
+        Assert.Equal(CompositeInsert.Inserted, cache.TryInsertOrAcquire(Clean, clean, stamp, store.Pool, out _));
         int dirty = Rent(store);
-        Assert.Equal(
-            CompositeInsert.Superseded,
-            cache.TryInsertOrAcquire(Dirty, dirty, stamp, store.Pool, out _)
-        );
+        Assert.Equal(CompositeInsert.Superseded, cache.TryInsertOrAcquire(Dirty, dirty, stamp, store.Pool, out _));
 
         Release(store, clean);
         Release(store, dirty);
@@ -59,10 +52,7 @@ public sealed class CompositeCacheStampTests
         cache.InvalidateKeys([Dirty], store.Pool); // nothing was cached under Dirty
 
         int candidate = Rent(store);
-        Assert.Equal(
-            CompositeInsert.Superseded,
-            cache.TryInsertOrAcquire(Dirty, candidate, stamp, store.Pool, out _)
-        );
+        Assert.Equal(CompositeInsert.Superseded, cache.TryInsertOrAcquire(Dirty, candidate, stamp, store.Pool, out _));
         Release(store, candidate);
     }
 
@@ -75,10 +65,7 @@ public sealed class CompositeCacheStampTests
         int stamp = cache.Generation;
 
         int candidate = Rent(store);
-        Assert.Equal(
-            CompositeInsert.Inserted,
-            cache.TryInsertOrAcquire(Dirty, candidate, stamp, store.Pool, out _)
-        );
+        Assert.Equal(CompositeInsert.Inserted, cache.TryInsertOrAcquire(Dirty, candidate, stamp, store.Pool, out _));
         Release(store, candidate);
         cache.DropAll(store.Pool);
     }
@@ -97,10 +84,7 @@ public sealed class CompositeCacheStampTests
         cache.InvalidateKeys([Clean], store.Pool);
 
         int candidate = Rent(store);
-        Assert.Equal(
-            CompositeInsert.Inserted,
-            cache.TryInsertOrAcquire(Dirty, candidate, stamp, store.Pool, out _)
-        );
+        Assert.Equal(CompositeInsert.Inserted, cache.TryInsertOrAcquire(Dirty, candidate, stamp, store.Pool, out _));
         Release(store, candidate);
         cache.DropAll(store.Pool);
     }
@@ -115,15 +99,9 @@ public sealed class CompositeCacheStampTests
         cache.InvalidateAll(store.Pool);
 
         int old = Rent(store);
-        Assert.Equal(
-            CompositeInsert.Superseded,
-            cache.TryInsertOrAcquire(Clean, old, before, store.Pool, out _)
-        );
+        Assert.Equal(CompositeInsert.Superseded, cache.TryInsertOrAcquire(Clean, old, before, store.Pool, out _));
         int fresh = Rent(store);
-        Assert.Equal(
-            CompositeInsert.Inserted,
-            cache.TryInsertOrAcquire(Clean, fresh, cache.Generation, store.Pool, out _)
-        );
+        Assert.Equal(CompositeInsert.Inserted, cache.TryInsertOrAcquire(Clean, fresh, cache.Generation, store.Pool, out _));
         Release(store, old);
         Release(store, fresh);
         cache.DropAll(store.Pool);
@@ -155,15 +133,7 @@ public sealed class CompositeCacheStampTests
         provider.Target = comp;
         long before = store.Diagnostics.CompositesRefused;
 
-        using (
-            comp.CompositeTile(
-                rev,
-                comp.TakeStamp(),
-                0,
-                new TileIndex(0, 0),
-                TestContext.Current.CancellationToken
-            )
-        ) { }
+        using (comp.CompositeTile(rev, comp.TakeStamp(), 0, new TileIndex(0, 0), TestContext.Current.CancellationToken)) { }
 
         Assert.Equal(before + 1, store.Diagnostics.CompositesRefused);
     }
@@ -193,13 +163,7 @@ public sealed class CompositeCacheStampTests
             render = Task.Run(
                 () =>
                 {
-                    using var _ = comp.CompositeTile(
-                        rev,
-                        comp.TakeStamp(),
-                        1,
-                        new TileIndex(0, 0),
-                        CancellationToken.None
-                    );
+                    using var _ = comp.CompositeTile(rev, comp.TakeStamp(), 1, new TileIndex(0, 0), CancellationToken.None);
                 },
                 ct
             );
@@ -219,12 +183,7 @@ public sealed class CompositeCacheStampTests
     private static (TileStore, DocumentRevision) Setup(int px)
     {
         var store = NewStore();
-        var content = TileSurface.CreateUniform(
-            new SizeI(px, px),
-            TileFormat.Bgra8,
-            0xFF202020ul,
-            store
-        );
+        var content = TileSurface.CreateUniform(new SizeI(px, px), TileFormat.Bgra8, 0xFF202020ul, store);
         var layer = new RasterLayer(
             new LayerCommon(
                 new LayerId(1),
@@ -242,9 +201,7 @@ public sealed class CompositeCacheStampTests
             content,
             new PointI(0, 0)
         );
-        var root = GroupLayer
-            .NewRoot(new SizeI(px, px))
-            .WithChildren(ImmutableArray.Create<LayerNode>(layer));
+        var root = GroupLayer.NewRoot(new SizeI(px, px)).WithChildren(ImmutableArray.Create<LayerNode>(layer));
         var rev = DocumentRevision.CreateInitial(
             new RevisionId(0),
             new SizeI(px, px),

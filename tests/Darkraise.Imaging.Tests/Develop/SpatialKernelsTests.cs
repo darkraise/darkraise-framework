@@ -1,5 +1,5 @@
-using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Develop;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Develop;
@@ -7,10 +7,7 @@ namespace Darkraise.Imaging.Tests.Develop;
 public sealed class SpatialKernelsTests
 {
     private static void Near(float expected, float actual, float tolerance) =>
-        Assert.True(
-            MathF.Abs(expected - actual) <= tolerance,
-            $"{actual} is not within {tolerance} of {expected}"
-        );
+        Assert.True(MathF.Abs(expected - actual) <= tolerance, $"{actual} is not within {tolerance} of {expected}");
 
     private static float[] Filled(int n, float v)
     {
@@ -78,14 +75,7 @@ public sealed class SpatialKernelsTests
         const int w = 8,
             h = 6;
         var dst = new float[w * h];
-        SpatialKernels.Gaussian(
-            Filled(w * h, 0.7f),
-            dst,
-            new float[w * h],
-            w,
-            h,
-            SpatialKernels.GaussianWeights(1.5f)
-        );
+        SpatialKernels.Gaussian(Filled(w * h, 0.7f), dst, new float[w * h], w, h, SpatialKernels.GaussianWeights(1.5f));
         Assert.All(dst, v => Near(0.7f, v, 1e-5f));
     }
 
@@ -133,15 +123,7 @@ public sealed class SpatialKernelsTests
 
         SpatialKernels.ToLumaChroma(r, g, b, n);
         for (int i = 0; i < n; i++)
-            Near(
-                WorkingLuma.Of(
-                    SrgbTransfer.Encode(r0[i]),
-                    SrgbTransfer.Encode(g0[i]),
-                    SrgbTransfer.Encode(b0[i])
-                ),
-                r[i],
-                1e-6f
-            );
+            Near(WorkingLuma.Of(SrgbTransfer.Encode(r0[i]), SrgbTransfer.Encode(g0[i]), SrgbTransfer.Encode(b0[i])), r[i], 1e-6f);
         SpatialKernels.FromLumaChroma(r, g, b, n);
 
         for (int i = 0; i < n; i++)
@@ -166,8 +148,7 @@ public sealed class SpatialKernelsTests
         Assert.Equal(expected.Length, actual.Length);
         for (int i = 0; i < expected.Length; i++)
             Assert.True(
-                BitConverter.SingleToInt32Bits(expected[i])
-                    == BitConverter.SingleToInt32Bits(actual[i]),
+                BitConverter.SingleToInt32Bits(expected[i]) == BitConverter.SingleToInt32Bits(actual[i]),
                 $"index {i}: {actual[i]} differs from {expected[i]}"
             );
     }

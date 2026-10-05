@@ -54,8 +54,7 @@ public sealed class DevelopPresetDetailTests
     [Fact]
     public void APresetFileFromBeforeV035_ReadsClarityAndDehazeAsZero()
     {
-        const string json =
-            """{"schemaVersion":1,"name":"Old","presence":{"vibrance":20,"saturation":5}}""";
+        const string json = """{"schemaVersion":1,"name":"Old","presence":{"vibrance":20,"saturation":5}}""";
 
         var preset = JsonSerializer.Deserialize(json, DevelopJsonContext.Default.DevelopPreset)!;
 
@@ -69,18 +68,8 @@ public sealed class DevelopPresetDetailTests
     {
         var parameters = Document with { Detail = Sharp };
 
-        var with = DevelopPreset.Capture(
-            parameters,
-            DevelopPresetGroups.Detail,
-            "x",
-            DevelopPresetSourceKind.Any
-        );
-        var without = DevelopPreset.Capture(
-            parameters,
-            DevelopPresetGroups.Tone,
-            "y",
-            DevelopPresetSourceKind.Any
-        );
+        var with = DevelopPreset.Capture(parameters, DevelopPresetGroups.Detail, "x", DevelopPresetSourceKind.Any);
+        var without = DevelopPreset.Capture(parameters, DevelopPresetGroups.Tone, "y", DevelopPresetSourceKind.Any);
 
         Assert.Equal(Sharp, with.Detail);
         Assert.Null(without.Detail);
@@ -91,10 +80,7 @@ public sealed class DevelopPresetDetailTests
     {
         var preset = new DevelopPreset { Name = "Sharp", Detail = Sharp };
         string json = JsonSerializer.Serialize(preset, DevelopJsonContext.Default.DevelopPreset);
-        Assert.Equal(
-            preset,
-            JsonSerializer.Deserialize(json, DevelopJsonContext.Default.DevelopPreset)
-        );
+        Assert.Equal(preset, JsonSerializer.Deserialize(json, DevelopJsonContext.Default.DevelopPreset));
     }
 
     [Fact]

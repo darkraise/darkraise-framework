@@ -1,9 +1,9 @@
 using System.Collections.Immutable;
 using System.Runtime.InteropServices;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Ops.Paint;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
@@ -16,55 +16,27 @@ public sealed class ColorSamplerTests
 
     private static RasterLayer MakeRasterLayer(LayerId id, TileSurface surface, PointI offset) =>
         new(
-            new LayerCommon(
-                id,
-                "Layer",
-                true,
-                1f,
-                1f,
-                BlendMode.Normal,
-                LayerLocks.None,
-                false,
-                null,
-                LayerEffectStack.Empty,
-                0
-            ),
+            new LayerCommon(id, "Layer", true, 1f, 1f, BlendMode.Normal, LayerLocks.None, false, null, LayerEffectStack.Empty, 0),
             surface,
             offset
         );
 
-    private static DocumentRevision RevisionWithLayers(
-        SizeI canvas,
-        ColorDepth depth,
-        params RasterLayer[] layers
-    )
+    private static DocumentRevision RevisionWithLayers(SizeI canvas, ColorDepth depth, params RasterLayer[] layers)
     {
         var builder = ImmutableArray.CreateBuilder<LayerNode>(layers.Length);
         foreach (var layer in layers)
             builder.Add(layer);
         var root = GroupLayer.NewRoot(canvas).WithChildren(builder.ToImmutable());
-        return DocumentRevision.CreateInitial(
-            new RevisionId(0),
-            canvas,
-            72.0,
-            depth,
-            ColorProfileId.SRgb,
-            root
-        );
+        return DocumentRevision.CreateInitial(new RevisionId(0), canvas, 72.0, depth, ColorProfileId.SRgb, root);
     }
 
     private static CompositeSampler NewCompositeSampler(TileStore store) =>
         new(new Compositor(new LayerTreeCompositeProvider(), store));
 
-    private static ulong PackBgra8(ColorRgba c) =>
-        (ulong)c.B | ((ulong)c.G << 8) | ((ulong)c.R << 16) | ((ulong)c.A << 24);
+    private static ulong PackBgra8(ColorRgba c) => (ulong)c.B | ((ulong)c.G << 8) | ((ulong)c.R << 16) | ((ulong)c.A << 24);
 
-    private static TileSurface UniformSurface(
-        TileStore store,
-        SizeI size,
-        TileFormat format,
-        ColorRgba color
-    ) => TileSurface.CreateUniform(size, format, PackBgra8(color), store);
+    private static TileSurface UniformSurface(TileStore store, SizeI size, TileFormat format, ColorRgba color) =>
+        TileSurface.CreateUniform(size, format, PackBgra8(color), store);
 
     // Alternating black/white pixels, opaque, over the whole physical tile — GetTileSpan always
     // returns the full 256x256 buffer regardless of the logical canvas size.
@@ -83,12 +55,7 @@ public sealed class ColorSamplerTests
         }
     }
 
-    private static TileSurface PaintedSurface(
-        TileStore store,
-        SizeI size,
-        TileFormat format,
-        Action<Span<byte>> paint
-    )
+    private static TileSurface PaintedSurface(TileStore store, SizeI size, TileFormat format, Action<Span<byte>> paint)
     {
         var blank = TileSurface.CreateUniform(size, format, 0ul, store);
         using var writer = new SurfaceWriter(blank, store);
@@ -133,15 +100,7 @@ public sealed class ColorSamplerTests
         return painted;
     }
 
-    private static void WritePixel16(
-        Span<byte> tile,
-        int x,
-        int y,
-        ushort b,
-        ushort g,
-        ushort r,
-        ushort a
-    )
+    private static void WritePixel16(Span<byte> tile, int x, int y, ushort b, ushort g, ushort r, ushort a)
     {
         const int t = TileFormat.TileSize;
         var channels = MemoryMarshal.Cast<byte, ushort>(tile.Slice((y * t + x) * 8, 8));
@@ -328,16 +287,8 @@ public sealed class ColorSamplerTests
         var bottomId = new LayerId(1);
         var topId = new LayerId(2);
 
-        var bottom = MakeRasterLayer(
-            bottomId,
-            UniformSurface(store, canvas, TileFormat.Bgra8, bottomColor),
-            default
-        );
-        var top = MakeRasterLayer(
-            topId,
-            UniformSurface(store, canvas, TileFormat.Bgra8, topColor),
-            default
-        );
+        var bottom = MakeRasterLayer(bottomId, UniformSurface(store, canvas, TileFormat.Bgra8, bottomColor), default);
+        var top = MakeRasterLayer(topId, UniformSurface(store, canvas, TileFormat.Bgra8, topColor), default);
         var rev = RevisionWithLayers(canvas, ColorDepth.Bpc8, bottom, top); // bottom -> top order
         var composite = NewCompositeSampler(store);
         var point = new PointD(4.5, 4.5);
@@ -423,13 +374,7 @@ public sealed class ColorSamplerTests
         var canvas = new SizeI(512, 300); // 2 tile columns x 2 tile rows of 256px tiles
         var leftColor = new ColorRgba(50, 60, 70, 255);
         var rightColor = new ColorRgba(200, 180, 160, 255);
-        var surface = PaintedTwoColumnSurface(
-            store,
-            canvas,
-            TileFormat.Bgra8,
-            leftColor,
-            rightColor
-        );
+        var surface = PaintedTwoColumnSurface(store, canvas, TileFormat.Bgra8, leftColor, rightColor);
         var layer = MakeRasterLayer(BackgroundId, surface, default);
         var rev = RevisionWithLayers(canvas, ColorDepth.Bpc8, layer);
         var composite = NewCompositeSampler(store);
@@ -517,17 +462,7 @@ public sealed class ColorSamplerTests
             oddA = 0xFFFF;
         ulong bgPacked = bgB | ((ulong)bgG << 16) | ((ulong)bgR << 32) | ((ulong)bgA << 48);
 
-        var surface = UniformSurfaceWithOnePixel16(
-            store,
-            canvas,
-            bgPacked,
-            2,
-            2,
-            oddB,
-            oddG,
-            oddR,
-            oddA
-        );
+        var surface = UniformSurfaceWithOnePixel16(store, canvas, bgPacked, 2, 2, oddB, oddG, oddR, oddA);
         var layer = MakeRasterLayer(BackgroundId, surface, default);
         var rev = RevisionWithLayers(canvas, ColorDepth.Bpc16, layer);
         var composite = NewCompositeSampler(store);

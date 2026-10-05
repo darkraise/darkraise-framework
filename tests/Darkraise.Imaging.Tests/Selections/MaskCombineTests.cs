@@ -1,8 +1,8 @@
 using System.Collections.Immutable;
-using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Tiles;
 using Xunit;
 
@@ -58,12 +58,7 @@ file static class TestMasks
         return MaskSurface.FromSurface(completed);
     }
 
-    public static MaskSurface SolidTile(
-        TileStore store,
-        SizeI size,
-        byte value,
-        out TileDeltaSet delta
-    )
+    public static MaskSurface SolidTile(TileStore store, SizeI size, byte value, out TileDeltaSet delta)
     {
         var src = MaskSurface.CreateUniform(size, 0);
         using var w = new SurfaceWriter(src.Surface, store);
@@ -83,14 +78,7 @@ public sealed class MaskCombineTests
         // (x=3, x=4); saturating add must read 255 across the join — no AA-seam dip.
         var left = TestMasks.HalfEdge(store, domain, seamX: 4, fromLeft: true);
         var right = TestMasks.HalfEdge(store, domain, seamX: 4, fromLeft: false);
-        var union = MaskCombine.Combine(
-            left,
-            right,
-            SelectionCombineMode.Add,
-            domain,
-            store,
-            out var delta
-        );
+        var union = MaskCombine.Combine(left, right, SelectionCombineMode.Add, domain, store, out var delta);
         using (var lease = union.Surface.ReadTile(new TileIndex(0, 0)))
         {
             Assert.Equal(255, lease.Pixels[3]); // pixel just left of the seam
@@ -108,27 +96,13 @@ public sealed class MaskCombineTests
         var a = MaskSurface.CreateUniform(new SizeI(4, 4), 200);
         var b = MaskSurface.CreateUniform(new SizeI(4, 4), 120);
 
-        var inter = MaskCombine.Combine(
-            a,
-            b,
-            SelectionCombineMode.Intersect,
-            domain,
-            store,
-            out var di
-        );
+        var inter = MaskCombine.Combine(a, b, SelectionCombineMode.Intersect, domain, store, out var di);
         Assert.True(inter.Surface.TryGetUniform(new TileIndex(0, 0), out var i));
         Assert.Equal(120ul, i);
         di.ReleaseAfters();
         di.Dispose();
 
-        var sub = MaskCombine.Combine(
-            a,
-            b,
-            SelectionCombineMode.Subtract,
-            domain,
-            store,
-            out var ds
-        );
+        var sub = MaskCombine.Combine(a, b, SelectionCombineMode.Subtract, domain, store, out var ds);
         Assert.True(sub.Surface.TryGetUniform(new TileIndex(0, 0), out var s));
         Assert.Equal(80ul, s);
         ds.ReleaseAfters();
@@ -187,9 +161,7 @@ public sealed class SelectionResidenceTests
 
         var selection = new DocumentSelection(SelectionState.FromMask(mask, 1), null, null);
         var content = TileSurface.CreateUniform(new SizeI(256, 256), TileFormat.Bgra8, 0ul, store);
-        var root = GroupLayer
-            .NewRoot(new SizeI(256, 256))
-            .WithChildren(ImmutableArray.Create<LayerNode>(Background(content)));
+        var root = GroupLayer.NewRoot(new SizeI(256, 256)).WithChildren(ImmutableArray.Create<LayerNode>(Background(content)));
         var rev = new DocumentRevision(
             new RevisionId(0),
             new SizeI(256, 256),

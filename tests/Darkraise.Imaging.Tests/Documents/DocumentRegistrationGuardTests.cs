@@ -1,11 +1,11 @@
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Dfp;
 using Darkraise.Imaging.Formats.Wic;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Recovery;
 using Darkraise.Imaging.Tests.Formats;
-using Darkraise.Imaging.Color;
-using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
 
@@ -27,8 +27,7 @@ public sealed class DocumentRegistrationGuardTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static void Refuse(object? sender, DocumentLifecycleEventArgs e)
     {
@@ -61,9 +60,7 @@ public sealed class DocumentRegistrationGuardTests
             engine.Documents.Changed += Refuse;
             try
             {
-                await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-                    await engine.Documents.OpenAsync(path, ct: Ct)
-                );
+                await Assert.ThrowsAsync<InvalidOperationException>(async () => await engine.Documents.OpenAsync(path, ct: Ct));
             }
             finally
             {
@@ -202,10 +199,7 @@ public sealed class DocumentRegistrationGuardTests
         var (_, revision) = TestDocs.TwoLayerRgb8(px: 64);
         try
         {
-            new RecoveryStore(sessionDir, Guid.NewGuid()).WriteSnapshot(
-                revision,
-                lastSnapshotted: null
-            );
+            new RecoveryStore(sessionDir, Guid.NewGuid()).WriteSnapshot(revision, lastSnapshotted: null);
         }
         finally
         {

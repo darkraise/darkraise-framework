@@ -3,14 +3,14 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.Json.Nodes;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Hardening;
-using Darkraise.Imaging.Text;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Gpu;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Text;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats;
@@ -27,33 +27,13 @@ public sealed class DfpManifestCapTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static async Task<Document> NewDoc(EngineRuntime engine) =>
-        await engine.Documents.CreateAsync(
-            new SizeI(16, 16),
-            72,
-            ColorDepth.Bpc8,
-            ColorProfileId.SRgb,
-            BackgroundFill.White,
-            Ct
-        );
+        await engine.Documents.CreateAsync(new SizeI(16, 16), 72, ColorDepth.Bpc8, ColorProfileId.SRgb, BackgroundFill.White, Ct);
 
     private static LayerCommon Common(string name) =>
-        new(
-            new LayerId(4242),
-            name,
-            true,
-            1f,
-            1f,
-            BlendMode.Normal,
-            LayerLocks.None,
-            false,
-            null,
-            LayerEffectStack.Empty,
-            0
-        );
+        new(new LayerId(4242), name, true, 1f, 1f, BlendMode.Normal, LayerLocks.None, false, null, LayerEffectStack.Empty, 0);
 
     private static TextStyle Style() => new() { FontFamily = "Segoe UI", SizePt = 12 };
 
@@ -66,11 +46,7 @@ public sealed class DfpManifestCapTests
             await using (var engine = NewEngine())
             {
                 var doc = await NewDoc(engine);
-                var added = await doc.ExecuteAsync(
-                    new AddLayerCommand(layer, LayerInsertion.AboveTop),
-                    null,
-                    Ct
-                );
+                var added = await doc.ExecuteAsync(new AddLayerCommand(layer, LayerInsertion.AboveTop), null, Ct);
                 Assert.True(added.Succeeded, added.Failure?.Message);
                 await engine.Documents.SaveAsync(doc, dfp, ct: Ct);
             }
@@ -90,10 +66,7 @@ public sealed class DfpManifestCapTests
     [Fact]
     public Task AnOverlongLayerName_IsRejectedOnReopen() =>
         AssertReopenRejects(
-            new FillLayer(
-                Common(new string('n', FormatCaps.LayerNameChars + 1)),
-                new FillContent.SolidFill(default)
-            )
+            new FillLayer(Common(new string('n', FormatCaps.LayerNameChars + 1)), new FillContent.SolidFill(default))
         );
 
     [Fact]
@@ -106,10 +79,7 @@ public sealed class DfpManifestCapTests
             new FillLayer(
                 Common("gradient"),
                 new FillContent.GradientFill(
-                    new Darkraise.Imaging.Documents.GradientSpec(
-                        stops.ToImmutable(),
-                        GradientKind.Linear
-                    ),
+                    new Darkraise.Imaging.Documents.GradientSpec(stops.ToImmutable(), GradientKind.Linear),
                     GradientPlacement.Default
                 )
             )
@@ -160,12 +130,7 @@ public sealed class DfpManifestCapTests
     [Fact]
     public Task AnOversizedTextContent_IsRejectedOnReopen() =>
         AssertInjectedNodeRejected(
-            TextNode(
-                new JsonObject
-                {
-                    ["padding"] = new string('x', (int)FormatCaps.TextContentBytes + 1),
-                }
-            )
+            TextNode(new JsonObject { ["padding"] = new string('x', (int)FormatCaps.TextContentBytes + 1) })
         );
 
     private static async Task AssertInjectedNodeRejected(JsonObject node)

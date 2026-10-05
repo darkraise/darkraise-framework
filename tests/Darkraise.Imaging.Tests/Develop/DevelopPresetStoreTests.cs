@@ -6,11 +6,7 @@ namespace Darkraise.Imaging.Tests.Develop;
 
 public sealed class DevelopPresetStoreTests : IDisposable
 {
-    private readonly string _root = Path.Combine(
-        Path.GetTempPath(),
-        "darkfoto-preset-tests",
-        Guid.NewGuid().ToString("N")
-    );
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "darkfoto-preset-tests", Guid.NewGuid().ToString("N"));
 
     public void Dispose()
     {
@@ -160,10 +156,7 @@ public sealed class DevelopPresetStoreTests : IDisposable
     {
         var store = new DevelopPresetStore(_root);
         Directory.CreateDirectory(_root);
-        File.WriteAllText(
-            Path.Combine(_root, "Hot.dfpreset"),
-            "{\"schemaVersion\":1,\"name\":\"Hot\",\"exposureEv\":900}"
-        );
+        File.WriteAllText(Path.Combine(_root, "Hot.dfpreset"), "{\"schemaVersion\":1,\"name\":\"Hot\",\"exposureEv\":900}");
 
         var scan = store.Scan();
 
@@ -188,8 +181,7 @@ public sealed class DevelopPresetStoreTests : IDisposable
     [InlineData("LPT9.txt")]
     [InlineData("Vivid.")]
     [InlineData("Vivid ")]
-    public void ReservedOrTrailingNamesAreRefused(string name) =>
-        Assert.NotNull(DevelopPresetStore.NameError(name));
+    public void ReservedOrTrailingNamesAreRefused(string name) => Assert.NotNull(DevelopPresetStore.NameError(name));
 
     [Fact]
     public void RenamingOnlyTheCaseWorks()

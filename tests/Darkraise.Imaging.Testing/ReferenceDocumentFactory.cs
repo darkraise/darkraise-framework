@@ -1,7 +1,7 @@
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 
@@ -20,11 +20,7 @@ public enum ReferenceDocumentKind
 
 public static class ReferenceDocumentFactory
 {
-    public static Task<Document> CreateAsync(
-        ReferenceDocumentKind kind,
-        EngineRuntime engine,
-        CancellationToken ct = default
-    ) =>
+    public static Task<Document> CreateAsync(ReferenceDocumentKind kind, EngineRuntime engine, CancellationToken ct = default) =>
         kind switch
         {
             ReferenceDocumentKind.Canvas4x4Synthetic => Canvas4x4Synthetic(engine, ct),
@@ -45,53 +41,23 @@ public static class ReferenceDocumentFactory
     // starts empty (unlike Ref24Mp10Layer, whose 9 AddLayerCommand calls are themselves undoable
     // entries). This is the shape scripted sessions that need an exact forward-step entry count (e.g.
     // the ≥200-step undo guarantee, doc 11) must build on — mirrors BudgetTests.cs's own template.
-    public static async Task<Document> Canvas24MpSingleLayer(
-        EngineRuntime engine,
-        CancellationToken ct = default
-    ) =>
+    public static async Task<Document> Canvas24MpSingleLayer(EngineRuntime engine, CancellationToken ct = default) =>
         await engine
-            .Documents.CreateAsync(
-                new SizeI(6000, 4000),
-                72,
-                ColorDepth.Bpc8,
-                ColorProfileId.SRgb,
-                BackgroundFill.White,
-                ct
-            )
+            .Documents.CreateAsync(new SizeI(6000, 4000), 72, ColorDepth.Bpc8, ColorProfileId.SRgb, BackgroundFill.White, ct)
             .ConfigureAwait(false);
 
-    public static async Task<Document> Canvas4x4Synthetic(
-        EngineRuntime engine,
-        CancellationToken ct = default
-    ) =>
+    public static async Task<Document> Canvas4x4Synthetic(EngineRuntime engine, CancellationToken ct = default) =>
         await engine
-            .Documents.CreateAsync(
-                new SizeI(4, 4),
-                72,
-                ColorDepth.Bpc8,
-                ColorProfileId.SRgb,
-                BackgroundFill.White,
-                ct
-            )
+            .Documents.CreateAsync(new SizeI(4, 4), 72, ColorDepth.Bpc8, ColorProfileId.SRgb, BackgroundFill.White, ct)
             .ConfigureAwait(false);
 
     // 24 MP background + 9 transparent raster layers stacked above it (10 layers total), well within
     // DocumentLimits — the scripted-session template for the ≥200-step undo guarantee (doc 14, doc 11).
-    public static async Task<Document> Ref24Mp10Layer(
-        EngineRuntime engine,
-        CancellationToken ct = default
-    )
+    public static async Task<Document> Ref24Mp10Layer(EngineRuntime engine, CancellationToken ct = default)
     {
         var size = new SizeI(6000, 4000);
         var doc = await engine
-            .Documents.CreateAsync(
-                size,
-                72,
-                ColorDepth.Bpc8,
-                ColorProfileId.SRgb,
-                BackgroundFill.White,
-                ct
-            )
+            .Documents.CreateAsync(size, 72, ColorDepth.Bpc8, ColorProfileId.SRgb, BackgroundFill.White, ct)
             .ConfigureAwait(false);
 
         var anchor = doc.CurrentRevision.Root.Children[0].Id;
@@ -122,9 +88,7 @@ public static class ReferenceDocumentFactory
                 )
                 .ConfigureAwait(false);
             if (!result.Succeeded)
-                throw new InvalidOperationException(
-                    $"Ref24Mp10Layer: AddLayerCommand failed: {result.Failure?.Message}"
-                );
+                throw new InvalidOperationException($"Ref24Mp10Layer: AddLayerCommand failed: {result.Failure?.Message}");
             anchor = id;
         }
         return doc;

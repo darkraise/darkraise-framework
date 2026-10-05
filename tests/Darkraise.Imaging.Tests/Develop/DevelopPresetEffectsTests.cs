@@ -23,12 +23,7 @@ public sealed class DevelopPresetEffectsTests
     [Fact]
     public void CapturingEffects_CarriesTheVignette_AndAppliesIt()
     {
-        var preset = DevelopPreset.Capture(
-            Vignetted,
-            DevelopPresetGroups.Effects,
-            "vignette",
-            DevelopPresetSourceKind.Any
-        );
+        var preset = DevelopPreset.Capture(Vignetted, DevelopPresetGroups.Effects, "vignette", DevelopPresetSourceKind.Any);
         Assert.Equal(DevelopPresetGroups.Effects, preset.Groups);
         Assert.Equal(Vignetted.Effects, preset.Effects);
         Assert.Equal(Vignetted.Effects, preset.AppliedTo(DevelopParameters.Defaults).Effects);
@@ -37,12 +32,7 @@ public sealed class DevelopPresetEffectsTests
     [Fact]
     public void APresetWithoutEffects_LeavesThemAlone()
     {
-        var preset = DevelopPreset.Capture(
-            Vignetted,
-            DevelopPresetGroups.Tone,
-            "tone",
-            DevelopPresetSourceKind.Any
-        );
+        var preset = DevelopPreset.Capture(Vignetted, DevelopPresetGroups.Tone, "tone", DevelopPresetSourceKind.Any);
         Assert.Null(preset.Effects);
         Assert.Equal(Vignetted.Effects, preset.AppliedTo(Vignetted).Effects);
     }
@@ -50,10 +40,7 @@ public sealed class DevelopPresetEffectsTests
     [Fact]
     public void Validate_ChecksTheEffectsGroup()
     {
-        var preset = new DevelopPreset
-        {
-            Effects = new EffectsSettings { Vignette = new VignetteSettings { Feather = 150 } },
-        };
+        var preset = new DevelopPreset { Effects = new EffectsSettings { Vignette = new VignetteSettings { Feather = 150 } } };
         Assert.Throws<DevelopParameterException>(() => preset.Validate());
     }
 }

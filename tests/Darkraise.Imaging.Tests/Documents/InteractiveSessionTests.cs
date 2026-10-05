@@ -1,9 +1,9 @@
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
 using Darkraise.Imaging.Formats.Raw;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
@@ -30,15 +30,10 @@ file sealed class BlockingScrubDescriptor(
 {
     public string DisplayName => "Blocking Scrub";
 
-    public IInteractiveHandler<float> CreateHandler(DocumentRevision baseline) =>
-        new Handler(id, started, release, refuse);
+    public IInteractiveHandler<float> CreateHandler(DocumentRevision baseline) => new Handler(id, started, release, refuse);
 
-    private sealed class Handler(
-        LayerId id,
-        TaskCompletionSource started,
-        TaskCompletionSource release,
-        bool refuse
-    ) : IInteractiveHandler<float>
+    private sealed class Handler(LayerId id, TaskCompletionSource started, TaskCompletionSource release, bool refuse)
+        : IInteractiveHandler<float>
     {
         public DocumentCommand BuildCommand(float value) =>
             new BlockingCommand(
@@ -128,15 +123,10 @@ public sealed class InteractiveSessionTests
     [Fact]
     public async Task LatestWins_CoalescesRapidParameterUpdates()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
         var doc = await NewDoc(e);
         var handler = new RecordingHandler();
-        using var s = doc.BeginInteractive(
-            new InteractiveDescriptor("Scrub", InteractiveCoalescing.LatestWins),
-            handler
-        );
+        using var s = doc.BeginInteractive(new InteractiveDescriptor("Scrub", InteractiveCoalescing.LatestWins), handler);
         for (int i = 0; i < 200; i++)
             s.Update(InteractiveInput.Parameters(i));
         await s.CommitAsync(TestContext.Current.CancellationToken);
@@ -147,15 +137,10 @@ public sealed class InteractiveSessionTests
     [Fact]
     public async Task PointQueue_PreservesEveryPointInOrder()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
         var doc = await NewDoc(e);
         var handler = new RecordingHandler();
-        using var s = doc.BeginInteractive(
-            new InteractiveDescriptor("Stroke", InteractiveCoalescing.PointQueue),
-            handler
-        );
+        using var s = doc.BeginInteractive(new InteractiveDescriptor("Stroke", InteractiveCoalescing.PointQueue), handler);
         for (int i = 0; i < 50; i++)
             s.Update(InteractiveInput.Pointer(new PointD(i, 0)));
         await s.CommitAsync(TestContext.Current.CancellationToken);
@@ -166,9 +151,7 @@ public sealed class InteractiveSessionTests
     [Fact]
     public async Task Commit_FoldsGestureIntoOneRevision()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
         var doc = await NewDoc(e);
         using var s = doc.BeginInteractive(
             new InteractiveDescriptor("Stroke", InteractiveCoalescing.PointQueue),
@@ -183,9 +166,7 @@ public sealed class InteractiveSessionTests
     [Fact]
     public async Task Cancel_RestoresPreSessionRevision()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
         var doc = await NewDoc(e);
         var before = doc.CurrentRevision;
         var s = doc.BeginInteractive(
@@ -200,9 +181,7 @@ public sealed class InteractiveSessionTests
     [Fact]
     public async Task ThrowingUpdateHandler_DoesNotWedgeSession()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
         var doc = await NewDoc(e);
         using var s = doc.BeginInteractive(
             new InteractiveDescriptor("Stroke", InteractiveCoalescing.PointQueue),
@@ -222,18 +201,14 @@ public sealed class InteractiveSessionTests
     [Fact]
     public async Task ACancelledCommit_LeavesTheSessionUsable()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
         var doc = await NewDoc(e);
         var session = doc.BeginInteractive(new LayerOpacityScrubDescriptor(BaseLayerId(doc)));
         await session.UpdateAsync(0.5f, TestContext.Current.CancellationToken);
 
         using var cts = new CancellationTokenSource();
         await cts.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            session.CommitAsync(cts.Token)
-        );
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => session.CommitAsync(cts.Token));
 
         // The session is alive: it previews, and it commits. Before this task both threw
         // "interactive session is closed" and the app worked around it by exiting and re-entering.
@@ -251,9 +226,7 @@ public sealed class InteractiveSessionTests
     [Fact]
     public async Task ACancelledCommit_KeepsTheInteractiveSlotHeld()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
         var ct = TestContext.Current.CancellationToken;
         var doc = await NewDoc(e);
         var session = doc.BeginInteractive(new LayerOpacityScrubDescriptor(BaseLayerId(doc)));
@@ -261,9 +234,7 @@ public sealed class InteractiveSessionTests
 
         using var cts = new CancellationTokenSource();
         await cts.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            session.CommitAsync(cts.Token)
-        );
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => session.CommitAsync(cts.Token));
 
         var refusal = Assert.Throws<InvalidOperationException>(() =>
             doc.BeginInteractive(new LayerOpacityScrubDescriptor(BaseLayerId(doc)))
@@ -279,18 +250,14 @@ public sealed class InteractiveSessionTests
     [Fact]
     public async Task ACancelledCommit_LeavesCancelAsyncSafe()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
         var doc = await NewDoc(e);
         var session = doc.BeginInteractive(new LayerOpacityScrubDescriptor(BaseLayerId(doc)));
         await session.UpdateAsync(0.5f, TestContext.Current.CancellationToken);
 
         using var cts = new CancellationTokenSource();
         await cts.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            session.CommitAsync(cts.Token)
-        );
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => session.CommitAsync(cts.Token));
 
         await session.CancelAsync(); // threw "interactive session is closed" before this task
     }
@@ -298,18 +265,14 @@ public sealed class InteractiveSessionTests
     [Fact]
     public async Task ASecondConcurrentCommit_IsRefused_AndRecordsOneHistoryEntry()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
         var ct = TestContext.Current.CancellationToken;
         var doc = await NewDoc(e);
         // Asynchronous continuations on both: the command parks the worker thread, so a continuation
         // resumed inline on it would deadlock the very wait it is signalling.
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var session = doc.BeginInteractive(
-            new BlockingScrubDescriptor(BaseLayerId(doc), started, release)
-        );
+        var session = doc.BeginInteractive(new BlockingScrubDescriptor(BaseLayerId(doc), started, release));
         await session.UpdateAsync(0.5f, ct);
 
         int before = doc.History.Snapshot.Entries.Length;
@@ -356,9 +319,7 @@ public sealed class InteractiveSessionTests
     [InlineData(true)] // ...and on the committed one, which always reaches port.DisposeAsync()
     public async Task ATerminalDuringACommitThatThenFails_LeavesTheDocumentReusable(bool viaDispose)
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
         var ct = TestContext.Current.CancellationToken;
         var doc = await NewDoc(e);
         var baseline = doc.CurrentRevision;
@@ -366,9 +327,7 @@ public sealed class InteractiveSessionTests
 
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var session = doc.BeginInteractive(
-            new BlockingScrubDescriptor(BaseLayerId(doc), started, release, refuse: true)
-        );
+        var session = doc.BeginInteractive(new BlockingScrubDescriptor(BaseLayerId(doc), started, release, refuse: true));
         await session.UpdateAsync(0.5f, ct);
 
         var commit = session.CommitAsync(ct);
@@ -420,18 +379,14 @@ public sealed class InteractiveSessionTests
     [InlineData(true)] // ...and before it, which is what the terminal's own in-flight branch guards
     public async Task ACommitThatFailsUnderANewSession_LeavesThatSessionIntact(bool newSessionFirst)
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
         var ct = TestContext.Current.CancellationToken;
         var doc = await NewDoc(e);
         var baseline = doc.CurrentRevision;
 
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var first = doc.BeginInteractive(
-            new BlockingScrubDescriptor(BaseLayerId(doc), started, release, refuse: true)
-        );
+        var first = doc.BeginInteractive(new BlockingScrubDescriptor(BaseLayerId(doc), started, release, refuse: true));
         await first.UpdateAsync(0.5f, ct);
 
         var commit = first.CommitAsync(ct);
@@ -477,9 +432,7 @@ public sealed class InteractiveSessionTests
     [Fact]
     public async Task ASucceededCommit_StillClosesTheSession()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
         var doc = await NewDoc(e);
         var session = doc.BeginInteractive(new LayerOpacityScrubDescriptor(BaseLayerId(doc)));
         await session.UpdateAsync(0.5f, TestContext.Current.CancellationToken);
@@ -503,9 +456,7 @@ public sealed class InteractiveSessionTests
     [Fact]
     public async Task ClosingTheDocument_ReleasesALiveSessionsBaselinePin()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
         var doc = await NewDoc(e);
         var baseline = doc.CurrentRevision;
         var session = doc.BeginInteractive(new LayerOpacityScrubDescriptor(BaseLayerId(doc)));
@@ -537,18 +488,14 @@ public sealed class InteractiveSessionTests
     [Fact]
     public async Task AFailedCommitsRevival_StandsDownOnAClosedDocument()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
         var ct = TestContext.Current.CancellationToken;
         var doc = await NewDoc(e);
         var baseline = doc.CurrentRevision;
 
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var session = doc.BeginInteractive(
-            new BlockingScrubDescriptor(BaseLayerId(doc), started, release, refuse: true)
-        );
+        var session = doc.BeginInteractive(new BlockingScrubDescriptor(BaseLayerId(doc), started, release, refuse: true));
         await session.UpdateAsync(0.5f, ct);
 
         using var reachedSeam = new ManualResetEventSlim();
@@ -567,10 +514,7 @@ public sealed class InteractiveSessionTests
             await started.Task.WaitAsync(HangGuard.Timeout, ct); // parked: the bake holds the write gate
             var close = e.Documents.CloseAsync(doc.Id); // Ctrl+W: parks on that same gate
             release.TrySetResult(); // the bake refuses, and the revival parks at the seam
-            Assert.True(
-                reachedSeam.Wait(HangGuard.Timeout, ct),
-                "the revival never reached the pre-pin seam"
-            );
+            Assert.True(reachedSeam.Wait(HangGuard.Timeout, ct), "the revival never reached the pre-pin seam");
             // The close takes the gate the bake just dropped and runs to completion while the revival is
             // held here. Bounded, because a close that has to wait on the revival is the deadlock the
             // OTHER shape of this fix would have introduced, and it must fail by name rather than hang.
@@ -601,9 +545,7 @@ public sealed class InteractiveSessionTests
     [Fact]
     public async Task ARevivedSessionsFreshPin_IsReleasedByTheDocumentsClose()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
         var ct = TestContext.Current.CancellationToken;
         var doc = await NewDoc(e);
         var baseline = doc.CurrentRevision;
@@ -611,9 +553,7 @@ public sealed class InteractiveSessionTests
 
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var session = doc.BeginInteractive(
-            new BlockingScrubDescriptor(BaseLayerId(doc), started, release, refuse: true)
-        );
+        var session = doc.BeginInteractive(new BlockingScrubDescriptor(BaseLayerId(doc), started, release, refuse: true));
         await session.UpdateAsync(0.5f, ct);
 
         var commit = session.CommitAsync(ct);
@@ -639,9 +579,7 @@ public sealed class InteractiveSessionTests
     [Fact]
     public async Task ARawSourcedDocument_EntersDevelop()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
         var doc = await NewDoc(e);
 
         var camera = new RawCameraColor(
@@ -652,22 +590,12 @@ public sealed class InteractiveSessionTests
             "ILCE-6400"
         );
         doc.SeedDevelopSourceForTests(
-            new RawFileSource(
-                "C:/photos/IMG_0001.ARW",
-                new string('a', 64),
-                doc.BaseRasterForTests(),
-                camera
-            )
+            new RawFileSource("C:/photos/IMG_0001.ARW", new string('a', 64), doc.BaseRasterForTests(), camera)
         );
 
-        await using var session = await doc.BeginDevelopAsync(
-            TestContext.Current.CancellationToken
-        );
+        await using var session = await doc.BeginDevelopAsync(TestContext.Current.CancellationToken);
 
         Assert.NotNull(session);
-        Assert.Equal(
-            "ILCE-6400",
-            Assert.IsType<RawFileSource>(doc.CurrentRevision.Develop!.Source).Camera.Model
-        );
+        Assert.Equal("ILCE-6400", Assert.IsType<RawFileSource>(doc.CurrentRevision.Develop!.Source).Camera.Model);
     }
 }

@@ -1,10 +1,10 @@
 ﻿using System.Collections.Immutable;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Clipboard;
 using Darkraise.Imaging.Formats.Wic;
-using Darkraise.Imaging.Selections;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Tiles;
 using Xunit;
 
@@ -29,8 +29,7 @@ public sealed class ClipboardSelectAllFastPathTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static ulong Pack(byte b, byte g, byte r, byte a) =>
-        b | ((ulong)g << 8) | ((ulong)r << 16) | ((ulong)a << 24);
+    private static ulong Pack(byte b, byte g, byte r, byte a) => b | ((ulong)g << 8) | ((ulong)r << 16) | ((ulong)a << 24);
 
     private static TileSurface DecodeDibV5(ClipboardPayload payload, TileStore store)
     {
@@ -137,19 +136,14 @@ public sealed class ClipboardSelectAllFastPathTests
     [Theory]
     [InlineData(ClipboardScope.ActiveLayerInSelection)]
     [InlineData(ClipboardScope.MergedInSelection)]
-    public async Task Copy_WithNoSelectionAtAll_AlsoClearsATransparentButColouredPixel(
-        ClipboardScope scope
-    )
+    public async Task Copy_WithNoSelectionAtAll_AlsoClearsATransparentButColouredPixel(ClipboardScope scope)
     {
         var copied = await CopyAsync(scope, cornerCoverage: 255, selected: false);
 
         // (2,3) is transparent-but-coloured on the named layer. Merged composites an OPAQUE layer below
         // it, so only the active-layer scope can see through to a zero alpha there — the merged arm
         // asserts the composite is unchanged by the clearing pass rather than that it clears anything.
-        Assert.Equal(
-            scope == ClipboardScope.ActiveLayerInSelection ? (0, 0, 0, 0) : (9, 19, 29, 255),
-            At(copied.Decoded, 2, 3)
-        );
+        Assert.Equal(scope == ClipboardScope.ActiveLayerInSelection ? (0, 0, 0, 0) : (9, 19, 29, 255), At(copied.Decoded, 2, 3));
         Assert.Equal((90, 80, 70, 255), At(copied.Decoded, 1, 1));
     }
 
@@ -169,11 +163,7 @@ public sealed class ClipboardSelectAllFastPathTests
 
     private sealed record Copied(TileSurface Decoded, TileStore Store);
 
-    private static async Task<Copied> CopyAsync(
-        ClipboardScope scope,
-        byte cornerCoverage,
-        bool selected = true
-    )
+    private static async Task<Copied> CopyAsync(ClipboardScope scope, byte cornerCoverage, bool selected = true)
     {
         var (store, revision) = Doc(new SizeI(8, 8), cornerCoverage, selected);
         var codec = new ClipboardCodec(new WicFactory(), store);
@@ -185,23 +175,14 @@ public sealed class ClipboardSelectAllFastPathTests
     {
         var (store, revision) = Doc(new SizeI(1024, 1024), cornerCoverage);
         var codec = new ClipboardCodec(new WicFactory(), store);
-        await codec.EncodeAsync(
-            revision,
-            ClipboardScope.ActiveLayerInSelection,
-            new LayerId(1),
-            Ct
-        );
+        await codec.EncodeAsync(revision, ClipboardScope.ActiveLayerInSelection, new LayerId(1), Ct);
     }
 
     // One opaque background layer and one named raster layer above it whose pixels vary per position,
     // including a transparent-but-coloured pixel at (2,3). The selection covers the whole canvas at 255
     // except its bottom-right corner pixel, which carries `cornerCoverage`: pass 255 and the mask is
     // uniformly opaque (fast path), pass 254 and the tile holding it is not (today's path).
-    private static (TileStore Store, DocumentRevision Revision) Doc(
-        SizeI size,
-        byte cornerCoverage,
-        bool selected = true
-    )
+    private static (TileStore Store, DocumentRevision Revision) Doc(SizeI size, byte cornerCoverage, bool selected = true)
     {
         var store = TileStore.CreateForTests(256L * 1024 * 1024);
         var below = TileSurface.CreateUniform(size, TileFormat.Bgra8, Pack(9, 19, 29, 255), store);

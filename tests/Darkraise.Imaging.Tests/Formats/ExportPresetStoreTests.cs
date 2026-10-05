@@ -1,9 +1,9 @@
 using System.Collections.Immutable;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Formats.Wic;
 using Darkraise.Imaging.Transforms;
-using Darkraise.Imaging.Color;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats;
@@ -73,11 +73,7 @@ public sealed class ExportPresetStoreTests
     [Fact]
     public void Load_MissingFile_ReturnsEmpty()
     {
-        string path = Path.Combine(
-            Path.GetTempPath(),
-            $"df-presets-{Guid.NewGuid():N}",
-            "export-presets.json"
-        );
+        string path = Path.Combine(Path.GetTempPath(), $"df-presets-{Guid.NewGuid():N}", "export-presets.json");
         var store = new ExportPresetStore(path);
 
         Assert.Empty(store.Load());

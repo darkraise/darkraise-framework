@@ -1,14 +1,14 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging.Adjustments;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
 using Darkraise.Imaging.Ops.Paint;
-using Darkraise.Imaging.Selections;
-using Darkraise.Imaging.Transforms.Commands;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms.Commands;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Paint;
@@ -24,26 +24,12 @@ public sealed class MaskStrokeTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
-    private static ulong Pack(ColorRgba c) =>
-        (ulong)c.B | ((ulong)c.G << 8) | ((ulong)c.R << 16) | ((ulong)c.A << 24);
+    private static ulong Pack(ColorRgba c) => (ulong)c.B | ((ulong)c.G << 8) | ((ulong)c.R << 16) | ((ulong)c.A << 24);
 
     private static LayerCommon Common(LayerId id, LayerLocks locks = LayerLocks.None) =>
-        new(
-            id,
-            $"L{id.Value}",
-            true,
-            1f,
-            1f,
-            BlendMode.Normal,
-            locks,
-            false,
-            null,
-            LayerEffectStack.Empty,
-            0
-        );
+        new(id, $"L{id.Value}", true, 1f, 1f, BlendMode.Normal, locks, false, null, LayerEffectStack.Empty, 0);
 
     private static RasterLayer Raster(
         LayerId id,
@@ -51,12 +37,7 @@ public sealed class MaskStrokeTests
         SizeI size,
         TileStore store,
         LayerLocks locks = LayerLocks.None
-    ) =>
-        new(
-            Common(id, locks),
-            TileSurface.CreateUniform(size, TileFormat.Bgra8, Pack(fill), store),
-            new PointI(0, 0)
-        );
+    ) => new(Common(id, locks), TileSurface.CreateUniform(size, TileFormat.Bgra8, Pack(fill), store), new PointI(0, 0));
 
     private static Document DocWith(EngineRuntime engine, SizeI size, params LayerNode[] layers)
     {
@@ -89,21 +70,12 @@ public sealed class MaskStrokeTests
     private static ColorRgba SampleComposite(Document doc, int x, int y)
     {
         var dst = new byte[TileFormat.Bgra8.BytesPerTile];
-        new LayerCompositor(TileFormat.Bgra8).CompositeRootTile(
-            doc.CurrentRevision,
-            new TileIndex(x >> 8, y >> 8),
-            dst
-        );
+        new LayerCompositor(TileFormat.Bgra8).CompositeRootTile(doc.CurrentRevision, new TileIndex(x >> 8, y >> 8), dst);
         int p = (((y & 255) << 8) | (x & 255)) * 4;
         return new ColorRgba(dst[p + 2], dst[p + 1], dst[p], dst[p + 3]);
     }
 
-    private static (byte B, byte G, byte R, byte A) LayerPixelAt(
-        Document doc,
-        LayerId layerId,
-        int x,
-        int y
-    )
+    private static (byte B, byte G, byte R, byte A) LayerPixelAt(Document doc, LayerId layerId, int x, int y)
     {
         var layer = (RasterLayer)doc.CurrentRevision.FindLayer(layerId)!;
         int lx = x - layer.Offset.X,
@@ -130,25 +102,17 @@ public sealed class MaskStrokeTests
         };
 
     private static void Dab(IInteractiveSession s, double x, double y) =>
-        s.Update(
-            InteractiveInput.Stroke(new StrokePoint(new PointD(x, y), 1f, PointerKind.Mouse, 0))
-        );
+        s.Update(InteractiveInput.Stroke(new StrokePoint(new PointD(x, y), 1f, PointerKind.Mouse, 0)));
 
     private static async Task AddRevealAllMask(Document doc, LayerId id)
     {
-        var r = await doc.ExecuteAsync(
-            new AddLayerMaskCommand(id, new MaskInitialContent.RevealAll()),
-            ct: Ct
-        );
+        var r = await doc.ExecuteAsync(new AddLayerMaskCommand(id, new MaskInitialContent.RevealAll()), ct: Ct);
         Assert.True(r.Succeeded);
     }
 
     private static async Task AddHideAllMask(Document doc, LayerId id)
     {
-        var r = await doc.ExecuteAsync(
-            new AddLayerMaskCommand(id, new MaskInitialContent.HideAll()),
-            ct: Ct
-        );
+        var r = await doc.ExecuteAsync(new AddLayerMaskCommand(id, new MaskInitialContent.HideAll()), ct: Ct);
         Assert.True(r.Succeeded);
     }
 
@@ -187,10 +151,7 @@ public sealed class MaskStrokeTests
         await AddRevealAllMask(doc, Background);
 
         var orange = new ColorRgba(255, 128, 0, 255);
-        Assert.Equal(
-            151,
-            (int)MathF.Round(HslMath.Luma601(255 / 255f, 128 / 255f, 0 / 255f) * 255f)
-        );
+        Assert.Equal(151, (int)MathF.Round(HslMath.Luma601(255 / 255f, 128 / 255f, 0 / 255f) * 255f));
 
         using (var session = doc.BeginBrushStroke(MaskStroke(Background, orange)))
         {
@@ -279,9 +240,7 @@ public sealed class MaskStrokeTests
     {
         await using var engine = NewEngine();
         var doc = SingleLayerDoc(engine, White);
-        var ex = Assert.Throws<InvalidLayerOperationException>(() =>
-            doc.BeginBrushStroke(MaskStroke(Background, Black))
-        );
+        var ex = Assert.Throws<InvalidLayerOperationException>(() => doc.BeginBrushStroke(MaskStroke(Background, Black)));
         Assert.Equal(LayerOperationError.MaskStateInvalid, ex.Reason);
     }
 
@@ -320,18 +279,13 @@ public sealed class MaskStrokeTests
         Assert.True(
             (
                 await doc.ExecuteAsync(
-                    new SetLayerPropertiesCommand(
-                        Background,
-                        new LayerPropertyChanges(Locks: LayerLocks.All)
-                    ),
+                    new SetLayerPropertiesCommand(Background, new LayerPropertyChanges(Locks: LayerLocks.All)),
                     ct: Ct
                 )
             ).Succeeded
         );
 
-        Assert.Throws<LayerLockedException>(() =>
-            doc.BeginBrushStroke(MaskStroke(Background, Black))
-        );
+        Assert.Throws<LayerLockedException>(() => doc.BeginBrushStroke(MaskStroke(Background, Black)));
     }
 
     [Fact]
@@ -344,12 +298,7 @@ public sealed class MaskStrokeTests
         var descriptor = MaskStroke(Background, Black) with
         {
             Tool = BrushToolKind.CloneStamp,
-            CloneOptions = new CloneOptions(
-                new PointD(60, 60),
-                Background,
-                Aligned: false,
-                SampleAllLayers: false
-            ),
+            CloneOptions = new CloneOptions(new PointD(60, 60), Background, Aligned: false, SampleAllLayers: false),
         };
         Assert.Throws<NotSupportedException>(() => doc.BeginBrushStroke(descriptor));
     }
@@ -369,9 +318,7 @@ public sealed class MaskStrokeTests
         // A preview is built from the stroke's baseline, which still holds the deleted node, so one landing
         // after the deletion would bring it back. Let the dab's preview land first.
         await ((InteractiveSession)session).WaitForIdleForTests();
-        Assert.True(
-            (await doc.ExecuteAsync(new DeleteLayerMaskCommand(Background), ct: Ct)).Succeeded
-        );
+        Assert.True((await doc.ExecuteAsync(new DeleteLayerMaskCommand(Background), ct: Ct)).Succeeded);
 
         var result = await session.CommitAsync(Ct);
         Assert.False(result.Succeeded);
@@ -398,11 +345,7 @@ public sealed class MaskStrokeTests
         // A preview is built from the stroke's baseline, which still holds the deleted node, so one landing
         // after the deletion would bring it back. Let the dab's preview land first.
         await ((InteractiveSession)session).WaitForIdleForTests();
-        Assert.True(
-            (
-                await doc.ExecuteAsync(new DeleteLayersCommand(ImmutableArray.Create(Top)), ct: Ct)
-            ).Succeeded
-        );
+        Assert.True((await doc.ExecuteAsync(new DeleteLayersCommand(ImmutableArray.Create(Top)), ct: Ct)).Succeeded);
         Assert.Null(doc.CurrentRevision.FindLayer(Top));
 
         var result = await session.CommitAsync(Ct);

@@ -1,8 +1,8 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging.Adjustments;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
@@ -56,9 +56,7 @@ public sealed class AdjustmentCompositeTests
             72,
             ColorDepth.Bpc8,
             ColorProfileId.SRgb,
-            GroupLayer
-                .NewRoot(new SizeI(256, 256))
-                .WithChildren(ImmutableArray.Create<LayerNode>(bg, adj))
+            GroupLayer.NewRoot(new SizeI(256, 256)).WithChildren(ImmutableArray.Create<LayerNode>(bg, adj))
         );
         var dst = new byte[256 * 256 * 4];
         new LayerCompositor(TileFormat.Bgra8).CompositeRootTile(rev, new TileIndex(0, 0), dst);
@@ -87,13 +85,7 @@ public sealed class AdjustmentCompositeTests
             TileSurface.CreateUniform(new SizeI(256, 256), TileFormat.Bgra8, gray, store),
             new PointI(0, 0)
         );
-        var mask = new LayerMask(
-            MaskSurface.CreateUniform(new SizeI(256, 256), 0),
-            0,
-            new PointI(0, 0),
-            true,
-            true
-        );
+        var mask = new LayerMask(MaskSurface.CreateUniform(new SizeI(256, 256), 0), 0, new PointI(0, 0), true, true);
         var adj = new AdjustmentLayer(
             new LayerCommon(
                 new LayerId(2),
@@ -117,9 +109,7 @@ public sealed class AdjustmentCompositeTests
             72,
             ColorDepth.Bpc8,
             ColorProfileId.SRgb,
-            GroupLayer
-                .NewRoot(new SizeI(256, 256))
-                .WithChildren(ImmutableArray.Create<LayerNode>(bg, adj))
+            GroupLayer.NewRoot(new SizeI(256, 256)).WithChildren(ImmutableArray.Create<LayerNode>(bg, adj))
         );
         var dst = new byte[256 * 256 * 4];
         new LayerCompositor(TileFormat.Bgra8).CompositeRootTile(rev, new TileIndex(0, 0), dst);
@@ -173,9 +163,7 @@ public sealed class AdjustmentCompositeTests
             72,
             ColorDepth.Bpc8,
             ColorProfileId.SRgb,
-            GroupLayer
-                .NewRoot(new SizeI(256, 256))
-                .WithChildren(ImmutableArray.Create<LayerNode>(bg, adj))
+            GroupLayer.NewRoot(new SizeI(256, 256)).WithChildren(ImmutableArray.Create<LayerNode>(bg, adj))
         );
         var dst = new byte[256 * 256 * 4];
         new LayerCompositor(TileFormat.Bgra8).CompositeRootTile(rev, new TileIndex(0, 0), dst);
@@ -247,13 +235,7 @@ public sealed class AdjustmentCompositeTests
         }
 
         var withNoMask = Composite(null);
-        var revealAll = new LayerMask(
-            MaskSurface.CreateUniform(size, 255),
-            255,
-            new PointI(0, 0),
-            true,
-            true
-        );
+        var revealAll = new LayerMask(MaskSurface.CreateUniform(size, 255), 255, new PointI(0, 0), true, true);
         var withRevealAllMask = Composite(revealAll);
 
         Assert.Equal(withNoMask, withRevealAllMask);

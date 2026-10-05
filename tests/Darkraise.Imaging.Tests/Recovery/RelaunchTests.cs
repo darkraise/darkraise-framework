@@ -1,9 +1,9 @@
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Recovery;
 using Darkraise.Imaging.Tests.Formats;
-using Darkraise.Imaging.Color;
-using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
 
@@ -24,9 +24,7 @@ file sealed class FillTileCommand(TileIndex tile, byte value) : DocumentCommand
         var s = w.Complete(out var delta);
         ctx.RecordDelta(delta);
         ctx.MarkDirty(new RectI(tile.X * 256, tile.Y * 256, 256, 256));
-        return ctx.With(
-            root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s, node.Offset))
-        );
+        return ctx.With(root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s, node.Offset)));
     }
 }
 
@@ -135,10 +133,7 @@ public sealed class RelaunchTests
     [Fact]
     public void SessionLock_IsDead_FalseWhileHeld_TrueAfterRelease()
     {
-        string lockPath = Path.Combine(
-            Directory.CreateTempSubdirectory("df-relaunch-lock-").FullName,
-            "session.lock"
-        );
+        string lockPath = Path.Combine(Directory.CreateTempSubdirectory("df-relaunch-lock-").FullName, "session.lock");
         using (SessionLock.Acquire(lockPath))
         {
             Assert.False(SessionLock.IsDead(lockPath));
@@ -161,12 +156,7 @@ public sealed class RelaunchTests
             using var held = new ManualResetEventSlim();
             var holder = new Thread(() =>
             {
-                using var fs = new FileStream(
-                    lockPath,
-                    FileMode.Open,
-                    FileAccess.Read,
-                    FileShare.None
-                );
+                using var fs = new FileStream(lockPath, FileMode.Open, FileAccess.Read, FileShare.None);
                 held.Set();
                 Thread.Sleep(10); // far under IsDead's total retry budget: releases before it exhausts
             });
@@ -201,12 +191,7 @@ public sealed class RelaunchTests
             {
                 try
                 {
-                    using var fs = new FileStream(
-                        lockPath,
-                        FileMode.Open,
-                        FileAccess.Read,
-                        FileShare.None
-                    );
+                    using var fs = new FileStream(lockPath, FileMode.Open, FileAccess.Read, FileShare.None);
                     held.Set();
                     release.Wait(Ct);
                 }

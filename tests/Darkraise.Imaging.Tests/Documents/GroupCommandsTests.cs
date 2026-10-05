@@ -1,8 +1,8 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
@@ -13,19 +13,7 @@ public sealed class GroupCommandsTests
 {
     private static RasterLayer NewRaster(LayerId id) =>
         new(
-            new LayerCommon(
-                id,
-                "L",
-                true,
-                1f,
-                1f,
-                BlendMode.Normal,
-                LayerLocks.None,
-                false,
-                null,
-                LayerEffectStack.Empty,
-                0
-            ),
+            new LayerCommon(id, "L", true, 1f, 1f, BlendMode.Normal, LayerLocks.None, false, null, LayerEffectStack.Empty, 0),
             TileSurface.CreateUniform(new SizeI(128, 128), TileFormat.Bgra8, 0ul),
             new PointI(0, 0)
         );
@@ -82,21 +70,13 @@ public sealed class GroupCommandsTests
     public async Task Group_Then_Ungroup_RoundTrips()
     {
         var (doc, a, b) = await TwoLayerDoc();
-        await doc.ExecuteAsync(
-            new GroupLayersCommand([a, b]),
-            null,
-            TestContext.Current.CancellationToken
-        );
+        await doc.ExecuteAsync(new GroupLayersCommand([a, b]), null, TestContext.Current.CancellationToken);
         var grp = doc.CurrentRevision.Root.Children[0];
         Assert.IsType<GroupLayer>(grp);
         Assert.Equal(BlendMode.PassThrough, grp.BlendMode);
         Assert.Equal(2, ((GroupLayer)grp).Children.Length);
 
-        await doc.ExecuteAsync(
-            new UngroupCommand(grp.Id),
-            null,
-            TestContext.Current.CancellationToken
-        );
+        await doc.ExecuteAsync(new UngroupCommand(grp.Id), null, TestContext.Current.CancellationToken);
         Assert.Equal(2, doc.CurrentRevision.Root.Children.Length);
         Assert.All(doc.CurrentRevision.Root.Children, c => Assert.IsType<RasterLayer>(c));
         // Bottom -> top order must match the pre-group order; a reversed splice must fail this.
@@ -108,11 +88,7 @@ public sealed class GroupCommandsTests
     public async Task Group_EmptySelection_FailsGracefully()
     {
         var (doc, _, _) = await TwoLayerDoc();
-        var result = await doc.ExecuteAsync(
-            new GroupLayersCommand([]),
-            null,
-            TestContext.Current.CancellationToken
-        );
+        var result = await doc.ExecuteAsync(new GroupLayersCommand([]), null, TestContext.Current.CancellationToken);
         Assert.False(result.Succeeded);
         Assert.Equal(nameof(LayerOperationError.UnknownLayer), result.Failure!.Code);
     }
@@ -121,20 +97,12 @@ public sealed class GroupCommandsTests
     public async Task Group_NestedChild_InsertsInsideNestedParent()
     {
         var (doc, a, b) = await TwoLayerDoc();
-        await doc.ExecuteAsync(
-            new GroupLayersCommand([a, b]),
-            null,
-            TestContext.Current.CancellationToken
-        );
+        await doc.ExecuteAsync(new GroupLayersCommand([a, b]), null, TestContext.Current.CancellationToken);
         var outerId = doc.CurrentRevision.Root.Children[0].Id;
 
         // Group a single child of the outer group: its common parent is the outer group, not
         // root, exercising the FindGroup post-removal re-location branch.
-        await doc.ExecuteAsync(
-            new GroupLayersCommand([a]),
-            null,
-            TestContext.Current.CancellationToken
-        );
+        await doc.ExecuteAsync(new GroupLayersCommand([a]), null, TestContext.Current.CancellationToken);
 
         var root = doc.CurrentRevision.Root;
         Assert.Single(root.Children);
@@ -155,17 +123,9 @@ public sealed class GroupCommandsTests
     public async Task Group_IdsSpanningDifferentParents_Fails()
     {
         var (doc, a, b) = await TwoLayerDoc();
-        await doc.ExecuteAsync(
-            new GroupLayersCommand([a]),
-            null,
-            TestContext.Current.CancellationToken
-        ); // a now sits inside a group; b remains a root-level sibling
+        await doc.ExecuteAsync(new GroupLayersCommand([a]), null, TestContext.Current.CancellationToken); // a now sits inside a group; b remains a root-level sibling
 
-        var result = await doc.ExecuteAsync(
-            new GroupLayersCommand([a, b]),
-            null,
-            TestContext.Current.CancellationToken
-        );
+        var result = await doc.ExecuteAsync(new GroupLayersCommand([a, b]), null, TestContext.Current.CancellationToken);
 
         Assert.False(result.Succeeded);
         Assert.Equal(nameof(LayerOperationError.UnknownLayer), result.Failure!.Code);
@@ -185,24 +145,12 @@ public sealed class GroupCommandsTests
     public async Task SetClipping_OnRaster_Sets_And_OnGroup_Rejected()
     {
         var (doc, a, b) = await TwoLayerDoc();
-        await doc.ExecuteAsync(
-            new SetClippingCommand(b, true),
-            null,
-            TestContext.Current.CancellationToken
-        );
+        await doc.ExecuteAsync(new SetClippingCommand(b, true), null, TestContext.Current.CancellationToken);
         Assert.True(doc.CurrentRevision.FindLayer(b)!.ClipsToBelow);
 
-        await doc.ExecuteAsync(
-            new GroupLayersCommand([a, b]),
-            null,
-            TestContext.Current.CancellationToken
-        );
+        await doc.ExecuteAsync(new GroupLayersCommand([a, b]), null, TestContext.Current.CancellationToken);
         var g = doc.CurrentRevision.Root.Children[0].Id;
-        var r = await doc.ExecuteAsync(
-            new SetClippingCommand(g, true),
-            null,
-            TestContext.Current.CancellationToken
-        );
+        var r = await doc.ExecuteAsync(new SetClippingCommand(g, true), null, TestContext.Current.CancellationToken);
         Assert.Equal(nameof(LayerOperationError.ClipGroup), r.Failure!.Code);
     }
 
@@ -210,11 +158,7 @@ public sealed class GroupCommandsTests
     public async Task Group_MiddleLayer_InsertsAtItsOwnPosition()
     {
         var (doc, x, y, z) = await ThreeLayerDoc();
-        await doc.ExecuteAsync(
-            new GroupLayersCommand([y]),
-            null,
-            TestContext.Current.CancellationToken
-        );
+        await doc.ExecuteAsync(new GroupLayersCommand([y]), null, TestContext.Current.CancellationToken);
 
         var root = doc.CurrentRevision.Root;
         Assert.Equal(3, root.Children.Length);
@@ -231,11 +175,7 @@ public sealed class GroupCommandsTests
         var (doc, x, y, z) = await ThreeLayerDoc();
         // Selected top-first ([z, y]) to prove insertion/stacking order comes from the
         // parent's children, not from the order ids were passed in.
-        await doc.ExecuteAsync(
-            new GroupLayersCommand([z, y]),
-            null,
-            TestContext.Current.CancellationToken
-        );
+        await doc.ExecuteAsync(new GroupLayersCommand([z, y]), null, TestContext.Current.CancellationToken);
 
         var root = doc.CurrentRevision.Root;
         Assert.Equal(2, root.Children.Length);

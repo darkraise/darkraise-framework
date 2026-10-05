@@ -1,11 +1,11 @@
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Selections.Commands;
-using Darkraise.Imaging.Viewports;
-using Darkraise.Imaging.Color;
-using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Viewports;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Viewports;
@@ -19,16 +19,10 @@ public sealed class QuickMaskOverlayTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static ViewportSpec OneToOne(int width, int height) =>
-        new(
-            new RectD(0, 0, width, height),
-            1.0,
-            new SizeI(width, height),
-            MonitorProfileId.Default
-        );
+        new(new RectD(0, 0, width, height), 1.0, new SizeI(width, height), MonitorProfileId.Default);
 
     private static byte[] Frame(int width, int height, byte b, byte g, byte r, byte a)
     {
@@ -49,8 +43,7 @@ public sealed class QuickMaskOverlayTests
         return (buffer[p], buffer[p + 1], buffer[p + 2], buffer[p + 3]);
     }
 
-    private static QuickMaskState Uniform(SizeI size, byte value) =>
-        new(MaskSurface.CreateUniform(size, value), Red, 0.5f);
+    private static QuickMaskState Uniform(SizeI size, byte value) => new(MaskSurface.CreateUniform(size, value), Red, 0.5f);
 
     [Theory]
     [InlineData(0, 64, 64, 192, 255)]
@@ -61,15 +54,7 @@ public sealed class QuickMaskOverlayTests
         var size = new SizeI(4, 4);
         var buffer = Frame(4, 4, 128, 128, 128, 255);
 
-        QuickMaskOverlay.Blend(
-            Uniform(size, m),
-            size,
-            OneToOne(4, 4),
-            buffer,
-            16,
-            new RectI(0, 0, 4, 4),
-            Ct
-        );
+        QuickMaskOverlay.Blend(Uniform(size, m), size, OneToOne(4, 4), buffer, 16, new RectI(0, 0, 4, 4), Ct);
 
         Assert.Equal((b, g, r, a), Pixel(buffer, 16, 1, 1));
     }
@@ -80,15 +65,7 @@ public sealed class QuickMaskOverlayTests
         var size = new SizeI(4, 4);
         var buffer = Frame(4, 4, 0, 0, 0, 0);
 
-        QuickMaskOverlay.Blend(
-            Uniform(size, 0),
-            size,
-            OneToOne(4, 4),
-            buffer,
-            16,
-            new RectI(0, 0, 4, 4),
-            Ct
-        );
+        QuickMaskOverlay.Blend(Uniform(size, 0), size, OneToOne(4, 4), buffer, 16, new RectI(0, 0, 4, 4), Ct);
 
         Assert.Equal(((byte)0, (byte)0, (byte)128, (byte)128), Pixel(buffer, 16, 2, 2));
     }
@@ -99,15 +76,7 @@ public sealed class QuickMaskOverlayTests
         var canvas = new SizeI(4, 4);
         var buffer = Frame(8, 4, 10, 20, 30, 40);
 
-        QuickMaskOverlay.Blend(
-            Uniform(canvas, 0),
-            canvas,
-            OneToOne(8, 4),
-            buffer,
-            32,
-            new RectI(0, 0, 8, 4),
-            Ct
-        );
+        QuickMaskOverlay.Blend(Uniform(canvas, 0), canvas, OneToOne(8, 4), buffer, 32, new RectI(0, 0, 8, 4), Ct);
 
         Assert.Equal(((byte)10, (byte)20, (byte)30, (byte)40), Pixel(buffer, 32, 6, 1));
         Assert.NotEqual(((byte)10, (byte)20, (byte)30, (byte)40), Pixel(buffer, 32, 1, 1));
@@ -126,32 +95,16 @@ public sealed class QuickMaskOverlayTests
             Ct
         );
         var selected = await doc.ExecuteAsync(
-            new SetSelectionShapeCommand(
-                new RectangleShape(new RectD(0, 0, 256, 256)),
-                SelectionCombineMode.Replace
-            ),
+            new SetSelectionShapeCommand(new RectangleShape(new RectD(0, 0, 256, 256)), SelectionCombineMode.Replace),
             null,
             Ct
         );
         Assert.True(selected.Succeeded);
         var quickMask = new QuickMaskState(doc.CurrentRevision.Selection.Active.Mask, Red, 0.5f);
-        var spec = new ViewportSpec(
-            new RectD(0, 0, 512, 256),
-            0.5,
-            new SizeI(256, 128),
-            MonitorProfileId.Default
-        );
+        var spec = new ViewportSpec(new RectD(0, 0, 512, 256), 0.5, new SizeI(256, 128), MonitorProfileId.Default);
         var buffer = Frame(256, 128, 128, 128, 128, 255);
 
-        QuickMaskOverlay.Blend(
-            quickMask,
-            new SizeI(512, 256),
-            spec,
-            buffer,
-            1024,
-            new RectI(0, 0, 256, 128),
-            Ct
-        );
+        QuickMaskOverlay.Blend(quickMask, new SizeI(512, 256), spec, buffer, 1024, new RectI(0, 0, 256, 128), Ct);
 
         Assert.Equal(((byte)128, (byte)128, (byte)128, (byte)255), Pixel(buffer, 1024, 100, 50));
         Assert.Equal(((byte)64, (byte)64, (byte)192, (byte)255), Pixel(buffer, 1024, 200, 50));
@@ -176,12 +129,7 @@ public sealed class QuickMaskOverlayTests
         byte[]? latest = null;
         int stride = 0;
         using var vp = doc.CreateViewport(
-            new ViewportSpec(
-                new RectD(0, 0, size, size),
-                1.0,
-                new SizeI(size, size),
-                MonitorProfileId.Default
-            )
+            new ViewportSpec(new RectD(0, 0, size, size), 1.0, new SizeI(size, size), MonitorProfileId.Default)
         );
         vp.FrameAvailable += f =>
         {
@@ -214,17 +162,12 @@ public sealed class QuickMaskOverlayTests
             Ct
         );
         var selected = await doc.ExecuteAsync(
-            new SetSelectionShapeCommand(
-                new RectangleShape(new RectD(0, 0, 32, 64)),
-                SelectionCombineMode.Replace
-            ),
+            new SetSelectionShapeCommand(new RectangleShape(new RectD(0, 0, 32, 64)), SelectionCombineMode.Replace),
             null,
             Ct
         );
         Assert.True(selected.Succeeded);
-        Assert.True(
-            (await doc.ExecuteAsync(new EnterQuickMaskCommand(Red, 0.5f), null, Ct)).Succeeded
-        );
+        Assert.True((await doc.ExecuteAsync(new EnterQuickMaskCommand(Red, 0.5f), null, Ct)).Succeeded);
         return doc;
     }
 
@@ -250,9 +193,6 @@ public sealed class QuickMaskOverlayTests
         var (pixels, stride) = await FirstFrame(doc, 64);
 
         var (b, g, r, _) = Pixel(pixels, stride, 48, 32);
-        Assert.True(
-            Math.Abs(r - g) <= 2 && Math.Abs(r - b) <= 2,
-            $"Develop showed a tint: B{b} G{g} R{r}"
-        );
+        Assert.True(Math.Abs(r - g) <= 2 && Math.Abs(r - b) <= 2, $"Develop showed a tint: B{b} G{g} R{r}");
     }
 }

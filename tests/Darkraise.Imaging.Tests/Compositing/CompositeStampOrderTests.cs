@@ -1,7 +1,7 @@
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
@@ -21,9 +21,7 @@ file sealed class FillTileCommand(TileIndex tile, byte value) : DocumentCommand
         var s = w.Complete(out var delta);
         ctx.RecordDelta(delta);
         ctx.MarkDirty(new RectI(tile.X * 256, tile.Y * 256, 256, 256));
-        return ctx.With(
-            root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s, node.Offset))
-        );
+        return ctx.With(root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s, node.Offset)));
     }
 }
 
@@ -33,18 +31,10 @@ public sealed class CompositeStampOrderTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static Task<Document> NewDoc(EngineRuntime e) =>
-        e.Documents.CreateAsync(
-            new SizeI(512, 512),
-            72,
-            ColorDepth.Bpc8,
-            ColorProfileId.SRgb,
-            BackgroundFill.White,
-            Ct
-        );
+        e.Documents.CreateAsync(new SizeI(512, 512), 72, ColorDepth.Bpc8, ColorProfileId.SRgb, BackgroundFill.White, Ct);
 
     // What the shared cache now serves for K must equal a composite of the current revision made by a
     // private compositor that has never cached anything.
@@ -53,13 +43,7 @@ public sealed class CompositeStampOrderTests
         using var fresh = doc.PinForComposite();
         using var served = doc.Compositor.CompositeTile(fresh.Revision, fresh.Stamp, 0, K, Ct);
         using var truthCompositor = new Compositor(new LayerTreeCompositeProvider(), e.Store);
-        using var truth = truthCompositor.CompositeTile(
-            fresh.Revision,
-            truthCompositor.TakeStamp(),
-            0,
-            K,
-            Ct
-        );
+        using var truth = truthCompositor.CompositeTile(fresh.Revision, truthCompositor.TakeStamp(), 0, K, Ct);
         Assert.True(
             served.Pixels.SequenceEqual(truth.Pixels),
             "the shared cache serves a picture of a superseded revision for the edited tile"
@@ -77,9 +61,7 @@ public sealed class CompositeStampOrderTests
         doc.BetweenStampAndPinForTests = () =>
         {
             doc.BetweenStampAndPinForTests = null;
-            doc.ExecuteAsync(new FillTileCommand(K, 0x11), ct: CancellationToken.None)
-                .GetAwaiter()
-                .GetResult();
+            doc.ExecuteAsync(new FillTileCommand(K, 0x11), ct: CancellationToken.None).GetAwaiter().GetResult();
         };
 
         using (var pin = doc.PinForComposite())
@@ -131,18 +113,13 @@ public sealed class CompositeStampOrderTests
         {
             doc.BetweenStampAndPinForTests = null;
             seamRan = true;
-            doc.ExecuteAsync(new FillTileCommand(K, 0x33), ct: CancellationToken.None)
-                .GetAwaiter()
-                .GetResult();
+            doc.ExecuteAsync(new FillTileCommand(K, 0x33), ct: CancellationToken.None).GetAwaiter().GetResult();
         };
 
         vp.RequestFullFrame();
         Assert.True(arrived.Wait(TimeSpan.FromSeconds(30), Ct), "the viewport produced no frame");
         await Task.Delay(200, Ct); // let the render the edit scheduled finish before teardown
 
-        Assert.True(
-            seamRan,
-            "RenderDirector pinned its revision without going through PinForComposite"
-        );
+        Assert.True(seamRan, "RenderDirector pinned its revision without going through PinForComposite");
     }
 }

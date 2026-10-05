@@ -1,10 +1,10 @@
 using System.Collections.Immutable;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Ops.Paint;
 using Darkraise.Imaging.Ops.Paint.Commands;
-using Darkraise.Imaging.Selections;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Tiles;
 using Xunit;
 // Aliased deliberately. There are TWO types called GradientSpec and two called GradientPlacement — the
@@ -29,16 +29,12 @@ public sealed class GradientFillTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static ulong Pack8(byte b, byte g, byte r, byte a) =>
         (ulong)b | ((ulong)g << 8) | ((ulong)r << 16) | ((ulong)a << 24);
 
-    private static (EngineRuntime Engine, Document Doc, LayerId Layer) Flat(
-        SizeI size,
-        ColorRgba ground
-    )
+    private static (EngineRuntime Engine, Document Doc, LayerId Layer) Flat(SizeI size, ColorRgba ground)
     {
         var engine = NewEngine();
         var content = TileSurface.CreateUniform(
@@ -121,12 +117,7 @@ public sealed class GradientFillTests
         await using var _ = engine;
 
         var result = await doc.ExecuteAsync(
-            new GradientFillCommand(
-                layer,
-                TwoStops(Black, White),
-                Linear(new PointD(0, 0), new PointD(15, 0)),
-                1f
-            ),
+            new GradientFillCommand(layer, TwoStops(Black, White), Linear(new PointD(0, 0), new PointD(15, 0)), 1f),
             null,
             Ct
         );
@@ -148,15 +139,8 @@ public sealed class GradientFillTests
         var (engine, doc, layer) = Flat(new SizeI(16, 8), White);
         await using var _ = engine;
 
-        var placement = Linear(new PointD(8, 4), new PointD(16, 4)) with
-        {
-            Shape = GradientShape.Radial,
-        };
-        var result = await doc.ExecuteAsync(
-            new GradientFillCommand(layer, TwoStops(Black, White), placement, 1f),
-            null,
-            Ct
-        );
+        var placement = Linear(new PointD(8, 4), new PointD(16, 4)) with { Shape = GradientShape.Radial };
+        var result = await doc.ExecuteAsync(new GradientFillCommand(layer, TwoStops(Black, White), placement, 1f), null, Ct);
 
         Assert.True(result.Succeeded);
         int centre = ReadPixel(doc, layer, 8, 4).R;
@@ -224,24 +208,10 @@ public sealed class GradientFillTests
         var (e3, plain, l3) = Flat(size, White);
         await using var ___ = e3;
 
+        Assert.True((await first.ExecuteAsync(new GradientFillCommand(l1, subtle, run, 1f), null, Ct)).Succeeded);
+        Assert.True((await second.ExecuteAsync(new GradientFillCommand(l2, subtle, run, 1f), null, Ct)).Succeeded);
         Assert.True(
-            (
-                await first.ExecuteAsync(new GradientFillCommand(l1, subtle, run, 1f), null, Ct)
-            ).Succeeded
-        );
-        Assert.True(
-            (
-                await second.ExecuteAsync(new GradientFillCommand(l2, subtle, run, 1f), null, Ct)
-            ).Succeeded
-        );
-        Assert.True(
-            (
-                await plain.ExecuteAsync(
-                    new GradientFillCommand(l3, subtle, run with { Dither = false }, 1f),
-                    null,
-                    Ct
-                )
-            ).Succeeded
+            (await plain.ExecuteAsync(new GradientFillCommand(l3, subtle, run with { Dither = false }, 1f), null, Ct)).Succeeded
         );
 
         bool anyDifference = false;
@@ -252,9 +222,6 @@ public sealed class GradientFillTests
             if (ReadPixel(first, l1, x, y) != ReadPixel(plain, l3, x, y))
                 anyDifference = true;
         }
-        Assert.True(
-            anyDifference,
-            "the dithered and undithered runs are identical — the dither flag reached nothing"
-        );
+        Assert.True(anyDifference, "the dithered and undithered runs are identical — the dither flag reached nothing");
     }
 }

@@ -1,6 +1,6 @@
+using Darkraise.Imaging;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Wic;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
@@ -27,12 +27,7 @@ public sealed class WicDecodeTests
         byte[] pixels = SyntheticImage.Bgra8(size.Width, size.Height, seed: 42);
         byte[] png = PngBuilder.FromBgra8(pixels, size);
 
-        var decoded = new WicDecoder(new WicFactory()).Decode(
-            png,
-            store,
-            out int frames,
-            out var delta
-        );
+        var decoded = new WicDecoder(new WicFactory()).Decode(png, store, out int frames, out var delta);
         try
         {
             Assert.Equal(1, frames);
@@ -53,9 +48,7 @@ public sealed class WicDecodeTests
     {
         var store = NewStore();
         byte[] hostile = MalformedImages.PngWithDeclaredDims(40_000, 40_000); // header lies; > MaxAxisPixels
-        Assert.Throws<MalformedFileException>(() =>
-            new WicDecoder(new WicFactory()).Decode(hostile, store, out _, out _)
-        );
+        Assert.Throws<MalformedFileException>(() => new WicDecoder(new WicFactory()).Decode(hostile, store, out _, out _));
         Assert.Equal(0, store.Pool.ResidentBytes); // nothing allocated before the size check
     }
 
@@ -107,9 +100,7 @@ public sealed class WicDecodeTests
     {
         var store = NewStore();
         byte[] corrupt = MalformedImages.CorruptStream();
-        Assert.Throws<MalformedFileException>(() =>
-            new WicDecoder(new WicFactory()).Decode(corrupt, store, out _, out _)
-        );
+        Assert.Throws<MalformedFileException>(() => new WicDecoder(new WicFactory()).Decode(corrupt, store, out _, out _));
     }
 
     [Fact]
@@ -120,12 +111,7 @@ public sealed class WicDecodeTests
         byte[] pixels = SyntheticImage.Bgra8(size.Width, size.Height, seed: 5);
         byte[] bmp = BmpBuilder.FromBgra8(pixels, size);
 
-        var decoded = new WicDecoder(new WicFactory()).Decode(
-            bmp,
-            store,
-            out int frames,
-            out var delta
-        );
+        var decoded = new WicDecoder(new WicFactory()).Decode(bmp, store, out int frames, out var delta);
         try
         {
             Assert.Equal(1, frames);

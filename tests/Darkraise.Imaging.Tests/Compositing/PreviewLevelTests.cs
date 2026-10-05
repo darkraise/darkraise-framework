@@ -17,8 +17,7 @@ public sealed class PreviewLevelTests
 {
     private static readonly SizeI Canvas = new(1024, 1024);
 
-    private static (byte, byte, byte, byte) Gradient(int x, int y) =>
-        ((byte)(x / 4), (byte)(y / 4), (byte)((x + y) / 8), 255);
+    private static (byte, byte, byte, byte) Gradient(int x, int y) => ((byte)(x / 4), (byte)(y / 4), (byte)((x + y) / 8), 255);
 
     [Theory]
     [InlineData(1)]
@@ -27,11 +26,7 @@ public sealed class PreviewLevelTests
     public void AnOpaqueLayerMatchesTheDerivedPyramid(int level)
     {
         var h = H.Create();
-        var baseline = H.Revision(
-            Canvas,
-            false,
-            new RasterLayer(H.Common(1), h.Paint(Canvas, Gradient), default)
-        );
+        var baseline = H.Revision(Canvas, false, new RasterLayer(H.Common(1), h.Paint(Canvas, Gradient), default));
         var cache = new LevelTileCache(h.Store);
         var preview = H.WithPreview(baseline, H.Untouched(Canvas, cache));
         cache.Release();
@@ -76,10 +71,7 @@ public sealed class PreviewLevelTests
         );
         var ramp = new RasterLayer(
             H.Common(2),
-            h.Paint(
-                new SizeI(600, 600),
-                (x, y) => ((byte)(x * 255 / 600), (byte)(y * 255 / 600), 90, 255)
-            ),
+            h.Paint(new SizeI(600, 600), (x, y) => ((byte)(x * 255 / 600), (byte)(y * 255 / 600), 90, 255)),
             new PointI(13, 7)
         );
         var baseline = H.Revision(Canvas, false, white, ramp);
@@ -91,8 +83,7 @@ public sealed class PreviewLevelTests
 
         // Level-2 pixels whose 4x4 footprint straddles the layer's edge blend it with white by a different
         // weighting in each path; everything else must agree.
-        bool Interior(int x, int y) =>
-            x * 4 >= 13 + 4 && x * 4 + 4 <= 613 - 4 && y * 4 >= 7 + 4 && y * 4 + 4 <= 607 - 4;
+        bool Interior(int x, int y) => x * 4 >= 13 + 4 && x * 4 + 4 <= 613 - 4 && y * 4 >= 7 + 4 && y * 4 + 4 <= 607 - 4;
         Assert.True(H.MaxDelta(drawn, H.Derive(baseline, 2, new TileIndex(0, 0)), Interior) <= 3);
         preview.Release();
         baseline.Release();
@@ -112,10 +103,7 @@ public sealed class PreviewLevelTests
             H.Common(2),
             h.Paint(
                 new SizeI(256, 256),
-                (x, _) =>
-                    x <= 100
-                        ? ((byte)0, (byte)0, (byte)255, (byte)255)
-                        : ((byte)0, (byte)0, (byte)0, (byte)0)
+                (x, _) => x <= 100 ? ((byte)0, (byte)0, (byte)255, (byte)255) : ((byte)0, (byte)0, (byte)0, (byte)0)
             ),
             default
         );
@@ -136,9 +124,7 @@ public sealed class PreviewLevelTests
     {
         var h = H.Create();
         var mask = new LayerMask(
-            MaskSurface.FromSurface(
-                AlphaOnly(h, new SizeI(1024, 1024), (x, _) => (byte)(x < 512 ? 255 : 0))
-            ),
+            MaskSurface.FromSurface(AlphaOnly(h, new SizeI(1024, 1024), (x, _) => (byte)(x < 512 ? 255 : 0))),
             0,
             default,
             true,
@@ -162,9 +148,7 @@ public sealed class PreviewLevelTests
     {
         var h = H.Create();
         var mask = new LayerMask(
-            MaskSurface.FromSurface(
-                AlphaOnly(h, new SizeI(600, 600), (x, _) => (byte)(x < 300 ? 255 : 0))
-            ),
+            MaskSurface.FromSurface(AlphaOnly(h, new SizeI(600, 600), (x, _) => (byte)(x < 300 ? 255 : 0))),
             0,
             new PointI(13, 7),
             true,
@@ -181,8 +165,7 @@ public sealed class PreviewLevelTests
         // Level-2 pixels whose footprint straddles one of the mask's edges (x = 13, 313, 613; y = 7, 607) mix
         // revealed and hidden by different weightings in each path; everything else must agree.
         static bool Near(int v, int line) => Math.Abs((v * 4) + 2 - line) < 8;
-        bool Interior(int x, int y) =>
-            !(Near(x, 13) || Near(x, 313) || Near(x, 613) || Near(y, 7) || Near(y, 607));
+        bool Interior(int x, int y) => !(Near(x, 13) || Near(x, 313) || Near(x, 613) || Near(y, 7) || Near(y, 607));
         Assert.True(H.MaxDelta(drawn, H.Derive(baseline, 2, new TileIndex(0, 0)), Interior) <= 2);
         preview.Release();
         baseline.Release();
@@ -209,11 +192,7 @@ public sealed class PreviewLevelTests
     public void AnUntouchedLayerIsBuiltOncePerGesture()
     {
         var h = H.Create();
-        var baseline = H.Revision(
-            Canvas,
-            false,
-            new RasterLayer(H.Common(1), h.Paint(Canvas, Gradient), default)
-        );
+        var baseline = H.Revision(Canvas, false, new RasterLayer(H.Common(1), h.Paint(Canvas, Gradient), default));
         var cache = new LevelTileCache(h.Store);
         var first = H.WithPreview(baseline, H.Untouched(Canvas, cache));
         h.Composite(first, 1, new TileIndex(0, 0));
@@ -234,11 +213,7 @@ public sealed class PreviewLevelTests
     public void OnlyTilesThatTouchTheRegionAreDrawnDirectly()
     {
         var h = H.Create();
-        var baseline = H.Revision(
-            Canvas,
-            false,
-            new RasterLayer(H.Common(1), h.Paint(Canvas, Gradient), default)
-        );
+        var baseline = H.Revision(Canvas, false, new RasterLayer(H.Common(1), h.Paint(Canvas, Gradient), default));
         var cache = new LevelTileCache(h.Store);
         var preview = H.WithPreview(
             baseline,

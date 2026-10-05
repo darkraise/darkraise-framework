@@ -1,7 +1,7 @@
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
@@ -22,10 +22,7 @@ namespace Darkraise.Imaging.Tests.Documents;
 /// </summary>
 public sealed class LayerOpacityScrubTests
 {
-    private static async Task<(Document Doc, LayerId Id)> NewDocWithLayerAsync(
-        EngineRuntime e,
-        CancellationToken ct
-    )
+    private static async Task<(Document Doc, LayerId Id)> NewDocWithLayerAsync(EngineRuntime e, CancellationToken ct)
     {
         var doc = await e.Documents.CreateAsync(
             new SizeI(64, 64),
@@ -37,40 +34,21 @@ public sealed class LayerOpacityScrubTests
         );
         var id = new LayerId(30);
         var layer = new RasterLayer(
-            new LayerCommon(
-                id,
-                "layer",
-                true,
-                1f,
-                1f,
-                BlendMode.Normal,
-                LayerLocks.None,
-                false,
-                null,
-                LayerEffectStack.Empty,
-                0
-            ),
+            new LayerCommon(id, "layer", true, 1f, 1f, BlendMode.Normal, LayerLocks.None, false, null, LayerEffectStack.Empty, 0),
             TileSurface.CreateUniform(new SizeI(64, 64), TileFormat.Bgra8, 0xFF0000FFu),
             new PointI(0, 0)
         );
-        var added = await doc.ExecuteAsync(
-            new AddLayerCommand(layer, LayerInsertion.AboveTop),
-            null,
-            ct
-        );
+        var added = await doc.ExecuteAsync(new AddLayerCommand(layer, LayerInsertion.AboveTop), null, ct);
         Assert.True(added.Succeeded);
         return (doc, id);
     }
 
-    private static float OpacityOf(Document doc, LayerId id) =>
-        doc.CurrentRevision.FindLayer(id)!.Opacity;
+    private static float OpacityOf(Document doc, LayerId id) => doc.CurrentRevision.FindLayer(id)!.Opacity;
 
     [Fact]
     public async Task Commit_LandsOneHistoryEntry_HoweverManyPreviewsPrecedeIt()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
         var ct = TestContext.Current.CancellationToken;
         var (doc, id) = await NewDocWithLayerAsync(e, ct);
         int before = doc.History.Snapshot.Entries.Length;
@@ -94,16 +72,10 @@ public sealed class LayerOpacityScrubTests
     [Fact]
     public async Task Undo_AfterAScrub_RestoresThePreGestureValue()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
         var ct = TestContext.Current.CancellationToken;
         var (doc, id) = await NewDocWithLayerAsync(e, ct);
-        await doc.ExecuteAsync(
-            new SetLayerPropertiesCommand(id, new LayerPropertyChanges(Opacity: 0.8f)),
-            null,
-            ct
-        );
+        await doc.ExecuteAsync(new SetLayerPropertiesCommand(id, new LayerPropertyChanges(Opacity: 0.8f)), null, ct);
 
         var session = doc.BeginInteractive(new LayerOpacityScrubDescriptor(id));
         await session.UpdateAsync(0.5f, ct);
@@ -120,9 +92,7 @@ public sealed class LayerOpacityScrubTests
     [Fact]
     public async Task Previews_DoNotEnterHistory()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
         var ct = TestContext.Current.CancellationToken;
         var (doc, id) = await NewDocWithLayerAsync(e, ct);
         int before = doc.History.Snapshot.Entries.Length;
@@ -138,9 +108,7 @@ public sealed class LayerOpacityScrubTests
     [Fact]
     public async Task Cancel_RestoresTheBaseline_AndFreesTheSlotForAnotherScrub()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
         var ct = TestContext.Current.CancellationToken;
         var (doc, id) = await NewDocWithLayerAsync(e, ct);
 
@@ -162,9 +130,7 @@ public sealed class LayerOpacityScrubTests
     [Fact]
     public async Task UnknownLayer_IsRefusedBeforeTheSessionOpens()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
         var ct = TestContext.Current.CancellationToken;
         var (doc, _) = await NewDocWithLayerAsync(e, ct);
 

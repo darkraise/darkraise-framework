@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
+using Darkraise.Imaging;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Dcp;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Primitives;
 using Xunit;
 
@@ -28,18 +28,7 @@ public sealed class DcpReaderTests
 
         // The coefficients are exact integers over 10000, so a correct parse matches to about
         // 1e-8; the tolerance is tight enough that only a genuinely correct parse clears it.
-        float[] published =
-        [
-            0.7657f,
-            -0.2847f,
-            -0.0607f,
-            -0.4083f,
-            1.1966f,
-            0.2389f,
-            -0.0684f,
-            0.1418f,
-            0.5844f,
-        ];
+        float[] published = [0.7657f, -0.2847f, -0.0607f, -0.4083f, 1.1966f, 0.2389f, -0.0684f, 0.1418f, 0.5844f];
         for (int i = 0; i < 9; i++)
             Assert.Equal(published[i], profile.ColorMatrix2[i], 1e-6);
     }
@@ -84,9 +73,7 @@ public sealed class DcpReaderTests
     {
         byte[] whole = [.. DcpTestCorpus.SonyAdobeStandard()];
 
-        Assert.Throws<MalformedFileException>(() =>
-            DcpReader.Read(whole.AsSpan(0, whole.Length / 2))
-        );
+        Assert.Throws<MalformedFileException>(() => DcpReader.Read(whole.AsSpan(0, whole.Length / 2)));
     }
 
     /// <summary>
@@ -193,12 +180,7 @@ public sealed class DcpReaderTests
     {
         // PRESENCE CONTROL: the same three-point layout with increasing X parses, so each rejection
         // below discriminates on the X sequence rather than on the fixture's shape.
-        Assert.Equal(
-            3,
-            DcpReader
-                .Read(DcpTestFixtures.WithToneCurvePoints((0f, 0f), (0.5f, 0.6f), (1f, 1f)))
-                .ToneCurve.Length
-        );
+        Assert.Equal(3, DcpReader.Read(DcpTestFixtures.WithToneCurvePoints((0f, 0f), (0.5f, 0.6f), (1f, 1f))).ToneCurve.Length);
 
         var ex = Assert.Throws<MalformedFileException>(() =>
             DcpReader.Read(DcpTestFixtures.WithToneCurvePoints((x0, 0f), (x1, 0.6f), (x2, 1f)))
@@ -212,9 +194,7 @@ public sealed class DcpReaderTests
     public void AToneCurveWithANonFiniteY_IsRejected()
     {
         var ex = Assert.Throws<MalformedFileException>(() =>
-            DcpReader.Read(
-                DcpTestFixtures.WithToneCurvePoints((0f, 0f), (0.5f, float.NaN), (1f, 1f))
-            )
+            DcpReader.Read(DcpTestFixtures.WithToneCurvePoints((0f, 0f), (0.5f, float.NaN), (1f, 1f)))
         );
         Assert.Contains("tone-curve", ex.Message, StringComparison.Ordinal);
     }
@@ -343,27 +323,15 @@ public sealed class DcpReaderTests
         int differing = -1;
         for (int i = 0; i < count1 && differing < 0; i++)
         {
-            if (
-                BitConverter.ToSingle(bytes, at1 + (i * 4))
-                != BitConverter.ToSingle(bytes, at2 + (i * 4))
-            )
+            if (BitConverter.ToSingle(bytes, at1 + (i * 4)) != BitConverter.ToSingle(bytes, at2 + (i * 4)))
             {
                 differing = i;
             }
         }
-        Assert.True(
-            differing >= 0,
-            "the two shipped hue/sat maps are byte-identical, so no test can tell them apart"
-        );
+        Assert.True(differing >= 0, "the two shipped hue/sat maps are byte-identical, so no test can tell them apart");
 
-        Assert.Equal(
-            BitConverter.ToSingle(bytes, at1 + (differing * 4)),
-            profile.HueSatMap1!.Entries[differing]
-        );
-        Assert.Equal(
-            BitConverter.ToSingle(bytes, at2 + (differing * 4)),
-            profile.HueSatMap2!.Entries[differing]
-        );
+        Assert.Equal(BitConverter.ToSingle(bytes, at1 + (differing * 4)), profile.HueSatMap1!.Entries[differing]);
+        Assert.Equal(BitConverter.ToSingle(bytes, at2 + (differing * 4)), profile.HueSatMap2!.Entries[differing]);
     }
 
     // Same shape as EachHueSatMap_ComesFromItsOwnTag, applied to the two forward matrices: decoded
@@ -390,10 +358,7 @@ public sealed class DcpReaderTests
                 differing = i;
             }
         }
-        Assert.True(
-            differing >= 0,
-            "the two shipped forward matrices are identical, so no test can tell them apart"
-        );
+        Assert.True(differing >= 0, "the two shipped forward matrices are identical, so no test can tell them apart");
 
         Assert.Equal(DecodeSrational(bytes, at1, differing), profile.ForwardMatrix1![differing]);
         Assert.Equal(DecodeSrational(bytes, at2, differing), profile.ForwardMatrix2![differing]);

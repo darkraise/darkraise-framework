@@ -1,6 +1,6 @@
+using Darkraise.Imaging;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Raw;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Primitives;
 using Xunit;
 
@@ -14,11 +14,7 @@ public sealed class FixtureRawDecoderTests
         var decoder = new FixtureRawDecoder();
         var sink = new MemoryRasterSink();
 
-        var camera = decoder.DecodeCameraSpace(
-            FixtureRawDecoder.StandIn("x"),
-            sink,
-            TestContext.Current.CancellationToken
-        );
+        var camera = decoder.DecodeCameraSpace(FixtureRawDecoder.StandIn("x"), sink, TestContext.Current.CancellationToken);
 
         Assert.Equal(FixtureRawDecoder.PixelSize, sink.Size);
         Assert.Equal(TileFormat.Bgra16, sink.Format);
@@ -29,7 +25,5 @@ public sealed class FixtureRawDecoderTests
 
     [Fact]
     public void AnythingElse_IsARawDecodeFailure() =>
-        Assert.Throws<RawDecodeException>(() =>
-            new FixtureRawDecoder().ReadCameraColor([0x7F, 0x7F])
-        );
+        Assert.Throws<RawDecodeException>(() => new FixtureRawDecoder().ReadCameraColor([0x7F, 0x7F]));
 }

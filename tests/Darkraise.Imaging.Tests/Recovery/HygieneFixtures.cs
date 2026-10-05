@@ -34,11 +34,7 @@ internal static class HygieneFixtures
     // A dead session with one CLEAN store (StampClean'd to its own head generation) plus a stray scratch
     // file named after the same session id — the shape Sweep must reclaim unconditionally: no unsaved
     // work, and the real .dfp save (implied by "clean") already covers this document.
-    internal static void DeadSessionWithScratch(
-        string recoveryRoot,
-        string scratchRoot,
-        string sessionId
-    )
+    internal static void DeadSessionWithScratch(string recoveryRoot, string scratchRoot, string sessionId)
     {
         string sessionDir = Path.Combine(recoveryRoot, sessionId);
         Directory.CreateDirectory(sessionDir);
@@ -91,19 +87,12 @@ internal static class HygieneFixtures
         }
 
         Directory.CreateDirectory(scratchRoot);
-        File.WriteAllBytes(
-            Path.Combine(scratchRoot, $"darkfoto-scratch-{sessionId}.dat"),
-            new byte[16]
-        );
+        File.WriteAllBytes(Path.Combine(scratchRoot, $"darkfoto-scratch-{sessionId}.dat"), new byte[16]);
     }
 
     // A dead session whose one store is genuinely DIRTY (never stamped clean) — the retention-days arm of
     // Sweep is the only path allowed to remove this, and only once it has aged past RecoveryRetentionDays.
-    internal static string DeadSessionWithDirtyStore(
-        string recoveryRoot,
-        string sessionId,
-        out Guid docGuid
-    )
+    internal static string DeadSessionWithDirtyStore(string recoveryRoot, string sessionId, out Guid docGuid)
     {
         string sessionDir = Path.Combine(recoveryRoot, sessionId);
         Directory.CreateDirectory(sessionDir);

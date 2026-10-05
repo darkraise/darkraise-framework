@@ -1,8 +1,8 @@
 using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Transforms.Commands;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms.Commands;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Develop;
@@ -39,10 +39,7 @@ public sealed class CommitDevelopGeometryTests
     [InlineData("crop", "plain")]
     [InlineData("crop-straighten", "sharpened")]
     [InlineData("canvas-size", "plain")]
-    public async Task OnAFirstEntryAfterAnEditorCommand_EditInEditorBakesWhatThePreviewShowed(
-        string command,
-        string parameters
-    )
+    public async Task OnAFirstEntryAfterAnEditorCommand_EditInEditorBakesWhatThePreviewShowed(string command, string parameters)
     {
         using var h = DevelopTestHarness.TexturedDocument(512, 384);
         await h.Document.ExecuteAsync(DevelopFollowsGeometryTests.CommandFor(command), ct: Ct);
@@ -53,10 +50,7 @@ public sealed class CommitDevelopGeometryTests
         Assert.True(result.Succeeded, result.Failure?.Message ?? "the bake was refused");
         Assert.False(h.Document.LastDevelopEntryRecaptured);
         Assert.Equal(offset, ((RasterLayer)h.Document.CurrentRevision.Root.Children[0]).Offset);
-        DevelopFollowsGeometryTests.AssertOpaquePixelsAgree(
-            preview,
-            DevelopFollowsGeometryTests.CanvasTiles(h.Document)
-        );
+        DevelopFollowsGeometryTests.AssertOpaquePixelsAgree(preview, DevelopFollowsGeometryTests.CanvasTiles(h.Document));
     }
 
     [Fact]
@@ -65,11 +59,7 @@ public sealed class CommitDevelopGeometryTests
         using var h = DevelopTestHarness.TexturedDocument(512, 384);
         await h.CommitDevelopAsync(DevelopParameters.Defaults);
         var resized = await h.Document.ExecuteAsync(
-            new ResizeCanvasCommand(
-                new SizeI(640, 512),
-                CanvasAnchor.Center,
-                new ColorRgba(255, 255, 255, 255)
-            ),
+            new ResizeCanvasCommand(new SizeI(640, 512), CanvasAnchor.Center, new ColorRgba(255, 255, 255, 255)),
             ct: Ct
         );
         Assert.True(resized.Succeeded, resized.Failure?.Message ?? "the canvas was not resized");
@@ -92,10 +82,7 @@ public sealed class CommitDevelopGeometryTests
     [InlineData("canvas-size", "plain")]
     [InlineData("layer-flip", "plain")]
     [InlineData("layer-half", "sharpened")]
-    public async Task AfterAnEditorCommand_EditInEditorBakesWhatThePreviewShowed(
-        string command,
-        string parameters
-    )
+    public async Task AfterAnEditorCommand_EditInEditorBakesWhatThePreviewShowed(string command, string parameters)
     {
         using var h = DevelopTestHarness.TexturedDocument(512, 384);
         await h.CommitDevelopAsync(DevelopParameters.Defaults);
@@ -104,20 +91,11 @@ public sealed class CommitDevelopGeometryTests
         var (preview, result) = await PreviewThenBakeAsync(h, ParametersFor(parameters));
         // A command that forgot to compose still passes the comparisons below whenever entry re-captures
         // the reshaped base (D114) and lines it up by accident; only this flag tells the two apart.
-        Assert.False(
-            h.Document.LastDevelopEntryRecaptured,
-            $"{command} was re-captured, not followed"
-        );
+        Assert.False(h.Document.LastDevelopEntryRecaptured, $"{command} was re-captured, not followed");
 
         Assert.True(result.Succeeded, result.Failure?.Message ?? "the bake was refused");
-        Assert.DoesNotContain(
-            result.Warnings,
-            w => w.Code == DevelopWarning.BaseLayerEditsDiscarded
-        );
-        DevelopFollowsGeometryTests.AssertOpaquePixelsAgree(
-            preview,
-            DevelopFollowsGeometryTests.CanvasTiles(h.Document)
-        );
+        Assert.DoesNotContain(result.Warnings, w => w.Code == DevelopWarning.BaseLayerEditsDiscarded);
+        DevelopFollowsGeometryTests.AssertOpaquePixelsAgree(preview, DevelopFollowsGeometryTests.CanvasTiles(h.Document));
         var state = h.Document.CurrentRevision.Develop!;
         var baseLayer = (RasterLayer)h.Document.CurrentRevision.Root.Children[0];
         var bounds = state.Geometry.BaseBounds(state.Source.Pixels.Size);
@@ -131,22 +109,13 @@ public sealed class CommitDevelopGeometryTests
     {
         using var h = DevelopTestHarness.TexturedDocument(512, 384);
         await h.CommitDevelopAsync(DevelopParameters.Defaults);
-        await h.Document.ExecuteAsync(
-            DevelopFollowsGeometryTests.CommandFor("crop-delete"),
-            ct: Ct
-        );
-        await h.Document.ExecuteAsync(
-            new ResizeCanvasCommand(new SizeI(500, 380), CanvasAnchor.Center, null),
-            ct: Ct
-        );
+        await h.Document.ExecuteAsync(DevelopFollowsGeometryTests.CommandFor("crop-delete"), ct: Ct);
+        await h.Document.ExecuteAsync(new ResizeCanvasCommand(new SizeI(500, 380), CanvasAnchor.Center, null), ct: Ct);
 
         var (preview, result) = await PreviewThenBakeAsync(h, ParametersFor("plain"));
 
         Assert.True(result.Succeeded, result.Failure?.Message ?? "the bake was refused");
-        DevelopFollowsGeometryTests.AssertOpaquePixelsAgree(
-            preview,
-            DevelopFollowsGeometryTests.CanvasTiles(h.Document)
-        );
+        DevelopFollowsGeometryTests.AssertOpaquePixelsAgree(preview, DevelopFollowsGeometryTests.CanvasTiles(h.Document));
         var baseLayer = (RasterLayer)h.Document.CurrentRevision.Root.Children[0];
         Assert.Equal(new SizeI(512, 384), baseLayer.Surface.Size);
     }
@@ -176,10 +145,7 @@ public sealed class CommitDevelopGeometryTests
     {
         using var h = DevelopTestHarness.TexturedDocument(512, 384);
         await h.CommitDevelopAsync(DevelopParameters.Defaults);
-        await h.Document.ExecuteAsync(
-            DevelopFollowsGeometryTests.CommandFor("crop-delete"),
-            ct: Ct
-        );
+        await h.Document.ExecuteAsync(DevelopFollowsGeometryTests.CommandFor("crop-delete"), ct: Ct);
         var before = DevelopFollowsGeometryTests.CanvasTiles(h.Document);
         await PreviewThenBakeAsync(h, ParametersFor("plain"));
 
@@ -195,10 +161,7 @@ public sealed class CommitDevelopGeometryTests
         await h.CommitDevelopAsync(DevelopParameters.Defaults);
         await h.MoveBaseLayerToAsync(new PointI(9, 9));
 
-        var refused = await h.Document.ExecuteAsync(
-            new CommitDevelopCommand(ParametersFor("plain")),
-            ct: Ct
-        );
+        var refused = await h.Document.ExecuteAsync(new CommitDevelopCommand(ParametersFor("plain")), ct: Ct);
         Assert.False(refused.Succeeded);
         Assert.Contains("enter it again", refused.Failure!.Message, StringComparison.Ordinal);
 

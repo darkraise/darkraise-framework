@@ -1,14 +1,14 @@
 using System.IO.Compression;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Hardening;
 using Darkraise.Imaging.Formats.Wic;
-using Darkraise.Imaging.Tests.Color;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Gpu;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Tests.Color;
 using Darkraise.Imaging.Tiles;
 using Xunit;
 
@@ -26,8 +26,7 @@ public sealed class DfpEntryCapTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static readonly Guid Jpeg = new("19e4a5aa-5662-4fc5-a0c0-1758028e1057");
 
@@ -108,9 +107,7 @@ public sealed class DfpEntryCapTests
                     BackgroundFill.White,
                     Ct
                 );
-                var embedded = engine.Color.RegisterProfile(
-                    IccTestProfiles.SRgbPrimariesWithGamma(2.6)
-                );
+                var embedded = engine.Color.RegisterProfile(IccTestProfiles.SRgbPrimariesWithGamma(2.6));
                 var assign = await doc.ExecuteAsync(new AssignProfileCommand(embedded), null, Ct);
                 Assert.True(assign.Succeeded, assign.Failure?.Message);
                 await engine.Documents.SaveAsync(doc, dfp, ct: Ct);
@@ -120,10 +117,7 @@ public sealed class DfpEntryCapTests
             using (var zip = ZipFile.OpenRead(dfp))
             {
                 profileEntry = Assert
-                    .Single(
-                        zip.Entries,
-                        e => e.FullName.StartsWith("profiles/", StringComparison.Ordinal)
-                    )
+                    .Single(zip.Entries, e => e.FullName.StartsWith("profiles/", StringComparison.Ordinal))
                     .FullName;
             }
             StuffEntry(dfp, profileEntry, FormatCaps.IccBytes + (1L << 20));

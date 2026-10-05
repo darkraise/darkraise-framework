@@ -1,8 +1,8 @@
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Ops.Paint;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
@@ -36,9 +36,7 @@ file sealed class StripesCommand : DocumentCommand
         var s = w.Complete(out var delta);
         ctx.RecordDelta(delta);
         ctx.MarkWholeCanvas();
-        return ctx.With(
-            root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s, node.Offset))
-        );
+        return ctx.With(root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s, node.Offset)));
     }
 }
 
@@ -58,8 +56,7 @@ public sealed class CloneFeedbackTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static async Task<Document> StripedDoc(EngineRuntime e)
     {
@@ -81,16 +78,8 @@ public sealed class CloneFeedbackTests
         new()
         {
             Tool = BrushToolKind.CloneStamp,
-            Target = new PaintTarget(
-                doc.CurrentRevision.Root.Children[0].Id,
-                PaintTargetKind.LayerPixels
-            ),
-            CloneOptions = new CloneOptions(
-                new PointD(40, 256),
-                null,
-                Aligned: true,
-                SampleAllLayers: true
-            ),
+            Target = new PaintTarget(doc.CurrentRevision.Root.Children[0].Id, PaintTargetKind.LayerPixels),
+            CloneOptions = new CloneOptions(new PointD(40, 256), null, Aligned: true, SampleAllLayers: true),
             Brush = new BrushParameters
             {
                 DiameterPx = 30,
@@ -112,8 +101,7 @@ public sealed class CloneFeedbackTests
         (380, 256),
     ];
 
-    private static StrokePoint At((double X, double Y) p) =>
-        new(new PointD(p.X, p.Y), 1f, PointerKind.Mouse, 0);
+    private static StrokePoint At((double X, double Y) p) => new(new PointD(p.X, p.Y), 1f, PointerKind.Mouse, 0);
 
     private static byte[] Pixels(Document doc)
     {
@@ -143,14 +131,7 @@ public sealed class CloneFeedbackTests
                 s.Update(InteractiveInput.Stroke(At(point)));
                 await ((InteractiveSession)s).WaitForIdleForTests();
                 using var pin = withPreviews.PinForComposite(); // render the preview into the shared cache
-                using (
-                    withPreviews.Composite.ReadCompositeRegion(
-                        pin.Revision,
-                        pin.Stamp,
-                        new RectI(0, 0, 512, 512),
-                        ct: Ct
-                    )
-                ) { }
+                using (withPreviews.Composite.ReadCompositeRegion(pin.Revision, pin.Stamp, new RectI(0, 0, 512, 512), ct: Ct)) { }
             }
             Assert.True((await s.CommitAsync(Ct)).Succeeded);
         }
@@ -158,30 +139,14 @@ public sealed class CloneFeedbackTests
         var reference = await StripedDoc(e);
         var baseline = reference.Revisions.Pin();
         var compositor = new Compositor(new LayerTreeCompositeProvider(), e.Store);
-        var handler = BrushStrokeHandler.Create(
-            baseline,
-            new CompositeSampler(compositor),
-            Clone(reference),
-            compositor
-        );
+        var handler = BrushStrokeHandler.Create(baseline, new CompositeSampler(compositor), Clone(reference), compositor);
         var ctx = new InteractiveContext(e.Store, baseline);
         foreach (var point in Path)
             handler.OnUpdate(InteractiveInput.Stroke(At(point)), ctx);
-        Assert.True(
-            (
-                await reference.ExecuteAsync(
-                    new HandlerCommit(handler),
-                    HistoryEntryKind.Session,
-                    Ct
-                )
-            ).Succeeded
-        );
+        Assert.True((await reference.ExecuteAsync(new HandlerCommit(handler), HistoryEntryKind.Session, Ct)).Succeeded);
         handler.Dispose();
         baseline.Release();
 
-        Assert.True(
-            Pixels(withPreviews).SequenceEqual(Pixels(reference)),
-            "the clone sampled its own rendered preview"
-        );
+        Assert.True(Pixels(withPreviews).SequenceEqual(Pixels(reference)), "the clone sampled its own rendered preview");
     }
 }

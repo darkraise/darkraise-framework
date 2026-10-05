@@ -1,9 +1,9 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging.Adjustments;
-using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tiles;
 using Xunit;
 
@@ -28,9 +28,7 @@ public sealed class CurvesGoldenTests
     {
         var assets = VerificationAssets.Locate();
         var backdropBuf = Png.Decode(assets.Resolve("golden.blend-modes", "inputs/backdrop.png"));
-        var expected = Png.Decode(
-            assets.Resolve("golden.curves", $"ps-ref/composite-3pt-{bits}.png")
-        );
+        var expected = Png.Decode(assets.Resolve("golden.curves", $"ps-ref/composite-3pt-{bits}.png"));
 
         var store = TileStore.CreateForTests(1L << 30);
         var size = new SizeI(Size, Size);
@@ -39,9 +37,7 @@ public sealed class CurvesGoldenTests
             GoldenSurfaces.FromPixelBuffer(backdropBuf, depth, store),
             new PointI(0, 0)
         );
-        var curve = new CurveDefinition(
-            ImmutableArray.Create(new PointD(0, 0), new PointD(0.25, 0.5), new PointD(1, 1))
-        );
+        var curve = new CurveDefinition(ImmutableArray.Create(new PointD(0, 0), new PointD(0.25, 0.5), new PointD(1, 1)));
         var curves = new AdjustmentLayer(
             GoldenSurfaces.Layer(2, "curves", BlendMode.Normal, 1f),
             AdjustmentKind.Curves,
@@ -54,21 +50,12 @@ public sealed class CurvesGoldenTests
             72,
             depth,
             ColorProfileId.SRgb,
-            GroupLayer
-                .NewRoot(size)
-                .WithChildren(ImmutableArray.Create<LayerNode>(backdrop, curves))
+            GroupLayer.NewRoot(size).WithChildren(ImmutableArray.Create<LayerNode>(backdrop, curves))
         );
         var actual = GoldenSurfaces.CompositeToBuffer(rev);
 
-        var tol = assets.Tolerances.For(
-            "curves",
-            "composite-3pt",
-            depth == ColorDepth.Bpc8 ? BitDepth.Eight : BitDepth.Sixteen
-        );
+        var tol = assets.Tolerances.For("curves", "composite-3pt", depth == ColorDepth.Bpc8 ? BitDepth.Eight : BitDepth.Sixteen);
         var diff = ImageCompare.Diff(actual, expected, tol);
-        Assert.True(
-            diff.Pass,
-            $"curves {bits}-bit: maxDelta={diff.MaxDelta} meanDelta={diff.MeanDelta}"
-        );
+        Assert.True(diff.Pass, $"curves {bits}-bit: maxDelta={diff.MaxDelta} meanDelta={diff.MeanDelta}");
     }
 }

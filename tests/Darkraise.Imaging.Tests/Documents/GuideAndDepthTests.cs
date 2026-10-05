@@ -1,7 +1,7 @@
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Xunit;
 
@@ -12,14 +12,7 @@ public sealed class GuideAndDepthTests
     private static async Task<Document> Doc(ColorDepth d, CancellationToken ct)
     {
         var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
-        return await e.Documents.CreateAsync(
-            new SizeI(300, 200),
-            72,
-            d,
-            ColorProfileId.SRgb,
-            BackgroundFill.White,
-            ct
-        );
+        return await e.Documents.CreateAsync(new SizeI(300, 200), 72, d, ColorProfileId.SRgb, BackgroundFill.White, ct);
     }
 
     [Fact]
@@ -27,11 +20,7 @@ public sealed class GuideAndDepthTests
     {
         var ct = TestContext.Current.CancellationToken;
         var doc = await Doc(ColorDepth.Bpc8, ct);
-        await doc.ExecuteAsync(
-            new AddGuideCommand(new Guide(new GuideId(1), GuideOrientation.Vertical, 100)),
-            null,
-            ct
-        );
+        await doc.ExecuteAsync(new AddGuideCommand(new Guide(new GuideId(1), GuideOrientation.Vertical, 100)), null, ct);
         Assert.Single(doc.CurrentRevision.Guides);
         await doc.ExecuteAsync(new MoveGuideCommand(new GuideId(1), 150), null, ct);
         Assert.Equal(150, doc.CurrentRevision.Guides[0].Position);

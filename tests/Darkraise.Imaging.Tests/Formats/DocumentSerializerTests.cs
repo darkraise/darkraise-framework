@@ -4,17 +4,17 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Adjustments;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
 using Darkraise.Imaging.Effects;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Dfp;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Text;
-using Darkraise.Imaging.Vector;
-using Darkraise.Imaging.Color;
-using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Vector;
 using Xunit;
 using OpsPaint = Darkraise.Imaging.Ops.Paint;
 
@@ -55,12 +55,7 @@ public sealed class DocumentSerializerTests
             var warnings = new List<ImportWarning>();
 
             using var resolver = new InMemoryTileResolver(manifest.TileMap, collector, store);
-            var rebuilt = new DfpDocumentSerializer().FromManifest(
-                manifest,
-                resolver,
-                warnings.Add,
-                out _
-            );
+            var rebuilt = new DfpDocumentSerializer().FromManifest(manifest, resolver, warnings.Add, out _);
             try
             {
                 Assert.Equal(revision.Root.Children.Length, rebuilt.Root.Children.Length);
@@ -195,14 +190,7 @@ public sealed class DocumentSerializerTests
         var a = new RasterLayer(TestDocs.Common(1, "A"), shared, new PointI(0, 0));
         var b = new RasterLayer(TestDocs.Common(2, "B"), shared, new PointI(0, 0));
         var root = GroupLayer.NewRoot(size).WithChildren(ImmutableArray.Create<LayerNode>(a, b));
-        var revision = DocumentRevision.CreateInitial(
-            new RevisionId(0),
-            size,
-            72.0,
-            ColorDepth.Bpc8,
-            ColorProfileId.SRgb,
-            root
-        );
+        var revision = DocumentRevision.CreateInitial(new RevisionId(0), size, 72.0, ColorDepth.Bpc8, ColorProfileId.SRgb, root);
         foreach (var d in deltas)
         {
             d.ReleaseAfters();
@@ -244,10 +232,7 @@ public sealed class DocumentSerializerTests
             .NewRoot(canvas)
             .WithChildren(
                 ImmutableArray.Create<LayerNode>(
-                    new PlacedLayer(
-                        TestDocs.Common(1, "placed"),
-                        new PlacedContent { Source = source, Transform = transform }
-                    ),
+                    new PlacedLayer(TestDocs.Common(1, "placed"), new PlacedContent { Source = source, Transform = transform }),
                     new LinkedLayer(
                         TestDocs.Common(2, "linked"),
                         new PlacedContent { Source = source, Transform = transform },
@@ -298,10 +283,7 @@ public sealed class DocumentSerializerTests
 
                 // The shared source registers once, so both arms record the same surface id.
                 var children = ((DfpGroupDto)manifest.Root).Children;
-                Assert.Equal(
-                    ((DfpPlacedDto)children[0]).SourceSurfaceId,
-                    ((DfpLinkedDto)children[1]).SourceSurfaceId
-                );
+                Assert.Equal(((DfpPlacedDto)children[0]).SourceSurfaceId, ((DfpLinkedDto)children[1]).SourceSurfaceId);
             }
             finally
             {
@@ -387,9 +369,7 @@ public sealed class DocumentSerializerTests
     public void UnknownNode_IsPreservedAtManifestLayer_AndWarnsOnRebuild()
     {
         // A manifest a newer writer produced: the root group holds one unrecognized node kind.
-        using var raw = JsonDocument.Parse(
-            "{\"kind\":\"quantumBlur\",\"id\":99,\"name\":\"future\",\"strength\":3}"
-        );
+        using var raw = JsonDocument.Parse("{\"kind\":\"quantumBlur\",\"id\":99,\"name\":\"future\",\"strength\":3}");
         var unknown = new DfpUnknownDto
         {
             Id = 99,
@@ -418,17 +398,8 @@ public sealed class DocumentSerializerTests
         // At the model layer M1 warns and omits it from the editable tree (brief step 3 / doc 10).
         var store = TileStore.CreateForTests(1L << 30);
         var warnings = new List<ImportWarning>();
-        using var resolver = new InMemoryTileResolver(
-            manifest.TileMap,
-            new SurfaceCollector(),
-            store
-        );
-        var rebuilt = new DfpDocumentSerializer().FromManifest(
-            manifest,
-            resolver,
-            warnings.Add,
-            out var sidecar
-        );
+        using var resolver = new InMemoryTileResolver(manifest.TileMap, new SurfaceCollector(), store);
+        var rebuilt = new DfpDocumentSerializer().FromManifest(manifest, resolver, warnings.Add, out var sidecar);
         try
         {
             Assert.Empty(rebuilt.Root.Children);
@@ -576,25 +547,13 @@ public sealed class DocumentSerializerTests
 
         var store = TileStore.CreateForTests(1L << 30);
         var warnings = new List<ImportWarning>();
-        using var resolver = new InMemoryTileResolver(
-            manifest.TileMap,
-            new SurfaceCollector(),
-            store
-        );
-        var rebuilt = new DfpDocumentSerializer().FromManifest(
-            manifest,
-            resolver,
-            warnings.Add,
-            out _
-        );
+        using var resolver = new InMemoryTileResolver(manifest.TileMap, new SurfaceCollector(), store);
+        var rebuilt = new DfpDocumentSerializer().FromManifest(manifest, resolver, warnings.Add, out _);
         try
         {
             var fillLayer = Assert.IsType<FillLayer>(rebuilt.Root.Children[0]);
             Assert.IsType<FillContent.SolidFill>(fillLayer.Fill);
-            Assert.Contains(
-                warnings,
-                w => w.Kind == ImportWarningKind.UnknownFillKind && w.LayerName == "future-fill"
-            );
+            Assert.Contains(warnings, w => w.Kind == ImportWarningKind.UnknownFillKind && w.LayerName == "future-fill");
         }
         finally
         {
@@ -609,25 +568,17 @@ public sealed class DocumentSerializerTests
     [Fact]
     public async Task UnknownNode_SurvivesLoadEditSaveCycle_ThroughDocument()
     {
-        var parsed = BuildAndParseManifest(
-            KnownGroup(1),
-            UnknownNode(99, "quantumBlur", 3),
-            KnownGroup(2)
-        );
+        var parsed = BuildAndParseManifest(KnownGroup(1), UnknownNode(99, "quantumBlur", 3), KnownGroup(2));
 
         var store = TileStore.CreateForTests(1L << 30);
         var serializer = new DfpDocumentSerializer();
         var warnings = new List<ImportWarning>();
         DocumentRevision rebuilt;
         DfpUnknownNodeSidecar sidecar;
-        using (
-            var resolver = new InMemoryTileResolver(parsed.TileMap, new SurfaceCollector(), store)
-        )
+        using (var resolver = new InMemoryTileResolver(parsed.TileMap, new SurfaceCollector(), store))
             rebuilt = serializer.FromManifest(parsed, resolver, warnings.Add, out sidecar);
 
-        await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var doc = new Document(engine, DocumentId.New(), rebuilt, sidecar);
         try
         {
@@ -649,11 +600,7 @@ public sealed class DocumentSerializerTests
             Assert.Same(sidecar, doc.UnknownNodes);
 
             // Save: ToManifest splices the carried unknown node back at its recorded position (index 1).
-            var m2 = serializer.ToManifest(
-                doc.CurrentRevision,
-                new SurfaceCollector(),
-                doc.UnknownNodes
-            );
+            var m2 = serializer.ToManifest(doc.CurrentRevision, new SurfaceCollector(), doc.UnknownNodes);
             var children = ((DfpGroupDto)m2.Root).Children;
             var spliced = Assert.IsType<DfpUnknownDto>(children[1]);
             Assert.Equal(99u, spliced.Id);
@@ -681,18 +628,12 @@ public sealed class DocumentSerializerTests
     [Fact]
     public void UnknownNode_IndexAmongKnownSiblings_IsPreserved()
     {
-        var parsed = BuildAndParseManifest(
-            KnownGroup(1),
-            UnknownNode(99, "quantumBlur", 3),
-            KnownGroup(2)
-        );
+        var parsed = BuildAndParseManifest(KnownGroup(1), UnknownNode(99, "quantumBlur", 3), KnownGroup(2));
         var store = TileStore.CreateForTests(1L << 30);
         var serializer = new DfpDocumentSerializer();
         DocumentRevision rebuilt;
         DfpUnknownNodeSidecar sidecar;
-        using (
-            var resolver = new InMemoryTileResolver(parsed.TileMap, new SurfaceCollector(), store)
-        )
+        using (var resolver = new InMemoryTileResolver(parsed.TileMap, new SurfaceCollector(), store))
             rebuilt = serializer.FromManifest(parsed, resolver, _ => { }, out sidecar);
         try
         {
@@ -724,9 +665,7 @@ public sealed class DocumentSerializerTests
         var serializer = new DfpDocumentSerializer();
         DocumentRevision rebuilt;
         DfpUnknownNodeSidecar sidecar;
-        using (
-            var resolver = new InMemoryTileResolver(parsed.TileMap, new SurfaceCollector(), store)
-        )
+        using (var resolver = new InMemoryTileResolver(parsed.TileMap, new SurfaceCollector(), store))
             rebuilt = serializer.FromManifest(parsed, resolver, _ => { }, out sidecar);
         try
         {
@@ -758,10 +697,7 @@ public sealed class DocumentSerializerTests
         {
             Id = 10,
             Name = "innerGroup",
-            Children = ImmutableArray.Create<DfpNodeDto>(
-                UnknownNode(99, "quantumBlur", 3),
-                KnownGroup(2)
-            ),
+            Children = ImmutableArray.Create<DfpNodeDto>(UnknownNode(99, "quantumBlur", 3), KnownGroup(2)),
         };
         var parsed = BuildAndParseManifest(KnownGroup(1), innerGroup);
 
@@ -770,9 +706,7 @@ public sealed class DocumentSerializerTests
         var warnings = new List<ImportWarning>();
         DocumentRevision rebuilt;
         DfpUnknownNodeSidecar sidecar;
-        using (
-            var resolver = new InMemoryTileResolver(parsed.TileMap, new SurfaceCollector(), store)
-        )
+        using (var resolver = new InMemoryTileResolver(parsed.TileMap, new SurfaceCollector(), store))
             rebuilt = serializer.FromManifest(parsed, resolver, warnings.Add, out sidecar);
 
         try
@@ -970,8 +904,7 @@ internal sealed class SurfaceCollector : ISurfaceCollector
         return new TilePlacement(encoding, 0, offset, written, crc);
     }
 
-    public ReadOnlySpan<byte> Slice(long offset, int length) =>
-        CollectionsMarshal.AsSpan(_chunk).Slice((int)offset, length);
+    public ReadOnlySpan<byte> Slice(long offset, int length) => CollectionsMarshal.AsSpan(_chunk).Slice((int)offset, length);
 }
 
 internal sealed class InMemoryTileResolver : ITileResolver, IDisposable
@@ -1011,14 +944,8 @@ internal sealed class InMemoryTileResolver : ITileResolver, IDisposable
                         writer.SetUniform(index, e.UniformValue);
                         continue;
                     }
-                    var encoding =
-                        e.Encoding == "Deflate" ? TileEncoding.Deflate : TileEncoding.Raw;
-                    _codec.Decode(
-                        _collector.Slice(e.Offset, e.Length),
-                        encoding,
-                        format,
-                        writer.GetTileSpan(index)
-                    );
+                    var encoding = e.Encoding == "Deflate" ? TileEncoding.Deflate : TileEncoding.Raw;
+                    _codec.Decode(_collector.Slice(e.Offset, e.Length), encoding, format, writer.GetTileSpan(index));
                 }
             var surface = writer.Complete(out var delta);
             // Take ownership of the freshly materialized tiles so the revision (which AddRefs on
@@ -1051,28 +978,9 @@ internal static class TestDocs
         bool clip = false,
         LayerMask? mask = null,
         LayerEffectStack? effects = null
-    ) =>
-        new(
-            new LayerId(id),
-            name,
-            true,
-            opacity,
-            1f,
-            blend,
-            locks,
-            clip,
-            mask,
-            effects ?? LayerEffectStack.Empty,
-            0
-        );
+    ) => new(new LayerId(id), name, true, opacity, 1f, blend, locks, clip, mask, effects ?? LayerEffectStack.Empty, 0);
 
-    internal static TileSurface Paint(
-        TileStore store,
-        SizeI size,
-        TileFormat format,
-        byte fill,
-        List<TileDeltaSet> deltas
-    )
+    internal static TileSurface Paint(TileStore store, SizeI size, TileFormat format, byte fill, List<TileDeltaSet> deltas)
     {
         var baseSurface = TileSurface.CreateUniform(size, format, 0ul, store);
         using var writer = new SurfaceWriter(baseSurface, store);
@@ -1086,22 +994,13 @@ internal static class TestDocs
     // producing a new COW revision via a real SurfaceWriter edit — its OTHER tiles keep their original
     // TileRef identity, which is exactly the invariant the recovery store's incremental diff (doc 11)
     // depends on holding for a genuine edit, not just a hand-rolled surface swap.
-    internal static DocumentRevision PaintOneTile(
-        TileStore store,
-        DocumentRevision revision,
-        TileIndex tile,
-        byte fill = 0xAB
-    )
+    internal static DocumentRevision PaintOneTile(TileStore store, DocumentRevision revision, TileIndex tile, byte fill = 0xAB)
     {
         var layer = (RasterLayer)revision.FindLayer(new LayerId(2))!;
         using var writer = new SurfaceWriter(layer.Surface, store);
         writer.GetTileSpan(tile).Fill(fill);
         var surface = writer.Complete(out var delta);
-        var newRoot = TreeOps.Replace(
-            revision.Root,
-            layer.Id,
-            layer.WithSurface(surface, layer.Offset)
-        );
+        var newRoot = TreeOps.Replace(revision.Root, layer.Id, layer.WithSurface(surface, layer.Offset));
         var next = new DocumentRevision(
             new RevisionId(revision.Id.Value + 1),
             revision.CanvasSize,
@@ -1133,14 +1032,7 @@ internal static class TestDocs
         var a = new RasterLayer(Common(1, "A"), surfaceA, new PointI(0, 0));
         var b = new RasterLayer(Common(2, "B"), surfaceB, new PointI(0, 0));
         var root = GroupLayer.NewRoot(size).WithChildren(ImmutableArray.Create<LayerNode>(a, b));
-        var revision = DocumentRevision.CreateInitial(
-            new RevisionId(0),
-            size,
-            72.0,
-            ColorDepth.Bpc8,
-            ColorProfileId.SRgb,
-            root
-        );
+        var revision = DocumentRevision.CreateInitial(new RevisionId(0), size, 72.0, ColorDepth.Bpc8, ColorProfileId.SRgb, root);
         foreach (var d in deltas)
         {
             d.ReleaseAfters();
@@ -1183,14 +1075,7 @@ internal static class TestDocs
                     BlendMode.Multiply,
                     Enabled: true
                 ),
-                new OuterGlowEffect(
-                    new ColorRgba(255, 255, 0, 255),
-                    0.5f,
-                    6.0,
-                    0.3f,
-                    BlendMode.Screen,
-                    Enabled: false
-                ),
+                new OuterGlowEffect(new ColorRgba(255, 255, 0, 255), 0.5f, 6.0, 0.3f, BlendMode.Screen, Enabled: false),
                 new StrokeEffect(
                     new SolidPaint(new ColorRgba(255, 0, 0, 255)),
                     3.0,
@@ -1203,13 +1088,7 @@ internal static class TestDocs
         );
 
         var background = new RasterLayer(
-            Common(
-                1,
-                "bg",
-                mask: mask,
-                effects: effects,
-                locks: LayerLocks.Transparency | LayerLocks.Position
-            ),
+            Common(1, "bg", mask: mask, effects: effects, locks: LayerLocks.Transparency | LayerLocks.Position),
             backgroundSurface,
             new PointI(0, 0)
         );
@@ -1233,15 +1112,7 @@ internal static class TestDocs
                 new StyleRun(
                     0,
                     5,
-                    new RunStyleOverrides(
-                        "Arial",
-                        new FontWeight(400),
-                        FontStyle.Normal,
-                        12,
-                        new ColorRgba(1, 2, 3, 4),
-                        2.0,
-                        1.0
-                    )
+                    new RunStyleOverrides("Arial", new FontWeight(400), FontStyle.Normal, 12, new ColorRgba(1, 2, 3, 4), 2.0, 1.0)
                 ),
                 new StyleRun(6, 4, new RunStyleOverrides(null, null, null, null, null, null, null))
             ),
@@ -1256,10 +1127,7 @@ internal static class TestDocs
                         new OpsPaint.ColorStop(0f, new ColorRgba(255, 0, 0, 255), 0.5f),
                         new OpsPaint.ColorStop(1f, new ColorRgba(0, 0, 255, 255), 0.5f)
                     ),
-                    ImmutableArray.Create(
-                        new OpsPaint.AlphaStop(0f, 1f, 0.5f),
-                        new OpsPaint.AlphaStop(1f, 0.5f, 0.5f)
-                    )
+                    ImmutableArray.Create(new OpsPaint.AlphaStop(0f, 1f, 0.5f), new OpsPaint.AlphaStop(1f, 0.5f, 0.5f))
                 ),
                 new OpsPaint.GradientPlacement
                 {
@@ -1288,9 +1156,7 @@ internal static class TestDocs
         );
 
         var curves = new CurvesParameters(
-            new CurveDefinition(
-                ImmutableArray.Create(new PointD(0, 0), new PointD(0.5, 0.6), new PointD(1, 1))
-            ),
+            new CurveDefinition(ImmutableArray.Create(new PointD(0, 0), new PointD(0.5, 0.6), new PointD(1, 1))),
             Red: null,
             Green: null,
             Blue: null
@@ -1332,9 +1198,7 @@ internal static class TestDocs
                 )
             );
 
-        var channels = ImmutableArray.Create(
-            new AlphaChannel(new ChannelId(42), "Spot", MaskSurface.FromSurface(alphaSurface))
-        );
+        var channels = ImmutableArray.Create(new AlphaChannel(new ChannelId(42), "Spot", MaskSurface.FromSurface(alphaSurface)));
         var guides = ImmutableArray.Create(
             new Guide(new GuideId(1), GuideOrientation.Horizontal, 100.5),
             new Guide(new GuideId(2), GuideOrientation.Vertical, 200.25)

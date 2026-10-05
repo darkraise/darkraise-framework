@@ -17,8 +17,7 @@ public sealed class MaskCoverageViewTests
         public override void Dispose() => Disposals++;
     }
 
-    private static LayerMask Mask(bool enabled) =>
-        new(MaskSurface.CreateUniform(new SizeI(8, 8), 0), 0, default, enabled, true);
+    private static LayerMask Mask(bool enabled) => new(MaskSurface.CreateUniform(new SizeI(8, 8), 0), 0, default, enabled, true);
 
     [Fact]
     public void AViewAnswersInsteadOfTheSurface()

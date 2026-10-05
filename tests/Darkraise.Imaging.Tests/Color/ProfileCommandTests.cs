@@ -1,13 +1,13 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging.Adjustments;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
 using Darkraise.Imaging.Effects;
-using Darkraise.Imaging.Text;
-using Darkraise.Imaging.Vector;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Vector;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Color;
@@ -32,11 +32,9 @@ public sealed class ProfileCommandTests
             Ct
         );
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
-    private static RasterLayer Background(Document doc) =>
-        Assert.IsType<RasterLayer>(doc.CurrentRevision.Root.Children[0]);
+    private static RasterLayer Background(Document doc) => Assert.IsType<RasterLayer>(doc.CurrentRevision.Root.Children[0]);
 
     private static byte[] PixelAt(TileSurface surface, int x, int y)
     {
@@ -59,27 +57,13 @@ public sealed class ProfileCommandTests
 
     private static LayerId Add(Document doc, LayerNode layer)
     {
-        var result = doc.ExecuteAsync(new AddLayerCommand(layer, LayerInsertion.AboveTop), null, Ct)
-            .GetAwaiter()
-            .GetResult();
+        var result = doc.ExecuteAsync(new AddLayerCommand(layer, LayerInsertion.AboveTop), null, Ct).GetAwaiter().GetResult();
         Assert.True(result.Succeeded);
         return doc.CurrentRevision.Root.Children[^1].Id;
     }
 
     private static LayerCommon Common(string name) =>
-        new(
-            new LayerId(99),
-            name,
-            true,
-            1f,
-            1f,
-            BlendMode.Normal,
-            LayerLocks.None,
-            false,
-            null,
-            LayerEffectStack.Empty,
-            0
-        );
+        new(new LayerId(99), name, true, 1f, 1f, BlendMode.Normal, LayerLocks.None, false, null, LayerEffectStack.Empty, 0);
 
     [Fact]
     public async Task Assign_RetagsTheDocument_AndRebuildsNoTiles()
@@ -92,11 +76,7 @@ public sealed class ProfileCommandTests
         var surfaceBefore = Background(doc).Surface;
         byte[] pixelBefore = PixelAt(surfaceBefore, 10, 10);
 
-        var result = await doc.ExecuteAsync(
-            new AssignProfileCommand(ColorProfile.AdobeRgbCompatible),
-            null,
-            Ct
-        );
+        var result = await doc.ExecuteAsync(new AssignProfileCommand(ColorProfile.AdobeRgbCompatible), null, Ct);
 
         Assert.True(result.Succeeded);
         Assert.Equal(ColorProfile.AdobeRgbCompatible.Id, doc.CurrentRevision.Profile);
@@ -140,11 +120,7 @@ public sealed class ProfileCommandTests
         await using var engine = NewEngine();
         var doc = await RedDoc(engine);
 
-        var result = await doc.ExecuteAsync(
-            new ConvertToProfileCommand(ColorProfile.AdobeRgbCompatible),
-            null,
-            Ct
-        );
+        var result = await doc.ExecuteAsync(new ConvertToProfileCommand(ColorProfile.AdobeRgbCompatible), null, Ct);
 
         Assert.True(result.Succeeded);
         Assert.Equal(ColorProfile.AdobeRgbCompatible.Id, doc.CurrentRevision.Profile);
@@ -162,11 +138,7 @@ public sealed class ProfileCommandTests
         var doc = await RedDoc(engine);
         byte[] before = PixelAt(Background(doc).Surface, 10, 10);
 
-        await doc.ExecuteAsync(
-            new ConvertToProfileCommand(ColorProfile.AdobeRgbCompatible),
-            null,
-            Ct
-        );
+        await doc.ExecuteAsync(new ConvertToProfileCommand(ColorProfile.AdobeRgbCompatible), null, Ct);
         var undo = await doc.History.UndoAsync(Ct);
 
         Assert.True(undo.Succeeded);
@@ -182,16 +154,9 @@ public sealed class ProfileCommandTests
         // stored parameters alongside pixels.
         await using var engine = NewEngine();
         var doc = await RedDoc(engine);
-        Add(
-            doc,
-            new FillLayer(Common("fill"), new FillContent.SolidFill(new ColorRgba(255, 0, 0, 255)))
-        );
+        Add(doc, new FillLayer(Common("fill"), new FillContent.SolidFill(new ColorRgba(255, 0, 0, 255))));
 
-        await doc.ExecuteAsync(
-            new ConvertToProfileCommand(ColorProfile.AdobeRgbCompatible),
-            null,
-            Ct
-        );
+        await doc.ExecuteAsync(new ConvertToProfileCommand(ColorProfile.AdobeRgbCompatible), null, Ct);
 
         var fill = Assert.IsType<FillLayer>(doc.CurrentRevision.Root.Children[^1]);
         var solid = Assert.IsType<FillContent.SolidFill>(fill.Fill);
@@ -206,25 +171,12 @@ public sealed class ProfileCommandTests
         await using var engine = NewEngine();
         var doc = await RedDoc(engine);
         var spec = new GradientSpec(
-            [
-                new GradientStop(0f, new ColorRgba(255, 0, 0, 255)),
-                new GradientStop(1f, new ColorRgba(255, 255, 255, 255)),
-            ],
+            [new GradientStop(0f, new ColorRgba(255, 0, 0, 255)), new GradientStop(1f, new ColorRgba(255, 255, 255, 255))],
             GradientKind.Linear
         );
-        Add(
-            doc,
-            new FillLayer(
-                Common("grad"),
-                new FillContent.GradientFill(spec, GradientPlacement.Default)
-            )
-        );
+        Add(doc, new FillLayer(Common("grad"), new FillContent.GradientFill(spec, GradientPlacement.Default)));
 
-        await doc.ExecuteAsync(
-            new ConvertToProfileCommand(ColorProfile.AdobeRgbCompatible),
-            null,
-            Ct
-        );
+        await doc.ExecuteAsync(new ConvertToProfileCommand(ColorProfile.AdobeRgbCompatible), null, Ct);
 
         var fill = Assert.IsType<FillLayer>(doc.CurrentRevision.Root.Children[^1]);
         var gradient = Assert.IsType<FillContent.GradientFill>(fill.Fill);
@@ -241,22 +193,12 @@ public sealed class ProfileCommandTests
         var content = new ShapeContent(
             new RectangleGeometry(new RectD(0, 0, 10, 10), 0),
             new SolidPaint(new ColorRgba(255, 0, 0, 255)),
-            new ShapeStroke(
-                new SolidPaint(new ColorRgba(255, 0, 0, 255)),
-                2,
-                StrokeAlignment.Center,
-                [],
-                0
-            ),
+            new ShapeStroke(new SolidPaint(new ColorRgba(255, 0, 0, 255)), 2, StrokeAlignment.Center, [], 0),
             Matrix3x2D.Identity
         );
         Add(doc, new ShapeLayer(Common("shape"), content));
 
-        await doc.ExecuteAsync(
-            new ConvertToProfileCommand(ColorProfile.AdobeRgbCompatible),
-            null,
-            Ct
-        );
+        await doc.ExecuteAsync(new ConvertToProfileCommand(ColorProfile.AdobeRgbCompatible), null, Ct);
 
         var shape = Assert.IsType<ShapeLayer>(doc.CurrentRevision.Root.Children[^1]);
         Assert.InRange(Assert.IsType<SolidPaint>(shape.Content.Fill).Color.R, 218, 220);
@@ -279,30 +221,11 @@ public sealed class ProfileCommandTests
                 SizePt = 12,
                 Color = new ColorRgba(255, 0, 0, 255),
             },
-            Runs =
-            [
-                new StyleRun(
-                    0,
-                    5,
-                    new RunStyleOverrides(
-                        null,
-                        null,
-                        null,
-                        null,
-                        new ColorRgba(255, 0, 0, 255),
-                        null,
-                        null
-                    )
-                ),
-            ],
+            Runs = [new StyleRun(0, 5, new RunStyleOverrides(null, null, null, null, new ColorRgba(255, 0, 0, 255), null, null))],
         };
         Add(doc, new TextLayer(Common("text"), content));
 
-        await doc.ExecuteAsync(
-            new ConvertToProfileCommand(ColorProfile.AdobeRgbCompatible),
-            null,
-            Ct
-        );
+        await doc.ExecuteAsync(new ConvertToProfileCommand(ColorProfile.AdobeRgbCompatible), null, Ct);
 
         var text = Assert.IsType<TextLayer>(doc.CurrentRevision.Root.Children[^1]);
         Assert.InRange(text.Content.Style.Color.R, 218, 220);
@@ -322,18 +245,11 @@ public sealed class ProfileCommandTests
         var parameters = new BrightnessContrastParameters(25, -10);
         Add(doc, new AdjustmentLayer(Common("adj"), AdjustmentKind.BrightnessContrast, parameters));
 
-        var result = await doc.ExecuteAsync(
-            new ConvertToProfileCommand(ColorProfile.AdobeRgbCompatible),
-            null,
-            Ct
-        );
+        var result = await doc.ExecuteAsync(new ConvertToProfileCommand(ColorProfile.AdobeRgbCompatible), null, Ct);
 
         var adjustment = Assert.IsType<AdjustmentLayer>(doc.CurrentRevision.Root.Children[^1]);
         Assert.Same(parameters, adjustment.Parameters);
-        Assert.Contains(
-            result.Warnings,
-            w => w.Message.Contains("adjustment", StringComparison.OrdinalIgnoreCase)
-        );
+        Assert.Contains(result.Warnings, w => w.Message.Contains("adjustment", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
@@ -346,33 +262,14 @@ public sealed class ProfileCommandTests
         await using var engine = NewEngine();
         var doc = await RedDoc(engine);
         var effects = new LayerEffectStack([
-            new DropShadowEffect(
-                new ColorRgba(255, 0, 0, 255),
-                1f,
-                4,
-                45,
-                4,
-                0f,
-                BlendMode.Normal,
-                true
-            ),
+            new DropShadowEffect(new ColorRgba(255, 0, 0, 255), 1f, 4, 45, 4, 0f, BlendMode.Normal, true),
         ]);
         Add(
             doc,
-            new FillLayer(
-                Common("fx") with
-                {
-                    Effects = effects,
-                },
-                new FillContent.SolidFill(new ColorRgba(255, 0, 0, 255))
-            )
+            new FillLayer(Common("fx") with { Effects = effects }, new FillContent.SolidFill(new ColorRgba(255, 0, 0, 255)))
         );
 
-        await doc.ExecuteAsync(
-            new ConvertToProfileCommand(ColorProfile.AdobeRgbCompatible),
-            null,
-            Ct
-        );
+        await doc.ExecuteAsync(new ConvertToProfileCommand(ColorProfile.AdobeRgbCompatible), null, Ct);
 
         var layer = doc.CurrentRevision.Root.Children[^1];
         var shadow = Assert.IsType<DropShadowEffect>(layer.Effects.Effects[0]);
@@ -408,11 +305,7 @@ public sealed class ProfileCommandTests
         var doc = await RedDoc(engine);
         var before = doc.CurrentRevision;
 
-        var result = await doc.ExecuteAsync(
-            new ConvertToProfileCommand(ColorProfile.SRgb),
-            null,
-            Ct
-        );
+        var result = await doc.ExecuteAsync(new ConvertToProfileCommand(ColorProfile.SRgb), null, Ct);
 
         Assert.True(result.Succeeded);
         Assert.Same(before, doc.CurrentRevision);

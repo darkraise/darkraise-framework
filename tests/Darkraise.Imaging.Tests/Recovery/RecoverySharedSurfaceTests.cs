@@ -1,15 +1,15 @@
 using System.Collections.Immutable;
 using System.Text.Json;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Dfp;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Recovery;
 using Darkraise.Imaging.Tests.Formats;
-using Darkraise.Imaging.Transforms;
-using Darkraise.Imaging.Color;
-using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Recovery;
@@ -262,11 +262,7 @@ public sealed class RecoverySharedSurfaceTests
                 new RasterLayer(TestDocs.Common(1, "base"), shared, new PointI(0, 0)),
                 new PlacedLayer(
                     TestDocs.Common(2, "copy"),
-                    new PlacedContent
-                    {
-                        Source = shared,
-                        Transform = new Matrix3x2D(0.5, 0, 0, 0.5, 120, 60),
-                    }
+                    new PlacedContent { Source = shared, Transform = new Matrix3x2D(0.5, 0, 0, 0.5, 120, 60) }
                 )
             )
         );
@@ -353,8 +349,7 @@ public sealed class RecoverySharedSurfaceTests
         return open - before;
     }
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
 
     private static StoreScope NewStore()
     {
@@ -374,9 +369,7 @@ public sealed class RecoverySharedSurfaceTests
     private static void CorruptTilePayload(string docDir, int generation, int surfaceId)
     {
         var manifest = ReadManifest(docDir, generation);
-        var entry = manifest.TileMap.Entries.Single(e =>
-            e.SurfaceId == surfaceId && e.Encoding != "Uniform"
-        );
+        var entry = manifest.TileMap.Entries.Single(e => e.SurfaceId == surfaceId && e.Encoding != "Uniform");
         string tilesPath = Path.Combine(docDir, $"tiles-g{generation:D4}.bin");
         byte[] bytes = File.ReadAllBytes(tilesPath);
         bytes[entry.Offset] ^= 0xFF;

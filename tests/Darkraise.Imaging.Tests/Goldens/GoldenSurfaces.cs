@@ -1,10 +1,10 @@
 using System.Collections.Immutable;
 using System.Runtime.InteropServices;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Testing;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tiles;
 
 namespace Darkraise.Imaging.Tests.Goldens;
@@ -87,20 +87,7 @@ internal static class GoldenSurfaces
         float opacity,
         bool clip = false,
         LayerMask? mask = null
-    ) =>
-        new(
-            new LayerId(id),
-            name,
-            true,
-            opacity,
-            1f,
-            mode,
-            LayerLocks.None,
-            clip,
-            mask,
-            LayerEffectStack.Empty,
-            id
-        );
+    ) => new(new LayerId(id), name, true, opacity, 1f, mode, LayerLocks.None, clip, mask, LayerEffectStack.Empty, id);
 
     /// <summary>Two-layer document: <paramref name="backdrop"/> (Normal) under <paramref name="source"/>
     /// at <paramref name="mode"/> — the blend-mode golden scene (SCENES.md §Blend-mode scenes).</summary>
@@ -118,20 +105,14 @@ internal static class GoldenSurfaces
             FromPixelBuffer(backdrop, depth, store),
             new PointI(0, 0)
         );
-        var sourceLayer = new RasterLayer(
-            Layer(2, "source", mode, 1f),
-            FromPixelBuffer(source, depth, store),
-            new PointI(0, 0)
-        );
+        var sourceLayer = new RasterLayer(Layer(2, "source", mode, 1f), FromPixelBuffer(source, depth, store), new PointI(0, 0));
         return DocumentRevision.CreateInitial(
             new RevisionId(0),
             size,
             72,
             depth,
             ColorProfileId.SRgb,
-            GroupLayer
-                .NewRoot(size)
-                .WithChildren(ImmutableArray.Create<LayerNode>(backdropLayer, sourceLayer))
+            GroupLayer.NewRoot(size).WithChildren(ImmutableArray.Create<LayerNode>(backdropLayer, sourceLayer))
         );
     }
 

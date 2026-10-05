@@ -1,10 +1,10 @@
 using System.Diagnostics;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Formats.Wic;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
@@ -39,9 +39,7 @@ file sealed class FillVaryingCommand : DocumentCommand
         var s = w.Complete(out var delta);
         ctx.RecordDelta(delta);
         ctx.MarkWholeCanvas();
-        return ctx.With(
-            root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s, node.Offset))
-        );
+        return ctx.With(root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s, node.Offset)));
     }
 }
 
@@ -83,10 +81,7 @@ public sealed class CompositeSamplerParallelTests
             BackgroundFill.White,
             TestContext.Current.CancellationToken
         );
-        var filled = await doc.ExecuteAsync(
-            new FillVaryingCommand(),
-            ct: TestContext.Current.CancellationToken
-        );
+        var filled = await doc.ExecuteAsync(new FillVaryingCommand(), ct: TestContext.Current.CancellationToken);
         Assert.True(filled.Succeeded);
         return doc;
     }
@@ -135,9 +130,7 @@ public sealed class CompositeSamplerParallelTests
     [Fact]
     public async Task ReadCompositeRegion_WholeCanvas_MatchesTheSerialPerTileBaseline()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
         var doc = await NewVaryingDocAsync(e);
         var canvas = new RectI(0, 0, CanvasPx, CanvasPx);
         Assert.True(TileMath.TilesCovering(canvas).Length >= 2); // the parallel branch, not the serial one
@@ -148,10 +141,7 @@ public sealed class CompositeSamplerParallelTests
             // Without this the composite cache answers every round after the first and the loop samples
             // the blit alone: the tile composites would run exactly once, on one interleaving, however
             // many rounds are requested.
-            var touched = await doc.ExecuteAsync(
-                new TouchCommand(),
-                ct: TestContext.Current.CancellationToken
-            );
+            var touched = await doc.ExecuteAsync(new TouchCommand(), ct: TestContext.Current.CancellationToken);
             Assert.True(touched.Succeeded);
             using var lease = doc.Composite.ReadCompositeRegion(
                 doc.CurrentRevision,
@@ -173,9 +163,7 @@ public sealed class CompositeSamplerParallelTests
     [Fact]
     public async Task ExportAsync_Png_MatchesTheSerialCompositeBaseline()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
         var doc = await NewVaryingDocAsync(e);
         var expected = SerialBaseline(doc.CurrentRevision);
         var svc = new ExportService(new WicEncoder(new WicFactory()), new ColorEngine());
@@ -196,9 +184,7 @@ public sealed class CompositeSamplerParallelTests
                 TestContext.Current.CancellationToken
             );
 
-            var store = TileStore.CreateForTests(
-                Darkraise.Imaging.Memory.MemoryManager.MinimumBudgetBytes
-            );
+            var store = TileStore.CreateForTests(Darkraise.Imaging.Memory.MemoryManager.MinimumBudgetBytes);
             var decoded = new WicDecoder(new WicFactory()).Decode(
                 await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken),
                 store,
@@ -220,12 +206,7 @@ public sealed class CompositeSamplerParallelTests
                     for (int y = 0; y < S; y++)
                         Assert.True(
                             tile.Pixels.Slice(y * S * bpp, S * bpp)
-                                .SequenceEqual(
-                                    expected.AsSpan(
-                                        ((ty * S) + y) * stride + (tx * S * bpp),
-                                        S * bpp
-                                    )
-                                ),
+                                .SequenceEqual(expected.AsSpan(((ty * S) + y) * stride + (tx * S * bpp), S * bpp)),
                             $"tile ({tx},{ty}) row {y} of the exported file differs from the serial baseline"
                         );
                 }
@@ -249,19 +230,14 @@ public sealed class CompositeSamplerParallelTests
     [Fact]
     public async Task ReadCompositeRegion_CancelledMidRead_ReachesTheCallersCancellationFilter()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
         var doc = await NewVaryingDocAsync(e, px: 2048); // 8x8 = 64 tiles, room to cancel mid-loop
         var canvas = new RectI(0, 0, 2048, 2048);
 
         bool filterMatched = false;
         for (int attempt = 0; attempt < 20 && !filterMatched; attempt++)
         {
-            var touched = await doc.ExecuteAsync(
-                new TouchCommand(),
-                ct: TestContext.Current.CancellationToken
-            );
+            var touched = await doc.ExecuteAsync(new TouchCommand(), ct: TestContext.Current.CancellationToken);
             Assert.True(touched.Succeeded);
             using var cts = new CancellationTokenSource();
             var ct = cts.Token;
@@ -272,9 +248,7 @@ public sealed class CompositeSamplerParallelTests
                 () =>
                 {
                     var sw = Stopwatch.StartNew();
-                    while (
-                        e.Diagnostics.TilesRecomposited == before && sw.Elapsed < HangGuard.Timeout
-                    )
+                    while (e.Diagnostics.TilesRecomposited == before && sw.Elapsed < HangGuard.Timeout)
                         Thread.SpinWait(20);
                     cts.Cancel();
                 },

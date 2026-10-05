@@ -1,8 +1,8 @@
 using System.Diagnostics;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Adjustments;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
@@ -85,9 +85,7 @@ public sealed class RevisionReadConcurrencyTests
     [Fact]
     public async Task Histogram_ConcurrentWithRevisionPublishing_NeverReadsFreedTile()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var doc = await MakeFilledDoc(e);
         var layerId = doc.CurrentRevision.Root.Children[0].Id;
 
@@ -96,10 +94,7 @@ public sealed class RevisionReadConcurrencyTests
             layerId,
             async () =>
                 VerifyHistogram(
-                    await doc.ComputeHistogramAsync(
-                        new HistogramRequest(HistogramScope.LayerContent, layerId, false, true),
-                        Ct
-                    )
+                    await doc.ComputeHistogramAsync(new HistogramRequest(HistogramScope.LayerContent, layerId, false, true), Ct)
                 )
         );
     }
@@ -107,17 +102,14 @@ public sealed class RevisionReadConcurrencyTests
     [Fact]
     public async Task Thumbnail_ConcurrentWithRevisionPublishing_NeverReadsFreedTile()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var doc = await MakeFilledDoc(e);
         var layerId = doc.CurrentRevision.Root.Children[0].Id;
 
         await RunStress(
             doc,
             layerId,
-            async () =>
-                VerifyThumbnail(await doc.Thumbnails.RenderLayerThumbnailAsync(layerId, 16, Ct))
+            async () => VerifyThumbnail(await doc.Thumbnails.RenderLayerThumbnailAsync(layerId, 16, Ct))
         );
     }
 
@@ -209,11 +201,7 @@ public sealed class RevisionReadConcurrencyTests
                 {
                     try
                     {
-                        Interlocked.CompareExchange(
-                            ref state.FirstReaderStartMs,
-                            queued.Elapsed.TotalMilliseconds,
-                            -1
-                        );
+                        Interlocked.CompareExchange(ref state.FirstReaderStartMs, queued.Elapsed.TotalMilliseconds, -1);
                         while (!Volatile.Read(ref state.Stop))
                         {
                             await readOnce();

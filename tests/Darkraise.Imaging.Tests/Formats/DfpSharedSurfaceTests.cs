@@ -1,14 +1,14 @@
 using System.Collections.Immutable;
 using System.IO.Compression;
+using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Dfp;
 using Darkraise.Imaging.Formats.Wic;
-using Darkraise.Imaging.Transforms;
-using Darkraise.Imaging;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats;
@@ -30,14 +30,7 @@ public sealed class DfpSharedSurfaceTests
             using var ms = WriteDoc(store, revision);
             await using var engine = NewEngine();
 
-            var rebuilt = (
-                await new DfpReader().ReadAsync(
-                    ms,
-                    engine,
-                    null,
-                    TestContext.Current.CancellationToken
-                )
-            )
+            var rebuilt = (await new DfpReader().ReadAsync(ms, engine, null, TestContext.Current.CancellationToken))
                 .Document
                 .CurrentRevision;
 
@@ -60,14 +53,7 @@ public sealed class DfpSharedSurfaceTests
             using var ms = WriteDoc(store, revision);
             await using var engine = NewEngine();
 
-            var rebuilt = (
-                await new DfpReader().ReadAsync(
-                    ms,
-                    engine,
-                    null,
-                    TestContext.Current.CancellationToken
-                )
-            )
+            var rebuilt = (await new DfpReader().ReadAsync(ms, engine, null, TestContext.Current.CancellationToken))
                 .Document
                 .CurrentRevision;
 
@@ -97,14 +83,7 @@ public sealed class DfpSharedSurfaceTests
             using var first = WriteDoc(store, revision);
             await using var engine = NewEngine();
 
-            var doc = (
-                await new DfpReader().ReadAsync(
-                    first,
-                    engine,
-                    null,
-                    TestContext.Current.CancellationToken
-                )
-            ).Document;
+            var doc = (await new DfpReader().ReadAsync(first, engine, null, TestContext.Current.CancellationToken)).Document;
 
             using var second = WriteDoc(engine.Store, doc.CurrentRevision, doc.UnknownNodes);
             Assert.Equal(first.Length, second.Length);
@@ -196,14 +175,7 @@ public sealed class DfpSharedSurfaceTests
         file.Position = 0;
 
         long before = engine.Store.Pool.ResidentBytes;
-        var doc = (
-            await new DfpReader().ReadAsync(
-                file,
-                engine,
-                null,
-                TestContext.Current.CancellationToken
-            )
-        ).Document;
+        var doc = (await new DfpReader().ReadAsync(file, engine, null, TestContext.Current.CancellationToken)).Document;
         long open = engine.Store.Pool.ResidentBytes;
 
         await engine.Documents.CloseAsync(doc.Id);
@@ -263,11 +235,7 @@ public sealed class DfpSharedSurfaceTests
                 ),
                 new PlacedLayer(
                     TestDocs.Common(2, "right"),
-                    new PlacedContent
-                    {
-                        Source = shared,
-                        Transform = new Matrix3x2D(0.5, 0, 0, 0.5, 120, 60),
-                    }
+                    new PlacedContent { Source = shared, Transform = new Matrix3x2D(0.5, 0, 0, 0.5, 120, 60) }
                 )
             )
         );
@@ -294,14 +262,9 @@ public sealed class DfpSharedSurfaceTests
 
     // ---- helpers -----------------------------------------------------------------------------------------
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
 
-    private static MemoryStream WriteDoc(
-        TileStore store,
-        DocumentRevision revision,
-        DfpUnknownNodeSidecar? sidecar = null
-    )
+    private static MemoryStream WriteDoc(TileStore store, DocumentRevision revision, DfpUnknownNodeSidecar? sidecar = null)
     {
         using var factory = new WicFactory();
         var ms = new MemoryStream();
@@ -325,11 +288,7 @@ public sealed class DfpSharedSurfaceTests
             using (var e = zip.CreateEntry("mimetype", CompressionLevel.NoCompression).Open())
                 e.Write("application/x-darkfoto"u8);
             using var m = zip.CreateEntry("manifest.json", CompressionLevel.Optimal).Open();
-            System.Text.Json.JsonSerializer.Serialize(
-                m,
-                manifest,
-                DfpJsonContext.Default.DfpManifest
-            );
+            System.Text.Json.JsonSerializer.Serialize(m, manifest, DfpJsonContext.Default.DfpManifest);
         }
         ms.Position = 0;
         return ms;

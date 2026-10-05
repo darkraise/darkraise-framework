@@ -1,8 +1,8 @@
 using Darkraise.Imaging;
 using Darkraise.Imaging.Adjustments;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Xunit;
 
@@ -14,9 +14,7 @@ public sealed class HistogramServiceTests
     public async Task Composite_WhiteBackground_AllPixelsInTopBin()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var doc = await e.Documents.CreateAsync(
             new SizeI(64, 64),
             72,
@@ -25,10 +23,7 @@ public sealed class HistogramServiceTests
             BackgroundFill.White,
             ct
         );
-        var h = await doc.ComputeHistogramAsync(
-            new HistogramRequest(HistogramScope.Composite, null, false, true),
-            ct
-        );
+        var h = await doc.ComputeHistogramAsync(new HistogramRequest(HistogramScope.Composite, null, false, true), ct);
         Assert.Equal(64L * 64, h.PixelCount);
         Assert.Equal(64 * 64, h.Red.Span[255]); // all white
         Assert.Equal(0, h.Red.Span[0]);
@@ -38,9 +33,7 @@ public sealed class HistogramServiceTests
     public async Task LayerContent_UniformWhiteBackground_AllPixelsInTopBin()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var doc = await e.Documents.CreateAsync(
             new SizeI(64, 64),
             72,
@@ -50,10 +43,7 @@ public sealed class HistogramServiceTests
             ct
         );
         var bgId = doc.CurrentRevision.Root.Children[0].Id;
-        var h = await doc.ComputeHistogramAsync(
-            new HistogramRequest(HistogramScope.LayerContent, bgId, false, true),
-            ct
-        );
+        var h = await doc.ComputeHistogramAsync(new HistogramRequest(HistogramScope.LayerContent, bgId, false, true), ct);
         Assert.Equal(64L * 64, h.PixelCount);
         Assert.Equal(64 * 64, h.Red.Span[255]);
         Assert.Equal(64 * 64, h.Green.Span[255]);
@@ -65,9 +55,7 @@ public sealed class HistogramServiceTests
     public async Task AdjustmentInput_InvertAboveWhiteBackground_SeesUninvertedBackdrop()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var doc = await e.Documents.CreateAsync(
             new SizeI(64, 64),
             72,
@@ -93,11 +81,7 @@ public sealed class HistogramServiceTests
             AdjustmentKind.Invert,
             new InvertParameters()
         );
-        var result = await doc.ExecuteAsync(
-            new AddLayerCommand(adj, LayerInsertion.AboveTop),
-            null,
-            ct
-        );
+        var result = await doc.ExecuteAsync(new AddLayerCommand(adj, LayerInsertion.AboveTop), null, ct);
         Assert.True(result.Succeeded);
 
         var h = await doc.ComputeHistogramAsync(

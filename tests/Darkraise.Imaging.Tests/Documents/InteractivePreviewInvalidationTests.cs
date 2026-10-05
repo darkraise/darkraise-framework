@@ -1,10 +1,10 @@
 using System.Collections.Immutable;
-using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Selections;
-using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Documents;
@@ -21,8 +21,7 @@ public sealed class InteractivePreviewInvalidationTests
     private static readonly SizeI Canvas = new(1024, 256);
     private const int Sprite = 256;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     // One opaque red square at the origin on an otherwise empty (transparent) canvas, so any pixel the
     // square does not currently cover must composite to transparent black.
@@ -104,14 +103,7 @@ public sealed class InteractivePreviewInvalidationTests
     private static void CompositeWholeCanvas(Document doc)
     {
         foreach (var tile in TileMath.TilesCovering(new RectI(0, 0, Canvas.Width, Canvas.Height)))
-            doc.Compositor.CompositeTile(
-                    doc.CurrentRevision,
-                    doc.Compositor.TakeStamp(),
-                    0,
-                    tile,
-                    Ct
-                )
-                .Dispose();
+            doc.Compositor.CompositeTile(doc.CurrentRevision, doc.Compositor.TakeStamp(), 0, tile, Ct).Dispose();
     }
 
     [Fact]
@@ -135,10 +127,7 @@ public sealed class InteractivePreviewInvalidationTests
         await second;
 
         // The sprite now spans canvas x 256..512, so the band 512..768 it vacated must be transparent.
-        Assert.Equal(
-            new PointI(256, 0),
-            ((RasterLayer)doc.CurrentRevision.FindLayer(new LayerId(1))!).Offset
-        );
+        Assert.Equal(new PointI(256, 0), ((RasterLayer)doc.CurrentRevision.FindLayer(new LayerId(1))!).Offset);
         Assert.Equal((0, 0, 0, 0), CompositePixel(doc, 640, 128));
     }
 
@@ -167,10 +156,7 @@ public sealed class InteractivePreviewInvalidationTests
             Assert.True((await session.CommitAsync(Ct)).Succeeded);
         }
 
-        Assert.Equal(
-            new PointI(0, 0),
-            ((RasterLayer)doc.CurrentRevision.FindLayer(new LayerId(1))!).Offset
-        );
+        Assert.Equal(new PointI(0, 0), ((RasterLayer)doc.CurrentRevision.FindLayer(new LayerId(1))!).Offset);
         Assert.Equal((0, 0, 0, 0), CompositePixel(doc, 640, 128));
     }
 
@@ -198,10 +184,7 @@ public sealed class InteractivePreviewInvalidationTests
         // Commit marks only the final delta's footprint, so a band dirtied by an earlier preview is never
         // re-marked by the commit itself: without the preview carry the ghost outlives the gesture and
         // survives until an unrelated edit or a cache eviction happens to cover it.
-        Assert.Equal(
-            new PointI(256, 0),
-            ((RasterLayer)doc.CurrentRevision.FindLayer(new LayerId(1))!).Offset
-        );
+        Assert.Equal(new PointI(256, 0), ((RasterLayer)doc.CurrentRevision.FindLayer(new LayerId(1))!).Offset);
         Assert.Equal((0, 0, 0, 0), CompositePixel(doc, 640, 128));
     }
 }

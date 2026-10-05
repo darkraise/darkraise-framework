@@ -1,6 +1,6 @@
 using Darkraise.Imaging;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
@@ -20,9 +20,7 @@ file sealed class FillTileCommand(TileIndex tile, byte value) : DocumentCommand
         var s = w.Complete(out var delta);
         ctx.RecordDelta(delta);
         ctx.MarkDirty(new RectI(tile.X * 256, tile.Y * 256, 256, 256));
-        return ctx.With(
-            root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s, node.Offset))
-        );
+        return ctx.With(root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s, node.Offset)));
     }
 }
 
@@ -38,15 +36,10 @@ file sealed class ThrowingCommand : DocumentCommand
 {
     public override string DisplayName => "Throwing";
 
-    protected internal override DocumentRevision Apply(CommandContext ctx) =>
-        throw new InvalidOperationException("boom");
+    protected internal override DocumentRevision Apply(CommandContext ctx) => throw new InvalidOperationException("boom");
 }
 
-file sealed class GatedCommand(
-    ManualResetEventSlim started,
-    ManualResetEventSlim release,
-    TileIndex tile
-) : DocumentCommand
+file sealed class GatedCommand(ManualResetEventSlim started, ManualResetEventSlim release, TileIndex tile) : DocumentCommand
 {
     public override string DisplayName => "Gated";
 
@@ -60,16 +53,13 @@ file sealed class GatedCommand(
         var s = w.Complete(out var delta);
         ctx.RecordDelta(delta);
         ctx.MarkDirty(new RectI(tile.X * 256, tile.Y * 256, 256, 256));
-        return ctx.With(
-            root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s, node.Offset))
-        );
+        return ctx.With(root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s, node.Offset)));
     }
 }
 
 public sealed class DocumentSpineTests
 {
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     [Fact]
     public async Task CreateAsync_BuildsRevisionZero_AndEnumerates()
@@ -131,10 +121,7 @@ public sealed class DocumentSpineTests
             TestContext.Current.CancellationToken
         );
         var before = doc.CurrentRevision;
-        var result = await doc.ExecuteAsync(
-            new FailingCommand(),
-            ct: TestContext.Current.CancellationToken
-        );
+        var result = await doc.ExecuteAsync(new FailingCommand(), ct: TestContext.Current.CancellationToken);
         Assert.False(result.Succeeded);
         Assert.Equal(nameof(ScratchStorageException), result.Failure!.Code);
         Assert.Same(before, doc.CurrentRevision); // single-writer: no partial publish
@@ -152,14 +139,8 @@ public sealed class DocumentSpineTests
             BackgroundFill.Transparent,
             TestContext.Current.CancellationToken
         );
-        var a = doc.ExecuteAsync(
-            new FillTileCommand(new TileIndex(0, 0), 1),
-            ct: TestContext.Current.CancellationToken
-        );
-        var b = doc.ExecuteAsync(
-            new FillTileCommand(new TileIndex(1, 0), 2),
-            ct: TestContext.Current.CancellationToken
-        );
+        var a = doc.ExecuteAsync(new FillTileCommand(new TileIndex(0, 0), 1), ct: TestContext.Current.CancellationToken);
+        var b = doc.ExecuteAsync(new FillTileCommand(new TileIndex(1, 0), 2), ct: TestContext.Current.CancellationToken);
         await Task.WhenAll(a, b);
         Assert.Equal(2, doc.CurrentRevision.Id.Value); // two commits, serialized
     }
@@ -182,10 +163,7 @@ public sealed class DocumentSpineTests
                 .WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken)
         );
         // gate must have been released — a follow-up command still works:
-        var ok = await doc.ExecuteAsync(
-                new FillTileCommand(new TileIndex(0, 0), 1),
-                ct: TestContext.Current.CancellationToken
-            )
+        var ok = await doc.ExecuteAsync(new FillTileCommand(new TileIndex(0, 0), 1), ct: TestContext.Current.CancellationToken)
             .WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         Assert.True(ok.Succeeded);
     }
@@ -203,10 +181,7 @@ public sealed class DocumentSpineTests
             TestContext.Current.CancellationToken
         );
         doc.Changed += (_, _) => throw new InvalidOperationException("handler boom");
-        var r = await doc.ExecuteAsync(
-                new FillTileCommand(new TileIndex(0, 0), 1),
-                ct: TestContext.Current.CancellationToken
-            )
+        var r = await doc.ExecuteAsync(new FillTileCommand(new TileIndex(0, 0), 1), ct: TestContext.Current.CancellationToken)
             .WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         Assert.True(r.Succeeded); // handler throw swallowed, command still succeeds
         Assert.Equal(1, doc.CurrentRevision.Id.Value);
@@ -239,10 +214,7 @@ public sealed class DocumentSpineTests
 
         release.Set(); // command completes → releases the gate → Close's drain proceeds
 
-        var result = await task.WaitAsync(
-            TimeSpan.FromSeconds(5),
-            TestContext.Current.CancellationToken
-        );
+        var result = await task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         Assert.True(result.Succeeded); // pre-fix: gate disposed under us → ObjectDisposedException
         await closeTask.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
     }

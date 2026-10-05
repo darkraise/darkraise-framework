@@ -1,18 +1,17 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Darkraise.Imaging;
 using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Formats;
-using Darkraise.Imaging.Tests.Develop;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Tests.Develop;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats;
 
 public sealed class DfpDevelopToneCurveRoundTripTests
 {
-    private static DevelopCurve Curve(params (double X, double Y)[] points) =>
-        new([.. points.Select(p => new PointD(p.X, p.Y))]);
+    private static DevelopCurve Curve(params (double X, double Y)[] points) => new([.. points.Select(p => new PointD(p.X, p.Y))]);
 
     private static DevelopParameters Styled =>
         DevelopParameters.Defaults with
@@ -33,11 +32,7 @@ public sealed class DfpDevelopToneCurveRoundTripTests
             },
         };
 
-    private static DevelopParameters Plain =>
-        DevelopParameters.Defaults with
-        {
-            Tone = new ToneSettings { ExposureEv = -0.75 },
-        };
+    private static DevelopParameters Plain => DevelopParameters.Defaults with { Tone = new ToneSettings { ExposureEv = -0.75 } };
 
     private static async Task<JsonElement> SavedParametersAsync(string path)
     {
@@ -64,10 +59,7 @@ public sealed class DfpDevelopToneCurveRoundTripTests
     [Fact]
     public async Task AMovedSplitAlone_SurvivesASaveAndOpen()
     {
-        var split = DevelopParameters.Defaults with
-        {
-            ToneCurve = new ToneCurveSettings { HighlightSplit = 70 },
-        };
+        var split = DevelopParameters.Defaults with { ToneCurve = new ToneCurveSettings { HighlightSplit = 70 } };
         Assert.True(split.IsIdentity); // renders as identity, and must still be saved
 
         using var h = DevelopTestHarness.SingleLayerDocument(256, 256);
@@ -157,11 +149,7 @@ public sealed class DfpDevelopToneCurveRoundTripTests
                     + "]}}"
             },
             { "slider out of range", "toneCurve", """{"highlights":250}""" },
-            {
-                "infinite coordinate",
-                "toneCurve",
-                """{"blue":{"points":[{"x":0,"y":0},{"x":1e400,"y":1}]}}"""
-            },
+            { "infinite coordinate", "toneCurve", """{"blue":{"points":[{"x":0,"y":0},{"x":1e400,"y":1}]}}""" },
             { "infinite hsl", "hsl", """{"red":{"hue":1e400}}""" },
         };
 
