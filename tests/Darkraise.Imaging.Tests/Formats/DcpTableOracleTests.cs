@@ -62,16 +62,7 @@ public sealed class DcpTableOracleTests
         float r = 1.0f;
         float g = 0.0f;
         float b = 0.0f;
-        DcpTableOracle.Apply(
-            profile,
-            HueSatMapDimsTag,
-            HueSatMapData1Tag,
-            1.0,
-            secondDataTag: 0,
-            ref r,
-            ref g,
-            ref b
-        );
+        DcpTableOracle.Apply(profile, HueSatMapDimsTag, HueSatMapData1Tag, 1.0, secondDataTag: 0, ref r, ref g, ref b);
 
         Assert.Equal(1.0f, r, 5);
         Assert.Equal(0.5f, g, 5);
@@ -106,16 +97,7 @@ public sealed class DcpTableOracleTests
         float r = 0.0f;
         float g = 1.0f;
         float b = 1.0f;
-        DcpTableOracle.Apply(
-            profile,
-            HueSatMapDimsTag,
-            HueSatMapData1Tag,
-            1.0,
-            secondDataTag: 0,
-            ref r,
-            ref g,
-            ref b
-        );
+        DcpTableOracle.Apply(profile, HueSatMapDimsTag, HueSatMapData1Tag, 1.0, secondDataTag: 0, ref r, ref g, ref b);
 
         Assert.Equal(0.5f, r, 5);
         Assert.Equal(1.0f, g, 5);
@@ -146,16 +128,7 @@ public sealed class DcpTableOracleTests
         float r = 0.5f;
         float g = 0.0f;
         float b = 1.0f;
-        DcpTableOracle.Apply(
-            profile,
-            HueSatMapDimsTag,
-            HueSatMapData1Tag,
-            1.0,
-            secondDataTag: 0,
-            ref r,
-            ref g,
-            ref b
-        );
+        DcpTableOracle.Apply(profile, HueSatMapDimsTag, HueSatMapData1Tag, 1.0, secondDataTag: 0, ref r, ref g, ref b);
 
         Assert.Equal(0.5f, r, 5);
         Assert.Equal(0.0f, g, 5);
@@ -180,26 +153,13 @@ public sealed class DcpTableOracleTests
 
         byte[] profile = BuildProfile(
             new Dictionary<ushort, uint[]> { [HueSatMapDimsTag] = [2, 2, 1] },
-            new Dictionary<ushort, float[]>
-            {
-                [HueSatMapData1Tag] = SyntheticTable,
-                [HueSatMapData2Tag] = negatedHue,
-            }
+            new Dictionary<ushort, float[]> { [HueSatMapData1Tag] = SyntheticTable, [HueSatMapData2Tag] = negatedHue }
         );
 
         float r = 1.0f;
         float g = 0.0f;
         float b = 0.0f;
-        DcpTableOracle.Apply(
-            profile,
-            HueSatMapDimsTag,
-            HueSatMapData1Tag,
-            0.5,
-            HueSatMapData2Tag,
-            ref r,
-            ref g,
-            ref b
-        );
+        DcpTableOracle.Apply(profile, HueSatMapDimsTag, HueSatMapData1Tag, 0.5, HueSatMapData2Tag, ref r, ref g, ref b);
 
         Assert.Equal(1.0f, r, 5);
         Assert.Equal(0.0f, g, 5);
@@ -242,16 +202,7 @@ public sealed class DcpTableOracleTests
         float r = 1.0f;
         float g = 0.5f;
         float b = 0.5f;
-        DcpTableOracle.Apply(
-            profile,
-            HueSatMapDimsTag,
-            HueSatMapData1Tag,
-            1.0,
-            secondDataTag: 0,
-            ref r,
-            ref g,
-            ref b
-        );
+        DcpTableOracle.Apply(profile, HueSatMapDimsTag, HueSatMapData1Tag, 1.0, secondDataTag: 0, ref r, ref g, ref b);
 
         Assert.Equal(1.0f, r, 5);
         Assert.Equal(1.0f, g, 5);
@@ -291,16 +242,7 @@ public sealed class DcpTableOracleTests
         float r = 0.5f;
         float g = 0.0f;
         float b = 0.0f;
-        DcpTableOracle.Apply(
-            profile,
-            HueSatMapDimsTag,
-            HueSatMapData1Tag,
-            1.0,
-            secondDataTag: 0,
-            ref r,
-            ref g,
-            ref b
-        );
+        DcpTableOracle.Apply(profile, HueSatMapDimsTag, HueSatMapData1Tag, 1.0, secondDataTag: 0, ref r, ref g, ref b);
 
         Assert.Equal(0.5f, r, 5);
         Assert.Equal(0.375f, g, 5);
@@ -332,16 +274,7 @@ public sealed class DcpTableOracleTests
         float r = 0.22f;
         float g = 0.34f;
         float b = 0.71f;
-        DcpTableOracle.Apply(
-            profile,
-            LookTableDimsTag,
-            LookTableDataTag,
-            1.0,
-            secondDataTag: 0,
-            ref r,
-            ref g,
-            ref b
-        );
+        DcpTableOracle.Apply(profile, LookTableDimsTag, LookTableDataTag, 1.0, secondDataTag: 0, ref r, ref g, ref b);
 
         Assert.Equal(0.22f, r, 4);
         Assert.Equal(0.4118341f, g, 4);
@@ -366,16 +299,7 @@ public sealed class DcpTableOracleTests
         float r = 0.8f;
         float g = 0.8f;
         float b = 0.8f;
-        DcpTableOracle.Apply(
-            profile,
-            HueSatMapDimsTag,
-            HueSatMapData1Tag,
-            1.0,
-            secondDataTag: 0,
-            ref r,
-            ref g,
-            ref b
-        );
+        DcpTableOracle.Apply(profile, HueSatMapDimsTag, HueSatMapData1Tag, 1.0, secondDataTag: 0, ref r, ref g, ref b);
         Assert.Equal(1.0f, r, 5);
         Assert.Equal(1.0f, g, 5);
         Assert.Equal(1.0f, b, 5);
@@ -419,10 +343,7 @@ public sealed class DcpTableOracleTests
     /// IFD 0. Entries must be written in ascending tag order, which is why both dictionaries are
     /// merged and sorted below.
     /// </summary>
-    private static byte[] BuildProfile(
-        Dictionary<ushort, uint[]> longTags,
-        Dictionary<ushort, float[]> floatTags
-    )
+    private static byte[] BuildProfile(Dictionary<ushort, uint[]> longTags, Dictionary<ushort, float[]> floatTags)
     {
         var entries = new List<(ushort Tag, ushort Type, uint Count, byte[] Payload)>();
         foreach (var (tag, values) in longTags)

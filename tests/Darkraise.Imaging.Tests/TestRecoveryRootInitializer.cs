@@ -22,11 +22,7 @@ internal static class TestRecoveryRootInitializer
         // killed outright leaves its root behind.
         TempHygiene.SweepInBackground();
 
-        string root = Path.Combine(
-            Path.GetTempPath(),
-            "darkfoto-test-recovery",
-            Guid.NewGuid().ToString("N")
-        );
+        string root = Path.Combine(Path.GetTempPath(), "darkfoto-test-recovery", Guid.NewGuid().ToString("N"));
         Environment.SetEnvironmentVariable("DARKFOTO_RECOVERY_ROOT", root);
 
         // Unconditional, so this process is the only one that ever sets or deletes `root`: nothing else

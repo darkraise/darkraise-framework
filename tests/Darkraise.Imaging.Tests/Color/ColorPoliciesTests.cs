@@ -13,9 +13,7 @@ public sealed class ColorPoliciesTests
     [InlineData(ImportColorPolicy.PreserveEmbedded)]
     [InlineData(ImportColorPolicy.ConvertToWorking)]
     [InlineData(ImportColorPolicy.DiscardEmbedded)]
-    public void PlanImport_UntaggedFile_AlwaysAssumesWorkingWithoutConversionOrWarning(
-        ImportColorPolicy policy
-    )
+    public void PlanImport_UntaggedFile_AlwaysAssumesWorkingWithoutConversionOrWarning(ImportColorPolicy policy)
     {
         var decision = ColorPolicies.PlanImport(embedded: null, Working, policy);
 
@@ -27,11 +25,7 @@ public sealed class ColorPoliciesTests
     [Fact]
     public void PlanImport_TaggedFile_PreserveEmbedded_KeepsEmbeddedProfileUnconverted()
     {
-        var decision = ColorPolicies.PlanImport(
-            Embedded,
-            Working,
-            ImportColorPolicy.PreserveEmbedded
-        );
+        var decision = ColorPolicies.PlanImport(Embedded, Working, ImportColorPolicy.PreserveEmbedded);
 
         Assert.Equal(Embedded, decision.Working);
         Assert.False(decision.NeedsConversion);
@@ -41,11 +35,7 @@ public sealed class ColorPoliciesTests
     [Fact]
     public void PlanImport_TaggedFile_ConvertToWorking_ConvertsWithoutWarning()
     {
-        var decision = ColorPolicies.PlanImport(
-            Embedded,
-            Working,
-            ImportColorPolicy.ConvertToWorking
-        );
+        var decision = ColorPolicies.PlanImport(Embedded, Working, ImportColorPolicy.ConvertToWorking);
 
         Assert.Equal(Working, decision.Working);
         Assert.True(decision.NeedsConversion);
@@ -55,11 +45,7 @@ public sealed class ColorPoliciesTests
     [Fact]
     public void PlanImport_TaggedFile_DiscardEmbedded_AssumesWorkingAndWarnsNamingBothProfiles()
     {
-        var decision = ColorPolicies.PlanImport(
-            Embedded,
-            Working,
-            ImportColorPolicy.DiscardEmbedded
-        );
+        var decision = ColorPolicies.PlanImport(Embedded, Working, ImportColorPolicy.DiscardEmbedded);
 
         Assert.Equal(Working, decision.Working);
         Assert.False(decision.NeedsConversion);
@@ -83,11 +69,7 @@ public sealed class ColorPoliciesTests
     [Fact]
     public void PlanImport_EmbeddedEqualsWorking_DiscardEmbedded_ProducesNoWarning()
     {
-        var decision = ColorPolicies.PlanImport(
-            Working,
-            Working,
-            ImportColorPolicy.DiscardEmbedded
-        );
+        var decision = ColorPolicies.PlanImport(Working, Working, ImportColorPolicy.DiscardEmbedded);
 
         Assert.Null(decision.Warning);
     }

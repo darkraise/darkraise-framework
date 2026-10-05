@@ -51,9 +51,7 @@ public sealed class ScratchFileTests : IDisposable
     [Fact]
     public void InjectedDiskFull_FreezesSpillAndThrowsTyped()
     {
-        VerificationHooks.ResetForTests(
-            new Dictionary<string, string?> { ["DARKFOTO_FAULT"] = "scratch.write=112:1" }
-        );
+        VerificationHooks.ResetForTests(new Dictionary<string, string?> { ["DARKFOTO_FAULT"] = "scratch.write=112:1" });
         var mm = new MemoryManager(512L * 1024 * 1024);
         using var scratch = new ScratchFile(_dir, "session-c", mm);
         var ex = Assert.Throws<ScratchStorageException>(() => scratch.Spill(new byte[64 * 1024]));

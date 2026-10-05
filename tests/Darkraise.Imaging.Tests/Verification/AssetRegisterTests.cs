@@ -46,10 +46,7 @@ public sealed class AssetRegisterTests
     {
         var dir = Path.Combine(Path.GetTempPath(), $"reg_{Guid.NewGuid():N}");
         Directory.CreateDirectory(Path.Combine(dir, "golden", "blend-modes", "ps-ref"));
-        File.WriteAllText(
-            Path.Combine(dir, "golden", "blend-modes", "ps-ref", "Normal-8.png"),
-            "x"
-        );
+        File.WriteAllText(Path.Combine(dir, "golden", "blend-modes", "ps-ref", "Normal-8.png"), "x");
         var path = Path.Combine(dir, "register.json");
         File.WriteAllText(
             path,

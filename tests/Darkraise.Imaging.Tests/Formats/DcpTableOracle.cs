@@ -32,8 +32,7 @@ internal static class DcpTableOracle
     /// <summary>
     /// Reads a table data tag (FLOAT, count HueDivisions * SaturationDivisions * ValueDivisions * 3).
     /// </summary>
-    internal static float[] Data(byte[] profileBytes, ushort dataTag) =>
-        ReadFloatTag(profileBytes, dataTag);
+    internal static float[] Data(byte[] profileBytes, ushort dataTag) => ReadFloatTag(profileBytes, dataTag);
 
     /// <summary>
     /// Applies one hue/saturation/value mapping table to a linear ProPhoto RGB triple, following
@@ -71,9 +70,7 @@ internal static class DcpTableOracle
         int expected = hueDivisions * satDivisions * valDivisions * 3;
         if (table.Length != expected)
         {
-            throw new InvalidOperationException(
-                $"Tag {dataTag} holds {table.Length} floats, expected {expected}."
-            );
+            throw new InvalidOperationException($"Tag {dataTag} holds {table.Length} floats, expected {expected}.");
         }
 
         // "If there are two or three Hue/Saturation/Value mapping tables, then they are interpolated
@@ -316,9 +313,7 @@ internal static class DcpTableOracle
         float[] values = new float[count];
         for (int i = 0; i < count; i++)
         {
-            values[i] = BitConverter.Int32BitsToSingle(
-                unchecked((int)ReadUInt32(bytes, offset + (i * 4), little))
-            );
+            values[i] = BitConverter.Int32BitsToSingle(unchecked((int)ReadUInt32(bytes, offset + (i * 4), little)));
         }
         return values;
     }
@@ -328,10 +323,7 @@ internal static class DcpTableOracle
     /// .dcp file is a TIFF whose version field holds the DCP magic 0x4352 rather than 42; both are
     /// accepted so the oracle can also be pointed at a plain TIFF.
     /// </summary>
-    private static (long Offset, uint Count, ushort Type, bool Little) FindTag(
-        byte[] bytes,
-        ushort tag
-    )
+    private static (long Offset, uint Count, ushort Type, bool Little) FindTag(byte[] bytes, ushort tag)
     {
         if (bytes.Length < 8)
         {
@@ -378,22 +370,10 @@ internal static class DcpTableOracle
     }
 
     private static ushort ReadUInt16(byte[] bytes, long offset, bool little) =>
-        little
-            ? (ushort)(bytes[offset] | (bytes[offset + 1] << 8))
-            : (ushort)((bytes[offset] << 8) | bytes[offset + 1]);
+        little ? (ushort)(bytes[offset] | (bytes[offset + 1] << 8)) : (ushort)((bytes[offset] << 8) | bytes[offset + 1]);
 
     private static uint ReadUInt32(byte[] bytes, long offset, bool little) =>
         little
-            ? (uint)(
-                bytes[offset]
-                | (bytes[offset + 1] << 8)
-                | (bytes[offset + 2] << 16)
-                | (bytes[offset + 3] << 24)
-            )
-            : (uint)(
-                (bytes[offset] << 24)
-                | (bytes[offset + 1] << 16)
-                | (bytes[offset + 2] << 8)
-                | bytes[offset + 3]
-            );
+            ? (uint)(bytes[offset] | (bytes[offset + 1] << 8) | (bytes[offset + 2] << 16) | (bytes[offset + 3] << 24))
+            : (uint)((bytes[offset] << 24) | (bytes[offset + 1] << 16) | (bytes[offset + 2] << 8) | bytes[offset + 3]);
 }

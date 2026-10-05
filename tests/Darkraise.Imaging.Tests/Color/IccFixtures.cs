@@ -40,10 +40,7 @@ internal static class IccFixtures
     internal static string Directory()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (
-            dir is not null
-            && !System.IO.Directory.Exists(System.IO.Path.Combine(dir.FullName, "assets"))
-        )
+        while (dir is not null && !System.IO.Directory.Exists(System.IO.Path.Combine(dir.FullName, "assets")))
             dir = dir.Parent;
         return System.IO.Path.Combine(dir!.FullName, "assets", "verification", "icc");
     }

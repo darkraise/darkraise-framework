@@ -53,10 +53,7 @@ public sealed class WorkerPoolTests
                 }
             )
         );
-        Assert.True(
-            await gate.WaitAsync(HangGuard.Timeout),
-            "the background job never ran its first slice"
-        );
+        Assert.True(await gate.WaitAsync(HangGuard.Timeout), "the background job never ran its first slice");
 
         // A background action is queued FIRST, then the interactive one. This is what makes the assertion
         // diagnostic: with a single worker, "ran at the sliced job's next yield" is satisfied by plain FIFO

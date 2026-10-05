@@ -17,18 +17,9 @@ public sealed class PngTests
         Png.Encode(src, path);
         var back = Png.Decode(path);
         File.Delete(path);
-        Assert.Equal(
-            (3, 2, 4, BitDepth.Eight),
-            (back.Width, back.Height, back.Channels, back.Depth)
-        );
+        Assert.Equal((3, 2, 4, BitDepth.Eight), (back.Width, back.Height, back.Channels, back.Depth));
         int[] expected = [10, 20, 30, 200];
-        int[] actual =
-        [
-            back.SampleAt(2, 1, 0),
-            back.SampleAt(2, 1, 1),
-            back.SampleAt(2, 1, 2),
-            back.SampleAt(2, 1, 3),
-        ];
+        int[] actual = [back.SampleAt(2, 1, 0), back.SampleAt(2, 1, 1), back.SampleAt(2, 1, 2), back.SampleAt(2, 1, 3)];
         Assert.Equal(expected, actual);
     }
 

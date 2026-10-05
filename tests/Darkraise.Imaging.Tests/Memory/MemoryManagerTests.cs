@@ -50,27 +50,12 @@ public sealed class MemoryManagerTests
     {
         var mm = new MemoryManager(budgetBytes: 512L * 1024 * 1024); // clamp floor is 256 MiB
         var calls = new List<string>();
-        mm.Register(
-            "pyramids",
-            new FakeHandler("derived", calls, release: 100, spill: 0),
-            EvictionTier.DerivedData
-        );
-        mm.Register(
-            "tiles",
-            new FakeHandler("tiles", calls, release: 0, spill: 100),
-            EvictionTier.LayerTiles
-        );
-        mm.Register(
-            "undo",
-            new FakeHandler("undo", calls, release: long.MaxValue, spill: 0),
-            EvictionTier.UndoLog
-        );
+        mm.Register("pyramids", new FakeHandler("derived", calls, release: 100, spill: 0), EvictionTier.DerivedData);
+        mm.Register("tiles", new FakeHandler("tiles", calls, release: 0, spill: 100), EvictionTier.LayerTiles);
+        mm.Register("undo", new FakeHandler("undo", calls, release: long.MaxValue, spill: 0), EvictionTier.UndoLog);
         mm.DebitResident(512L * 1024 * 1024); // exactly at budget
         mm.EnsureBudget(1024); // must reclaim
-        Assert.Equal(
-            new[] { "derived.release", "tiles.spill", "undo.spill", "undo.release" },
-            calls.Take(4)
-        );
+        Assert.Equal(new[] { "derived.release", "tiles.spill", "undo.spill", "undo.release" }, calls.Take(4));
     }
 
     [Fact]
@@ -82,15 +67,7 @@ public sealed class MemoryManagerTests
         mm.DebitResident(900L * 1024 * 1024); // 90% → Elevated (threshold 85%)
         mm.DebitResident(80L * 1024 * 1024); // 98% → Critical (threshold 95%)
         mm.CreditResident(600L * 1024 * 1024); // back under → Normal
-        Assert.Equal(
-            new[]
-            {
-                MemoryPressureLevel.Elevated,
-                MemoryPressureLevel.Critical,
-                MemoryPressureLevel.Normal,
-            },
-            levels
-        );
+        Assert.Equal(new[] { MemoryPressureLevel.Elevated, MemoryPressureLevel.Critical, MemoryPressureLevel.Normal }, levels);
     }
 
     [Fact]

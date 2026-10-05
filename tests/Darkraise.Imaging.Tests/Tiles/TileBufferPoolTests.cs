@@ -101,9 +101,7 @@ public sealed class TileBufferPoolTests
                     store.Pool.Release(TileRef.Buffer(handle)); // last owner ref drops mid-read
                     Thread.Yield(); // let a concurrent Rent grab the array if it was recycled
                     if (lease.Pixels.Length != TileFormat.Alpha8.BytesPerTile)
-                        throw new InvalidOperationException(
-                            $"tile {i}: buffer reclaimed while leased"
-                        );
+                        throw new InvalidOperationException($"tile {i}: buffer reclaimed while leased");
                     foreach (byte b in readerView)
                         if (b != sentinel)
                             throw new InvalidOperationException(
@@ -219,9 +217,7 @@ public sealed class TileBufferPoolTests
             }
             var (otherHandle, other) = store.Pool.Rent(TileFormat.Alpha8);
             if (ReferenceEquals(rented, other.Data))
-                failure = new InvalidOperationException(
-                    $"iter {i}: leased array re-rented to another tile"
-                );
+                failure = new InvalidOperationException($"iter {i}: leased array re-rented to another tile");
             other.Data!.AsSpan().Fill((byte)~sentinel);
             foreach (byte b in lease.Pixels)
                 if (b != sentinel)
