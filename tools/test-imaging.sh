@@ -30,9 +30,16 @@ if [ -z "$NOBUILD" ]; then
     || { grep -E "error [A-Z]+[0-9]+" "$LOG" | awk '!seen[$0]++' | head -50; build_server_shutdown; exit 1; }
 fi
 
+LISTED=""
 if [ ${#SHARDS[@]} -eq 0 ]; then
-  mapfile -t SHARDS < <("$EXE" --list-tests 2>/dev/null \
-    | sed -nE 's/^[[:space:]]+(Darkraise\.Imaging\.Tests\.[^ (]+)\.[^ .(]+\.[^ .(]+([ (].*)?$/\1/p' | sort -u)
+  [ -x "$EXE" ] || { echo "test executable not found: $EXE"; build_server_shutdown; exit 1; }
+  LISTING=$("$EXE" --list-tests 2>/dev/null)
+  LISTED=$(echo "$LISTING" | sed -nE 's/^Test discovery summary: found ([0-9]+) test.*/\1/p' | tail -1)
+  mapfile -t SHARDS < <(echo "$LISTING" \
+    | sed -nE 's/^[[:space:]]+(Darkraise\.Imaging\.Tests(\.[^ .(]+)*)\.[^ .(]+\.[^ .(]+([ (].*)?$/\1/p' | sort -u)
+  if [ ${#SHARDS[@]} -eq 0 ]; then
+    echo "no test shards discovered (listing reported ${LISTED:-no count})"; build_server_shutdown; exit 1
+  fi
 fi
 
 RC=0; TOTAL=0
@@ -47,6 +54,10 @@ for ns in "${SHARDS[@]}"; do
   TOTAL=$((TOTAL + ${COUNT:-0}))
 done
 echo "--- summary: $TOTAL tests in ${#SHARDS[@]} shards (log: $(winpath "$LOG"))"
+if [ -n "$LISTED" ] && [ "$TOTAL" -ne "$LISTED" ]; then
+  echo "shards ran $TOTAL tests but the suite lists $LISTED: a namespace is missing or shared"
+  RC=1
+fi
 
 kill_spawned_since 'Darkraise\.Imaging\.Tests' "$START"
 build_server_shutdown
