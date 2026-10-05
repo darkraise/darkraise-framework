@@ -578,3 +578,35 @@ and 4 would have shipped a regression and a test that could not run.
    the `Verification` shard's two halves and the 1c asset root.
 6. Nits: the licence register's path, `SurfaceIngest`'s path, `EngineBuildGuard`'s lines, Native's own
    internals grant, `CommandFailure.Code`, and the allowlist's `System.*`.
+
+## 9. Amendments made while planning phase 1a
+
+Planning read the code at the level a task needs and refined the design in eight places. None changes an owner
+decision; each is a narrower or more exact form of what the sections above say, and where they differ this
+section governs.
+
+1. **One plan per phase** (amends §3.7). The plan for 1a is
+   `docs/superpowers/plans/2026-10-05-imaging-1a-seams.md`. Plans for 1b, 1c and 1d are written after the phase
+   before them lands, because 1c's grant list and test sort are outputs of 1b.
+2. **The sink is a public interface, `IRasterSink`** (amends D-IM12 and §3.1). The engine implements it
+   internally as `TileRasterSink`, which buffers 256-row bands and calls `SurfaceIngest.WriteBands` exactly as
+   both decoders did; a test pins that any row chunking writes the same tiles. darkfoto's native tests implement
+   an in-memory sink, so they inspect decoded pixels through public API only.
+3. **The raw seam returns `RawCameraColor` directly and has no `CanDecode`.** `DecodedRaw` carried only that
+   beside the pixels, and raw probing is already managed (TIFF inspection plus extension) and needs no decoder.
+4. **The codec plug-in seam is decode-only in 1a:** a format, extensions, the registry's encode flag, and a decode
+   into the sink. Signature probing, encoding and a `FileFormat.Plugin` member with a string id join it in step 3,
+   when the modder needs them. WebP probing stays in `CodecRegistry`'s managed sniff.
+5. **A missing decoder throws `CodecUnavailableException`,** the type the engine already throws for a format it
+   cannot decode, rather than `UnsupportedFormatException`. A WebP file with no plug-in is never routed to WIC
+   (`IsWicDecodable` excludes WebP).
+6. **D-IM13 is smaller than written.** No engine test asserts on real raw pixels, so no decoded crop is
+   committed. The fixture is the Sony frame's camera colour, as LibRaw reads it, stored as exact float bits in
+   `assets/verification/raw-fixtures/sony-ilce6400.camera.txt`; `FixtureRawDecoder` pairs it with synthetic
+   pixels. WebP plumbing tests use a `FixtureCodecPlugin` over a RIFF/WEBP-shaped stand-in.
+7. **The ICC reader reproduces LittleCMS's 16-bit evaluation of tabulated curves,** quantising input and output
+   to 16 bits as LittleCMS does, so the oracle's 2/65535 tolerance needs no slope bound. How LittleCMS folds a
+   non-ASCII description to ASCII is not known locally; the plan gives two variants and the oracle chooses.
+8. **Transitional defaults keep every task green:** until the callers name their codecs, a runtime built from
+   bare options still gets the in-engine LibRaw and WebP adapters. The plan removes the defaults once every
+   caller is wired, and only then moves the adapters into `Darkfoto.Engine.Native`.
