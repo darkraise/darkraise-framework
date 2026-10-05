@@ -6,6 +6,10 @@ namespace Darkraise.Automation.Screen;
 /// <summary>
 /// Image/color finding on screen using template matching.
 /// </summary>
+/// <remarks>
+/// Every search accepts a <see cref="CancellationToken"/>, checked before the capture and once per screenshot row,
+/// so a cancelled search ends with an <see cref="OperationCanceledException"/> instead of scanning to the end.
+/// </remarks>
 public static class ImageFinder
 {
     /// <summary>
@@ -14,11 +18,18 @@ public static class ImageFinder
     /// <param name="area">Screen area to search in.</param>
     /// <param name="image">Template image to find.</param>
     /// <param name="tolerance">Color difference tolerance per channel (0-255). Default 0 = exact match.</param>
+    /// <param name="cancellationToken">Ends the search early with an <see cref="OperationCanceledException"/>.</param>
     /// <returns>Match result or null if not found.</returns>
-    public static ImageMatch? Find(AutoRect area, ImageData image, int tolerance = 0)
+    public static ImageMatch? Find(
+        AutoRect area,
+        ImageData image,
+        int tolerance = 0,
+        CancellationToken cancellationToken = default
+    )
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var screenshot = ScreenCapture.CaptureScreen(area);
-        var pos = FindInPixels(screenshot, image, tolerance);
+        var pos = FindInPixels(screenshot, image, tolerance, cancellationToken);
         if (pos is null)
             return null;
 
@@ -39,11 +50,13 @@ public static class ImageFinder
         ImageData image,
         AutoRect? subRect = null,
         int tolerance = 0,
-        CaptureFlags flags = CaptureFlags.Default
+        CaptureFlags flags = CaptureFlags.Default,
+        CancellationToken cancellationToken = default
     )
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var screenshot = ScreenCapture.CaptureWindow(window, subRect, flags);
-        var pos = FindInPixels(screenshot, image, tolerance);
+        var pos = FindInPixels(screenshot, image, tolerance, cancellationToken);
         if (pos is null)
             return null;
 
@@ -63,10 +76,16 @@ public static class ImageFinder
     /// <summary>
     /// Finds all occurrences of an image in a screen region.
     /// </summary>
-    public static ImageMatch[] FindAll(AutoRect area, ImageData image, int tolerance = 0)
+    public static ImageMatch[] FindAll(
+        AutoRect area,
+        ImageData image,
+        int tolerance = 0,
+        CancellationToken cancellationToken = default
+    )
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var screenshot = ScreenCapture.CaptureScreen(area);
-        var positions = FindAllInPixels(screenshot, image, tolerance);
+        var positions = FindAllInPixels(screenshot, image, tolerance, cancellationToken);
         var results = new ImageMatch[positions.Count];
         for (int i = 0; i < positions.Count; i++)
         {
@@ -86,11 +105,13 @@ public static class ImageFinder
         ImageData image,
         AutoRect? subRect = null,
         int tolerance = 0,
-        CaptureFlags flags = CaptureFlags.Default
+        CaptureFlags flags = CaptureFlags.Default,
+        CancellationToken cancellationToken = default
     )
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var screenshot = ScreenCapture.CaptureWindow(window, subRect, flags);
-        var positions = FindAllInPixels(screenshot, image, tolerance);
+        var positions = FindAllInPixels(screenshot, image, tolerance, cancellationToken);
         var clientScreen = window.ClientRectInScreen;
         var offsetX = subRect?.Left ?? 0;
         var offsetY = subRect?.Top ?? 0;
@@ -117,12 +138,20 @@ public static class ImageFinder
     /// <param name="area">Screen area to search.</param>
     /// <param name="color">Color to find in 0xAARRGGBB format.</param>
     /// <param name="tolerance">Color tolerance per channel.</param>
-    public static ImageMatch? FindColor(AutoRect area, uint color, int tolerance = 0)
+    /// <param name="cancellationToken">Ends the search early with an <see cref="OperationCanceledException"/>.</param>
+    public static ImageMatch? FindColor(
+        AutoRect area,
+        uint color,
+        int tolerance = 0,
+        CancellationToken cancellationToken = default
+    )
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var screenshot = ScreenCapture.CaptureScreen(area);
 
         for (int y = 0; y < screenshot.Height; y++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             for (int x = 0; x < screenshot.Width; x++)
             {
                 if (ColorsMatch(screenshot[x, y], color, tolerance))
@@ -137,9 +166,19 @@ public static class ImageFinder
     /// <summary>
     /// Waits for an image to appear in a screen region.
     /// </summary>
-    public static ImageMatch Wait(double timeoutSeconds, AutoRect area, ImageData image, int tolerance = 0)
+    public static ImageMatch Wait(
+        double timeoutSeconds,
+        AutoRect area,
+        ImageData image,
+        int tolerance = 0,
+        CancellationToken cancellationToken = default
+    )
     {
-        var result = AutomationWait.WaitFor<ImageMatch>(timeoutSeconds, () => Find(area, image, tolerance));
+        var result = AutomationWait.WaitFor<ImageMatch>(
+            timeoutSeconds,
+            () => Find(area, image, tolerance, cancellationToken),
+            cancellationToken
+        );
         return result ?? throw new TimeoutException($"Image not found within {timeoutSeconds}s");
     }
 
@@ -152,25 +191,45 @@ public static class ImageFinder
         ImageData image,
         AutoRect? subRect = null,
         int tolerance = 0,
-        CaptureFlags flags = CaptureFlags.Default
+        CaptureFlags flags = CaptureFlags.Default,
+        CancellationToken cancellationToken = default
     )
     {
-        var result = AutomationWait.WaitFor<ImageMatch>(timeoutSeconds, () => Find(window, image, subRect, tolerance, flags));
+        var result = AutomationWait.WaitFor<ImageMatch>(
+            timeoutSeconds,
+            () => Find(window, image, subRect, tolerance, flags, cancellationToken),
+            cancellationToken
+        );
         return result ?? throw new TimeoutException($"Image not found within {timeoutSeconds}s");
     }
 
     /// <summary>
     /// Waits for an image to disappear from a screen region.
     /// </summary>
-    public static bool WaitDisappear(double timeoutSeconds, AutoRect area, ImageData image, int tolerance = 0)
+    public static bool WaitDisappear(
+        double timeoutSeconds,
+        AutoRect area,
+        ImageData image,
+        int tolerance = 0,
+        CancellationToken cancellationToken = default
+    )
     {
-        return AutomationWait.WaitFor(timeoutSeconds, () => Find(area, image, tolerance) is null);
+        return AutomationWait.WaitFor(
+            timeoutSeconds,
+            () => Find(area, image, tolerance, cancellationToken) is null,
+            cancellationToken
+        );
     }
 
     /// <summary>
     /// Pixel-by-pixel template matching — returns first match.
     /// </summary>
-    internal static AutoPoint? FindInPixels(ImageData screenshot, ImageData template, int tolerance)
+    internal static AutoPoint? FindInPixels(
+        ImageData screenshot,
+        ImageData template,
+        int tolerance,
+        CancellationToken cancellationToken = default
+    )
     {
         if (template.Width > screenshot.Width || template.Height > screenshot.Height)
             return null;
@@ -180,6 +239,7 @@ public static class ImageFinder
 
         for (int sy = 0; sy <= maxY; sy++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             for (int sx = 0; sx <= maxX; sx++)
             {
                 if (MatchAt(screenshot, template, sx, sy, tolerance))
@@ -192,7 +252,12 @@ public static class ImageFinder
     /// <summary>
     /// Pixel-by-pixel template matching — returns all non-overlapping matches.
     /// </summary>
-    internal static List<AutoPoint> FindAllInPixels(ImageData screenshot, ImageData template, int tolerance)
+    internal static List<AutoPoint> FindAllInPixels(
+        ImageData screenshot,
+        ImageData template,
+        int tolerance,
+        CancellationToken cancellationToken = default
+    )
     {
         var results = new List<AutoPoint>();
         if (template.Width > screenshot.Width || template.Height > screenshot.Height)
@@ -203,6 +268,7 @@ public static class ImageFinder
 
         for (int sy = 0; sy <= maxY; sy++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             for (int sx = 0; sx <= maxX; sx++)
             {
                 if (MatchAt(screenshot, template, sx, sy, tolerance))

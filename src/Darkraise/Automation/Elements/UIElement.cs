@@ -550,6 +550,9 @@ public sealed class UIElement : IDisposable
         if (!_disposed)
         {
             _disposed = true;
+            // A managed IAccessible implementation is not a COM object; ReleaseComObject would throw ArgumentException.
+            if (!Marshal.IsComObject(_acc))
+                return;
             try
             {
                 Marshal.ReleaseComObject(_acc);
