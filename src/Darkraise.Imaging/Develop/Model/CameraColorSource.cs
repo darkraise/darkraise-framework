@@ -1,7 +1,7 @@
-using Darkraise.Imaging.Formats.Dcp;
-using Darkraise.Imaging.Formats.Raw;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Formats.Dcp;
+using Darkraise.Imaging.Formats.Raw;
 
 namespace Darkraise.Imaging.Develop;
 
@@ -57,8 +57,7 @@ internal abstract record CameraColorSource
 
     // A DcpProfile carries its matrices as nine row-major floats because interpolation reads
     // individual components, which Matrix3 keeps private. This is the one place they become a matrix.
-    private protected static Matrix3 MatrixFrom(float[] m) =>
-        new(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8]);
+    private protected static Matrix3 MatrixFrom(float[] m) => new(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8]);
 }
 
 /// <summary>
@@ -77,10 +76,8 @@ internal sealed record EmbeddedCameraColor(RawCameraColor Camera) : CameraColorS
     /// 1.50 -- a heavy red-magenta cast. <c>TheEmbeddedSource_IsNotTheInverseOfXyzToCamera</c> names
     /// that spelling so the choice cannot be quietly reversed.
     /// </summary>
-    public override Matrix3 CameraToXyzAt(
-        double temperatureK,
-        (float R, float G, float B) neutral
-    ) => RawColorMath.CameraToXyz(Camera);
+    public override Matrix3 CameraToXyzAt(double temperatureK, (float R, float G, float B) neutral) =>
+        RawColorMath.CameraToXyz(Camera);
 }
 
 /// <summary>
@@ -88,16 +85,11 @@ internal sealed record EmbeddedCameraColor(RawCameraColor Camera) : CameraColorS
 /// <paramref name="Camera"/> is kept because the profile replaces the camera's colour, not its
 /// pixels, and a consumer that has the source still needs the body it belongs to.
 /// </summary>
-internal sealed record ProfileCameraColor(
-    RawCameraColor Camera,
-    DcpProfile Profile,
-    string ContentHash
-) : CameraColorSource
+internal sealed record ProfileCameraColor(RawCameraColor Camera, DcpProfile Profile, string ContentHash) : CameraColorSource
 {
     public override string Identity => ContentHash;
 
-    public override Matrix3 XyzToCameraAt(double temperatureK) =>
-        MatrixFrom(Profile.ColorMatrixAt(temperatureK));
+    public override Matrix3 XyzToCameraAt(double temperatureK) => MatrixFrom(Profile.ColorMatrixAt(temperatureK));
 
     /// <summary>
     /// Two paths, both landing on XYZ D65.
@@ -129,20 +121,8 @@ internal sealed record ProfileCameraColor(
         // connection space's white rather than assuming a fixed pair. Every Adobe profile carries
         // forward matrices, so nothing this version can open reaches here; that is why the fixed
         // adaptation was specified and why it stands, not evidence that it is right for all inputs.
-        var unbalance = new Matrix3(
-            1f / neutral.R,
-            0,
-            0,
-            0,
-            1f / neutral.G,
-            0,
-            0,
-            0,
-            1f / neutral.B
-        );
-        return Matrix3
-            .BradfordD50ToD65.Multiply(MatrixFrom(Profile.ColorMatrixAt(temperatureK)).Inverse())
-            .Multiply(unbalance);
+        var unbalance = new Matrix3(1f / neutral.R, 0, 0, 0, 1f / neutral.G, 0, 0, 0, 1f / neutral.B);
+        return Matrix3.BradfordD50ToD65.Multiply(MatrixFrom(Profile.ColorMatrixAt(temperatureK)).Inverse()).Multiply(unbalance);
     }
 }
 
@@ -158,18 +138,13 @@ internal static class DevelopColorSource
     /// profile, opened on one that does not -- and the picture must still open. The caller that reads
     /// a file raises <c>ImportWarningKind.CameraProfileMissing</c> so the fallback is not silent.</para>
     /// </summary>
-    internal static CameraColorSource? For(
-        RawCameraColor? camera,
-        DevelopParameters parameters,
-        ICameraProfileResolver? profiles
-    )
+    internal static CameraColorSource? For(RawCameraColor? camera, DevelopParameters parameters, ICameraProfileResolver? profiles)
     {
         if (camera is not { } body)
             return null;
         if (
             parameters.CameraProfileId is { Length: > 0 } id
-            && profiles?.Resolve(id, parameters.CameraProfileBytes, body.Make, body.Model)
-                is { } chosen
+            && profiles?.Resolve(id, parameters.CameraProfileBytes, body.Make, body.Model) is { } chosen
         )
             return new ProfileCameraColor(body, chosen.Profile, id);
         return new EmbeddedCameraColor(body);

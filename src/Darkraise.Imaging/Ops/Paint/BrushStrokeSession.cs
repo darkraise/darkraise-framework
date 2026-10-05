@@ -1,10 +1,10 @@
 ﻿using System.Runtime.InteropServices;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Selections.Commands;
-using Darkraise.Imaging.Color;
-using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 
 namespace Darkraise.Imaging.Ops.Paint;
@@ -14,11 +14,7 @@ namespace Darkraise.Imaging.Ops.Paint;
 // StrokeBuffers; Commit composites that coverage against the PINNED begin revision exactly once. Because
 // the composite always starts from the immutable baseline — never a prior preview — a stroke can never
 // exceed its Opacity no matter how often dabs overlap (FR-TOOL-01, by construction).
-internal sealed class BrushStrokeHandler
-    : IInteractiveHandler,
-        IInteractiveCommitTarget,
-        IStrokePreviewSource,
-        IDisposable
+internal sealed class BrushStrokeHandler : IInteractiveHandler, IInteractiveCommitTarget, IStrokePreviewSource, IDisposable
 {
     private readonly DocumentRevision _baseline;
     private readonly BrushStrokeDescriptor _descriptor;
@@ -59,10 +55,7 @@ internal sealed class BrushStrokeHandler
         _isMask = false;
         _applier = applier;
         _builder = new StrokeBuilder(descriptor.Brush);
-        _color =
-            applier.Mode == PaintCompositeMode.EraseBackground
-                ? descriptor.Background
-                : descriptor.Foreground;
+        _color = applier.Mode == PaintCompositeMode.EraseBackground ? descriptor.Background : descriptor.Foreground;
     }
 
     private BrushStrokeHandler(
@@ -93,8 +86,7 @@ internal sealed class BrushStrokeHandler
             applier.Mode == PaintCompositeMode.EraseAlpha
                 ? default // doc 05: the eraser paints black on a mask
                 : descriptor.Foreground;
-        _maskValue = (byte)
-            MathF.Round(HslMath.Luma601(paint.R / 255f, paint.G / 255f, paint.B / 255f) * 255f);
+        _maskValue = (byte)MathF.Round(HslMath.Luma601(paint.R / 255f, paint.G / 255f, paint.B / 255f) * 255f);
     }
 
     private BrushStrokeHandler(
@@ -122,10 +114,7 @@ internal sealed class BrushStrokeHandler
         _maskValue =
             applier.Mode == PaintCompositeMode.EraseAlpha
                 ? (byte)255
-                : (byte)
-                    MathF.Round(
-                        HslMath.Luma601(paint.R / 255f, paint.G / 255f, paint.B / 255f) * 255f
-                    );
+                : (byte)MathF.Round(HslMath.Luma601(paint.R / 255f, paint.G / 255f, paint.B / 255f) * 255f);
     }
 
     public DocumentRevision Fold(CommandContext ctx, TileSurface committed)
@@ -141,24 +130,14 @@ internal sealed class BrushStrokeHandler
                     SelectionErrorReason.NotInQuickMask,
                     QuickMaskMessages.TurnedOffMidStroke
                 );
-            return ctx.With(
-                selection: prior with
-                {
-                    QuickMask = quickMask with { Mask = MaskSurface.FromSurface(committed) },
-                }
-            );
+            return ctx.With(selection: prior with { QuickMask = quickMask with { Mask = MaskSurface.FromSurface(committed) } });
         }
 
         var target = _target!;
         var node =
             ctx.Revision.FindLayer(target.Id)
-            ?? throw new InvalidLayerOperationException(
-                LayerOperationError.UnknownLayer,
-                $"No layer {target.Id.Value}."
-            );
-        return ctx.With(
-            root: TreeOps.Replace(ctx.Revision.Root, node.Id, FoldNode(ctx, node, committed))
-        );
+            ?? throw new InvalidLayerOperationException(LayerOperationError.UnknownLayer, $"No layer {target.Id.Value}.");
+        return ctx.With(root: TreeOps.Replace(ctx.Revision.Root, node.Id, FoldNode(ctx, node, committed)));
     }
 
     private LayerNode FoldNode(CommandContext ctx, LayerNode node, TileSurface committed)
@@ -217,10 +196,7 @@ internal sealed class BrushStrokeHandler
             );
         var node = baseline.FindLayer(layerId);
         if (node is null)
-            throw new InvalidLayerOperationException(
-                LayerOperationError.UnknownLayer,
-                $"No layer {layerId.Value}."
-            );
+            throw new InvalidLayerOperationException(LayerOperationError.UnknownLayer, $"No layer {layerId.Value}.");
         if (node is not RasterLayer raster)
             throw new InvalidLayerOperationException(
                 LayerOperationError.RasterizeUnsupported,
@@ -314,10 +290,7 @@ internal sealed class BrushStrokeHandler
             );
         var node =
             baseline.FindLayer(layerId)
-            ?? throw new InvalidLayerOperationException(
-                LayerOperationError.UnknownLayer,
-                $"No layer {layerId.Value}."
-            );
+            ?? throw new InvalidLayerOperationException(LayerOperationError.UnknownLayer, $"No layer {layerId.Value}.");
         var mask =
             node.Mask
             ?? throw new InvalidLayerOperationException(
@@ -355,10 +328,7 @@ internal sealed class BrushStrokeHandler
             );
         var quickMask =
             baseline.Selection.QuickMask
-            ?? throw new InvalidSelectionOperationException(
-                SelectionErrorReason.NotInQuickMask,
-                QuickMaskMessages.NotOn
-            );
+            ?? throw new InvalidSelectionOperationException(SelectionErrorReason.NotInQuickMask, QuickMaskMessages.NotOn);
         IDabApplier applier = descriptor.Tool switch
         {
             BrushToolKind.Brush => new PaintApplier(),
@@ -368,13 +338,7 @@ internal sealed class BrushStrokeHandler
                 $"Tool {descriptor.Tool} is not implemented (brush, pencil and eraser only in Quick Mask)."
             ),
         };
-        return new BrushStrokeHandler(
-            baseline,
-            descriptor,
-            quickMask.Mask,
-            applier,
-            ownedCompositor
-        );
+        return new BrushStrokeHandler(baseline, descriptor, quickMask.Mask, applier, ownedCompositor);
     }
 
     public void OnUpdate(in InteractiveInputValue input, InteractiveContext ctx)
@@ -384,12 +348,7 @@ internal sealed class BrushStrokeHandler
         // Points arrive in document space; dabs, coverage and the clone/heal reads are surface-local.
         // The offset is the pinned baseline's, so a move committed mid-stroke cannot shift the stroke.
         var p = point.DocumentPoint;
-        _builder.Add(
-            point with
-            {
-                DocumentPoint = new PointD(p.X - _surfaceOffset.X, p.Y - _surfaceOffset.Y),
-            }
-        );
+        _builder.Add(point with { DocumentPoint = new PointD(p.X - _surfaceOffset.X, p.Y - _surfaceOffset.Y) });
         _dabs.Clear();
         _builder.Drain(_dabs);
         StampAll();
@@ -420,9 +379,7 @@ internal sealed class BrushStrokeHandler
     }
 
     private SelectionCoverage CoverageForStroke() =>
-        _isSelectionMask
-            ? SelectionCoverage.Full(_baseline.CanvasSize)
-            : SelectionCoverage.ForRevision(_baseline);
+        _isSelectionMask ? SelectionCoverage.Full(_baseline.CanvasSize) : SelectionCoverage.ForRevision(_baseline);
 
     // The healing brush's previews are the plain clone; the light matching runs once, here.
     private void Heal(SelectionReader selection)
@@ -434,14 +391,7 @@ internal sealed class BrushStrokeHandler
             _surface.Format,
             _surfaceOffset,
             selection,
-            new HealReads(
-                _baseline,
-                clone.Sampler,
-                clone.CompositeStamp,
-                (RasterLayer)_target!,
-                clone.SourceLayer,
-                offset
-            )
+            new HealReads(_baseline, clone.Sampler, clone.CompositeStamp, (RasterLayer)_target!, clone.SourceLayer, offset)
         );
     }
 
@@ -455,15 +405,7 @@ internal sealed class BrushStrokeHandler
         float opacity = _descriptor.Brush.Opacity;
         if (_isMask)
         {
-            PaintComposite.MaskTile(
-                span,
-                cov,
-                _maskValue,
-                opacity,
-                tile,
-                _surfaceOffset,
-                selection
-            );
+            PaintComposite.MaskTile(span, cov, _maskValue, opacity, tile, _surfaceOffset, selection);
             return;
         }
         // An Alpha8 mask surface has no 16-bit variant, so this is only meaningful here.
@@ -539,10 +481,7 @@ internal sealed class BrushStrokeHandler
             var r = new RectI(t.X * T + _surfaceOffset.X, t.Y * T + _surfaceOffset.Y, T, T);
             union = union.IsEmpty ? r : RectI.Union(union, r);
         }
-        return RectI.Intersect(
-            union,
-            new RectI(0, 0, _baseline.CanvasSize.Width, _baseline.CanvasSize.Height)
-        );
+        return RectI.Intersect(union, new RectI(0, 0, _baseline.CanvasSize.Width, _baseline.CanvasSize.Height));
     }
 
     public void Dispose()
@@ -562,28 +501,19 @@ internal sealed class BrushStrokeHandler
     private RectI DirtyCanvasRect()
     {
         var d = _buffers.DirtyRect;
-        return d.IsEmpty
-            ? default
-            : new RectI(d.X + _surfaceOffset.X, d.Y + _surfaceOffset.Y, d.Width, d.Height);
+        return d.IsEmpty ? default : new RectI(d.X + _surfaceOffset.X, d.Y + _surfaceOffset.Y, d.Width, d.Height);
     }
 
     private static void RequireUnlocked(RasterLayer raster, LayerLocks need)
     {
         if ((raster.Locks & need) != 0)
-            throw new LayerLockedException(
-                raster.Locks,
-                $"Layer {raster.Name} is locked for {need}."
-            );
+            throw new LayerLockedException(raster.Locks, $"Layer {raster.Name} is locked for {need}.");
     }
 }
 
 // Folds a prebuilt preview surface into the stroke's target. It runs only through
 // Document.PreviewInteractiveAsync, so the revision it returns is volatile: shown, never recorded.
-internal sealed class StrokePreviewCommand(
-    BrushStrokeHandler handler,
-    TileSurface preview,
-    RectI dirty
-) : DocumentCommand
+internal sealed class StrokePreviewCommand(BrushStrokeHandler handler, TileSurface preview, RectI dirty) : DocumentCommand
 {
     public override string DisplayName => "Stroke Preview";
 
@@ -672,8 +602,7 @@ internal static class PaintComposite
         var dst16 = is16 ? MemoryMarshal.Cast<byte, ushort>(dst) : default;
         // Content-plane view (Clone's per-pixel sampled color), parallel to dst/dst16 above — same
         // "4 slots per pixel" indexing regardless of depth (doc 05 §Dab engine & stroke buffers).
-        var content16 =
-            is16 && content is not null ? MemoryMarshal.Cast<byte, ushort>(content) : default;
+        var content16 = is16 && content is not null ? MemoryMarshal.Cast<byte, ushort>(content) : default;
         // Foreground/background at target depth; the 8-bit ColorRgba widens to 16-bit exactly (×257).
         int colB = is16 ? DepthMath.Expand8To16(color.B) : color.B;
         int colG = is16 ? DepthMath.Expand8To16(color.G) : color.G;
@@ -742,40 +671,11 @@ internal static class PaintComposite
                             ca = content[p + 3];
                         }
                     }
-                    OverContent(
-                        ea,
-                        cb,
-                        cg,
-                        cr,
-                        ca,
-                        preB,
-                        preG,
-                        preR,
-                        preA,
-                        is16,
-                        out rB,
-                        out rG,
-                        out rR,
-                        out rA
-                    );
+                    OverContent(ea, cb, cg, cr, ca, preB, preG, preR, preA, is16, out rB, out rG, out rR, out rA);
                     break;
                 }
                 default: // PaintColor: straight-alpha over of the opaque foreground (Normal-mode over)
-                    Over(
-                        ea,
-                        colB,
-                        colG,
-                        colR,
-                        preB,
-                        preG,
-                        preR,
-                        preA,
-                        is16,
-                        out rB,
-                        out rG,
-                        out rR,
-                        out rA
-                    );
+                    Over(ea, colB, colG, colR, preB, preG, preR, preA, is16, out rB, out rG, out rR, out rA);
                     break;
             }
 

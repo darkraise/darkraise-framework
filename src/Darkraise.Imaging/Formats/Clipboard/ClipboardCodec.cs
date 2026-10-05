@@ -3,9 +3,9 @@ using System.Runtime.InteropServices;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Wic;
-using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms;
 
 namespace Darkraise.Imaging.Formats.Clipboard;
 
@@ -23,11 +23,7 @@ public enum ClipboardScope
     MergedInSelection,
 }
 
-public readonly record struct ClipboardPixels(
-    ClipboardFormat Format,
-    ReadOnlyMemory<byte> Bytes,
-    ImmutableArray<string> Paths
-);
+public readonly record struct ClipboardPixels(ClipboardFormat Format, ReadOnlyMemory<byte> Bytes, ImmutableArray<string> Paths);
 
 // Decode result ownership (doc 10 §Clipboard codec): a non-null Surface is a brand-new, freshly-written
 // tile surface — exactly like WicDecoder.Decode's raw output before DocumentManager.OpenAsync's adoption
@@ -39,11 +35,8 @@ public readonly record struct ClipboardPixels(
 // reason — no delta needs to travel with the result. Dispose is the app-reachable form of that release:
 // TileSurface.ReleaseAll stays internal because it releases every buffer ref blindly, which is only sound
 // on a surface that shares no tile with anything else.
-public sealed record ClipboardDecodeResult(
-    TileSurface? Surface,
-    ImmutableArray<string> RasterFilePaths,
-    bool HasAlpha
-) : IDisposable
+public sealed record ClipboardDecodeResult(TileSurface? Surface, ImmutableArray<string> RasterFilePaths, bool HasAlpha)
+    : IDisposable
 {
     private int _disposed;
 
@@ -59,11 +52,7 @@ public sealed record ClipboardDecodeResult(
     }
 }
 
-public sealed record ClipboardPayload(
-    ReadOnlyMemory<byte> Png,
-    ReadOnlyMemory<byte> DibV5,
-    ReadOnlyMemory<byte> Dib
-);
+public sealed record ClipboardPayload(ReadOnlyMemory<byte> Png, ReadOnlyMemory<byte> DibV5, ReadOnlyMemory<byte> Dib);
 
 // PNG/DIBV5/DIB clipboard codec (doc 10 §Clipboard codec; consumed by doc 12 FR-INT-01/02). This type only
 // touches byte buffers — CF_BITMAP HBITMAP<->DIBV5 conversion and the actual Win32 clipboard open/set calls
@@ -94,9 +83,7 @@ public sealed class ClipboardCodec
             // command adopts it through DocumentManager.OpenAsync's own hardened probe->decode path — that
             // reuse point, not a second decode here, is what keeps CF_HDROP off a duplicate, unhardened
             // probing implementation. The codec never touches the filesystem for this format.
-            ClipboardFormat.HdropPaths => Task.FromResult(
-                new ClipboardDecodeResult(null, raw.Paths, HasAlpha: false)
-            ),
+            ClipboardFormat.HdropPaths => Task.FromResult(new ClipboardDecodeResult(null, raw.Paths, HasAlpha: false)),
             _ => throw new NotSupportedException($"Unknown clipboard format {raw.Format}."),
         };
     }
@@ -105,11 +92,7 @@ public sealed class ClipboardCodec
     {
         var decoded = new WicDecoder(_factory).Decode(bytes, _store, out _, out var delta);
         delta.Dispose(); // Befores are uniform (no-op); Afters keep their fresh reference — see ClipboardDecodeResult
-        return new ClipboardDecodeResult(
-            decoded.Surface,
-            ImmutableArray<string>.Empty,
-            HasAlpha: true
-        );
+        return new ClipboardDecodeResult(decoded.Surface, ImmutableArray<string>.Empty, HasAlpha: true);
     }
 
     private ClipboardDecodeResult DecodeDib(ReadOnlySpan<byte> bytes, bool legacy)
@@ -169,23 +152,11 @@ public sealed class ClipboardCodec
         return (pixels, new SizeI(region.Width, region.Height));
     }
 
-    private byte[] FlattenMerged(
-        DocumentRevision revision,
-        RectI region,
-        bool clipped,
-        CancellationToken ct
-    )
+    private byte[] FlattenMerged(DocumentRevision revision, RectI region, bool clipped, CancellationToken ct)
     {
         using var compositor = new Compositor(new LayerTreeCompositeProvider(), _store);
         var sampler = new CompositeSampler(compositor);
-        using var lease = sampler.ReadCompositeRegion(
-            revision,
-            sampler.TakeStamp(),
-            region,
-            belowNode: null,
-            level: 0,
-            ct
-        );
+        using var lease = sampler.ReadCompositeRegion(revision, sampler.TakeStamp(), region, belowNode: null, level: 0, ct);
         byte[] pixels = ToBgra8(lease.Pixels, lease.Format);
         // Weighting by a coverage of 255 is the identity — ScaleByCoverage(a, 255) == a exactly, and no
         // pixel is cleared because none has zero coverage — so a fully covered region skips the loop
@@ -254,12 +225,7 @@ public sealed class ClipboardCodec
     // the weight, so straight-alpha color is left alone. A zero-coverage pixel is cleared outright rather
     // than only made transparent, because the legacy CF_DIB form of the same copy carries no alpha channel
     // and would otherwise paste the unselected content back as a rectangle.
-    private static void WeightByCoverage(
-        byte[] bgra8,
-        MaskSurface mask,
-        RectI region,
-        CancellationToken ct
-    )
+    private static void WeightByCoverage(byte[] bgra8, MaskSurface mask, RectI region, CancellationToken ct)
     {
         using var reader = new MaskPixelReader(mask);
         for (int y = 0; y < region.Height; y++)
@@ -281,12 +247,7 @@ public sealed class ClipboardCodec
 
     // Copies `region` (canvas coordinates) out of a surface whose own (0,0) sits at `origin`, downconverting
     // a 16-bit source to the 8-bit clipboard formats. Coordinates outside the surface read as transparent.
-    private static byte[] ReadRegionBgra8(
-        TileSurface surface,
-        PointI origin,
-        RectI region,
-        CancellationToken ct
-    )
+    private static byte[] ReadRegionBgra8(TileSurface surface, PointI origin, RectI region, CancellationToken ct)
     {
         bool is16 = surface.Format.Depth == PixelDepth.Unorm16;
         var dest = new byte[region.Width * region.Height * 4];
@@ -298,15 +259,7 @@ public sealed class ClipboardCodec
             for (int x = 0; x < region.Width; x++)
             {
                 int canvasX = region.X + x;
-                reader.At(
-                    canvasX - origin.X,
-                    canvasY - origin.Y,
-                    is16,
-                    out int b,
-                    out int g,
-                    out int r,
-                    out int a
-                );
+                reader.At(canvasX - origin.X, canvasY - origin.Y, is16, out int b, out int g, out int r, out int a);
                 if (is16)
                 {
                     b >>= 8;

@@ -15,9 +15,5 @@ public interface IRawDecoder
 
     /// <summary>Writes LINEAR CAMERA-SPACE BGRA16 pixels, matrix and white balance unapplied, into
     /// <paramref name="sink"/>, and returns the camera's colour facts.</summary>
-    RawCameraColor DecodeCameraSpace(
-        ReadOnlySpan<byte> file,
-        IRasterSink sink,
-        CancellationToken ct
-    );
+    RawCameraColor DecodeCameraSpace(ReadOnlySpan<byte> file, IRasterSink sink, CancellationToken ct);
 }

@@ -13,12 +13,7 @@ public enum HistogramScope
     Composite,
 }
 
-public sealed record HistogramRequest(
-    HistogramScope Scope,
-    LayerId? Node,
-    bool RespectSelection,
-    bool ExactFullRes
-);
+public sealed record HistogramRequest(HistogramScope Scope, LayerId? Node, bool RespectSelection, bool ExactFullRes);
 
 public sealed class HistogramData
 {
@@ -55,33 +50,20 @@ public static class HistogramService
                 BinLayerContent(rev, RequireNode(request), canvasRect, bins, ct);
                 break;
             case HistogramScope.AdjustmentInput:
-                BinComposite(
-                    document,
-                    rev,
-                    pin.Stamp,
-                    canvasRect,
-                    NodeId.FromLayer(RequireNode(request)),
-                    bins,
-                    ct
-                );
+                BinComposite(document, rev, pin.Stamp, canvasRect, NodeId.FromLayer(RequireNode(request)), bins, ct);
                 break;
             case HistogramScope.Composite:
                 BinComposite(document, rev, pin.Stamp, canvasRect, null, bins, ct);
                 break;
             default:
-                throw new ArgumentOutOfRangeException(
-                    nameof(request),
-                    request.Scope,
-                    "Unknown histogram scope"
-                );
+                throw new ArgumentOutOfRangeException(nameof(request), request.Scope, "Unknown histogram scope");
         }
 
         return Task.FromResult(bins.ToHistogramData(!request.ExactFullRes));
     }
 
     private static LayerId RequireNode(HistogramRequest request) =>
-        request.Node
-        ?? throw new ArgumentException($"{request.Scope} requires Node", nameof(request));
+        request.Node ?? throw new ArgumentException($"{request.Scope} requires Node", nameof(request));
 
     private static void BinComposite(
         Document document,
@@ -93,21 +75,8 @@ public static class HistogramService
         CancellationToken ct
     )
     {
-        using var lease = document.Composite.ReadCompositeRegion(
-            rev,
-            stamp,
-            canvasRect,
-            belowNode,
-            0,
-            ct
-        );
-        bins.Add(
-            lease.Pixels,
-            lease.Stride,
-            canvasRect.Width,
-            canvasRect.Height,
-            rev.Format.Depth == PixelDepth.Unorm16
-        );
+        using var lease = document.Composite.ReadCompositeRegion(rev, stamp, canvasRect, belowNode, 0, ct);
+        bins.Add(lease.Pixels, lease.Stride, canvasRect.Width, canvasRect.Height, rev.Format.Depth == PixelDepth.Unorm16);
     }
 
     // The below-node tap (AdjustmentInput/Composite) reads a synthesized composite region that is
@@ -127,12 +96,7 @@ public static class HistogramService
             throw new ArgumentException("LayerContent requires a raster layer", nameof(nodeId));
 
         var surface = layer.Surface;
-        var layerRect = new RectI(
-            layer.Offset.X,
-            layer.Offset.Y,
-            surface.Size.Width,
-            surface.Size.Height
-        );
+        var layerRect = new RectI(layer.Offset.X, layer.Offset.Y, surface.Size.Width, surface.Size.Height);
         var overlap = RectI.Intersect(canvasRect, layerRect);
         if (overlap.IsEmpty)
             return;
@@ -141,12 +105,7 @@ public static class HistogramService
         int bpp = surface.Format.BytesPerPixel;
         const int T = TileFormat.TileSize;
         int tileStride = T * bpp;
-        var local = new RectI(
-            overlap.X - layer.Offset.X,
-            overlap.Y - layer.Offset.Y,
-            overlap.Width,
-            overlap.Height
-        );
+        var local = new RectI(overlap.X - layer.Offset.X, overlap.Y - layer.Offset.Y, overlap.Width, overlap.Height);
 
         foreach (var tile in TileMath.TilesCovering(local))
         {
@@ -200,11 +159,7 @@ public static class HistogramService
                     for (int x = 0; x < width; x++)
                     {
                         int o = x * 4;
-                        AddPixel(
-                            (byte)(row16[o] >> 8),
-                            (byte)(row16[o + 1] >> 8),
-                            (byte)(row16[o + 2] >> 8)
-                        );
+                        AddPixel((byte)(row16[o] >> 8), (byte)(row16[o + 1] >> 8), (byte)(row16[o + 2] >> 8));
                     }
                 }
             }

@@ -14,11 +14,7 @@ internal sealed class DfpNodeDtoConverter : JsonConverter<DfpNodeDto>
 {
     private const string Discriminator = "kind";
 
-    public override DfpNodeDto Read(
-        ref Utf8JsonReader reader,
-        Type typeToConvert,
-        JsonSerializerOptions options
-    )
+    public override DfpNodeDto Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         using var doc = JsonDocument.ParseValue(ref reader);
         var root = doc.RootElement;
@@ -44,11 +40,7 @@ internal sealed class DfpNodeDtoConverter : JsonConverter<DfpNodeDto>
         };
     }
 
-    public override void Write(
-        Utf8JsonWriter writer,
-        DfpNodeDto value,
-        JsonSerializerOptions options
-    )
+    public override void Write(Utf8JsonWriter writer, DfpNodeDto value, JsonSerializerOptions options)
     {
         switch (value)
         {
@@ -108,12 +100,7 @@ internal sealed class DfpNodeDtoConverter : JsonConverter<DfpNodeDto>
         return JsonSerializer.Deserialize(ref reader, typeInfo)!;
     }
 
-    private static void WriteConcrete<T>(
-        Utf8JsonWriter writer,
-        T value,
-        string kind,
-        JsonSerializerOptions options
-    )
+    private static void WriteConcrete<T>(Utf8JsonWriter writer, T value, string kind, JsonSerializerOptions options)
         where T : DfpNodeDto
     {
         var typeInfo = (JsonTypeInfo<T>)options.GetTypeInfo(typeof(T));

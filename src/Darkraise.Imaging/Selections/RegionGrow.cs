@@ -90,10 +90,7 @@ internal sealed class CompositeWandSource : IWandSource
         {
             int rowOffset = ly * lease.Stride;
             for (int lx = 0; lx < cols; lx++)
-                result[(ly * T) + lx] = WandColorCodec.DecodePixel(
-                    lease.Pixels.Slice(rowOffset + (lx * bpp), bpp),
-                    _is16
-                );
+                result[(ly * T) + lx] = WandColorCodec.DecodePixel(lease.Pixels.Slice(rowOffset + (lx * bpp), bpp), _is16);
         }
         return result;
     }
@@ -244,9 +241,7 @@ internal static class RegionGrow
             return c.A == 0;
         if (c.A == 0)
             return false;
-        return Math.Abs(c.R - seed.R) <= tolNative
-            && Math.Abs(c.G - seed.G) <= tolNative
-            && Math.Abs(c.B - seed.B) <= tolNative;
+        return Math.Abs(c.R - seed.R) <= tolNative && Math.Abs(c.G - seed.G) <= tolNative && Math.Abs(c.B - seed.B) <= tolNative;
     }
 
     // Scanline flood fill from the seed with an explicit stack (no recursion): a popped point grows
@@ -278,17 +273,9 @@ internal static class RegionGrow
 
             int xl = p.X,
                 xr = p.X;
-            while (
-                xl - 1 >= 0
-                && !filled.Get(xl - 1, p.Y)
-                && Matches(src.Sample(xl - 1, p.Y), seedColor, tolNative)
-            )
+            while (xl - 1 >= 0 && !filled.Get(xl - 1, p.Y) && Matches(src.Sample(xl - 1, p.Y), seedColor, tolNative))
                 xl--;
-            while (
-                xr + 1 < size.Width
-                && !filled.Get(xr + 1, p.Y)
-                && Matches(src.Sample(xr + 1, p.Y), seedColor, tolNative)
-            )
+            while (xr + 1 < size.Width && !filled.Get(xr + 1, p.Y) && Matches(src.Sample(xr + 1, p.Y), seedColor, tolNative))
                 xr++;
 
             for (int x = xl; x <= xr; x++)
@@ -307,13 +294,7 @@ internal static class RegionGrow
 
     // Global (contiguous off): a serial full-canvas tile scan — no nested TileJobs fan-out from inside
     // a command's Apply (doc 04; same rationale as MaskCombine.Combine's serial per-tile loop).
-    private static MaskSurface GlobalScan(
-        IWandSource src,
-        WandColor seedColor,
-        int tolNative,
-        SizeI size,
-        CommandContext ctx
-    )
+    private static MaskSurface GlobalScan(IWandSource src, WandColor seedColor, int tolNative, SizeI size, CommandContext ctx)
     {
         var dest = TileSurface.CreateUniform(size, TileFormat.Alpha8, 0);
         using var writer = ctx.OpenWriter(dest);
@@ -372,10 +353,7 @@ internal static class RegionGrow
                 int acc = 0;
                 for (int dy = -1; dy <= 1; dy++)
                 for (int dx = -1; dx <= 1; dx++)
-                    acc +=
-                        (2 - Math.Abs(dx))
-                        * (2 - Math.Abs(dy))
-                        * MaskReads.Clamped(bin, gx + dx, gy + dy);
+                    acc += (2 - Math.Abs(dx)) * (2 - Math.Abs(dy)) * MaskReads.Clamped(bin, gx + dx, gy + dy);
                 span[(ly * T) + lx] = (byte)((acc + 8) / 16);
             }
         }
@@ -394,12 +372,7 @@ internal static class RegionGrow
     }
 
     // Throttled to roughly once per 50ms so a large flood doesn't spam the progress channel.
-    private static void ReportProgress(
-        IProgress<OperationProgress>? progress,
-        ref long lastReportTicks,
-        long done,
-        long total
-    )
+    private static void ReportProgress(IProgress<OperationProgress>? progress, ref long lastReportTicks, long done, long total)
     {
         if (progress is null)
             return;

@@ -1,9 +1,9 @@
 ﻿using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Selections.Commands;
 using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Transforms.Commands;
-using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Ops.Paint.Commands;
 
@@ -16,8 +16,7 @@ namespace Darkraise.Imaging.Ops.Paint.Commands;
 /// <see cref="RasterFill"/>: the history panel shows <see cref="DisplayName"/>, and a person who used
 /// the bucket should read "Paint Bucket" rather than a generic "Fill Region".</para>
 /// </summary>
-public sealed class FillSelectionCommand(LayerId targetLayer, ColorRgba color, float opacity)
-    : DocumentCommand
+public sealed class FillSelectionCommand(LayerId targetLayer, ColorRgba color, float opacity) : DocumentCommand
 {
     public override string DisplayName => "Fill";
 
@@ -32,17 +31,10 @@ public sealed class FillSelectionCommand(LayerId targetLayer, ColorRgba color, f
             );
         ctx.EnsureUnlocked(layer, LayerMutationKind.Pixels);
 
-        if (
-            RasterFill.Apply(ctx, layer, null, opacity, new SolidFillSource(color), dither: false)
-            is not { } filled
-        )
+        if (RasterFill.Apply(ctx, layer, null, opacity, new SolidFillSource(color), dither: false) is not { } filled)
             return ctx.Revision; // nothing of this layer is selected
 
-        var root = TreeOps.Replace(
-            ctx.Revision.Root,
-            layer.Id,
-            layer.WithSurface(filled.Surface, layer.Offset)
-        );
+        var root = TreeOps.Replace(ctx.Revision.Root, layer.Id, layer.WithSurface(filled.Surface, layer.Offset));
         LayerFootprint.MarkVisible(ctx, LayerFootprint.Inflate(filled.Region, layer));
         return ctx.With(root: root);
     }
@@ -108,17 +100,10 @@ public sealed class BucketFillCommand(
             ctx
         );
 
-        if (
-            RasterFill.Apply(ctx, layer, region, opacity, new SolidFillSource(color), dither: false)
-            is not { } filled
-        )
+        if (RasterFill.Apply(ctx, layer, region, opacity, new SolidFillSource(color), dither: false) is not { } filled)
             return ctx.Revision;
 
-        var root = TreeOps.Replace(
-            ctx.Revision.Root,
-            layer.Id,
-            layer.WithSurface(filled.Surface, layer.Offset)
-        );
+        var root = TreeOps.Replace(ctx.Revision.Root, layer.Id, layer.WithSurface(filled.Surface, layer.Offset));
         LayerFootprint.MarkVisible(ctx, LayerFootprint.Inflate(filled.Region, layer));
         return ctx.With(root: root);
     }
@@ -137,12 +122,8 @@ public sealed class BucketFillCommand(
 /// dither flag, and — because both are called <c>GradientSpec</c> — a <c>using</c> that resolved to it
 /// would compile and silently drop both.</para>
 /// </summary>
-public sealed class GradientFillCommand(
-    LayerId targetLayer,
-    GradientSpec spec,
-    GradientPlacement placement,
-    float opacity
-) : DocumentCommand
+public sealed class GradientFillCommand(LayerId targetLayer, GradientSpec spec, GradientPlacement placement, float opacity)
+    : DocumentCommand
 {
     public override string DisplayName => "Gradient";
 
@@ -156,25 +137,15 @@ public sealed class GradientFillCommand(
         ctx.EnsureUnlocked(layer, LayerMutationKind.Pixels);
 
         var canvas = ctx.Revision.CanvasSize;
-        var sampler = new GradientSampler(
-            spec,
-            placement,
-            new RectD(0, 0, canvas.Width, canvas.Height)
-        );
+        var sampler = new GradientSampler(spec, placement, new RectD(0, 0, canvas.Width, canvas.Height));
 
         // The dither flag travels with the PLACEMENT (its own remarks: so every re-render of a stored
         // gradient reproduces the same banding decision), and RasterFill is where it is spent — once,
         // at the 8-bit write, after the composite rather than before it.
-        if (
-            RasterFill.Apply(ctx, layer, null, opacity, sampler, placement.Dither) is not { } filled
-        )
+        if (RasterFill.Apply(ctx, layer, null, opacity, sampler, placement.Dither) is not { } filled)
             return ctx.Revision;
 
-        var root = TreeOps.Replace(
-            ctx.Revision.Root,
-            layer.Id,
-            layer.WithSurface(filled.Surface, layer.Offset)
-        );
+        var root = TreeOps.Replace(ctx.Revision.Root, layer.Id, layer.WithSurface(filled.Surface, layer.Offset));
         LayerFootprint.MarkVisible(ctx, LayerFootprint.Inflate(filled.Region, layer));
         return ctx.With(root: root);
     }

@@ -24,11 +24,7 @@ internal static class ParametricCurve
             s2 = t.MidtoneSplit / 100,
             s3 = t.HighlightSplit / 100;
         double y =
-            x
-            + Bump(x, 0, s1, t.Shadows)
-            + Bump(x, s1, s2, t.Darks)
-            + Bump(x, s2, s3, t.Lights)
-            + Bump(x, s3, 1, t.Highlights);
+            x + Bump(x, 0, s1, t.Shadows) + Bump(x, s1, s2, t.Darks) + Bump(x, s2, s3, t.Lights) + Bump(x, s3, 1, t.Highlights);
         return System.Math.Clamp(y, 0, 1);
     }
 
@@ -36,8 +32,7 @@ internal static class ParametricCurve
     /// or null when both are identity.</summary>
     internal static float[]? BuildMaster(ToneCurveSettings t, int size)
     {
-        float[]? composite =
-            t.Composite is { } c && !c.IsIdentity ? CubicSpline.BuildLut(c.Points, size) : null;
+        float[]? composite = t.Composite is { } c && !c.IsIdentity ? CubicSpline.BuildLut(c.Points, size) : null;
         bool parametric = !t.IsParametricIdentity;
         if (!parametric && composite is null)
             return null;

@@ -44,12 +44,7 @@ public sealed class RevealAllCommand : DocumentCommand
         switch (node)
         {
             case RasterLayer raster:
-                var bounds = new RectI(
-                    raster.Offset.X,
-                    raster.Offset.Y,
-                    raster.Surface.Size.Width,
-                    raster.Surface.Size.Height
-                );
+                var bounds = new RectI(raster.Offset.X, raster.Offset.Y, raster.Surface.Size.Width, raster.Surface.Size.Height);
                 union = any ? RectI.Union(union, bounds) : bounds;
                 any = true;
                 break;

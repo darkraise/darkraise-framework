@@ -71,10 +71,7 @@ internal static class GeometryFlattener
             cx = b.X + rx,
             cy = b.Y + ry,
             rmax = Math.Max(rx, ry);
-        int n = Math.Max(
-            8,
-            (int)Math.Ceiling(Math.PI / Math.Acos(Math.Max(1e-9, 1 - (ChordError / rmax))))
-        );
+        int n = Math.Max(8, (int)Math.Ceiling(Math.PI / Math.Acos(Math.Max(1e-9, 1 - (ChordError / rmax)))));
         var pts = new List<PointD>(n);
         for (int i = 0; i < n; i++)
         {
@@ -84,14 +81,7 @@ internal static class GeometryFlattener
         return new Subpath { Points = pts, Closed = true };
     }
 
-    private static void AddArc(
-        List<PointD> pts,
-        double cx,
-        double cy,
-        double r,
-        double a0,
-        double a1
-    )
+    private static void AddArc(List<PointD> pts, double cx, double cy, double r, double a0, double a1)
     {
         double sweep = a1 - a0;
         double dMax = 2 * Math.Acos(Math.Max(1e-9, 1 - (ChordError / r)));
@@ -129,8 +119,7 @@ internal static class ShapeStrokeBuilder
             StrokeAlignment.Outside => half,
             _ => 0.0,
         };
-        var centerline =
-            Math.Abs(delta) < 1e-9 ? subpath.Points : OffsetClosed(subpath.Points, delta);
+        var centerline = Math.Abs(delta) < 1e-9 ? subpath.Points : OffsetClosed(subpath.Points, delta);
         StrokePathWithDash(outEdges, centerline, closed: true, half, dash, dashOffset);
     }
 
@@ -165,14 +154,7 @@ internal static class ShapeStrokeBuilder
         if (endCap.Kind == ArrowheadKind.Triangle)
             shaftEnd = Advance(end, -ux, -uy, endCap.LengthFactor * width);
 
-        StrokePathWithDash(
-            outEdges,
-            new List<PointD> { shaftStart, shaftEnd },
-            closed: false,
-            half,
-            dash,
-            dashOffset
-        );
+        StrokePathWithDash(outEdges, new List<PointD> { shaftStart, shaftEnd }, closed: false, half, dash, dashOffset);
 
         AddArrowhead(outEdges, start, -ux, -uy, px, py, startCap, width, half);
         AddArrowhead(outEdges, end, ux, uy, px, py, endCap, width, half);
@@ -232,12 +214,7 @@ internal static class ShapeStrokeBuilder
 
     // Emits segment quads plus round-join discs at interior vertices (all vertices when closed); open ends
     // stay butt-capped (no disc).
-    private static void StrokePolyline(
-        List<Edge> outEdges,
-        List<PointD> pts,
-        bool closed,
-        double half
-    )
+    private static void StrokePolyline(List<Edge> outEdges, List<PointD> pts, bool closed, double half)
     {
         int n = pts.Count;
         if (n < 2 || half <= 0)
@@ -354,11 +331,7 @@ internal static class ShapeStrokeBuilder
 
     // Walks `path` in the arc-length domain, returning the "on" spans of the dash pattern (each a polyline
     // of >=2 points). The pattern alternates on/off starting with dash[0]; dashOffset shifts the phase.
-    private static List<List<PointD>> DashPolylines(
-        List<PointD> path,
-        ImmutableArray<double> dash,
-        double dashOffset
-    )
+    private static List<List<PointD>> DashPolylines(List<PointD> path, ImmutableArray<double> dash, double dashOffset)
     {
         var result = new List<List<PointD>>();
         double patternLen = DashTotal(dash);
@@ -419,8 +392,7 @@ internal static class ShapeStrokeBuilder
         return sum;
     }
 
-    private static PointD Advance(PointD p, double ux, double uy, double d) =>
-        new(p.X + ux * d, p.Y + uy * d);
+    private static PointD Advance(PointD p, double ux, double uy, double d) => new(p.X + ux * d, p.Y + uy * d);
 
     private static double SignedArea(List<PointD> pts)
     {

@@ -12,12 +12,7 @@ namespace Darkraise.Imaging.Ops.Paint;
 // pairs SampleAllLayers=true with SourceLayer=null and SampleAllLayers=false with a concrete layer) —
 // it is kept on the contract for the app layer's own UI state and for a future "current & below" mode
 // (CompositeSampler.ReadCompositeRegion already exposes a belowNode seam for that).
-public sealed record CloneOptions(
-    PointD SourcePoint,
-    LayerId? SourceLayer,
-    bool Aligned,
-    bool SampleAllLayers
-)
+public sealed record CloneOptions(PointD SourcePoint, LayerId? SourceLayer, bool Aligned, bool SampleAllLayers)
 {
     // Aligned-mode offset cache: SourcePoint − firstDabCenter, established at the first dab of the
     // first stroke that uses this CloneOptions instance and reused, unmodified, by every later stroke.
@@ -48,8 +43,7 @@ public sealed record CloneOptions(
         && Aligned == other.Aligned
         && SampleAllLayers == other.SampleAllLayers;
 
-    public override int GetHashCode() =>
-        HashCode.Combine(SourcePoint, SourceLayer, Aligned, SampleAllLayers);
+    public override int GetHashCode() => HashCode.Combine(SourcePoint, SourceLayer, Aligned, SampleAllLayers);
 }
 
 // Clone stamp (doc 05 §Stroke tools): per dab, samples the pinned begin revision at a constant offset
@@ -158,14 +152,8 @@ internal sealed class CloneApplier : IDabApplier
         if (_strokeOffset is { } cached)
             return cached;
 
-        var firstDabCanvas = new PointD(
-            dab.Center.X + _targetOffset.X,
-            dab.Center.Y + _targetOffset.Y
-        );
-        var derived = new PointD(
-            _options.SourcePoint.X - firstDabCanvas.X,
-            _options.SourcePoint.Y - firstDabCanvas.Y
-        );
+        var firstDabCanvas = new PointD(dab.Center.X + _targetOffset.X, dab.Center.Y + _targetOffset.Y);
+        var derived = new PointD(_options.SourcePoint.X - firstDabCanvas.X, _options.SourcePoint.Y - firstDabCanvas.Y);
         var offset = _options.Aligned ? (_options.AlignedOffset ??= derived) : derived;
         _strokeOffset = offset;
         return offset;
@@ -205,22 +193,12 @@ internal readonly struct CloneSourceReader
         if (region.IsEmpty)
             return new CloneSourceReader(default, null, 0, 0);
         using var lease = sampler.ReadCompositeRegion(begin, stamp, region);
-        return new CloneSourceReader(
-            region,
-            lease.Pixels.ToArray(),
-            lease.Stride,
-            lease.Format.BytesPerPixel
-        );
+        return new CloneSourceReader(region, lease.Pixels.ToArray(), lease.Stride, lease.Format.BytesPerPixel);
     }
 
     public static CloneSourceReader FromLayer(RasterLayer layer, RectI wantCanvasRegion)
     {
-        var layerCanvasBounds = new RectI(
-            layer.Offset.X,
-            layer.Offset.Y,
-            layer.Surface.Size.Width,
-            layer.Surface.Size.Height
-        );
+        var layerCanvasBounds = new RectI(layer.Offset.X, layer.Offset.Y, layer.Surface.Size.Width, layer.Surface.Size.Height);
         var region = RectI.Intersect(wantCanvasRegion, layerCanvasBounds);
         if (region.IsEmpty)
             return new CloneSourceReader(default, null, 0, 0);
@@ -228,12 +206,7 @@ internal readonly struct CloneSourceReader
         int bpp = layer.Surface.Format.BytesPerPixel;
         int stride = region.Width * bpp;
         var buf = new byte[stride * region.Height];
-        var localRegion = new RectI(
-            region.X - layer.Offset.X,
-            region.Y - layer.Offset.Y,
-            region.Width,
-            region.Height
-        );
+        var localRegion = new RectI(region.X - layer.Offset.X, region.Y - layer.Offset.Y, region.Width, region.Height);
         const int tileSize = TileFormat.TileSize;
         foreach (var tile in TileMath.TilesCovering(localRegion))
         {
@@ -244,14 +217,9 @@ internal readonly struct CloneSourceReader
             using var lease = layer.Surface.ReadTile(tile);
             for (int y = overlap.Y; y < overlap.Bottom; y++)
             {
-                int srcOff =
-                    ((y - tileRectLocal.Y) * tileSize + (overlap.X - tileRectLocal.X)) * bpp;
-                int dstOff =
-                    (y + layer.Offset.Y - region.Y) * stride
-                    + (overlap.X + layer.Offset.X - region.X) * bpp;
-                lease
-                    .Pixels.Slice(srcOff, overlap.Width * bpp)
-                    .CopyTo(buf.AsSpan(dstOff, overlap.Width * bpp));
+                int srcOff = ((y - tileRectLocal.Y) * tileSize + (overlap.X - tileRectLocal.X)) * bpp;
+                int dstOff = (y + layer.Offset.Y - region.Y) * stride + (overlap.X + layer.Offset.X - region.X) * bpp;
+                lease.Pixels.Slice(srcOff, overlap.Width * bpp).CopyTo(buf.AsSpan(dstOff, overlap.Width * bpp));
             }
         }
         return new CloneSourceReader(region, buf, stride, bpp);

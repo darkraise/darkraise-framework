@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Tiles;
 
 namespace Darkraise.Imaging.Transforms.Commands;
@@ -65,21 +65,14 @@ internal sealed class FloatMoveCommand(FloatingPixels floating, PointI delta) : 
 
         var newSurface = writer.Complete(out var pixelDelta);
         ctx.RecordDelta(pixelDelta);
-        var root = TreeOps.Replace(
-            ctx.Revision.Root,
-            src.Id,
-            src.WithSurface(newSurface, src.Offset)
-        );
+        var root = TreeOps.Replace(ctx.Revision.Root, src.Id, src.WithSurface(newSurface, src.Offset));
 
         var selection = ctx.Revision.Selection;
         var active = selection.Active;
         if (active.IsActive && delta != default)
         {
             var moved = MaskTranslate.Translate(active.Mask, delta, ctx.Store, ctx.RecordDelta);
-            selection = selection with
-            {
-                Active = SelectionState.FromMask(moved, active.Version + 1),
-            };
+            selection = selection with { Active = SelectionState.FromMask(moved, active.Version + 1) };
         }
 
         // Pixels change only where the lift was cut and where the float landed; the source layer's
@@ -92,24 +85,9 @@ internal sealed class FloatMoveCommand(FloatingPixels floating, PointI delta) : 
     }
 
     private static void CutAlpha(SurfaceWriter w, int lx, int ly, bool is16, int keepCoverage) =>
-        FloatingPixels.CutAlpha(
-            w.GetTileSpan(new TileIndex(lx / T, ly / T)),
-            (ly % T) * T + (lx % T),
-            is16,
-            keepCoverage
-        );
+        FloatingPixels.CutAlpha(w.GetTileSpan(new TileIndex(lx / T, ly / T)), (ly % T) * T + (lx % T), is16, keepCoverage);
 
-    private static void MergeOver(
-        SurfaceWriter w,
-        int lx,
-        int ly,
-        bool is16,
-        int unit,
-        int fb,
-        int fg,
-        int fr,
-        int fa
-    )
+    private static void MergeOver(SurfaceWriter w, int lx, int ly, bool is16, int unit, int fb, int fg, int fr, int fa)
     {
         var span = w.GetTileSpan(new TileIndex(lx / T, ly / T));
         int pix = (ly % T) * T + (lx % T);

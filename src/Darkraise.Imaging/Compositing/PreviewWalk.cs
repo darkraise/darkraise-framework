@@ -1,6 +1,6 @@
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Transforms;
 
 namespace Darkraise.Imaging.Compositing;
 
@@ -36,8 +36,7 @@ internal sealed class PreviewWalk
     internal bool IsFloatSource(LayerId id) => Preview.Float is { } f && f.SourceLayer == id;
 
     /// <summary>A raster layer the stock level-0 run cannot draw here.</summary>
-    internal bool TakesRaster(RasterLayer layer) =>
-        Level > 0 || IsMapped(layer.Id) || IsFloatSource(layer.Id);
+    internal bool TakesRaster(RasterLayer layer) => Level > 0 || IsMapped(layer.Id) || IsFloatSource(layer.Id);
 
     /// <summary>Null when the stock level-0 mask read is exact, which keeps that path byte-identical.</summary>
     internal MaskCoverageView? MaskView(LayerNode owner, LayerMask mask)
@@ -51,8 +50,7 @@ internal sealed class PreviewWalk
     internal PointD DocumentCentre(int x, int y) => new((x + 0.5) * Step, (y + 0.5) * Step);
 }
 
-internal sealed class LevelMaskView(PreviewWalk walk, LayerMask mask, bool mapped)
-    : MaskCoverageView
+internal sealed class LevelMaskView(PreviewWalk walk, LayerMask mask, bool mapped) : MaskCoverageView
 {
     private readonly LevelReader _reader = new(walk.Cache, LevelSource.Mask(mask), walk.Level);
 
@@ -61,10 +59,7 @@ internal sealed class LevelMaskView(PreviewWalk walk, LayerMask mask, bool mappe
         var at = walk.DocumentCentre(x, y);
         if (mapped && !walk.Preview.Map.TryInverse(at, out at))
             return mask.DefaultValue;
-        return _reader.SampleCoverage(
-            (at.X - mask.Offset.X) * walk.Scale,
-            (at.Y - mask.Offset.Y) * walk.Scale
-        );
+        return _reader.SampleCoverage((at.X - mask.Offset.X) * walk.Scale, (at.Y - mask.Offset.Y) * walk.Scale);
     }
 
     public override void Dispose() => _reader.Dispose();
@@ -122,15 +117,7 @@ internal sealed class PreviewRasterSampler : IDisposable
 
     // The layer inside the lifted bounds reads the cut (its pixels with the lift taken out) and its own
     // pixels elsewhere; the float lands over that through the map, as the commit merges it into the layer.
-    private bool SampleFloat(
-        FloatingPixels f,
-        int x,
-        int y,
-        out float r,
-        out float g,
-        out float b,
-        out float a
-    )
+    private bool SampleFloat(FloatingPixels f, int x, int y, out float r, out float g, out float b, out float a)
     {
         var at = _walk.DocumentCentre(x, y);
         // The commit writes into the layer's own surface and never grows it, so float pixels landing past
@@ -150,14 +137,7 @@ internal sealed class PreviewRasterSampler : IDisposable
             bb,
             ba;
         var baseKind = inCut
-            ? _cutReader!.Sample(
-                (at.X - cut.X) * _walk.Scale,
-                (at.Y - cut.Y) * _walk.Scale,
-                out br,
-                out bg,
-                out bb,
-                out ba
-            )
+            ? _cutReader!.Sample((at.X - cut.X) * _walk.Scale, (at.Y - cut.Y) * _walk.Scale, out br, out bg, out bb, out ba)
             : _reader.Sample(
                 (at.X - _layer.Offset.X) * _walk.Scale,
                 (at.Y - _layer.Offset.Y) * _walk.Scale,

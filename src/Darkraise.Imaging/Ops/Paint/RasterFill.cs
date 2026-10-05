@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Tiles;
 
 namespace Darkraise.Imaging.Ops.Paint;
@@ -29,14 +29,7 @@ internal sealed class SolidFillSource(ColorRgba color) : IFillSource
     private readonly int _b = color.B * 257;
     private readonly int _a = color.A * 257;
 
-    public void Sample16(
-        double docX,
-        double docY,
-        out int r16,
-        out int g16,
-        out int b16,
-        out int a16
-    )
+    public void Sample16(double docX, double docY, out int r16, out int g16, out int b16, out int a16)
     {
         r16 = _r;
         g16 = _g;
@@ -112,10 +105,7 @@ internal static class RasterFill
         using var coverage = SelectionCoverage.ForRevision(ctx.Revision);
         var offset = layer.Offset;
         var size = layer.Surface.Size;
-        var bounds = RectI.Intersect(
-            coverage.Bounds,
-            new RectI(offset.X, offset.Y, size.Width, size.Height)
-        );
+        var bounds = RectI.Intersect(coverage.Bounds, new RectI(offset.X, offset.Y, size.Width, size.Height));
         if (bounds.IsEmpty)
             return null; // nothing of this layer is selected
 
@@ -196,11 +186,7 @@ internal static class RasterFill
                             return 0;
                         double po = o / (double)W * oa,
                             pn = n / (double)W * na;
-                        return (int)
-                            Math.Round(
-                                Math.Clamp((po + (pn - po) * t) / a, 0, 1) * W,
-                                MidpointRounding.AwayFromZero
-                            );
+                        return (int)Math.Round(Math.Clamp((po + (pn - po) * t) / a, 0, 1) * W, MidpointRounding.AwayFromZero);
                     }
                     wB = Mix(preB, sb);
                     wG = Mix(preG, sg);
@@ -279,9 +265,7 @@ internal sealed class MaskTileReader(MaskSurface mask)
             Load(tile);
         if (_isUniform)
             return _uniform;
-        int i =
-            ((canvasY % TileFormat.TileSize) * TileFormat.TileSize)
-            + (canvasX % TileFormat.TileSize);
+        int i = ((canvasY % TileFormat.TileSize) * TileFormat.TileSize) + (canvasX % TileFormat.TileSize);
         return _data![i];
     }
 

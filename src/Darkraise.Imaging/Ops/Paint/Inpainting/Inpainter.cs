@@ -3,14 +3,7 @@ using Darkraise.Imaging.Documents;
 namespace Darkraise.Imaging.Ops.Paint.Inpainting;
 
 /// <summary>Input to <see cref="Inpainter.Run"/>. <c>Rgba</c> is premultiplied, R, G, B, A, 0..1.</summary>
-internal sealed record InpaintRequest(
-    int Width,
-    int Height,
-    float[] Rgba,
-    byte[] Hole,
-    byte[] Available,
-    InpaintOptions Options
-);
+internal sealed record InpaintRequest(int Width, int Height, float[] Rgba, byte[] Hole, byte[] Available, InpaintOptions Options);
 
 /// <summary>
 /// Fills a hole from its surroundings (doc 05 §Inpainting core): multi-scale PatchMatch (Barnes et al.
@@ -39,11 +32,7 @@ internal static class Inpainter
         public float[] Dist = [];
     }
 
-    internal static ushort[] Run(
-        InpaintRequest request,
-        IProgress<OperationProgress>? progress,
-        CancellationToken ct
-    )
+    internal static ushort[] Run(InpaintRequest request, IProgress<OperationProgress>? progress, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         progress?.Report(new OperationProgress(0, "Analyzing"));
@@ -78,11 +67,7 @@ internal static class Inpainter
         while (true)
         {
             var cur = levels[^1];
-            if (
-                HoleSide(cur) <= TargetHoleSide
-                || cur.W / 2 < o.PatchSize
-                || cur.H / 2 < o.PatchSize
-            )
+            if (HoleSide(cur) <= TargetHoleSide || cur.W / 2 < o.PatchSize || cur.H / 2 < o.PatchSize)
                 break;
             var next = Down(cur);
             Prepare(next, r);
@@ -133,12 +118,7 @@ internal static class Inpainter
                 // The field was scored against the image before this vote; rescore it against the new one.
                 InitDistances(lv, r, parallel);
                 done += lv.TargetCount;
-                progress?.Report(
-                    new OperationProgress(
-                        done / total,
-                        $"Level {levels.Count - l} of {levels.Count}"
-                    )
-                );
+                progress?.Report(new OperationProgress(done / total, $"Level {levels.Count - l} of {levels.Count}"));
             }
         }
 
@@ -327,13 +307,7 @@ internal static class Inpainter
     }
 
     private static int RandomValid(Level lv, InpaintOptions o, int x, int y, int level, int salt) =>
-        lv.ValidList[
-            InpaintHash.Range(
-                InpaintHash.Mix(o.Seed, x, y, level, salt, 0),
-                0,
-                lv.ValidList.Length - 1
-            )
-        ];
+        lv.ValidList[InpaintHash.Range(InpaintHash.Mix(o.Seed, x, y, level, salt, 0), 0, lv.ValidList.Length - 1)];
 
     private static void InitDistances(Level lv, int r, ParallelOptions parallel)
     {
@@ -389,14 +363,7 @@ internal static class Inpainter
 
     // Bands of fixed height, never derived from the thread count: within a band propagation is
     // sequential; across a band edge it reads the field as it was when this iteration began.
-    private static void Search(
-        Level lv,
-        int r,
-        InpaintOptions o,
-        int level,
-        int iteration,
-        ParallelOptions parallel
-    )
+    private static void Search(Level lv, int r, InpaintOptions o, int level, int iteration, ParallelOptions parallel)
     {
         var before = (int[])lv.Nnf.Clone();
         bool forward = (iteration & 1) == 0;
@@ -455,15 +422,7 @@ internal static class Inpainter
         Consider(lv, r, x, y, sy * lv.W + sx);
     }
 
-    private static void RandomSearch(
-        Level lv,
-        int r,
-        InpaintOptions o,
-        int x,
-        int y,
-        int level,
-        int iteration
-    )
+    private static void RandomSearch(Level lv, int r, InpaintOptions o, int x, int y, int level, int iteration)
     {
         int i = y * lv.W + x;
         int k = 0;
@@ -506,10 +465,7 @@ internal static class Inpainter
             if (lv.Target[i] == 1)
                 dists.Add(lv.Dist[i]);
         dists.Sort();
-        float sigma2 = MathF.Max(
-            dists.Count == 0 ? 1e-6f : dists[(int)(dists.Count * 0.75)],
-            1e-6f
-        );
+        float sigma2 = MathF.Max(dists.Count == 0 ? 1e-6f : dists[(int)(dists.Count * 0.75)], 1e-6f);
 
         Parallel.For(
             0,
@@ -599,6 +555,5 @@ internal static class Inpainter
         return px;
     }
 
-    private static ushort To16(float v) =>
-        (ushort)Math.Round(Math.Clamp(v, 0f, 1f) * 65535.0, MidpointRounding.AwayFromZero);
+    private static ushort To16(float v) => (ushort)Math.Round(Math.Clamp(v, 0f, 1f) * 65535.0, MidpointRounding.AwayFromZero);
 }

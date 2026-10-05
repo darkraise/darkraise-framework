@@ -1,9 +1,9 @@
 using System.Buffers;
 using System.Collections.Immutable;
-using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Formats.Ingest;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Formats.Ingest;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 
@@ -33,15 +33,12 @@ internal static class PsdLayerImporter
         if (structure.ColorMode != PsdColorMode.Rgb)
         {
             throw new UnsupportedFormatException(
-                $"PSD colour mode {structure.ColorMode} is not supported; only Rgb documents import "
-                    + "as layers today."
+                $"PSD colour mode {structure.ColorMode} is not supported; only Rgb documents import " + "as layers today."
             );
         }
         if (structure.Depth is not (8 or 16))
         {
-            throw new UnsupportedFormatException(
-                $"PSD bit depth {structure.Depth} is not supported; 8 and 16 are."
-            );
+            throw new UnsupportedFormatException($"PSD bit depth {structure.Depth} is not supported; 8 and 16 are.");
         }
 
         var format = structure.Depth == 16 ? TileFormat.Bgra16 : TileFormat.Bgra8;
@@ -84,8 +81,7 @@ internal static class PsdLayerImporter
             s.Warn(
                 new ImportWarning(
                     ImportWarningKind.TierTwoBlendMode,
-                    $"Layer '{record.Name}' uses a blend mode this build does not implement; it was "
-                        + "imported as Normal.",
+                    $"Layer '{record.Name}' uses a blend mode this build does not implement; it was " + "imported as Normal.",
                     record.Name
                 )
             );
@@ -142,12 +138,7 @@ internal static class PsdLayerImporter
         );
     }
 
-    private static LayerCommon Common(
-        LayerId id,
-        PsdLayerRecord record,
-        bool isVisible,
-        LayerMask? mask
-    ) =>
+    private static LayerCommon Common(LayerId id, PsdLayerRecord record, bool isVisible, LayerMask? mask) =>
         new(
             id,
             record.Name,
@@ -295,14 +286,7 @@ internal static class PsdLayerImporter
                 ct.ThrowIfCancellationRequested();
                 int rows = Math.Min(bandRows, height - y);
                 FillBand(band.AsSpan(0, rows * stride), planes, width, y, rows, sampleBytes, bpp);
-                SurfaceIngest.WriteBands(
-                    writer,
-                    band.AsSpan(0, rows * stride),
-                    y,
-                    rows,
-                    stride,
-                    format
-                );
+                SurfaceIngest.WriteBands(writer, band.AsSpan(0, rows * stride), y, rows, stride, format);
             }
         }
         finally
@@ -314,15 +298,7 @@ internal static class PsdLayerImporter
     // PSD is planar: a whole plane per channel, never interleaved pixels. Every slot is written on every
     // band — including the ones with no plane — because the band buffer is reused across bands and a slot
     // left alone would carry the previous band's pixels.
-    private static void FillBand(
-        Span<byte> band,
-        byte[]?[] planes,
-        int width,
-        int bandY,
-        int rows,
-        int sampleBytes,
-        int bpp
-    )
+    private static void FillBand(Span<byte> band, byte[]?[] planes, int width, int bandY, int rows, int sampleBytes, int bpp)
     {
         int stride = width * bpp;
         for (int slot = 0; slot < 4; slot++)
@@ -463,8 +439,7 @@ internal static class PsdLayerImporter
     {
         private readonly List<TileSurface> _built = [];
 
-        public TileSurface Uniform(SizeI size, TileFormat format) =>
-            Track(TileSurface.CreateUniform(size, format, 0ul, store));
+        public TileSurface Uniform(SizeI size, TileFormat format) => Track(TileSurface.CreateUniform(size, format, 0ul, store));
 
         public TileSurface Build(SizeI size, TileFormat format, Action<SurfaceWriter> ingest)
         {

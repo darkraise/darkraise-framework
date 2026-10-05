@@ -11,11 +11,7 @@ namespace Darkraise.Imaging.Transforms;
 // the first hit wins, so a stack is probed from the visually front-most layer backward.
 public static class LayerHitTest
 {
-    public static LayerId? TopmostAt(
-        DocumentRevision revision,
-        PointD documentPoint,
-        byte alphaThreshold = 1
-    )
+    public static LayerId? TopmostAt(DocumentRevision revision, PointD documentPoint, byte alphaThreshold = 1)
     {
         ArgumentNullException.ThrowIfNull(revision);
         // Document point maps to the integer canvas pixel that contains it (floor); a sub-pixel point
@@ -23,15 +19,7 @@ public static class LayerHitTest
         int cx = (int)Math.Floor(documentPoint.X);
         int cy = (int)Math.Floor(documentPoint.Y);
         bool is16 = revision.Format.Depth == PixelDepth.Unorm16;
-        return HitChildren(
-            revision.Root.Children,
-            documentPoint,
-            cx,
-            cy,
-            alphaThreshold,
-            is16,
-            revision.Ppi
-        );
+        return HitChildren(revision.Root.Children, documentPoint, cx, cy, alphaThreshold, is16, revision.Ppi);
     }
 
     // Children are stored bottom→top (LayerCompositor convention), so the visually topmost is the last
@@ -55,15 +43,7 @@ public static class LayerHitTest
         return null;
     }
 
-    private static LayerId? HitNode(
-        LayerNode node,
-        PointD point,
-        int cx,
-        int cy,
-        byte threshold,
-        bool is16,
-        double ppi
-    )
+    private static LayerId? HitNode(LayerNode node, PointD point, int cx, int cy, byte threshold, bool is16, double ppi)
     {
         // Invisible content contributes nothing to the composite, so it is not selectable (rule 1). A
         // zero-opacity layer is likewise invisible. A hidden group prunes all of its children.
@@ -80,11 +60,7 @@ public static class LayerHitTest
             // need a rasterization this single-tile pick loop deliberately avoids). Placed/fill/live-filter
             // carriers have no ink bounds and stay unpickable.
             default:
-                return
-                    TransformGeometry.ParametricInkBounds(node, ppi) is { } ink
-                    && ContainsPoint(ink, point)
-                    ? node.Id
-                    : null;
+                return TransformGeometry.ParametricInkBounds(node, ppi) is { } ink && ContainsPoint(ink, point) ? node.Id : null;
         }
     }
 

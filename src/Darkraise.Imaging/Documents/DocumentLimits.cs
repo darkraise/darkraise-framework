@@ -3,8 +3,7 @@ using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Documents;
 
-public sealed class DocumentLimitException(string message)
-    : Darkraise.Imaging.ImagingException(message);
+public sealed class DocumentLimitException(string message) : Darkraise.Imaging.ImagingException(message);
 
 public static partial class DocumentLimits // FR-DOC-16 (D20)
 {
@@ -15,13 +14,9 @@ public static partial class DocumentLimits // FR-DOC-16 (D20)
     public static void Validate(SizeI canvas)
     {
         if (canvas.Width <= 0 || canvas.Height <= 0)
-            throw new DocumentLimitException(
-                $"Canvas must be positive (was {canvas.Width}×{canvas.Height})"
-            );
+            throw new DocumentLimitException($"Canvas must be positive (was {canvas.Width}×{canvas.Height})");
         if (canvas.Width > MaxAxisPixels || canvas.Height > MaxAxisPixels)
-            throw new DocumentLimitException(
-                $"Canvas axis exceeds {MaxAxisPixels} px (was {canvas.Width}×{canvas.Height})"
-            );
+            throw new DocumentLimitException($"Canvas axis exceeds {MaxAxisPixels} px (was {canvas.Width}×{canvas.Height})");
         if ((long)canvas.Width * canvas.Height > MaxTotalPixels)
             throw new DocumentLimitException(
                 $"Canvas exceeds {MaxTotalPixels} px total (was {(long)canvas.Width * canvas.Height})"

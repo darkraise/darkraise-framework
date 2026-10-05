@@ -29,12 +29,7 @@ public sealed record EmbeddedSource(TileSurface Capture) : DevelopSource
 /// never to embed the raw bytes -- while <see cref="Camera"/> is what makes those pixels interpretable,
 /// since camera-space values mean nothing without the matrix that produced them.
 /// </summary>
-public sealed record RawFileSource(
-    string Path,
-    string Sha256,
-    TileSurface Capture,
-    RawCameraColor Camera
-) : DevelopSource
+public sealed record RawFileSource(string Path, string Sha256, TileSurface Capture, RawCameraColor Camera) : DevelopSource
 {
     public override TileSurface Pixels => Capture;
 }
@@ -51,12 +46,7 @@ public readonly record struct DevelopCameraReading(double TemperatureK, double T
 /// than in a session, so a render pinned to an older revision paints that revision's parameters
 /// (spec §3.6).
 /// </summary>
-public sealed record DevelopState(
-    DevelopSource Source,
-    DevelopParameters Parameters,
-    LayerId BaseLayerId,
-    int SchemaVersion
-)
+public sealed record DevelopState(DevelopSource Source, DevelopParameters Parameters, LayerId BaseLayerId, int SchemaVersion)
 {
     public const int CurrentSchemaVersion = 2;
 
@@ -86,10 +76,7 @@ public sealed record DevelopState(
                 out double tint,
                 out _
             );
-            return new DevelopCameraReading(
-                Math.Clamp(kelvin, 2000, 50000),
-                Math.Clamp(tint, -150, 150)
-            );
+            return new DevelopCameraReading(Math.Clamp(kelvin, 2000, 50000), Math.Clamp(tint, -150, 150));
         }
     }
 
@@ -116,8 +103,7 @@ public sealed record DevelopState(
 
     /// <summary>The colour this state renders through, resolved through <see cref="CameraProfiles"/>.
     /// Computed on access, like <see cref="CameraReading"/>, and for the same reason.</summary>
-    internal CameraColorSource? ColorSource =>
-        DevelopColorSource.For(Source, Parameters, CameraProfiles);
+    internal CameraColorSource? ColorSource => DevelopColorSource.For(Source, Parameters, CameraProfiles);
 
     /// <summary>
     /// The base-layer surface the last develop commit produced, and an IDENTITY TOKEN only: never read

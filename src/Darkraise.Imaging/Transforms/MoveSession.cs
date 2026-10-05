@@ -1,8 +1,8 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Transforms.Commands;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms.Commands;
 
 namespace Darkraise.Imaging.Transforms;
 
@@ -35,11 +35,7 @@ internal sealed class MoveHandler : IDisposable
     private readonly bool _duplicateFirst;
     private readonly FloatingPixels? _float;
 
-    private MoveHandler(
-        ImmutableArray<LayerId> targets,
-        bool duplicateFirst,
-        FloatingPixels? floatPixels
-    )
+    private MoveHandler(ImmutableArray<LayerId> targets, bool duplicateFirst, FloatingPixels? floatPixels)
     {
         _targets = targets;
         _duplicateFirst = duplicateFirst;
@@ -48,11 +44,7 @@ internal sealed class MoveHandler : IDisposable
 
     // Validation precedes any mutation (doc 08 §Error handling): empty/unknown target or a Position lock
     // faults here, at begin, before the session pins or lifts anything.
-    public static MoveHandler Create(
-        DocumentRevision baseline,
-        MoveDescriptor desc,
-        TileStore store
-    )
+    public static MoveHandler Create(DocumentRevision baseline, MoveDescriptor desc, TileStore store)
     {
         if (desc.Targets.IsDefaultOrEmpty)
             throw new InvalidLayerOperationException(
@@ -62,21 +54,12 @@ internal sealed class MoveHandler : IDisposable
         foreach (var id in desc.Targets)
         {
             if (id == LayerId.Root)
-                throw new InvalidLayerOperationException(
-                    LayerOperationError.ModifyRoot,
-                    "cannot move the root"
-                );
+                throw new InvalidLayerOperationException(LayerOperationError.ModifyRoot, "cannot move the root");
             var node =
                 baseline.FindLayer(id)
-                ?? throw new InvalidLayerOperationException(
-                    LayerOperationError.UnknownLayer,
-                    $"No layer {id.Value}."
-                );
+                ?? throw new InvalidLayerOperationException(LayerOperationError.UnknownLayer, $"No layer {id.Value}.");
             if ((node.Locks & LayerLocks.Position) != 0)
-                throw new LayerLockedException(
-                    node.Locks,
-                    $"Layer {node.Name} is locked for Position."
-                );
+                throw new LayerLockedException(node.Locks, $"Layer {node.Name} is locked for Position.");
         }
         FloatingPixels? floatPixels =
             desc.FloatSelectionContents && baseline.Selection.Active.IsActive
@@ -142,10 +125,7 @@ internal sealed class MoveSession : IInteractiveSession
                 var delta = _latestDelta;
                 try
                 {
-                    await _doc.PreviewInteractiveAsync(
-                            _handler.BuildCommand(delta),
-                            CancellationToken.None
-                        )
+                    await _doc.PreviewInteractiveAsync(_handler.BuildCommand(delta), CancellationToken.None)
                         .ConfigureAwait(false);
                 }
                 catch
@@ -171,8 +151,7 @@ internal sealed class MoveSession : IInteractiveSession
         var delta = _hasDelta ? _latestDelta : default;
         try
         {
-            return await _doc.CommitInteractiveAsync(_handler.BuildCommand(delta), ct)
-                .ConfigureAwait(false);
+            return await _doc.CommitInteractiveAsync(_handler.BuildCommand(delta), ct).ConfigureAwait(false);
         }
         finally
         {

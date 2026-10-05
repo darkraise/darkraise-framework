@@ -15,13 +15,7 @@ public sealed class SetLayerEffectsCommand(LayerId id, LayerEffectStack effects)
         ArgumentNullException.ThrowIfNull(effects);
         var node = ctx.RequireLayer(id);
         effects.Validate();
-        var next = node.WithCommon(
-            node.Common with
-            {
-                Effects = effects,
-                ContentVersion = ctx.NextContentVersion(),
-            }
-        );
+        var next = node.WithCommon(node.Common with { Effects = effects, ContentVersion = ctx.NextContentVersion() });
         ctx.MarkWholeCanvas();
         return ctx.With(root: TreeOps.Replace(ctx.Revision.Root, id, next));
     }

@@ -7,9 +7,7 @@ public sealed class DevelopParameterException(string message) : ImagingException
     internal static void Range(string name, double value, double min, double max)
     {
         if (double.IsNaN(value) || value < min || value > max)
-            throw new DevelopParameterException(
-                $"{name} is {value}; the legal range is {min} to {max}."
-            );
+            throw new DevelopParameterException($"{name} is {value}; the legal range is {min} to {max}.");
     }
 
     // For the values a range check cannot speak for, because the range itself is conditional. An
@@ -20,8 +18,6 @@ public sealed class DevelopParameterException(string message) : ImagingException
     internal static void Finite(string name, double value)
     {
         if (!double.IsFinite(value))
-            throw new DevelopParameterException(
-                $"{name} is {value}, which is not a finite number."
-            );
+            throw new DevelopParameterException($"{name} is {value}, which is not a finite number.");
     }
 }

@@ -1,14 +1,14 @@
 using System.Collections.Immutable;
 using System.Runtime.ExceptionServices;
-using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Formats.Raw;
-using Darkraise.Imaging.Selections;
-using Darkraise.Imaging.Transforms;
-using Darkraise.Imaging.Transforms.Commands;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Formats.Raw;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms;
+using Darkraise.Imaging.Transforms.Commands;
 
 namespace Darkraise.Imaging.Develop;
 
@@ -51,10 +51,7 @@ public sealed class CommitDevelopCommand(DevelopSessionValue value) : DocumentCo
             ctx.MarkWholeCanvas();
             if (Value.Crop is not { } pendingCrop)
                 return ctx.With(develop: state with { Parameters = Parameters });
-            var (previewGeometry, previewCanvas, frame) = pendingCrop.Resolve(
-                state,
-                Value.CropMode
-            );
+            var (previewGeometry, previewCanvas, frame) = pendingCrop.Resolve(state, Value.CropMode);
             if (
                 !Value.CropMode
                 && previewCanvas == ctx.Revision.CanvasSize
@@ -77,9 +74,7 @@ public sealed class CommitDevelopCommand(DevelopSessionValue value) : DocumentCo
 
         var sourceSize = state.Source.Pixels.Size;
         if (sourceSize.Width <= 0 || sourceSize.Height <= 0)
-            throw new DevelopSourceUnavailableException(
-                "This document's develop source has no pixels to develop from."
-            );
+            throw new DevelopSourceUnavailableException("This document's develop source has no pixels to develop from.");
         var baseLayer =
             ctx.Revision.FindLayer(state.BaseLayerId) as RasterLayer
             ?? throw new DevelopSourceUnavailableException(
@@ -93,9 +88,7 @@ public sealed class CommitDevelopCommand(DevelopSessionValue value) : DocumentCo
         // The source must still be what this layer can hold, and the layer must still have the shape
         // Develop last left it in. Entry repairs a stale shape by re-capturing (D114), so a refusal here
         // is reachable only by a command run outside a session.
-        bool reshaped = state.BaseShape is { } recorded
-            ? DevelopBaseShape.Of(baseLayer) != recorded
-            : target.Size != source.Size;
+        bool reshaped = state.BaseShape is { } recorded ? DevelopBaseShape.Of(baseLayer) != recorded : target.Size != source.Size;
         if (source.Format != target.Format || target.Format != ctx.Revision.Format || reshaped)
             throw new DevelopSourceUnavailableException(
                 "The develop source no longer matches the base layer it was captured from, so it "
@@ -108,10 +101,7 @@ public sealed class CommitDevelopCommand(DevelopSessionValue value) : DocumentCo
         if (Value.Crop is { } crop)
         {
             var (pending, pendingCanvas, _) = crop.Resolve(state, cropMode: false);
-            if (
-                pendingCanvas != canvas
-                || !DevelopCrop.SameMap(pending, state.Geometry, source.Size)
-            )
+            if (pendingCanvas != canvas || !DevelopCrop.SameMap(pending, state.Geometry, source.Size))
             {
                 ctx.EnsureUnlocked(baseLayer, LayerMutationKind.Position);
                 geometry = pending;
@@ -125,8 +115,7 @@ public sealed class CommitDevelopCommand(DevelopSessionValue value) : DocumentCo
         var guides = ctx.Revision.Guides;
         if (moved)
         {
-            var d =
-                geometry.ToDocument(source.Size) * state.Geometry.ToDocument(source.Size).Invert();
+            var d = geometry.ToDocument(source.Size) * state.Geometry.ToDocument(source.Size).Invert();
             (root, channels, selection, guides) = MoveDocument(ctx, d, canvas, state.BaseLayerId);
             baseLayer = (RasterLayer)FindIn(root, state.BaseLayerId)!;
         }
@@ -137,21 +126,12 @@ public sealed class CommitDevelopCommand(DevelopSessionValue value) : DocumentCo
         var plan = CompiledDevelopPlan.Compile(
             Parameters,
             target.Format.Depth,
-            ctx.Color.TryGetProfile(ctx.Revision.Profile, out var profile)
-                ? profile.RgbToXyz
-                : Matrix3.SRgbToXyz,
+            ctx.Color.TryGetProfile(ctx.Revision.Profile, out var profile) ? profile.RgbToXyz : Matrix3.SRgbToXyz,
             // Through the SAME resolution the preview provider used, not the embedded matrix: a commit
             // bakes what was on screen, and with a profile chosen those two are different pictures.
             camera: DevelopColorSource.For(state.Source, Parameters, state.CameraProfiles)
         );
-        var (next, offset, delta) = Bake(
-            ctx,
-            state,
-            plan,
-            baseLayer,
-            geometry,
-            new RectD(0, 0, canvas.Width, canvas.Height)
-        );
+        var (next, offset, delta) = Bake(ctx, state, plan, baseLayer, geometry, new RectD(0, 0, canvas.Width, canvas.Height));
         ctx.RecordDelta(delta);
 
         // Develop keeps its pristine capture across commits, so this commit just rewrote the whole
@@ -159,11 +139,7 @@ public sealed class CommitDevelopCommand(DevelopSessionValue value) : DocumentCo
         // pixels the last develop commit produced, someone else wrote it in between and those pixels
         // are now gone -- silent data loss unless it is said out loud. Independent of the warning
         // below: a single-layer document loses the stroke just the same.
-        if (
-            delta.Count > 0
-            && !ReferenceEquals(target, state.Source.Pixels)
-            && !ReferenceEquals(target, state.CommittedPixels)
-        )
+        if (delta.Count > 0 && !ReferenceEquals(target, state.Source.Pixels) && !ReferenceEquals(target, state.CommittedPixels))
             ctx.AddWarning(
                 new OperationWarning(
                     DevelopWarning.BaseLayerEditsDiscarded,
@@ -233,16 +209,8 @@ public sealed class CommitDevelopCommand(DevelopSessionValue value) : DocumentCo
                 extensionColor: null
             );
         var dest = new RectI(0, 0, newCanvas.Width, newCanvas.Height);
-        var root = new ArbitraryRotate.Walker(ctx, d, ResampleFilter.Bicubic, baseLayerId).Rewrite(
-            rev.Root
-        );
-        var channels = ArbitraryRotate.TransformChannels(
-            ctx,
-            d,
-            dest,
-            ResampleFilter.Bicubic,
-            rev.AlphaChannels
-        );
+        var root = new ArbitraryRotate.Walker(ctx, d, ResampleFilter.Bicubic, baseLayerId).Rewrite(rev.Root);
+        var channels = ArbitraryRotate.TransformChannels(ctx, d, dest, ResampleFilter.Bicubic, rev.AlphaChannels);
         var selection = ArbitraryRotate.TransformSelection(ctx, d, dest, rev.Selection);
         bool turns = Math.Abs(d.M12) > 1e-12 || Math.Abs(d.M21) > 1e-12;
         if (turns && rev.Guides.Length > 0)
@@ -255,13 +223,7 @@ public sealed class CommitDevelopCommand(DevelopSessionValue value) : DocumentCo
         var guides = turns
             ? ImmutableArray<Guide>.Empty
             : rev
-                .Guides.Select(g =>
-                    g with
-                    {
-                        Position =
-                            g.Position + (g.Orientation == GuideOrientation.Vertical ? d.Tx : d.Ty),
-                    }
-                )
+                .Guides.Select(g => g with { Position = g.Position + (g.Orientation == GuideOrientation.Vertical ? d.Tx : d.Ty) })
                 .ToImmutableArray();
         return (root, channels, selection, guides);
     }
@@ -329,11 +291,7 @@ public sealed class CommitDevelopCommand(DevelopSessionValue value) : DocumentCo
         var band = new byte[tilesX][];
         for (int i = 0; i < tilesX; i++)
             band[i] = new byte[bytesPerTile];
-        var options = new ParallelOptions
-        {
-            MaxDegreeOfParallelism = Environment.ProcessorCount,
-            CancellationToken = ct,
-        };
+        var options = new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = ct };
         int total = tilesX * tilesY,
             done = 0;
         for (int ty = 0; ty < tilesY; ty++)
@@ -400,9 +358,7 @@ public sealed class CommitDevelopCommand(DevelopSessionValue value) : DocumentCo
                 pyramid is not null && plan.Spatial.HasCoarse
                     ? CoarsePass.Build(plan, pyramid, PlanePool.Shared, ctx.Cancellation)
                     : null;
-            var surface = inPlace
-                ? target
-                : TileSurface.CreateUniform(size, target.Format, 0ul, ctx.Store);
+            var surface = inPlace ? target : TileSurface.CreateUniform(size, target.Format, 0ul, ctx.Store);
             var placement = new VignettePlacement(0, Matrix3x2D.Identity, frame);
             using var writer = ctx.OpenWriter(surface);
             DevelopInBands(
@@ -445,11 +401,7 @@ public sealed class CommitDevelopCommand(DevelopSessionValue value) : DocumentCo
                     // Only a tile whose pixels actually MOVED becomes a delta. That is what makes an
                     // empty delta set mean "the base layer is unchanged" -- the condition the warnings
                     // rest on -- and it keeps a passthrough commit from cloning the surface for nothing.
-                    if (
-                        v035
-                            ? Matches(target, index, developed)
-                            : inPlace && MatchesWithin(target, index, developed)
-                    )
+                    if (v035 ? Matches(target, index, developed) : inPlace && MatchesWithin(target, index, developed))
                         return;
                     if (!inPlace && developed.AsSpan().IndexOfAnyExcept((byte)0) < 0)
                         return;
@@ -477,11 +429,7 @@ public sealed class CommitDevelopCommand(DevelopSessionValue value) : DocumentCo
             h = Math.Min(S, surface.Size.Height - index.Y * S);
         using var lease = surface.ReadTile(index);
         for (int y = 0; y < h; y++)
-            if (
-                !lease
-                    .Pixels.Slice(y * S * bpp, w * bpp)
-                    .SequenceEqual(candidate.AsSpan(y * S * bpp, w * bpp))
-            )
+            if (!lease.Pixels.Slice(y * S * bpp, w * bpp).SequenceEqual(candidate.AsSpan(y * S * bpp, w * bpp)))
                 return false;
         return true;
     }

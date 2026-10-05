@@ -1,9 +1,9 @@
 using System.Buffers;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
+using Darkraise.Imaging;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Ingest;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 
@@ -38,12 +38,7 @@ public sealed class WicDecoder(WicFactory factory)
         try
         {
             ThrowIfFailed(
-                factory.Factory.CreateDecoderFromStream(
-                    streamPtr,
-                    0,
-                    Wic.WicDecodeMetadataCacheOnDemand,
-                    out decoder
-                ),
+                factory.Factory.CreateDecoderFromStream(streamPtr, 0, Wic.WicDecodeMetadataCacheOnDemand, out decoder),
                 "create decoder"
             );
             ThrowIfFailed(decoder.GetFrame(0, out frame), "get frame");
@@ -60,12 +55,7 @@ public sealed class WicDecoder(WicFactory factory)
         }
     }
 
-    internal DecodedImage Decode(
-        ReadOnlySpan<byte> bytes,
-        TileStore store,
-        out int frameCount,
-        out TileDeltaSet delta
-    )
+    internal DecodedImage Decode(ReadOnlySpan<byte> bytes, TileStore store, out int frameCount, out TileDeltaSet delta)
     {
         nint streamPtr = CreateStream(bytes);
         IWICBitmapDecoder? decoder = null;
@@ -74,12 +64,7 @@ public sealed class WicDecoder(WicFactory factory)
         try
         {
             ThrowIfFailed(
-                factory.Factory.CreateDecoderFromStream(
-                    streamPtr,
-                    0,
-                    Wic.WicDecodeMetadataCacheOnDemand,
-                    out decoder
-                ),
+                factory.Factory.CreateDecoderFromStream(streamPtr, 0, Wic.WicDecodeMetadataCacheOnDemand, out decoder),
                 "create decoder"
             );
 
@@ -91,9 +76,7 @@ public sealed class WicDecoder(WicFactory factory)
             ThrowIfFailed(frame.GetSize(out uint width, out uint height), "get size");
             if (width > int.MaxValue || height > int.MaxValue)
             {
-                throw new MalformedFileException(
-                    $"Declared dimensions {width}x{height} out of range."
-                );
+                throw new MalformedFileException($"Declared dimensions {width}x{height} out of range.");
             }
             DocumentLimits.CheckDimensions((int)width, (int)height); // NFR-10: before any allocation
 
@@ -107,23 +90,9 @@ public sealed class WicDecoder(WicFactory factory)
             Guid dstFormat = deep ? Wic.PixelFormat64bppRGBA : Wic.PixelFormat32bppBGRA;
 
             ThrowIfFailed(factory.Factory.CreateFormatConverter(out converter), "create converter");
-            ThrowIfFailed(
-                converter.Initialize(frame, dstFormat, 0, 0, 0.0, 0),
-                "initialize converter"
-            );
+            ThrowIfFailed(converter.Initialize(frame, dstFormat, 0, 0, 0.0, 0), "initialize converter");
 
-            var surface = Ingest(
-                (int)width,
-                (int)height,
-                fmt,
-                deep,
-                converter,
-                store,
-                transpose,
-                flipX,
-                flipY,
-                out delta
-            );
+            var surface = Ingest((int)width, (int)height, fmt, deep, converter, store, transpose, flipX, flipY, out delta);
             return new DecodedImage(surface, fmt, orientation, icc);
         }
         catch (COMException ex)
@@ -196,14 +165,7 @@ public sealed class WicDecoder(WicFactory factory)
                 }
                 else
                 {
-                    SurfaceIngest.WriteBands(
-                        writer,
-                        band.AsSpan(0, bandBytes),
-                        y,
-                        rows,
-                        stride,
-                        fmt
-                    );
+                    SurfaceIngest.WriteBands(writer, band.AsSpan(0, bandBytes), y, rows, stride, fmt);
                 }
             }
             return writer.Complete(out delta);
@@ -234,10 +196,7 @@ public sealed class WicDecoder(WicFactory factory)
         };
         fixed (byte* pBand = band)
         {
-            ThrowIfFailed(
-                converter.CopyPixels((nint)(&rect), (uint)stride, (uint)bandBytes, (nint)pBand),
-                "copy pixels"
-            );
+            ThrowIfFailed(converter.CopyPixels((nint)(&rect), (uint)stride, (uint)bandBytes, (nint)pBand), "copy pixels");
         }
     }
 

@@ -1,10 +1,10 @@
 using System.Runtime.InteropServices;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Selections;
-using Darkraise.Imaging.Transforms.Commands;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms.Commands;
 
 namespace Darkraise.Imaging.Ops.Paint.Inpainting;
 
@@ -82,21 +82,13 @@ internal static class InpaintOperation
             );
         if ((layer.Locks & LayerLocks.Pixels) != 0)
             return CommandResult.Fail(
-                new CommandFailure(
-                    nameof(LayerLockedException),
-                    $"Layer {layer.Name} is locked for Pixels"
-                )
+                new CommandFailure(nameof(LayerLockedException), $"Layer {layer.Name} is locked for Pixels")
             );
 
         var canvas = new RectI(0, 0, rev.CanvasSize.Width, rev.CanvasSize.Height);
         int band = job.Options.SampleBandPx;
         var rect = RectI.Intersect(
-            new RectI(
-                bounds.X - band,
-                bounds.Y - band,
-                bounds.Width + 2 * band,
-                bounds.Height + 2 * band
-            ),
+            new RectI(bounds.X - band, bounds.Y - band, bounds.Width + 2 * band, bounds.Height + 2 * band),
             canvas
         );
         if ((long)rect.Width * rect.Height > MaxWorkingPixels)
@@ -122,9 +114,7 @@ internal static class InpaintOperation
         {
             return Refuse(
                 ex.Reason,
-                ex.Reason == InpaintErrorReason.NothingToSample && text.NothingToSample is { } own
-                    ? own
-                    : ex.Message
+                ex.Reason == InpaintErrorReason.NothingToSample && text.NothingToSample is { } own ? own : ex.Message
             );
         }
         ct.ThrowIfCancellationRequested();
@@ -165,14 +155,8 @@ internal static class InpaintOperation
         var reader = sampleAllLayers
             ? CloneSourceReader.FromComposite(sampler, stamp, rev, rect)
             : CloneSourceReader.FromLayer(layer, rect);
-        bool is16 =
-            (sampleAllLayers ? rev.Format : layer.Surface.Format).Depth == PixelDepth.Unorm16;
-        var layerBounds = new RectI(
-            layer.Offset.X,
-            layer.Offset.Y,
-            layer.Surface.Size.Width,
-            layer.Surface.Size.Height
-        );
+        bool is16 = (sampleAllLayers ? rev.Format : layer.Surface.Format).Depth == PixelDepth.Unorm16;
+        var layerBounds = new RectI(layer.Offset.X, layer.Offset.Y, layer.Surface.Size.Width, layer.Surface.Size.Height);
         using var coverage = SelectionCoverage.ForRevision(rev);
         var selection = new SelectionReader(coverage, rev.CanvasSize);
         var region = job.Region;
@@ -190,10 +174,7 @@ internal static class InpaintOperation
             byte sel = selection.At(cx, cy);
             hole[i] = (byte)(region.IsHole(cx, cy, sel) ? 1 : 0);
             available[i] = (byte)(
-                (sampleAllLayers || layerBounds.Contains(new PointI(cx, cy)))
-                && region.CanSample(cx, cy, sel)
-                    ? 1
-                    : 0
+                (sampleAllLayers || layerBounds.Contains(new PointI(cx, cy))) && region.CanSample(cx, cy, sel) ? 1 : 0
             );
             reader.Read(cx, cy, px);
             float b,
@@ -254,11 +235,7 @@ internal sealed class InpaintCommand(
             is not { } filled
         )
             return ctx.Revision;
-        var root = TreeOps.Replace(
-            ctx.Revision.Root,
-            layer.Id,
-            layer.WithSurface(filled.Surface, layer.Offset)
-        );
+        var root = TreeOps.Replace(ctx.Revision.Root, layer.Id, layer.WithSurface(filled.Surface, layer.Offset));
         LayerFootprint.MarkVisible(ctx, LayerFootprint.Inflate(filled.Region, layer));
         return ctx.With(root: root);
     }
@@ -292,14 +269,7 @@ internal sealed class InpaintCommand(
 /// <summary>Serves precomputed straight RGBA16 pixels (R, G, B, A) over a canvas rectangle.</summary>
 internal sealed class BufferFillSource(RectI rect, ushort[] rgba16) : IFillSource
 {
-    public void Sample16(
-        double docX,
-        double docY,
-        out int r16,
-        out int g16,
-        out int b16,
-        out int a16
-    )
+    public void Sample16(double docX, double docY, out int r16, out int g16, out int b16, out int a16)
     {
         int x = (int)Math.Floor(docX) - rect.X,
             y = (int)Math.Floor(docY) - rect.Y;

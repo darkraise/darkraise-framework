@@ -11,12 +11,7 @@ namespace Darkraise.Imaging.Selections;
 // reimplementing the shift math. Keep the signature stable for that consumer.
 internal static class MaskTranslate
 {
-    public static MaskSurface Translate(
-        MaskSurface source,
-        PointI delta,
-        TileStore store,
-        Action<TileDeltaSet> recordDelta
-    )
+    public static MaskSurface Translate(MaskSurface source, PointI delta, TileStore store, Action<TileDeltaSet> recordDelta)
     {
         if (delta == default)
             return source;
@@ -26,12 +21,7 @@ internal static class MaskTranslate
 
         var canvas = source.Size;
         var dstBounds = RectI.Intersect(
-            new RectI(
-                srcBounds.X + delta.X,
-                srcBounds.Y + delta.Y,
-                srcBounds.Width,
-                srcBounds.Height
-            ),
+            new RectI(srcBounds.X + delta.X, srcBounds.Y + delta.Y, srcBounds.Width, srcBounds.Height),
             new RectI(0, 0, canvas.Width, canvas.Height)
         );
         // A zero base means every tile the shifted footprint does NOT touch is already cleared — the

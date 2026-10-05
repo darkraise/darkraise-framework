@@ -35,11 +35,7 @@ public static class SnapSolver
         return new SnapResult(new PointD(x, y), snappedX, snappedY);
     }
 
-    private static (double Value, bool Snapped) SnapAxis(
-        double value,
-        double tolerance,
-        IEnumerable<double> candidates
-    )
+    private static (double Value, bool Snapped) SnapAxis(double value, double tolerance, IEnumerable<double> candidates)
     {
         var best = value;
         var bestDistance = double.PositiveInfinity;

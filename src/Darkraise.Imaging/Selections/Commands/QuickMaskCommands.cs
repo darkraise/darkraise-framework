@@ -8,14 +8,12 @@ internal static class QuickMaskMessages
 {
     public const string AlreadyOn = "Quick Mask is already on.";
     public const string NotOn = "Quick Mask is not on.";
-    public const string TurnedOffMidStroke =
-        "Quick Mask was turned off while the stroke was in progress.";
+    public const string TurnedOffMidStroke = "Quick Mask was turned off while the stroke was in progress.";
 }
 
 // FR-SEL-08 (doc 04 §Quick Mask). Entering starts from the live selection, or from everything selected when
 // there is none, and leaves the live selection alone until exit (v0.34 D92).
-public sealed class EnterQuickMaskCommand(ColorRgba overlayColor, float overlayOpacity)
-    : DocumentCommand
+public sealed class EnterQuickMaskCommand(ColorRgba overlayColor, float overlayOpacity) : DocumentCommand
 {
     public override string DisplayName => "Quick Mask";
 
@@ -23,22 +21,12 @@ public sealed class EnterQuickMaskCommand(ColorRgba overlayColor, float overlayO
     {
         var prior = ctx.Revision.Selection;
         if (prior.QuickMask is not null)
-            throw new InvalidSelectionOperationException(
-                SelectionErrorReason.AlreadyInQuickMask,
-                QuickMaskMessages.AlreadyOn
-            );
+            throw new InvalidSelectionOperationException(SelectionErrorReason.AlreadyInQuickMask, QuickMaskMessages.AlreadyOn);
         // Store-backed like every surface a command writes, so nothing downstream meets a store-less
         // tile. Readers tolerate one anyway: an Enter from Select All shares that command's mask.
         var mask = prior.Active.IsActive
             ? prior.Active.Mask
-            : MaskSurface.FromSurface(
-                TileSurface.CreateUniform(
-                    ctx.Revision.CanvasSize,
-                    TileFormat.Alpha8,
-                    255ul,
-                    ctx.Store
-                )
-            );
+            : MaskSurface.FromSurface(TileSurface.CreateUniform(ctx.Revision.CanvasSize, TileFormat.Alpha8, 255ul, ctx.Store));
         var state = new QuickMaskState(mask, overlayColor, Math.Clamp(overlayOpacity, 0f, 1f));
         // The overlay covers the whole canvas, and a command repaints only what it marks.
         ctx.MarkWholeCanvas();
@@ -57,19 +45,11 @@ public sealed class ExitQuickMaskCommand : DocumentCommand
         var prior = ctx.Revision.Selection;
         var quickMask =
             prior.QuickMask
-            ?? throw new InvalidSelectionOperationException(
-                SelectionErrorReason.NotInQuickMask,
-                QuickMaskMessages.NotOn
-            );
+            ?? throw new InvalidSelectionOperationException(SelectionErrorReason.NotInQuickMask, QuickMaskMessages.NotOn);
         var (anySelected, allSelected) = Scan(quickMask.Mask);
         var active = SelectionState.None;
         if (!anySelected)
-            ctx.AddWarning(
-                new OperationWarning(
-                    "NoPixelsSelected",
-                    "No pixels are selected; the selection was cleared."
-                )
-            );
+            ctx.AddWarning(new OperationWarning("NoPixelsSelected", "No pixels are selected; the selection was cleared."));
         else if (!allSelected)
             active = SelectionState.FromMask(quickMask.Mask, SelectionVersion.Next(ctx.Revision));
         ctx.MarkWholeCanvas();

@@ -7,10 +7,7 @@ namespace Darkraise.Imaging.Develop;
 /// <summary>What one scan found, and what it could not read. The skipped list is not a log line: the
 /// browser shows it, because a preset silently missing from the list is indistinguishable from one the
 /// person never saved.</summary>
-public sealed record DevelopPresetScan(
-    ImmutableArray<DevelopPreset> Presets,
-    ImmutableArray<string> SkippedFiles
-);
+public sealed record DevelopPresetScan(ImmutableArray<DevelopPreset> Presets, ImmutableArray<string> SkippedFiles);
 
 /// <summary>
 /// One <c>.dfpreset</c> JSON file per preset in <paramref name="root"/> (decision D47), written through
@@ -43,10 +40,7 @@ public sealed class DevelopPresetStore(string root)
     {
         if (string.IsNullOrWhiteSpace(name))
             return "A preset needs a name.";
-        char[] illegal =
-        [
-            .. name.Where(c => Path.GetInvalidFileNameChars().Contains(c)).Distinct(),
-        ];
+        char[] illegal = [.. name.Where(c => Path.GetInvalidFileNameChars().Contains(c)).Distinct()];
         if (illegal.Length > 0)
             return $"A preset name cannot contain {string.Join(' ', illegal)}";
         // Windows strips a trailing dot or space from a file name, so the file would not carry the name typed.
@@ -98,10 +92,7 @@ public sealed class DevelopPresetStore(string root)
         {
             try
             {
-                var preset = JsonSerializer.Deserialize(
-                    File.ReadAllBytes(file),
-                    DevelopJsonContext.Default.DevelopPreset
-                );
+                var preset = JsonSerializer.Deserialize(File.ReadAllBytes(file), DevelopJsonContext.Default.DevelopPreset);
                 if (preset is null || preset.SchemaVersion > MaxSchemaVersion)
                 {
                     skipped.Add(file);
@@ -117,21 +108,13 @@ public sealed class DevelopPresetStore(string root)
             // two I/O exceptions are a file locked or unreadable right now. Anything else is a bug in
             // this method and must not be swallowed into a silently shorter list.
             catch (Exception ex)
-                when (ex
-                        is JsonException
-                            or DevelopParameterException
-                            or IOException
-                            or UnauthorizedAccessException
-                )
+                when (ex is JsonException or DevelopParameterException or IOException or UnauthorizedAccessException)
             {
                 skipped.Add(file);
             }
         }
 
-        return new(
-            [.. presets.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)],
-            skipped.ToImmutable()
-        );
+        return new([.. presets.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)], skipped.ToImmutable());
     }
 
     public void Save(DevelopPreset preset)
@@ -140,9 +123,7 @@ public sealed class DevelopPresetStore(string root)
         if (NameError(preset.Name) is { } error)
             throw new InvalidOperationException(error);
         if (Exists(preset.Name))
-            throw new InvalidOperationException(
-                $"A preset named \"{preset.Name}\" already exists."
-            );
+            throw new InvalidOperationException($"A preset named \"{preset.Name}\" already exists.");
         preset.Validate();
         Directory.CreateDirectory(Root);
         AtomicFile.Replace(

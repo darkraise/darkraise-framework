@@ -31,16 +31,10 @@ public static class BlendMath
             return;
         }
         RgbF blended;
-        if (
-            mode is BlendMode.Hue or BlendMode.Saturation or BlendMode.Color or BlendMode.Luminosity
-        )
+        if (mode is BlendMode.Hue or BlendMode.Saturation or BlendMode.Color or BlendMode.Luminosity)
             NonSeparable(mode, new RgbF(bR, bG, bB), new RgbF(sR, sG, sB), out blended);
         else
-            blended = new RgbF(
-                Separable(mode, bR, sR),
-                Separable(mode, bG, sG),
-                Separable(mode, bB, sB)
-            );
+            blended = new RgbF(Separable(mode, bR, sR), Separable(mode, bG, sG), Separable(mode, bB, sB));
         oR = Composite(bR, sR, blended.R, aS, bA, oA);
         oG = Composite(bG, sG, blended.G, aS, bA, oA);
         oB = Composite(bB, sB, blended.B, aS, bA, oA);
@@ -71,8 +65,7 @@ public static class BlendMath
             _ => cs, // extended modes: Stage 9 (FR-DOC-05)
         };
 
-    private static float HardLight(float cb, float cs) =>
-        cs <= 0.5f ? cb * (2f * cs) : cb + (2f * cs - 1f) - cb * (2f * cs - 1f);
+    private static float HardLight(float cb, float cs) => cs <= 0.5f ? cb * (2f * cs) : cb + (2f * cs - 1f) - cb * (2f * cs - 1f);
 
     private static float SoftLight(float cb, float cs) // W3C / Photoshop soft light
     {
@@ -88,11 +81,7 @@ public static class BlendMath
             n = System.Math.Min(c.R, System.Math.Min(c.G, c.B)),
             x = System.Math.Max(c.R, System.Math.Max(c.G, c.B));
         if (n < 0f)
-            c = new RgbF(
-                l + (c.R - l) * l / (l - n),
-                l + (c.G - l) * l / (l - n),
-                l + (c.B - l) * l / (l - n)
-            );
+            c = new RgbF(l + (c.R - l) * l / (l - n), l + (c.G - l) * l / (l - n), l + (c.B - l) * l / (l - n));
         if (x > 1f)
             c = new RgbF(
                 l + (c.R - l) * (1f - l) / (x - l),
@@ -109,8 +98,7 @@ public static class BlendMath
     }
 
     private static float Sat(in RgbF c) =>
-        System.Math.Max(c.R, System.Math.Max(c.G, c.B))
-        - System.Math.Min(c.R, System.Math.Min(c.G, c.B));
+        System.Math.Max(c.R, System.Math.Max(c.G, c.B)) - System.Math.Min(c.R, System.Math.Min(c.G, c.B));
 
     private static RgbF SetSat(RgbF c, float s)
     {

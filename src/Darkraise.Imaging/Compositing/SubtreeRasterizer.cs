@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
 using System.Runtime.InteropServices;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 
@@ -9,11 +9,7 @@ namespace Darkraise.Imaging.Compositing;
 
 internal static class SubtreeRasterizer
 {
-    public static TileSurface Render(
-        ImmutableArray<LayerNode> nodes,
-        CommandContext ctx,
-        bool opaqueWhite
-    )
+    public static TileSurface Render(ImmutableArray<LayerNode> nodes, CommandContext ctx, bool opaqueWhite)
     {
         var template = ctx.Revision;
         var store = ctx.Store;
@@ -32,12 +28,7 @@ internal static class SubtreeRasterizer
         try
         {
             var comp = new LayerCompositor(template.Format);
-            var surface = TileSurface.CreateUniform(
-                template.CanvasSize,
-                template.Format,
-                0ul,
-                store
-            );
+            var surface = TileSurface.CreateUniform(template.CanvasSize, template.Format, 0ul, store);
             using var writer = new SurfaceWriter(surface, store);
             int tx = surface.TilesX,
                 ty = surface.TilesY;
@@ -97,9 +88,7 @@ internal static class SubtreeRasterizer
         }
     }
 
-    private static byte OverChannel8(byte c, float a) =>
-        Depth8.FromUnit(Depth8.ToUnit(c) * a + (1f - a));
+    private static byte OverChannel8(byte c, float a) => Depth8.FromUnit(Depth8.ToUnit(c) * a + (1f - a));
 
-    private static ushort OverChannel16(ushort c, float a) =>
-        Depth16.FromUnit(Depth16.ToUnit(c) * a + (1f - a));
+    private static ushort OverChannel16(ushort c, float a) => Depth16.FromUnit(Depth16.ToUnit(c) * a + (1f - a));
 }

@@ -35,13 +35,7 @@ internal sealed class ZipTileResolver : ITileResolver, IDisposable
     private byte[]? _chunk;
     private int _chunkIndex = -1;
 
-    public ZipTileResolver(
-        ZipArchive zip,
-        DfpManifest manifest,
-        TileStore store,
-        ITileCodec codec,
-        CancellationToken ct
-    )
+    public ZipTileResolver(ZipArchive zip, DfpManifest manifest, TileStore store, ITileCodec codec, CancellationToken ct)
     {
         _zip = zip;
         _store = store;
@@ -105,20 +99,10 @@ internal sealed class ZipTileResolver : ITileResolver, IDisposable
         return surface;
     }
 
-    private void WriteTile(
-        DfpTileEntry entry,
-        TileSurface surface,
-        in TileFormat format,
-        SurfaceWriter writer
-    )
+    private void WriteTile(DfpTileEntry entry, TileSurface surface, in TileFormat format, SurfaceWriter writer)
     {
         _ct.ThrowIfCancellationRequested();
-        if (
-            entry.TileX < 0
-            || entry.TileY < 0
-            || entry.TileX >= surface.TilesX
-            || entry.TileY >= surface.TilesY
-        )
+        if (entry.TileX < 0 || entry.TileY < 0 || entry.TileX >= surface.TilesX || entry.TileY >= surface.TilesY)
             throw new MalformedFileException(
                 $"Tile ({entry.TileX},{entry.TileY}) lies outside surface {entry.SurfaceId}'s "
                     + $"{surface.TilesX}x{surface.TilesY} grid."
@@ -149,12 +133,7 @@ internal sealed class ZipTileResolver : ITileResolver, IDisposable
         var chunk = GetChunk(entry.Chunk);
         // Offset is bounded against the chunk BEFORE the sum is formed, so a hostile near-long.MaxValue
         // offset cannot overflow the range check into a false pass.
-        if (
-            entry.Offset < 0
-            || entry.Length < 0
-            || entry.Offset > chunk.Length
-            || entry.Offset + entry.Length > chunk.Length
-        )
+        if (entry.Offset < 0 || entry.Length < 0 || entry.Offset > chunk.Length || entry.Offset + entry.Length > chunk.Length)
             throw new MalformedFileException(
                 $"Tile slice ({entry.Offset}, {entry.Length}) runs outside its {chunk.Length}-byte chunk."
             );
@@ -168,9 +147,7 @@ internal sealed class ZipTileResolver : ITileResolver, IDisposable
         if (chunk < 0)
             throw new MalformedFileException($"Tile map references negative chunk {chunk}.");
         string name = $"tiles/{chunk + 1:D6}.bin";
-        var entry =
-            _zip.GetEntry(name)
-            ?? throw new MalformedFileException($"Tile map references missing chunk '{name}'.");
+        var entry = _zip.GetEntry(name) ?? throw new MalformedFileException($"Tile map references missing chunk '{name}'.");
         _chunk = DfpReader.ReadEntryCapped(entry, MaxChunkBytes, name);
         _chunkIndex = chunk;
         return _chunk;

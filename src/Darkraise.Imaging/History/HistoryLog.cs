@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Diagnostics;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Memory;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
@@ -137,8 +137,7 @@ public sealed class HistoryLog : IHistoryRecorder, IEvictionHandler
                 if (_recoveredDirty)
                     return true;
                 HistoryEntryId? current = _cursor < 0 ? null : _entries[_cursor].Id;
-                HistoryEntryId? saved =
-                    _savedEntryId is { } id && ContainsEntryUnlocked(id) ? id : null;
+                HistoryEntryId? saved = _savedEntryId is { } id && ContainsEntryUnlocked(id) ? id : null;
                 return current != saved;
             }
         }
@@ -206,11 +205,9 @@ public sealed class HistoryLog : IHistoryRecorder, IEvictionHandler
         RaiseChanged();
     }
 
-    public Task<CommandResult> UndoAsync(CancellationToken ct = default) =>
-        _doc.RunHistoryActionAsync(DoUndo, ct);
+    public Task<CommandResult> UndoAsync(CancellationToken ct = default) => _doc.RunHistoryActionAsync(DoUndo, ct);
 
-    public Task<CommandResult> RedoAsync(CancellationToken ct = default) =>
-        _doc.RunHistoryActionAsync(DoRedo, ct);
+    public Task<CommandResult> RedoAsync(CancellationToken ct = default) => _doc.RunHistoryActionAsync(DoRedo, ct);
 
     // doc 11 §History panel feed & jump. Multi-step undo/redo in ONE write-gate acquisition: the target
     // anchor is published once (O(1) state change, same RepublishAnchor path as DoUndo/DoRedo), never
@@ -380,12 +377,7 @@ public sealed class HistoryLog : IHistoryRecorder, IEvictionHandler
             // Distinct failure code from "nothing to undo": the scope's trailing records are not yet
             // folded into their final entry, so there is no well-defined undo target while it is open.
             if (_openGroup is not null)
-                return CommandResult.Fail(
-                    new CommandFailure(
-                        "HistoryGroupOpen",
-                        "Cannot undo while a history group is open."
-                    )
-                );
+                return CommandResult.Fail(new CommandFailure("HistoryGroupOpen", "Cannot undo while a history group is open."));
             if (!CanUndoUnlocked)
                 return CommandResult.Fail(new CommandFailure("NoUndo", "Nothing to undo."));
             dirty = _entries[_cursor].RepublishDirtyRegion; // the entry being undone
@@ -405,12 +397,7 @@ public sealed class HistoryLog : IHistoryRecorder, IEvictionHandler
         lock (_gate)
         {
             if (_openGroup is not null)
-                return CommandResult.Fail(
-                    new CommandFailure(
-                        "HistoryGroupOpen",
-                        "Cannot redo while a history group is open."
-                    )
-                );
+                return CommandResult.Fail(new CommandFailure("HistoryGroupOpen", "Cannot redo while a history group is open."));
             if (!CanRedoUnlocked)
                 return CommandResult.Fail(new CommandFailure("NoRedo", "Nothing to redo."));
             _cursor++;
@@ -435,12 +422,7 @@ public sealed class HistoryLog : IHistoryRecorder, IEvictionHandler
         lock (_gate)
         {
             if (_openGroup is not null)
-                return CommandResult.Fail(
-                    new CommandFailure(
-                        "HistoryGroupOpen",
-                        "Cannot jump while a history group is open."
-                    )
-                );
+                return CommandResult.Fail(new CommandFailure("HistoryGroupOpen", "Cannot jump while a history group is open."));
             int target = -1;
             for (int i = 0; i < _entries.Count; i++)
             {
@@ -451,9 +433,7 @@ public sealed class HistoryLog : IHistoryRecorder, IEvictionHandler
                 }
             }
             if (target < 0)
-                return CommandResult.Fail(
-                    new CommandFailure("UnknownHistoryEntry", "History entry not found.")
-                );
+                return CommandResult.Fail(new CommandFailure("UnknownHistoryEntry", "History entry not found."));
             if (target == _cursor)
                 return CommandResult.Ok(); // already there: no state change, no republish, no event
 
@@ -484,23 +464,9 @@ public sealed class HistoryLog : IHistoryRecorder, IEvictionHandler
                 for (int i = 0; i < _entries.Count; i++)
                 {
                     var e = _entries[i];
-                    builder.Add(
-                        new HistoryEntryInfo(
-                            e.Id,
-                            e.DisplayName,
-                            e.Kind,
-                            e.TimestampUtc,
-                            e.CostBytes,
-                            e.Spilled
-                        )
-                    );
+                    builder.Add(new HistoryEntryInfo(e.Id, e.DisplayName, e.Kind, e.TimestampUtc, e.CostBytes, e.Spilled));
                 }
-                return new HistorySnapshot(
-                    builder.MoveToImmutable(),
-                    _cursor,
-                    _residentBytes,
-                    _spilledBytes
-                );
+                return new HistorySnapshot(builder.MoveToImmutable(), _cursor, _residentBytes, _spilledBytes);
             }
         }
     }
@@ -587,12 +553,7 @@ public sealed class HistoryLog : IHistoryRecorder, IEvictionHandler
     private long DropOldestUnderPressureUnlocked(long targetBytes)
     {
         long freed = 0;
-        while (
-            _entries.Count > MinUndoDepth
-            && _cursor >= 1
-            && _openGroup is null
-            && freed < targetBytes
-        )
+        while (_entries.Count > MinUndoDepth && _cursor >= 1 && _openGroup is null && freed < targetBytes)
         {
             var entry = _entries[0];
             long reclaimed = entry.Spilled ? 0 : entry.CostBytes; // spilled bytes are on disk, not RAM

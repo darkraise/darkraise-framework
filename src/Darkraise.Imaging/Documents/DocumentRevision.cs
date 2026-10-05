@@ -1,8 +1,8 @@
 using System.Collections.Immutable;
-using Darkraise.Imaging.Develop;
-using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Selections;
 
 namespace Darkraise.Imaging.Documents;
 
@@ -184,11 +184,7 @@ public sealed class DocumentRevision
             ContentVersion
         );
 
-    internal DocumentRevision WithTransformPreview(
-        Transforms.TransformPreview preview,
-        RevisionId id,
-        long contentVersion
-    ) =>
+    internal DocumentRevision WithTransformPreview(Transforms.TransformPreview preview, RevisionId id, long contentVersion) =>
         new(
             id,
             CanvasSize,

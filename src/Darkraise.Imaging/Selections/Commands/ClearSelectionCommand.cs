@@ -1,9 +1,9 @@
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Ops.Paint;
-using Darkraise.Imaging.Transforms;
-using Darkraise.Imaging.Transforms.Commands;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms;
+using Darkraise.Imaging.Transforms.Commands;
 
 namespace Darkraise.Imaging.Selections.Commands;
 
@@ -15,8 +15,7 @@ namespace Darkraise.Imaging.Selections.Commands;
 // so a document with no active selection clears the layer across the canvas (full coverage everywhere,
 // doc 04 §Coverage contract) instead of needing a second notion of "selected". The selection itself is
 // untouched: the hole stays selected.
-public sealed class ClearSelectionCommand(LayerId targetLayer, string displayName = "Clear")
-    : DocumentCommand
+public sealed class ClearSelectionCommand(LayerId targetLayer, string displayName = "Clear") : DocumentCommand
 {
     private const int T = TileFormat.TileSize;
 
@@ -37,10 +36,7 @@ public sealed class ClearSelectionCommand(LayerId targetLayer, string displayNam
         using var coverage = SelectionCoverage.ForRevision(ctx.Revision);
         var offset = layer.Offset;
         var size = layer.Surface.Size;
-        var region = RectI.Intersect(
-            coverage.Bounds,
-            new RectI(offset.X, offset.Y, size.Width, size.Height)
-        );
+        var region = RectI.Intersect(coverage.Bounds, new RectI(offset.X, offset.Y, size.Width, size.Height));
         if (region.IsEmpty)
             return ctx.Revision; // nothing of this layer is selected
 
@@ -78,11 +74,7 @@ public sealed class ClearSelectionCommand(LayerId targetLayer, string displayNam
 
         var newSurface = writer.Complete(out var pixelDelta);
         ctx.RecordDelta(pixelDelta);
-        var root = TreeOps.Replace(
-            ctx.Revision.Root,
-            layer.Id,
-            layer.WithSurface(newSurface, offset)
-        );
+        var root = TreeOps.Replace(ctx.Revision.Root, layer.Id, layer.WithSurface(newSurface, offset));
         LayerFootprint.MarkVisible(ctx, LayerFootprint.Inflate(region, layer));
         return ctx.With(root: root);
     }

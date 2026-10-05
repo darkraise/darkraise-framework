@@ -1,5 +1,5 @@
-using Darkraise.Imaging.Formats.Raw;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Formats.Raw;
 
 namespace Darkraise.Imaging.Develop;
 
@@ -29,8 +29,7 @@ internal static class RawColorMath
     /// Camera primaries to CIE XYZ. Extracted so the working-space matrix and the white-balance neutral
     /// read ONE camera matrix rather than each composing its own chain.
     /// </summary>
-    internal static Matrix3 CameraToXyz(RawCameraColor camera) =>
-        Matrix3.SRgbToXyz.Multiply(CameraToSrgb(camera));
+    internal static Matrix3 CameraToXyz(RawCameraColor camera) => Matrix3.SRgbToXyz.Multiply(CameraToSrgb(camera));
 
     /// <summary>
     /// XYZ to camera: the DNG ColorMatrix, recovered from what LibRaw exposes.
@@ -51,17 +50,7 @@ internal static class RawColorMath
         // Scaling each ROW is a left-multiplication by diag(1/pre_mul), which is also how the formula
         // reads on paper. Matrix3 keeps its nine components private and exposes no accessor, so this
         // is the composition the public API supports -- do not add one to index them.
-        var unnormalise = new Matrix3(
-            1f / preMul.R,
-            0,
-            0,
-            0,
-            1f / preMul.G,
-            0,
-            0,
-            0,
-            1f / preMul.B
-        );
+        var unnormalise = new Matrix3(1f / preMul.R, 0, 0, 0, 1f / preMul.G, 0, 0, 0, 1f / preMul.B);
         return unnormalise.Multiply(normalised);
     }
 
@@ -70,21 +59,10 @@ internal static class RawColorMath
     /// response, reciprocated, normalised so green is 1 -- green for the same reason
     /// <see cref="AsShotGains"/> gives.
     /// </summary>
-    internal static (float R, float G, float B) GainsFor(
-        in Matrix3 xyzToCamera,
-        double temperatureK,
-        double tint
-    )
+    internal static (float R, float G, float B) GainsFor(in Matrix3 xyzToCamera, double temperatureK, double tint)
     {
         var white = RobertsonLocus.XyzFor(temperatureK, tint);
-        xyzToCamera.Apply(
-            (float)white.X,
-            (float)white.Y,
-            (float)white.Z,
-            out float r,
-            out float g,
-            out float b
-        );
+        xyzToCamera.Apply((float)white.X, (float)white.Y, (float)white.Z, out float r, out float g, out float b);
         if (!IsUsableNeutral(r) || !IsUsableNeutral(g) || !IsUsableNeutral(b))
             return (1f, 1f, 1f);
         // Reciprocal, then normalise on green: (1/r)/(1/g) == g/r.
@@ -232,16 +210,7 @@ internal static class RawColorMath
         {
             var toCamera = matrixForCct(temperatureK);
             // The neutral is a camera response; carry it back to XYZ to ask the locus what lit it.
-            toCamera
-                .Inverse()
-                .Apply(
-                    1f / neutral.R,
-                    1f / neutral.G,
-                    1f / neutral.B,
-                    out float x,
-                    out float y,
-                    out float z
-                );
+            toCamera.Inverse().Apply(1f / neutral.R, 1f / neutral.G, 1f / neutral.B, out float x, out float y, out float z);
             WhiteBalanceMath.XyToUv(x / (x + y + z), y / (x + y + z), out double u, out double v);
             RobertsonLocus.TemperatureTintFor(u, v, out temperatureK, out tint);
 

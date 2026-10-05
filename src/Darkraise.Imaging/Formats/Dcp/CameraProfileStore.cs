@@ -2,8 +2,8 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
-using Darkraise.Imaging.Formats.Hardening;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Formats.Hardening;
 using Microsoft.Win32.SafeHandles;
 
 namespace Darkraise.Imaging.Formats.Dcp;
@@ -86,10 +86,8 @@ public sealed class CameraProfileStore : ICameraProfileResolver
     /// while and then faults -- the mid-traversal failure a real network share or antivirus lock
     /// produces, which no temporary directory can be made to reproduce on demand.
     /// </summary>
-    internal CameraProfileStore(
-        IEnumerable<string> roots,
-        Func<string, IEnumerable<string>> enumerate
-    ) => (_roots, _enumerate) = ([.. roots], enumerate);
+    internal CameraProfileStore(IEnumerable<string> roots, Func<string, IEnumerable<string>> enumerate) =>
+        (_roots, _enumerate) = ([.. roots], enumerate);
 
     /// <summary>Every profile the last <see cref="Scan"/> indexed, in the order it found them.</summary>
     public IReadOnlyList<CameraProfileInfo> All => _entries;
@@ -217,9 +215,7 @@ public sealed class CameraProfileStore : ICameraProfileResolver
         return
         [
             .. _entries
-                .Where(e =>
-                    Matches(e.UniqueCameraModel, joined) || Matches(e.UniqueCameraModel, bare)
-                )
+                .Where(e => Matches(e.UniqueCameraModel, joined) || Matches(e.UniqueCameraModel, bare))
                 .OrderByDescending(e => IsAdobeStandard(e.ProfileName))
                 .ThenBy(e => e.ProfileName, StringComparer.OrdinalIgnoreCase),
         ];
@@ -249,12 +245,7 @@ public sealed class CameraProfileStore : ICameraProfileResolver
     /// own scan is not in it. Answering means hashing candidates until one matches, which is why the
     /// body narrows the search first.
     /// </summary>
-    public CameraProfileSelection? Resolve(
-        string contentSha256,
-        long? byteLength,
-        string? make,
-        string? model
-    )
+    public CameraProfileSelection? Resolve(string contentSha256, long? byteLength, string? make, string? model)
     {
         if (string.IsNullOrEmpty(contentSha256))
         {
@@ -314,10 +305,7 @@ public sealed class CameraProfileStore : ICameraProfileResolver
         return Array.Find(found, selection => selection is not null);
     }
 
-    private static CameraProfileSelection? SequentialSearch(
-        IEnumerable<CameraProfileInfo> candidates,
-        string contentSha256
-    )
+    private static CameraProfileSelection? SequentialSearch(IEnumerable<CameraProfileInfo> candidates, string contentSha256)
     {
         foreach (var info in candidates)
         {
@@ -389,16 +377,14 @@ public sealed class CameraProfileStore : ICameraProfileResolver
             }
             return new CameraProfileSelection(DcpReader.Read(bytes), sha, bytes.LongLength);
         }
-        catch (Exception ex)
-            when (ex is MalformedFileException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is MalformedFileException or IOException or UnauthorizedAccessException)
         {
             return null;
         }
     }
 
     private static bool Matches(string uniqueCameraModel, string candidate) =>
-        candidate.Length > 0
-        && uniqueCameraModel.Trim().Equals(candidate, StringComparison.OrdinalIgnoreCase);
+        candidate.Length > 0 && uniqueCameraModel.Trim().Equals(candidate, StringComparison.OrdinalIgnoreCase);
 
     private static bool IsAdobeStandard(string profileName) =>
         profileName.Contains(AdobeStandard, StringComparison.OrdinalIgnoreCase);
@@ -420,16 +406,9 @@ public sealed class CameraProfileStore : ICameraProfileResolver
                 return null;
             }
 
-            return new CameraProfileInfo(
-                HashOf(file),
-                profileName,
-                uniqueCameraModel,
-                file.FullName,
-                file.Length
-            );
+            return new CameraProfileInfo(HashOf(file), profileName, uniqueCameraModel, file.FullName, file.Length);
         }
-        catch (Exception ex)
-            when (ex is MalformedFileException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is MalformedFileException or IOException or UnauthorizedAccessException)
         {
             return null;
         }
@@ -446,10 +425,7 @@ public sealed class CameraProfileStore : ICameraProfileResolver
     // string values rather than the whole file. Every offset is bounds-checked against the file's
     // length before it is read from, so a truncated or hostile profile becomes a skipped file rather
     // than a read past the end.
-    private static (string ProfileName, string UniqueCameraModel) ReadHeaderTags(
-        SafeFileHandle handle,
-        long length
-    )
+    private static (string ProfileName, string UniqueCameraModel) ReadHeaderTags(SafeFileHandle handle, long length)
     {
         Span<byte> header = stackalloc byte[8];
         ReadExactly(handle, header, 0, length);
@@ -468,9 +444,7 @@ public sealed class CameraProfileStore : ICameraProfileResolver
         int entryCount = ReadU16(countBytes);
         if (entryCount > FormatCaps.DcpIfdEntries)
         {
-            throw new MalformedFileException(
-                $"Camera profile declares {entryCount} IFD entries, over the cap."
-            );
+            throw new MalformedFileException($"Camera profile declares {entryCount} IFD entries, over the cap.");
         }
 
         var entries = new byte[entryCount * 12];
@@ -534,9 +508,7 @@ public sealed class CameraProfileStore : ICameraProfileResolver
     {
         if (at < 0 || at + into.Length > length)
         {
-            throw new MalformedFileException(
-                $"Camera profile offset {at}+{into.Length} is outside its {length}-byte file."
-            );
+            throw new MalformedFileException($"Camera profile offset {at}+{into.Length} is outside its {length}-byte file.");
         }
         // RandomAccess.Read is free to return a short read, and a partially filled buffer here would
         // be parsed as zero bytes rather than refused, so it is looped until the span is full.
@@ -547,8 +519,7 @@ public sealed class CameraProfileStore : ICameraProfileResolver
             if (read <= 0)
             {
                 throw new MalformedFileException(
-                    $"Camera profile ended after {at + filled} bytes, short of the {into.Length} "
-                        + $"bytes wanted at {at}."
+                    $"Camera profile ended after {at + filled} bytes, short of the {into.Length} " + $"bytes wanted at {at}."
                 );
             }
             filled += read;
@@ -557,6 +528,5 @@ public sealed class CameraProfileStore : ICameraProfileResolver
 
     private static ushort ReadU16(ReadOnlySpan<byte> b) => (ushort)(b[0] | (b[1] << 8));
 
-    private static uint ReadU32(ReadOnlySpan<byte> b) =>
-        (uint)(b[0] | (b[1] << 8) | (b[2] << 16) | (b[3] << 24));
+    private static uint ReadU32(ReadOnlySpan<byte> b) => (uint)(b[0] | (b[1] << 8) | (b[2] << 16) | (b[3] << 24));
 }

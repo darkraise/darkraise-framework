@@ -1,15 +1,15 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
-using Darkraise.Imaging.Compositing;
-using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Formats.Wic;
-using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Diagnostics;
+using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Formats.Wic;
 using Darkraise.Imaging.Memory;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms;
 
 namespace Darkraise.Imaging.Formats.Export;
 
@@ -30,10 +30,8 @@ public sealed class ExportService(WicEncoder encoder, ColorEngine color)
     // full structural compare, so a 32-bit hash collision between two different settings can never alias
     // one settings' estimate onto another's — a hash collision only picks the wrong bucket, Equals still
     // decides membership.
-    private readonly ConditionalWeakTable<
-        DocumentRevision,
-        ConcurrentDictionary<ExportSettings, Task<long>>
-    > _estimateCache = new();
+    private readonly ConditionalWeakTable<DocumentRevision, ConcurrentDictionary<ExportSettings, Task<long>>> _estimateCache =
+        new();
 
     public Task<ExportResult> ExportAsync(
         DocumentRevision revision,
@@ -68,22 +66,12 @@ public sealed class ExportService(WicEncoder encoder, ColorEngine color)
     // against. Concurrent identical requests coalesce onto one Task via the cache below; a 300 ms UI-side
     // debounce is the dialog's concern to own (the engine has no timer facility), so this cache is the
     // whole of what this stage provides — see the task report for the full rationale.
-    public Task<long> EstimateSizeAsync(
-        DocumentRevision revision,
-        ExportSettings settings,
-        CancellationToken ct
-    )
+    public Task<long> EstimateSizeAsync(DocumentRevision revision, ExportSettings settings, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(revision);
         ArgumentNullException.ThrowIfNull(settings);
-        var perRevision = _estimateCache.GetValue(
-            revision,
-            static _ => new ConcurrentDictionary<ExportSettings, Task<long>>()
-        );
-        return perRevision.GetOrAdd(
-            settings,
-            _ => StartEstimate(revision, settings, perRevision, ct)
-        );
+        var perRevision = _estimateCache.GetValue(revision, static _ => new ConcurrentDictionary<ExportSettings, Task<long>>());
+        return perRevision.GetOrAdd(settings, _ => StartEstimate(revision, settings, perRevision, ct));
     }
 
     private Task<long> StartEstimate(
@@ -133,10 +121,7 @@ public sealed class ExportService(WicEncoder encoder, ColorEngine color)
             (pixels, size) = ResizeExport(pixels, size, format, resize, ct);
         }
 
-        if (
-            s.ColorMode == ExportColorMode.ConvertToSRgb
-            && revision.Profile != ColorProfile.SRgb.Id
-        )
+        if (s.ColorMode == ExportColorMode.ConvertToSRgb && revision.Profile != ColorProfile.SRgb.Id)
         {
             progress?.Report(new OperationProgress(null, "Converting color"));
             pixels = ConvertToSRgb(pixels, size, format, revision.Profile);
@@ -153,52 +138,20 @@ public sealed class ExportService(WicEncoder encoder, ColorEngine color)
         WarnIfMetadataCannotBeCarried(s, blocks.IsEmpty && stored.IsEmpty, warnings);
         byte[] bytes = s.Options switch
         {
-            JpegOptions j => EncodeJpeg(
-                j,
-                pixels,
-                size,
-                srcWide,
-                pixelCount,
-                blocks,
-                s.Metadata,
-                stored
-            ),
+            JpegOptions j => EncodeJpeg(j, pixels, size, srcWide, pixelCount, blocks, s.Metadata, stored),
             PngOptions p => EncodePng(p, pixels, size, srcWide, pixelCount),
-            TiffOptions t => EncodeTiff(
-                t,
-                pixels,
-                size,
-                srcWide,
-                pixelCount,
-                blocks,
-                s.Metadata,
-                stored
-            ),
-            WebPOptions => throw new CodecUnavailableException(
-                "WebP export is not implemented until Stage 7."
-            ),
-            _ => throw new CodecUnavailableException(
-                $"{s.Format} export is not implemented in this stage."
-            ),
+            TiffOptions t => EncodeTiff(t, pixels, size, srcWide, pixelCount, blocks, s.Metadata, stored),
+            WebPOptions => throw new CodecUnavailableException("WebP export is not implemented until Stage 7."),
+            _ => throw new CodecUnavailableException($"{s.Format} export is not implemented in this stage."),
         };
 
         return bytes;
     }
 
-    private byte[] ConvertToSRgb(
-        byte[] pixels,
-        SizeI size,
-        TileFormat format,
-        ColorProfileId source
-    )
+    private byte[] ConvertToSRgb(byte[] pixels, SizeI size, TileFormat format, ColorProfileId source)
     {
-        var layout =
-            format.Depth == PixelDepth.Unorm16
-                ? PixelLayout.Bgra16Straight
-                : PixelLayout.Bgra8Straight;
-        var transform = color.GetTransform(
-            new ColorTransformKey(source, ColorProfile.SRgb.Id, layout)
-        );
+        var layout = format.Depth == PixelDepth.Unorm16 ? PixelLayout.Bgra16Straight : PixelLayout.Bgra8Straight;
+        var transform = color.GetTransform(new ColorTransformKey(source, ColorProfile.SRgb.Id, layout));
         if (transform.IsIdentity)
             return pixels;
         var converted = new byte[pixels.Length];
@@ -209,18 +162,9 @@ public sealed class ExportService(WicEncoder encoder, ColorEngine color)
     // ⚠ PNG and WebP carry NO metadata either way (owner decision, 2026-08-09: warn, wire neither).
     // Preserve is the only policy that can go unmet — StripAll is trivially satisfied by a container
     // that writes nothing — so this warns on Preserve alone, and only when there is something to lose.
-    private static void WarnIfMetadataCannotBeCarried(
-        ExportSettings s,
-        bool nothingToLose,
-        List<OperationWarning>? warnings
-    )
+    private static void WarnIfMetadataCannotBeCarried(ExportSettings s, bool nothingToLose, List<OperationWarning>? warnings)
     {
-        if (
-            warnings is null
-            || s.Metadata != MetadataPolicy.Preserve
-            || nothingToLose
-            || s.Options is JpegOptions or TiffOptions
-        )
+        if (warnings is null || s.Metadata != MetadataPolicy.Preserve || nothingToLose || s.Options is JpegOptions or TiffOptions)
         {
             return;
         }
@@ -245,15 +189,7 @@ public sealed class ExportService(WicEncoder encoder, ColorEngine color)
     )
     {
         byte[] eightBit = ConvertDepth(pixels, pixelCount, srcWide, dstWide: false);
-        return encoder.EncodeJpeg(
-            eightBit,
-            size,
-            j.Quality,
-            j.Subsampling,
-            metadata.Span,
-            policy,
-            stored
-        );
+        return encoder.EncodeJpeg(eightBit, size, j.Quality, j.Subsampling, metadata.Span, policy, stored);
     }
 
     private byte[] EncodePng(PngOptions p, byte[] pixels, SizeI size, bool srcWide, int pixelCount)
@@ -345,8 +281,7 @@ public sealed class ExportService(WicEncoder encoder, ColorEngine color)
         return dst;
     }
 
-    private static ushort ReadU16(byte[] buffer, int offset) =>
-        (ushort)(buffer[offset] | (buffer[offset + 1] << 8));
+    private static ushort ReadU16(byte[] buffer, int offset) => (ushort)(buffer[offset] | (buffer[offset + 1] << 8));
 
     private static void WriteU16(byte[] buffer, int offset, ushort value)
     {
@@ -441,18 +376,7 @@ public sealed class ExportService(WicEncoder encoder, ColorEngine color)
         if (resize.Filter == ResampleFilter.Nearest)
             ResampleNearest(src, srcSize, srcStride, bpp, wide, dst, dstSize, dstStride, ct);
         else
-            ResampleWeighted(
-                src,
-                srcSize,
-                srcStride,
-                bpp,
-                wide,
-                dst,
-                dstSize,
-                dstStride,
-                resize.Filter,
-                ct
-            );
+            ResampleWeighted(src, srcSize, srcStride, bpp, wide, dst, dstSize, dstStride, resize.Filter, ct);
         return (dst, dstSize);
     }
 
@@ -542,15 +466,7 @@ public sealed class ExportService(WicEncoder encoder, ColorEngine color)
                     int sx = start + k;
                     if ((uint)sx >= (uint)srcSize.Width)
                         continue;
-                    ReadPixel(
-                        src,
-                        rowBase + (sx * bpp),
-                        wide,
-                        out int r,
-                        out int g,
-                        out int b,
-                        out int a
-                    );
+                    ReadPixel(src, rowBase + (sx * bpp), wide, out int r, out int g, out int b, out int a);
                     double w = wxFlat[wBase + k];
                     double an = a * invMax;
                     accR += w * r * an;
@@ -612,15 +528,7 @@ public sealed class ExportService(WicEncoder encoder, ColorEngine color)
         }
     }
 
-    private static void ReadPixel(
-        byte[] src,
-        int o,
-        bool wide,
-        out int r,
-        out int g,
-        out int b,
-        out int a
-    )
+    private static void ReadPixel(byte[] src, int o, bool wide, out int r, out int g, out int b, out int a)
     {
         if (wide)
         {

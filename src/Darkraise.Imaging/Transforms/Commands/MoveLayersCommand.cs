@@ -19,10 +19,7 @@ internal static class LayerFootprint
         switch (node)
         {
             case RasterLayer r:
-                return Inflate(
-                    new RectI(r.Offset.X, r.Offset.Y, r.Surface.Size.Width, r.Surface.Size.Height),
-                    node
-                );
+                return Inflate(new RectI(r.Offset.X, r.Offset.Y, r.Surface.Size.Width, r.Surface.Size.Height), node);
             case GroupLayer g:
                 var union = default(RectI);
                 foreach (var child in g.Children)
@@ -55,14 +52,7 @@ internal static class LayerFootprint
         if (box.IsEmpty || node.Effects.IsEmpty)
             return box;
         int outset = LayerEffectRenderer.MeasureOutset(node.Effects, 1.0);
-        return outset <= 0
-            ? box
-            : new RectI(
-                box.X - outset,
-                box.Y - outset,
-                box.Width + (2 * outset),
-                box.Height + (2 * outset)
-            );
+        return outset <= 0 ? box : new RectI(box.X - outset, box.Y - outset, box.Width + (2 * outset), box.Height + (2 * outset));
     }
 }
 
@@ -79,18 +69,11 @@ internal static class LayerTranslate
     {
         var common = node.Common;
         if (common.Mask is { LinkedToLayer: true } m)
-            common = common with
-            {
-                Mask = m.With(offset: new PointI(m.Offset.X + delta.X, m.Offset.Y + delta.Y)),
-            };
+            common = common with { Mask = m.With(offset: new PointI(m.Offset.X + delta.X, m.Offset.Y + delta.Y)) };
         switch (node)
         {
             case RasterLayer r:
-                return new RasterLayer(
-                    common,
-                    r.Surface,
-                    new PointI(r.Offset.X + delta.X, r.Offset.Y + delta.Y)
-                );
+                return new RasterLayer(common, r.Surface, new PointI(r.Offset.X + delta.X, r.Offset.Y + delta.Y));
             case GroupLayer g:
                 return new GroupLayer(common, TranslateChildren(g.Children, delta, ctx));
             default:
@@ -98,11 +81,7 @@ internal static class LayerTranslate
                 // the linked mask keeps its offset-shift (already applied in `common`). A carrier without an
                 // adapter (placed content) stays a dormant offset-only pass-through — the deferral stands.
                 var shifted = node.WithCommon(common);
-                return ContentTransforms.TryApply(
-                        shifted,
-                        Matrix3x2D.Translation(delta.X, delta.Y),
-                        ctx
-                    ) ?? shifted;
+                return ContentTransforms.TryApply(shifted, Matrix3x2D.Translation(delta.X, delta.Y), ctx) ?? shifted;
         }
     }
 
@@ -137,10 +116,7 @@ public sealed class MoveLayersCommand(ImmutableArray<LayerId> ids, PointI delta)
         foreach (var id in ids)
         {
             if (id == LayerId.Root)
-                throw new InvalidLayerOperationException(
-                    LayerOperationError.ModifyRoot,
-                    "cannot move the root"
-                );
+                throw new InvalidLayerOperationException(LayerOperationError.ModifyRoot, "cannot move the root");
             var node = ctx.RequireLayer(id);
             ctx.EnsureUnlocked(node, LayerMutationKind.Position);
         }
@@ -157,10 +133,7 @@ public sealed class MoveLayersCommand(ImmutableArray<LayerId> ids, PointI delta)
             root = TreeOps.Replace(root, id, after);
             if (wholeCanvas)
                 continue;
-            if (
-                LayerFootprint.TryMeasure(before) is { } was
-                && LayerFootprint.TryMeasure(after) is { } now
-            )
+            if (LayerFootprint.TryMeasure(before) is { } was && LayerFootprint.TryMeasure(after) is { } now)
                 dirty = RectI.Union(dirty, RectI.Union(was, now));
             else
                 wholeCanvas = true;
@@ -171,11 +144,7 @@ public sealed class MoveLayersCommand(ImmutableArray<LayerId> ids, PointI delta)
             LayerFootprint.MarkVisible(ctx, dirty);
         return ctx.With(
             root: root,
-            develop: Develop.DevelopFollow.AfterBaseMoved(
-                ctx.Revision,
-                root,
-                (_, _) => Matrix3x2D.Translation(delta.X, delta.Y)
-            )
+            develop: Develop.DevelopFollow.AfterBaseMoved(ctx.Revision, root, (_, _) => Matrix3x2D.Translation(delta.X, delta.Y))
         );
     }
 }
@@ -183,8 +152,7 @@ public sealed class MoveLayersCommand(ImmutableArray<LayerId> ids, PointI delta)
 // Alt-drag "Duplicate & Move" (doc 08 §Move tool): duplicate the targets in place (COW — fresh ids,
 // surfaces shared by reference, near-zero per FR-ENG-01) and move the duplicates by delta, all in ONE
 // revision so the gesture is a single undo step. The originals stay put.
-internal sealed class DuplicateAndMoveCommand(ImmutableArray<LayerId> ids, PointI delta)
-    : DocumentCommand
+internal sealed class DuplicateAndMoveCommand(ImmutableArray<LayerId> ids, PointI delta) : DocumentCommand
 {
     public override string DisplayName => "Duplicate & Move";
 
@@ -195,10 +163,7 @@ internal sealed class DuplicateAndMoveCommand(ImmutableArray<LayerId> ids, Point
         for (int i = 0; i < ids.Length; i++)
         {
             if (ids[i] == LayerId.Root)
-                throw new InvalidLayerOperationException(
-                    LayerOperationError.ModifyRoot,
-                    "cannot duplicate the root"
-                );
+                throw new InvalidLayerOperationException(LayerOperationError.ModifyRoot, "cannot duplicate the root");
             sources[i] = ctx.RequireLayer(ids[i]);
             ctx.EnsureUnlocked(sources[i], LayerMutationKind.Position);
             added += CountNodes(sources[i]);
@@ -223,10 +188,7 @@ internal sealed class DuplicateAndMoveCommand(ImmutableArray<LayerId> ids, Point
             // Bounding the re-base by the two footprints is sound only because a clip unit's alpha is
             // reassigned from its base's footprint, so clipped ink cannot escape the base that carries
             // it (LayerCompositor.CompositeClipUnit; pinned by ClippedLayer_LimitedToBaseFootprint).
-            if (
-                LayerFootprint.TryMeasure(sources[i]) is { } was
-                && LayerFootprint.TryMeasure(moved) is { } now
-            )
+            if (LayerFootprint.TryMeasure(sources[i]) is { } was && LayerFootprint.TryMeasure(moved) is { } now)
                 dirty = RectI.Union(dirty, RectI.Union(was, now));
             else
                 wholeCanvas = true;

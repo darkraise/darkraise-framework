@@ -26,8 +26,7 @@ public enum InpaintErrorReason
     OutsideSelection,
 }
 
-public sealed class InpaintException(InpaintErrorReason reason, string message)
-    : ImagingException(message)
+public sealed class InpaintException(InpaintErrorReason reason, string message) : ImagingException(message)
 {
     public InpaintErrorReason Reason { get; } = reason;
 }

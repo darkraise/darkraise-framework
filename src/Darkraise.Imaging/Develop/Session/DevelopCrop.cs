@@ -11,13 +11,7 @@ namespace Darkraise.Imaging.Develop;
 public sealed record DevelopCrop(double AngleDegrees, RectD Frame)
 {
     public static int SquareSide(SizeI oriented) =>
-        (int)
-            Math.Ceiling(
-                Math.Sqrt(
-                    (double)oriented.Width * oriented.Width
-                        + (double)oriented.Height * oriented.Height
-                )
-            );
+        (int)Math.Ceiling(Math.Sqrt((double)oriented.Width * oriented.Width + (double)oriented.Height * oriented.Height));
 
     public static PointI SquareShift(SizeI oriented)
     {
@@ -30,9 +24,7 @@ public sealed record DevelopCrop(double AngleDegrees, RectD Frame)
     public static DevelopCrop FromCommitted(DevelopState state, SizeI canvas)
     {
         var g = state.Geometry;
-        var shift = SquareShift(
-            DevelopGeometry.OrientedSize(g.Orientation, state.Source.Pixels.Size)
-        );
+        var shift = SquareShift(DevelopGeometry.OrientedSize(g.Orientation, state.Source.Pixels.Size));
         return new DevelopCrop(
             g.AngleDegrees,
             new RectD(shift.X - g.Origin.X, shift.Y - g.Origin.Y, canvas.Width, canvas.Height)
@@ -43,17 +35,10 @@ public sealed record DevelopCrop(double AngleDegrees, RectD Frame)
     /// The geometry, canvas and vignette frame this crop publishes: the square in crop mode, the frame
     /// as the canvas otherwise. The orientation is the committed one; Develop never edits it.
     /// </summary>
-    internal (DevelopGeometry Geometry, SizeI Canvas, RectD Frame) Resolve(
-        DevelopState state,
-        bool cropMode
-    )
+    internal (DevelopGeometry Geometry, SizeI Canvas, RectD Frame) Resolve(DevelopState state, bool cropMode)
     {
         if (!double.IsFinite(AngleDegrees) || AngleDegrees <= -45 || AngleDegrees > 45)
-            throw new ArgumentOutOfRangeException(
-                null,
-                AngleDegrees,
-                "AngleDegrees: a straighten angle is held in (-45, 45]."
-            );
+            throw new ArgumentOutOfRangeException(null, AngleDegrees, "AngleDegrees: a straighten angle is held in (-45, 45].");
         var orientation = state.Geometry.Orientation;
         var oriented = DevelopGeometry.OrientedSize(orientation, state.Source.Pixels.Size);
         var shift = SquareShift(oriented);
@@ -62,20 +47,12 @@ public sealed record DevelopCrop(double AngleDegrees, RectD Frame)
             int d = SquareSide(oriented);
             var square = new SizeI(d, d);
             DocumentLimits.Validate(square);
-            return (
-                new DevelopGeometry(orientation, AngleDegrees, new PointD(shift.X, shift.Y)),
-                square,
-                Frame
-            );
+            return (new DevelopGeometry(orientation, AngleDegrees, new PointD(shift.X, shift.Y)), square, Frame);
         }
         var canvas = new SizeI((int)Math.Round(Frame.Width), (int)Math.Round(Frame.Height));
         DocumentLimits.Validate(canvas);
         return (
-            new DevelopGeometry(
-                orientation,
-                AngleDegrees,
-                new PointD(shift.X - Frame.X, shift.Y - Frame.Y)
-            ),
+            new DevelopGeometry(orientation, AngleDegrees, new PointD(shift.X - Frame.X, shift.Y - Frame.Y)),
             canvas,
             new RectD(0, 0, canvas.Width, canvas.Height)
         );
@@ -102,12 +79,7 @@ public sealed record DevelopCrop(double AngleDegrees, RectD Frame)
 /// A null crop means the committed geometry and canvas, which is what every parameter-only caller means;
 /// the implicit conversion keeps those callers as they were.
 /// </summary>
-public sealed record DevelopSessionValue(
-    DevelopParameters Parameters,
-    DevelopCrop? Crop = null,
-    bool CropMode = false
-)
+public sealed record DevelopSessionValue(DevelopParameters Parameters, DevelopCrop? Crop = null, bool CropMode = false)
 {
-    public static implicit operator DevelopSessionValue(DevelopParameters parameters) =>
-        new(parameters);
+    public static implicit operator DevelopSessionValue(DevelopParameters parameters) => new(parameters);
 }

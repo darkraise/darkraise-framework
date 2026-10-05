@@ -8,8 +8,7 @@ internal static class DehazeOp
 {
     internal const float MinTransmission = 0.1f;
 
-    internal static float Guide(float r, float g, float b) =>
-        SrgbTransfer.Encode(WorkingLuma.Of(r, g, b));
+    internal static float Guide(float r, float g, float b) => SrgbTransfer.Encode(WorkingLuma.Of(r, g, b));
 
     internal static float Omega(float dehaze) => 0.95f * MathF.Abs(dehaze) / 100f;
 
@@ -49,11 +48,9 @@ internal static class ClarityOp
 {
     private const float LogFloor = 1f / 65536f;
 
-    internal static float Log(float r, float g, float b) =>
-        MathF.Log2(Math.Max(0f, WorkingLuma.Of(r, g, b)) + LogFloor);
+    internal static float Log(float r, float g, float b) => MathF.Log2(Math.Max(0f, WorkingLuma.Of(r, g, b)) + LogFloor);
 
-    internal static float Gain(float clarity) =>
-        clarity >= 0f ? 0.6f * clarity / 100f : 0.9f * clarity / 100f;
+    internal static float Gain(float clarity) => clarity >= 0f ? 0.6f * clarity / 100f : 0.9f * clarity / 100f;
 
     internal static void Apply(ref float r, ref float g, ref float b, float a, float b0, float gain)
     {

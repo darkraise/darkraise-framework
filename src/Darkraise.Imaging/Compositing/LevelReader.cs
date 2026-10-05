@@ -82,14 +82,7 @@ internal sealed class LevelReader : IDisposable
         return SampleKind.Value;
     }
 
-    internal SampleKind Sample(
-        double x,
-        double y,
-        out float r,
-        out float g,
-        out float b,
-        out float a
-    )
+    internal SampleKind Sample(double x, double y, out float r, out float g, out float b, out float a)
     {
         double fx = x - 0.5,
             fy = y - 0.5;
@@ -159,15 +152,7 @@ internal sealed class LevelReader : IDisposable
         return Lease(tile).Pixels[((y % T) * T) + (x % T)];
     }
 
-    private void Accumulate(
-        int x,
-        int y,
-        double w,
-        ref double pr,
-        ref double pg,
-        ref double pb,
-        ref double pa
-    )
+    private void Accumulate(int x, int y, double w, ref double pr, ref double pg, ref double pb, ref double pa)
     {
         if (w <= 0)
             return;

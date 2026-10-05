@@ -36,8 +36,7 @@ internal static class ContentTransforms
     }
 
     // True when the node carries content implementing the T6 adapter (text, shape and placed all do).
-    internal static ITransformableContent? ContentAdapter(LayerNode node) =>
-        ContentObject(node) as ITransformableContent;
+    internal static ITransformableContent? ContentAdapter(LayerNode node) => ContentObject(node) as ITransformableContent;
 
     private static object? ContentObject(LayerNode node) =>
         node switch

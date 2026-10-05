@@ -14,11 +14,7 @@ public enum PaintTargetKind : byte
 // doc 05 §Targets. Layer is null/ignored for SelectionMask (document state, doc 04 Quick Mask);
 // Channel names an alpha channel only for AlphaChannel. v1 implements LayerPixels fully; the mask,
 // alpha-channel, and selection-mask kinds are validated seams rejected until their stages land.
-public readonly record struct PaintTarget(
-    LayerId? Layer,
-    PaintTargetKind Kind,
-    ChannelId? Channel = null
-);
+public readonly record struct PaintTarget(LayerId? Layer, PaintTargetKind Kind, ChannelId? Channel = null);
 
 // A single stroke configuration for the shared brush/pencil/eraser session (doc 05 §Stroke tools).
 // Not an InteractiveDescriptor itself (that is a readonly record struct); it yields one via
@@ -48,6 +44,5 @@ public sealed record BrushStrokeDescriptor
             _ => "Stroke",
         };
 
-    internal InteractiveDescriptor ToInteractiveDescriptor() =>
-        new(DisplayName, InteractiveCoalescing.PointQueue);
+    internal InteractiveDescriptor ToInteractiveDescriptor() => new(DisplayName, InteractiveCoalescing.PointQueue);
 }

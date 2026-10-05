@@ -3,15 +3,15 @@ using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Runtime.InteropServices;
 using Darkraise.Imaging.Adjustments;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Effects;
-using Darkraise.Imaging.Text;
-using Darkraise.Imaging.Transforms;
-using Darkraise.Imaging.Vector;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Rendering;
+using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms;
+using Darkraise.Imaging.Vector;
 
 namespace Darkraise.Imaging.Compositing;
 
@@ -20,8 +20,7 @@ public sealed class LayerCompositor(TileFormat docFormat)
     private const int T = TileFormat.TileSize; // 256
     private const int AdjustmentCacheLimit = 16;
     private readonly bool _is16 = docFormat.Depth == PixelDepth.Unorm16;
-    private readonly ConcurrentDictionary<(ulong, PixelDepth), CompiledAdjustment> _adjCache =
-        new();
+    private readonly ConcurrentDictionary<(ulong, PixelDepth), CompiledAdjustment> _adjCache = new();
 
     /// <summary>
     /// The per-tile context every composite carries: the document's PPI for text, and the preview being drawn
@@ -66,12 +65,7 @@ public sealed class LayerCompositor(TileFormat docFormat)
         try
         {
             Array.Clear(acc, 0, T * T * 4);
-            CompositeChildren(
-                revision.Root.Children,
-                tile,
-                acc,
-                new Walk(revision.Ppi, new PreviewWalk(preview, level))
-            );
+            CompositeChildren(revision.Root.Children, tile, acc, new Walk(revision.Ppi, new PreviewWalk(preview, level)));
             return CompositeKernels.Quantize(acc.AsSpan(0, T * T * 4), dst, T * T, _is16);
         }
         finally
@@ -84,12 +78,7 @@ public sealed class LayerCompositor(TileFormat docFormat)
     // reaches stopBefore — that node and everything above it in its scope contribute nothing (doc 06
     // §AdjustmentInput). The descent follows the stop's ancestor path so pass-through groups share the
     // backdrop while isolated groups and clip units confine it to their own scope.
-    public bool CompositeRootTileBelow(
-        DocumentRevision revision,
-        TileIndex tile,
-        LayerId stopBefore,
-        Span<byte> dst
-    )
+    public bool CompositeRootTileBelow(DocumentRevision revision, TileIndex tile, LayerId stopBefore, Span<byte> dst)
     {
         if (revision.PathOf(stopBefore) is not { } path)
             throw new InvalidLayerOperationException(
@@ -100,14 +89,7 @@ public sealed class LayerCompositor(TileFormat docFormat)
         try
         {
             Array.Clear(acc, 0, T * T * 4);
-            CompositeBelowStop(
-                revision.Root.Children,
-                tile,
-                acc,
-                path,
-                0,
-                new Walk(revision.Ppi, null)
-            );
+            CompositeBelowStop(revision.Root.Children, tile, acc, path, 0, new Walk(revision.Ppi, null));
             return CompositeKernels.Quantize(acc.AsSpan(0, T * T * 4), dst, T * T, _is16);
         }
         finally
@@ -170,26 +152,10 @@ public sealed class LayerCompositor(TileFormat docFormat)
                 if (!u.Base.IsVisible) // invisible base ⇒ nothing to descend into (rule 1)
                     Array.Clear(acc, 0, T * T * 4);
                 else
-                    DescendGroup(
-                        (GroupLayer)WithoutMaskOpacityMode(u.Base),
-                        tile,
-                        acc,
-                        path,
-                        depth,
-                        w
-                    );
+                    DescendGroup((GroupLayer)WithoutMaskOpacityMode(u.Base), tile, acc, path, depth, w);
                 break;
             case ClipUnit u: // stop is a clipped member — the node sees the unit's U accumulator
-                CompositeClipBelow(
-                    u,
-                    targetIndex - itemBaseIndex - 1,
-                    terminal,
-                    tile,
-                    acc,
-                    path,
-                    depth,
-                    w
-                );
+                CompositeClipBelow(u, targetIndex - itemBaseIndex - 1, terminal, tile, acc, path, depth, w);
                 break;
         }
     }
@@ -197,14 +163,7 @@ public sealed class LayerCompositor(TileFormat docFormat)
     // Descends the ancestor group on the stop's path. Pass-through groups (plain or reduced/masked)
     // share the backdrop — the reduced lerp happens above the stop, so a shared read is equivalent;
     // an isolated group gives the stop a fresh transparent backdrop (rule 8).
-    private void DescendGroup(
-        GroupLayer g,
-        TileIndex tile,
-        float[] acc,
-        LayerPath path,
-        int depth,
-        in Walk w
-    )
+    private void DescendGroup(GroupLayer g, TileIndex tile, float[] acc, LayerPath path, int depth, in Walk w)
     {
         if (g.BlendMode != BlendMode.PassThrough)
             Array.Clear(acc, 0, T * T * 4); // isolated: children never see the outer backdrop
@@ -262,12 +221,7 @@ public sealed class LayerCompositor(TileFormat docFormat)
     // Rule 2 (clipping) and rule 7 (groups): children are first partitioned into composite items —
     // a standalone node, or a maximal run of ClipsToBelow nodes bundled with the base they clip to
     // — then each item composites onto acc in order.
-    private void CompositeChildren(
-        ImmutableArray<LayerNode> children,
-        TileIndex tile,
-        float[] acc,
-        in Walk w
-    )
+    private void CompositeChildren(ImmutableArray<LayerNode> children, TileIndex tile, float[] acc, in Walk w)
     {
         foreach (var item in BuildItems(children))
             CompositeItem(item, tile, acc, w);
@@ -335,8 +289,7 @@ public sealed class LayerCompositor(TileFormat docFormat)
             case AdjustmentLayer a:
                 ApplyAdjustment(a, tile, acc, w);
                 break;
-            case GroupLayer g
-                when g.BlendMode == BlendMode.PassThrough && g.Mask is null && g.Opacity >= 1f:
+            case GroupLayer g when g.BlendMode == BlendMode.PassThrough && g.Mask is null && g.Opacity >= 1f:
                 CompositeChildren(g.Children, tile, acc, w); // plain pass-through: children onto shared backdrop
                 break;
             case GroupLayer g when g.BlendMode == BlendMode.PassThrough:
@@ -349,33 +302,15 @@ public sealed class LayerCompositor(TileFormat docFormat)
             // demand into a tile buffer and blends through the raster pipeline (opacity/mode/mask). Empty
             // content stays skipped, as do the still-dormant carriers below.
             case TextLayer t when HasInk(t.Content):
-                CompositeParametric(
-                    t,
-                    new TextParametricContent(Content(t, t.Content, w), w.Ppi),
-                    tile,
-                    acc,
-                    w
-                );
+                CompositeParametric(t, new TextParametricContent(Content(t, t.Content, w), w.Ppi), tile, acc, w);
                 break;
             case ShapeLayer s when HasInk(s.Content):
-                CompositeParametric(
-                    s,
-                    new ShapeParametricContent(Content(s, s.Content, w)),
-                    tile,
-                    acc,
-                    w
-                );
+                CompositeParametric(s, new ShapeParametricContent(Content(s, s.Content, w)), tile, acc, w);
                 break;
             // Placed content (FR-DOC-12) samples its source through the placement matrix on every
             // composite — the matrix is never baked into pixels, so the source stays lossless.
             case PlacedLayer p when p.Content.Source is not null:
-                CompositeParametric(
-                    p,
-                    new PlacedParametricContent(Content(p, p.Content, w)),
-                    tile,
-                    acc,
-                    w
-                );
+                CompositeParametric(p, new PlacedParametricContent(Content(p, p.Content, w)), tile, acc, w);
                 break;
             // Empty and dormant subtypes (Task-1 canon, LayerSubtypes.cs): render as empty content until
             // their producing stage adds a case. Kept explicit so a switch-shape change can't
@@ -391,8 +326,7 @@ public sealed class LayerCompositor(TileFormat docFormat)
     // (byte-invariant for raster-only composites).
     private static bool HasInk(Text.TextContent content) => content.HasInk;
 
-    private static bool HasInk(Vector.ShapeContent content) =>
-        content.Fill is not null || content.Stroke is not null;
+    private static bool HasInk(Vector.ShapeContent content) => content.Fill is not null || content.Stroke is not null;
 
     // Rasterizes parametric content into a transient tile buffer (no cache — doc 01's per-(ContentVersion,
     // scale) raster cache is a ledgered perf follow-up) and blends it onto acc exactly like a raster layer:
@@ -400,13 +334,7 @@ public sealed class LayerCompositor(TileFormat docFormat)
     // higher pyramid levels from its own level-0 downsample; a transform preview runs it at its level's
     // scale, with the tile in that level's coordinates. The buffer is pool-rented and returned; a disposable
     // content adapter (text owns a DirectWrite factory) is disposed after the tile.
-    private void CompositeParametric(
-        LayerNode node,
-        IBufferParametricContent content,
-        TileIndex tile,
-        float[] acc,
-        in Walk w
-    )
+    private void CompositeParametric(LayerNode node, IBufferParametricContent content, TileIndex tile, float[] acc, in Walk w)
     {
         int bpp = docFormat.BytesPerPixel;
         byte[] buf = ArrayPool<byte>.Shared.Rent(T * T * bpp);
@@ -416,13 +344,7 @@ public sealed class LayerCompositor(TileFormat docFormat)
             span.Clear(); // transparent outside coverage; the writer fills the whole region regardless
             int baseX = tile.X * T,
                 baseY = tile.Y * T;
-            content.RasterizeToBuffer(
-                new RectI(baseX, baseY, T, T),
-                w.Scale,
-                span,
-                docFormat,
-                CancellationToken.None
-            );
+            content.RasterizeToBuffer(new RectI(baseX, baseY, T, T), w.Scale, span, docFormat, CancellationToken.None);
             using var maskCache = MaskCache(node, node.Mask, w);
             for (int py = 0; py < T; py++)
             for (int px = 0; px < T; px++)
@@ -460,14 +382,7 @@ public sealed class LayerCompositor(TileFormat docFormat)
     }
 
     // Unpacks one straight-BGRA pixel from a dense tile buffer into R,G,B,A floats in [0,1].
-    private void ReadBufferPixel(
-        ReadOnlySpan<byte> buf,
-        int i,
-        out float r,
-        out float g,
-        out float b,
-        out float a
-    )
+    private void ReadBufferPixel(ReadOnlySpan<byte> buf, int i, out float r, out float g, out float b, out float a)
     {
         if (!_is16)
         {
@@ -550,16 +465,7 @@ public sealed class LayerCompositor(TileFormat docFormat)
         }
         for (int i = 0; i < T * T; i++)
             uBuf[i * 4 + 3] = footprint[i]; // reapply the base footprint as the unit's real coverage
-        OverBuffer(
-            acc,
-            uBuf,
-            u.Base.BlendMode,
-            owner: u.Base,
-            u.Base.Mask,
-            u.Base.Opacity,
-            tile,
-            w
-        ); // finished unit via base props
+        OverBuffer(acc, uBuf, u.Base.BlendMode, owner: u.Base, u.Base.Mask, u.Base.Opacity, tile, w); // finished unit via base props
         Return(uBuf);
         Return(footprint);
     }
@@ -568,15 +474,7 @@ public sealed class LayerCompositor(TileFormat docFormat)
     // stripped) never renders the base's own effects — clip/group internals stay byte-identical to the
     // pre-effects behavior, and effects on a clip base are a documented v1 non-goal.
     private static LayerNode WithoutMaskOpacityMode(LayerNode n) =>
-        n.WithCommon(
-            n.Common with
-            {
-                Mask = null,
-                Opacity = 1f,
-                BlendMode = BlendMode.Normal,
-                Effects = LayerEffectStack.Empty,
-            }
-        );
+        n.WithCommon(n.Common with { Mask = null, Opacity = 1f, BlendMode = BlendMode.Normal, Effects = LayerEffectStack.Empty });
 
     private static bool HasEffectContent(LayerNode node) =>
         node switch
@@ -622,12 +520,7 @@ public sealed class LayerCompositor(TileFormat docFormat)
     // are already handled). The mask is kept so content clips to the revealed region.
     private void CompositeContentInto(LayerNode node, TileIndex tile, float[] unit, in Walk w)
     {
-        var neutral = node.Common with
-        {
-            Opacity = 1f,
-            BlendMode = BlendMode.Normal,
-            Effects = LayerEffectStack.Empty,
-        };
+        var neutral = node.Common with { Opacity = 1f, BlendMode = BlendMode.Normal, Effects = LayerEffectStack.Empty };
         switch (node)
         {
             case RasterLayer r:
@@ -647,22 +540,10 @@ public sealed class LayerCompositor(TileFormat docFormat)
                 );
                 break;
             case ShapeLayer s:
-                CompositeParametric(
-                    s.WithCommon(neutral),
-                    new ShapeParametricContent(Content(s, s.Content, w)),
-                    tile,
-                    unit,
-                    w
-                );
+                CompositeParametric(s.WithCommon(neutral), new ShapeParametricContent(Content(s, s.Content, w)), tile, unit, w);
                 break;
             case PlacedLayer p when p.Content.Source is not null:
-                CompositeParametric(
-                    p.WithCommon(neutral),
-                    new PlacedParametricContent(Content(p, p.Content, w)),
-                    tile,
-                    unit,
-                    w
-                );
+                CompositeParametric(p.WithCommon(neutral), new PlacedParametricContent(Content(p, p.Content, w)), tile, unit, w);
                 break;
         }
     }
@@ -690,39 +571,16 @@ public sealed class LayerCompositor(TileFormat docFormat)
                 );
                 break;
             case ShapeLayer s:
-                ExtractParametricCover(
-                    node,
-                    new ShapeParametricContent(Content(s, s.Content, w)),
-                    workX,
-                    workY,
-                    size,
-                    cover,
-                    w
-                );
+                ExtractParametricCover(node, new ShapeParametricContent(Content(s, s.Content, w)), workX, workY, size, cover, w);
                 break;
             case PlacedLayer p when p.Content.Source is not null:
-                ExtractParametricCover(
-                    node,
-                    new PlacedParametricContent(Content(p, p.Content, w)),
-                    workX,
-                    workY,
-                    size,
-                    cover,
-                    w
-                );
+                ExtractParametricCover(node, new PlacedParametricContent(Content(p, p.Content, w)), workX, workY, size, cover, w);
                 break;
         }
         return cover;
     }
 
-    private void ExtractRasterCover(
-        RasterLayer r,
-        int workX,
-        int workY,
-        int size,
-        int[] cover,
-        in Walk w
-    )
+    private void ExtractRasterCover(RasterLayer r, int workX, int workY, int size, int[] cover, in Walk w)
     {
         if (w.Preview is { } preview && preview.TakesRaster(r))
         {
@@ -732,10 +590,7 @@ public sealed class LayerCompositor(TileFormat docFormat)
         var s = r.Surface;
         int lx0 = workX - r.Offset.X,
             ly0 = workY - r.Offset.Y;
-        var layerRect = RectI.Intersect(
-            new RectI(lx0, ly0, size, size),
-            new RectI(0, 0, s.Size.Width, s.Size.Height)
-        );
+        var layerRect = RectI.Intersect(new RectI(lx0, ly0, size, size), new RectI(0, 0, s.Size.Width, s.Size.Height));
         if (layerRect.IsEmpty)
             return;
         using var maskCache = MaskCache(r, r.Mask, w);
@@ -754,16 +609,13 @@ public sealed class LayerCompositor(TileFormat docFormat)
                 for (int ly = y0; ly < y1; ly++)
                 for (int lx = x0; lx < x1; lx++)
                 {
-                    int a16 = uniform
-                        ? UniformAlphaQ16(uval)
-                        : ReadTileAlphaQ16(lease!, ((ly - tileY0) * T) + (lx - tileX0));
+                    int a16 = uniform ? UniformAlphaQ16(uval) : ReadTileAlphaQ16(lease!, ((ly - tileY0) * T) + (lx - tileX0));
                     if (a16 <= 0)
                         continue;
                     int cx = lx + r.Offset.X,
                         cy = ly + r.Offset.Y;
                     int mask8 = maskCache?.Coverage8(cx, cy) ?? 255;
-                    cover[((cy - workY) * size) + (cx - workX)] =
-                        mask8 == 255 ? a16 : ((a16 * mask8) + 127) / 255;
+                    cover[((cy - workY) * size) + (cx - workX)] = mask8 == 255 ? a16 : ((a16 * mask8) + 127) / 255;
                 }
             }
             finally
@@ -773,14 +625,7 @@ public sealed class LayerCompositor(TileFormat docFormat)
         }
     }
 
-    private static void ExtractPreviewRasterCover(
-        RasterLayer r,
-        int workX,
-        int workY,
-        int size,
-        int[] cover,
-        in Walk w
-    )
+    private static void ExtractPreviewRasterCover(RasterLayer r, int workX, int workY, int size, int[] cover, in Walk w)
     {
         using var sampler = new PreviewRasterSampler(w.Preview!, r);
         using var maskCache = MaskCache(r, r.Mask, w);
@@ -813,13 +658,7 @@ public sealed class LayerCompositor(TileFormat docFormat)
         {
             var span = buf.AsSpan(0, size * size * bpp);
             span.Clear();
-            content.RasterizeToBuffer(
-                new RectI(workX, workY, size, size),
-                w.Scale,
-                span,
-                docFormat,
-                CancellationToken.None
-            );
+            content.RasterizeToBuffer(new RectI(workX, workY, size, size), w.Scale, span, docFormat, CancellationToken.None);
             using var maskCache = MaskCache(node, node.Mask, w);
             for (int y = 0; y < size; y++)
             for (int x = 0; x < size; x++)
@@ -839,8 +678,7 @@ public sealed class LayerCompositor(TileFormat docFormat)
         }
     }
 
-    private int UniformAlphaQ16(ulong v) =>
-        _is16 ? (int)((v >> 48) & 0xFFFF) : (int)(((v >> 24) & 0xFF) * 257);
+    private int UniformAlphaQ16(ulong v) => _is16 ? (int)((v >> 48) & 0xFFFF) : (int)(((v >> 24) & 0xFF) * 257);
 
     private int ReadTileAlphaQ16(TileReadLease lease, int inner)
     {
@@ -881,13 +719,7 @@ public sealed class LayerCompositor(TileFormat docFormat)
             {
                 if (maskCache is not null)
                     FillCover(coverBuf, maskCache, baseX, baseY + py, T, opacity);
-                BlendFloatRun(
-                    mode,
-                    acc.AsSpan(py * T * 4, T * 4),
-                    src.AsSpan(py * T * 4, T * 4),
-                    coverBuf,
-                    T
-                );
+                BlendFloatRun(mode, acc.AsSpan(py * T * 4, T * 4), src.AsSpan(py * T * 4, T * 4), coverBuf, T);
             }
         }
         finally
@@ -992,12 +824,7 @@ public sealed class LayerCompositor(TileFormat docFormat)
     private void CompositePreviewRaster(RasterLayer r, TileIndex tile, float[] acc, in Walk w)
     {
         var pw = w.Preview!;
-        if (
-            !pw.IsMapped(r.Id)
-            && !pw.IsFloatSource(r.Id)
-            && r.Offset.X % pw.Step == 0
-            && r.Offset.Y % pw.Step == 0
-        )
+        if (!pw.IsMapped(r.Id) && !pw.IsFloatSource(r.Id) && r.Offset.X % pw.Step == 0 && r.Offset.Y % pw.Step == 0)
         {
             CompositeAlignedLevelRaster(r, tile, acc, w);
             return;
@@ -1009,19 +836,9 @@ public sealed class LayerCompositor(TileFormat docFormat)
         for (int py = 0; py < T; py++)
         for (int px = 0; px < T; px++)
         {
-            if (
-                !sampler.Sample(
-                    baseX + px,
-                    baseY + py,
-                    out float sr,
-                    out float sg,
-                    out float sb,
-                    out float sa
-                )
-            )
+            if (!sampler.Sample(baseX + px, baseY + py, out float sr, out float sg, out float sb, out float sa))
                 continue;
-            float cover =
-                (maskCache?.Coverage8(baseX + px, baseY + py) ?? 255) * (1f / 255f) * r.Opacity;
+            float cover = (maskCache?.Coverage8(baseX + px, baseY + py) ?? 255) * (1f / 255f) * r.Opacity;
             int o = ((py * T) + px) * 4;
             BlendMath.OverPixel(
                 r.BlendMode,
@@ -1060,14 +877,7 @@ public sealed class LayerCompositor(TileFormat docFormat)
         );
     }
 
-    private static void FillCover(
-        float[] cover,
-        MaskSampling.TileCache maskCache,
-        int cx,
-        int cy,
-        int run,
-        float opacity
-    )
+    private static void FillCover(float[] cover, MaskSampling.TileCache maskCache, int cx, int cy, int run, float opacity)
     {
         for (int i = 0; i < run; i++)
         {
@@ -1079,13 +889,7 @@ public sealed class LayerCompositor(TileFormat docFormat)
         }
     }
 
-    private void BlendUniformRun(
-        BlendMode mode,
-        Span<float> acc,
-        ReadOnlySpan<float> cover,
-        int run,
-        ulong u
-    )
+    private void BlendUniformRun(BlendMode mode, Span<float> acc, ReadOnlySpan<float> cover, int run, ulong u)
     {
         float sr,
             sg,
@@ -1277,19 +1081,10 @@ public sealed class LayerCompositor(TileFormat docFormat)
         // entries are cheap to recompile, so cap the cache instead of growing it unbounded per edit.
         if (_adjCache.Count >= AdjustmentCacheLimit)
             _adjCache.Clear(); // benign race with a concurrent inserter — worst case a recompile
-        return _adjCache.GetOrAdd(
-            key,
-            _ => CompiledAdjustment.Compile(a.Parameters, docFormat.Depth)
-        );
+        return _adjCache.GetOrAdd(key, _ => CompiledAdjustment.Compile(a.Parameters, docFormat.Depth));
     }
 
-    private void ReadAdjustedPixel(
-        ReadOnlySpan<byte> buf,
-        int i,
-        out float r,
-        out float g,
-        out float b
-    )
+    private void ReadAdjustedPixel(ReadOnlySpan<byte> buf, int i, out float r, out float g, out float b)
     {
         if (!_is16)
         {
@@ -1331,20 +1126,16 @@ public sealed class LayerCompositor(TileFormat docFormat)
 
     private readonly struct SurfaceTiles(TileSurface surface) : IRasterTiles
     {
-        public bool TryGetUniform(TileIndex index, out ulong value) =>
-            surface.TryGetUniform(index, out value);
+        public bool TryGetUniform(TileIndex index, out ulong value) => surface.TryGetUniform(index, out value);
 
         public TileReadLease Read(TileIndex index) => surface.ReadTile(index);
     }
 
-    private readonly struct LevelTiles(LevelTileCache cache, LevelSource source, int level)
-        : IRasterTiles
+    private readonly struct LevelTiles(LevelTileCache cache, LevelSource source, int level) : IRasterTiles
     {
-        public bool TryGetUniform(TileIndex index, out ulong value) =>
-            cache.TryGetUniform(source, level, index, out value);
+        public bool TryGetUniform(TileIndex index, out ulong value) => cache.TryGetUniform(source, level, index, out value);
 
-        public TileReadLease Read(TileIndex index) =>
-            cache.GetTile(source, level, index, CancellationToken.None);
+        public TileReadLease Read(TileIndex index) => cache.GetTile(source, level, index, CancellationToken.None);
     }
 
     // A canvas tile is exactly one layer tile wide/tall (both are TileFormat.TileSize), so a

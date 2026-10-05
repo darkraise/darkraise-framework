@@ -1,8 +1,8 @@
 using System.Buffers;
+using Darkraise.Imaging;
 using Darkraise.Imaging.Formats.Hardening;
 using Darkraise.Imaging.Formats.Ingest;
 using Darkraise.Imaging.Formats.Wic;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 
@@ -20,11 +20,7 @@ internal static class PsdCodec
     private const int RleCompression = 1;
     private const int HeaderBytes = 26;
 
-    internal static DecodedImage DecodeToSurface(
-        byte[] data,
-        TileStore store,
-        out TileDeltaSet delta
-    )
+    internal static DecodedImage DecodeToSurface(byte[] data, TileStore store, out TileDeltaSet delta)
     {
         // ReadStructure owns the signature, the PSB refusal and DocumentLimits.CheckDimensions, so
         // every declared size is validated before anything is allocated from it (NFR-10).
@@ -37,9 +33,7 @@ internal static class PsdCodec
         }
         if (structure.Depth is not (8 or 16))
         {
-            throw new UnsupportedFormatException(
-                $"PSD bit depth {structure.Depth} is not supported; 8 and 16 are."
-            );
+            throw new UnsupportedFormatException($"PSD bit depth {structure.Depth} is not supported; 8 and 16 are.");
         }
         // A fifth plane is a spot or user channel whose ink no corpus file exercises, so it is refused
         // rather than mapped by code nothing measures. The FOURTH plane's meaning is not a guess: the
@@ -79,15 +73,11 @@ internal static class PsdCodec
                 rawStart = reader.Position;
                 if ((long)channels * height * planeRowBytes > data.Length - rawStart)
                 {
-                    throw new MalformedFileException(
-                        "PSD composite is shorter than its declared uncompressed size."
-                    );
+                    throw new MalformedFileException("PSD composite is shorter than its declared uncompressed size.");
                 }
                 break;
             default:
-                throw new UnsupportedFormatException(
-                    $"PSD compression method {compression} is not supported; 0 and 1 are."
-                );
+                throw new UnsupportedFormatException($"PSD compression method {compression} is not supported; 0 and 1 are.");
         }
 
         var fmt = structure.Depth == 16 ? TileFormat.Bgra16 : TileFormat.Bgra8;
@@ -117,14 +107,7 @@ internal static class PsdCodec
                     sampleBytes,
                     planeRowBytes
                 );
-                SurfaceIngest.WriteBands(
-                    writer,
-                    band.AsSpan(0, rows * stride),
-                    y,
-                    rows,
-                    stride,
-                    fmt
-                );
+                SurfaceIngest.WriteBands(writer, band.AsSpan(0, rows * stride), y, rows, stride, fmt);
             }
             return new DecodedImage(writer.Complete(out delta), fmt, ExifOrientation: 1);
         }
@@ -139,11 +122,7 @@ internal static class PsdCodec
     // An RLE composite is preceded by one two-byte compressed length per scanline per channel. Turning
     // them into absolute offsets up front is what lets a band read row y of every channel without
     // walking the rows before it, and it is where a length that overruns the file is caught.
-    private static int[] ReadScanlineTable(
-        ref SafeBinaryReader reader,
-        int fileLength,
-        int scanlines
-    )
+    private static int[] ReadScanlineTable(ref SafeBinaryReader reader, int fileLength, int scanlines)
     {
         var counts = new int[scanlines];
         for (int i = 0; i < scanlines; i++)
@@ -159,9 +138,7 @@ internal static class PsdCodec
             cursor += counts[i];
             if (cursor > fileLength)
             {
-                throw new MalformedFileException(
-                    $"PSD scanline {i} runs {cursor - fileLength} bytes past the end of the file."
-                );
+                throw new MalformedFileException($"PSD scanline {i} runs {cursor - fileLength} bytes past the end of the file.");
             }
         }
         starts[scanlines] = (int)cursor;
@@ -234,14 +211,7 @@ internal static class PsdCodec
 
     // A composite with no transparency plane is fully opaque; the surface's uniform fill is transparent,
     // so the alpha slot has to be written rather than left alone.
-    private static void FillOpaque(
-        Span<byte> band,
-        int width,
-        int rows,
-        int stride,
-        int bpp,
-        int sampleBytes
-    )
+    private static void FillOpaque(Span<byte> band, int width, int rows, int stride, int bpp, int sampleBytes)
     {
         for (int row = 0; row < rows; row++)
         {
@@ -267,18 +237,12 @@ internal static class PsdCodec
     {
         if (compression == RawCompression)
         {
-            return data.AsSpan(
-                rawStart + (((channel * height) + y) * planeRowBytes),
-                planeRowBytes
-            );
+            return data.AsSpan(rawStart + (((channel * height) + y) * planeRowBytes), planeRowBytes);
         }
 
         int scanline = (channel * height) + y;
         PsdRle.DecodeScanline(
-            data.AsSpan(
-                scanlineStarts![scanline],
-                scanlineStarts[scanline + 1] - scanlineStarts[scanline]
-            ),
+            data.AsSpan(scanlineStarts![scanline], scanlineStarts[scanline + 1] - scanlineStarts[scanline]),
             scratch
         );
         return scratch;

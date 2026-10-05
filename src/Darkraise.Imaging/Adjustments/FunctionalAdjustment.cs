@@ -10,8 +10,7 @@ public sealed class FunctionalAdjustment : CompiledAdjustment
     private FunctionalAdjustment(AdjustmentParameters p, PixelDepth depth)
         : base(p, depth) => _is16 = depth == PixelDepth.Unorm16;
 
-    internal static FunctionalAdjustment Build(AdjustmentParameters p, PixelDepth depth) =>
-        new(p, depth);
+    internal static FunctionalAdjustment Build(AdjustmentParameters p, PixelDepth depth) => new(p, depth);
 
     public override void ProcessRow(ReadOnlySpan<byte> source, Span<byte> destination)
     {
@@ -106,44 +105,21 @@ public sealed class FunctionalAdjustment : CompiledAdjustment
         b = System.Math.Clamp(luma + (b - luma) * (1f + boost), 0f, 1f);
     }
 
-    private static void ColorBalance(
-        ColorBalanceParameters p,
-        ref float r,
-        ref float g,
-        ref float b
-    )
+    private static void ColorBalance(ColorBalanceParameters p, ref float r, ref float g, ref float b)
     {
         float lumaBefore = HslMath.Luma601(r, g, b);
         r = System.Math.Clamp(
-            r
-                + Shift(
-                    r,
-                    (float)p.Shadows.CyanRed,
-                    (float)p.Midtones.CyanRed,
-                    (float)p.Highlights.CyanRed
-                ),
+            r + Shift(r, (float)p.Shadows.CyanRed, (float)p.Midtones.CyanRed, (float)p.Highlights.CyanRed),
             0f,
             1f
         );
         g = System.Math.Clamp(
-            g
-                + Shift(
-                    g,
-                    (float)p.Shadows.MagentaGreen,
-                    (float)p.Midtones.MagentaGreen,
-                    (float)p.Highlights.MagentaGreen
-                ),
+            g + Shift(g, (float)p.Shadows.MagentaGreen, (float)p.Midtones.MagentaGreen, (float)p.Highlights.MagentaGreen),
             0f,
             1f
         );
         b = System.Math.Clamp(
-            b
-                + Shift(
-                    b,
-                    (float)p.Shadows.YellowBlue,
-                    (float)p.Midtones.YellowBlue,
-                    (float)p.Highlights.YellowBlue
-                ),
+            b + Shift(b, (float)p.Shadows.YellowBlue, (float)p.Midtones.YellowBlue, (float)p.Highlights.YellowBlue),
             0f,
             1f
         );
@@ -165,12 +141,7 @@ public sealed class FunctionalAdjustment : CompiledAdjustment
         return (sh * wS + mid * wM + hi * wH) / 100f * 0.5f;
     }
 
-    private static void BlackAndWhite(
-        BlackAndWhiteParameters p,
-        ref float r,
-        ref float g,
-        ref float b
-    )
+    private static void BlackAndWhite(BlackAndWhiteParameters p, ref float r, ref float g, ref float b)
     {
         // max/mid/min decomposition weighted by the hue sliders (doc 06 §Black & White).
         float mx = System.Math.Max(r, System.Math.Max(g, b)),
@@ -178,21 +149,10 @@ public sealed class FunctionalAdjustment : CompiledAdjustment
         float mid = r + g + b - mx - mn;
         float wPrimary = HueWeight(p, mx, r, g, b),
             wSecondary = HueWeight(p, mid, r, g, b);
-        float gray = System.Math.Clamp(
-            mn + wSecondary * (mid - mn) + wPrimary * (mx - mid),
-            0f,
-            1f
-        );
+        float gray = System.Math.Clamp(mn + wSecondary * (mid - mn) + wPrimary * (mx - mid), 0f, 1f);
         if (p.Tint)
         {
-            HslMath.RgbToHsl(
-                p.TintColor.R / 255f,
-                p.TintColor.G / 255f,
-                p.TintColor.B / 255f,
-                out float th,
-                out float ts,
-                out _
-            );
+            HslMath.RgbToHsl(p.TintColor.R / 255f, p.TintColor.G / 255f, p.TintColor.B / 255f, out float th, out float ts, out _);
             HslMath.HslToRgb(th, ts, gray, out r, out g, out b);
         }
         else
@@ -202,13 +162,7 @@ public sealed class FunctionalAdjustment : CompiledAdjustment
     }
 
     // Selects the slider (as a -2..3 multiplier, from the validated -200..300 range) of the channel that currently equals `component`.
-    private static float HueWeight(
-        BlackAndWhiteParameters p,
-        float component,
-        float r,
-        float g,
-        float b
-    )
+    private static float HueWeight(BlackAndWhiteParameters p, float component, float r, float g, float b)
     {
         double pick =
             component == r ? p.Reds

@@ -1,5 +1,5 @@
-using Darkraise.Imaging.Formats;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Formats;
 
 namespace Darkraise.Imaging.Formats.Hardening;
 
@@ -14,9 +14,7 @@ public ref struct SafeBinaryReader(ReadOnlySpan<byte> data)
     private ReadOnlySpan<byte> Take(int count)
     {
         if (count < 0 || (long)Position + count > _data.Length)
-            throw new MalformedFileException(
-                $"Read of {count} at {Position} overruns {_data.Length}-byte input."
-            );
+            throw new MalformedFileException($"Read of {count} at {Position} overruns {_data.Length}-byte input.");
         var slice = _data.Slice(Position, count);
         Position += count;
         return slice;

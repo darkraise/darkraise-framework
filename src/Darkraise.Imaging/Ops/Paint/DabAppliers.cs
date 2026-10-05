@@ -101,9 +101,7 @@ internal static class TipStamp
             {
                 float dx = x + 0.5f - cx;
                 float dist = MathF.Sqrt(dx * dx + dy * dy);
-                float tip = antiAliased
-                    ? DabTip.Analytic(dist, radius, dab.TipHardness)
-                    : DabTip.Threshold(dist, radius);
+                float tip = antiAliased ? DabTip.Analytic(dist, radius, dab.TipHardness) : DabTip.Threshold(dist, radius);
                 if (tip > 0f)
                 {
                     bufs.Accumulate(x, y, dab.Flow, tip);
@@ -118,23 +116,19 @@ internal sealed class PaintApplier : IDabApplier
 {
     public PaintCompositeMode Mode => PaintCompositeMode.PaintColor;
 
-    public void Stamp(in Dab dab, StrokeBuffers bufs, SizeI surface) =>
-        TipStamp.Run(dab, bufs, surface, antiAliased: true);
+    public void Stamp(in Dab dab, StrokeBuffers bufs, SizeI surface) => TipStamp.Run(dab, bufs, surface, antiAliased: true);
 }
 
 internal sealed class PencilApplier : IDabApplier
 {
     public PaintCompositeMode Mode => PaintCompositeMode.PaintColor;
 
-    public void Stamp(in Dab dab, StrokeBuffers bufs, SizeI surface) =>
-        TipStamp.Run(dab, bufs, surface, antiAliased: false);
+    public void Stamp(in Dab dab, StrokeBuffers bufs, SizeI surface) => TipStamp.Run(dab, bufs, surface, antiAliased: false);
 }
 
 internal sealed class EraseApplier(bool toBackground) : IDabApplier
 {
-    public PaintCompositeMode Mode =>
-        toBackground ? PaintCompositeMode.EraseBackground : PaintCompositeMode.EraseAlpha;
+    public PaintCompositeMode Mode => toBackground ? PaintCompositeMode.EraseBackground : PaintCompositeMode.EraseAlpha;
 
-    public void Stamp(in Dab dab, StrokeBuffers bufs, SizeI surface) =>
-        TipStamp.Run(dab, bufs, surface, antiAliased: true);
+    public void Stamp(in Dab dab, StrokeBuffers bufs, SizeI surface) => TipStamp.Run(dab, bufs, surface, antiAliased: true);
 }

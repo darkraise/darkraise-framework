@@ -1,6 +1,6 @@
 using System.Collections.Immutable;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Documents;
 
 namespace Darkraise.Imaging.Formats;
 

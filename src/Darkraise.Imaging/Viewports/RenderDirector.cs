@@ -1,9 +1,9 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using Darkraise.Imaging.Compositing;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Diagnostics;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Scheduling;
 using Darkraise.Imaging.Tiles;
@@ -42,12 +42,7 @@ internal sealed class RenderDirector : IDisposable
     private readonly ConditionalWeakTable<ViewportView, State> _state = new();
     private readonly Lock _viewportsGate = new();
 
-    public RenderDirector(
-        Document doc,
-        WorkerPool pool,
-        Compositor compositor,
-        EngineDiagnostics diag
-    )
+    public RenderDirector(Document doc, WorkerPool pool, Compositor compositor, EngineDiagnostics diag)
     {
         _doc = doc;
         _pool = pool;
@@ -136,17 +131,7 @@ internal sealed class RenderDirector : IDisposable
                     {
                         try
                         {
-                            RenderPass(
-                                vp,
-                                rev,
-                                stamp,
-                                spec,
-                                fullFrame,
-                                dirtyDoc,
-                                preview: true,
-                                generation,
-                                token
-                            );
+                            RenderPass(vp, rev, stamp, spec, fullFrame, dirtyDoc, preview: true, generation, token);
                         }
                         catch (OperationCanceledException)
                         {
@@ -164,17 +149,7 @@ internal sealed class RenderDirector : IDisposable
                                 {
                                     try
                                     {
-                                        RenderPass(
-                                            vp,
-                                            rev,
-                                            stamp,
-                                            spec,
-                                            fullFrame,
-                                            dirtyDoc,
-                                            preview: false,
-                                            generation,
-                                            token
-                                        );
+                                        RenderPass(vp, rev, stamp, spec, fullFrame, dirtyDoc, preview: false, generation, token);
                                     }
                                     catch (OperationCanceledException)
                                     {
@@ -226,8 +201,7 @@ internal sealed class RenderDirector : IDisposable
             outDirty,
             preview,
             generation,
-            (buffer, stride, region) =>
-                CompositeInto(rev, stamp, level, spec, buffer, stride, region, ct),
+            (buffer, stride, region) => CompositeInto(rev, stamp, level, spec, buffer, stride, region, ct),
             outline
         );
     }
@@ -283,30 +257,14 @@ internal sealed class RenderDirector : IDisposable
         // commands kept a 0.04 ms median under a continuous 24 MP composite, indistinguishable from the
         // serial loop. The cap is the measured optimum rather than headroom for the lanes — beyond one
         // worker per core the composite gets slower (24 ms at six, 27 ms at eight over 64 tiles).
-        var options = new ParallelOptions
-        {
-            CancellationToken = ct,
-            MaxDegreeOfParallelism = Environment.ProcessorCount,
-        };
+        var options = new ParallelOptions { CancellationToken = ct, MaxDegreeOfParallelism = Environment.ProcessorCount };
         try
         {
             Parallel.For(
                 0,
                 tiles.Length,
                 options,
-                i =>
-                    CompositeTileInto(
-                        rev,
-                        stamp,
-                        level,
-                        tiles[i],
-                        spec,
-                        buffer,
-                        stride,
-                        region,
-                        bpp,
-                        ct
-                    )
+                i => CompositeTileInto(rev, stamp, level, tiles[i], spec, buffer, stride, region, bpp, ct)
             );
         }
         catch (AggregateException)
@@ -394,10 +352,7 @@ internal sealed class RenderDirector : IDisposable
             (int)Math.Ceiling(x1) - (int)Math.Floor(x0),
             (int)Math.Ceiling(y1) - (int)Math.Floor(y0)
         );
-        return RectI.Intersect(
-            rect,
-            new RectI(0, 0, spec.OutputPixels.Width, spec.OutputPixels.Height)
-        );
+        return RectI.Intersect(rect, new RectI(0, 0, spec.OutputPixels.Width, spec.OutputPixels.Height));
     }
 
     private static RectI OutputToLevelDoc(ViewportSpec spec, RectI output, int level)
@@ -410,12 +365,7 @@ internal sealed class RenderDirector : IDisposable
         double ly1 = (spec.DocumentRect.Y + output.Bottom * invScale) * levelScale;
         int x0 = (int)Math.Floor(lx0),
             y0 = (int)Math.Floor(ly0);
-        return new RectI(
-            x0,
-            y0,
-            Math.Max(0, (int)Math.Ceiling(lx1) - x0),
-            Math.Max(0, (int)Math.Ceiling(ly1) - y0)
-        );
+        return new RectI(x0, y0, Math.Max(0, (int)Math.Ceiling(lx1) - x0), Math.Max(0, (int)Math.Ceiling(ly1) - y0));
     }
 
     // Nearest-neighbour copy of the tile's level-k extent ∩ region into the BGRA8 output buffer.
@@ -452,15 +402,9 @@ internal sealed class RenderDirector : IDisposable
         double by1 = ((double)(ty0 + tileSize) * scaleToDoc - spec.DocumentRect.Y) * spec.Scale;
 
         int startX = Math.Max(Math.Max(region.X, 0), (int)Math.Floor(bx0));
-        int endX = Math.Min(
-            Math.Min(region.Right, spec.OutputPixels.Width),
-            (int)Math.Ceiling(bx1)
-        );
+        int endX = Math.Min(Math.Min(region.Right, spec.OutputPixels.Width), (int)Math.Ceiling(bx1));
         int startY = Math.Max(Math.Max(region.Y, 0), (int)Math.Floor(by0));
-        int endY = Math.Min(
-            Math.Min(region.Bottom, spec.OutputPixels.Height),
-            (int)Math.Ceiling(by1)
-        );
+        int endY = Math.Min(Math.Min(region.Bottom, spec.OutputPixels.Height), (int)Math.Ceiling(by1));
 
         for (int oy = startY; oy < endY; oy++)
         {

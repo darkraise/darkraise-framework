@@ -29,10 +29,7 @@ internal sealed class TileRasterSink(TileStore store) : IRasterSink, IDisposable
         if (_writer is not null)
             throw new InvalidOperationException("Begin was already called on this sink.");
         if (format != TileFormat.Bgra8 && format != TileFormat.Bgra16)
-            throw new ArgumentException(
-                $"A decoder must write Bgra8 or Bgra16, not {format}.",
-                nameof(format)
-            );
+            throw new ArgumentException($"A decoder must write Bgra8 or Bgra16, not {format}.", nameof(format));
         DocumentLimits.CheckDimensions(size.Width, size.Height);
 
         _size = size;
@@ -48,9 +45,7 @@ internal sealed class TileRasterSink(TileStore store) : IRasterSink, IDisposable
         if (_writer is null || _band is null)
             throw new InvalidOperationException("Begin has not been called on this sink.");
         if (y != _nextRow)
-            throw new InvalidOperationException(
-                $"Rows must arrive top-down: expected row {_nextRow}, got {y}."
-            );
+            throw new InvalidOperationException($"Rows must arrive top-down: expected row {_nextRow}, got {y}.");
         if (rowCount < 0 || y + rowCount > _size.Height)
             throw new ArgumentOutOfRangeException(nameof(rowCount));
         ArgumentOutOfRangeException.ThrowIfLessThan(stride, _stride);
@@ -70,9 +65,7 @@ internal sealed class TileRasterSink(TileStore store) : IRasterSink, IDisposable
         if (_writer is null)
             throw new InvalidOperationException("Begin has not been called on this sink.");
         if (_nextRow != _size.Height)
-            throw new InvalidOperationException(
-                $"Only {_nextRow} of {_size.Height} rows were written."
-            );
+            throw new InvalidOperationException($"Only {_nextRow} of {_size.Height} rows were written.");
         Flush();
         return new DecodedImage(_writer.Complete(out delta), _format, ExifOrientation: 1);
     }
@@ -81,14 +74,7 @@ internal sealed class TileRasterSink(TileStore store) : IRasterSink, IDisposable
     {
         if (_bandFill == 0)
             return;
-        SurfaceIngest.WriteBands(
-            _writer!,
-            _band.AsSpan(0, _bandFill * _stride),
-            _bandY,
-            _bandFill,
-            _stride,
-            _format
-        );
+        SurfaceIngest.WriteBands(_writer!, _band.AsSpan(0, _bandFill * _stride), _bandY, _bandFill, _stride, _format);
         _bandY += _bandFill;
         _bandFill = 0;
     }

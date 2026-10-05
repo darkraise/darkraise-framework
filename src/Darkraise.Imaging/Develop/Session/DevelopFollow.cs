@@ -43,10 +43,7 @@ internal static class DevelopFollow
             && moved is not null
             && before.FindLayer(state.BaseLayerId) is RasterLayer old
             && !ReferenceEquals(old.Surface, moved.Surface)
-            && (
-                ReferenceEquals(old.Surface, state.Source.Pixels)
-                || ReferenceEquals(old.Surface, state.CommittedPixels)
-            )
+            && (ReferenceEquals(old.Surface, state.Source.Pixels) || ReferenceEquals(old.Surface, state.CommittedPixels))
         )
             next = next with
             {

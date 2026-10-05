@@ -1,10 +1,10 @@
 using System.Collections.Immutable;
 using System.Numerics;
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Selections.Commands;
-using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Selections.Commands;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms;
 
 namespace Darkraise.Imaging.Selections;
 
@@ -55,11 +55,7 @@ internal sealed class TransformSelectionSession : ITransformSelectionSession
     private SelectionOutline _previewOutline;
     private int _terminal;
 
-    private TransformSelectionSession(
-        Document doc,
-        ulong baseVersion,
-        ImmutableArray<SelectionPolyline> baseOutline
-    )
+    private TransformSelectionSession(Document doc, ulong baseVersion, ImmutableArray<SelectionPolyline> baseOutline)
     {
         _doc = doc;
         _baseVersion = baseVersion;
@@ -147,12 +143,9 @@ internal sealed class TransformSelectionSession : ITransformSelectionSession
     public async Task<CommandResult> CommitAsync(CancellationToken ct = default)
     {
         if (Interlocked.Exchange(ref _terminal, 1) != 0)
-            throw new InvalidOperationException(
-                "the transform-selection session is already closed"
-            );
+            throw new InvalidOperationException("the transform-selection session is already closed");
         _doc.ClearActiveTransformSelection(this);
-        return await _doc.CommitInteractiveAsync(new TransformSelectionCommitCommand(_matrix), ct)
-            .ConfigureAwait(false);
+        return await _doc.CommitInteractiveAsync(new TransformSelectionCommitCommand(_matrix), ct).ConfigureAwait(false);
     }
 
     public void Cancel() => CancelAsync().GetAwaiter().GetResult();
@@ -191,12 +184,7 @@ internal sealed class TransformSelectionCommitCommand(Matrix3x2D matrix) : Docum
                 "Transform selection requires an active selection."
             );
 
-        var canvasRect = new RectI(
-            0,
-            0,
-            ctx.Revision.CanvasSize.Width,
-            ctx.Revision.CanvasSize.Height
-        );
+        var canvasRect = new RectI(0, 0, ctx.Revision.CanvasSize.Width, ctx.Revision.CanvasSize.Height);
         var moved = Resampler.Resample(
             active.Mask.Surface,
             TransformModel.Affine(matrix),

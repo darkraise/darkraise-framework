@@ -8,8 +8,7 @@ public sealed class LayerTreeCompositeProvider : ICompositeProvider
 {
     private readonly ConcurrentDictionary<TileFormat, LayerCompositor> _byFormat = new();
 
-    private LayerCompositor For(TileFormat format) =>
-        _byFormat.GetOrAdd(format, f => new LayerCompositor(f));
+    private LayerCompositor For(TileFormat format) => _byFormat.GetOrAdd(format, f => new LayerCompositor(f));
 
     public bool RenderBaseTile(DocumentRevision revision, TileIndex tile, Span<byte> dst)
     {
@@ -25,12 +24,7 @@ public sealed class LayerTreeCompositeProvider : ICompositeProvider
     /// show what the preview changes are drawn this way; every other tile is derived exactly as before, so no
     /// draft tile ever lands outside the region the preview dirties.
     /// </summary>
-    public bool TryRenderLevelTile(
-        DocumentRevision revision,
-        int level,
-        TileIndex tile,
-        Span<byte> dst
-    )
+    public bool TryRenderLevelTile(DocumentRevision revision, int level, TileIndex tile, Span<byte> dst)
     {
         if (revision.TransformPreview is not { } preview || !preview.TouchesTile(level, tile))
             return false;

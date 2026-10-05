@@ -8,11 +8,7 @@ namespace Darkraise.Imaging.Selections;
 // holds it imposes no lifetime coupling.
 public sealed class SelectionOutline
 {
-    public SelectionOutline(
-        ulong selectionVersion,
-        ImmutableArray<SelectionPolyline> polylines,
-        bool isTruncated
-    )
+    public SelectionOutline(ulong selectionVersion, ImmutableArray<SelectionPolyline> polylines, bool isTruncated)
     {
         SelectionVersion = selectionVersion;
         Polylines = polylines;

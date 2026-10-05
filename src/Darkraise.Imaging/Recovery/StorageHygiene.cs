@@ -8,11 +8,7 @@ namespace Darkraise.Imaging.Recovery;
 // (EngineRuntime wiring). Every deletion this type performs is gated on SessionLock.IsDead first — a live
 // session (this process's own, or a concurrently running instance sharing the same directories) is never
 // touched, mirroring RecoveryManager.ScanAsync's own liveness filter.
-internal sealed class StorageHygiene(
-    string recoveryRoot,
-    string scratchRoot,
-    RecoveryOptions options
-)
+internal sealed class StorageHygiene(string recoveryRoot, string scratchRoot, RecoveryOptions options)
 {
     private const string ScratchPrefix = "darkfoto-scratch-";
     private const string ScratchSuffix = ".dat";
@@ -140,9 +136,7 @@ internal sealed class StorageHygiene(
         }
 
         bool clean = probe.State == RecoveryStoreState.Clean;
-        bool expired =
-            DateTime.UtcNow - probe.LastSnapshotUtc
-            > TimeSpan.FromDays(options.RecoveryRetentionDays);
+        bool expired = DateTime.UtcNow - probe.LastSnapshotUtc > TimeSpan.FromDays(options.RecoveryRetentionDays);
         if (!clean && !expired)
             return; // dirty/unreadable, still within retention: kept for the relaunch recovery flow
 
@@ -301,8 +295,7 @@ internal sealed class StorageHygiene(
         {
             return new DriveInfo(Path.GetPathRoot(Path.GetFullPath(path))!).AvailableFreeSpace;
         }
-        catch (Exception ex)
-            when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
         {
             return long.MaxValue;
         }
@@ -314,8 +307,7 @@ internal sealed class StorageHygiene(
         {
             return new DriveInfo(Path.GetPathRoot(Path.GetFullPath(path))!).TotalSize;
         }
-        catch (Exception ex)
-            when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
         {
             return 0;
         }

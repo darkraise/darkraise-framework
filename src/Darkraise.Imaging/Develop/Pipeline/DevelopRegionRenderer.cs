@@ -1,6 +1,6 @@
 using System.Buffers.Binary;
-using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Transforms;
 
 namespace Darkraise.Imaging.Develop;
 
@@ -98,18 +98,7 @@ internal static class DevelopRegionRenderer
         int stride = box.Width * bpp;
         if (plan.HasSpatial)
         {
-            SpatialTileRenderer.RenderRegion(
-                plan,
-                source,
-                coarse,
-                level,
-                box,
-                developed,
-                stride,
-                pool,
-                ct,
-                placement: placement
-            );
+            SpatialTileRenderer.RenderRegion(plan, source, coarse, level, box, developed, stride, pool, ct, placement: placement);
             return;
         }
         using var pixels = new LevelPixels(source, level, ct);
@@ -163,14 +152,8 @@ internal static class DevelopRegionRenderer
         int maxVal = is16 ? 65535 : 255;
         double invMax = 1.0 / maxVal;
         // The editor's own scale rule (Resampler.ResampleDirect), so a straighten's weights match its.
-        double scaleX = Math.Max(
-                1.0,
-                Math.Sqrt(inverse.M11 * inverse.M11 + inverse.M21 * inverse.M21)
-            ),
-            scaleY = Math.Max(
-                1.0,
-                Math.Sqrt(inverse.M12 * inverse.M12 + inverse.M22 * inverse.M22)
-            );
+        double scaleX = Math.Max(1.0, Math.Sqrt(inverse.M11 * inverse.M11 + inverse.M21 * inverse.M21)),
+            scaleY = Math.Max(1.0, Math.Sqrt(inverse.M12 * inverse.M12 + inverse.M22 * inverse.M22));
         var wx = new double[Resampler.MaxCount(filter, scaleX)];
         var wy = new double[Resampler.MaxCount(filter, scaleY)];
         for (int j = 0; j < region.Height; j++)
@@ -218,15 +201,7 @@ internal static class DevelopRegionRenderer
         }
     }
 
-    private static void Read(
-        byte[] pixels,
-        int offset,
-        bool is16,
-        out int r,
-        out int g,
-        out int b,
-        out int a
-    )
+    private static void Read(byte[] pixels, int offset, bool is16, out int r, out int g, out int b, out int a)
     {
         if (!is16)
         {

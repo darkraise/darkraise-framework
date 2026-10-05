@@ -1,9 +1,9 @@
 using System.Buffers.Binary;
 using System.Numerics;
+using Darkraise.Imaging;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Hardening;
 using Darkraise.Imaging.Formats.Ingest;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 
@@ -43,17 +43,7 @@ public static class DibV5
             h = size.Height;
         int stride = w * 4; // 32bpp rows are already 4-byte aligned; no padding needed
         var buf = new byte[V5HeaderSize + (long)stride * h];
-        WriteV5Header(
-            buf,
-            w,
-            h,
-            BiBitfields,
-            bitCount: 32,
-            DefaultRedMask,
-            DefaultGreenMask,
-            DefaultBlueMask,
-            DefaultAlphaMask
-        );
+        WriteV5Header(buf, w, h, BiBitfields, bitCount: 32, DefaultRedMask, DefaultGreenMask, DefaultBlueMask, DefaultAlphaMask);
         // DIB rows are bottom-up by convention (positive height); our BGRA8 byte order already matches the
         // B/G/R/A mask layout above exactly, so each row is a straight copy with only the row order flipped.
         for (int y = 0; y < h; y++)
@@ -91,19 +81,13 @@ public static class DibV5
         return buf;
     }
 
-    internal static (TileSurface Surface, bool HasAlpha) Decode(
-        ReadOnlySpan<byte> bytes,
-        TileStore store,
-        bool legacy
-    )
+    internal static (TileSurface Surface, bool HasAlpha) Decode(ReadOnlySpan<byte> bytes, TileStore store, bool legacy)
     {
         var reader = new SafeBinaryReader(bytes);
         uint headerSize = reader.ReadU32LE();
         uint expectedHeaderSize = legacy ? LegacyHeaderSize : V5HeaderSize;
         if (headerSize != expectedHeaderSize)
-            throw new MalformedFileException(
-                $"Unexpected DIB header size {headerSize} (expected {expectedHeaderSize})."
-            );
+            throw new MalformedFileException($"Unexpected DIB header size {headerSize} (expected {expectedHeaderSize}).");
 
         int width = (int)reader.ReadU32LE();
         int height = (int)reader.ReadU32LE();
@@ -231,10 +215,7 @@ public static class DibV5
                 {
                     int so = srcRow + x * 4;
                     uint pixel = (uint)(
-                        pixelData[so]
-                        | (pixelData[so + 1] << 8)
-                        | (pixelData[so + 2] << 16)
-                        | (pixelData[so + 3] << 24)
+                        pixelData[so] | (pixelData[so + 1] << 8) | (pixelData[so + 2] << 16) | (pixelData[so + 3] << 24)
                     );
                     int di = destRow + x * 4;
                     dest[di] = (byte)((pixel & b) >> bShift);
@@ -257,12 +238,7 @@ public static class DibV5
             }
         }
 
-        var surfaceBase = TileSurface.CreateUniform(
-            new SizeI(width, absHeight),
-            TileFormat.Bgra8,
-            0ul,
-            store
-        );
+        var surfaceBase = TileSurface.CreateUniform(new SizeI(width, absHeight), TileFormat.Bgra8, 0ul, store);
         var writer = new SurfaceWriter(surfaceBase, store);
         try
         {
@@ -282,12 +258,7 @@ public static class DibV5
     // Compared against the masks this decoder RESOLVED rather than the raw header fields: those differ
     // only when a BI_BITFIELDS header declared all three as zero, and a producer that packs a block in
     // that state writes the conventional masks into it — which is what the resolution above substitutes.
-    private static bool RepeatsChannelMasks(
-        ReadOnlySpan<byte> candidate,
-        uint redMask,
-        uint greenMask,
-        uint blueMask
-    ) =>
+    private static bool RepeatsChannelMasks(ReadOnlySpan<byte> candidate, uint redMask, uint greenMask, uint blueMask) =>
         BinaryPrimitives.ReadUInt32LittleEndian(candidate) == redMask
         && BinaryPrimitives.ReadUInt32LittleEndian(candidate[4..]) == greenMask
         && BinaryPrimitives.ReadUInt32LittleEndian(candidate[8..]) == blueMask;
@@ -318,21 +289,12 @@ public static class DibV5
             throw new FileFormatException($"Invalid encode dimensions {size.Width}x{size.Height}.");
         long needed = (long)size.Width * size.Height * 4;
         if (pixels.Length < needed)
-            throw new FileFormatException(
-                $"Pixel buffer too small for {size.Width}x{size.Height}: {pixels.Length} < {needed}."
-            );
+            throw new FileFormatException($"Pixel buffer too small for {size.Width}x{size.Height}: {pixels.Length} < {needed}.");
     }
 
-    private static int RowStride(int width, int bytesPerPixel) =>
-        ((width * bytesPerPixel + 3) / 4) * 4;
+    private static int RowStride(int width, int bytesPerPixel) => ((width * bytesPerPixel + 3) / 4) * 4;
 
-    private static void WriteLegacyHeader(
-        byte[] buf,
-        int width,
-        int height,
-        uint compression,
-        ushort bitCount
-    )
+    private static void WriteLegacyHeader(byte[] buf, int width, int height, uint compression, ushort bitCount)
     {
         WriteU32Le(buf, 0, LegacyHeaderSize);
         WriteI32Le(buf, 4, width);
@@ -387,8 +349,7 @@ public static class DibV5
         buf[offset + 3] = (byte)(value >> 24);
     }
 
-    private static void WriteI32Le(byte[] buf, int offset, int value) =>
-        WriteU32Le(buf, offset, unchecked((uint)value));
+    private static void WriteI32Le(byte[] buf, int offset, int value) => WriteU32Le(buf, offset, unchecked((uint)value));
 
     private static void WriteU16Le(byte[] buf, int offset, ushort value)
     {

@@ -56,8 +56,7 @@ public sealed record DcpProfile(
     /// <see cref="ColorMatrix1"/> and <see cref="ColorMatrix2"/> in reciprocal temperature when
     /// <see cref="IsDualIlluminant"/>, and <see cref="ColorMatrix1"/> unchanged otherwise.
     /// </summary>
-    public float[] ColorMatrixAt(double temperatureK) =>
-        InterpolatedAt(ColorMatrix1, ColorMatrix2, temperatureK);
+    public float[] ColorMatrixAt(double temperatureK) => InterpolatedAt(ColorMatrix1, ColorMatrix2, temperatureK);
 
     /// <summary>
     /// The forward matrix at <paramref name="temperatureK"/>, interpolated the same way as
@@ -67,9 +66,7 @@ public sealed record DcpProfile(
     /// optional, and many profiles omit them.
     /// </summary>
     public float[]? ForwardMatrixAt(double temperatureK) =>
-        ForwardMatrix1 is null
-            ? null
-            : InterpolatedAt(ForwardMatrix1, ForwardMatrix2, temperatureK);
+        ForwardMatrix1 is null ? null : InterpolatedAt(ForwardMatrix1, ForwardMatrix2, temperatureK);
 
     /// <summary>
     /// The hue/saturation/value mapping table at <paramref name="temperatureK"/>, blended between

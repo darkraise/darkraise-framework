@@ -66,8 +66,7 @@ public sealed class LinkedLayer : PlacedLayer // external-file-backed placed con
 
     public string LinkPath { get; }
 
-    internal override LayerNode WithCommon(in LayerCommon c) =>
-        new LinkedLayer(c, Content, LinkPath);
+    internal override LayerNode WithCommon(in LayerCommon c) => new LinkedLayer(c, Content, LinkPath);
 }
 
 public sealed class FillLayer : LayerNode

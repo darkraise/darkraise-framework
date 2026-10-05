@@ -24,8 +24,7 @@ public abstract record TransformTarget
 
     public static TransformTarget Layers(ImmutableArray<LayerId> ids) => new LayersTarget(ids);
 
-    public static TransformTarget SelectionPixels(LayerId sourceLayer) =>
-        new SelectionPixelsTarget(sourceLayer);
+    public static TransformTarget SelectionPixels(LayerId sourceLayer) => new SelectionPixelsTarget(sourceLayer);
 }
 
 internal sealed record LayersTarget(ImmutableArray<LayerId> Ids) : TransformTarget;
@@ -52,8 +51,7 @@ public sealed record TransformDescriptor
         "CA1822:Mark members as static",
         Justification = "Part of the TransformDescriptor instance surface (doc 08 §Public API sketch)."
     )]
-    public InteractiveDescriptor Interactive =>
-        new("Free Transform", InteractiveCoalescing.LatestWins);
+    public InteractiveDescriptor Interactive => new("Free Transform", InteractiveCoalescing.LatestWins);
 }
 
 /// <summary>A live Free Transform, Distort or Perspective gesture.</summary>
@@ -114,8 +112,7 @@ internal sealed class TransformHandler : IDisposable
 
     internal bool SupportsPerspective { get; }
 
-    internal static bool IsInvertible(in Matrix3x2D matrix) =>
-        Math.Abs(matrix.Determinant) >= SingularEpsilon;
+    internal static bool IsInvertible(in Matrix3x2D matrix) => Math.Abs(matrix.Determinant) >= SingularEpsilon;
 
     // A homography resamples raster pixels; text, shapes and placed content refuse it through their own
     // transform adapter, and a group can take it only if every descendant can.
@@ -127,19 +124,12 @@ internal sealed class TransformHandler : IDisposable
             _ => false,
         };
 
-    internal static bool SupportsPerspectiveFor(
-        DocumentRevision revision,
-        TransformTarget target
-    ) =>
+    internal static bool SupportsPerspectiveFor(DocumentRevision revision, TransformTarget target) =>
         target is LayersTarget lt
         && !lt.Ids.IsDefaultOrEmpty
         && lt.Ids.All(id => revision.FindLayer(id) is { } node && SupportsHomography(node));
 
-    public static TransformHandler Create(
-        DocumentRevision baseline,
-        TransformDescriptor desc,
-        TileStore store
-    )
+    public static TransformHandler Create(DocumentRevision baseline, TransformDescriptor desc, TileStore store)
     {
         ArgumentNullException.ThrowIfNull(desc.Target);
 
@@ -159,16 +149,10 @@ internal sealed class TransformHandler : IDisposable
                 foreach (var id in lt.Ids)
                 {
                     if (id == LayerId.Root)
-                        throw new InvalidLayerOperationException(
-                            LayerOperationError.ModifyRoot,
-                            "cannot transform the root"
-                        );
+                        throw new InvalidLayerOperationException(LayerOperationError.ModifyRoot, "cannot transform the root");
                     var node =
                         baseline.FindLayer(id)
-                        ?? throw new InvalidLayerOperationException(
-                            LayerOperationError.UnknownLayer,
-                            $"No layer {id.Value}."
-                        );
+                        ?? throw new InvalidLayerOperationException(LayerOperationError.UnknownLayer, $"No layer {id.Value}.");
                     ValidateSubtree(node);
                     Collect(node, mapped, surfaces, ref outset);
                     perspective &= SupportsHomography(node);
@@ -215,10 +199,7 @@ internal sealed class TransformHandler : IDisposable
                         "Transforming selection pixels requires a raster source layer."
                     );
                 if ((src.Locks & LayerLocks.Pixels) != 0)
-                    throw new LayerLockedException(
-                        src.Locks,
-                        $"Layer {src.Name} is locked for Pixels."
-                    );
+                    throw new LayerLockedException(src.Locks, $"Layer {src.Name} is locked for Pixels.");
                 var floatPixels = FloatingPixels.Lift(baseline, spt.SourceLayer, store);
                 try
                 {
@@ -244,10 +225,7 @@ internal sealed class TransformHandler : IDisposable
                 );
             }
             default:
-                throw new InvalidTransformException(
-                    TransformErrorReason.TargetNotTransformable,
-                    "Unknown transform target."
-                );
+                throw new InvalidTransformException(TransformErrorReason.TargetNotTransformable, "Unknown transform target.");
         }
     }
 
@@ -277,12 +255,7 @@ internal sealed class TransformHandler : IDisposable
             y0 = _sourceBounds.Y,
             x1 = _sourceBounds.X + _sourceBounds.Width,
             y1 = _sourceBounds.Y + _sourceBounds.Height;
-        var sourceQuad = new QuadD(
-            new PointD(x0, y0),
-            new PointD(x1, y0),
-            new PointD(x1, y1),
-            new PointD(x0, y1)
-        );
+        var sourceQuad = new QuadD(new PointD(x0, y0), new PointD(x1, y0), new PointD(x1, y1), new PointD(x0, y1));
         return TransformGeometry.SolveHomography(sourceQuad, destCorners);
     }
 
@@ -297,10 +270,7 @@ internal sealed class TransformHandler : IDisposable
     private static void ValidateSubtree(LayerNode node)
     {
         if ((node.Locks & (LayerLocks.Position | LayerLocks.Pixels)) != 0)
-            throw new LayerLockedException(
-                node.Locks,
-                $"Layer {node.Name} is locked against transform (Position/Pixels)."
-            );
+            throw new LayerLockedException(node.Locks, $"Layer {node.Name} is locked against transform (Position/Pixels).");
         switch (node)
         {
             case RasterLayer:
@@ -328,14 +298,7 @@ internal sealed class TransformHandler : IDisposable
     internal TransformPreview CreatePreview(SizeI canvas, in PreviewMap map) =>
         _float is { } f
             ? TransformPreview.ForFloat(canvas, f, _effectsOutset, map, _cache)
-            : TransformPreview.ForLayers(
-                canvas,
-                _mappedIds,
-                _sourceBounds,
-                _effectsOutset,
-                map,
-                _cache
-            );
+            : TransformPreview.ForLayers(canvas, _mappedIds, _sourceBounds, _effectsOutset, map, _cache);
 
     /// <summary>Builds every tile of the target's surfaces at <paramref name="level"/>, stopping on cancel.</summary>
     internal void WarmUp(int level, CancellationToken ct)
@@ -393,10 +356,7 @@ internal sealed class TransformSession : ITransformSession
         _doc = doc;
         _handler = handler;
         _kind = (int)handler.Kind;
-        WarmUp =
-            previewLevelHint > 0
-                ? Task.Run(() => handler.WarmUp(previewLevelHint, _warmCancel.Token))
-                : Task.CompletedTask;
+        WarmUp = previewLevelHint > 0 ? Task.Run(() => handler.WarmUp(previewLevelHint, _warmCancel.Token)) : Task.CompletedTask;
     }
 
     public bool SupportsPerspective => _handler.SupportsPerspective;
@@ -454,10 +414,7 @@ internal sealed class TransformSession : ITransformSession
     {
         PreviewMap map;
         lock (_gate)
-            map =
-                Kind == TransformKind.Homography
-                    ? PreviewMap.Perspective(_latestHomography)
-                    : PreviewMap.Affine(_latestMatrix);
+            map = Kind == TransformKind.Homography ? PreviewMap.Perspective(_latestHomography) : PreviewMap.Affine(_latestMatrix);
         return new TransformPreviewCommand(_handler, map);
     }
 
@@ -503,8 +460,7 @@ internal sealed class TransformSession : ITransformSession
                 var preview = CurrentPreviewCommand();
                 try
                 {
-                    await _doc.PreviewInteractiveAsync(preview, CancellationToken.None)
-                        .ConfigureAwait(false);
+                    await _doc.PreviewInteractiveAsync(preview, CancellationToken.None).ConfigureAwait(false);
                 }
                 catch
                 {
@@ -610,8 +566,7 @@ internal sealed class TransformSession : ITransformSession
 
 // The live preview: the pinned baseline carrying the gesture's map, and a dirty mark over everything the map
 // can change. No pixel work happens here; the compositor draws the moved picture from the preview it carries.
-internal sealed class TransformPreviewCommand(TransformHandler handler, PreviewMap map)
-    : DocumentCommand
+internal sealed class TransformPreviewCommand(TransformHandler handler, PreviewMap map) : DocumentCommand
 {
     public override string DisplayName => "Free Transform";
 

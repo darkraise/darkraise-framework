@@ -8,17 +8,9 @@ namespace Darkraise.Imaging.Documents;
 
 public interface ILayerThumbnailRenderer
 {
-    ValueTask<ThumbnailBitmap> RenderLayerThumbnailAsync(
-        LayerId id,
-        int maxSize,
-        CancellationToken ct
-    );
+    ValueTask<ThumbnailBitmap> RenderLayerThumbnailAsync(LayerId id, int maxSize, CancellationToken ct);
 
-    ValueTask<ThumbnailBitmap> RenderMaskThumbnailAsync(
-        LayerId id,
-        int maxSize,
-        CancellationToken ct
-    );
+    ValueTask<ThumbnailBitmap> RenderMaskThumbnailAsync(LayerId id, int maxSize, CancellationToken ct);
 }
 
 public sealed class LayerThumbnailRenderer(Document document) : ILayerThumbnailRenderer
@@ -30,11 +22,7 @@ public sealed class LayerThumbnailRenderer(Document document) : ILayerThumbnailR
     // layer's cached bitmap (or vice versa) instead of rendering its own.
     private readonly ConcurrentDictionary<(uint, ulong, int, bool), ThumbnailBitmap> _cache = new();
 
-    public ValueTask<ThumbnailBitmap> RenderLayerThumbnailAsync(
-        LayerId id,
-        int maxSize,
-        CancellationToken ct
-    )
+    public ValueTask<ThumbnailBitmap> RenderLayerThumbnailAsync(LayerId id, int maxSize, CancellationToken ct)
     {
         // Pin the revision for the read's whole lifetime: this runs synchronously on the caller's
         // thread while a concurrent Publish Releases the previous revision, so without a pin the
@@ -44,10 +32,7 @@ public sealed class LayerThumbnailRenderer(Document document) : ILayerThumbnailR
         {
             var node =
                 rev.FindLayer(id)
-                ?? throw new InvalidLayerOperationException(
-                    LayerOperationError.UnknownLayer,
-                    $"No layer {id.Value}"
-                );
+                ?? throw new InvalidLayerOperationException(LayerOperationError.UnknownLayer, $"No layer {id.Value}");
             var key = (id.Value, node.ContentVersion, maxSize, false); // latest-wins caching (doc 02)
             if (_cache.TryGetValue(key, out var cached))
                 return new ValueTask<ThumbnailBitmap>(cached);
@@ -68,11 +53,7 @@ public sealed class LayerThumbnailRenderer(Document document) : ILayerThumbnailR
         }
     }
 
-    public ValueTask<ThumbnailBitmap> RenderMaskThumbnailAsync(
-        LayerId id,
-        int maxSize,
-        CancellationToken ct
-    )
+    public ValueTask<ThumbnailBitmap> RenderMaskThumbnailAsync(LayerId id, int maxSize, CancellationToken ct)
     {
         // Same pin discipline as RenderLayerThumbnailAsync above, for the same reason: this runs
         // synchronously on the caller's thread while a concurrent Publish Releases the previous
@@ -82,10 +63,7 @@ public sealed class LayerThumbnailRenderer(Document document) : ILayerThumbnailR
         {
             var node =
                 rev.FindLayer(id)
-                ?? throw new InvalidLayerOperationException(
-                    LayerOperationError.UnknownLayer,
-                    $"No layer {id.Value}"
-                );
+                ?? throw new InvalidLayerOperationException(LayerOperationError.UnknownLayer, $"No layer {id.Value}");
             var mask = node.Mask;
             if (mask is null)
                 return new ValueTask<ThumbnailBitmap>(ThumbnailBitmap.Glyph);
@@ -109,27 +87,16 @@ public sealed class LayerThumbnailRenderer(Document document) : ILayerThumbnailR
 
     // Shared by both downsamplers: only the per-pixel read differs between them, so keeping this
     // arithmetic in one place stops a future fix to the box math from being applied to just one.
-    private static (int Width, int Height) FitLongEdge(
-        int sourceWidth,
-        int sourceHeight,
-        int maxSize
-    )
+    private static (int Width, int Height) FitLongEdge(int sourceWidth, int sourceHeight, int maxSize)
     {
         double scale = (double)maxSize / Math.Max(sourceWidth, sourceHeight);
-        return (
-            Math.Max(1, (int)Math.Round(sourceWidth * scale)),
-            Math.Max(1, (int)Math.Round(sourceHeight * scale))
-        );
+        return (Math.Max(1, (int)Math.Round(sourceWidth * scale)), Math.Max(1, (int)Math.Round(sourceHeight * scale)));
     }
 
     // The half-open source span [Start, End) averaged into one target pixel. End is clamped to at
     // least Start + 1 so an upscale (target extent > source extent) still covers one source pixel
     // rather than an empty box, which would divide by a zero sample count.
-    private static (int Start, int End) SourceSpan(
-        int targetIndex,
-        int targetExtent,
-        int sourceExtent
-    )
+    private static (int Start, int End) SourceSpan(int targetIndex, int targetExtent, int sourceExtent)
     {
         int start = targetIndex * sourceExtent / targetExtent;
         return (start, Math.Max(start + 1, (targetIndex + 1) * sourceExtent / targetExtent));

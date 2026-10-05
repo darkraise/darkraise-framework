@@ -4,8 +4,7 @@ namespace Darkraise.Imaging.Adjustments;
 
 public abstract class CompiledAdjustment
 {
-    protected CompiledAdjustment(AdjustmentParameters p, PixelDepth depth) =>
-        (Parameters, Depth) = (p, depth);
+    protected CompiledAdjustment(AdjustmentParameters p, PixelDepth depth) => (Parameters, Depth) = (p, depth);
 
     public AdjustmentParameters Parameters { get; }
     public PixelDepth Depth { get; }
@@ -16,18 +15,11 @@ public abstract class CompiledAdjustment
         p.Validate();
         return p switch
         {
-            InvertParameters
-            or LevelsParameters
-            or CurvesParameters
-            or BrightnessContrastParameters
-            or ExposureParameters => LutAdjustment.Build(p, depth),
-            HueSaturationParameters
-            or VibranceParameters
-            or ColorBalanceParameters
-            or BlackAndWhiteParameters => FunctionalAdjustment.Build(p, depth),
-            _ => throw new System.NotSupportedException(
-                $"{p.Kind} compilation lands in a later stage"
-            ),
+            InvertParameters or LevelsParameters or CurvesParameters or BrightnessContrastParameters or ExposureParameters =>
+                LutAdjustment.Build(p, depth),
+            HueSaturationParameters or VibranceParameters or ColorBalanceParameters or BlackAndWhiteParameters =>
+                FunctionalAdjustment.Build(p, depth),
+            _ => throw new System.NotSupportedException($"{p.Kind} compilation lands in a later stage"),
         };
     }
 }

@@ -40,19 +40,9 @@ public sealed class ShapeParametricContent : IParametricContent, IBufferParametr
         if (region.IsEmpty)
             return;
         if (request.Target.Format.Depth == PixelDepth.Unorm16)
-            WriteToTarget16(
-                request.Target,
-                region,
-                Accumulate16(region, request.Scale),
-                region.Width
-            );
+            WriteToTarget16(request.Target, region, Accumulate16(region, request.Scale), region.Width);
         else
-            WriteToTarget8(
-                request.Target,
-                region,
-                Accumulate8(region, request.Scale),
-                region.Width
-            );
+            WriteToTarget8(request.Target, region, Accumulate8(region, request.Scale), region.Width);
     }
 
     // Read-only compositor sink (doc 07 buffer seam): the same fill/stroke accumulation as Rasterize written
@@ -76,10 +66,7 @@ public sealed class ShapeParametricContent : IParametricContent, IBufferParametr
 
     // Shared coverage build: flatten and device-transform the geometry once, then rasterize the fill and
     // stroke coverage masks for the region. Depth-independent — the per-depth paint follows in Accumulate.
-    private (byte[]? Fill, byte[]? Stroke, Matrix3x2D Inverse, RectD DocBounds) BuildCoverage(
-        RectI region,
-        double scale
-    )
+    private (byte[]? Fill, byte[]? Stroke, Matrix3x2D Inverse, RectD DocBounds) BuildCoverage(RectI region, double scale)
     {
         var device = Matrix3x2D.Scale(scale, scale) * _content.Transform;
         var inverse = device.Invert();
@@ -165,14 +152,7 @@ public sealed class ShapeParametricContent : IParametricContent, IBufferParametr
         {
             foreach (var sp in subpaths)
                 if (sp.Closed)
-                    ShapeStrokeBuilder.AddClosedStroke(
-                        edges,
-                        sp,
-                        width,
-                        stroke.Alignment,
-                        dash,
-                        dashOffset
-                    );
+                    ShapeStrokeBuilder.AddClosedStroke(edges, sp, width, stroke.Alignment, dash, dashOffset);
         }
         if (edges.Count == 0)
             return null;
@@ -181,14 +161,7 @@ public sealed class ShapeParametricContent : IParametricContent, IBufferParametr
         return cov;
     }
 
-    private static void ApplyPaint8(
-        PaintSpec paint,
-        byte[] cov,
-        RectI region,
-        byte[] acc,
-        Matrix3x2D inverse,
-        RectD docBounds
-    )
+    private static void ApplyPaint8(PaintSpec paint, byte[] cov, RectI region, byte[] acc, Matrix3x2D inverse, RectD docBounds)
     {
         int rw = region.Width,
             rh = region.Height;
@@ -237,14 +210,7 @@ public sealed class ShapeParametricContent : IParametricContent, IBufferParametr
     // 16-bit sibling of ApplyPaint8: gradient samples flow straight from Sample16 into the 16-bit
     // accumulator (no Quantize8, no dither — 16-bit output is never dithered), solid colors expand
     // losslessly (color*257).
-    private static void ApplyPaint16(
-        PaintSpec paint,
-        byte[] cov,
-        RectI region,
-        ushort[] acc,
-        Matrix3x2D inverse,
-        RectD docBounds
-    )
+    private static void ApplyPaint16(PaintSpec paint, byte[] cov, RectI region, ushort[] acc, Matrix3x2D inverse, RectD docBounds)
     {
         int rw = region.Width,
             rh = region.Height;
@@ -485,19 +451,12 @@ public sealed class ShapeParametricContent : IParametricContent, IBufferParametr
                 inflate = Math.Max(inflate, ArrowReach(ln.EndCap, w));
             }
         }
-        var infl = new RectD(
-            g.X - inflate,
-            g.Y - inflate,
-            g.Width + 2 * inflate,
-            g.Height + 2 * inflate
-        );
+        var infl = new RectD(g.X - inflate, g.Y - inflate, g.Width + 2 * inflate, g.Height + 2 * inflate);
         return TransformBounds(infl, _content.Transform);
     }
 
     private static double ArrowReach(ArrowheadSpec spec, double width) =>
-        spec.Kind == ArrowheadKind.None
-            ? 0
-            : Math.Max(spec.LengthFactor, spec.WidthFactor / 2.0) * width;
+        spec.Kind == ArrowheadKind.None ? 0 : Math.Max(spec.LengthFactor, spec.WidthFactor / 2.0) * width;
 
     private static RectD LineBounds(PointD a, PointD b)
     {

@@ -27,10 +27,7 @@ public sealed class WandSelectCommand : DocumentCommand
     )
     {
         if (!sampleAllLayers && layer is null)
-            throw new ArgumentException(
-                "layer is required when sampleAllLayers is false.",
-                nameof(layer)
-            );
+            throw new ArgumentException("layer is required when sampleAllLayers is false.", nameof(layer));
         _seed = seed;
         _tolerance = tolerance;
         _contiguous = contiguous;
@@ -44,12 +41,7 @@ public sealed class WandSelectCommand : DocumentCommand
 
     protected internal override DocumentRevision Apply(CommandContext ctx)
     {
-        var canvasRect = new RectI(
-            0,
-            0,
-            ctx.Revision.CanvasSize.Width,
-            ctx.Revision.CanvasSize.Height
-        );
+        var canvasRect = new RectI(0, 0, ctx.Revision.CanvasSize.Width, ctx.Revision.CanvasSize.Height);
         if (!canvasRect.Contains(_seed))
             throw new InvalidSelectionOperationException(
                 SelectionErrorReason.SeedOutsideCanvas,
@@ -64,28 +56,12 @@ public sealed class WandSelectCommand : DocumentCommand
         var seedColor = source.Sample(_seed.X, _seed.Y);
         int tolNative = is16 ? _tolerance * 257 : _tolerance;
 
-        var region = RegionGrow.Grow(
-            source,
-            _seed,
-            seedColor,
-            tolNative,
-            _contiguous,
-            _antiAlias,
-            ctx.Revision.CanvasSize,
-            ctx
-        );
+        var region = RegionGrow.Grow(source, _seed, seedColor, tolNative, _contiguous, _antiAlias, ctx.Revision.CanvasSize, ctx);
 
         var current = ctx.Revision.Selection.Active.IsActive
             ? ctx.Revision.Selection.Active.Mask
             : MaskSurface.CreateUniform(ctx.Revision.CanvasSize, 0);
-        var combined = MaskCombine.Combine(
-            current,
-            region,
-            _mode,
-            canvasRect,
-            ctx.Store,
-            out var combineDelta
-        );
+        var combined = MaskCombine.Combine(current, region, _mode, canvasRect, ctx.Store, out var combineDelta);
         ctx.RecordDelta(combineDelta);
         ctx.MarkDirty(canvasRect);
         return ctx.With(selection: SelectionResult.From(ctx, combined));

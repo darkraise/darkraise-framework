@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Tiles;
 
 namespace Darkraise.Imaging.Transforms.Commands;
@@ -54,13 +54,10 @@ internal static class OrthoTransform
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
 
-    internal static OrthoOp From(FlipAxis axis) =>
-        axis == FlipAxis.Horizontal ? OrthoOp.FlipH : OrthoOp.FlipV;
+    internal static OrthoOp From(FlipAxis axis) => axis == FlipAxis.Horizontal ? OrthoOp.FlipH : OrthoOp.FlipV;
 
     internal static SizeI DestDims(OrthoOp op, SizeI src) =>
-        op is OrthoOp.Cw90 or OrthoOp.Ccw90
-            ? new SizeI(src.Height, src.Width)
-            : new SizeI(src.Width, src.Height);
+        op is OrthoOp.Cw90 or OrthoOp.Ccw90 ? new SizeI(src.Height, src.Width) : new SizeI(src.Width, src.Height);
 
     // Destination→source gather. Derived (and each verified against its inverse) so that a full turn of
     // 90s, or a doubled flip/180, is the identity permutation:
@@ -192,11 +189,7 @@ internal static class OrthoTransform
     internal static MaskSurface PermuteMask(MaskSurface mask, OrthoOp op, CommandContext ctx) =>
         MaskSurface.FromSurface(Permute(mask.Surface, op, ctx));
 
-    internal static ImmutableArray<Guide> RemapGuides(
-        OrthoOp op,
-        ImmutableArray<Guide> guides,
-        SizeI canvas
-    )
+    internal static ImmutableArray<Guide> RemapGuides(OrthoOp op, ImmutableArray<Guide> guides, SizeI canvas)
     {
         if (guides.Length == 0)
             return guides;
@@ -209,21 +202,11 @@ internal static class OrthoTransform
             double p = g.Position;
             (GuideOrientation o, double np) = op switch
             {
-                OrthoOp.Cw90 => horizontal
-                    ? (GuideOrientation.Vertical, ch - p)
-                    : (GuideOrientation.Horizontal, p),
-                OrthoOp.Ccw90 => horizontal
-                    ? (GuideOrientation.Vertical, p)
-                    : (GuideOrientation.Horizontal, cw - p),
-                OrthoOp.Half => horizontal
-                    ? (GuideOrientation.Horizontal, ch - p)
-                    : (GuideOrientation.Vertical, cw - p),
-                OrthoOp.FlipH => horizontal
-                    ? (GuideOrientation.Horizontal, p)
-                    : (GuideOrientation.Vertical, cw - p),
-                _ => horizontal
-                    ? (GuideOrientation.Horizontal, ch - p)
-                    : (GuideOrientation.Vertical, p),
+                OrthoOp.Cw90 => horizontal ? (GuideOrientation.Vertical, ch - p) : (GuideOrientation.Horizontal, p),
+                OrthoOp.Ccw90 => horizontal ? (GuideOrientation.Vertical, p) : (GuideOrientation.Horizontal, cw - p),
+                OrthoOp.Half => horizontal ? (GuideOrientation.Horizontal, ch - p) : (GuideOrientation.Vertical, cw - p),
+                OrthoOp.FlipH => horizontal ? (GuideOrientation.Horizontal, p) : (GuideOrientation.Vertical, cw - p),
+                _ => horizontal ? (GuideOrientation.Horizontal, ch - p) : (GuideOrientation.Vertical, p),
             };
             b.Add(g with { Orientation = o, Position = np });
         }
@@ -311,8 +294,7 @@ public sealed class FlipCanvasCommand(FlipAxis axis) : DocumentCommand
 {
     public override string DisplayName => "Flip Canvas";
 
-    protected internal override DocumentRevision Apply(CommandContext ctx) =>
-        CanvasOrtho.Apply(ctx, OrthoTransform.From(axis));
+    protected internal override DocumentRevision Apply(CommandContext ctx) => CanvasOrtho.Apply(ctx, OrthoTransform.From(axis));
 }
 
 // Shared whole-canvas exact-permutation apply for both rotate-90/180 and flip. Every canvas-sized raster
@@ -339,11 +321,7 @@ internal static class CanvasOrtho
             channels: channels,
             selection: selection,
             canvasSize: newCanvas,
-            develop: Develop.DevelopFollow.After(
-                rev,
-                OrthoTransform.CanvasContentMatrix(op, oldCanvas),
-                root
-            )
+            develop: Develop.DevelopFollow.After(rev, OrthoTransform.CanvasContentMatrix(op, oldCanvas), root)
         );
     }
 
@@ -357,17 +335,11 @@ internal static class CanvasOrtho
             return channels;
         var b = ImmutableArray.CreateBuilder<AlphaChannel>(channels.Length);
         foreach (var ch in channels)
-            b.Add(
-                new AlphaChannel(ch.Id, ch.Name, OrthoTransform.PermuteMask(ch.Surface, op, ctx))
-            );
+            b.Add(new AlphaChannel(ch.Id, ch.Name, OrthoTransform.PermuteMask(ch.Surface, op, ctx)));
         return b.ToImmutable();
     }
 
-    private static DocumentSelection TransformSelection(
-        CommandContext ctx,
-        OrthoOp op,
-        DocumentSelection sel
-    )
+    private static DocumentSelection TransformSelection(CommandContext ctx, OrthoOp op, DocumentSelection sel)
     {
         if (!sel.Active.IsActive && sel.Stored is null && sel.QuickMask is null)
             return sel;
@@ -389,10 +361,7 @@ internal static class CanvasOrtho
 
     private sealed class Walker(CommandContext ctx, OrthoOp op, SizeI oldCanvas)
     {
-        private readonly Matrix3x2D _contentMatrix = OrthoTransform.CanvasContentMatrix(
-            op,
-            oldCanvas
-        );
+        private readonly Matrix3x2D _contentMatrix = OrthoTransform.CanvasContentMatrix(op, oldCanvas);
 
         internal GroupLayer Rewrite(GroupLayer root) => (GroupLayer)Node(root);
 
@@ -403,12 +372,7 @@ internal static class CanvasOrtho
             {
                 case RasterLayer r:
                     var surface = OrthoTransform.Permute(r.Surface, op, ctx);
-                    var offset = OrthoTransform.CanvasOffset(
-                        op,
-                        r.Offset,
-                        r.Surface.Size,
-                        oldCanvas
-                    );
+                    var offset = OrthoTransform.CanvasOffset(op, r.Offset, r.Surface.Size, oldCanvas);
                     return new RasterLayer(Bump(common), surface, offset);
                 case GroupLayer g:
                     var b = g.Children.ToBuilder();
@@ -433,21 +397,12 @@ internal static class CanvasOrtho
                 return c;
             }
             var mask = OrthoTransform.PermuteMask(c.Mask.Surface, op, ctx);
-            var offset = OrthoTransform.CanvasOffset(
-                op,
-                c.Mask.Offset,
-                c.Mask.Surface.Size,
-                oldCanvas
-            );
+            var offset = OrthoTransform.CanvasOffset(op, c.Mask.Offset, c.Mask.Surface.Size, oldCanvas);
             changed = true;
             return c with { Mask = c.Mask.With(surface: mask, offset: offset) };
         }
 
-        private LayerCommon Bump(in LayerCommon c) =>
-            c with
-            {
-                ContentVersion = ctx.NextContentVersion(),
-            };
+        private LayerCommon Bump(in LayerCommon c) => c with { ContentVersion = ctx.NextContentVersion() };
     }
 }
 
@@ -469,9 +424,7 @@ public sealed class RotateLayersCommand(
         if (kind == RotationKind.Arbitrary)
         {
             double radians = arbitraryDegrees * Math.PI / 180.0;
-            var root = new PerLayerResampleWalker(ctx, targets, radians, filter).Rewrite(
-                ctx.Revision.Root
-            );
+            var root = new PerLayerResampleWalker(ctx, targets, radians, filter).Rewrite(ctx.Revision.Root);
             ctx.MarkWholeCanvas();
             return ctx.With(
                 root: root,
@@ -481,10 +434,7 @@ public sealed class RotateLayersCommand(
                     (old, _) =>
                         Matrix3x2D.Rotation(
                             radians,
-                            new PointD(
-                                old.Offset.X + old.Surface.Size.Width / 2.0,
-                                old.Offset.Y + old.Surface.Size.Height / 2.0
-                            )
+                            new PointD(old.Offset.X + old.Surface.Size.Width / 2.0, old.Offset.Y + old.Surface.Size.Height / 2.0)
                         )
                 )
             );
@@ -538,10 +488,7 @@ internal static class LayerTargets
     internal static HashSet<LayerId> Validate(CommandContext ctx, ImmutableArray<LayerId> ids)
     {
         if (ids.IsDefaultOrEmpty)
-            throw new InvalidTransformException(
-                TransformErrorReason.EmptyTarget,
-                "No layers were specified for the transform."
-            );
+            throw new InvalidTransformException(TransformErrorReason.EmptyTarget, "No layers were specified for the transform.");
         var set = new HashSet<LayerId>();
         foreach (var id in ids)
         {
@@ -599,25 +546,14 @@ internal sealed class PerLayerOrthoWalker(CommandContext ctx, HashSet<LayerId> t
         if (r.Common.Mask is { } mask)
         {
             var maskSurface = OrthoTransform.PermuteMask(mask.Surface, op, ctx);
-            var maskOffset = OrthoTransform.LayerOffset(
-                op,
-                mask.Offset,
-                mask.Surface.Size,
-                c2x,
-                c2y
-            );
+            var maskOffset = OrthoTransform.LayerOffset(op, mask.Offset, mask.Surface.Size, c2x, c2y);
             common = common with { Mask = mask.With(surface: maskSurface, offset: maskOffset) };
         }
         return new RasterLayer(common, surface, offset);
     }
 }
 
-internal sealed class PerLayerResampleWalker(
-    CommandContext ctx,
-    HashSet<LayerId> targets,
-    double radians,
-    ResampleFilter filter
-)
+internal sealed class PerLayerResampleWalker(CommandContext ctx, HashSet<LayerId> targets, double radians, ResampleFilter filter)
 {
     internal GroupLayer Rewrite(GroupLayer root) => (GroupLayer)Node(root, out _);
 
@@ -651,22 +587,13 @@ internal sealed class PerLayerResampleWalker(
 
     private RasterLayer Transform(RasterLayer r)
     {
-        var center = new PointD(
-            r.Offset.X + r.Surface.Size.Width / 2.0,
-            r.Offset.Y + r.Surface.Size.Height / 2.0
-        );
+        var center = new PointD(r.Offset.X + r.Surface.Size.Width / 2.0, r.Offset.Y + r.Surface.Size.Height / 2.0);
         var rotate = Matrix3x2D.Rotation(radians, center);
         var (surface, offset) = SurfaceResample.Rotate(ctx, r.Surface, r.Offset, rotate, filter);
         var common = r.Common with { ContentVersion = ctx.NextContentVersion() };
         if (r.Common.Mask is { } mask)
         {
-            var (maskSurface, maskOffset) = SurfaceResample.RotateMask(
-                ctx,
-                mask.Surface,
-                mask.Offset,
-                rotate,
-                filter
-            );
+            var (maskSurface, maskOffset) = SurfaceResample.RotateMask(ctx, mask.Surface, mask.Offset, rotate, filter);
             common = common with { Mask = mask.With(surface: maskSurface, offset: maskOffset) };
         }
         return new RasterLayer(common, surface, offset);
@@ -831,10 +758,7 @@ internal static class SurfaceResample
                 "Perspective transform maps a source corner to infinity (horizon crossing)."
             );
         double invW = 1.0 / w;
-        return new PointD(
-            (h.H11 * x + h.H12 * y + h.H13) * invW,
-            (h.H21 * x + h.H22 * y + h.H23) * invW
-        );
+        return new PointD((h.H11 * x + h.H12 * y + h.H13) * invW, (h.H21 * x + h.H22 * y + h.H23) * invW);
     }
 }
 
@@ -844,11 +768,7 @@ internal static class SurfaceResample
 // orthogonal ops, and an arbitrary angle would leave axis-aligned guides no longer axis-aligned.
 internal static class ArbitraryRotate
 {
-    internal static DocumentRevision Apply(
-        CommandContext ctx,
-        double degrees,
-        ResampleFilter filter
-    )
+    internal static DocumentRevision Apply(CommandContext ctx, double degrees, ResampleFilter filter)
     {
         var rev = ctx.Revision;
         var oldCanvas = rev.CanvasSize;
@@ -902,14 +822,7 @@ internal static class ArbitraryRotate
         var b = ImmutableArray.CreateBuilder<AlphaChannel>(channels.Length);
         foreach (var ch in channels)
         {
-            var mask = SurfaceResample.RotateCanvasMask(
-                ctx,
-                ch.Surface,
-                docToNew,
-                destBounds,
-                filter,
-                out _
-            );
+            var mask = SurfaceResample.RotateCanvasMask(ctx, ch.Surface, docToNew, destBounds, filter, out _);
             b.Add(new AlphaChannel(ch.Id, ch.Name, mask));
         }
         return b.ToImmutable();
@@ -947,14 +860,7 @@ internal static class ArbitraryRotate
         }
         var stored = sel.Stored is null
             ? null
-            : SurfaceResample.RotateCanvasMask(
-                ctx,
-                sel.Stored,
-                docToNew,
-                destBounds,
-                ResampleFilter.Bilinear,
-                out _
-            );
+            : SurfaceResample.RotateCanvasMask(ctx, sel.Stored, docToNew, destBounds, ResampleFilter.Bilinear, out _);
         var quickMask = sel.QuickMask is null
             ? null
             : sel.QuickMask with
@@ -974,12 +880,7 @@ internal static class ArbitraryRotate
     // Internal (not private): reused as-is by CropCommand's straighten step (X6), which rotates every
     // layer + mask about the crop rect's own center via this SAME matrix-driven walk — only the pivot
     // differs (crop rect center vs. canvas center) and whether the canvas itself expands afterward.
-    internal sealed class Walker(
-        CommandContext ctx,
-        Matrix3x2D docToNew,
-        ResampleFilter filter,
-        LayerId? skip = null
-    )
+    internal sealed class Walker(CommandContext ctx, Matrix3x2D docToNew, ResampleFilter filter, LayerId? skip = null)
     {
         internal GroupLayer Rewrite(GroupLayer root) => (GroupLayer)Node(root);
 
@@ -990,19 +891,9 @@ internal static class ArbitraryRotate
             {
                 case RasterLayer kept when kept.Id == skip:
                     // Develop rebuilds this layer from its source; only its mask moves with the rest.
-                    return new RasterLayer(
-                        maskChanged ? Bump(common) : common,
-                        kept.Surface,
-                        kept.Offset
-                    );
+                    return new RasterLayer(maskChanged ? Bump(common) : common, kept.Surface, kept.Offset);
                 case RasterLayer r:
-                    var (surface, offset) = SurfaceResample.Rotate(
-                        ctx,
-                        r.Surface,
-                        r.Offset,
-                        docToNew,
-                        filter
-                    );
+                    var (surface, offset) = SurfaceResample.Rotate(ctx, r.Surface, r.Offset, docToNew, filter);
                     return new RasterLayer(Bump(common), surface, offset);
                 case GroupLayer g:
                     var b = g.Children.ToBuilder();
@@ -1021,21 +912,11 @@ internal static class ArbitraryRotate
                 changed = false;
                 return c;
             }
-            var (mask, offset) = SurfaceResample.RotateMask(
-                ctx,
-                c.Mask.Surface,
-                c.Mask.Offset,
-                docToNew,
-                filter
-            );
+            var (mask, offset) = SurfaceResample.RotateMask(ctx, c.Mask.Surface, c.Mask.Offset, docToNew, filter);
             changed = true;
             return c with { Mask = c.Mask.With(surface: mask, offset: offset) };
         }
 
-        private LayerCommon Bump(in LayerCommon c) =>
-            c with
-            {
-                ContentVersion = ctx.NextContentVersion(),
-            };
+        private LayerCommon Bump(in LayerCommon c) => c with { ContentVersion = ctx.NextContentVersion() };
     }
 }

@@ -12,8 +12,7 @@ public enum DocumentLifecycle
     Closed,
 }
 
-public sealed class DocumentLifecycleEventArgs(Document document, DocumentLifecycle change)
-    : EventArgs
+public sealed class DocumentLifecycleEventArgs(Document document, DocumentLifecycle change) : EventArgs
 {
     public Document Document { get; } = document;
     public DocumentLifecycle Change { get; } = change;
@@ -80,17 +79,8 @@ public sealed partial class DocumentManager
             content,
             new PointI(0, 0)
         );
-        var root = GroupLayer
-            .NewRoot(size)
-            .WithChildren(ImmutableArray.Create<LayerNode>(background0));
-        var rev0 = DocumentRevision.CreateInitial(
-            new RevisionId(0),
-            size,
-            ppi,
-            depth,
-            profile,
-            root
-        );
+        var root = GroupLayer.NewRoot(size).WithChildren(ImmutableArray.Create<LayerNode>(background0));
+        var rev0 = DocumentRevision.CreateInitial(new RevisionId(0), size, ppi, depth, profile, root);
         var doc = new Document(_runtime, DocumentId.New(), rev0);
         _docs[doc.Id] = doc;
         Changed?.Invoke(this, new DocumentLifecycleEventArgs(doc, DocumentLifecycle.Opened));
@@ -120,17 +110,11 @@ public sealed partial class DocumentManager
         // overload leaves Store null outright. Either surface adopts without complaint and only fails at
         // the first render — as a null reference, or as another document's pixels.
         if (!ReferenceEquals(content.Store, _runtime.Store))
-            throw new ArgumentException(
-                "Surface was not created by this engine runtime's tile store.",
-                nameof(content)
-            );
+            throw new ArgumentException("Surface was not created by this engine runtime's tile store.", nameof(content));
         // A mismatch would leave DocumentRevision.Format (derived from depth) disagreeing with every
         // tile in the tree, which reads as wrong pixels rather than as a failure.
         if (content.Format != ColorMapping.ToTileFormat(depth))
-            throw new ArgumentException(
-                $"Surface format {content.Format.Depth} does not match depth {depth}.",
-                nameof(depth)
-            );
+            throw new ArgumentException($"Surface format {content.Format.Depth} does not match depth {depth}.", nameof(depth));
         // Revision-0 is a single background raster under the root. LayerId(1) is fixed here because
         // the RevisionChain (owner of NextLayerId) does not exist until Document is constructed; the
         // chain seeds its allocator from this tree so the next allocated id is 2.
@@ -151,17 +135,8 @@ public sealed partial class DocumentManager
             content,
             new PointI(0, 0)
         );
-        var root = GroupLayer
-            .NewRoot(size)
-            .WithChildren(ImmutableArray.Create<LayerNode>(background0));
-        var rev0 = DocumentRevision.CreateInitial(
-            new RevisionId(0),
-            size,
-            ppi,
-            depth,
-            profile,
-            root
-        );
+        var root = GroupLayer.NewRoot(size).WithChildren(ImmutableArray.Create<LayerNode>(background0));
+        var rev0 = DocumentRevision.CreateInitial(new RevisionId(0), size, ppi, depth, profile, root);
         Document? doc = null;
         try
         {

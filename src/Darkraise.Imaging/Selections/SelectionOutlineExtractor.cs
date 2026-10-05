@@ -24,11 +24,7 @@ public static class SelectionOutlineExtractor
     // level = 2^level subsampling of the mask. Coordinates are emitted in document space
     // (level coordinates x 2^level). Over-budget extractions re-run one level coarser and flag the
     // returned (coarser) result IsTruncated.
-    public static SelectionOutline Extract(
-        DocumentRevision revision,
-        RectI viewportDocRect,
-        int level
-    )
+    public static SelectionOutline Extract(DocumentRevision revision, RectI viewportDocRect, int level)
     {
         var active = revision.Selection.Active;
         if (!active.IsActive)
@@ -38,12 +34,7 @@ public static class SelectionOutlineExtractor
         return ExtractRecursive(active.Mask, active.Version, clip, level);
     }
 
-    private static SelectionOutline ExtractRecursive(
-        MaskSurface mask,
-        ulong version,
-        RectI clip,
-        int level
-    )
+    private static SelectionOutline ExtractRecursive(MaskSurface mask, ulong version, RectI clip, int level)
     {
         var nodes = new List<Vector2>();
         var edges = new List<(int U, int V)>();
@@ -84,13 +75,7 @@ public static class SelectionOutlineExtractor
         null, // 15
     ];
 
-    private static void RunCellPass(
-        MaskSurface mask,
-        RectI clip,
-        int level,
-        List<Vector2> nodes,
-        List<(int, int)> edges
-    )
+    private static void RunCellPass(MaskSurface mask, RectI clip, int level, List<Vector2> nodes, List<(int, int)> edges)
     {
         if (clip.IsEmpty)
             return;
@@ -134,17 +119,7 @@ public static class SelectionOutlineExtractor
                 for (int s = 0; s < segs.Length; s += 2)
                 {
                     int u = EdgeNode(segs[s], cx, cy, scale, half, baseCol, baseRow, map, nodes);
-                    int v = EdgeNode(
-                        segs[s + 1],
-                        cx,
-                        cy,
-                        scale,
-                        half,
-                        baseCol,
-                        baseRow,
-                        map,
-                        nodes
-                    );
+                    int v = EdgeNode(segs[s + 1], cx, cy, scale, half, baseCol, baseRow, map, nodes);
                     edges.Add((u, v));
                 }
             }
@@ -165,28 +140,8 @@ public static class SelectionOutlineExtractor
         edge switch
         {
             0 => Node(cx, cy, 0, (cx * scale) + half, cy * scale, baseCol, baseRow, map, nodes), // T
-            1 => Node(
-                cx + 1,
-                cy,
-                1,
-                (cx + 1) * scale,
-                (cy * scale) + half,
-                baseCol,
-                baseRow,
-                map,
-                nodes
-            ), // R
-            2 => Node(
-                cx,
-                cy + 1,
-                0,
-                (cx * scale) + half,
-                (cy + 1) * scale,
-                baseCol,
-                baseRow,
-                map,
-                nodes
-            ), // B
+            1 => Node(cx + 1, cy, 1, (cx + 1) * scale, (cy * scale) + half, baseCol, baseRow, map, nodes), // R
+            2 => Node(cx, cy + 1, 0, (cx * scale) + half, (cy + 1) * scale, baseCol, baseRow, map, nodes), // B
             _ => Node(cx, cy, 1, cx * scale, (cy * scale) + half, baseCol, baseRow, map, nodes), // L
         };
 
@@ -219,10 +174,7 @@ public static class SelectionOutlineExtractor
     // contributing one incidence), so the segment set is a disjoint union of simple paths and cycles.
     // Degree-1 endpoints are contours cut by the clip/canvas boundary -> open polylines; the rest are
     // cycles -> closed polylines.
-    private static ImmutableArray<SelectionPolyline> TraceAndMerge(
-        List<Vector2> nodes,
-        List<(int U, int V)> edges
-    )
+    private static ImmutableArray<SelectionPolyline> TraceAndMerge(List<Vector2> nodes, List<(int U, int V)> edges)
     {
         int nc = nodes.Count;
         if (nc == 0)
@@ -272,14 +224,7 @@ public static class SelectionOutlineExtractor
         return result.ToImmutable();
     }
 
-    private static void Walk(
-        int start,
-        List<Vector2> nodes,
-        int[] adjA,
-        int[] adjB,
-        bool[] visited,
-        List<Vector2> outBuffer
-    )
+    private static void Walk(int start, List<Vector2> nodes, int[] adjA, int[] adjB, bool[] visited, List<Vector2> outBuffer)
     {
         int prev = -1,
             cur = start;
@@ -369,9 +314,7 @@ public static class SelectionOutlineExtractor
                 }
                 _tiles[tile] = e;
             }
-            return e.Uniform
-                ? e.UniformInside
-                : e.Lease!.Pixels[((py & 255) << 8) | (px & 255)] >= 128;
+            return e.Uniform ? e.UniformInside : e.Lease!.Pixels[((py & 255) << 8) | (px & 255)] >= 128;
         }
 
         public void Dispose()

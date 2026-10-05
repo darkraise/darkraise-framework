@@ -31,10 +31,7 @@ public readonly record struct AlphaStop(float Position, float Alpha, float Midpo
 
 // Independent color and alpha stop lists; interpolation is linear in the working space at >=16-bit
 // precision (doc 05). The two tracks are combined multiplicatively at evaluation.
-public sealed record GradientSpec(
-    ImmutableArray<ColorStop> ColorStops,
-    ImmutableArray<AlphaStop> AlphaStops
-);
+public sealed record GradientSpec(ImmutableArray<ColorStop> ColorStops, ImmutableArray<AlphaStop> AlphaStops);
 
 // Gradient geometry + render options. Dither travels with the placement so every re-render of a stored
 // gradient reproduces the same banding decision. Scale stretches the ramp (default 1); Reverse flips it.
@@ -56,12 +53,7 @@ public sealed record GradientPlacement
 // bit-parity of golden-feeding pixels (doc 05 dithering + determinism canon).
 public static class GradientRenderer
 {
-    public static void Render(
-        GradientSpec spec,
-        GradientPlacement placement,
-        RectD bounds,
-        SurfaceWriter target
-    )
+    public static void Render(GradientSpec spec, GradientPlacement placement, RectD bounds, SurfaceWriter target)
     {
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentNullException.ThrowIfNull(placement);
@@ -93,14 +85,7 @@ public static class GradientRenderer
             for (int y = py0; y < py1; y++)
             for (int x = px0; x < px1; x++)
             {
-                sampler.Sample16(
-                    x + 0.5,
-                    y + 0.5,
-                    out int r16,
-                    out int g16,
-                    out int b16,
-                    out int a16
-                );
+                sampler.Sample16(x + 0.5, y + 0.5, out int r16, out int g16, out int b16, out int a16);
                 int i = (y - tileY0) * ts + (x - tileX0);
                 if (wide)
                 {
@@ -146,14 +131,7 @@ public static class GradientPreview
             },
             new RectD(0, 0, 1, 1)
         );
-        sampler.Sample16(
-            Math.Clamp(position, 0.0, 1.0),
-            0.5,
-            out int r,
-            out int g,
-            out int b,
-            out int a
-        );
+        sampler.Sample16(Math.Clamp(position, 0.0, 1.0), 0.5, out int r, out int g, out int b, out int a);
         return new ColorRgba((byte)(r / 257), (byte)(g / 257), (byte)(b / 257), (byte)(a / 257));
     }
 }
@@ -291,8 +269,7 @@ internal sealed class GradientSampler : IFillSource
         return w < 0 ? 0 : (w > 65536 ? 65536 : w);
     }
 
-    private static int Lerp16(int a, int b, int w) =>
-        (int)(((long)a * (65536 - w) + (long)b * w + 32768) >> 16);
+    private static int Lerp16(int a, int b, int w) => (int)(((long)a * (65536 - w) + (long)b * w + 32768) >> 16);
 
     private static (double, double, double, double) ResolveAxis(GradientPlacement p, RectD bounds)
     {
@@ -338,12 +315,7 @@ internal sealed class GradientSampler : IFillSource
         }
     }
 
-    private static void BuildAlphaTrack(
-        ImmutableArray<AlphaStop> stops,
-        out float[] pos,
-        out int[] val,
-        out float[] mid
-    )
+    private static void BuildAlphaTrack(ImmutableArray<AlphaStop> stops, out float[] pos, out int[] val, out float[] mid)
     {
         int n = stops.IsDefaultOrEmpty ? 0 : stops.Length;
         var sorted = new AlphaStop[n];

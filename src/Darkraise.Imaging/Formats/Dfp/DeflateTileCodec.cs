@@ -6,8 +6,7 @@ namespace Darkraise.Imaging.Formats.Dfp;
 
 internal sealed class DeflateTileCodec : ITileCodec
 {
-    public int MaxEncodedLength(in TileFormat format) =>
-        format.BytesPerTile + (format.BytesPerTile / 1000) + 64;
+    public int MaxEncodedLength(in TileFormat format) => format.BytesPerTile + (format.BytesPerTile / 1000) + 64;
 
     // Per-call MemoryStream/DeflateStream allocation is the accepted v1 shape (doc-11 open
     // issue 2 resolution); pooling these for the recovery/save hot path is a later concern.
@@ -27,12 +26,7 @@ internal sealed class DeflateTileCodec : ITileCodec
         return TileEncoding.Raw;
     }
 
-    public void Decode(
-        ReadOnlySpan<byte> source,
-        TileEncoding encoding,
-        in TileFormat format,
-        Span<byte> tile
-    )
+    public void Decode(ReadOnlySpan<byte> source, TileEncoding encoding, in TileFormat format, Span<byte> tile)
     {
         if (tile.Length != format.BytesPerTile)
             throw new ArgumentException("Decode target must be exactly BytesPerTile.");
@@ -77,8 +71,6 @@ internal sealed class DeflateTileCodec : ITileCodec
         // bytes than one tile) and an over-run (bomb: more bytes remain after filling the
         // buffer) must fail closed instead of silently truncating or over-allocating.
         if (total != tile.Length || inflate.ReadByte() != -1)
-            throw new MalformedFileException(
-                "Deflate tile did not inflate to exactly one tile (bomb guard)."
-            );
+            throw new MalformedFileException("Deflate tile did not inflate to exactly one tile (bomb guard).");
     }
 }

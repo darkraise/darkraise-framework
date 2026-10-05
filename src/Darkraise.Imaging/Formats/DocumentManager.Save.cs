@@ -22,9 +22,7 @@ namespace Darkraise.Imaging.Documents
             ArgumentNullException.ThrowIfNull(document);
             ArgumentNullException.ThrowIfNull(path);
 
-            var tcs = new TaskCompletionSource<SaveResult>(
-                TaskCreationOptions.RunContinuationsAsynchronously
-            );
+            var tcs = new TaskCompletionSource<SaveResult>(TaskCreationOptions.RunContinuationsAsynchronously);
             _runtime.Workers.Enqueue(
                 EngineJob.FromAction(
                     JobLane.Background,
@@ -42,11 +40,7 @@ namespace Darkraise.Imaging.Documents
                             {
                                 using (var wic = new WicFactory())
                                 {
-                                    var writer = new DfpWriter(
-                                        new WicEncoder(wic),
-                                        _runtime.Store,
-                                        _runtime.Color
-                                    );
+                                    var writer = new DfpWriter(new WicEncoder(wic), _runtime.Store, _runtime.Color);
                                     result = writer.Write(
                                         ms,
                                         pinned,

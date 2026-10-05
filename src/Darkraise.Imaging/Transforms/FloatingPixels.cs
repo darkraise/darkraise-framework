@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Tiles;
 
 namespace Darkraise.Imaging.Transforms;
@@ -120,11 +120,7 @@ public sealed class FloatingPixels : IDisposable
     }
 
     // Lift the active selection's contents off `sourceId`. The caller guarantees an active selection.
-    internal static FloatingPixels Lift(
-        DocumentRevision baseline,
-        LayerId sourceId,
-        TileStore store
-    )
+    internal static FloatingPixels Lift(DocumentRevision baseline, LayerId sourceId, TileStore store)
     {
         if (baseline.FindLayer(sourceId) is not RasterLayer src)
             throw new InvalidLayerOperationException(
@@ -217,8 +213,7 @@ public sealed class FloatingPixels : IDisposable
     }
 
     // value × coverage / 255, rounded; coverage is byte-domain regardless of pixel depth (doc 04).
-    internal static int ScaleByCoverage(int value, int coverage) =>
-        (int)(((long)value * coverage + 127) / 255);
+    internal static int ScaleByCoverage(int value, int coverage) => (int)(((long)value * coverage + 127) / 255);
 
     // The cut applied to one source pixel: keep content×(1−coverage), which is `keepCoverage` in the
     // byte domain. Alpha only — engine surfaces hold straight RGBA, so the colour under a cleared

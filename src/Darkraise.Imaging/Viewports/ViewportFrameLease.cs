@@ -1,5 +1,5 @@
-using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Selections;
 
 namespace Darkraise.Imaging.Viewports;
 

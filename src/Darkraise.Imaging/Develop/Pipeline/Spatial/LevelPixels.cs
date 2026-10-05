@@ -70,14 +70,7 @@ internal sealed class LevelPixels : IDisposable
 
     /// <summary>Fills the planes with <see cref="CompiledDevelopPlan.Front"/> of the pixels starting at
     /// (<paramref name="x0"/>, <paramref name="y0"/>), each coordinate clamped.</summary>
-    internal void ReadFront(
-        CompiledDevelopPlan plan,
-        int x0,
-        int y0,
-        FloatPlane r,
-        FloatPlane g,
-        FloatPlane b
-    )
+    internal void ReadFront(CompiledDevelopPlan plan, int x0, int y0, FloatPlane r, FloatPlane g, FloatPlane b)
     {
         int w = r.Width,
             h = r.Height;
@@ -89,13 +82,7 @@ internal sealed class LevelPixels : IDisposable
             _ct.ThrowIfCancellationRequested();
             for (int i = 0; i < w; i++)
             {
-                Unpack(
-                    ClampedPixel(x0 + i, y0 + j),
-                    Is16,
-                    out float pr,
-                    out float pg,
-                    out float pb
-                );
+                Unpack(ClampedPixel(x0 + i, y0 + j), Is16, out float pr, out float pg, out float pb);
                 plan.Front(ref pr, ref pg, ref pb);
                 int k = j * w + i;
                 rd[k] = pr;
@@ -107,13 +94,7 @@ internal sealed class LevelPixels : IDisposable
 
     /// <summary>A BGRA pixel to unit floats, exactly as <see cref="CompiledDevelopPlan.ProcessRow"/>
     /// reads it.</summary>
-    internal static void Unpack(
-        ReadOnlySpan<byte> pixel,
-        bool is16,
-        out float r,
-        out float g,
-        out float b
-    )
+    internal static void Unpack(ReadOnlySpan<byte> pixel, bool is16, out float r, out float g, out float b)
     {
         if (!is16)
         {

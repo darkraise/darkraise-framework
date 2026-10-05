@@ -9,13 +9,7 @@ public static class PyramidMath
     // Box-average a 256² source tile into the 128² quadrant (qx,qy) of a 256² destination.
     // Deterministic — integer results are bit-identical across runs (doc 01 §Determinism), and the
     // wide 8-bit BGRA path below computes the same integer expression as the scalar loops here.
-    public static void Downsample2x2(
-        ReadOnlySpan<byte> src,
-        Span<byte> dst,
-        int qx,
-        int qy,
-        TileFormat format
-    )
+    public static void Downsample2x2(ReadOnlySpan<byte> src, Span<byte> dst, int qx, int qy, TileFormat format)
     {
         const int S = TileFormat.TileSize; // 256
         int channels = format.Channels == TileChannels.Alpha ? 1 : 4;
@@ -35,13 +29,8 @@ public static class PyramidMath
                 int doff = ((qy * (S / 2) + dy) * S + (qx * (S / 2) + dx)) * channels;
                 for (int c = 0; c < channels; c++)
                     d16[doff + c] = (ushort)(
-                        (
-                            s16[so + c]
-                            + s16[so + channels + c]
-                            + s16[so + S * channels + c]
-                            + s16[so + (S + 1) * channels + c]
-                            + 2
-                        ) / 4
+                        (s16[so + c] + s16[so + channels + c] + s16[so + S * channels + c] + s16[so + (S + 1) * channels + c] + 2)
+                        / 4
                     );
             }
         }
@@ -54,13 +43,8 @@ public static class PyramidMath
                 int doff = ((qy * (S / 2) + dy) * S + (qx * (S / 2) + dx)) * channels;
                 for (int c = 0; c < channels; c++)
                     dst[doff + c] = (byte)(
-                        (
-                            src[so + c]
-                            + src[so + channels + c]
-                            + src[so + S * channels + c]
-                            + src[so + (S + 1) * channels + c]
-                            + 2
-                        ) / 4
+                        (src[so + c] + src[so + channels + c] + src[so + S * channels + c] + src[so + (S + 1) * channels + c] + 2)
+                        / 4
                     );
             }
         }

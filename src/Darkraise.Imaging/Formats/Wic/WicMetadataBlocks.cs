@@ -95,12 +95,7 @@ internal static class WicMetadataBlocks
     /// are tried: LoadEx rejects bytes that do not match the handler, so the wrong one simply fails and
     /// the right one takes it. That also means a JPEG's EXIF lands correctly in a TIFF export and back.
     /// </remarks>
-    public static void Write(
-        WicFactory factory,
-        IWICBitmapFrameEncode frame,
-        MetadataBlocks blocks,
-        Guid container
-    )
+    public static void Write(WicFactory factory, IWICBitmapFrameEncode frame, MetadataBlocks blocks, Guid container)
     {
         if (blocks.IsEmpty || frame is not IWICMetadataBlockWriter store)
         {
@@ -129,12 +124,7 @@ internal static class WicMetadataBlocks
         }
     }
 
-    private static bool TryAdd(
-        IWICComponentFactory components,
-        IWICMetadataBlockWriter store,
-        Guid format,
-        byte[] bytes
-    )
+    private static bool TryAdd(IWICComponentFactory components, IWICMetadataBlockWriter store, Guid format, byte[] bytes)
     {
         IWICMetadataWriter? writer = null;
         nint stream = 0;
@@ -214,8 +204,7 @@ internal static class WicMetadataBlocks
 
     private static unsafe byte[]? ReadAll(nint stream)
     {
-        var s = (IStream)
-            ComWrappers.GetOrCreateObjectForComInstance(stream, CreateObjectFlags.UniqueInstance);
+        var s = (IStream)ComWrappers.GetOrCreateObjectForComInstance(stream, CreateObjectFlags.UniqueInstance);
         try
         {
             if (s.Seek(0, Wic.StreamSeekEnd, out ulong length) < 0 || length == 0)
@@ -231,11 +220,7 @@ internal static class WicMetadataBlocks
             {
                 fixed (byte* p = buffer)
                 {
-                    return
-                        s.Read((nint)p, (uint)buffer.Length, out uint read) >= 0
-                        && read == buffer.Length
-                        ? buffer
-                        : null;
+                    return s.Read((nint)p, (uint)buffer.Length, out uint read) >= 0 && read == buffer.Length ? buffer : null;
                 }
             }
         }

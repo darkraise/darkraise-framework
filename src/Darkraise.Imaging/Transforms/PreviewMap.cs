@@ -16,13 +16,7 @@ internal readonly struct PreviewMap
     private readonly Homography _forwardH;
     private readonly Homography _inverseH;
 
-    private PreviewMap(
-        bool perspective,
-        Matrix3x2D forward,
-        Matrix3x2D inverse,
-        Homography forwardH,
-        Homography inverseH
-    )
+    private PreviewMap(bool perspective, Matrix3x2D forward, Matrix3x2D inverse, Homography forwardH, Homography inverseH)
     {
         IsPerspective = perspective;
         _forward = forward;
@@ -35,11 +29,9 @@ internal readonly struct PreviewMap
 
     internal Matrix3x2D AffineForward => _forward;
 
-    internal static PreviewMap Affine(in Matrix3x2D forward) =>
-        new(false, forward, forward.Invert(), default, default);
+    internal static PreviewMap Affine(in Matrix3x2D forward) => new(false, forward, forward.Invert(), default, default);
 
-    internal static PreviewMap Perspective(in Homography forward) =>
-        new(true, default, default, forward, forward.Invert());
+    internal static PreviewMap Perspective(in Homography forward) => new(true, default, default, forward, forward.Invert());
 
     /// <summary>False on the projective map's horizon, where the source point is at infinity.</summary>
     internal bool TryInverse(PointD dest, out PointD source)

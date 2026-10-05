@@ -58,9 +58,7 @@ internal static class SpatialTileRenderer
     {
         var s = plan.Spatial;
         if (s.HasCoarse && coarse is null)
-            throw new InvalidOperationException(
-                "Clarity or dehaze is set, but no coarse result was supplied to render from."
-            );
+            throw new InvalidOperationException("Clarity or dehaze is set, but no coarse result was supplied to render from.");
         int noiseMargin = NoiseReduction.MarginAt(s, level);
         int margin = noiseMargin + Sharpening.MarginAt(s, level);
         int w = region.Width + 2 * margin,

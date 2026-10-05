@@ -1,10 +1,10 @@
 using System.Collections;
 using System.Collections.Immutable;
+using Darkraise.Imaging;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Vector;
-using Darkraise.Imaging;
-using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Transforms;
 
@@ -17,8 +17,7 @@ public enum TransformErrorReason
     EmptyTarget,
 }
 
-public sealed class InvalidTransformException(TransformErrorReason reason, string message)
-    : ImagingException(message)
+public sealed class InvalidTransformException(TransformErrorReason reason, string message) : ImagingException(message)
 {
     public TransformErrorReason Reason { get; } = reason;
 }
@@ -42,10 +41,7 @@ public readonly record struct Homography(
 
     public static Homography Identity => new(1, 0, 0, 0, 1, 0, 0, 0, 1);
 
-    public double Determinant =>
-        H11 * (H22 * H33 - H23 * H32)
-        - H12 * (H21 * H33 - H23 * H31)
-        + H13 * (H21 * H32 - H22 * H31);
+    public double Determinant => H11 * (H22 * H33 - H23 * H32) - H12 * (H21 * H33 - H23 * H31) + H13 * (H21 * H32 - H22 * H31);
 
     public PointD Project(PointD p)
     {
@@ -56,10 +52,7 @@ public readonly record struct Homography(
                 "Homography projection is undefined: the point maps to infinity (w ≈ 0)."
             );
         double invW = 1.0 / w;
-        return new PointD(
-            (H11 * p.X + H12 * p.Y + H13) * invW,
-            (H21 * p.X + H22 * p.Y + H23) * invW
-        );
+        return new PointD((H11 * p.X + H12 * p.Y + H13) * invW, (H21 * p.X + H22 * p.Y + H23) * invW);
     }
 
     public Homography Invert()
@@ -117,12 +110,7 @@ public readonly record struct Homography(
             );
 }
 
-public readonly record struct QuadD(
-    PointD TopLeft,
-    PointD TopRight,
-    PointD BottomRight,
-    PointD BottomLeft
-) : IEnumerable<PointD>
+public readonly record struct QuadD(PointD TopLeft, PointD TopRight, PointD BottomRight, PointD BottomLeft) : IEnumerable<PointD>
 {
     public IEnumerator<PointD> GetEnumerator()
     {
@@ -146,10 +134,7 @@ public static class TransformGeometry
     {
         ArgumentNullException.ThrowIfNull(revision);
         if (targets.IsDefaultOrEmpty)
-            throw new InvalidTransformException(
-                TransformErrorReason.EmptyTarget,
-                "No transform targets were specified."
-            );
+            throw new InvalidTransformException(TransformErrorReason.EmptyTarget, "No transform targets were specified.");
 
         RectI union = default;
         bool any = false;
@@ -167,22 +152,12 @@ public static class TransformGeometry
         return new RectD(union.X, union.Y, union.Width, union.Height);
     }
 
-    private static void AccumulateContentBounds(
-        LayerNode node,
-        double ppi,
-        ref RectI union,
-        ref bool any
-    )
+    private static void AccumulateContentBounds(LayerNode node, double ppi, ref RectI union, ref bool any)
     {
         switch (node)
         {
             case RasterLayer raster:
-                var bounds = new RectI(
-                    raster.Offset.X,
-                    raster.Offset.Y,
-                    raster.Surface.Size.Width,
-                    raster.Surface.Size.Height
-                );
+                var bounds = new RectI(raster.Offset.X, raster.Offset.Y, raster.Surface.Size.Width, raster.Surface.Size.Height);
                 union = any ? RectI.Union(union, bounds) : bounds;
                 any = true;
                 break;
@@ -236,12 +211,7 @@ public static class TransformGeometry
             return;
         int x = (int)Math.Floor(b.X),
             y = (int)Math.Floor(b.Y);
-        var r = new RectI(
-            x,
-            y,
-            (int)Math.Ceiling(b.X + b.Width) - x,
-            (int)Math.Ceiling(b.Y + b.Height) - y
-        );
+        var r = new RectI(x, y, (int)Math.Ceiling(b.X + b.Width) - x, (int)Math.Ceiling(b.Y + b.Height) - y);
         union = any ? RectI.Union(union, r) : r;
         any = true;
     }
@@ -466,11 +436,7 @@ public static class TransformGeometry
     public static RectD LargestInscribedRect(SizeD canvas, double angleRadians, double? aspectRatio)
     {
         if (aspectRatio is <= 0)
-            throw new ArgumentOutOfRangeException(
-                nameof(aspectRatio),
-                aspectRatio,
-                "Aspect ratio must be positive."
-            );
+            throw new ArgumentOutOfRangeException(nameof(aspectRatio), aspectRatio, "Aspect ratio must be positive.");
 
         double w = canvas.Width,
             h = canvas.Height;
@@ -480,8 +446,7 @@ public static class TransformGeometry
         double theta = NormalizeAngle(angleRadians);
         if (theta < AngleZeroEpsilon)
         {
-            bool aspectAlreadyMatchesCanvas =
-                aspectRatio is double ratio && Math.Abs(w / h - ratio) < 1e-9;
+            bool aspectAlreadyMatchesCanvas = aspectRatio is double ratio && Math.Abs(w / h - ratio) < 1e-9;
             if (aspectRatio is null || aspectAlreadyMatchesCanvas)
                 return new RectD(0, 0, w, h);
         }
@@ -544,10 +509,7 @@ public static class TransformGeometry
     {
         var topLeft = new PointD(sourceBounds.X, sourceBounds.Y);
         var topRight = new PointD(sourceBounds.X + sourceBounds.Width, sourceBounds.Y);
-        var bottomRight = new PointD(
-            sourceBounds.X + sourceBounds.Width,
-            sourceBounds.Y + sourceBounds.Height
-        );
+        var bottomRight = new PointD(sourceBounds.X + sourceBounds.Width, sourceBounds.Y + sourceBounds.Height);
         var bottomLeft = new PointD(sourceBounds.X, sourceBounds.Y + sourceBounds.Height);
         return new QuadD(
             MapCorner(model, topLeft),
@@ -562,8 +524,6 @@ public static class TransformGeometry
         {
             AffineTransform affine => affine.Matrix.Transform(point),
             PerspectiveTransform perspective => perspective.Map(point),
-            _ => throw new NotSupportedException(
-                $"MapQuad does not yet support transform model '{model.GetType().Name}'."
-            ),
+            _ => throw new NotSupportedException($"MapQuad does not yet support transform model '{model.GetType().Name}'."),
         };
 }

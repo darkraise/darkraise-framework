@@ -9,14 +9,7 @@ internal static class SurfaceIngest
     // one image-wide SurfaceWriter. Band height equals the tile size and bands start on tile-row
     // boundaries, so every tile is touched within exactly one band. Partial right/bottom tiles leave the
     // uncovered columns/rows at the writer's uniform-transparent fill.
-    public static void WriteBands(
-        SurfaceWriter writer,
-        ReadOnlySpan<byte> band,
-        int bandY,
-        int rows,
-        int stride,
-        TileFormat fmt
-    )
+    public static void WriteBands(SurfaceWriter writer, ReadOnlySpan<byte> band, int bandY, int rows, int stride, TileFormat fmt)
     {
         int bpp = fmt.BytesPerPixel;
         int tile = TileFormat.TileSize;

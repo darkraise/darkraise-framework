@@ -59,9 +59,7 @@ internal sealed class RevisionChain
         if (ReferenceEquals(Volatile.Read(ref _current), revision))
             return;
         if (!revision.TryRetain())
-            throw new InvalidOperationException(
-                "PublishVolatile target has already been released to zero"
-            );
+            throw new InvalidOperationException("PublishVolatile target has already been released to zero");
         var previous = Interlocked.Exchange(ref _current, revision);
         previous.Release(); // drop the previously-current publishing reference
     }

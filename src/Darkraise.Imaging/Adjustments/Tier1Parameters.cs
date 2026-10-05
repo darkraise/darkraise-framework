@@ -8,17 +8,13 @@ public sealed record CurveDefinition(ImmutableArray<PointD> Points)
     public void Validate()
     {
         if (Points.Length is < 2 or > 16)
-            throw new AdjustmentParameterException(
-                $"Curve needs 2..16 points (was {Points.Length})"
-            );
+            throw new AdjustmentParameterException($"Curve needs 2..16 points (was {Points.Length})");
         for (int i = 0; i < Points.Length; i++)
         {
             AdjustmentParameters.Range("curve.x", Points[i].X, 0, 1);
             AdjustmentParameters.Range("curve.y", Points[i].Y, 0, 1);
             if (i > 0 && Points[i].X <= Points[i - 1].X)
-                throw new AdjustmentParameterException(
-                    "Curve x values must be strictly increasing"
-                );
+                throw new AdjustmentParameterException("Curve x values must be strictly increasing");
         }
     }
 }
@@ -41,20 +37,10 @@ public sealed record CurvesParameters(
     }
 }
 
-public sealed record LevelsChannel(
-    double InputBlack,
-    double InputWhite,
-    double Gamma,
-    double OutputBlack,
-    double OutputWhite
-);
+public sealed record LevelsChannel(double InputBlack, double InputWhite, double Gamma, double OutputBlack, double OutputWhite);
 
-public sealed record LevelsParameters(
-    LevelsChannel Composite,
-    LevelsChannel? Red,
-    LevelsChannel? Green,
-    LevelsChannel? Blue
-) : AdjustmentParameters
+public sealed record LevelsParameters(LevelsChannel Composite, LevelsChannel? Red, LevelsChannel? Green, LevelsChannel? Blue)
+    : AdjustmentParameters
 {
     public override AdjustmentKind Kind => AdjustmentKind.Levels;
 
@@ -101,8 +87,7 @@ public sealed record HueSaturationParameters(
     }
 }
 
-public sealed record BrightnessContrastParameters(double Brightness, double Contrast)
-    : AdjustmentParameters
+public sealed record BrightnessContrastParameters(double Brightness, double Contrast) : AdjustmentParameters
 {
     public override AdjustmentKind Kind => AdjustmentKind.BrightnessContrast;
 
@@ -113,8 +98,7 @@ public sealed record BrightnessContrastParameters(double Brightness, double Cont
     }
 }
 
-public sealed record ExposureParameters(double Exposure, double Offset, double GammaCorrection)
-    : AdjustmentParameters
+public sealed record ExposureParameters(double Exposure, double Offset, double GammaCorrection) : AdjustmentParameters
 {
     public override AdjustmentKind Kind => AdjustmentKind.Exposure;
 
@@ -137,11 +121,7 @@ public sealed record VibranceParameters(double Vibrance, double Saturation) : Ad
     }
 }
 
-public readonly record struct ToneRangeShift(
-    double CyanRed,
-    double MagentaGreen,
-    double YellowBlue
-);
+public readonly record struct ToneRangeShift(double CyanRed, double MagentaGreen, double YellowBlue);
 
 public sealed record ColorBalanceParameters(
     ToneRangeShift Shadows,
@@ -154,14 +134,7 @@ public sealed record ColorBalanceParameters(
 
     public override void Validate()
     {
-        foreach (
-            var (n, s) in new[]
-            {
-                ("shadows", Shadows),
-                ("midtones", Midtones),
-                ("highlights", Highlights),
-            }
-        )
+        foreach (var (n, s) in new[] { ("shadows", Shadows), ("midtones", Midtones), ("highlights", Highlights) })
         {
             Range($"{n}.cr", s.CyanRed, -100, 100);
             Range($"{n}.mg", s.MagentaGreen, -100, 100);

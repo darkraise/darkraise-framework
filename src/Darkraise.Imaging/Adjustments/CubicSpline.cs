@@ -40,10 +40,7 @@ public static class CubicSpline
             double h = x[k + 1] - x[k];
             double a = (x[k + 1] - xi) / h,
                 b = (xi - x[k]) / h;
-            double v =
-                a * y[k]
-                + b * y[k + 1]
-                + ((a * a * a - a) * y2[k] + (b * b * b - b) * y2[k + 1]) * (h * h) / 6.0;
+            double v = a * y[k] + b * y[k + 1] + ((a * a * a - a) * y2[k] + (b * b * b - b) * y2[k + 1]) * (h * h) / 6.0;
             lut[i] = (float)System.Math.Clamp(v, 0.0, 1.0);
         }
         return lut;

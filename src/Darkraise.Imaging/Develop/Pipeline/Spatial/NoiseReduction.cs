@@ -12,8 +12,7 @@ internal static class NoiseReduction
     internal static readonly float[] LuminanceThresholds = [0.030f, 0.015f, 0.008f];
     internal static readonly float[] ColorThresholds = [0.040f, 0.030f, 0.020f, 0.010f];
 
-    internal static int ScalesAt(float[] thresholds, int level) =>
-        Math.Max(0, thresholds.Length - level);
+    internal static int ScalesAt(float[] thresholds, int level) => Math.Max(0, thresholds.Length - level);
 
     /// <summary>Scale j reads 2·2^j pixels either side, so n scales need 2·(2^n − 1).</summary>
     internal static int MarginFor(int scales) => 2 * ((1 << scales) - 1);
@@ -27,14 +26,7 @@ internal static class NoiseReduction
 
     /// <summary>Denoises the planes in place. They hold linear working RGB on entry and on return; the
     /// result is valid in the region inset by <see cref="MarginAt"/>.</summary>
-    internal static void Apply(
-        FloatPlane r,
-        FloatPlane g,
-        FloatPlane b,
-        SpatialSettings s,
-        int level,
-        PlanePool pool
-    )
+    internal static void Apply(FloatPlane r, FloatPlane g, FloatPlane b, SpatialSettings s, int level, PlanePool pool)
     {
         if (!s.HasNoiseReduction)
             return;
@@ -50,13 +42,7 @@ internal static class NoiseReduction
         SpatialKernels.FromLumaChroma(r.Data, g.Data, b.Data, count);
     }
 
-    private static void Shrink(
-        FloatPlane plane,
-        float[] thresholds,
-        float strength,
-        int level,
-        PlanePool pool
-    )
+    private static void Shrink(FloatPlane plane, float[] thresholds, float strength, int level, PlanePool pool)
     {
         int scales = ScalesAt(thresholds, level);
         if (scales == 0)

@@ -19,11 +19,7 @@ public static class UnitMath
             MeasureUnit.Pixels => px,
             MeasureUnit.Inches => px / ppi,
             MeasureUnit.Centimeters => px / (ppi / CentimetersPerInch),
-            _ => throw new ArgumentOutOfRangeException(
-                nameof(unit),
-                unit,
-                "Unknown measurement unit."
-            ),
+            _ => throw new ArgumentOutOfRangeException(nameof(unit), unit, "Unknown measurement unit."),
         };
 
     public static double UnitToPixels(double value, MeasureUnit unit, double ppi) =>
@@ -32,10 +28,6 @@ public static class UnitMath
             MeasureUnit.Pixels => value,
             MeasureUnit.Inches => value * ppi,
             MeasureUnit.Centimeters => value * (ppi / CentimetersPerInch),
-            _ => throw new ArgumentOutOfRangeException(
-                nameof(unit),
-                unit,
-                "Unknown measurement unit."
-            ),
+            _ => throw new ArgumentOutOfRangeException(nameof(unit), unit, "Unknown measurement unit."),
         };
 }

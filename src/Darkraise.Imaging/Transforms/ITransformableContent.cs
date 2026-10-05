@@ -16,8 +16,5 @@ public interface ITransformableContent
     // — when the content cannot represent the requested map, e.g. a homography or warp on text that only
     // composes affines: the caller then falls back to offering a rasterize. Passing the full TransformModel
     // rather than a bare Matrix3x2D lets a content unit accept affines while rejecting projective/mesh maps.
-    bool TryApplyTransform(
-        in TransformModel model,
-        [NotNullWhen(true)] out ITransformableContent? transformed
-    );
+    bool TryApplyTransform(in TransformModel model, [NotNullWhen(true)] out ITransformableContent? transformed);
 }

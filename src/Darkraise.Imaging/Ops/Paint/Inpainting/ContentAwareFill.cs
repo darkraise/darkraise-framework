@@ -3,12 +3,7 @@ using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Ops.Paint.Inpainting;
 
-public sealed record ContentAwareFillRequest(
-    LayerId Target,
-    bool SampleAllLayers,
-    float Opacity,
-    InpaintOptions? Options = null
-);
+public sealed record ContentAwareFillRequest(LayerId Target, bool SampleAllLayers, float Opacity, InpaintOptions? Options = null);
 
 /// <summary>
 /// Content-aware fill (FR-TOOL-10, spec D59): the selection is the hole, and the commit is bounded by the

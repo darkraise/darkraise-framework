@@ -70,13 +70,7 @@ internal sealed class TransformPreview
             throw new InvalidOperationException("the floating selection's cut has not been built");
         var b = floating.Bounds;
         var source = new RectD(b.X, b.Y, b.Width, b.Height);
-        return new(
-            map,
-            RegionOf(canvas, source, effectsOutset, map),
-            ImmutableHashSet<LayerId>.Empty,
-            floating,
-            cache
-        );
+        return new(map, RegionOf(canvas, source, effectsOutset, map), ImmutableHashSet<LayerId>.Empty, floating, cache);
     }
 
     internal void Retain()
@@ -130,10 +124,7 @@ internal sealed class TransformPreview
             node.Id,
             _ =>
                 ContentTransforms.ContentAdapter(node) is { } adapter
-                && adapter.TryApplyTransform(
-                    TransformModel.Affine(map.AffineForward),
-                    out var moved
-                )
+                && adapter.TryApplyTransform(TransformModel.Affine(map.AffineForward), out var moved)
                     ? moved
                     : (object)content
         );
@@ -157,12 +148,5 @@ internal sealed class TransformPreview
     }
 
     private static RectI Grow(RectI r, int outset) =>
-        r.IsEmpty || outset <= 0
-            ? r
-            : new RectI(
-                r.X - outset,
-                r.Y - outset,
-                r.Width + (2 * outset),
-                r.Height + (2 * outset)
-            );
+        r.IsEmpty || outset <= 0 ? r : new RectI(r.X - outset, r.Y - outset, r.Width + (2 * outset), r.Height + (2 * outset));
 }

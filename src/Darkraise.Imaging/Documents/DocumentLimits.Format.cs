@@ -1,5 +1,5 @@
-using Darkraise.Imaging.Formats;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Formats;
 
 namespace Darkraise.Imaging.Documents;
 
@@ -7,13 +7,7 @@ public static partial class DocumentLimits
 {
     public static void CheckDimensions(int width, int height)
     {
-        if (
-            width <= 0
-            || height <= 0
-            || width > MaxAxisPixels
-            || height > MaxAxisPixels
-            || (long)width * height > MaxTotalPixels
-        )
+        if (width <= 0 || height <= 0 || width > MaxAxisPixels || height > MaxAxisPixels || (long)width * height > MaxTotalPixels)
             throw new MalformedFileException(
                 $"Declared dimensions {width}x{height} exceed limits ({MaxAxisPixels}/axis, {MaxTotalPixels} px)."
             );
@@ -25,8 +19,6 @@ public static partial class DocumentLimits
     public static void CheckLayerCount(int count)
     {
         if (count > MaxLayers)
-            throw new MalformedFileException(
-                $"Declared layer count {count} exceeds the {MaxLayers} limit."
-            );
+            throw new MalformedFileException($"Declared layer count {count} exceeds the {MaxLayers} limit.");
     }
 }

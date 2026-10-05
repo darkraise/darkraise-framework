@@ -27,10 +27,7 @@ public readonly record struct GradientStop(float Position, ColorRgba Color); // 
 
 public sealed record GradientSpec(ImmutableArray<GradientStop> Stops, GradientKind Kind)
 {
-    public static readonly GradientSpec Empty = new(
-        ImmutableArray<GradientStop>.Empty,
-        GradientKind.Linear
-    );
+    public static readonly GradientSpec Empty = new(ImmutableArray<GradientStop>.Empty, GradientKind.Linear);
 }
 
 public sealed record GradientPlacement(PointD Start, PointD End) // document-space endpoints

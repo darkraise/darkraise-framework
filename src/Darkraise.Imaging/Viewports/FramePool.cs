@@ -49,13 +49,7 @@ internal sealed class FramePool(MemoryManager memory) : IDisposable
         }
     }
 
-    public bool TryBeginFrame(
-        RectI newDirty,
-        bool fullFrame,
-        out int index,
-        out byte[] buffer,
-        out RectI copyRegion
-    )
+    public bool TryBeginFrame(RectI newDirty, bool fullFrame, out int index, out byte[] buffer, out RectI copyRegion)
     {
         lock (_gate)
         {

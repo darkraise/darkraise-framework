@@ -23,9 +23,7 @@ internal static class PsdRle
         {
             if (src >= source.Length)
             {
-                throw new MalformedFileException(
-                    $"PSD scanline ran out after {dst} of {destination.Length} bytes."
-                );
+                throw new MalformedFileException($"PSD scanline ran out after {dst} of {destination.Length} bytes.");
             }
 
             byte control = source[src++];
@@ -34,9 +32,7 @@ internal static class PsdRle
                 int count = control + 1;
                 if (src + count > source.Length || dst + count > destination.Length)
                 {
-                    throw new MalformedFileException(
-                        $"PSD literal run of {count} overruns the scanline."
-                    );
+                    throw new MalformedFileException($"PSD literal run of {count} overruns the scanline.");
                 }
                 source.Slice(src, count).CopyTo(destination.Slice(dst, count));
                 src += count;
@@ -47,9 +43,7 @@ internal static class PsdRle
                 int count = 257 - control;
                 if (src >= source.Length || dst + count > destination.Length)
                 {
-                    throw new MalformedFileException(
-                        $"PSD repeat run of {count} overruns the scanline."
-                    );
+                    throw new MalformedFileException($"PSD repeat run of {count} overruns the scanline.");
                 }
                 destination.Slice(dst, count).Fill(source[src++]);
                 dst += count;

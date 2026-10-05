@@ -116,14 +116,7 @@ public sealed record DfpUnknownDto : DfpNodeDto
     public JsonElement Raw { get; init; }
 }
 
-public sealed record DfpMaskDto(
-    int SurfaceId,
-    byte DefaultValue,
-    int OffsetX,
-    int OffsetY,
-    bool Enabled,
-    bool Linked
-)
+public sealed record DfpMaskDto(int SurfaceId, byte DefaultValue, int OffsetX, int OffsetY, bool Enabled, bool Linked)
 {
     // A body property (not a primary-constructor parameter) so STJ can bind extension data post-construction
     // on this otherwise-positional record.

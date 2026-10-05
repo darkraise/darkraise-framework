@@ -76,9 +76,7 @@ internal sealed partial class GlyphRasterizer : IDWriteTextRenderer
                 new ReadOnlySpan<ushort>((void*)run.GlyphIndices, count).CopyTo(indices);
                 new ReadOnlySpan<float>((void*)run.GlyphAdvances, count).CopyTo(advances);
                 if (run.GlyphOffsets != 0)
-                    new ReadOnlySpan<DWriteGlyphOffset>((void*)run.GlyphOffsets, count).CopyTo(
-                        offsets
-                    );
+                    new ReadOnlySpan<DWriteGlyphOffset>((void*)run.GlyphOffsets, count).CopyTo(offsets);
             }
             if (run.FontFace != 0)
                 Marshal.AddRef(run.FontFace); // outlive the callback; released in RenderInto
@@ -140,12 +138,7 @@ internal sealed partial class GlyphRasterizer : IDWriteTextRenderer
     // bit-identical across build configurations (a float path rounds AA-edge pixels differently under
     // Release JIT, which would desync a checked-in golden). Coverage is DirectWrite's CLEARTYPE_3x1 texture
     // averaged over its three subpixels, modulated by the color's own alpha (doc 07 §Glyph rasterization).
-    public void RenderInto(
-        IDWriteFactory factory,
-        ColorRgba color,
-        DWriteMatrix? transform,
-        in ContentRasterRequest request
-    )
+    public void RenderInto(IDWriteFactory factory, ColorRgba color, DWriteMatrix? transform, in ContentRasterRequest request)
     {
         var region = request.Region;
         if (region.IsEmpty)
@@ -179,12 +172,7 @@ internal sealed partial class GlyphRasterizer : IDWriteTextRenderer
 
     // Runs the captured glyph runs through DirectWrite glyph-run analysis into a straight-coverage buffer
     // (0..255) for the region, modulated by the color's alpha. Releases the AddRef'd font faces exactly once.
-    private unsafe byte[] AccumulateCoverage(
-        IDWriteFactory factory,
-        DWriteMatrix? transform,
-        RectI region,
-        byte colorAlpha
-    )
+    private unsafe byte[] AccumulateCoverage(IDWriteFactory factory, DWriteMatrix? transform, RectI region, byte colorAlpha)
     {
         int w = region.Width;
         var alpha = new byte[w * region.Height]; // accumulated straight coverage, 0..255
@@ -242,13 +230,7 @@ internal sealed partial class GlyphRasterizer : IDWriteTextRenderer
         return alpha;
     }
 
-    private static unsafe void CompositeRun(
-        IDWriteGlyphRunAnalysis analysis,
-        RectI region,
-        byte[] alpha,
-        int w,
-        byte colorAlpha
-    )
+    private static unsafe void CompositeRun(IDWriteGlyphRunAnalysis analysis, RectI region, byte[] alpha, int w, byte colorAlpha)
     {
         int bhr = analysis.GetAlphaTextureBounds(DWrite.TextureClearType3x1, out var bounds);
         if (bhr < 0)
@@ -260,23 +242,13 @@ internal sealed partial class GlyphRasterizer : IDWriteTextRenderer
         // The accumulate loop below discards every texel outside `region`, so a run that misses the
         // region contributes nothing — and rasterizing its texture first is where the whole cost is.
         // A tile composite asks for one 256x256 region at a time while a run can be a whole text line.
-        if (
-            bounds.Right <= region.X
-            || bounds.Left >= region.Right
-            || bounds.Bottom <= region.Y
-            || bounds.Top >= region.Bottom
-        )
+        if (bounds.Right <= region.X || bounds.Left >= region.Right || bounds.Bottom <= region.Y || bounds.Top >= region.Bottom)
             return;
         int bufSize = checked(bw * bh * 3); // CLEARTYPE_3x1: three subpixel bytes per pixel
         var texture = new byte[bufSize];
         fixed (byte* pTexture = texture)
         {
-            int chr = analysis.CreateAlphaTexture(
-                DWrite.TextureClearType3x1,
-                in bounds,
-                pTexture,
-                (uint)bufSize
-            );
+            int chr = analysis.CreateAlphaTexture(DWrite.TextureClearType3x1, in bounds, pTexture, (uint)bufSize);
             if (chr < 0)
                 return;
         }
@@ -307,13 +279,7 @@ internal sealed partial class GlyphRasterizer : IDWriteTextRenderer
         }
     }
 
-    private static void WriteToTarget(
-        SurfaceWriter target,
-        RectI region,
-        byte[] alpha,
-        int w,
-        ColorRgba color
-    )
+    private static void WriteToTarget(SurfaceWriter target, RectI region, byte[] alpha, int w, ColorRgba color)
     {
         bool wide = target.Format.Depth == PixelDepth.Unorm16;
         const int ts = TileFormat.TileSize;
@@ -358,14 +324,7 @@ internal sealed partial class GlyphRasterizer : IDWriteTextRenderer
     // Dense region-local sibling of WriteToTarget: straight BGRA (color where covered, transparent
     // elsewhere) at the target depth, row-major over `region`. Mirrors the tile writer's channel order and
     // ×257 16-bit expansion so a composited glyph is byte-identical to the SurfaceWriter path.
-    private static void WriteToBuffer(
-        Span<byte> dest,
-        RectI region,
-        byte[] alpha,
-        int w,
-        ColorRgba color,
-        TileFormat format
-    )
+    private static void WriteToBuffer(Span<byte> dest, RectI region, byte[] alpha, int w, ColorRgba color, TileFormat format)
     {
         int n = w * region.Height;
         if (format.Depth == PixelDepth.Unorm16)
