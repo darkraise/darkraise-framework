@@ -1,0 +1,188 @@
+using Darkraise.Imaging.Formats;
+using Darkraise.Imaging.Formats.Ingest;
+using Darkraise.Imaging;
+using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Tiles;
+using Xunit;
+
+namespace Darkraise.Imaging.Tests.Formats;
+
+public sealed class TileRasterSinkTests
+{
+    private static TileStore NewStore() => TileStore.CreateForTests(512L * 1024 * 1024);
+
+    public static TheoryData<int, int, string> Shapes() =>
+        new()
+        {
+            { 300, 600, "bgra8" },
+            { 600, 300, "bgra16" },
+            { 256, 256, "bgra8" },
+            { 1, 513, "bgra16" },
+        };
+
+    [Theory]
+    [MemberData(nameof(Shapes))]
+    public void AnyRowChunking_WritesTheTilesTheBandLoopWrites(int width, int height, string depth)
+    {
+        var format = depth == "bgra8" ? TileFormat.Bgra8 : TileFormat.Bgra16;
+        int stride = width * format.BytesPerPixel;
+        var pixels = new byte[stride * height];
+        new Random(width * 31 + height).NextBytes(pixels);
+        var store = NewStore();
+
+        var expected = BandLoop(
+            store,
+            new SizeI(width, height),
+            format,
+            pixels,
+            stride,
+            out var expectedDelta
+        );
+        using var sink = new TileRasterSink(store);
+        sink.Begin(new SizeI(width, height), format);
+        int[] chunks = [1, 7, 256, 3, 100];
+        for (int y = 0, c = 0; y < height; c++)
+        {
+            int rows = Math.Min(chunks[c % chunks.Length], height - y);
+            sink.WriteRows(y, rows, pixels.AsSpan(y * stride, rows * stride), stride);
+            y += rows;
+        }
+        var actual = sink.Complete(out var actualDelta);
+
+        try
+        {
+            Assert.Equal(format, actual.Format);
+            Assert.Equal(expected.Size, actual.Surface.Size);
+            for (int ty = 0; ty * 256 < height; ty++)
+            for (int tx = 0; tx * 256 < width; tx++)
+            {
+                using var a = expected.ReadTile(new TileIndex(tx, ty));
+                using var b = actual.Surface.ReadTile(new TileIndex(tx, ty));
+                Assert.True(a.Pixels.SequenceEqual(b.Pixels), $"tile ({tx},{ty}) differs");
+            }
+        }
+        finally
+        {
+            expectedDelta.ReleaseAfters();
+            actualDelta.ReleaseAfters();
+        }
+    }
+
+    [Fact]
+    public void AWiderStride_IsRepackedToTheImageWidth()
+    {
+        var store = NewStore();
+        var size = new SizeI(3, 2);
+        byte[] padded = new byte[2 * 20];
+        for (int i = 0; i < 12; i++)
+        {
+            padded[i] = (byte)(i + 1);
+            padded[20 + i] = (byte)(i + 101);
+        }
+        using var sink = new TileRasterSink(store);
+        sink.Begin(size, TileFormat.Bgra8);
+        sink.WriteRows(0, 2, padded, 20);
+        var image = sink.Complete(out var delta);
+        try
+        {
+            using var lease = image.Surface.ReadTile(new TileIndex(0, 0));
+            Assert.Equal(padded[..12], lease.Pixels[..12].ToArray());
+            Assert.Equal(padded[20..32], lease.Pixels[(256 * 4)..((256 * 4) + 12)].ToArray());
+        }
+        finally
+        {
+            delta.ReleaseAfters();
+        }
+    }
+
+    [Fact]
+    public void RowsOutOfOrder_AreRefused()
+    {
+        using var sink = new TileRasterSink(NewStore());
+        sink.Begin(new SizeI(4, 4), TileFormat.Bgra8);
+        Assert.Throws<InvalidOperationException>(() => sink.WriteRows(1, 1, new byte[16], 16));
+    }
+
+    [Fact]
+    public void CompletingEarly_IsRefused()
+    {
+        using var sink = new TileRasterSink(NewStore());
+        sink.Begin(new SizeI(4, 4), TileFormat.Bgra8);
+        sink.WriteRows(0, 2, new byte[32], 16);
+        Assert.Throws<InvalidOperationException>(() => sink.Complete(out _));
+    }
+
+    [Fact]
+    public void AnUnsupportedFormat_IsRefused()
+    {
+        using var sink = new TileRasterSink(NewStore());
+        Assert.Throws<ArgumentException>(() => sink.Begin(new SizeI(4, 4), TileFormat.Alpha8));
+    }
+
+    [Fact]
+    public void AnOversizedImage_IsRefusedBeforeAnythingIsAllocated()
+    {
+        using var sink = new TileRasterSink(NewStore());
+        Assert.ThrowsAny<FileFormatException>(() =>
+            sink.Begin(new SizeI(400_000, 400_000), TileFormat.Bgra8)
+        );
+    }
+
+    [Fact]
+    public void DisposingWithoutCompleting_ReturnsThePoolToBaseline()
+    {
+        var store = NewStore();
+        long before = store.Pool.ResidentBytes;
+        using (var sink = new TileRasterSink(store))
+        {
+            sink.Begin(new SizeI(600, 300), TileFormat.Bgra8);
+            sink.WriteRows(0, 300, new byte[600 * 4 * 300], 600 * 4);
+        }
+        Assert.Equal(before, store.Pool.ResidentBytes);
+    }
+
+    private static TileSurface BandLoop(
+        TileStore store,
+        SizeI size,
+        TileFormat format,
+        byte[] pixels,
+        int stride,
+        out TileDeltaSet delta
+    )
+    {
+        var surface = TileSurface.CreateUniform(size, format, 0ul, store);
+        using var writer = new SurfaceWriter(surface, store);
+        for (int y = 0; y < size.Height; y += 256)
+        {
+            int rows = Math.Min(256, size.Height - y);
+            SurfaceIngest.WriteBands(
+                writer,
+                pixels.AsSpan(y * stride, rows * stride),
+                y,
+                rows,
+                stride,
+                format
+            );
+        }
+        return writer.Complete(out delta);
+    }
+
+    [Fact]
+    public void ADecodersImage_ReleasedUnadopted_ReturnsThePoolToBaseline()
+    {
+        var store = NewStore();
+        long baseline = store.Pool.ResidentBytes;
+        using (var sink = new TileRasterSink(store))
+        {
+            new FixtureRawDecoder().DecodeCameraSpace(
+                FixtureRawDecoder.StandIn("pool"),
+                sink,
+                TestContext.Current.CancellationToken
+            );
+            sink.Complete(out var delta);
+            Assert.True(store.Pool.ResidentBytes > baseline);
+            delta.ReleaseAfters();
+        }
+        Assert.Equal(baseline, store.Pool.ResidentBytes);
+    }
+}
