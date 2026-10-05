@@ -1,2 +1,12 @@
 *.cs text eol=lf
 *.sh text eol=lf
+
+# Imaging test assets, adopted from darkfoto (spec D-IM8): binary fixtures are never EOL-normalized,
+# and the photographic corpus lives in Git LFS except the small malformed set and READMEs.
+tests/Darkraise.Imaging.Tests/assets/verification/icc/*.icc -text
+tests/Darkraise.Imaging.Tests/assets/verification/golden/**/*.png -text
+tests/Darkraise.Imaging.Tests/assets/verification/corpus/** filter=lfs diff=lfs merge=lfs -text
+tests/Darkraise.Imaging.Tests/assets/verification/corpus/malformed/** !filter !diff !merge text
+tests/Darkraise.Imaging.Tests/assets/verification/corpus/malformed/*.dfp -text
+tests/Darkraise.Imaging.Tests/assets/verification/corpus/malformed/*.dcp -text
+tests/Darkraise.Imaging.Tests/assets/verification/corpus/dfp-premove/README.md !filter !diff !merge text
