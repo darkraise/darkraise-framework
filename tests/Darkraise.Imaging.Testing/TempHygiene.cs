@@ -108,9 +108,7 @@ public static partial class TempHygiene
     /// <c>CanvasSampling.DumpForDiagnosis</c>'s <c>darkfoto-guiverify-&lt;check&gt;-&lt;timestamp&gt;.png</c>.
     /// The timestamp is what marks them: the harness's scratch files under the same prefix carry GUIDs.
     /// </summary>
-    [GeneratedRegex(
-        @"^darkfoto-guiverify-(?:.*-)?[0-9]{8}-[0-9]{6}-[0-9]{3}(?:-[0-9]{1,10})?\.(?:log|png)$"
-    )]
+    [GeneratedRegex(@"^darkfoto-guiverify-(?:.*-)?[0-9]{8}-[0-9]{6}-[0-9]{3}(?:-[0-9]{1,10})?\.(?:log|png)$")]
     private static partial Regex EvidenceName();
 
     /// <summary>
@@ -146,13 +144,7 @@ public static partial class TempHygiene
                 if (!IsTempRoot(root, declared))
                     return;
 
-                Sweep(
-                    root,
-                    DefaultMinimumAge,
-                    EvidenceMinimumAge,
-                    DateTimeOffset.UtcNow,
-                    protectedPath
-                );
+                Sweep(root, DefaultMinimumAge, EvidenceMinimumAge, DateTimeOffset.UtcNow, protectedPath);
             }
             catch (Exception)
             {
@@ -175,18 +167,12 @@ public static partial class TempHygiene
             return false;
 
         string leaf = Path.GetFileName(full);
-        if (
-            leaf.Equals("Temp", StringComparison.OrdinalIgnoreCase)
-            || leaf.Equals("tmp", StringComparison.OrdinalIgnoreCase)
-        )
+        if (leaf.Equals("Temp", StringComparison.OrdinalIgnoreCase) || leaf.Equals("tmp", StringComparison.OrdinalIgnoreCase))
             return true;
 
         foreach (string? declared in declaredTempPaths)
         {
-            if (
-                TryNormalize(declared) is { } declaredFull
-                && declaredFull.Equals(full, StringComparison.OrdinalIgnoreCase)
-            )
+            if (TryNormalize(declared) is { } declaredFull && declaredFull.Equals(full, StringComparison.OrdinalIgnoreCase))
                 return true;
         }
         return false;
@@ -252,11 +238,7 @@ public static partial class TempHygiene
     /// deliberately non-recursive: the filesystem then refuses it atomically if a run created a child
     /// between the enumeration and the delete, where a recursive delete would take the live child too.
     /// </summary>
-    private static int SweepContainer(
-        DirectoryInfo container,
-        DateTime cutoff,
-        string? protectedFull
-    )
+    private static int SweepContainer(DirectoryInfo container, DateTime cutoff, string? protectedFull)
     {
         int removed = 0;
         bool anyLeft = false;
@@ -286,11 +268,9 @@ public static partial class TempHygiene
 
     private static bool IsEvidence(string name) => EvidenceName().IsMatch(name);
 
-    private static bool IsContainer(string name) =>
-        Containers.Contains(name, StringComparer.Ordinal);
+    private static bool IsContainer(string name) => Containers.Contains(name, StringComparer.Ordinal);
 
-    private static bool IsReparsePoint(FileSystemInfo entry) =>
-        (entry.Attributes & FileAttributes.ReparsePoint) != 0;
+    private static bool IsReparsePoint(FileSystemInfo entry) => (entry.Attributes & FileAttributes.ReparsePoint) != 0;
 
     /// <summary>
     /// True when <paramref name="fullPath"/> is <paramref name="protectedFull"/>, lies under it, or has it
@@ -310,10 +290,7 @@ public static partial class TempHygiene
 
     private static bool IsUnder(string path, string ancestor)
     {
-        if (
-            path.Length <= ancestor.Length
-            || !path.StartsWith(ancestor, StringComparison.OrdinalIgnoreCase)
-        )
+        if (path.Length <= ancestor.Length || !path.StartsWith(ancestor, StringComparison.OrdinalIgnoreCase))
             return false;
 
         char next = path[ancestor.Length];

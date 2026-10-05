@@ -72,9 +72,7 @@ public static class Png
                 int sc = colorType == 2 && c == 3 ? -1 : c; // synth alpha for truecolour
                 int v =
                     sc < 0 ? max
-                    : bps == 2
-                        ? (raw[r + (x * fileChannels + sc) * 2] << 8)
-                            | raw[r + (x * fileChannels + sc) * 2 + 1]
+                    : bps == 2 ? (raw[r + (x * fileChannels + sc) * 2] << 8) | raw[r + (x * fileChannels + sc) * 2 + 1]
                     : raw[r + x * fileChannels + sc];
                 img.SetSample(x, y, c, v);
             }
@@ -128,9 +126,7 @@ public static class Png
         // Only 1 channel (grayscale, colour type 0) and 4 channels (RGBA, colour type 6) map to a
         // valid IHDR here; any other count would write a header that disagrees with the row data.
         if (image.Channels is not (1 or 4))
-            throw new NotSupportedException(
-                $"PNG encode supports 1 or 4 channels, got {image.Channels}."
-            );
+            throw new NotSupportedException($"PNG encode supports 1 or 4 channels, got {image.Channels}.");
 
         int colorType = image.Channels == 1 ? 0 : 6;
         int bps = image.Depth == BitDepth.Sixteen ? 2 : 1;

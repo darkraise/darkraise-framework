@@ -52,10 +52,8 @@ public sealed class AssetRegister
         if (!File.Exists(path))
             throw new MissingAssetException($"register.json not found: {path}");
         var file =
-            JsonSerializer.Deserialize(
-                File.ReadAllText(path),
-                ImagingTestingJsonContext.Default.RegisterFile
-            ) ?? throw new MissingAssetException($"register.json empty: {path}");
+            JsonSerializer.Deserialize(File.ReadAllText(path), ImagingTestingJsonContext.Default.RegisterFile)
+            ?? throw new MissingAssetException($"register.json empty: {path}");
         var map = new Dictionary<string, RegisteredAsset>();
         foreach (var a in file.Assets)
             map[a.Id] = new RegisteredAsset(
@@ -73,9 +71,7 @@ public sealed class AssetRegister
     }
 
     public RegisteredAsset ById(string id) =>
-        _byId.TryGetValue(id, out var a)
-            ? a
-            : throw new MissingAssetException($"No registered asset '{id}'.");
+        _byId.TryGetValue(id, out var a) ? a : throw new MissingAssetException($"No registered asset '{id}'.");
 
     // Every non-suite entry's glob must match >=1 file (NFR-13). Suites are code, validated by trait elsewhere.
     public MissingCheckResult CheckCompleteness(string assetsRoot)

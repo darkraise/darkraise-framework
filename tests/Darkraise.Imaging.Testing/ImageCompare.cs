@@ -22,11 +22,7 @@ public static class ImageCompare
         string? diffDir = null
     )
     {
-        if (
-            actual.Width != expected.Width
-            || actual.Height != expected.Height
-            || actual.Channels != expected.Channels
-        )
+        if (actual.Width != expected.Width || actual.Height != expected.Height || actual.Channels != expected.Channels)
             throw new ArgumentException("Image geometry mismatch.");
         double max = 0,
             sum = 0;
@@ -94,9 +90,7 @@ public static class ImageCompare
         if (a.Width != b.Width || a.Height != b.Height)
             throw new ArgumentException("Image geometry mismatch.");
         if (a.Width < 11 || a.Height < 11)
-            throw new ArgumentException(
-                "SSIM requires each dimension to be at least the 11×11 window size."
-            );
+            throw new ArgumentException("SSIM requires each dimension to be at least the 11×11 window size.");
         double[] luA = Luma(a),
             luB = Luma(b);
         double[] w = GaussianWindow(11, 1.5);
@@ -129,8 +123,7 @@ public static class ImageCompare
                 vb += g * db * db;
                 cov += g * da * db;
             }
-            total +=
-                ((2 * ma * mb + c1) * (2 * cov + c2)) / ((ma * ma + mb * mb + c1) * (va + vb + c2));
+            total += ((2 * ma * mb + c1) * (2 * cov + c2)) / ((ma * ma + mb * mb + c1) * (va + vb + c2));
             n++;
         }
         return n == 0 ? double.NaN : total / n;
@@ -149,11 +142,7 @@ public static class ImageCompare
                 continue;
             }
             lu[y * p.Width + x] =
-                (
-                    0.2126 * p.SampleAt(x, y, 0)
-                    + 0.7152 * p.SampleAt(x, y, 1)
-                    + 0.0722 * p.SampleAt(x, y, 2)
-                ) * s;
+                (0.2126 * p.SampleAt(x, y, 0) + 0.7152 * p.SampleAt(x, y, 1) + 0.0722 * p.SampleAt(x, y, 2)) * s;
         }
         return lu;
     }
@@ -198,10 +187,7 @@ public static class ImageCompare
             absErr += Math.Abs(a - r);
             count++;
         }
-        return new MaskMetrics(
-            union == 0 ? 1.0 : (double)inter / union,
-            count == 0 ? 0 : (double)absErr / count / max
-        );
+        return new MaskMetrics(union == 0 ? 1.0 : (double)inter / union, count == 0 ? 0 : (double)absErr / count / max);
     }
 
     public static double FlatRegionSigma(in PixelBuffer image, RectI flatRegion)
@@ -215,9 +201,7 @@ public static class ImageCompare
             double lu =
                 image.Channels == 1
                     ? image.SampleAt(x, y, 0)
-                    : 0.2126 * image.SampleAt(x, y, 0)
-                        + 0.7152 * image.SampleAt(x, y, 1)
-                        + 0.0722 * image.SampleAt(x, y, 2);
+                    : 0.2126 * image.SampleAt(x, y, 0) + 0.7152 * image.SampleAt(x, y, 1) + 0.0722 * image.SampleAt(x, y, 2);
             sum += lu;
             sumSq += lu * lu;
             n++;
