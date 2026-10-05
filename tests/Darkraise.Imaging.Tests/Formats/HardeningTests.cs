@@ -1,7 +1,7 @@
+using Darkraise.Imaging;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Hardening;
-using Darkraise.Imaging;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats;
@@ -27,9 +27,7 @@ public sealed class HardeningTests
     public void CheckDimensions_OneOverMaxAxisPixels_Throws()
     {
         var height = (int)(DocumentLimits.MaxTotalPixels / DocumentLimits.MaxAxisPixels);
-        Assert.Throws<MalformedFileException>(() =>
-            DocumentLimits.CheckDimensions(DocumentLimits.MaxAxisPixels + 1, height)
-        );
+        Assert.Throws<MalformedFileException>(() => DocumentLimits.CheckDimensions(DocumentLimits.MaxAxisPixels + 1, height));
     }
 
     [Fact]
@@ -37,9 +35,7 @@ public sealed class HardeningTests
     {
         // Guards against a naive `width * height` (32-bit) product silently wrapping to a
         // small/negative value that would slip past the total-pixel check.
-        Assert.Throws<MalformedFileException>(() =>
-            DocumentLimits.CheckDimensions(int.MaxValue, int.MaxValue)
-        );
+        Assert.Throws<MalformedFileException>(() => DocumentLimits.CheckDimensions(int.MaxValue, int.MaxValue));
     }
 
     [Fact]

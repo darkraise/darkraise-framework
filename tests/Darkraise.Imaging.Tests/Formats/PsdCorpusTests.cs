@@ -1,7 +1,7 @@
+using Darkraise.Imaging;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Psd;
-using Darkraise.Imaging;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats;
@@ -20,8 +20,7 @@ public sealed class PsdCorpusTests
         return Path.Combine(dir!.FullName, "assets/verification/corpus/psd");
     }
 
-    private static PsdStructure Read(string name) =>
-        PsdReader.ReadStructure(File.ReadAllBytes(Path.Combine(CorpusDir(), name)));
+    private static PsdStructure Read(string name) => PsdReader.ReadStructure(File.ReadAllBytes(Path.Combine(CorpusDir(), name)));
 
     [Theory]
     [InlineData("layered-adjustment-rgb8.psd")]
@@ -53,10 +52,7 @@ public sealed class PsdCorpusTests
         Assert.Equal(34, psd.Layers.Length);
         Assert.Equal(3, psd.Layers.Count(l => l.IsGroupStart));
         Assert.Equal(3, psd.Layers.Count(l => l.Section == PsdSectionKind.Divider));
-        Assert.All(
-            psd.Layers.Where(l => l.Section == PsdSectionKind.Divider),
-            l => Assert.Equal("</Layer group>", l.Name)
-        );
+        Assert.All(psd.Layers.Where(l => l.Section == PsdSectionKind.Divider), l => Assert.Equal("</Layer group>", l.Name));
     }
 
     [Fact]
@@ -117,12 +113,7 @@ public sealed class PsdCorpusTests
     [InlineData("indexed8-palette.psd", PsdColorMode.Indexed, 8, 1)]
     [InlineData("duotone8-inkcurves.psd", PsdColorMode.Duotone, 8, 2)]
     [InlineData("gray32-lr32.psd", PsdColorMode.Grayscale, 32, 2)]
-    public void EveryColourMode_IsReportedWithItsChannelCountAndDepth(
-        string name,
-        PsdColorMode mode,
-        int depth,
-        int channels
-    )
+    public void EveryColourMode_IsReportedWithItsChannelCountAndDepth(string name, PsdColorMode mode, int depth, int channels)
     {
         var psd = Read(name);
 
@@ -170,10 +161,7 @@ public sealed class PsdCorpusTests
         var psd = Read("gray32-lr32.psd");
 
         Assert.Equal(4, psd.Layers.Length);
-        Assert.Equal(
-            ["Layer 1", "Rectangle 2", "Rectangle 1", "Rectangle 3"],
-            psd.Layers.Select(l => l.Name)
-        );
+        Assert.Equal(["Layer 1", "Rectangle 2", "Rectangle 1", "Rectangle 3"], psd.Layers.Select(l => l.Name));
     }
 
     [Fact]

@@ -1,7 +1,7 @@
 using Darkraise.Imaging;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Diagnostics;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Memory;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
@@ -23,9 +23,7 @@ file sealed class FillTileCommand(TileIndex tile, byte value) : DocumentCommand
         var s = w.Complete(out var delta);
         ctx.RecordDelta(delta);
         ctx.MarkDirty(new RectI(tile.X * 256, tile.Y * 256, 256, 256));
-        return ctx.With(
-            root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s, node.Offset))
-        );
+        return ctx.With(root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s, node.Offset)));
     }
 }
 
@@ -80,18 +78,14 @@ public sealed class BudgetTests
 
     private static byte TilePixel0(Document doc, TileIndex tile)
     {
-        using var lease = ((RasterLayer)doc.CurrentRevision.Root.Children[0]).Surface.ReadTile(
-            tile
-        );
+        using var lease = ((RasterLayer)doc.CurrentRevision.Root.Children[0]).Surface.ReadTile(tile);
         return lease.Pixels[0];
     }
 
     [Fact]
     public async Task UndoBytes_MatchesMemoryStatus_AfterEdits()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var doc = await e.Documents.CreateAsync(
             new SizeI(2048, 2048),
             72,
@@ -103,10 +97,7 @@ public sealed class BudgetTests
         for (int i = 0; i < 5; i++)
             await doc.ExecuteAsync(new FillTileCommand(new TileIndex(i, 0), (byte)i), ct: Ct);
 
-        Assert.Equal(
-            e.Memory.Status.UndoBytes,
-            doc.History.Snapshot.ResidentBytes + doc.History.Snapshot.SpilledBytes
-        );
+        Assert.Equal(e.Memory.Status.UndoBytes, doc.History.Snapshot.ResidentBytes + doc.History.Snapshot.SpilledBytes);
     }
 
     // Same-tile refills accrue real buffer-backed pre-images (each fill's Before is the prior fill's
@@ -115,9 +106,7 @@ public sealed class BudgetTests
     [Fact]
     public async Task UndoBytes_TracksBufferBackedPreImages_AndMatchesSnapshot()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var doc = await e.Documents.CreateAsync(
             new SizeI(1024, 1024),
             72,
@@ -160,10 +149,7 @@ public sealed class BudgetTests
         ulong initialHash = DocHash.Of(doc.CurrentRevision);
 
         for (int i = 0; i < 200; i++)
-            await doc.ExecuteAsync(
-                new FillTileCommand(new TileIndex(i % 20, i / 20), (byte)(i + 1)),
-                ct: Ct
-            );
+            await doc.ExecuteAsync(new FillTileCommand(new TileIndex(i % 20, i / 20), (byte)(i + 1)), ct: Ct);
 
         Assert.Equal(200, doc.History.Snapshot.Entries.Length); // zero evictions (spill allowed)
 
@@ -176,9 +162,7 @@ public sealed class BudgetTests
     [Fact]
     public async Task TrySpill_ReleasesResidentBytes_RaisesSpilledBytes_AndUndoIsPixelExact()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var doc = await e.Documents.CreateAsync(
             new SizeI(1024, 1024),
             72,
@@ -204,10 +188,7 @@ public sealed class BudgetTests
         Assert.True(after.ResidentBytes < before.ResidentBytes); // resident dropped
         Assert.True(after.SpilledBytes > 0); // spilled rose
         // UndoBytes conserved: bytes moved buckets, none vanished.
-        Assert.Equal(
-            before.ResidentBytes + before.SpilledBytes,
-            after.ResidentBytes + after.SpilledBytes
-        );
+        Assert.Equal(before.ResidentBytes + before.SpilledBytes, after.ResidentBytes + after.SpilledBytes);
         Assert.True(e.Store.Pool.ResidentBytes < poolBefore); // actual RAM reclaimed
         Assert.Equal(e.Memory.Status.UndoBytes, after.ResidentBytes + after.SpilledBytes);
 
@@ -225,9 +206,7 @@ public sealed class BudgetTests
     [Fact]
     public async Task SpilledEntries_FreeScratch_OnClose()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var doc = await e.Documents.CreateAsync(
             new SizeI(1024, 1024),
             72,
@@ -251,9 +230,7 @@ public sealed class BudgetTests
     [Fact]
     public async Task TryRelease_DropsOldestEntries_NeverBelowMinUndoDepth()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var doc = await e.Documents.CreateAsync(
             new SizeI(1024, 1024),
             72,
@@ -287,9 +264,7 @@ public sealed class BudgetSpillFailureTests : IDisposable
     [Fact]
     public async Task SpillIoFailure_DropsOldestEntry_LogsDiagnostic_NeverCrashes()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var doc = await e.Documents.CreateAsync(
             new SizeI(1024, 1024),
             72,
@@ -308,9 +283,7 @@ public sealed class BudgetSpillFailureTests : IDisposable
 
         // The first scratch write during spill fails (disk full): the log must degrade — drop the
         // oldest entry as the last resort — not crash.
-        VerificationHooks.ResetForTests(
-            new Dictionary<string, string?> { ["DARKFOTO_FAULT"] = "scratch.write=112:1" }
-        );
+        VerificationHooks.ResetForTests(new Dictionary<string, string?> { ["DARKFOTO_FAULT"] = "scratch.write=112:1" });
 
         long freed = ((IEvictionHandler)doc.History).TrySpill(long.MaxValue); // must not throw
 
@@ -328,9 +301,7 @@ public sealed class BudgetSpillFailureTests : IDisposable
     [Fact]
     public async Task ReadBackIoFailure_DuringLeaseOfSpilledTile_ThrowsTyped_AndRecoversAfterUnfault()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var doc = await e.Documents.CreateAsync(
             new SizeI(1024, 1024),
             72,
@@ -351,14 +322,10 @@ public sealed class BudgetSpillFailureTests : IDisposable
         // O(1) anchor republish; the Before tile stays spilled until something leases it.
         Assert.True((await doc.History.UndoAsync(Ct)).Succeeded);
 
-        VerificationHooks.ResetForTests(
-            new Dictionary<string, string?> { ["DARKFOTO_FAULT"] = "scratch.read=5:1" }
-        );
+        VerificationHooks.ResetForTests(new Dictionary<string, string?> { ["DARKFOTO_FAULT"] = "scratch.read=5:1" });
 
         var surface = ((RasterLayer)doc.CurrentRevision.Root.Children[0]).Surface;
-        var ex = Assert.Throws<ScratchStorageException>(() =>
-            surface.ReadTile(new TileIndex(0, 0))
-        );
+        var ex = Assert.Throws<ScratchStorageException>(() => surface.ReadTile(new TileIndex(0, 0)));
         Assert.Contains("scratch", ex.Message, StringComparison.OrdinalIgnoreCase);
 
         VerificationHooks.ResetForTests(new Dictionary<string, string?>());

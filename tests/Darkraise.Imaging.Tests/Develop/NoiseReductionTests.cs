@@ -1,5 +1,5 @@
-using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Develop;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Develop;
@@ -9,13 +9,9 @@ public sealed class NoiseReductionTests
     private const int Size = 64;
 
     private static void Near(float expected, float actual, float tolerance) =>
-        Assert.True(
-            MathF.Abs(expected - actual) <= tolerance,
-            $"{actual} is not within {tolerance} of {expected}"
-        );
+        Assert.True(MathF.Abs(expected - actual) <= tolerance, $"{actual} is not within {tolerance} of {expected}");
 
-    private static SpatialSettings Settings(float luminance, float color) =>
-        new(luminance, color, 0, 1, 25, 0, 0, 0);
+    private static SpatialSettings Settings(float luminance, float color) => new(luminance, color, 0, 1, 25, 0, 0, 0);
 
     private static double Gaussian(Random rng) =>
         Math.Sqrt(-2 * Math.Log(1 - rng.NextDouble())) * Math.Cos(2 * Math.PI * rng.NextDouble());
@@ -41,11 +37,7 @@ public sealed class NoiseReductionTests
     }
 
     private static float EncodedLuma(FloatPlane r, FloatPlane g, FloatPlane b, int i) =>
-        WorkingLuma.Of(
-            SrgbTransfer.Encode(r.Data[i]),
-            SrgbTransfer.Encode(g.Data[i]),
-            SrgbTransfer.Encode(b.Data[i])
-        );
+        WorkingLuma.Of(SrgbTransfer.Encode(r.Data[i]), SrgbTransfer.Encode(g.Data[i]), SrgbTransfer.Encode(b.Data[i]));
 
     private static (double Mean, double Variance) Stats(IEnumerable<float> values)
     {
@@ -80,10 +72,7 @@ public sealed class NoiseReductionTests
         NoiseReduction.Apply(r, g, b, Settings(50, 0), level: 0, pool);
 
         var after = Stats(Interior(inset).Select(i => EncodedLuma(r, g, b, i)));
-        Assert.True(
-            after.Variance <= before.Variance / 2,
-            $"variance {before.Variance:E3} -> {after.Variance:E3}"
-        );
+        Assert.True(after.Variance <= before.Variance / 2, $"variance {before.Variance:E3} -> {after.Variance:E3}");
         Assert.InRange(after.Mean, before.Mean * 0.99, before.Mean * 1.01);
         r.Dispose();
         g.Dispose();
@@ -124,21 +113,16 @@ public sealed class NoiseReductionTests
         var rng = new Random(12);
         var (r, g, b) = Planes(
             pool,
-            (_, _) =>
-                (0.5f + (float)(0.03 * Gaussian(rng)), 0.5f, 0.5f + (float)(0.03 * Gaussian(rng)))
+            (_, _) => (0.5f + (float)(0.03 * Gaussian(rng)), 0.5f, 0.5f + (float)(0.03 * Gaussian(rng)))
         );
         int inset = NoiseReduction.MarginFor(4);
         var lumaBefore = Interior(inset).Select(i => EncodedLuma(r, g, b, i)).ToArray();
-        var chromaBefore = Stats(
-            Interior(inset).Select(i => SrgbTransfer.Encode(r.Data[i]) - EncodedLuma(r, g, b, i))
-        );
+        var chromaBefore = Stats(Interior(inset).Select(i => SrgbTransfer.Encode(r.Data[i]) - EncodedLuma(r, g, b, i)));
 
         NoiseReduction.Apply(r, g, b, Settings(0, 50), level: 0, pool);
 
         var lumaAfter = Interior(inset).Select(i => EncodedLuma(r, g, b, i)).ToArray();
-        var chromaAfter = Stats(
-            Interior(inset).Select(i => SrgbTransfer.Encode(r.Data[i]) - EncodedLuma(r, g, b, i))
-        );
+        var chromaAfter = Stats(Interior(inset).Select(i => SrgbTransfer.Encode(r.Data[i]) - EncodedLuma(r, g, b, i)));
         Assert.True(chromaAfter.Variance < chromaBefore.Variance);
         for (int i = 0; i < lumaBefore.Length; i++)
             Near(lumaBefore[i], lumaAfter[i], 1e-3f);
@@ -164,10 +148,6 @@ public sealed class NoiseReductionTests
     [InlineData(0, 50, 1, 14)]
     [InlineData(50, 0, 3, 0)]
     [InlineData(0, 0, 0, 0)]
-    public void TheMargin_IsTwiceTheHolesOfTheScalesThatRun(
-        float luminance,
-        float color,
-        int level,
-        int margin
-    ) => Assert.Equal(margin, NoiseReduction.MarginAt(Settings(luminance, color), level));
+    public void TheMargin_IsTwiceTheHolesOfTheScalesThatRun(float luminance, float color, int level, int margin) =>
+        Assert.Equal(margin, NoiseReduction.MarginAt(Settings(luminance, color), level));
 }

@@ -55,9 +55,7 @@ public sealed class DcpInterpolationTests
         var profile = DcpReader.Read(DcpTestCorpus.SonyAdobeStandard());
 
         Assert.True(
-            profile
-                .ColorMatrix1.Zip(profile.ColorMatrix2!)
-                .Any(p => Math.Abs(p.First - p.Second) > 0.01f),
+            profile.ColorMatrix1.Zip(profile.ColorMatrix2!).Any(p => Math.Abs(p.First - p.Second) > 0.01f),
             "the corpus profile's two illuminant matrices are identical, so no interpolation test can discriminate"
         );
     }
@@ -225,13 +223,7 @@ public sealed class DcpInterpolationTests
         var profile = SingleIlluminantWithOneTable() with
         {
             Illuminant2 = 21,
-            HueSatMap2 = new DcpColorTable(
-                1,
-                2,
-                1,
-                DcpTableEncoding.Linear,
-                [0f, 1f, 1f, 20f, 1f, 1f]
-            ),
+            HueSatMap2 = new DcpColorTable(1, 2, 1, DcpTableEncoding.Linear, [0f, 1f, 1f, 20f, 1f, 1f]),
         };
         Assert.False(profile.IsDualIlluminant); // ColorMatrix2 is null; the codes are both recognised.
         Assert.Same(profile.HueSatMap1, profile.HueSatMapAt(5000));
@@ -246,20 +238,8 @@ public sealed class DcpInterpolationTests
     {
         var profile = DcpTestFixtures.SameTemperatureDifferentCodes() with
         {
-            HueSatMap1 = new DcpColorTable(
-                1,
-                2,
-                1,
-                DcpTableEncoding.Linear,
-                [0f, 1f, 1f, 10f, 1f, 1f]
-            ),
-            HueSatMap2 = new DcpColorTable(
-                1,
-                2,
-                1,
-                DcpTableEncoding.Linear,
-                [0f, 1f, 1f, 20f, 1f, 1f]
-            ),
+            HueSatMap1 = new DcpColorTable(1, 2, 1, DcpTableEncoding.Linear, [0f, 1f, 1f, 10f, 1f, 1f]),
+            HueSatMap2 = new DcpColorTable(1, 2, 1, DcpTableEncoding.Linear, [0f, 1f, 1f, 20f, 1f, 1f]),
         };
         Assert.Same(profile.HueSatMap1, profile.HueSatMapAt(5500));
     }

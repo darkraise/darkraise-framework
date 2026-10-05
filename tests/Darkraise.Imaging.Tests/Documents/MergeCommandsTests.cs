@@ -1,9 +1,9 @@
 using Darkraise.Imaging;
 using Darkraise.Imaging.Adjustments;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
@@ -15,9 +15,7 @@ public sealed class MergeCommandsTests
     [Fact]
     public async Task MergeDown_IsPixelIdenticalToPreMergeComposite()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var ct = TestContext.Current.CancellationToken;
         var doc = await e.Documents.CreateAsync(
             new SizeI(256, 256),
@@ -46,37 +44,23 @@ public sealed class MergeCommandsTests
                 TileSurface.CreateUniform(new SizeI(256, 256), TileFormat.Bgra8, 0xFF00FF00u),
                 new PointI(0, 0)
             ); // storeless overload
-        await doc.ExecuteAsync(
-            new AddLayerCommand(Top(new LayerId(30)), new LayerInsertion(bg, InsertRelation.Above)),
-            null,
-            ct
-        );
+        await doc.ExecuteAsync(new AddLayerCommand(Top(new LayerId(30)), new LayerInsertion(bg, InsertRelation.Above)), null, ct);
 
         var before = new byte[256 * 256 * 4];
-        new LayerCompositor(TileFormat.Bgra8).CompositeRootTile(
-            doc.CurrentRevision,
-            new TileIndex(0, 0),
-            before
-        );
+        new LayerCompositor(TileFormat.Bgra8).CompositeRootTile(doc.CurrentRevision, new TileIndex(0, 0), before);
 
         await doc.ExecuteAsync(new MergeDownCommand(new LayerId(30)), null, ct);
         Assert.Single(doc.CurrentRevision.Root.Children); // pair merged into one
 
         var after = new byte[256 * 256 * 4];
-        new LayerCompositor(TileFormat.Bgra8).CompositeRootTile(
-            doc.CurrentRevision,
-            new TileIndex(0, 0),
-            after
-        );
+        new LayerCompositor(TileFormat.Bgra8).CompositeRootTile(doc.CurrentRevision, new TileIndex(0, 0), after);
         Assert.Equal(before, after); // pixel-identical (FR-DOC-15 AC)
     }
 
     [Fact]
     public async Task Rasterize_Adjustment_Rejected()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var ct = TestContext.Current.CancellationToken;
         var doc = await e.Documents.CreateAsync(
             new SizeI(64, 64),
@@ -111,9 +95,7 @@ public sealed class MergeCommandsTests
     [Fact]
     public async Task Flatten_ComposesVisibleLayerOverOpaqueWhite()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var ct = TestContext.Current.CancellationToken;
         var doc = await e.Documents.CreateAsync(
             new SizeI(64, 64),
@@ -144,11 +126,7 @@ public sealed class MergeCommandsTests
             TileSurface.CreateUniform(new SizeI(64, 64), TileFormat.Bgra8, value),
             new PointI(0, 0)
         );
-        await doc.ExecuteAsync(
-            new AddLayerCommand(raster, new LayerInsertion(bg, InsertRelation.Above)),
-            null,
-            ct
-        );
+        await doc.ExecuteAsync(new AddLayerCommand(raster, new LayerInsertion(bg, InsertRelation.Above)), null, ct);
 
         await doc.ExecuteAsync(new FlattenCommand(), null, ct);
 
@@ -166,9 +144,7 @@ public sealed class MergeCommandsTests
     [Fact]
     public async Task MergeVisible_KeepsInvisibleLayer_MergesVisiblePairIntoOne()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var ct = TestContext.Current.CancellationToken;
         var doc = await e.Documents.CreateAsync(
             new SizeI(64, 64),
@@ -197,11 +173,7 @@ public sealed class MergeCommandsTests
             TileSurface.CreateUniform(new SizeI(64, 64), TileFormat.Bgra8, 0xFFFFFFFFu),
             new PointI(0, 0)
         );
-        await doc.ExecuteAsync(
-            new AddLayerCommand(invisible, new LayerInsertion(bg, InsertRelation.Above)),
-            null,
-            ct
-        );
+        await doc.ExecuteAsync(new AddLayerCommand(invisible, new LayerInsertion(bg, InsertRelation.Above)), null, ct);
 
         // Painted only in the top-left 32x32 quadrant so the opposite canvas corner stays transparent.
         var painted = new RasterLayer(
@@ -221,11 +193,7 @@ public sealed class MergeCommandsTests
             TileSurface.CreateUniform(new SizeI(32, 32), TileFormat.Bgra8, 0xFFFFFFFFu),
             new PointI(0, 0)
         );
-        await doc.ExecuteAsync(
-            new AddLayerCommand(painted, new LayerInsertion(invisible.Id, InsertRelation.Above)),
-            null,
-            ct
-        );
+        await doc.ExecuteAsync(new AddLayerCommand(painted, new LayerInsertion(invisible.Id, InsertRelation.Above)), null, ct);
 
         await doc.ExecuteAsync(new MergeVisibleCommand(), null, ct);
 

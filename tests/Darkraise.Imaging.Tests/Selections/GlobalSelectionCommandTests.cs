@@ -1,10 +1,10 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Selections.Commands;
-using Darkraise.Imaging.Color;
-using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
 
@@ -15,8 +15,7 @@ namespace Darkraise.Imaging.Tests.Selections;
 // (mirroring DocumentManager.CreateAsync) and wrap it in a Document via the internal ctor.
 file static class TestDoc
 {
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     public static async Task<Document> CreateAsync(int width, int height)
     {
@@ -31,11 +30,7 @@ file static class TestDoc
         );
     }
 
-    public static (EngineRuntime Engine, Document Document) CreateWithSelection(
-        int width,
-        int height,
-        MaskSurface mask
-    )
+    public static (EngineRuntime Engine, Document Document) CreateWithSelection(int width, int height, MaskSurface mask)
     {
         var engine = NewEngine();
         var size = new SizeI(width, height);
@@ -63,9 +58,7 @@ file static class TestDoc
             content,
             new PointI(0, 0)
         );
-        var root = GroupLayer
-            .NewRoot(size)
-            .WithChildren(ImmutableArray.Create<LayerNode>(background));
+        var root = GroupLayer.NewRoot(size).WithChildren(ImmutableArray.Create<LayerNode>(background));
         var selection = new DocumentSelection(SelectionState.FromMask(mask, 1), null, null);
         var rev0 = new DocumentRevision(
             new RevisionId(0),
@@ -95,21 +88,13 @@ public sealed class GlobalSelectionCommandTests
         await doc.ExecuteAsync(new SelectAllCommand(), null, TestContext.Current.CancellationToken);
         Assert.True(doc.CurrentRevision.Selection.Active.IsActive);
 
-        await doc.ExecuteAsync(
-            new InvertSelectionCommand(),
-            null,
-            TestContext.Current.CancellationToken
-        ); // all -> empty coverage
+        await doc.ExecuteAsync(new InvertSelectionCommand(), null, TestContext.Current.CancellationToken); // all -> empty coverage
         Assert.False(doc.CurrentRevision.Selection.Active.IsActive); // all-zero auto-deselects (doc 04 warnings-not-errors)
 
         await doc.ExecuteAsync(new SelectAllCommand(), null, TestContext.Current.CancellationToken);
         await doc.ExecuteAsync(new DeselectCommand(), null, TestContext.Current.CancellationToken);
         Assert.NotNull(doc.CurrentRevision.Selection.Stored);
-        var r = await doc.ExecuteAsync(
-            new ReselectCommand(),
-            null,
-            TestContext.Current.CancellationToken
-        );
+        var r = await doc.ExecuteAsync(new ReselectCommand(), null, TestContext.Current.CancellationToken);
         Assert.True(r.Succeeded && doc.CurrentRevision.Selection.Active.IsActive);
     }
 
@@ -117,11 +102,7 @@ public sealed class GlobalSelectionCommandTests
     public async Task Reselect_WithNothingStored_FailsTyped()
     {
         var doc = await TestDoc.CreateAsync(64, 64);
-        var r = await doc.ExecuteAsync(
-            new ReselectCommand(),
-            null,
-            TestContext.Current.CancellationToken
-        );
+        var r = await doc.ExecuteAsync(new ReselectCommand(), null, TestContext.Current.CancellationToken);
         Assert.False(r.Succeeded);
         Assert.Equal(nameof(InvalidSelectionOperationException), r.Failure!.Code);
     }
@@ -131,11 +112,7 @@ public sealed class GlobalSelectionCommandTests
     {
         var doc = await TestDoc.CreateAsync(64, 64);
         var before = doc.CurrentRevision;
-        var r = await doc.ExecuteAsync(
-            new DeselectCommand(),
-            null,
-            TestContext.Current.CancellationToken
-        );
+        var r = await doc.ExecuteAsync(new DeselectCommand(), null, TestContext.Current.CancellationToken);
         Assert.True(r.Succeeded);
         Assert.Same(before, doc.CurrentRevision); // no publish happened: same revision instance
         Assert.False(doc.CurrentRevision.Selection.Active.IsActive);
@@ -149,11 +126,7 @@ public sealed class GlobalSelectionCommandTests
         var (engine, doc) = TestDoc.CreateWithSelection(512, 512, mask);
         try
         {
-            var r = await doc.ExecuteAsync(
-                new InvertSelectionCommand(),
-                null,
-                TestContext.Current.CancellationToken
-            );
+            var r = await doc.ExecuteAsync(new InvertSelectionCommand(), null, TestContext.Current.CancellationToken);
             Assert.True(r.Succeeded);
 
             var inverted = doc.CurrentRevision.Selection.Active.Mask;
@@ -191,11 +164,7 @@ public sealed class GlobalSelectionCommandTests
         var (engine, doc) = TestDoc.CreateWithSelection(256, 256, mask);
         try
         {
-            var r = await doc.ExecuteAsync(
-                new InvertSelectionCommand(),
-                null,
-                TestContext.Current.CancellationToken
-            );
+            var r = await doc.ExecuteAsync(new InvertSelectionCommand(), null, TestContext.Current.CancellationToken);
             Assert.True(r.Succeeded);
 
             var inverted = doc.CurrentRevision.Selection.Active.Mask;

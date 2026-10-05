@@ -12,14 +12,9 @@ public sealed class RawDecoderSeamTests
     {
         internal int Decodes;
 
-        public RawCameraColor ReadCameraColor(ReadOnlySpan<byte> file) =>
-            new FixtureRawDecoder().ReadCameraColor(file);
+        public RawCameraColor ReadCameraColor(ReadOnlySpan<byte> file) => new FixtureRawDecoder().ReadCameraColor(file);
 
-        public RawCameraColor DecodeCameraSpace(
-            ReadOnlySpan<byte> file,
-            IRasterSink sink,
-            CancellationToken ct
-        )
+        public RawCameraColor DecodeCameraSpace(ReadOnlySpan<byte> file, IRasterSink sink, CancellationToken ct)
         {
             Interlocked.Increment(ref Decodes);
             return new FixtureRawDecoder().DecodeCameraSpace(file, sink, ct);
@@ -39,10 +34,7 @@ public sealed class RawDecoderSeamTests
             }
         );
 
-        var opened = await engine.Documents.OpenRawAsync(
-            RawTestCorpus.SonyArwPath(),
-            ct: TestContext.Current.CancellationToken
-        );
+        var opened = await engine.Documents.OpenRawAsync(RawTestCorpus.SonyArwPath(), ct: TestContext.Current.CancellationToken);
 
         Assert.Same(decoder, engine.RawDecoder);
         Assert.Equal(1, decoder.Decodes);
@@ -52,16 +44,11 @@ public sealed class RawDecoderSeamTests
     [Fact]
     public async Task WithNoDecoder_ARawOpenIsCodecUnavailable()
     {
-        await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
         Assert.Null(engine.RawDecoder);
         await Assert.ThrowsAsync<CodecUnavailableException>(() =>
-            engine.Documents.OpenRawAsync(
-                RawTestCorpus.SonyArwPath(),
-                ct: TestContext.Current.CancellationToken
-            )
+            engine.Documents.OpenRawAsync(RawTestCorpus.SonyArwPath(), ct: TestContext.Current.CancellationToken)
         );
         Assert.Empty(engine.Documents.OpenDocuments);
     }
@@ -69,9 +56,7 @@ public sealed class RawDecoderSeamTests
     [Fact]
     public async Task WithNoPlugin_AWebPOpenIsCodecUnavailable()
     {
-        await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         string path = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.webp");
         await File.WriteAllBytesAsync(
             path,

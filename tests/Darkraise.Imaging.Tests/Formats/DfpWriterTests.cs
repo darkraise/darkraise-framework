@@ -1,11 +1,11 @@
 using System.Collections.Immutable;
 using System.IO.Compression;
 using System.Text.Json;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Dfp;
 using Darkraise.Imaging.Formats.Wic;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
@@ -33,14 +33,7 @@ public sealed class DfpWriterTests
         using var ms = new MemoryStream();
 
         var result = NewWriter(factory, store)
-            .Write(
-                ms,
-                revision,
-                new DfpSaveOptions(),
-                unknownNodes: null,
-                progress: null,
-                TestContext.Current.CancellationToken
-            );
+            .Write(ms, revision, new DfpSaveOptions(), unknownNodes: null, progress: null, TestContext.Current.CancellationToken);
 
         Assert.True(result.BytesWritten > 0);
         ms.Position = 0;
@@ -65,14 +58,7 @@ public sealed class DfpWriterTests
         using var ms = new MemoryStream();
 
         NewWriter(factory, store)
-            .Write(
-                ms,
-                revision,
-                new DfpSaveOptions(),
-                unknownNodes: null,
-                progress: null,
-                TestContext.Current.CancellationToken
-            );
+            .Write(ms, revision, new DfpSaveOptions(), unknownNodes: null, progress: null, TestContext.Current.CancellationToken);
 
         ms.Position = 0;
         using var zip = new ZipArchive(ms, ZipArchiveMode.Read);
@@ -81,10 +67,7 @@ public sealed class DfpWriterTests
             names.Add(e.FullName);
 
         // profiles/ and metadata/ are absent in M1 (no embedded ICC bytes; DocumentMetadata is dormant).
-        Assert.Equal(
-            new[] { "mimetype", "manifest.json", "preview.png", "tiles/000001.bin" },
-            names.ToArray()
-        );
+        Assert.Equal(new[] { "mimetype", "manifest.json", "preview.png", "tiles/000001.bin" }, names.ToArray());
         Assert.Equal(CompressionMethodStored, RawMethod(zip.GetEntry("mimetype")!));
         Assert.Equal(CompressionMethodDeflate, RawMethod(zip.GetEntry("manifest.json")!));
         Assert.Equal(CompressionMethodStored, RawMethod(zip.GetEntry("preview.png")!));
@@ -99,14 +82,7 @@ public sealed class DfpWriterTests
         using var ms = new MemoryStream();
 
         NewWriter(factory, store)
-            .Write(
-                ms,
-                revision,
-                new DfpSaveOptions(),
-                unknownNodes: null,
-                progress: null,
-                TestContext.Current.CancellationToken
-            );
+            .Write(ms, revision, new DfpSaveOptions(), unknownNodes: null, progress: null, TestContext.Current.CancellationToken);
 
         ms.Position = 0;
         using var zip = new ZipArchive(ms, ZipArchiveMode.Read);
@@ -139,12 +115,7 @@ public sealed class DfpWriterTests
         // Those bytes must Deflate-decode to exactly one tile — the painted fill (0x7F) round-trips.
         var format = TileFormat.Bgra8;
         var decoded = new byte[format.BytesPerTile];
-        new DeflateTileCodec().Decode(
-            stored,
-            Enum.Parse<TileEncoding>(tile.Encoding),
-            format,
-            decoded
-        );
+        new DeflateTileCodec().Decode(stored, Enum.Parse<TileEncoding>(tile.Encoding), format, decoded);
         foreach (byte b in decoded)
             Assert.Equal(0x7F, b);
     }
@@ -181,26 +152,14 @@ public sealed class DfpWriterTests
         var (store, revision) = TestDocs.TwoLayerRgb8(px: 512);
         uint rootId = revision.Root.Id.Value;
 
-        using var raw = JsonDocument.Parse(
-            "{\"kind\":\"futureFilter\",\"id\":9001,\"marker\":\"SIDECAR_ECHO\"}"
-        );
+        using var raw = JsonDocument.Parse("{\"kind\":\"futureFilter\",\"id\":9001,\"marker\":\"SIDECAR_ECHO\"}");
         var unknown = new DfpUnknownDto { Id = 9001, Raw = raw.RootElement.Clone() };
-        var sidecar = new DfpUnknownNodeSidecar
-        {
-            Entries = ImmutableArray.Create(new DfpUnknownNodeEntry(rootId, 0, unknown)),
-        };
+        var sidecar = new DfpUnknownNodeSidecar { Entries = ImmutableArray.Create(new DfpUnknownNodeEntry(rootId, 0, unknown)) };
 
         using var factory = new WicFactory();
         using var ms = new MemoryStream();
         NewWriter(factory, store)
-            .Write(
-                ms,
-                revision,
-                new DfpSaveOptions(),
-                sidecar,
-                progress: null,
-                TestContext.Current.CancellationToken
-            );
+            .Write(ms, revision, new DfpSaveOptions(), sidecar, progress: null, TestContext.Current.CancellationToken);
 
         ms.Position = 0;
         using var zip = new ZipArchive(ms, ZipArchiveMode.Read);
@@ -227,14 +186,7 @@ public sealed class DfpWriterTests
         using var ms = new MemoryStream();
 
         var result = NewWriter(factory, store)
-            .Write(
-                ms,
-                revision,
-                new DfpSaveOptions(),
-                unknownNodes: null,
-                progress: null,
-                TestContext.Current.CancellationToken
-            );
+            .Write(ms, revision, new DfpSaveOptions(), unknownNodes: null, progress: null, TestContext.Current.CancellationToken);
 
         Assert.Equal(0, result.TilesWritten);
         ms.Position = 0;
@@ -256,14 +208,7 @@ public sealed class DfpWriterTests
         using var ms = new MemoryStream();
 
         var result = NewWriter(factory, store)
-            .Write(
-                ms,
-                revision,
-                new DfpSaveOptions(),
-                unknownNodes: null,
-                progress: null,
-                TestContext.Current.CancellationToken
-            );
+            .Write(ms, revision, new DfpSaveOptions(), unknownNodes: null, progress: null, TestContext.Current.CancellationToken);
 
         Assert.True(result.BytesWritten > 0);
         ms.Position = 0;
@@ -281,14 +226,7 @@ public sealed class DfpWriterTests
         using var ms = new MemoryStream();
 
         var result = NewWriter(factory, store)
-            .Write(
-                ms,
-                revision,
-                new DfpSaveOptions(),
-                unknownNodes: null,
-                progress: null,
-                TestContext.Current.CancellationToken
-            );
+            .Write(ms, revision, new DfpSaveOptions(), unknownNodes: null, progress: null, TestContext.Current.CancellationToken);
 
         Assert.Equal(0, result.TilesWritten);
         ms.Position = 0;
@@ -309,14 +247,7 @@ public sealed class DfpWriterTests
         var progress = new SynchronousProgress(reports.Add);
 
         NewWriter(factory, store)
-            .Write(
-                ms,
-                revision,
-                new DfpSaveOptions(),
-                unknownNodes: null,
-                progress,
-                TestContext.Current.CancellationToken
-            );
+            .Write(ms, revision, new DfpSaveOptions(), unknownNodes: null, progress, TestContext.Current.CancellationToken);
 
         Assert.NotEmpty(reports);
     }
@@ -332,14 +263,7 @@ public sealed class DfpWriterTests
         // preview compositor is disposed (its regenerable cache releases every pool ref).
         long before = store.Pool.ResidentBytes;
         NewWriter(factory, store)
-            .Write(
-                ms,
-                revision,
-                new DfpSaveOptions(),
-                unknownNodes: null,
-                progress: null,
-                TestContext.Current.CancellationToken
-            );
+            .Write(ms, revision, new DfpSaveOptions(), unknownNodes: null, progress: null, TestContext.Current.CancellationToken);
 
         Assert.Equal(before, store.Pool.ResidentBytes);
     }
@@ -379,19 +303,7 @@ public sealed class DfpWriterTests
     }
 
     private static LayerCommon Common(uint id, string name) =>
-        new(
-            new LayerId(id),
-            name,
-            true,
-            1f,
-            1f,
-            BlendMode.Normal,
-            LayerLocks.None,
-            false,
-            null,
-            LayerEffectStack.Empty,
-            0
-        );
+        new(new LayerId(id), name, true, 1f, 1f, BlendMode.Normal, LayerLocks.None, false, null, LayerEffectStack.Empty, 0);
 
     private static (TileStore, DocumentRevision) UniformDoc(TileFormat format, int px)
     {
@@ -401,14 +313,7 @@ public sealed class DfpWriterTests
         var raster = new RasterLayer(Common(1, "Solid"), surface, new PointI(0, 0));
         var root = GroupLayer.NewRoot(size).WithChildren(ImmutableArray.Create<LayerNode>(raster));
         var depth = format.Depth == PixelDepth.Unorm16 ? ColorDepth.Bpc16 : ColorDepth.Bpc8;
-        var revision = DocumentRevision.CreateInitial(
-            new RevisionId(0),
-            size,
-            72.0,
-            depth,
-            ColorProfileId.SRgb,
-            root
-        );
+        var revision = DocumentRevision.CreateInitial(new RevisionId(0), size, 72.0, depth, ColorProfileId.SRgb, root);
         return (store, revision);
     }
 
@@ -417,19 +322,11 @@ public sealed class DfpWriterTests
         var store = TileStore.CreateForTests(1L << 30);
         var size = new SizeI(px, px);
         var root = GroupLayer.NewRoot(size);
-        var revision = DocumentRevision.CreateInitial(
-            new RevisionId(0),
-            size,
-            72.0,
-            ColorDepth.Bpc8,
-            ColorProfileId.SRgb,
-            root
-        );
+        var revision = DocumentRevision.CreateInitial(new RevisionId(0), size, 72.0, ColorDepth.Bpc8, ColorProfileId.SRgb, root);
         return (store, revision);
     }
 
-    private sealed class SynchronousProgress(Action<OperationProgress> sink)
-        : IProgress<OperationProgress>
+    private sealed class SynchronousProgress(Action<OperationProgress> sink) : IProgress<OperationProgress>
     {
         public void Report(OperationProgress value) => sink(value);
     }

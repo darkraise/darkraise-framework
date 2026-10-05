@@ -25,6 +25,5 @@ namespace Darkraise.Imaging.Tests.Text;
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
 public sealed class SystemFontDependentAttribute : Attribute, ITraitAttribute
 {
-    public IReadOnlyCollection<KeyValuePair<string, string>> GetTraits() =>
-        [new("Category", "SystemFontDependent")];
+    public IReadOnlyCollection<KeyValuePair<string, string>> GetTraits() => [new("Category", "SystemFontDependent")];
 }

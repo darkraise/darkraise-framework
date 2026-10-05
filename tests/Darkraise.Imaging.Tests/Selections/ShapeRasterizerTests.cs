@@ -1,10 +1,10 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Selections.Commands;
-using Darkraise.Imaging.Color;
-using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
 
@@ -14,9 +14,7 @@ file static class ShapeTestDoc
 {
     public static (EngineRuntime Engine, Document Document) New(int width, int height)
     {
-        var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var doc = engine
             .Documents.CreateAsync(
                 new SizeI(width, height),
@@ -31,15 +29,9 @@ file static class ShapeTestDoc
         return (engine, doc);
     }
 
-    public static (EngineRuntime Engine, Document Document) WithSelection(
-        int width,
-        int height,
-        MaskSurface mask
-    )
+    public static (EngineRuntime Engine, Document Document) WithSelection(int width, int height, MaskSurface mask)
     {
-        var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var size = new SizeI(width, height);
         var format = ColorMapping.ToTileFormat(ColorDepth.Bpc8);
         var content = TileSurface.CreateUniform(
@@ -65,9 +57,7 @@ file static class ShapeTestDoc
             content,
             new PointI(0, 0)
         );
-        var root = GroupLayer
-            .NewRoot(size)
-            .WithChildren(ImmutableArray.Create<LayerNode>(background));
+        var root = GroupLayer.NewRoot(size).WithChildren(ImmutableArray.Create<LayerNode>(background));
         var selection = new DocumentSelection(SelectionState.FromMask(mask, 1), null, null);
         var rev0 = new DocumentRevision(
             new RevisionId(0),
@@ -95,12 +85,7 @@ public sealed class ShapeRasterizerTests
     // Rasterize keeping the freshly-written After tiles alive so the mask can be sampled; only the
     // uniform-0 Before pre-images are released (Dispose without ReleaseAfters), matching the combine
     // fixtures elsewhere in this suite.
-    private static MaskSurface Rasterize(
-        SelectionShape shape,
-        SizeI canvas,
-        bool antiAlias,
-        TileStore store
-    )
+    private static MaskSurface Rasterize(SelectionShape shape, SizeI canvas, bool antiAlias, TileStore store)
     {
         var deltas = new List<TileDeltaSet>();
         var mask = ShapeRasterizer.Rasterize(shape, canvas, antiAlias, store, deltas.Add);
@@ -112,34 +97,15 @@ public sealed class ShapeRasterizerTests
     private static MaskSurface Feather(MaskSurface m, double sigma, TileStore store)
     {
         var deltas = new List<TileDeltaSet>();
-        var blurred = SelectionKernels.GaussianBlurMask(
-            m,
-            sigma,
-            MaskCombine.TightBounds(m),
-            store,
-            deltas.Add
-        );
+        var blurred = SelectionKernels.GaussianBlurMask(m, sigma, MaskCombine.TightBounds(m), store, deltas.Add);
         foreach (var d in deltas)
             d.Dispose();
         return blurred;
     }
 
-    private static MaskSurface Combine(
-        MaskSurface a,
-        MaskSurface b,
-        SelectionCombineMode mode,
-        SizeI size,
-        TileStore store
-    )
+    private static MaskSurface Combine(MaskSurface a, MaskSurface b, SelectionCombineMode mode, SizeI size, TileStore store)
     {
-        var combined = MaskCombine.Combine(
-            a,
-            b,
-            mode,
-            new RectI(0, 0, size.Width, size.Height),
-            store,
-            out var delta
-        );
+        var combined = MaskCombine.Combine(a, b, mode, new RectI(0, 0, size.Width, size.Height), store, out var delta);
         delta.Dispose();
         return combined;
     }
@@ -173,13 +139,10 @@ public sealed class ShapeRasterizerTests
         if (m.Surface.TryGetUniform(tile, out var v))
             return (byte)v;
         using var lease = m.Surface.ReadTile(tile);
-        return lease.Pixels[
-            ((y % TileFormat.TileSize) * TileFormat.TileSize) + (x % TileFormat.TileSize)
-        ];
+        return lease.Pixels[((y % TileFormat.TileSize) * TileFormat.TileSize) + (x % TileFormat.TileSize)];
     }
 
-    private static int SelectionSample(Document doc, int x, int y) =>
-        Sample(doc.CurrentRevision.Selection.Active.Mask, x, y);
+    private static int SelectionSample(Document doc, int x, int y) => Sample(doc.CurrentRevision.Selection.Active.Mask, x, y);
 
     private static double MaskSum(MaskSurface m, SizeI size)
     {
@@ -290,20 +253,10 @@ public sealed class ShapeRasterizerTests
     {
         var store = Store();
         // Left rim coverage 0.6 (>=0.5) must round up to fully selected.
-        var over = Rasterize(
-            new RectangleShape(new RectD(8.4, 0, 50, 32)),
-            new SizeI(64, 32),
-            false,
-            store
-        );
+        var over = Rasterize(new RectangleShape(new RectD(8.4, 0, 50, 32)), new SizeI(64, 32), false, store);
         Assert.Equal(255, Sample(over, 8, 16));
         // Left rim coverage 0.4 (<0.5) must drop to unselected.
-        var under = Rasterize(
-            new RectangleShape(new RectD(8.6, 0, 50, 32)),
-            new SizeI(64, 32),
-            false,
-            store
-        );
+        var under = Rasterize(new RectangleShape(new RectD(8.6, 0, 50, 32)), new SizeI(64, 32), false, store);
         Assert.Equal(0, Sample(under, 8, 16));
 
         // Every pixel of a hard-edged ellipse is strictly 0 or 255.
@@ -339,12 +292,7 @@ public sealed class ShapeRasterizerTests
         var store = Store();
         // A rect large relative to the feather radius: the interior far from any edge must survive the
         // blur at full 255 (kernel taps sum to exactly 65536 — no quantization droop).
-        var region = Rasterize(
-            new RectangleShape(new RectD(20, 20, 60, 60)),
-            new SizeI(128, 128),
-            true,
-            store
-        );
+        var region = Rasterize(new RectangleShape(new RectD(20, 20, 60, 60)), new SizeI(128, 128), true, store);
         var feathered = Feather(region, sigma: 3, store);
         Assert.Equal(255, Sample(feathered, 50, 50)); // deep interior unchanged
         // The feathered edge is a soft ramp: strictly between 0 and 255 across the boundary.
@@ -385,10 +333,7 @@ public sealed class ShapeRasterizerTests
         try
         {
             await doc.ExecuteAsync(
-                new SetSelectionShapeCommand(
-                    new RectangleShape(new RectD(8, 8, 20, 20)),
-                    SelectionCombineMode.Replace
-                ),
+                new SetSelectionShapeCommand(new RectangleShape(new RectD(8, 8, 20, 20)), SelectionCombineMode.Replace),
                 null,
                 ct
             );
@@ -397,14 +342,8 @@ public sealed class ShapeRasterizerTests
             Assert.Equal(255, SelectionSample(doc, 15, 15)); // inside the marquee
             Assert.Equal(0, SelectionSample(doc, 47, 47)); // outside
 
-            var triangle = new PolygonShape(
-                ImmutableArray.Create(new PointD(40, 40), new PointD(55, 40), new PointD(47, 55))
-            );
-            await doc.ExecuteAsync(
-                new SetSelectionShapeCommand(triangle, SelectionCombineMode.Add),
-                null,
-                ct
-            );
+            var triangle = new PolygonShape(ImmutableArray.Create(new PointD(40, 40), new PointD(55, 40), new PointD(47, 55)));
+            await doc.ExecuteAsync(new SetSelectionShapeCommand(triangle, SelectionCombineMode.Add), null, ct);
             ulong v2 = doc.CurrentRevision.Selection.Active.Version;
             Assert.True(v2 > v1); // version bumped on the new active mask
             Assert.Equal(255, SelectionSample(doc, 15, 15)); // marquee kept by the union
@@ -425,10 +364,7 @@ public sealed class ShapeRasterizerTests
         try
         {
             var result = await doc.ExecuteAsync(
-                new SetSelectionShapeCommand(
-                    new RectangleShape(new RectD(100, 100, 20, 20)),
-                    SelectionCombineMode.Replace
-                ),
+                new SetSelectionShapeCommand(new RectangleShape(new RectD(100, 100, 20, 20)), SelectionCombineMode.Replace),
                 null,
                 ct
             );
@@ -500,11 +436,7 @@ public sealed class ShapeRasterizerTests
         var ct = TestContext.Current.CancellationToken;
         try
         {
-            await doc.ExecuteAsync(
-                new SetSelectionFromMaskCommand(oversize, SelectionCombineMode.Replace),
-                null,
-                ct
-            );
+            await doc.ExecuteAsync(new SetSelectionFromMaskCommand(oversize, SelectionCombineMode.Replace), null, ct);
             Assert.True(doc.CurrentRevision.Selection.Active.IsActive);
             Assert.Equal(255, SelectionSample(doc, 40, 40)); // inside both mask and canvas
             Assert.Equal(0, SelectionSample(doc, 8, 8)); // inside canvas, outside mask

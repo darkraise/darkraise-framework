@@ -1,5 +1,5 @@
-using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Primitives;
 using Xunit;
 
@@ -18,10 +18,7 @@ public sealed class SrgbTransferTests
         for (int c = 0; c <= 65535; c++)
         {
             float e = c / 65535f;
-            worst = System.Math.Max(
-                worst,
-                System.Math.Abs(SrgbTransfer.Decode(e) - Srgb.Decode(e))
-            );
+            worst = System.Math.Max(worst, System.Math.Abs(SrgbTransfer.Decode(e) - Srgb.Decode(e)));
         }
         Assert.True(worst <= Lsb16, $"decode table worst error {worst:E3} exceeds one 16-bit LSB");
     }
@@ -33,10 +30,7 @@ public sealed class SrgbTransferTests
         for (int c = 0; c <= 65535; c++)
         {
             float l = c / 65535f;
-            worst = System.Math.Max(
-                worst,
-                System.Math.Abs(SrgbTransfer.Encode(l) - Srgb.Encode(l))
-            );
+            worst = System.Math.Max(worst, System.Math.Abs(SrgbTransfer.Encode(l) - Srgb.Encode(l)));
         }
         Assert.True(worst <= Lsb16, $"encode table worst error {worst:E3} exceeds one 16-bit LSB");
     }
@@ -48,8 +42,7 @@ public sealed class SrgbTransferTests
     [InlineData(1.5f)]
     [InlineData(4.0f)]
     [InlineData(32.0f)]
-    public void Encode_AboveWhite_IsExactlyTheUntabledCurve(float l) =>
-        Assert.Equal(Srgb.Encode(l), SrgbTransfer.Encode(l));
+    public void Encode_AboveWhite_IsExactlyTheUntabledCurve(float l) => Assert.Equal(Srgb.Encode(l), SrgbTransfer.Encode(l));
 
     [Fact]
     public void Tables_AreBuiltOnceForTheProcess()

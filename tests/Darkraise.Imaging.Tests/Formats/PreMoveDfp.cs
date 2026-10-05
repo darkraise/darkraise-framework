@@ -27,12 +27,7 @@ internal static class PreMoveDfp
 
     internal static string Rewrite(string name) => Path.Combine(Directory(), $"{name}.rewrite.dfp");
 
-    internal static async Task RewriteAsync(
-        EngineRuntime engine,
-        string source,
-        string destination,
-        CancellationToken ct
-    )
+    internal static async Task RewriteAsync(EngineRuntime engine, string source, string destination, CancellationToken ct)
     {
         var opened = await engine.Documents.OpenAsync(source, ct: ct);
         try
@@ -52,10 +47,7 @@ internal static class PreMoveDfp
     {
         using var expected = ZipFile.OpenRead(expectedPath);
         using var actual = ZipFile.OpenRead(actualPath);
-        Assert.Equal(
-            expected.Entries.Select(e => e.FullName),
-            actual.Entries.Select(e => e.FullName)
-        );
+        Assert.Equal(expected.Entries.Select(e => e.FullName), actual.Entries.Select(e => e.FullName));
         var differing = new List<string>();
         foreach (var entry in expected.Entries)
         {
@@ -66,8 +58,7 @@ internal static class PreMoveDfp
                 var a = Png.Decode(want);
                 var b = Png.Decode(got);
                 if (
-                    (a.Width, a.Height, a.Channels, a.Depth)
-                        != (b.Width, b.Height, b.Channels, b.Depth)
+                    (a.Width, a.Height, a.Channels, a.Depth) != (b.Width, b.Height, b.Channels, b.Depth)
                     || !a.Data.AsSpan().SequenceEqual(b.Data)
                 )
                     differing.Add(entry.FullName);

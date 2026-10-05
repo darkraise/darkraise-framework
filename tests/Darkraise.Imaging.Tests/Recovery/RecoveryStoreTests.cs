@@ -1,12 +1,12 @@
 using System.Text.Json;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Diagnostics;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Dfp;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Recovery;
 using Darkraise.Imaging.Tests.Formats;
-using Darkraise.Imaging.Diagnostics;
-using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
 
@@ -35,9 +35,7 @@ public sealed class RecoveryStoreTests
             Assert.True(File.Exists(Path.Combine(docDir, "current.json")));
             Assert.Equal(g0, rec.HeadGeneration);
 
-            await using var engine = EngineRuntime.Create(
-                new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-            );
+            await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
             var loaded = rec.Load(engine, out var warnings);
             try
             {
@@ -121,10 +119,7 @@ public sealed class RecoveryStoreTests
             // Scoped to THIS store's document. Unscoped, another engine's autosave timer consumed the
             // injection and this assertion failed with "No exception was thrown" — measured, twice.
             VerificationHooks.ResetForTests(
-                new Dictionary<string, string?>
-                {
-                    ["DARKFOTO_FAULT"] = $"recovery.temp-write@{docGuid:N}=112:1",
-                }
+                new Dictionary<string, string?> { ["DARKFOTO_FAULT"] = $"recovery.temp-write@{docGuid:N}=112:1" }
             );
             try
             {
@@ -137,9 +132,7 @@ public sealed class RecoveryStoreTests
 
             Assert.Equal(0, rec.HeadGeneration); // the pointer never advanced past generation 0
 
-            await using var engine = EngineRuntime.Create(
-                new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-            );
+            await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
             var loaded = rec.Load(engine, out var warnings);
             try
             {
@@ -193,9 +186,7 @@ public sealed class RecoveryStoreTests
             Assert.Equal(g1, FindEntry(headManifest, surfaceBId, 3, 3)!.Chunk);
             Assert.Equal(g2, FindEntry(headManifest, surfaceBId, 5, 5)!.Chunk);
 
-            await using var engine = EngineRuntime.Create(
-                new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-            );
+            await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
             var loaded = rec.Load(engine, out var warnings);
             try
             {
@@ -246,15 +237,10 @@ public sealed class RecoveryStoreTests
             Assert.Equal(1, g1);
 
             File.WriteAllBytes(Path.Combine(docDir, "tiles-g0002.bin"), new byte[16]);
-            File.WriteAllBytes(
-                Path.Combine(docDir, "manifest-g0002.json"),
-                "not a real manifest"u8.ToArray()
-            );
+            File.WriteAllBytes(Path.Combine(docDir, "manifest-g0002.json"), "not a real manifest"u8.ToArray());
 
             var reopened = new RecoveryStore(dir, docId);
-            await using var engine = EngineRuntime.Create(
-                new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-            );
+            await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
             var loaded = reopened.Load(engine, out var warnings);
             try
             {
@@ -294,9 +280,7 @@ public sealed class RecoveryStoreTests
 
             File.WriteAllText(Path.Combine(docDir, "current.json"), "{ this is not json");
 
-            await using var engine = EngineRuntime.Create(
-                new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-            );
+            await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
             var fresh = new RecoveryStore(dir, docId);
             var ex = Assert.Throws<MalformedFileException>(() => fresh.Load(engine, out _));
             Assert.Contains("json", ex.Message, StringComparison.OrdinalIgnoreCase);
@@ -322,9 +306,7 @@ public sealed class RecoveryStoreTests
 
             File.Delete(Path.Combine(docDir, $"tiles-g{g0:D4}.bin"));
 
-            await using var engine = EngineRuntime.Create(
-                new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-            );
+            await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
             var fresh = new RecoveryStore(dir, docId);
             var ex = Assert.Throws<MalformedFileException>(() => fresh.Load(engine, out _));
             Assert.Contains("missing", ex.Message, StringComparison.OrdinalIgnoreCase);
@@ -355,9 +337,7 @@ public sealed class RecoveryStoreTests
             bytes[entry.Offset] ^= 0xFF; // flip a byte inside the stored tile payload
             File.WriteAllBytes(tilesPath, bytes);
 
-            await using var engine = EngineRuntime.Create(
-                new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-            );
+            await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
             var fresh = new RecoveryStore(dir, docId);
             var ex = Assert.Throws<MalformedFileException>(() => fresh.Load(engine, out _));
             Assert.Contains("crc", ex.Message, StringComparison.OrdinalIgnoreCase);
@@ -423,9 +403,7 @@ public sealed class RecoveryStoreTests
             Assert.False(Directory.Exists(docDir));
             rec.Delete(); // idempotent: a repeat call on an already-removed store must not throw
 
-            await using var engine = EngineRuntime.Create(
-                new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-            );
+            await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
             var fresh = new RecoveryStore(dir, docId);
             Assert.Throws<MalformedFileException>(() => fresh.Load(engine, out _));
         }
@@ -461,9 +439,7 @@ public sealed class RecoveryStoreTests
                 "a generation with zero newly-encoded tiles must not leave a chunk file behind"
             );
 
-            await using var engine = EngineRuntime.Create(
-                new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-            );
+            await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
             var loaded = rec.Load(engine, out var warnings);
             try
             {
@@ -506,12 +482,7 @@ public sealed class RecoveryStoreTests
 
     // Scoped by surfaceId (unlike FindNonUniformEntry) so a cross-generation placement check cannot be
     // fooled by picking up the wrong surface's entry at the same tile coordinate.
-    private static DfpTileEntry? FindEntry(
-        DfpManifest manifest,
-        int surfaceId,
-        int tileX,
-        int tileY
-    )
+    private static DfpTileEntry? FindEntry(DfpManifest manifest, int surfaceId, int tileX, int tileY)
     {
         foreach (var entry in manifest.TileMap.Entries)
             if (entry.SurfaceId == surfaceId && entry.TileX == tileX && entry.TileY == tileY)
@@ -519,11 +490,7 @@ public sealed class RecoveryStoreTests
         return null;
     }
 
-    private static void AssertTileBytesEqual(
-        TileSurface expected,
-        TileSurface actual,
-        TileIndex index
-    )
+    private static void AssertTileBytesEqual(TileSurface expected, TileSurface actual, TileIndex index)
     {
         using var e = expected.ReadTile(index);
         using var a = actual.ReadTile(index);

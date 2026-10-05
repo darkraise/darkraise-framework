@@ -1,9 +1,9 @@
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Ops.Paint;
-using Darkraise.Imaging.Testing;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tiles;
 using Xunit;
 
@@ -52,9 +52,7 @@ public sealed class BrushStrokeGoldenTests
 
     private static async Task RunGolden(string name, BrushParameters brush, BrushToolKind tool)
     {
-        await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var doc = await engine.Documents.CreateAsync(
             new SizeI(128, 128),
             72,
@@ -77,11 +75,7 @@ public sealed class BrushStrokeGoldenTests
         {
             // A curved diagonal so both a straight run and a bend contribute edge pixels.
             foreach (var (x, y) in new[] { (24, 30), (48, 40), (72, 84), (100, 96) })
-                s.Update(
-                    InteractiveInput.Stroke(
-                        new StrokePoint(new PointD(x, y), 1f, PointerKind.Mouse, 0)
-                    )
-                );
+                s.Update(InteractiveInput.Stroke(new StrokePoint(new PointD(x, y), 1f, PointerKind.Mouse, 0)));
             await s.CommitAsync(Ct);
         }
 
@@ -99,10 +93,7 @@ public sealed class BrushStrokeGoldenTests
         var expected = Png.Decode(path);
         var tol = assets.Tolerances.For("paint", name, BitDepth.Eight);
         var diff = ImageCompare.Diff(actual, expected, tol);
-        Assert.True(
-            diff.Pass,
-            $"paint/{name}: maxDelta={diff.MaxDelta} meanDelta={diff.MeanDelta}"
-        );
+        Assert.True(diff.Pass, $"paint/{name}: maxDelta={diff.MaxDelta} meanDelta={diff.MeanDelta}");
     }
 
     private static PixelBuffer LayerToBuffer(Document doc, LayerId id)

@@ -61,11 +61,7 @@ public sealed class DevelopParametersTests
     {
         var p = DevelopParameters.Defaults with
         {
-            WhiteBalance = new WhiteBalanceSettings
-            {
-                Mode = WhiteBalanceMode.Custom,
-                TemperatureK = 1999,
-            },
+            WhiteBalance = new WhiteBalanceSettings { Mode = WhiteBalanceMode.Custom, TemperatureK = 1999 },
         };
         Assert.Throws<DevelopParameterException>(p.Validate);
     }
@@ -95,11 +91,7 @@ public sealed class DevelopParametersTests
         // rules. A numeric enum here would pin saved files to declaration order.
         var p = DevelopParameters.Defaults with
         {
-            WhiteBalance = new WhiteBalanceSettings
-            {
-                Mode = WhiteBalanceMode.Custom,
-                TemperatureK = 5200,
-            },
+            WhiteBalance = new WhiteBalanceSettings { Mode = WhiteBalanceMode.Custom, TemperatureK = 5200 },
         };
         string json = JsonSerializer.Serialize(p, DevelopJsonContext.Default.DevelopParameters);
 
@@ -189,10 +181,7 @@ public sealed class DevelopParametersTests
     [Fact]
     public void APresetIsNotIdentity()
     {
-        var p = DevelopParameters.Defaults with
-        {
-            WhiteBalance = new WhiteBalanceSettings { Mode = WhiteBalanceMode.Flash },
-        };
+        var p = DevelopParameters.Defaults with { WhiteBalance = new WhiteBalanceSettings { Mode = WhiteBalanceMode.Flash } };
 
         Assert.False(p.IsIdentity);
         Assert.True(DevelopParameters.Defaults.IsIdentity);
@@ -226,10 +215,7 @@ public sealed class DevelopParametersTests
     [Fact]
     public void NoChosenProfile_WritesNoMember()
     {
-        string json = JsonSerializer.Serialize(
-            DevelopParameters.Defaults,
-            DevelopJsonContext.Default.DevelopParameters
-        );
+        string json = JsonSerializer.Serialize(DevelopParameters.Defaults, DevelopJsonContext.Default.DevelopParameters);
 
         Assert.DoesNotContain("cameraProfileId", json, StringComparison.OrdinalIgnoreCase);
         // Presence control: the section is not empty, so the absence above is about this member only.
@@ -289,12 +275,7 @@ public sealed class DevelopParametersTests
 
         var written = doc.RootElement.EnumerateObject().Select(m => m.Name).ToArray();
 
-        string[] known = Darkraise
-            .Imaging
-            .Formats
-            .Dfp
-            .DfpDocumentSerializer
-            .KnownDevelopParameterMembers;
+        string[] known = Darkraise.Imaging.Formats.Dfp.DfpDocumentSerializer.KnownDevelopParameterMembers;
 
         Assert.NotEmpty(written);
         Assert.NotEmpty(known);

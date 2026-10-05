@@ -1,10 +1,10 @@
 using System.Collections.Immutable;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Ops.Paint.Commands;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Selections.Commands;
-using Darkraise.Imaging.Color;
-using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
 
@@ -30,15 +30,9 @@ public sealed class BucketFillTests
 
     private static readonly ColorRgba Green = new(0, 255, 0, 255);
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
-    private static TileSurface PaintRect(
-        TileStore store,
-        TileSurface content,
-        RectI rect,
-        ulong packed
-    )
+    private static TileSurface PaintRect(TileStore store, TileSurface content, RectI rect, ulong packed)
     {
         using var w = new SurfaceWriter(content, store);
         int bpp = content.Format.BytesPerPixel;
@@ -79,9 +73,7 @@ public sealed class BucketFillTests
         ulong background = is16 ? Pack16(0, 0, 65535, 65535) : Pack8(0, 0, 255, 255);
         ulong barrier = is16 ? Pack16(65535, 0, 0, 65535) : Pack8(255, 0, 0, 255);
         // 20 levels away at 8-bit, and the SAME perceptual distance at 16-bit (20 × 257).
-        ulong nearBackground = is16
-            ? Pack16(0, 0, (ushort)(65535 - (20 * 257)), 65535)
-            : Pack8(0, 0, 235, 255);
+        ulong nearBackground = is16 ? Pack16(0, 0, (ushort)(65535 - (20 * 257)), 65535) : Pack8(0, 0, 235, 255);
 
         var content = TileSurface.CreateUniform(size, format, background, engine.Store);
         content = PaintRect(engine.Store, content, new RectI(7, 0, 2, 8), barrier);
@@ -158,17 +150,7 @@ public sealed class BucketFillTests
         bool contiguous = true,
         bool sampleAllLayers = false,
         bool antiAlias = false
-    ) =>
-        new(
-            layer,
-            new PointI(seedX, 4),
-            tolerance,
-            contiguous,
-            sampleAllLayers,
-            antiAlias,
-            Green,
-            1f
-        );
+    ) => new(layer, new PointI(seedX, 4), tolerance, contiguous, sampleAllLayers, antiAlias, Green, 1f);
 
     [Fact]
     public async Task AContiguousFillStopsAtTheBarrier()
@@ -190,11 +172,7 @@ public sealed class BucketFillTests
         var (engine, doc, layer) = TwoIslands(ColorDepth.Bpc8);
         await using var _ = engine;
 
-        var result = await doc.ExecuteAsync(
-            Bucket(layer, seedX: 1, tolerance: 0, contiguous: false),
-            null,
-            Ct
-        );
+        var result = await doc.ExecuteAsync(Bucket(layer, seedX: 1, tolerance: 0, contiguous: false), null, Ct);
 
         Assert.True(result.Succeeded);
         Assert.Equal((0, 255, 0, 255), ReadPixel(doc, layer, 1, 4));
@@ -210,12 +188,8 @@ public sealed class BucketFillTests
         var (engineLoose, loose, layerB) = TwoIslands(ColorDepth.Bpc8);
         await using var __ = engineLoose;
 
-        Assert.True(
-            (await tight.ExecuteAsync(Bucket(layerA, 1, tolerance: 0), null, Ct)).Succeeded
-        );
-        Assert.True(
-            (await loose.ExecuteAsync(Bucket(layerB, 1, tolerance: 40), null, Ct)).Succeeded
-        );
+        Assert.True((await tight.ExecuteAsync(Bucket(layerA, 1, tolerance: 0), null, Ct)).Succeeded);
+        Assert.True((await loose.ExecuteAsync(Bucket(layerB, 1, tolerance: 40), null, Ct)).Succeeded);
 
         // 20 levels away from the seed: outside a tolerance of 0, inside one of 40.
         Assert.Equal((0, 0, 235, 255), ReadPixel(tight, layerA, 4, 4));
@@ -262,29 +236,13 @@ public sealed class BucketFillTests
     {
         var bucketEngine = NewEngine();
         await using var _ = bucketEngine;
-        var (_, viaBucket, layerA) = TwoIslands(
-            ColorDepth.Bpc8,
-            Ramp(new SizeI(16, 8), bucketEngine.Store),
-            bucketEngine
-        );
+        var (_, viaBucket, layerA) = TwoIslands(ColorDepth.Bpc8, Ramp(new SizeI(16, 8), bucketEngine.Store), bucketEngine);
 
         var wandEngine = NewEngine();
         await using var __ = wandEngine;
-        var (_, viaWand, layerB) = TwoIslands(
-            ColorDepth.Bpc8,
-            Ramp(new SizeI(16, 8), wandEngine.Store),
-            wandEngine
-        );
+        var (_, viaWand, layerB) = TwoIslands(ColorDepth.Bpc8, Ramp(new SizeI(16, 8), wandEngine.Store), wandEngine);
 
-        Assert.True(
-            (
-                await viaBucket.ExecuteAsync(
-                    Bucket(layerA, 1, tolerance: 40, antiAlias: true),
-                    null,
-                    Ct
-                )
-            ).Succeeded
-        );
+        Assert.True((await viaBucket.ExecuteAsync(Bucket(layerA, 1, tolerance: 40, antiAlias: true), null, Ct)).Succeeded);
 
         Assert.True(
             (
@@ -303,11 +261,7 @@ public sealed class BucketFillTests
                 )
             ).Succeeded
         );
-        Assert.True(
-            (
-                await viaWand.ExecuteAsync(new FillSelectionCommand(layerB, Green, 1f), null, Ct)
-            ).Succeeded
-        );
+        Assert.True((await viaWand.ExecuteAsync(new FillSelectionCommand(layerB, Green, 1f), null, Ct)).Succeeded);
 
         for (int y = 0; y < 8; y++)
         for (int x = 0; x < 16; x++)
@@ -331,11 +285,7 @@ public sealed class BucketFillTests
         var (engine, doc, layer) = TwoIslands(ColorDepth.Bpc8);
         await using var _ = engine;
 
-        var result = await doc.ExecuteAsync(
-            Bucket(layer, 1, tolerance: 0, sampleAllLayers: true),
-            null,
-            Ct
-        );
+        var result = await doc.ExecuteAsync(Bucket(layer, 1, tolerance: 0, sampleAllLayers: true), null, Ct);
 
         Assert.True(result.Succeeded);
         Assert.Equal((0, 255, 0, 255), ReadPixel(doc, layer, 1, 4));

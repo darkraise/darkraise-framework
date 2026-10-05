@@ -1,8 +1,8 @@
 using Darkraise.Imaging;
-using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Text;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Text;
@@ -11,18 +11,10 @@ public sealed class TextPreviewTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static Task<Document> NewDoc(EngineRuntime e) =>
-        e.Documents.CreateAsync(
-            new SizeI(400, 200),
-            72,
-            ColorDepth.Bpc8,
-            ColorProfileId.SRgb,
-            BackgroundFill.Transparent,
-            Ct
-        );
+        e.Documents.CreateAsync(new SizeI(400, 200), 72, ColorDepth.Bpc8, ColorProfileId.SRgb, BackgroundFill.Transparent, Ct);
 
     private static TextStyle Style(double sizePt) =>
         new()
@@ -38,11 +30,9 @@ public sealed class TextPreviewTests
     private static ITextEditSession NewText(Document doc) =>
         doc.BeginTextEdit(TextEditDescriptor.NewPointText(new PointD(10, 40), Style(24)));
 
-    private static Task Settled(ITextEditSession s) =>
-        ((PinnedPreviewSession)(object)s).PreviewsSettledForTests();
+    private static Task Settled(ITextEditSession s) => ((PinnedPreviewSession)(object)s).PreviewsSettledForTests();
 
-    private static TextLayer? TopText(Document doc) =>
-        doc.CurrentRevision.Root.Children[^1] as TextLayer;
+    private static TextLayer? TopText(Document doc) => doc.CurrentRevision.Root.Children[^1] as TextLayer;
 
     [Fact]
     public async Task TypedText_IsOnTheCanvasBeforeItCommits()
@@ -169,9 +159,7 @@ public sealed class TextPreviewTests
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            s.CommitAsync(cancelled.Token)
-        );
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => s.CommitAsync(cancelled.Token));
 
         Assert.Same(baseline, doc.CurrentRevision);
         lock (regions)
@@ -231,14 +219,7 @@ public sealed class TextPreviewTests
         }
         var id = doc.CurrentRevision.Root.Children[^1].Id;
         using (var pin = doc.PinForComposite()) // cache the committed glyphs in the shared compositor
-        using (
-            doc.Composite.ReadCompositeRegion(
-                pin.Revision,
-                pin.Stamp,
-                new RectI(0, 0, 1024, 256),
-                ct: Ct
-            )
-        ) { }
+        using (doc.Composite.ReadCompositeRegion(pin.Revision, pin.Stamp, new RectI(0, 0, 1024, 256), ct: Ct)) { }
 
         using var s = doc.BeginTextEdit(TextEditDescriptor.ForLayer(id));
         s.SelectAll();
@@ -247,21 +228,13 @@ public sealed class TextPreviewTests
 
         var session = (TextEditSession)s;
         var committedInk = session.CommittedInkForTests;
-        Assert.True(
-            committedInk.Right > 256,
-            $"the committed text should reach a second tile: {committedInk}"
-        );
+        Assert.True(committedInk.Right > 256, $"the committed text should reach a second tile: {committedInk}");
         var region = session.LastPreviewRegionForTests;
         Assert.NotNull(region);
         Assert.Equal(committedInk, RectI.Intersect(region!.Value, committedInk));
 
         using var now = doc.PinForComposite();
-        using var served = doc.Composite.ReadCompositeRegion(
-            now.Revision,
-            now.Stamp,
-            new RectI(0, 0, 1024, 256),
-            ct: Ct
-        );
+        using var served = doc.Composite.ReadCompositeRegion(now.Revision, now.Stamp, new RectI(0, 0, 1024, 256), ct: Ct);
         using var truthCompositor = new Darkraise.Imaging.Compositing.Compositor(
             new Darkraise.Imaging.Compositing.LayerTreeCompositeProvider(),
             e.Store

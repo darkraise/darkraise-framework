@@ -1,10 +1,10 @@
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Vector;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Vector;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Vector;
@@ -31,21 +31,12 @@ public sealed class ShapePreviewTests
     private const int Canvas = 256;
     private static readonly ColorRgba Blue = new(40, 80, 220, 255);
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static Task<Document> NewDoc(EngineRuntime e, CancellationToken ct) =>
-        e.Documents.CreateAsync(
-            new SizeI(Canvas, Canvas),
-            72,
-            ColorDepth.Bpc8,
-            ColorProfileId.SRgb,
-            BackgroundFill.White,
-            ct
-        );
+        e.Documents.CreateAsync(new SizeI(Canvas, Canvas), 72, ColorDepth.Bpc8, ColorProfileId.SRgb, BackgroundFill.White, ct);
 
-    private static ShapeCreateDescriptor RectDescriptor() =>
-        new(ShapeKind.Rectangle, new SolidPaint(Blue), Stroke: null);
+    private static ShapeCreateDescriptor RectDescriptor() => new(ShapeKind.Rectangle, new SolidPaint(Blue), Stroke: null);
 
     /// <summary>
     /// The composite of the CURRENT revision at one point. The whole subject of this file is what the
@@ -54,11 +45,7 @@ public sealed class ShapePreviewTests
     private static ColorRgba SampleAt(Document doc, int x, int y)
     {
         var buffer = new byte[TileFormat.TileSize * TileFormat.TileSize * 4];
-        new LayerCompositor(TileFormat.Bgra8).CompositeRootTile(
-            doc.CurrentRevision,
-            new TileIndex(0, 0),
-            buffer
-        );
+        new LayerCompositor(TileFormat.Bgra8).CompositeRootTile(doc.CurrentRevision, new TileIndex(0, 0), buffer);
         int i = ((y * TileFormat.TileSize) + x) * 4;
         return new ColorRgba(buffer[i + 2], buffer[i + 1], buffer[i], buffer[i + 3]);
     }
@@ -166,12 +153,7 @@ public sealed class ShapePreviewTests
         );
         Assert.True(IsBlue(SampleAt(doc, 150, 150)));
 
-        await session.DragToAsync(
-            new PointD(60, 60),
-            constrain: false,
-            fromCenter: false,
-            TestContext.Current.CancellationToken
-        );
+        await session.DragToAsync(new PointD(60, 60), constrain: false, fromCenter: false, TestContext.Current.CancellationToken);
 
         Assert.False(
             IsBlue(SampleAt(doc, 150, 150)),
@@ -216,12 +198,7 @@ public sealed class ShapePreviewTests
         var doc = await NewDoc(e, ct);
 
         using var session = doc.BeginShapeCreate(RectDescriptor(), new PointD(20, 20));
-        await session.DragToAsync(
-            new PointD(20, 20),
-            constrain: false,
-            fromCenter: false,
-            TestContext.Current.CancellationToken
-        );
+        await session.DragToAsync(new PointD(20, 20), constrain: false, fromCenter: false, TestContext.Current.CancellationToken);
 
         Assert.False(IsBlue(SampleAt(doc, 20, 20)));
     }

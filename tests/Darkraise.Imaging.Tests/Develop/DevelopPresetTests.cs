@@ -35,11 +35,7 @@ public sealed class DevelopPresetTests
             {
                 Darks = 18,
                 ShadowSplit = 30,
-                Composite = new DevelopCurve([
-                    new PointD(0, 0),
-                    new PointD(0.5, 0.6),
-                    new PointD(1, 1),
-                ]),
+                Composite = new DevelopCurve([new PointD(0, 0), new PointD(0.5, 0.6), new PointD(1, 1)]),
             },
             Hsl = new HslSettings { Blue = new HslBand { Saturation = -35 } },
         };
@@ -114,11 +110,7 @@ public sealed class DevelopPresetTests
     [Fact]
     public void AppliedTo_WithAPresentSlotCarryingANullId_SelectsTheEmbeddedMatrix()
     {
-        var preset = new DevelopPreset
-        {
-            Name = "embedded",
-            CameraProfile = new DevelopPresetCameraProfile(null, null),
-        };
+        var preset = new DevelopPreset { Name = "embedded", CameraProfile = new DevelopPresetCameraProfile(null, null) };
 
         var result = preset.AppliedTo(Busy());
 
@@ -148,12 +140,7 @@ public sealed class DevelopPresetTests
     public void CaptureThenApply_RoundTripsTheCapturedGroups()
     {
         var source = Busy();
-        var preset = DevelopPreset.Capture(
-            source,
-            DevelopPresetGroups.Tone,
-            "tone",
-            DevelopPresetSourceKind.Any
-        );
+        var preset = DevelopPreset.Capture(source, DevelopPresetGroups.Tone, "tone", DevelopPresetSourceKind.Any);
         var current = Other();
 
         var result = preset.AppliedTo(current);
@@ -170,12 +157,7 @@ public sealed class DevelopPresetTests
     [Fact]
     public void Json_OmitsAbsentGroupsAndRoundTrips()
     {
-        var preset = DevelopPreset.Capture(
-            Busy(),
-            DevelopPresetGroups.Presence,
-            "presence",
-            DevelopPresetSourceKind.Raw
-        );
+        var preset = DevelopPreset.Capture(Busy(), DevelopPresetGroups.Presence, "presence", DevelopPresetSourceKind.Raw);
 
         string json = JsonSerializer.Serialize(preset, DevelopJsonContext.Default.DevelopPreset);
 
@@ -195,11 +177,7 @@ public sealed class DevelopPresetTests
         var preset = new DevelopPreset
         {
             Name = "bad",
-            WhiteBalance = new()
-            {
-                Mode = WhiteBalanceMode.AsShot,
-                TemperatureK = double.PositiveInfinity,
-            },
+            WhiteBalance = new() { Mode = WhiteBalanceMode.AsShot, TemperatureK = double.PositiveInfinity },
         };
 
         Assert.Throws<DevelopParameterException>(preset.Validate);
@@ -242,22 +220,13 @@ public sealed class DevelopPresetTests
             DevelopPresetSourceKind.Raw
         );
 
-        var applied = preset.AppliedTo(
-            DevelopParameters.Defaults,
-            DevelopPresetSourceKind.Rendered
-        );
+        var applied = preset.AppliedTo(DevelopParameters.Defaults, DevelopPresetSourceKind.Rendered);
 
         Assert.True(applied.WhiteBalanceSkipped);
         Assert.Equal(DevelopParameters.Defaults.WhiteBalance, applied.Parameters.WhiteBalance);
         // Exposure is not part of a Tone capture, so it stays at the target's value rather than
         // arriving from the preset — see DevelopPresetGroups.Exposure.
-        Assert.Equal(
-            Busy().Tone with
-            {
-                ExposureEv = DevelopParameters.Defaults.Tone.ExposureEv,
-            },
-            applied.Parameters.Tone
-        );
+        Assert.Equal(Busy().Tone with { ExposureEv = DevelopParameters.Defaults.Tone.ExposureEv }, applied.Parameters.Tone);
     }
 
     // Custom is legal on a rendered document, which is exactly what makes allowing it tempting and
@@ -281,22 +250,13 @@ public sealed class DevelopPresetTests
             Tone = DevelopPresetTone.From(Busy().Tone),
         };
 
-        var applied = preset.AppliedTo(
-            DevelopParameters.Defaults,
-            DevelopPresetSourceKind.Rendered
-        );
+        var applied = preset.AppliedTo(DevelopParameters.Defaults, DevelopPresetSourceKind.Rendered);
 
         Assert.True(applied.WhiteBalanceSkipped);
         Assert.Equal(DevelopParameters.Defaults.WhiteBalance, applied.Parameters.WhiteBalance);
         // Exposure is not part of a Tone capture, so it stays at the target's value rather than
         // arriving from the preset — see DevelopPresetGroups.Exposure.
-        Assert.Equal(
-            Busy().Tone with
-            {
-                ExposureEv = DevelopParameters.Defaults.Tone.ExposureEv,
-            },
-            applied.Parameters.Tone
-        );
+        Assert.Equal(Busy().Tone with { ExposureEv = DevelopParameters.Defaults.Tone.ExposureEv }, applied.Parameters.Tone);
     }
 
     // The preset carries a white balance here on purpose: with no white-balance group the "not
@@ -311,10 +271,7 @@ public sealed class DevelopPresetTests
             DevelopPresetSourceKind.Any
         );
 
-        foreach (
-            var kind in (DevelopPresetSourceKind[])
-                [DevelopPresetSourceKind.Raw, DevelopPresetSourceKind.Rendered]
-        )
+        foreach (var kind in (DevelopPresetSourceKind[])[DevelopPresetSourceKind.Raw, DevelopPresetSourceKind.Rendered])
         {
             var applied = preset.AppliedTo(DevelopParameters.Defaults, kind);
 
@@ -330,12 +287,7 @@ public sealed class DevelopPresetTests
     public void AppliedTo_WithAToneOnlyPreset_LeavesExposureAlone()
     {
         var current = Busy();
-        var preset = DevelopPreset.Capture(
-            Other(),
-            DevelopPresetGroups.Tone,
-            "look",
-            DevelopPresetSourceKind.Any
-        );
+        var preset = DevelopPreset.Capture(Other(), DevelopPresetGroups.Tone, "look", DevelopPresetSourceKind.Any);
 
         var result = preset.AppliedTo(current);
 
@@ -348,12 +300,7 @@ public sealed class DevelopPresetTests
     public void AppliedTo_WithTheExposureGroup_SubstitutesExposureOnly()
     {
         var current = Busy();
-        var preset = DevelopPreset.Capture(
-            Other(),
-            DevelopPresetGroups.Exposure,
-            "push",
-            DevelopPresetSourceKind.Any
-        );
+        var preset = DevelopPreset.Capture(Other(), DevelopPresetGroups.Exposure, "push", DevelopPresetSourceKind.Any);
 
         var result = preset.AppliedTo(current);
 
@@ -364,12 +311,7 @@ public sealed class DevelopPresetTests
     [Fact]
     public void Capture_WithToneOnly_ReportsNoExposureGroup()
     {
-        var preset = DevelopPreset.Capture(
-            Busy(),
-            DevelopPresetGroups.Tone,
-            "look",
-            DevelopPresetSourceKind.Any
-        );
+        var preset = DevelopPreset.Capture(Busy(), DevelopPresetGroups.Tone, "look", DevelopPresetSourceKind.Any);
 
         Assert.Equal(DevelopPresetGroups.Tone, preset.Groups);
         Assert.Null(preset.ExposureEv);
@@ -378,12 +320,7 @@ public sealed class DevelopPresetTests
     [Fact]
     public void Json_OmitsExposureWhenTheGroupIsNotCaptured()
     {
-        var preset = DevelopPreset.Capture(
-            Busy(),
-            DevelopPresetGroups.Tone,
-            "look",
-            DevelopPresetSourceKind.Any
-        );
+        var preset = DevelopPreset.Capture(Busy(), DevelopPresetGroups.Tone, "look", DevelopPresetSourceKind.Any);
 
         string json = JsonSerializer.Serialize(preset, DevelopJsonContext.Default.DevelopPreset);
 
@@ -443,12 +380,7 @@ public sealed class DevelopPresetTests
     [Fact]
     public void CapturingToneCurve_CarriesItAndNothingElse()
     {
-        var preset = DevelopPreset.Capture(
-            Busy(),
-            DevelopPresetGroups.ToneCurve,
-            "c",
-            DevelopPresetSourceKind.Rendered
-        );
+        var preset = DevelopPreset.Capture(Busy(), DevelopPresetGroups.ToneCurve, "c", DevelopPresetSourceKind.Rendered);
         var applied = preset.AppliedTo(Other());
 
         Assert.Equal(DevelopPresetGroups.ToneCurve, preset.Groups);
@@ -459,12 +391,7 @@ public sealed class DevelopPresetTests
     [Fact]
     public void CapturingHsl_CarriesItAndNothingElse()
     {
-        var preset = DevelopPreset.Capture(
-            Busy(),
-            DevelopPresetGroups.Hsl,
-            "h",
-            DevelopPresetSourceKind.Rendered
-        );
+        var preset = DevelopPreset.Capture(Busy(), DevelopPresetGroups.Hsl, "h", DevelopPresetSourceKind.Rendered);
         var applied = preset.AppliedTo(Other());
 
         Assert.Equal(DevelopPresetGroups.Hsl, preset.Groups);
@@ -476,11 +403,7 @@ public sealed class DevelopPresetTests
     {
         var onlyComposite = new ToneCurveSettings
         {
-            Composite = new DevelopCurve([
-                new PointD(0, 0),
-                new PointD(0.4, 0.5),
-                new PointD(1, 1),
-            ]),
+            Composite = new DevelopCurve([new PointD(0, 0), new PointD(0.4, 0.5), new PointD(1, 1)]),
         };
         var preset = new DevelopPreset { Name = "c", ToneCurve = onlyComposite };
 
@@ -500,9 +423,7 @@ public sealed class DevelopPresetTests
             | DevelopPresetGroups.Exposure
             | DevelopPresetGroups.Presence
             | DevelopPresetGroups.CameraProfile;
-        var applied = DevelopPreset
-            .Capture(Busy(), groups, "o", DevelopPresetSourceKind.Any)
-            .AppliedTo(Other());
+        var applied = DevelopPreset.Capture(Busy(), groups, "o", DevelopPresetSourceKind.Any).AppliedTo(Other());
 
         Assert.Equal(Other().ToneCurve, applied.ToneCurve);
         Assert.Equal(Other().Hsl, applied.Hsl);

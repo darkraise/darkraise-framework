@@ -1,10 +1,10 @@
+using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Diagnostics;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Formats.Wic;
-using Darkraise.Imaging;
-using Darkraise.Imaging.Color;
-using Darkraise.Imaging.Diagnostics;
 using Darkraise.Imaging.Primitives;
 using Xunit;
 
@@ -26,9 +26,7 @@ public sealed class FaultInjectionTests
     [Fact]
     public async Task SaveAsync_OnFileInUseDestination_ThrowsTyped_LeavesOriginalIntact()
     {
-        await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-        );
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
         var doc = await engine.Documents.CreateAsync(
             new SizeI(256, 256),
             72,
@@ -46,9 +44,7 @@ public sealed class FaultInjectionTests
             var locked = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
             try
             {
-                await Assert.ThrowsAsync<FileInUseException>(() =>
-                    engine.Documents.SaveAsync(doc, path, ct: Ct)
-                );
+                await Assert.ThrowsAsync<FileInUseException>(() => engine.Documents.SaveAsync(doc, path, ct: Ct));
             }
             finally
             {
@@ -86,16 +82,12 @@ public sealed class FaultInjectionTests
             try
             {
                 File.SetAttributes(path, FileAttributes.ReadOnly);
-                await Assert.ThrowsAsync<ReadOnlyDestinationException>(() =>
-                    svc.ExportAsync(revision, path, settings, null, Ct)
-                );
+                await Assert.ThrowsAsync<ReadOnlyDestinationException>(() => svc.ExportAsync(revision, path, settings, null, Ct));
                 File.SetAttributes(path, FileAttributes.Normal);
                 byte[] after = await File.ReadAllBytesAsync(path, Ct);
                 Assert.Equal(original.Length, after.Length);
                 Assert.Equal(original, after);
-                Assert.Empty(
-                    Directory.GetFiles(Path.GetTempPath(), $"{Path.GetFileName(path)}.tmp-*")
-                );
+                Assert.Empty(Directory.GetFiles(Path.GetTempPath(), $"{Path.GetFileName(path)}.tmp-*"));
             }
             finally
             {
@@ -130,9 +122,7 @@ public sealed class FaultInjectionTests
             var locked = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
             try
             {
-                await Assert.ThrowsAsync<FileInUseException>(() =>
-                    svc.ExportAsync(revision, path, settings, null, Ct)
-                );
+                await Assert.ThrowsAsync<FileInUseException>(() => svc.ExportAsync(revision, path, settings, null, Ct));
             }
             finally
             {
@@ -157,9 +147,7 @@ public sealed class FaultInjectionTests
     [Fact]
     public async Task SaveAsync_OnDiskFullFault_ThrowsTyped_LeavesPreviouslySavedFileIntact()
     {
-        await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-        );
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
         var doc = await engine.Documents.CreateAsync(
             new SizeI(128, 128),
             72,
@@ -181,9 +169,7 @@ public sealed class FaultInjectionTests
         );
         try
         {
-            await Assert.ThrowsAsync<DiskFullException>(() =>
-                engine.Documents.SaveAsync(doc, path, ct: Ct)
-            );
+            await Assert.ThrowsAsync<DiskFullException>(() => engine.Documents.SaveAsync(doc, path, ct: Ct));
             byte[] after = await File.ReadAllBytesAsync(path, Ct);
             Assert.Equal(original.Length, after.Length);
             Assert.Equal(original, after);
@@ -205,9 +191,7 @@ public sealed class FaultInjectionTests
     [Fact]
     public async Task ScratchSpillFault_DoesNotFireDocumentSavePath()
     {
-        await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-        );
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
         var doc = await engine.Documents.CreateAsync(
             new SizeI(128, 128),
             72,
@@ -217,9 +201,7 @@ public sealed class FaultInjectionTests
             Ct
         );
         string path = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.dfp");
-        VerificationHooks.ResetForTests(
-            new Dictionary<string, string?> { ["DARKFOTO_FAULT"] = "scratch.write=112:1" }
-        );
+        VerificationHooks.ResetForTests(new Dictionary<string, string?> { ["DARKFOTO_FAULT"] = "scratch.write=112:1" });
         try
         {
             var result = await engine.Documents.SaveAsync(doc, path, ct: Ct);

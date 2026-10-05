@@ -1,7 +1,7 @@
-using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Viewports;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Viewports;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Viewports;
@@ -49,9 +49,7 @@ public sealed class FrameDepthTests
     [InlineData(ColorDepth.Bpc16)]
     public async Task AFlatDocument_ReachesTheFrameAsItsOwnColour(ColorDepth depth)
     {
-        await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var doc = await engine.Documents.CreateAsync(
             new SizeI(Size, Size),
             72,
@@ -67,12 +65,7 @@ public sealed class FrameDepthTests
         int frames = 0;
 
         var vp = doc.CreateViewport(
-            new ViewportSpec(
-                new RectD(0, 0, Size, Size),
-                1.0,
-                new SizeI(Size, Size),
-                MonitorProfileId.Default
-            )
+            new ViewportSpec(new RectD(0, 0, Size, Size), 1.0, new SizeI(Size, Size), MonitorProfileId.Default)
         );
         vp.FrameAvailable += f =>
         {
@@ -96,9 +89,6 @@ public sealed class FrameDepthTests
 
         // Mid-document, well away from any edge the nearest-neighbour mapping could round off.
         int p = (Size / 2 * rowBytes) + (Size / 2 * 4);
-        Assert.Equal(
-            (ExpectedB, ExpectedG, ExpectedR, ExpectedA),
-            (pixels[p], pixels[p + 1], pixels[p + 2], pixels[p + 3])
-        );
+        Assert.Equal((ExpectedB, ExpectedG, ExpectedR, ExpectedA), (pixels[p], pixels[p + 1], pixels[p + 2], pixels[p + 3]));
     }
 }

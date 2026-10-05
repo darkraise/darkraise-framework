@@ -1,17 +1,17 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Adjustments;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
 using Darkraise.Imaging.Effects;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Selections.Commands;
 using Darkraise.Imaging.Text;
+using Darkraise.Imaging.Tiles;
 using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Transforms.Commands;
-using Darkraise.Imaging.Color;
-using Darkraise.Imaging.Primitives;
-using Darkraise.Imaging.Tiles;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Transforms;
@@ -25,8 +25,7 @@ public sealed class MoveTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static LayerCommon Common(
         uint id,
@@ -34,23 +33,9 @@ public sealed class MoveTests
         bool visible = true,
         float opacity = 1f,
         LayerLocks locks = LayerLocks.None
-    ) =>
-        new(
-            new LayerId(id),
-            $"L{id}",
-            visible,
-            opacity,
-            1f,
-            BlendMode.Normal,
-            locks,
-            false,
-            mask,
-            LayerEffectStack.Empty,
-            id
-        );
+    ) => new(new LayerId(id), $"L{id}", visible, opacity, 1f, BlendMode.Normal, locks, false, mask, LayerEffectStack.Empty, id);
 
-    private static ulong Pack(ColorRgba c) =>
-        (ulong)c.B | ((ulong)c.G << 8) | ((ulong)c.R << 16) | ((ulong)c.A << 24);
+    private static ulong Pack(ColorRgba c) => (ulong)c.B | ((ulong)c.G << 8) | ((ulong)c.R << 16) | ((ulong)c.A << 24);
 
     // A raster filled with one uniform color (no buffer tiles cloned).
     private static RasterLayer UniformRaster(
@@ -101,12 +86,7 @@ public sealed class MoveTests
         return new RasterLayer(Common(id, null, visible, opacity), surface, offset);
     }
 
-    private static Document DocWith(
-        EngineRuntime engine,
-        SizeI canvas,
-        DocumentSelection selection,
-        params LayerNode[] layers
-    )
+    private static Document DocWith(EngineRuntime engine, SizeI canvas, DocumentSelection selection, params LayerNode[] layers)
     {
         var root = GroupLayer.NewRoot(canvas).WithChildren(ImmutableArray.Create(layers));
         var rev0 = new DocumentRevision(
@@ -193,25 +173,11 @@ public sealed class MoveTests
         using var store = new TestStore();
         var canvas = new SizeI(256, 256);
         var bottom = UniformRaster(1, Red, canvas, store.Store);
-        var invisibleTop = SquareRaster(
-            2,
-            Green,
-            new RectI(0, 0, 256, 256),
-            canvas,
-            store.Store,
-            visible: false
-        );
+        var invisibleTop = SquareRaster(2, Green, new RectI(0, 0, 256, 256), canvas, store.Store, visible: false);
         var revInvisible = Rev(store.Store, canvas, bottom, invisibleTop);
         Assert.Equal(new LayerId(1), LayerHitTest.TopmostAt(revInvisible, new PointD(50, 50)));
 
-        var zeroOpacityTop = SquareRaster(
-            3,
-            Green,
-            new RectI(0, 0, 256, 256),
-            canvas,
-            store.Store,
-            opacity: 0f
-        );
+        var zeroOpacityTop = SquareRaster(3, Green, new RectI(0, 0, 256, 256), canvas, store.Store, opacity: 0f);
         var revZero = Rev(store.Store, canvas, bottom, zeroOpacityTop);
         Assert.Equal(new LayerId(1), LayerHitTest.TopmostAt(revZero, new PointD(50, 50)));
     }
@@ -274,11 +240,7 @@ public sealed class MoveTests
         var raster = UniformRaster(1, Red, canvas, engine.Store, mask: mask);
         var doc = DocWith(engine, canvas, DocumentSelection.Empty, raster);
 
-        var result = await doc.ExecuteAsync(
-            new MoveLayersCommand([new LayerId(1)], new PointI(5, 7)),
-            null,
-            Ct
-        );
+        var result = await doc.ExecuteAsync(new MoveLayersCommand([new LayerId(1)], new PointI(5, 7)), null, Ct);
         Assert.True(result.Succeeded);
         var layer = (RasterLayer)doc.CurrentRevision.FindLayer(new LayerId(1))!;
         Assert.Equal(new PointI(5, 7), layer.Offset);
@@ -316,11 +278,7 @@ public sealed class MoveTests
         var raster = UniformRaster(1, Red, canvas, engine.Store, locks: LayerLocks.Position);
         var doc = DocWith(engine, canvas, DocumentSelection.Empty, raster);
 
-        var result = await doc.ExecuteAsync(
-            new MoveLayersCommand([new LayerId(1)], new PointI(5, 7)),
-            null,
-            Ct
-        );
+        var result = await doc.ExecuteAsync(new MoveLayersCommand([new LayerId(1)], new PointI(5, 7)), null, Ct);
         Assert.False(result.Succeeded);
         Assert.Equal(nameof(LayerLockedException), result.Failure!.Code);
     }
@@ -333,9 +291,7 @@ public sealed class MoveTests
         var raster = UniformRaster(1, Red, canvas, engine.Store, locks: LayerLocks.Position);
         var doc = DocWith(engine, canvas, DocumentSelection.Empty, raster);
 
-        Assert.Throws<LayerLockedException>(() =>
-            doc.BeginMove(new MoveDescriptor { Targets = [new LayerId(1)] })
-        );
+        Assert.Throws<LayerLockedException>(() => doc.BeginMove(new MoveDescriptor { Targets = [new LayerId(1)] }));
     }
 
     // ── Alt-drag duplicate: one "Duplicate & Move" entry, surfaces shared (COW) ───────────────────
@@ -349,11 +305,7 @@ public sealed class MoveTests
         var doc = DocWith(engine, canvas, DocumentSelection.Empty, raster);
         var original = (RasterLayer)doc.CurrentRevision.FindLayer(new LayerId(1))!;
 
-        using (
-            var s = doc.BeginMove(
-                new MoveDescriptor { Targets = [new LayerId(1)], DuplicateFirst = true }
-            )
-        )
+        using (var s = doc.BeginMove(new MoveDescriptor { Targets = [new LayerId(1)], DuplicateFirst = true }))
         {
             s.Update(InteractiveInput.MoveDelta(new PointI(30, 0)));
             await s.CommitAsync(Ct);
@@ -377,18 +329,10 @@ public sealed class MoveTests
         var canvas = new SizeI(64, 64);
         var source = SquareRaster(1, Red, new RectI(10, 10, 10, 10), canvas, engine.Store);
         var selectionMask = RectMask(canvas, new RectI(10, 10, 10, 10), engine.Store);
-        var selection = new DocumentSelection(
-            SelectionState.FromMask(selectionMask, 1),
-            null,
-            null
-        );
+        var selection = new DocumentSelection(SelectionState.FromMask(selectionMask, 1), null, null);
         var doc = DocWith(engine, canvas, selection, source);
 
-        using (
-            var s = doc.BeginMove(
-                new MoveDescriptor { Targets = [new LayerId(1)], FloatSelectionContents = true }
-            )
-        )
+        using (var s = doc.BeginMove(new MoveDescriptor { Targets = [new LayerId(1)], FloatSelectionContents = true }))
         {
             s.Update(InteractiveInput.MoveDelta(new PointI(30, 0)));
             await s.CommitAsync(Ct);
@@ -418,10 +362,7 @@ public sealed class MoveTests
         s.Cancel();
 
         Assert.Same(before, doc.CurrentRevision);
-        Assert.Equal(
-            new PointI(0, 0),
-            ((RasterLayer)doc.CurrentRevision.FindLayer(new LayerId(1))!).Offset
-        );
+        Assert.Equal(new PointI(0, 0), ((RasterLayer)doc.CurrentRevision.FindLayer(new LayerId(1))!).Offset);
         s.Dispose();
     }
 
@@ -488,11 +429,7 @@ public sealed class MoveTests
             Ct
         );
 
-        using (
-            var s = doc.BeginMove(
-                new MoveDescriptor { Targets = [id], FloatSelectionContents = true }
-            )
-        )
+        using (var s = doc.BeginMove(new MoveDescriptor { Targets = [id], FloatSelectionContents = true }))
         {
             s.Update(InteractiveInput.MoveDelta(new PointI(40, 0)));
             await s.CommitAsync(Ct);
@@ -521,14 +458,7 @@ public sealed class MoveTests
             enabled: true,
             linkedToLayer: false
         );
-        var raster = UniformRaster(
-            1,
-            Red,
-            canvas,
-            engine.Store,
-            offset: new PointI(10, 20),
-            mask: mask
-        );
+        var raster = UniformRaster(1, Red, canvas, engine.Store, offset: new PointI(10, 20), mask: mask);
         var doc = DocWith(engine, canvas, DocumentSelection.Empty, raster);
 
         var result = await doc.ExecuteAsync(new ApplyLayerMaskCommand(new LayerId(1)), null, Ct);
@@ -553,11 +483,7 @@ public sealed class MoveTests
         RectI dirty = default;
         doc.Changed += (_, e) => dirty = e.DirtyRegion;
 
-        var result = await doc.ExecuteAsync(
-            new MoveLayersCommand([new LayerId(1)], new PointI(400, 200)),
-            null,
-            Ct
-        );
+        var result = await doc.ExecuteAsync(new MoveLayersCommand([new LayerId(1)], new PointI(400, 200)), null, Ct);
 
         Assert.True(result.Succeeded);
         Assert.Equal(new RectI(0, 0, 912, 712), dirty);
@@ -569,23 +495,13 @@ public sealed class MoveTests
         await using var engine = NewEngine();
         var canvas = new SizeI(4000, 3000);
         var lower = UniformRaster(1, Red, new SizeI(256, 256), engine.Store);
-        var upper = UniformRaster(
-            2,
-            Green,
-            new SizeI(256, 256),
-            engine.Store,
-            offset: new PointI(1000, 500)
-        );
+        var upper = UniformRaster(2, Green, new SizeI(256, 256), engine.Store, offset: new PointI(1000, 500));
         var group = new GroupLayer(Common(10), ImmutableArray.Create<LayerNode>(lower, upper));
         var doc = DocWith(engine, canvas, DocumentSelection.Empty, group);
         RectI dirty = default;
         doc.Changed += (_, e) => dirty = e.DirtyRegion;
 
-        var result = await doc.ExecuteAsync(
-            new MoveLayersCommand([new LayerId(10)], new PointI(100, 100)),
-            null,
-            Ct
-        );
+        var result = await doc.ExecuteAsync(new MoveLayersCommand([new LayerId(10)], new PointI(100, 100)), null, Ct);
 
         // Descendants span (0,0)-(1256,756); moved by (100,100) they span (100,100)-(1356,856).
         Assert.True(result.Succeeded);
@@ -597,22 +513,12 @@ public sealed class MoveTests
     {
         await using var engine = NewEngine();
         var canvas = new SizeI(4000, 3000);
-        var raster = UniformRaster(
-            1,
-            Red,
-            new SizeI(512, 512),
-            engine.Store,
-            offset: new PointI(-200, -100)
-        );
+        var raster = UniformRaster(1, Red, new SizeI(512, 512), engine.Store, offset: new PointI(-200, -100));
         var doc = DocWith(engine, canvas, DocumentSelection.Empty, raster);
         RectI dirty = default;
         doc.Changed += (_, e) => dirty = e.DirtyRegion;
 
-        var result = await doc.ExecuteAsync(
-            new MoveLayersCommand([new LayerId(1)], new PointI(-100, -50)),
-            null,
-            Ct
-        );
+        var result = await doc.ExecuteAsync(new MoveLayersCommand([new LayerId(1)], new PointI(-100, -50)), null, Ct);
 
         // The footprint spans (-300,-150)-(312,412); only the on-canvas part is dirty.
         Assert.True(result.Succeeded);
@@ -624,29 +530,16 @@ public sealed class MoveTests
     {
         await using var engine = NewEngine();
         var canvas = new SizeI(4000, 3000);
-        var raster = UniformRaster(
-            1,
-            Red,
-            new SizeI(512, 512),
-            engine.Store,
-            offset: new PointI(-2000, -2000)
-        );
+        var raster = UniformRaster(1, Red, new SizeI(512, 512), engine.Store, offset: new PointI(-2000, -2000));
         var doc = DocWith(engine, canvas, DocumentSelection.Empty, raster);
         RectI dirty = default;
         doc.Changed += (_, e) => dirty = e.DirtyRegion;
 
-        var result = await doc.ExecuteAsync(
-            new MoveLayersCommand([new LayerId(1)], new PointI(-500, -500)),
-            null,
-            Ct
-        );
+        var result = await doc.ExecuteAsync(new MoveLayersCommand([new LayerId(1)], new PointI(-500, -500)), null, Ct);
 
         Assert.True(result.Succeeded);
         // The move really happened; the footprint just never reaches the canvas.
-        Assert.Equal(
-            new PointI(-2500, -2500),
-            ((RasterLayer)doc.CurrentRevision.FindLayer(new LayerId(1))!).Offset
-        );
+        Assert.Equal(new PointI(-2500, -2500), ((RasterLayer)doc.CurrentRevision.FindLayer(new LayerId(1))!).Offset);
         // TilesCovering divides by the tile size with C# truncation toward zero, so an unclamped
         // negative region would name tiles that cannot exist rather than merely repainting too much.
         foreach (var tile in TileMath.TilesCovering(dirty))
@@ -668,11 +561,7 @@ public sealed class MoveTests
         RectI dirty = default;
         doc.Changed += (_, e) => dirty = e.DirtyRegion;
 
-        var result = await doc.ExecuteAsync(
-            new MoveLayersCommand([new LayerId(1)], new PointI(40, 40)),
-            null,
-            Ct
-        );
+        var result = await doc.ExecuteAsync(new MoveLayersCommand([new LayerId(1)], new PointI(40, 40)), null, Ct);
 
         Assert.True(result.Succeeded);
         Assert.Equal(new RectI(0, 0, 4000, 3000), dirty);
@@ -683,20 +572,12 @@ public sealed class MoveTests
     {
         await using var engine = NewEngine();
         var canvas = new SizeI(4000, 3000);
-        var adjustment = new AdjustmentLayer(
-            Common(1),
-            AdjustmentKind.Invert,
-            new InvertParameters()
-        );
+        var adjustment = new AdjustmentLayer(Common(1), AdjustmentKind.Invert, new InvertParameters());
         var doc = DocWith(engine, canvas, DocumentSelection.Empty, adjustment);
         RectI dirty = default;
         doc.Changed += (_, e) => dirty = e.DirtyRegion;
 
-        var result = await doc.ExecuteAsync(
-            new MoveLayersCommand([new LayerId(1)], new PointI(40, 40)),
-            null,
-            Ct
-        );
+        var result = await doc.ExecuteAsync(new MoveLayersCommand([new LayerId(1)], new PointI(40, 40)), null, Ct);
 
         Assert.True(result.Succeeded);
         Assert.Equal(new RectI(0, 0, 4000, 3000), dirty);
@@ -708,11 +589,7 @@ public sealed class MoveTests
         await using var engine = NewEngine();
         var canvas = new SizeI(4000, 3000);
         var raster = UniformRaster(1, Red, new SizeI(256, 256), engine.Store);
-        var adjustment = new AdjustmentLayer(
-            Common(2),
-            AdjustmentKind.Invert,
-            new InvertParameters()
-        );
+        var adjustment = new AdjustmentLayer(Common(2), AdjustmentKind.Invert, new InvertParameters());
         var group = new GroupLayer(
             Common(10) with
             {
@@ -726,11 +603,7 @@ public sealed class MoveTests
 
         // A pass-through group's adjustment restyles the whole document beneath it, so the union of the
         // group's raster children would be a badly under-marked answer.
-        var result = await doc.ExecuteAsync(
-            new MoveLayersCommand([new LayerId(10)], new PointI(40, 40)),
-            null,
-            Ct
-        );
+        var result = await doc.ExecuteAsync(new MoveLayersCommand([new LayerId(10)], new PointI(40, 40)), null, Ct);
 
         Assert.True(result.Succeeded);
         Assert.Equal(new RectI(0, 0, 4000, 3000), dirty);
@@ -779,23 +652,14 @@ public sealed class MoveTests
             {
                 Effects = effects,
             },
-            TileSurface.CreateUniform(
-                new SizeI(512, 512),
-                TileFormat.Bgra8,
-                Pack(Red),
-                engine.Store
-            ),
+            TileSurface.CreateUniform(new SizeI(512, 512), TileFormat.Bgra8, Pack(Red), engine.Store),
             new PointI(600, 600)
         );
         var doc = DocWith(engine, canvas, DocumentSelection.Empty, raster);
         RectI dirty = default;
         doc.Changed += (_, e) => dirty = e.DirtyRegion;
 
-        var result = await doc.ExecuteAsync(
-            new MoveLayersCommand([new LayerId(1)], new PointI(400, 200)),
-            null,
-            Ct
-        );
+        var result = await doc.ExecuteAsync(new MoveLayersCommand([new LayerId(1)], new PointI(400, 200)), null, Ct);
 
         Assert.True(result.Succeeded);
         // The shadow paints outside the surface, so the bare old-union-new box under-marks it. The grown
@@ -803,15 +667,7 @@ public sealed class MoveTests
         int outset = LayerEffectRenderer.MeasureOutset(effects, 1.0);
         Assert.True(outset > 0, "the fixture must carry a shadow that actually reaches outside");
         var bare = new RectI(600, 600, 912, 712);
-        Assert.Equal(
-            new RectI(
-                bare.X - outset,
-                bare.Y - outset,
-                bare.Width + (2 * outset),
-                bare.Height + (2 * outset)
-            ),
-            dirty
-        );
+        Assert.Equal(new RectI(bare.X - outset, bare.Y - outset, bare.Width + (2 * outset), bare.Height + (2 * outset)), dirty);
         Assert.True(dirty.Width > bare.Width && dirty.Height > bare.Height);
     }
 
@@ -822,22 +678,12 @@ public sealed class MoveTests
     {
         await using var engine = NewEngine();
         var canvas = new SizeI(4000, 3000);
-        var raster = UniformRaster(
-            1,
-            Red,
-            new SizeI(512, 512),
-            engine.Store,
-            offset: new PointI(600, 600)
-        );
+        var raster = UniformRaster(1, Red, new SizeI(512, 512), engine.Store, offset: new PointI(600, 600));
         var doc = DocWith(engine, canvas, DocumentSelection.Empty, raster);
         RectI dirty = default;
         doc.Changed += (_, e) => dirty = e.DirtyRegion;
 
-        var result = await doc.ExecuteAsync(
-            new DuplicateAndMoveCommand([new LayerId(1)], new PointI(400, 200)),
-            null,
-            Ct
-        );
+        var result = await doc.ExecuteAsync(new DuplicateAndMoveCommand([new LayerId(1)], new PointI(400, 200)), null, Ct);
 
         // The source stays at (600,600)-(1112,1112) and the copy arrives at (1000,800)-(1512,1312).
         // Marking only the copy's arrival would give (1000,800,512,512) and leave the source's own box
@@ -856,11 +702,7 @@ public sealed class MoveTests
         RectI dirty = default;
         doc.Changed += (_, e) => dirty = e.DirtyRegion;
 
-        var result = await doc.ExecuteAsync(
-            new DuplicateAndMoveCommand([new LayerId(1)], new PointI(40, 40)),
-            null,
-            Ct
-        );
+        var result = await doc.ExecuteAsync(new DuplicateAndMoveCommand([new LayerId(1)], new PointI(40, 40)), null, Ct);
 
         Assert.True(result.Succeeded);
         Assert.Equal(new RectI(0, 0, 4000, 3000), dirty);
@@ -871,12 +713,7 @@ public sealed class MoveTests
     {
         await using var engine = NewEngine();
         var canvas = new SizeI(4000, 3000);
-        var doc = DocWith(
-            engine,
-            canvas,
-            DocumentSelection.Empty,
-            UniformRaster(1, Red, canvas, engine.Store)
-        );
+        var doc = DocWith(engine, canvas, DocumentSelection.Empty, UniformRaster(1, Red, canvas, engine.Store));
         await doc.ExecuteAsync(
             new SetSelectionShapeCommand(
                 new RectangleShape(new RectD(1000, 1000, 200, 200)),
@@ -891,11 +728,7 @@ public sealed class MoveTests
         RectI dirty = default;
         doc.Changed += (_, e) => dirty = e.DirtyRegion;
         using var floating = FloatingPixels.Lift(doc.CurrentRevision, new LayerId(1), engine.Store);
-        var result = await doc.ExecuteAsync(
-            new FloatMoveCommand(floating, new PointI(300, 100)),
-            null,
-            Ct
-        );
+        var result = await doc.ExecuteAsync(new FloatMoveCommand(floating, new PointI(300, 100)), null, Ct);
 
         // The cut spans the lift at (1000,1000) and the merge spans it again at (1300,1100).
         Assert.True(result.Succeeded);
@@ -958,11 +791,7 @@ public sealed class MoveTests
         return MaskSurface.FromSurface(surface);
     }
 
-    private static DocumentRevision Rev(
-        TileStore store,
-        SizeI canvas,
-        params LayerNode[] children
-    ) =>
+    private static DocumentRevision Rev(TileStore store, SizeI canvas, params LayerNode[] children) =>
         DocumentRevision.CreateInitial(
             new RevisionId(0),
             canvas,

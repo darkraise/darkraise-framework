@@ -117,10 +117,7 @@ public sealed class CommitDevelopCommandTests
         // the record while compiling to a byte-for-byte passthrough. The develop state changes, not
         // one pixel does, and no warning is owed.
         using var h = DevelopTestHarness.DocumentWithLayerAbove(512, 512);
-        var quiet = DevelopParameters.Defaults with
-        {
-            WhiteBalance = new WhiteBalanceSettings { TemperatureK = 5000 },
-        };
+        var quiet = DevelopParameters.Defaults with { WhiteBalance = new WhiteBalanceSettings { TemperatureK = 5000 } };
         var originalPixel = h.SampleBasePixel();
 
         await using var session = await h.Document.BeginDevelopAsync(Ct);
@@ -155,16 +152,10 @@ public sealed class CommitDevelopCommandTests
         // develop commit wrote there, and neither of those discards anything.
         using var h = DevelopTestHarness.SingleLayerDocument(512, 512);
         var first = await h.CommitDevelopAsync(Exposure(1));
-        Assert.DoesNotContain(
-            first.Warnings,
-            w => w.Code == DevelopWarning.BaseLayerEditsDiscarded
-        );
+        Assert.DoesNotContain(first.Warnings, w => w.Code == DevelopWarning.BaseLayerEditsDiscarded);
 
         var second = await h.CommitDevelopAsync(Exposure(2));
-        Assert.DoesNotContain(
-            second.Warnings,
-            w => w.Code == DevelopWarning.BaseLayerEditsDiscarded
-        );
+        Assert.DoesNotContain(second.Warnings, w => w.Code == DevelopWarning.BaseLayerEditsDiscarded);
     }
 
     [Fact]
@@ -273,12 +264,7 @@ public sealed class CommitDevelopCommandTests
             "ILCE-6400"
         );
         h.Document.SeedDevelopSourceForTests(
-            new RawFileSource(
-                "C:/photos/IMG_0001.ARW",
-                new string('a', 64),
-                h.Document.BaseRasterForTests(),
-                camera
-            )
+            new RawFileSource("C:/photos/IMG_0001.ARW", new string('a', 64), h.Document.BaseRasterForTests(), camera)
         );
         var originalPixel = h.SampleBasePixel();
 

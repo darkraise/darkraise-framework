@@ -1,10 +1,10 @@
 using System.Text.Json;
+using Darkraise.Imaging;
 using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
-using Darkraise.Imaging.Tests.Develop;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Tests.Develop;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats;
@@ -13,11 +13,7 @@ public sealed class DfpDevelopGeometryTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static DevelopParameters Brighter =>
-        DevelopParameters.Defaults with
-        {
-            Tone = new ToneSettings { ExposureEv = 0.5 },
-        };
+    private static DevelopParameters Brighter => DevelopParameters.Defaults with { Tone = new ToneSettings { ExposureEv = 0.5 } };
 
     private static async Task<JsonDocument> SectionAsync(string path) =>
         JsonDocument.Parse(
@@ -41,10 +37,7 @@ public sealed class DfpDevelopGeometryTests
         using var h = DevelopTestHarness.SingleLayerDocument(512, 384);
         await using var session = await h.Document.BeginDevelopAsync(Ct);
         var state = h.Document.CurrentRevision.Develop!;
-        Assert.Equal(
-            new DevelopBaseShape(new PointI(0, 0), new SizeI(512, 384), TileFormat.Bgra8),
-            state.BaseShape
-        );
+        Assert.Equal(new DevelopBaseShape(new PointI(0, 0), new SizeI(512, 384), TileFormat.Bgra8), state.BaseShape);
         Assert.True(state.Geometry.IsIdentity);
     }
 
@@ -92,9 +85,7 @@ public sealed class DfpDevelopGeometryTests
     {
         using var h = DevelopTestHarness.SingleLayerDocument(512, 384);
         await h.CommitDevelopAsync(Brighter);
-        await h.SetDevelopGeometryAsync(
-            new DevelopGeometry(DevelopOrientation.Normal, 0, new PointD(4, 4))
-        );
+        await h.SetDevelopGeometryAsync(new DevelopGeometry(DevelopOrientation.Normal, 0, new PointD(4, 4)));
         string first = h.TempDfpPath();
         await h.SaveAsync(first);
         var reopened = await h.OpenAsync(first);
@@ -121,10 +112,7 @@ public sealed class DfpDevelopGeometryTests
         await StripBaseShapeAsync(path);
 
         var state = (await h.OpenAsync(path)).CurrentRevision.Develop!;
-        Assert.Equal(
-            new DevelopGeometry(DevelopOrientation.Normal, 0, new PointD(-24, 16)),
-            state.Geometry
-        );
+        Assert.Equal(new DevelopGeometry(DevelopOrientation.Normal, 0, new PointD(-24, 16)), state.Geometry);
         Assert.Equal(new PointI(-24, 16), state.BaseShape!.Value.Offset);
     }
 
@@ -165,9 +153,7 @@ public sealed class DfpDevelopGeometryTests
     {
         using var h = DevelopTestHarness.SingleLayerDocument(512, 384);
         await h.CommitDevelopAsync(Brighter);
-        await h.SetDevelopGeometryAsync(
-            new DevelopGeometry(DevelopOrientation.Normal, 0, new PointD(4, 4))
-        );
+        await h.SetDevelopGeometryAsync(new DevelopGeometry(DevelopOrientation.Normal, 0, new PointD(4, 4)));
         string path = h.TempDfpPath();
         await h.SaveAsync(path);
         string section =

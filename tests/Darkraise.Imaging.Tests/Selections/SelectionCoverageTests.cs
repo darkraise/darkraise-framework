@@ -1,8 +1,8 @@
 using System.Collections.Immutable;
-using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Tiles;
 using Xunit;
 
@@ -24,11 +24,7 @@ file static class TestDoc
 
     // ReadTile always materializes through a TileStore-backed pool (even for uniform tiles), so the
     // store-less MaskSurface.CreateUniform factory is unusable wherever a test reads pixels back.
-    public static DocumentRevision RevisionWithUniformSelection(
-        int width,
-        int height,
-        byte coverage
-    )
+    public static DocumentRevision RevisionWithUniformSelection(int width, int height, byte coverage)
     {
         var store = TileStore.CreateForTests(64L * 1024 * 1024);
         var size = new SizeI(width, height);
@@ -36,11 +32,7 @@ file static class TestDoc
         return RevisionWithMaskSelection(width, height, MaskSurface.FromSurface(surface));
     }
 
-    public static DocumentRevision RevisionWithMaskSelection(
-        int width,
-        int height,
-        MaskSurface mask
-    )
+    public static DocumentRevision RevisionWithMaskSelection(int width, int height, MaskSurface mask)
     {
         var size = new SizeI(width, height);
         var selection = new DocumentSelection(SelectionState.FromMask(mask, 1), null, null);
@@ -115,11 +107,7 @@ public sealed class SelectionCoverageTests
         span.Fill(128);
         span[0] = 200; // break tile uniformity so TryGetUniform reports false ⇒ conservative Partial
         var completed = writer.Complete(out var delta);
-        var paintedRev = TestDoc.RevisionWithMaskSelection(
-            256,
-            256,
-            MaskSurface.FromSurface(completed)
-        );
+        var paintedRev = TestDoc.RevisionWithMaskSelection(256, 256, MaskSurface.FromSurface(completed));
         delta.ReleaseAfters(); // hand off the writer ref -> revision is sole owner
         delta.Dispose();
 

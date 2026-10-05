@@ -1,11 +1,11 @@
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
 using Darkraise.Imaging.Ops.Paint;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Selections.Commands;
-using Darkraise.Imaging.Color;
-using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
 
@@ -22,18 +22,10 @@ public sealed class QuickMaskStrokeTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static Task<Document> NewDoc(EngineRuntime e, int size = 256) =>
-        e.Documents.CreateAsync(
-            new SizeI(size, size),
-            72,
-            ColorDepth.Bpc8,
-            ColorProfileId.SRgb,
-            BackgroundFill.White,
-            Ct
-        );
+        e.Documents.CreateAsync(new SizeI(size, size), 72, ColorDepth.Bpc8, ColorProfileId.SRgb, BackgroundFill.White, Ct);
 
     private static async Task Run(Document doc, DocumentCommand command)
     {
@@ -44,16 +36,9 @@ public sealed class QuickMaskStrokeTests
     private static Task Enter(Document doc) => Run(doc, new EnterQuickMaskCommand(Red, 0.5f));
 
     private static Task SelectRect(Document doc, RectD rect) =>
-        Run(
-            doc,
-            new SetSelectionShapeCommand(new RectangleShape(rect), SelectionCombineMode.Replace)
-        );
+        Run(doc, new SetSelectionShapeCommand(new RectangleShape(rect), SelectionCombineMode.Replace));
 
-    private static BrushStrokeDescriptor Stroke(
-        BrushToolKind tool,
-        ColorRgba foreground,
-        CloneOptions? clone = null
-    ) =>
+    private static BrushStrokeDescriptor Stroke(BrushToolKind tool, ColorRgba foreground, CloneOptions? clone = null) =>
         new()
         {
             Tool = tool,
@@ -73,17 +58,10 @@ public sealed class QuickMaskStrokeTests
     private static void Points(IInteractiveSession s, params (double X, double Y)[] points)
     {
         foreach (var (x, y) in points)
-            s.Update(
-                InteractiveInput.Stroke(new StrokePoint(new PointD(x, y), 1f, PointerKind.Mouse, 0))
-            );
+            s.Update(InteractiveInput.Stroke(new StrokePoint(new PointD(x, y), 1f, PointerKind.Mouse, 0)));
     }
 
-    private static async Task<CommandResult> Paint(
-        Document doc,
-        BrushStrokeDescriptor descriptor,
-        double x,
-        double y
-    )
+    private static async Task<CommandResult> Paint(Document doc, BrushStrokeDescriptor descriptor, double x, double y)
     {
         using var s = doc.BeginBrushStroke(descriptor);
         Points(s, (x, y), (x + 1, y));
@@ -179,10 +157,7 @@ public sealed class QuickMaskStrokeTests
         await using var e = NewEngine();
         var doc = await NewDoc(e);
         var layer = doc.CurrentRevision.Root.Children[0].Id;
-        await Run(
-            doc,
-            new SetLayerPropertiesCommand(layer, new LayerPropertyChanges(Locks: LayerLocks.All))
-        );
+        await Run(doc, new SetLayerPropertiesCommand(layer, new LayerPropertyChanges(Locks: LayerLocks.All)));
         await Enter(doc);
 
         Assert.True((await Paint(doc, Stroke(BrushToolKind.Brush, Black), 100, 100)).Succeeded);
@@ -210,16 +185,9 @@ public sealed class QuickMaskStrokeTests
         await using var e = NewEngine();
         var doc = await NewDoc(e);
         await Enter(doc);
-        var clone = new CloneOptions(
-            new PointD(10, 10),
-            null,
-            Aligned: true,
-            SampleAllLayers: true
-        );
+        var clone = new CloneOptions(new PointD(10, 10), null, Aligned: true, SampleAllLayers: true);
 
-        Assert.Throws<NotSupportedException>(() =>
-            doc.BeginBrushStroke(Stroke(tool, Black, clone))
-        );
+        Assert.Throws<NotSupportedException>(() => doc.BeginBrushStroke(Stroke(tool, Black, clone)));
     }
 
     [Fact]
@@ -321,14 +289,8 @@ public sealed class QuickMaskStrokeTests
         var direct = await NewDoc(e);
         await Run(direct, new SetSelectionFromMaskCommand(mask, SelectionCombineMode.Replace));
 
-        Assert.Equal(
-            direct.CurrentRevision.Selection.Active.Bounds,
-            painted.CurrentRevision.Selection.Active.Bounds
-        );
+        Assert.Equal(direct.CurrentRevision.Selection.Active.Bounds, painted.CurrentRevision.Selection.Active.Bounds);
         foreach (var (x, y) in new[] { (10, 10), (100, 100), (150, 150), (200, 30) })
-            Assert.Equal(
-                SelectedAt(direct.CurrentRevision, x, y),
-                SelectedAt(painted.CurrentRevision, x, y)
-            );
+            Assert.Equal(SelectedAt(direct.CurrentRevision, x, y), SelectedAt(painted.CurrentRevision, x, y));
     }
 }

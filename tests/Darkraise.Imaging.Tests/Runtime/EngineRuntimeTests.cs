@@ -64,11 +64,7 @@ public sealed class EngineRuntimeTests
     {
         var runtime = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1 });
         long physical = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
-        Assert.InRange(
-            runtime.Memory.BudgetBytes,
-            (long)(physical * 0.65),
-            (long)(physical * 0.75)
-        );
+        Assert.InRange(runtime.Memory.BudgetBytes, (long)(physical * 0.65), (long)(physical * 0.75));
         await runtime.DisposeAsync();
     }
 

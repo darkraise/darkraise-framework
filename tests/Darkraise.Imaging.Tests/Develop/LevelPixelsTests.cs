@@ -1,5 +1,5 @@
-using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Primitives;
 using Xunit;
 
@@ -57,13 +57,7 @@ public sealed class LevelPixelsTests
         for (int j = 0; j < 4; j++)
         for (int i = 0; i < 6; i++)
         {
-            LevelPixels.Unpack(
-                pixels.ClampedPixel(253 + i, -1 + j),
-                false,
-                out float er,
-                out float eg,
-                out float eb
-            );
+            LevelPixels.Unpack(pixels.ClampedPixel(253 + i, -1 + j), false, out float er, out float eg, out float eb);
             plan.Front(ref er, ref eg, ref eb);
             int k = j * 6 + i;
             Assert.Equal(er, r.Data[k]);

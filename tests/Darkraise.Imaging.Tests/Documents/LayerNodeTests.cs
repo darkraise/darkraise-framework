@@ -89,10 +89,7 @@ public sealed class LayerNodeTests
     {
         var solid = new FillContent.SolidFill(new ColorRgba(255, 0, 0, 255));
         Assert.Equal(255, solid.Color.R);
-        FillContent grad = new FillContent.GradientFill(
-            GradientSpec.Empty,
-            GradientPlacement.Default
-        );
+        FillContent grad = new FillContent.GradientFill(GradientSpec.Empty, GradientPlacement.Default);
         var fill = new FillLayer(
             new LayerCommon(
                 new LayerId(8),

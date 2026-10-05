@@ -1,10 +1,10 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Selections;
-using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms;
 using Xunit;
 using H = Darkraise.Imaging.Tests.Compositing.PreviewCompositeHarness;
 
@@ -17,8 +17,7 @@ public sealed class TransformPreviewSessionTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private static readonly Matrix3x2D Rotate = Matrix3x2D.Rotation(0.3, new PointD(512, 512));
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static (Document Doc, H Harness, LayerId Target) NewDocument(EngineRuntime engine)
     {
@@ -28,20 +27,12 @@ public sealed class TransformPreviewSessionTests
             TileSurface.CreateUniform(Canvas, TileFormat.Bgra8, 0xFFFF_FFFFul, engine.Store),
             default
         );
-        var target = new RasterLayer(
-            H.Common(2),
-            h.Paint(new SizeI(512, 512), H.Quadrants),
-            new PointI(256, 256)
-        );
+        var target = new RasterLayer(H.Common(2), h.Paint(new SizeI(512, 512), H.Quadrants), new PointI(256, 256));
         var doc = new Document(engine, DocumentId.New(), H.Revision(Canvas, false, white, target));
         return (doc, h, target.Id);
     }
 
-    private static TransformDescriptor Layer(
-        LayerId id,
-        int hint = 0,
-        TransformKind kind = TransformKind.Affine
-    ) =>
+    private static TransformDescriptor Layer(LayerId id, int hint = 0, TransformKind kind = TransformKind.Affine) =>
         new()
         {
             Target = TransformTarget.Layers(ImmutableArray.Create(id)),
@@ -51,9 +42,7 @@ public sealed class TransformPreviewSessionTests
 
     private static async Task<DocumentRevision> PublishedPreview(Document doc, Action update)
     {
-        var published = new TaskCompletionSource<DocumentRevision>(
-            TaskCreationOptions.RunContinuationsAsynchronously
-        );
+        var published = new TaskCompletionSource<DocumentRevision>(TaskCreationOptions.RunContinuationsAsynchronously);
         void OnChanged(object? _, DocumentChangedEventArgs e)
         {
             if (e.Revision.TransformPreview is not null)
@@ -71,20 +60,9 @@ public sealed class TransformPreviewSessionTests
         }
     }
 
-    private static byte[] CachedTile(
-        Document doc,
-        DocumentRevision revision,
-        int level,
-        TileIndex tile
-    )
+    private static byte[] CachedTile(Document doc, DocumentRevision revision, int level, TileIndex tile)
     {
-        using var lease = doc.Compositor.CompositeTile(
-            revision,
-            doc.Compositor.TakeStamp(),
-            level,
-            tile,
-            Ct
-        );
+        using var lease = doc.Compositor.CompositeTile(revision, doc.Compositor.TakeStamp(), level, tile, Ct);
         return lease.Pixels.ToArray();
     }
 
@@ -95,10 +73,7 @@ public sealed class TransformPreviewSessionTests
         var (doc, h, target) = NewDocument(engine);
         using var session = doc.BeginTransform(Layer(target));
 
-        await PublishedPreview(
-            doc,
-            () => session.Update(InteractiveInput.AffineMatrix(Matrix3x2D.Translation(128, 0)))
-        );
+        await PublishedPreview(doc, () => session.Update(InteractiveInput.AffineMatrix(Matrix3x2D.Translation(128, 0))));
         using var pin = doc.PinForComposite();
         var drawn = h.Composite(pin.Revision, 0, new TileIndex(1, 1));
 
@@ -119,11 +94,7 @@ public sealed class TransformPreviewSessionTests
             TileSurface.CreateUniform(Canvas, TileFormat.Bgra8, 0xFFFF_FFFFul, engine.Store),
             default
         );
-        var child = new RasterLayer(
-            H.Common(3),
-            h.Paint(new SizeI(512, 512), H.Quadrants),
-            new PointI(256, 256)
-        );
+        var child = new RasterLayer(H.Common(3), h.Paint(new SizeI(512, 512), H.Quadrants), new PointI(256, 256));
         var inner = new GroupLayer(H.Common(4), ImmutableArray<LayerNode>.Empty);
         var group = new GroupLayer(H.Common(2), ImmutableArray.Create<LayerNode>(child, inner));
         var doc = new Document(engine, DocumentId.New(), H.Revision(Canvas, false, white, group));
@@ -136,10 +107,7 @@ public sealed class TransformPreviewSessionTests
         using var pin = doc.PinForComposite();
         var drawn = h.Composite(pin.Revision, 0, new TileIndex(1, 1));
 
-        Assert.Equal(
-            ImmutableHashSet.Create(group.Id, child.Id, inner.Id),
-            preview.TransformPreview!.MappedIds
-        );
+        Assert.Equal(ImmutableHashSet.Create(group.Id, child.Id, inner.Id), preview.TransformPreview!.MappedIds);
         int o = ((44 * T) + 44) * 4;
         Assert.Equal(new byte[] { 255, 255, 255, 255 }, drawn.AsSpan(o, 4).ToArray());
         session.Cancel();
@@ -186,10 +154,7 @@ public sealed class TransformPreviewSessionTests
         public override string DisplayName => "Refused";
 
         protected internal override DocumentRevision Apply(CommandContext ctx) =>
-            throw new InvalidTransformException(
-                TransformErrorReason.DegenerateQuad,
-                "refused for the test"
-            );
+            throw new InvalidTransformException(TransformErrorReason.DegenerateQuad, "refused for the test");
     }
 
     [Fact]
@@ -220,8 +185,7 @@ public sealed class TransformPreviewSessionTests
     {
         public override string DisplayName => "Untouched";
 
-        protected internal override DocumentRevision Apply(CommandContext ctx) =>
-            ctx.With(guides: ctx.Revision.Guides);
+        protected internal override DocumentRevision Apply(CommandContext ctx) => ctx.With(guides: ctx.Revision.Guides);
     }
 
     [Fact]
@@ -246,10 +210,7 @@ public sealed class TransformPreviewSessionTests
         using var session = doc.BeginTransform(Layer(target, hint: 1));
 
         await session.WarmUp.WaitAsync(TimeSpan.FromSeconds(30), Ct);
-        var preview = await PublishedPreview(
-            doc,
-            () => session.Update(InteractiveInput.AffineMatrix(Rotate))
-        );
+        var preview = await PublishedPreview(doc, () => session.Update(InteractiveInput.AffineMatrix(Rotate)));
         int warmed = preview.TransformPreview!.Cache.BuildCount;
         using (var pin = doc.PinForComposite())
             CachedTile(doc, pin.Revision, 1, new TileIndex(0, 0));
@@ -266,10 +227,7 @@ public sealed class TransformPreviewSessionTests
         var (doc, h, target) = NewDocument(engine);
         using var session = doc.BeginTransform(Layer(target, hint: 1));
         await session.WarmUp.WaitAsync(TimeSpan.FromSeconds(30), Ct);
-        await PublishedPreview(
-            doc,
-            () => session.Update(InteractiveInput.AffineMatrix(Matrix3x2D.Translation(64, 64)))
-        );
+        await PublishedPreview(doc, () => session.Update(InteractiveInput.AffineMatrix(Matrix3x2D.Translation(64, 64))));
 
         using var pin = doc.PinForComposite();
         int before = pin.Revision.TransformPreview!.Cache.BuildCount;
@@ -294,19 +252,10 @@ public sealed class TransformPreviewSessionTests
             null,
             null
         );
-        var doc = new Document(
-            engine,
-            DocumentId.New(),
-            H.SelectionRevision(size, layer, selection)
-        );
+        var doc = new Document(engine, DocumentId.New(), H.SelectionRevision(size, layer, selection));
         long before = engine.Store.Pool.ResidentBytes;
-        var session = doc.BeginTransform(
-            new TransformDescriptor { Target = TransformTarget.SelectionPixels(layer.Id) }
-        );
-        await PublishedPreview(
-            doc,
-            () => session.Update(InteractiveInput.AffineMatrix(Matrix3x2D.Translation(200, 100)))
-        );
+        var session = doc.BeginTransform(new TransformDescriptor { Target = TransformTarget.SelectionPixels(layer.Id) });
+        await PublishedPreview(doc, () => session.Update(InteractiveInput.AffineMatrix(Matrix3x2D.Translation(200, 100))));
 
         var pin = doc.PinForComposite();
         session.Cancel();

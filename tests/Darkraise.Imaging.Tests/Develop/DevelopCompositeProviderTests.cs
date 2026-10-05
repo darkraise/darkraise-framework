@@ -35,12 +35,7 @@ public sealed class DevelopCompositeProviderTests
     public void RaisedExposure_BrightensTheComposite()
     {
         using var h = DevelopTestHarness.WithSolidSource(512, 512, 0x40, 0x40, 0x40);
-        var rev = h.RevisionWithDevelop(
-            DevelopParameters.Defaults with
-            {
-                Tone = new ToneSettings { ExposureEv = 1 },
-            }
-        );
+        var rev = h.RevisionWithDevelop(DevelopParameters.Defaults with { Tone = new ToneSettings { ExposureEv = 1 } });
         var dst = NewTile();
         h.Provider.RenderBaseTile(rev, new TileIndex(0, 0), dst);
         Assert.True(dst[0] > 0x40, $"exposure did not brighten: {dst[0]}");
@@ -70,12 +65,7 @@ public sealed class DevelopCompositeProviderTests
         // nothing for such a field to hold, and the assertion would pass by construction.
         using var h = DevelopTestHarness.WithSolidSource(512, 512, 0x40, 0x40, 0x40);
         var oldRev = h.RevisionWithDevelop(DevelopParameters.Defaults);
-        var newRev = h.RevisionWithDevelop(
-            DevelopParameters.Defaults with
-            {
-                Tone = new ToneSettings { ExposureEv = 3 },
-            }
-        );
+        var newRev = h.RevisionWithDevelop(DevelopParameters.Defaults with { Tone = new ToneSettings { ExposureEv = 3 } });
 
         var dst = NewTile();
         h.Provider.RenderBaseTile(newRev, new TileIndex(0, 0), dst);
@@ -138,18 +128,8 @@ public sealed class DevelopCompositeProviderTests
     public void PlansAreCachedOnStructuralEquality()
     {
         using var h = DevelopTestHarness.WithSolidSource(512, 512, 0x40, 0x40, 0x40);
-        var a = h.RevisionWithDevelop(
-            DevelopParameters.Defaults with
-            {
-                Tone = new ToneSettings { ExposureEv = 1 },
-            }
-        );
-        var b = h.RevisionWithDevelop(
-            DevelopParameters.Defaults with
-            {
-                Tone = new ToneSettings { ExposureEv = 1 },
-            }
-        );
+        var a = h.RevisionWithDevelop(DevelopParameters.Defaults with { Tone = new ToneSettings { ExposureEv = 1 } });
+        var b = h.RevisionWithDevelop(DevelopParameters.Defaults with { Tone = new ToneSettings { ExposureEv = 1 } });
         var dst = NewTile();
 
         h.Provider.RenderBaseTile(a, new TileIndex(0, 0), dst);
@@ -195,8 +175,7 @@ public sealed class DevelopCompositeProviderTests
 
     /// <summary>Installs nothing, and remembers every identity it was asked about. A preset carrying a
     /// profile id from another machine is exactly this: a hash the store has no file for.</summary>
-    private sealed class NothingInstalledResolver
-        : Darkraise.Imaging.Formats.Dcp.ICameraProfileResolver
+    private sealed class NothingInstalledResolver : Darkraise.Imaging.Formats.Dcp.ICameraProfileResolver
     {
         public List<string> Asked { get; } = [];
 
@@ -294,8 +273,7 @@ public sealed class DevelopCompositeProviderTests
     // before it enqueues the job until after Apply returns, so blocking inside Apply blocks the gate.
     private sealed class GateHoldingCommand(SemaphoreSlim release) : DocumentCommand
     {
-        public TaskCompletionSource Entered { get; } =
-            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public override string DisplayName => "Hold The Gate";
 
@@ -329,9 +307,7 @@ public sealed class DevelopCompositeProviderTests
             await cts.CancelAsync();
             // Bounded, so an implementation that ignored the token fails with a TimeoutException here
             // rather than hanging the run.
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-                develop.WaitAsync(TimeSpan.FromSeconds(10), ct)
-            );
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => develop.WaitAsync(TimeSpan.FromSeconds(10), ct));
         }
         finally
         {
@@ -356,13 +332,7 @@ public sealed class DevelopCompositeProviderTests
         h.PublishDevelopSource(0x10, 0x20, 0x30); // the base layer is 0x40 grey
         var second = await h.Document.BeginDevelopAsync(TestContext.Current.CancellationToken);
         var dst = NewTile();
-        Assert.True(
-            h.Document.Compositor.Provider.RenderBaseTile(
-                h.Document.CurrentRevision,
-                new TileIndex(0, 0),
-                dst
-            )
-        );
+        Assert.True(h.Document.Compositor.Provider.RenderBaseTile(h.Document.CurrentRevision, new TileIndex(0, 0), dst));
         Assert.Equal(0x10, dst[0]);
         Assert.Equal(0x20, dst[1]);
         Assert.Equal(0x30, dst[2]);

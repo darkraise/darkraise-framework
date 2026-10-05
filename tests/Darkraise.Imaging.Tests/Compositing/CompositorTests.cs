@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
@@ -38,9 +38,7 @@ public sealed class CompositorTests
             (ulong)(fill | (uint)fill << 8 | (uint)fill << 16 | 0xFF000000u),
             store
         );
-        var root = GroupLayer
-            .NewRoot(new SizeI(px, px))
-            .WithChildren(ImmutableArray.Create<LayerNode>(Raster(content)));
+        var root = GroupLayer.NewRoot(new SizeI(px, px)).WithChildren(ImmutableArray.Create<LayerNode>(Raster(content)));
         var rev = DocumentRevision.CreateInitial(
             new RevisionId(0),
             new SizeI(px, px),
@@ -56,24 +54,10 @@ public sealed class CompositorTests
     public void CompositeTile_CachesResult_SecondReadDoesNoWork()
     {
         var (store, rev, comp) = Setup(1024, 0x20);
-        using (
-            comp.CompositeTile(
-                rev,
-                comp.TakeStamp(),
-                0,
-                new TileIndex(0, 0),
-                TestContext.Current.CancellationToken
-            )
-        ) { }
+        using (comp.CompositeTile(rev, comp.TakeStamp(), 0, new TileIndex(0, 0), TestContext.Current.CancellationToken)) { }
         long after1 = store.Diagnostics.TilesRecomposited;
         using (
-            var lease = comp.CompositeTile(
-                rev,
-                comp.TakeStamp(),
-                0,
-                new TileIndex(0, 0),
-                TestContext.Current.CancellationToken
-            )
+            var lease = comp.CompositeTile(rev, comp.TakeStamp(), 0, new TileIndex(0, 0), TestContext.Current.CancellationToken)
         )
             Assert.Equal(0x20, lease.Pixels[0]);
         Assert.Equal(after1, store.Diagnostics.TilesRecomposited); // cache hit: no recomposite
@@ -84,34 +68,12 @@ public sealed class CompositorTests
     {
         var (store, rev, comp) = Setup(2048, 0x10); // 8×8 tiles
         foreach (var t in TileMath.TilesCovering(new RectI(0, 0, 2048, 2048)))
-            comp.CompositeTile(rev, comp.TakeStamp(), 0, t, TestContext.Current.CancellationToken)
-                .Dispose();
+            comp.CompositeTile(rev, comp.TakeStamp(), 0, t, TestContext.Current.CancellationToken).Dispose();
         long baseline = store.Diagnostics.TilesRecomposited;
         comp.Invalidate([new TileIndex(3, 3), new TileIndex(4, 3)]); // a 100px dab straddling one boundary
-        comp.CompositeTile(
-                rev,
-                comp.TakeStamp(),
-                0,
-                new TileIndex(3, 3),
-                TestContext.Current.CancellationToken
-            )
-            .Dispose();
-        comp.CompositeTile(
-                rev,
-                comp.TakeStamp(),
-                0,
-                new TileIndex(4, 3),
-                TestContext.Current.CancellationToken
-            )
-            .Dispose();
-        comp.CompositeTile(
-                rev,
-                comp.TakeStamp(),
-                0,
-                new TileIndex(0, 0),
-                TestContext.Current.CancellationToken
-            )
-            .Dispose(); // still cached: no work
+        comp.CompositeTile(rev, comp.TakeStamp(), 0, new TileIndex(3, 3), TestContext.Current.CancellationToken).Dispose();
+        comp.CompositeTile(rev, comp.TakeStamp(), 0, new TileIndex(4, 3), TestContext.Current.CancellationToken).Dispose();
+        comp.CompositeTile(rev, comp.TakeStamp(), 0, new TileIndex(0, 0), TestContext.Current.CancellationToken).Dispose(); // still cached: no work
         Assert.Equal(baseline + 2, store.Diagnostics.TilesRecomposited);
     }
 

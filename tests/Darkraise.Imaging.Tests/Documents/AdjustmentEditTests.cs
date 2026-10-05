@@ -1,8 +1,8 @@
 using Darkraise.Imaging;
 using Darkraise.Imaging.Adjustments;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Xunit;
 
@@ -10,13 +10,9 @@ namespace Darkraise.Imaging.Tests.Documents;
 
 public sealed class AdjustmentEditTests
 {
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
-    private static async Task<(Document doc, LayerId id)> DocWithLevels(
-        EngineRuntime e,
-        CancellationToken ct
-    )
+    private static async Task<(Document doc, LayerId id)> DocWithLevels(EngineRuntime e, CancellationToken ct)
     {
         var doc = await e.Documents.CreateAsync(
             new SizeI(64, 64),
@@ -47,8 +43,7 @@ public sealed class AdjustmentEditTests
         return (doc, new LayerId(50));
     }
 
-    private static LevelsParameters Gamma(double gamma) =>
-        new(new LevelsChannel(0, 1, gamma, 0, 1), null, null, null);
+    private static LevelsParameters Gamma(double gamma) => new(new LevelsChannel(0, 1, gamma, 0, 1), null, null, null);
 
     [Fact]
     public async Task SetAdjustmentParameters_ReplacesParameters()
@@ -178,9 +173,7 @@ public sealed class AdjustmentEditTests
         {
             // Pinned: publishing reference + the session's baseline pin.
             Assert.Equal(beforeRc + 1, before.RefCount);
-            await Assert.ThrowsAsync<InvalidOperationException>(() =>
-                scrub.CommitAsync(TestContext.Current.CancellationToken)
-            );
+            await Assert.ThrowsAsync<InvalidOperationException>(() => scrub.CommitAsync(TestContext.Current.CancellationToken));
         }
 
         // The throw must leave the session open so disposal still rolls back and releases the

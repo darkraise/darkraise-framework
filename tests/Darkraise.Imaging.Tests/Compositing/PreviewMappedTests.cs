@@ -3,10 +3,10 @@ using Darkraise.Imaging.Adjustments;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Effects;
-using Darkraise.Imaging.Transforms;
-using Darkraise.Imaging.Vector;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms;
+using Darkraise.Imaging.Vector;
 using Xunit;
 using H = Darkraise.Imaging.Tests.Compositing.PreviewCompositeHarness;
 
@@ -19,28 +19,14 @@ public sealed class PreviewMappedTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private static RasterLayer White(H h) =>
-        new(
-            H.Common(1),
-            TileSurface.CreateUniform(Canvas, TileFormat.Bgra8, 0xFFFF_FFFFul, h.Store),
-            default
-        );
+        new(H.Common(1), TileSurface.CreateUniform(Canvas, TileFormat.Bgra8, 0xFFFF_FFFFul, h.Store), default);
 
-    private static TransformPreview Mapped(
-        LayerId target,
-        RectD source,
-        PreviewMap map,
-        LevelTileCache cache
-    ) => TransformPreview.ForLayers(Canvas, ImmutableHashSet.Create(target), source, 0, map, cache);
+    private static TransformPreview Mapped(LayerId target, RectD source, PreviewMap map, LevelTileCache cache) =>
+        TransformPreview.ForLayers(Canvas, ImmutableHashSet.Create(target), source, 0, map, cache);
 
     // True when a level-k pixel lies at least `band` level pixels from every seam of the moved layer:
     // its own edges and its quadrant boundaries, measured in layer space through the inverse map.
-    private static Func<int, int, bool> AwayFromSeams(
-        PreviewMap map,
-        int level,
-        PointI offset,
-        int size,
-        int band
-    )
+    private static Func<int, int, bool> AwayFromSeams(PreviewMap map, int level, PointI offset, int size, int band)
     {
         int step = 1 << level;
         double margin = band * step;
@@ -53,12 +39,7 @@ public sealed class PreviewMappedTests
                 ly = src.Y - offset.Y;
             bool Near(double v, double line) => Math.Abs(v - line) < margin;
             return !(
-                Near(lx, 0)
-                || Near(lx, size / 2.0)
-                || Near(lx, size)
-                || Near(ly, 0)
-                || Near(ly, size / 2.0)
-                || Near(ly, size)
+                Near(lx, 0) || Near(lx, size / 2.0) || Near(lx, size) || Near(ly, 0) || Near(ly, size / 2.0) || Near(ly, size)
             );
         };
     }
@@ -67,13 +48,7 @@ public sealed class PreviewMappedTests
     public void AnIdentityMapIsByteIdenticalAtLevelZero()
     {
         var h = H.Create();
-        var mask = new LayerMask(
-            MaskSurface.CreateUniform(new SizeI(300, 300), 180),
-            255,
-            new PointI(20, 30),
-            true,
-            true
-        );
+        var mask = new LayerMask(MaskSurface.CreateUniform(new SizeI(300, 300), 180), 255, new PointI(20, 30), true, true);
         var target = new RasterLayer(
             H.Common(2, BlendMode.Multiply, 0.7f, mask),
             h.Paint(new SizeI(512, 512), H.Quadrants),
@@ -83,27 +58,18 @@ public sealed class PreviewMappedTests
         var cache = new LevelTileCache(h.Store);
         var preview = H.WithPreview(
             baseline,
-            Mapped(
-                target.Id,
-                new RectD(100, 60, 512, 512),
-                PreviewMap.Affine(Matrix3x2D.Identity),
-                cache
-            )
+            Mapped(target.Id, new RectD(100, 60, 512, 512), PreviewMap.Affine(Matrix3x2D.Identity), cache)
         );
         cache.Release();
 
         for (int ty = 0; ty < 3; ty++)
         for (int tx = 0; tx < 3; tx++)
-            Assert.Equal(
-                H.Derive(baseline, 0, new TileIndex(tx, ty)),
-                h.Composite(preview, 0, new TileIndex(tx, ty))
-            );
+            Assert.Equal(H.Derive(baseline, 0, new TileIndex(tx, ty)), h.Composite(preview, 0, new TileIndex(tx, ty)));
         preview.Release();
         baseline.Release();
     }
 
-    public static TheoryData<string> Maps =>
-        ["translate", "rotate", "scale", "skew", "perspective"];
+    public static TheoryData<string> Maps => ["translate", "rotate", "scale", "skew", "perspective"];
 
     private static PreviewMap MapFor(string name)
     {
@@ -114,9 +80,7 @@ public sealed class PreviewMappedTests
             "rotate" => PreviewMap.Affine(Matrix3x2D.Rotation(0.35, centre)),
             "scale" => PreviewMap.Affine(Matrix3x2D.Scale(0.6, 1.3, centre)),
             "skew" => PreviewMap.Affine(
-                Matrix3x2D.Translation(512, 512)
-                    * new Matrix3x2D(1, 0.3, 0, 1, 0, 0)
-                    * Matrix3x2D.Translation(-512, -512)
+                Matrix3x2D.Translation(512, 512) * new Matrix3x2D(1, 0.3, 0, 1, 0, 0) * Matrix3x2D.Translation(-512, -512)
             ),
             _ => PreviewMap.Perspective(H.Keystone()),
         };
@@ -124,37 +88,20 @@ public sealed class PreviewMappedTests
 
     private static DocumentCommand CommitFor(LayerId target, string name) =>
         name == "perspective"
-            ? new LayerHomographyTransformCommand(
-                ImmutableArray.Create(target),
-                H.Keystone(),
-                ResampleFilter.Bicubic
-            )
-            : new LayerTransformCommand(
-                ImmutableArray.Create(target),
-                MapFor(name).AffineForward,
-                ResampleFilter.Bicubic
-            );
+            ? new LayerHomographyTransformCommand(ImmutableArray.Create(target), H.Keystone(), ResampleFilter.Bicubic)
+            : new LayerTransformCommand(ImmutableArray.Create(target), MapFor(name).AffineForward, ResampleFilter.Bicubic);
 
     [Theory]
     [MemberData(nameof(Maps))]
     public async Task TheDraftStaysCloseToTheCommit(string name)
     {
-        await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var h = new H(engine.Store);
-        var target = new RasterLayer(
-            H.Common(2),
-            h.Paint(new SizeI(512, 512), H.Quadrants),
-            new PointI(256, 256)
-        );
+        var target = new RasterLayer(H.Common(2), h.Paint(new SizeI(512, 512), H.Quadrants), new PointI(256, 256));
         var baseline = H.Revision(Canvas, false, White(h), target);
         var map = MapFor(name);
         var cache = new LevelTileCache(h.Store);
-        var preview = H.WithPreview(
-            baseline,
-            Mapped(target.Id, new RectD(256, 256, 512, 512), map, cache)
-        );
+        var preview = H.WithPreview(baseline, Mapped(target.Id, new RectD(256, 256, 512, 512), map, cache));
         cache.Release();
         var doc = new Document(engine, DocumentId.New(), baseline);
         var result = await doc.ExecuteAsync(CommitFor(target.Id, name), ct: Ct);
@@ -190,44 +137,23 @@ public sealed class PreviewMappedTests
     [MemberData(nameof(Maps))]
     public async Task ASteepPatternIsFilteredLikeTheCommit(string name)
     {
-        await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var h = new H(engine.Store);
-        var target = new RasterLayer(
-            H.Common(2),
-            h.Paint(new SizeI(512, 512), Ripples),
-            new PointI(256, 256)
-        );
+        var target = new RasterLayer(H.Common(2), h.Paint(new SizeI(512, 512), Ripples), new PointI(256, 256));
         var baseline = H.Revision(Canvas, false, White(h), target);
         var map = MapFor(name);
         var cache = new LevelTileCache(h.Store);
-        var preview = H.WithPreview(
-            baseline,
-            Mapped(target.Id, new RectD(256, 256, 512, 512), map, cache)
-        );
+        var preview = H.WithPreview(baseline, Mapped(target.Id, new RectD(256, 256, 512, 512), map, cache));
         cache.Release();
         var doc = new Document(engine, DocumentId.New(), baseline);
         Assert.True((await doc.ExecuteAsync(CommitFor(target.Id, name), ct: Ct)).Succeeded);
 
         var keep = AwayFromSeams(map, 0, new PointI(256, 256), 512, band: 3);
-        foreach (
-            var tile in new[]
-            {
-                new TileIndex(1, 1),
-                new TileIndex(2, 1),
-                new TileIndex(1, 2),
-                new TileIndex(2, 2),
-            }
-        )
+        foreach (var tile in new[] { new TileIndex(1, 1), new TileIndex(2, 1), new TileIndex(1, 2), new TileIndex(2, 2) })
         {
             bool Keep(int x, int y) => keep((tile.X * T) + x, (tile.Y * T) + y);
             Assert.True(
-                H.MaxDelta(
-                    h.Composite(preview, 0, tile),
-                    H.Derive(doc.CurrentRevision, 0, tile),
-                    Keep
-                ) <= 3,
+                H.MaxDelta(h.Composite(preview, 0, tile), H.Derive(doc.CurrentRevision, 0, tile), Keep) <= 3,
                 $"{name} tile {tile.X},{tile.Y}"
             );
         }
@@ -243,17 +169,8 @@ public sealed class PreviewMappedTests
         // Both masks hide the left half of the layer's own area.
         LayerMask HalfHidden(bool linked)
         {
-            var painted = h.Paint(
-                new SizeI(512, 512),
-                (x, _) => ((byte)0, (byte)0, (byte)0, (byte)(x < 256 ? 0 : 255))
-            );
-            return new LayerMask(
-                MaskSurface.FromSurface(AlphaFrom(h, painted)),
-                255,
-                new PointI(0, 0),
-                true,
-                linked
-            );
+            var painted = h.Paint(new SizeI(512, 512), (x, _) => ((byte)0, (byte)0, (byte)0, (byte)(x < 256 ? 0 : 255)));
+            return new LayerMask(MaskSurface.FromSurface(AlphaFrom(h, painted)), 255, new PointI(0, 0), true, linked);
         }
 
         foreach (bool linked in new[] { true, false })
@@ -265,10 +182,7 @@ public sealed class PreviewMappedTests
             );
             var baseline = H.Revision(Canvas, false, White(h), target);
             var cache = new LevelTileCache(h.Store);
-            var preview = H.WithPreview(
-                baseline,
-                Mapped(target.Id, new RectD(0, 0, 512, 512), shift, cache)
-            );
+            var preview = H.WithPreview(baseline, Mapped(target.Id, new RectD(0, 0, 512, 512), shift, cache));
             cache.Release();
 
             var drawn = h.Composite(preview, 0, new TileIndex(1, 0));
@@ -286,27 +200,18 @@ public sealed class PreviewMappedTests
     [Fact]
     public async Task APassThroughGroupWithAMultiplyChildMatchesItsCommit()
     {
-        await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var h = new H(engine.Store);
         var child = new RasterLayer(
             H.Common(3, BlendMode.Multiply),
             h.Paint(new SizeI(512, 512), H.Quadrants),
             new PointI(128, 128)
         );
-        var group = new GroupLayer(
-            H.Common(2, BlendMode.PassThrough),
-            ImmutableArray.Create<LayerNode>(child)
-        );
+        var group = new GroupLayer(H.Common(2, BlendMode.PassThrough), ImmutableArray.Create<LayerNode>(child));
         var baseline = H.Revision(
             Canvas,
             false,
-            new RasterLayer(
-                H.Common(1),
-                h.Paint(Canvas, (x, y) => ((byte)(x / 4), 200, (byte)(y / 4), 255)),
-                default
-            ),
+            new RasterLayer(H.Common(1), h.Paint(Canvas, (x, y) => ((byte)(x / 4), 200, (byte)(y / 4), 255)), default),
             group
         );
         var map = PreviewMap.Affine(Matrix3x2D.Translation(64, 32));
@@ -327,11 +232,7 @@ public sealed class PreviewMappedTests
         Assert.True(
             (
                 await doc.ExecuteAsync(
-                    new LayerTransformCommand(
-                        ImmutableArray.Create(group.Id),
-                        map.AffineForward,
-                        ResampleFilter.Bicubic
-                    ),
+                    new LayerTransformCommand(ImmutableArray.Create(group.Id), map.AffineForward, ResampleFilter.Bicubic),
                     ct: Ct
                 )
             ).Succeeded
@@ -352,19 +253,14 @@ public sealed class PreviewMappedTests
     [Fact]
     public async Task AnIsolatedGroupTargetMatchesItsCommit()
     {
-        await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var h = new H(engine.Store);
         var child = new RasterLayer(
             H.Common(3, BlendMode.Screen),
             h.Paint(new SizeI(512, 512), H.Quadrants),
             new PointI(128, 128)
         );
-        var group = new GroupLayer(
-            H.Common(2, BlendMode.Normal, 0.8f),
-            ImmutableArray.Create<LayerNode>(child)
-        );
+        var group = new GroupLayer(H.Common(2, BlendMode.Normal, 0.8f), ImmutableArray.Create<LayerNode>(child));
         var baseline = H.Revision(Canvas, false, White(h), group);
         var map = PreviewMap.Affine(Matrix3x2D.Translation(64, 32));
         var cache = new LevelTileCache(h.Store);
@@ -384,11 +280,7 @@ public sealed class PreviewMappedTests
         Assert.True(
             (
                 await doc.ExecuteAsync(
-                    new LayerTransformCommand(
-                        ImmutableArray.Create(group.Id),
-                        map.AffineForward,
-                        ResampleFilter.Bicubic
-                    ),
+                    new LayerTransformCommand(ImmutableArray.Create(group.Id), map.AffineForward, ResampleFilter.Bicubic),
                     ct: Ct
                 )
             ).Succeeded
@@ -426,21 +318,12 @@ public sealed class PreviewMappedTests
             TileSurface.CreateUniform(new SizeI(200, 200), TileFormat.Bgra8, 0xFF00FF00ul, h.Store),
             new PointI(600, 200)
         );
-        var target = new RasterLayer(
-            H.Common(2),
-            h.Paint(new SizeI(256, 256), H.Quadrants),
-            default
-        );
+        var target = new RasterLayer(H.Common(2), h.Paint(new SizeI(256, 256), H.Quadrants), default);
         var baseline = H.Revision(Canvas, false, White(h), target, neighbour);
         var cache = new LevelTileCache(h.Store);
         var preview = H.WithPreview(
             baseline,
-            Mapped(
-                target.Id,
-                new RectD(0, 0, Canvas.Width, Canvas.Height),
-                PreviewMap.Affine(Matrix3x2D.Identity),
-                cache
-            )
+            Mapped(target.Id, new RectD(0, 0, Canvas.Width, Canvas.Height), PreviewMap.Affine(Matrix3x2D.Identity), cache)
         );
         cache.Release();
 
@@ -448,12 +331,7 @@ public sealed class PreviewMappedTests
         // rounds to whole pixels at the render scale: 30 px at 45 degrees lands 21 document px away at
         // level 0 but 11 level px, 22 document px, at level 1, which shifts the penumbra by one pixel. A
         // shadow that vanished, or drew at full-scale offsets on a half-scale canvas, is far outside this.
-        Assert.True(
-            H.MaxDelta(
-                h.Composite(preview, 1, new TileIndex(1, 0)),
-                H.Derive(baseline, 1, new TileIndex(1, 0))
-            ) <= 24
-        );
+        Assert.True(H.MaxDelta(h.Composite(preview, 1, new TileIndex(1, 0)), H.Derive(baseline, 1, new TileIndex(1, 0))) <= 24);
         preview.Release();
         baseline.Release();
     }
@@ -461,9 +339,7 @@ public sealed class PreviewMappedTests
     [Fact]
     public async Task ADropShadowTravelsWithItsLayer()
     {
-        await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var h = new H(engine.Store);
         var shadow = new DropShadowEffect(
             new ColorRgba(0, 0, 0, 255),
@@ -500,11 +376,7 @@ public sealed class PreviewMappedTests
         Assert.True(
             (
                 await doc.ExecuteAsync(
-                    new LayerTransformCommand(
-                        ImmutableArray.Create(target.Id),
-                        map.AffineForward,
-                        ResampleFilter.Bicubic
-                    ),
+                    new LayerTransformCommand(ImmutableArray.Create(target.Id), map.AffineForward, ResampleFilter.Bicubic),
                     ct: Ct
                 )
             ).Succeeded
@@ -512,27 +384,15 @@ public sealed class PreviewMappedTests
 
         // A whole-pixel move keeps every read exact at level 0, where the effect renders at full scale from
         // the moved alpha exactly as the commit's does.
-        foreach (
-            var tile in new[]
-            {
-                new TileIndex(1, 0),
-                new TileIndex(1, 1),
-                new TileIndex(2, 0),
-                new TileIndex(2, 1),
-            }
-        )
+        foreach (var tile in new[] { new TileIndex(1, 0), new TileIndex(1, 1), new TileIndex(2, 0), new TileIndex(2, 1) })
             Assert.True(
-                H.MaxDelta(h.Composite(preview, 0, tile), H.Derive(doc.CurrentRevision, 0, tile))
-                    <= 1,
+                H.MaxDelta(h.Composite(preview, 0, tile), H.Derive(doc.CurrentRevision, 0, tile)) <= 1,
                 $"level 0 {tile}"
             );
         // At level 1 the shadow is blurred at half scale rather than downsampled, and its offset rounds to
         // whole pixels at that scale (22 document px here against 21 at level 0), so it is only close.
         Assert.True(
-            H.MaxDelta(
-                h.Composite(preview, 1, new TileIndex(0, 0)),
-                H.Derive(doc.CurrentRevision, 1, new TileIndex(0, 0))
-            ) <= 24
+            H.MaxDelta(h.Composite(preview, 1, new TileIndex(0, 0)), H.Derive(doc.CurrentRevision, 1, new TileIndex(0, 0))) <= 24
         );
         preview.Release();
         await doc.CloseAsync();
@@ -541,37 +401,20 @@ public sealed class PreviewMappedTests
     [Fact]
     public async Task AnAdjustmentAboveTheTargetStillApplies()
     {
-        await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var h = new H(engine.Store);
-        var target = new RasterLayer(
-            H.Common(2),
-            h.Paint(new SizeI(512, 512), H.Quadrants),
-            default
-        );
-        var invert = new AdjustmentLayer(
-            H.Common(3),
-            AdjustmentKind.Invert,
-            new InvertParameters()
-        );
+        var target = new RasterLayer(H.Common(2), h.Paint(new SizeI(512, 512), H.Quadrants), default);
+        var invert = new AdjustmentLayer(H.Common(3), AdjustmentKind.Invert, new InvertParameters());
         var baseline = H.Revision(Canvas, false, White(h), target, invert);
         var map = PreviewMap.Affine(Matrix3x2D.Translation(64, 32));
         var cache = new LevelTileCache(h.Store);
-        var preview = H.WithPreview(
-            baseline,
-            Mapped(target.Id, new RectD(0, 0, 512, 512), map, cache)
-        );
+        var preview = H.WithPreview(baseline, Mapped(target.Id, new RectD(0, 0, 512, 512), map, cache));
         cache.Release();
         var doc = new Document(engine, DocumentId.New(), baseline);
         Assert.True(
             (
                 await doc.ExecuteAsync(
-                    new LayerTransformCommand(
-                        ImmutableArray.Create(target.Id),
-                        map.AffineForward,
-                        ResampleFilter.Bicubic
-                    ),
+                    new LayerTransformCommand(ImmutableArray.Create(target.Id), map.AffineForward, ResampleFilter.Bicubic),
                     ct: Ct
                 )
             ).Succeeded
@@ -598,9 +441,7 @@ public sealed class PreviewMappedTests
     [InlineData(true)]
     public async Task AMappedShapeDrawsItsCommittedContent(bool withShadow)
     {
-        await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var h = new H(engine.Store);
         var shadow = new DropShadowEffect(
             new ColorRgba(0, 0, 0, 255),
@@ -612,9 +453,7 @@ public sealed class PreviewMappedTests
             BlendMode.Normal,
             Enabled: true
         );
-        var effects = withShadow
-            ? new LayerEffectStack(ImmutableArray.Create<LayerEffect>(shadow))
-            : null;
+        var effects = withShadow ? new LayerEffectStack(ImmutableArray.Create<LayerEffect>(shadow)) : null;
         var content = new ShapeContent(
             new RectangleGeometry(new RectD(100, 100, 200, 200), 0),
             new SolidPaint(new ColorRgba(0, 0, 255, 255)),
@@ -625,10 +464,7 @@ public sealed class PreviewMappedTests
         var baseline = H.Revision(Canvas, false, White(h), shape);
         var map = MapFor("rotate");
         var cache = new LevelTileCache(h.Store);
-        var preview = H.WithPreview(
-            baseline,
-            Mapped(shape.Id, new RectD(100, 100, 200, 200), map, cache)
-        );
+        var preview = H.WithPreview(baseline, Mapped(shape.Id, new RectD(100, 100, 200, 200), map, cache));
         cache.Release();
         var doc = new Document(engine, DocumentId.New(), baseline);
         Assert.True((await doc.ExecuteAsync(CommitFor(shape.Id, "rotate"), ct: Ct)).Succeeded);
@@ -650,11 +486,7 @@ public sealed class PreviewMappedTests
     public void APreviewReachingPastTheCanvasEdgeRendersAndClamps()
     {
         var h = H.Create();
-        var target = new RasterLayer(
-            H.Common(2),
-            h.Paint(new SizeI(512, 512), H.Quadrants),
-            new PointI(512, 512)
-        );
+        var target = new RasterLayer(H.Common(2), h.Paint(new SizeI(512, 512), H.Quadrants), new PointI(512, 512));
         var baseline = H.Revision(Canvas, false, White(h), target);
         var map = PreviewMap.Affine(Matrix3x2D.Translation(400, 400));
         var cache = new LevelTileCache(h.Store);

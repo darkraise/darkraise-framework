@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
 using System.Collections.Immutable;
-using Darkraise.Imaging.Formats;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Tests.Formats;

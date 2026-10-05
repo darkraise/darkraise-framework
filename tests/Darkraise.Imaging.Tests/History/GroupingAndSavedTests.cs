@@ -1,7 +1,7 @@
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Ops.Paint;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
@@ -23,9 +23,7 @@ file sealed class FillTileCommand(TileIndex tile, byte value) : DocumentCommand
         var s = w.Complete(out var delta);
         ctx.RecordDelta(delta);
         ctx.MarkDirty(new RectI(tile.X * 256, tile.Y * 256, 256, 256));
-        return ctx.With(
-            root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s, node.Offset))
-        );
+        return ctx.With(root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s, node.Offset)));
     }
 }
 
@@ -33,8 +31,7 @@ file sealed class FillTileCommand(TileIndex tile, byte value) : DocumentCommand
 // pre-images) — pins "recording happens per executed command, not per surface write" (controller
 // amendment 5; mirrors doc 02's depth-conversion / merge-visible commands, which record once per
 // command even though they touch every raster layer).
-file sealed class TwoTileFillCommand(TileIndex a, byte aValue, TileIndex b, byte bValue)
-    : DocumentCommand
+file sealed class TwoTileFillCommand(TileIndex a, byte aValue, TileIndex b, byte bValue) : DocumentCommand
 {
     public override string DisplayName => "Two Tile Fill";
 
@@ -53,9 +50,7 @@ file sealed class TwoTileFillCommand(TileIndex a, byte aValue, TileIndex b, byte
         ctx.RecordDelta(d2);
         ctx.MarkDirty(new RectI(b.X * 256, b.Y * 256, 256, 256));
 
-        return ctx.With(
-            root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s2, node.Offset))
-        );
+        return ctx.With(root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s2, node.Offset)));
     }
 }
 
@@ -63,18 +58,10 @@ public sealed class GroupingAndSavedTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static Task<Document> DocAsync(EngineRuntime e) =>
-        e.Documents.CreateAsync(
-            new SizeI(512, 512),
-            72,
-            ColorDepth.Bpc8,
-            ColorProfileId.SRgb,
-            BackgroundFill.Transparent,
-            Ct
-        );
+        e.Documents.CreateAsync(new SizeI(512, 512), 72, ColorDepth.Bpc8, ColorProfileId.SRgb, BackgroundFill.Transparent, Ct);
 
     private static bool TryTileUniform(Document doc, TileIndex tile, out ulong value) =>
         ((RasterLayer)doc.CurrentRevision.Root.Children[0]).Surface.TryGetUniform(tile, out value);
@@ -239,10 +226,7 @@ public sealed class GroupingAndSavedTests
 
         Assert.True((await doc.History.UndoAsync(Ct)).Succeeded);
 
-        var expected = RectI.Union(
-            new RectI(0, 0, 256, 256),
-            new RectI(3 * 256, 3 * 256, 256, 256)
-        );
+        var expected = RectI.Union(new RectI(0, 0, 256, 256), new RectI(3 * 256, 3 * 256, 256, 256));
         Assert.Equal(expected, lastDirty);
     }
 
@@ -279,10 +263,7 @@ public sealed class GroupingAndSavedTests
         RectI lastDirty = default;
         doc.Changed += (_, args) => lastDirty = args.DirtyRegion;
         Assert.True((await doc.History.UndoAsync(Ct)).Succeeded);
-        var expectedDirty = RectI.Union(
-            new RectI(2 * 256, 0, 256, 256),
-            new RectI(3 * 256, 0, 256, 256)
-        );
+        var expectedDirty = RectI.Union(new RectI(2 * 256, 0, 256, 256), new RectI(3 * 256, 0, 256, 256));
         Assert.Equal(expectedDirty, lastDirty);
         Assert.True(TryTileUniform(doc, new TileIndex(2, 0), out var c) && c == 0);
         Assert.True(TryTileUniform(doc, new TileIndex(3, 0), out var d) && d == 0);
@@ -404,17 +385,9 @@ public sealed class GroupingAndSavedTests
         var doc = await DocAsync(e);
         var id = doc.CurrentRevision.Root.Children[0].Id;
 
-        using (
-            var brush = doc.BeginBrushStroke(
-                RedBrush(new PaintTarget(id, PaintTargetKind.LayerPixels))
-            )
-        )
+        using (var brush = doc.BeginBrushStroke(RedBrush(new PaintTarget(id, PaintTargetKind.LayerPixels))))
         {
-            brush.Update(
-                InteractiveInput.Stroke(
-                    new StrokePoint(new PointD(100, 100), 1f, PointerKind.Mouse, 0)
-                )
-            );
+            brush.Update(InteractiveInput.Stroke(new StrokePoint(new PointD(100, 100), 1f, PointerKind.Mouse, 0)));
             var result = await brush.CommitAsync(Ct);
             Assert.True(result.Succeeded);
         }
@@ -431,12 +404,8 @@ public sealed class GroupingAndSavedTests
         var doc = await DocAsync(e);
         var id = doc.CurrentRevision.Root.Children[0].Id;
 
-        var brush = doc.BeginBrushStroke(
-            RedBrush(new PaintTarget(id, PaintTargetKind.LayerPixels))
-        );
-        brush.Update(
-            InteractiveInput.Stroke(new StrokePoint(new PointD(50, 50), 1f, PointerKind.Mouse, 0))
-        );
+        var brush = doc.BeginBrushStroke(RedBrush(new PaintTarget(id, PaintTargetKind.LayerPixels)));
+        brush.Update(InteractiveInput.Stroke(new StrokePoint(new PointD(50, 50), 1f, PointerKind.Mouse, 0)));
         brush.Cancel();
         brush.Dispose();
 
@@ -450,10 +419,7 @@ public sealed class GroupingAndSavedTests
     {
         await using var e = NewEngine();
         var doc = await DocAsync(e);
-        await doc.ExecuteAsync(
-            new TwoTileFillCommand(new TileIndex(0, 0), 0xAA, new TileIndex(1, 0), 0xBB),
-            ct: Ct
-        );
+        await doc.ExecuteAsync(new TwoTileFillCommand(new TileIndex(0, 0), 0xAA, new TileIndex(1, 0), 0xBB), ct: Ct);
         Assert.Single(doc.History.Snapshot.Entries);
         Assert.Equal(HistoryEntryKind.Raster, doc.History.Snapshot.Entries[0].Kind);
     }

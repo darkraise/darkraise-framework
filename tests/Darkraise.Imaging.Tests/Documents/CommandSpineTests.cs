@@ -1,6 +1,6 @@
 using Darkraise.Imaging;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
 using Xunit;
 
@@ -13,13 +13,7 @@ file sealed class RenameCommand(LayerId id, string name) : DocumentCommand
     protected internal override DocumentRevision Apply(CommandContext ctx)
     {
         var node = ctx.RequireLayer(id);
-        var renamed = node.WithCommon(
-            node.Common with
-            {
-                Name = name,
-                ContentVersion = ctx.NextContentVersion(),
-            }
-        );
+        var renamed = node.WithCommon(node.Common with { Name = name, ContentVersion = ctx.NextContentVersion() });
         var root = TreeOps.Replace(ctx.Revision.Root, id, renamed);
         ctx.MarkWholeCanvas();
         return ctx.With(root: root);
@@ -43,8 +37,7 @@ file sealed class LeakyCommand : DocumentCommand
 
 public sealed class CommandSpineTests
 {
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     [Fact]
     public async Task ExecuteAsync_RunsCommand_PublishesNewRevision()
@@ -60,11 +53,7 @@ public sealed class CommandSpineTests
         );
         var bg = doc.CurrentRevision.Root.Children[0].Id;
         var before = doc.CurrentRevision.Id;
-        var result = await doc.ExecuteAsync(
-            new RenameCommand(bg, "Renamed"),
-            null,
-            TestContext.Current.CancellationToken
-        );
+        var result = await doc.ExecuteAsync(new RenameCommand(bg, "Renamed"), null, TestContext.Current.CancellationToken);
         Assert.True(result.Succeeded);
         Assert.NotEqual(before, doc.CurrentRevision.Id);
         Assert.Equal("Renamed", doc.CurrentRevision.FindLayer(bg)!.Name);
@@ -111,11 +100,7 @@ public sealed class CommandSpineTests
 
         // The document still functions after the failure.
         var bg = doc.CurrentRevision.Root.Children[0].Id;
-        var ok = await doc.ExecuteAsync(
-            new RenameCommand(bg, "After"),
-            null,
-            TestContext.Current.CancellationToken
-        );
+        var ok = await doc.ExecuteAsync(new RenameCommand(bg, "After"), null, TestContext.Current.CancellationToken);
         Assert.True(ok.Succeeded);
         Assert.Equal("After", doc.CurrentRevision.FindLayer(bg)!.Name);
     }

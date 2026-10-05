@@ -1,10 +1,10 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Selections.Commands;
-using Darkraise.Imaging.Color;
-using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
 
@@ -12,8 +12,7 @@ namespace Darkraise.Imaging.Tests.Selections;
 
 file static class ModifyTestDoc
 {
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     public static Task<Document> CreateAsync(int width, int height)
     {
@@ -62,14 +61,8 @@ file static class ModifyTestDoc
             content,
             new PointI(0, 0)
         );
-        var root = GroupLayer
-            .NewRoot(size)
-            .WithChildren(ImmutableArray.Create<LayerNode>(background));
-        var selection = new DocumentSelection(
-            SelectionState.FromMask(build(engine.Store), 1),
-            null,
-            null
-        );
+        var root = GroupLayer.NewRoot(size).WithChildren(ImmutableArray.Create<LayerNode>(background));
+        var selection = new DocumentSelection(SelectionState.FromMask(build(engine.Store), 1), null, null);
         var rev0 = new DocumentRevision(
             new RevisionId(0),
             size,
@@ -125,9 +118,7 @@ public sealed class ModifyOpsTests
         if (m.Surface.TryGetUniform(tile, out var v))
             return (byte)v;
         using var lease = m.Surface.ReadTile(tile);
-        return lease.Pixels[
-            ((y % TileFormat.TileSize) * TileFormat.TileSize) + (x % TileFormat.TileSize)
-        ];
+        return lease.Pixels[((y % TileFormat.TileSize) * TileFormat.TileSize) + (x % TileFormat.TileSize)];
     }
 
     private static MaskSurface Paint(TileStore store, SizeI size, Func<int, int, byte> src)
@@ -174,13 +165,7 @@ public sealed class ModifyOpsTests
         );
     }
 
-    private static MaskSurface AntiAliasedDisc(
-        TileStore store,
-        SizeI size,
-        double cx,
-        double cy,
-        double r
-    )
+    private static MaskSurface AntiAliasedDisc(TileStore store, SizeI size, double cx, double cy, double r)
     {
         const int ss = 8;
         return Paint(
@@ -246,11 +231,7 @@ public sealed class ModifyOpsTests
     {
         var size = new SizeI(32, 16);
         // Columns 0..14 fully inside, column 15 at 50% coverage (128), columns 16+ outside.
-        var mask = Paint(
-            Store(),
-            size,
-            (x, y) => x < 15 ? (byte)255 : (x == 15 ? (byte)128 : (byte)0)
-        );
+        var mask = Paint(Store(), size, (x, y) => x < 15 ? (byte)255 : (x == 15 ? (byte)128 : (byte)0));
         var sdf = ModifyOps.SignedDistanceField(mask, new RectI(0, 0, 32, 16));
         double at15 = sdf[(8 * 32) + 15];
         Assert.True(Math.Abs(at15) < 0.05, $"128-coverage pixel sdf = {at15}"); // on the contour
@@ -353,10 +334,7 @@ public sealed class ModifyOpsTests
         var leftHalf = Paint(store, size, (x, y) => x < 32 ? (byte)255 : (byte)0);
         var band = Border(leftHalf, 4, store);
 
-        Assert.True(
-            Sample(band, 0, 32) >= 128,
-            "band should follow the canvas-glued left edge, not just the interior contour"
-        );
+        Assert.True(Sample(band, 0, 32) >= 128, "band should follow the canvas-glued left edge, not just the interior contour");
         Assert.Equal(0, Sample(band, 10, 32)); // deep interior, away from both contours, stays emptied
     }
 
@@ -364,11 +342,7 @@ public sealed class ModifyOpsTests
     public void Border_Rect_ProducesCenteredBandOfWidthW()
     {
         var store = Store();
-        var rect = Paint(
-            store,
-            new SizeI(96, 96),
-            (x, y) => (x >= 20 && x < 60 && y >= 20 && y < 60) ? (byte)255 : (byte)0
-        );
+        var rect = Paint(store, new SizeI(96, 96), (x, y) => (x >= 20 && x < 60 && y >= 20 && y < 60) ? (byte)255 : (byte)0);
         var band = Border(rect, 4, store);
 
         Assert.Equal(0, Sample(band, 40, 40)); // interior emptied
@@ -440,21 +414,11 @@ public sealed class ModifyOpsTests
     [InlineData(false)] // expand 501 > 500
     public async Task Modify_ParameterOutOfRange_FailsTyped(bool feather)
     {
-        var (engine, doc) = ModifyTestDoc.CreateWithSelection(
-            64,
-            64,
-            _ => MaskSurface.CreateUniform(new SizeI(64, 64), 255)
-        );
+        var (engine, doc) = ModifyTestDoc.CreateWithSelection(64, 64, _ => MaskSurface.CreateUniform(new SizeI(64, 64), 255));
         try
         {
-            SelectionModification mod = feather
-                ? new FeatherModification(0.05)
-                : new ExpandModification(501);
-            var r = await doc.ExecuteAsync(
-                new ModifySelectionCommand(mod),
-                null,
-                TestContext.Current.CancellationToken
-            );
+            SelectionModification mod = feather ? new FeatherModification(0.05) : new ExpandModification(501);
+            var r = await doc.ExecuteAsync(new ModifySelectionCommand(mod), null, TestContext.Current.CancellationToken);
             Assert.False(r.Succeeded);
             Assert.Equal(nameof(InvalidSelectionOperationException), r.Failure!.Code);
         }
@@ -472,12 +436,7 @@ public sealed class ModifyOpsTests
         var (engine, doc) = ModifyTestDoc.CreateWithSelection(
             64,
             64,
-            s =>
-                Paint(
-                    s,
-                    new SizeI(64, 64),
-                    (x, y) => (x >= 30 && x < 34 && y >= 30 && y < 34) ? (byte)255 : (byte)0
-                )
+            s => Paint(s, new SizeI(64, 64), (x, y) => (x >= 30 && x < 34 && y >= 30 && y < 34) ? (byte)255 : (byte)0)
         );
         try
         {
@@ -500,11 +459,7 @@ public sealed class ModifyOpsTests
     [Fact]
     public async Task Modify_PreservesStoredAndQuickMask()
     {
-        var (engine, doc) = ModifyTestDoc.CreateWithSelection(
-            64,
-            64,
-            _ => MaskSurface.CreateUniform(new SizeI(64, 64), 255)
-        );
+        var (engine, doc) = ModifyTestDoc.CreateWithSelection(64, 64, _ => MaskSurface.CreateUniform(new SizeI(64, 64), 255));
         try
         {
             await doc.ExecuteAsync(
@@ -526,11 +481,7 @@ public sealed class ModifyOpsTests
     [Fact]
     public async Task Modify_ViaCommand_ReturnsPoolToBaselineOnClose()
     {
-        var (engine, doc) = ModifyTestDoc.CreateWithSelection(
-            128,
-            128,
-            s => HardDisc(s, new SizeI(128, 128), 64, 64, 40)
-        );
+        var (engine, doc) = ModifyTestDoc.CreateWithSelection(128, 128, s => HardDisc(s, new SizeI(128, 128), 64, 64, 40));
         long baseline = engine.Store.Pool.ResidentBytes;
         try
         {

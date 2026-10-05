@@ -1,16 +1,16 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
-using Darkraise.Imaging.Text;
-using Darkraise.Imaging.Transforms;
-using Darkraise.Imaging.Vector;
-using Darkraise.Imaging.Testing;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Rendering;
+using Darkraise.Imaging.Testing;
+using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms;
+using Darkraise.Imaging.Vector;
 using Xunit;
 using EngineRectI = Darkraise.Imaging.Primitives.RectI;
 using TextContent = Darkraise.Imaging.Text.TextContent;
@@ -30,18 +30,10 @@ public sealed class ParametricCompositeTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static Task<Document> NewDoc(EngineRuntime e, ColorDepth depth = ColorDepth.Bpc8) =>
-        e.Documents.CreateAsync(
-            new SizeI(200, 120),
-            72,
-            depth,
-            ColorProfileId.SRgb,
-            BackgroundFill.White,
-            Ct
-        );
+        e.Documents.CreateAsync(new SizeI(200, 120), 72, depth, ColorProfileId.SRgb, BackgroundFill.White, Ct);
 
     private static TextStyle Style(double sizePt, ColorRgba color) =>
         new()
@@ -61,11 +53,7 @@ public sealed class ParametricCompositeTests
     {
         await using var e = NewEngine();
         var doc = await NewDoc(e);
-        using (
-            var s = doc.BeginTextEdit(
-                TextEditDescriptor.NewPointText(new PointD(20, 20), Style(40, Black))
-            )
-        )
+        using (var s = doc.BeginTextEdit(TextEditDescriptor.NewPointText(new PointD(20, 20), Style(40, Black))))
         {
             s.InsertText("Hg");
             await s.CommitAsync(Ct);
@@ -92,12 +80,7 @@ public sealed class ParametricCompositeTests
             )
         )
         {
-            await s.DragToAsync(
-                new PointD(160, 100),
-                constrain: false,
-                fromCenter: false,
-                TestContext.Current.CancellationToken
-            );
+            await s.DragToAsync(new PointD(160, 100), constrain: false, fromCenter: false, TestContext.Current.CancellationToken);
             await s.CommitAsync(Ct);
         }
         Assert.IsType<Darkraise.Imaging.Documents.ShapeLayer>(doc.CurrentRevision.Root.Children[^1]);
@@ -114,11 +97,7 @@ public sealed class ParametricCompositeTests
     {
         await using var e = NewEngine();
         var doc = await NewDoc(e);
-        using (
-            var s = doc.BeginTextEdit(
-                TextEditDescriptor.NewPointText(new PointD(20, 30), Style(40, Black))
-            )
-        )
+        using (var s = doc.BeginTextEdit(TextEditDescriptor.NewPointText(new PointD(20, 30), Style(40, Black))))
         {
             s.InsertText("Hg");
             await s.CommitAsync(Ct);
@@ -128,29 +107,20 @@ public sealed class ParametricCompositeTests
         var before = RenderProbe.RenderRegion(doc, new EngineRectI(0, 0, 200, 120), ct: Ct);
         var (_, cxBefore, _) = Ink(before, 160);
 
-        using (
-            var s = doc.BeginTransform(
-                new TransformDescriptor { Target = TransformTarget.Layers([id]) }
-            )
-        )
+        using (var s = doc.BeginTransform(new TransformDescriptor { Target = TransformTarget.Layers([id]) }))
         {
             s.Update(InteractiveInput.AffineMatrix(Matrix3x2D.Translation(60, 0)));
             await s.CommitAsync(Ct);
         }
 
         // Still parametric — not rasterized into a RasterLayer.
-        var layer = Assert.IsType<Darkraise.Imaging.Documents.TextLayer>(
-            doc.CurrentRevision.FindLayer(id)
-        );
+        var layer = Assert.IsType<Darkraise.Imaging.Documents.TextLayer>(doc.CurrentRevision.FindLayer(id));
         Assert.NotEqual(Matrix3x2D.Identity, layer.Content.Transform); // affine composed into the content
 
         var after = RenderProbe.RenderRegion(doc, new EngineRectI(0, 0, 200, 120), ct: Ct);
         var (inkAfter, cxAfter, _) = Ink(after, 160);
         Assert.True(inkAfter > 40, $"transformed glyphs must still composite, got {inkAfter}");
-        Assert.True(
-            cxAfter - cxBefore > 40,
-            $"ink should shift right ~60px: {cxBefore} -> {cxAfter}"
-        );
+        Assert.True(cxAfter - cxBefore > 40, $"ink should shift right ~60px: {cxBefore} -> {cxAfter}");
     }
 
     [Fact]
@@ -158,11 +128,7 @@ public sealed class ParametricCompositeTests
     {
         await using var e = NewEngine();
         var doc = await NewDoc(e, ColorDepth.Bpc16);
-        using (
-            var s = doc.BeginTextEdit(
-                TextEditDescriptor.NewPointText(new PointD(20, 20), Style(40, Black))
-            )
-        )
+        using (var s = doc.BeginTextEdit(TextEditDescriptor.NewPointText(new PointD(20, 20), Style(40, Black))))
         {
             s.InsertText("Hg");
             await s.CommitAsync(Ct);
@@ -187,11 +153,7 @@ public sealed class ParametricCompositeTests
         var pool = e.Store.Pool;
         Assert.Equal(0, pool.ResidentBytes);
         var doc = await NewDoc(e);
-        using (
-            var s = doc.BeginTextEdit(
-                TextEditDescriptor.NewPointText(new PointD(20, 20), Style(40, Black))
-            )
-        )
+        using (var s = doc.BeginTextEdit(TextEditDescriptor.NewPointText(new PointD(20, 20), Style(40, Black))))
         {
             s.InsertText("Hg");
             await s.CommitAsync(Ct);
@@ -248,22 +210,11 @@ public sealed class ParametricCompositeTests
         {
             var surface = TileSurface.CreateUniform(new SizeI(T, T), TileFormat.Bgra8, 0ul, store);
             using var w = new SurfaceWriter(surface, store);
-            content.Rasterize(
-                new ContentRasterRequest(
-                    new EngineRectI(0, 0, T, T),
-                    1.0,
-                    w,
-                    CancellationToken.None
-                )
-            );
+            content.Rasterize(new ContentRasterRequest(new EngineRectI(0, 0, T, T), 1.0, w, CancellationToken.None));
             baked = w.Complete(out var delta);
             delta.Dispose();
         }
-        var rasterTwin = new RasterLayer(
-            Common(2, opacity: 0.5f, mode: BlendMode.Multiply),
-            baked,
-            new PointI(0, 0)
-        );
+        var rasterTwin = new RasterLayer(Common(2, opacity: 0.5f, mode: BlendMode.Multiply), baked, new PointI(0, 0));
         var parametric = Node(2, text, opacity: 0.5f, mode: BlendMode.Multiply);
 
         var viaHook = Composite(store, White(1), parametric);
@@ -312,10 +263,7 @@ public sealed class ParametricCompositeTests
 
         foreach (var mode in new[] { BlendMode.Normal, BlendMode.PassThrough })
         {
-            var group = new GroupLayer(
-                Common(3, mode: mode),
-                ImmutableArray.Create<LayerNode>(Node(2, text))
-            );
+            var group = new GroupLayer(Common(3, mode: mode), ImmutableArray.Create<LayerNode>(Node(2, text)));
             var buf = Composite(store, White(1), group);
             int ink = InkInColumns(buf, 0, T, 128);
             Assert.True(ink > 40, $"grouped text ({mode}) must composite, got {ink}");
@@ -332,12 +280,7 @@ public sealed class ParametricCompositeTests
         var emptyText = Node(2, TextContent.Empty);
         var emptyShape = new Darkraise.Imaging.Documents.ShapeLayer(
             Common(3),
-            new ShapeContent(
-                new RectangleGeometry(new RectD(10, 10, 50, 50), 0),
-                Fill: null,
-                Stroke: null,
-                Matrix3x2D.Identity
-            )
+            new ShapeContent(new RectangleGeometry(new RectD(10, 10, 50, 50), 0), Fill: null, Stroke: null, Matrix3x2D.Identity)
         );
 
         var withParametric = Composite(store, raster, emptyText, emptyShape);
@@ -356,25 +299,8 @@ public sealed class ParametricCompositeTests
             Anchor = anchor ?? new PointD(20, 30),
         };
 
-    private static LayerCommon Common(
-        uint id,
-        float opacity = 1f,
-        BlendMode mode = BlendMode.Normal,
-        LayerMask? mask = null
-    ) =>
-        new(
-            new LayerId(id),
-            $"L{id}",
-            true,
-            opacity,
-            1f,
-            mode,
-            LayerLocks.None,
-            false,
-            mask,
-            LayerEffectStack.Empty,
-            id
-        );
+    private static LayerCommon Common(uint id, float opacity = 1f, BlendMode mode = BlendMode.Normal, LayerMask? mask = null) =>
+        new(new LayerId(id), $"L{id}", true, opacity, 1f, mode, LayerLocks.None, false, mask, LayerEffectStack.Empty, id);
 
     private static Darkraise.Imaging.Documents.TextLayer Node(
         uint id,
@@ -466,10 +392,7 @@ public sealed class ParametricCompositeTests
 
     private static void AssertWhite(PixelBuffer buf, int x, int y)
     {
-        Assert.True(
-            buf.SampleAt(x, y, 0) > 240,
-            $"({x},{y}) R should be white, got {buf.SampleAt(x, y, 0)}"
-        );
+        Assert.True(buf.SampleAt(x, y, 0) > 240, $"({x},{y}) R should be white, got {buf.SampleAt(x, y, 0)}");
         Assert.True(buf.SampleAt(x, y, 3) > 240, "background should be opaque");
     }
 

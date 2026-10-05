@@ -1,11 +1,11 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Ops.Paint;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Vector;
-using Darkraise.Imaging.Color;
-using Darkraise.Imaging.Primitives;
 using Xunit;
 using GradientSpec = Darkraise.Imaging.Ops.Paint.GradientSpec;
 
@@ -17,18 +17,10 @@ public sealed class PreviewRestoreTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static Task<Document> NewDoc(EngineRuntime e) =>
-        e.Documents.CreateAsync(
-            new SizeI(400, 300),
-            72,
-            ColorDepth.Bpc8,
-            ColorProfileId.SRgb,
-            BackgroundFill.White,
-            Ct
-        );
+        e.Documents.CreateAsync(new SizeI(400, 300), 72, ColorDepth.Bpc8, ColorProfileId.SRgb, BackgroundFill.White, Ct);
 
     private static RectI Canvas(Document doc)
     {
@@ -53,17 +45,10 @@ public sealed class PreviewRestoreTests
             return regions[^1];
     }
 
-    private static ShapeCreateDescriptor Rect() =>
-        new(ShapeKind.Rectangle, new SolidPaint(Blue), Stroke: null);
+    private static ShapeCreateDescriptor Rect() => new(ShapeKind.Rectangle, new SolidPaint(Blue), Stroke: null);
 
     private static GradientSpec BlackToBlack =>
-        new(
-            [
-                new ColorStop(0f, new ColorRgba(0, 0, 0, 255), 0.5f),
-                new ColorStop(1f, new ColorRgba(0, 0, 0, 255), 0.5f),
-            ],
-            []
-        );
+        new([new ColorStop(0f, new ColorRgba(0, 0, 0, 255), 0.5f), new ColorStop(1f, new ColorRgba(0, 0, 0, 255), 0.5f)], []);
 
     // Before the gesture the baseline carries the chain's publishing reference and history's anchor.
     // After a commit it carries the anchor alone — one fewer, never the same.
@@ -111,18 +96,14 @@ public sealed class PreviewRestoreTests
         var baseline = doc.CurrentRevision;
         int before = baseline.RefCount;
 
-        using (
-            var g = doc.BeginGradient(layer, BlackToBlack, GradientShape.Linear, false, false, 1f)
-        )
+        using (var g = doc.BeginGradient(layer, BlackToBlack, GradientShape.Linear, false, false, 1f))
         {
             await g.DragToAsync(new PointD(10, 10), new PointD(300, 200), Ct);
             g.Cancel();
         }
         Assert.Equal(before, baseline.RefCount);
 
-        using (
-            var g = doc.BeginGradient(layer, BlackToBlack, GradientShape.Linear, false, false, 1f)
-        )
+        using (var g = doc.BeginGradient(layer, BlackToBlack, GradientShape.Linear, false, false, 1f))
         {
             await g.DragToAsync(new PointD(10, 10), new PointD(300, 200), Ct);
             Assert.True((await g.CommitAsync(Ct)).Succeeded);
@@ -233,9 +214,7 @@ public sealed class PreviewRestoreTests
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            s.CommitAsync(cancelled.Token)
-        );
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => s.CommitAsync(cancelled.Token));
         s.Dispose();
 
         Assert.Same(baseline, doc.CurrentRevision);

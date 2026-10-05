@@ -1,10 +1,10 @@
 using System.Text.Json;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Diagnostics;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Dfp;
 using Darkraise.Imaging.Formats.Wic;
-using Darkraise.Imaging.Color;
-using Darkraise.Imaging.Diagnostics;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
@@ -27,9 +27,7 @@ file sealed class FillTileCommand(TileIndex tile, byte value) : DocumentCommand
         var s = w.Complete(out var delta);
         ctx.RecordDelta(delta);
         ctx.MarkDirty(new RectI(tile.X * 256, tile.Y * 256, 256, 256));
-        return ctx.With(
-            root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s, node.Offset))
-        );
+        return ctx.With(root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s, node.Offset)));
     }
 }
 
@@ -64,9 +62,7 @@ public sealed class AutosaveTests
     private static string FindDocDir(string recoveryRoot, DocumentId id)
     {
         if (!RecoveryProbe.TryFindStoreDirectory(recoveryRoot, id, out string dir))
-            throw new InvalidOperationException(
-                $"no recovery store found for document {id.Value:N} under {recoveryRoot}"
-            );
+            throw new InvalidOperationException($"no recovery store found for document {id.Value:N} under {recoveryRoot}");
         return dir;
     }
 
@@ -106,9 +102,7 @@ public sealed class AutosaveTests
         ); // never saved, "Untitled-1"
         await doc.ExecuteAsync(new FillTileCommand(new TileIndex(0, 0), 1), ct: Ct);
         await e.Recovery.SnapshotNowAsync(doc.Id, Ct);
-        Assert.True(
-            Directory.EnumerateFiles(recDir, "current.json", SearchOption.AllDirectories).Any()
-        );
+        Assert.True(Directory.EnumerateFiles(recDir, "current.json", SearchOption.AllDirectories).Any());
     }
 
     [Fact]
@@ -134,10 +128,7 @@ public sealed class AutosaveTests
         await doc.ExecuteAsync(new FillTileCommand(new TileIndex(0, 0), 1), ct: Ct);
         int gen = await SnapshotAndGetGen(e, doc);
         e.Recovery.NotifySaved(doc.Id, gen);
-        await WaitUntilAsync(
-            () => !RecoveryProbe.IsDirtyCandidate(recDir, doc.Id),
-            TimeSpan.FromSeconds(2)
-        ); // background stamp
+        await WaitUntilAsync(() => !RecoveryProbe.IsDirtyCandidate(recDir, doc.Id), TimeSpan.FromSeconds(2)); // background stamp
         Assert.False(RecoveryProbe.IsDirtyCandidate(recDir, doc.Id)); // cleanAtGeneration stamped
     }
 
@@ -172,10 +163,7 @@ public sealed class AutosaveTests
         try
         {
             await e.Documents.SaveAsync(doc, path, ct: Ct);
-            await WaitUntilAsync(
-                () => !RecoveryProbe.IsDirtyCandidate(recDir, doc.Id),
-                TimeSpan.FromSeconds(2)
-            );
+            await WaitUntilAsync(() => !RecoveryProbe.IsDirtyCandidate(recDir, doc.Id), TimeSpan.FromSeconds(2));
         }
         finally
         {
@@ -299,10 +287,7 @@ public sealed class AutosaveTests
 
         // Scoped to this document's recovery store, so a parallel engine's autosave timer cannot eat it.
         VerificationHooks.ResetForTests(
-            new Dictionary<string, string?>
-            {
-                ["DARKFOTO_FAULT"] = $"recovery.temp-write@{doc.Id.Value:N}=112:1",
-            }
+            new Dictionary<string, string?> { ["DARKFOTO_FAULT"] = $"recovery.temp-write@{doc.Id.Value:N}=112:1" }
         );
         try
         {
@@ -366,11 +351,7 @@ public sealed class AutosaveTests
             {
                 WorkerThreads = 2,
                 Gpu = GpuMode.Off,
-                Recovery = new RecoveryOptions
-                {
-                    RecoveryDirectory = recDir,
-                    AutosaveInterval = TimeSpan.FromMinutes(5),
-                },
+                Recovery = new RecoveryOptions { RecoveryDirectory = recDir, AutosaveInterval = TimeSpan.FromMinutes(5) },
             }
         );
         var doc = await e.Documents.CreateAsync(
@@ -495,10 +476,7 @@ public sealed class AutosaveTests
 
             // Runs on a worker; parks at the pre-Pin seam holding the per-document gate.
             var snapshot = e.Recovery.SnapshotNowAsync(doc.Id, Ct);
-            Assert.True(
-                reachedSeam.Wait(TimeSpan.FromSeconds(10), Ct),
-                "snapshot never reached the pre-Pin seam"
-            );
+            Assert.True(reachedSeam.Wait(TimeSpan.FromSeconds(10), Ct), "snapshot never reached the pre-Pin seam");
 
             var close = Task.Run(() => e.Documents.CloseAsync(doc.Id), Ct);
             // Let close reach the revision teardown (pre-fix) / the drain wait (post-fix) before releasing

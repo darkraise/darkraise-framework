@@ -1,7 +1,7 @@
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
@@ -20,9 +20,7 @@ file sealed class FillTileCommand(TileIndex tile, byte value) : DocumentCommand
         var s = w.Complete(out var delta);
         ctx.RecordDelta(delta);
         ctx.MarkDirty(new RectI(tile.X * 256, tile.Y * 256, 256, 256));
-        return ctx.With(
-            root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s, node.Offset))
-        );
+        return ctx.With(root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s, node.Offset)));
     }
 }
 
@@ -31,9 +29,7 @@ public sealed class CompositeSamplerTests
     [Fact]
     public async Task ReadCompositeRegion_ReturnsWholeTreeComposite()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
         var doc = await e.Documents.CreateAsync(
             new SizeI(1024, 1024),
             72,
@@ -42,10 +38,7 @@ public sealed class CompositeSamplerTests
             BackgroundFill.Transparent,
             TestContext.Current.CancellationToken
         );
-        await doc.ExecuteAsync(
-            new FillTileCommand(new TileIndex(0, 0), 0x9A),
-            ct: TestContext.Current.CancellationToken
-        );
+        await doc.ExecuteAsync(new FillTileCommand(new TileIndex(0, 0), 0x9A), ct: TestContext.Current.CancellationToken);
         using var lease = doc.Composite.ReadCompositeRegion(
             doc.CurrentRevision,
             doc.Composite.TakeStamp(),
@@ -60,9 +53,7 @@ public sealed class CompositeSamplerTests
     [Fact]
     public async Task ReadCompositeRegion_AbovePyramidBase_IsNotSupported()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
         var doc = await e.Documents.CreateAsync(
             new SizeI(512, 512),
             72,

@@ -1,6 +1,6 @@
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Formats.Raw;
-using Darkraise.Imaging.Color;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Develop;
@@ -84,12 +84,8 @@ public sealed class RawColorMathTests
             "DoubledRed"
         );
 
-        RawColorMath
-            .CameraToWorking(identity)
-            .Apply(1f, 0f, 0f, out float identityR, out float identityG, out float identityB);
-        RawColorMath
-            .CameraToWorking(doubledRed)
-            .Apply(1f, 0f, 0f, out float doubledR, out float doubledG, out float doubledB);
+        RawColorMath.CameraToWorking(identity).Apply(1f, 0f, 0f, out float identityR, out float identityG, out float identityB);
+        RawColorMath.CameraToWorking(doubledRed).Apply(1f, 0f, 0f, out float doubledR, out float doubledG, out float doubledB);
 
         Assert.True(
             System.Math.Abs(doubledR - (2f * identityR)) < 1e-5f,
@@ -111,13 +107,7 @@ public sealed class RawColorMathTests
     [Fact]
     public void AsShotGains_AreNormalisedAgainstGreen()
     {
-        var camera = new RawCameraColor(
-            [2.4f, 1.2f, 1.8f, 1.2f],
-            [1f, 1f, 1f, 1f],
-            new float[12],
-            "Test",
-            "Bayer"
-        );
+        var camera = new RawCameraColor([2.4f, 1.2f, 1.8f, 1.2f], [1f, 1f, 1f, 1f], new float[12], "Test", "Bayer");
 
         var (r, g, b) = RawColorMath.AsShotGains(camera);
 
@@ -132,13 +122,7 @@ public sealed class RawColorMathTests
     [Fact]
     public void AZeroGreenMultiplier_FallsBackToUnityRatherThanDividingByZero()
     {
-        var camera = new RawCameraColor(
-            [0f, 0f, 0f, 0f],
-            [1f, 1f, 1f, 1f],
-            new float[12],
-            "Test",
-            "Broken"
-        );
+        var camera = new RawCameraColor([0f, 0f, 0f, 0f], [1f, 1f, 1f, 1f], new float[12], "Test", "Broken");
 
         var (r, g, b) = RawColorMath.AsShotGains(camera);
 
@@ -157,13 +141,7 @@ public sealed class RawColorMathTests
     [Fact]
     public void AZeroCameraMatrix_FallsBackToTheWorkingSpaceTransformRatherThanBlack()
     {
-        var noMatrix = new RawCameraColor(
-            [1f, 1f, 1f, 1f],
-            [1f, 1f, 1f, 1f],
-            new float[12],
-            "Test",
-            "NoMatrix"
-        );
+        var noMatrix = new RawCameraColor([1f, 1f, 1f, 1f], [1f, 1f, 1f, 1f], new float[12], "Test", "NoMatrix");
 
         var actual = RawColorMath.CameraToWorking(noMatrix);
 
@@ -190,13 +168,7 @@ public sealed class RawColorMathTests
     [Fact]
     public void ANullPreMul_FallsBackToUnityGainsAtD65()
     {
-        var camera = new RawCameraColor(
-            [1f, 1f, 1f, 1f],
-            null!,
-            new float[12],
-            "Test",
-            "NullPreMul"
-        );
+        var camera = new RawCameraColor([1f, 1f, 1f, 1f], null!, new float[12], "Test", "NullPreMul");
 
         var m = RawColorMath.XyzToCamera(camera);
         var (r, _, b) = RawColorMath.GainsFor(m, 6504, 9);
@@ -211,13 +183,7 @@ public sealed class RawColorMathTests
     [Fact]
     public void ATooShortPreMul_FallsBackToUnityGainsAtD65()
     {
-        var camera = new RawCameraColor(
-            [1f, 1f, 1f, 1f],
-            [1f, 1f],
-            new float[12],
-            "Test",
-            "ShortPreMul"
-        );
+        var camera = new RawCameraColor([1f, 1f, 1f, 1f], [1f, 1f], new float[12], "Test", "ShortPreMul");
 
         var m = RawColorMath.XyzToCamera(camera);
         var (r, _, b) = RawColorMath.GainsFor(m, 6504, 9);
@@ -286,17 +252,7 @@ public sealed class RawColorMathTests
     [Fact]
     public void XyzToCamera_MatchesLibRawsPublishedAdobeCoeff_UpToScale()
     {
-        var published = new Matrix3(
-            0.7657f,
-            -0.2847f,
-            -0.0607f,
-            -0.4083f,
-            1.1966f,
-            0.2389f,
-            -0.0684f,
-            0.1418f,
-            0.5844f
-        );
+        var published = new Matrix3(0.7657f, -0.2847f, -0.0607f, -0.4083f, 1.1966f, 0.2389f, -0.0684f, 0.1418f, 0.5844f);
         var measured = RawColorMath.XyzToCamera(SonyCamera());
 
         // Scale from column 0 (the response to a pure-X stimulus): published's largest-magnitude
@@ -416,33 +372,10 @@ public sealed class RawColorMathTests
     public void CameraToWorking_AgreesWithTheChainBuiltFromLibRawsPublishedMatrix()
     {
         var camera = SonyCamera();
-        var published = new Matrix3(
-            0.7657f,
-            -0.2847f,
-            -0.0607f,
-            -0.4083f,
-            1.1966f,
-            0.2389f,
-            -0.0684f,
-            0.1418f,
-            0.5844f
-        );
-        var unPreMul = new Matrix3(
-            1f / camera.PreMul[0],
-            0,
-            0,
-            0,
-            1f / camera.PreMul[1],
-            0,
-            0,
-            0,
-            1f / camera.PreMul[2]
-        );
+        var published = new Matrix3(0.7657f, -0.2847f, -0.0607f, -0.4083f, 1.1966f, 0.2389f, -0.0684f, 0.1418f, 0.5844f);
+        var unPreMul = new Matrix3(1f / camera.PreMul[0], 0, 0, 0, 1f / camera.PreMul[1], 0, 0, 0, 1f / camera.PreMul[2]);
 
-        var expected = Matrix3
-            .ProPhotoToXyz.Inverse()
-            .Multiply(published.Inverse())
-            .Multiply(unPreMul);
+        var expected = Matrix3.ProPhotoToXyz.Inverse().Multiply(published.Inverse()).Multiply(unPreMul);
 
         AssertMatricesClose(expected, RawColorMath.CameraToWorking(camera), 1e-4f);
     }

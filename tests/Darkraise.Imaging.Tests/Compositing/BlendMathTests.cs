@@ -27,22 +27,7 @@ public sealed class BlendMathTests
     [Fact]
     public void Normal_HalfCoverageOverOpaque_Lerps()
     {
-        BlendMath.OverPixel(
-            BlendMode.Normal,
-            0f,
-            0f,
-            0f,
-            1f,
-            1f,
-            1f,
-            1f,
-            1f,
-            0.5f,
-            out var o,
-            out _,
-            out _,
-            out var a
-        );
+        BlendMath.OverPixel(BlendMode.Normal, 0f, 0f, 0f, 1f, 1f, 1f, 1f, 1f, 0.5f, out var o, out _, out _, out var a);
         Assert.Equal(0.5f, o, 3);
         Assert.Equal(1f, a, 3);
     }

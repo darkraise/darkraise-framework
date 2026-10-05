@@ -7,8 +7,5 @@ namespace Darkraise.Imaging.Tests.Formats;
 internal static class WicProbe
 {
     public static int? ReadUShortTag(WicFactory factory, byte[] bytes, ushort tag) =>
-        new WicDecoder(factory).ReadFrameMetadata(
-            bytes,
-            frame => WicMetadata.ReadUShortTag(frame, tag)
-        );
+        new WicDecoder(factory).ReadFrameMetadata(bytes, frame => WicMetadata.ReadUShortTag(frame, tag));
 }

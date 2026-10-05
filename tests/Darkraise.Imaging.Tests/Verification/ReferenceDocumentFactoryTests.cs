@@ -1,7 +1,7 @@
 using Darkraise.Imaging;
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Testing;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Verification;
@@ -10,8 +10,7 @@ public sealed class ReferenceDocumentFactoryTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static int CountNodes(LayerNode node)
     {
@@ -63,12 +62,8 @@ public sealed class ReferenceDocumentFactoryTests
         var region = new Darkraise.Imaging.Primitives.RectI(0, 0, size.Width, size.Height);
         var bufferA = RenderProbe.RenderRegion(docA, region, ct: Ct);
         var bufferB = RenderProbe.RenderRegion(docB, region, ct: Ct);
-        string hashA = Convert.ToHexString(
-            System.Security.Cryptography.SHA256.HashData(bufferA.Data)
-        );
-        string hashB = Convert.ToHexString(
-            System.Security.Cryptography.SHA256.HashData(bufferB.Data)
-        );
+        string hashA = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bufferA.Data));
+        string hashB = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bufferB.Data));
         Assert.Equal(hashA, hashB);
     }
 
@@ -87,11 +82,7 @@ public sealed class ReferenceDocumentFactoryTests
     {
         await using var engine = NewEngine();
         var ex = await Assert.ThrowsAsync<NotSupportedException>(() =>
-            ReferenceDocumentFactory.CreateAsync(
-                ReferenceDocumentKind.Ref200Mp16BitMultiLayer,
-                engine,
-                Ct
-            )
+            ReferenceDocumentFactory.CreateAsync(ReferenceDocumentKind.Ref200Mp16BitMultiLayer, engine, Ct)
         );
         Assert.Contains("scale.200mp", ex.Message, StringComparison.Ordinal);
     }

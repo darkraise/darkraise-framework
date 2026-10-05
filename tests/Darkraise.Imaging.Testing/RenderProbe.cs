@@ -20,21 +20,9 @@ public static class RenderProbe
     {
         using var pin = document.PinForComposite();
         var revision = pin.Revision;
-        using var lease = document.Composite.ReadCompositeRegion(
-            revision,
-            pin.Stamp,
-            region,
-            belowNode,
-            0,
-            ct
-        );
+        using var lease = document.Composite.ReadCompositeRegion(revision, pin.Stamp, region, belowNode, 0, ct);
         bool wide = lease.Format.Depth == PixelDepth.Unorm16;
-        var buffer = PixelBuffer.Allocate(
-            region.Width,
-            region.Height,
-            4,
-            wide ? BitDepth.Sixteen : BitDepth.Eight
-        );
+        var buffer = PixelBuffer.Allocate(region.Width, region.Height, 4, wide ? BitDepth.Sixteen : BitDepth.Eight);
         var pixels = lease.Pixels;
         int stride = lease.Stride;
         for (int y = 0; y < region.Height; y++)

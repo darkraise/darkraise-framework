@@ -1,7 +1,7 @@
 using System.IO.Compression;
+using Darkraise.Imaging;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Dfp;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Primitives;
 using Xunit;
 
@@ -50,9 +50,7 @@ public sealed class TileCodecTests
         var dst = new byte[codec.MaxEncodedLength(TileFormat.Bgra16)];
         var enc = codec.Encode(oversized, dst, out int written); // encoded against a bigger format's buffer
         var tile = new byte[fmt.BytesPerTile];
-        Assert.Throws<MalformedFileException>(() =>
-            codec.Decode(dst.AsSpan(0, written), enc, fmt, tile)
-        );
+        Assert.Throws<MalformedFileException>(() => codec.Decode(dst.AsSpan(0, written), enc, fmt, tile));
     }
 
     [Fact]
@@ -65,9 +63,7 @@ public sealed class TileCodecTests
         var shortPayload = new byte[fmt.BytesPerTile / 2];
         var source = DeflateRaw(shortPayload);
         var tile = new byte[fmt.BytesPerTile];
-        Assert.Throws<MalformedFileException>(() =>
-            codec.Decode(source, TileEncoding.Deflate, fmt, tile)
-        );
+        Assert.Throws<MalformedFileException>(() => codec.Decode(source, TileEncoding.Deflate, fmt, tile));
     }
 
     [Fact]
@@ -77,9 +73,7 @@ public sealed class TileCodecTests
         var codec = new DeflateTileCodec();
         var wrongLength = new byte[fmt.BytesPerTile - 1];
         var tile = new byte[fmt.BytesPerTile];
-        Assert.Throws<MalformedFileException>(() =>
-            codec.Decode(wrongLength, TileEncoding.Raw, fmt, tile)
-        );
+        Assert.Throws<MalformedFileException>(() => codec.Decode(wrongLength, TileEncoding.Raw, fmt, tile));
     }
 
     [Fact]
@@ -91,9 +85,7 @@ public sealed class TileCodecTests
         var tile = new byte[fmt.BytesPerTile];
         // TileEncoding is extensible at the container/doc-10 level (future values may be added),
         // but this codec only understands Raw/Deflate — any other byte must hard-fail closed.
-        Assert.Throws<MalformedFileException>(() =>
-            codec.Decode(source, (TileEncoding)2, fmt, tile)
-        );
+        Assert.Throws<MalformedFileException>(() => codec.Decode(source, (TileEncoding)2, fmt, tile));
     }
 
     [Fact]
@@ -153,9 +145,7 @@ public sealed class TileCodecTests
         new Random(42).NextBytes(corruptData); // Seeded random: deterministic garbage
         var tile = new byte[fmt.BytesPerTile];
         // Should throw MalformedFileException, not InvalidDataException.
-        Assert.Throws<MalformedFileException>(() =>
-            codec.Decode(corruptData, TileEncoding.Deflate, fmt, tile)
-        );
+        Assert.Throws<MalformedFileException>(() => codec.Decode(corruptData, TileEncoding.Deflate, fmt, tile));
     }
 
     private static byte[] DeflateRaw(ReadOnlySpan<byte> payload)

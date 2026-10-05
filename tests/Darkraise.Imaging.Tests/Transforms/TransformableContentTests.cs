@@ -1,9 +1,9 @@
 using System.Collections.Immutable;
+using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Rendering;
 using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Vector;
-using Darkraise.Imaging.Primitives;
-using Darkraise.Imaging.Rendering;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Transforms;
@@ -34,12 +34,7 @@ public sealed class TransformableContentTests
         };
 
     private static ShapeContent Rect(double x, double y, double w, double h, double radius = 0) =>
-        new(
-            new RectangleGeometry(new RectD(x, y, w, h), radius),
-            new SolidPaint(Blue),
-            Stroke: null,
-            Matrix3x2D.Identity
-        );
+        new(new RectangleGeometry(new RectD(x, y, w, h), radius), new SolidPaint(Blue), Stroke: null, Matrix3x2D.Identity);
 
     [Fact]
     public void Affine_OnText_ComposesContentTransform_StaysEditable()
@@ -101,13 +96,7 @@ public sealed class TransformableContentTests
         var content = new ShapeContent(
             new RectangleGeometry(new RectD(0, 0, 100, 100), 10),
             new SolidPaint(Blue),
-            new ShapeStroke(
-                new SolidPaint(Black),
-                4,
-                StrokeAlignment.Center,
-                ImmutableArray.Create(6.0, 3.0),
-                2
-            ),
+            new ShapeStroke(new SolidPaint(Black), 4, StrokeAlignment.Center, ImmutableArray.Create(6.0, 3.0), 2),
             Matrix3x2D.Identity
         );
 
@@ -158,10 +147,7 @@ public sealed class TransformableContentTests
             Matrix3x2D.Identity
         );
 
-        line.TryApplyTransform(
-            TransformModel.Affine(Matrix3x2D.Translation(5, 5) * Matrix3x2D.Scale(2, 2)),
-            out var t
-        );
+        line.TryApplyTransform(TransformModel.Affine(Matrix3x2D.Translation(5, 5) * Matrix3x2D.Scale(2, 2)), out var t);
 
         var shape = (ShapeContent)t!;
         var geom = (LineGeometry)shape.Geometry;
@@ -176,10 +162,8 @@ public sealed class TransformableContentTests
     [Fact]
     public void ReturnedContent_KeepsConcreteType_ForRebuildCast()
     {
-        PointText("x")
-            .TryApplyTransform(TransformModel.Affine(Matrix3x2D.Scale(2, 2)), out var text);
-        Rect(0, 0, 10, 10)
-            .TryApplyTransform(TransformModel.Affine(Matrix3x2D.Scale(2, 2)), out var shape);
+        PointText("x").TryApplyTransform(TransformModel.Affine(Matrix3x2D.Scale(2, 2)), out var text);
+        Rect(0, 0, 10, 10).TryApplyTransform(TransformModel.Affine(Matrix3x2D.Scale(2, 2)), out var shape);
         Assert.IsType<TextContent>(text);
         Assert.IsType<ShapeContent>(shape);
     }

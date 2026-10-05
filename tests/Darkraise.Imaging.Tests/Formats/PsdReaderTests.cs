@@ -1,7 +1,7 @@
+using Darkraise.Imaging;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Psd;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Primitives;
 using Xunit;
 
@@ -14,10 +14,7 @@ public sealed class PsdReaderTests
 {
     private static byte[] Corpus()
     {
-        string path = Path.Combine(
-            AppContext.BaseDirectory,
-            "assets/verification/corpus/psd/layered-adjustment-rgb8.psd"
-        );
+        string path = Path.Combine(AppContext.BaseDirectory, "assets/verification/corpus/psd/layered-adjustment-rgb8.psd");
         if (!File.Exists(path))
         {
             // Walk up to the repo root when the corpus is not copied beside the test binary.
@@ -26,10 +23,7 @@ public sealed class PsdReaderTests
             {
                 dir = dir.Parent;
             }
-            path = Path.Combine(
-                dir!.FullName,
-                "assets/verification/corpus/psd/layered-adjustment-rgb8.psd"
-            );
+            path = Path.Combine(dir!.FullName, "assets/verification/corpus/psd/layered-adjustment-rgb8.psd");
         }
         return File.ReadAllBytes(path);
     }
@@ -107,9 +101,7 @@ public sealed class PsdReaderTests
     [InlineData("pass", BlendMode.PassThrough)]
     public void BlendKeys_MapToTheEngineModes(string key, BlendMode expected)
     {
-        Assert.True(
-            PsdBlendKeyTable.TryMap(System.Text.Encoding.ASCII.GetBytes(key), out var mode)
-        );
+        Assert.True(PsdBlendKeyTable.TryMap(System.Text.Encoding.ASCII.GetBytes(key), out var mode));
         Assert.Equal(expected, mode);
     }
 

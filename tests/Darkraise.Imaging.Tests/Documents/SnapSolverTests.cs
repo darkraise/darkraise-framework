@@ -26,9 +26,7 @@ public sealed class SnapSolverTests
     [Fact]
     public void Snap_AtExactTolerance_Snaps()
     {
-        var guides = ImmutableArray.Create(
-            new Guide(new GuideId(1), GuideOrientation.Vertical, 110)
-        );
+        var guides = ImmutableArray.Create(new Guide(new GuideId(1), GuideOrientation.Vertical, 110));
 
         var result = SnapSolver.Snap(new PointD(100, 400), 10, Canvas, guides, 0, SnapTargets.All);
 
@@ -39,9 +37,7 @@ public sealed class SnapSolverTests
     [Fact]
     public void Snap_JustBeyondTolerance_DoesNotSnap()
     {
-        var guides = ImmutableArray.Create(
-            new Guide(new GuideId(1), GuideOrientation.Vertical, 110.0001)
-        );
+        var guides = ImmutableArray.Create(new Guide(new GuideId(1), GuideOrientation.Vertical, 110.0001));
 
         var result = SnapSolver.Snap(new PointD(100, 400), 10, Canvas, guides, 0, SnapTargets.All);
 
@@ -52,9 +48,7 @@ public sealed class SnapSolverTests
     [Fact]
     public void Snap_AxesAreIndependent_XSnapsWithoutY()
     {
-        var guides = ImmutableArray.Create(
-            new Guide(new GuideId(1), GuideOrientation.Vertical, 100)
-        );
+        var guides = ImmutableArray.Create(new Guide(new GuideId(1), GuideOrientation.Vertical, 100));
 
         var result = SnapSolver.Snap(new PointD(95, 400), 10, Canvas, guides, 0, SnapTargets.All);
 
@@ -67,9 +61,7 @@ public sealed class SnapSolverTests
     [Fact]
     public void Snap_HorizontalGuide_ConstrainsYNotX()
     {
-        var guides = ImmutableArray.Create(
-            new Guide(new GuideId(1), GuideOrientation.Horizontal, 405)
-        );
+        var guides = ImmutableArray.Create(new Guide(new GuideId(1), GuideOrientation.Horizontal, 405));
 
         var result = SnapSolver.Snap(new PointD(100, 400), 10, Canvas, guides, 0, SnapTargets.All);
 
@@ -82,9 +74,7 @@ public sealed class SnapSolverTests
     [Fact]
     public void Snap_VerticalGuide_ConstrainsXNotY()
     {
-        var guides = ImmutableArray.Create(
-            new Guide(new GuideId(1), GuideOrientation.Vertical, 105)
-        );
+        var guides = ImmutableArray.Create(new Guide(new GuideId(1), GuideOrientation.Vertical, 105));
 
         var result = SnapSolver.Snap(new PointD(100, 400), 10, Canvas, guides, 0, SnapTargets.All);
 
@@ -97,14 +87,7 @@ public sealed class SnapSolverTests
     [Fact]
     public void Snap_Grid_SnapsToNearestMultipleOnBothAxes()
     {
-        var result = SnapSolver.Snap(
-            new PointD(97, 203),
-            10,
-            Canvas,
-            ImmutableArray<Guide>.Empty,
-            50,
-            SnapTargets.All
-        );
+        var result = SnapSolver.Snap(new PointD(97, 203), 10, Canvas, ImmutableArray<Guide>.Empty, 50, SnapTargets.All);
 
         Assert.True(result.SnappedX);
         Assert.True(result.SnappedY);
@@ -117,14 +100,7 @@ public sealed class SnapSolverTests
     [InlineData(-5)]
     public void Snap_NonPositiveGridSpacing_DisablesGridSnapping(int gridSpacing)
     {
-        var result = SnapSolver.Snap(
-            new PointD(97, 203),
-            10,
-            Canvas,
-            ImmutableArray<Guide>.Empty,
-            gridSpacing,
-            SnapTargets.All
-        );
+        var result = SnapSolver.Snap(new PointD(97, 203), 10, Canvas, ImmutableArray<Guide>.Empty, gridSpacing, SnapTargets.All);
 
         Assert.False(result.SnappedX);
         Assert.False(result.SnappedY);
@@ -133,27 +109,13 @@ public sealed class SnapSolverTests
     [Fact]
     public void Snap_CanvasEdges_SnapsToAllFourEdges()
     {
-        var topLeft = SnapSolver.Snap(
-            new PointD(3, 4),
-            10,
-            Canvas,
-            ImmutableArray<Guide>.Empty,
-            0,
-            SnapTargets.All
-        );
+        var topLeft = SnapSolver.Snap(new PointD(3, 4), 10, Canvas, ImmutableArray<Guide>.Empty, 0, SnapTargets.All);
         Assert.Equal(0, topLeft.Point.X);
         Assert.Equal(0, topLeft.Point.Y);
         Assert.True(topLeft.SnappedX);
         Assert.True(topLeft.SnappedY);
 
-        var bottomRight = SnapSolver.Snap(
-            new PointD(996, 795),
-            10,
-            Canvas,
-            ImmutableArray<Guide>.Empty,
-            0,
-            SnapTargets.All
-        );
+        var bottomRight = SnapSolver.Snap(new PointD(996, 795), 10, Canvas, ImmutableArray<Guide>.Empty, 0, SnapTargets.All);
         Assert.Equal(1000, bottomRight.Point.X);
         Assert.Equal(800, bottomRight.Point.Y);
         Assert.True(bottomRight.SnappedX);
@@ -199,9 +161,7 @@ public sealed class SnapSolverTests
     {
         // Guide at 98 is nearer than the grid multiple at 100; disabling Guides must
         // exclude it so the grid candidate wins instead of silently disabling snapping.
-        var guides = ImmutableArray.Create(
-            new Guide(new GuideId(1), GuideOrientation.Vertical, 98)
-        );
+        var guides = ImmutableArray.Create(new Guide(new GuideId(1), GuideOrientation.Vertical, 98));
 
         var targets = new SnapTargets(Guides: false, Grid: true, CanvasEdges: false);
         var result = SnapSolver.Snap(new PointD(97, 400), 10, Canvas, guides, 50, targets);
@@ -213,14 +173,7 @@ public sealed class SnapSolverTests
     [Fact]
     public void Snap_EmptyGuidesAndZeroCanvas_DoesNotThrow()
     {
-        var result = SnapSolver.Snap(
-            new PointD(5, 5),
-            10,
-            new SizeI(0, 0),
-            ImmutableArray<Guide>.Empty,
-            0,
-            SnapTargets.All
-        );
+        var result = SnapSolver.Snap(new PointD(5, 5), 10, new SizeI(0, 0), ImmutableArray<Guide>.Empty, 0, SnapTargets.All);
 
         Assert.True(result.SnappedX);
         Assert.True(result.SnappedY);

@@ -12,12 +12,7 @@ public sealed class LevelReaderTests
     // A horizontal ramp: red = x, opaque.
     private static TileSurface Ramp(TileStore store, int width, int height)
     {
-        var surface = TileSurface.CreateUniform(
-            new SizeI(width, height),
-            TileFormat.Bgra8,
-            0ul,
-            store
-        );
+        var surface = TileSurface.CreateUniform(new SizeI(width, height), TileFormat.Bgra8, 0ul, store);
         using var writer = new SurfaceWriter(surface, store);
         var (tx, ty) = TileMath.TileCount(new SizeI(width, height));
         for (int j = 0; j < ty; j++)

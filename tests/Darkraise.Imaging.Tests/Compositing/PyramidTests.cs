@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
@@ -68,15 +68,8 @@ public sealed class PyramidTests
     public void CompositeTile_LevelOne_DerivesFromLevelZero()
     {
         var store = TileStore.CreateForTests(1L * 1024 * 1024 * 1024);
-        var content = TileSurface.CreateUniform(
-            new SizeI(2048, 2048),
-            TileFormat.Bgra8,
-            0x64646464ul,
-            store
-        );
-        var root = GroupLayer
-            .NewRoot(new SizeI(2048, 2048))
-            .WithChildren(ImmutableArray.Create<LayerNode>(Raster(content)));
+        var content = TileSurface.CreateUniform(new SizeI(2048, 2048), TileFormat.Bgra8, 0x64646464ul, store);
+        var root = GroupLayer.NewRoot(new SizeI(2048, 2048)).WithChildren(ImmutableArray.Create<LayerNode>(Raster(content)));
         var rev = DocumentRevision.CreateInitial(
             new RevisionId(0),
             new SizeI(2048, 2048),

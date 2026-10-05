@@ -1,11 +1,11 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Ops.Paint;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Selections.Commands;
-using Darkraise.Imaging.Color;
-using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
 
@@ -17,8 +17,7 @@ namespace Darkraise.Imaging.Tests.Selections;
 // raw SurfaceWriter instead.
 file static class TestDoc
 {
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     public static async Task<Document> CreateAsync(int width, int height)
     {
@@ -33,18 +32,12 @@ file static class TestDoc
         );
     }
 
-    public static ulong Pack8(byte b, byte g, byte r, byte a) =>
-        (ulong)b | ((ulong)g << 8) | ((ulong)r << 16) | ((ulong)a << 24);
+    public static ulong Pack8(byte b, byte g, byte r, byte a) => (ulong)b | ((ulong)g << 8) | ((ulong)r << 16) | ((ulong)a << 24);
 
     public static ulong Pack16(ushort b, ushort g, ushort r, ushort a) =>
         (ulong)b | ((ulong)g << 16) | ((ulong)r << 32) | ((ulong)a << 48);
 
-    public static TileSurface PaintRect(
-        TileStore store,
-        TileSurface content,
-        RectI rect,
-        ulong packed
-    )
+    public static TileSurface PaintRect(TileStore store, TileSurface content, RectI rect, ulong packed)
     {
         using var w = new SurfaceWriter(content, store);
         int bpp = content.Format.BytesPerPixel;
@@ -55,10 +48,7 @@ file static class TestDoc
             var span = w.GetTileSpan(tile);
             int tx0 = tile.X * TileFormat.TileSize,
                 ty0 = tile.Y * TileFormat.TileSize;
-            var overlap = RectI.Intersect(
-                rect,
-                new RectI(tx0, ty0, TileFormat.TileSize, TileFormat.TileSize)
-            );
+            var overlap = RectI.Intersect(rect, new RectI(tx0, ty0, TileFormat.TileSize, TileFormat.TileSize));
             for (int gy = overlap.Y; gy < overlap.Bottom; gy++)
             for (int gx = overlap.X; gx < overlap.Right; gx++)
             {
@@ -113,9 +103,7 @@ file static class TestDoc
             content,
             new PointI(0, 0)
         );
-        var root = GroupLayer
-            .NewRoot(size)
-            .WithChildren(ImmutableArray.Create<LayerNode>(background));
+        var root = GroupLayer.NewRoot(size).WithChildren(ImmutableArray.Create<LayerNode>(background));
         var selection = existingSelection is null
             ? DocumentSelection.Empty
             : new DocumentSelection(SelectionState.FromMask(existingSelection, 1), null, null);
@@ -139,12 +127,10 @@ file static class TestDoc
 
     // Opaque white bottom layer + a fully transparent top layer: the composite is uniform white, but
     // the active (top) layer is uniform transparent — the two sources disagree at every pixel.
-    public static (
-        EngineRuntime Engine,
-        Document Document,
-        LayerId Bottom,
-        LayerId Top
-    ) CreateWhiteBaseWithEmptyTopLayer(int width, int height)
+    public static (EngineRuntime Engine, Document Document, LayerId Bottom, LayerId Top) CreateWhiteBaseWithEmptyTopLayer(
+        int width,
+        int height
+    )
     {
         var engine = NewEngine();
         var size = new SizeI(width, height);
@@ -192,9 +178,7 @@ file static class TestDoc
             topContent,
             new PointI(0, 0)
         );
-        var root = GroupLayer
-            .NewRoot(size)
-            .WithChildren(ImmutableArray.Create<LayerNode>(bottom, top));
+        var root = GroupLayer.NewRoot(size).WithChildren(ImmutableArray.Create<LayerNode>(bottom, top));
         var rev0 = new DocumentRevision(
             new RevisionId(0),
             size,
@@ -242,14 +226,11 @@ file static class TestDoc
         if (m.Surface.TryGetUniform(tile, out var v))
             return (byte)v;
         using var lease = m.Surface.ReadTile(tile);
-        return lease.Pixels[
-            ((y % TileFormat.TileSize) * TileFormat.TileSize) + (x % TileFormat.TileSize)
-        ];
+        return lease.Pixels[((y % TileFormat.TileSize) * TileFormat.TileSize) + (x % TileFormat.TileSize)];
     }
 
     public static bool Covers(Document doc, int x, int y) =>
-        doc.CurrentRevision.Selection.Active.IsActive
-        && Sample(doc.CurrentRevision.Selection.Active.Mask, x, y) == 255;
+        doc.CurrentRevision.Selection.Active.IsActive && Sample(doc.CurrentRevision.Selection.Active.Mask, x, y) == 255;
 }
 
 public sealed class WandTests

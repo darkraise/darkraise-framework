@@ -18,9 +18,7 @@ public sealed class PsdLayerTreeTests
     }
 
     private static ImmutableArray<PsdNode> Tree(string name) =>
-        PsdLayerTree.Build(
-            PsdReader.ReadStructure(File.ReadAllBytes(Path.Combine(CorpusDir(), name))).Layers
-        );
+        PsdLayerTree.Build(PsdReader.ReadStructure(File.ReadAllBytes(Path.Combine(CorpusDir(), name))).Layers);
 
     [Fact]
     public void ThirtyFourRecords_CollapseToSixTopLevelNodes()
@@ -62,9 +60,7 @@ public sealed class PsdLayerTreeTests
     {
         // 34 records less 3 dividers = 31 nodes. Guards against children being dropped on the floor
         // when a group closes.
-        var psd = PsdReader.ReadStructure(
-            File.ReadAllBytes(Path.Combine(CorpusDir(), "groups-adjustments-text-rgb8.psd"))
-        );
+        var psd = PsdReader.ReadStructure(File.ReadAllBytes(Path.Combine(CorpusDir(), "groups-adjustments-text-rgb8.psd")));
 
         Assert.Equal(31, Flatten(PsdLayerTree.Build(psd.Layers)).Count());
         Assert.Equal(34, psd.Layers.Length);

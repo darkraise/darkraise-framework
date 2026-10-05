@@ -46,8 +46,7 @@ public sealed class InpainterTests
         return new InpaintRequest(w, h, rgba, holeMask, available, options ?? new InpaintOptions());
     }
 
-    private static float Channel(ushort[] px, int w, int x, int y, int c) =>
-        px[(y * w + x) * 4 + c] / 65535f;
+    private static float Channel(ushort[] px, int w, int x, int y, int c) => px[(y * w + x) * 4 + c] / 65535f;
 
     private static float Noise(ulong seed, int x, int y) =>
         InpaintHash.Range(InpaintHash.Mix(seed, x, y, 0, 0, 0), 0, 1000) / 1000f;
@@ -123,16 +122,8 @@ public sealed class InpainterTests
             double m = a.Average();
             return (m, Math.Sqrt(a.Select(x => (x - m) * (x - m)).Average()));
         }
-        var inside = Stats(
-            from y in Enumerable.Range(64, 64)
-            from x in Enumerable.Range(64, 64)
-            select Channel(px, w, x, y, 0)
-        );
-        var outside = Stats(
-            from y in Enumerable.Range(0, 48)
-            from x in Enumerable.Range(0, w)
-            select noise(x, y).R
-        );
+        var inside = Stats(from y in Enumerable.Range(64, 64) from x in Enumerable.Range(64, 64) select Channel(px, w, x, y, 0));
+        var outside = Stats(from y in Enumerable.Range(0, 48) from x in Enumerable.Range(0, w) select noise(x, y).R);
         Assert.InRange(inside.Mean, outside.Mean * 0.9, outside.Mean * 1.1);
         Assert.InRange(inside.Sd, outside.Sd * 0.9, outside.Sd * 1.1);
 
@@ -145,10 +136,7 @@ public sealed class InpainterTests
             from y in Enumerable.Range(64, 64)
             select Math.Abs(Channel(px, w, 64, y, 0) - Channel(px, w, 63, y, 0))
         ).Average();
-        Assert.True(
-            seam <= 1.5 * texStep,
-            $"seam step {seam:F3} against texture step {texStep:F3}"
-        );
+        Assert.True(seam <= 1.5 * texStep, $"seam step {seam:F3} against texture step {texStep:F3}");
     }
 
     [Fact]
@@ -160,13 +148,7 @@ public sealed class InpainterTests
             return (v, v, v);
         };
         InpaintRequest Make(int threads) =>
-            Request(
-                128,
-                128,
-                noise,
-                (40, 40, 48, 48),
-                new InpaintOptions { MaxDegreeOfParallelism = threads }
-            );
+            Request(128, 128, noise, (40, 40, 48, 48), new InpaintOptions { MaxDegreeOfParallelism = threads });
 
         var one = Inpainter.Run(Make(1), null, Ct);
         var many = Inpainter.Run(Make(8), null, Ct);
@@ -233,8 +215,7 @@ public sealed class InpainterTests
         Assert.Equal("Blending", phases[^1]);
     }
 
-    private sealed class SyncProgress(Action<OperationProgress> onReport)
-        : IProgress<OperationProgress>
+    private sealed class SyncProgress(Action<OperationProgress> onReport) : IProgress<OperationProgress>
     {
         public void Report(OperationProgress value) => onReport(value);
     }

@@ -1,13 +1,13 @@
 using System.Collections.Immutable;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using Darkraise.Imaging.Ops.Paint;
-using Darkraise.Imaging.Vector;
-using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Ops.Paint;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Rendering;
+using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Vector;
 using Xunit;
 using ColorDepth = Darkraise.Imaging.Color.ColorDepth;
 using EngineRectI = Darkraise.Imaging.Primitives.RectI;
@@ -38,10 +38,7 @@ public sealed class ShapeRasterTests
         var buf = RenderContent(new ShapeParametricContent(content), new SizeI(256, 256), 1.0);
         double covered = CoverageSum(buf),
             expected = Math.PI * 100 * 100;
-        Assert.True(
-            Math.Abs(covered - expected) / expected < 0.002,
-            $"covered={covered} expected={expected}"
-        );
+        Assert.True(Math.Abs(covered - expected) / expected < 0.002, $"covered={covered} expected={expected}");
     }
 
     [Fact]
@@ -52,13 +49,7 @@ public sealed class ShapeRasterTests
         var content = new ShapeContent(
             new RectangleGeometry(new RectD(50, 50, 150, 100), 0),
             Fill: null,
-            new ShapeStroke(
-                new SolidPaint(Black),
-                8,
-                StrokeAlignment.Outside,
-                ImmutableArray<double>.Empty,
-                0
-            ),
+            new ShapeStroke(new SolidPaint(Black), 8, StrokeAlignment.Outside, ImmutableArray<double>.Empty, 0),
             Matrix3x2D.Identity
         );
         var buf = RenderContent(new ShapeParametricContent(content), new SizeI(256, 192), 1.0);
@@ -135,13 +126,7 @@ public sealed class ShapeRasterTests
         var content = new ShapeContent(
             new RectangleGeometry(new RectD(20, 20, 200, 140), 36),
             new SolidPaint(Blue),
-            new ShapeStroke(
-                new SolidPaint(Black),
-                6,
-                StrokeAlignment.Center,
-                ImmutableArray<double>.Empty,
-                0
-            ),
+            new ShapeStroke(new SolidPaint(Black), 6, StrokeAlignment.Center, ImmutableArray<double>.Empty, 0),
             Matrix3x2D.Identity
         );
         RunContentGolden("corner", "fill", content, new SizeI(256, 192));
@@ -163,10 +148,7 @@ public sealed class ShapeRasterTests
         double square = 100 * 100;
         double rounded = square - 4 * (30.0 * 30.0 - Math.PI / 4 * 30.0 * 30.0);
         Assert.True(covered < square - 100, $"corners not clipped: {covered}");
-        Assert.True(
-            Math.Abs(covered - rounded) / rounded < 0.02,
-            $"covered={covered} expected~{rounded}"
-        );
+        Assert.True(Math.Abs(covered - rounded) / rounded < 0.02, $"covered={covered} expected~{rounded}");
     }
 
     // --- Arrowhead golden ---------------------------------------------------
@@ -182,13 +164,7 @@ public sealed class ShapeRasterTests
                 new ArrowheadSpec(ArrowheadKind.Triangle, 4, 3)
             ),
             Fill: null,
-            new ShapeStroke(
-                new SolidPaint(Red),
-                6,
-                StrokeAlignment.Center,
-                ImmutableArray<double>.Empty,
-                0
-            ),
+            new ShapeStroke(new SolidPaint(Red), 6, StrokeAlignment.Center, ImmutableArray<double>.Empty, 0),
             Matrix3x2D.Identity
         );
         RunContentGolden("arrow", "stroke", content, new SizeI(256, 192));
@@ -209,20 +185,9 @@ public sealed class ShapeRasterTests
     {
         // Dash 20 on / 12 off, offset 0, along a horizontal line. Measured on-run lengths ~= 20 px.
         var content = new ShapeContent(
-            new LineGeometry(
-                new PointD(10, 48),
-                new PointD(246, 48),
-                ArrowheadSpec.None,
-                ArrowheadSpec.None
-            ),
+            new LineGeometry(new PointD(10, 48), new PointD(246, 48), ArrowheadSpec.None, ArrowheadSpec.None),
             Fill: null,
-            new ShapeStroke(
-                new SolidPaint(Black),
-                4,
-                StrokeAlignment.Center,
-                ImmutableArray.Create(20.0, 12.0),
-                0
-            ),
+            new ShapeStroke(new SolidPaint(Black), 4, StrokeAlignment.Center, ImmutableArray.Create(20.0, 12.0), 0),
             Matrix3x2D.Identity
         );
         var buf = RenderContent(new ShapeParametricContent(content), new SizeI(256, 96), 1.0);
@@ -251,10 +216,7 @@ public sealed class ShapeRasterTests
         );
         Assert.InRange(buf.SampleAt(50, 8, 0), 122, 134); // 25% distance -> ~128
         // With the 50% color pulled to 25%, the 50%-distance sample is well past midtone (~170).
-        Assert.True(
-            buf.SampleAt(100, 8, 0) > 155,
-            $"50% distance sample: {buf.SampleAt(100, 8, 0)}"
-        );
+        Assert.True(buf.SampleAt(100, 8, 0) > 155, $"50% distance sample: {buf.SampleAt(100, 8, 0)}");
     }
 
     // --- Gradient units -----------------------------------------------------
@@ -356,13 +318,7 @@ public sealed class ShapeRasterTests
         var content = new ShapeContent(
             new EllipseGeometry(new RectD(24, 24, 200, 140)),
             Fill: null,
-            new ShapeStroke(
-                new SolidPaint(Red),
-                10,
-                StrokeAlignment.Inside,
-                ImmutableArray.Create(24.0, 16.0),
-                4
-            ),
+            new ShapeStroke(new SolidPaint(Red), 10, StrokeAlignment.Inside, ImmutableArray.Create(24.0, 16.0), 4),
             Matrix3x2D.Identity
         );
         RunContentGolden("stroke", "stroke", content, new SizeI(256, 192));
@@ -372,11 +328,7 @@ public sealed class ShapeRasterTests
     public void LinearGradientFill_MatchesGolden()
     {
         var spec = new GradientSpec(
-            ImmutableArray.Create(
-                new ColorStop(0f, Blue, 0.5f),
-                new ColorStop(0.5f, White, 0.5f),
-                new ColorStop(1f, Red, 0.5f)
-            ),
+            ImmutableArray.Create(new ColorStop(0f, Blue, 0.5f), new ColorStop(0.5f, White, 0.5f), new ColorStop(1f, Red, 0.5f)),
             ImmutableArray<AlphaStop>.Empty
         );
         var content = new ShapeContent(
@@ -405,11 +357,7 @@ public sealed class ShapeRasterTests
     public void GradientShapeFill_At16Bit_MatchesGolden()
     {
         var spec = new GradientSpec(
-            ImmutableArray.Create(
-                new ColorStop(0f, Blue, 0.5f),
-                new ColorStop(0.5f, White, 0.5f),
-                new ColorStop(1f, Red, 0.5f)
-            ),
+            ImmutableArray.Create(new ColorStop(0f, Blue, 0.5f), new ColorStop(0.5f, White, 0.5f), new ColorStop(1f, Red, 0.5f)),
             ImmutableArray<AlphaStop>.Empty
         );
         var content = new ShapeContent(
@@ -440,10 +388,7 @@ public sealed class ShapeRasterTests
         // margin under that measurement while sitting more than 3x above the 256-value banding ceiling.
         var interior = new EngineRectI(50, 50, 150, 90);
         int distinctR = CountDistinctValues(actual, interior, channel: 0);
-        Assert.True(
-            distinctR > 800,
-            $"expected far more than 256 distinct 16-bit values (banding signature); got {distinctR}"
-        );
+        Assert.True(distinctR > 800, $"expected far more than 256 distinct 16-bit values (banding signature); got {distinctR}");
     }
 
     // The cheap path is kept for solid fills because *257 expansion is exactly lossless: a fully-covered
@@ -472,13 +417,7 @@ public sealed class ShapeRasterTests
         var content = new ShapeContent(
             new RectangleGeometry(new RectD(16, 16, 200, 140), 24),
             new SolidPaint(Blue),
-            new ShapeStroke(
-                new SolidPaint(Black),
-                8,
-                StrokeAlignment.Outside,
-                ImmutableArray.Create(18.0, 10.0),
-                3
-            ),
+            new ShapeStroke(new SolidPaint(Black), 8, StrokeAlignment.Outside, ImmutableArray.Create(18.0, 10.0), 3),
             Matrix3x2D.Identity
         );
         var a = RenderContent(new ShapeParametricContent(content), new SizeI(256, 192), 1.0);
@@ -492,13 +431,7 @@ public sealed class ShapeRasterTests
         var content = new ShapeContent(
             new RectangleGeometry(new RectD(50, 50, 100, 80), 0),
             new SolidPaint(Blue),
-            new ShapeStroke(
-                new SolidPaint(Black),
-                10,
-                StrokeAlignment.Outside,
-                ImmutableArray<double>.Empty,
-                0
-            ),
+            new ShapeStroke(new SolidPaint(Black), 10, StrokeAlignment.Outside, ImmutableArray<double>.Empty, 0),
             Matrix3x2D.Identity
         );
         var b = new ShapeParametricContent(content).ContentBoundsDoc;
@@ -511,10 +444,7 @@ public sealed class ShapeRasterTests
 
     private static GradientSpec LinearBlackWhite(float midpoint) =>
         new(
-            ImmutableArray.Create(
-                new ColorStop(0f, Black, midpoint),
-                new ColorStop(1f, White, midpoint)
-            ),
+            ImmutableArray.Create(new ColorStop(0f, Black, midpoint), new ColorStop(1f, White, midpoint)),
             ImmutableArray<AlphaStop>.Empty
         );
 
@@ -547,13 +477,7 @@ public sealed class ShapeRasterTests
         var content = new ShapeContent(
             new LineGeometry(new PointD(20, 48), new PointD(120, 48), ArrowheadSpec.None, endCap),
             Fill: null,
-            new ShapeStroke(
-                new SolidPaint(Black),
-                4,
-                StrokeAlignment.Center,
-                ImmutableArray<double>.Empty,
-                0
-            ),
+            new ShapeStroke(new SolidPaint(Black), 4, StrokeAlignment.Center, ImmutableArray<double>.Empty, 0),
             Matrix3x2D.Identity
         );
         var buf = RenderContent(new ShapeParametricContent(content), new SizeI(160, 96), 1.0);
@@ -580,18 +504,10 @@ public sealed class ShapeRasterTests
         var expected = Png.Decode(path);
         var tol = assets.Tolerances.For("shapes", op, BitDepth.Eight);
         var diff = ImageCompare.Diff(actual, expected, tol);
-        Assert.True(
-            diff.Pass,
-            $"shapes/{name}: maxDelta={diff.MaxDelta} meanDelta={diff.MeanDelta}"
-        );
+        Assert.True(diff.Pass, $"shapes/{name}: maxDelta={diff.MaxDelta} meanDelta={diff.MeanDelta}");
     }
 
-    private static PixelBuffer RunContentGolden16(
-        string name,
-        string op,
-        ShapeContent content,
-        SizeI size
-    )
+    private static PixelBuffer RunContentGolden16(string name, string op, ShapeContent content, SizeI size)
     {
         var actual = RenderContent16(new ShapeParametricContent(content), size, 1.0);
         var assets = VerificationAssets.Locate();
@@ -606,10 +522,7 @@ public sealed class ShapeRasterTests
         var expected = Png.Decode(path);
         var tol = assets.Tolerances.For("shapes", op, BitDepth.Sixteen);
         var diff = ImageCompare.Diff(actual, expected, tol);
-        Assert.True(
-            diff.Pass,
-            $"shapes/{name}-16: maxDelta={diff.MaxDelta} meanDelta={diff.MeanDelta}"
-        );
+        Assert.True(diff.Pass, $"shapes/{name}-16: maxDelta={diff.MaxDelta} meanDelta={diff.MeanDelta}");
         return actual;
     }
 
@@ -634,12 +547,7 @@ public sealed class ShapeRasterTests
         return sum;
     }
 
-    private static int ContiguousAlphaBandX(
-        in PixelBuffer buf,
-        int y,
-        int xStart,
-        int alphaThreshold
-    )
+    private static int ContiguousAlphaBandX(in PixelBuffer buf, int y, int xStart, int alphaThreshold)
     {
         int count = 0;
         for (int x = xStart; x < buf.Width; x++)
@@ -713,12 +621,7 @@ public sealed class ShapeRasterTests
         using (var writer = new SurfaceWriter(surface, store))
         {
             content.Rasterize(
-                new ContentRasterRequest(
-                    new EngineRectI(0, 0, size.Width, size.Height),
-                    scale,
-                    writer,
-                    CancellationToken.None
-                )
+                new ContentRasterRequest(new EngineRectI(0, 0, size.Width, size.Height), scale, writer, CancellationToken.None)
             );
             result = writer.Complete(out var delta);
             delta.Dispose();
@@ -734,12 +637,7 @@ public sealed class ShapeRasterTests
         using (var writer = new SurfaceWriter(surface, store))
         {
             content.Rasterize(
-                new ContentRasterRequest(
-                    new EngineRectI(0, 0, size.Width, size.Height),
-                    scale,
-                    writer,
-                    CancellationToken.None
-                )
+                new ContentRasterRequest(new EngineRectI(0, 0, size.Width, size.Height), scale, writer, CancellationToken.None)
             );
             result = writer.Complete(out var delta);
             delta.Dispose();
@@ -771,12 +669,7 @@ public sealed class ShapeRasterTests
     private static PixelBuffer ReadSurface(TileSurface surface, SizeI size, ColorDepth depth)
     {
         bool wide = depth == ColorDepth.Bpc16;
-        var buffer = PixelBuffer.Allocate(
-            size.Width,
-            size.Height,
-            4,
-            wide ? BitDepth.Sixteen : BitDepth.Eight
-        );
+        var buffer = PixelBuffer.Allocate(size.Width, size.Height, 4, wide ? BitDepth.Sixteen : BitDepth.Eight);
         var (tilesX, tilesY) = TileMath.TileCount(size);
         for (int ty = 0; ty < tilesY; ty++)
         for (int tx = 0; tx < tilesX; tx++)
@@ -813,6 +706,5 @@ public sealed class ShapeRasterTests
         return buffer;
     }
 
-    private static string Hash(in PixelBuffer buffer) =>
-        Convert.ToHexString(SHA256.HashData(buffer.Data));
+    private static string Hash(in PixelBuffer buffer) => Convert.ToHexString(SHA256.HashData(buffer.Data));
 }

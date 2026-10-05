@@ -1,8 +1,8 @@
 using System.Runtime.InteropServices;
-using Darkraise.Imaging.Develop;
-using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Testing;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Develop;
@@ -63,8 +63,7 @@ public sealed class DevelopChainGoldenTests
 
     [Theory]
     [MemberData(nameof(Depths))]
-    public void ToneOnlyChain_MatchesSelfGolden(PixelDepth depth, int bits) =>
-        RunGolden("tone", ToneOnly, depth, bits);
+    public void ToneOnlyChain_MatchesSelfGolden(PixelDepth depth, int bits) => RunGolden("tone", ToneOnly, depth, bits);
 
     [Theory]
     [MemberData(nameof(Depths))]
@@ -73,8 +72,7 @@ public sealed class DevelopChainGoldenTests
 
     [Theory]
     [MemberData(nameof(Depths))]
-    public void BothChain_MatchesSelfGolden(PixelDepth depth, int bits) =>
-        RunGolden("both", Both, depth, bits);
+    public void BothChain_MatchesSelfGolden(PixelDepth depth, int bits) => RunGolden("both", Both, depth, bits);
 
     private static void RunGolden(string name, DevelopParameters p, PixelDepth depth, int bits)
     {
@@ -92,16 +90,9 @@ public sealed class DevelopChainGoldenTests
         }
 
         var expected = Png.Decode(path);
-        var tol = assets.Tolerances.For(
-            "develop",
-            name,
-            bits == 16 ? BitDepth.Sixteen : BitDepth.Eight
-        );
+        var tol = assets.Tolerances.For("develop", name, bits == 16 ? BitDepth.Sixteen : BitDepth.Eight);
         var diff = ImageCompare.Diff(actual, expected, tol);
-        Assert.True(
-            diff.Pass,
-            $"develop/{name}-{bits}: maxDelta={diff.MaxDelta} meanDelta={diff.MeanDelta}"
-        );
+        Assert.True(diff.Pass, $"develop/{name}-{bits}: maxDelta={diff.MaxDelta} meanDelta={diff.MeanDelta}");
     }
 
     private static PixelBuffer Render(CompiledDevelopPlan plan, PixelDepth depth)
@@ -118,10 +109,7 @@ public sealed class DevelopChainGoldenTests
         for (int i = 0; i < src8.Length; i++)
             src16[i] = Depth16.From8(src8[i]);
         var dst16 = new ushort[src16.Length];
-        plan.ProcessRow(
-            MemoryMarshal.AsBytes(src16.AsSpan()),
-            MemoryMarshal.AsBytes(dst16.AsSpan())
-        );
+        plan.ProcessRow(MemoryMarshal.AsBytes(src16.AsSpan()), MemoryMarshal.AsBytes(dst16.AsSpan()));
         return ToPixelBuffer(MemoryMarshal.AsBytes(dst16.AsSpan()).ToArray(), BitDepth.Sixteen);
     }
 

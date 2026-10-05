@@ -1,7 +1,7 @@
-using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Viewports;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Viewports;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Viewports;
@@ -32,9 +32,7 @@ public sealed class FrameLetterboxTests
     [Fact]
     public async Task PanningAcrossASmallDocument_LeavesNoPreviousFramePixelsOutsideIt()
     {
-        await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var doc = await engine.Documents.CreateAsync(
             new SizeI(Doc, Doc),
             72,
@@ -91,10 +89,5 @@ public sealed class FrameLetterboxTests
     }
 
     private static ViewportSpec Spec(double originX) =>
-        new(
-            new RectD(originX, 0, Output, Output),
-            1.0,
-            new SizeI(Output, Output),
-            MonitorProfileId.Default
-        );
+        new(new RectD(originX, 0, Output, Output), 1.0, new SizeI(Output, Output), MonitorProfileId.Default);
 }

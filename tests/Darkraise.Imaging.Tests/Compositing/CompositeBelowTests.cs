@@ -1,8 +1,8 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging.Adjustments;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
@@ -56,17 +56,10 @@ public sealed class CompositeBelowTests
             72,
             ColorDepth.Bpc8,
             ColorProfileId.SRgb,
-            GroupLayer
-                .NewRoot(new SizeI(256, 256))
-                .WithChildren(ImmutableArray.Create<LayerNode>(bg, adj))
+            GroupLayer.NewRoot(new SizeI(256, 256)).WithChildren(ImmutableArray.Create<LayerNode>(bg, adj))
         );
         var dst = new byte[256 * 256 * 4];
-        new LayerCompositor(TileFormat.Bgra8).CompositeRootTileBelow(
-            rev,
-            new TileIndex(0, 0),
-            new LayerId(2),
-            dst
-        );
+        new LayerCompositor(TileFormat.Bgra8).CompositeRootTileBelow(rev, new TileIndex(0, 0), new LayerId(2), dst);
         Assert.Equal(255, dst[2]); // sees the un-inverted red backdrop
     }
 
@@ -361,18 +354,11 @@ public sealed class CompositeBelowTests
             72,
             ColorDepth.Bpc8,
             ColorProfileId.SRgb,
-            GroupLayer
-                .NewRoot(new SizeI(256, 256))
-                .WithChildren(ImmutableArray.Create<LayerNode>(bg))
+            GroupLayer.NewRoot(new SizeI(256, 256)).WithChildren(ImmutableArray.Create<LayerNode>(bg))
         );
         var dst = new byte[256 * 256 * 4];
         var ex = Assert.Throws<InvalidLayerOperationException>(() =>
-            new LayerCompositor(TileFormat.Bgra8).CompositeRootTileBelow(
-                rev,
-                new TileIndex(0, 0),
-                new LayerId(99),
-                dst
-            )
+            new LayerCompositor(TileFormat.Bgra8).CompositeRootTileBelow(rev, new TileIndex(0, 0), new LayerId(99), dst)
         );
         Assert.Equal(LayerOperationError.UnknownLayer, ex.Reason);
     }
@@ -422,9 +408,7 @@ public sealed class CompositeBelowTests
             72,
             ColorDepth.Bpc8,
             ColorProfileId.SRgb,
-            GroupLayer
-                .NewRoot(new SizeI(256, 256))
-                .WithChildren(ImmutableArray.Create<LayerNode>(bg, adj))
+            GroupLayer.NewRoot(new SizeI(256, 256)).WithChildren(ImmutableArray.Create<LayerNode>(bg, adj))
         );
 
         var sampler = new CompositeSampler(new Compositor(new LayerTreeCompositeProvider(), store));
@@ -438,23 +422,14 @@ public sealed class CompositeBelowTests
         Assert.Equal(255, lease.Pixels[2]); // sees the un-inverted red backdrop
 
         var directTile = new byte[256 * 256 * 4];
-        new LayerCompositor(TileFormat.Bgra8).CompositeRootTileBelow(
-            rev,
-            new TileIndex(0, 0),
-            new LayerId(2),
-            directTile
-        );
+        new LayerCompositor(TileFormat.Bgra8).CompositeRootTileBelow(rev, new TileIndex(0, 0), new LayerId(2), directTile);
         for (int y = 0; y < 4; y++)
         for (int x = 0; x < 4; x++)
         for (int c = 0; c < 4; c++)
             Assert.Equal(directTile[(y * 256 + x) * 4 + c], lease.Pixels[(y * 4 + x) * 4 + c]);
     }
 
-    private static byte[] CompositeBelow(
-        TileStore store,
-        LayerId stopBefore,
-        params LayerNode[] children
-    )
+    private static byte[] CompositeBelow(TileStore store, LayerId stopBefore, params LayerNode[] children)
     {
         var rev = DocumentRevision.CreateInitial(
             new RevisionId(0),
@@ -465,12 +440,7 @@ public sealed class CompositeBelowTests
             GroupLayer.NewRoot(new SizeI(256, 256)).WithChildren(children.ToImmutableArray())
         );
         var dst = new byte[256 * 256 * 4];
-        new LayerCompositor(TileFormat.Bgra8).CompositeRootTileBelow(
-            rev,
-            new TileIndex(0, 0),
-            stopBefore,
-            dst
-        );
+        new LayerCompositor(TileFormat.Bgra8).CompositeRootTileBelow(rev, new TileIndex(0, 0), stopBefore, dst);
         return dst;
     }
 
@@ -485,19 +455,7 @@ public sealed class CompositeBelowTests
         bool clip = false
     ) =>
         new(
-            new LayerCommon(
-                new LayerId(id),
-                "L",
-                true,
-                1f,
-                1f,
-                mode,
-                LayerLocks.None,
-                clip,
-                null,
-                LayerEffectStack.Empty,
-                id
-            ),
+            new LayerCommon(new LayerId(id), "L", true, 1f, 1f, mode, LayerLocks.None, clip, null, LayerEffectStack.Empty, id),
             TileSurface.CreateUniform(
                 new SizeI(256, 256),
                 TileFormat.Bgra8,

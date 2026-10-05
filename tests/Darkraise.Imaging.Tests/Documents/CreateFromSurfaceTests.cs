@@ -1,10 +1,10 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Clipboard;
-using Darkraise.Imaging.Tests.Formats;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Tests.Formats;
 using Darkraise.Imaging.Tiles;
 using Xunit;
 
@@ -19,20 +19,11 @@ public sealed class CreateFromSurfaceTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
-    private static Task<ClipboardDecodeResult> DecodePngAsync(
-        EngineRuntime engine,
-        byte[] bgra,
-        SizeI size
-    ) =>
+    private static Task<ClipboardDecodeResult> DecodePngAsync(EngineRuntime engine, byte[] bgra, SizeI size) =>
         engine.Clipboard.DecodeAsync(
-            new ClipboardPixels(
-                ClipboardFormat.Png,
-                PngBuilder.FromBgra8(bgra, size),
-                ImmutableArray<string>.Empty
-            ),
+            new ClipboardPixels(ClipboardFormat.Png, PngBuilder.FromBgra8(bgra, size), ImmutableArray<string>.Empty),
             Ct
         );
 
@@ -59,9 +50,7 @@ public sealed class CreateFromSurfaceTests
         );
 
         Assert.Equal(TallSize, document.CurrentRevision.CanvasSize);
-        var layer = Assert.IsType<RasterLayer>(
-            Assert.Single(document.CurrentRevision.Root.Children)
-        );
+        var layer = Assert.IsType<RasterLayer>(Assert.Single(document.CurrentRevision.Root.Children));
         Assert.Equal("Background", layer.Name);
         Assert.Equal(new PointI(0, 0), layer.Offset);
         Assert.Equal(TallSize, layer.Surface.Size);
@@ -96,19 +85,9 @@ public sealed class CreateFromSurfaceTests
         await using var engine = NewEngine();
         // Deliberately not sRGB: a profile hardcoded inside the engine seam fails here.
         var profile = new ColorProfileId("Display P3");
-        using var decoded = await DecodePngAsync(
-            engine,
-            SyntheticImage.Bgra8(16, 16, seed: 2),
-            new SizeI(16, 16)
-        );
+        using var decoded = await DecodePngAsync(engine, SyntheticImage.Bgra8(16, 16, seed: 2), new SizeI(16, 16));
 
-        var document = await engine.Documents.CreateFromSurfaceAsync(
-            decoded.Surface!,
-            144.0,
-            ColorDepth.Bpc8,
-            profile,
-            Ct
-        );
+        var document = await engine.Documents.CreateFromSurfaceAsync(decoded.Surface!, 144.0, ColorDepth.Bpc8, profile, Ct);
 
         Assert.Equal(144.0, document.CurrentRevision.Ppi);
         Assert.Equal(ColorDepth.Bpc8, document.CurrentRevision.Depth);
@@ -126,11 +105,7 @@ public sealed class CreateFromSurfaceTests
             if (e.Change == DocumentLifecycle.Opened)
                 opened.Add(e.Document);
         };
-        using var decoded = await DecodePngAsync(
-            engine,
-            SyntheticImage.Bgra8(16, 16, seed: 3),
-            new SizeI(16, 16)
-        );
+        using var decoded = await DecodePngAsync(engine, SyntheticImage.Bgra8(16, 16, seed: 3), new SizeI(16, 16));
 
         var document = await engine.Documents.CreateFromSurfaceAsync(
             decoded.Surface!,
@@ -157,11 +132,7 @@ public sealed class CreateFromSurfaceTests
         var pool = engine.Store.Pool;
         Assert.Equal(0, pool.ResidentBytes);
 
-        var decoded = await DecodePngAsync(
-            engine,
-            SyntheticImage.Bgra8(TallSize.Width, TallSize.Height, seed: 4),
-            TallSize
-        );
+        var decoded = await DecodePngAsync(engine, SyntheticImage.Bgra8(TallSize.Width, TallSize.Height, seed: 4), TallSize);
         long afterDecode = pool.ResidentBytes;
         Assert.True(afterDecode > 0, "a decoded surface must hold real tile buffers");
 
@@ -177,11 +148,7 @@ public sealed class CreateFromSurfaceTests
         Assert.Equal(afterDecode, pool.ResidentBytes); // the revision is now the sole owner
 
         // The adopted tiles are still readable after that release: a double-free shows up here.
-        using (
-            var lease = ((RasterLayer)document.CurrentRevision.Root.Children[0]).Surface.ReadTile(
-                new TileIndex(0, 1)
-            )
-        )
+        using (var lease = ((RasterLayer)document.CurrentRevision.Root.Children[0]).Surface.ReadTile(new TileIndex(0, 1)))
         {
             Assert.Equal(TileFormat.Bgra8.BytesPerTile, lease.Pixels.Length);
         }
@@ -194,22 +161,12 @@ public sealed class CreateFromSurfaceTests
     public async Task CreateFromSurface_RejectsADepthThatContradictsTheSurfaceFormat()
     {
         await using var engine = NewEngine();
-        using var decoded = await DecodePngAsync(
-            engine,
-            SyntheticImage.Bgra8(16, 16, seed: 5),
-            new SizeI(16, 16)
-        );
+        using var decoded = await DecodePngAsync(engine, SyntheticImage.Bgra8(16, 16, seed: 5), new SizeI(16, 16));
 
         // A Bgra8 surface tagged Bpc16 would leave DocumentRevision.Format disagreeing with every tile
         // in the tree — a silent wrong answer, not a crash, so it is rejected at the seam.
         await Assert.ThrowsAsync<ArgumentException>(async () =>
-            await engine.Documents.CreateFromSurfaceAsync(
-                decoded.Surface!,
-                72.0,
-                ColorDepth.Bpc16,
-                ColorProfileId.SRgb,
-                Ct
-            )
+            await engine.Documents.CreateFromSurfaceAsync(decoded.Surface!, 72.0, ColorDepth.Bpc16, ColorProfileId.SRgb, Ct)
         );
     }
 
@@ -223,11 +180,7 @@ public sealed class CreateFromSurfaceTests
     {
         await using var engine = NewEngine();
         var pool = engine.Store.Pool;
-        var decoded = await DecodePngAsync(
-            engine,
-            SyntheticImage.Bgra8(TallSize.Width, TallSize.Height, seed: 7),
-            TallSize
-        );
+        var decoded = await DecodePngAsync(engine, SyntheticImage.Bgra8(TallSize.Width, TallSize.Height, seed: 7), TallSize);
         long afterDecode = pool.ResidentBytes;
         Assert.True(afterDecode > 0, "a decoded surface must hold real tile buffers");
         engine.Documents.Changed += (_, e) =>
@@ -237,13 +190,7 @@ public sealed class CreateFromSurfaceTests
         };
 
         await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await engine.Documents.CreateFromSurfaceAsync(
-                decoded.Surface!,
-                72.0,
-                ColorDepth.Bpc8,
-                ColorProfileId.SRgb,
-                Ct
-            )
+            await engine.Documents.CreateFromSurfaceAsync(decoded.Surface!, 72.0, ColorDepth.Bpc8, ColorProfileId.SRgb, Ct)
         );
 
         Assert.Equal(afterDecode, pool.ResidentBytes); // still the caller's, not yet released
@@ -265,13 +212,7 @@ public sealed class CreateFromSurfaceTests
         var foreign = TileSurface.CreateUniform(new SizeI(64, 64), TileFormat.Bgra8, 0);
 
         await Assert.ThrowsAsync<ArgumentException>(async () =>
-            await engine.Documents.CreateFromSurfaceAsync(
-                foreign,
-                72.0,
-                ColorDepth.Bpc8,
-                ColorProfileId.SRgb,
-                Ct
-            )
+            await engine.Documents.CreateFromSurfaceAsync(foreign, 72.0, ColorDepth.Bpc8, ColorProfileId.SRgb, Ct)
         );
     }
 
@@ -281,13 +222,7 @@ public sealed class CreateFromSurfaceTests
         await using var engine = NewEngine();
 
         await Assert.ThrowsAsync<ArgumentNullException>(async () =>
-            await engine.Documents.CreateFromSurfaceAsync(
-                null!,
-                72.0,
-                ColorDepth.Bpc8,
-                ColorProfileId.SRgb,
-                Ct
-            )
+            await engine.Documents.CreateFromSurfaceAsync(null!, 72.0, ColorDepth.Bpc8, ColorProfileId.SRgb, Ct)
         );
     }
 
@@ -295,11 +230,8 @@ public sealed class CreateFromSurfaceTests
     {
         // Tiles are 256 square regardless of image width, so the band index is y / 256 and the row
         // offset inside the tile is (y % 256) * 256 * bytesPerPixel.
-        using var lease = surface.ReadTile(
-            new TileIndex(x / TileFormat.TileSize, y / TileFormat.TileSize)
-        );
-        int tileOffset =
-            ((y % TileFormat.TileSize) * TileFormat.TileSize + (x % TileFormat.TileSize)) * 4;
+        using var lease = surface.ReadTile(new TileIndex(x / TileFormat.TileSize, y / TileFormat.TileSize));
+        int tileOffset = ((y % TileFormat.TileSize) * TileFormat.TileSize + (x % TileFormat.TileSize)) * 4;
         int srcOffset = (y * size.Width + x) * 4;
         for (int c = 0; c < 4; c++)
             Assert.Equal(pixels[srcOffset + c], lease.Pixels[tileOffset + c]);

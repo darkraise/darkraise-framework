@@ -1,7 +1,7 @@
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Formats.Dcp;
 using Darkraise.Imaging.Tests.Formats;
-using Darkraise.Imaging.Color;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Develop;
@@ -25,20 +25,14 @@ public sealed class CameraColorSourceTests
     {
         var camera = RawColorMathTests.SonyCamera();
         var embedded = new EmbeddedCameraColor(camera);
-        var profile = new ProfileCameraColor(
-            camera,
-            DcpReader.Read(DcpTestCorpus.SonyAdobeStandard()),
-            "h"
-        );
+        var profile = new ProfileCameraColor(camera, DcpReader.Read(DcpTestCorpus.SonyAdobeStandard()), "h");
         var gains = RawColorMath.AsShotGains(camera);
         var (kelvin, _) = RawColorMath.ReadingFor(camera);
 
         foreach (CameraColorSource source in new CameraColorSource[] { embedded, profile })
         {
             // A camera-space neutral, balanced the way the plan balances it.
-            source
-                .CameraToXyzAt(kelvin, gains)
-                .Apply(1f, 1f, 1f, out float x, out float y, out float z);
+            source.CameraToXyzAt(kelvin, gains).Apply(1f, 1f, 1f, out float x, out float y, out float z);
 
             // Chromaticity of a neutral is the illuminant's, so x and z relative to y are bounded.
             double sum = x + y + z;
@@ -97,13 +91,8 @@ public sealed class CameraColorSourceTests
 
         double s1 = x1 + y1 + z1;
         double s2 = x2 + y2 + z2;
-        double moved = Math.Sqrt(
-            Math.Pow((x1 / s1) - (x2 / s2), 2) + Math.Pow((y1 / s1) - (y2 / s2), 2)
-        );
-        Assert.True(
-            moved > 0.05,
-            $"double-balancing moved chromaticity only {moved:F4}; the guard cannot see it"
-        );
+        double moved = Math.Sqrt(Math.Pow((x1 / s1) - (x2 / s2), 2) + Math.Pow((y1 / s1) - (y2 / s2), 2));
+        Assert.True(moved > 0.05, $"double-balancing moved chromaticity only {moved:F4}; the guard cannot see it");
     }
 
     [Fact]
@@ -139,11 +128,7 @@ public sealed class CameraColorSourceTests
         // PRESENCE CONTROL for every "the profile applied" assertion downstream: if these were equal,
         // selecting a profile could do nothing and every such test would still pass.
         var camera = RawColorMathTests.SonyCamera();
-        var profile = new ProfileCameraColor(
-            camera,
-            DcpReader.Read(DcpTestCorpus.SonyAdobeStandard()),
-            "h"
-        );
+        var profile = new ProfileCameraColor(camera, DcpReader.Read(DcpTestCorpus.SonyAdobeStandard()), "h");
 
         var a = new EmbeddedCameraColor(camera).CameraToXyzAt(5000, (1f, 1f, 1f));
         var b = profile.CameraToXyzAt(5000, (1f, 1f, 1f));
@@ -161,10 +146,7 @@ public sealed class CameraColorSourceTests
     {
         var camera = RawColorMathTests.SonyCamera();
         var profile = DcpReader.Read(DcpTestCorpus.SonyAdobeStandard());
-        var adapted = new ProfileCameraColor(camera, profile, "h").CameraToXyzAt(
-            6500,
-            (1f, 1f, 1f)
-        );
+        var adapted = new ProfileCameraColor(camera, profile, "h").CameraToXyzAt(6500, (1f, 1f, 1f));
         var unadapted = MatrixFrom(profile.ForwardMatrixAt(6500)!); // no BradfordD50ToD65
 
         adapted.Apply(1f, 1f, 1f, out _, out _, out float z1);
@@ -189,11 +171,7 @@ public sealed class CameraColorSourceTests
         Assert.True(profile.IsDualIlluminant);
         var source = new ProfileCameraColor(camera, profile, "h");
 
-        AssertMatricesApart(
-            source.CameraToXyzAt(2850, (1f, 1f, 1f)),
-            source.CameraToXyzAt(6500, (1f, 1f, 1f)),
-            1e-3f
-        );
+        AssertMatricesApart(source.CameraToXyzAt(2850, (1f, 1f, 1f)), source.CameraToXyzAt(6500, (1f, 1f, 1f)), 1e-3f);
         AssertMatricesApart(source.XyzToCameraAt(2850), source.XyzToCameraAt(6500), 1e-3f);
     }
 
@@ -217,11 +195,7 @@ public sealed class CameraColorSourceTests
 
         foreach (double kelvin in new[] { 2850.0, 5000.0, 6500.0 })
         {
-            AssertMatricesClose(
-                MatrixFrom(profile.ColorMatrixAt(kelvin)),
-                source.XyzToCameraAt(kelvin),
-                1e-6f
-            );
+            AssertMatricesClose(MatrixFrom(profile.ColorMatrixAt(kelvin)), source.XyzToCameraAt(kelvin), 1e-6f);
         }
     }
 
@@ -271,25 +245,18 @@ public sealed class CameraColorSourceTests
         var profile = DcpReader.Read(DcpTestCorpus.SonyAdobeStandard());
         var gains = RawColorMath.AsShotGains(camera);
         var (kelvin, _) = RawColorMath.ReadingFor(camera);
-        CameraColorSource[] sources =
-        [
-            new EmbeddedCameraColor(camera),
-            new ProfileCameraColor(camera, profile, "h"),
-        ];
+        CameraColorSource[] sources = [new EmbeddedCameraColor(camera), new ProfileCameraColor(camera, profile, "h")];
 
         foreach (var source in sources)
         {
-            source
-                .CameraToXyzAt(kelvin, gains)
-                .Apply(1f, 1f, 1f, out float x, out float y, out float z);
+            source.CameraToXyzAt(kelvin, gains).Apply(1f, 1f, 1f, out float x, out float y, out float z);
             double sum = x + y + z;
             Assert.Equal(whiteX, x / sum, 0.005);
             Assert.Equal(whiteY, y / sum, 0.005);
         }
     }
 
-    private static Matrix3 MatrixFrom(float[] m) =>
-        new(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8]);
+    private static Matrix3 MatrixFrom(float[] m) => new(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8]);
 
     // Matrix3 keeps all nine components private and exposes no accessor, so both helpers compare the
     // only thing a matrix will say about itself: what it does to the three basis vectors.
@@ -312,17 +279,10 @@ public sealed class CameraColorSourceTests
         {
             a.Apply(x, y, z, out float ax, out float ay, out float az);
             b.Apply(x, y, z, out float bx, out float by, out float bz);
-            largest = Math.Max(
-                largest,
-                Math.Max(Math.Abs(ax - bx), Math.Max(Math.Abs(ay - by), Math.Abs(az - bz)))
-            );
+            largest = Math.Max(largest, Math.Max(Math.Abs(ax - bx), Math.Max(Math.Abs(ay - by), Math.Abs(az - bz))));
         }
-        Assert.True(
-            largest > minimum,
-            $"the two matrices agree to {largest:F6}; they were expected to differ"
-        );
+        Assert.True(largest > minimum, $"the two matrices agree to {largest:F6}; they were expected to differ");
     }
 
-    private static (float X, float Y, float Z)[] Basis() =>
-        [(1f, 0f, 0f), (0f, 1f, 0f), (0f, 0f, 1f)];
+    private static (float X, float Y, float Z)[] Basis() => [(1f, 0f, 0f), (0f, 1f, 0f), (0f, 0f, 1f)];
 }

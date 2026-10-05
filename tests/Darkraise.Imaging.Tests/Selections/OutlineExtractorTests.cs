@@ -1,13 +1,13 @@
 using System.Collections.Immutable;
 using System.Numerics;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Selections.Commands;
-using Darkraise.Imaging.Viewports;
-using Darkraise.Imaging.Color;
-using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Viewports;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Selections;
@@ -20,19 +20,12 @@ public sealed class OutlineExtractorTests
 
     private static TileStore Store() => TileStore.CreateForTests(64L * 1024 * 1024);
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static MaskSurface Disc(SizeI canvas, RectD bounds, TileStore store)
     {
         var deltas = new List<TileDeltaSet>();
-        var mask = ShapeRasterizer.Rasterize(
-            new EllipseShape(bounds),
-            canvas,
-            antiAlias: true,
-            store,
-            deltas.Add
-        );
+        var mask = ShapeRasterizer.Rasterize(new EllipseShape(bounds), canvas, antiAlias: true, store, deltas.Add);
         foreach (var d in deltas)
             d.Dispose();
         return mask;
@@ -41,13 +34,7 @@ public sealed class OutlineExtractorTests
     private static MaskSurface Rect(SizeI canvas, RectD rect, TileStore store)
     {
         var deltas = new List<TileDeltaSet>();
-        var mask = ShapeRasterizer.Rasterize(
-            new RectangleShape(rect),
-            canvas,
-            antiAlias: true,
-            store,
-            deltas.Add
-        );
+        var mask = ShapeRasterizer.Rasterize(new RectangleShape(rect), canvas, antiAlias: true, store, deltas.Add);
         foreach (var d in deltas)
             d.Dispose();
         return mask;
@@ -70,8 +57,7 @@ public sealed class OutlineExtractorTests
             int rows = Math.Min(TileSize, size.Height - by);
             for (int y = 0; y < rows; y++)
             for (int x = 0; x < cols; x++)
-                span[(y * TileSize) + x] =
-                    (Hash((uint)(bx + x), (uint)(by + y), seed) & 1u) == 0u ? (byte)255 : (byte)0;
+                span[(y * TileSize) + x] = (Hash((uint)(bx + x), (uint)(by + y), seed) & 1u) == 0u ? (byte)255 : (byte)0;
         }
         var mask = MaskSurface.FromSurface(w.Complete(out var delta));
         delta.Dispose();
@@ -94,10 +80,7 @@ public sealed class OutlineExtractorTests
     )
     {
         var root = GroupLayer.NewRoot(size);
-        var state =
-            active && mask is not null
-                ? SelectionState.FromMask(mask, version)
-                : SelectionState.None;
+        var state = active && mask is not null ? SelectionState.FromMask(mask, version) : SelectionState.None;
         var selection = new DocumentSelection(state, null, quickMask);
         return new DocumentRevision(
             new RevisionId(0),
@@ -133,11 +116,7 @@ public sealed class OutlineExtractorTests
         var canvas = new SizeI(200, 200);
         var sel = Disc(canvas, new RectD(50, 50, 100, 100), store); // centred disc, radius 50
 
-        var outline = SelectionOutlineExtractor.Extract(
-            Revision(sel, canvas, 1),
-            new RectI(0, 0, 200, 200),
-            level: 0
-        );
+        var outline = SelectionOutlineExtractor.Extract(Revision(sel, canvas, 1), new RectI(0, 0, 200, 200), level: 0);
 
         Assert.All(outline.Polylines, pl => Assert.True(pl.IsClosed)); // the disc contour closes
 
@@ -177,11 +156,7 @@ public sealed class OutlineExtractorTests
         // Disc centred on the (256,256) tile corner: its contour crosses both tile seams.
         var sel = Disc(canvas, new RectD(156, 156, 200, 200), store);
 
-        var outline = SelectionOutlineExtractor.Extract(
-            Revision(sel, canvas, 1),
-            new RectI(0, 0, 512, 512),
-            level: 0
-        );
+        var outline = SelectionOutlineExtractor.Extract(Revision(sel, canvas, 1), new RectI(0, 0, 512, 512), level: 0);
 
         Assert.Single(outline.Polylines); // cross-tile edges stitched into ONE loop
         Assert.True(outline.Polylines[0].IsClosed);
@@ -197,11 +172,7 @@ public sealed class OutlineExtractorTests
         var sel = Disc(canvas, new RectD(50, 50, 100, 100), store); // disc spans x in [50,150]
 
         // A narrow viewport: even inflated by the 64-px margin its right edge (x=74) cuts the disc.
-        var outline = SelectionOutlineExtractor.Extract(
-            Revision(sel, canvas, 1),
-            new RectI(0, 0, 10, 200),
-            level: 0
-        );
+        var outline = SelectionOutlineExtractor.Extract(Revision(sel, canvas, 1), new RectI(0, 0, 10, 200), level: 0);
 
         var pl = Assert.Single(outline.Polylines);
         Assert.False(pl.IsClosed); // the arc runs off the clip => open
@@ -216,11 +187,7 @@ public sealed class OutlineExtractorTests
         var canvas = new SizeI(200, 200);
         var sel = MaskSurface.CreateUniform(canvas, 255); // uniform full-canvas selection
 
-        var outline = SelectionOutlineExtractor.Extract(
-            Revision(sel, canvas, 1),
-            new RectI(0, 0, 200, 200),
-            level: 0
-        );
+        var outline = SelectionOutlineExtractor.Extract(Revision(sel, canvas, 1), new RectI(0, 0, 200, 200), level: 0);
 
         var pl = Assert.Single(outline.Polylines);
         Assert.True(pl.IsClosed);
@@ -246,12 +213,7 @@ public sealed class OutlineExtractorTests
         var doc = new Document(engine, DocumentId.New(), Revision(mask, canvas, 1));
         try
         {
-            var qm = Revision(
-                mask,
-                canvas,
-                1,
-                quickMask: new QuickMaskState(mask, new ColorRgba(255, 0, 0, 255), 0.5f)
-            );
+            var qm = Revision(mask, canvas, 1, quickMask: new QuickMaskState(mask, new ColorRgba(255, 0, 0, 255), 0.5f));
             Assert.Null(doc.GetSelectionOutline(qm, new RectI(0, 0, 128, 128), 0));
         }
         finally
@@ -331,12 +293,7 @@ public sealed class OutlineExtractorTests
         );
         var outlines = new List<SelectionOutline?>();
         var vp = doc.CreateViewport(
-            new ViewportSpec(
-                new RectD(0, 0, 256, 256),
-                1.0,
-                new SizeI(256, 256),
-                MonitorProfileId.Default
-            )
+            new ViewportSpec(new RectD(0, 0, 256, 256), 1.0, new SizeI(256, 256), MonitorProfileId.Default)
         );
         vp.FrameAvailable += f =>
         {
@@ -346,10 +303,7 @@ public sealed class OutlineExtractorTests
         };
 
         await doc.ExecuteAsync(
-            new SetSelectionShapeCommand(
-                new EllipseShape(new RectD(64, 64, 128, 128)),
-                SelectionCombineMode.Replace
-            ),
+            new SetSelectionShapeCommand(new EllipseShape(new RectD(64, 64, 128, 128)), SelectionCombineMode.Replace),
             null,
             TestContext.Current.CancellationToken
         );
@@ -382,9 +336,7 @@ public sealed class OutlineExtractorTests
 
     // --- round-trip helpers -------------------------------------------------------------------
 
-    private static (float MinX, float MinY, float MaxX, float MaxY) Bounds(
-        ReadOnlySpan<Vector2> pts
-    )
+    private static (float MinX, float MinY, float MaxX, float MaxY) Bounds(ReadOnlySpan<Vector2> pts)
     {
         float minX = float.MaxValue,
             minY = float.MaxValue,
@@ -412,11 +364,7 @@ public sealed class OutlineExtractorTests
 
     // Even-odd fill via horizontal ray casting with the half-open edge convention (an edge counts when
     // exactly one endpoint is strictly above the ray), which is robust to vertices lying on the ray.
-    private static bool PointInPolylines(
-        ImmutableArray<SelectionPolyline> polys,
-        double px,
-        double py
-    )
+    private static bool PointInPolylines(ImmutableArray<SelectionPolyline> polys, double px, double py)
     {
         bool c = false;
         foreach (var pl in polys)

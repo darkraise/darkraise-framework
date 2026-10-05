@@ -16,10 +16,7 @@ public sealed class CameraProfileStoreTests : IDisposable
 {
     private const string CorpusModel = "Sony ILCE-6400";
 
-    private readonly string _root = Path.Combine(
-        Path.GetTempPath(),
-        $"df-profiles-{Guid.NewGuid():N}"
-    );
+    private readonly string _root = Path.Combine(Path.GetTempPath(), $"df-profiles-{Guid.NewGuid():N}");
 
     public CameraProfileStoreTests() => Directory.CreateDirectory(_root);
 
@@ -48,10 +45,7 @@ public sealed class CameraProfileStoreTests : IDisposable
         string dir = Path.Combine(_root, "Camera", "Other Body");
         Directory.CreateDirectory(dir);
         string path = Path.Combine(dir, "decoy.dcp");
-        File.WriteAllBytes(
-            path,
-            DcpTestFixtures.WithNames("Adobe Standard", "NIKON CORPORATION NIKON Z 6")
-        );
+        File.WriteAllBytes(path, DcpTestFixtures.WithNames("Adobe Standard", "NIKON CORPORATION NIKON Z 6"));
         return path;
     }
 
@@ -158,19 +152,12 @@ public sealed class CameraProfileStoreTests : IDisposable
         // Camera Matching profiles sit in the same folder as Adobe Standard and match the same body,
         // and the folder lists alphabetically before it, so a store that did not sort would hand a
         // caller "Camera Clear" as the default rendering for this camera.
-        File.WriteAllBytes(
-            Path.Combine(dir, "camera-clear.dcp"),
-            DcpTestFixtures.WithNames("Camera Clear", CorpusModel)
-        );
+        File.WriteAllBytes(Path.Combine(dir, "camera-clear.dcp"), DcpTestFixtures.WithNames("Camera Clear", CorpusModel));
 
         var matches = Scanned().MatchesFor("Sony", "ILCE-6400");
 
         Assert.Equal(2, matches.Count);
-        Assert.Contains(
-            "Adobe Standard",
-            matches[0].ProfileName,
-            StringComparison.OrdinalIgnoreCase
-        );
+        Assert.Contains("Adobe Standard", matches[0].ProfileName, StringComparison.OrdinalIgnoreCase);
         Assert.Equal("Camera Clear", matches[1].ProfileName);
         Assert.NotEqual(matches[0].ContentHash, matches[1].ContentHash);
     }
@@ -247,9 +234,7 @@ public sealed class CameraProfileStoreTests : IDisposable
     {
         string missing = Path.Combine(_root, "no-such-directory");
 
-        var fault = Assert.Throws<DirectoryNotFoundException>(() =>
-            CameraProfileStore.EnumerateProfiles(missing)
-        );
+        var fault = Assert.Throws<DirectoryNotFoundException>(() => CameraProfileStore.EnumerateProfiles(missing));
 
         Assert.IsAssignableFrom<IOException>(fault);
     }
@@ -300,10 +285,7 @@ public sealed class CameraProfileStoreTests : IDisposable
         // to what the index key depends on rather than the touch having done nothing.
         var rescanned = new CameraProfileStore(new[] { _root });
         rescanned.Scan();
-        Assert.NotEqual(
-            indexKeyBefore,
-            Assert.Single(rescanned.All, e => e.Path == path).ContentHash
-        );
+        Assert.NotEqual(indexKeyBefore, Assert.Single(rescanned.All, e => e.Path == path).ContentHash);
 
         var selection = store.Resolve(contentSha256, bytes.LongLength, "Sony", "ILCE-6400");
 
@@ -393,13 +375,8 @@ public sealed class CameraProfileStoreTests : IDisposable
     {
         PlaceSameLengthDecoys(DecoyCount);
         var store = Scanned();
-        string targetSuffix = (DecoyCount / 2)
-            .ToString(CultureInfo.InvariantCulture)
-            .PadLeft(3, '0');
-        var target = Assert.Single(
-            store.All,
-            e => e.UniqueCameraModel == $"Decoy Body {targetSuffix}"
-        );
+        string targetSuffix = (DecoyCount / 2).ToString(CultureInfo.InvariantCulture).PadLeft(3, '0');
+        var target = Assert.Single(store.All, e => e.UniqueCameraModel == $"Decoy Body {targetSuffix}");
         byte[] bytes = File.ReadAllBytes(target.Path);
         string sha256 = Convert.ToHexStringLower(SHA256.HashData(bytes));
         // The bucket really is as big as the test's premise needs, not incidentally narrower, and

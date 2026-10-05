@@ -1,5 +1,5 @@
-using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Primitives;
 using Xunit;
 
@@ -30,12 +30,7 @@ public sealed class DevelopCompositeProviderSpatialTests
             },
         };
 
-    private static byte[] Render(
-        DevelopTestHarness h,
-        DevelopParameters p,
-        int level,
-        TileIndex tile
-    )
+    private static byte[] Render(DevelopTestHarness h, DevelopParameters p, int level, TileIndex tile)
     {
         var dst = new byte[S * S * 4];
         Assert.True(h.Provider.TryRenderLevelTile(h.RevisionWithDevelop(p), level, tile, dst));
@@ -52,10 +47,7 @@ public sealed class DevelopCompositeProviderSpatialTests
             Detail = new DetailSettings { Sharpening = new SharpeningSettings { Radius = 2.5 } },
         };
 
-        Assert.Equal(
-            h.RenderSourceTileThroughPlan(p, new TileIndex(1, 1)),
-            Render(h, p, 0, new TileIndex(1, 1))
-        );
+        Assert.Equal(h.RenderSourceTileThroughPlan(p, new TileIndex(1, 1)), Render(h, p, 0, new TileIndex(1, 1)));
         Assert.Equal(0, h.Provider.CoarseBuildCount);
     }
 
@@ -71,16 +63,7 @@ public sealed class DevelopCompositeProviderSpatialTests
         using var pyramid = h.CreateSourcePyramid();
         var coarse = CoarsePass.Build(plan, pyramid, new PlanePool(), Ct);
         var expected = new byte[S * S * 4];
-        SpatialTileRenderer.RenderTile(
-            plan,
-            pyramid,
-            coarse,
-            level,
-            new TileIndex(0, 0),
-            expected,
-            new PlanePool(),
-            Ct
-        );
+        SpatialTileRenderer.RenderTile(plan, pyramid, coarse, level, new TileIndex(0, 0), expected, new PlanePool(), Ct);
 
         Assert.Equal(expected, actual);
         if (level == 0)
@@ -100,15 +83,7 @@ public sealed class DevelopCompositeProviderSpatialTests
         Render(h, p with { Tone = p.Tone with { Contrast = 40 } }, 0, tile);
         Render(h, p with { Hsl = new HslSettings { Red = new HslBand { Hue = 5 } } }, 0, tile);
         Render(h, p with { Presence = p.Presence with { Vibrance = 20 } }, 0, tile);
-        Render(
-            h,
-            p with
-            {
-                Detail = new DetailSettings { Sharpening = new SharpeningSettings { Amount = 50 } },
-            },
-            0,
-            tile
-        );
+        Render(h, p with { Detail = new DetailSettings { Sharpening = new SharpeningSettings { Amount = 50 } } }, 0, tile);
         Assert.Equal(1, h.Provider.CoarseBuildCount);
 
         Render(h, WithClarity(30, exposure: 1), 0, tile);

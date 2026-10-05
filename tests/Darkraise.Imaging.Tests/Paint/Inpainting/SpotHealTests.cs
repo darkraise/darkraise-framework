@@ -74,12 +74,7 @@ public sealed class SpotHealTests
         var doc = DocWith(engine, canvas, Striped(1, canvas, engine.Store));
         var outside = Px(doc, 1, 48, 60);
 
-        var result = await SpotHeal.RunAsync(
-            doc,
-            Req(1, path: [new(48, 48)], radius: 12),
-            null,
-            Ct
-        );
+        var result = await SpotHeal.RunAsync(doc, Req(1, path: [new(48, 48)], radius: 12), null, Ct);
 
         Assert.True(result.Succeeded, result.Failure?.Message);
         Assert.NotEqual(Magenta, Px(doc, 1, 48, 48));
@@ -162,12 +157,7 @@ public sealed class SpotHealTests
     {
         await using var engine = NewEngine();
         var canvas = new SizeI(160, 160);
-        var doc = DocWith(
-            engine,
-            canvas,
-            Striped(1, canvas, engine.Store),
-            Empty(2, canvas, engine.Store)
-        );
+        var doc = DocWith(engine, canvas, Striped(1, canvas, engine.Store), Empty(2, canvas, engine.Store));
         var baseBefore = Px(doc, 1, 45, 45);
 
         var result = await SpotHeal.RunAsync(doc, Req(2, all: true), null, Ct);
@@ -234,13 +224,7 @@ public sealed class SpotHealTests
         var canvas = new SizeI(160, 160);
         var doc = DocWith(engine, canvas, Striped(1, canvas, engine.Store));
 
-        var result = await SpotHeal.RunAsync(
-            doc,
-            Req(1),
-            null,
-            afterCompute: () => Select(doc, new RectD(0, 0, 10, 10)),
-            Ct
-        );
+        var result = await SpotHeal.RunAsync(doc, Req(1), null, afterCompute: () => Select(doc, new RectD(0, 0, 10, 10)), Ct);
 
         Assert.Equal("DocumentChanged", result.Failure!.Code);
         Assert.Contains("heal", result.Failure.Message, StringComparison.OrdinalIgnoreCase);
@@ -269,22 +253,15 @@ public sealed class SpotHealTests
         var canvas = new SizeI(160, 160);
         var doc = DocWith(engine, canvas, Striped(1, canvas, engine.Store));
 
-        await Assert.ThrowsAsync<ArgumentException>(() =>
-            SpotHeal.RunAsync(doc, Req(1, path: []), null, Ct)
-        );
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
-            SpotHeal.RunAsync(doc, Req(1, radius: 0), null, Ct)
-        );
+        await Assert.ThrowsAsync<ArgumentException>(() => SpotHeal.RunAsync(doc, Req(1, path: []), null, Ct));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => SpotHeal.RunAsync(doc, Req(1, radius: 0), null, Ct));
     }
 
     [Theory]
     [InlineData(1, 7.3)]
     [InlineData(2, 0.8)]
     [InlineData(3, 19.5)]
-    public async Task TheStrokeAreaIsExactlyThePixelsWithinTheRadiusOfThePath(
-        int seed,
-        double radius
-    )
+    public async Task TheStrokeAreaIsExactlyThePixelsWithinTheRadiusOfThePath(int seed, double radius)
     {
         await using var engine = NewEngine();
         var canvas = new SizeI(120, 100);
@@ -295,13 +272,7 @@ public sealed class SpotHealTests
             .Select(_ => new PointD(random.NextDouble() * 140 - 10, random.NextDouble() * 120 - 10))
             .ToArray();
         // Includes a repeated point and a vertical and a horizontal segment.
-        path =
-        [
-            .. path,
-            path[^1],
-            new(path[^1].X, path[^1].Y + 9),
-            new(path[^1].X + 9, path[^1].Y + 9),
-        ];
+        path = [.. path, path[^1], new(path[^1].X, path[^1].Y + 9), new(path[^1].X + 9, path[^1].Y + 9)];
         var region = new SpotHeal.StrokeRegion(path, radius);
         region.HoleBounds(doc.CurrentRevision);
 
@@ -314,10 +285,7 @@ public sealed class SpotHealTests
             // Pixels within a hair of the edge may round either way.
             if (Math.Abs(best - radius) < 1e-9)
                 continue;
-            Assert.True(
-                region.IsHole(x, y, 255) == best <= radius,
-                $"({x},{y}) at {best:F4} from the path, radius {radius}"
-            );
+            Assert.True(region.IsHole(x, y, 255) == best <= radius, $"({x},{y}) at {best:F4} from the path, radius {radius}");
         }
     }
 
@@ -327,10 +295,7 @@ public sealed class SpotHealTests
         await using var engine = NewEngine();
         var canvas = new SizeI(3000, 3000);
         var doc = DocWith(engine, canvas, Empty(1, canvas, engine.Store));
-        var path = Enumerable
-            .Range(0, 2000)
-            .Select(i => new PointD(-20_000 + i * 25.0, 1500 + (i % 7)))
-            .ToArray();
+        var path = Enumerable.Range(0, 2000).Select(i => new PointD(-20_000 + i * 25.0, 1500 + (i % 7))).ToArray();
         var region = new SpotHeal.StrokeRegion(path, SpotHeal.HealRadius(2500, 0f));
         var watch = System.Diagnostics.Stopwatch.StartNew();
 

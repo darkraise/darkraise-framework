@@ -1,12 +1,12 @@
 using System.Collections.Immutable;
+using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Clipboard;
 using Darkraise.Imaging.Formats.Wic;
-using Darkraise.Imaging.Selections;
-using Darkraise.Imaging;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Tiles;
 using Xunit;
 
@@ -24,10 +24,7 @@ public sealed class ClipboardCodecTests
         var store = NewStore();
         byte[] dib = DibV5.Encode(SyntheticImage.BgraWithAlpha(8, 8), new SizeI(8, 8)); // premultiplied-aware
         var codec = new ClipboardCodec(new WicFactory(), store);
-        var result = await codec.DecodeAsync(
-            new ClipboardPixels(ClipboardFormat.DibV5, dib, ImmutableArray<string>.Empty),
-            Ct
-        );
+        var result = await codec.DecodeAsync(new ClipboardPixels(ClipboardFormat.DibV5, dib, ImmutableArray<string>.Empty), Ct);
         Assert.True(result.HasAlpha);
         Assert.NotNull(result.Surface);
     }
@@ -52,10 +49,7 @@ public sealed class ClipboardCodecTests
         byte[] dib = DibV5.Encode(pixels, size);
         var codec = new ClipboardCodec(new WicFactory(), store);
 
-        var result = await codec.DecodeAsync(
-            new ClipboardPixels(ClipboardFormat.DibV5, dib, ImmutableArray<string>.Empty),
-            Ct
-        );
+        var result = await codec.DecodeAsync(new ClipboardPixels(ClipboardFormat.DibV5, dib, ImmutableArray<string>.Empty), Ct);
 
         Assert.NotNull(result.Surface);
         AssertPixel(result.Surface!, pixels, size, 0, 0);
@@ -72,10 +66,7 @@ public sealed class ClipboardCodecTests
         byte[] dib = DibV5.EncodeLegacyDib(pixels, size);
         var codec = new ClipboardCodec(new WicFactory(), store);
 
-        var result = await codec.DecodeAsync(
-            new ClipboardPixels(ClipboardFormat.Dib, dib, ImmutableArray<string>.Empty),
-            Ct
-        );
+        var result = await codec.DecodeAsync(new ClipboardPixels(ClipboardFormat.Dib, dib, ImmutableArray<string>.Empty), Ct);
 
         Assert.False(result.HasAlpha);
         Assert.NotNull(result.Surface);
@@ -175,10 +166,7 @@ public sealed class ClipboardCodecTests
         );
 
         var codec = new ClipboardCodec(new WicFactory(), NewStore());
-        var result = await codec.DecodeAsync(
-            new ClipboardPixels(ClipboardFormat.DibV5, dib, ImmutableArray<string>.Empty),
-            Ct
-        );
+        var result = await codec.DecodeAsync(new ClipboardPixels(ClipboardFormat.DibV5, dib, ImmutableArray<string>.Empty), Ct);
 
         Assert.False(result.HasAlpha);
         Assert.NotNull(result.Surface);
@@ -215,10 +203,7 @@ public sealed class ClipboardCodecTests
         );
 
         var codec = new ClipboardCodec(new WicFactory(), NewStore());
-        var result = await codec.DecodeAsync(
-            new ClipboardPixels(ClipboardFormat.DibV5, dib, ImmutableArray<string>.Empty),
-            Ct
-        );
+        var result = await codec.DecodeAsync(new ClipboardPixels(ClipboardFormat.DibV5, dib, ImmutableArray<string>.Empty), Ct);
 
         Assert.True(result.HasAlpha);
         Assert.NotNull(result.Surface);
@@ -267,10 +252,7 @@ public sealed class ClipboardCodecTests
         );
 
         var codec = new ClipboardCodec(new WicFactory(), NewStore());
-        var result = await codec.DecodeAsync(
-            new ClipboardPixels(ClipboardFormat.DibV5, dib, ImmutableArray<string>.Empty),
-            Ct
-        );
+        var result = await codec.DecodeAsync(new ClipboardPixels(ClipboardFormat.DibV5, dib, ImmutableArray<string>.Empty), Ct);
 
         Assert.True(result.HasAlpha);
         Assert.NotNull(result.Surface);
@@ -321,10 +303,7 @@ public sealed class ClipboardCodecTests
         );
 
         var codec = new ClipboardCodec(new WicFactory(), NewStore());
-        var result = await codec.DecodeAsync(
-            new ClipboardPixels(ClipboardFormat.DibV5, dib, ImmutableArray<string>.Empty),
-            Ct
-        );
+        var result = await codec.DecodeAsync(new ClipboardPixels(ClipboardFormat.DibV5, dib, ImmutableArray<string>.Empty), Ct);
 
         Assert.False(result.HasAlpha);
         Assert.NotNull(result.Surface);
@@ -344,10 +323,7 @@ public sealed class ClipboardCodecTests
         byte[] png = PngBuilder.FromBgra8(pixels, size);
         var codec = new ClipboardCodec(new WicFactory(), store);
 
-        var result = await codec.DecodeAsync(
-            new ClipboardPixels(ClipboardFormat.Png, png, ImmutableArray<string>.Empty),
-            Ct
-        );
+        var result = await codec.DecodeAsync(new ClipboardPixels(ClipboardFormat.Png, png, ImmutableArray<string>.Empty), Ct);
 
         Assert.True(result.HasAlpha);
         AssertPixel(result.Surface!, pixels, size, 0, 0);
@@ -383,31 +359,12 @@ public sealed class ClipboardCodecTests
         var top = TileSurface.CreateUniform(size, TileFormat.Bgra8, 0x80808080ul, store); // 50%-alpha gray
         var bottomLayer = new RasterLayer(TestDocs.Common(1, "Bottom"), bottom, new PointI(0, 0));
         var topLayer = new RasterLayer(TestDocs.Common(2, "Top"), top, new PointI(0, 0));
-        var root = GroupLayer
-            .NewRoot(size)
-            .WithChildren(ImmutableArray.Create<LayerNode>(bottomLayer, topLayer));
-        var revision = DocumentRevision.CreateInitial(
-            new RevisionId(0),
-            size,
-            72.0,
-            ColorDepth.Bpc8,
-            ColorProfileId.SRgb,
-            root
-        );
+        var root = GroupLayer.NewRoot(size).WithChildren(ImmutableArray.Create<LayerNode>(bottomLayer, topLayer));
+        var revision = DocumentRevision.CreateInitial(new RevisionId(0), size, 72.0, ColorDepth.Bpc8, ColorProfileId.SRgb, root);
         var codec = new ClipboardCodec(new WicFactory(), store);
 
-        var activePayload = await codec.EncodeAsync(
-            revision,
-            ClipboardScope.ActiveLayerInSelection,
-            topLayer.Id,
-            Ct
-        );
-        var mergedPayload = await codec.EncodeAsync(
-            revision,
-            ClipboardScope.MergedInSelection,
-            null,
-            Ct
-        );
+        var activePayload = await codec.EncodeAsync(revision, ClipboardScope.ActiveLayerInSelection, topLayer.Id, Ct);
+        var mergedPayload = await codec.EncodeAsync(revision, ClipboardScope.MergedInSelection, null, Ct);
 
         var (activeSurface, _) = DibV5.Decode(activePayload.DibV5.Span, store, legacy: false);
         var (mergedSurface, _) = DibV5.Decode(mergedPayload.DibV5.Span, store, legacy: false);
@@ -430,23 +387,10 @@ public sealed class ClipboardCodecTests
     {
         var store = NewStore();
         var codec = new ClipboardCodec(new WicFactory(), store);
-        byte[] header = DibTestBuilder.BuildV5Header(
-            50_000,
-            50_000,
-            32,
-            0,
-            0,
-            0,
-            0,
-            0,
-            sizeImageField: 0
-        ); // header only; declared dims exceed DocumentLimits before any pixel bytes are needed
+        byte[] header = DibTestBuilder.BuildV5Header(50_000, 50_000, 32, 0, 0, 0, 0, 0, sizeImageField: 0); // header only; declared dims exceed DocumentLimits before any pixel bytes are needed
 
         await Assert.ThrowsAsync<MalformedFileException>(() =>
-            codec.DecodeAsync(
-                new ClipboardPixels(ClipboardFormat.DibV5, header, ImmutableArray<string>.Empty),
-                Ct
-            )
+            codec.DecodeAsync(new ClipboardPixels(ClipboardFormat.DibV5, header, ImmutableArray<string>.Empty), Ct)
         );
         Assert.Equal(0, store.Pool.ResidentBytes); // nothing allocated before the size check
     }
@@ -460,10 +404,7 @@ public sealed class ClipboardCodecTests
         byte[] truncated = DibTestBuilder.Concat(header, new byte[100]); // far short of the required 256
 
         await Assert.ThrowsAsync<MalformedFileException>(() =>
-            codec.DecodeAsync(
-                new ClipboardPixels(ClipboardFormat.DibV5, truncated, ImmutableArray<string>.Empty),
-                Ct
-            )
+            codec.DecodeAsync(new ClipboardPixels(ClipboardFormat.DibV5, truncated, ImmutableArray<string>.Empty), Ct)
         );
     }
 
@@ -476,10 +417,7 @@ public sealed class ClipboardCodecTests
         byte[] dib = DibTestBuilder.Concat(header, new byte[4 * 4 * 2]);
 
         await Assert.ThrowsAsync<MalformedFileException>(() =>
-            codec.DecodeAsync(
-                new ClipboardPixels(ClipboardFormat.DibV5, dib, ImmutableArray<string>.Empty),
-                Ct
-            )
+            codec.DecodeAsync(new ClipboardPixels(ClipboardFormat.DibV5, dib, ImmutableArray<string>.Empty), Ct)
         );
     }
 
@@ -503,10 +441,7 @@ public sealed class ClipboardCodecTests
         byte[] dib = DibTestBuilder.Concat(header, new byte[4 * 4 * 4]);
 
         await Assert.ThrowsAsync<MalformedFileException>(() =>
-            codec.DecodeAsync(
-                new ClipboardPixels(ClipboardFormat.DibV5, dib, ImmutableArray<string>.Empty),
-                Ct
-            )
+            codec.DecodeAsync(new ClipboardPixels(ClipboardFormat.DibV5, dib, ImmutableArray<string>.Empty), Ct)
         );
     }
 
@@ -518,23 +453,10 @@ public sealed class ClipboardCodecTests
         var size = new SizeI(4, 4);
         byte[] pixels = SyntheticImage.Bgra8(size.Width, size.Height, seed: 41);
         byte[] pixelBytes = DibTestBuilder.PackPixels32(pixels, size, bottomUp: true);
-        byte[] header = DibTestBuilder.BuildV5Header(
-            size.Width,
-            size.Height,
-            32,
-            0,
-            0,
-            0,
-            0,
-            0,
-            sizeImageField: 0xDEADBEEF
-        ); // wildly wrong declared size; the real payload is still exactly 4*4*4=64 bytes
+        byte[] header = DibTestBuilder.BuildV5Header(size.Width, size.Height, 32, 0, 0, 0, 0, 0, sizeImageField: 0xDEADBEEF); // wildly wrong declared size; the real payload is still exactly 4*4*4=64 bytes
         byte[] dib = DibTestBuilder.Concat(header, pixelBytes);
 
-        var result = await codec.DecodeAsync(
-            new ClipboardPixels(ClipboardFormat.DibV5, dib, ImmutableArray<string>.Empty),
-            Ct
-        );
+        var result = await codec.DecodeAsync(new ClipboardPixels(ClipboardFormat.DibV5, dib, ImmutableArray<string>.Empty), Ct);
 
         AssertPixel(result.Surface!, pixels, size, 0, 0);
         AssertPixel(result.Surface!, pixels, size, size.Width - 1, size.Height - 1);
@@ -542,8 +464,7 @@ public sealed class ClipboardCodecTests
 
     // ── Selection shape and layer identity (doc 12 FR-INT-02) ────────────────────────────────────
 
-    private static ulong Pack(byte b, byte g, byte r, byte a) =>
-        b | ((ulong)g << 8) | ((ulong)r << 16) | ((ulong)a << 24);
+    private static ulong Pack(byte b, byte g, byte r, byte a) => b | ((ulong)g << 8) | ((ulong)r << 16) | ((ulong)a << 24);
 
     // Two opaque uniform layers — red below, green on top — under a staircase selection (x <= y) with one
     // half-covered pixel at (1,0). The staircase's tight bounds are the whole 8x8 canvas, so (7,0) lies
@@ -619,12 +540,7 @@ public sealed class ClipboardCodecTests
         var (store, revision) = StaircaseSelectionDoc(selected: true);
         var codec = new ClipboardCodec(new WicFactory(), store);
 
-        var payload = await codec.EncodeAsync(
-            revision,
-            ClipboardScope.ActiveLayerInSelection,
-            new LayerId(1),
-            Ct
-        );
+        var payload = await codec.EncodeAsync(revision, ClipboardScope.ActiveLayerInSelection, new LayerId(1), Ct);
 
         var decoded = DecodeDibV5(payload, store);
         Assert.Equal((0, 0, 255, 255), At(decoded, 0, 0)); // fully covered: the named layer's own red
@@ -653,12 +569,7 @@ public sealed class ClipboardCodecTests
         var (store, revision) = StaircaseSelectionDoc(selected: false);
         var codec = new ClipboardCodec(new WicFactory(), store);
 
-        var payload = await codec.EncodeAsync(
-            revision,
-            ClipboardScope.ActiveLayerInSelection,
-            new LayerId(1),
-            Ct
-        );
+        var payload = await codec.EncodeAsync(revision, ClipboardScope.ActiveLayerInSelection, new LayerId(1), Ct);
 
         var decoded = DecodeDibV5(payload, store);
         Assert.Equal((0, 0, 255, 255), At(decoded, 0, 0)); // red: layer 1, not the topmost green

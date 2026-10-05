@@ -7,10 +7,7 @@ namespace Darkraise.Imaging.Tests.Develop;
 public sealed class CoarseResultTests
 {
     private static void Near(float expected, float actual, float tolerance) =>
-        Assert.True(
-            MathF.Abs(expected - actual) <= tolerance,
-            $"{actual} is not within {tolerance} of {expected}"
-        );
+        Assert.True(MathF.Abs(expected - actual) <= tolerance, $"{actual} is not within {tolerance} of {expected}");
 
     [Theory]
     [InlineData(6000, 4000, 3)]
@@ -25,22 +22,14 @@ public sealed class CoarseResultTests
     public void TheCoarseLevel_IsTheFirstWhoseLongEdgeFits(int width, int height, int level) =>
         Assert.Equal(level, CoarseLevel.For(new SizeI(width, height)));
 
-    private static DevelopParameters Base =>
-        DevelopParameters.Defaults with
-        {
-            Presence = new PresenceSettings { Clarity = 20 },
-        };
+    private static DevelopParameters Base => DevelopParameters.Defaults with { Presence = new PresenceSettings { Clarity = 20 } };
 
     private static DevelopParameters Changed(string what) =>
         what switch
         {
             "white-balance" => Base with
             {
-                WhiteBalance = new WhiteBalanceSettings
-                {
-                    Mode = WhiteBalanceMode.Custom,
-                    TemperatureK = 5000,
-                },
+                WhiteBalance = new WhiteBalanceSettings { Mode = WhiteBalanceMode.Custom, TemperatureK = 5000 },
             },
             "exposure" => Base with { Tone = new ToneSettings { ExposureEv = 1 } },
             "profile" => Base with { CameraProfileId = "abc" },
@@ -56,10 +45,7 @@ public sealed class CoarseResultTests
             {
                 Presence = new PresenceSettings { Clarity = 20, Vibrance = 30 },
             },
-            "detail" => Base with
-            {
-                Detail = new DetailSettings { Sharpening = new SharpeningSettings { Amount = 50 } },
-            },
+            "detail" => Base with { Detail = new DetailSettings { Sharpening = new SharpeningSettings { Amount = 50 } } },
             _ => throw new ArgumentOutOfRangeException(nameof(what)),
         };
 
@@ -75,18 +61,11 @@ public sealed class CoarseResultTests
     [InlineData("vibrance", false)]
     [InlineData("detail", false)]
     public void TheCoarseKey_ChangesOnlyWithWhatTheCoarsePassReads(string what, bool changes) =>
-        Assert.Equal(
-            changes,
-            CoarseKey.For(Base, PixelDepth.Unorm8)
-                != CoarseKey.For(Changed(what), PixelDepth.Unorm8)
-        );
+        Assert.Equal(changes, CoarseKey.For(Base, PixelDepth.Unorm8) != CoarseKey.For(Changed(what), PixelDepth.Unorm8));
 
     [Fact]
     public void TheCoarseKey_ChangesWithDepth() =>
-        Assert.NotEqual(
-            CoarseKey.For(Base, PixelDepth.Unorm8),
-            CoarseKey.For(Base, PixelDepth.Unorm16)
-        );
+        Assert.NotEqual(CoarseKey.For(Base, PixelDepth.Unorm8), CoarseKey.For(Base, PixelDepth.Unorm16));
 
     [Fact]
     public void AtItsOwnLevel_AMapReadsItsPixel()

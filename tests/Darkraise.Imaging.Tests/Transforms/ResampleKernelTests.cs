@@ -1,8 +1,8 @@
 using System.Runtime.InteropServices;
-using Darkraise.Imaging.Transforms;
-using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms;
 using Xunit;
 using RectI = Darkraise.Imaging.Primitives.RectI;
 
@@ -56,16 +56,9 @@ public sealed class ResampleKernelTests
     [Fact]
     public void PureScale_SeparableTwoPass_MatchesDirectWithinTolerance()
     {
-        var spec = VerificationAssets
-            .Locate()
-            .Tolerances.For("transforms", "scale-half", BitDepth.Eight);
+        var spec = VerificationAssets.Locate().Tolerances.For("transforms", "scale-half", BitDepth.Eight);
         var store = NewStore();
-        var src = Build8(
-            new SizeI(128, 128),
-            (x, y) => (32 + x, 32 + y, 128, 255),
-            store,
-            out var srcDelta
-        );
+        var src = Build8(new SizeI(128, 128), (x, y) => (32 + x, 32 + y, 128, 255), store, out var srcDelta);
         var model = TransformModel.Affine(Matrix3x2D.Scale(0.5, 0.5));
         var dest = new RectI(0, 0, 64, 64);
 
@@ -102,12 +95,7 @@ public sealed class ResampleKernelTests
     public void RotateThenInverseRotate_ApproximatesIdentityInInterior()
     {
         var store = NewStore();
-        var src = Build8(
-            new SizeI(128, 128),
-            (x, y) => (64 + x / 2, 64 + y / 2, 100, 255),
-            store,
-            out var srcDelta
-        );
+        var src = Build8(new SizeI(128, 128), (x, y) => (64 + x / 2, 64 + y / 2, 100, 255), store, out var srcDelta);
         var center = new PointD(64, 64);
         double theta = Math.PI / 12; // 15°
         var bounds = new RectI(0, 0, 128, 128);
@@ -252,9 +240,7 @@ public sealed class ResampleKernelTests
 
     private static (int R, int G, int B, int A) ReadRgba(TileSurface s, int x, int y)
     {
-        using var lease = s.ReadTile(
-            new TileIndex(x / TileFormat.TileSize, y / TileFormat.TileSize)
-        );
+        using var lease = s.ReadTile(new TileIndex(x / TileFormat.TileSize, y / TileFormat.TileSize));
         int lx = x % TileFormat.TileSize,
             ly = y % TileFormat.TileSize;
         int i = (ly * TileFormat.TileSize + lx) * 4;
@@ -264,9 +250,7 @@ public sealed class ResampleKernelTests
 
     private static (int R, int G, int B, int A) ReadRgba16(TileSurface s, int x, int y)
     {
-        using var lease = s.ReadTile(
-            new TileIndex(x / TileFormat.TileSize, y / TileFormat.TileSize)
-        );
+        using var lease = s.ReadTile(new TileIndex(x / TileFormat.TileSize, y / TileFormat.TileSize));
         var px = MemoryMarshal.Cast<byte, ushort>(lease.Pixels.ToArray());
         int lx = x % TileFormat.TileSize,
             ly = y % TileFormat.TileSize;

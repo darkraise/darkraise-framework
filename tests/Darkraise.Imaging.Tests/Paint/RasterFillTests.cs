@@ -1,11 +1,11 @@
 using System.Collections.Immutable;
 using System.Runtime.InteropServices;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Ops.Paint;
 using Darkraise.Imaging.Ops.Paint.Commands;
-using Darkraise.Imaging.Selections;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Tiles;
 using Xunit;
 
@@ -34,26 +34,12 @@ public sealed class RasterFillTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static LayerCommon Common(uint id, LayerLocks locks = LayerLocks.None) =>
-        new(
-            new LayerId(id),
-            $"L{id}",
-            true,
-            1f,
-            1f,
-            BlendMode.Normal,
-            locks,
-            false,
-            null,
-            LayerEffectStack.Empty,
-            id
-        );
+        new(new LayerId(id), $"L{id}", true, 1f, 1f, BlendMode.Normal, locks, false, null, LayerEffectStack.Empty, id);
 
-    private static ulong Pack(ColorRgba c) =>
-        (ulong)c.B | ((ulong)c.G << 8) | ((ulong)c.R << 16) | ((ulong)c.A << 24);
+    private static ulong Pack(ColorRgba c) => (ulong)c.B | ((ulong)c.G << 8) | ((ulong)c.R << 16) | ((ulong)c.A << 24);
 
     private static ulong Pack16(ColorRgba c) =>
         (ulong)(ushort)(c.B * 257)
@@ -126,8 +112,7 @@ public sealed class RasterFillTests
 
     private static DocumentSelection NoSelection => DocumentSelection.Empty;
 
-    private static DocumentSelection From(MaskSurface mask) =>
-        new(SelectionState.FromMask(mask, 1), null, null);
+    private static DocumentSelection From(MaskSurface mask) => new(SelectionState.FromMask(mask, 1), null, null);
 
     private static (int B, int G, int R, int A) ReadPixel(Document doc, uint id, int x, int y)
     {
@@ -156,19 +141,9 @@ public sealed class RasterFillTests
     {
         await using var engine = NewEngine();
         var canvas = new SizeI(8, 8);
-        var doc = DocWith(
-            engine,
-            canvas,
-            NoSelection,
-            ColorDepth.Bpc8,
-            UniformRaster(1, White, canvas, engine.Store)
-        );
+        var doc = DocWith(engine, canvas, NoSelection, ColorDepth.Bpc8, UniformRaster(1, White, canvas, engine.Store));
 
-        var result = await doc.ExecuteAsync(
-            new FillSelectionCommand(new LayerId(1), Black, 1f),
-            null,
-            Ct
-        );
+        var result = await doc.ExecuteAsync(new FillSelectionCommand(new LayerId(1), Black, 1f), null, Ct);
 
         Assert.True(result.Succeeded);
         // No selection reads as full coverage everywhere (doc 04 §Coverage contract), so every pixel
@@ -195,11 +170,7 @@ public sealed class RasterFillTests
             UniformRaster(1, White, canvas, engine.Store)
         );
 
-        var result = await doc.ExecuteAsync(
-            new FillSelectionCommand(new LayerId(1), Black, 1f),
-            null,
-            Ct
-        );
+        var result = await doc.ExecuteAsync(new FillSelectionCommand(new LayerId(1), Black, 1f), null, Ct);
 
         Assert.True(result.Succeeded);
         // Fully covered: the fill.
@@ -244,31 +215,13 @@ public sealed class RasterFillTests
             ColorDepth.Bpc8,
             UniformRaster(1, White, canvas, engine.Store)
         );
-        var throughOpacity = DocWith(
-            engine,
-            canvas,
-            NoSelection,
-            ColorDepth.Bpc8,
-            UniformRaster(1, White, canvas, engine.Store)
-        );
+        var throughOpacity = DocWith(engine, canvas, NoSelection, ColorDepth.Bpc8, UniformRaster(1, White, canvas, engine.Store));
 
         Assert.True(
-            (
-                await throughSelection.ExecuteAsync(
-                    new FillSelectionCommand(new LayerId(1), Black, 1f),
-                    null,
-                    Ct
-                )
-            ).Succeeded
+            (await throughSelection.ExecuteAsync(new FillSelectionCommand(new LayerId(1), Black, 1f), null, Ct)).Succeeded
         );
         Assert.True(
-            (
-                await throughOpacity.ExecuteAsync(
-                    new FillSelectionCommand(new LayerId(1), Black, C / 255f),
-                    null,
-                    Ct
-                )
-            ).Succeeded
+            (await throughOpacity.ExecuteAsync(new FillSelectionCommand(new LayerId(1), Black, C / 255f), null, Ct)).Succeeded
         );
 
         var bySelection = ReadPixel(throughSelection, 1, 3, 3);
@@ -294,11 +247,7 @@ public sealed class RasterFillTests
             UniformRaster(1, White, canvas, engine.Store, is16: true)
         );
 
-        var result = await doc.ExecuteAsync(
-            new FillSelectionCommand(new LayerId(1), Black, 1f),
-            null,
-            Ct
-        );
+        var result = await doc.ExecuteAsync(new FillSelectionCommand(new LayerId(1), Black, 1f), null, Ct);
 
         Assert.True(result.Succeeded);
         // 255 widens to 65535 exactly (×257), so an opaque fill lands on the rail rather than near it.
@@ -317,19 +266,9 @@ public sealed class RasterFillTests
         // Two tiles wide; the selection lives entirely in the first.
         var canvas = new SizeI(T * 2, T);
         var mask = Staircase(new SizeI(T * 2, T), engine.Store);
-        var doc = DocWith(
-            engine,
-            canvas,
-            From(mask),
-            ColorDepth.Bpc8,
-            UniformRaster(1, White, canvas, engine.Store)
-        );
+        var doc = DocWith(engine, canvas, From(mask), ColorDepth.Bpc8, UniformRaster(1, White, canvas, engine.Store));
 
-        var result = await doc.ExecuteAsync(
-            new FillSelectionCommand(new LayerId(1), Black, 1f),
-            null,
-            Ct
-        );
+        var result = await doc.ExecuteAsync(new FillSelectionCommand(new LayerId(1), Black, 1f), null, Ct);
 
         Assert.True(result.Succeeded);
         var surface = ((RasterLayer)doc.CurrentRevision.FindLayer(new LayerId(1))!).Surface;
@@ -358,11 +297,7 @@ public sealed class RasterFillTests
             UniformRaster(1, White, new SizeI(8, 8), engine.Store, offset: new PointI(4, 4))
         );
 
-        var result = await doc.ExecuteAsync(
-            new FillSelectionCommand(new LayerId(1), Black, 1f),
-            null,
-            Ct
-        );
+        var result = await doc.ExecuteAsync(new FillSelectionCommand(new LayerId(1), Black, 1f), null, Ct);
 
         Assert.True(result.Succeeded);
         Assert.Equal((0, 0, 0, 255), ReadPixel(doc, 1, 10, 10));
@@ -381,11 +316,7 @@ public sealed class RasterFillTests
             UniformRaster(1, White, canvas, engine.Store, locks: LayerLocks.Pixels)
         );
 
-        var result = await doc.ExecuteAsync(
-            new FillSelectionCommand(new LayerId(1), Black, 1f),
-            null,
-            Ct
-        );
+        var result = await doc.ExecuteAsync(new FillSelectionCommand(new LayerId(1), Black, 1f), null, Ct);
 
         Assert.False(result.Succeeded);
         Assert.Equal((255, 255, 255, 255), ReadPixel(doc, 1, 0, 0));
@@ -393,14 +324,7 @@ public sealed class RasterFillTests
 
     private sealed class HalfTransparentRed : IFillSource
     {
-        public void Sample16(
-            double docX,
-            double docY,
-            out int r16,
-            out int g16,
-            out int b16,
-            out int a16
-        )
+        public void Sample16(double docX, double docY, out int r16, out int g16, out int b16, out int a16)
         {
             r16 = 65535;
             g16 = 0;
@@ -416,14 +340,8 @@ public sealed class RasterFillTests
         protected internal override DocumentRevision Apply(CommandContext ctx)
         {
             var layer = (RasterLayer)ctx.Revision.FindLayer(target)!;
-            var filled = RasterFill
-                .Apply(ctx, layer, null, 1f, source, dither: false, FillComposite.Replace)!
-                .Value;
-            var root = TreeOps.Replace(
-                ctx.Revision.Root,
-                layer.Id,
-                layer.WithSurface(filled.Surface, layer.Offset)
-            );
+            var filled = RasterFill.Apply(ctx, layer, null, 1f, source, dither: false, FillComposite.Replace)!.Value;
+            var root = TreeOps.Replace(ctx.Revision.Root, layer.Id, layer.WithSurface(filled.Surface, layer.Offset));
             return ctx.With(root: root);
         }
     }
@@ -446,11 +364,7 @@ public sealed class RasterFillTests
             UniformRaster(1, White, canvas, engine.Store, is16: true)
         );
 
-        var result = await doc.ExecuteAsync(
-            new ReplaceFillCommand(new LayerId(1), new HalfTransparentRed()),
-            null,
-            Ct
-        );
+        var result = await doc.ExecuteAsync(new ReplaceFillCommand(new LayerId(1), new HalfTransparentRed()), null, Ct);
 
         Assert.True(result.Succeeded);
         Assert.Equal((0, 0, 65535, 32768), ReadPixel16(doc, 1, 3, 3));
@@ -469,11 +383,7 @@ public sealed class RasterFillTests
             UniformRaster(1, White, canvas, engine.Store, is16: true)
         );
 
-        await doc.ExecuteAsync(
-            new ReplaceFillCommand(new LayerId(1), new HalfTransparentRed()),
-            null,
-            Ct
-        );
+        await doc.ExecuteAsync(new ReplaceFillCommand(new LayerId(1), new HalfTransparentRed()), null, Ct);
 
         // (1,0) is half covered: alpha lands halfway between 65535 and 32768.
         var (_, _, _, a) = ReadPixel16(doc, 1, 1, 0);

@@ -2,13 +2,13 @@ using System.Collections.Immutable;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
+using Darkraise.Imaging;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Dfp;
 using Darkraise.Imaging.Formats.Hardening;
-using Darkraise.Imaging.Testing;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Testing;
 using Xunit;
 using EngineCrc32 = Darkraise.Imaging.Formats.Dfp.Crc32;
 
@@ -29,8 +29,7 @@ public sealed class MalformedCorpusTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
 
     // ---- the corpus-driven suite --------------------------------------------------------------------------
 
@@ -211,8 +210,7 @@ public sealed class MalformedCorpusTests
         );
     }
 
-    private static string ResolveFixture(string fileName) =>
-        VerificationAssets.Locate().Resolve(CorpusAssetId, fileName);
+    private static string ResolveFixture(string fileName) => VerificationAssets.Locate().Resolve(CorpusAssetId, fileName);
 
     // ---- fixture generation ----------------------------------------------------------------------------------
     //
@@ -232,30 +230,12 @@ public sealed class MalformedCorpusTests
         string dir = Path.Combine(assets.Root, asset.PathGlob[..slash]);
         Directory.CreateDirectory(dir);
 
-        File.WriteAllBytes(
-            Path.Combine(dir, "tile-inflate-overshoot.dfp"),
-            BuildTileInflateOvershootBytes()
-        );
-        File.WriteAllBytes(
-            Path.Combine(dir, "absurd-dimensions.dfp"),
-            BuildAbsurdDimensionsBytes()
-        );
-        File.WriteAllBytes(
-            Path.Combine(dir, "truncated-manifest.dfp"),
-            BuildTruncatedManifestBytes()
-        );
-        File.WriteAllBytes(
-            Path.Combine(dir, "absurd-layer-count.dfp"),
-            BuildAbsurdLayerCountBytes()
-        );
-        File.WriteAllBytes(
-            Path.Combine(dir, "manifest-declares-oversized.dfp"),
-            BuildManifestDeclaresOversizedBytes()
-        );
-        File.WriteAllBytes(
-            Path.Combine(dir, "mimetype-declares-undersized.dfp"),
-            BuildMimetypeDeclaresUndersizedBytes()
-        );
+        File.WriteAllBytes(Path.Combine(dir, "tile-inflate-overshoot.dfp"), BuildTileInflateOvershootBytes());
+        File.WriteAllBytes(Path.Combine(dir, "absurd-dimensions.dfp"), BuildAbsurdDimensionsBytes());
+        File.WriteAllBytes(Path.Combine(dir, "truncated-manifest.dfp"), BuildTruncatedManifestBytes());
+        File.WriteAllBytes(Path.Combine(dir, "absurd-layer-count.dfp"), BuildAbsurdLayerCountBytes());
+        File.WriteAllBytes(Path.Combine(dir, "manifest-declares-oversized.dfp"), BuildManifestDeclaresOversizedBytes());
+        File.WriteAllBytes(Path.Combine(dir, "mimetype-declares-undersized.dfp"), BuildMimetypeDeclaresUndersizedBytes());
     }
 
     // A sink-size bound, not ratio-based bomb detection: DeflateTileCodec's guard
@@ -283,13 +263,9 @@ public sealed class MalformedCorpusTests
                 Name = "Root",
                 BlendMode = "PassThrough",
             },
-            AlphaChannels = ImmutableArray.Create(
-                new DfpAlphaChannelDto(1, "Overshoot", SurfaceId: 0)
-            ),
+            AlphaChannels = ImmutableArray.Create(new DfpAlphaChannelDto(1, "Overshoot", SurfaceId: 0)),
             TileMap = new DfpTileMap(
-                ImmutableArray.Create(
-                    new DfpTileEntry(0, 0, 0, "Deflate", 0, 0, compressed.Length, crc, 0)
-                )
+                ImmutableArray.Create(new DfpTileEntry(0, 0, 0, "Deflate", 0, 0, compressed.Length, crc, 0))
             ),
         };
         return BuildContainer(manifest, tiles: [("tiles/000001.bin", compressed)]);
@@ -336,10 +312,7 @@ public sealed class MalformedCorpusTests
             },
             TileMap = new DfpTileMap(ImmutableArray<DfpTileEntry>.Empty),
         };
-        byte[] full = JsonSerializer.SerializeToUtf8Bytes(
-            manifest,
-            DfpJsonContext.Default.DfpManifest
-        );
+        byte[] full = JsonSerializer.SerializeToUtf8Bytes(manifest, DfpJsonContext.Default.DfpManifest);
         byte[] truncated = full[..(full.Length / 2)];
         return BuildContainer(manifest: null, rawManifestBytes: truncated);
     }
@@ -384,11 +357,7 @@ public sealed class MalformedCorpusTests
     private static byte[] BuildManifestDeclaresOversizedBytes()
     {
         byte[] container = BuildContainer(manifest: null, rawManifestBytes: new byte[256]);
-        return ForgeEntryDeclaredSize(
-            container,
-            "manifest.json",
-            lie: (uint)(FormatCaps.ManifestBytes + 1024)
-        );
+        return ForgeEntryDeclaredSize(container, "manifest.json", lie: (uint)(FormatCaps.ManifestBytes + 1024));
     }
 
     // The inverse lie: the "mimetype" entry's real content (300 bytes) genuinely exceeds DfpReader's
@@ -440,24 +409,12 @@ public sealed class MalformedCorpusTests
     {
         byte[]? json =
             rawManifestBytes
-            ?? (
-                manifest is null
-                    ? null
-                    : JsonSerializer.SerializeToUtf8Bytes(
-                        manifest,
-                        DfpJsonContext.Default.DfpManifest
-                    )
-            );
+            ?? (manifest is null ? null : JsonSerializer.SerializeToUtf8Bytes(manifest, DfpJsonContext.Default.DfpManifest));
 
         using var ms = new MemoryStream();
         using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
         {
-            WriteEntry(
-                zip,
-                "mimetype",
-                mimetypeBytes ?? "application/x-darkfoto"u8.ToArray(),
-                CompressionLevel.NoCompression
-            );
+            WriteEntry(zip, "mimetype", mimetypeBytes ?? "application/x-darkfoto"u8.ToArray(), CompressionLevel.NoCompression);
             if (json is not null)
                 WriteEntry(zip, "manifest.json", json, CompressionLevel.Optimal);
             if (tiles is not null)
@@ -470,22 +427,9 @@ public sealed class MalformedCorpusTests
     // ZipArchive.CreateEntry stamps LastWriteTime = DateTimeOffset.Now by default, which would make every
     // regenerated fixture differ byte-for-byte from the committed blob even when the builder that
     // produced it is unchanged. Pinning it to a fixed epoch makes regeneration reproducible.
-    private static readonly DateTimeOffset FixedEntryTimestamp = new(
-        2020,
-        1,
-        1,
-        0,
-        0,
-        0,
-        TimeSpan.Zero
-    );
+    private static readonly DateTimeOffset FixedEntryTimestamp = new(2020, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
-    private static void WriteEntry(
-        ZipArchive zip,
-        string name,
-        byte[] bytes,
-        CompressionLevel level
-    )
+    private static void WriteEntry(ZipArchive zip, string name, byte[] bytes, CompressionLevel level)
     {
         var entry = zip.CreateEntry(name, level);
         entry.LastWriteTime = FixedEntryTimestamp;

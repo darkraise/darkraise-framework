@@ -1,10 +1,10 @@
 using System;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Formats.Dcp;
 using Darkraise.Imaging.Formats.Raw;
-using Darkraise.Imaging.Tests.Formats;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Tests.Formats;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Develop;
@@ -55,17 +55,12 @@ public sealed class DevelopTableOracleTests
     // The blend weight, by contrast, IS under test on the HueSatMap arm: it is derived independently
     // in OracleSupport.WeightAt, without calling DcpProfile or DcpIlluminant, so this gate does not
     // compare the engine's own weighting against itself.
-    private static readonly double Weight = OracleSupport.WeightAt(
-        ProfileBytes,
-        AsShotTemperatureK
-    );
+    private static readonly double Weight = OracleSupport.WeightAt(ProfileBytes, AsShotTemperatureK);
 
     // Resolved once, matching CompiledDevelopPlan's own reason for hoisting this (its comment: "the
     // HueSatMap blend allocates about 32 KB for a real Adobe profile, which is nothing per compile and
     // ruinous per sample").
-    private static readonly DcpColorTable EngineHueSatMap = Profile.HueSatMapAt(
-        AsShotTemperatureK
-    )!;
+    private static readonly DcpColorTable EngineHueSatMap = Profile.HueSatMapAt(AsShotTemperatureK)!;
 
     // Twenty-two working-space sample points spanning neutral, near-neutral, mid-saturation and
     // saturated, the highlight headroom D53 preserves, the twenty-first point (all three

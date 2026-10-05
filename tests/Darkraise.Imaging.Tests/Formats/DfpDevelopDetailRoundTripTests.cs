@@ -30,11 +30,7 @@ public sealed class DfpDevelopDetailRoundTripTests
             },
         };
 
-    private static DevelopParameters Plain =>
-        DevelopParameters.Defaults with
-        {
-            Tone = new ToneSettings { ExposureEv = -0.5 },
-        };
+    private static DevelopParameters Plain => DevelopParameters.Defaults with { Tone = new ToneSettings { ExposureEv = -0.5 } };
 
     private static async Task<JsonElement> SavedParametersAsync(string path)
     {

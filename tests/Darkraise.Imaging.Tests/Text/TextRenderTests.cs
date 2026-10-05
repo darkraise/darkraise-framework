@@ -1,11 +1,11 @@
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Text;
-using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Rendering;
+using Darkraise.Imaging.Testing;
+using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Tiles;
 using Xunit;
 using EngineRectI = Darkraise.Imaging.Primitives.RectI;
@@ -89,10 +89,7 @@ public sealed class TextRenderTests
         var golden = BootstrapOrLoad(assets, "point-48-16.png", a);
         var tol = assets.Tolerances.For("text", "point-render", BitDepth.Sixteen);
         var diff = ImageCompare.Diff(a, golden, tol);
-        Assert.True(
-            diff.Pass,
-            $"point 16-bit: maxDelta={diff.MaxDelta} meanDelta={diff.MeanDelta}"
-        );
+        Assert.True(diff.Pass, $"point 16-bit: maxDelta={diff.MaxDelta} meanDelta={diff.MeanDelta}");
     }
 
     [Fact]
@@ -118,11 +115,7 @@ public sealed class TextRenderTests
         Assert.True(bounds.Width > 0 && bounds.Height > 0, $"bounds={bounds}");
     }
 
-    private static PixelBuffer BootstrapOrLoad(
-        VerificationAssets assets,
-        string name,
-        in PixelBuffer actual
-    )
+    private static PixelBuffer BootstrapOrLoad(VerificationAssets assets, string name, in PixelBuffer actual)
     {
         string path = Path.Combine(assets.Root, "golden", "text", name);
         if (!File.Exists(path))
@@ -144,9 +137,7 @@ public sealed class TextRenderTests
         using (var writer = new SurfaceWriter(surface, store))
         {
             var region = new EngineRectI(0, 0, size.Width, size.Height);
-            content.Rasterize(
-                new ContentRasterRequest(region, 1.0, writer, CancellationToken.None)
-            );
+            content.Rasterize(new ContentRasterRequest(region, 1.0, writer, CancellationToken.None));
             result = writer.Complete(out var delta);
             delta.Dispose();
         }
@@ -156,12 +147,7 @@ public sealed class TextRenderTests
     private static PixelBuffer ReadSurface(TileSurface surface, SizeI size, ColorDepth depth)
     {
         bool wide = depth == ColorDepth.Bpc16;
-        var buffer = PixelBuffer.Allocate(
-            size.Width,
-            size.Height,
-            4,
-            wide ? BitDepth.Sixteen : BitDepth.Eight
-        );
+        var buffer = PixelBuffer.Allocate(size.Width, size.Height, 4, wide ? BitDepth.Sixteen : BitDepth.Eight);
         var (tilesX, tilesY) = TileMath.TileCount(size);
         for (int ty = 0; ty < tilesY; ty++)
         for (int tx = 0; tx < tilesX; tx++)
@@ -198,6 +184,5 @@ public sealed class TextRenderTests
         return buffer;
     }
 
-    private static string Hash(in PixelBuffer buffer) =>
-        Convert.ToHexString(SHA256.HashData(buffer.Data));
+    private static string Hash(in PixelBuffer buffer) => Convert.ToHexString(SHA256.HashData(buffer.Data));
 }

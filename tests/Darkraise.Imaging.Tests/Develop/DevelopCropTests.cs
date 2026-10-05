@@ -81,15 +81,9 @@ public sealed class DevelopCropTests
     [Fact]
     public void FromCommittedThenResolve_IsTheSameMap_ForAComposedGeometry()
     {
-        var composed = new DevelopGeometry(
-            DevelopOrientation.MirrorHorizontal,
-            -7.25,
-            new PointD(-31.5, 12.25)
-        );
+        var composed = new DevelopGeometry(DevelopOrientation.MirrorHorizontal, -7.25, new PointD(-31.5, 12.25));
         var state = StateOver(new SizeI(512, 384), composed);
-        var (g, canvas, _) = DevelopCrop
-            .FromCommitted(state, new SizeI(420, 300))
-            .Resolve(state, false);
+        var (g, canvas, _) = DevelopCrop.FromCommitted(state, new SizeI(420, 300)).Resolve(state, false);
         Assert.True(DevelopCrop.SameMap(composed, g, new SizeI(512, 384)));
         Assert.Equal(new SizeI(420, 300), canvas);
     }

@@ -1,27 +1,19 @@
 ﻿using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
-using Darkraise.Imaging.Text;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Text;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Text;
 
 public sealed class TextEditSessionTests
 {
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static Task<Document> NewDoc(EngineRuntime e, CancellationToken ct) =>
-        e.Documents.CreateAsync(
-            new SizeI(400, 200),
-            72,
-            ColorDepth.Bpc8,
-            ColorProfileId.SRgb,
-            BackgroundFill.Transparent,
-            ct
-        );
+        e.Documents.CreateAsync(new SizeI(400, 200), 72, ColorDepth.Bpc8, ColorProfileId.SRgb, BackgroundFill.Transparent, ct);
 
     private static TextStyle Style(double sizePt) =>
         new()
@@ -36,9 +28,7 @@ public sealed class TextEditSessionTests
 
     private static async Task<LayerId> AddTextLayer(Document doc, string text, CancellationToken ct)
     {
-        using var s = doc.BeginTextEdit(
-            TextEditDescriptor.NewPointText(new PointD(10, 40), Style(24))
-        );
+        using var s = doc.BeginTextEdit(TextEditDescriptor.NewPointText(new PointD(10, 40), Style(24)));
         s.InsertText(text);
         await s.CommitAsync(ct);
         return doc.CurrentRevision.Root.Children[^1].Id;
@@ -53,9 +43,7 @@ public sealed class TextEditSessionTests
         // reproduce grapheme-aware backspace and delete-over-a-selection to stay right.
         await using var e = NewEngine();
         var doc = await NewDoc(e, TestContext.Current.CancellationToken);
-        using var s = doc.BeginTextEdit(
-            TextEditDescriptor.NewPointText(new PointD(20, 80), Style(24))
-        );
+        using var s = doc.BeginTextEdit(TextEditDescriptor.NewPointText(new PointD(20, 80), Style(24)));
 
         Assert.False(s.HasInk); // a session that has been opened and not typed into
 
@@ -103,9 +91,7 @@ public sealed class TextEditSessionTests
         const string chao = "Chào"; // Vietnamese, 'à' as a + combining grave
         await using var e = NewEngine();
         var doc = await NewDoc(e, TestContext.Current.CancellationToken);
-        using var s = doc.BeginTextEdit(
-            TextEditDescriptor.NewPointText(new PointD(20, 80), Style(48))
-        );
+        using var s = doc.BeginTextEdit(TextEditDescriptor.NewPointText(new PointD(20, 80), Style(48)));
         s.InsertText(chao);
         var result = await s.CommitAsync(TestContext.Current.CancellationToken);
         Assert.True(result.Succeeded);
@@ -132,9 +118,7 @@ public sealed class TextEditSessionTests
         await using var e = NewEngine();
         var doc = await NewDoc(e, TestContext.Current.CancellationToken);
         var background = doc.CurrentRevision.Root.Children[0].Id; // the raster background layer
-        var ex = Assert.Throws<InvalidLayerOperationException>(() =>
-            doc.BeginTextEdit(TextEditDescriptor.ForLayer(background))
-        );
+        var ex = Assert.Throws<InvalidLayerOperationException>(() => doc.BeginTextEdit(TextEditDescriptor.ForLayer(background)));
         Assert.Equal(LayerOperationError.NotAText, ex.Reason);
     }
 
@@ -143,8 +127,7 @@ public sealed class TextEditSessionTests
     {
         await using var e = NewEngine();
         var doc = await NewDoc(e, TestContext.Current.CancellationToken);
-        using var s = (TextEditSession)
-            doc.BeginTextEdit(TextEditDescriptor.NewPointText(new PointD(20, 80), Style(48)));
+        using var s = (TextEditSession)doc.BeginTextEdit(TextEditDescriptor.NewPointText(new PointD(20, 80), Style(48)));
         s.InsertText("áb"); // 'á' as a + combining acute (2 UTF-16 units, one cluster), then 'b'
         s.MoveCaret(CaretMove.DocStart, extend: false);
 
@@ -157,8 +140,7 @@ public sealed class TextEditSessionTests
     {
         await using var e = NewEngine();
         var doc = await NewDoc(e, TestContext.Current.CancellationToken);
-        using var s = (TextEditSession)
-            doc.BeginTextEdit(TextEditDescriptor.NewPointText(new PointD(20, 80), Style(48)));
+        using var s = (TextEditSession)doc.BeginTextEdit(TextEditDescriptor.NewPointText(new PointD(20, 80), Style(48)));
         s.InsertText("áb"); // 'á' as a + combining acute (2 UTF-16 units, one cluster), then 'b'; caret at 3
 
         s.MoveCaret(CaretMove.CharBack, extend: false); // one grapheme back: past 'b' only
@@ -173,8 +155,7 @@ public sealed class TextEditSessionTests
     {
         await using var e = NewEngine();
         var doc = await NewDoc(e, TestContext.Current.CancellationToken);
-        using var s = (TextEditSession)
-            doc.BeginTextEdit(TextEditDescriptor.NewPointText(new PointD(20, 80), Style(48)));
+        using var s = (TextEditSession)doc.BeginTextEdit(TextEditDescriptor.NewPointText(new PointD(20, 80), Style(48)));
         s.InsertText("hello world"); // caret at end (11)
 
         s.MoveCaret(CaretMove.WordBack, extend: false);
@@ -189,8 +170,7 @@ public sealed class TextEditSessionTests
     {
         await using var e = NewEngine();
         var doc = await NewDoc(e, TestContext.Current.CancellationToken);
-        using var s = (TextEditSession)
-            doc.BeginTextEdit(TextEditDescriptor.NewPointText(new PointD(20, 80), Style(48)));
+        using var s = (TextEditSession)doc.BeginTextEdit(TextEditDescriptor.NewPointText(new PointD(20, 80), Style(48)));
         s.InsertText("Hello"); // caret at end (5), anchor also 5
 
         s.MoveCaret(CaretMove.CharBack, extend: true);
@@ -208,8 +188,7 @@ public sealed class TextEditSessionTests
     {
         await using var e = NewEngine();
         var doc = await NewDoc(e, TestContext.Current.CancellationToken);
-        using var s = (TextEditSession)
-            doc.BeginTextEdit(TextEditDescriptor.NewPointText(new PointD(20, 80), Style(48)));
+        using var s = (TextEditSession)doc.BeginTextEdit(TextEditDescriptor.NewPointText(new PointD(20, 80), Style(48)));
         s.InsertText("Hello World"); // caret at end (11)
         s.MoveCaret(CaretMove.DocStart, extend: false);
         for (int i = 0; i < 5; i++)
@@ -231,8 +210,7 @@ public sealed class TextEditSessionTests
     {
         await using var e = NewEngine();
         var doc = await NewDoc(e, TestContext.Current.CancellationToken);
-        using var s = (TextEditSession)
-            doc.BeginTextEdit(TextEditDescriptor.NewPointText(new PointD(20, 80), Style(48)));
+        using var s = (TextEditSession)doc.BeginTextEdit(TextEditDescriptor.NewPointText(new PointD(20, 80), Style(48)));
         s.InsertText("áb"); // 'á' (a + combining acute) then 'b'; caret at end (index 3)
 
         s.DeleteBackward(); // deletes 'b' only
@@ -250,9 +228,7 @@ public sealed class TextEditSessionTests
         await using var e = NewEngine();
         var doc = await NewDoc(e, TestContext.Current.CancellationToken);
         var before = doc.CurrentRevision;
-        using var s = doc.BeginTextEdit(
-            TextEditDescriptor.NewPointText(new PointD(20, 80), Style(48))
-        );
+        using var s = doc.BeginTextEdit(TextEditDescriptor.NewPointText(new PointD(20, 80), Style(48)));
         var result = await s.CommitAsync(TestContext.Current.CancellationToken);
 
         Assert.True(result.Succeeded); // empty commit is a successful no-op
@@ -313,19 +289,14 @@ public sealed class TextEditSessionTests
             TrackingPerMille: null,
             BaselineShiftPt: null
         );
-        using var s = doc.BeginTextEdit(
-            TextEditDescriptor.NewPointText(new PointD(20, 80), Style(48))
-        );
+        using var s = doc.BeginTextEdit(TextEditDescriptor.NewPointText(new PointD(20, 80), Style(48)));
         s.InsertText("Hello");
         s.SelectAll();
         s.SetSelectionRunStyle(overrides);
         await s.CommitAsync(TestContext.Current.CancellationToken);
 
         var layer = (TextLayer)doc.CurrentRevision.Root.Children[^1];
-        Assert.Contains(
-            layer.Content.Runs,
-            r => r.StartUtf16 == 0 && r.LengthUtf16 == 5 && r.Overrides == overrides
-        );
+        Assert.Contains(layer.Content.Runs, r => r.StartUtf16 == 0 && r.LengthUtf16 == 5 && r.Overrides == overrides);
     }
 
     // Pins the traced ShiftRunsForInsert/ShiftRunsForDelete behavior (review adjudication b): an insert
@@ -345,9 +316,7 @@ public sealed class TextEditSessionTests
             TrackingPerMille: null,
             BaselineShiftPt: null
         );
-        using var s = doc.BeginTextEdit(
-            TextEditDescriptor.NewPointText(new PointD(20, 80), Style(48))
-        );
+        using var s = doc.BeginTextEdit(TextEditDescriptor.NewPointText(new PointD(20, 80), Style(48)));
         s.InsertText("Hello World"); // caret at end (11)
         for (int i = 0; i < 5; i++)
             s.MoveCaret(CaretMove.CharBack, extend: true); // select [6,11) = "World"
@@ -365,10 +334,7 @@ public sealed class TextEditSessionTests
         await s.CommitAsync(TestContext.Current.CancellationToken);
         var layer = (TextLayer)doc.CurrentRevision.Root.Children[^1];
         Assert.Equal("Hi Hellrld", layer.Content.Text);
-        Assert.Contains(
-            layer.Content.Runs,
-            r => r.StartUtf16 == 7 && r.LengthUtf16 == 3 && r.Overrides == overrides
-        );
+        Assert.Contains(layer.Content.Runs, r => r.StartUtf16 == 7 && r.LengthUtf16 == 3 && r.Overrides == overrides);
     }
 
     [Fact]
@@ -376,8 +342,7 @@ public sealed class TextEditSessionTests
     {
         await using var e = NewEngine();
         var doc = await NewDoc(e, TestContext.Current.CancellationToken);
-        using var s = (TextEditSession)
-            doc.BeginTextEdit(TextEditDescriptor.NewPointText(new PointD(20, 80), Style(48)));
+        using var s = (TextEditSession)doc.BeginTextEdit(TextEditDescriptor.NewPointText(new PointD(20, 80), Style(48)));
         s.InsertText("ab\ncd"); // two lines; 'c' is at UTF-16 index 3
         s.MoveCaret(CaretMove.DocStart, extend: false);
 
@@ -394,8 +359,7 @@ public sealed class TextEditSessionTests
         await using var e = NewEngine();
         var doc = await NewDoc(e, TestContext.Current.CancellationToken);
         var anchor = new PointD(20, 80);
-        using var s = (TextEditSession)
-            doc.BeginTextEdit(TextEditDescriptor.NewPointText(anchor, Style(48)));
+        using var s = (TextEditSession)doc.BeginTextEdit(TextEditDescriptor.NewPointText(anchor, Style(48)));
         s.InsertText("Hello");
 
         s.SetCaretFromPoint(new PointD(anchor.X - 10, anchor.Y + 2), extend: false);
@@ -411,9 +375,7 @@ public sealed class TextEditSessionTests
         await using var e = NewEngine();
         var doc = await NewDoc(e, TestContext.Current.CancellationToken);
         var background = doc.CurrentRevision.Root.Children[0].Id;
-        Assert.Throws<InvalidLayerOperationException>(() =>
-            doc.BeginTextEdit(TextEditDescriptor.ForLayer(background))
-        );
+        Assert.Throws<InvalidLayerOperationException>(() => doc.BeginTextEdit(TextEditDescriptor.ForLayer(background)));
     }
 
     [Fact]
@@ -428,9 +390,7 @@ public sealed class TextEditSessionTests
             TestContext.Current.CancellationToken
         );
 
-        Assert.Throws<LayerLockedException>(() =>
-            doc.BeginTextEdit(TextEditDescriptor.ForLayer(id))
-        );
+        Assert.Throws<LayerLockedException>(() => doc.BeginTextEdit(TextEditDescriptor.ForLayer(id)));
     }
 
     [Fact]
@@ -440,11 +400,7 @@ public sealed class TextEditSessionTests
         var doc = await NewDoc(e, TestContext.Current.CancellationToken);
         var before = doc.CurrentRevision;
         var beforeRc = before.RefCount;
-        using (
-            var s = doc.BeginTextEdit(
-                TextEditDescriptor.NewPointText(new PointD(20, 80), Style(48))
-            )
-        )
+        using (var s = doc.BeginTextEdit(TextEditDescriptor.NewPointText(new PointD(20, 80), Style(48))))
         {
             Assert.Equal(beforeRc + 1, before.RefCount); // publishing ref + session pin
             s.InsertText("x");
@@ -470,11 +426,7 @@ public sealed class TextEditSessionTests
             Text = "new",
             Style = Style(24),
         };
-        var ok = await doc.ExecuteAsync(
-            new SetTextContentCommand(id, replacement),
-            null,
-            TestContext.Current.CancellationToken
-        );
+        var ok = await doc.ExecuteAsync(new SetTextContentCommand(id, replacement), null, TestContext.Current.CancellationToken);
         Assert.True(ok.Succeeded);
         Assert.Equal("new", ((TextLayer)doc.CurrentRevision.FindLayer(id)!).Content.Text);
 
@@ -495,11 +447,7 @@ public sealed class TextEditSessionTests
         var doc = await NewDoc(e, TestContext.Current.CancellationToken);
         var id = await AddTextLayer(doc, "styled", TestContext.Current.CancellationToken);
 
-        var ok = await doc.ExecuteAsync(
-            new SetTextLayerStyleCommand(id, Style(72)),
-            null,
-            TestContext.Current.CancellationToken
-        );
+        var ok = await doc.ExecuteAsync(new SetTextLayerStyleCommand(id, Style(72)), null, TestContext.Current.CancellationToken);
         Assert.True(ok.Succeeded);
         Assert.Equal(72, ((TextLayer)doc.CurrentRevision.FindLayer(id)!).Content.Style.SizePt);
 
@@ -520,11 +468,7 @@ public sealed class TextEditSessionTests
         var id = await AddTextLayer(doc, "moved", TestContext.Current.CancellationToken);
 
         var m = Matrix3x2D.Translation(5, 7);
-        var ok = await doc.ExecuteAsync(
-            new SetContentTransformCommand(id, m),
-            null,
-            TestContext.Current.CancellationToken
-        );
+        var ok = await doc.ExecuteAsync(new SetContentTransformCommand(id, m), null, TestContext.Current.CancellationToken);
         Assert.True(ok.Succeeded);
         Assert.Equal(m, ((TextLayer)doc.CurrentRevision.FindLayer(id)!).Content.Transform);
 

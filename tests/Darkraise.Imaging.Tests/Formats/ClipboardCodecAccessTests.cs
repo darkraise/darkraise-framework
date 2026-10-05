@@ -14,9 +14,7 @@ public sealed class ClipboardCodecAccessTests
     [Fact]
     public async Task Clipboard_IsPubliclyReachable_AndCachedPerRuntime()
     {
-        await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
         var first = engine.Clipboard;
         var second = engine.Clipboard;
@@ -36,10 +34,7 @@ public sealed class ClipboardCodecAccessTests
 
         byte[] dib = DibV5.Encode(SyntheticImage.BgraWithAlpha(8, 8), new SizeI(8, 8));
         var codec = new ClipboardCodec(new WicFactory(), store);
-        var result = await codec.DecodeAsync(
-            new ClipboardPixels(ClipboardFormat.DibV5, dib, ImmutableArray<string>.Empty),
-            Ct
-        );
+        var result = await codec.DecodeAsync(new ClipboardPixels(ClipboardFormat.DibV5, dib, ImmutableArray<string>.Empty), Ct);
 
         Assert.NotNull(result.Surface);
         Assert.True(store.Pool.ResidentBytes > baseline);

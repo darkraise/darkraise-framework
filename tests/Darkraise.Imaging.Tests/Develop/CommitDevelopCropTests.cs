@@ -1,8 +1,8 @@
 using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
-using Darkraise.Imaging.Transforms.Commands;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Transforms.Commands;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Develop;
@@ -11,11 +11,7 @@ public sealed class CommitDevelopCropTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static DevelopParameters Brighter =>
-        DevelopParameters.Defaults with
-        {
-            Tone = new ToneSettings { ExposureEv = 0.4 },
-        };
+    private static DevelopParameters Brighter => DevelopParameters.Defaults with { Tone = new ToneSettings { ExposureEv = 0.4 } };
 
     private static DevelopCrop Straightened => new(4, new RectD(64 + 90, 128 + 70, 300, 200));
 
@@ -33,10 +29,7 @@ public sealed class CommitDevelopCropTests
 
         Assert.True(result.Succeeded, result.Failure?.Message ?? "the bake was refused");
         Assert.Equal(new SizeI(300, 200), h.Document.CurrentRevision.CanvasSize);
-        DevelopFollowsGeometryTests.AssertOpaquePixelsAgree(
-            preview,
-            DevelopFollowsGeometryTests.CanvasTiles(h.Document)
-        );
+        DevelopFollowsGeometryTests.AssertOpaquePixelsAgree(preview, DevelopFollowsGeometryTests.CanvasTiles(h.Document));
         Assert.Equal(4, h.Document.CurrentRevision.Develop!.Geometry.AngleDegrees, 9);
     }
 
@@ -64,10 +57,7 @@ public sealed class CommitDevelopCropTests
 
         var after = h.Document.CurrentRevision.Develop!.Geometry;
         var d = after.ToDocument(source) * DevelopGeometry.Identity.ToDocument(source).Invert();
-        var expected = SurfaceResample.RotatedBounds(
-            d * Matrix3x2D.Translation(top.Offset.X, top.Offset.Y),
-            top.Surface.Size
-        );
+        var expected = SurfaceResample.RotatedBounds(d * Matrix3x2D.Translation(top.Offset.X, top.Offset.Y), top.Surface.Size);
         var moved = (RasterLayer)h.Document.CurrentRevision.FindLayer(h.TopLayerId)!;
         Assert.Equal(new PointI(expected.X, expected.Y), moved.Offset);
         Assert.Equal(new SizeI(expected.Width, expected.Height), moved.Surface.Size);
@@ -92,10 +82,7 @@ public sealed class CommitDevelopCropTests
     public async Task GuidesShiftWithAWholeCrop_AndAreDroppedByAStraighten()
     {
         using var h = DevelopTestHarness.TexturedDocument(512, 384);
-        await h.Document.ExecuteAsync(
-            new AddGuideCommand(new Guide(new GuideId(1), GuideOrientation.Vertical, 100)),
-            ct: Ct
-        );
+        await h.Document.ExecuteAsync(new AddGuideCommand(new Guide(new GuideId(1), GuideOrientation.Vertical, 100)), ct: Ct);
         await using (var session = await h.Document.BeginDevelopAsync(Ct))
         {
             await session.UpdateAsync(new DevelopSessionValue(Brighter, Whole, false), Ct);
@@ -104,10 +91,7 @@ public sealed class CommitDevelopCropTests
         Assert.Equal(50, h.Document.CurrentRevision.Guides.Single().Position);
 
         await using var again = await h.Document.BeginDevelopAsync(Ct);
-        var crop = DevelopCrop.FromCommitted(
-            h.Document.CurrentRevision.Develop!,
-            h.Document.CurrentRevision.CanvasSize
-        ) with
+        var crop = DevelopCrop.FromCommitted(h.Document.CurrentRevision.Develop!, h.Document.CurrentRevision.CanvasSize) with
         {
             AngleDegrees = 3,
         };

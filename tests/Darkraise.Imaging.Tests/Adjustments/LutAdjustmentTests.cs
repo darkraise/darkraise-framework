@@ -68,9 +68,7 @@ public sealed class LutAdjustmentTests
     public void Curves_KnotPassThrough_MatchesControlPointValue()
     {
         var curve = new CurvesParameters(
-            new CurveDefinition(
-                ImmutableArray.Create(new PointD(0, 0), new PointD(0.2, 0.6), new PointD(1, 1))
-            ),
+            new CurveDefinition(ImmutableArray.Create(new PointD(0, 0), new PointD(0.2, 0.6), new PointD(1, 1))),
             null,
             null,
             null

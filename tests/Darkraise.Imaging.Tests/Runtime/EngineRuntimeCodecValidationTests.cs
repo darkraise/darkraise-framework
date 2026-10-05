@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging.Formats;
-using Darkraise.Imaging.Tests.Formats;
 using Darkraise.Imaging.Gpu;
+using Darkraise.Imaging.Tests.Formats;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Runtime;
@@ -30,10 +30,7 @@ public sealed class EngineRuntimeCodecValidationTests
                     }
                 )
             );
-            Assert.False(
-                Directory.Exists(dir),
-                "the runtime set up its scratch storage before rejecting the plug-in list"
-            );
+            Assert.False(Directory.Exists(dir), "the runtime set up its scratch storage before rejecting the plug-in list");
         }
         finally
         {
@@ -54,7 +51,6 @@ public sealed class EngineRuntimeCodecValidationTests
 
         public bool AdvertisesEncode => false;
 
-        public void Decode(ReadOnlySpan<byte> file, IRasterSink sink, CancellationToken ct) =>
-            throw new NotSupportedException();
+        public void Decode(ReadOnlySpan<byte> file, IRasterSink sink, CancellationToken ct) => throw new NotSupportedException();
     }
 }

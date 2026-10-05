@@ -21,14 +21,7 @@ file static class TestPaths
     }
 
     public static IReadOnlyList<PointD> StraightLine() =>
-        [
-            new PointD(0, 0),
-            new PointD(50, 0),
-            new PointD(130, 0),
-            new PointD(180, 0),
-            new PointD(260, 0),
-            new PointD(310, 0),
-        ];
+        [new PointD(0, 0), new PointD(50, 0), new PointD(130, 0), new PointD(180, 0), new PointD(260, 0), new PointD(310, 0)];
 
     // Recorded (not generated at test time from a live formula) jittery mouse path: a roughly
     // 400px horizontal drag with a ~15px hand-tremor wobble.

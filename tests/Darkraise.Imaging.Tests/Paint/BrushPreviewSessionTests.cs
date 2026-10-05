@@ -1,7 +1,7 @@
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Ops.Paint;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
@@ -21,9 +21,7 @@ file sealed class FillTileCommand(TileIndex tile, byte value) : DocumentCommand
         var s = w.Complete(out var delta);
         ctx.RecordDelta(delta);
         ctx.MarkDirty(new RectI(tile.X * 256, tile.Y * 256, 256, 256));
-        return ctx.With(
-            root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s, node.Offset))
-        );
+        return ctx.With(root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s, node.Offset)));
     }
 }
 
@@ -37,18 +35,10 @@ public sealed class BrushPreviewSessionTests
     // run.
     private static readonly TimeSpan Bound = TimeSpan.FromSeconds(30);
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static Task<Document> NewDoc(EngineRuntime e, int size = 1024) =>
-        e.Documents.CreateAsync(
-            new SizeI(size, size),
-            72,
-            ColorDepth.Bpc8,
-            ColorProfileId.SRgb,
-            BackgroundFill.White,
-            Ct
-        );
+        e.Documents.CreateAsync(new SizeI(size, size), 72, ColorDepth.Bpc8, ColorProfileId.SRgb, BackgroundFill.White, Ct);
 
     private static LayerId Layer(Document doc) => doc.CurrentRevision.Root.Children[0].Id;
 
@@ -70,13 +60,10 @@ public sealed class BrushPreviewSessionTests
     private static void Points(IInteractiveSession s, params (double X, double Y)[] points)
     {
         foreach (var (x, y) in points)
-            s.Update(
-                InteractiveInput.Stroke(new StrokePoint(new PointD(x, y), 1f, PointerKind.Mouse, 0))
-            );
+            s.Update(InteractiveInput.Stroke(new StrokePoint(new PointD(x, y), 1f, PointerKind.Mouse, 0)));
     }
 
-    private static Task Idle(IInteractiveSession s) =>
-        ((InteractiveSession)s).WaitForIdleForTests().WaitAsync(Bound, Ct);
+    private static Task Idle(IInteractiveSession s) => ((InteractiveSession)s).WaitForIdleForTests().WaitAsync(Bound, Ct);
 
     private static byte BlueAt(Document doc, int x, int y)
     {
@@ -227,9 +214,7 @@ public sealed class BrushPreviewSessionTests
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            s.CommitAsync(cancelled.Token).WaitAsync(Bound, Ct)
-        );
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => s.CommitAsync(cancelled.Token).WaitAsync(Bound, Ct));
         await Task.Delay(200, Ct);
 
         Assert.Same(baseline, doc.CurrentRevision);
@@ -243,18 +228,8 @@ public sealed class BrushPreviewSessionTests
     {
         await using var e = NewEngine();
         var doc = await NewDoc(e, 512);
-        foreach (
-            var tile in new[]
-            {
-                new TileIndex(0, 0),
-                new TileIndex(1, 0),
-                new TileIndex(0, 1),
-                new TileIndex(1, 1),
-            }
-        )
-            Assert.True(
-                (await doc.ExecuteAsync(new FillTileCommand(tile, 0x5A), ct: Ct)).Succeeded
-            );
+        foreach (var tile in new[] { new TileIndex(0, 0), new TileIndex(1, 0), new TileIndex(0, 1), new TileIndex(1, 1) })
+            Assert.True((await doc.ExecuteAsync(new FillTileCommand(tile, 0x5A), ct: Ct)).Succeeded);
         var painted = doc.CurrentRevision;
 
         using (var s = doc.BeginBrushStroke(Brush(doc)))

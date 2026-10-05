@@ -9,14 +9,8 @@ public sealed class DevelopDetailParametersTests
     private static DevelopParameters With(string control, double value) =>
         control switch
         {
-            "clarity" => DevelopParameters.Defaults with
-            {
-                Presence = new PresenceSettings { Clarity = value },
-            },
-            "dehaze" => DevelopParameters.Defaults with
-            {
-                Presence = new PresenceSettings { Dehaze = value },
-            },
+            "clarity" => DevelopParameters.Defaults with { Presence = new PresenceSettings { Clarity = value } },
+            "dehaze" => DevelopParameters.Defaults with { Presence = new PresenceSettings { Dehaze = value } },
             "amount" => Sharpen(new SharpeningSettings { Amount = value }),
             "radius" => Sharpen(new SharpeningSettings { Radius = value }),
             "detail" => Sharpen(new SharpeningSettings { Detail = value }),
@@ -83,15 +77,13 @@ public sealed class DevelopDetailParametersTests
     [InlineData("amount", 40)]
     [InlineData("luminance", 20)]
     [InlineData("color", 25)]
-    public void EachNewAmount_BreaksIdentity(string control, double value) =>
-        Assert.False(With(control, value).IsIdentity);
+    public void EachNewAmount_BreaksIdentity(string control, double value) => Assert.False(With(control, value).IsIdentity);
 
     [Theory]
     [InlineData("radius", 2.5)]
     [InlineData("detail", 80)]
     [InlineData("masking", 40)]
-    public void ASharpeningShapeAlone_StaysIdentity(string control, double value) =>
-        Assert.True(With(control, value).IsIdentity);
+    public void ASharpeningShapeAlone_StaysIdentity(string control, double value) => Assert.True(With(control, value).IsIdentity);
 
     [Theory]
     [InlineData("clarity", -100)]
@@ -107,8 +99,7 @@ public sealed class DevelopDetailParametersTests
     [InlineData("masking", 100)]
     [InlineData("luminance", 100)]
     [InlineData("color", 100)]
-    public void TheRangeEnds_Validate(string control, double value) =>
-        With(control, value).Validate();
+    public void TheRangeEnds_Validate(string control, double value) => With(control, value).Validate();
 
     [Theory]
     [InlineData("clarity", -100.5)]
@@ -130,10 +121,7 @@ public sealed class DevelopDetailParametersTests
     [Fact]
     public void AnUntouchedRecord_WritesNoDetailClarityOrDehaze()
     {
-        string json = JsonSerializer.Serialize(
-            DevelopParameters.Defaults,
-            DevelopJsonContext.Default.DevelopParameters
-        );
+        string json = JsonSerializer.Serialize(DevelopParameters.Defaults, DevelopJsonContext.Default.DevelopParameters);
         Assert.DoesNotContain("\"detail\"", json, StringComparison.Ordinal);
         Assert.DoesNotContain("\"clarity\"", json, StringComparison.Ordinal);
         Assert.DoesNotContain("\"dehaze\"", json, StringComparison.Ordinal);
@@ -145,38 +133,23 @@ public sealed class DevelopDetailParametersTests
         var p = With("radius", 2.0);
         string json = JsonSerializer.Serialize(p, DevelopJsonContext.Default.DevelopParameters);
         Assert.Contains("\"detail\"", json, StringComparison.Ordinal);
-        Assert.Equal(
-            p,
-            JsonSerializer.Deserialize(json, DevelopJsonContext.Default.DevelopParameters)
-        );
+        Assert.Equal(p, JsonSerializer.Deserialize(json, DevelopJsonContext.Default.DevelopParameters));
     }
 
     [Fact]
     public void EveryNewField_RoundTripsThroughJson()
     {
-        string json = JsonSerializer.Serialize(
-            Everything,
-            DevelopJsonContext.Default.DevelopParameters
-        );
-        Assert.Equal(
-            Everything,
-            JsonSerializer.Deserialize(json, DevelopJsonContext.Default.DevelopParameters)
-        );
+        string json = JsonSerializer.Serialize(Everything, DevelopJsonContext.Default.DevelopParameters);
+        Assert.Equal(Everything, JsonSerializer.Deserialize(json, DevelopJsonContext.Default.DevelopParameters));
     }
 
     [Fact]
     public void TheDetailGroup_CarriesNoIsIdentityMember()
     {
-        string json = JsonSerializer.Serialize(
-            Everything,
-            DevelopJsonContext.Default.DevelopParameters
-        );
+        string json = JsonSerializer.Serialize(Everything, DevelopJsonContext.Default.DevelopParameters);
         using var doc = JsonDocument.Parse(json);
         var detail = doc.RootElement.GetProperty("detail");
-        Assert.Equal(
-            ["sharpening", "noiseReduction"],
-            detail.EnumerateObject().Select(m => m.Name).ToArray()
-        );
+        Assert.Equal(["sharpening", "noiseReduction"], detail.EnumerateObject().Select(m => m.Name).ToArray());
         Assert.Equal(
             ["amount", "radius", "detail", "masking"],
             detail.GetProperty("sharpening").EnumerateObject().Select(m => m.Name).ToArray()

@@ -60,12 +60,7 @@ public sealed class FunctionalAdjustmentTests
         Assert.True(o[2] > o[0]);
         Assert.True(o[2] > o[1]);
 
-        var cbPreserve = new ColorBalanceParameters(
-            new ToneRangeShift(100, 0, 0),
-            default,
-            default,
-            true
-        );
+        var cbPreserve = new ColorBalanceParameters(new ToneRangeShift(100, 0, 0), default, default, true);
         var op = Apply(cbPreserve, 40, 40, 40);
         const double inputLuma = 0.299 * 40 + 0.587 * 40 + 0.114 * 40;
         double outputLuma = 0.299 * op[2] + 0.587 * op[1] + 0.114 * op[0];

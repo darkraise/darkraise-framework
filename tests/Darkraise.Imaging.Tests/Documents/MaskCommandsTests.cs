@@ -1,10 +1,10 @@
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Selections.Commands;
-using Darkraise.Imaging.Color;
-using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
 
@@ -39,19 +39,11 @@ public sealed class MaskCommandsTests
     {
         var ct = TestContext.Current.CancellationToken;
         var (doc, id) = await Doc(ct);
-        await doc.ExecuteAsync(
-            new AddLayerMaskCommand(id, new MaskInitialContent.RevealAll()),
-            null,
-            ct
-        );
+        await doc.ExecuteAsync(new AddLayerMaskCommand(id, new MaskInitialContent.RevealAll()), null, ct);
         Assert.NotNull(doc.CurrentRevision.FindLayer(id)!.Mask);
         Assert.Equal(255, doc.CurrentRevision.FindLayer(id)!.Mask!.DefaultValue);
 
-        await doc.ExecuteAsync(
-            new SetLayerMaskStateCommand(id, Enabled: false, Linked: null),
-            null,
-            ct
-        );
+        await doc.ExecuteAsync(new SetLayerMaskStateCommand(id, Enabled: false, Linked: null), null, ct);
         Assert.False(doc.CurrentRevision.FindLayer(id)!.Mask!.Enabled);
 
         await doc.ExecuteAsync(new DeleteLayerMaskCommand(id), null, ct);
@@ -63,16 +55,8 @@ public sealed class MaskCommandsTests
     {
         var ct = TestContext.Current.CancellationToken;
         var (doc, id) = await Doc(ct);
-        await doc.ExecuteAsync(
-            new AddLayerMaskCommand(id, new MaskInitialContent.HideAll()),
-            null,
-            ct
-        );
-        var r = await doc.ExecuteAsync(
-            new AddLayerMaskCommand(id, new MaskInitialContent.RevealAll()),
-            null,
-            ct
-        );
+        await doc.ExecuteAsync(new AddLayerMaskCommand(id, new MaskInitialContent.HideAll()), null, ct);
+        var r = await doc.ExecuteAsync(new AddLayerMaskCommand(id, new MaskInitialContent.RevealAll()), null, ct);
         Assert.Equal(nameof(LayerOperationError.MaskStateInvalid), r.Failure!.Code);
     }
 
@@ -83,10 +67,7 @@ public sealed class MaskCommandsTests
         var (doc, id) = await Doc(ct);
         var canvasSize = doc.CurrentRevision.CanvasSize;
         await doc.ExecuteAsync(
-            new AddLayerMaskCommand(
-                id,
-                new MaskInitialContent.FromSurface(MaskSurface.CreateUniform(canvasSize, 128))
-            ),
+            new AddLayerMaskCommand(id, new MaskInitialContent.FromSurface(MaskSurface.CreateUniform(canvasSize, 128))),
             null,
             ct
         );
@@ -110,19 +91,12 @@ public sealed class MaskCommandsTests
         var ct = TestContext.Current.CancellationToken;
         var (doc, id) = await Doc(ct, size: 256);
         await doc.ExecuteAsync(
-            new SetSelectionShapeCommand(
-                new RectangleShape(new RectD(0, 0, 64, 64)),
-                SelectionCombineMode.Replace
-            ),
+            new SetSelectionShapeCommand(new RectangleShape(new RectD(0, 0, 64, 64)), SelectionCombineMode.Replace),
             null,
             ct
         );
 
-        await doc.ExecuteAsync(
-            new AddLayerMaskCommand(id, new MaskInitialContent.FromSelection()),
-            null,
-            ct
-        );
+        await doc.ExecuteAsync(new AddLayerMaskCommand(id, new MaskInitialContent.FromSelection()), null, ct);
 
         var mask = doc.CurrentRevision.FindLayer(id)!.Mask;
         Assert.NotNull(mask);
@@ -135,11 +109,7 @@ public sealed class MaskCommandsTests
     {
         var ct = TestContext.Current.CancellationToken;
         var (doc, id) = await Doc(ct);
-        var result = await doc.ExecuteAsync(
-            new AddLayerMaskCommand(id, new MaskInitialContent.FromSelection()),
-            null,
-            ct
-        );
+        var result = await doc.ExecuteAsync(new AddLayerMaskCommand(id, new MaskInitialContent.FromSelection()), null, ct);
         Assert.False(result.Succeeded);
         Assert.Equal(nameof(LayerOperationError.MaskStateInvalid), result.Failure!.Code);
     }

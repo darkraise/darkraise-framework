@@ -1,8 +1,8 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
@@ -24,9 +24,7 @@ file sealed class PaintTileCommand(TileIndex tile, byte value) : DocumentCommand
         var s = w.Complete(out var delta);
         ctx.RecordDelta(delta);
         ctx.MarkDirty(new RectI(tile.X * 256, tile.Y * 256, 256, 256));
-        return ctx.With(
-            root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s, node.Offset))
-        );
+        return ctx.With(root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s, node.Offset)));
     }
 }
 
@@ -43,10 +41,7 @@ file sealed class WriteThenThrowCommand(TileIndex tile) : DocumentCommand
         w.GetTileSpan(tile).Fill(0x7A);
         w.Complete(out var delta);
         ctx.RecordDelta(delta);
-        throw new InvalidLayerOperationException(
-            LayerOperationError.MaskStateInvalid,
-            "boom after write"
-        );
+        throw new InvalidLayerOperationException(LayerOperationError.MaskStateInvalid, "boom after write");
     }
 }
 
@@ -60,8 +55,7 @@ public sealed class SurfaceOwnershipHandoffTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static Task<Document> NewDoc(EngineRuntime e, SizeI size, BackgroundFill fill) =>
         e.Documents.CreateAsync(size, 72, ColorDepth.Bpc8, ColorProfileId.SRgb, fill, Ct);
@@ -127,10 +121,7 @@ public sealed class SurfaceOwnershipHandoffTests
         var doc = await NewDoc(engine, new SizeI(256, 256), BackgroundFill.White);
         Assert.Equal(0, pool.ResidentBytes);
 
-        await doc.ExecuteAsync(
-            new DuplicateLayersCommand(ImmutableArray.Create(new LayerId(1))),
-            ct: Ct
-        );
+        await doc.ExecuteAsync(new DuplicateLayersCommand(ImmutableArray.Create(new LayerId(1))), ct: Ct);
         var topId = doc.CurrentRevision.Root.Children[^1].Id; // duplicate sits above the background
         await doc.ExecuteAsync(new MergeDownCommand(topId), ct: Ct);
 

@@ -1,13 +1,13 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging;
-using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Selections;
-using Darkraise.Imaging.Tests.Formats;
-using Darkraise.Imaging.Transforms;
-using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Selections;
+using Darkraise.Imaging.Testing;
+using Darkraise.Imaging.Tests.Formats;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms;
 using Xunit;
 using EngineRectI = Darkraise.Imaging.Primitives.RectI;
 
@@ -28,32 +28,14 @@ public sealed class PlacedLayerTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static LayerCommon Common(uint id) =>
-        new(
-            new LayerId(id),
-            $"L{id}",
-            true,
-            1f,
-            1f,
-            BlendMode.Normal,
-            LayerLocks.None,
-            false,
-            null,
-            LayerEffectStack.Empty,
-            id
-        );
+        new(new LayerId(id), $"L{id}", true, 1f, 1f, BlendMode.Normal, LayerLocks.None, false, null, LayerEffectStack.Empty, id);
 
     // A real, buffer-backed source surface carrying `bgra`. Every tile is materialized, so the pool's
     // resident bytes are a usable ownership signal.
-    private static TileSurface BuildSource(
-        TileStore store,
-        SizeI size,
-        byte[] bgra,
-        out TileDeltaSet delta
-    )
+    private static TileSurface BuildSource(TileStore store, SizeI size, byte[] bgra, out TileDeltaSet delta)
     {
         var baseSurface = TileSurface.CreateUniform(size, TileFormat.Bgra8, 0ul, store);
         using var writer = new SurfaceWriter(baseSurface, store);
@@ -108,11 +90,8 @@ public sealed class PlacedLayerTests
             0
         );
 
-    private static Document DocWith(
-        EngineRuntime engine,
-        SizeI canvas,
-        params LayerNode[] layers
-    ) => new(engine, DocumentId.New(), Revision(canvas, layers));
+    private static Document DocWith(EngineRuntime engine, SizeI canvas, params LayerNode[] layers) =>
+        new(engine, DocumentId.New(), Revision(canvas, layers));
 
     private static TransformDescriptor Layers(params uint[] ids)
     {
@@ -129,16 +108,11 @@ public sealed class PlacedLayerTests
         await session.CommitAsync(Ct);
     }
 
-    private static PlacedLayer PlacedOf(Document doc, uint id) =>
-        (PlacedLayer)doc.CurrentRevision.FindLayer(new LayerId(id))!;
+    private static PlacedLayer PlacedOf(Document doc, uint id) => (PlacedLayer)doc.CurrentRevision.FindLayer(new LayerId(id))!;
 
     private static byte[] RenderBgra(Document doc, SizeI size)
     {
-        var buffer = RenderProbe.RenderRegion(
-            doc,
-            new EngineRectI(0, 0, size.Width, size.Height),
-            ct: Ct
-        );
+        var buffer = RenderProbe.RenderRegion(doc, new EngineRectI(0, 0, size.Width, size.Height), ct: Ct);
         var data = new byte[size.Width * size.Height * 4];
         for (int y = 0; y < size.Height; y++)
         for (int x = 0; x < size.Width; x++)
@@ -322,11 +296,7 @@ public sealed class PlacedLayerTests
         byte[] pixels = SyntheticImage.Bgra8(Tall.Width, Tall.Height, seed: 8);
         var source = BuildSource(engine.Store, Tall, pixels, out var delta);
 
-        var linked = new LinkedLayer(
-            Common(1),
-            new PlacedContent { Source = source },
-            @"C:\refs\logo.png"
-        );
+        var linked = new LinkedLayer(Common(1), new PlacedContent { Source = source }, @"C:\refs\logo.png");
         var revision = Revision(Tall, linked);
         HandOff(delta);
         Assert.Equal(3 * TileBytes, pool.ResidentBytes);
@@ -341,11 +311,7 @@ public sealed class PlacedLayerTests
         await using var engine = NewEngine();
         byte[] pixels = SyntheticImage.Bgra8(Tall.Width, Tall.Height, seed: 9);
         var source = BuildSource(engine.Store, Tall, pixels, out var delta);
-        var linked = new LinkedLayer(
-            Common(1),
-            new PlacedContent { Source = source },
-            @"C:\refs\logo.png"
-        );
+        var linked = new LinkedLayer(Common(1), new PlacedContent { Source = source }, @"C:\refs\logo.png");
         var doc = DocWith(engine, Tall, linked);
         HandOff(delta);
 

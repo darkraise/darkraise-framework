@@ -1,8 +1,8 @@
 using System.IO.Compression;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Wic;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Gpu;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
@@ -21,8 +21,7 @@ public sealed class DfpMetadataRoundTripTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static readonly Guid Jpeg = new("19e4a5aa-5662-4fc5-a0c0-1758028e1057");
 
@@ -62,10 +61,7 @@ public sealed class DfpMetadataRoundTripTests
 
             await using var reopened = NewEngine();
             var result = await reopened.Documents.OpenAsync(dfp, ct: Ct);
-            var service = new Darkraise.Imaging.Formats.Export.ExportService(
-                new WicEncoder(new WicFactory()),
-                reopened.Color
-            );
+            var service = new Darkraise.Imaging.Formats.Export.ExportService(new WicEncoder(new WicFactory()), reopened.Color);
 
             await service.ExportAsync(
                 result.Document.CurrentRevision,

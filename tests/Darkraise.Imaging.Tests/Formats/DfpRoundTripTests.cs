@@ -2,16 +2,16 @@ using System.Collections.Immutable;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
+using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Dfp;
 using Darkraise.Imaging.Formats.Wic;
-using Darkraise.Imaging.Vector;
-using Darkraise.Imaging;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Vector;
 using Xunit;
 using EngineCrc32 = Darkraise.Imaging.Formats.Dfp.Crc32;
 
@@ -34,12 +34,7 @@ public sealed class DfpRoundTripTests
             using var ms = WriteDoc(store, revision);
             await using var engine = NewEngine();
 
-            var result = await new DfpReader().ReadAsync(
-                ms,
-                engine,
-                null,
-                TestContext.Current.CancellationToken
-            );
+            var result = await new DfpReader().ReadAsync(ms, engine, null, TestContext.Current.CancellationToken);
             var rebuilt = result.Document.CurrentRevision;
 
             Assert.Equal(revision.CanvasSize, rebuilt.CanvasSize);
@@ -47,12 +42,8 @@ public sealed class DfpRoundTripTests
             Assert.Empty(result.Warnings);
 
             // Pixel-exact tile round-trip on the painted layer.
-            using var a = ((RasterLayer)revision.Root.Children[1]).Surface.ReadTile(
-                new TileIndex(0, 0)
-            );
-            using var b = ((RasterLayer)rebuilt.Root.Children[1]).Surface.ReadTile(
-                new TileIndex(0, 0)
-            );
+            using var a = ((RasterLayer)revision.Root.Children[1]).Surface.ReadTile(new TileIndex(0, 0));
+            using var b = ((RasterLayer)rebuilt.Root.Children[1]).Surface.ReadTile(new TileIndex(0, 0));
             Assert.True(a.Pixels.SequenceEqual(b.Pixels));
         }
         finally
@@ -72,12 +63,7 @@ public sealed class DfpRoundTripTests
             using var ms = WriteDoc(store, revision);
             await using var engine = NewEngine();
 
-            var result = await new DfpReader().ReadAsync(
-                ms,
-                engine,
-                null,
-                TestContext.Current.CancellationToken
-            );
+            var result = await new DfpReader().ReadAsync(ms, engine, null, TestContext.Current.CancellationToken);
             var rebuilt = result.Document.CurrentRevision;
             Assert.Empty(result.Warnings);
 
@@ -146,10 +132,7 @@ public sealed class DfpRoundTripTests
             .NewRoot(canvas)
             .WithChildren(
                 ImmutableArray.Create<LayerNode>(
-                    new PlacedLayer(
-                        TestDocs.Common(1, "placed"),
-                        new PlacedContent { Source = source, Transform = transform }
-                    )
+                    new PlacedLayer(TestDocs.Common(1, "placed"), new PlacedContent { Source = source, Transform = transform })
                 )
             );
         var revision = DocumentRevision.CreateInitial(
@@ -171,15 +154,8 @@ public sealed class DfpRoundTripTests
             using var ms = WriteDoc(store, revision);
             await using var engine = NewEngine();
 
-            var result = await new DfpReader().ReadAsync(
-                ms,
-                engine,
-                null,
-                TestContext.Current.CancellationToken
-            );
-            var placed = Assert.IsType<PlacedLayer>(
-                result.Document.CurrentRevision.Root.Children[0]
-            );
+            var result = await new DfpReader().ReadAsync(ms, engine, null, TestContext.Current.CancellationToken);
+            var placed = Assert.IsType<PlacedLayer>(result.Document.CurrentRevision.Root.Children[0]);
             Assert.Equal(transform, placed.Content.Transform);
             Assert.NotNull(placed.Content.Source);
             Assert.Equal(new SizeI(300, 200), placed.Content.Source!.Size);
@@ -213,10 +189,7 @@ public sealed class DfpRoundTripTests
             .WithChildren(
                 ImmutableArray.Create<LayerNode>(
                     new RasterLayer(TestDocs.Common(1, "wide"), wide, new PointI(0, 0)),
-                    new PlacedLayer(
-                        TestDocs.Common(2, "placed"),
-                        new PlacedContent { Source = source, Transform = transform }
-                    )
+                    new PlacedLayer(TestDocs.Common(2, "placed"), new PlacedContent { Source = source, Transform = transform })
                 )
             );
         var revision = DocumentRevision.CreateInitial(
@@ -238,12 +211,7 @@ public sealed class DfpRoundTripTests
             using var ms = WriteDoc(store, revision);
             await using var engine = NewEngine();
 
-            var result = await new DfpReader().ReadAsync(
-                ms,
-                engine,
-                null,
-                TestContext.Current.CancellationToken
-            );
+            var result = await new DfpReader().ReadAsync(ms, engine, null, TestContext.Current.CancellationToken);
             var rebuilt = result.Document.CurrentRevision;
 
             var rebuiltWide = Assert.IsType<RasterLayer>(rebuilt.Root.Children[0]);
@@ -334,9 +302,7 @@ public sealed class DfpRoundTripTests
     {
         using var endless = new EndlessStream();
 
-        var ex = Assert.Throws<MalformedFileException>(() =>
-            DfpReader.ReadCapped(endless, cap: 4096, "manifest.json")
-        );
+        var ex = Assert.Throws<MalformedFileException>(() => DfpReader.ReadCapped(endless, cap: 4096, "manifest.json"));
 
         Assert.Contains("cap", ex.Message, StringComparison.OrdinalIgnoreCase);
         Assert.True(
@@ -394,10 +360,7 @@ public sealed class DfpRoundTripTests
     [Fact]
     public async Task Read_RejectsGarbageEnumToken_AsTypedMalformed()
     {
-        var manifest = MinimalManifest() with
-        {
-            Canvas = new DfpCanvas(64, 64, 72, "NotADepth", "Rgb", "U8", "sRGB"),
-        };
+        var manifest = MinimalManifest() with { Canvas = new DfpCanvas(64, 64, 72, "NotADepth", "Rgb", "U8", "sRGB") };
         using var ms = BuildDfp(manifest);
         await using var engine = NewEngine();
 
@@ -417,12 +380,7 @@ public sealed class DfpRoundTripTests
             await using var engine = NewEngine();
 
             await Assert.ThrowsAsync<MalformedFileException>(async () =>
-                await new DfpReader().ReadAsync(
-                    ms,
-                    engine,
-                    null,
-                    TestContext.Current.CancellationToken
-                )
+                await new DfpReader().ReadAsync(ms, engine, null, TestContext.Current.CancellationToken)
             );
         }
         finally
@@ -453,12 +411,7 @@ public sealed class DfpRoundTripTests
             await using var engine = NewEngine();
 
             var ex = await Assert.ThrowsAsync<MalformedFileException>(async () =>
-                await new DfpReader().ReadAsync(
-                    ms,
-                    engine,
-                    null,
-                    TestContext.Current.CancellationToken
-                )
+                await new DfpReader().ReadAsync(ms, engine, null, TestContext.Current.CancellationToken)
             );
             Assert.Contains("crc", ex.Message, StringComparison.OrdinalIgnoreCase);
         }
@@ -484,12 +437,7 @@ public sealed class DfpRoundTripTests
             await using var engine = NewEngine();
 
             await Assert.ThrowsAsync<MalformedFileException>(async () =>
-                await new DfpReader().ReadAsync(
-                    ms,
-                    engine,
-                    null,
-                    TestContext.Current.CancellationToken
-                )
+                await new DfpReader().ReadAsync(ms, engine, null, TestContext.Current.CancellationToken)
             );
         }
         finally
@@ -527,12 +475,7 @@ public sealed class DfpRoundTripTests
             await using var engine = NewEngine();
 
             await Assert.ThrowsAsync<MalformedFileException>(async () =>
-                await new DfpReader().ReadAsync(
-                    ms,
-                    engine,
-                    null,
-                    TestContext.Current.CancellationToken
-                )
+                await new DfpReader().ReadAsync(ms, engine, null, TestContext.Current.CancellationToken)
             );
         }
         finally
@@ -546,9 +489,7 @@ public sealed class DfpRoundTripTests
     {
         var manifest = MinimalManifest() with
         {
-            Surfaces = ImmutableArray.Create(
-                new DfpSurfaceDto(0, int.MaxValue, int.MaxValue, "Bgra8")
-            ),
+            Surfaces = ImmutableArray.Create(new DfpSurfaceDto(0, int.MaxValue, int.MaxValue, "Bgra8")),
         };
         using var ms = BuildDfp(manifest);
         await using var engine = NewEngine();
@@ -568,9 +509,7 @@ public sealed class DfpRoundTripTests
         using var ms = BuildDfp(ManifestWithNodeCount(DocumentLimits.MaxLayers));
         await using var engine = NewEngine();
 
-        var doc = (
-            await new DfpReader().ReadAsync(ms, engine, null, TestContext.Current.CancellationToken)
-        ).Document;
+        var doc = (await new DfpReader().ReadAsync(ms, engine, null, TestContext.Current.CancellationToken)).Document;
         Assert.Equal(DocumentLimits.MaxLayers, doc.CurrentRevision.NodeCount);
     }
 
@@ -601,12 +540,7 @@ public sealed class DfpRoundTripTests
             // Cycle 1: write with the unknown node, then read it back.
             using var first = WriteDoc(store, revision, sidecar);
             await using var engine = NewEngine();
-            var opened = await new DfpReader().ReadAsync(
-                first,
-                engine,
-                null,
-                TestContext.Current.CancellationToken
-            );
+            var opened = await new DfpReader().ReadAsync(first, engine, null, TestContext.Current.CancellationToken);
             var doc = opened.Document;
 
             // The reader RE-CAPTURED the unknown node onto the document (this is what makes cycle 2 work).
@@ -624,12 +558,7 @@ public sealed class DfpRoundTripTests
 
             // Cycle 2: save the edited document carrying its sidecar, then read again.
             using var second = WriteDoc(store, doc.CurrentRevision, doc.UnknownNodes);
-            var reopened = await new DfpReader().ReadAsync(
-                second,
-                engine,
-                null,
-                TestContext.Current.CancellationToken
-            );
+            var reopened = await new DfpReader().ReadAsync(second, engine, null, TestContext.Current.CancellationToken);
 
             var survived = Assert.Single(reopened.Document.UnknownNodes!.Entries);
             Assert.Equal(9001u, survived.Node.Id);
@@ -656,14 +585,7 @@ public sealed class DfpRoundTripTests
             using var ms = WriteDoc(store, revision, sidecar);
             await using var engine = NewEngine();
 
-            var doc = (
-                await new DfpReader().ReadAsync(
-                    ms,
-                    engine,
-                    null,
-                    TestContext.Current.CancellationToken
-                )
-            ).Document;
+            var doc = (await new DfpReader().ReadAsync(ms, engine, null, TestContext.Current.CancellationToken)).Document;
 
             // Adding a layer must allocate ABOVE the dropped unknown node, not collide with it.
             var result = await doc.ExecuteAsync(
@@ -673,10 +595,7 @@ public sealed class DfpRoundTripTests
             Assert.True(result.Succeeded);
 
             uint added = HighestId(doc.CurrentRevision.Root);
-            Assert.True(
-                added > 9001u,
-                $"allocated layer id {added} collides with unknown node 9001"
-            );
+            Assert.True(added > 9001u, $"allocated layer id {added} collides with unknown node 9001");
         }
         finally
         {
@@ -708,17 +627,9 @@ public sealed class DfpRoundTripTests
         using var ms = BuildDfp(ManifestWithDevelop(gone, Sha256Hex("whatever"u8.ToArray())));
         await using var engine = NewEngine();
 
-        var result = await new DfpReader().ReadAsync(
-            ms,
-            engine,
-            null,
-            TestContext.Current.CancellationToken
-        );
+        var result = await new DfpReader().ReadAsync(ms, engine, null, TestContext.Current.CancellationToken);
 
-        Assert.Contains(
-            result.Warnings,
-            w => w.Kind == ImportWarningKind.DevelopSourceMissing && NamesTheSourceFile(w, gone)
-        );
+        Assert.Contains(result.Warnings, w => w.Kind == ImportWarningKind.DevelopSourceMissing && NamesTheSourceFile(w, gone));
         // The document still opens fully from the baked base layer.
         Assert.NotNull(result.Document.CurrentRevision);
     }
@@ -730,17 +641,10 @@ public sealed class DfpRoundTripTests
         try
         {
             // The manifest records the SHA of different content, so the on-disk file reads as changed.
-            using var ms = BuildDfp(
-                ManifestWithDevelop(path, Sha256Hex("original content"u8.ToArray()))
-            );
+            using var ms = BuildDfp(ManifestWithDevelop(path, Sha256Hex("original content"u8.ToArray())));
             await using var engine = NewEngine();
 
-            var result = await new DfpReader().ReadAsync(
-                ms,
-                engine,
-                null,
-                TestContext.Current.CancellationToken
-            );
+            var result = await new DfpReader().ReadAsync(ms, engine, null, TestContext.Current.CancellationToken);
 
             Assert.Contains(result.Warnings, w => w.Kind == ImportWarningKind.DevelopSourceChanged);
             Assert.NotNull(result.Document.CurrentRevision);
@@ -761,12 +665,7 @@ public sealed class DfpRoundTripTests
             using var ms = BuildDfp(ManifestWithDevelop(path, Sha256Hex(content)));
             await using var engine = NewEngine();
 
-            var result = await new DfpReader().ReadAsync(
-                ms,
-                engine,
-                null,
-                TestContext.Current.CancellationToken
-            );
+            var result = await new DfpReader().ReadAsync(ms, engine, null, TestContext.Current.CancellationToken);
 
             // What this test owns is the source FILE check: the bytes are on disk and hash to what the
             // manifest recorded, so it must say nothing -- neither missing nor changed. Scoped by
@@ -776,10 +675,8 @@ public sealed class DfpRoundTripTests
             Assert.DoesNotContain(
                 result.Warnings,
                 w =>
-                    (
-                        w.Kind == ImportWarningKind.DevelopSourceMissing
-                        || w.Kind == ImportWarningKind.DevelopSourceChanged
-                    ) && NamesTheSourceFile(w, path)
+                    (w.Kind == ImportWarningKind.DevelopSourceMissing || w.Kind == ImportWarningKind.DevelopSourceChanged)
+                    && NamesTheSourceFile(w, path)
             );
         }
         finally
@@ -812,14 +709,7 @@ public sealed class DfpRoundTripTests
             await using var engine = NewEngine();
 
             long before = engine.Store.Pool.ResidentBytes;
-            var doc = (
-                await new DfpReader().ReadAsync(
-                    ms,
-                    engine,
-                    null,
-                    TestContext.Current.CancellationToken
-                )
-            ).Document;
+            var doc = (await new DfpReader().ReadAsync(ms, engine, null, TestContext.Current.CancellationToken)).Document;
             Assert.True(engine.Store.Pool.ResidentBytes > before, "open must materialize tiles");
 
             await engine.Documents.CloseAsync(doc.Id);
@@ -864,14 +754,9 @@ public sealed class DfpRoundTripTests
 
     // ---- helpers -----------------------------------------------------------------------------------------
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
 
-    private static MemoryStream WriteDoc(
-        TileStore store,
-        DocumentRevision revision,
-        DfpUnknownNodeSidecar? sidecar = null
-    )
+    private static MemoryStream WriteDoc(TileStore store, DocumentRevision revision, DfpUnknownNodeSidecar? sidecar = null)
     {
         using var factory = new WicFactory();
         var ms = new MemoryStream();
@@ -945,17 +830,11 @@ public sealed class DfpRoundTripTests
 
     private static DfpUnknownNodeSidecar SidecarWith(uint parentId, uint id, string marker)
     {
-        using var raw = JsonDocument.Parse(
-            $"{{\"kind\":\"futureFilter\",\"id\":{id},\"marker\":\"{marker}\"}}"
-        );
+        using var raw = JsonDocument.Parse($"{{\"kind\":\"futureFilter\",\"id\":{id},\"marker\":\"{marker}\"}}");
         return new DfpUnknownNodeSidecar
         {
             Entries = ImmutableArray.Create(
-                new DfpUnknownNodeEntry(
-                    parentId,
-                    0,
-                    new DfpUnknownDto { Id = id, Raw = raw.RootElement.Clone() }
-                )
+                new DfpUnknownNodeEntry(parentId, 0, new DfpUnknownDto { Id = id, Raw = raw.RootElement.Clone() })
             ),
         };
     }
@@ -1062,9 +941,7 @@ public sealed class DfpRoundTripTests
     }
 
     private static string Sha256Hex(byte[] content) =>
-        Convert
-            .ToHexString(System.Security.Cryptography.SHA256.HashData(content))
-            .ToLowerInvariant();
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(content)).ToLowerInvariant();
 
     private static string NewTempFile(byte[] content)
     {
@@ -1093,8 +970,7 @@ public sealed class DfpRoundTripTests
             return ms.ToArray();
     }
 
-    private sealed class SynchronousProgress(Action<OperationProgress> sink)
-        : IProgress<OperationProgress>
+    private sealed class SynchronousProgress(Action<OperationProgress> sink) : IProgress<OperationProgress>
     {
         public void Report(OperationProgress value) => sink(value);
     }
@@ -1125,12 +1001,10 @@ public sealed class DfpRoundTripTests
 
         public override void Flush() { }
 
-        public override long Seek(long offset, SeekOrigin origin) =>
-            throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
 
         public override void SetLength(long value) => throw new NotSupportedException();
 
-        public override void Write(byte[] buffer, int offset, int count) =>
-            throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }

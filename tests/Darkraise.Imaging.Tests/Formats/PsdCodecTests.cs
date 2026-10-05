@@ -1,8 +1,8 @@
 using System.Buffers.Binary;
-using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Formats;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Gpu;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
@@ -17,8 +17,7 @@ public sealed class PsdCodecTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static string CorpusDir()
     {
@@ -93,10 +92,7 @@ public sealed class PsdCodecTests
     {
         await using var engine = NewEngine();
 
-        var result = await engine.Documents.OpenPsdFlattenedAsync(
-            Corpus("layered-adjustment-rgb8.psd"),
-            ct: Ct
-        );
+        var result = await engine.Documents.OpenPsdFlattenedAsync(Corpus("layered-adjustment-rgb8.psd"), ct: Ct);
 
         Assert.Equal(new SizeI(876, 434), result.Document.CurrentRevision.CanvasSize);
         Assert.Single(result.Document.CurrentRevision.Root.Children);
@@ -115,10 +111,7 @@ public sealed class PsdCodecTests
         // zero offset there, so it cannot be what makes this test fail.
         await using var engine = NewEngine();
 
-        var result = await engine.Documents.OpenPsdFlattenedAsync(
-            Corpus("layered-adjustment-rgb8.psd"),
-            ct: Ct
-        );
+        var result = await engine.Documents.OpenPsdFlattenedAsync(Corpus("layered-adjustment-rgb8.psd"), ct: Ct);
 
         Assert.Equal<byte[]>([255, 45, 136, 255], PixelAt(SurfaceOf(result), 200, 150));
     }
@@ -132,10 +125,7 @@ public sealed class PsdCodecTests
         // so a shift of any size lands on a different colour rather than the same one.
         await using var engine = NewEngine();
 
-        var result = await engine.Documents.OpenPsdFlattenedAsync(
-            Corpus("smartobject-rgb8-2500.psd"),
-            ct: Ct
-        );
+        var result = await engine.Documents.OpenPsdFlattenedAsync(Corpus("smartobject-rgb8-2500.psd"), ct: Ct);
         var surface = SurfaceOf(result);
 
         Assert.Equal(new SizeI(2500, 2500), result.Document.CurrentRevision.CanvasSize);
@@ -152,10 +142,7 @@ public sealed class PsdCodecTests
         // distinct channels, so neither the byte order nor the channel order can pass by accident.
         await using var engine = NewEngine();
 
-        var result = await engine.Documents.OpenPsdFlattenedAsync(
-            Corpus("rgb16-vectormask.psd"),
-            ct: Ct
-        );
+        var result = await engine.Documents.OpenPsdFlattenedAsync(Corpus("rgb16-vectormask.psd"), ct: Ct);
 
         Assert.Equal(ColorDepth.Bpc16, result.Document.CurrentRevision.Depth);
         Assert.Equal(TileFormat.Bgra16, SurfaceOf(result).Format);
@@ -171,10 +158,7 @@ public sealed class PsdCodecTests
         // "65535,65535,65535,0" is reachable only by actually writing those bands.
         await using var engine = NewEngine();
 
-        var result = await engine.Documents.OpenPsdFlattenedAsync(
-            Corpus("rgb16-vectormask.psd"),
-            ct: Ct
-        );
+        var result = await engine.Documents.OpenPsdFlattenedAsync(Corpus("rgb16-vectormask.psd"), ct: Ct);
         var surface = SurfaceOf(result);
 
         Assert.Equal<ushort[]>([65535, 65535, 65535, 0], Pixel16At(surface, 400, 300)); // band 1
@@ -201,10 +185,7 @@ public sealed class PsdCodecTests
             Assert.Equal<byte[]>([255, 255, 255, 255], PixelAt(SurfaceOf(patched), 0, 0));
             Assert.Equal<byte[]>([255, 45, 136, 255], PixelAt(SurfaceOf(patched), 200, 150));
 
-            var real = await engine.Documents.OpenPsdFlattenedAsync(
-                Corpus("layered-adjustment-rgb8.psd"),
-                ct: Ct
-            );
+            var real = await engine.Documents.OpenPsdFlattenedAsync(Corpus("layered-adjustment-rgb8.psd"), ct: Ct);
             Assert.Equal<byte[]>([255, 255, 255, 0], PixelAt(SurfaceOf(real), 0, 0));
         }
         finally
@@ -251,9 +232,7 @@ public sealed class PsdCodecTests
         await using var engine = NewEngine();
         try
         {
-            var ex = await Assert.ThrowsAsync<MalformedFileException>(() =>
-                engine.Documents.OpenPsdFlattenedAsync(path, ct: Ct)
-            );
+            var ex = await Assert.ThrowsAsync<MalformedFileException>(() => engine.Documents.OpenPsdFlattenedAsync(path, ct: Ct));
 
             Assert.Contains("uncompressed", ex.Message, StringComparison.OrdinalIgnoreCase);
             Assert.Equal(0, engine.Store.Pool.ResidentBytes);
@@ -287,19 +266,14 @@ public sealed class PsdCodecTests
     [InlineData("indexed8-palette.psd", "Indexed")]
     [InlineData("duotone8-inkcurves.psd", "Duotone")]
     [InlineData("gray32-lr32.psd", "Grayscale")]
-    public async Task OpenAsync_EveryUnsupportedColourMode_IsRefusedRatherThanDecodedWrong(
-        string name,
-        string mode
-    )
+    public async Task OpenAsync_EveryUnsupportedColourMode_IsRefusedRatherThanDecodedWrong(string name, string mode)
     {
         // Every one of these is a well-formed Photoshop file this build cannot render faithfully, so the
         // refusal is UnsupportedFormat, not Malformed. Asserting the mode name in the message is what
         // keeps the case from passing on some unrelated refusal.
         await using var engine = NewEngine();
 
-        var ex = await Assert.ThrowsAsync<UnsupportedFormatException>(() =>
-            engine.Documents.OpenAsync(Corpus(name), ct: Ct)
-        );
+        var ex = await Assert.ThrowsAsync<UnsupportedFormatException>(() => engine.Documents.OpenAsync(Corpus(name), ct: Ct));
 
         Assert.Contains(mode, ex.Message, StringComparison.Ordinal);
         Assert.Equal(0, engine.Store.Pool.ResidentBytes);
@@ -316,9 +290,7 @@ public sealed class PsdCodecTests
         await using var engine = NewEngine();
         try
         {
-            var ex = await Assert.ThrowsAsync<UnsupportedFormatException>(() =>
-                engine.Documents.OpenAsync(path, ct: Ct)
-            );
+            var ex = await Assert.ThrowsAsync<UnsupportedFormatException>(() => engine.Documents.OpenAsync(path, ct: Ct));
 
             Assert.Contains("depth", ex.Message, StringComparison.OrdinalIgnoreCase);
             Assert.Equal(0, engine.Store.Pool.ResidentBytes);
@@ -357,9 +329,7 @@ public sealed class PsdCodecTests
         await using var engine = NewEngine();
         try
         {
-            await Assert.ThrowsAsync<MalformedFileException>(() =>
-                engine.Documents.OpenPsdFlattenedAsync(path, ct: Ct)
-            );
+            await Assert.ThrowsAsync<MalformedFileException>(() => engine.Documents.OpenPsdFlattenedAsync(path, ct: Ct));
 
             Assert.Equal(0, engine.Store.Pool.ResidentBytes);
         }
@@ -385,17 +355,12 @@ public sealed class PsdCodecTests
         int channels = BinaryPrimitives.ReadUInt16BigEndian(psd.AsSpan(12));
         int height = (int)BinaryPrimitives.ReadUInt32BigEndian(psd.AsSpan(14));
         int counts = CompositeOffset(psd) + 2;
-        BinaryPrimitives.WriteUInt16BigEndian(
-            psd.AsSpan(counts + (((channels * height) - 1) * 2)),
-            1
-        );
+        BinaryPrimitives.WriteUInt16BigEndian(psd.AsSpan(counts + (((channels * height) - 1) * 2)), 1);
         string path = await WriteTempAsync(psd);
         await using var engine = NewEngine();
         try
         {
-            await Assert.ThrowsAsync<MalformedFileException>(() =>
-                engine.Documents.OpenPsdFlattenedAsync(path, ct: Ct)
-            );
+            await Assert.ThrowsAsync<MalformedFileException>(() => engine.Documents.OpenPsdFlattenedAsync(path, ct: Ct));
 
             Assert.Equal(0, engine.Store.Pool.ResidentBytes);
         }

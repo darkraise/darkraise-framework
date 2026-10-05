@@ -1,6 +1,6 @@
 using System.Collections.Immutable;
-using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Text;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Text;
@@ -59,9 +59,7 @@ public sealed class TextModelTests
         using var catalog = new FontCatalog();
         using var cts = new CancellationTokenSource();
         await cts.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
-            await catalog.GetFamiliesAsync(cts.Token)
-        );
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await catalog.GetFamiliesAsync(cts.Token));
     }
 
     [Fact]

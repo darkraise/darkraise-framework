@@ -1,10 +1,10 @@
 using System.Linq;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
-using Darkraise.Imaging.Tests.Formats;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Tests.Formats;
 using Darkraise.Imaging.Tiles;
 using Xunit;
 
@@ -23,24 +23,15 @@ public sealed class PlaceLayerCommandTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static Task<Document> NewDocAsync(EngineRuntime engine) =>
-        engine.Documents.CreateAsync(
-            Canvas,
-            72.0,
-            ColorDepth.Bpc8,
-            ColorProfileId.SRgb,
-            BackgroundFill.Transparent,
-            Ct
-        );
+        engine.Documents.CreateAsync(Canvas, 72.0, ColorDepth.Bpc8, ColorProfileId.SRgb, BackgroundFill.Transparent, Ct);
 
     private static TileSurface Uniform(EngineRuntime engine, SizeI size) =>
         TileSurface.CreateUniform(size, TileFormat.Bgra8, 0ul, engine.Store);
 
-    private static PlacedLayer TopPlaced(Document doc) =>
-        (PlacedLayer)doc.CurrentRevision.Root.Children[^1];
+    private static PlacedLayer TopPlaced(Document doc) => (PlacedLayer)doc.CurrentRevision.Root.Children[^1];
 
     private static async Task<string> WritePngAsync(byte[] bgra, SizeI size)
     {
@@ -81,11 +72,7 @@ public sealed class PlaceLayerCommandTests
         await using var engine = NewEngine();
         var doc = await NewDocAsync(engine);
 
-        await doc.ExecuteAsync(
-            new PlaceLayerCommand(Uniform(engine, new SizeI(512, 280)), "kitten"),
-            null,
-            Ct
-        );
+        await doc.ExecuteAsync(new PlaceLayerCommand(Uniform(engine, new SizeI(512, 280)), "kitten"), null, Ct);
 
         Assert.Equal(new Matrix3x2D(0.5, 0, 0, 0.5, 0, 30), TopPlaced(doc).Content.Transform);
     }
@@ -100,11 +87,7 @@ public sealed class PlaceLayerCommandTests
         await using var engine = NewEngine();
         var doc = await NewDocAsync(engine);
 
-        await doc.ExecuteAsync(
-            new PlaceLayerCommand(Uniform(engine, new SizeI(64, 80)), "stamp"),
-            null,
-            Ct
-        );
+        await doc.ExecuteAsync(new PlaceLayerCommand(Uniform(engine, new SizeI(64, 80)), "stamp"), null, Ct);
 
         Assert.Equal(new Matrix3x2D(1, 0, 0, 1, 96, 60), TopPlaced(doc).Content.Transform);
     }
@@ -117,16 +100,8 @@ public sealed class PlaceLayerCommandTests
         await using var engine = NewEngine();
         var doc = await NewDocAsync(engine);
 
-        await doc.ExecuteAsync(
-            new PlaceLayerCommand(Uniform(engine, new SizeI(64, 80)), "one"),
-            null,
-            Ct
-        );
-        await doc.ExecuteAsync(
-            new PlaceLayerCommand(Uniform(engine, new SizeI(96, 40)), "two"),
-            null,
-            Ct
-        );
+        await doc.ExecuteAsync(new PlaceLayerCommand(Uniform(engine, new SizeI(64, 80)), "one"), null, Ct);
+        await doc.ExecuteAsync(new PlaceLayerCommand(Uniform(engine, new SizeI(96, 40)), "two"), null, Ct);
 
         var children = doc.CurrentRevision.Root.Children;
         Assert.Equal(3, children.Length);
@@ -147,10 +122,7 @@ public sealed class PlaceLayerCommandTests
         Assert.Equal(0, pool.ResidentBytes);
 
         var sourceSize = new SizeI(512, 280); // 2 x 2 tiles, every one materialised by the decode
-        string path = await WritePngAsync(
-            SyntheticImage.Bgra8(sourceSize.Width, sourceSize.Height, seed: 11),
-            sourceSize
-        );
+        string path = await WritePngAsync(SyntheticImage.Bgra8(sourceSize.Width, sourceSize.Height, seed: 11), sourceSize);
         try
         {
             var doc = await NewDocAsync(engine);
@@ -159,11 +131,7 @@ public sealed class PlaceLayerCommandTests
             var loaded = await engine.Documents.PlacedSources.LoadAsync(path, null, Ct);
             Assert.Equal(4 * TileBytes, pool.ResidentBytes);
 
-            var result = await doc.ExecuteAsync(
-                new PlaceLayerCommand(loaded.Surface, "kitten"),
-                null,
-                Ct
-            );
+            var result = await doc.ExecuteAsync(new PlaceLayerCommand(loaded.Surface, "kitten"), null, Ct);
             Assert.True(result.Succeeded);
 
             loaded.Dispose(); // the revision AddRef'd during Apply; this drops the loader's own ref

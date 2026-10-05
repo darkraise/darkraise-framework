@@ -1,10 +1,10 @@
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Transforms.Commands;
-using Darkraise.Imaging.Color;
-using Darkraise.Imaging.Primitives;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Develop;
@@ -13,21 +13,14 @@ public sealed class DevelopRecaptureTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static DevelopParameters Brighter =>
-        DevelopParameters.Defaults with
-        {
-            Tone = new ToneSettings { ExposureEv = 0.5 },
-        };
+    private static DevelopParameters Brighter => DevelopParameters.Defaults with { Tone = new ToneSettings { ExposureEv = 0.5 } };
 
     [Fact]
     public async Task AfterImageSize_EntryRecapturesTheResizedBase()
     {
         using var h = DevelopTestHarness.TexturedDocument(512, 384);
         await h.CommitDevelopAsync(Brighter);
-        await h.Document.ExecuteAsync(
-            new ResizeImageCommand(new SizeI(256, 192), ResampleFilter.Bicubic),
-            ct: Ct
-        );
+        await h.Document.ExecuteAsync(new ResizeImageCommand(new SizeI(256, 192), ResampleFilter.Bicubic), ct: Ct);
 
         await using var session = await h.Document.BeginDevelopAsync(Ct);
         var state = h.Document.CurrentRevision.Develop!;
@@ -43,10 +36,7 @@ public sealed class DevelopRecaptureTests
     {
         using var h = DevelopTestHarness.TexturedDocument(512, 384);
         await h.CommitDevelopAsync(Brighter);
-        await h.Document.ExecuteAsync(
-            new ResizeImageCommand(new SizeI(256, 192), ResampleFilter.Bicubic),
-            ct: Ct
-        );
+        await h.Document.ExecuteAsync(new ResizeImageCommand(new SizeI(256, 192), ResampleFilter.Bicubic), ct: Ct);
         await h.Document.ExecuteAsync(new RotateCanvasCommand(RotationKind.Cw90), ct: Ct);
 
         await using var session = await h.Document.BeginDevelopAsync(Ct);
@@ -65,14 +55,8 @@ public sealed class DevelopRecaptureTests
 
         await using var session = await h.Document.BeginDevelopAsync(Ct);
         Assert.True(h.Document.LastDevelopEntryRecaptured);
-        Assert.Equal(
-            PixelDepth.Unorm16,
-            h.Document.CurrentRevision.Develop!.Source.Pixels.Format.Depth
-        );
-        Assert.Equal(
-            256 * 256 * 8,
-            DevelopTestHarness.PreviewTileOf(h.Document, new TileIndex(0, 0)).Length
-        );
+        Assert.Equal(PixelDepth.Unorm16, h.Document.CurrentRevision.Develop!.Source.Pixels.Format.Depth);
+        Assert.Equal(256 * 256 * 8, DevelopTestHarness.PreviewTileOf(h.Document, new TileIndex(0, 0)).Length);
     }
 
     [Fact]
@@ -85,10 +69,7 @@ public sealed class DevelopRecaptureTests
 
         await using var session = await h.Document.BeginDevelopAsync(Ct);
         Assert.True(h.Document.LastDevelopEntryRecaptured);
-        Assert.Equal(
-            PixelDepth.Unorm8,
-            h.Document.CurrentRevision.Develop!.Source.Pixels.Format.Depth
-        );
+        Assert.Equal(PixelDepth.Unorm8, h.Document.CurrentRevision.Develop!.Source.Pixels.Format.Depth);
     }
 
     [Fact]
@@ -160,10 +141,7 @@ public sealed class DevelopRecaptureTests
     {
         using var h = DevelopTestHarness.TexturedDocument(512, 384);
         await h.CommitDevelopAsync(Brighter);
-        await h.Document.ExecuteAsync(
-            DevelopFollowsGeometryTests.CommandFor("crop-straighten"),
-            ct: Ct
-        );
+        await h.Document.ExecuteAsync(DevelopFollowsGeometryTests.CommandFor("crop-straighten"), ct: Ct);
         await h.UndoAsync();
 
         await using (var session = await h.Document.BeginDevelopAsync(Ct))

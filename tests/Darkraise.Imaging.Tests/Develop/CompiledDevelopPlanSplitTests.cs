@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
-using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Primitives;
 using Xunit;
 
@@ -12,20 +12,12 @@ public sealed class CompiledDevelopPlanSplitTests
         CompiledDevelopPlan.Compile(p, depth, Matrix3.SRgbToXyz);
 
     private static DevelopCurve S(double lift) =>
-        new([
-            new PointD(0, 0),
-            new PointD(0.3, 0.3 - lift),
-            new PointD(0.7, 0.7 + lift),
-            new PointD(1, 1),
-        ]);
+        new([new PointD(0, 0), new PointD(0.3, 0.3 - lift), new PointD(0.7, 0.7 + lift), new PointD(1, 1)]);
 
     private static DevelopParameters Look(string name) =>
         name switch
         {
-            "exposure" => DevelopParameters.Defaults with
-            {
-                Tone = new ToneSettings { ExposureEv = 0.8 },
-            },
+            "exposure" => DevelopParameters.Defaults with { Tone = new ToneSettings { ExposureEv = 0.8 } },
             "tone" => DevelopParameters.Defaults with
             {
                 Tone = new ToneSettings
@@ -176,31 +168,19 @@ public sealed class CompiledDevelopPlanSplitTests
     {
         var p = control switch
         {
-            "clarity" => DevelopParameters.Defaults with
-            {
-                Presence = new PresenceSettings { Clarity = -5 },
-            },
-            "dehaze" => DevelopParameters.Defaults with
-            {
-                Presence = new PresenceSettings { Dehaze = 5 },
-            },
+            "clarity" => DevelopParameters.Defaults with { Presence = new PresenceSettings { Clarity = -5 } },
+            "dehaze" => DevelopParameters.Defaults with { Presence = new PresenceSettings { Dehaze = 5 } },
             "amount" => DevelopParameters.Defaults with
             {
                 Detail = new DetailSettings { Sharpening = new SharpeningSettings { Amount = 5 } },
             },
             "luminance" => DevelopParameters.Defaults with
             {
-                Detail = new DetailSettings
-                {
-                    NoiseReduction = new NoiseReductionSettings { Luminance = 5 },
-                },
+                Detail = new DetailSettings { NoiseReduction = new NoiseReductionSettings { Luminance = 5 } },
             },
             _ => DevelopParameters.Defaults with
             {
-                Detail = new DetailSettings
-                {
-                    NoiseReduction = new NoiseReductionSettings { Color = 5 },
-                },
+                Detail = new DetailSettings { NoiseReduction = new NoiseReductionSettings { Color = 5 } },
             },
         };
         var plan = Plan(p, PixelDepth.Unorm8);
@@ -226,9 +206,6 @@ public sealed class CompiledDevelopPlanSplitTests
                 NoiseReduction = new NoiseReductionSettings { Luminance = 40, Color = 35 },
             },
         };
-        Assert.Equal(
-            new SpatialSettings(40, 35, 90, 2.0f, 60, 30, 12, -7),
-            SpatialSettings.From(p)
-        );
+        Assert.Equal(new SpatialSettings(40, 35, 90, 2.0f, 60, 30, 12, -7), SpatialSettings.From(p));
     }
 }

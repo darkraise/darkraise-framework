@@ -1,9 +1,9 @@
 using Darkraise.Imaging;
-using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Tests.Color;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Gpu;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Tests.Color;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats;
@@ -12,8 +12,7 @@ public sealed class EmbeddedIccTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static async Task<string> WriteAsync(byte[] png)
     {
@@ -50,11 +49,7 @@ public sealed class EmbeddedIccTests
         // carry the built-in id, so the two are never confusable.
         await using var engine = NewEngine();
         var size = new SizeI(8, 8);
-        byte[] png = PngBuilder.FromBgra8WithIcc(
-            SyntheticImage.Bgra8(8, 8, seed: 5),
-            size,
-            IccTestProfiles.SRgb()
-        );
+        byte[] png = PngBuilder.FromBgra8WithIcc(SyntheticImage.Bgra8(8, 8, seed: 5), size, IccTestProfiles.SRgb());
         string path = await WriteAsync(png);
         try
         {

@@ -1,6 +1,6 @@
-using Darkraise.Imaging.Viewports;
 using Darkraise.Imaging.Memory;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Viewports;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Viewports;
@@ -9,12 +9,7 @@ public sealed class ViewportViewTests
 {
     private static ViewportView NewViewport(int w, int h)
     {
-        var spec = new ViewportSpec(
-            new RectD(0, 0, w, h),
-            1.0,
-            new SizeI(w, h),
-            MonitorProfileId.Default
-        );
+        var spec = new ViewportSpec(new RectD(0, 0, w, h), 1.0, new SizeI(w, h), MonitorProfileId.Default);
         return new ViewportView(spec, new MemoryManager(512L * 1024 * 1024));
     }
 
@@ -30,12 +25,7 @@ public sealed class ViewportViewTests
         using var vp = NewViewport(64, 64);
         ViewportFrameLease? frame = null;
         vp.FrameAvailable += f => frame = f;
-        vp.PublishFrame(
-            new RectI(0, 0, 32, 32),
-            preview: true,
-            vp.Generation,
-            (b, s, r) => FillSolid(b, s, r, 0x33)
-        );
+        vp.PublishFrame(new RectI(0, 0, 32, 32), preview: true, vp.Generation, (b, s, r) => FillSolid(b, s, r, 0x33));
         Assert.NotNull(frame);
         Assert.Equal(64 * 64 * 4, frame!.PixelsBgra.Length); // full-viewport buffer
         Assert.True(frame.IsPreviewQuality);
@@ -56,8 +46,7 @@ public sealed class ViewportViewTests
         frames[0].Dispose(); // free buffer 0 (missed both small edits)
         vp.PublishFrame(new RectI(0, 0, 1, 1), false, vp.Generation, (b, s, r) => { }); // reuses buffer 0
         Assert.True(
-            frames[3].DirtyRect.Contains(new PointI(5, 5))
-                && frames[3].DirtyRect.Contains(new PointI(55, 55)),
+            frames[3].DirtyRect.Contains(new PointI(5, 5)) && frames[3].DirtyRect.Contains(new PointI(55, 55)),
             "reused buffer must repaint the region of the edits it missed"
         );
         for (int i = 1; i < frames.Count; i++)

@@ -1,14 +1,14 @@
 using Darkraise.Imaging;
 using Darkraise.Imaging.Adjustments;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Text;
+using Darkraise.Imaging.Tiles;
 using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Vector;
-using Darkraise.Imaging.Color;
-using Darkraise.Imaging.Primitives;
-using Darkraise.Imaging.Tiles;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Documents;
@@ -32,14 +32,7 @@ public sealed class RasterizeLayerCommandTests
     private const int Px = 128;
 
     private static Task<Document> NewDocAsync(EngineRuntime e, CancellationToken ct) =>
-        e.Documents.CreateAsync(
-            new SizeI(Px, Px),
-            72,
-            ColorDepth.Bpc8,
-            ColorProfileId.SRgb,
-            BackgroundFill.Transparent,
-            ct
-        );
+        e.Documents.CreateAsync(new SizeI(Px, Px), 72, ColorDepth.Bpc8, ColorProfileId.SRgb, BackgroundFill.Transparent, ct);
 
     private static LayerCommon Common(
         LayerId id,
@@ -47,20 +40,7 @@ public sealed class RasterizeLayerCommandTests
         bool visible = true,
         float opacity = 1f,
         BlendMode blend = BlendMode.Normal
-    ) =>
-        new(
-            id,
-            name,
-            visible,
-            opacity,
-            1f,
-            blend,
-            LayerLocks.None,
-            false,
-            null,
-            LayerEffectStack.Empty,
-            0
-        );
+    ) => new(id, name, visible, opacity, 1f, blend, LayerLocks.None, false, null, LayerEffectStack.Empty, 0);
 
     private static TextContent Ink(string text = "Rasterize me") =>
         new()
@@ -95,11 +75,7 @@ public sealed class RasterizeLayerCommandTests
     {
         const int T = TileFormat.TileSize;
         var buffer = new byte[T * T * 4];
-        new LayerCompositor(TileFormat.Bgra8).CompositeRootTile(
-            revision,
-            new TileIndex(0, 0),
-            buffer
-        );
+        new LayerCompositor(TileFormat.Bgra8).CompositeRootTile(revision, new TileIndex(0, 0), buffer);
         var canvas = new byte[Px * Px * 4];
         for (int y = 0; y < Px; y++)
             Array.Copy(buffer, y * T * 4, canvas, y * Px * 4, Px * 4);
@@ -117,9 +93,7 @@ public sealed class RasterizeLayerCommandTests
     [Fact]
     public async Task Text_RasterizesToARasterLayer_LeavingTheCompositeUnchanged()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var ct = TestContext.Current.CancellationToken;
         var doc = await NewDocAsync(e, ct);
         var id = new LayerId(30);
@@ -149,9 +123,7 @@ public sealed class RasterizeLayerCommandTests
     [Fact]
     public async Task Text_At50PercentMultiply_CompositesIdenticallyAfterRasterize()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var ct = TestContext.Current.CancellationToken;
         var doc = await NewDocAsync(e, ct);
 
@@ -190,17 +162,12 @@ public sealed class RasterizeLayerCommandTests
     [Fact]
     public async Task HiddenText_KeepsItsPixels_AndStaysHidden()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var ct = TestContext.Current.CancellationToken;
         var doc = await NewDocAsync(e, ct);
         var id = new LayerId(30);
         await doc.ExecuteAsync(
-            new AddLayerCommand(
-                new TextLayer(Common(id, "text", visible: false), Ink()),
-                LayerInsertion.AboveTop
-            ),
+            new AddLayerCommand(new TextLayer(Common(id, "text", visible: false), Ink()), LayerInsertion.AboveTop),
             null,
             ct
         );
@@ -211,31 +178,19 @@ public sealed class RasterizeLayerCommandTests
         Assert.False(raster.IsVisible);
         Assert.False(AnyInk(Composite(doc.CurrentRevision))); // still hidden
 
-        await doc.ExecuteAsync(
-            new SetLayerPropertiesCommand(id, new LayerPropertyChanges(IsVisible: true)),
-            null,
-            ct
-        );
-        Assert.True(
-            AnyInk(Composite(doc.CurrentRevision)),
-            "the pixels must survive being rasterized while hidden"
-        );
+        await doc.ExecuteAsync(new SetLayerPropertiesCommand(id, new LayerPropertyChanges(IsVisible: true)), null, ct);
+        Assert.True(AnyInk(Composite(doc.CurrentRevision)), "the pixels must survive being rasterized while hidden");
     }
 
     [Fact]
     public async Task Shape_Rasterizes()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var ct = TestContext.Current.CancellationToken;
         var doc = await NewDocAsync(e, ct);
         var id = new LayerId(30);
         await doc.ExecuteAsync(
-            new AddLayerCommand(
-                new ShapeLayer(Common(id, "shape"), Rect()),
-                LayerInsertion.AboveTop
-            ),
+            new AddLayerCommand(new ShapeLayer(Common(id, "shape"), Rect()), LayerInsertion.AboveTop),
             null,
             ct
         );
@@ -253,9 +208,7 @@ public sealed class RasterizeLayerCommandTests
     [Fact]
     public async Task Raster_IsANoOp()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var ct = TestContext.Current.CancellationToken;
         var doc = await NewDocAsync(e, ct);
         var id = new LayerId(30);
@@ -291,9 +244,7 @@ public sealed class RasterizeLayerCommandTests
     [InlineData("fill")]
     public async Task UnrasterizableKinds_AreRefused(string kind)
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var ct = TestContext.Current.CancellationToken;
         var doc = await NewDocAsync(e, ct);
         var id = new LayerId(30);
@@ -301,11 +252,7 @@ public sealed class RasterizeLayerCommandTests
         LayerNode node = kind switch
         {
             "group" => new GroupLayer(common, []),
-            "adjustment" => new AdjustmentLayer(
-                common,
-                AdjustmentKind.Invert,
-                new InvertParameters()
-            ),
+            "adjustment" => new AdjustmentLayer(common, AdjustmentKind.Invert, new InvertParameters()),
             _ => new FillLayer(common, new FillContent.SolidFill(new ColorRgba(255, 0, 0, 255))),
         };
         await doc.ExecuteAsync(new AddLayerCommand(node, LayerInsertion.AboveTop), null, ct);
@@ -319,17 +266,11 @@ public sealed class RasterizeLayerCommandTests
     [Fact]
     public async Task Rasterize_IsOneUndoStep()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var ct = TestContext.Current.CancellationToken;
         var doc = await NewDocAsync(e, ct);
         var id = new LayerId(30);
-        await doc.ExecuteAsync(
-            new AddLayerCommand(new TextLayer(Common(id, "text"), Ink()), LayerInsertion.AboveTop),
-            null,
-            ct
-        );
+        await doc.ExecuteAsync(new AddLayerCommand(new TextLayer(Common(id, "text"), Ink()), LayerInsertion.AboveTop), null, ct);
 
         await doc.ExecuteAsync(new RasterizeLayerCommand(id), null, ct);
         Assert.IsType<RasterLayer>(FindNode(doc.CurrentRevision, id));
@@ -348,9 +289,7 @@ public sealed class RasterizeLayerCommandTests
     [Fact]
     public async Task OverhangingText_LosesWhatFallsOutsideTheCanvas()
     {
-        await using var e = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var ct = TestContext.Current.CancellationToken;
         var doc = await NewDocAsync(e, ct);
         var id = new LayerId(30);
@@ -366,21 +305,13 @@ public sealed class RasterizeLayerCommandTests
 
         const int T = TileFormat.TileSize;
         var wide = new byte[T * T * 4];
-        new LayerCompositor(TileFormat.Bgra8).CompositeRootTile(
-            doc.CurrentRevision,
-            new TileIndex(0, 0),
-            wide
-        );
+        new LayerCompositor(TileFormat.Bgra8).CompositeRootTile(doc.CurrentRevision, new TileIndex(0, 0), wide);
         Assert.True(MarginInk(wide), "the fixture must overhang, or this pins nothing");
 
         await doc.ExecuteAsync(new RasterizeLayerCommand(id), null, ct);
 
         var after = new byte[T * T * 4];
-        new LayerCompositor(TileFormat.Bgra8).CompositeRootTile(
-            doc.CurrentRevision,
-            new TileIndex(0, 0),
-            after
-        );
+        new LayerCompositor(TileFormat.Bgra8).CompositeRootTile(doc.CurrentRevision, new TileIndex(0, 0), after);
         Assert.False(MarginInk(after)); // the overhang is gone; the canvas itself is unchanged
         Assert.Equal(Composite(doc.CurrentRevision), Composite(doc.CurrentRevision));
     }

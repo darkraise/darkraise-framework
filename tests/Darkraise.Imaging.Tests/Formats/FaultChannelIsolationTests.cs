@@ -1,12 +1,12 @@
 using Darkraise.Imaging;
-using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Formats;
-using Darkraise.Imaging.Recovery;
-using Darkraise.Imaging.Tests.Formats;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Diagnostics;
+using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Gpu;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Recovery;
+using Darkraise.Imaging.Tests.Formats;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats;
@@ -32,9 +32,7 @@ public sealed class FaultChannelIsolationTests
         string recDir = Directory.CreateTempSubdirectory("df-rec-").FullName;
         string dfp = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.dfp");
 
-        await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var doc = await engine.Documents.CreateAsync(
             new SizeI(64, 64),
             72,
@@ -44,21 +42,14 @@ public sealed class FaultChannelIsolationTests
             Ct
         );
 
-        VerificationHooks.ResetForTests(
-            new Dictionary<string, string?> { ["DARKFOTO_FAULT"] = "save.temp-write=112:1" }
-        );
+        VerificationHooks.ResetForTests(new Dictionary<string, string?> { ["DARKFOTO_FAULT"] = "save.temp-write=112:1" });
         try
         {
             // The recovery write must sail past the armed DOCUMENT-save fault untouched.
-            new RecoveryStore(recDir, Guid.NewGuid()).WriteSnapshot(
-                revision,
-                lastSnapshotted: null
-            );
+            new RecoveryStore(recDir, Guid.NewGuid()).WriteSnapshot(revision, lastSnapshotted: null);
 
             // ...and the injection must still be sitting there, unconsumed, for its intended victim.
-            await Assert.ThrowsAsync<DiskFullException>(() =>
-                engine.Documents.SaveAsync(doc, dfp, ct: Ct)
-            );
+            await Assert.ThrowsAsync<DiskFullException>(() => engine.Documents.SaveAsync(doc, dfp, ct: Ct));
         }
         finally
         {
@@ -77,20 +68,13 @@ public sealed class FaultChannelIsolationTests
         string dfpA = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.dfp");
         string dfpB = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.dfp");
 
-        await using var engineA = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
-        await using var engineB = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var engineA = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var engineB = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var docA = await NewDoc(engineA);
         var docB = await NewDoc(engineB);
 
         VerificationHooks.ResetForTests(
-            new Dictionary<string, string?>
-            {
-                ["DARKFOTO_FAULT"] = $"save.temp-write@{engineA.SessionId}=112:1",
-            }
+            new Dictionary<string, string?> { ["DARKFOTO_FAULT"] = $"save.temp-write@{engineA.SessionId}=112:1" }
         );
         try
         {
@@ -98,9 +82,7 @@ public sealed class FaultChannelIsolationTests
             // A's assertion below would pass for the wrong reason.
             await engineB.Documents.SaveAsync(docB, dfpB, ct: Ct);
 
-            await Assert.ThrowsAsync<DiskFullException>(() =>
-                engineA.Documents.SaveAsync(docA, dfpA, ct: Ct)
-            );
+            await Assert.ThrowsAsync<DiskFullException>(() => engineA.Documents.SaveAsync(docA, dfpA, ct: Ct));
         }
         finally
         {
@@ -111,14 +93,7 @@ public sealed class FaultChannelIsolationTests
     }
 
     private static async Task<Document> NewDoc(EngineRuntime engine) =>
-        await engine.Documents.CreateAsync(
-            new SizeI(64, 64),
-            72,
-            ColorDepth.Bpc8,
-            ColorProfileId.SRgb,
-            BackgroundFill.White,
-            Ct
-        );
+        await engine.Documents.CreateAsync(new SizeI(64, 64), 72, ColorDepth.Bpc8, ColorProfileId.SRgb, BackgroundFill.White, Ct);
 
     // The mirror: the recovery channel is armable on its own and the document save ignores it.
     [Fact]
@@ -128,9 +103,7 @@ public sealed class FaultChannelIsolationTests
         string recDir = Directory.CreateTempSubdirectory("df-rec-").FullName;
         string dfp = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.dfp");
 
-        await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var doc = await engine.Documents.CreateAsync(
             new SizeI(64, 64),
             72,
@@ -140,18 +113,13 @@ public sealed class FaultChannelIsolationTests
             Ct
         );
 
-        VerificationHooks.ResetForTests(
-            new Dictionary<string, string?> { ["DARKFOTO_FAULT"] = "recovery.temp-write=112:1" }
-        );
+        VerificationHooks.ResetForTests(new Dictionary<string, string?> { ["DARKFOTO_FAULT"] = "recovery.temp-write=112:1" });
         try
         {
             await engine.Documents.SaveAsync(doc, dfp, ct: Ct); // unaffected by a recovery-channel fault
 
             Assert.Throws<DiskFullException>(() =>
-                new RecoveryStore(recDir, Guid.NewGuid()).WriteSnapshot(
-                    revision,
-                    lastSnapshotted: null
-                )
+                new RecoveryStore(recDir, Guid.NewGuid()).WriteSnapshot(revision, lastSnapshotted: null)
             );
         }
         finally

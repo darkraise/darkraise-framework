@@ -1,8 +1,8 @@
 using Darkraise.Imaging;
-using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Diagnostics;
+using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
@@ -24,9 +24,7 @@ file sealed class FillTileCommand(TileIndex tile, byte value) : DocumentCommand
         var s = w.Complete(out var delta);
         ctx.RecordDelta(delta);
         ctx.MarkDirty(new RectI(tile.X * 256, tile.Y * 256, 256, 256));
-        return ctx.With(
-            root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s, node.Offset))
-        );
+        return ctx.With(root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s, node.Offset)));
     }
 }
 
@@ -51,9 +49,7 @@ public sealed class AtomicSaveTests
     [Fact]
     public async Task SaveAsync_WritesValidDfp_MarksHistoryClean()
     {
-        await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var doc = await engine.Documents.CreateAsync(
             new SizeI(512, 512),
             72,
@@ -79,9 +75,7 @@ public sealed class AtomicSaveTests
     [Fact]
     public async Task Save_OnReadOnlyDestination_ThrowsTyped_LeavesOriginalIntact()
     {
-        await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-        );
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
         var doc = await engine.Documents.CreateAsync(
             new SizeI(256, 256),
             72,
@@ -96,9 +90,7 @@ public sealed class AtomicSaveTests
         try
         {
             File.SetAttributes(path, FileAttributes.ReadOnly);
-            await Assert.ThrowsAsync<ReadOnlyDestinationException>(() =>
-                engine.Documents.SaveAsync(doc, path, ct: Ct)
-            );
+            await Assert.ThrowsAsync<ReadOnlyDestinationException>(() => engine.Documents.SaveAsync(doc, path, ct: Ct));
             File.SetAttributes(path, FileAttributes.Normal);
             Assert.Equal(original, await File.ReadAllBytesAsync(path, Ct)); // untouched
             Assert.Empty(Directory.GetFiles(Path.GetTempPath(), $"{Path.GetFileName(path)}.tmp-*")); // temp cleaned up
@@ -113,9 +105,7 @@ public sealed class AtomicSaveTests
     [Fact]
     public async Task Save_OnInjectedWriteFault_ThrowsDiskFull_AndCleansUpTemp()
     {
-        await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
-        );
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
         var doc = await engine.Documents.CreateAsync(
             new SizeI(128, 128),
             72,
@@ -134,9 +124,7 @@ public sealed class AtomicSaveTests
         );
         try
         {
-            await Assert.ThrowsAsync<DiskFullException>(() =>
-                engine.Documents.SaveAsync(doc, path, ct: Ct)
-            );
+            await Assert.ThrowsAsync<DiskFullException>(() => engine.Documents.SaveAsync(doc, path, ct: Ct));
             Assert.False(File.Exists(path)); // no destination was ever created
             Assert.Empty(Directory.GetFiles(Path.GetTempPath(), $"{Path.GetFileName(path)}.tmp-*"));
         }
@@ -156,9 +144,7 @@ public sealed class AtomicSaveTests
     [Fact]
     public async Task SaveAsync_EditCommittedDuringWrite_LeavesDocumentDirty()
     {
-        await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 4, Gpu = GpuMode.Off }
-        );
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 4, Gpu = GpuMode.Off });
         var doc = await engine.Documents.CreateAsync(
             new SizeI(512, 512),
             72,
@@ -174,9 +160,7 @@ public sealed class AtomicSaveTests
         {
             if (Interlocked.Exchange(ref triggered, 1) != 0)
                 return;
-            doc.ExecuteAsync(new FillTileCommand(new TileIndex(1, 0), 2), ct: Ct)
-                .GetAwaiter()
-                .GetResult();
+            doc.ExecuteAsync(new FillTileCommand(new TileIndex(1, 0), 2), ct: Ct).GetAwaiter().GetResult();
         });
         try
         {
@@ -197,9 +181,7 @@ public sealed class AtomicSaveTests
     [Fact]
     public async Task SaveAsync_ThenUndo_ReportsDirty()
     {
-        await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var doc = await engine.Documents.CreateAsync(
             new SizeI(512, 512),
             72,

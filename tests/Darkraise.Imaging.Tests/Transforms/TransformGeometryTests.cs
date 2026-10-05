@@ -1,26 +1,24 @@
 using System.Collections.Immutable;
 using System.Linq;
-using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Transforms;
 
 internal static class TestQuads
 {
-    internal static QuadD UnitSquare =>
-        new(new PointD(0, 0), new PointD(1, 0), new PointD(1, 1), new PointD(0, 1));
+    internal static QuadD UnitSquare => new(new PointD(0, 0), new PointD(1, 0), new PointD(1, 1), new PointD(0, 1));
 }
 
 public sealed class TransformGeometryTests
 {
     private static double Deg2Rad(double deg) => deg * Math.PI / 180.0;
 
-    private static double Dist(PointD a, PointD b) =>
-        Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
+    private static double Dist(PointD a, PointD b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
 
     private static double RelativeAreaError(RectD actual, RectD oracle)
     {
@@ -55,19 +53,14 @@ public sealed class TransformGeometryTests
             double ry = -px * sin + py * cos;
             bool inside = Math.Abs(rx) <= cx && Math.Abs(ry) <= cy;
             int v = inside ? 0 : 1;
-            outsideSum[y + 1, x + 1] =
-                v + outsideSum[y, x + 1] + outsideSum[y + 1, x] - outsideSum[y, x];
+            outsideSum[y + 1, x + 1] = v + outsideSum[y, x + 1] + outsideSum[y + 1, x] - outsideSum[y, x];
         }
 
         bool FullyInside(int x0, int y0, int x1, int y1)
         {
             if (x0 < 0 || y0 < 0 || x1 >= gridW || y1 >= gridH)
                 return false;
-            int sum =
-                outsideSum[y1 + 1, x1 + 1]
-                - outsideSum[y0, x1 + 1]
-                - outsideSum[y1 + 1, x0]
-                + outsideSum[y0, x0];
+            int sum = outsideSum[y1 + 1, x1 + 1] - outsideSum[y0, x1 + 1] - outsideSum[y1 + 1, x0] + outsideSum[y0, x0];
             return sum == 0;
         }
 
@@ -126,12 +119,7 @@ public sealed class TransformGeometryTests
     [Fact]
     public void SolveHomography_PerspectiveQuadAtMaxCanvasScale_RoundTrips()
     {
-        var from = new QuadD(
-            new(0, 0),
-            new(MaxCanvasScale, 0),
-            new(MaxCanvasScale, MaxCanvasScale),
-            new(0, MaxCanvasScale)
-        );
+        var from = new QuadD(new(0, 0), new(MaxCanvasScale, 0), new(MaxCanvasScale, MaxCanvasScale), new(0, MaxCanvasScale));
         // Independently perturbed corners (not derived from any single affine matrix) so the
         // solved homography has genuine perspective terms (H31, H32 non-negligible).
         var to = new QuadD(new(1000, 500), new(31000, 2000), new(32000, 31500), new(2000, 32000));
@@ -149,24 +137,13 @@ public sealed class TransformGeometryTests
     [Fact]
     public void SolveHomography_FullCanvasAffineQuadAtMaxCanvasScale_RoundTrips()
     {
-        var from = new QuadD(
-            new(0, 0),
-            new(MaxCanvasScale, 0),
-            new(MaxCanvasScale, MaxCanvasScale),
-            new(0, MaxCanvasScale)
-        );
+        var from = new QuadD(new(0, 0), new(MaxCanvasScale, 0), new(MaxCanvasScale, MaxCanvasScale), new(0, MaxCanvasScale));
 
         // A genuine affine map (H31 = H32 = 0) applied to a full-canvas quad — the review's second
         // reproduction case ("full-canvas affine" at scale 32768).
-        PointD Affine(PointD p) =>
-            new(1.05 * p.X + 0.02 * p.Y + 100, -0.01 * p.X + 0.98 * p.Y + 250);
+        PointD Affine(PointD p) => new(1.05 * p.X + 0.02 * p.Y + 100, -0.01 * p.X + 0.98 * p.Y + 250);
 
-        var to = new QuadD(
-            Affine(from.TopLeft),
-            Affine(from.TopRight),
-            Affine(from.BottomRight),
-            Affine(from.BottomLeft)
-        );
+        var to = new QuadD(Affine(from.TopLeft), Affine(from.TopRight), Affine(from.BottomRight), Affine(from.BottomLeft));
 
         var h = TransformGeometry.SolveHomography(from, to);
 
@@ -205,11 +182,7 @@ public sealed class TransformGeometryTests
     {
         foreach (var deg in new[] { 5, 12, 30, 45 })
         {
-            var r = TransformGeometry.LargestInscribedRect(
-                new SizeD(400, 300),
-                Deg2Rad(deg),
-                aspectRatio: null
-            );
+            var r = TransformGeometry.LargestInscribedRect(new SizeD(400, 300), Deg2Rad(deg), aspectRatio: null);
             var oracle = RasterInscribedOracle(400, 300, deg);
             Assert.True(
                 RelativeAreaError(r, oracle) < 0.01,
@@ -231,11 +204,7 @@ public sealed class TransformGeometryTests
         // 16:9 requested on a 400x300 (4:3) canvas at zero rotation must NOT return the full
         // canvas: the largest 16:9 rect that fits is full-width, height-constrained to 400x225,
         // centered (task-X2-review.md Finding 2).
-        var r = TransformGeometry.LargestInscribedRect(
-            new SizeD(400, 300),
-            0,
-            aspectRatio: 16.0 / 9.0
-        );
+        var r = TransformGeometry.LargestInscribedRect(new SizeD(400, 300), 0, aspectRatio: 16.0 / 9.0);
         const double eps = 1e-9;
         Assert.True(Math.Abs(r.Width - 400) < eps, $"Width={r.Width}");
         Assert.True(Math.Abs(r.Height - 225) < eps, $"Height={r.Height}");
@@ -293,9 +262,7 @@ public sealed class TransformGeometryTests
     {
         var from = new QuadD(new(x0, y0), new(x1, y1), new(x2, y2), new(x3, y3));
         var to = new QuadD(new(0, 0), new(1, 0), new(1, 1), new(0, 1));
-        var ex = Assert.Throws<InvalidTransformException>(() =>
-            TransformGeometry.SolveHomography(from, to)
-        );
+        var ex = Assert.Throws<InvalidTransformException>(() => TransformGeometry.SolveHomography(from, to));
         Assert.Equal(TransformErrorReason.DegenerateQuad, ex.Reason);
     }
 
@@ -304,9 +271,7 @@ public sealed class TransformGeometryTests
     {
         var from = new QuadD(new(0, 0), new(0, 0), new(1, 1), new(0, 1));
         var to = new QuadD(new(0, 0), new(1, 0), new(1, 1), new(0, 1));
-        var ex = Assert.Throws<InvalidTransformException>(() =>
-            TransformGeometry.SolveHomography(from, to)
-        );
+        var ex = Assert.Throws<InvalidTransformException>(() => TransformGeometry.SolveHomography(from, to));
         Assert.Equal(TransformErrorReason.DegenerateQuad, ex.Reason);
     }
 
@@ -336,10 +301,7 @@ public sealed class TransformGeometryTests
         {
             var expected = a.Project(bTransform.Project(p));
             var actual = composed.Project(p);
-            Assert.True(
-                Dist(actual, expected) < 1e-9,
-                $"p={p} actual={actual} expected={expected}"
-            );
+            Assert.True(Dist(actual, expected) < 1e-9, $"p={p} actual={actual} expected={expected}");
         }
     }
 
@@ -384,26 +346,12 @@ public sealed class TransformGeometryTests
 
     private static RasterLayer Raster(LayerId id, TileSurface surface, PointI offset) =>
         new(
-            new LayerCommon(
-                id,
-                "Layer",
-                true,
-                1f,
-                1f,
-                BlendMode.Normal,
-                LayerLocks.None,
-                false,
-                null,
-                LayerEffectStack.Empty,
-                0
-            ),
+            new LayerCommon(id, "Layer", true, 1f, 1f, BlendMode.Normal, LayerLocks.None, false, null, LayerEffectStack.Empty, 0),
             surface,
             offset
         );
 
-    private static DocumentRevision BuildRevision(
-        params (LayerId Id, PointI Offset, SizeI Size)[] layers
-    )
+    private static DocumentRevision BuildRevision(params (LayerId Id, PointI Offset, SizeI Size)[] layers)
     {
         var store = NewStore();
         var children = ImmutableArray.CreateBuilder<LayerNode>();
@@ -468,9 +416,7 @@ public sealed class TransformGeometryTests
             ),
             ImmutableArray<LayerNode>.Empty
         );
-        var root = GroupLayer
-            .NewRoot(new SizeI(1000, 1000))
-            .WithChildren(ImmutableArray.Create<LayerNode>(emptyGroup));
+        var root = GroupLayer.NewRoot(new SizeI(1000, 1000)).WithChildren(ImmutableArray.Create<LayerNode>(emptyGroup));
         var revision = DocumentRevision.CreateInitial(
             new RevisionId(0),
             new SizeI(1000, 1000),

@@ -1,12 +1,12 @@
 using System.Collections.Immutable;
 using System.Runtime.InteropServices;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Selections;
-using Darkraise.Imaging.Transforms;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Compositing;
@@ -36,18 +36,8 @@ internal sealed class PreviewCompositeHarness(TileStore store)
     /// <summary>A keystone of the square 256..768: the map every perspective fixture here uses.</summary>
     public static Homography Keystone() =>
         TransformGeometry.SolveHomography(
-            new QuadD(
-                new PointD(256, 256),
-                new PointD(768, 256),
-                new PointD(768, 768),
-                new PointD(256, 768)
-            ),
-            new QuadD(
-                new PointD(300, 240),
-                new PointD(720, 280),
-                new PointD(800, 760),
-                new PointD(230, 800)
-            )
+            new QuadD(new PointD(256, 256), new PointD(768, 256), new PointD(768, 768), new PointD(256, 768)),
+            new QuadD(new PointD(300, 240), new PointD(720, 280), new PointD(800, 760), new PointD(230, 800))
         );
 
     /// <summary>A selection mask of <paramref name="rect"/>, which must lie inside tile (0,0).</summary>
@@ -65,11 +55,7 @@ internal sealed class PreviewCompositeHarness(TileStore store)
         return MaskSurface.FromSurface(surface);
     }
 
-    public static DocumentRevision SelectionRevision(
-        SizeI canvas,
-        LayerNode layer,
-        DocumentSelection selection
-    ) =>
+    public static DocumentRevision SelectionRevision(SizeI canvas, LayerNode layer, DocumentSelection selection) =>
         new(
             new RevisionId(1),
             canvas,
@@ -86,8 +72,7 @@ internal sealed class PreviewCompositeHarness(TileStore store)
             1
         );
 
-    public static PreviewCompositeHarness Create() =>
-        new(TileStore.CreateForTests(1L * 1024 * 1024 * 1024));
+    public static PreviewCompositeHarness Create() => new(TileStore.CreateForTests(1L * 1024 * 1024 * 1024));
 
     public byte[] Composite(DocumentRevision revision, int level, TileIndex tile)
     {
@@ -105,12 +90,7 @@ internal sealed class PreviewCompositeHarness(TileStore store)
     public static byte[] Derive(DocumentRevision revision, int level, TileIndex tile) =>
         DeriveCore(new LayerCompositor(revision.Format), revision, level, tile);
 
-    private static byte[] DeriveCore(
-        LayerCompositor lc,
-        DocumentRevision rev,
-        int level,
-        TileIndex tile
-    )
+    private static byte[] DeriveCore(LayerCompositor lc, DocumentRevision rev, int level, TileIndex tile)
     {
         var dst = new byte[rev.Format.BytesPerTile];
         if (level == 0)
@@ -121,12 +101,7 @@ internal sealed class PreviewCompositeHarness(TileStore store)
         }
         for (int q = 0; q < 4; q++)
         {
-            var child = DeriveCore(
-                lc,
-                rev,
-                level - 1,
-                new TileIndex((tile.X * 2) + (q & 1), (tile.Y * 2) + (q >> 1))
-            );
+            var child = DeriveCore(lc, rev, level - 1, new TileIndex((tile.X * 2) + (q & 1), (tile.Y * 2) + (q >> 1)));
             PyramidMath.Downsample2x2(child, dst, q & 1, q >> 1, rev.Format);
         }
         return dst;
@@ -181,11 +156,7 @@ internal sealed class PreviewCompositeHarness(TileStore store)
         );
 
     /// <summary>A surface painted pixel by pixel, 8- or 16-bit; the callback answers straight 8-bit BGRA.</summary>
-    public TileSurface Paint(
-        SizeI size,
-        Func<int, int, (byte B, byte G, byte R, byte A)> pixel,
-        bool wide = false
-    )
+    public TileSurface Paint(SizeI size, Func<int, int, (byte B, byte G, byte R, byte A)> pixel, bool wide = false)
     {
         var format = wide ? TileFormat.Bgra16 : TileFormat.Bgra8;
         var surface = TileSurface.CreateUniform(size, format, 0ul, Store);
@@ -243,11 +214,7 @@ internal sealed class PreviewCompositeHarness(TileStore store)
     /// <summary>The baseline carrying <paramref name="preview"/>; the preview's creator reference is dropped.</summary>
     public static DocumentRevision WithPreview(DocumentRevision baseline, TransformPreview preview)
     {
-        var rev = baseline.WithTransformPreview(
-            preview,
-            new RevisionId(baseline.Id.Value + 1),
-            baseline.ContentVersion + 1
-        );
+        var rev = baseline.WithTransformPreview(preview, new RevisionId(baseline.Id.Value + 1), baseline.ContentVersion + 1);
         preview.Release();
         return rev;
     }

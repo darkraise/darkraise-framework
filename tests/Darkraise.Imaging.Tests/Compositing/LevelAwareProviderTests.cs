@@ -1,8 +1,8 @@
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Tests.Develop;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Tests.Develop;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Compositing;
@@ -22,12 +22,7 @@ public sealed class LevelAwareProviderTests
             return true;
         }
 
-        public bool TryRenderLevelTile(
-            DocumentRevision revision,
-            int level,
-            TileIndex tile,
-            Span<byte> dst
-        )
+        public bool TryRenderLevelTile(DocumentRevision revision, int level, TileIndex tile, Span<byte> dst)
         {
             LevelTileCalls++;
             if (!AnswerLevels)

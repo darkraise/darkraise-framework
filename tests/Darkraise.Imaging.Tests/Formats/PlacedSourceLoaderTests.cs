@@ -3,17 +3,17 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Dfp;
 using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Formats.Wic;
-using Darkraise.Imaging.Transforms;
-using Darkraise.Imaging.Testing;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms;
 using Xunit;
 using EngineRectI = Darkraise.Imaging.Primitives.RectI;
 
@@ -54,19 +54,7 @@ public sealed class PlacedSourceLoaderTests
         WriteTempAsync(".png", PngBuilder.FromBgra8(bgra, size));
 
     private static LayerCommon Common(uint id) =>
-        new(
-            new LayerId(id),
-            $"L{id}",
-            true,
-            1f,
-            1f,
-            BlendMode.Normal,
-            LayerLocks.None,
-            false,
-            null,
-            LayerEffectStack.Empty,
-            id
-        );
+        new(new LayerId(id), $"L{id}", true, 1f, 1f, BlendMode.Normal, LayerLocks.None, false, null, LayerEffectStack.Empty, id);
 
     // Reads a whole surface back into packed BGRA8. The inverse of PlacedLayerTests.BuildSource, and the
     // reason a 600-row fixture is worth its runtime: it walks every tile band, not just band 0.
@@ -100,26 +88,10 @@ public sealed class PlacedSourceLoaderTests
         return Convert.ToHexString(SHA256.HashData(bytes));
     }
 
-    private static Task<Document> NewDocAsync(
-        EngineRuntime engine,
-        SizeI canvas,
-        ColorDepth depth
-    ) =>
-        engine.Documents.CreateAsync(
-            canvas,
-            72.0,
-            depth,
-            ColorProfileId.SRgb,
-            BackgroundFill.Transparent,
-            Ct
-        );
+    private static Task<Document> NewDocAsync(EngineRuntime engine, SizeI canvas, ColorDepth depth) =>
+        engine.Documents.CreateAsync(canvas, 72.0, depth, ColorProfileId.SRgb, BackgroundFill.Transparent, Ct);
 
-    private static Task<CommandResult> PlaceAsync(
-        Document doc,
-        uint id,
-        PlacedSourceResult source,
-        SizeI canvas
-    ) =>
+    private static Task<CommandResult> PlaceAsync(Document doc, uint id, PlacedSourceResult source, SizeI canvas) =>
         doc.ExecuteAsync(
             new AddLayerCommand(
                 new PlacedLayer(
@@ -136,8 +108,7 @@ public sealed class PlacedSourceLoaderTests
             Ct
         );
 
-    private static PlacedLayer PlacedOf(Document doc, uint id) =>
-        (PlacedLayer)doc.CurrentRevision.FindLayer(new LayerId(id))!;
+    private static PlacedLayer PlacedOf(Document doc, uint id) => (PlacedLayer)doc.CurrentRevision.FindLayer(new LayerId(id))!;
 
     private static MemoryStream WriteDoc(TileStore store, DocumentRevision revision)
     {
@@ -263,15 +234,7 @@ public sealed class PlacedSourceLoaderTests
     [InlineData(400, 100, 100, 100, 0.25, 0.0, 37.5)]
     [InlineData(40, 20, 100, 100, 1.0, 30.0, 40.0)]
     [InlineData(100, 100, 100, 100, 1.0, 0.0, 0.0)]
-    public void CenterAndFit_ScalesOnlyDown_ThenCentres(
-        int sw,
-        int sh,
-        int cw,
-        int ch,
-        double scale,
-        double tx,
-        double ty
-    )
+    public void CenterAndFit_ScalesOnlyDown_ThenCentres(int sw, int sh, int cw, int ch, double scale, double tx, double ty)
     {
         var matrix = PlacedSourceLoader.CenterAndFit(new SizeI(sw, sh), new SizeI(cw, ch));
         Assert.Equal(new Matrix3x2D(scale, 0, 0, scale, tx, ty), matrix);
@@ -293,21 +256,14 @@ public sealed class PlacedSourceLoaderTests
         await using var engine = NewEngine();
         var canvas = new SizeI(100, 100);
         var sourceSize = new SizeI(400, 200); // -> 0.25 scale, a 100x50 band centred at y in [25,75)
-        string path = await WritePngAsync(
-            SyntheticImage.Bgra8(sourceSize.Width, sourceSize.Height, seed: 4),
-            sourceSize
-        );
+        string path = await WritePngAsync(SyntheticImage.Bgra8(sourceSize.Width, sourceSize.Height, seed: 4), sourceSize);
         try
         {
             var doc = await NewDocAsync(engine, canvas, ColorDepth.Bpc8);
             using (var result = await engine.Documents.PlacedSources.LoadAsync(path, null, Ct))
                 await PlaceAsync(doc, 50, result, canvas);
 
-            var buffer = RenderProbe.RenderRegion(
-                doc,
-                new EngineRectI(0, 0, canvas.Width, canvas.Height),
-                ct: Ct
-            );
+            var buffer = RenderProbe.RenderRegion(doc, new EngineRectI(0, 0, canvas.Width, canvas.Height), ct: Ct);
             int Alpha(int x, int y) => buffer.SampleAt(x, y, 3);
 
             Assert.NotEqual(0, Alpha(50, 50)); // the band covers the middle of the canvas
@@ -332,10 +288,7 @@ public sealed class PlacedSourceLoaderTests
     {
         await using var engine = NewEngine();
         var canvas = new SizeI(200, 200);
-        string path = await WritePngAsync(
-            SyntheticImage.Bgra8(400, 400, seed: 6),
-            new SizeI(400, 400)
-        );
+        string path = await WritePngAsync(SyntheticImage.Bgra8(400, 400, seed: 6), new SizeI(400, 400));
         try
         {
             var doc = await NewDocAsync(engine, canvas, ColorDepth.Bpc8);
@@ -352,10 +305,7 @@ public sealed class PlacedSourceLoaderTests
             var scale = Matrix3x2D.Scale(0.5, 0.5);
             using (
                 var session = doc.BeginTransform(
-                    new TransformDescriptor
-                    {
-                        Target = TransformTarget.Layers(ImmutableArray.Create(new LayerId(50))),
-                    }
+                    new TransformDescriptor { Target = TransformTarget.Layers(ImmutableArray.Create(new LayerId(50))) }
                 )
             )
             {
@@ -382,10 +332,7 @@ public sealed class PlacedSourceLoaderTests
         var pool = engine.Store.Pool;
         Assert.Equal(0, pool.ResidentBytes);
 
-        string path = await WritePngAsync(
-            SyntheticImage.Bgra8(Tall.Width, Tall.Height, seed: 23),
-            Tall
-        );
+        string path = await WritePngAsync(SyntheticImage.Bgra8(Tall.Width, Tall.Height, seed: 23), Tall);
         try
         {
             var doc = await NewDocAsync(engine, Tall, ColorDepth.Bpc8);
@@ -417,10 +364,7 @@ public sealed class PlacedSourceLoaderTests
         // The NFR-10 decompression-bomb guard lives in the shared decode step: the header lies about a
         // 40k x 40k image and is rejected before a byte is allocated. Place inherits that only because it
         // runs through the same path.
-        string path = await WriteTempAsync(
-            ".png",
-            MalformedImages.PngWithDeclaredDims(40_000, 40_000)
-        );
+        string path = await WriteTempAsync(".png", MalformedImages.PngWithDeclaredDims(40_000, 40_000));
         try
         {
             await Assert.ThrowsAsync<MalformedFileException>(async () =>
@@ -484,10 +428,7 @@ public sealed class PlacedSourceLoaderTests
     {
         await using var engine = NewEngine();
         var canvas = new SizeI(300, 300);
-        string path = await WritePngAsync(
-            SyntheticImage.Bgra8(200, 200, seed: 31),
-            new SizeI(200, 200)
-        );
+        string path = await WritePngAsync(SyntheticImage.Bgra8(200, 200, seed: 31), new SizeI(200, 200));
         try
         {
             var doc = await NewDocAsync(engine, canvas, ColorDepth.Bpc16);
@@ -503,20 +444,13 @@ public sealed class PlacedSourceLoaderTests
             // This build reads it back whole…
             saved.Position = 0;
             var reopened = await new DfpReader().ReadAsync(saved, engine, null, Ct);
-            var placed = Assert.IsType<PlacedLayer>(
-                reopened.Document.CurrentRevision.Root.Children[1]
-            );
+            var placed = Assert.IsType<PlacedLayer>(reopened.Document.CurrentRevision.Root.Children[1]);
             Assert.Equal(TileFormat.Bgra8, placed.Content.Source!.Format);
 
             // …and a reader at the older level names the version rather than calling the file malformed.
             saved.Position = 0;
             var ex = await Assert.ThrowsAsync<UnsupportedFormatVersionException>(async () =>
-                await new DfpReader(new DeflateTileCodec(), supportedReader: 1).ReadAsync(
-                    saved,
-                    engine,
-                    null,
-                    Ct
-                )
+                await new DfpReader(new DeflateTileCodec(), supportedReader: 1).ReadAsync(saved, engine, null, Ct)
             );
             Assert.Equal(2, ex.FileMinReader);
         }
@@ -533,10 +467,7 @@ public sealed class PlacedSourceLoaderTests
     {
         await using var engine = NewEngine();
         var canvas = new SizeI(300, 300);
-        string path = await WritePngAsync(
-            SyntheticImage.Bgra8(200, 200, seed: 32),
-            new SizeI(200, 200)
-        );
+        string path = await WritePngAsync(SyntheticImage.Bgra8(200, 200, seed: 32), new SizeI(200, 200));
         try
         {
             var doc = await NewDocAsync(engine, canvas, ColorDepth.Bpc8);

@@ -1,7 +1,7 @@
 using Darkraise.Imaging;
+using Darkraise.Imaging.Diagnostics;
 using Darkraise.Imaging.Recovery;
 using Darkraise.Imaging.Tests.Formats;
-using Darkraise.Imaging.Diagnostics;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Recovery;
@@ -21,12 +21,7 @@ public sealed class HygieneTests
         string recDir = Directory.CreateTempSubdirectory("df-hyg-").FullName;
         string scratchDir = Directory.CreateTempSubdirectory("df-scr-").FullName;
         HygieneFixtures.DeadSessionWithScratch(recDir, scratchDir, sessionId: "dead01");
-        HygieneFixtures.LiveSessionWithHeldLock(
-            recDir,
-            scratchDir,
-            sessionId: "live02",
-            out var liveLock
-        );
+        HygieneFixtures.LiveSessionWithHeldLock(recDir, scratchDir, sessionId: "live02", out var liveLock);
         try
         {
             new StorageHygiene(recDir, scratchDir, new RecoveryOptions()).Sweep();
@@ -76,18 +71,10 @@ public sealed class HygieneTests
         string recDir = Directory.CreateTempSubdirectory("df-hyg-").FullName;
         try
         {
-            string sessionDir = HygieneFixtures.DeadSessionWithDirtyStore(
-                recDir,
-                "dirty-fresh",
-                out var docGuid
-            );
+            string sessionDir = HygieneFixtures.DeadSessionWithDirtyStore(recDir, "dirty-fresh", out var docGuid);
             string docDir = Path.Combine(sessionDir, docGuid.ToString("N"));
 
-            new StorageHygiene(
-                recDir,
-                recDir,
-                new RecoveryOptions { RecoveryRetentionDays = 14 }
-            ).Sweep();
+            new StorageHygiene(recDir, recDir, new RecoveryOptions { RecoveryRetentionDays = 14 }).Sweep();
 
             Assert.True(Directory.Exists(docDir));
         }
@@ -103,20 +90,12 @@ public sealed class HygieneTests
         string recDir = Directory.CreateTempSubdirectory("df-hyg-").FullName;
         try
         {
-            string sessionDir = HygieneFixtures.DeadSessionWithDirtyStore(
-                recDir,
-                "dirty-expired",
-                out var docGuid
-            );
+            string sessionDir = HygieneFixtures.DeadSessionWithDirtyStore(recDir, "dirty-expired", out var docGuid);
             string docDir = Path.Combine(sessionDir, docGuid.ToString("N"));
 
             // RecoveryRetentionDays = 0: any positive age at all counts as expired, so this fresh-but-
             // dirty store is still removable — no filesystem-timestamp backdating needed.
-            new StorageHygiene(
-                recDir,
-                recDir,
-                new RecoveryOptions { RecoveryRetentionDays = 0 }
-            ).Sweep();
+            new StorageHygiene(recDir, recDir, new RecoveryOptions { RecoveryRetentionDays = 0 }).Sweep();
 
             Assert.False(Directory.Exists(docDir));
         }
@@ -150,22 +129,14 @@ public sealed class HygieneTests
             }
             string cleanDocDir = Path.Combine(cleanSessionDir, cleanGuid.ToString("N"));
 
-            string dirtySessionDir = HygieneFixtures.DeadSessionWithDirtyStore(
-                recDir,
-                "cap-dirty",
-                out var dirtyGuid
-            );
+            string dirtySessionDir = HygieneFixtures.DeadSessionWithDirtyStore(recDir, "cap-dirty", out var dirtyGuid);
             string dirtyDocDir = Path.Combine(dirtySessionDir, dirtyGuid.ToString("N"));
             long dirtyBytes = new RecoveryStore(dirtySessionDir, dirtyGuid).Probe().StoreBytes;
 
             // Enough once the clean store is gone, not before: proves clean data is what pays for the cap.
             long cap = dirtyBytes + 1;
             var raised = new List<StorageHealthKind>();
-            var hyg = new StorageHygiene(
-                recDir,
-                recDir,
-                new RecoveryOptions { MaxRecoveryStoreBytes = cap }
-            );
+            var hyg = new StorageHygiene(recDir, recDir, new RecoveryOptions { MaxRecoveryStoreBytes = cap });
             hyg.StorageHealthChanged += e => raised.Add(e.Kind);
 
             hyg.Sweep();
@@ -186,21 +157,13 @@ public sealed class HygieneTests
         string recDir = Directory.CreateTempSubdirectory("df-hyg-").FullName;
         try
         {
-            string sessionDir = HygieneFixtures.DeadSessionWithDirtyStore(
-                recDir,
-                "cap-dirty-only",
-                out var docGuid
-            );
+            string sessionDir = HygieneFixtures.DeadSessionWithDirtyStore(recDir, "cap-dirty-only", out var docGuid);
             string docDir = Path.Combine(sessionDir, docGuid.ToString("N"));
             long dirtyBytes = new RecoveryStore(sessionDir, docGuid).Probe().StoreBytes;
 
             long cap = Math.Max(1, dirtyBytes - 1); // strictly less than the dirty store alone
             var raised = new List<StorageHealthKind>();
-            var hyg = new StorageHygiene(
-                recDir,
-                recDir,
-                new RecoveryOptions { MaxRecoveryStoreBytes = cap }
-            );
+            var hyg = new StorageHygiene(recDir, recDir, new RecoveryOptions { MaxRecoveryStoreBytes = cap });
             hyg.StorageHealthChanged += e => raised.Add(e.Kind);
 
             hyg.Sweep();
@@ -221,12 +184,7 @@ public sealed class HygieneTests
         string scratchDir = Directory.CreateTempSubdirectory("df-scr-").FullName;
         try
         {
-            HygieneFixtures.LiveSessionWithHeldLock(
-                recDir,
-                scratchDir,
-                "cap-live",
-                out var liveLock
-            );
+            HygieneFixtures.LiveSessionWithHeldLock(recDir, scratchDir, "cap-live", out var liveLock);
             try
             {
                 string sessionDir = Path.Combine(recDir, "cap-live");
@@ -236,11 +194,7 @@ public sealed class HygieneTests
 
                 long cap = Math.Max(1, liveBytes - 1); // less than the live store alone
                 var raised = new List<StorageHealthKind>();
-                var hyg = new StorageHygiene(
-                    recDir,
-                    scratchDir,
-                    new RecoveryOptions { MaxRecoveryStoreBytes = cap }
-                );
+                var hyg = new StorageHygiene(recDir, scratchDir, new RecoveryOptions { MaxRecoveryStoreBytes = cap });
                 hyg.StorageHealthChanged += e => raised.Add(e.Kind);
 
                 hyg.Sweep();

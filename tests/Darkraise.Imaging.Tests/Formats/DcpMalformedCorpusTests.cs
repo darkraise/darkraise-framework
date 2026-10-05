@@ -1,7 +1,7 @@
 using System.IO;
+using Darkraise.Imaging;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Dcp;
-using Darkraise.Imaging;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats;
@@ -58,9 +58,6 @@ public sealed class DcpMalformedCorpusTests
             _ => throw new InvalidOperationException(name),
         };
 
-        Assert.Equal(
-            expected,
-            File.ReadAllBytes(Path.Combine(DcpTestFixtures.MalformedDir(), name))
-        );
+        Assert.Equal(expected, File.ReadAllBytes(Path.Combine(DcpTestFixtures.MalformedDir(), name)));
     }
 }

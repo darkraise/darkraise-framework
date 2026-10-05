@@ -1,15 +1,15 @@
 using System.Collections.Immutable;
 using System.IO;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Ops.Paint;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Selections.Commands;
 using Darkraise.Imaging.Text;
-using Darkraise.Imaging.Transforms;
-using Darkraise.Imaging.Color;
-using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Transforms;
@@ -25,30 +25,12 @@ public sealed class FreeTransformTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
-    private static LayerCommon Common(
-        uint id,
-        LayerMask? mask = null,
-        LayerLocks locks = LayerLocks.None
-    ) =>
-        new(
-            new LayerId(id),
-            $"L{id}",
-            true,
-            1f,
-            1f,
-            BlendMode.Normal,
-            locks,
-            false,
-            mask,
-            LayerEffectStack.Empty,
-            id
-        );
+    private static LayerCommon Common(uint id, LayerMask? mask = null, LayerLocks locks = LayerLocks.None) =>
+        new(new LayerId(id), $"L{id}", true, 1f, 1f, BlendMode.Normal, locks, false, mask, LayerEffectStack.Empty, id);
 
-    private static ulong Pack(ColorRgba c) =>
-        (ulong)c.B | ((ulong)c.G << 8) | ((ulong)c.R << 16) | ((ulong)c.A << 24);
+    private static ulong Pack(ColorRgba c) => (ulong)c.B | ((ulong)c.G << 8) | ((ulong)c.R << 16) | ((ulong)c.A << 24);
 
     private static RasterLayer UniformRaster(
         uint id,
@@ -58,12 +40,7 @@ public sealed class FreeTransformTests
         PointI offset = default,
         LayerMask? mask = null,
         LayerLocks locks = LayerLocks.None
-    ) =>
-        new(
-            Common(id, mask, locks),
-            TileSurface.CreateUniform(size, TileFormat.Bgra8, Pack(color), store),
-            offset
-        );
+    ) => new(Common(id, mask, locks), TileSurface.CreateUniform(size, TileFormat.Bgra8, Pack(color), store), offset);
 
     // A transparent raster with one opaque colored rectangle painted into tile (0,0).
     private static RasterLayer SquareRaster(
@@ -94,12 +71,7 @@ public sealed class FreeTransformTests
         return new RasterLayer(Common(id), surface, offset);
     }
 
-    private static Document DocWith(
-        EngineRuntime engine,
-        SizeI canvas,
-        DocumentSelection selection,
-        params LayerNode[] layers
-    )
+    private static Document DocWith(EngineRuntime engine, SizeI canvas, DocumentSelection selection, params LayerNode[] layers)
     {
         var root = GroupLayer.NewRoot(canvas).WithChildren(ImmutableArray.Create(layers));
         var rev0 = new DocumentRevision(
@@ -188,8 +160,7 @@ public sealed class FreeTransformTests
     {
         await using var engine = NewEngine();
         var canvas = new SizeI(64, 64);
-        var m =
-            Matrix3x2D.Translation(20, -10) * Matrix3x2D.Rotation(0.3) * Matrix3x2D.Scale(1.4, 0.9);
+        var m = Matrix3x2D.Translation(20, -10) * Matrix3x2D.Rotation(0.3) * Matrix3x2D.Scale(1.4, 0.9);
 
         // "Numeric entry": one matrix posted, then commit.
         var docA = DocWith(
@@ -230,12 +201,7 @@ public sealed class FreeTransformTests
     {
         await using var engine = NewEngine();
         var canvas = new SizeI(64, 64);
-        var doc = DocWith(
-            engine,
-            canvas,
-            DocumentSelection.Empty,
-            UniformRaster(1, Red, canvas, engine.Store)
-        );
+        var doc = DocWith(engine, canvas, DocumentSelection.Empty, UniformRaster(1, Red, canvas, engine.Store));
 
         using (var s = doc.BeginTransform(Layers(1)))
         {
@@ -293,12 +259,7 @@ public sealed class FreeTransformTests
     {
         await using var engine = NewEngine();
         var canvas = new SizeI(64, 64);
-        var doc = DocWith(
-            engine,
-            canvas,
-            DocumentSelection.Empty,
-            UniformRaster(1, Red, canvas, engine.Store)
-        );
+        var doc = DocWith(engine, canvas, DocumentSelection.Empty, UniformRaster(1, Red, canvas, engine.Store));
 
         using (var s = doc.BeginTransform(Layers(1)))
         {
@@ -383,18 +344,10 @@ public sealed class FreeTransformTests
         var canvas = new SizeI(64, 64);
         var source = SquareRaster(1, Red, new RectI(10, 10, 10, 10), canvas, engine.Store);
         var selectionMask = RectMask(canvas, new RectI(10, 10, 10, 10), engine.Store);
-        var selection = new DocumentSelection(
-            SelectionState.FromMask(selectionMask, 1),
-            null,
-            null
-        );
+        var selection = new DocumentSelection(SelectionState.FromMask(selectionMask, 1), null, null);
         var doc = DocWith(engine, canvas, selection, source);
 
-        using (
-            var s = doc.BeginTransform(
-                new TransformDescriptor { Target = TransformTarget.SelectionPixels(new LayerId(1)) }
-            )
-        )
+        using (var s = doc.BeginTransform(new TransformDescriptor { Target = TransformTarget.SelectionPixels(new LayerId(1)) }))
         {
             s.Update(InteractiveInput.AffineMatrix(Matrix3x2D.Translation(30, 0)));
             await s.CommitAsync(Ct);
@@ -462,21 +415,12 @@ public sealed class FreeTransformTests
     {
         await using var engine = NewEngine();
         var canvas = new SizeI(64, 64);
-        var doc = DocWith(
-            engine,
-            canvas,
-            DocumentSelection.Empty,
-            UniformRaster(1, Red, canvas, engine.Store)
-        );
+        var doc = DocWith(engine, canvas, DocumentSelection.Empty, UniformRaster(1, Red, canvas, engine.Store));
         var before = doc.CurrentRevision;
 
         using (
             var s = doc.BeginTransform(
-                new TransformDescriptor
-                {
-                    Target = TransformTarget.Layers([new LayerId(1)]),
-                    Kind = TransformKind.Homography,
-                }
+                new TransformDescriptor { Target = TransformTarget.Layers([new LayerId(1)]), Kind = TransformKind.Homography }
             )
         )
         {
@@ -493,28 +437,13 @@ public sealed class FreeTransformTests
     {
         // Pure predicate — no engine needed.
         // Boundary: exactly 0.5 forward scale on an axis (2× minification) upgrades.
-        Assert.Equal(
-            ResampleFilter.Lanczos3,
-            PerTypeTransform.CommitFilterFor(ResampleFilter.Bicubic, Matrix3x2D.Scale(0.5, 1))
-        );
-        Assert.Equal(
-            ResampleFilter.Lanczos3,
-            PerTypeTransform.CommitFilterFor(ResampleFilter.Bicubic, Matrix3x2D.Scale(1, 0.5))
-        );
+        Assert.Equal(ResampleFilter.Lanczos3, PerTypeTransform.CommitFilterFor(ResampleFilter.Bicubic, Matrix3x2D.Scale(0.5, 1)));
+        Assert.Equal(ResampleFilter.Lanczos3, PerTypeTransform.CommitFilterFor(ResampleFilter.Bicubic, Matrix3x2D.Scale(1, 0.5)));
         // Just above the boundary stays Bicubic.
-        Assert.Equal(
-            ResampleFilter.Bicubic,
-            PerTypeTransform.CommitFilterFor(ResampleFilter.Bicubic, Matrix3x2D.Scale(0.51, 1))
-        );
-        Assert.Equal(
-            ResampleFilter.Bicubic,
-            PerTypeTransform.CommitFilterFor(ResampleFilter.Bicubic, Matrix3x2D.Scale(1, 1))
-        );
+        Assert.Equal(ResampleFilter.Bicubic, PerTypeTransform.CommitFilterFor(ResampleFilter.Bicubic, Matrix3x2D.Scale(0.51, 1)));
+        Assert.Equal(ResampleFilter.Bicubic, PerTypeTransform.CommitFilterFor(ResampleFilter.Bicubic, Matrix3x2D.Scale(1, 1)));
         // Rotation preserves scale magnitude (no minification) → no upgrade.
-        Assert.Equal(
-            ResampleFilter.Bicubic,
-            PerTypeTransform.CommitFilterFor(ResampleFilter.Bicubic, Matrix3x2D.Rotation(0.7))
-        );
+        Assert.Equal(ResampleFilter.Bicubic, PerTypeTransform.CommitFilterFor(ResampleFilter.Bicubic, Matrix3x2D.Rotation(0.7)));
         // An explicitly non-Bicubic request is honoured verbatim even under heavy minification.
         Assert.Equal(
             ResampleFilter.Nearest,
@@ -529,12 +458,7 @@ public sealed class FreeTransformTests
     {
         await using var engine = NewEngine();
         var canvas = new SizeI(64, 64);
-        var doc = DocWith(
-            engine,
-            canvas,
-            DocumentSelection.Empty,
-            UniformRaster(1, Red, canvas, engine.Store)
-        );
+        var doc = DocWith(engine, canvas, DocumentSelection.Empty, UniformRaster(1, Red, canvas, engine.Store));
         var before = doc.CurrentRevision;
 
         var s = doc.BeginTransform(Layers(1));
@@ -542,10 +466,7 @@ public sealed class FreeTransformTests
         s.Cancel();
 
         Assert.Same(before, doc.CurrentRevision);
-        Assert.Equal(
-            new PointI(0, 0),
-            ((RasterLayer)doc.CurrentRevision.FindLayer(new LayerId(1))!).Offset
-        );
+        Assert.Equal(new PointI(0, 0), ((RasterLayer)doc.CurrentRevision.FindLayer(new LayerId(1))!).Offset);
         s.Dispose();
     }
 
@@ -587,11 +508,7 @@ public sealed class FreeTransformTests
             )
         )
         {
-            brush.Update(
-                InteractiveInput.Stroke(
-                    new StrokePoint(new PointD(80, 80), 1f, PointerKind.Mouse, 0)
-                )
-            );
+            brush.Update(InteractiveInput.Stroke(new StrokePoint(new PointD(80, 80), 1f, PointerKind.Mouse, 0)));
             await brush.CommitAsync(Ct);
         }
         await doc.ExecuteAsync(
@@ -604,11 +521,7 @@ public sealed class FreeTransformTests
             Ct
         );
 
-        using (
-            var s = doc.BeginTransform(
-                new TransformDescriptor { Target = TransformTarget.SelectionPixels(id) }
-            )
-        )
+        using (var s = doc.BeginTransform(new TransformDescriptor { Target = TransformTarget.SelectionPixels(id) }))
         {
             s.Update(InteractiveInput.AffineMatrix(Matrix3x2D.Translation(40, 0)));
             await s.CommitAsync(Ct);
@@ -636,11 +549,7 @@ public sealed class FreeTransformTests
         var id = doc.CurrentRevision.Root.Children[^1].Id;
 
         CommandResult result;
-        using (
-            var s = doc.BeginTransform(
-                new TransformDescriptor { Target = TransformTarget.Layers([id]) }
-            )
-        )
+        using (var s = doc.BeginTransform(new TransformDescriptor { Target = TransformTarget.Layers([id]) }))
         {
             s.Update(InteractiveInput.AffineMatrix(Matrix3x2D.Rotation(0.2, new PointD(64, 64))));
             result = await s.CommitAsync(Ct);
@@ -657,23 +566,13 @@ public sealed class FreeTransformTests
     {
         await using var engine = NewEngine();
         var canvas = new SizeI(4000, 3000);
-        var raster = UniformRaster(
-            1,
-            Red,
-            new SizeI(512, 512),
-            engine.Store,
-            offset: new PointI(600, 600)
-        );
+        var raster = UniformRaster(1, Red, new SizeI(512, 512), engine.Store, offset: new PointI(600, 600));
         var doc = DocWith(engine, canvas, DocumentSelection.Empty, raster);
         RectI dirty = default;
         doc.Changed += (_, e) => dirty = e.DirtyRegion;
 
         var result = await doc.ExecuteAsync(
-            new LayerTransformCommand(
-                [new LayerId(1)],
-                Matrix3x2D.Translation(400, 200),
-                ResampleFilter.Bicubic
-            ),
+            new LayerTransformCommand([new LayerId(1)], Matrix3x2D.Translation(400, 200), ResampleFilter.Bicubic),
             null,
             Ct
         );
@@ -713,11 +612,7 @@ public sealed class FreeTransformTests
         doc.Changed += (_, e) => dirty = e.DirtyRegion;
 
         var result = await doc.ExecuteAsync(
-            new LayerTransformCommand(
-                [new LayerId(1)],
-                Matrix3x2D.Translation(40, 40),
-                ResampleFilter.Bicubic
-            ),
+            new LayerTransformCommand([new LayerId(1)], Matrix3x2D.Translation(40, 40), ResampleFilter.Bicubic),
             null,
             Ct
         );
@@ -731,12 +626,7 @@ public sealed class FreeTransformTests
     {
         await using var engine = NewEngine();
         var canvas = new SizeI(4000, 3000);
-        var doc = DocWith(
-            engine,
-            canvas,
-            DocumentSelection.Empty,
-            UniformRaster(1, Red, canvas, engine.Store)
-        );
+        var doc = DocWith(engine, canvas, DocumentSelection.Empty, UniformRaster(1, Red, canvas, engine.Store));
         await doc.ExecuteAsync(
             new SetSelectionShapeCommand(
                 new RectangleShape(new RectD(1000, 1000, 200, 200)),
@@ -752,11 +642,7 @@ public sealed class FreeTransformTests
         doc.Changed += (_, e) => dirty = e.DirtyRegion;
         using var floating = FloatingPixels.Lift(doc.CurrentRevision, new LayerId(1), engine.Store);
         var result = await doc.ExecuteAsync(
-            new FloatTransformCommand(
-                floating,
-                Matrix3x2D.Translation(300, 100),
-                ResampleFilter.Bicubic
-            ),
+            new FloatTransformCommand(floating, Matrix3x2D.Translation(300, 100), ResampleFilter.Bicubic),
             null,
             Ct
         );

@@ -4,9 +4,9 @@ using Darkraise.Imaging.Adjustments;
 using Darkraise.Imaging.Effects;
 using Darkraise.Imaging.Formats.Dfp;
 using Darkraise.Imaging.Ops.Paint;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Vector;
-using Darkraise.Imaging.Primitives;
 using Xunit;
 using BlendMode = Darkraise.Imaging.Documents.BlendMode;
 
@@ -35,9 +35,7 @@ public sealed class ManifestJsonTests
                     },
                 ],
             },
-            TileMap = new DfpTileMap([
-                new DfpTileEntry(0, 0, 0, "Deflate", 0, 0, 128, 0xDEADBEEF, 0),
-            ]),
+            TileMap = new DfpTileMap([new DfpTileEntry(0, 0, 0, "Deflate", 0, 0, 128, 0xDEADBEEF, 0)]),
         };
         string json = JsonSerializer.Serialize(m, DfpJsonContext.Default.DfpManifest);
         var back = JsonSerializer.Deserialize(json, DfpJsonContext.Default.DfpManifest)!;
@@ -99,11 +97,7 @@ public sealed class ManifestJsonTests
                 OffsetX = 3,
                 OffsetY = 4,
             },
-            "group" => new DfpGroupDto
-            {
-                Id = 2,
-                Children = [new DfpRasterDto { Id = 20, SurfaceId = 1 }],
-            },
+            "group" => new DfpGroupDto { Id = 2, Children = [new DfpRasterDto { Id = 20, SurfaceId = 1 }] },
             "adjustment" => new DfpAdjustmentDto { Id = 3, AdjustmentKind = "Curves" },
             "liveFilter" => new DfpLiveFilterDto { Id = 4, FilterKind = "GaussianBlur" },
             "fill" => new DfpFillDto { Id = 5 },
@@ -156,23 +150,11 @@ public sealed class ManifestJsonTests
             },
             Runs =
             [
-                new StyleRun(
-                    0,
-                    5,
-                    new RunStyleOverrides("Arial", new FontWeight(400), null, 24.0, null, null, 2.0)
-                ),
+                new StyleRun(0, 5, new RunStyleOverrides("Arial", new FontWeight(400), null, 24.0, null, null, 2.0)),
                 new StyleRun(
                     6,
                     5,
-                    new RunStyleOverrides(
-                        null,
-                        null,
-                        FontStyle.Oblique,
-                        null,
-                        new ColorRgba(200, 0, 0, 255),
-                        3.0,
-                        null
-                    )
+                    new RunStyleOverrides(null, null, FontStyle.Oblique, null, new ColorRgba(200, 0, 0, 255), 3.0, null)
                 ),
             ],
             Anchor = new PointD(12, 34),
@@ -231,13 +213,7 @@ public sealed class ManifestJsonTests
             var shape = new ShapeContent(
                 geometry,
                 new SolidPaint(new ColorRgba(255, 128, 0, 255)),
-                new ShapeStroke(
-                    new SolidPaint(new ColorRgba(0, 0, 0, 255)),
-                    4.0,
-                    StrokeAlignment.Center,
-                    [3.0, 2.0],
-                    1.0
-                ),
+                new ShapeStroke(new SolidPaint(new ColorRgba(0, 0, 0, 255)), 4.0, StrokeAlignment.Center, [3.0, 2.0], 1.0),
                 new Matrix3x2D(1, 0, 0, 1, 5, 5)
             );
 
@@ -257,10 +233,7 @@ public sealed class ManifestJsonTests
     public void ShapeContent_RoundTrips_GradientPaint()
     {
         var spec = new GradientSpec(
-            [
-                new ColorStop(0f, new ColorRgba(255, 0, 0, 255), 0.5f),
-                new ColorStop(1f, new ColorRgba(0, 0, 255, 255), 0.5f),
-            ],
+            [new ColorStop(0f, new ColorRgba(255, 0, 0, 255), 0.5f), new ColorStop(1f, new ColorRgba(0, 0, 255, 255), 0.5f)],
             [new AlphaStop(0f, 1f, 0.5f), new AlphaStop(1f, 0.25f, 0.5f)]
         );
         var placement = new GradientPlacement
@@ -294,24 +267,8 @@ public sealed class ManifestJsonTests
     [Fact]
     public void Effects_RoundTrip_ThroughNodeStack()
     {
-        var shadow = new DropShadowEffect(
-            new ColorRgba(0, 0, 0, 128),
-            0.75f,
-            5.0,
-            135.0,
-            10.0,
-            0.2f,
-            BlendMode.Multiply,
-            true
-        );
-        var glow = new OuterGlowEffect(
-            new ColorRgba(255, 255, 0, 200),
-            0.6f,
-            8.0,
-            0.1f,
-            BlendMode.Screen,
-            true
-        );
+        var shadow = new DropShadowEffect(new ColorRgba(0, 0, 0, 128), 0.75f, 5.0, 135.0, 10.0, 0.2f, BlendMode.Multiply, true);
+        var glow = new OuterGlowEffect(new ColorRgba(255, 255, 0, 200), 0.6f, 8.0, 0.1f, BlendMode.Screen, true);
         var stroke = new StrokeEffect(
             new SolidPaint(new ColorRgba(0, 0, 0, 255)),
             3.0,
@@ -329,61 +286,32 @@ public sealed class ManifestJsonTests
             [
                 new DfpEffectDto(
                     "DropShadow",
-                    JsonSerializer.SerializeToElement(
-                        shadow,
-                        DfpJsonContext.Default.DropShadowEffect
-                    )
+                    JsonSerializer.SerializeToElement(shadow, DfpJsonContext.Default.DropShadowEffect)
                 ),
-                new DfpEffectDto(
-                    "OuterGlow",
-                    JsonSerializer.SerializeToElement(glow, DfpJsonContext.Default.OuterGlowEffect)
-                ),
-                new DfpEffectDto(
-                    "Stroke",
-                    JsonSerializer.SerializeToElement(stroke, DfpJsonContext.Default.StrokeEffect)
-                ),
+                new DfpEffectDto("OuterGlow", JsonSerializer.SerializeToElement(glow, DfpJsonContext.Default.OuterGlowEffect)),
+                new DfpEffectDto("Stroke", JsonSerializer.SerializeToElement(stroke, DfpJsonContext.Default.StrokeEffect)),
             ],
         };
 
         string json = JsonSerializer.Serialize<DfpNodeDto>(node, DfpJsonContext.Default.DfpNodeDto);
-        var back = Assert.IsType<DfpRasterDto>(
-            JsonSerializer.Deserialize(json, DfpJsonContext.Default.DfpNodeDto)
-        );
+        var back = Assert.IsType<DfpRasterDto>(JsonSerializer.Deserialize(json, DfpJsonContext.Default.DfpNodeDto));
         Assert.Equal(3, back.Effects.Length);
 
         Assert.Equal("DropShadow", back.Effects[0].Kind);
-        var backShadow = JsonSerializer.Deserialize(
-            back.Effects[0].Parameters,
-            DfpJsonContext.Default.DropShadowEffect
-        )!;
+        var backShadow = JsonSerializer.Deserialize(back.Effects[0].Parameters, DfpJsonContext.Default.DropShadowEffect)!;
         Assert.Equal(shadow, backShadow); // DropShadowEffect has value equality (no arrays)
 
-        var backGlow = JsonSerializer.Deserialize(
-            back.Effects[1].Parameters,
-            DfpJsonContext.Default.OuterGlowEffect
-        )!;
+        var backGlow = JsonSerializer.Deserialize(back.Effects[1].Parameters, DfpJsonContext.Default.OuterGlowEffect)!;
         Assert.Equal(glow, backGlow);
 
-        var backStroke = JsonSerializer.Deserialize(
-            back.Effects[2].Parameters,
-            DfpJsonContext.Default.StrokeEffect
-        )!;
+        var backStroke = JsonSerializer.Deserialize(back.Effects[2].Parameters, DfpJsonContext.Default.StrokeEffect)!;
         Assert.Equal(stroke, backStroke);
     }
 
     [Fact]
     public void BlendMode_InEffect_SerializesAsString()
     {
-        var shadow = new DropShadowEffect(
-            new ColorRgba(0, 0, 0, 255),
-            1f,
-            0,
-            0,
-            0,
-            0f,
-            BlendMode.Multiply,
-            true
-        );
+        var shadow = new DropShadowEffect(new ColorRgba(0, 0, 0, 255), 1f, 0, 0, 0, 0f, BlendMode.Multiply, true);
         string json = JsonSerializer.Serialize(shadow, DfpJsonContext.Default.DropShadowEffect);
         using var doc = JsonDocument.Parse(json);
         Assert.Equal("Multiply", doc.RootElement.GetProperty("mode").GetString());
@@ -398,10 +326,7 @@ public sealed class ManifestJsonTests
             null,
             null
         );
-        var element = JsonSerializer.SerializeToElement(
-            curves,
-            DfpJsonContext.Default.CurvesParameters
-        );
+        var element = JsonSerializer.SerializeToElement(curves, DfpJsonContext.Default.CurvesParameters);
         var node = new DfpAdjustmentDto
         {
             Id = 1,
@@ -410,14 +335,9 @@ public sealed class ManifestJsonTests
         };
 
         string json = JsonSerializer.Serialize<DfpNodeDto>(node, DfpJsonContext.Default.DfpNodeDto);
-        var back = Assert.IsType<DfpAdjustmentDto>(
-            JsonSerializer.Deserialize(json, DfpJsonContext.Default.DfpNodeDto)
-        );
+        var back = Assert.IsType<DfpAdjustmentDto>(JsonSerializer.Deserialize(json, DfpJsonContext.Default.DfpNodeDto));
         Assert.Equal("Curves", back.AdjustmentKind);
-        var backCurves = JsonSerializer.Deserialize(
-            back.Parameters!.Value,
-            DfpJsonContext.Default.CurvesParameters
-        )!;
+        var backCurves = JsonSerializer.Deserialize(back.Parameters!.Value, DfpJsonContext.Default.CurvesParameters)!;
         Assert.Equal(3, backCurves.Composite!.Points.Length);
         Assert.Equal(0.6, backCurves.Composite!.Points[1].Y);
     }
@@ -448,10 +368,7 @@ public sealed class ManifestJsonTests
             Transform = new Matrix3x2D(1.5, 0.25, -0.25, 1.5, 100, 200),
         };
 
-        string json = JsonSerializer.Serialize<DfpNodeDto>(
-            placed,
-            DfpJsonContext.Default.DfpNodeDto
-        );
+        string json = JsonSerializer.Serialize<DfpNodeDto>(placed, DfpJsonContext.Default.DfpNodeDto);
         using var doc = JsonDocument.Parse(json);
         var t = doc.RootElement.GetProperty("transform");
         Assert.Equal(JsonValueKind.Array, t.ValueKind);
@@ -463,9 +380,7 @@ public sealed class ManifestJsonTests
         Assert.Equal(100, t[4].GetDouble());
         Assert.Equal(200, t[5].GetDouble());
 
-        var back = Assert.IsType<DfpPlacedDto>(
-            JsonSerializer.Deserialize(json, DfpJsonContext.Default.DfpNodeDto)
-        );
+        var back = Assert.IsType<DfpPlacedDto>(JsonSerializer.Deserialize(json, DfpJsonContext.Default.DfpNodeDto));
         Assert.Equal(placed.Transform, back.Transform);
     }
 
@@ -507,22 +422,12 @@ public sealed class ManifestJsonTests
         using var doc = JsonDocument.Parse(reserialized);
         var root = doc.RootElement;
         Assert.True(root.GetProperty("canvas").TryGetProperty("futureCanvasField", out _));
-        Assert.True(
-            root.GetProperty("root").GetProperty("mask").TryGetProperty("futureMaskField", out _)
-        );
+        Assert.True(root.GetProperty("root").GetProperty("mask").TryGetProperty("futureMaskField", out _));
         Assert.True(root.GetProperty("alphaChannels")[0].TryGetProperty("futureAlphaField", out _));
         Assert.True(root.GetProperty("guides")[0].TryGetProperty("futureGuideField", out _));
         Assert.True(root.GetProperty("develop").TryGetProperty("futureDevelopField", out _));
-        Assert.True(
-            root.GetProperty("develop")
-                .GetProperty("source")
-                .TryGetProperty("futureSourceField", out _)
-        );
-        Assert.True(
-            root.GetProperty("tileMap")
-                .GetProperty("entries")[0]
-                .TryGetProperty("futureTileField", out _)
-        );
+        Assert.True(root.GetProperty("develop").GetProperty("source").TryGetProperty("futureSourceField", out _));
+        Assert.True(root.GetProperty("tileMap").GetProperty("entries")[0].TryGetProperty("futureTileField", out _));
 
         // A second load/save cycle keeps preserving them (not a one-shot artifact of the first parse).
         var again = JsonSerializer.Deserialize(reserialized, DfpJsonContext.Default.DfpManifest)!;

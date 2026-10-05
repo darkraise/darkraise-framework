@@ -1,9 +1,9 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Text;
-using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms;
 using Xunit;
 using H = Darkraise.Imaging.Tests.Compositing.PreviewCompositeHarness;
 
@@ -14,18 +14,12 @@ public sealed class TransformUpgradeTests
     private static readonly SizeI Canvas = new(512, 512);
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static RasterLayer Raster(EngineRuntime engine, uint id) =>
         new(
             H.Common(id),
-            TileSurface.CreateUniform(
-                new SizeI(200, 100),
-                TileFormat.Bgra8,
-                0xFF0000FFul,
-                engine.Store
-            ),
+            TileSurface.CreateUniform(new SizeI(200, 100), TileFormat.Bgra8, 0xFF0000FFul, engine.Store),
             new PointI(100, 100)
         );
 
@@ -49,16 +43,8 @@ public sealed class TransformUpgradeTests
             }
         );
 
-    private static QuadD Quad(
-        double x0,
-        double y0,
-        double x1,
-        double y1,
-        double x2,
-        double y2,
-        double x3,
-        double y3
-    ) => new(new PointD(x0, y0), new PointD(x1, y1), new PointD(x2, y2), new PointD(x3, y3));
+    private static QuadD Quad(double x0, double y0, double x1, double y1, double x2, double y2, double x3, double y3) =>
+        new(new PointD(x0, y0), new PointD(x1, y1), new PointD(x2, y2), new PointD(x3, y3));
 
     private static TransformDescriptor On(LayerId id, TransformKind kind = TransformKind.Affine) =>
         new() { Target = TransformTarget.Layers(ImmutableArray.Create(id)), Kind = kind };
@@ -72,9 +58,7 @@ public sealed class TransformUpgradeTests
         using var session = doc.BeginTransform(On(layer.Id));
 
         session.Update(InteractiveInput.AffineMatrix(Matrix3x2D.Translation(10, 0)));
-        session.Update(
-            InteractiveInput.HomographyCorners(Quad(90, 80, 320, 110, 300, 230, 110, 210))
-        );
+        session.Update(InteractiveInput.HomographyCorners(Quad(90, 80, 320, 110, 300, 230, 110, 210)));
         // Ignored now: the gesture is perspective for good.
         session.Update(InteractiveInput.AffineMatrix(Matrix3x2D.Translation(200, 200)));
         var result = await session.CommitAsync(Ct);
@@ -94,9 +78,7 @@ public sealed class TransformUpgradeTests
         var doc = new Document(engine, DocumentId.New(), H.Revision(Canvas, false, layer));
         using var session = doc.BeginTransform(On(layer.Id, TransformKind.Homography));
 
-        session.Update(
-            InteractiveInput.HomographyCorners(Quad(100, 100, 300, 200, 300, 100, 100, 200))
-        );
+        session.Update(InteractiveInput.HomographyCorners(Quad(100, 100, 300, 200, 300, 100, 100, 200)));
         var result = await session.CommitAsync(Ct);
 
         // No valid quad ever arrived, so the homography commit refuses typed.
@@ -111,12 +93,8 @@ public sealed class TransformUpgradeTests
         var doc = new Document(engine, DocumentId.New(), H.Revision(Canvas, false, layer));
         using var session = doc.BeginTransform(On(layer.Id));
 
-        session.Update(
-            InteractiveInput.HomographyCorners(Quad(90, 80, 320, 110, 300, 230, 110, 210))
-        );
-        session.Update(
-            InteractiveInput.HomographyCorners(Quad(100, 100, 300, 100, 200, 140, 100, 200))
-        );
+        session.Update(InteractiveInput.HomographyCorners(Quad(90, 80, 320, 110, 300, 230, 110, 210)));
+        session.Update(InteractiveInput.HomographyCorners(Quad(100, 100, 300, 100, 200, 140, 100, 200)));
         var result = await session.CommitAsync(Ct);
 
         Assert.True(result.Succeeded);
@@ -130,33 +108,15 @@ public sealed class TransformUpgradeTests
     {
         await using var engine = NewEngine();
         var raster = Raster(engine, 1);
-        var group = new GroupLayer(
-            H.Common(2),
-            ImmutableArray.Create<LayerNode>(Raster(engine, 3))
-        );
+        var group = new GroupLayer(H.Common(2), ImmutableArray.Create<LayerNode>(Raster(engine, 3)));
         var text = Text(4);
-        var mixed = new GroupLayer(
-            H.Common(5),
-            ImmutableArray.Create<LayerNode>(Raster(engine, 6), Text(7))
-        );
-        var doc = new Document(
-            engine,
-            DocumentId.New(),
-            H.Revision(Canvas, false, raster, group, text, mixed)
-        );
+        var mixed = new GroupLayer(H.Common(5), ImmutableArray.Create<LayerNode>(Raster(engine, 6), Text(7)));
+        var doc = new Document(engine, DocumentId.New(), H.Revision(Canvas, false, raster, group, text, mixed));
 
-        Assert.True(
-            doc.SupportsPerspective(TransformTarget.Layers(ImmutableArray.Create(raster.Id)))
-        );
-        Assert.True(
-            doc.SupportsPerspective(TransformTarget.Layers(ImmutableArray.Create(group.Id)))
-        );
-        Assert.False(
-            doc.SupportsPerspective(TransformTarget.Layers(ImmutableArray.Create(text.Id)))
-        );
-        Assert.False(
-            doc.SupportsPerspective(TransformTarget.Layers(ImmutableArray.Create(mixed.Id)))
-        );
+        Assert.True(doc.SupportsPerspective(TransformTarget.Layers(ImmutableArray.Create(raster.Id))));
+        Assert.True(doc.SupportsPerspective(TransformTarget.Layers(ImmutableArray.Create(group.Id))));
+        Assert.False(doc.SupportsPerspective(TransformTarget.Layers(ImmutableArray.Create(text.Id))));
+        Assert.False(doc.SupportsPerspective(TransformTarget.Layers(ImmutableArray.Create(mixed.Id))));
         Assert.False(doc.SupportsPerspective(TransformTarget.SelectionPixels(raster.Id)));
         var session = doc.BeginTransform(On(text.Id));
         Assert.False(session.SupportsPerspective);
@@ -171,9 +131,7 @@ public sealed class TransformUpgradeTests
         var doc = new Document(engine, DocumentId.New(), H.Revision(Canvas, false, text));
         using var session = doc.BeginTransform(On(text.Id));
 
-        session.Update(
-            InteractiveInput.HomographyCorners(Quad(10, 10, 200, 20, 190, 120, 20, 110))
-        );
+        session.Update(InteractiveInput.HomographyCorners(Quad(10, 10, 200, 20, 190, 120, 20, 110)));
         session.Update(InteractiveInput.AffineMatrix(Matrix3x2D.Translation(5, 0)));
         var result = await session.CommitAsync(Ct);
 
@@ -188,9 +146,7 @@ public sealed class TransformUpgradeTests
         var text = Text(1);
         var doc = new Document(engine, DocumentId.New(), H.Revision(Canvas, false, text));
 
-        Assert.Throws<InvalidTransformException>(() =>
-            doc.BeginTransform(On(text.Id, TransformKind.Homography))
-        );
+        Assert.Throws<InvalidTransformException>(() => doc.BeginTransform(On(text.Id, TransformKind.Homography)));
         // The refusal unwound the slot: an ordinary gesture can start and commit.
         var session = doc.BeginTransform(On(text.Id));
         Assert.True((await session.CommitAsync(Ct)).Succeeded);
@@ -215,11 +171,7 @@ public sealed class TransformUpgradeTests
         Assert.True(
             (
                 await viaCommand.ExecuteAsync(
-                    new LayerTransformCommand(
-                        ImmutableArray.Create(new LayerId(1)),
-                        matrix,
-                        ResampleFilter.Bicubic
-                    ),
+                    new LayerTransformCommand(ImmutableArray.Create(new LayerId(1)), matrix, ResampleFilter.Bicubic),
                     null,
                     Ct
                 )

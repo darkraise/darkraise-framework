@@ -1,10 +1,10 @@
 using System.Collections.Immutable;
 using System.Runtime.InteropServices;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Selections.Commands;
-using Darkraise.Imaging.Color;
-using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
 
@@ -24,26 +24,12 @@ public sealed class ClearSelectionTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static LayerCommon Common(uint id, LayerLocks locks = LayerLocks.None) =>
-        new(
-            new LayerId(id),
-            $"L{id}",
-            true,
-            1f,
-            1f,
-            BlendMode.Normal,
-            locks,
-            false,
-            null,
-            LayerEffectStack.Empty,
-            id
-        );
+        new(new LayerId(id), $"L{id}", true, 1f, 1f, BlendMode.Normal, locks, false, null, LayerEffectStack.Empty, id);
 
-    private static ulong Pack(ColorRgba c) =>
-        (ulong)c.B | ((ulong)c.G << 8) | ((ulong)c.R << 16) | ((ulong)c.A << 24);
+    private static ulong Pack(ColorRgba c) => (ulong)c.B | ((ulong)c.G << 8) | ((ulong)c.R << 16) | ((ulong)c.A << 24);
 
     private static RasterLayer UniformRaster(
         uint id,
@@ -52,12 +38,7 @@ public sealed class ClearSelectionTests
         TileStore store,
         PointI offset = default,
         LayerLocks locks = LayerLocks.None
-    ) =>
-        new(
-            Common(id, locks),
-            TileSurface.CreateUniform(size, TileFormat.Bgra8, Pack(color), store),
-            offset
-        );
+    ) => new(Common(id, locks), TileSurface.CreateUniform(size, TileFormat.Bgra8, Pack(color), store), offset);
 
     // Coverage 255 where x <= y, plus a single half-covered pixel at (1,0) off the staircase. The
     // shape is asymmetric under both flips, so a transposed or mirrored read cannot pass by accident.
@@ -85,19 +66,14 @@ public sealed class ClearSelectionTests
         writer.GetTileSpan(new TileIndex(1, 0)).Clear();
         for (int y = 0; y < size.Height; y++)
         for (int x = 250; x <= 270; x++)
-            writer.GetTileSpan(new TileIndex(x / T, 0))[y * T + (x % T)] =
-                x == 270 ? (byte)128 : (byte)255;
+            writer.GetTileSpan(new TileIndex(x / T, 0))[y * T + (x % T)] = x == 270 ? (byte)128 : (byte)255;
         var mask = MaskSurface.FromSurface(writer.Complete(out var delta));
         delta.Dispose();
         return mask;
     }
 
-    private static Document DocWith(
-        EngineRuntime engine,
-        SizeI canvas,
-        DocumentSelection selection,
-        params LayerNode[] layers
-    ) => DocWith(engine, canvas, ColorDepth.Bpc8, selection, layers);
+    private static Document DocWith(EngineRuntime engine, SizeI canvas, DocumentSelection selection, params LayerNode[] layers) =>
+        DocWith(engine, canvas, ColorDepth.Bpc8, selection, layers);
 
     private static Document DocWith(
         EngineRuntime engine,
@@ -192,12 +168,7 @@ public sealed class ClearSelectionTests
         var mask = Staircase(canvas, engine.Store);
         var selection = new DocumentSelection(SelectionState.FromMask(mask, 1), null, null);
         var offset = new PointI(2, 1);
-        var doc = DocWith(
-            engine,
-            canvas,
-            selection,
-            UniformRaster(1, Blue, canvas, engine.Store, offset)
-        );
+        var doc = DocWith(engine, canvas, selection, UniformRaster(1, Blue, canvas, engine.Store, offset));
 
         var result = await doc.ExecuteAsync(new ClearSelectionCommand(new LayerId(1)), null, Ct);
 
@@ -214,12 +185,7 @@ public sealed class ClearSelectionTests
     {
         await using var engine = NewEngine();
         var canvas = new SizeI(8, 8);
-        var doc = DocWith(
-            engine,
-            canvas,
-            DocumentSelection.Empty,
-            UniformRaster(1, Blue, canvas, engine.Store)
-        );
+        var doc = DocWith(engine, canvas, DocumentSelection.Empty, UniformRaster(1, Blue, canvas, engine.Store));
 
         var result = await doc.ExecuteAsync(new ClearSelectionCommand(new LayerId(1)), null, Ct);
 
@@ -237,13 +203,7 @@ public sealed class ClearSelectionTests
         var mask = Staircase(canvas, engine.Store);
         var selection = new DocumentSelection(SelectionState.FromMask(mask, 1), null, null);
         var group = new GroupLayer(Common(2), ImmutableArray<LayerNode>.Empty);
-        var doc = DocWith(
-            engine,
-            canvas,
-            selection,
-            UniformRaster(1, Blue, canvas, engine.Store),
-            group
-        );
+        var doc = DocWith(engine, canvas, selection, UniformRaster(1, Blue, canvas, engine.Store), group);
 
         var nonRaster = await doc.ExecuteAsync(new ClearSelectionCommand(new LayerId(2)), null, Ct);
         var unknown = await doc.ExecuteAsync(new ClearSelectionCommand(new LayerId(99)), null, Ct);
@@ -261,12 +221,7 @@ public sealed class ClearSelectionTests
         var canvas = new SizeI(8, 8);
         var mask = Staircase(canvas, engine.Store);
         var selection = new DocumentSelection(SelectionState.FromMask(mask, 1), null, null);
-        var doc = DocWith(
-            engine,
-            canvas,
-            selection,
-            UniformRaster(1, Blue, canvas, engine.Store, locks: LayerLocks.Pixels)
-        );
+        var doc = DocWith(engine, canvas, selection, UniformRaster(1, Blue, canvas, engine.Store, locks: LayerLocks.Pixels));
 
         var result = await doc.ExecuteAsync(new ClearSelectionCommand(new LayerId(1)), null, Ct);
 
@@ -287,9 +242,7 @@ public sealed class ClearSelectionTests
         var selection = new DocumentSelection(SelectionState.FromMask(mask, 1), null, null);
         var doc = DocWith(engine, canvas, selection, UniformRaster(1, Blue, canvas, engine.Store));
 
-        Assert.True(
-            (await doc.ExecuteAsync(new ClearSelectionCommand(new LayerId(1)), null, Ct)).Succeeded
-        );
+        Assert.True((await doc.ExecuteAsync(new ClearSelectionCommand(new LayerId(1)), null, Ct)).Succeeded);
         Assert.Equal((255, 0, 0, 0), ReadPixel(doc, 1, 0, 0));
         Assert.Equal((255, 0, 0, 100), ReadPixel(doc, 1, 1, 0));
 

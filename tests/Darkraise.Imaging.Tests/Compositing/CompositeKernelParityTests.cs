@@ -1,8 +1,8 @@
 using System.Collections.Immutable;
 using System.Runtime.InteropServices;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
@@ -26,10 +26,7 @@ public sealed class CompositeKernelParityTests
 
     [Theory]
     [MemberData(nameof(Depths))]
-    public void NonUniformStack_MatchesScalarCompositeByteForByte(
-        ColorDepth depth,
-        TileFormat format
-    )
+    public void NonUniformStack_MatchesScalarCompositeByteForByte(ColorDepth depth, TileFormat format)
     {
         var store = TileStore.CreateForTests(1L << 30);
         var rnd = new Random(20260818);
@@ -48,18 +45,12 @@ public sealed class CompositeKernelParityTests
 
     [Theory]
     [MemberData(nameof(Depths))]
-    public void MaskedAndModed_MatchesScalarCompositeByteForByte(
-        ColorDepth depth,
-        TileFormat format
-    )
+    public void MaskedAndModed_MatchesScalarCompositeByteForByte(ColorDepth depth, TileFormat format)
     {
         var store = TileStore.CreateForTests(1L << 30);
         var rnd = new Random(4242);
         var modes = Enum.GetValues<BlendMode>();
-        var layers = new List<LayerNode>
-        {
-            Raster(1, Noise(store, format, new SizeI(520, 400), rnd), new PointI(0, 0)),
-        };
+        var layers = new List<LayerNode> { Raster(1, Noise(store, format, new SizeI(520, 400), rnd), new PointI(0, 0)) };
         uint id = 2;
         foreach (var mode in modes)
         {
@@ -86,8 +77,7 @@ public sealed class CompositeKernelParityTests
         var acc = new float[T * T * 4];
         float[] awkward = [0f, -0f, 1f, -1e-9f, 1.0000001f, 1e-30f, 0.5f, 255f, -3f];
         for (int i = 0; i < acc.Length; i++)
-            acc[i] =
-                i % 37 == 0 ? awkward[rnd.Next(awkward.Length)] : (float)rnd.NextDouble() * 1.02f;
+            acc[i] = i % 37 == 0 ? awkward[rnd.Next(awkward.Length)] : (float)rnd.NextDouble() * 1.02f;
 
         foreach (bool is16 in new[] { false, true })
         {
@@ -124,18 +114,9 @@ public sealed class CompositeKernelParityTests
             {
                 int so = ((2 * dy * T) + (2 * dx)) * 4;
                 int doff = ((((qy * (T / 2)) + dy) * T) + (qx * (T / 2)) + dx) * 4;
-                int expected =
-                    (
-                        src[so + c]
-                        + src[so + 4 + c]
-                        + src[so + (T * 4) + c]
-                        + src[so + ((T + 1) * 4) + c]
-                        + 2
-                    ) / 4;
+                int expected = (src[so + c] + src[so + 4 + c] + src[so + (T * 4) + c] + src[so + ((T + 1) * 4) + c] + 2) / 4;
                 if (expected != dst[doff + c])
-                    Assert.Fail(
-                        $"q{qx},{qy} d{dx},{dy} ch{c}: expected {expected}, got {dst[doff + c]}"
-                    );
+                    Assert.Fail($"q{qx},{qy} d{dx},{dy} ch{c}: expected {expected}, got {dst[doff + c]}");
             }
         }
     }
@@ -199,15 +180,7 @@ public sealed class CompositeKernelParityTests
         }
     }
 
-    private static void Reference(
-        float[] acc,
-        int o,
-        float sr,
-        float sg,
-        float sb,
-        float sa,
-        float cover
-    ) =>
+    private static void Reference(float[] acc, int o, float sr, float sg, float sb, float sa, float cover) =>
         BlendMath.OverPixel(
             BlendMode.Normal,
             acc[o],
@@ -291,10 +264,7 @@ public sealed class CompositeKernelParityTests
     {
         Assert.Equal(expected.Length, actual.Length);
         for (int i = 0; i < expected.Length; i++)
-            Assert.Equal(
-                BitConverter.SingleToInt32Bits(expected[i]),
-                BitConverter.SingleToInt32Bits(actual[i])
-            );
+            Assert.Equal(BitConverter.SingleToInt32Bits(expected[i]), BitConverter.SingleToInt32Bits(actual[i]));
     }
 
     private static void AssertMatchesOracle(
@@ -326,9 +296,7 @@ public sealed class CompositeKernelParityTests
             Assert.Equal(expectedAny, any);
             for (int i = 0; i < expected.Length; i++)
                 if (expected[i] != actual[i])
-                    Assert.Fail(
-                        $"tile {tx},{ty} byte {i}: expected {expected[i]}, got {actual[i]} ({depth})"
-                    );
+                    Assert.Fail($"tile {tx},{ty} byte {i}: expected {expected[i]}, got {actual[i]} ({depth})");
             compared++;
         }
         Assert.True(compared >= 4, $"only {compared} tiles compared");
@@ -336,12 +304,7 @@ public sealed class CompositeKernelParityTests
 
     // The pre-change algorithm, restated: one ReadLayerPixel per pixel, one mask sample per pixel, one
     // BlendMath.OverPixel per pixel, then Depth*.FromUnit per channel.
-    private static byte[] ScalarComposite(
-        DocumentRevision rev,
-        TileIndex tile,
-        TileFormat format,
-        out bool any
-    )
+    private static byte[] ScalarComposite(DocumentRevision rev, TileIndex tile, TileFormat format, out bool any)
     {
         bool is16 = format.Depth == PixelDepth.Unorm16;
         var acc = new float[T * T * 4];
@@ -432,12 +395,7 @@ public sealed class CompositeKernelParityTests
                     (u & 0xFFFF) / 65535f,
                     ((u >> 48) & 0xFFFF) / 65535f
                 )
-                : new Rgba(
-                    ((u >> 16) & 0xFF) / 255f,
-                    ((u >> 8) & 0xFF) / 255f,
-                    (u & 0xFF) / 255f,
-                    ((u >> 24) & 0xFF) / 255f
-                );
+                : new Rgba(((u >> 16) & 0xFF) / 255f, ((u >> 8) & 0xFF) / 255f, (u & 0xFF) / 255f, ((u >> 24) & 0xFF) / 255f);
             return s.A > 0f || u != 0;
         }
         using var lease = surface.ReadTile(idx);
@@ -508,12 +466,7 @@ public sealed class CompositeKernelParityTests
             if (kind == 0)
                 continue; // left transparent-uniform
             if (kind == 1)
-                writer.SetUniform(
-                    idx,
-                    format.Depth == PixelDepth.Unorm16
-                        ? 0x8000_4000_2000_C000ul
-                        : (ulong)(0xC0402080u)
-                );
+                writer.SetUniform(idx, format.Depth == PixelDepth.Unorm16 ? 0x8000_4000_2000_C000ul : (ulong)(0xC0402080u));
             else
                 FillNoise(writer.GetTileSpan(idx), rnd);
         }

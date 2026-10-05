@@ -1,5 +1,5 @@
-using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Primitives;
 using Xunit;
 
@@ -75,10 +75,7 @@ public sealed class VignetteTests
         // At the frame's corner direction a rounded rectangle reaches further than an ellipse.
         var rect = Stage(roundness: -100);
         var ellipse = Stage(roundness: 0);
-        Assert.True(
-            rect.Mask(200 + 0.7 * 200, 150 + 0.7 * 150, Frame)
-                < ellipse.Mask(200 + 0.7 * 200, 150 + 0.7 * 150, Frame)
-        );
+        Assert.True(rect.Mask(200 + 0.7 * 200, 150 + 0.7 * 150, Frame) < ellipse.Mask(200 + 0.7 * 200, 150 + 0.7 * 150, Frame));
     }
 
     private static byte[] RenderFlat(DevelopParameters p, byte grey)
@@ -125,28 +122,14 @@ public sealed class VignetteTests
     [InlineData(0, 921, 382, 921.5, 382.5)]
     [InlineData(1, 460, 191, 921, 383)]
     [InlineData(2, 230, 95, 922, 382)]
-    public void APixelAtAnyLevel_IsMaskedAtItsCentre(
-        int level,
-        int x,
-        int y,
-        double fullX,
-        double fullY
-    )
+    public void APixelAtAnyLevel_IsMaskedAtItsCentre(int level, int x, int y, double fullX, double fullY)
     {
         // Points near delta 0.8 on the frame's long axis, inside the smoothstep band (0.5375 to
         // 1.0625 at Midpoint 50, Feather 50), where a half-pixel error in the centre convention shows.
-        var plan = CompiledDevelopPlan.Compile(
-            Vignetted(-60),
-            PixelDepth.Unorm8,
-            Matrix3.SRgbToXyz
-        );
+        var plan = CompiledDevelopPlan.Compile(Vignetted(-60), PixelDepth.Unorm8, Matrix3.SRgbToXyz);
         var frame = new RectD(0, 0, 1024, 768);
         var placement = new VignettePlacement(level, Matrix3x2D.Identity, frame);
-        float expected = new VignetteStage(new VignetteSettings { Amount = -60 }).Mask(
-            fullX,
-            fullY,
-            frame
-        );
+        float expected = new VignetteStage(new VignetteSettings { Amount = -60 }).Mask(fullX, fullY, frame);
         Assert.InRange(expected, 0.05f, 0.95f);
         Assert.Equal(expected, plan.VignetteMask(placement, x, y), 6);
     }
@@ -163,10 +146,7 @@ public sealed class VignetteTests
         var result = await session.CommitAsync(Ct);
 
         Assert.True(result.Succeeded, result.Failure?.Message ?? "the bake was refused");
-        DevelopFollowsGeometryTests.AssertOpaquePixelsAgree(
-            preview,
-            DevelopFollowsGeometryTests.CanvasTiles(h.Document)
-        );
+        DevelopFollowsGeometryTests.AssertOpaquePixelsAgree(preview, DevelopFollowsGeometryTests.CanvasTiles(h.Document));
     }
 
     [Fact]
@@ -174,25 +154,16 @@ public sealed class VignetteTests
     {
         using var h = DevelopTestHarness.TexturedDocument(512, 384);
         await using var session = await h.Document.BeginDevelopAsync(Ct);
-        var p = Vignetted(-70) with
-        {
-            Detail = new DetailSettings { Sharpening = new SharpeningSettings { Amount = 40 } },
-        };
+        var p = Vignetted(-70) with { Detail = new DetailSettings { Sharpening = new SharpeningSettings { Amount = 40 } } };
         await session.UpdateAsync(p with { Effects = new EffectsSettings() }, Ct);
         var unvignetted = DevelopFollowsGeometryTests.CanvasTiles(h.Document);
         await session.UpdateAsync(p, Ct);
         var preview = DevelopFollowsGeometryTests.CanvasTiles(h.Document);
         // Preview-equals-bake also holds with the vignette dropped from both; the corner tile must
         // actually darken on this spatial path.
-        Assert.False(
-            unvignetted[0].AsSpan().SequenceEqual(preview[0]),
-            "the vignette did not reach the spatial render path"
-        );
+        Assert.False(unvignetted[0].AsSpan().SequenceEqual(preview[0]), "the vignette did not reach the spatial render path");
         await session.CommitAsync(Ct);
-        DevelopFollowsGeometryTests.AssertOpaquePixelsAgree(
-            preview,
-            DevelopFollowsGeometryTests.CanvasTiles(h.Document)
-        );
+        DevelopFollowsGeometryTests.AssertOpaquePixelsAgree(preview, DevelopFollowsGeometryTests.CanvasTiles(h.Document));
     }
 
     [Fact]
@@ -205,36 +176,22 @@ public sealed class VignetteTests
         var unvignetted = DevelopFollowsGeometryTests.CanvasTiles(h.Document);
         await session.UpdateAsync(p, Ct);
         var preview = DevelopFollowsGeometryTests.CanvasTiles(h.Document);
-        Assert.False(
-            unvignetted[0].AsSpan().SequenceEqual(preview[0]),
-            "the vignette did not reach the preview's row loop"
-        );
+        Assert.False(unvignetted[0].AsSpan().SequenceEqual(preview[0]), "the vignette did not reach the preview's row loop");
         await session.CommitAsync(Ct);
         var baked = DevelopFollowsGeometryTests.CanvasTiles(h.Document);
-        Assert.False(
-            unvignetted[0].AsSpan().SequenceEqual(baked[0]),
-            "the vignette did not reach the bake's row loop"
-        );
+        Assert.False(unvignetted[0].AsSpan().SequenceEqual(baked[0]), "the vignette did not reach the bake's row loop");
         DevelopFollowsGeometryTests.AssertOpaquePixelsAgree(preview, baked);
     }
 
     [Fact]
     public async Task TheVignette_FollowsTheCropFrame()
     {
-        using var h = DevelopTestHarness.WithPaintedSource(
-            512,
-            384,
-            (_, _) => ((byte)128, (byte)128, (byte)128)
-        );
+        using var h = DevelopTestHarness.WithPaintedSource(512, 384, (_, _) => ((byte)128, (byte)128, (byte)128));
         // A flat source, so any asymmetry about the crop's centre is the vignette's.
         using var pyramid = h.CreateSourcePyramid();
         var g = new DevelopGeometry(DevelopOrientation.Normal, 0, new PointD(-100, -60));
         var frame = new RectD(0, 0, 300, 200);
-        var plan = CompiledDevelopPlan.Compile(
-            Vignetted(-80),
-            PixelDepth.Unorm8,
-            Matrix3.SRgbToXyz
-        );
+        var plan = CompiledDevelopPlan.Compile(Vignetted(-80), PixelDepth.Unorm8, Matrix3.SRgbToXyz);
         var dst = new byte[300 * 200 * 4];
         DevelopRegionRenderer.Render(
             plan,

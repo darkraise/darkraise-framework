@@ -1,13 +1,13 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Selections.Commands;
-using Darkraise.Imaging.Transforms.Commands;
-using Darkraise.Imaging.Color;
-using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms.Commands;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.History;
@@ -26,9 +26,7 @@ file sealed class FillTileCommand(TileIndex tile, byte value) : DocumentCommand
         var s = w.Complete(out var delta);
         ctx.RecordDelta(delta);
         ctx.MarkDirty(new RectI(tile.X * 256, tile.Y * 256, 256, 256));
-        return ctx.With(
-            root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s, node.Offset))
-        );
+        return ctx.With(root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s, node.Offset)));
     }
 }
 
@@ -46,12 +44,8 @@ file sealed class OffsetAwareFillTileCommand(TileIndex tile, byte value) : Docum
         w.GetTileSpan(tile).Fill(value);
         var s = w.Complete(out var delta);
         ctx.RecordDelta(delta);
-        ctx.MarkDirty(
-            new RectI(node.Offset.X + tile.X * 256, node.Offset.Y + tile.Y * 256, 256, 256)
-        );
-        return ctx.With(
-            root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s, node.Offset))
-        );
+        ctx.MarkDirty(new RectI(node.Offset.X + tile.X * 256, node.Offset.Y + tile.Y * 256, 256, 256));
+        return ctx.With(root: TreeOps.Replace(ctx.Revision.Root, node.Id, node.WithSurface(s, node.Offset)));
     }
 }
 
@@ -69,27 +63,17 @@ public sealed class HistoryLogTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static Task<Document> DocAsync(EngineRuntime e) =>
-        e.Documents.CreateAsync(
-            new SizeI(1024, 1024),
-            72,
-            ColorDepth.Bpc8,
-            ColorProfileId.SRgb,
-            BackgroundFill.Transparent,
-            Ct
-        );
+        e.Documents.CreateAsync(new SizeI(1024, 1024), 72, ColorDepth.Bpc8, ColorProfileId.SRgb, BackgroundFill.Transparent, Ct);
 
     private static bool TryTileUniform(Document doc, TileIndex tile, out ulong value) =>
         ((RasterLayer)doc.CurrentRevision.Root.Children[0]).Surface.TryGetUniform(tile, out value);
 
     private static byte TilePixel0(Document doc, TileIndex tile)
     {
-        using var lease = ((RasterLayer)doc.CurrentRevision.Root.Children[0]).Surface.ReadTile(
-            tile
-        );
+        using var lease = ((RasterLayer)doc.CurrentRevision.Root.Children[0]).Surface.ReadTile(tile);
         return lease.Pixels[0];
     }
 
@@ -277,10 +261,7 @@ public sealed class HistoryLogTests
         var doc = await DocAsync(e);
 
         var moveDelta = new PointI(300, 150);
-        await doc.ExecuteAsync(
-            new MoveLayersCommand(ImmutableArray.Create(new LayerId(1)), moveDelta),
-            ct: Ct
-        );
+        await doc.ExecuteAsync(new MoveLayersCommand(ImmutableArray.Create(new LayerId(1)), moveDelta), ct: Ct);
         await doc.ExecuteAsync(new OffsetAwareFillTileCommand(new TileIndex(0, 0), 0x77), ct: Ct);
 
         RectI lastDirty = default;
@@ -334,10 +315,7 @@ public sealed class HistoryLogTests
         );
 
         for (int i = 0; i < 40; i++)
-            await doc.ExecuteAsync(
-                new FillTileCommand(new TileIndex(i % 4, i / 4), (byte)i),
-                ct: Ct
-            );
+            await doc.ExecuteAsync(new FillTileCommand(new TileIndex(i % 4, i / 4), (byte)i), ct: Ct);
 
         stop.Cancel();
         await reader; // no torn read threw

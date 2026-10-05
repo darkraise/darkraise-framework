@@ -1,13 +1,13 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Tests.Goldens;
+using Darkraise.Imaging.Tiles;
 using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Transforms.Commands;
-using Darkraise.Imaging.Color;
-using Darkraise.Imaging.Primitives;
-using Darkraise.Imaging.Tiles;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Transforms;
@@ -18,46 +18,18 @@ namespace Darkraise.Imaging.Tests.Transforms;
 // TranslateSurface COW rebuild to shrink instead of grow.
 public sealed class CropTests
 {
-    private static EngineRuntime NewRuntime() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewRuntime() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
-    private static Document DocFromRevision(EngineRuntime rt, DocumentRevision rev0) =>
-        new(rt, DocumentId.New(), rev0);
+    private static Document DocFromRevision(EngineRuntime rt, DocumentRevision rev0) => new(rt, DocumentId.New(), rev0);
 
     private static LayerCommon Common(uint id, LayerMask? mask = null) =>
-        new(
-            new LayerId(id),
-            $"L{id}",
-            true,
-            1f,
-            1f,
-            BlendMode.Normal,
-            LayerLocks.None,
-            false,
-            mask,
-            LayerEffectStack.Empty,
-            id
-        );
+        new(new LayerId(id), $"L{id}", true, 1f, 1f, BlendMode.Normal, LayerLocks.None, false, mask, LayerEffectStack.Empty, id);
 
-    private static RasterLayer Raster(
-        uint id,
-        TileSurface surface,
-        PointI offset,
-        LayerMask? mask = null
-    ) => new(Common(id, mask), surface, offset);
+    private static RasterLayer Raster(uint id, TileSurface surface, PointI offset, LayerMask? mask = null) =>
+        new(Common(id, mask), surface, offset);
 
-    private static TileSurface Uniform(
-        EngineRuntime rt,
-        SizeI size,
-        ColorDepth depth,
-        ulong fill = 0ul
-    ) =>
-        TileSurface.CreateUniform(
-            size,
-            DepthMath.ToTileFormat(depth, TileChannels.Bgra),
-            fill,
-            rt.Store
-        );
+    private static TileSurface Uniform(EngineRuntime rt, SizeI size, ColorDepth depth, ulong fill = 0ul) =>
+        TileSurface.CreateUniform(size, DepthMath.ToTileFormat(depth, TileChannels.Bgra), fill, rt.Store);
 
     private static ulong PackBgra8(byte r, byte g, byte b, byte a) =>
         (ulong)b | ((ulong)g << 8) | ((ulong)r << 16) | ((ulong)a << 24);
@@ -65,11 +37,7 @@ public sealed class CropTests
     private static ulong PackBgra16(ushort r, ushort g, ushort b, ushort a) =>
         (ulong)b | ((ulong)g << 16) | ((ulong)r << 32) | ((ulong)a << 48);
 
-    private static DocumentRevision Rev(
-        SizeI canvas,
-        ColorDepth depth,
-        params LayerNode[] children
-    ) =>
+    private static DocumentRevision Rev(SizeI canvas, ColorDepth depth, params LayerNode[] children) =>
         DocumentRevision.CreateInitial(
             new RevisionId(0),
             canvas,
@@ -102,14 +70,7 @@ public sealed class CropTests
             0
         );
 
-    private static MaskSurface PaintedFilled(
-        EngineRuntime rt,
-        SizeI size,
-        int x0,
-        int y0,
-        int x1,
-        int y1
-    )
+    private static MaskSurface PaintedFilled(EngineRuntime rt, SizeI size, int x0, int y0, int x1, int y1)
     {
         var surface = TileSurface.CreateUniform(size, TileFormat.Alpha8, 0ul, rt.Store);
         using var writer = new SurfaceWriter(surface, rt.Store);
@@ -127,8 +88,7 @@ public sealed class CropTests
         return MaskSurface.FromSurface(result);
     }
 
-    private static RasterLayer Layer(Document doc, uint id) =>
-        (RasterLayer)doc.CurrentRevision.FindLayer(new LayerId(id))!;
+    private static RasterLayer Layer(Document doc, uint id) => (RasterLayer)doc.CurrentRevision.FindLayer(new LayerId(id))!;
 
     private static (byte B, byte G, byte R, byte A) ReadPixel(TileSurface s, int x, int y)
     {
@@ -167,25 +127,12 @@ public sealed class CropTests
     {
         var ct = TestContext.Current.CancellationToken;
         var rt = NewRuntime();
-        var original = Uniform(
-            rt,
-            new SizeI(100, 100),
-            ColorDepth.Bpc8,
-            PackBgra8(10, 20, 30, 255)
-        );
-        var doc = DocFromRevision(
-            rt,
-            Rev(new SizeI(100, 100), ColorDepth.Bpc8, Raster(1, original, new PointI(0, 0)))
-        );
+        var original = Uniform(rt, new SizeI(100, 100), ColorDepth.Bpc8, PackBgra8(10, 20, 30, 255));
+        var doc = DocFromRevision(rt, Rev(new SizeI(100, 100), ColorDepth.Bpc8, Raster(1, original, new PointI(0, 0))));
         long residentBefore = rt.Store.Pool.ResidentBytes;
 
         var result = await doc.ExecuteAsync(
-            new CropCommand(
-                new RectD(20, 20, 60, 60),
-                0,
-                deletePixelsOutside: false,
-                ResampleFilter.Bicubic
-            ),
+            new CropCommand(new RectD(20, 20, 60, 60), 0, deletePixelsOutside: false, ResampleFilter.Bicubic),
             null,
             ct
         );
@@ -215,21 +162,12 @@ public sealed class CropTests
             Rev(
                 new SizeI(100, 100),
                 ColorDepth.Bpc8,
-                Raster(
-                    1,
-                    Uniform(rt, new SizeI(100, 100), ColorDepth.Bpc8, PackBgra8(5, 6, 7, 255)),
-                    new PointI(0, 0)
-                )
+                Raster(1, Uniform(rt, new SizeI(100, 100), ColorDepth.Bpc8, PackBgra8(5, 6, 7, 255)), new PointI(0, 0))
             )
         );
 
         var result = await doc.ExecuteAsync(
-            new CropCommand(
-                new RectD(20, 20, 60, 60),
-                0,
-                deletePixelsOutside: true,
-                ResampleFilter.Bicubic
-            ),
+            new CropCommand(new RectD(20, 20, 60, 60), 0, deletePixelsOutside: true, ResampleFilter.Bicubic),
             null,
             ct
         );
@@ -263,11 +201,7 @@ public sealed class CropTests
             Rev(
                 new SizeI(w, h),
                 ColorDepth.Bpc8,
-                Raster(
-                    1,
-                    Uniform(rt, new SizeI(w, h), ColorDepth.Bpc8, PackBgra8(80, 120, 160, 255)),
-                    new PointI(0, 0)
-                )
+                Raster(1, Uniform(rt, new SizeI(w, h), ColorDepth.Bpc8, PackBgra8(80, 120, 160, 255)), new PointI(0, 0))
             )
         );
 
@@ -282,10 +216,7 @@ public sealed class CropTests
         );
 
         Assert.True(result.Succeeded);
-        Assert.Equal(
-            new SizeI(snappedExpected.Width, snappedExpected.Height),
-            doc.CurrentRevision.CanvasSize
-        );
+        Assert.Equal(new SizeI(snappedExpected.Width, snappedExpected.Height), doc.CurrentRevision.CanvasSize);
 
         var buffer = GoldenSurfaces.CompositeToBuffer(doc.CurrentRevision);
         int cw = doc.CurrentRevision.CanvasSize.Width;
@@ -329,16 +260,8 @@ public sealed class CropTests
                 var span = writer.GetTileSpan(tile);
                 int tileX0 = tile.X * TileFormat.TileSize;
                 int tileY0 = tile.Y * TileFormat.TileSize;
-                for (
-                    int y = Math.Max(40, tileY0);
-                    y < Math.Min(70, tileY0 + TileFormat.TileSize);
-                    y++
-                )
-                for (
-                    int x = Math.Max(40, tileX0);
-                    x < Math.Min(70, tileX0 + TileFormat.TileSize);
-                    x++
-                )
+                for (int y = Math.Max(40, tileY0); y < Math.Min(70, tileY0 + TileFormat.TileSize); y++)
+                for (int x = Math.Max(40, tileX0); x < Math.Min(70, tileX0 + TileFormat.TileSize); x++)
                 {
                     int o = ((y - tileY0) * TileFormat.TileSize + (x - tileX0)) * 4;
                     span[o] = (byte)marker;
@@ -350,21 +273,13 @@ public sealed class CropTests
             surface = writer.Complete(out var delta);
             delta.Dispose();
         }
-        var doc = DocFromRevision(
-            rt,
-            Rev(new SizeI(size, size), ColorDepth.Bpc8, Raster(1, surface, new PointI(0, 0)))
-        );
+        var doc = DocFromRevision(rt, Rev(new SizeI(size, size), ColorDepth.Bpc8, Raster(1, surface, new PointI(0, 0))));
 
         // Crop rect == full canvas (pivot == canvas center too), so this test isolates rotation
         // correctness from the origin-shift bookkeeping already covered elsewhere. Nearest avoids any
         // interpolation blur so the marker's new position can be checked exactly.
         var result = await doc.ExecuteAsync(
-            new CropCommand(
-                new RectD(0, 0, size, size),
-                90,
-                deletePixelsOutside: false,
-                ResampleFilter.Nearest
-            ),
+            new CropCommand(new RectD(0, 0, size, size), 90, deletePixelsOutside: false, ResampleFilter.Nearest),
             null,
             ct
         );
@@ -392,28 +307,15 @@ public sealed class CropTests
         var root = GroupLayer
             .NewRoot(new SizeI(100, 100))
             .WithChildren(
-                ImmutableArray.Create<LayerNode>(
-                    Raster(1, Uniform(rt, new SizeI(100, 100), ColorDepth.Bpc8), new PointI(0, 0))
-                )
+                ImmutableArray.Create<LayerNode>(Raster(1, Uniform(rt, new SizeI(100, 100), ColorDepth.Bpc8), new PointI(0, 0)))
             );
         var doc = DocFromRevision(
             rt,
-            RevFull(
-                new SizeI(100, 100),
-                root,
-                selection,
-                ImmutableArray<Guide>.Empty,
-                ImmutableArray<AlphaChannel>.Empty
-            )
+            RevFull(new SizeI(100, 100), root, selection, ImmutableArray<Guide>.Empty, ImmutableArray<AlphaChannel>.Empty)
         );
 
         var result = await doc.ExecuteAsync(
-            new CropCommand(
-                new RectD(20, 20, 60, 60),
-                0,
-                deletePixelsOutside: false,
-                ResampleFilter.Bicubic
-            ),
+            new CropCommand(new RectD(20, 20, 60, 60), 0, deletePixelsOutside: false, ResampleFilter.Bicubic),
             null,
             ct
         );
@@ -433,9 +335,7 @@ public sealed class CropTests
         var root = GroupLayer
             .NewRoot(new SizeI(100, 80))
             .WithChildren(
-                ImmutableArray.Create<LayerNode>(
-                    Raster(1, Uniform(rt, new SizeI(100, 80), ColorDepth.Bpc8), new PointI(0, 0))
-                )
+                ImmutableArray.Create<LayerNode>(Raster(1, Uniform(rt, new SizeI(100, 80), ColorDepth.Bpc8), new PointI(0, 0)))
             );
         var guides = ImmutableArray.Create(
             new Guide(new GuideId(1), GuideOrientation.Horizontal, 30),
@@ -443,23 +343,12 @@ public sealed class CropTests
         );
         var doc = DocFromRevision(
             rt,
-            RevFull(
-                new SizeI(100, 80),
-                root,
-                DocumentSelection.Empty,
-                guides,
-                ImmutableArray<AlphaChannel>.Empty
-            )
+            RevFull(new SizeI(100, 80), root, DocumentSelection.Empty, guides, ImmutableArray<AlphaChannel>.Empty)
         );
 
         // Crop origin (15, 10): dx = -15, dy = -10.
         var result = await doc.ExecuteAsync(
-            new CropCommand(
-                new RectD(15, 10, 70, 60),
-                0,
-                deletePixelsOutside: false,
-                ResampleFilter.Bicubic
-            ),
+            new CropCommand(new RectD(15, 10, 70, 60), 0, deletePixelsOutside: false, ResampleFilter.Bicubic),
             null,
             ct
         );
@@ -481,21 +370,12 @@ public sealed class CropTests
         var rt = NewRuntime();
         var doc = DocFromRevision(
             rt,
-            Rev(
-                new SizeI(50, 50),
-                ColorDepth.Bpc8,
-                Raster(1, Uniform(rt, new SizeI(50, 50), ColorDepth.Bpc8), new PointI(0, 0))
-            )
+            Rev(new SizeI(50, 50), ColorDepth.Bpc8, Raster(1, Uniform(rt, new SizeI(50, 50), ColorDepth.Bpc8), new PointI(0, 0)))
         );
         var before = doc.CurrentRevision;
 
         var result = await doc.ExecuteAsync(
-            new CropCommand(
-                new RectD(200, 200, 30, 30),
-                0,
-                deletePixelsOutside: false,
-                ResampleFilter.Bicubic
-            ),
+            new CropCommand(new RectD(200, 200, 30, 30), 0, deletePixelsOutside: false, ResampleFilter.Bicubic),
             null,
             ct
         );
@@ -512,20 +392,11 @@ public sealed class CropTests
         var rt = NewRuntime();
         var doc = DocFromRevision(
             rt,
-            Rev(
-                new SizeI(50, 50),
-                ColorDepth.Bpc8,
-                Raster(1, Uniform(rt, new SizeI(50, 50), ColorDepth.Bpc8), new PointI(0, 0))
-            )
+            Rev(new SizeI(50, 50), ColorDepth.Bpc8, Raster(1, Uniform(rt, new SizeI(50, 50), ColorDepth.Bpc8), new PointI(0, 0)))
         );
 
         var result = await doc.ExecuteAsync(
-            new CropCommand(
-                new RectD(10, 10, 0.2, 0.2),
-                0,
-                deletePixelsOutside: false,
-                ResampleFilter.Bicubic
-            ),
+            new CropCommand(new RectD(10, 10, 0.2, 0.2), 0, deletePixelsOutside: false, ResampleFilter.Bicubic),
             null,
             ct
         );
@@ -547,21 +418,12 @@ public sealed class CropTests
             Rev(
                 new SizeI(80, 80),
                 ColorDepth.Bpc16,
-                Raster(
-                    1,
-                    Uniform(rt, new SizeI(80, 80), ColorDepth.Bpc16, color16),
-                    new PointI(0, 0)
-                )
+                Raster(1, Uniform(rt, new SizeI(80, 80), ColorDepth.Bpc16, color16), new PointI(0, 0))
             )
         );
 
         var result = await doc.ExecuteAsync(
-            new CropCommand(
-                new RectD(10, 10, 40, 40),
-                0,
-                deletePixelsOutside: false,
-                ResampleFilter.Bicubic
-            ),
+            new CropCommand(new RectD(10, 10, 40, 40), 0, deletePixelsOutside: false, ResampleFilter.Bicubic),
             null,
             ct
         );
@@ -586,22 +448,13 @@ public sealed class CropTests
             Rev(
                 new SizeI(120, 90),
                 ColorDepth.Bpc8,
-                Raster(
-                    1,
-                    Uniform(rt, new SizeI(120, 90), ColorDepth.Bpc8, PackBgra8(1, 2, 3, 255)),
-                    new PointI(0, 0)
-                )
+                Raster(1, Uniform(rt, new SizeI(120, 90), ColorDepth.Bpc8, PackBgra8(1, 2, 3, 255)), new PointI(0, 0))
             )
         );
         long baseline = rt.Store.Pool.ResidentBytes;
 
         var result = await doc.ExecuteAsync(
-            new CropCommand(
-                new RectD(10, 10, 80, 60),
-                8,
-                deletePixelsOutside: true,
-                ResampleFilter.Bicubic
-            ),
+            new CropCommand(new RectD(10, 10, 80, 60), 8, deletePixelsOutside: true, ResampleFilter.Bicubic),
             null,
             ct
         );

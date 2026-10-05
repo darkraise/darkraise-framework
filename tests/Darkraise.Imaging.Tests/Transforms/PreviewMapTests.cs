@@ -1,21 +1,13 @@
-using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Transforms;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Transforms;
 
 public sealed class PreviewMapTests
 {
-    private static QuadD Quad(
-        double x0,
-        double y0,
-        double x1,
-        double y1,
-        double x2,
-        double y2,
-        double x3,
-        double y3
-    ) => new(new PointD(x0, y0), new PointD(x1, y1), new PointD(x2, y2), new PointD(x3, y3));
+    private static QuadD Quad(double x0, double y0, double x1, double y1, double x2, double y2, double x3, double y3) =>
+        new(new PointD(x0, y0), new PointD(x1, y1), new PointD(x2, y2), new PointD(x3, y3));
 
     [Fact]
     public void AnAffineMapInvertsBackToTheSourcePoint()
@@ -98,9 +90,5 @@ public sealed class PreviewMapTests
         double x3,
         double y3,
         bool expected
-    ) =>
-        Assert.Equal(
-            expected,
-            TransformGeometry.IsConvexQuad(Quad(x0, y0, x1, y1, x2, y2, x3, y3))
-        );
+    ) => Assert.Equal(expected, TransformGeometry.IsConvexQuad(Quad(x0, y0, x1, y1, x2, y2, x3, y3)));
 }

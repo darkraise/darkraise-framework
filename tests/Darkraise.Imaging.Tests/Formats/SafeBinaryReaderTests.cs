@@ -1,6 +1,6 @@
+using Darkraise.Imaging;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Hardening;
-using Darkraise.Imaging;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats;

@@ -1,16 +1,16 @@
 using System.Collections.Immutable;
 using System.IO;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Ops.Paint;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Selections.Commands;
-using Darkraise.Imaging.Text;
-using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Testing;
-using Darkraise.Imaging.Color;
-using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms;
 using Xunit;
 using EngineRectI = Darkraise.Imaging.Primitives.RectI;
 using VRectI = Darkraise.Imaging.Testing.RectI;
@@ -29,23 +29,10 @@ public sealed class PerspectiveTransformTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static LayerCommon Common(uint id) =>
-        new(
-            new LayerId(id),
-            $"L{id}",
-            true,
-            1f,
-            1f,
-            BlendMode.Normal,
-            LayerLocks.None,
-            false,
-            null,
-            LayerEffectStack.Empty,
-            id
-        );
+        new(new LayerId(id), $"L{id}", true, 1f, 1f, BlendMode.Normal, LayerLocks.None, false, null, LayerEffectStack.Empty, id);
 
     private static Document DocWith(EngineRuntime engine, SizeI canvas, params LayerNode[] layers)
     {
@@ -83,19 +70,10 @@ public sealed class PerspectiveTransformTests
     private static (int R, int G, int B, int A) FineChecker(int x, int y) =>
         ((x / 2 + y / 2) % 2 == 0) ? (240, 240, 240, 255) : (15, 15, 15, 255);
 
-    private static RasterLayer GridRaster(
-        uint id,
-        TileStore store,
-        Func<int, int, (int R, int G, int B, int A)> grid
-    )
+    private static RasterLayer GridRaster(uint id, TileStore store, Func<int, int, (int R, int G, int B, int A)> grid)
     {
         const int T = TileFormat.TileSize;
-        var surface = TileSurface.CreateUniform(
-            new SizeI(Size, Size),
-            TileFormat.Bgra8,
-            0ul,
-            store
-        );
+        var surface = TileSurface.CreateUniform(new SizeI(Size, Size), TileFormat.Bgra8, 0ul, store);
         using var writer = new SurfaceWriter(surface, store);
         var span = writer.GetTileSpan(new TileIndex(0, 0));
         span.Clear();
@@ -216,24 +194,9 @@ public sealed class PerspectiveTransformTests
             if (ia > 255)
                 ia = 255;
             double k = 255.0 / accA;
-            buf.SetSample(
-                cx,
-                cy,
-                0,
-                ClampByte((int)Math.Round(accR * k, MidpointRounding.AwayFromZero))
-            );
-            buf.SetSample(
-                cx,
-                cy,
-                1,
-                ClampByte((int)Math.Round(accG * k, MidpointRounding.AwayFromZero))
-            );
-            buf.SetSample(
-                cx,
-                cy,
-                2,
-                ClampByte((int)Math.Round(accB * k, MidpointRounding.AwayFromZero))
-            );
+            buf.SetSample(cx, cy, 0, ClampByte((int)Math.Round(accR * k, MidpointRounding.AwayFromZero)));
+            buf.SetSample(cx, cy, 1, ClampByte((int)Math.Round(accG * k, MidpointRounding.AwayFromZero)));
+            buf.SetSample(cx, cy, 2, ClampByte((int)Math.Round(accB * k, MidpointRounding.AwayFromZero)));
             buf.SetSample(cx, cy, 3, ia);
         }
         return buf;
@@ -281,12 +244,7 @@ public sealed class PerspectiveTransformTests
         }
     }
 
-    private static (int Start, int Count) RefWeights(
-        ResampleFilter filter,
-        double center,
-        double scale,
-        double[] weights
-    )
+    private static (int Start, int Count) RefWeights(ResampleFilter filter, double center, double scale, double[] weights)
     {
         double radius = RefRadius(filter) * scale;
         int start = (int)Math.Ceiling(center - radius);
@@ -317,11 +275,7 @@ public sealed class PerspectiveTransformTests
         return buf;
     }
 
-    private static (double X, double Y, double W, double H) ProjectedBounds(
-        in Homography h,
-        int sw,
-        int sh
-    )
+    private static (double X, double Y, double W, double H) ProjectedBounds(in Homography h, int sw, int sh)
     {
         var p0 = Proj(h, 0, 0);
         var p1 = Proj(h, sw, 0);
@@ -340,10 +294,7 @@ public sealed class PerspectiveTransformTests
     {
         double w = h.H31 * x + h.H32 * y + h.H33;
         double invW = 1.0 / w;
-        return new PointD(
-            (h.H11 * x + h.H12 * y + h.H13) * invW,
-            (h.H21 * x + h.H22 * y + h.H23) * invW
-        );
+        return new PointD((h.H11 * x + h.H12 * y + h.H13) * invW, (h.H21 * x + h.H22 * y + h.H23) * invW);
     }
 
     // Analytic column norms of ∂source/∂dest for the inverse map (re-derived quotient rule).
@@ -378,12 +329,7 @@ public sealed class PerspectiveTransformTests
         var doc = DocWith(engine, canvas, GridRaster(1, engine.Store, Grid));
 
         // A keystone that magnifies (dest quad fully contains the canvas), so the whole canvas stays opaque.
-        var destQuad = new QuadD(
-            new PointD(-20, -10),
-            new PointD(148, -10),
-            new PointD(170, 150),
-            new PointD(-42, 150)
-        );
+        var destQuad = new QuadD(new PointD(-20, -10), new PointD(148, -10), new PointD(170, 150), new PointD(-42, 150));
         using (var s = doc.BeginTransform(Perspective(1, ResampleFilter.Bicubic)))
         {
             s.Update(InteractiveInput.HomographyCorners(destQuad));
@@ -392,17 +338,11 @@ public sealed class PerspectiveTransformTests
         }
 
         var h = TransformGeometry.SolveHomography(ContentQuad(0, 0, Size, Size), destQuad);
-        var filter = PerTypeTransform.CommitFilterFor(
-            ResampleFilter.Bicubic,
-            h,
-            new PointD(Size / 2.0, Size / 2.0)
-        );
+        var filter = PerTypeTransform.CommitFilterFor(ResampleFilter.Bicubic, h, new PointD(Size / 2.0, Size / 2.0));
         var expected = PerspectiveReference(h, Size, Size, Size, Size, Grid, filter);
         var actual = LayerCanvasBuffer(doc, new LayerId(1), Size, Size);
 
-        var tol = VerificationAssets
-            .Locate()
-            .Tolerances.For("transforms", "perspective-keystone", BitDepth.Eight);
+        var tol = VerificationAssets.Locate().Tolerances.For("transforms", "perspective-keystone", BitDepth.Eight);
         var diff = ImageCompare.Diff(actual, expected, tol);
         Assert.True(diff.Pass, $"max={diff.MaxDelta} mean={diff.MeanDelta} ssim={diff.Ssim}");
     }
@@ -418,12 +358,7 @@ public sealed class PerspectiveTransformTests
 
         // Collinear destination corners: SolveHomography throws DegenerateQuad, the Update is dropped, and the
         // commit — having no valid homography — fails typed rather than throwing.
-        var collinear = new QuadD(
-            new PointD(0, 0),
-            new PointD(40, 40),
-            new PointD(80, 80),
-            new PointD(120, 120)
-        );
+        var collinear = new QuadD(new PointD(0, 0), new PointD(40, 40), new PointD(80, 80), new PointD(120, 120));
         CommandResult result;
         using (var s = doc.BeginTransform(Perspective(1, ResampleFilter.Bicubic)))
         {
@@ -444,11 +379,7 @@ public sealed class PerspectiveTransformTests
         var canvas = new SizeI(Size, Size);
 
         var affineDoc = DocWith(engine, canvas, GridRaster(1, engine.Store, Grid));
-        using (
-            var s = affineDoc.BeginTransform(
-                new TransformDescriptor { Target = TransformTarget.Layers([new LayerId(1)]) }
-            )
-        )
+        using (var s = affineDoc.BeginTransform(new TransformDescriptor { Target = TransformTarget.Layers([new LayerId(1)]) }))
         {
             s.Update(InteractiveInput.AffineMatrix(Matrix3x2D.Identity));
             Assert.True((await s.CommitAsync(Ct)).Succeeded);
@@ -461,10 +392,7 @@ public sealed class PerspectiveTransformTests
             Assert.True((await s.CommitAsync(Ct)).Succeeded);
         }
 
-        Assert.Equal(
-            LayerSignature(affineDoc, new LayerId(1)),
-            LayerSignature(perspectiveDoc, new LayerId(1))
-        );
+        Assert.Equal(LayerSignature(affineDoc, new LayerId(1)), LayerSignature(perspectiveDoc, new LayerId(1)));
     }
 
     // ── Keystone corners land within ±1px of their projected positions ───────────────────────────
@@ -485,12 +413,7 @@ public sealed class PerspectiveTransformTests
         };
         var doc = DocWith(engine, canvas, MarkedRaster(1, engine.Store, markers));
 
-        var destQuad = new QuadD(
-            new PointD(24, 20),
-            new PointD(104, 30),
-            new PointD(96, 108),
-            new PointD(30, 100)
-        );
+        var destQuad = new QuadD(new PointD(24, 20), new PointD(104, 30), new PointD(96, 108), new PointD(30, 100));
         using (var s = doc.BeginTransform(Perspective(1, ResampleFilter.Bilinear)))
         {
             s.Update(InteractiveInput.HomographyCorners(destQuad));
@@ -511,9 +434,7 @@ public sealed class PerspectiveTransformTests
             var expected = Proj(h, srcCorners[c].X, srcCorners[c].Y);
             var found = NearestOfColor(buf, markers[c].Color);
             Assert.True(
-                found is { } f
-                    && Math.Abs(f.X - expected.X) <= 1.0
-                    && Math.Abs(f.Y - expected.Y) <= 1.0,
+                found is { } f && Math.Abs(f.X - expected.X) <= 1.0 && Math.Abs(f.Y - expected.Y) <= 1.0,
                 $"corner {c}: expected ~({expected.X:F1},{expected.Y:F1}), found {found}"
             );
         }
@@ -528,23 +449,13 @@ public sealed class PerspectiveTransformTests
         var canvas = new SizeI(Size, Size);
         var doc = DocWith(engine, canvas, GridRaster(1, engine.Store, Grid));
 
-        var destQuad = new QuadD(
-            new PointD(20, 18),
-            new PointD(110, 24),
-            new PointD(104, 112),
-            new PointD(24, 104)
-        );
+        var destQuad = new QuadD(new PointD(20, 18), new PointD(110, 24), new PointD(104, 112), new PointD(24, 104));
         using (var s = doc.BeginTransform(Perspective(1, ResampleFilter.Bilinear)))
         {
             // Degenerate first (collinear) → dropped silently, then a valid quad → commits.
             s.Update(
                 InteractiveInput.HomographyCorners(
-                    new QuadD(
-                        new PointD(0, 0),
-                        new PointD(10, 10),
-                        new PointD(20, 20),
-                        new PointD(30, 30)
-                    )
+                    new QuadD(new PointD(0, 0), new PointD(10, 10), new PointD(20, 20), new PointD(30, 30))
                 )
             );
             s.Update(InteractiveInput.HomographyCorners(destQuad));
@@ -591,19 +502,10 @@ public sealed class PerspectiveTransformTests
 
         // Shrink the 128² source into a ~40px region (≈3× minification): the fine checker must be filtered,
         // not point-sampled, or it aliases into moiré and diverges from the (filtered) analytic reference.
-        var destQuad = new QuadD(
-            new PointD(46, 42),
-            new PointD(86, 46),
-            new PointD(82, 88),
-            new PointD(44, 84)
-        );
+        var destQuad = new QuadD(new PointD(46, 42), new PointD(86, 46), new PointD(82, 88), new PointD(44, 84));
 
         var h = TransformGeometry.SolveHomography(ContentQuad(0, 0, Size, Size), destQuad);
-        var filter = PerTypeTransform.CommitFilterFor(
-            ResampleFilter.Bicubic,
-            h,
-            new PointD(Size / 2.0, Size / 2.0)
-        );
+        var filter = PerTypeTransform.CommitFilterFor(ResampleFilter.Bicubic, h, new PointD(Size / 2.0, Size / 2.0));
         // The auto-Lanczos predicate must have upgraded the default under this ≥2× minification.
         Assert.Equal(ResampleFilter.Lanczos3, filter);
 
@@ -622,9 +524,7 @@ public sealed class PerspectiveTransformTests
         var diff = ImageCompare.Diff(
             Crop(actual, region),
             Crop(expected, region),
-            VerificationAssets
-                .Locate()
-                .Tolerances.For("transforms", "perspective-keystone", BitDepth.Eight)
+            VerificationAssets.Locate().Tolerances.For("transforms", "perspective-keystone", BitDepth.Eight)
         );
         Assert.True(diff.Pass, $"max={diff.MaxDelta} mean={diff.MeanDelta} ssim={diff.Ssim}");
     }
@@ -645,20 +545,11 @@ public sealed class PerspectiveTransformTests
         );
         var id = doc.CurrentRevision.Root.Children[^1].Id;
 
-        var destQuad = new QuadD(
-            new PointD(-8, -4),
-            new PointD(136, -4),
-            new PointD(150, 140),
-            new PointD(-20, 140)
-        );
+        var destQuad = new QuadD(new PointD(-8, -4), new PointD(136, -4), new PointD(150, 140), new PointD(-20, 140));
         CommandResult result;
         using (
             var s = doc.BeginTransform(
-                new TransformDescriptor
-                {
-                    Target = TransformTarget.Layers([id]),
-                    Kind = TransformKind.Homography,
-                }
+                new TransformDescriptor { Target = TransformTarget.Layers([id]), Kind = TransformKind.Homography }
             )
         )
         {
@@ -691,22 +582,13 @@ public sealed class PerspectiveTransformTests
 
         using (
             var s = doc.BeginTransform(
-                new TransformDescriptor
-                {
-                    Target = TransformTarget.Layers([id]),
-                    Kind = TransformKind.Homography,
-                }
+                new TransformDescriptor { Target = TransformTarget.Layers([id]), Kind = TransformKind.Homography }
             )
         )
         {
             s.Update(
                 InteractiveInput.HomographyCorners(
-                    new QuadD(
-                        new PointD(10, 5),
-                        new PointD(250, 20),
-                        new PointD(240, 250),
-                        new PointD(-5, 240)
-                    )
+                    new QuadD(new PointD(10, 5), new PointD(250, 20), new PointD(240, 250), new PointD(-5, 240))
                 )
             );
             Assert.True((await s.CommitAsync(Ct)).Succeeded);
@@ -730,12 +612,7 @@ public sealed class PerspectiveTransformTests
         var s = doc.BeginTransform(Perspective(1, ResampleFilter.Bicubic));
         s.Update(
             InteractiveInput.HomographyCorners(
-                new QuadD(
-                    new PointD(10, 8),
-                    new PointD(118, 14),
-                    new PointD(110, 120),
-                    new PointD(14, 112)
-                )
+                new QuadD(new PointD(10, 8), new PointD(118, 14), new PointD(110, 120), new PointD(14, 112))
             )
         );
         s.Cancel();
@@ -755,9 +632,7 @@ public sealed class PerspectiveTransformTests
         var canvas = new SizeI(Size, Size);
         var mask = RectMask(canvas, new EngineRectI(10, 10, 20, 20), engine.Store);
         var selection = new DocumentSelection(SelectionState.FromMask(mask, 1), null, null);
-        var root = GroupLayer
-            .NewRoot(canvas)
-            .WithChildren(ImmutableArray.Create<LayerNode>(GridRaster(1, engine.Store, Grid)));
+        var root = GroupLayer.NewRoot(canvas).WithChildren(ImmutableArray.Create<LayerNode>(GridRaster(1, engine.Store, Grid)));
         var rev0 = new DocumentRevision(
             new RevisionId(0),
             canvas,
@@ -842,8 +717,7 @@ public sealed class PerspectiveTransformTests
         Assert.Equal(TransformErrorReason.TargetNotTransformable, ex.Reason);
         Assert.Contains("rasteriz", ex.Message, StringComparison.OrdinalIgnoreCase);
         Assert.IsType<TextLayer>(doc.CurrentRevision.FindLayer(id)); // baseline preserved, still parametric
-        doc.BeginTransform(new TransformDescriptor { Target = TransformTarget.Layers([id]) })
-            .Cancel();
+        doc.BeginTransform(new TransformDescriptor { Target = TransformTarget.Layers([id]) }).Cancel();
     }
 
     // ── Dirty region: a perspective commit touches only the vacated ∪ arriving footprint ─────────
@@ -856,34 +730,20 @@ public sealed class PerspectiveTransformTests
         var doc = DocWith(engine, canvas, GridRaster(1, engine.Store, Grid));
         var homography = TransformGeometry.SolveHomography(
             ContentQuad(0, 0, Size, Size),
-            new QuadD(
-                new PointD(200, 200),
-                new PointD(600, 220),
-                new PointD(640, 640),
-                new PointD(180, 600)
-            )
+            new QuadD(new PointD(200, 200), new PointD(600, 220), new PointD(640, 640), new PointD(180, 600))
         );
         EngineRectI dirty = default;
         doc.Changed += (_, e) => dirty = e.DirtyRegion;
 
         var result = await doc.ExecuteAsync(
-            new LayerHomographyTransformCommand(
-                [new LayerId(1)],
-                homography,
-                ResampleFilter.Bicubic
-            ),
+            new LayerHomographyTransformCommand([new LayerId(1)], homography, ResampleFilter.Bicubic),
             null,
             Ct
         );
 
         Assert.True(result.Succeeded);
         var after = (RasterLayer)doc.CurrentRevision.FindLayer(new LayerId(1))!;
-        var arrived = new EngineRectI(
-            after.Offset.X,
-            after.Offset.Y,
-            after.Surface.Size.Width,
-            after.Surface.Size.Height
-        );
+        var arrived = new EngineRectI(after.Offset.X, after.Offset.Y, after.Surface.Size.Width, after.Surface.Size.Height);
         // Vacated is the pre-commit placement at the origin; arrived is the projected AABB. Marking only
         // one of the two leaves the other's pixels stale.
         Assert.Equal(EngineRectI.Union(new EngineRectI(0, 0, Size, Size), arrived), dirty);
@@ -892,19 +752,10 @@ public sealed class PerspectiveTransformTests
 
     // ── helpers ──────────────────────────────────────────────────────────────
 
-    private static RasterLayer MarkedRaster(
-        uint id,
-        TileStore store,
-        (PointI Src, ColorRgba Color)[] markers
-    )
+    private static RasterLayer MarkedRaster(uint id, TileStore store, (PointI Src, ColorRgba Color)[] markers)
     {
         const int T = TileFormat.TileSize;
-        var surface = TileSurface.CreateUniform(
-            new SizeI(Size, Size),
-            TileFormat.Bgra8,
-            0ul,
-            store
-        );
+        var surface = TileSurface.CreateUniform(new SizeI(Size, Size), TileFormat.Bgra8, 0ul, store);
         using var writer = new SurfaceWriter(surface, store);
         var span = writer.GetTileSpan(new TileIndex(0, 0));
         span.Clear();

@@ -1,8 +1,8 @@
 using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Transforms.Commands;
-using Darkraise.Imaging.Primitives;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Develop;
@@ -15,33 +15,14 @@ public sealed class DevelopFollowsGeometryTests
     internal static DocumentCommand CommandFor(string key) =>
         key switch
         {
-            "crop" => new CropCommand(
-                new RectD(37, 21, 300, 200),
-                0,
-                false,
-                ResampleFilter.Bicubic
-            ),
-            "crop-delete" => new CropCommand(
-                new RectD(37, 21, 300, 200),
-                0,
-                true,
-                ResampleFilter.Bicubic
-            ),
-            "crop-straighten" => new CropCommand(
-                new RectD(60, 50, 300, 200),
-                5,
-                false,
-                ResampleFilter.Bicubic
-            ),
+            "crop" => new CropCommand(new RectD(37, 21, 300, 200), 0, false, ResampleFilter.Bicubic),
+            "crop-delete" => new CropCommand(new RectD(37, 21, 300, 200), 0, true, ResampleFilter.Bicubic),
+            "crop-straighten" => new CropCommand(new RectD(60, 50, 300, 200), 5, false, ResampleFilter.Bicubic),
             "rotate-90" => new RotateCanvasCommand(RotationKind.Cw90),
             "rotate-180" => new RotateCanvasCommand(RotationKind.Half),
             "rotate-arbitrary" => new RotateCanvasCommand(RotationKind.Arbitrary, 10),
             "flip" => new FlipCanvasCommand(FlipAxis.Horizontal),
-            "canvas-size" => new ResizeCanvasCommand(
-                new SizeI(640, 512),
-                CanvasAnchor.Center,
-                null
-            ),
+            "canvas-size" => new ResizeCanvasCommand(new SizeI(640, 512), CanvasAnchor.Center, null),
             // The base layer of a TexturedDocument is layer 1.
             "layer-flip" => new FlipLayersCommand(
                 System.Collections.Immutable.ImmutableArray.Create(new LayerId(1)),
@@ -131,10 +112,7 @@ public sealed class DevelopFollowsGeometryTests
         await h.Document.ExecuteAsync(CommandFor("crop-delete"), ct: Ct);
 
         var state = h.Document.CurrentRevision.Develop!;
-        Assert.Equal(
-            new DevelopGeometry(DevelopOrientation.Normal, 0, new PointD(-37, -21)),
-            state.Geometry
-        );
+        Assert.Equal(new DevelopGeometry(DevelopOrientation.Normal, 0, new PointD(-37, -21)), state.Geometry);
         var baseLayer = (RasterLayer)h.Document.CurrentRevision.Root.Children[0];
         Assert.Equal(DevelopBaseShape.Of(baseLayer), state.BaseShape);
     }
@@ -145,10 +123,7 @@ public sealed class DevelopFollowsGeometryTests
         using var h = DevelopTestHarness.TexturedDocument(512, 384);
         await h.CommitDevelopAsync(DevelopParameters.Defaults);
         await h.Document.ExecuteAsync(new RotateCanvasCommand(RotationKind.Cw90), ct: Ct);
-        Assert.Equal(
-            DevelopOrientation.Rotate90,
-            h.Document.CurrentRevision.Develop!.Geometry.Orientation
-        );
+        Assert.Equal(DevelopOrientation.Rotate90, h.Document.CurrentRevision.Develop!.Geometry.Orientation);
         await h.Document.ExecuteAsync(new RotateCanvasCommand(RotationKind.Ccw90), ct: Ct);
         Assert.True(h.Document.CurrentRevision.Develop!.Geometry.IsIdentity);
     }
