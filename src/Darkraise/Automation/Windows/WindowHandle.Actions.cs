@@ -126,19 +126,19 @@ public readonly partial struct WindowHandle
     /// <summary>
     /// Waits until the window is closed or the timeout expires.
     /// </summary>
-    public bool WaitForClosed(double timeoutSeconds = 0)
+    public bool WaitForClosed(double timeoutSeconds = 0, CancellationToken cancellationToken = default)
     {
         var handle = _handle;
-        return AutomationWait.WaitFor(timeoutSeconds, () => !NativeMethods.IsWindow(handle));
+        return AutomationWait.WaitFor(timeoutSeconds, () => !NativeMethods.IsWindow(handle), cancellationToken);
     }
 
     /// <summary>
     /// Waits until this window becomes the active foreground window.
     /// </summary>
-    public bool WaitForActive(double timeoutSeconds = 0)
+    public bool WaitForActive(double timeoutSeconds = 0, CancellationToken cancellationToken = default)
     {
         var handle = _handle;
-        return AutomationWait.WaitFor(timeoutSeconds, () => NativeMethods.GetForegroundWindow() == handle);
+        return AutomationWait.WaitFor(timeoutSeconds, () => NativeMethods.GetForegroundWindow() == handle, cancellationToken);
     }
 
     /// <summary>Sets the window transparency (0 = invisible, 255 = opaque).</summary>

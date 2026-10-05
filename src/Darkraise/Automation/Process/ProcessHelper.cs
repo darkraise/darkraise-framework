@@ -158,11 +158,12 @@ public static class ProcessHelper
     /// </summary>
     /// <param name="name">Process name without .exe extension.</param>
     /// <param name="timeoutSeconds">Maximum seconds to wait. 0 uses the default automation timeout.</param>
+    /// <param name="cancellationToken">Ends the wait early with an <see cref="OperationCanceledException"/>.</param>
     /// <returns><see langword="true"/> if the process started within the timeout.</returns>
-    public static bool WaitForStart(string name, double timeoutSeconds = 30)
+    public static bool WaitForStart(string name, double timeoutSeconds = 30, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(name);
-        return AutomationWait.WaitFor(timeoutSeconds, () => Exists(name));
+        return AutomationWait.WaitFor(timeoutSeconds, () => Exists(name), cancellationToken);
     }
 
     /// <summary>
@@ -170,8 +171,9 @@ public static class ProcessHelper
     /// </summary>
     /// <param name="name">Process name without .exe extension.</param>
     /// <param name="timeoutSeconds">Maximum seconds to wait. 0 = wait indefinitely.</param>
+    /// <param name="cancellationToken">Ends the wait early with an <see cref="OperationCanceledException"/>.</param>
     /// <returns><see langword="true"/> if all matching processes exited within the timeout.</returns>
-    public static bool WaitForExit(string name, double timeoutSeconds = 0)
+    public static bool WaitForExit(string name, double timeoutSeconds = 0, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(name);
 
@@ -179,7 +181,7 @@ public static class ProcessHelper
         if (timeoutSeconds <= 0)
             timeoutSeconds = double.MaxValue / 1000.0;
 
-        return AutomationWait.WaitFor(timeoutSeconds, () => !Exists(name));
+        return AutomationWait.WaitFor(timeoutSeconds, () => !Exists(name), cancellationToken);
     }
 
     /// <summary>
@@ -187,13 +189,14 @@ public static class ProcessHelper
     /// </summary>
     /// <param name="processId">The PID of the process to wait for.</param>
     /// <param name="timeoutSeconds">Maximum seconds to wait. 0 = wait indefinitely.</param>
+    /// <param name="cancellationToken">Ends the wait early with an <see cref="OperationCanceledException"/>.</param>
     /// <returns><see langword="true"/> if the process exited within the timeout.</returns>
-    public static bool WaitForExit(int processId, double timeoutSeconds = 0)
+    public static bool WaitForExit(int processId, double timeoutSeconds = 0, CancellationToken cancellationToken = default)
     {
         if (timeoutSeconds <= 0)
             timeoutSeconds = double.MaxValue / 1000.0;
 
-        return AutomationWait.WaitFor(timeoutSeconds, () => !Exists(processId));
+        return AutomationWait.WaitFor(timeoutSeconds, () => !Exists(processId), cancellationToken);
     }
 
     // -------------------------------------------------------------------------

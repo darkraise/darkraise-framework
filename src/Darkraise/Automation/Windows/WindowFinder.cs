@@ -69,8 +69,9 @@ public sealed class WindowFinder
     public bool Exists() => !Find().IsNull;
 
     /// <summary>Finds a window or waits for it to appear.</summary>
-    public WindowHandle Wait(double timeoutSeconds)
+    public WindowHandle Wait(double timeoutSeconds, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var found = Find();
         if (!found.IsNull)
             return found;
@@ -81,7 +82,8 @@ public sealed class WindowFinder
             {
                 var w = Find();
                 return w.IsNull ? null : (WindowHandle?)w;
-            }
+            },
+            cancellationToken
         );
 
         return result
