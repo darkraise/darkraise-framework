@@ -57,8 +57,10 @@ for ns in "${SHARDS[@]}"; do
   TOTAL=$((TOTAL + ${COUNT:-0}))
 done
 echo "--- summary: $TOTAL tests in ${#SHARDS[@]} shards (log: $(winpath "$LOG"))"
-if [ -n "$LISTED" ] && [ "$TOTAL" -ne "$LISTED" ]; then
-  echo "shards ran $TOTAL tests but the suite lists $LISTED: a namespace is missing or shared"
+# A theory's data rows run as separate tests but list as one, so the run total may exceed the listing;
+# fewer than listed means a namespace was never run.
+if [ -n "$LISTED" ] && [ "$TOTAL" -lt "$LISTED" ]; then
+  echo "shards ran $TOTAL tests but the suite lists $LISTED: a namespace is missing"
   RC=1
 fi
 
