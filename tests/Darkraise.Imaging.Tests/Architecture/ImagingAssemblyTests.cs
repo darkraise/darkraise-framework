@@ -11,14 +11,8 @@ public sealed class ImagingAssemblyTests
 {
     private static readonly Assembly Imaging = typeof(ImagingException).Assembly;
 
-    // D-IM11: the two darkfoto grants exist only while darkfoto's core still compiles against the base.
-    private static readonly string[] AllowedGrants =
-    [
-        "Darkfoto.Engine",
-        "Darkfoto.Engine.Tests",
-        "Darkraise.Imaging.Testing",
-        "Darkraise.Imaging.Tests",
-    ];
+    // D-IM11: internals reach the imaging test projects and nothing else.
+    private static readonly string[] AllowedGrants = ["Darkraise.Imaging.Testing", "Darkraise.Imaging.Tests"];
 
     // D-IM2: Windows system libraries only, never a third-party native library.
     private static readonly string[] AllowedNativeLibraries = ["dwrite", "kernel32", "ole32", "shlwapi"];
