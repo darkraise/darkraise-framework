@@ -91,6 +91,7 @@ jobs:
         run: |
           $projects = @(
             'src/Darkraise/Darkraise.csproj',
+            'src/Darkraise.Imaging/Darkraise.Imaging.csproj',
             'src/Darkraise.Win32UI/Darkraise.Win32UI.csproj',
             'src/Darkraise.Win32UI.Generators/Darkraise.Win32UI.Generators.csproj',
             'src/Darkraise.WpfEx/Darkraise.WpfEx.csproj'
