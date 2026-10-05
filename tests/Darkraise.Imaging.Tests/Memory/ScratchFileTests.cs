@@ -1,0 +1,94 @@
+using Darkraise.Imaging;
+using Darkraise.Imaging.Diagnostics;
+using Darkraise.Imaging.Memory;
+using Xunit;
+
+namespace Darkraise.Imaging.Tests.Memory;
+
+[Collection("VerificationHooks")]
+public sealed class ScratchFileTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateTempSubdirectory("darkfoto-test-").FullName;
+
+    public void Dispose() => Directory.Delete(_dir, recursive: true);
+
+    [Fact]
+    public void SpillAndReadBack_RoundTripsBytes()
+    {
+        var mm = new MemoryManager(512L * 1024 * 1024);
+        using var scratch = new ScratchFile(_dir, "session-a", mm);
+        var data = new byte[256 * 1024];
+        new Random(7).NextBytes(data);
+        long slot = scratch.Spill(data);
+        Assert.Equal(data.Length, mm.Status.ScratchBytes);
+        var back = new byte[data.Length];
+        scratch.ReadBack(slot, back);
+        Assert.Equal(data, back);
+        scratch.Free(slot);
+        Assert.Equal(0, mm.Status.ScratchBytes);
+    }
+
+    [Fact]
+    public void FreedSlot_IsReusedForSameSizeClass()
+    {
+        var mm = new MemoryManager(512L * 1024 * 1024);
+        using var scratch = new ScratchFile(_dir, "session-b", mm);
+        long slot1 = scratch.Spill(new byte[64 * 1024]);
+        scratch.Free(slot1);
+        long slot2 = scratch.Spill(new byte[64 * 1024]);
+        Assert.Equal(slot1, slot2);
+    }
+
+    [Fact]
+    public void FileName_CarriesSessionId_ForOrphanHygiene()
+    {
+        var mm = new MemoryManager(512L * 1024 * 1024);
+        using var scratch = new ScratchFile(_dir, "session-xyz", mm);
+        Assert.Contains("session-xyz", Path.GetFileName(scratch.FilePath));
+        Assert.True(File.Exists(scratch.FilePath));
+    }
+
+    [Fact]
+    public void InjectedDiskFull_FreezesSpillAndThrowsTyped()
+    {
+        VerificationHooks.ResetForTests(
+            new Dictionary<string, string?> { ["DARKFOTO_FAULT"] = "scratch.write=112:1" }
+        );
+        var mm = new MemoryManager(512L * 1024 * 1024);
+        using var scratch = new ScratchFile(_dir, "session-c", mm);
+        var ex = Assert.Throws<ScratchStorageException>(() => scratch.Spill(new byte[64 * 1024]));
+        Assert.Contains("scratch", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.True(mm.SpillFrozen);
+        VerificationHooks.ResetForTests(new Dictionary<string, string?>());
+    }
+
+    [Fact]
+    public void MixedSizeSpills_NeverStraddleSegment_RoundTrip()
+    {
+        var mm = new MemoryManager(512L * 1024 * 1024);
+        using var scratch = new ScratchFile(_dir, "session-straddle", mm);
+
+        // A 64 KiB slot misaligns _tail so a later 512 KiB slot would straddle the 64 MiB
+        // segment boundary (64 KiB + 130 x 512 KiB ~= 66.6 MiB > 64 MiB) unless the allocator
+        // bumps it to the next segment. Distinct per-block fills catch any cross-segment overrun.
+        var slots = new List<(long Slot, byte[] Expected)>();
+
+        var first = new byte[64 * 1024];
+        Array.Fill(first, (byte)0x11);
+        slots.Add((scratch.Spill(first), first));
+
+        for (int i = 0; i < 130; i++)
+        {
+            var block = new byte[512 * 1024];
+            Array.Fill(block, (byte)(i & 0xFF));
+            slots.Add((scratch.Spill(block), block));
+        }
+
+        foreach (var (slot, expected) in slots)
+        {
+            var back = new byte[expected.Length];
+            scratch.ReadBack(slot, back);
+            Assert.Equal(expected, back);
+        }
+    }
+}

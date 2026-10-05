@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "assets": [
+    { "id": "tolerances", "kind": "table", "requirementIds": ["NFR-13"], "owningDoc": "14",
+      "pathGlob": "tolerances.json", "storage": "git", "gate": "commit" },
+    { "id": "corpus.dcp", "kind": "corpus", "requirementIds": ["FR-FILE-09"], "owningDoc": "10",
+      "pathGlob": "corpus/dcp/*.dcp", "storage": "lfs", "gate": "nightly" }
+  ]
+}
