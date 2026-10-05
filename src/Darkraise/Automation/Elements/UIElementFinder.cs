@@ -7,6 +7,10 @@ namespace Darkraise.Automation.Elements;
 /// <summary>
 /// Builder for finding UI elements using IAccessible.
 /// </summary>
+/// <remarks>
+/// Searches accept a <see cref="CancellationToken"/>, checked before each element is inspected, so a cancelled
+/// search ends with an <see cref="OperationCanceledException"/> instead of walking the rest of the tree.
+/// </remarks>
 public sealed class UIElementFinder
 {
     readonly WindowHandle _window;
@@ -73,17 +77,14 @@ public sealed class UIElementFinder
     [RequiresDynamicCode(
         "Resolving MSAA accessible objects relies on built-in COM interop, which is not supported with full ahead-of-time compilation."
     )]
-    public UIElement? Find()
+    public UIElement? Find(CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var root = UIElement.FromWindow(_window);
         if (root is null)
             return null;
 
-        if (Matches(root))
-            return root;
-        var found = SearchChildren(root, 0);
-        root.Dispose(); // always dispose root — found element has its own IAccessible
-        return found;
+        return FindFrom(root, cancellationToken);
     }
 
     /// <summary>Finds all matching elements.</summary>
@@ -93,21 +94,14 @@ public sealed class UIElementFinder
     [RequiresDynamicCode(
         "Resolving MSAA accessible objects relies on built-in COM interop, which is not supported with full ahead-of-time compilation."
     )]
-    public UIElement[] FindAll()
+    public UIElement[] FindAll(CancellationToken cancellationToken = default)
     {
-        var results = new List<UIElement>();
+        cancellationToken.ThrowIfCancellationRequested();
         var root = UIElement.FromWindow(_window);
         if (root is null)
             return [];
 
-        if (Matches(root))
-            results.Add(root);
-        else
-        {
-            CollectChildren(root, 0, results);
-            root.Dispose(); // dispose root if it wasn't a match
-        }
-        return [.. results];
+        return FindAllFrom(root, cancellationToken);
     }
 
     /// <summary>Waits for a matching element to appear.</summary>
@@ -117,22 +111,63 @@ public sealed class UIElementFinder
     [RequiresDynamicCode(
         "Resolving MSAA accessible objects relies on built-in COM interop, which is not supported with full ahead-of-time compilation."
     )]
-    public UIElement Wait(double timeoutSeconds)
+    public UIElement Wait(double timeoutSeconds, CancellationToken cancellationToken = default)
     {
-        var result = AutomationWait.WaitFor<UIElement>(timeoutSeconds, Find);
+        var result = AutomationWait.WaitFor<UIElement>(timeoutSeconds, () => Find(cancellationToken), cancellationToken);
         return result ?? throw new TimeoutException($"UI element not found within {timeoutSeconds}s");
     }
 
-    UIElement? SearchChildren(UIElement parent, int depth)
+    /// <summary>Searches the tree under <paramref name="root"/>, which this call owns and disposes unless it matches.</summary>
+    internal UIElement? FindFrom(UIElement root, CancellationToken cancellationToken)
+    {
+        if (Matches(root))
+            return root;
+
+        try
+        {
+            return SearchChildren(root, 0, cancellationToken);
+        }
+        finally
+        {
+            root.Dispose(); // always dispose root — found element has its own IAccessible
+        }
+    }
+
+    /// <summary>Collects matches under <paramref name="root"/>, which this call owns and disposes unless it matches.</summary>
+    internal UIElement[] FindAllFrom(UIElement root, CancellationToken cancellationToken)
+    {
+        if (Matches(root))
+            return [root];
+
+        var results = new List<UIElement>();
+        try
+        {
+            CollectChildren(root, 0, results, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            foreach (var element in results)
+                element.Dispose();
+            throw;
+        }
+        finally
+        {
+            root.Dispose(); // dispose root if it wasn't a match
+        }
+        return [.. results];
+    }
+
+    UIElement? SearchChildren(UIElement parent, int depth, CancellationToken cancellationToken)
     {
         if (depth >= _maxDepth)
             return null;
 
         foreach (var child in parent.Children)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (Matches(child))
                 return child;
-            var found = SearchChildren(child, depth + 1);
+            var found = SearchChildren(child, depth + 1, cancellationToken);
             if (found is not null)
             {
                 child.Dispose(); // dispose non-matching intermediate node
@@ -143,18 +178,19 @@ public sealed class UIElementFinder
         return null;
     }
 
-    void CollectChildren(UIElement parent, int depth, List<UIElement> results)
+    void CollectChildren(UIElement parent, int depth, List<UIElement> results, CancellationToken cancellationToken)
     {
         if (depth >= _maxDepth)
             return;
 
         foreach (var child in parent.Children)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (Matches(child))
                 results.Add(child);
             else
             {
-                CollectChildren(child, depth + 1, results);
+                CollectChildren(child, depth + 1, results, cancellationToken);
                 child.Dispose(); // dispose non-matching intermediate node
             }
         }

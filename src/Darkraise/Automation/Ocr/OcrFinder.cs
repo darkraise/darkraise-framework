@@ -4,6 +4,11 @@ using Darkraise.Automation.Windows;
 
 namespace Darkraise.Automation.Ocr;
 
+/// <summary>Finds text on screen through an <see cref="IOcrEngine"/>.</summary>
+/// <remarks>
+/// A search is one capture, one <see cref="IOcrEngine.Recognize"/> call and a text match. The token is checked
+/// before the capture and on both sides of the engine call; the engine call itself cannot be interrupted.
+/// </remarks>
 public static class OcrFinder
 {
     public static OcrResult? Find(
@@ -13,12 +18,16 @@ public static class OcrFinder
         AutoRect? subRect = null,
         double scale = 0,
         int skip = 0,
-        CaptureFlags captureFlags = CaptureFlags.Default
+        CaptureFlags captureFlags = CaptureFlags.Default,
+        CancellationToken cancellationToken = default
     )
     {
-        var screenshot = ScreenCapture.CaptureWindow(window, subRect, captureFlags);
-        var pngData = ImageEncoder.EncodePng(screenshot);
-        var words = engine.Recognize(pngData, scale);
+        var words = CaptureAndRecognize(
+            () => ScreenCapture.CaptureWindow(window, subRect, captureFlags),
+            engine,
+            scale,
+            cancellationToken
+        );
         var result = OcrResult.FromWords(words, GetWindowCaptureOrigin(window, subRect));
         if (result == null)
             return null;
@@ -26,11 +35,16 @@ public static class OcrFinder
         return MatchText(result, textToFind, skip) ? result : null;
     }
 
-    public static OcrResult? Find(AutoRect screenArea, OcrText textToFind, IOcrEngine engine, double scale = 0, int skip = 0)
+    public static OcrResult? Find(
+        AutoRect screenArea,
+        OcrText textToFind,
+        IOcrEngine engine,
+        double scale = 0,
+        int skip = 0,
+        CancellationToken cancellationToken = default
+    )
     {
-        var screenshot = ScreenCapture.CaptureScreen(screenArea);
-        var pngData = ImageEncoder.EncodePng(screenshot);
-        var words = engine.Recognize(pngData, scale);
+        var words = CaptureAndRecognize(() => ScreenCapture.CaptureScreen(screenArea), engine, scale, cancellationToken);
         var result = OcrResult.FromWords(words, new AutoPoint(screenArea.Left, screenArea.Top));
         if (result == null)
             return null;
@@ -70,6 +84,7 @@ public static class OcrFinder
     /// <param name="subRect">Optional sub-rectangle within the window.</param>
     /// <param name="scale">OCR scale factor.</param>
     /// <param name="captureFlags">Screen capture flags.</param>
+    /// <param name="cancellationToken">Ends the wait early with an <see cref="OperationCanceledException"/>.</param>
     /// <returns>The OCR result if found, or null if timed out.</returns>
     public static OcrResult? Wait(
         WindowHandle window,
@@ -78,12 +93,23 @@ public static class OcrFinder
         double timeoutSeconds = 0,
         AutoRect? subRect = null,
         double scale = 0,
-        CaptureFlags captureFlags = CaptureFlags.Default
+        CaptureFlags captureFlags = CaptureFlags.Default,
+        CancellationToken cancellationToken = default
     )
     {
         return AutomationWait.WaitFor(
             timeoutSeconds,
-            () => Find(window, textToFind, engine, subRect, scale, captureFlags: captureFlags)
+            () =>
+                Find(
+                    window,
+                    textToFind,
+                    engine,
+                    subRect,
+                    scale,
+                    captureFlags: captureFlags,
+                    cancellationToken: cancellationToken
+                ),
+            cancellationToken
         );
     }
 
@@ -95,10 +121,15 @@ public static class OcrFinder
         OcrText textToFind,
         IOcrEngine engine,
         double timeoutSeconds = 0,
-        double scale = 0
+        double scale = 0,
+        CancellationToken cancellationToken = default
     )
     {
-        return AutomationWait.WaitFor(timeoutSeconds, () => Find(screenArea, textToFind, engine, scale));
+        return AutomationWait.WaitFor(
+            timeoutSeconds,
+            () => Find(screenArea, textToFind, engine, scale, cancellationToken: cancellationToken),
+            cancellationToken
+        );
     }
 
     /// <summary>
@@ -110,12 +141,16 @@ public static class OcrFinder
         IOcrEngine engine,
         AutoRect? subRect = null,
         double scale = 0,
-        CaptureFlags captureFlags = CaptureFlags.Default
+        CaptureFlags captureFlags = CaptureFlags.Default,
+        CancellationToken cancellationToken = default
     )
     {
-        var screenshot = ScreenCapture.CaptureWindow(window, subRect, captureFlags);
-        var pngData = ImageEncoder.EncodePng(screenshot);
-        var words = engine.Recognize(pngData, scale);
+        var words = CaptureAndRecognize(
+            () => ScreenCapture.CaptureWindow(window, subRect, captureFlags),
+            engine,
+            scale,
+            cancellationToken
+        );
         var result = OcrResult.FromWords(words, GetWindowCaptureOrigin(window, subRect));
         if (result == null)
             return [];
@@ -126,16 +161,35 @@ public static class OcrFinder
     /// <summary>
     /// Finds all occurrences of text in the OCR output from a screen area.
     /// </summary>
-    public static OcrResult[] FindAll(AutoRect screenArea, OcrText textToFind, IOcrEngine engine, double scale = 0)
+    public static OcrResult[] FindAll(
+        AutoRect screenArea,
+        OcrText textToFind,
+        IOcrEngine engine,
+        double scale = 0,
+        CancellationToken cancellationToken = default
+    )
     {
-        var screenshot = ScreenCapture.CaptureScreen(screenArea);
-        var pngData = ImageEncoder.EncodePng(screenshot);
-        var words = engine.Recognize(pngData, scale);
+        var words = CaptureAndRecognize(() => ScreenCapture.CaptureScreen(screenArea), engine, scale, cancellationToken);
         var result = OcrResult.FromWords(words, new AutoPoint(screenArea.Left, screenArea.Top));
         if (result == null)
             return [];
 
         return MatchTextAll(result, textToFind) ? [result] : [];
+    }
+
+    static OcrWord[] CaptureAndRecognize(
+        Func<ImageData> capture,
+        IOcrEngine engine,
+        double scale,
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var pngData = ImageEncoder.EncodePng(capture());
+        cancellationToken.ThrowIfCancellationRequested();
+        var words = engine.Recognize(pngData, scale);
+        cancellationToken.ThrowIfCancellationRequested();
+        return words;
     }
 
     /// <summary>
