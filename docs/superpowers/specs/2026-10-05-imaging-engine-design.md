@@ -610,3 +610,55 @@ section governs.
 8. **Transitional defaults keep every task green:** until the callers name their codecs, a runtime built from
    bare options still gets the in-engine LibRaw and WebP adapters. The plan removes the defaults once every
    caller is wired, and only then moves the adapters into `Darkfoto.Engine.Native`.
+
+## 10. Amendments made while planning phases 1b to 1d
+
+At the owner's request (2026-10-05) the plans for 1b, 1c and 1d were written together, after 1a, instead of
+one at a time (amends §9.1). Each was dry-run end to end in throwaway worktrees of both repositories, so the
+facts §9.1 expected to wait for (1c's grant list and test sort) are computed. The plans are
+`docs/superpowers/plans/2026-10-05-imaging-1b-untangle.md`, `…-1c-move-base.md` and `…-1d-move-core.md`.
+None of these changes an owner decision; where they differ from the sections above, this section governs.
+
+1. **The modder regression baseline** (amends §5.1). On framework `master` `c982c891` the regression reports
+   five FAIL suites that predate this work: `MODDER_CONTENTSEARCHTEST` and `MODDER_MODINFOCORPUSTEST` (their
+   corpus, `D:\Games Modding`, is not on this machine), and `MODDER_PALETTEKEYTEST`, `MODDER_SAVEKEYTEST` and
+   `MODDER_SCRIPTEDITTEST` (key chords). Every phase must show no FAIL outside that set (register row 8).
+2. **Phase 1b's choices** (§3.2). `ITransformableContent` has no caller in the base, so it moves to
+   `Transforms`. The colour kernels take `TileStore`, `Action<TileDeltaSet>` and `CancellationToken` in place of
+   `CommandContext`. The architecture test scans the engine with `System.Reflection` and its IL rather than
+   `System.Reflection.Metadata` (the same proof in a third of the code), and also scans the base's source
+   `using` lines: the 1c dry run showed that a stale `using` of a core namespace compiles inside one assembly
+   and fails once the base is its own.
+3. **The `.dfp` round trip is built in 1b, before anything moves** (amends §3.4). It compares what a build
+   writes when it re-saves a pre-move file with what the pre-move build wrote when it re-saved the same file,
+   not with the original, so it needs no assumption that a re-save is idempotent; the generator checked that a
+   re-save is deterministic. It covers a raster document, every layer kind at both depths, a layered PSD
+   import and a developed raw-linked document. The raw-linked file is built from D-IM13's stand-in decoder,
+   because a real frame develops to 137 MB; it reopens with no decoder at all, and runs in the engine tests.
+4. **NFR-18 narrows one commit before the reference it allows** (amends §3.3), which keeps every commit green.
+5. **`DarkfotoEngineException` becomes `ImagingException` at 1c**, when it moves with the base. Nothing matches
+   on its name as a failure code.
+6. **The accessibility inventory** (§3.2) is 21 internal base types, listed in the 1c plan; D-IM11's
+   assembly-wide grant covers them and nothing is widened.
+7. **The 1c test sort.** 32 classes (204 cases) compile against the base and the support half alone and move;
+   nine harness classes, including `TileBlendTests` (it tests the harness's own kernel), move to
+   `Darkfoto.Verification.Tests`; `EngineSmokeTests` waits for 1d, because the constant it reads is inlined
+   and invisible to an IL scan; five helpers both sides use are copied until 1d.
+8. **The testing library references nothing at 1c**, since the support half never touches the engine, and
+   gains its `Darkraise.Imaging` reference at 1d with `ReferenceDocumentFactory` and `RenderProbe`. Its JSON
+   context, `ImagingTestingJsonContext`, carries the tolerance and register DTOs.
+9. **Register row 6 is retargeted** from `Darkfoto.Engine` to `Darkraise.Imaging`, as
+   `ImagingAssemblyTests.CallsOnlyWindowsSystemLibraries` at 1c, beside the D-IM7 and D-IM11 guards.
+10. **Dual-use asset hashes live in `shared-assets.sha256`** in each asset root (amends §3.4): the register's
+    DTO has no hash field. The raw camera fixture of §9.6 is dual-use too (darkfoto's
+    `RawCameraFixtureTests` reads it), as are the DCP profiles and the blend-mode golden inputs.
+11. **Facts that read darkfoto-only assets stay in darkfoto at 1d:** two that check the shipped starter
+    presets (`assets/presets/develop`, app content) move to darkfoto's app tests, and five probe facts that
+    read the real Sony frame move to its native tests, beside the raw corpus.
+12. **darkfoto keeps no tolerance rows** (§3.4): every row is read only by engine tests.
+13. **The release record** (§3.5, §7). darkfoto's `CHANGELOG.md` says internal moves earn no version and ride
+    along with the next one, so the move is recorded under `Unreleased` and the owner cuts the version that
+    §3.5 called `v0.37`. `Darkraise.Imaging` is packable from 1c and packed (added to `publish.yml`) from 1d.
+14. **CI.** darkfoto's two workflows check the framework out at `feat/win32ui-framework`, which has no
+    `Darkraise.Imaging`; 1c points them at `master`, so the owner merges the framework first. The framework's
+    CI runs the imaging suite, with an LFS checkout, from 1c.
