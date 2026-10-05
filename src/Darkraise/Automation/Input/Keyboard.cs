@@ -251,8 +251,8 @@ public static class Keyboard
     public static bool IsToggled(KeyCode key) => (NativeMethods.GetKeyState((int)key) & 0x0001) != 0;
 
     /// <summary>Waits for a key to be pressed.</summary>
-    public static bool WaitForKey(double timeoutSeconds, KeyCode key) =>
-        AutomationWait.WaitFor(timeoutSeconds, () => IsPressed(key));
+    public static bool WaitForKey(double timeoutSeconds, KeyCode key, CancellationToken cancellationToken = default) =>
+        AutomationWait.WaitFor(timeoutSeconds, () => IsPressed(key), cancellationToken);
 
     /// <summary>Sends a key combination with modifiers.</summary>
     public static void SendKeyCombo(ModifierKeys modifiers, KeyCode key)

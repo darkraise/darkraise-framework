@@ -58,11 +58,12 @@ public readonly partial struct WindowHandle
         string? className = null,
         string? programName = null,
         FindWindowFlags flags = FindWindowFlags.None,
-        Func<WindowHandle, bool>? also = null
+        Func<WindowHandle, bool>? also = null,
+        CancellationToken cancellationToken = default
     )
     {
         var finder = new WindowFinder(name, className, programName, flags, also);
-        return finder.Wait(timeoutSeconds);
+        return finder.Wait(timeoutSeconds, cancellationToken);
     }
 
     /// <summary>Gets all top-level windows.</summary>
