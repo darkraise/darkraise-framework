@@ -34,8 +34,11 @@ jobs:
         run: dotnet test tests/Darkraise.Tests/Darkraise.Tests.csproj --no-build -c Release --filter "Category!=Timing" --logger "trx"
 
       # Microsoft Testing Platform, not VSTest: the suite is its own executable.
+      # SystemFontDependent goldens were pinned from a Windows-shipped font, whose outlines and hinting
+      # differ between Windows builds, so hosted runners legitimately render other pixels; they run on the
+      # reference machine through tools/test-imaging.sh.
       - name: Imaging tests
-        run: tests/Darkraise.Imaging.Tests/bin/Release/net10.0/Darkraise.Imaging.Tests.exe
+        run: tests/Darkraise.Imaging.Tests/bin/Release/net10.0/Darkraise.Imaging.Tests.exe --filter-not-trait "Category=SystemFontDependent"
 
       - name: Upload test results
         if: failure()
