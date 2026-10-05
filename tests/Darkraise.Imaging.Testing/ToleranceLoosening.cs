@@ -32,9 +32,7 @@ public static class ToleranceLoosening
         foreach (var r in file.Rows)
         {
             string depth =
-                r.Depth.ValueKind == JsonValueKind.String
-                    ? "both"
-                    : r.Depth.GetInt32().ToString(CultureInfo.InvariantCulture);
+                r.Depth.ValueKind == JsonValueKind.String ? "both" : r.Depth.GetInt32().ToString(CultureInfo.InvariantCulture);
             map[$"{r.Id}@{depth}"] = r;
         }
         return map;

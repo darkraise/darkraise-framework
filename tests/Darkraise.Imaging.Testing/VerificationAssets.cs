@@ -27,20 +27,14 @@ public sealed class VerificationAssets
                 );
             dir = Directory.GetParent(dir)?.FullName;
         }
-        throw new MissingAssetException(
-            "Could not locate assets/verification above the base directory."
-        );
+        throw new MissingAssetException("Could not locate assets/verification above the base directory.");
     }
 
     public string Resolve(string assetId, string? item = null)
     {
         var asset = Register.ById(assetId);
-        string baseDir = asset.PathGlob.Contains('/')
-            ? asset.PathGlob[..asset.PathGlob.LastIndexOf('/')]
-            : "";
-        string full = item is null
-            ? Path.Combine(Root, asset.PathGlob)
-            : Path.Combine(Root, baseDir, item);
+        string baseDir = asset.PathGlob.Contains('/') ? asset.PathGlob[..asset.PathGlob.LastIndexOf('/')] : "";
+        string full = item is null ? Path.Combine(Root, asset.PathGlob) : Path.Combine(Root, baseDir, item);
         if (item is not null && !File.Exists(full))
             throw new MissingAssetException($"Asset '{assetId}' item '{item}' missing at {full}.");
         return Path.GetFullPath(full);

@@ -20,8 +20,7 @@ public readonly record struct ToleranceSpec(
 
 public sealed class ToleranceTable
 {
-    private readonly Dictionary<(string Suite, string Op, BitDepth Depth), ToleranceSpec> _rows =
-        new();
+    private readonly Dictionary<(string Suite, string Op, BitDepth Depth), ToleranceSpec> _rows = new();
     public IReadOnlyCollection<(string Suite, string Op, BitDepth Depth)> Keys => _rows.Keys;
 
     public static ToleranceTable Load(string path)
@@ -29,10 +28,8 @@ public sealed class ToleranceTable
         if (!File.Exists(path))
             throw new MissingAssetException($"tolerances.json not found: {path}");
         var file =
-            JsonSerializer.Deserialize(
-                File.ReadAllText(path),
-                ImagingTestingJsonContext.Default.ToleranceFile
-            ) ?? throw new MissingAssetException($"tolerances.json empty: {path}");
+            JsonSerializer.Deserialize(File.ReadAllText(path), ImagingTestingJsonContext.Default.ToleranceFile)
+            ?? throw new MissingAssetException($"tolerances.json empty: {path}");
         var table = new ToleranceTable();
         foreach (var r in file.Rows)
         {
@@ -40,14 +37,7 @@ public sealed class ToleranceTable
             string suite = r.Id[..slash],
                 op = r.Id[(slash + 1)..];
             var basis = Enum.Parse<ReferenceBasis>(r.Basis, ignoreCase: true);
-            var spec = new ToleranceSpec(
-                r.MaxPerChannelDelta,
-                r.MeanDelta,
-                r.MinSsim,
-                r.MinIoU,
-                basis,
-                r.DecisionRef
-            );
+            var spec = new ToleranceSpec(r.MaxPerChannelDelta, r.MeanDelta, r.MinSsim, r.MinIoU, basis, r.DecisionRef);
             foreach (var d in ParseDepths(r.Depth))
                 table._rows[(suite, op, d)] = spec;
         }

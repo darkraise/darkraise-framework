@@ -33,14 +33,8 @@ public readonly struct PixelBuffer
         return new PixelBuffer(w, h, channels, depth, new byte[stride * h], stride);
     }
 
-    public static PixelBuffer FromRaw(
-        int w,
-        int h,
-        int channels,
-        BitDepth depth,
-        byte[] data,
-        int stride
-    ) => new(w, h, channels, depth, data, stride);
+    public static PixelBuffer FromRaw(int w, int h, int channels, BitDepth depth, byte[] data, int stride) =>
+        new(w, h, channels, depth, data, stride);
 
     private int Offset(int x, int y, int c) => y * Stride + (x * Channels + c) * BytesPerSample;
 
