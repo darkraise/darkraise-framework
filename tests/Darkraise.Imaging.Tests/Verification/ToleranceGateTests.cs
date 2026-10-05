@@ -24,7 +24,7 @@ public sealed class ToleranceGateTests
         string? baseline = Git(root, "show", $"{BaseRef}:{TolerancesPath}");
         if (baseline is null)
         {
-            TestContext.Current.SendDiagnosticMessage($"No {TolerancesPath} on {BaseRef} yet; nothing to compare against.");
+            TestContext.Current.AddWarning($"No {TolerancesPath} on {BaseRef} yet; nothing to compare against.");
             return;
         }
 
