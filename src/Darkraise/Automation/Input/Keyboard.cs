@@ -6,6 +6,11 @@ namespace Darkraise.Automation.Input;
 /// <summary>
 /// Static class for keyboard operations.
 /// </summary>
+/// <remarks>
+/// The sending methods take a <see cref="CancellationToken"/>. It is checked before every injected key event and
+/// ends every key or character delay early; keys the call pressed are released before the
+/// <see cref="OperationCanceledException"/> propagates.
+/// </remarks>
 public static class Keyboard
 {
     static readonly Dictionary<string, KeyCode> _keyNames = BuildKeyNameMap();
@@ -17,89 +22,24 @@ public static class Keyboard
     /// The "+" key itself can be sent as "Ctrl+OemPlus", "Shift+OemPlus", or "OemPlus".
     /// A trailing "+" after modifiers sends the "+" key: "Ctrl++" sends Ctrl+OemPlus.
     /// </summary>
-    public static void Send(string keys)
+    /// <param name="keys">The key combination to send.</param>
+    /// <param name="cancellationToken">Stops sending between key events; keys already pressed are released.</param>
+    /// <exception cref="ArgumentException">A key name is unknown. Nothing is sent.</exception>
+    public static void Send(string keys, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrEmpty(keys))
-            return;
-
-        if (keys.StartsWith('!'))
-        {
-            SendText(keys[1..]);
-            return;
-        }
-
-        var modifiers = ModifierKeys.None;
-        KeyCode? mainKey = null;
-
-        // Parse modifiers from the front, leaving the remainder as the main key.
-        // This handles "Ctrl+Shift+A", "Ctrl++", "Alt+F4", "+", etc.
-        var remaining = keys.AsSpan();
-        while (remaining.Length > 0)
-        {
-            var plusIdx = remaining.IndexOf('+');
-            if (plusIdx < 0)
-            {
-                // No more '+', remainder is the main key
-                mainKey = ParseKeyName(remaining.Trim().ToString());
-                break;
-            }
-
-            if (plusIdx == 0)
-            {
-                // Leading or consecutive '+' — the key itself is '+'
-                mainKey = KeyCode.OemPlus;
-                break;
-            }
-
-            var part = remaining[..plusIdx].Trim();
-            if (
-                part.Equals("Ctrl", StringComparison.OrdinalIgnoreCase)
-                || part.Equals("Control", StringComparison.OrdinalIgnoreCase)
-            )
-            {
-                modifiers |= ModifierKeys.Ctrl;
-            }
-            else if (part.Equals("Shift", StringComparison.OrdinalIgnoreCase))
-            {
-                modifiers |= ModifierKeys.Shift;
-            }
-            else if (part.Equals("Alt", StringComparison.OrdinalIgnoreCase))
-            {
-                modifiers |= ModifierKeys.Alt;
-            }
-            else if (part.Equals("Win", StringComparison.OrdinalIgnoreCase))
-            {
-                modifiers |= ModifierKeys.Win;
-            }
-            else
-            {
-                // Not a modifier — this is the main key (rest after '+' is ignored)
-                mainKey = ParseKeyName(part.ToString());
-                break;
-            }
-
-            remaining = remaining[(plusIdx + 1)..];
-
-            // If nothing remains after the last '+', the key is '+' itself
-            if (remaining.Length == 0)
-            {
-                mainKey = KeyCode.OemPlus;
-                break;
-            }
-        }
-
-        if (mainKey.HasValue)
-            SendKeyCombo(modifiers, mainKey.Value);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (KeyExpression.ParseCombo(keys) is { } action)
+            Execute(action, cancellationToken);
     }
 
     /// <summary>
-    /// Sends multiple key combination strings in sequence, calling <see cref="Send(string)"/> for each.
+    /// Sends multiple key combination strings in sequence, calling <see cref="Send(string, CancellationToken)"/> for each.
     /// </summary>
     /// <param name="keys">One or more key strings (e.g. "Ctrl+A", "Ctrl+C").</param>
     public static void Send(params string[] keys)
     {
         foreach (var k in keys)
-            Send(k);
+            Send(k, CancellationToken.None);
     }
 
     /// <summary>
@@ -115,100 +55,26 @@ public static class Keyboard
     /// </list>
     /// </summary>
     /// <param name="expression">The key-sequence expression to evaluate and send.</param>
-    public static void SendKeys(string expression)
+    /// <param name="cancellationToken">Stops sending between key events; keys already pressed are released.</param>
+    /// <exception cref="ArgumentException">A key name is unknown. The whole expression is parsed first, so nothing is sent.</exception>
+    public static void SendKeys(string expression, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrEmpty(expression))
-            return;
-
-        var pos = 0;
-        var len = expression.Length;
-
-        while (pos < len)
-        {
-            var ch = expression[pos];
-
-            // Skip whitespace between tokens
-            if (char.IsWhiteSpace(ch))
-            {
-                pos++;
-                continue;
-            }
-
-            // Quoted literal text: "Hello World"
-            if (ch == '"')
-            {
-                pos++; // skip opening quote
-                var start = pos;
-                while (pos < len && expression[pos] != '"')
-                {
-                    // Support \" escape inside quoted strings
-                    if (expression[pos] == '\\' && pos + 1 < len && expression[pos + 1] == '"')
-                        pos++; // skip backslash, the '"' will be included on next iteration advance
-                    pos++;
-                }
-                // Unescape \" sequences in the captured text
-                var text = expression[start..pos].Replace("\\\"", "\"");
-                if (pos < len)
-                    pos++; // skip closing quote
-                SendText(text);
-                continue;
-            }
-
-            // Brace-enclosed key (possibly with repeat): {Enter}, {Tab 3}
-            if (ch == '{')
-            {
-                pos++; // skip '{'
-                var start = pos;
-                while (pos < len && expression[pos] != '}')
-                    pos++;
-
-                var inner = expression[start..pos].Trim();
-                if (pos < len)
-                    pos++; // skip '}'
-
-                // Check for repeat count: "Enter 3"
-                var spaceIdx = inner.IndexOf(' ');
-                string keyName;
-                int repeat;
-                if (spaceIdx > 0)
-                {
-                    keyName = inner[..spaceIdx].Trim();
-                    var countStr = inner[(spaceIdx + 1)..].Trim();
-                    repeat = int.TryParse(countStr, out var n) && n > 0 ? n : 1;
-                }
-                else
-                {
-                    keyName = inner;
-                    repeat = 1;
-                }
-
-                if (!string.IsNullOrEmpty(keyName))
-                {
-                    var keyCode = ParseKeyName(keyName);
-                    for (var i = 0; i < repeat; i++)
-                        Press(keyCode);
-                }
-                continue;
-            }
-
-            // Bare combo token: everything up to the next space, '{', or '"'
-            {
-                var start = pos;
-                while (pos < len && !char.IsWhiteSpace(expression[pos]) && expression[pos] != '{' && expression[pos] != '"')
-                    pos++;
-
-                var token = expression[start..pos];
-                if (!string.IsNullOrEmpty(token))
-                    Send(token);
-            }
-        }
+        cancellationToken.ThrowIfCancellationRequested();
+        foreach (var action in KeyExpression.ParseSequence(expression))
+            Execute(action, cancellationToken);
     }
 
     /// <summary>
     /// Sends text string using the configured method.
     /// </summary>
-    public static void SendText(string text)
+    /// <param name="text">The text to type.</param>
+    /// <param name="cancellationToken">
+    /// Stops typing between characters. With <see cref="TextSendMethod.Paste"/> the text is one paste, so the token is
+    /// checked only before it.
+    /// </param>
+    public static void SendText(string text, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (string.IsNullOrEmpty(text))
             return;
 
@@ -220,10 +86,10 @@ public static class Keyboard
                 Clipboard.Paste(text);
                 break;
             case TextSendMethod.WmChar:
-                SendTextViaWmChar(text);
+                SendTextViaWmChar(text, cancellationToken);
                 break;
             default:
-                SendTextViaSendInput(text, opts.TextSpeed);
+                SendTextViaSendInput(text, opts.TextSpeed, cancellationToken);
                 break;
         }
     }
@@ -235,13 +101,20 @@ public static class Keyboard
     public static void KeyUp(KeyCode key) => SendKey(key, true);
 
     /// <summary>Presses and releases a key.</summary>
-    public static void Press(KeyCode key)
+    /// <param name="key">The key to press.</param>
+    /// <param name="cancellationToken">Ends the hold early; the key is released before the exception propagates.</param>
+    public static void Press(KeyCode key, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         SendKey(key, false);
-        var speed = AutomationSettings.Keyboard.KeySpeed;
-        if (speed > 0)
-            Thread.Sleep(speed);
-        SendKey(key, true);
+        try
+        {
+            Delay(AutomationSettings.Keyboard.KeySpeed, cancellationToken);
+        }
+        finally
+        {
+            SendKey(key, true);
+        }
     }
 
     /// <summary>Checks if a key is currently pressed.</summary>
@@ -255,35 +128,70 @@ public static class Keyboard
         AutomationWait.WaitFor(timeoutSeconds, () => IsPressed(key), cancellationToken);
 
     /// <summary>Sends a key combination with modifiers.</summary>
-    public static void SendKeyCombo(ModifierKeys modifiers, KeyCode key)
+    /// <param name="modifiers">The modifiers held while the key is pressed.</param>
+    /// <param name="key">The key to press.</param>
+    /// <param name="cancellationToken">
+    /// Stops between key events; every key the call pressed is released, in reverse order, before the exception
+    /// propagates.
+    /// </param>
+    public static void SendKeyCombo(ModifierKeys modifiers, KeyCode key, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var speed = AutomationSettings.Keyboard.KeySpeed;
+        var pressed = new KeyCode[5];
+        var count = 0;
 
-        if ((modifiers & ModifierKeys.Ctrl) != 0)
-            SendKey(KeyCode.Control, false);
-        if ((modifiers & ModifierKeys.Shift) != 0)
-            SendKey(KeyCode.Shift, false);
-        if ((modifiers & ModifierKeys.Alt) != 0)
-            SendKey(KeyCode.Alt, false);
-        if ((modifiers & ModifierKeys.Win) != 0)
-            SendKey(KeyCode.LWin, false);
+        try
+        {
+            if ((modifiers & ModifierKeys.Ctrl) != 0)
+                PressDown(KeyCode.Control, pressed, ref count, cancellationToken);
+            if ((modifiers & ModifierKeys.Shift) != 0)
+                PressDown(KeyCode.Shift, pressed, ref count, cancellationToken);
+            if ((modifiers & ModifierKeys.Alt) != 0)
+                PressDown(KeyCode.Alt, pressed, ref count, cancellationToken);
+            if ((modifiers & ModifierKeys.Win) != 0)
+                PressDown(KeyCode.LWin, pressed, ref count, cancellationToken);
 
+            PressDown(key, pressed, ref count, cancellationToken);
+            Delay(speed, cancellationToken);
+        }
+        finally
+        {
+            while (count > 0)
+                SendKey(pressed[--count], true);
+        }
+
+        Delay(speed, cancellationToken);
+    }
+
+    static void PressDown(KeyCode key, KeyCode[] pressed, ref int count, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
         SendKey(key, false);
-        if (speed > 0)
-            Thread.Sleep(speed);
-        SendKey(key, true);
+        pressed[count++] = key;
+    }
 
-        if ((modifiers & ModifierKeys.Win) != 0)
-            SendKey(KeyCode.LWin, true);
-        if ((modifiers & ModifierKeys.Alt) != 0)
-            SendKey(KeyCode.Alt, true);
-        if ((modifiers & ModifierKeys.Shift) != 0)
-            SendKey(KeyCode.Shift, true);
-        if ((modifiers & ModifierKeys.Ctrl) != 0)
-            SendKey(KeyCode.Control, true);
+    static void Execute(KeyAction action, CancellationToken cancellationToken)
+    {
+        switch (action)
+        {
+            case KeyComboAction combo:
+                SendKeyCombo(combo.Modifiers, combo.Key, cancellationToken);
+                break;
+            case KeyPressAction press:
+                for (var i = 0; i < press.Count; i++)
+                    Press(press.Key, cancellationToken);
+                break;
+            case KeyTextAction text:
+                SendText(text.Text, cancellationToken);
+                break;
+        }
+    }
 
-        if (speed > 0)
-            Thread.Sleep(speed);
+    static void Delay(int milliseconds, CancellationToken cancellationToken)
+    {
+        if (milliseconds > 0)
+            AutomationWait.Ms(milliseconds, cancellationToken);
     }
 
     static void SendKey(KeyCode key, bool keyUp)
@@ -309,14 +217,15 @@ public static class Keyboard
                 },
             },
         };
-        NativeMethods.SendInput(1, [input], Marshal.SizeOf<INPUT>());
+        InputSink.Current.SendInput([input]);
     }
 
-    static void SendTextViaSendInput(string text, int charDelay)
+    static void SendTextViaSendInput(string text, int charDelay, CancellationToken cancellationToken)
     {
         Span<char> surrogateBuffer = stackalloc char[2];
         foreach (var rune in text.EnumerateRunes())
         {
+            cancellationToken.ThrowIfCancellationRequested();
             INPUT[] inputs;
             if (rune.IsBmp)
             {
@@ -393,13 +302,12 @@ public static class Keyboard
                     },
                 ];
             }
-            NativeMethods.SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
-            if (charDelay > 0)
-                Thread.Sleep(charDelay);
+            InputSink.Current.SendInput(inputs);
+            Delay(charDelay, cancellationToken);
         }
     }
 
-    static void SendTextViaWmChar(string text)
+    static void SendTextViaWmChar(string text, CancellationToken cancellationToken)
     {
         var hwnd = NativeMethods.GetForegroundWindow();
         var guiInfo = new GUITHREADINFO { CbSize = (uint)Marshal.SizeOf<GUITHREADINFO>() };
@@ -408,7 +316,10 @@ public static class Keyboard
             hwnd = guiInfo.HwndFocus;
 
         foreach (var ch in text)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
             NativeMethods.PostMessageW(hwnd, NativeConstants.WM_CHAR, ch, 0);
+        }
     }
 
     static bool IsExtendedKey(KeyCode key) =>
