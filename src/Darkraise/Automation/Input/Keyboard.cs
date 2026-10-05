@@ -431,7 +431,7 @@ public static class Keyboard
                 or KeyCode.RWin
                 or KeyCode.Apps;
 
-    static KeyCode ParseKeyName(string name)
+    internal static KeyCode ParseKeyName(string name)
     {
         if (_keyNames.TryGetValue(name.ToLowerInvariant(), out var key))
             return key;
