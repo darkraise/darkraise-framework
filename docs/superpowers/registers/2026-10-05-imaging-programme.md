@@ -5,7 +5,7 @@
 
 | # | Item | Assigned | Acceptance | State | Note |
 |---|---|---|---|---|---|
-| 1 | Step 1: move darkfoto's engine into the framework as Darkraise.Imaging, darkfoto consumes it | docs/superpowers/plans/2026-10-05-imaging-1d-move-core.md | spec §7 | planned | phases 1a, 1b done; phase 1c at darkfoto 6460f820, framework 8572ebec; 1d follows |
+| 1 | Step 1: move darkfoto's engine into the framework as Darkraise.Imaging, darkfoto consumes it | docs/superpowers/plans/2026-10-05-imaging-1d-move-core.md | spec §7 | done | phases 1a-1d complete; darkfoto fb112782, framework 2e3a47fc; merge framework first |
 | 2 | Step 2: an embeddable editor (canvas, tools, panels, dialogs) as Darkraise.Imaging.Editor, darkfoto's shell its first host | - | - | open | after step 1 (spec §0 order); must make the engine's darkfoto-named recovery, scratch and preset paths and env vars host-supplied (imaging spec D-IM14) |
 | 3 | Step 3: darkraise-modder replaces its E6 editor with the embedded editor, its formats as codec plug-ins | - | - | open | after step 2; brings signature probing, encoding and FileFormat.Plugin with a string id to the codec seam (spec §9.4) |
 | 4 | Imaging 1a follow-up: stale comments and docs in darkfoto — IccProfileReader.cs:10-11 still says an oracle pins its answers; ColorProfile.cs:42-43, ColorTransform.cs:10 and :46 and NewDocumentViewModel.cs:54 carry Stage 7 / lcms2 wording; IImageCodecPlugin lacks the 'other exceptions fail the open' sentence IRawDecoder has; the CI comment's '0-skipped invariant' sits beside the native step's one deliberate skip | docs/superpowers/plans/2026-10-05-imaging-1b-untangle.md | the listed stale wording is gone (rg); build and format gates pass | done | fixed in phase 1b at darkfoto 049e8063 |
