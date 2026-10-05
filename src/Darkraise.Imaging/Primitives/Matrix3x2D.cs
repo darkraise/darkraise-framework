@@ -2,14 +2,7 @@ namespace Darkraise.Imaging.Primitives;
 
 // Column-vector affine transform: p' = M·p, where M is the augmented 3×3
 // [[M11, M12, Tx], [M21, M22, Ty], [0, 0, 1]]. Six doubles; the engine-wide geometry primitive.
-public readonly record struct Matrix3x2D(
-    double M11,
-    double M12,
-    double M21,
-    double M22,
-    double Tx,
-    double Ty
-)
+public readonly record struct Matrix3x2D(double M11, double M12, double M21, double M22, double Tx, double Ty)
 {
     public static Matrix3x2D Identity => new(1, 0, 0, 1, 0, 0);
 
@@ -32,8 +25,7 @@ public readonly record struct Matrix3x2D(
 
     public double Determinant => M11 * M22 - M12 * M21;
 
-    public PointD Transform(PointD p) =>
-        new(M11 * p.X + M12 * p.Y + Tx, M21 * p.X + M22 * p.Y + Ty);
+    public PointD Transform(PointD p) => new(M11 * p.X + M12 * p.Y + Tx, M21 * p.X + M22 * p.Y + Ty);
 
     public Matrix3x2D Invert()
     {

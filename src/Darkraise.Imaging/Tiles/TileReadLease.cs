@@ -34,11 +34,7 @@ public sealed class TileReadLease : IDisposable
 
     // The caller hands over a ref it already holds (a fresh Rent, or a cache hit AddRef'd under the
     // cache lock), so _refCount is above zero here and the pin cannot race a reclaim.
-    internal static TileReadLease OwningMaterialized(
-        TileBufferPool pool,
-        int handle,
-        TileBuffer buffer
-    )
+    internal static TileReadLease OwningMaterialized(TileBufferPool pool, int handle, TileBuffer buffer)
     {
         buffer.Pin();
         return new TileReadLease(pool, handle, buffer, ownsRef: true);
@@ -52,8 +48,7 @@ public sealed class TileReadLease : IDisposable
     // before handing the lease out. Null means the pin protocol was broken and the reader lost its
     // buffer — degrading to an empty span here would composite zeros instead of saying so.
     public ReadOnlySpan<byte> Pixels =>
-        _buffer.Data
-        ?? throw new InvalidOperationException("Tile buffer freed under a read lease.");
+        _buffer.Data ?? throw new InvalidOperationException("Tile buffer freed under a read lease.");
 
     public TileFormat Format => _buffer.Format;
 

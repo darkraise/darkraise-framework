@@ -18,11 +18,7 @@ internal sealed class WorkerPool : IDisposable
         _threads = new Thread[threadCount];
         for (int i = 0; i < threadCount; i++)
         {
-            _threads[i] = new Thread(WorkerLoop)
-            {
-                IsBackground = true,
-                Name = $"darkfoto-worker-{i}",
-            };
+            _threads[i] = new Thread(WorkerLoop) { IsBackground = true, Name = $"darkfoto-worker-{i}" };
             _threads[i].Start();
         }
     }
@@ -59,9 +55,7 @@ internal sealed class WorkerPool : IDisposable
                 bool finished;
                 try
                 {
-                    finished = entry.Job.RunSlice(
-                        new EngineJobContext(this, entry.Job.Lane, entry.Ct)
-                    );
+                    finished = entry.Job.RunSlice(new EngineJobContext(this, entry.Job.Lane, entry.Ct));
                 }
                 catch (OperationCanceledException)
                 {

@@ -28,15 +28,11 @@ internal sealed class TileBufferPool : IEvictionHandler, IDisposable
     public (int Handle, TileBuffer Buffer) Rent(TileFormat format)
     {
         _memory.EnsureBudget(format.BytesPerTile);
-        var data = _arrayPool.GetOrAdd(format, _ => new()).TryDequeue(out var pooled)
-            ? pooled
-            : new byte[format.BytesPerTile];
+        var data = _arrayPool.GetOrAdd(format, _ => new()).TryDequeue(out var pooled) ? pooled : new byte[format.BytesPerTile];
         var buffer = new TileBuffer { Data = data, Format = format };
         Interlocked.Add(ref _residentBytes, format.BytesPerTile);
         _memory.DebitResident(format.BytesPerTile);
-        int handle = _freeHandles.TryDequeue(out var reused)
-            ? reused
-            : Interlocked.Increment(ref _nextHandle) - 1;
+        int handle = _freeHandles.TryDequeue(out var reused) ? reused : Interlocked.Increment(ref _nextHandle) - 1;
         lock (_growGate)
         {
             if (handle >= _slots.Length)
@@ -51,8 +47,7 @@ internal sealed class TileBufferPool : IEvictionHandler, IDisposable
     }
 
     public TileBuffer Get(int handle) =>
-        Volatile.Read(ref _slots)[handle]
-        ?? throw new InvalidOperationException("Dead tile handle.");
+        Volatile.Read(ref _slots)[handle] ?? throw new InvalidOperationException("Dead tile handle.");
 
     public void AddRef(TileRef r)
     {
@@ -196,13 +191,7 @@ internal sealed class TileBufferPool : IEvictionHandler, IDisposable
         {
             int handle = (Interlocked.Increment(ref _clockHand) & int.MaxValue) % Math.Max(span, 1);
             var buffer = slotsArr[handle];
-            if (
-                buffer is null
-                || buffer.Data is null
-                || !buffer.IsSealed
-                || buffer.IsPinned
-                || buffer.Regenerable
-            )
+            if (buffer is null || buffer.Data is null || !buffer.IsSealed || buffer.IsPinned || buffer.Regenerable)
                 continue;
             if (buffer.ConsumeSecondChance())
                 continue; // second chance (doc 01 clock LRU)

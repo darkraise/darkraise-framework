@@ -15,10 +15,7 @@ public sealed class MaskSurface
     public static MaskSurface FromSurface(TileSurface surface)
     {
         if (surface.Format != TileFormat.Alpha8)
-            throw new ArgumentException(
-                $"MaskSurface requires Alpha8; got {surface.Format}.",
-                nameof(surface)
-            );
+            throw new ArgumentException($"MaskSurface requires Alpha8; got {surface.Format}.", nameof(surface));
         return new MaskSurface(surface);
     }
 }

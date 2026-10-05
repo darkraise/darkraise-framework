@@ -7,15 +7,10 @@ public enum JobLane
     Background = 2,
 }
 
-internal readonly struct EngineJobContext(
-    WorkerPool pool,
-    JobLane lane,
-    CancellationToken cancellation
-)
+internal readonly struct EngineJobContext(WorkerPool pool, JobLane lane, CancellationToken cancellation)
 {
     public CancellationToken Cancellation { get; } = cancellation;
-    public bool ShouldYield =>
-        Lane != JobLane.Interactive && Pool.HasQueuedWork(JobLane.Interactive);
+    public bool ShouldYield => Lane != JobLane.Interactive && Pool.HasQueuedWork(JobLane.Interactive);
     internal WorkerPool Pool { get; } = pool;
     internal JobLane Lane { get; } = lane;
 }
@@ -38,8 +33,7 @@ internal static class EngineJob
             }
         );
 
-    public static IEngineJob Sliced(JobLane lane, Func<EngineJobContext, bool> slice) =>
-        new DelegateJob(lane, slice);
+    public static IEngineJob Sliced(JobLane lane, Func<EngineJobContext, bool> slice) => new DelegateJob(lane, slice);
 
     private sealed class DelegateJob(JobLane lane, Func<EngineJobContext, bool> slice) : IEngineJob
     {

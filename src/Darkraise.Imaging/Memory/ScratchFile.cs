@@ -77,9 +77,7 @@ internal sealed class ScratchFile : IDisposable
                     segment.SafeMemoryMappedViewHandle.AcquirePointer(ref basePtr);
                     try
                     {
-                        new ReadOnlySpan<byte>(basePtr + local, destination.Length).CopyTo(
-                            destination
-                        );
+                        new ReadOnlySpan<byte>(basePtr + local, destination.Length).CopyTo(destination);
                     }
                     finally
                     {
@@ -138,9 +136,7 @@ internal sealed class ScratchFile : IDisposable
                 leaveOpen: true
             );
             _maps.Add(map);
-            _segments.Add(
-                map.CreateViewAccessor(segStart, SegmentBytes, MemoryMappedFileAccess.ReadWrite)
-            );
+            _segments.Add(map.CreateViewAccessor(segStart, SegmentBytes, MemoryMappedFileAccess.ReadWrite));
         }
     }
 

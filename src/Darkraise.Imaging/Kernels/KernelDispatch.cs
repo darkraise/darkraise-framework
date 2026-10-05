@@ -30,11 +30,9 @@ public static unsafe class KernelRunner<TKernel, TArgs>
     where TKernel : IPixelRowKernel<TArgs>
     where TArgs : struct
 {
-    private static readonly delegate* <ReadOnlySpan<byte>, Span<byte>, in TArgs, void> s_row =
-        Select();
+    private static readonly delegate* <ReadOnlySpan<byte>, Span<byte>, in TArgs, void> s_row = Select();
 
-    public static void Run(ReadOnlySpan<byte> src, Span<byte> dst, in TArgs args) =>
-        s_row(src, dst, in args);
+    public static void Run(ReadOnlySpan<byte> src, Span<byte> dst, in TArgs args) => s_row(src, dst, in args);
 
     private static delegate* <ReadOnlySpan<byte>, Span<byte>, in TArgs, void> Select() =>
         KernelDispatch.DetectedLevel switch
@@ -44,12 +42,9 @@ public static unsafe class KernelRunner<TKernel, TArgs>
             _ => &RunScalar,
         };
 
-    private static void RunScalar(ReadOnlySpan<byte> s, Span<byte> d, in TArgs a) =>
-        TKernel.ProcessRow(s, d, in a);
+    private static void RunScalar(ReadOnlySpan<byte> s, Span<byte> d, in TArgs a) => TKernel.ProcessRow(s, d, in a);
 
-    private static void RunV128(ReadOnlySpan<byte> s, Span<byte> d, in TArgs a) =>
-        TKernel.ProcessRowV128(s, d, in a);
+    private static void RunV128(ReadOnlySpan<byte> s, Span<byte> d, in TArgs a) => TKernel.ProcessRowV128(s, d, in a);
 
-    private static void RunV256(ReadOnlySpan<byte> s, Span<byte> d, in TArgs a) =>
-        TKernel.ProcessRowV256(s, d, in a);
+    private static void RunV256(ReadOnlySpan<byte> s, Span<byte> d, in TArgs a) => TKernel.ProcessRowV256(s, d, in a);
 }

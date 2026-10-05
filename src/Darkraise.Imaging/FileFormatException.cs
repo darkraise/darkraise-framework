@@ -6,13 +6,10 @@ public class FileFormatException : ImagingException
         : base(message, inner) { }
 }
 
-public sealed class MalformedFileException(string message, Exception? inner = null)
-    : FileFormatException(message, inner);
+public sealed class MalformedFileException(string message, Exception? inner = null) : FileFormatException(message, inner);
 
 public sealed class UnsupportedFormatVersionException(int fileMinReader, int readerSupports)
-    : FileFormatException(
-        $"File requires reader version {fileMinReader}; this build supports {readerSupports}."
-    )
+    : FileFormatException($"File requires reader version {fileMinReader}; this build supports {readerSupports}.")
 {
     public int FileMinReader { get; } = fileMinReader;
     public int ReaderSupports { get; } = readerSupports;
@@ -24,13 +21,11 @@ public sealed class DiskFullException(long freeBytes, long neededBytes)
 public sealed class ReadOnlyDestinationException(string path)
     : FileFormatException($"Destination is read-only: {path}. Try Save As.");
 
-public sealed class FileInUseException(string path)
-    : FileFormatException($"File is in use by another process: {path}.");
+public sealed class FileInUseException(string path) : FileFormatException($"File is in use by another process: {path}.");
 
 public sealed class CodecUnavailableException(string message) : FileFormatException(message);
 
-public sealed class RawDecodeException(string message, Exception? inner = null)
-    : FileFormatException(message, inner);
+public sealed class RawDecodeException(string message, Exception? inner = null) : FileFormatException(message, inner);
 
 // Probe matched no known container signature (doc 10 §Probe funnel): the extension is only a hint,
 // so an unrecognized magic is a typed rejection, never a guess at the format.

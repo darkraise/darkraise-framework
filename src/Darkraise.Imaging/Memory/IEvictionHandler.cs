@@ -20,9 +20,4 @@ public enum MemoryPressureLevel
     Critical,
 }
 
-public readonly record struct MemoryStatus(
-    long BudgetBytes,
-    long ResidentBytes,
-    long ScratchBytes,
-    long UndoBytes
-);
+public readonly record struct MemoryStatus(long BudgetBytes, long ResidentBytes, long ScratchBytes, long UndoBytes);

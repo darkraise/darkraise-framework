@@ -168,8 +168,7 @@ internal static class RobertsonLocus
     internal static int RowCountForTests => ReciprocalMegakelvin.Length;
 
     /// <summary>Row <paramref name="rowIndex"/>'s reciprocal megakelvin, named for what it is.</summary>
-    internal static double ReciprocalMegakelvinForTests(int rowIndex) =>
-        ReciprocalMegakelvin[rowIndex];
+    internal static double ReciprocalMegakelvinForTests(int rowIndex) => ReciprocalMegakelvin[rowIndex];
 
     /// <summary>Row <paramref name="rowIndex"/>'s isotherm slope, named for what it is.</summary>
     internal static double SlopeForTests(int rowIndex) => Slope[rowIndex];
@@ -187,19 +186,9 @@ internal static class RobertsonLocus
 
         int lo = BracketLowIndex(reciprocalMegakelvin);
         int hi = lo + 1;
-        double weight =
-            (reciprocalMegakelvin - ReciprocalMegakelvin[lo])
-            / (ReciprocalMegakelvin[hi] - ReciprocalMegakelvin[lo]);
+        double weight = (reciprocalMegakelvin - ReciprocalMegakelvin[lo]) / (ReciprocalMegakelvin[hi] - ReciprocalMegakelvin[lo]);
 
-        InterpolatedIsotherm(
-            lo,
-            hi,
-            weight,
-            out double locusU,
-            out double locusV,
-            out double dirU,
-            out double dirV
-        );
+        InterpolatedIsotherm(lo, hi, weight, out double locusU, out double locusV, out double dirU, out double dirV);
 
         double offset = -tint / WhiteBalanceMath.TintPerUvUnit;
         u = locusU + dirU * offset;
@@ -212,12 +201,7 @@ internal static class RobertsonLocus
     /// temperature between the two bracketing rows weighted by those distances, and takes tint from the
     /// projection onto the interpolated isotherm. Clamps to the table's ends rather than extrapolating.
     /// </summary>
-    internal static void TemperatureTintFor(
-        double u,
-        double v,
-        out double temperatureK,
-        out double tint
-    )
+    internal static void TemperatureTintFor(double u, double v, out double temperatureK, out double tint)
     {
         int lastRow = ReciprocalMegakelvin.Length - 1;
         double firstDistance = SignedDistance(0, u, v);
@@ -266,24 +250,10 @@ internal static class RobertsonLocus
             weight = Math.Clamp(loDistance / (loDistance - hiDistance), 0.0, 1.0);
         }
 
-        double reciprocalMegakelvin =
-            ReciprocalMegakelvin[lo]
-            + weight * (ReciprocalMegakelvin[hi] - ReciprocalMegakelvin[lo]);
-        temperatureK = Math.Clamp(
-            1_000_000.0 / reciprocalMegakelvin,
-            MinTemperatureK,
-            MaxTemperatureK
-        );
+        double reciprocalMegakelvin = ReciprocalMegakelvin[lo] + weight * (ReciprocalMegakelvin[hi] - ReciprocalMegakelvin[lo]);
+        temperatureK = Math.Clamp(1_000_000.0 / reciprocalMegakelvin, MinTemperatureK, MaxTemperatureK);
 
-        InterpolatedIsotherm(
-            lo,
-            hi,
-            weight,
-            out double locusU,
-            out double locusV,
-            out double dirU,
-            out double dirV
-        );
+        InterpolatedIsotherm(lo, hi, weight, out double locusU, out double locusV, out double dirU, out double dirV);
         double projection = (u - locusU) * dirU + (v - locusV) * dirV;
         tint = -projection * WhiteBalanceMath.TintPerUvUnit;
     }
@@ -331,10 +301,7 @@ internal static class RobertsonLocus
 
         for (int i = 0; i < lastRow; i++)
         {
-            if (
-                reciprocalMegakelvin >= ReciprocalMegakelvin[i]
-                && reciprocalMegakelvin <= ReciprocalMegakelvin[i + 1]
-            )
+            if (reciprocalMegakelvin >= ReciprocalMegakelvin[i] && reciprocalMegakelvin <= ReciprocalMegakelvin[i + 1])
                 return i;
         }
 

@@ -4,11 +4,7 @@ public sealed class MemoryManager
 {
     public const long MinimumBudgetBytes = 256L * 1024 * 1024;
 
-    private readonly record struct Participant(
-        string Name,
-        IEvictionHandler Handler,
-        EvictionTier Tier
-    );
+    private readonly record struct Participant(string Name, IEvictionHandler Handler, EvictionTier Tier);
 
     private readonly List<Participant> _participants = new();
     private readonly Lock _gate = new();
@@ -32,12 +28,7 @@ public sealed class MemoryManager
     }
 
     public MemoryStatus Status =>
-        new(
-            BudgetBytes,
-            Volatile.Read(ref _resident),
-            Volatile.Read(ref _scratch),
-            Volatile.Read(ref _undo)
-        );
+        new(BudgetBytes, Volatile.Read(ref _resident), Volatile.Read(ref _scratch), Volatile.Read(ref _undo));
     public bool SpillFrozen => Volatile.Read(ref _spillFrozen);
     public event Action<MemoryPressureLevel>? PressureChanged;
 
@@ -88,10 +79,7 @@ public sealed class MemoryManager
         {
             if (over <= 0)
                 return;
-            over -=
-                p.Tier == EvictionTier.DerivedData
-                    ? p.Handler.TryRelease(over)
-                    : p.Handler.TrySpill(over);
+            over -= p.Tier == EvictionTier.DerivedData ? p.Handler.TryRelease(over) : p.Handler.TrySpill(over);
         }
         foreach (var p in snapshot) // second pass: release the undo log only
         {
