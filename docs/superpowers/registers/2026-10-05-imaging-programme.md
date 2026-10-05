@@ -6,5 +6,5 @@
 | # | Item | Assigned | Acceptance | State | Note |
 |---|---|---|---|---|---|
 | 1 | Step 1: move darkfoto's engine into the framework as Darkraise.Imaging, darkfoto consumes it | - | - | open | - |
-| 2 | Step 2: an embeddable editor (canvas, tools, panels, dialogs) as Darkraise.Imaging.Editor, darkfoto's shell its first host | - | - | open | - |
+| 2 | Step 2: an embeddable editor (canvas, tools, panels, dialogs) as Darkraise.Imaging.Editor, darkfoto's shell its first host | - | - | open | must make the engine's darkfoto-named recovery, scratch and preset paths and env vars host-supplied (imaging spec D-IM14) |
 | 3 | Step 3: darkraise-modder replaces its E6 editor with the embedded editor, its formats as codec plug-ins | - | - | open | - |
