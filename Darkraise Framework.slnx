@@ -17,6 +17,7 @@
     <Project Path="src/Darkraise.DataProvider.EFCore.Sqlite/Darkraise.DataProvider.EFCore.Sqlite.csproj" />
     <Project Path="src/Darkraise.DataProvider.EFCore.SqlServer/Darkraise.DataProvider.EFCore.SqlServer.csproj" />
     <Project Path="src/Darkraise.DataProvider.EFCore/Darkraise.DataProvider.EFCore.csproj" />
+    <Project Path="src/Darkraise.Imaging/Darkraise.Imaging.csproj" />
     <Project Path="src/Darkraise.Jobs.EFCore/Darkraise.Jobs.EFCore.csproj" />
     <Project Path="src/Darkraise.Logging.OpenTelemetry/Darkraise.Logging.OpenTelemetry.csproj" />
     <Project Path="src/Darkraise.Logging.Serilog/Darkraise.Logging.Serilog.csproj" />

@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsPackable>true</IsPackable>
+    <Title>Darkraise Imaging</Title>
+    <Description>Tiled, layered image editing engine: documents, layers, compositing, colour management, raw develop and file formats. Windows only (WIC, DirectWrite), NativeAOT compatible, no third-party dependencies.</Description>
+    <PackageTags>imaging;image-editor;layers;compositing;color-management;icc;psd;raw;nativeaot;windows</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Darkraise.Imaging.Tests" />
+    <InternalsVisibleTo Include="Darkraise.Imaging.Testing" />
+    <!-- D-IM11: darkfoto's core compiles against the base's internals until phase 1d moves it here. -->
+    <InternalsVisibleTo Include="Darkfoto.Engine" />
+    <InternalsVisibleTo Include="Darkfoto.Engine.Tests" />
+  </ItemGroup>
+</Project>
