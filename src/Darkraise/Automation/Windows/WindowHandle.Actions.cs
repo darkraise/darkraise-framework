@@ -16,13 +16,12 @@ public readonly partial struct WindowHandle
         return NativeMethods.SetForegroundWindow(_handle);
     }
 
-    /// <summary>Sends WM_CLOSE to the window.</summary>
-    public void Close()
-    {
-        if (IsNull)
-            return;
-        NativeMethods.PostMessageW(_handle, NativeConstants.WM_CLOSE, 0, 0);
-    }
+    /// <summary>Posts WM_CLOSE to the window.</summary>
+    /// <returns>
+    /// True if the message was posted, which does not mean the window has closed. False for a null handle, a destroyed
+    /// window, or a window of a higher-integrity (for example elevated) process.
+    /// </returns>
+    public bool Close() => !IsNull && NativeMethods.PostMessageW(_handle, NativeConstants.WM_CLOSE, 0, 0);
 
     /// <summary>Sets this window as the foreground window.</summary>
     public bool SetForeground() => NativeMethods.SetForegroundWindow(_handle);
@@ -43,8 +42,10 @@ public readonly partial struct WindowHandle
     public void Restore() => NativeMethods.ShowWindow(_handle, NativeConstants.SW_RESTORE);
 
     /// <summary>Moves the window to the specified position.</summary>
-    public void Move(int x, int y) =>
-        NativeMethods.SetWindowPos(
+    /// <returns>False for a null handle or when Windows refuses the move, for example for a destroyed window or one of an elevated process.</returns>
+    public bool Move(int x, int y) =>
+        !IsNull
+        && NativeMethods.SetWindowPos(
             _handle,
             0,
             x,
@@ -55,8 +56,10 @@ public readonly partial struct WindowHandle
         );
 
     /// <summary>Resizes the window.</summary>
-    public void Resize(int width, int height) =>
-        NativeMethods.SetWindowPos(
+    /// <returns>False for a null handle or when Windows refuses the resize, for example for a destroyed window or one of an elevated process.</returns>
+    public bool Resize(int width, int height) =>
+        !IsNull
+        && NativeMethods.SetWindowPos(
             _handle,
             0,
             0,
@@ -67,8 +70,10 @@ public readonly partial struct WindowHandle
         );
 
     /// <summary>Moves and resizes the window.</summary>
-    public void MoveResize(int x, int y, int width, int height) =>
-        NativeMethods.SetWindowPos(
+    /// <returns>False for a null handle or when Windows refuses the change, for example for a destroyed window or one of an elevated process.</returns>
+    public bool MoveResize(int x, int y, int width, int height) =>
+        !IsNull
+        && NativeMethods.SetWindowPos(
             _handle,
             0,
             x,
@@ -79,7 +84,8 @@ public readonly partial struct WindowHandle
         );
 
     /// <summary>Moves and resizes the window to the specified rect.</summary>
-    public void MoveResize(AutoRect rect) => MoveResize(rect.Left, rect.Top, rect.Width, rect.Height);
+    /// <returns>False for a null handle or when Windows refuses the change.</returns>
+    public bool MoveResize(AutoRect rect) => MoveResize(rect.Left, rect.Top, rect.Width, rect.Height);
 
     /// <summary>Enables or disables the window.</summary>
     public void SetEnabled(bool enabled) => NativeMethods.EnableWindow(_handle, enabled);
