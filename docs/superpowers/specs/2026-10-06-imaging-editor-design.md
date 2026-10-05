@@ -4,6 +4,11 @@
 `master`) and darkraise-modder's E6 editor as hosted today. Designed in conversation with the owner, who approved
 every section before this draft was written.
 
+**Revised the same day, after an adversarial review** (Fable) that checked every claim against the three
+repositories. It found the inventory accurate to the line and D-ED1 to D-ED3 sound, and found eight majors, eleven
+minors and five nits, all in the shell/editor sort, the host contract and the test plan. None needed the owner: D-ED9
+and D-ED10 are the two choices the review forced. §8 records what changed.
+
 **Programme.** Step 2 of three (`docs/superpowers/specs/2026-10-05-imaging-engine-design.md` §0; register
 `docs/superpowers/registers/2026-10-05-imaging-programme.md` row 2). Step 1 moved darkfoto's engine into the framework
 as `Darkraise.Imaging`. This step moves darkfoto's editor — canvas, tool rail, tools, options bar, panels and editing
@@ -12,26 +17,28 @@ first host. Step 3, the modder replacing its E6 editor with this one, is its own
 
 **Standing constraints,** inherited from step 1: everything builds under Native AOT with zero warnings; darktable is
 GPL-3.0 and is not read; `Darkraise` itself stays BCL-only; Windows system DLLs are allowed and third-party native
-libraries are not (LibRaw and libwebp stay in darkfoto behind the step-1 seams).
+libraries are not (LibRaw and libwebp stay in darkfoto behind the step-1 seams); after a move the framework grants
+internals to no darkfoto assembly (step-1 D-IM13).
 
 ## 1. What is there
 
 ### 1.1 darkfoto's app layer
 
-`src/Darkfoto.App` is about 45,000 lines (`net10.0-windows`, `PublishAot`), referencing `Darkraise.Imaging`,
-`Darkfoto.Engine.Native` and `Darkraise.Win32UI`, with `InternalsVisibleTo` `Darkfoto.App.Tests`.
+`src/Darkfoto.App` is 246 files and about 44,800 lines (`net10.0-windows`, `PublishAot`), referencing
+`Darkraise.Imaging`, `Darkfoto.Engine.Native` and `Darkraise.Win32UI`, with `InternalsVisibleTo`
+`Darkfoto.App.Tests`. darkfoto pins package versions centrally (`Directory.Packages.props`).
 
 | Folder | Files | Lines | Role |
 |---|---|---|---|
 | `Shell/` | 53 | 12,010 | window, menu, tabs, welcome, status bar — and much of the editor's wiring (§1.3) |
 | `Panels/` | 30 | 9,090 | Layers, History, Properties, Color, Adjustments, Develop panels; curve, histogram, gradient-stop controls |
 | `Tools/` | 31 | 6,156 | tool controllers, `ToolManager`, tool option view-models |
-| `Dialogs/` | 28 | 5,515 | New, Image Size, Canvas Size, Fill, Rotate, Gradient Editor, Export As; and the shell's Preferences, Recovery, Unsaved Changes, Choice prompts |
+| `Dialogs/` | 28 | 5,515 | New, Image Size, Canvas Size, Fill, Rotate, Gradient Editor, Export As, Text prompt; and the shell's Preferences, Recovery, Unsaved Changes and Choice prompts |
 | `Canvas/` | 14 | 3,295 | `CanvasControl`, `DocumentWorkspace`, rulers, guides, marching ants, zoom ladder |
 | `Ports/` | 37 | 3,224 | port interfaces (`IDocumentSurface` and 16 sub-ports) and their engine adapters |
-| `Services/` | 13 | 2,055 | `PreferencesStore`, `DarkfotoSettings`, recents, clipboard, operation tracker, diagnostics |
+| `Services/` | 13 | 2,055 | `PreferencesStore`, `DarkfotoSettings`, recents, clipboard, `OperationTracker`, diagnostics |
 | `Preferences/` | 13 | 1,073 | the Preferences dialog's page view-models |
-| `Input/` | 9 | 754 | `CommandId`, `CommandDispatcher`, `ShortcutTable`, `ShortcutManager`, `TextInputFocus` |
+| `Input/` | 9 | 754 | `CommandId`, `CommandDispatcher`, `ShortcutTable`, `ShortcutResolver`, `ShortcutManager`, `TextInputFocus` |
 | `Diagnostics/`, `Startup/`, `Develop/`, `Controls/`, `Mvvm/` | 16 | 1,541 | crash dumps and logs; single instance and file associations; develop crop; value fields and rows; `ObservableObject` |
 
 ### 1.2 One canvas for every document
@@ -43,40 +50,80 @@ tab switch `OnActiveDocumentChanged` (`:2404-2622`, subscribed `:2624`) cancels 
 canvas at the incoming document (`canvas.Workspace = incoming`, `:2433`), rebuilds the Layers, History and Properties
 view-models from the document's ports in deferred closures, refits the view and moves the menu's history
 subscription. Tools reach the active document through lazy getters (`() => shell.Documents.Active?.Surface.Paint`,
-`:1457-1496`). `DocumentWorkspace` (`Canvas/DocumentWorkspace.cs`) holds per-document state only: the
-`IDocumentSurface`, view transform, frame source, dirty flag and view mode. `ModeHost` is constructed and never used
-outside its own tests.
+`:1457-1496`). `DocumentWorkspace` (`Canvas/DocumentWorkspace.cs`) holds per-document state: the `IDocumentSurface`,
+view transform, frame source, dirty flag and view mode (`DocumentViewMode`, Layers or Develop, `:146`). `ModeHost` is
+constructed and never used outside its own tests.
 
 ### 1.3 Where the editor reaches the shell
 
-The editor folders reach no live engine object except through `Ports/`, but they do import engine value and command
-types (Tools 24 of 31 files, Panels 25 of 30, Canvas 11 of 14, Dialogs 16 of 28), which is fine: the engine moves to
-the same repository. The edges that must be cut are upward, into darkfoto's shell:
+The editor folders reach no live engine object except through `Ports/`, and no `Darkfoto.Engine.Native`, `Startup`,
+`Diagnostics`, `AppServices` or `DarkfotoTheme` type. They do import engine value and command types (Tools 24 of 31
+files, Panels 25 of 30, Canvas 11 of 14, Dialogs 16 of 28), which is fine: the engine is in the same repository. The
+edges that must be cut are into darkfoto's shell.
 
-- **Settings.** `ToolOptionsViewModel.Persist(PreferencesStore)` (`Tools/ToolOptionsViewModel.cs:15`) and its six
-  overrides write tool options straight into `DarkfotoSettings` records (`ToolOptionsSettings`, `BrushOptions`,
-  `WandOptions`, `MoveOptions`, `BucketOptions`, `CropOptions`, `GradientOptions` and its stop records,
-  `ShapeOptions`, `TextOptions`, `QuickMaskSettings`; `Services/DarkfotoSettings.cs:355-698`). `RulerUnit` reaches
-  `Canvas/RulerScale.cs` and `Canvas/RulerControl.cs`.
-- **Commands.** `CommandId` (`Input/CommandId.cs`) is one enum for shell and editor commands alike; `ToolManager`,
-  `AdjustmentsPanelView` and `LayersPanelView` consume it. `ShortcutManager.Attach` hooks `Window.PreviewKeyDown`
-  (`Input/ShortcutManager.cs:93`), and its text-input predicate combines the focused control with
-  `tools.ActiveToolConsumesTypedCharacters` (`Shell/ShellWindowBuilder.cs:2214-2225`), so the type tool can type
-  letters that are also rail chords. The Preferences page's chord capture suspends the router through a second
-  `PreviewKeyDown` hook (`:1729-1745`).
-- **Shell types in editor code.** `Canvas/DocumentWorkspace.cs:37` uses `SourceContext` (`Shell/OpenRouter.cs:18`);
-  `Panels/AdjustmentsPanelView.cs:63` calls `AdjustmentCoordinator.CommandFor`; `Dialogs/ChoicePromptDialog.cs:40`
-  uses `QuitChoice` (`Shell/TabStripModel.cs:16`); `Dialogs/ExportAsDialog.cs:38` takes `OperationTracker`;
-  `Ports/IDocumentCreatePort.cs:27` and `Ports/EngineAdapters.cs:677` use `ClipboardReadResult`
-  (`Services/ClipboardService.cs:27`); `Ports/RecoveryAdapters.cs:20,39` uses `DocumentRegistry` and
-  `DocumentAdoptionGuard`.
-- **Editor code in `Shell/`.** `ToolRailView`, `ToolOptionsBarView`, `PanelRegionView`, `PanelLayoutController`,
-  `AdjustmentCoordinator`, `AdjustmentSelectionBinder`, `DevelopSessionCoordinator`, `FreeTransformController`,
-  `InpaintRunner`, `SaveCoordinator`, `DropController`, `EditInEditorCommand`, `AddAdjustmentLayerCommand`,
-  `PlaceFileCommand`, `PasteFilesCommand`, `NewFromClipboardCommand`, the Clipboard, Document, Selection and Develop
-  command registrars, and `StatusBarViewModel`.
-- **File pickers** are already delegates (`pickFile`, `pickSavePath`, `pickExportPath`) injected into
-  `ShellWindowBuilder.Build`, filled from `FileDialogs` in `DarkfotoApplication.OnStarted`.
+**Settings.** `ToolOptionsViewModel.Persist(PreferencesStore)` (`Tools/ToolOptionsViewModel.cs:15`) and its eleven
+overrides (`:84,193,222,276,328`, `BucketOptionsViewModel.cs:66`, `CropOptionsViewModel.cs:99`,
+`GradientOptionsViewModel.cs:113`, `ShapeOptionsViewModel.cs:169`, `TextOptionsViewModel.cs:152`,
+`TransformOptionsViewModel.cs:171`) write tool options straight into `DarkfotoSettings` records (`ToolOptionsSettings`,
+`BrushOptions`, `CloneToolOptions`, `SpotHealToolOptions`, `WandOptions`, `MoveOptions`, `BucketOptions`,
+`CropOptions`, `GradientOptions` and its stop records, `ShapeOptions`, `TextOptions`, `QuickMaskSettings`;
+`Services/DarkfotoSettings.cs:355-698`). `PanelLayoutController` takes `PreferencesStore` and reads
+`PanelLayout.Order` in its constructor (`Shell/PanelLayoutController.cs:20-24`). `RulerUnit` reaches
+`Canvas/RulerScale.cs` and `Canvas/RulerControl.cs`. Several editor records carry `[JsonConverter]` attributes naming
+`LenientEnumConverter<T>`, which is `internal` (`Services/LenientEnumConverter.cs:16`; attributes at
+`DarkfotoSettings.cs:289,349,351,543,562,568,619,682`); without it an unknown enum name quarantines the whole
+`settings.json` (`:7-14`).
+
+**Commands, menus and keys.** `CommandId` (`Input/CommandId.cs`) is one enum for shell and editor commands alike;
+`ToolManager` and `IToolController`'s `ToolGroup` (`Tools/ToolManager.cs:293-328`), `AdjustmentsPanelView` and
+`LayersPanelView` consume it. One `CommandDispatcher` holds every id. The menu reads `dispatcher.CanExecute`
+(`Shell/MenuBarBuilder.cs:11-20`) and is refreshed by editor-side events: layer selection
+(`ShellWindowBuilder.cs:2359`), history (`:2401`), `inpaints.Changed` (`:1405`), `RestoreAvailabilityChanged`
+(`:1671`), transform begin and end (`:1556,1567`), panel open and close (`:1256-1298`) and mask operations (`:929`).
+Two mask rows change their label from editor state (`:1226-1237`), and `QuickMaskOn` and the panel checkmarks come from
+editor state (`:1162-1195`); the `TogglePanel*` commands act on the panel region (`:1060-1110`).
+`ShortcutResolver.Resolve` resolves overrides across the whole table, so an override claims a chord before any
+default, another command's included (`Input/ShortcutResolver.cs:32-61`); the Shortcuts page builds its conflict map
+from that one table (`Preferences/ShortcutsPreferencesViewModel.cs:181-221`) and the cheat sheet reads one `Effective`
+list (`ShellWindowBuilder.cs:1721`). `ShortcutManager.Attach` hooks `Window.PreviewKeyDown`
+(`Input/ShortcutManager.cs:93`); its text-input predicate combines the focused control with
+`tools.ActiveToolConsumesTypedCharacters` (`ShellWindowBuilder.cs:2214-2225`); its active scope is Develop while a
+develop session runs (`:2236-2239`); a modal guard (`window.Children.OfType<ModalDialog>()`, `:2242`) gates the
+unavailable report (`ShortcutManager.cs:156-163`); GuiVerify waits on its `DispatchCount` (`:82-90,153`). The
+Preferences page's chord capture suspends the router through a second `PreviewKeyDown` hook (`:1729-1745`).
+
+**The status line.** Editor code writes `statusModel.Message` throughout: the tool report sink (`:1497`), the inpaint
+runner (`:1402`), quick mask (`:1518,1828`), free transform (`:1544`), the selection, clipboard and document
+registrars (`:1599,1629,1647`), Fill (`:1436`), and `Unavailable.Message` with a reason read from editor state
+(`:1573-1589`).
+
+**The document list.** `DevelopSessionCoordinator` takes `DocumentRegistry` and follows its `CollectionChanged` and
+`ActiveChanged` so it can hold a develop session per background document (`Shell/DevelopSessionCoordinator.cs:55,
+90-92,334-336,674`). `ToolOptionsBarView`'s `DocumentViewSwitch` takes the registry and subscribes to
+`ActiveChanged` (`Shell/ToolOptionsBarView.cs:32,161,252`). `InpaintRunner` is hooked into `Documents.BeforeClose`.
+
+**Other shell types in editor code.** `Canvas/DocumentWorkspace.cs:37` uses `SourceContext` (`Shell/OpenRouter.cs:18`);
+`Panels/AdjustmentsPanelView.cs:63` calls `AdjustmentCoordinator.CommandFor`; `OperationTracker` (`Services/`) is
+taken by Export As (`Dialogs/ExportAsDialog.cs:38`), `InpaintRunner` (`Shell/InpaintRunner.cs:17`),
+`EditInEditorCommand` (`:63`), `PasteFilesCommand` (`:61`) and `StatusBarViewModel` (`:28`);
+`Ports/IDocumentCreatePort.cs:27` and `Ports/EngineAdapters.cs:677` use `ClipboardReadResult`
+(`Services/ClipboardService.cs:27`); `Ports/RecoveryAdapters.cs:20,39` uses `DocumentRegistry` and
+`DocumentAdoptionGuard`. `Controls/CanvasFocus.Return` is a process-wide static set by the builder (`:1869`).
+`TextPromptDialog`, the one prompt the editor uses (`Panels/DevelopPanelView.cs:719,737`), finds its window by a
+private walk because `Control.FindOwnerWindow` is framework-internal (`:760-766`); every other editor dialog takes a
+`ContainerControl host`.
+
+**The `Shell/` classes, sorted.** By the host-owns-lifecycle rule (D-ED4):
+
+| Goes to the editor | Stays in darkfoto | Splits |
+|---|---|---|
+| `ToolRailView`, `ToolOptionsBarView`, `PanelRegionView`, `PanelLayoutController`, `AdjustmentCoordinator`, `AdjustmentSelectionBinder`, `AddAdjustmentLayerCommand`, `DevelopSessionCoordinator`, `DevelopCommandRegistrar`, `EditInEditorCommand`, `FreeTransformController`, `InpaintRunner`, `SelectionCommandRegistrar`, `ClipboardCommandRegistrar`, `PasteFilesCommand`, `PlaceFileCommand` | `SaveCoordinator` (registers Save, Save As and Export As and records recents, `Shell/SaveCoordinator.cs:60-79`), `DropController` (`:228`, takes `OpenRouter`), `NewFromClipboardCommand` (`:65-66,181`, adds to the registry), `StatusBarViewModel` and `StatusBarView`, and every other `Shell/` class | `DocumentCommandRegistrar` (`Shell/DocumentCommandRegistrar.cs:39-53`): New Document to darkfoto, Canvas Size and the image commands to the editor. `SaveCoordinator`'s write-with-progress flow becomes the session's `SaveAsync`; its commands, pickers and recents stay. |
+
+`ChoicePromptDialog` is darkfoto's alone (`Shell/DarkfotoApplication.cs:134`, `Shell/UnsavedChangesConfirmation.cs:57`).
+File pickers are already delegates (`pickFile`, `pickSavePath`, `pickExportPath`) injected into
+`ShellWindowBuilder.Build`. Host code uses three editor controls: `StatusBarView` builds its zoom cell from
+`ValueField` and `ValueFormat` (`Shell/StatusBarView.cs:39-63`), and the Preferences dialog calls `FormLayout.Apply`
+(`Dialogs/PreferencesDialog.View.cs:92`).
 
 ### 1.4 The engine's darkfoto strings (D-IM14)
 
@@ -90,21 +137,37 @@ Step 1 moved these unchanged and recorded making them host-supplied as a step-2 
 | `Scheduling/WorkerPool.cs:21` | `darkfoto-worker-{i}` | worker thread names |
 | `Diagnostics/VerificationHooks.cs:35,66-68` | `DARKFOTO_MARKS`, `DARKFOTO_CRASHPOINT`, `DARKFOTO_FAULT` | test marks, crash and fault injection |
 
-`VerificationHooks` is static and loads its variables once, in its static constructor; darkfoto calls `Mark` before
-any engine exists (`Program.cs:38`). The `.dfp` mime type `application/x-darkfoto` (`DfpReader.cs:33`,
-`DfpWriter.cs:15,82`) is format and never changes.
+`VerificationHooks` is static and loads its variables in its static constructor (`:18`); darkfoto calls `Mark` before
+any engine exists (`Program.cs:38`), and darkfoto's `CrashInjectionRunner` sets `DARKFOTO_CRASHPOINT` for its victim
+process (`tests/Darkfoto.Verification.Core/CrashInjectionRunner.cs:170`). darkfoto builds `EngineOptions` in 47 code
+files besides `EngineOptionsFactory` (`TabSwitchProbe`, GuiVerify's `RecoveryCrashVictim`, 14 bench rows, 3 Benchmarks
+files, about 25 App.Tests files). The framework's testing library hard-codes darkfoto too: `TempHygiene` reads
+`DARKFOTO_RECOVERY_ROOT` (`tests/Darkraise.Imaging.Testing/TempHygiene.cs:68`), darkfoto container names (`:76-83`),
+an owned-name regex `^(?:darkfoto|df)-` (`:97`) and a `darkfoto-guiverify-` evidence rule (`:111`); its callers are
+darkfoto's (`tests/Darkfoto.App.Tests/TempHygieneInitializer.cs:24`, `tests/Darkfoto.GuiVerify/
+RecoveryRootInitializer.cs:53`, and `dfverify`). The imaging tests use `darkfoto-` temp prefixes and write
+`darkfoto-scratch-*.dat` literals that `StorageHygiene` must match (`Recovery/HygieneTests.cs:30,32,305,308`,
+`Recovery/HygieneFixtures.cs:55,90`, and about ten more files). The `.dfp` mime type `application/x-darkfoto`
+(`DfpReader.cs:33`, `DfpWriter.cs:15,82`) is format and never changes.
 
 ### 1.5 The tests
 
 `tests/Darkfoto.App.Tests` (xUnit v3 under Microsoft Testing Platform, references `Darkfoto.App`,
 `Darkfoto.Benchmarks` and `Darkfoto.GuiVerify`) holds about 1,463 facts in the editor folders (Canvas 205, Controls
-16, Develop 20, Dialogs 182, Input 56, Panels 497, Ports 97, Tools 389, Mvvm 1) and 1,061 in the shell folders
-(Shell 801, Services 140, Preferences 80, Startup 14, Diagnostics 25, Desktop 1), plus spikes and helpers. About 444 of
-the Shell folder's facts test editor behaviour. 27 Shell test files, and `ToolOptionsPersistenceTests`,
-`TextInputFocusTests`, `DocumentSurfacePortsTests` and `DocumentDevelopPortCropTests`, build the whole shell through
-`ShellWindowBuilder.Build` or `ShellFixture`. `tests/Darkfoto.GuiVerify` has 58 checks, all run inside darkfoto's
-full window: about 45 exercise the editor, about 13 the shell. Register row 15 records that the last full app-suite
-run was killed under memory pressure.
+16, Develop 20, Dialogs 182, Input 56, Panels 497, Ports 97, Tools 389, Mvvm 1) and about 1,061 in the shell folders
+(Shell 801, Services 140, Preferences 80, Startup 14, Diagnostics 25, Desktop 1). The folders do not sort cleanly:
+about 444 Shell facts test editor behaviour, about 63 Dialogs facts test shell dialogs, and Services holds the
+editor-bound `ClipboardServiceTests` (37) and `SettingsNormalizationTests` (36). About 31 test files build the whole
+shell (`ShellWindowBuilder.Build`, `ShellFixture`, `ShellTestHost` or `ShellComposition`). Staying full-shell tests
+drive editor internals (`Handle*` and `*ForTest` members) 389 times in 47 files, e.g. `Shell/GuideGestureTests.cs`,
+`Shell/DevelopSessionTests.cs`, `Shell/ShellQuickMaskTests.cs`; `CanvasControl`'s `Handle*` twins are internal by
+design (`Canvas/CanvasControl.cs:280-306`). Every `Fakes/*.cs` is public and implements editor ports
+(`Fakes/FakeDocumentSurface.cs:17,209`), used by 39 Shell test files and by the editor-folder tests;
+`ThemeInitializer` reads `DarkfotoTheme.Density` (`ThemeInitializer.cs:16-18`). `tests/Darkfoto.GuiVerify` has 58
+checks, all inside darkfoto's full window; 31 of their files reference `CommandId` or `ShortcutTable`, and
+`Verification/DeadCommandRatchetTests.cs:38-50` and `Input/ShortcutScopeInventoryTests.cs:19-25` enumerate one id
+set. `Diagnostics/TabSwitchProbe.cs:19-26` times `Activate()` to first frame with no canvas and never runs
+`OnActiveDocumentChanged`. Register row 15 records that the last full app-suite run was killed under memory pressure.
 
 ### 1.6 The modder's E6 editor
 
@@ -131,33 +194,49 @@ modder references `Darkraise` and `Darkraise.Win32UI` only (`DarkraiseModder.csp
 - **D-ED2 — Every editor feature moves (owner's choice).** Canvas, rail, every tool, options bar, the Layers, History,
   Properties, Color, Adjustments and Develop panels with develop presets and develop crop, free transform,
   content-aware fill, and the editing dialogs (New, Image Size, Canvas Size, Fill, Rotate Arbitrary, Gradient Editor,
-  Export As, and the text and choice prompts they use). Develop is managed code over `Darkraise.Imaging`; it needs a
-  raw decoder only to open a raw file, which the host supplies through step 1's `IRawDecoder`. A session option lets
-  a host hide Develop. Rejected: keeping Develop in darkfoto, which needs a new mode-and-panel extension seam whose only
+  Export As, and the text prompt they use). Develop is managed code over `Darkraise.Imaging`; opening a raw file needs
+  a raw decoder, which the host gives the engine through step 1's `EngineOptions.RawDecoder`. A session option lets a
+  host hide Develop. Rejected: keeping Develop in darkfoto, which needs a new mode-and-panel extension seam whose only
   consumer is darkfoto; and moving only what the modder needs, which splits the editor along a line the code does not
   mark.
 - **D-ED3 — Untangle inside darkfoto, then move (owner's choice).** Phase 2a makes the editor a darkfoto project of
   its own, so the compiler proves it no longer reaches the shell; phase 2b moves that project as renames only. This
   mirrors step 1's D-IM4. Rejected: moving first (the framework cannot reference darkfoto), and writing a fresh editor
   API and porting onto it (two editors coexist and behaviour drifts).
-- **D-ED4 — The host owns the document lifecycle.** New, Open, Save, Save As, Close and Exit are host commands,
-  because "Save" means a `.dfp` in darkfoto and a TEX or GI file in the modder. The editor provides the `.dfp` save
-  flow and Export As as session services that a host's commands call. Opening a file is a session service too; the
-  host decides when to call it and keeps the list of open documents.
-- **D-ED5 — The host routes keys.** The editor never hooks a window. The host passes keys to the active workspace,
-  which applies the editor's own text-input suppression and reports whether it handled the key (§3.4).
-- **D-ED6 — D-IM14 by an application name with a neutral default.** `EngineOptions.ApplicationName` defaults to
-  `"darkraise-imaging"`; every string of §1.4 derives from it, and darkfoto passes `"darkfoto"`, so its users' files
-  stay where they are. A required member was rejected: 285 `new EngineOptions` sites in 162 files would change for no
-  behaviour. The static `VerificationHooks` take their name from a process-wide call (§3.5).
-- **D-ED7 — The editor's generic controls stay internal.** `ValueField`, `ControlRow`, `PanelSlider`,
-  `ColorSquareControl`, `CurveEditorControl`, `GradientStopStrip` and the histogram painter stay inside
-  `Darkraise.Imaging.Editor`. Promoting any of them into `Darkraise.Win32UI` is a separate change and brings that
-  library's demo-entry rule with it.
+- **D-ED4 — The host owns the document lifecycle.** New, Open, Save, Save As, Export As, Close and Exit are host
+  commands, because "Save" means a `.dfp` in darkfoto and a TEX or GI file in the modder. The editor provides the New
+  dialog, opening, the `.dfp` write with progress and the Export As dialog as session services those commands call.
+  The host decides the order of documents and which is active; the session tracks the documents it created, because
+  develop sessions and inpaint lanes live per document (§3.2).
+- **D-ED5 — The host routes keys, one resolver decides.** The editor never hooks a window. Shortcut rows from both
+  halves are resolved together, once, so override precedence and conflict detection behave as today; the editor then
+  matches keys against its own resolved bindings (§3.4).
+- **D-ED6 — D-IM14 by an application name with a neutral default.** Every string of §1.4 derives from an application
+  name whose default is `"darkraise-imaging"`. darkfoto sets `"darkfoto"`, so its users' files stay where they are.
+  A required member was rejected: 285 `new EngineOptions` sites in 162 files would change for no behaviour.
+- **D-ED7 — The editor's generic controls stay internal, with three exceptions.** `ControlRow`, `PanelSlider`,
+  `ColorSquareControl`, `CurveEditorControl`, `GradientStopStrip` and the histogram painter stay internal to
+  `Darkraise.Imaging.Editor`. `ValueField`, `ValueFormat` and `FormLayout` are public, because darkfoto's status bar
+  and Preferences dialog use them (§1.3). Promoting any of them into `Darkraise.Win32UI` is a separate change and
+  brings that library's demo-entry rule with it.
 - **D-ED8 — The editor's quality bar is step 1's.** `Darkraise.Imaging.Editor` and its test projects carry D-IM9's
   settings (`Nullable`, `ImplicitUsings`, `LangVersion latest`, `AllowUnsafeBlocks`, `TreatWarningsAsErrors`,
   `AnalysisLevel latest-recommended`) and `IsAotCompatible`; the library is packable; the tests run on xUnit v3 under
   Microsoft Testing Platform; moved code takes csharpier at 130 in a commit of its own (D-IM10).
+- **D-ED9 — darkfoto's tests reach the editor through a public testing library.** The full-shell tests that stay in
+  darkfoto drive editor internals today, and after 2b the editor may not grant internals to a darkfoto assembly. So the
+  editor grants internals to its own testing library, `Darkraise.Imaging.Editor.Testing` (in 2a,
+  `Darkfoto.Editor.Testing`), which exposes public drivers over those seams (inject a pointer or key into a canvas,
+  press a panel's buttons, read a tool's state) and holds the shared fakes (§1.5) and a theme initializer. darkfoto's
+  app tests and the editor's tests both reference it; the shipping editor exposes no test surface. This mirrors
+  `Darkraise.Imaging.Testing`. Rejected: making the `Handle*` and `*ForTest` members public on the shipping types,
+  and moving every internals-using full-shell fact into the editor's tests, which would stop testing darkfoto's wiring.
+- **D-ED10 — The application name is set once per process, and can be overridden per engine.** A static
+  `ImagingProcess.Configure(applicationName)` sets the default for every `EngineOptions` built afterwards and
+  reloads `VerificationHooks`; `EngineOptions.ApplicationName` overrides it for one engine. darkfoto calls it at the
+  start of each of its processes and in each test assembly's module initializer, which covers its 47 files that build
+  options without touching them. Rejected: setting `ApplicationName` at every darkfoto site, which a forgotten site
+  would silently send to the neutral recovery root, outside darkfoto's recovery-root protection.
 
 ## 3. Design
 
@@ -165,12 +244,14 @@ modder references `Darkraise` and `Darkraise.Win32UI` only (`DarkraiseModder.csp
 
 | Project | Repository | References | Notes |
 |---|---|---|---|
-| `src/Darkraise.Imaging.Editor` | framework (2b; `src/Darkfoto.Editor` in darkfoto during 2a) | `Darkraise.Imaging`, `Darkraise.Win32UI` (and through it `Darkraise`) | `net10.0-windows`, packable, `[assembly: SupportedOSPlatform("windows")]`, `InternalsVisibleTo` its test project only |
-| `tests/Darkraise.Imaging.Editor.Tests` | framework (2b; `tests/Darkfoto.Editor.Tests` during 2a) | the editor, `Darkraise.Imaging.Testing` | xUnit v3 1.0.0, MTP 1.9.1, pinned in the project file as the imaging tests are |
+| `src/Darkraise.Imaging.Editor` | framework (2b; `src/Darkfoto.Editor` in darkfoto during 2a) | `Darkraise.Imaging`, `Darkraise.Win32UI` (and through it `Darkraise`) | `net10.0-windows`, packable, `[assembly: SupportedOSPlatform("windows")]`, `InternalsVisibleTo` its testing library and its tests only |
+| `tests/Darkraise.Imaging.Editor.Testing` | framework (2b; `tests/Darkfoto.Editor.Testing` during 2a) | the editor, `Darkraise.Imaging.Testing` | drivers, fakes, theme initializer (D-ED9); `IsAotCompatible`, since `dfverify` publishes AOT and may reference it |
+| `tests/Darkraise.Imaging.Editor.Tests` | framework (2b; `tests/Darkfoto.Editor.Tests` during 2a) | the editor, its testing library | xUnit v3 1.0.0 and MTP 1.9.1: central versions in 2a, pinned in the project file from 2b as the imaging tests are |
 
 A guard test reads the built editor assembly's references and fails on anything but .NET, `Darkraise`,
-`Darkraise.Win32UI` and `Darkraise.Imaging`, and fails if the editor grants internals to any assembly but its own
-tests. The darkfoto names (`Darkfoto.Editor.*`) map to `Darkraise.Imaging.Editor.*` in 2b, folder for folder.
+`Darkraise.Win32UI` and `Darkraise.Imaging`, and fails if the editor grants internals to any assembly but its testing
+library and its tests. The darkfoto names (`Darkfoto.Editor.*`) map to `Darkraise.Imaging.Editor.*` in 2b, folder for
+folder.
 
 ### 3.2 The public surface
 
@@ -179,132 +260,185 @@ Signatures are illustrative; the plan fixes them from today's call sites without
 ```csharp
 public sealed record EditorHost
 {
-    public required IEditorFiles Files { get; init; }             // pick open, save and export paths
-    public required IEditorSettingsStore Settings { get; init; }  // load and persist EditorSettings
-    public required IEditorFeedback Feedback { get; init; }       // errors, warnings, operation progress
+    public required IEditorFiles Files { get; init; }             // pick a file to open or place; save and export paths
+    public required IEditorSettingsStore Settings { get; init; }  // load and persist EditorSettings (§3.3)
+    public required IEditorFeedback Feedback { get; init; }       // errors and warnings
     public Func<IntPtr> ClipboardOwner { get; init; } = () => IntPtr.Zero;
     public Action<Action> Post { get; init; } = MessageLoop.BeginInvoke;
     public Func<Control?>? FocusedControl { get; init; }          // null: the workspace's window's own
+    public Func<ContainerControl?>? DialogHost { get; init; }     // null: the workspace's owning window
+    public Func<bool>? IsModalOpen { get; init; }                 // null: a ModalDialog child of the dialog host
 }
 
 public sealed class ImageEditorSession : IAsyncDisposable
 {
     public static ImageEditorSession Create(EngineRuntime engine, EditorHost host, EditorSessionOptions? options = null);
-    public EditorCommandTable Commands { get; }                    // ids, labels, default and effective chords
-    public Task<EditorDocument> OpenAsync(string path, CancellationToken ct = default);
-    public EditorDocument Create(NewDocumentSpec spec);
-    public Task<EditorDocument?> PasteAsNewAsync(CancellationToken ct = default);
-    public Task SaveAsync(EditorDocument document, string path, CancellationToken ct = default);   // .dfp
-    public Task ExportAsync(EditorDocument document, CancellationToken ct = default);             // Export As dialog
-    public IDisposable SuspendShortcuts();                         // for a host's chord-capture UI
+    public EditorCommandTable Commands { get; }
+    public OperationTracker Operations { get; }                    // the host's progress cell reads the same instance
+    public IReadOnlyList<EditorDocument> Documents { get; }        // created by this session, in creation order
+    public event EventHandler<EditorDocument>? DocumentAdded;
+    public Task<OpenResult> OpenAsync(string path, CancellationToken ct = default);   // opened, needs develop, failed
+    public Task<EditorDocument?> ShowNewDocumentDialogAsync(CancellationToken ct = default);
+    public Task<EditorDocument?> NewFromClipboardAsync(CancellationToken ct = default);
+    public EditorDocument Adopt(IDocumentSurface surface, SourceContext source);       // recovery and other host paths
+    public Task SaveAsync(EditorDocument document, string path, CancellationToken ct = default);   // .dfp, with progress
+    public Task ShowExportDialogAsync(EditorDocument document, CancellationToken ct = default);
+    public IDisposable SuspendShortcuts();                         // the editor's half; the host suspends its own
 }
 
 public sealed class ImageEditorWorkspace : Control
 {
     public ImageEditorWorkspace(ImageEditorSession session);
     public EditorDocument? ActiveDocument { get; set; }
+    public event EventHandler? ActiveDocumentChanged;
     public bool TryHandleKey(KeyChord chord);
     public bool IsTextInputActive { get; }
-    public EditorStatus Status { get; }                            // zoom, size, pointer, progress, for a host status bar
+    public int DispatchCount { get; }
+    public EditorStatus Status { get; }
+    public EditorPanels Panels { get; }                            // show, hide and IsShowing per panel
 }
 ```
 
-- **`EditorDocument`** is today's `DocumentWorkspace` with its `IDocumentSurface`: title, path, dirty flag, view state
-  and a `Closing`/`CloseAsync` pair. A host holds the list of open documents; the editor holds none.
-- **`EditorSessionOptions`** carries `ShowDevelop` (default true), the develop presets folder and its starter-pack
-  source (darkfoto passes today's `Presets/Develop` under its profile and `starter-presets/develop`), and the export
-  preset store's path (default derived from `ApplicationName`, §3.5).
-- **Session-held state:** `ToolManager` and tool option view-models, foreground and background colours, the clipboard
-  service over the host's owner window, the develop and export preset stores, the inpaint runner, and the command
-  table.
-- **Workspace-held state:** the canvas and rulers, rail, options bar, panel region and its layout controller, and the
-  per-document view-models (Layers, History, Properties) rebuilt when `ActiveDocument` changes — today's
-  `OnActiveDocumentChanged`, unchanged in order and behaviour.
-- **What a workspace does not draw:** the menu bar, the tab strip and the status bar. A host builds its menu from
-  `session.Commands` and its own commands, and its status bar from `workspace.Status`.
+- **`EditorDocument`** is today's `DocumentWorkspace` with its `IDocumentSurface`: title, path, dirty flag, view
+  transform, `ViewMode` (Layers or Develop), and `CloseAsync` with `Closing` and `Closed` events. The session removes
+  a document from `Documents` when it closes. `SourceContext` moves to the editor with it.
+- **`OpenResult`** carries today's `OpenRouter` outcomes (`Shell/OpenRouter.cs:20-26,52-60`): the document, whether it
+  opened for Develop, or the failure. darkfoto's `OpenRouter` keeps its funnel, de-duplication and recents and calls
+  `OpenAsync`.
+- **`EditorSessionOptions`** carries `ShowDevelop` (default true), the develop presets folder and, optionally, a
+  starter-pack folder the session seeds from on first run (darkfoto passes today's `Presets/Develop` under its profile
+  and `starter-presets/develop`, and the seeding moves from `ShellComposition.Create`, `Shell/ShellComposition.cs:
+  164-173`, unchanged), and the export preset store's path (default derived from the application name, §3.5).
+- **Session-held state:** `ToolManager` and the tool option view-models, foreground and background colours, the
+  clipboard service over the host's owner window and darkfoto's `ClipboardInterop` transport (the transport moves with
+  it; it is Win32 only), the develop and export preset stores, the inpaint runner (its lanes close with their
+  document), `DevelopSessionCoordinator` (following `Documents` and each workspace's `ActiveDocumentChanged` instead
+  of the registry), `OperationTracker`, and the command table.
+- **Workspace-held state:** the canvas and rulers, rail, options bar (its `DocumentViewSwitch` follows
+  `ActiveDocumentChanged`), panel region and its layout controller, `CanvasFocus.Return` (today a process-wide static,
+  scoped to the workspace in 2a so one workspace per tab cannot steal another's focus), and the per-document
+  view-models (Layers, History, Properties) rebuilt when `ActiveDocument` changes — today's `OnActiveDocumentChanged`,
+  unchanged in order and behaviour.
+- **`EditorStatus`** is observable and carries the zoom, document size, pointer position and the status `Message`.
+  Every editor write to `statusModel.Message` (§1.3) goes to it; darkfoto's `StatusBarViewModel` mirrors it and adds
+  its own messages.
+- **What a workspace does not draw:** the menu bar, the tab strip and the status bar. darkfoto builds its menu from
+  `session.Commands` and its own commands (§3.4), and its status bar from `workspace.Status` and `session.Operations`.
 
 ### 3.3 Settings
 
-The editor owns an `EditorSettings` family: tool options and every sub-record of §1.3, quick mask, the ruler unit and
-the editor's view settings, panel layout, and export defaults. `IEditorSettingsStore` exposes `Current`, `Update(Func<
-EditorSettings, EditorSettings>)` and a `Changed` event; tool option view-models persist through it instead of through
-`PreferencesStore`. darkfoto's `DarkfotoSettings` keeps every member name, typed by the editor's records,
-and adapts `PreferencesStore` to `IEditorSettingsStore`, so `settings.json` keeps its shape. darkfoto's JSON context
-lists the editor's records, which works across assemblies under source generation. Host-only settings stay in
-darkfoto: performance, files, autosave, interface theme, session, colour working profile and AI.
+The editor owns an `EditorSettings` family: the tool-option records of §1.3 (`ToolOptionsSettings` and every
+sub-record, `CloneToolOptions` and `SpotHealToolOptions` included), `QuickMaskSettings`, `RulerUnit` and the editor's
+view settings, `PanelLayoutSettings`, and `ExportDefaultsSettings`. `IEditorSettingsStore` exposes `Current`,
+`Update(Func<EditorSettings, EditorSettings>)` and a `Changed` event; the tool option view-models and
+`PanelLayoutController` read and persist through it instead of through `PreferencesStore`. `LenientEnumConverter<T>`
+moves to the editor and becomes public, and every `[JsonConverter]` attribute on a moved record stays, so an unknown
+enum name still falls back rather than quarantining the file. darkfoto's `DarkfotoSettings` keeps every member name,
+typed by the editor's records, and adapts `PreferencesStore` to `IEditorSettingsStore`, so `settings.json` keeps its
+shape; darkfoto's source-generated JSON context lists the editor's records. Host-only settings stay in darkfoto:
+performance, files, autosave, interface theme, session, colour working profile and AI.
 
 ### 3.4 Commands and keys
 
-- `CommandId` splits. `EditorCommandId` takes the tool, tool-adjacent, edit, history, clipboard, selection, transform,
-  layer, image, view and develop members; darkfoto keeps New, Open, Save, Save As, Export As, Close, Exit and its
-  window and tab commands; its Export As command calls `session.ExportAsync`, and its New calls the editor's New
-  dialog through `session.Create`. Each editor command keeps its name, label, scope and default chord.
-- Shortcut overrides stay keyed by command name, so darkfoto's persisted rebindings apply after the split. A host
-  passes overrides in; darkfoto's Preferences page lists its own commands and the session's together.
-- `workspace.TryHandleKey(chord)` runs the editor's resolver with the text-input predicate it uses today (the
-  focused control from `EditorHost.FocusedControl`, or the window's, plus the active tool's typed-character claim)
-  and returns whether it acted. darkfoto calls it from its one `PreviewKeyDown` handler with its own chords; a
-  modder-shaped host calls it only while the image tab is active, after its own app chords. `IsTextInputActive` lets
-  a host keep its own bare-letter chords out of the type tool's way.
-- `session.SuspendShortcuts()` replaces the Preferences page's direct use of the router during chord capture.
+- **Two id sets, one key type.** `CommandId` splits. `EditorCommandId` takes the tool, tool-adjacent, edit, history,
+  clipboard, selection, transform, layer, image, view, panel (`TogglePanel*`) and develop members; darkfoto keeps New,
+  Open, Save, Save As, Export As, Close, Exit and its window and tab commands. Each keeps its name, label, scope and
+  default chord. `CommandDispatcher`, `ShortcutResolver`, `ShortcutBinding`, `KeyChordText` and `CommandLabel` become generic
+  over the command key and move to the editor (darkfoto's `ShortcutManager` stays and routes its half); each half owns its own dispatcher instance.
+- **The command table.** `EditorCommandTable` exposes `Defaults` (the editor's shortcut rows), `IsRegistered(id)`,
+  `CanExecute(id)`, `InvokeAsync(id)`, `Label(id)` (dynamic, for the two mask rows), `IsChecked(id)` (quick mask and
+  the panel toggles) and an `AvailabilityChanged` event, raised wherever editor code calls `RefreshMenu` today
+  (§1.3). darkfoto's `MenuBarBuilder` and `MenuBarRefresher` read both tables.
+- **One resolution.** The host concatenates its own rows with `session.Commands.Defaults`, resolves once with its
+  overrides through `ShortcutResolver` — so an override still claims a chord before any default, across both halves —
+  and hands the editor its effective rows with `session.Commands.ApplyBindings(...)`. darkfoto's Shortcuts page and
+  cheat sheet read the combined list. Overrides stay keyed by command name, so persisted rebindings apply after the
+  split.
+- **Key handling.** `workspace.TryHandleKey(chord)` matches only the editor's bindings, derives the active scope
+  itself (Develop while a develop session runs), applies the text-input predicate it uses today (the focused control
+  from `EditorHost.FocusedControl` or the window's, plus the active tool's typed-character claim), applies the modal
+  guard through `EditorHost.IsModalOpen`, reports an unavailable command through `EditorStatus.Message`, counts
+  dispatches in `DispatchCount`, and returns whether it acted. darkfoto's one `PreviewKeyDown` handler offers each key
+  to its own bindings and then to the workspace; since resolution already gave every chord one owner, the order
+  cannot change who wins. A modder-shaped host calls `TryHandleKey` only while an image tab is active. `IsTextInputActive`
+  lets a host keep its own bare-letter chords out of the type tool's way.
+- **Chord capture.** The Preferences page suspends both halves (`session.SuspendShortcuts()` and darkfoto's own).
 - Key-up (Space released after a temporary pan) already arrives through `CanvasControl.OnKeyUp` (`Canvas/
   CanvasControl.cs:300`) and needs no host routing.
 
-### 3.5 D-IM14 in the engine
+### 3.5 D-IM14 in the engine and its test support
 
-- `EngineOptions.ApplicationName` (default `"darkraise-imaging"`) accepts ASCII letters, digits and hyphens and throws
-  `ArgumentException` otherwise, since it becomes a path segment and part of variable names.
-- From it: the recovery root `%LOCALAPPDATA%\{name}\recovery` and its override variable `{NAME}_RECOVERY_ROOT`; the
-  scratch prefix `{name}-scratch-`, which `StorageHygiene` matches; the export preset path `%APPDATA%\{name}\
-  export-presets.json`; worker threads `{name}-worker-{i}`. `{NAME}` is the name uppercased with hyphens as
-  underscores, so `darkfoto` gives today's `DARKFOTO_RECOVERY_ROOT` and the default gives
-  `DARKRAISE_IMAGING_RECOVERY_ROOT`.
-- `VerificationHooks.Configure(string applicationName)` is a public static that reloads `{NAME}_MARKS`,
-  `{NAME}_CRASHPOINT` and `{NAME}_FAULT` and sets the fail-fast text. Before any call the hooks read the default name's
-  variables. darkfoto calls it first thing in `SmokeRunner.Run`, `dfverify` and GuiVerify's host, before any hook can
-  fire. `EngineRuntime` does not call it: the hooks are process-wide, one engine's name should not silently change
-  another's.
-- The framework's imaging tests and test helpers move to the default name's strings. That rewrites
-  `TestRecoveryRootInitializer`, `TempHygiene` and the `ResetForTests` call sites. The same task closes register
-  row 17 by correcting the stale darkfoto wording it lists in those two helpers and in `ParallelismCap.cs` and
-  `DcpTestCorpus.cs`.
-- darkfoto's `EngineOptionsFactory`, `dfverify` and GuiVerify pass `"darkfoto"`.
+- **The name.** `ImagingProcess.Configure(string applicationName)` (D-ED10) sets the process default;
+  `EngineOptions.ApplicationName` (`string?`, default null = the process default) overrides it per engine. A name
+  accepts ASCII letters, digits and hyphens and anything else throws `ArgumentException`, since it becomes a path
+  segment and part of variable names. Before any `Configure`, the default is `"darkraise-imaging"`.
+- **What derives from it:** the recovery root `%LOCALAPPDATA%\{name}\recovery` and its override variable
+  `{NAME}_RECOVERY_ROOT`; the scratch prefix `{name}-scratch-`, which `StorageHygiene` matches; the export preset path
+  `%APPDATA%\{name}\export-presets.json`; worker threads `{name}-worker-{i}`; and `VerificationHooks`' variables
+  `{NAME}_MARKS`, `{NAME}_CRASHPOINT`, `{NAME}_FAULT` and its fail-fast text. `{NAME}` is the name uppercased with
+  hyphens as underscores, so `darkfoto` gives today's strings exactly and the default gives `DARKRAISE_IMAGING_*`.
+  `VerificationHooks`' static constructor still runs first and reads the default name's variables; `Configure`
+  reloads them.
+- **darkfoto's calls.** In `SmokeRunner.Run` after the crash-dump helper branch (`Program.cs:24-29`, which must not
+  reach the engine) and before `TabSwitchProbe` and `--verify-smoke`, which both call `Mark`; at the start of
+  `dfverify` and its `crashhost`; in GuiVerify's host; and in the module initializers of `Darkfoto.App.Tests`,
+  `Darkfoto.Engine.Native.Tests`, `Darkfoto.Verification.Tests` and `Darkfoto.Editor.Tests`. The crash-injection
+  runner keeps setting `DARKFOTO_CRASHPOINT`, which the configured victim reads.
+- **`TempHygiene`.** `SweepInBackground(TempHygieneOptions)` takes the application name (default
+  `"darkraise-imaging"`), extra owned prefixes, container directory names and an optional evidence pattern; darkfoto
+  passes `"darkfoto"` with `"df"`, its containers and its `darkfoto-guiverify-` rule, so its sweep is unchanged.
+- **The framework's tests.** Every `darkfoto-` and `df-` literal in `Darkraise.Imaging.Tests` and
+  `Darkraise.Imaging.Testing` moves to the default name, enumerated by `rg` in the plan; that includes the
+  `darkfoto-scratch-*.dat` literals `StorageHygiene` must match, `TestRecoveryRootInitializer` and the
+  `ResetForTests` call sites. The same task closes register row 17 by correcting the stale darkfoto wording it lists in
+  `TestRecoveryRootInitializer`, `TempHygiene`, `ParallelismCap.cs` and `DcpTestCorpus.cs`.
+- `src/Darkraise.Imaging/README.md`'s paragraph on kept darkfoto strings (`:38-41`) is rewritten to describe the
+  application name.
 
 ### 3.6 Phase 2a — untangle (darkfoto, plus §3.5 in the framework)
 
-1. **§3.5 in the framework,** with its tests, then darkfoto passes `"darkfoto"` everywhere it builds options or
-   configures the hooks.
-2. **Settings** (§3.3): the editor-owned records move to an editor namespace inside `Darkfoto.App`; `Persist` takes
-   `IEditorSettingsStore`; the round-trip test of §5.2 lands first, against a `settings.json` written by the pre-change
-   build and committed as a fixture.
-3. **Commands** (§3.4): the split, the override round-trip test, `TryHandleKey` and `SuspendShortcuts`.
-4. **Cut the upward edges** of §1.3 and move the editor classes out of `Shell/`: `SourceContext` moves to the editor;
-   `AdjustmentCoordinator.CommandFor` moves with the coordinator; `ChoicePromptDialog` takes its own choice enum and
-   darkfoto maps `QuitChoice` onto it; Export As takes an `IEditorFeedback` progress sink instead of
-   `OperationTracker`; `ClipboardReadResult` moves to the editor with the clipboard service, leaving darkfoto's
-   `ClipboardInterop` as the transport; `EngineRecoveryPort`'s adoption reaches darkfoto's registry through a delegate
-   darkfoto supplies, and the recovery prompt stays in darkfoto.
+1. **§3.5 in the framework,** with its tests, then darkfoto's `Configure` calls and `TempHygieneOptions`.
+2. **Settings** (§3.3): the editor-owned records and `LenientEnumConverter` move to an editor namespace inside
+   `Darkfoto.App`; `Persist` and `PanelLayoutController` take `IEditorSettingsStore`. The round-trip test of §5.2
+   lands first, against a `settings.json` written by the pre-change build, carrying an unknown enum name, and committed
+   as a fixture.
+3. **Commands and keys** (§3.4): the generic dispatcher and resolver, the id split, the command table with its
+   availability, label and checked hooks, `TryHandleKey`, `SuspendShortcuts`, and the override round-trip test. The
+   GuiVerify checks and the ratchets that enumerate ids (§1.5) are edited for the two id types, counted in the plan.
+4. **Cut the remaining edges** of §1.3 and sort `Shell/` by its table: `SourceContext` and `OperationTracker` move to
+   the editor; `AdjustmentCoordinator.CommandFor` moves with the coordinator; `ClipboardReadResult` moves with the
+   clipboard service and its transport; `DevelopSessionCoordinator`, `DocumentViewSwitch` and `InpaintRunner` follow
+   the session's documents and the workspace's active document instead of the registry; `EngineRecoveryPort`'s
+   adoption calls a delegate darkfoto supplies and lands through `session.Adopt`, and the recovery prompt stays in
+   darkfoto; `TextPromptDialog` and every editor dialog take the dialog host from `EditorHost.DialogHost`; editor
+   status writes go to `EditorStatus`; `CanvasFocus.Return` becomes workspace-scoped; `SaveCoordinator`'s write flow
+   becomes `session.SaveAsync` and `DocumentCommandRegistrar` splits.
 5. **Split `ShellWindowBuilder.Build`:** the editor half becomes `ImageEditorSession.Create` and the workspace
    constructor; darkfoto's half builds the window, menu, tab strip, welcome, status bar and drop target around them and
    sets `ActiveDocument` from `DocumentRegistry.ActiveChanged`.
-6. **Create `src/Darkfoto.Editor`** (namespace `Darkfoto.Editor.*`, referencing `Darkraise.Imaging` and
-   `Darkraise.Win32UI`, not `Darkfoto.App` and not `Darkfoto.Engine.Native`) and `tests/Darkfoto.Editor.Tests`.
-   Tests are sorted per fact by what they build: one that needs only editor code moves; one that builds the shell
-   (`ShellFixture`, `ShellWindowBuilder.Build`, darkfoto's composition) stays in `Darkfoto.App.Tests`, since it tests
-   darkfoto as a host. Fixtures the moved tests read are sorted the same way, duplicating any both sides read, as
-   step 1 did with hashes in `shared-assets.sha256`.
+6. **Create `src/Darkfoto.Editor`, `tests/Darkfoto.Editor.Testing` and `tests/Darkfoto.Editor.Tests`** (namespaces
+   `Darkfoto.Editor.*`). The editor references `Darkraise.Imaging` and `Darkraise.Win32UI`, not `Darkfoto.App` and not
+   `Darkfoto.Engine.Native`. The testing library takes the fakes, the theme initializer (with the editor's own density
+   constant, not `DarkfotoTheme`'s) and drivers over every internal seam the staying tests use (D-ED9). Tests are
+   sorted per fact by what they build: a fact that needs only editor code moves; a fact that builds darkfoto's shell or
+   composition stays in `Darkfoto.App.Tests` and reaches the editor through the testing library only. Fixtures the
+   moved tests read are sorted the same way, duplicating any both sides read with hashes in `shared-assets.sha256`, as
+   step 1 did.
 7. **The minimal host** (§5.2) in `Darkfoto.Editor.Tests`.
 
 ### 3.7 Phase 2b — move (into the framework)
 
-- `src/Darkfoto.Editor` → `src/Darkraise.Imaging.Editor`, `tests/Darkfoto.Editor.Tests` →
-  `tests/Darkraise.Imaging.Editor.Tests`, namespaces renamed, in a commit of renames and namespace edits only; a second
-  commit applies csharpier at 130. Both join `Darkraise Framework.slnx`.
-- darkfoto's projects reference `Darkraise.Imaging.Editor` through `DarkraisePath` and `Darkfoto.Editor` is deleted.
-- The framework: `tools/test-imaging.sh` gains a `--project editor` argument that runs the editor suite shard by
-  shard the same way, CI runs it, `publish.yml` packs the editor and runs its tests first (register row 19's gap
-  is not repeated for the new assembly), `CHANGELOG.md` records the assembly, and `CLAUDE.md`'s principle 1a gains the
-  editor's reference rule. `src/Darkraise.Imaging.Editor/README.md` maps the namespaces and shows a host.
+- `src/Darkfoto.Editor` → `src/Darkraise.Imaging.Editor`, `tests/Darkfoto.Editor.Testing` →
+  `tests/Darkraise.Imaging.Editor.Testing`, `tests/Darkfoto.Editor.Tests` → `tests/Darkraise.Imaging.Editor.Tests`,
+  namespaces renamed, in a commit of renames and namespace edits only; a second commit applies csharpier at 130. All
+  three join `Darkraise Framework.slnx`; the test project pins its package versions.
+- darkfoto's projects reference the editor and its testing library through `DarkraisePath`, and the three
+  `Darkfoto.Editor*` projects are deleted.
+- The framework: `tools/test-imaging.sh` gains `--project editor`, which switches the project path, the executable
+  path and the namespace regex together and runs the editor suite shard by shard; CI runs it; `publish.yml` packs the
+  editor and runs its tests before packing (register row 19's gap is not repeated for the new assembly);
+  `CHANGELOG.md` records the assembly; `CLAUDE.md`'s principle 1a gains the editor's reference rule.
+  `src/Darkraise.Imaging.Editor/README.md` maps the namespaces and shows a minimal host.
 - GuiVerify stays in darkfoto; its checks exercise the editor inside darkfoto's window.
 - The modder references nothing new in step 2.
 
@@ -312,7 +446,7 @@ darkfoto: performance, files, autosave, interface theme, session, colour working
 
 Two plans, one per phase, as step 1 had one per phase. The 2b plan is written after 2a lands, because its file list
 and test sort are 2a's output. Each phase ends at a checkpoint where every check of §5.1 is green and the owner can
-merge; 2a touches the framework only in its first task (§3.5), and both phases merge framework first.
+merge; 2a touches the framework in its first task only (§3.5), and both phases merge framework first.
 
 ## 4. Out of scope, deliberately
 
@@ -335,22 +469,32 @@ merge; 2a touches the framework only in its first task (§3.5), and both phases 
 - The framework's suite passes through `tools/test.sh`, the imaging suite through `tools/test-imaging.sh` shard by
   shard, and the editor suite through its runner.
 - The modder builds and its regression shows no FAIL outside register row 8's five.
-- darkfoto's tab-switch probe (`Diagnostics/TabSwitchProbe.cs`) and `develop.scrub` are measured against the
-  pre-phase build in three alternating pairs and stay within 5%.
+- **Time.** `develop.scrub` and a tab-switch timing over the real window — a GuiVerify measurement over two open
+  pictures from tab click to the new document's first frame, which runs `OnActiveDocumentChanged` — are each measured
+  against the pre-phase build in three alternating pairs. Each passes if its median is within 5% of the pre-phase
+  median, or within the pre-phase build's own spread across its three runs when that is wider. `TabSwitchProbe` stays
+  as the engine-side sanity row it is.
 
 ### 5.2 New tests
 
-- **D-IM14:** with `"darkfoto"`, every derived string equals today's literal of §1.4; the default derives its own
-  set; an invalid name throws; `VerificationHooks.Configure` reads the named variables and ignores the others.
-- **Settings:** a `settings.json` written by the pre-change build loads, and re-saves to JSON equal to the fixture when
-  both are parsed and compared.
-- **Shortcuts:** persisted overrides for an editor command and a darkfoto command both apply after the split.
+- **The application name:** with `"darkfoto"` configured, every derived string equals today's literal of §1.4; the
+  default derives its own set; a per-engine name overrides the process one; an invalid name throws; after `Configure`,
+  `VerificationHooks` reads the named variables and ignores the others; `TempHygiene` sweeps each name's files and
+  leaves the other's.
+- **Settings:** a `settings.json` written by the pre-change build, carrying an unknown enum name, loads, falls back on
+  that name as today, and re-saves to JSON equal to today's re-save when both are parsed and compared.
+- **Shortcuts:** persisted overrides for an editor command and a darkfoto command both apply after the split, and an
+  override of one half's command that takes a chord defaulted in the other half wins, as today.
 - **Keys:** the editor never subscribes to a window's key events (a test builds a workspace in an unrealized window
-  and finds no handler), and `TryHandleKey` honours text-input suppression as `ShortcutManager` does today.
-- **The minimal host:** a session and workspace built from an `EditorHost` of test doubles, with no darkfoto code,
-  opens a document, runs a brush stroke, undoes it, switches `ActiveDocument` between two documents and saves a
-  `.dfp`. It is the proof that the host contract is enough before the modder exists.
-- **The editor's reference and grant guard** (§3.1).
+  and finds no handler), and `TryHandleKey` honours text-input suppression, the Develop scope and the modal guard as
+  `ShortcutManager` does today.
+- **The minimal host:** a session and workspace built from an `EditorHost` of test doubles, with no darkfoto code and
+  no realized window (the framework's test rule), opens a document, runs a brush stroke, undoes it, switches
+  `ActiveDocument` between two documents and saves a `.dfp`. It is the proof that the host contract is enough before
+  the modder exists.
+- **The guards:** the editor's reference and grant guard (§3.1). From 2a the editor grants internals only to its
+  testing library and tests, so the compiler already stops darkfoto's app and app tests from reaching an internal;
+  they use the public surface and the testing library's drivers.
 
 ### 5.3 What is not re-proven
 
@@ -360,9 +504,11 @@ A move cannot be mutation-swept meaningfully; the guard is that every test moves
 
 - **Splitting `ShellWindowBuilder` is the risky step.** Wiring order, deferred panel builds and the teardown of event
   attachments all live in its 2,811 lines. The mitigation is that every full-shell test and every GuiVerify check
-  stays in darkfoto and runs unchanged against the real window.
+  stays in darkfoto and keeps running against the real window, with only the edits §3.6 step 3 counts.
 - **Settings and shortcut files.** A type change that altered the JSON shape would silently reset a user's tool
   options or rebindings; the round-trip tests of §5.2 land before the change.
+- **The testing library's drivers** are new code over old seams. A driver that does more than forward could change
+  what a staying test proves; each driver is a one-line forward to the internal member it replaces.
 - **The 2a window.** No darkfoto feature work runs while 2a is open, as in step 1.
 - **Memory.** The full app suite has been killed under memory pressure; runs go folder by folder.
 - **Merge order.** Framework first, then darkfoto, as in step 1. darkfoto's CI checks the framework out at `master`.
@@ -373,8 +519,39 @@ A move cannot be mutation-swept meaningfully; the guard is that every test moves
 
 - Phases 2a and 2b are merged in both repositories (framework first), by the owner.
 - Every check of §5.1 is green after 2b, and the counts are recorded.
-- `Darkfoto.Editor` no longer exists; darkfoto's app holds only its shell; `Darkraise.Imaging.Editor` references only
-  .NET, `Darkraise`, `Darkraise.Win32UI` and `Darkraise.Imaging`.
-- No darkfoto string remains in `Darkraise.Imaging` outside the `.dfp` mime type and the `Dfp*` format names.
+- The `Darkfoto.Editor*` projects no longer exist; darkfoto's app holds only its shell; `Darkraise.Imaging.Editor`
+  references only .NET, `Darkraise`, `Darkraise.Win32UI` and `Darkraise.Imaging`, and grants internals only to its
+  testing library and tests.
+- No darkfoto-named literal that the engine or its testing library reads or writes (paths, variables, thread and file
+  names) remains in the framework, apart from the `.dfp` mime type and the `Dfp*` format names; the imaging README
+  describes the application name.
 - darkfoto's `CHANGELOG.md` records the move under `Unreleased`; the framework's records the new assembly.
 - The programme register's rows 2 and 17 are `done`, and row 3 is `open`.
+
+## 8. What the review corrected, and why it is recorded
+
+1. **Major: the shell/editor sort contradicted D-ED4.** `SaveCoordinator`, `DropController`,
+   `NewFromClipboardCommand` and `StatusBarViewModel` are host code and `DocumentCommandRegistrar` splits; §1.3 now
+   sorts every `Shell/` class it names.
+2. **Major: three editor classes follow the document registry.** The session now tracks the documents it creates
+   (D-ED4), and `DevelopSessionCoordinator`, `DocumentViewSwitch` and `InpaintRunner` follow it; `PanelLayoutController`
+   and five `OperationTracker` consumers were added, and the tracker moves to the editor.
+3. **Major: the status line had no channel.** `EditorStatus.Message` carries every editor status write.
+4. **Major: the menu could not be built or kept live.** The command table gained invocation, availability, dynamic
+   labels and checkmarks; the dispatcher becomes generic and the panel toggles move to the editor.
+5. **Major: two shortcut tables would have changed override precedence** and broken the Shortcuts page and cheat
+   sheet. One resolution over both halves (D-ED5); `TryHandleKey` gained scope, modal guard and `DispatchCount`.
+6. **Major: staying tests use editor internals, and after 2b no grant can reach them.** D-ED9's testing library.
+7. **Major: shared fakes had no home.** They go in the same library.
+8. **Major: `TempHygiene` would have stopped sweeping darkfoto's files.** It takes options naming the application.
+9. Minors: the eleven `Persist` overrides; two missing tool records and the `internal` enum converter; `ChoicePrompt`
+   is darkfoto's and the editor needs a dialog host; three controls host code uses stay public; 47 darkfoto files
+   build options, so the name is set per process (D-ED10); GuiVerify and two ratchets enumerate ids; the tab-switch
+   timing now measures the code it guards, with a noise rule; `CanvasFocus.Return` is static; the framework tests'
+   darkfoto literals; New and the develop open outcome are session calls; the definition of done excludes comments.
+10. Nits: `ToolGroup` uses `CommandId`; §1.5's counts are approximate; `Configure`'s place after the crash-dump
+    branch; the test runner's three hard-coded names and darkfoto's central package versions; who seeds the starter
+    presets.
+
+It is recorded because findings 1, 2 and 4 would each have stopped phase 2a's step 4 or 5, findings 6 to 8 would have
+left 2a red at step 6 or blocked 2b, and finding 5 would have shipped a change in which shortcut wins.
