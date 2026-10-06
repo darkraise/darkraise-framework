@@ -37,6 +37,42 @@ public class RadioGroup : Panel
     public string SelectedValue { get; private set; } = "";
     public event System.Action<string>? SelectionChanged;
 
+    private bool _isReadOnly;
+
+    /// <summary>The group keeps its look and focus but ignores clicks and keys, mirroring
+    /// <see cref="CheckBox.IsReadOnly"/>.</summary>
+    public bool IsReadOnly
+    {
+        get => _isReadOnly;
+        set
+        {
+            if (_isReadOnly == value)
+                return;
+            _isReadOnly = value;
+            foreach (var (btn, _) in _options)
+                btn.GroupReadOnly = value;
+        }
+    }
+
+    /// <summary>Shows <paramref name="value"/> as the selection without raising
+    /// <see cref="SelectionChanged"/>: the caller is displaying stored state, not the user choosing.</summary>
+    public RadioGroup Select(string value)
+    {
+        SelectedValue = "";
+        for (int i = 0; i < _options.Count; i++)
+        {
+            bool selected = _options[i].Value == value;
+            if (selected)
+            {
+                SelectedValue = value;
+                _focusIndex = i;
+            }
+            if (_options[i].Button.IsSelected != selected)
+                _options[i].Button.IsSelected = selected;
+        }
+        return this;
+    }
+
     private bool _hasError;
 
     /// <summary>
@@ -69,6 +105,7 @@ public class RadioGroup : Panel
         bool isPreselected = value == SelectedValue;
         btn.IsSelected = isPreselected;
         btn.GroupInvalid = _hasError; // options added while invalid inherit the stroke
+        btn.GroupReadOnly = _isReadOnly;
 
         int index = _options.Count;
         _options.Add((btn, value));
@@ -154,6 +191,8 @@ public class RadioGroup : Panel
 
     protected internal override bool OnKeyDown(int keyCode)
     {
+        if (_isReadOnly)
+            return false;
         if (_options.Count == 0)
             return base.OnKeyDown(keyCode);
 
