@@ -104,6 +104,69 @@ public sealed class ApplicationNameTests
     }
 
     [Fact]
+    public async Task ANamedEngine_ResolvesItsRecoveryRootFromItsOwnVariable()
+    {
+        string dir = Directory.CreateTempSubdirectory("darkraise-imaging-appname-").FullName;
+        string root = Path.Combine(dir, "named-root");
+        Environment.SetEnvironmentVariable("ROOT_NAME_TEST_RECOVERY_ROOT", root);
+        try
+        {
+            await using var engine = EngineRuntime.Create(
+                new EngineOptions
+                {
+                    ApplicationName = "root-name-test",
+                    ScratchDirectory = dir,
+                    WorkerThreads = 1,
+                    Gpu = GpuMode.Off,
+                }
+            );
+            Assert.Equal(root, engine.Recovery.RecoveryRoot);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("ROOT_NAME_TEST_RECOVERY_ROOT", null);
+            TryDelete(dir);
+        }
+    }
+
+    [Fact]
+    public async Task ANamedEnginesHygiene_CollectsItsOwnScratchAndSparesTheDefaultNames()
+    {
+        string dir = Directory.CreateTempSubdirectory("darkraise-imaging-appname-").FullName;
+        try
+        {
+            string own = Path.Combine(dir, "override-test-scratch-agedscr00.dat");
+            string other = Path.Combine(dir, "darkraise-imaging-scratch-agedscr00.dat");
+            var backdated = DateTime.UtcNow - TimeSpan.FromMinutes(30);
+            foreach (string path in new[] { own, other })
+            {
+                File.WriteAllBytes(path, new byte[16]);
+                File.SetCreationTimeUtc(path, backdated);
+                File.SetLastWriteTimeUtc(path, backdated);
+            }
+
+            await using var engine = EngineRuntime.Create(
+                new EngineOptions
+                {
+                    ApplicationName = "override-test",
+                    ScratchDirectory = dir,
+                    WorkerThreads = 1,
+                    Gpu = GpuMode.Off,
+                    Recovery = new RecoveryOptions { RecoveryDirectory = Path.Combine(dir, "recovery") },
+                }
+            );
+            engine.Hygiene.Sweep();
+
+            Assert.False(File.Exists(own), "a named engine's hygiene should collect its own abandoned scratch");
+            Assert.True(File.Exists(other), "a named engine's hygiene must not collect another name's scratch");
+        }
+        finally
+        {
+            TryDelete(dir);
+        }
+    }
+
+    [Fact]
     public void AnInvalidEngineName_ThrowsBeforeCreatingScratch()
     {
         string dir = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-rt-{Guid.NewGuid():N}");

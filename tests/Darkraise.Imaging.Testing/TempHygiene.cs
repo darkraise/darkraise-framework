@@ -170,7 +170,7 @@ public static partial class TempHygiene
     }
 
     /// <summary>
-    /// Removes darkfoto-owned entries under <paramref name="tempRoot"/> last written at or before
+    /// Removes owned entries under <paramref name="tempRoot"/> last written at or before
     /// <paramref name="nowUtc"/> minus <paramref name="minimumAge"/> — minus
     /// <paramref name="evidenceMinimumAge"/> for the GuiVerify transcript and failure captures — leaving
     /// alone anything that is, contains, or lies under <paramref name="protectedPath"/>.
