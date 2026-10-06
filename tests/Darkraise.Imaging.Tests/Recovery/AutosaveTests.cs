@@ -83,7 +83,7 @@ public sealed class AutosaveTests
     [Fact]
     public async Task SnapshotNow_CoversNeverSavedDocument()
     {
-        string recDir = Directory.CreateTempSubdirectory("df-auto-").FullName;
+        string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-auto-").FullName;
         await using var e = EngineRuntime.Create(
             new EngineOptions
             {
@@ -108,7 +108,7 @@ public sealed class AutosaveTests
     [Fact]
     public async Task NotifySaved_StampsCleanGeneration_NoLongerARecoveryCandidate()
     {
-        string recDir = Directory.CreateTempSubdirectory("df-auto-").FullName;
+        string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-auto-").FullName;
         await using var e = EngineRuntime.Create(
             new EngineOptions
             {
@@ -138,7 +138,7 @@ public sealed class AutosaveTests
     [Fact]
     public async Task SaveAsync_Success_StampsRecoveryCleanGeneration()
     {
-        string recDir = Directory.CreateTempSubdirectory("df-auto-").FullName;
+        string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-auto-").FullName;
         await using var e = EngineRuntime.Create(
             new EngineOptions
             {
@@ -159,7 +159,7 @@ public sealed class AutosaveTests
         await e.Recovery.SnapshotNowAsync(doc.Id, Ct); // establish a recovery generation before saving
         Assert.True(RecoveryProbe.IsDirtyCandidate(recDir, doc.Id));
 
-        string path = Path.Combine(Path.GetTempPath(), $"df-auto-{Guid.NewGuid():N}.dfp");
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-auto-{Guid.NewGuid():N}.dfp");
         try
         {
             await e.Documents.SaveAsync(doc, path, ct: Ct);
@@ -179,7 +179,7 @@ public sealed class AutosaveTests
     [Fact]
     public async Task SnapshotNow_SecondCall_ReusesUnchangedTile_ViaRetainedLastSnapshot()
     {
-        string recDir = Directory.CreateTempSubdirectory("df-auto-").FullName;
+        string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-auto-").FullName;
         await using var e = EngineRuntime.Create(
             new EngineOptions
             {
@@ -218,7 +218,7 @@ public sealed class AutosaveTests
     [Fact]
     public async Task SnapshotNow_WritesADecodablePreviewPng()
     {
-        string recDir = Directory.CreateTempSubdirectory("df-auto-").FullName;
+        string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-auto-").FullName;
         await using var e = EngineRuntime.Create(
             new EngineOptions
             {
@@ -262,7 +262,7 @@ public sealed class AutosaveTests
     [Fact]
     public async Task SnapshotNow_OnInjectedWriteFault_RaisesSnapshotFailed_KeepsPreviousGenerationLive()
     {
-        string recDir = Directory.CreateTempSubdirectory("df-auto-").FullName;
+        string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-auto-").FullName;
         await using var e = EngineRuntime.Create(
             new EngineOptions
             {
@@ -287,7 +287,7 @@ public sealed class AutosaveTests
 
         // Scoped to this document's recovery store, so a parallel engine's autosave timer cannot eat it.
         VerificationHooks.ResetForTests(
-            new Dictionary<string, string?> { ["DARKFOTO_FAULT"] = $"recovery.temp-write@{doc.Id.Value:N}=112:1" }
+            new Dictionary<string, string?> { ["DARKRAISE_IMAGING_FAULT"] = $"recovery.temp-write@{doc.Id.Value:N}=112:1" }
         );
         try
         {
@@ -307,7 +307,7 @@ public sealed class AutosaveTests
     [Fact]
     public async Task TickAsync_SnapshotsDirtyDocuments_SkipsCleanOnes()
     {
-        string recDir = Directory.CreateTempSubdirectory("df-auto-").FullName;
+        string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-auto-").FullName;
         await using var e = EngineRuntime.Create(
             new EngineOptions
             {
@@ -345,7 +345,7 @@ public sealed class AutosaveTests
     [Fact]
     public async Task TickAsync_SkipsDocumentBeforeItsAutosaveIntervalElapses()
     {
-        string recDir = Directory.CreateTempSubdirectory("df-auto-").FullName;
+        string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-auto-").FullName;
         await using var e = EngineRuntime.Create(
             new EngineOptions
             {
@@ -379,7 +379,7 @@ public sealed class AutosaveTests
     [Fact]
     public async Task CloseDocument_ReleasesRetainedSnapshotRevision_PoolReturnsToBaseline()
     {
-        string recDir = Directory.CreateTempSubdirectory("df-auto-").FullName;
+        string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-auto-").FullName;
         await using var e = EngineRuntime.Create(
             new EngineOptions
             {
@@ -411,7 +411,7 @@ public sealed class AutosaveTests
     [Fact]
     public async Task NotifySaved_OnNeverAutosavedDocument_IsANoOp()
     {
-        string recDir = Directory.CreateTempSubdirectory("df-auto-").FullName;
+        string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-auto-").FullName;
         await using var e = EngineRuntime.Create(
             new EngineOptions
             {
@@ -444,7 +444,7 @@ public sealed class AutosaveTests
     [Fact]
     public async Task CloseDuringInFlightSnapshot_DrainsSnapshotBeforeRevisionTeardown()
     {
-        string recDir = Directory.CreateTempSubdirectory("df-auto-").FullName;
+        string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-auto-").FullName;
         var e = EngineRuntime.Create(
             new EngineOptions
             {

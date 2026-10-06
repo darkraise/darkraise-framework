@@ -39,6 +39,8 @@ public sealed class EngineRuntime : IAsyncDisposable
     /// <summary>The camera raw decoder the host supplied (D-IM12), or null when it supplied none.</summary>
     public Formats.Raw.IRawDecoder? RawDecoder { get; }
 
+    public string ApplicationName { get; }
+
     internal IReadOnlyList<Formats.IImageCodecPlugin> CodecPlugins { get; }
 
     private readonly Timer _hygieneTimer;
@@ -46,6 +48,8 @@ public sealed class EngineRuntime : IAsyncDisposable
 
     private EngineRuntime(EngineOptions options)
     {
+        ApplicationName = options.ApplicationName ?? ImagingProcess.ApplicationName;
+        ApplicationPaths.Validate(ApplicationName);
         RawDecoder = options.RawDecoder;
         CodecPlugins = options.Codecs ?? [];
         Formats.CodecRegistry.Validate(CodecPlugins);
@@ -55,7 +59,7 @@ public sealed class EngineRuntime : IAsyncDisposable
         Diagnostics = new EngineDiagnostics();
         var pool = new TileBufferPool(Memory);
         string scratchDirectory = options.ScratchDirectory ?? Path.GetTempPath();
-        Scratch = new ScratchFile(scratchDirectory, SessionId, Memory);
+        Scratch = new ScratchFile(scratchDirectory, SessionId, Memory, ApplicationName);
         pool.Scratch = Scratch;
         Store = new TileStore
         {
@@ -64,11 +68,11 @@ public sealed class EngineRuntime : IAsyncDisposable
             Memory = Memory,
             Diagnostics = Diagnostics,
         };
-        Workers = new WorkerPool(options.WorkerThreads ?? Environment.ProcessorCount);
+        Workers = new WorkerPool(options.WorkerThreads ?? Environment.ProcessorCount, ApplicationName);
         TileJobs.ConfigurePool(Workers);
         Documents = new Documents.DocumentManager(this);
         Recovery = new RecoveryManager(this, options.Recovery);
-        Hygiene = new Recovery.StorageHygiene(Recovery.RecoveryRoot, scratchDirectory, options.Recovery);
+        Hygiene = new Recovery.StorageHygiene(Recovery.RecoveryRoot, scratchDirectory, options.Recovery, ApplicationName);
         Hygiene.StorageHealthChanged += Recovery.RaiseStorageHealth;
         // Queued onto the SAME background lane RecoveryManager's own snapshots use, not run inline:
         // a sweep walks the whole recovery tree (every session, not just this one), so running it

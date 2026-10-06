@@ -718,7 +718,7 @@ public sealed class DfpDevelopRoundTripTests
     public async Task ARawSectionWithNoPersistedCamera_AndAMissingRawFile_WarnsAndPreservesTheSection()
     {
         using var h = RawDocumentWith(ACorpusShapedCamera());
-        string missingPath = Path.Combine(Path.GetTempPath(), $"df-missing-{Guid.NewGuid():N}.arw");
+        string missingPath = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-missing-{Guid.NewGuid():N}.arw");
         string path = await APreV023RawFileAsync(h, missingPath, new string('a', 64));
 
         var opened = await h.OpenWithWarningsAsync(path);
@@ -808,7 +808,7 @@ public sealed class DfpDevelopRoundTripTests
     public async Task ARawSectionWithNoPersistedCamera_AndACorruptRawFile_TakesTheGiveUpPathWithoutThrowing()
     {
         using var h = RawDocumentWith(ACorpusShapedCamera());
-        string corruptPath = Path.Combine(Path.GetTempPath(), $"df-corrupt-{Guid.NewGuid():N}.arw");
+        string corruptPath = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-corrupt-{Guid.NewGuid():N}.arw");
         // The same shape RawDecodeTests.GarbageBytes_AreRefusedAsATypedRawFailure pins as a typed
         // LibRaw failure rather than a native crash: large enough and uniform enough that LibRaw
         // refuses it outright.
@@ -1499,7 +1499,7 @@ public sealed class DfpDevelopRoundTripTests
     // store can be scanned against it without touching the machine's own %ProgramData%.
     private static (CameraProfileStore Store, string Sha256, long Bytes, string Root) ScannedCorpus()
     {
-        string root = Path.Combine(Path.GetTempPath(), $"df-profiles-{Guid.NewGuid():N}");
+        string root = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-profiles-{Guid.NewGuid():N}");
         string dir = Path.Combine(root, "Camera", "Sony ILCE-6400");
         Directory.CreateDirectory(dir);
         string path = Path.Combine(dir, "sony-ilce6400-adobe-standard.dcp");

@@ -18,8 +18,8 @@ public sealed class HygieneTests
     [Fact]
     public void Sweep_RemovesDeadSessionLitter_LeavesLiveSessionsUntouched()
     {
-        string recDir = Directory.CreateTempSubdirectory("df-hyg-").FullName;
-        string scratchDir = Directory.CreateTempSubdirectory("df-scr-").FullName;
+        string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-hyg-").FullName;
+        string scratchDir = Directory.CreateTempSubdirectory("darkraise-imaging-scr-").FullName;
         HygieneFixtures.DeadSessionWithScratch(recDir, scratchDir, sessionId: "dead01");
         HygieneFixtures.LiveSessionWithHeldLock(recDir, scratchDir, sessionId: "live02", out var liveLock);
         try
@@ -27,9 +27,9 @@ public sealed class HygieneTests
             new StorageHygiene(recDir, scratchDir, new RecoveryOptions()).Sweep();
 
             Assert.False(Directory.Exists(Path.Combine(recDir, "dead01"))); // dead session store removed
-            Assert.False(File.Exists(Path.Combine(scratchDir, "darkfoto-scratch-dead01.dat")));
+            Assert.False(File.Exists(Path.Combine(scratchDir, "darkraise-imaging-scratch-dead01.dat")));
             Assert.True(Directory.Exists(Path.Combine(recDir, "live02"))); // live session untouched
-            Assert.True(File.Exists(Path.Combine(scratchDir, "darkfoto-scratch-live02.dat")));
+            Assert.True(File.Exists(Path.Combine(scratchDir, "darkraise-imaging-scratch-live02.dat")));
         }
         finally
         {
@@ -43,9 +43,9 @@ public sealed class HygieneTests
     public void CheckLowDisk_RaisesWarning_BeforeAllocationFailure()
     {
         VerificationHooks.ResetForTests(
-            new Dictionary<string, string?> { ["DARKFOTO_FAULT"] = "disk.free-space=1073741824" } // 1 GiB free < 2 GiB floor
+            new Dictionary<string, string?> { ["DARKRAISE_IMAGING_FAULT"] = "disk.free-space=1073741824" } // 1 GiB free < 2 GiB floor
         );
-        string recDir = Directory.CreateTempSubdirectory("df-hyg-").FullName;
+        string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-hyg-").FullName;
         try
         {
             var raised = new List<StorageHealthKind>();
@@ -68,7 +68,7 @@ public sealed class HygieneTests
     [Fact]
     public void Sweep_DeadSession_DirtyStoreWithinRetention_IsKept()
     {
-        string recDir = Directory.CreateTempSubdirectory("df-hyg-").FullName;
+        string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-hyg-").FullName;
         try
         {
             string sessionDir = HygieneFixtures.DeadSessionWithDirtyStore(recDir, "dirty-fresh", out var docGuid);
@@ -87,7 +87,7 @@ public sealed class HygieneTests
     [Fact]
     public void Sweep_DeadSession_DirtyStorePastRetention_IsRemoved()
     {
-        string recDir = Directory.CreateTempSubdirectory("df-hyg-").FullName;
+        string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-hyg-").FullName;
         try
         {
             string sessionDir = HygieneFixtures.DeadSessionWithDirtyStore(recDir, "dirty-expired", out var docGuid);
@@ -110,7 +110,7 @@ public sealed class HygieneTests
     [Fact]
     public void Sweep_DropsDeadCleanStore_PreservesDirtyStore_WhenCapEndsUpSatisfied()
     {
-        string recDir = Directory.CreateTempSubdirectory("df-hyg-").FullName;
+        string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-hyg-").FullName;
         try
         {
             string cleanSessionDir = Path.Combine(recDir, "cap-clean");
@@ -154,7 +154,7 @@ public sealed class HygieneTests
     [Fact]
     public void Sweep_CannotSatisfyCapWithoutDirtyData_NeverDropsIt_RaisesRecoveryNearCap()
     {
-        string recDir = Directory.CreateTempSubdirectory("df-hyg-").FullName;
+        string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-hyg-").FullName;
         try
         {
             string sessionDir = HygieneFixtures.DeadSessionWithDirtyStore(recDir, "cap-dirty-only", out var docGuid);
@@ -180,8 +180,8 @@ public sealed class HygieneTests
     [Fact]
     public void Sweep_NeverDropsLiveSessionStore_EvenWhenCleanAndOverCap_RaisesRecoveryNearCap()
     {
-        string recDir = Directory.CreateTempSubdirectory("df-hyg-").FullName;
-        string scratchDir = Directory.CreateTempSubdirectory("df-scr-").FullName;
+        string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-hyg-").FullName;
+        string scratchDir = Directory.CreateTempSubdirectory("darkraise-imaging-scr-").FullName;
         try
         {
             HygieneFixtures.LiveSessionWithHeldLock(recDir, scratchDir, "cap-live", out var liveLock);
@@ -219,7 +219,7 @@ public sealed class HygieneTests
     [Fact]
     public void ShouldCompact_ManyStaleGenerations_ReturnsTrue()
     {
-        string dir = Directory.CreateTempSubdirectory("df-hyg-").FullName;
+        string dir = Directory.CreateTempSubdirectory("darkraise-imaging-hyg-").FullName;
         var (_, revision) = TestDocs.TwoLayerRgb8(px: 64);
         try
         {
@@ -244,7 +244,7 @@ public sealed class HygieneTests
     [Fact]
     public void ShouldCompact_FreshStore_ReturnsFalse()
     {
-        string dir = Directory.CreateTempSubdirectory("df-hyg-").FullName;
+        string dir = Directory.CreateTempSubdirectory("darkraise-imaging-hyg-").FullName;
         var (_, revision) = TestDocs.TwoLayerRgb8(px: 64);
         try
         {
@@ -266,8 +266,8 @@ public sealed class HygieneTests
     [Fact]
     public void Sweep_NascentSessionDir_YoungerThanGrace_IsPreserved()
     {
-        string recDir = Directory.CreateTempSubdirectory("df-hyg-").FullName;
-        string scratchDir = Directory.CreateTempSubdirectory("df-scr-").FullName;
+        string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-hyg-").FullName;
+        string scratchDir = Directory.CreateTempSubdirectory("darkraise-imaging-scr-").FullName;
         try
         {
             // Both are empty, lock-less session directories — indistinguishable to SessionLock.IsDead.
@@ -296,16 +296,16 @@ public sealed class HygieneTests
     [Fact]
     public void Sweep_YoungOrphanScratch_WithinGrace_IsPreserved()
     {
-        string recDir = Directory.CreateTempSubdirectory("df-hyg-").FullName;
-        string scratchDir = Directory.CreateTempSubdirectory("df-scr-").FullName;
+        string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-hyg-").FullName;
+        string scratchDir = Directory.CreateTempSubdirectory("darkraise-imaging-scr-").FullName;
         try
         {
             // No session directory for either, so both scratch files read as orphaned; only age tells a
             // just-started session's scratch from a truly abandoned one.
-            string fresh = Path.Combine(scratchDir, "darkfoto-scratch-freshscr.dat");
+            string fresh = Path.Combine(scratchDir, "darkraise-imaging-scratch-freshscr.dat");
             File.WriteAllBytes(fresh, new byte[16]);
 
-            string aged = Path.Combine(scratchDir, "darkfoto-scratch-agedscr00.dat");
+            string aged = Path.Combine(scratchDir, "darkraise-imaging-scratch-agedscr00.dat");
             File.WriteAllBytes(aged, new byte[16]);
             var backdated = DateTime.UtcNow - TimeSpan.FromMinutes(30);
             File.SetCreationTimeUtc(aged, backdated);
@@ -328,7 +328,7 @@ public sealed class HygieneTests
     [Fact]
     public async Task EngineRuntime_Create_StartupSweep_RemovesDeadSessionLitter()
     {
-        string recDir = Directory.CreateTempSubdirectory("df-hyg-").FullName;
+        string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-hyg-").FullName;
         HygieneFixtures.DeadSessionWithScratch(recDir, recDir, sessionId: "dead03");
         try
         {

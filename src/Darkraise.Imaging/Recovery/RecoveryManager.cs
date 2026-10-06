@@ -11,7 +11,7 @@ namespace Darkraise.Imaging;
 public sealed record RecoveryOptions
 {
     public TimeSpan AutosaveInterval { get; init; } = TimeSpan.FromMinutes(5); // FR-UI-12
-    public string? RecoveryDirectory { get; init; } // default %LOCALAPPDATA%\darkfoto\recovery
+    public string? RecoveryDirectory { get; init; } // default %LOCALAPPDATA%\<application name>\recovery (ApplicationPaths.DefaultRecoveryRoot)
     public long MaxRecoveryStoreBytes { get; init; } = 16L * 1024 * 1024 * 1024;
     public int RecoveryRetentionDays { get; init; } = 14;
 }
@@ -122,7 +122,7 @@ public sealed class RecoveryManager : IDisposable
     internal RecoveryManager(EngineRuntime runtime, RecoveryOptions options)
     {
         _runtime = runtime;
-        _recoveryRoot = ResolveBaseDirectory(options.RecoveryDirectory);
+        _recoveryRoot = ResolveBaseDirectory(options.RecoveryDirectory, runtime.ApplicationName);
         _sessionRoot = Path.Combine(_recoveryRoot, runtime.SessionId);
         // Created and locked eagerly (not lazily on first snapshot, unlike the per-document stores below):
         // a session with zero dirty documents must still read as ALIVE for as long as it runs, and
@@ -424,10 +424,10 @@ public sealed class RecoveryManager : IDisposable
 
     // The env var lets CI/test hosts and portable installs redirect the recovery root without an
     // explicit RecoveryDirectory on every engine; unset, behavior is identical to before this existed.
-    private static string ResolveBaseDirectory(string? configured) =>
+    private static string ResolveBaseDirectory(string? configured, string applicationName) =>
         configured
-        ?? Environment.GetEnvironmentVariable("DARKFOTO_RECOVERY_ROOT")
-        ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "darkfoto", "recovery");
+        ?? Environment.GetEnvironmentVariable(ApplicationPaths.RecoveryRootVariable(applicationName))
+        ?? ApplicationPaths.DefaultRecoveryRoot(applicationName);
 
     private Task RunBackground(Action action, CancellationToken ct = default)
     {

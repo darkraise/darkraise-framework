@@ -40,7 +40,7 @@ public sealed class DfpManifestCapTests
     // Saves `layer` into a fresh document, then reopens the file and expects the named cap to reject it.
     private static async Task AssertReopenRejects(LayerNode layer)
     {
-        string dfp = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.dfp");
+        string dfp = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.dfp");
         try
         {
             await using (var engine = NewEngine())
@@ -135,7 +135,7 @@ public sealed class DfpManifestCapTests
 
     private static async Task AssertInjectedNodeRejected(JsonObject node)
     {
-        string dfp = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.dfp");
+        string dfp = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.dfp");
         try
         {
             await using (var engine = NewEngine())
@@ -162,7 +162,7 @@ public sealed class DfpManifestCapTests
     [Fact]
     public async Task AnOversizedAdjustmentPayload_IsRejectedOnReopen()
     {
-        string dfp = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.dfp");
+        string dfp = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.dfp");
         try
         {
             await using (var engine = NewEngine())

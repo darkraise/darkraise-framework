@@ -35,7 +35,7 @@ public sealed class PlaceLayerCommandTests
 
     private static async Task<string> WritePngAsync(byte[] bgra, SizeI size)
     {
-        string path = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.png");
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.png");
         await File.WriteAllBytesAsync(path, PngBuilder.FromBgra8(bgra, size), Ct);
         return path;
     }

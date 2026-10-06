@@ -6,7 +6,11 @@ namespace Darkraise.Imaging.Tests.Develop;
 
 public sealed class DevelopPresetStoreTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "darkfoto-preset-tests", Guid.NewGuid().ToString("N"));
+    private readonly string _root = Path.Combine(
+        Path.GetTempPath(),
+        "darkraise-imaging-preset-tests",
+        Guid.NewGuid().ToString("N")
+    );
 
     public void Dispose()
     {

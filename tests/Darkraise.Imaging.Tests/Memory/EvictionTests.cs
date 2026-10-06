@@ -11,7 +11,7 @@ namespace Darkraise.Imaging.Tests.Memory;
 [Collection("VerificationHooks")]
 public sealed class EvictionTests : IDisposable
 {
-    private readonly string _dir = Directory.CreateTempSubdirectory("darkfoto-test-").FullName;
+    private readonly string _dir = Directory.CreateTempSubdirectory("darkraise-imaging-test-").FullName;
     private readonly List<ScratchFile> _scratches = new();
 
     public void Dispose()

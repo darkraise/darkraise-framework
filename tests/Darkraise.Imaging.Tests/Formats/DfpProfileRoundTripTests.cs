@@ -25,7 +25,7 @@ public sealed class DfpProfileRoundTripTests
     [Fact]
     public async Task AnEmbeddedProfile_SurvivesASaveAndReopen()
     {
-        string path = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.dfp");
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.dfp");
         ColorProfileId saved;
         try
         {

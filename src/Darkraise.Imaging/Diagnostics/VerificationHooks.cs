@@ -7,6 +7,7 @@ namespace Darkraise.Imaging.Diagnostics;
 
 public static class VerificationHooks
 {
+    private static string s_prefix = ApplicationPaths.EnvironmentPrefix(ImagingProcess.DefaultApplicationName);
     private static string? s_marksPath;
     private static (string Name, int Nth)? s_crashPoint;
     private static (string Point, string? Scope, int Error, int Nth)? s_fault;
@@ -32,7 +33,7 @@ public static class VerificationHooks
         if (!s_enabled || s_crashPoint is not { } cp || cp.Name != name)
             return;
         if (Interlocked.Increment(ref s_crashHits) == cp.Nth)
-            Environment.FailFast($"DARKFOTO_CRASHPOINT {name}");
+            Environment.FailFast($"{s_prefix}_CRASHPOINT {name}");
     }
 
     public static bool FaultPoint(string name, out int error) => FaultPoint(name, null, out error);
@@ -55,6 +56,19 @@ public static class VerificationHooks
         return true;
     }
 
+    internal static void UseApplicationName(string applicationName)
+    {
+        s_prefix = ApplicationPaths.EnvironmentPrefix(applicationName);
+        s_crashHits = s_faultHits = 0;
+        LoadFrom(key => Environment.GetEnvironmentVariable(key));
+    }
+
+    internal static void ResetForTests(IDictionary<string, string?> env, string applicationName)
+    {
+        s_prefix = ApplicationPaths.EnvironmentPrefix(applicationName);
+        ResetForTests(env);
+    }
+
     internal static void ResetForTests(IDictionary<string, string?> env)
     {
         s_crashHits = s_faultHits = 0;
@@ -63,9 +77,9 @@ public static class VerificationHooks
 
     private static void LoadFrom(Func<string, string?> get)
     {
-        s_marksPath = get("DARKFOTO_MARKS");
-        s_crashPoint = ParseNamed(get("DARKFOTO_CRASHPOINT"));
-        s_fault = ParseFault(get("DARKFOTO_FAULT"));
+        s_marksPath = get(s_prefix + "_MARKS");
+        s_crashPoint = ParseNamed(get(s_prefix + "_CRASHPOINT"));
+        s_fault = ParseFault(get(s_prefix + "_FAULT"));
         s_enabled = s_marksPath is not null || s_crashPoint is not null || s_fault is not null;
     }
 

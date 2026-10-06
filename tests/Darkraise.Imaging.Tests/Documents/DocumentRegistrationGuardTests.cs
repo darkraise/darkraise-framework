@@ -117,7 +117,7 @@ public sealed class DocumentRegistrationGuardTests
     [Fact]
     public async Task RecoverAsync_WhenAnOpenedSubscriberThrows_LeavesNoTilesBehind()
     {
-        string recoveryDir = Directory.CreateTempSubdirectory("df-s7-20-").FullName;
+        string recoveryDir = Directory.CreateTempSubdirectory("darkraise-imaging-s7-20-").FullName;
         SeedDeadDirtySession(recoveryDir);
         await using (
             var engine = EngineRuntime.Create(
@@ -161,7 +161,7 @@ public sealed class DocumentRegistrationGuardTests
 
     private static async Task<string> WriteTempAsync(string extension, byte[] bytes)
     {
-        string path = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}{extension}");
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}{extension}");
         await File.WriteAllBytesAsync(path, bytes, Ct);
         return path;
     }

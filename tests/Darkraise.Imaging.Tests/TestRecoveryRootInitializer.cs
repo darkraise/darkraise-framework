@@ -16,14 +16,14 @@ internal static class TestRecoveryRootInitializer
     [ModuleInitializer]
     internal static void RedirectRecoveryRoot()
     {
-        // Before the redirect below overwrites DARKFOTO_RECOVERY_ROOT: the sweep captures the variable as
+        // Before the redirect below overwrites DARKRAISE_IMAGING_RECOVERY_ROOT: the sweep captures the variable as
         // this process inherited it, and that inherited value is the one that can name a store that is
         // not ours to delete. This is the backstop for the paths ProcessExit never reaches — a test host
         // killed outright leaves its root behind.
         TempHygiene.SweepInBackground();
 
-        string root = Path.Combine(Path.GetTempPath(), "darkfoto-test-recovery", Guid.NewGuid().ToString("N"));
-        Environment.SetEnvironmentVariable("DARKFOTO_RECOVERY_ROOT", root);
+        string root = Path.Combine(Path.GetTempPath(), "darkraise-imaging-test-recovery", Guid.NewGuid().ToString("N"));
+        Environment.SetEnvironmentVariable("DARKRAISE_IMAGING_RECOVERY_ROOT", root);
 
         // Unconditional, so this process is the only one that ever sets or deletes `root`: nothing else
         // runs this initializer, and the one child Engine.Tests spawns (CrashInjectionRunner's `dfverify

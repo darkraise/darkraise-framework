@@ -283,7 +283,7 @@ public sealed class BudgetSpillFailureTests : IDisposable
 
         // The first scratch write during spill fails (disk full): the log must degrade — drop the
         // oldest entry as the last resort — not crash.
-        VerificationHooks.ResetForTests(new Dictionary<string, string?> { ["DARKFOTO_FAULT"] = "scratch.write=112:1" });
+        VerificationHooks.ResetForTests(new Dictionary<string, string?> { ["DARKRAISE_IMAGING_FAULT"] = "scratch.write=112:1" });
 
         long freed = ((IEvictionHandler)doc.History).TrySpill(long.MaxValue); // must not throw
 
@@ -322,7 +322,7 @@ public sealed class BudgetSpillFailureTests : IDisposable
         // O(1) anchor republish; the Before tile stays spilled until something leases it.
         Assert.True((await doc.History.UndoAsync(Ct)).Succeeded);
 
-        VerificationHooks.ResetForTests(new Dictionary<string, string?> { ["DARKFOTO_FAULT"] = "scratch.read=5:1" });
+        VerificationHooks.ResetForTests(new Dictionary<string, string?> { ["DARKRAISE_IMAGING_FAULT"] = "scratch.read=5:1" });
 
         var surface = ((RasterLayer)doc.CurrentRevision.Root.Children[0]).Surface;
         var ex = Assert.Throws<ScratchStorageException>(() => surface.ReadTile(new TileIndex(0, 0)));

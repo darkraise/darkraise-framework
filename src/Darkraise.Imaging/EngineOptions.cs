@@ -9,6 +9,7 @@ public enum GpuMode
 
 public sealed record EngineOptions
 {
+    public string? ApplicationName { get; init; } // null: ImagingProcess.ApplicationName (D-ED10)
     public long? MemoryBudgetBytes { get; init; } // default: 70% of physical RAM (FR-ENG-06)
     public string? ScratchDirectory { get; init; } // user-selectable drive (FR-ENG-06)
     public int? WorkerThreads { get; init; } // default: physical cores

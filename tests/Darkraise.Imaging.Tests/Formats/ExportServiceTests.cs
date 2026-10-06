@@ -23,7 +23,7 @@ public sealed class ExportServiceTests
     {
         var (store, revision) = TestDocs.TwoLayerRgb8(px: 800); // 800x800 composite
         var svc = new ExportService(new WicEncoder(new WicFactory()), new ColorEngine());
-        string path = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.png");
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.png");
         try
         {
             var settings = new ExportSettings(
@@ -71,7 +71,7 @@ public sealed class ExportServiceTests
             ExportColorMode.ConvertToSRgb
         );
         long estimate = await svc.EstimateSizeAsync(revision, settings, TestContext.Current.CancellationToken);
-        string path = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.png");
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.png");
         try
         {
             await svc.ExportAsync(revision, path, settings, null, TestContext.Current.CancellationToken);
@@ -150,7 +150,7 @@ public sealed class ExportServiceTests
     {
         var (store, revision) = SingleLayerWithProfile(64, ColorProfile.AdobeRgbCompatible.Id);
         var svc = new ExportService(new WicEncoder(new WicFactory()), new ColorEngine());
-        string path = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.png");
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.png");
         try
         {
             var settings = new ExportSettings(
@@ -190,7 +190,7 @@ public sealed class ExportServiceTests
     {
         var (store, revision) = SingleLayer16Bit(64);
         var svc = new ExportService(new WicEncoder(new WicFactory()), new ColorEngine());
-        string path = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.jpg");
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.jpg");
         try
         {
             var settings = new ExportSettings(
@@ -231,7 +231,7 @@ public sealed class ExportServiceTests
     {
         var (_, revision) = TestDocs.TwoLayerRgb8(px: 64);
         var svc = new ExportService(new WicEncoder(new WicFactory()), new ColorEngine());
-        string path = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.webp");
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.webp");
         try
         {
             var settings = new ExportSettings(

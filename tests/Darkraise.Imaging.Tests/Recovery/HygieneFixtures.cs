@@ -52,7 +52,7 @@ internal static class HygieneFixtures
         }
 
         Directory.CreateDirectory(scratchRoot);
-        string scratchFile = Path.Combine(scratchRoot, $"darkfoto-scratch-{sessionId}.dat");
+        string scratchFile = Path.Combine(scratchRoot, $"darkraise-imaging-scratch-{sessionId}.dat");
         File.WriteAllBytes(scratchFile, new byte[16]);
 
         AgeArtifact(sessionDir);
@@ -87,7 +87,7 @@ internal static class HygieneFixtures
         }
 
         Directory.CreateDirectory(scratchRoot);
-        File.WriteAllBytes(Path.Combine(scratchRoot, $"darkfoto-scratch-{sessionId}.dat"), new byte[16]);
+        File.WriteAllBytes(Path.Combine(scratchRoot, $"darkraise-imaging-scratch-{sessionId}.dat"), new byte[16]);
     }
 
     // A dead session whose one store is genuinely DIRTY (never stamped clean) — the retention-days arm of

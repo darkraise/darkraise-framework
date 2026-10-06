@@ -52,7 +52,7 @@ public sealed class DfpEntryCapTests
             Jpeg,
             [(274, 3)]
         );
-        string source = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.jpg");
+        string source = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.jpg");
         await File.WriteAllBytesAsync(source, jpeg, Ct);
         try
         {
@@ -71,7 +71,7 @@ public sealed class DfpEntryCapTests
     [InlineData("metadata/xmp.xml")]
     public async Task AnOversizedMetadataEntry_IsRejectedByItsCap(string entryName)
     {
-        string dfp = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.dfp");
+        string dfp = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.dfp");
         try
         {
             await using (var engine = NewEngine())
@@ -94,7 +94,7 @@ public sealed class DfpEntryCapTests
     [Fact]
     public async Task AnOversizedEmbeddedProfile_IsRejectedByTheIccCap()
     {
-        string dfp = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.dfp");
+        string dfp = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.dfp");
         try
         {
             await using (var engine = NewEngine())

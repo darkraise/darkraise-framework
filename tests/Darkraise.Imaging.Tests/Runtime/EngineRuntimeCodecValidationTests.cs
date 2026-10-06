@@ -16,7 +16,7 @@ public sealed class EngineRuntimeCodecValidationTests
         IImageCodecPlugin[] plugins = claimsABuiltInFormat
             ? [new PngClaimingPlugin()]
             : [new FixtureCodecPlugin(), new FixtureCodecPlugin()];
-        string dir = Path.Combine(Path.GetTempPath(), $"darkfoto-rt-{Guid.NewGuid():N}");
+        string dir = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-rt-{Guid.NewGuid():N}");
         try
         {
             Assert.Throws<ArgumentException>(() =>

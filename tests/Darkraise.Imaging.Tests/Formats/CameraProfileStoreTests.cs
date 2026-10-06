@@ -16,7 +16,7 @@ public sealed class CameraProfileStoreTests : IDisposable
 {
     private const string CorpusModel = "Sony ILCE-6400";
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), $"df-profiles-{Guid.NewGuid():N}");
+    private readonly string _root = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-profiles-{Guid.NewGuid():N}");
 
     public CameraProfileStoreTests() => Directory.CreateDirectory(_root);
 
@@ -183,7 +183,7 @@ public sealed class CameraProfileStoreTests : IDisposable
     public void Scan_SurvivesAFaultPartWayThroughARoot_AndStillScansTheNextRoot()
     {
         PlaceCorpus();
-        string second = Path.Combine(Path.GetTempPath(), $"df-profiles-{Guid.NewGuid():N}");
+        string second = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-profiles-{Guid.NewGuid():N}");
         Directory.CreateDirectory(second);
         try
         {

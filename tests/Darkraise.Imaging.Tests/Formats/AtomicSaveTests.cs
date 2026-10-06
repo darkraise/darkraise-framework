@@ -58,7 +58,7 @@ public sealed class AtomicSaveTests
             BackgroundFill.White,
             Ct
         );
-        string path = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.dfp");
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.dfp");
         try
         {
             var result = await engine.Documents.SaveAsync(doc, path, ct: Ct);
@@ -84,7 +84,7 @@ public sealed class AtomicSaveTests
             BackgroundFill.White,
             Ct
         );
-        string path = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.dfp");
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.dfp");
         await engine.Documents.SaveAsync(doc, path, ct: Ct);
         byte[] original = await File.ReadAllBytesAsync(path, Ct);
         try
@@ -114,12 +114,12 @@ public sealed class AtomicSaveTests
             BackgroundFill.White,
             Ct
         );
-        string path = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.dfp");
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.dfp");
         VerificationHooks.ResetForTests(
             new Dictionary<string, string?>
             {
                 // Scoped to THIS engine: unscoped, any parallel save consumed the injection.
-                ["DARKFOTO_FAULT"] = $"save.temp-write@{engine.SessionId}=112:1",
+                ["DARKRAISE_IMAGING_FAULT"] = $"save.temp-write@{engine.SessionId}=112:1",
             }
         );
         try
@@ -154,7 +154,7 @@ public sealed class AtomicSaveTests
             Ct
         );
         await doc.ExecuteAsync(new FillTileCommand(new TileIndex(0, 0), 1), ct: Ct); // the state to save
-        string path = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.dfp");
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.dfp");
         int triggered = 0;
         var probe = new InlineProgress(_ =>
         {
@@ -191,7 +191,7 @@ public sealed class AtomicSaveTests
             Ct
         );
         await doc.ExecuteAsync(new FillTileCommand(new TileIndex(0, 0), 1), ct: Ct);
-        string path = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.dfp");
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.dfp");
         try
         {
             await engine.Documents.SaveAsync(doc, path, ct: Ct);

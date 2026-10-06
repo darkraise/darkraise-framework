@@ -32,7 +32,7 @@ public sealed class RawProbeTests
             TileFormat.Bgra8,
             TiffCompression.Zip
         );
-        string path = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.tif");
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.tif");
         await File.WriteAllBytesAsync(path, tiff, Ct);
         await using var engine = NewEngine();
         try
@@ -59,7 +59,7 @@ public sealed class RawProbeTests
             size,
             TileFormat.Bgra8
         );
-        string path = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.arw");
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.arw");
         await File.WriteAllBytesAsync(path, png, Ct);
         await using var engine = NewEngine();
         try
@@ -87,7 +87,7 @@ public sealed class RawProbeTests
             TileFormat.Bgra8,
             TiffCompression.None
         );
-        string path = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.arw");
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.arw");
         await File.WriteAllBytesAsync(path, tiff, Ct);
         await using var engine = NewEngine();
         try

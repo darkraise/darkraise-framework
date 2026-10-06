@@ -17,7 +17,7 @@ namespace Darkraise.Imaging.Tests.Develop;
 /// </summary>
 public sealed class DevelopProfileCommitTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), $"df-commit-profiles-{Guid.NewGuid():N}");
+    private readonly string _root = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-commit-profiles-{Guid.NewGuid():N}");
 
     private (CameraProfileStore Store, string Sha256, long Bytes) ScannedCorpus()
     {

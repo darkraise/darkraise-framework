@@ -623,7 +623,7 @@ public sealed class DfpRoundTripTests
     [Fact]
     public async Task Read_DevelopSourceMissing_Warns_AndDocumentStillOpens()
     {
-        string gone = Path.Combine(Path.GetTempPath(), $"darkfoto-absent-{Guid.NewGuid():N}.cr2");
+        string gone = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-absent-{Guid.NewGuid():N}.cr2");
         using var ms = BuildDfp(ManifestWithDevelop(gone, Sha256Hex("whatever"u8.ToArray())));
         await using var engine = NewEngine();
 
@@ -945,7 +945,7 @@ public sealed class DfpRoundTripTests
 
     private static string NewTempFile(byte[] content)
     {
-        string path = Path.Combine(Path.GetTempPath(), $"darkfoto-src-{Guid.NewGuid():N}.bin");
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-src-{Guid.NewGuid():N}.bin");
         File.WriteAllBytes(path, content);
         return path;
     }

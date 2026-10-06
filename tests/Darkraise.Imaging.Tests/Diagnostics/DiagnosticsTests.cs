@@ -23,7 +23,7 @@ public sealed class DiagnosticsTests
         VerificationHooks.ResetForTests(
             new Dictionary<string, string?>
             {
-                ["DARKFOTO_FAULT"] = "scratch.write=112:2", // 112 = ERROR_DISK_FULL
+                ["DARKRAISE_IMAGING_FAULT"] = "scratch.write=112:2", // 112 = ERROR_DISK_FULL
             }
         );
         Assert.False(VerificationHooks.FaultPoint("scratch.write", out _));
@@ -43,10 +43,10 @@ public sealed class DiagnosticsTests
     [Fact]
     public void Mark_ConcurrentCalls_WriteAllLinesWithoutThrowing()
     {
-        var tempPath = Path.Combine(Path.GetTempPath(), $"darkfoto-marks-{Guid.NewGuid():N}.log");
+        var tempPath = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-marks-{Guid.NewGuid():N}.log");
         try
         {
-            VerificationHooks.ResetForTests(new Dictionary<string, string?> { ["DARKFOTO_MARKS"] = tempPath });
+            VerificationHooks.ResetForTests(new Dictionary<string, string?> { ["DARKRAISE_IMAGING_MARKS"] = tempPath });
             Parallel.For(0, 500, i => VerificationHooks.Mark($"m{i}"));
 
             var lines = File.ReadAllLines(tempPath);

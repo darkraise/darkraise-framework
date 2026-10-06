@@ -57,7 +57,7 @@ public sealed class RawDecoderSeamTests
     public async Task WithNoPlugin_AWebPOpenIsCodecUnavailable()
     {
         await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
-        string path = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.webp");
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.webp");
         await File.WriteAllBytesAsync(
             path,
             FixtureWebP.Encode(new byte[16 * 4], new SizeI(4, 4)),
