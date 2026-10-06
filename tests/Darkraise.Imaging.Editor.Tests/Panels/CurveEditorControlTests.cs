@@ -1,0 +1,239 @@
+using System.Collections.Immutable;
+using Darkraise.Imaging.Editor.Panels;
+using Darkraise.Imaging.Adjustments;
+using Darkraise.Imaging.Primitives;
+using Darkraise.Win32UI.Controls;
+using Xunit;
+
+namespace Darkraise.Imaging.Editor.Tests.Panels;
+
+public sealed class CurveEditorControlTests
+{
+    private const int VkEscape = 0x1B;
+
+    [Fact]
+    public void ClickingEmptyPlotAddsAPoint()
+    {
+        var state = new CurvesEditorState();
+        var control = new CurveEditorControl
+        {
+            Model = state,
+            Width = 200,
+            Height = 200,
+        };
+        int started = 0,
+            edited = 0;
+        control.EditStarted += () => started++;
+        control.Edited += () => edited++;
+
+        control.MouseDownForTest(MouseButton.Left, 100, 100);
+
+        Assert.Equal(3, state.Composite.Points.Count);
+        var expected = control.ToPlot(100, 100);
+        var added = state.Composite.Points[1]; // sorted by X: (0,0), the new point, (1,1)
+        Assert.Equal(expected.X, added.Position.X, precision: 6);
+        Assert.Equal(expected.Y, added.Position.Y, precision: 6);
+        Assert.Equal(1, started);
+        Assert.Equal(1, edited);
+    }
+
+    [Fact]
+    public void DraggingAPointMovesIt()
+    {
+        var state = new CurvesEditorState();
+        var control = new CurveEditorControl
+        {
+            Model = state,
+            Width = 200,
+            Height = 200,
+        };
+
+        control.MouseDownForTest(MouseButton.Left, 100, 100);
+        var draggedId = state.Composite.Points[1].Id;
+        int edited = 0;
+        control.Edited += () => edited++;
+
+        control.MouseMoveForTest(100, 40);
+
+        var moved = state.Composite.Points.Single(p => p.Id == draggedId);
+        var expected = control.ToPlot(100, 40);
+        Assert.Equal(expected.X, moved.Position.X, precision: 6);
+        Assert.Equal(expected.Y, moved.Position.Y, precision: 6);
+        Assert.Equal(1, edited);
+    }
+
+    [Fact]
+    public void RightClickingAPointRemovesIt()
+    {
+        var state = new CurvesEditorState();
+        var control = new CurveEditorControl
+        {
+            Model = state,
+            Width = 200,
+            Height = 200,
+        };
+        control.MouseDownForTest(MouseButton.Left, 100, 100);
+        control.MouseUpForTest(MouseButton.Left, 100, 100);
+        Assert.Equal(3, state.Composite.Points.Count);
+        int edited = 0,
+            finished = 0;
+        control.Edited += () => edited++;
+        control.EditFinished += () => finished++;
+
+        control.MouseDownForTest(MouseButton.Right, 100, 100);
+
+        Assert.Equal(2, state.Composite.Points.Count);
+        Assert.Equal(1, edited);
+        Assert.Equal(1, finished);
+    }
+
+    /// <summary>
+    /// CurveModel.MovePoint (Panels/CurveModel.cs:61-76) clamps every ORDINARY out-of-range drag and
+    /// returns true; it returns false only when the id is unknown or the point's neighbours leave no
+    /// room between them (lo &gt; hi). Two neighbours 0.00015 apart — under CurveModel's own
+    /// MinSeparation*2 margin — manufactures the genuine rejection, loaded directly via LoadFrom since
+    /// CurveModel.AddPoint's own collision check would refuse to create points this close together.
+    /// </summary>
+    [Fact]
+    public void ARejectedMoveKeepsTheDragAliveAndLeavesThePointWhereItWas()
+    {
+        var state = new CurvesEditorState();
+        var left = new PointD(0.4, 0.4);
+        var target = new PointD(0.40008, 0.5);
+        var right = new PointD(0.40015, 0.6);
+        state.Composite.LoadFrom(
+            new CurveDefinition([new PointD(0, 0), left, target, right, new PointD(1, 1)])
+        );
+        var targetId = state.Composite.Points[2].Id;
+        var control = new CurveEditorControl
+        {
+            Model = state,
+            Width = 200,
+            Height = 200,
+        };
+        int edited = 0,
+            finished = 0;
+        control.Edited += () => edited++;
+        control.EditFinished += () => finished++;
+
+        control.BeginDragForTest(targetId);
+        control.MouseMoveForTest(190, 10); // a wildly different plot location
+
+        var unchanged = state.Composite.Points.Single(p => p.Id == targetId);
+        Assert.Equal(target.X, unchanged.Position.X, precision: 6);
+        Assert.Equal(target.Y, unchanged.Position.Y, precision: 6);
+        Assert.Equal(0, edited); // the rejected move raised nothing
+
+        // The drag is still alive: an ordinary mouse-up now ends it normally rather than the rejected
+        // move having silently ended (or corrupted) it.
+        control.MouseUpForTest(MouseButton.Left, 190, 10);
+        Assert.Equal(1, finished);
+    }
+
+    [Fact]
+    public void AddingBeyondSixteenPointsIsRefusedWithoutThrowing()
+    {
+        // Cluster all 16 points into the left half of the plot, leaving the right half genuinely
+        // empty so a click there can only ever be "add a point", never "grab an existing one".
+        var points = ImmutableArray.CreateRange(
+            Enumerable.Range(0, CurveModel.MaxPoints).Select(i => new PointD(i / 30.0, 0.5))
+        );
+        var state = new CurvesEditorState();
+        state.Composite.LoadFrom(new CurveDefinition(points));
+        Assert.Equal(CurveModel.MaxPoints, state.Composite.Points.Count);
+        var control = new CurveEditorControl
+        {
+            Model = state,
+            Width = 200,
+            Height = 200,
+        };
+        int started = 0;
+        control.EditStarted += () => started++;
+
+        var exception = Record.Exception(() =>
+            control.MouseDownForTest(MouseButton.Left, 179, 100)
+        );
+
+        Assert.Null(exception);
+        Assert.Equal(CurveModel.MaxPoints, state.Composite.Points.Count);
+        Assert.Equal(0, started);
+    }
+
+    [Fact]
+    public void SwitchingChannelShowsThatChannelsPoints()
+    {
+        var state = new CurvesEditorState { ActiveChannel = CurveChannel.Red };
+        var control = new CurveEditorControl
+        {
+            Model = state,
+            Width = 200,
+            Height = 200,
+        };
+
+        control.MouseDownForTest(MouseButton.Left, 100, 100);
+        control.MouseUpForTest(MouseButton.Left, 100, 100);
+
+        Assert.Equal(3, state.Red.Points.Count);
+        Assert.Equal(2, state.Composite.Points.Count);
+        Assert.Equal(2, state.Green.Points.Count);
+        Assert.Equal(2, state.Blue.Points.Count);
+    }
+
+    [Fact]
+    public void EscapeDuringADragRaisesEditCancelledAndNotEditFinished()
+    {
+        var state = new CurvesEditorState();
+        var control = new CurveEditorControl
+        {
+            Model = state,
+            Width = 200,
+            Height = 200,
+        };
+        int cancelled = 0,
+            finished = 0;
+        control.EditCancelled += () => cancelled++;
+        control.EditFinished += () => finished++;
+
+        control.MouseDownForTest(MouseButton.Left, 100, 100); // adds and grabs a new point
+        control.MouseMoveForTest(100, 40);
+
+        Assert.True(control.KeyDownForTest(VkEscape));
+
+        Assert.Equal(1, cancelled);
+        Assert.Equal(0, finished);
+        // The point this gesture added is rolled back entirely, not left at its dragged position.
+        Assert.Equal(2, state.Composite.Points.Count);
+    }
+
+    [Fact]
+    public void PlotCoordinatesMapZeroOneToTheControlRectAndBackWithinARoundingStep()
+    {
+        var control = new CurveEditorControl { Width = 240, Height = 180 };
+        var tolerance = (X: 1.0 / (control.Width - 1), Y: 1.0 / (control.Height - 1));
+        PointD[] samples =
+        [
+            new(0, 0),
+            new(1, 1),
+            new(1, 0),
+            new(0, 1),
+            new(0.5, 0.5),
+            new(0.25, 0.75),
+            new(0.9, 0.1),
+        ];
+
+        foreach (var plot in samples)
+        {
+            var (x, y) = control.ToPixel(plot);
+            var roundTripped = control.ToPlot(x, y);
+
+            Assert.True(
+                Math.Abs(plot.X - roundTripped.X) <= tolerance.X + 1e-9,
+                $"X round-trip for {plot} landed on {roundTripped}"
+            );
+            Assert.True(
+                Math.Abs(plot.Y - roundTripped.Y) <= tolerance.Y + 1e-9,
+                $"Y round-trip for {plot} landed on {roundTripped}"
+            );
+        }
+    }
+}

@@ -1,0 +1,431 @@
+using Darkraise.Imaging.Editor.Canvas;
+using Darkraise.Imaging.Editor.Testing.Fakes;
+using Darkraise.Imaging.Primitives;
+using Darkraise.Win32UI.Layout;
+using Xunit;
+
+namespace Darkraise.Imaging.Editor.Tests.Canvas;
+
+public sealed class CanvasControlTests
+{
+    private const int LogicalWidth = 800;
+    private const int LogicalHeight = 600;
+
+    [Fact]
+    public async Task AttachingAWorkspace_RequestsAViewportAtTheControlsPhysicalSize()
+    {
+        var surface = new FakeDocumentSurface { CanvasSize = new SizeI(4000, 3000) };
+        using var canvas = NewCanvas();
+        await using var workspace = NewWorkspace(surface);
+
+        canvas.Workspace = workspace;
+
+        // The wrong number of pixels here is a stretched or cropped photograph, not a crash.
+        Assert.Equal(1, surface.CreateFrameSourceCount);
+        Assert.Equal(new SizeI(LogicalWidth, LogicalHeight), surface.LastSpec!.Value.OutputPixels);
+    }
+
+    [Fact]
+    public async Task Resizing_RespecsTheExistingFrameSource_WithoutCreatingASecondOne()
+    {
+        var surface = new FakeDocumentSurface();
+        using var canvas = NewCanvas();
+        await using var workspace = NewWorkspace(surface);
+        canvas.Workspace = workspace;
+        var first = surface.Frames!;
+
+        // The hook layout actually uses. OnResize is raised only from WM_SIZE, which a visual-node
+        // control under a window never receives, so driving that instead would test nothing.
+        canvas.ArrangeOverride(new Rectangle(0, 0, 1024, 768));
+
+        // Identity, not count: swapping the live source for a fresh one leaves the count assertion
+        // below satisfied by a canvas that has silently orphaned the source its pump listens to.
+        Assert.Same(first, surface.Frames);
+        Assert.Same(first, workspace.Frames);
+        // Ahead of the size assertion below, which would otherwise report a resize hook that never ran
+        // as a nullable dereference rather than as the missing re-spec it is.
+        Assert.Equal(1, first.UpdateCount);
+        Assert.Equal(new SizeI(1024, 768), first.LastSpec!.Value.OutputPixels);
+        Assert.Equal(1, surface.CreateFrameSourceCount);
+    }
+
+    [Fact]
+    public async Task ContentLost_RequestsAFullFrame()
+    {
+        var surface = new FakeDocumentSurface();
+        using var canvas = NewCanvas();
+        await using var workspace = NewWorkspace(surface);
+        canvas.Workspace = workspace;
+        var frames = surface.Frames!;
+        Assert.Equal(0, frames.FullFrameCount);
+
+        canvas.OnBitmapContentLost();
+
+        // D28: the framework keeps no CPU shadow copy, so a canvas that does not re-request is
+        // permanently blank after a GPU reset.
+        Assert.Equal(1, frames.FullFrameCount);
+    }
+
+    [Fact]
+    public async Task FitToWindow_FitsExactlyLessTheMargin_AndCentres()
+    {
+        var document = new SizeI(4000, 1000);
+        var viewport = new SizeI(LogicalWidth, LogicalHeight);
+        var surface = new FakeDocumentSurface { CanvasSize = document };
+        using var canvas = NewCanvas();
+        await using var workspace = NewWorkspace(surface);
+        canvas.Workspace = workspace;
+
+        canvas.FitToWindow();
+
+        var expected = ZoomLadder.Fit(document, viewport);
+        // Pins the fixture's discriminating power: the width is the tighter axis, so an implementation
+        // that fits the wrong axis, or floors to a rung, cannot pass.
+        Assert.Equal((viewport.Width - 2 * ZoomLadder.FitMarginPx) / 4000.0, expected, 9);
+        Assert.Equal(expected, workspace.View.Scale);
+        Assert.Equal(
+            ZoomLadder.CenteredOrigin(document, viewport, expected),
+            workspace.View.DocumentOrigin
+        );
+    }
+
+    [Fact]
+    public async Task DetachingTheWorkspace_DisposesThePump_AndStopsApplyingFrames()
+    {
+        var posted = new Queue<Action>();
+        var surface = new FakeDocumentSurface();
+        using var canvas = new CanvasControl(posted.Enqueue)
+        {
+            Width = LogicalWidth,
+            Height = LogicalHeight,
+        };
+        await using var workspace = NewWorkspace(surface);
+        canvas.Workspace = workspace;
+        var frames = surface.Frames!;
+
+        var attached = NewPayload();
+        frames.Emit(attached);
+        Assert.Single(posted); // the pump really is wired, so the detach assertions below mean something
+        posted.Dequeue()();
+        Assert.Equal(1, attached.DisposeCount);
+
+        canvas.Workspace = null;
+        var detached = NewPayload();
+        frames.Emit(detached);
+
+        // The payload carries a pooled engine buffer. A canvas still listening after detach uploads
+        // from a lease nobody owns any more.
+        Assert.Empty(posted);
+        Assert.Equal(0, detached.DisposeCount);
+    }
+
+    [Fact]
+    public async Task ZoomTo_SetsTheScale_AndRespecsTheViewport()
+    {
+        var surface = new FakeDocumentSurface { CanvasSize = new SizeI(4000, 3000) };
+        using var canvas = NewCanvas();
+        await using var workspace = NewWorkspace(surface);
+        canvas.Workspace = workspace;
+        var frames = surface.Frames!;
+        var specsBefore = frames.UpdateCount;
+
+        canvas.ZoomTo(2.0);
+
+        Assert.Equal(2.0, workspace.View.Scale);
+        // The whole point of routing through ApplyView: _framePx is refreshed only by a re-spec, and a
+        // zoom that skips it blits a stale source region (CanvasControl.cs, _framePx remarks).
+        Assert.Equal(specsBefore + 1, frames.UpdateCount);
+    }
+
+    [Fact]
+    public async Task ZoomTo_AnchorsAtTheCentreOfTheSurface()
+    {
+        var surface = new FakeDocumentSurface { CanvasSize = new SizeI(4000, 3000) };
+        using var canvas = NewCanvas();
+        await using var workspace = NewWorkspace(surface);
+        canvas.Workspace = workspace;
+        // A known starting view so the expected origin is arithmetic rather than a copy of the code.
+        canvas.ApplyView(new CanvasViewState(1.0, new PointD(0, 0)));
+        var centre = new PointD(LogicalWidth / 2.0, LogicalHeight / 2.0);
+        var documentAtCentreBefore = workspace.View.ScreenToDocument(centre);
+
+        canvas.ZoomTo(2.0);
+
+        // The document pixel under the centre of the surface is the one that must not move: that is
+        // what "zoom about the centre" means, and it is the assertion a wrong anchor fails.
+        var documentAtCentreAfter = workspace.View.ScreenToDocument(centre);
+        Assert.Equal(documentAtCentreBefore.X, documentAtCentreAfter.X, 6);
+        Assert.Equal(documentAtCentreBefore.Y, documentAtCentreAfter.Y, 6);
+    }
+
+    [Fact]
+    public async Task ZoomStep_MovesOneLadderRungPerCall()
+    {
+        var surface = new FakeDocumentSurface { CanvasSize = new SizeI(4000, 3000) };
+        using var canvas = NewCanvas();
+        await using var workspace = NewWorkspace(surface);
+        canvas.Workspace = workspace;
+        canvas.ApplyView(new CanvasViewState(1.0, new PointD(0, 0)));
+
+        canvas.ZoomStep(1);
+        Assert.Equal(1.25, workspace.View.Scale, 6);
+
+        canvas.ZoomStep(-1);
+        Assert.Equal(1.0, workspace.View.Scale, 6);
+    }
+
+    [Fact]
+    public async Task ZoomTo_WithNoWorkspace_DoesNothing()
+    {
+        using var canvas = NewCanvas();
+
+        // Reachable in the running app: the zoom chords are global, so they fire on an empty window
+        // before anything has been opened.
+        canvas.ZoomTo(2.0);
+        canvas.ZoomStep(1);
+    }
+
+    [Fact]
+    public async Task ApplyView_ThatActuallyReSpecs_RaisesViewChanged()
+    {
+        var surface = new FakeDocumentSurface { CanvasSize = new SizeI(4000, 3000) };
+        using var canvas = NewCanvas();
+        await using var workspace = NewWorkspace(surface);
+        canvas.Workspace = workspace;
+        int raised = 0;
+        canvas.ViewChanged += (_, _) => raised++;
+
+        canvas.ApplyView(new CanvasViewState(2.0, new PointD(0, 0)));
+
+        // The status bar's zoom readout has no other way to hear about a gesture — without this it
+        // keeps showing whatever the last active-document switch fed it.
+        Assert.Equal(1, raised);
+    }
+
+    [Fact]
+    public void ApplyView_ThatDeclinesToSpec_DoesNotRaiseViewChanged()
+    {
+        using var canvas = NewCanvas(); // no workspace: ApplyView's own guard returns before re-speccing
+        int raised = 0;
+        canvas.ViewChanged += (_, _) => raised++;
+
+        canvas.ApplyView(new CanvasViewState(2.0, new PointD(0, 0)));
+
+        Assert.Equal(0, raised);
+    }
+
+    [Fact]
+    public async Task ApplyView_AtAZeroAreaSurface_DoesNotSpec()
+    {
+        var surface = new FakeDocumentSurface { CanvasSize = new SizeI(4000, 3000) };
+        using var canvas = new CanvasControl(post: _ => { }) { Width = 0, Height = 0 };
+        await using var workspace = NewWorkspace(surface);
+        canvas.Workspace = workspace;
+
+        canvas.ApplyView(new CanvasViewState(2.0, new PointD(0, 0)));
+
+        // ToViewportSpec throws on a zero-area surface by contract, so the guard has to be here rather
+        // than relying on a caller never being laid out at zero.
+        Assert.Null(surface.Frames);
+    }
+
+    [Fact]
+    public async Task PendingPanOffset_BeforeAnyFrameLands_IsZero()
+    {
+        var surface = new FakeDocumentSurface();
+        using var canvas = NewCanvas();
+        await using var workspace = NewWorkspace(surface);
+        canvas.Workspace = workspace;
+
+        // Nothing has been rendered, so there is no stale content to shift. Offsetting a bitmap that
+        // has never been filled would slide driver garbage across the checkerboard.
+        Assert.Equal(new PointD(0, 0), canvas.PendingPanOffset);
+    }
+
+    [Fact]
+    public async Task PendingPanOffset_AfterPanningPastALandedFrame_IsTheScreenDelta()
+    {
+        var posted = new Queue<Action>();
+        var surface = new FakeDocumentSurface();
+        using var canvas = new CanvasControl(posted.Enqueue)
+        {
+            Width = LogicalWidth,
+            Height = LogicalHeight,
+        };
+        await using var workspace = NewWorkspace(surface);
+        canvas.Workspace = workspace;
+        canvas.ApplyView(new CanvasViewState(1.0, new PointD(100, 50)));
+
+        // A frame lands for the view that was spec'd, which is what promotes it to "rendered".
+        surface.Frames!.Emit(NewPayload());
+        posted.Dequeue()();
+
+        canvas.ApplyView(new CanvasViewState(1.0, new PointD(90, 30)));
+
+        Assert.Equal(10.0, canvas.PendingPanOffset.X, 9);
+        Assert.Equal(20.0, canvas.PendingPanOffset.Y, 9);
+    }
+
+    [Fact]
+    public async Task PendingPanOffset_AfterAZoom_IsZero()
+    {
+        var posted = new Queue<Action>();
+        var surface = new FakeDocumentSurface();
+        using var canvas = new CanvasControl(posted.Enqueue)
+        {
+            Width = LogicalWidth,
+            Height = LogicalHeight,
+        };
+        await using var workspace = NewWorkspace(surface);
+        canvas.Workspace = workspace;
+        canvas.ApplyView(new CanvasViewState(1.0, new PointD(0, 0)));
+        surface.Frames!.Emit(NewPayload());
+        posted.Dequeue()();
+
+        canvas.ApplyView(new CanvasViewState(2.0, new PointD(0, 0)));
+
+        // Translation only, per doc 12: a scale change waits for the frame rather than scaling stale
+        // content, which would read as a wrong zoom instead of a frame of latency.
+        Assert.Equal(new PointD(0, 0), canvas.PendingPanOffset);
+    }
+
+    [Fact]
+    public async Task PendingPanOffset_ReturnsToZero_WhenTheNextFrameLands()
+    {
+        var posted = new Queue<Action>();
+        var surface = new FakeDocumentSurface();
+        using var canvas = new CanvasControl(posted.Enqueue)
+        {
+            Width = LogicalWidth,
+            Height = LogicalHeight,
+        };
+        await using var workspace = NewWorkspace(surface);
+        canvas.Workspace = workspace;
+        canvas.ApplyView(new CanvasViewState(1.0, new PointD(100, 50)));
+        surface.Frames!.Emit(NewPayload());
+        posted.Dequeue()();
+        canvas.ApplyView(new CanvasViewState(1.0, new PointD(90, 50)));
+        Assert.Equal(10.0, canvas.PendingPanOffset.X, 9);
+
+        // The engine has caught up. An offset that survived here would double-count the pan and the
+        // picture would drift further on every frame.
+        surface.Frames.Emit(NewPayload());
+        posted.Dequeue()();
+
+        Assert.Equal(new PointD(0, 0), canvas.PendingPanOffset);
+    }
+
+    [Fact]
+    public async Task ReattachingAWorkspaceWhoseSourceAlreadyExists_StillHearsItsFrames()
+    {
+        var surface = new FakeDocumentSurface();
+        // Synchronous post so the pump's drain — and so the payload's disposal — happens inline.
+        using var canvas = new CanvasControl(post: action => action())
+        {
+            Width = LogicalWidth,
+            Height = LogicalHeight,
+        };
+        await using var workspace = NewWorkspace(surface);
+        await using var other = NewWorkspace(new FakeDocumentSurface());
+
+        canvas.Workspace = workspace; // creates the source
+        var frames = surface.Frames!;
+        List<FakeFramePayload> published = [];
+        frames.EmitOnUpdate = () =>
+        {
+            var payload = NewPayload();
+            published.Add(payload);
+            return payload;
+        };
+
+        // Detaching disposes the pump but leaves the source on the workspace — that is what makes
+        // switching back to a tab fast, and it is why the reattach below takes EnsureFrames' UPDATE
+        // branch rather than its create branch.
+        canvas.Workspace = other;
+        canvas.Workspace = workspace;
+
+        // A payload nothing is subscribed to is dropped where ViewportFrameSource.OnFrame's
+        // `FrameAvailable?.Invoke` short-circuits, and the engine lease behind it is never returned to
+        // the three-slot frame pool. Two unheard switch-backs would retire the viewport for good, with
+        // no error anywhere — so the pump has to be subscribed BEFORE the re-spec, not after it.
+        Assert.NotEmpty(published);
+        Assert.All(published, payload => Assert.Equal(1, payload.DisposeCount));
+    }
+
+    [Fact]
+    public void UploadRegion_ClipsDirtCoalescedFromALargerSupersededFrame_ToThisFramesExtent()
+    {
+        // The pump unions the dirt of every payload it displaces. On open, a full-viewport frame at the
+        // first spec is followed by the fitted spec's smaller one, so the newest payload arrives
+        // carrying its predecessor's larger dirt. Refusing that pairing dropped the only full frame
+        // the new document would get, and the canvas stayed on its checkerboard.
+        var region = CanvasControl.UploadRegion(
+            dirty: new RectI(0, 0, 846, 601),
+            stride: 423 * 4,
+            pixelBytes: 423 * 4 * 301,
+            bitmap: new SizeI(846, 601)
+        );
+
+        Assert.Equal(new RectI(0, 0, 423, 301), region);
+    }
+
+    [Fact]
+    public void UploadRegion_KeepsDirtThatLiesInsideTheFrame()
+    {
+        var region = CanvasControl.UploadRegion(
+            dirty: new RectI(10, 20, 30, 40),
+            stride: 100 * 4,
+            pixelBytes: 100 * 4 * 80,
+            bitmap: new SizeI(100, 80)
+        );
+
+        Assert.Equal(new RectI(10, 20, 30, 40), region);
+    }
+
+    [Fact]
+    public void UploadRegion_RefusesAFrameWiderThanTheBitmap()
+    {
+        var region = CanvasControl.UploadRegion(
+            dirty: new RectI(0, 0, 200, 10),
+            stride: 200 * 4,
+            pixelBytes: 200 * 4 * 10,
+            bitmap: new SizeI(100, 80)
+        );
+
+        Assert.Null(region);
+    }
+
+    [Fact]
+    public void UploadRegion_RefusesAFrameTallerThanTheBitmap()
+    {
+        var region = CanvasControl.UploadRegion(
+            dirty: new RectI(0, 0, 100, 90),
+            stride: 100 * 4,
+            pixelBytes: 100 * 4 * 90,
+            bitmap: new SizeI(100, 80)
+        );
+
+        Assert.Null(region);
+    }
+
+    [Fact]
+    public void UploadRegion_RefusesDirtEntirelyOutsideTheFrame()
+    {
+        var region = CanvasControl.UploadRegion(
+            dirty: new RectI(0, 50, 10, 10),
+            stride: 100 * 4,
+            pixelBytes: 100 * 4 * 40,
+            bitmap: new SizeI(100, 80)
+        );
+
+        Assert.Null(region);
+    }
+
+    private static CanvasControl NewCanvas() =>
+        new(post: _ => { }) { Width = LogicalWidth, Height = LogicalHeight };
+
+    private static EditorDocument NewWorkspace(FakeDocumentSurface surface) =>
+        new(surface, "photo.jpg", post: action => action());
+
+    private static FakeFramePayload NewPayload() => new(new byte[4], 4, new RectI(0, 0, 1, 1));
+}

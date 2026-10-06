@@ -1,0 +1,628 @@
+using System.ComponentModel;
+using System.Reflection;
+using Darkraise.Imaging.Editor;
+using Darkraise.Imaging.Editor.Canvas;
+using Darkraise.Imaging.Editor.Controls;
+using Darkraise.Imaging.Editor.Input;
+using Darkraise.Imaging.Editor.Mvvm;
+using Darkraise.Imaging.Editor.Testing.Fakes;
+using Darkraise.Imaging.Editor.Tests.Tools;
+using Darkraise.Imaging.Editor.Tools;
+using Darkraise.Imaging.Documents;
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Controls.LayoutPrimitives;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+using Xunit;
+
+namespace Darkraise.Imaging.Editor.Tests;
+
+[Collection("ThemeManager")]
+public class ToolOptionsBarViewTests
+{
+    public ToolOptionsBarViewTests() => ThemeInitializer.Initialize();
+
+    private static ToolManager NewAttachedManager()
+    {
+        var manager = new ToolManager(new CommandDispatcher(), ToolContextTests.EmptyContext());
+        manager.Attach();
+        return manager;
+    }
+
+    [Fact]
+    public void TheBarIsEmptyForAToolWithNoOptions()
+    {
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(manager);
+        // Populated first so the later emptiness is a rebuild's RESULT, not just the bar's starting
+        // state — Move (the manager's own starting tool) has no options either, so asserting Empty
+        // straight after Build would pass even against a bar that never rebuilds at all.
+        manager.Select(ToolId.Brush);
+
+        manager.Select(ToolId.Hand);
+
+        Assert.Empty(bar.Root.Children);
+    }
+
+    [Fact]
+    public void TheBrushGetsThreeSlidersAndFourValues()
+    {
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(manager);
+
+        manager.Select(ToolId.Brush);
+
+        Assert.Equal(3, ToolOptionsBarView.SliderCountForTest(bar));
+        Assert.Equal(4, ToolOptionsBarView.ControlsForTest<ValueField>(bar).Count);
+    }
+
+    [Fact]
+    public void SpotHealGetsSizeAndHardnessButNoOpacityOrFlow()
+    {
+        // SpotHeal takes no opacity or flow: a heal always replaces the area whole, so a slider for
+        // either would move and change nothing.
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(manager);
+
+        manager.Select(ToolId.SpotHeal);
+
+        Assert.Equal(1, ToolOptionsBarView.SliderCountForTest(bar));
+        Assert.Equal(2, ToolOptionsBarView.ControlsForTest<ValueField>(bar).Count);
+    }
+
+    [Fact]
+    public void TickingSampleAllLayersReachesTheSpotHealViewModel()
+    {
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(manager);
+        manager.Select(ToolId.SpotHeal);
+        var heal = (SpotHealOptionsViewModel)manager.Active.Options!;
+        Assert.False(heal.SampleAllLayers);
+
+        CheckBoxNamed(bar, "Sample All Layers").IsChecked = true;
+
+        Assert.True(heal.SampleAllLayers);
+    }
+
+    [Fact]
+    public void TheTypeToolGetsEveryOneOfItsEightControls()
+    {
+        // FR-TXT-02's eight properties, all of them reachable. Counted by kind rather than by total
+        // children, because each control is wrapped in its own labelled Stack.
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(
+            manager,
+            fonts: new FakeFontCatalog("Arial", "Consolas", "Segoe UI")
+        );
+
+        manager.Select(ToolId.Type);
+
+        // Font, Weight, Style, Align.
+        Assert.Equal(4, ToolOptionsBarView.ControlsForTest<ComboBox>(bar).Count);
+        // Size, Leading, Tracking.
+        Assert.Equal(3, ToolOptionsBarView.ControlsForTest<NumberInput>(bar).Count);
+        Assert.Single(ToolOptionsBarView.ControlsForTest<ColorPicker>(bar));
+    }
+
+    [Fact]
+    public void TheFamilyPickerIsFilledFromTheFontCatalogue_AndSeatedOnTheCurrentFace()
+    {
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(
+            manager,
+            fonts: new FakeFontCatalog("Arial", "Consolas", "Segoe UI")
+        );
+
+        manager.Select(ToolId.Type);
+
+        var family = ToolOptionsBarView.ControlsForTest<ComboBox>(bar)[0];
+        Assert.Equal(["Arial", "Consolas", "Segoe UI"], family.Items);
+        Assert.Equal("Segoe UI", family.SelectedItem); // the view-model's own default face
+    }
+
+    [Fact]
+    public void WithNoFontCatalogue_TheRestOfTheStripStillBuilds()
+    {
+        // The headless suite has no reason to pay for a DirectWrite enumeration to assert an
+        // alignment combo, so the family picker is left out rather than the strip failing to build.
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(manager);
+
+        manager.Select(ToolId.Type);
+
+        Assert.Equal(3, ToolOptionsBarView.ControlsForTest<ComboBox>(bar).Count);
+        Assert.Equal(3, ToolOptionsBarView.ControlsForTest<NumberInput>(bar).Count);
+    }
+
+    [Fact]
+    public void ChoosingAFontMovesTheViewModel_AndHandsFocusBackToTheCanvas()
+    {
+        // The task-8 trap. The canvas must hold keyboard focus to receive WM_CHAR and every control
+        // here takes focus when clicked, so without the hand-back the next keystroke after choosing
+        // a font goes into the font picker instead of onto the picture.
+        var manager = NewAttachedManager();
+        int handedBack = 0;
+        var bar = ToolOptionsBarView.Build(
+            manager,
+            fonts: new FakeFontCatalog("Arial", "Consolas", "Segoe UI"),
+            returnFocus: () => handedBack++
+        );
+        manager.Select(ToolId.Type);
+        var options = (TextOptionsViewModel)manager.Active.Options!;
+
+        ToolOptionsBarView.ControlsForTest<ComboBox>(bar)[0].SelectedIndex = 1;
+
+        Assert.Equal("Consolas", options.FontFamily);
+        Assert.Equal(1, handedBack);
+    }
+
+    [Fact]
+    public void EveryTextControlHandsFocusBack_NotJustTheFontPicker()
+    {
+        // A single control that forgot would be invisible in any test that only drove the font
+        // picker, and the person would find it by typing into a size box.
+        var manager = NewAttachedManager();
+        int handedBack = 0;
+        var bar = ToolOptionsBarView.Build(
+            manager,
+            fonts: new FakeFontCatalog("Arial", "Consolas"),
+            returnFocus: () => handedBack++
+        );
+        manager.Select(ToolId.Type);
+
+        foreach (var combo in ToolOptionsBarView.ControlsForTest<ComboBox>(bar))
+            // Off whatever index it currently sits at, never onto it: ComboBox.SelectedIndex raises
+            // nothing when the incoming value already equals its own, and the Weight picker starts on
+            // index 1 (Regular), which is what made the first version of this test count six.
+            combo.SelectedIndex = combo.SelectedIndex == 0 ? 1 : 0;
+        foreach (var number in ToolOptionsBarView.ControlsForTest<NumberInput>(bar))
+            number.Value = number.Value + 3;
+
+        // Four combos and three number fields. The colour picker is driven by a popup this suite
+        // cannot open, so it is not counted here.
+        Assert.Equal(7, handedBack);
+    }
+
+    [Fact]
+    public void TheStripSurvivesHavingNoFocusCallbackAtAll()
+    {
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(manager, fonts: new FakeFontCatalog("Arial"));
+        manager.Select(ToolId.Type);
+
+        ToolOptionsBarView.ControlsForTest<NumberInput>(bar)[0].Value = 30;
+
+        Assert.Equal(30, ((TextOptionsViewModel)manager.Active.Options!).SizePt);
+    }
+
+    [Fact]
+    public void TheBarRebuildsWhenTheToolChanges()
+    {
+        // Counted by control KIND, not by Root.Children. The band holds one wrapper per populated
+        // strip, so a child count only ever answers "has options / has none" — it cannot tell one
+        // tool's strip from another's, and a rebuild that produced the WRONG tool's controls would
+        // leave it green. Brush and Crop are compared because their strips share no control kind:
+        // Brush is three sliders and four number fields (Size, then one value per slider), Crop is a
+        // ratio combo, two number inputs and two check boxes and no slider at all.
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(manager);
+
+        manager.Select(ToolId.Brush);
+        Assert.Equal(3, ToolOptionsBarView.ControlsForTest<Slider>(bar).Count);
+        Assert.Empty(ToolOptionsBarView.ControlsForTest<ComboBox>(bar));
+        Assert.Equal(4, ToolOptionsBarView.ControlsForTest<NumberInput>(bar).Count);
+
+        manager.Select(ToolId.Crop);
+        Assert.Empty(ToolOptionsBarView.ControlsForTest<Slider>(bar));
+        Assert.Single(ToolOptionsBarView.ControlsForTest<ComboBox>(bar));
+        Assert.Equal(2, ToolOptionsBarView.ControlsForTest<NumberInput>(bar).Count);
+
+        manager.Select(ToolId.Hand);
+        Assert.Empty(bar.Root.Children);
+    }
+
+    [Fact]
+    public void MovingTheSizeSliderMovesTheViewModel()
+    {
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(manager);
+        manager.Select(ToolId.Brush);
+
+        ToolOptionsBarView.SetSizeForTest(bar, 123);
+
+        Assert.Equal(123, ((BrushOptionsViewModel)manager.Active.Options!).Size);
+    }
+
+    [Fact]
+    public void ABracketKeyResizeMovesTheSlider()
+    {
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(manager);
+        manager.Select(ToolId.Brush);
+        var options = (BrushOptionsViewModel)manager.Active.Options!;
+
+        options.StepSize(+1);
+
+        Assert.Equal(options.Size, ToolOptionsBarView.SizeForTest(bar), precision: 3);
+    }
+
+    [Fact]
+    public void SwitchingAwayReleasesThePreviousPropertyChangedHandler()
+    {
+        var manager = NewAttachedManager();
+        _ = ToolOptionsBarView.Build(manager);
+        manager.Select(ToolId.Brush);
+        var brush = (BrushOptionsViewModel)manager.Active.Options!;
+
+        // Brush and Eraser each hold their OWN BrushOptionsViewModel (ToolManager's own remarks), so
+        // ten round trips back to Brush re-subscribe to this SAME instance ten times. A rebuild that
+        // disposes its old subscription leaves exactly one handler standing; one that doesn't leaves
+        // ten stacked on top of the one from the Select above.
+        for (var i = 0; i < 10; i++)
+        {
+            manager.Select(ToolId.Eraser);
+            manager.Select(ToolId.Brush);
+        }
+
+        Assert.Equal(1, SubscriberCount(brush));
+    }
+
+    [Fact]
+    public void TheCropToolGetsItsAspectPresetAndBothModeToggles()
+    {
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(manager);
+
+        manager.Select(ToolId.Crop);
+
+        var presets = Assert.Single(ToolOptionsBarView.ControlsForTest<ComboBox>(bar));
+        Assert.Equal(["Original", "Free", "1:1", "4:5", "16:9", "Custom"], presets.Items);
+        Assert.Equal(
+            ["Straighten", "Delete Cropped Pixels"],
+            ToolOptionsBarView.ControlsForTest<CheckBox>(bar).Select(b => b.Text)
+        );
+    }
+
+    [Fact]
+    public void TickingDeleteCroppedPixelsReachesTheCropViewModel()
+    {
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(manager);
+        manager.Select(ToolId.Crop);
+        var crop = (CropOptionsViewModel)manager.Active.Options!;
+        Assert.False(crop.DeleteCroppedPixels);
+
+        CheckBoxNamed(bar, "Delete Cropped Pixels").IsChecked = true;
+
+        Assert.True(crop.DeleteCroppedPixels);
+    }
+
+    [Fact]
+    public void TickingStraightenReachesTheCropViewModel()
+    {
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(manager);
+        manager.Select(ToolId.Crop);
+        var crop = (CropOptionsViewModel)manager.Active.Options!;
+
+        CheckBoxNamed(bar, "Straighten").IsChecked = true;
+
+        Assert.True(crop.StraightenMode);
+    }
+
+    [Fact]
+    public void TheAspectPresetGoesBothWays()
+    {
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(manager);
+        manager.Select(ToolId.Crop);
+        var crop = (CropOptionsViewModel)manager.Active.Options!;
+        var presets = ToolOptionsBarView.ControlsForTest<ComboBox>(bar)[0];
+
+        presets.SelectedIndex = 4;
+        Assert.Equal(AspectPreset.SixteenNine, crop.Preset);
+
+        crop.Preset = AspectPreset.Square;
+        Assert.Equal(2, presets.SelectedIndex);
+    }
+
+    [Fact]
+    public void TheCustomRatioFieldsGoBothWays()
+    {
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(manager);
+        manager.Select(ToolId.Crop);
+        var crop = (CropOptionsViewModel)manager.Active.Options!;
+        var fields = ToolOptionsBarView.ControlsForTest<NumberInput>(bar);
+
+        fields[0].Value = 7;
+        fields[1].Value = 3;
+        Assert.Equal(7.0, crop.CustomWidth);
+        Assert.Equal(3.0, crop.CustomHeight);
+
+        crop.CustomHeight = 5;
+        Assert.Equal(5.0, fields[1].Value);
+    }
+
+    [Fact]
+    public void ACustomRatioFieldWillNotGoToZeroAndSilentlyDropTheRatio()
+    {
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(manager);
+        manager.Select(ToolId.Crop);
+        var crop = (CropOptionsViewModel)manager.Active.Options!;
+        var width = ToolOptionsBarView.ControlsForTest<NumberInput>(bar)[0];
+        // Moved off the floor first: the field's own no-op-on-equal guard would swallow a write of 0
+        // against a view-model already sitting at 1, and the test would pass without the bound existing.
+        width.Value = 7;
+        Assert.Equal(7.0, crop.CustomWidth);
+
+        width.Value = 0;
+
+        Assert.Equal(1.0, crop.CustomWidth);
+        // Unbounded, a zero width takes RatioFor to null, which degrades Custom to Free with nothing
+        // on screen saying so.
+        Assert.Equal(1.0, crop.RatioFor(AspectPreset.Custom));
+    }
+
+    [Fact]
+    public void TheMoveToolGetsItsAutoSelectToggle()
+    {
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(manager);
+        // Move is the manager's OWN starting tool, so a bar that never rebuilt would show this too.
+        // Leaving and coming back makes the toggle a rebuild's result rather than the starting state.
+        manager.Select(ToolId.Hand);
+        manager.Select(ToolId.Move);
+        var move = (MoveOptionsViewModel)manager.Active.Options!;
+
+        CheckBoxNamed(bar, "Auto-Select").IsChecked = true;
+
+        Assert.True(move.AutoSelect);
+    }
+
+    [Fact]
+    public void SwitchingAwayFromCropReleasesItsPropertyChangedHandler()
+    {
+        var manager = NewAttachedManager();
+        _ = ToolOptionsBarView.Build(manager);
+        manager.Select(ToolId.Crop);
+        var crop = (CropOptionsViewModel)manager.Active.Options!;
+        // CropToolController subscribes to its own options for the app's whole lifetime (its
+        // constructor's remarks say why), so one handler stands even with the tool put away. The strip's
+        // is the second.
+        Assert.Equal(2, SubscriberCount(crop));
+
+        manager.Select(ToolId.Hand);
+
+        Assert.Equal(1, SubscriberCount(crop));
+    }
+
+    [Fact]
+    public void ALiveTransformGestureFillsTheStripTheRailToolLeftEmpty()
+    {
+        var manager = NewAttachedManager();
+        var gesture = NewGesture();
+        var bar = ToolOptionsBarView.Build(manager, gesture);
+        manager.Select(ToolId.Hand);
+        Assert.Empty(bar.Root.Children);
+
+        gesture.Begin();
+
+        var options = (TransformOptionsViewModel)gesture.Options!;
+        var fields = ToolOptionsBarView.ControlsForTest<NumberInput>(bar);
+        Assert.Equal(7, fields.Count);
+        // The strip opens on the layer's own bounds (FakeTransformPort's 100x50), not on zeroes.
+        Assert.Equal(100.0, options.Width, 6);
+        Assert.Equal(100.0, fields[2].Value, 6);
+
+        fields[4].Value = 30;
+        Assert.Equal(30.0, options.AngleDegrees, 6);
+    }
+
+    [Fact]
+    public void TheNumbersGreyWhileTheFrameIsAQuad()
+    {
+        var manager = NewAttachedManager();
+        var gesture = NewGesture();
+        var bar = ToolOptionsBarView.Build(manager, gesture);
+        manager.Select(ToolId.Hand);
+
+        gesture.Begin();
+        var options = (TransformOptionsViewModel)gesture.Options!;
+        Assert.All(
+            ToolOptionsBarView.ControlsForTest<NumberInput>(bar),
+            f => Assert.True(f.Enabled)
+        );
+
+        options.IsNumericEntryEnabled = false;
+        Assert.All(
+            ToolOptionsBarView.ControlsForTest<NumberInput>(bar),
+            f => Assert.False(f.Enabled)
+        );
+
+        gesture.HandleKey(Escape);
+        gesture.Begin(TransformStartMode.Distort);
+        var fields = ToolOptionsBarView.ControlsForTest<NumberInput>(bar);
+        Assert.Equal(7, fields.Count);
+        Assert.All(fields, f => Assert.False(f.Enabled));
+    }
+
+    [Fact]
+    public void TheGestureStripDisplacesTheRailToolsOwn()
+    {
+        var manager = NewAttachedManager();
+        var gesture = NewGesture();
+        var bar = ToolOptionsBarView.Build(manager, gesture);
+        manager.Select(ToolId.Crop);
+
+        gesture.Begin();
+
+        Assert.Empty(ToolOptionsBarView.ControlsForTest<ComboBox>(bar));
+        Assert.Empty(ToolOptionsBarView.ControlsForTest<CheckBox>(bar));
+        Assert.Equal(7, ToolOptionsBarView.ControlsForTest<NumberInput>(bar).Count);
+    }
+
+    [Fact]
+    public void AGestureOverAMarqueeHidesTheCombineModes()
+    {
+        var manager = NewAttachedManager();
+        var gesture = NewGesture();
+        var bar = ToolOptionsBarView.Build(manager, gesture);
+        manager.Select(ToolId.MarqueeRect);
+        Assert.Single(ToolOptionsBarView.ControlsForTest<SegmentedControl>(bar));
+
+        gesture.Begin();
+
+        Assert.Empty(ToolOptionsBarView.ControlsForTest<SegmentedControl>(bar));
+    }
+
+    [Fact]
+    public void EndingTheGestureGivesTheRailToolItsStripBack()
+    {
+        var manager = NewAttachedManager();
+        var gesture = NewGesture();
+        var bar = ToolOptionsBarView.Build(manager, gesture);
+        manager.Select(ToolId.Crop);
+        gesture.Begin();
+
+        gesture.HandleKey(Escape);
+
+        Assert.Single(ToolOptionsBarView.ControlsForTest<ComboBox>(bar));
+        Assert.Equal(2, ToolOptionsBarView.ControlsForTest<CheckBox>(bar).Count);
+    }
+
+    [Fact]
+    public void EndingTheGestureReleasesTheStripsPropertyChangedHandler()
+    {
+        var manager = NewAttachedManager();
+        var gesture = NewGesture();
+        _ = ToolOptionsBarView.Build(manager, gesture);
+        gesture.Begin();
+        var options = (TransformOptionsViewModel)gesture.Options!;
+        // The controller's own handler and the strip's, both live while the gesture is.
+        Assert.Equal(2, SubscriberCount(options));
+
+        gesture.HandleKey(Escape);
+
+        Assert.Equal(0, SubscriberCount(options));
+    }
+
+    [Fact]
+    public void ADetachedBarStopsFollowingTheGesture()
+    {
+        var manager = NewAttachedManager();
+        var gesture = NewGesture();
+        var bar = ToolOptionsBarView.Build(manager, gesture);
+        manager.Select(ToolId.Hand);
+
+        bar.Attachment.Dispose();
+        gesture.Begin();
+
+        Assert.Empty(bar.Root.Children);
+    }
+
+    private static Inline OptionsOf(ToolOptionsBar bar) => (Inline)bar.Root.Children[^1];
+
+    [Fact]
+    public void TheStripStartsWithTheToolsNameAndIsPaddedOffTheEdge()
+    {
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(manager);
+        manager.Select(ToolId.Brush);
+
+        var options = OptionsOf(bar);
+        var chip = Assert.IsAssignableFrom<Control>(options.Children[0]);
+        Assert.Equal(ToolOptionsBarView.ToolChipName, chip.Name);
+        Assert.Contains(ToolOptionsBarView.ControlsForTest<Label>(bar), l => l.Text == "Brush");
+        Assert.Equal(ThemeManager.Current.SpacingMd, options.Padding.Left);
+    }
+
+    [Fact]
+    public void BrushSizeIsAPixelFieldAndEverySliderShowsItsValue()
+    {
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(manager);
+        manager.Select(ToolId.Brush);
+
+        var fields = ToolOptionsBarView.ControlsForTest<ValueField>(bar);
+        Assert.Equal("20 px", fields[0].Text); // Size, BrushOptionsViewModel's default
+        Assert.Equal(3, ToolOptionsBarView.ControlsForTest<Slider>(bar).Count); // Hardness, Opacity, Flow
+        Assert.Equal(4, fields.Count); // Size + one per slider
+        Assert.Equal("100%", fields[1].Text); // Hardness 1.0
+    }
+
+    [Fact]
+    public void TypingAHardnessValueMovesTheViewModel()
+    {
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(manager);
+        manager.Select(ToolId.Brush);
+        var hardness = ToolOptionsBarView.ControlsForTest<ValueField>(bar)[1];
+
+        hardness.SetTextForHostTest("40%");
+        hardness.BlurForHostTest();
+
+        Assert.Equal(0.4, ((BrushOptionsViewModel)manager.Active.Options!).Hardness, 3);
+    }
+
+    [Fact]
+    public void SeparatorsSplitTheBrushGroups()
+    {
+        // After the chip, and between Size · Hardness and Opacity · Flow.
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(manager);
+        manager.Select(ToolId.Brush);
+        Assert.Equal(2, ToolOptionsBarView.ControlsForTest<Divider>(bar).Count);
+    }
+
+    [Fact]
+    public void TheTypeColourIsASwatchWithoutAHexField()
+    {
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(manager);
+        manager.Select(ToolId.Type);
+        Assert.False(
+            Assert.Single(ToolOptionsBarView.ControlsForTest<ColorPicker>(bar)).ShowHexInput
+        );
+    }
+
+    [Fact]
+    public void ATransformFieldShowsTwoDecimalsAndNeverWritesItsRoundingBack()
+    {
+        var manager = NewAttachedManager();
+        var gesture = NewGesture();
+        var bar = ToolOptionsBarView.Build(manager, gesture);
+        manager.Select(ToolId.Hand);
+        gesture.Begin();
+        var options = (TransformOptionsViewModel)gesture.Options!;
+        options.Width = 300.00000000000006;
+        var width = ToolOptionsBarView.ControlsForTest<ValueField>(bar)[2];
+
+        Assert.Equal("300.00", width.Text);
+        width.BlurForHostTest();
+        Assert.Equal(300.00000000000006, options.Width);
+    }
+
+    private static readonly KeyChord Escape = new(0x1B, false, false, false);
+
+    private static FreeTransformController NewGesture() =>
+        new(
+            () => new FakeTransformPort(),
+            () => new LayerId(1),
+            () => new FakeSelectionPort { HasSelection = false }
+        );
+
+    private static CheckBox CheckBoxNamed(ToolOptionsBar bar, string text) =>
+        ToolOptionsBarView.ControlsForTest<CheckBox>(bar).Single(b => b.Text == text);
+
+    private static int SubscriberCount(ObservableObject model)
+    {
+        var field = typeof(ObservableObject).GetField(
+            nameof(ObservableObject.PropertyChanged),
+            BindingFlags.NonPublic | BindingFlags.Instance
+        );
+        var handler = (PropertyChangedEventHandler?)field!.GetValue(model);
+        return handler?.GetInvocationList().Length ?? 0;
+    }
+}

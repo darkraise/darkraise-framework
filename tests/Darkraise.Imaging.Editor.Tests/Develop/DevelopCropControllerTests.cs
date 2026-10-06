@@ -1,0 +1,139 @@
+using Darkraise.Imaging.Editor.Canvas;
+using Darkraise.Imaging.Editor.Develop;
+using Darkraise.Imaging.Editor.Input;
+using Darkraise.Imaging.Editor.Panels;
+using Darkraise.Imaging.Editor.Testing.Fakes;
+using Darkraise.Imaging.Primitives;
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
+using Xunit;
+
+namespace Darkraise.Imaging.Editor.Tests.Develop;
+
+using Color = Darkraise.Win32UI.Graphics.Color;
+
+public sealed class DevelopCropControllerTests
+{
+    private static CanvasPointerEvent At(double x, double y) =>
+        new(new PointD(x, y), new PointD(x, y), PointerButton.Left, KeyModifiers.None, 1);
+
+    private static (
+        DevelopCropController Tool,
+        DevelopPanelViewModel Model,
+        FakeDevelopPort Port
+    ) Open()
+    {
+        var port = new FakeDevelopPort();
+        var model = new DevelopPanelViewModel(port);
+        model.CropMode = true;
+        model.SetCrop(0, new RectD(200, 250, 200, 120));
+        var tool = new DevelopCropController(
+            model,
+            () => new CanvasViewState(1.0, new PointD(0, 0))
+        );
+        return (tool, model, port);
+    }
+
+    private static void Drag(DevelopCropController tool, PointD from, PointD to)
+    {
+        tool.PointerDown(At(from.X, from.Y));
+        tool.PointerMove(At(to.X, to.Y));
+        tool.PointerUp(At(to.X, to.Y));
+    }
+
+    [Fact]
+    public void DraggingInside_MovesTheFrame()
+    {
+        var (tool, model, _) = Open();
+        Drag(tool, new PointD(300, 300), new PointD(320, 290));
+        Assert.Equal(new RectD(220, 240, 200, 120), model.Crop.Frame);
+    }
+
+    [Fact]
+    public void DraggingACornerHandle_ResizesFromTheOppositeCorner()
+    {
+        var (tool, model, _) = Open();
+        Drag(tool, new PointD(400, 370), new PointD(430, 390));
+        Assert.Equal(new RectD(200, 250, 230, 140), model.Crop.Frame);
+    }
+
+    [Fact]
+    public void DraggingOutside_TurnsThePhotograph_AndKeepsTheFrameInside()
+    {
+        var (tool, model, _) = Open();
+        Drag(tool, new PointD(500, 310), new PointD(500, 340));
+        Assert.True(model.Crop.AngleDegrees > 0);
+        Assert.True(
+            CropFrameMath.FrameInside(model.OrientedSize, model.Crop.AngleDegrees, model.Crop.Frame)
+        );
+    }
+
+    [Fact]
+    public void TheLevelTool_SetsTheAngle_AndTurnsItselfOff()
+    {
+        var (tool, model, _) = Open();
+        model.Straightening = true;
+        double rad = 4 * Math.PI / 180;
+        Drag(
+            tool,
+            new PointD(100, 300),
+            new PointD(100 + 200 * Math.Cos(rad), 300 + 200 * Math.Sin(rad))
+        );
+        Assert.Equal(-4, model.Crop.AngleDegrees, 6);
+        Assert.False(model.Straightening);
+    }
+
+    [Fact]
+    public void EnterApplies_AndEscapeCancels()
+    {
+        var (tool, model, port) = Open();
+        Assert.True(tool.HandleKey(new KeyChord(0x0D, false, false, false)));
+        Assert.False(model.CropMode);
+
+        model.CropMode = true;
+        model.CropAngle = 6;
+        Assert.True(tool.HandleKey(new KeyChord(0x1B, false, false, false)));
+        Assert.False(model.CropMode);
+        Assert.Equal(0, port.CropPosts[^1].Crop.AngleDegrees);
+    }
+
+    [Fact]
+    public void AFramePartlyOutside_IsShrunkInByTheFirstGesture()
+    {
+        var port = new FakeDevelopPort
+        {
+            Crop = new Darkraise.Imaging.Develop.DevelopCrop(0, new RectD(20, 100, 300, 200)),
+        };
+        var model = new DevelopPanelViewModel(port);
+        model.CropMode = true;
+        var tool = new DevelopCropController(
+            model,
+            () => new CanvasViewState(1.0, new PointD(0, 0))
+        );
+        Drag(tool, new PointD(170, 200), new PointD(175, 200));
+        Assert.True(CropFrameMath.FrameInside(model.OrientedSize, 0, model.Crop.Frame));
+    }
+
+    [Fact]
+    public void EscapeMidDrag_EndsTheGesture()
+    {
+        var (tool, model, _) = Open();
+        tool.PointerDown(At(300, 300));
+        tool.PointerMove(At(320, 290));
+        Assert.True(tool.HandleKey(new KeyChord(0x1B, false, false, false)));
+        var cancelled = model.Crop;
+        tool.PointerMove(At(340, 280));
+        tool.PointerUp(At(340, 280));
+        Assert.False(model.CropMode);
+        Assert.Equal(cancelled, model.Crop);
+    }
+
+    [Fact]
+    public void TheOverlay_DimsAroundTheFrame()
+    {
+        var (tool, _, _) = Open();
+        var dc = new RecordingDrawingContext();
+        tool.PaintOverlay(dc, new CanvasViewState(1.0, new PointD(0, 0)), 1.0);
+        Assert.Equal(4, dc.Fills.Count(f => f.Color == new Color(0, 0, 0, 128)));
+    }
+}
