@@ -1,6 +1,6 @@
+using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Editor.Testing.Fakes;
-using Darkraise.Imaging.Develop;
 using Darkraise.Win32UI.Controls;
 using Xunit;
 
@@ -8,20 +8,13 @@ namespace Darkraise.Imaging.Editor.Tests.Panels;
 
 public sealed class DevelopPanelCropSectionTests
 {
-    private static (
-        Panel Host,
-        DevelopPanelViewModel Model,
-        FakeDevelopPort Port,
-        IDisposable View
-    ) Attach()
+    private static (Panel Host, DevelopPanelViewModel Model, FakeDevelopPort Port, IDisposable View) Attach()
     {
         var host = new Panel();
         var port = new FakeDevelopPort();
         var model = new DevelopPanelViewModel(port);
         var presets = new DevelopPresetsViewModel(
-            new DevelopPresetStore(
-                Path.Combine(Path.GetTempPath(), "df-develop-crop-" + Path.GetRandomFileName())
-            ),
+            new DevelopPresetStore(Path.Combine(Path.GetTempPath(), "df-develop-crop-" + Path.GetRandomFileName())),
             model,
             DevelopPresetSourceKind.Any,
             _ => { }

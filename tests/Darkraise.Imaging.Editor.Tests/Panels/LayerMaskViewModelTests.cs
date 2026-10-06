@@ -1,10 +1,10 @@
 using System.Reflection;
-using Darkraise.Imaging.Editor.Panels;
-using Darkraise.Imaging.Editor.Ports;
-using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Adjustments;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
+using Darkraise.Imaging.Editor.Panels;
+using Darkraise.Imaging.Editor.Ports;
+using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Ops.Paint;
 using Xunit;
 
@@ -59,11 +59,9 @@ public sealed class LayerMaskViewModelTests
     /// already exercise, rather than inventing new ones. The tree is returned too, standing in for the
     /// sketch's parameterless ReprojectWith: a test reprojects by calling tree.Publish again directly.
     /// </summary>
-    private static (
-        LayersPanelViewModel Model,
-        FakeLayerEditPort Edit,
-        FakeLayerTreeSource Tree
-    ) NewModel(IEnumerable<LayerRowInfo> rows)
+    private static (LayersPanelViewModel Model, FakeLayerEditPort Edit, FakeLayerTreeSource Tree) NewModel(
+        IEnumerable<LayerRowInfo> rows
+    )
     {
         var tree = new FakeLayerTreeSource();
         var edit = new FakeLayerEditPort();
@@ -79,26 +77,14 @@ public sealed class LayerMaskViewModelTests
     /// command the view-model issued, matching ClipToBelowTests.Unpack's precedent for
     /// SetLayerPropertiesCommand.
     /// </summary>
-    private static (LayerId Target, bool? Enabled, bool? Linked) UnpackMaskState(
-        DocumentCommand command
-    )
+    private static (LayerId Target, bool? Enabled, bool? Linked) UnpackMaskState(DocumentCommand command)
     {
         var cmd = Assert.IsType<SetLayerMaskStateCommand>(command);
-        var fields = typeof(SetLayerMaskStateCommand).GetFields(
-            BindingFlags.NonPublic | BindingFlags.Instance
-        );
+        var fields = typeof(SetLayerMaskStateCommand).GetFields(BindingFlags.NonPublic | BindingFlags.Instance);
         var idField = fields.Single(f => f.FieldType == typeof(LayerId));
-        var enabledField = fields.Single(f =>
-            f.FieldType == typeof(bool?) && f.Name.Contains("Enabled")
-        );
-        var linkedField = fields.Single(f =>
-            f.FieldType == typeof(bool?) && f.Name.Contains("Linked")
-        );
-        return (
-            (LayerId)idField.GetValue(cmd)!,
-            (bool?)enabledField.GetValue(cmd),
-            (bool?)linkedField.GetValue(cmd)
-        );
+        var enabledField = fields.Single(f => f.FieldType == typeof(bool?) && f.Name.Contains("Enabled"));
+        var linkedField = fields.Single(f => f.FieldType == typeof(bool?) && f.Name.Contains("Linked"));
+        return ((LayerId)idField.GetValue(cmd)!, (bool?)enabledField.GetValue(cmd), (bool?)linkedField.GetValue(cmd));
     }
 
     [Fact]
@@ -109,10 +95,7 @@ public sealed class LayerMaskViewModelTests
         model.Select(A, additive: false);
         model.Select(B, additive: true);
 
-        await model.AddMaskAsync(
-            new MaskInitialContent.RevealAll(),
-            TestContext.Current.CancellationToken
-        );
+        await model.AddMaskAsync(new MaskInitialContent.RevealAll(), TestContext.Current.CancellationToken);
 
         Assert.Equal(2, edit.Commands.OfType<AddLayerMaskCommand>().Count());
     }
@@ -123,10 +106,7 @@ public sealed class LayerMaskViewModelTests
         var (model, edit, _) = NewModel([RowWithoutMask(A)]);
         using var _model = model;
 
-        var result = await model.AddMaskAsync(
-            new MaskInitialContent.RevealAll(),
-            TestContext.Current.CancellationToken
-        );
+        var result = await model.AddMaskAsync(new MaskInitialContent.RevealAll(), TestContext.Current.CancellationToken);
 
         Assert.False(result.Succeeded);
         Assert.Empty(edit.Commands);
@@ -434,10 +414,7 @@ public sealed class LayerMaskViewModelTests
     [Fact]
     public void ActiveFocus_TracksTheFirstSelectedRow()
     {
-        var (model, _, _) = NewModel([
-            RowWithMask(A, enabled: true, linked: true),
-            RowWithMask(B, enabled: true, linked: true),
-        ]);
+        var (model, _, _) = NewModel([RowWithMask(A, enabled: true, linked: true), RowWithMask(B, enabled: true, linked: true)]);
         using var _model = model;
         model.Select(A, additive: false);
         model.SetFocus(A, MaskFocus.Mask);

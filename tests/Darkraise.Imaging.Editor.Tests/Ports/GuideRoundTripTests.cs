@@ -1,8 +1,8 @@
-using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
+using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Primitives;
 using Xunit;
 
@@ -23,8 +23,7 @@ public sealed class GuideRoundTripTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     /// <summary>
     /// Both orientations, and fractional positions rather than round numbers: a serializer that wrote

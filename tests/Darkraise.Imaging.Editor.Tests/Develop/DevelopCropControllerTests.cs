@@ -17,20 +17,13 @@ public sealed class DevelopCropControllerTests
     private static CanvasPointerEvent At(double x, double y) =>
         new(new PointD(x, y), new PointD(x, y), PointerButton.Left, KeyModifiers.None, 1);
 
-    private static (
-        DevelopCropController Tool,
-        DevelopPanelViewModel Model,
-        FakeDevelopPort Port
-    ) Open()
+    private static (DevelopCropController Tool, DevelopPanelViewModel Model, FakeDevelopPort Port) Open()
     {
         var port = new FakeDevelopPort();
         var model = new DevelopPanelViewModel(port);
         model.CropMode = true;
         model.SetCrop(0, new RectD(200, 250, 200, 120));
-        var tool = new DevelopCropController(
-            model,
-            () => new CanvasViewState(1.0, new PointD(0, 0))
-        );
+        var tool = new DevelopCropController(model, () => new CanvasViewState(1.0, new PointD(0, 0)));
         return (tool, model, port);
     }
 
@@ -63,9 +56,7 @@ public sealed class DevelopCropControllerTests
         var (tool, model, _) = Open();
         Drag(tool, new PointD(500, 310), new PointD(500, 340));
         Assert.True(model.Crop.AngleDegrees > 0);
-        Assert.True(
-            CropFrameMath.FrameInside(model.OrientedSize, model.Crop.AngleDegrees, model.Crop.Frame)
-        );
+        Assert.True(CropFrameMath.FrameInside(model.OrientedSize, model.Crop.AngleDegrees, model.Crop.Frame));
     }
 
     [Fact]
@@ -74,11 +65,7 @@ public sealed class DevelopCropControllerTests
         var (tool, model, _) = Open();
         model.Straightening = true;
         double rad = 4 * Math.PI / 180;
-        Drag(
-            tool,
-            new PointD(100, 300),
-            new PointD(100 + 200 * Math.Cos(rad), 300 + 200 * Math.Sin(rad))
-        );
+        Drag(tool, new PointD(100, 300), new PointD(100 + 200 * Math.Cos(rad), 300 + 200 * Math.Sin(rad)));
         Assert.Equal(-4, model.Crop.AngleDegrees, 6);
         Assert.False(model.Straightening);
     }
@@ -100,16 +87,10 @@ public sealed class DevelopCropControllerTests
     [Fact]
     public void AFramePartlyOutside_IsShrunkInByTheFirstGesture()
     {
-        var port = new FakeDevelopPort
-        {
-            Crop = new Darkraise.Imaging.Develop.DevelopCrop(0, new RectD(20, 100, 300, 200)),
-        };
+        var port = new FakeDevelopPort { Crop = new Darkraise.Imaging.Develop.DevelopCrop(0, new RectD(20, 100, 300, 200)) };
         var model = new DevelopPanelViewModel(port);
         model.CropMode = true;
-        var tool = new DevelopCropController(
-            model,
-            () => new CanvasViewState(1.0, new PointD(0, 0))
-        );
+        var tool = new DevelopCropController(model, () => new CanvasViewState(1.0, new PointD(0, 0)));
         Drag(tool, new PointD(170, 200), new PointD(175, 200));
         Assert.True(CropFrameMath.FrameInside(model.OrientedSize, 0, model.Crop.Frame));
     }

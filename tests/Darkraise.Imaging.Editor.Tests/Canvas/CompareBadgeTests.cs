@@ -71,8 +71,7 @@ public sealed class CompareBadgeTests
         Assert.Empty(off.Texts);
     }
 
-    private static CanvasControl NewCanvas() =>
-        new(post: _ => { }) { Width = LogicalWidth, Height = LogicalHeight };
+    private static CanvasControl NewCanvas() => new(post: _ => { }) { Width = LogicalWidth, Height = LogicalHeight };
 
     private static EditorDocument NewWorkspace(FakeDocumentSurface surface) =>
         new(surface, "photo.jpg", post: action => action());

@@ -12,9 +12,7 @@ public sealed class GridScaleTests
     [Fact]
     public void CellEdgesLandOnTheSpacingAndSubdivisionsDivideThem()
     {
-        var lines = GridScale
-            .Lines(0, 200, scale: 1.0, spacingDocumentPx: 20, subdivisions: 4)
-            .ToList();
+        var lines = GridScale.Lines(0, 200, scale: 1.0, spacingDocumentPx: 20, subdivisions: 4).ToList();
 
         Assert.Equal(
             [0.0, 20.0, 40.0, 60.0, 80.0, 100.0, 120.0, 140.0, 160.0, 180.0, 200.0],
@@ -34,16 +32,11 @@ public sealed class GridScaleTests
     [Fact]
     public void TheGridStaysPutUnderAScrolledView()
     {
-        var lines = GridScale
-            .Lines(37, 200, scale: 1.0, spacingDocumentPx: 20, subdivisions: 1)
-            .ToList();
+        var lines = GridScale.Lines(37, 200, scale: 1.0, spacingDocumentPx: 20, subdivisions: 1).ToList();
 
         // The span runs 37..237, so the first line is the next multiple of twenty past the edge and the
         // last is the final one inside it — neither is anchored to where the view starts.
-        Assert.Equal(
-            [40.0, 60.0, 80.0, 100.0, 120.0, 140.0, 160.0, 180.0, 200.0, 220.0],
-            lines.Select(l => l.DocumentPosition)
-        );
+        Assert.Equal([40.0, 60.0, 80.0, 100.0, 120.0, 140.0, 160.0, 180.0, 200.0, 220.0], lines.Select(l => l.DocumentPosition));
     }
 
     /// <summary>
@@ -55,9 +48,7 @@ public sealed class GridScaleTests
     public void SubdivisionsDropOutBeforeTheCellEdgesDo()
     {
         // 20 px cells at 25%: cells are 5 px apart on screen, subdivisions would be 1.25.
-        var lines = GridScale
-            .Lines(0, 400, scale: 0.25, spacingDocumentPx: 20, subdivisions: 4)
-            .ToList();
+        var lines = GridScale.Lines(0, 400, scale: 0.25, spacingDocumentPx: 20, subdivisions: 4).ToList();
 
         Assert.NotEmpty(lines);
         Assert.All(lines, l => Assert.True(l.IsMajor));
@@ -80,9 +71,7 @@ public sealed class GridScaleTests
     [Fact]
     public void EverythingIsDrawnWhenTheViewIsZoomedIn()
     {
-        var lines = GridScale
-            .Lines(0, 800, scale: 8.0, spacingDocumentPx: 20, subdivisions: 4)
-            .ToList();
+        var lines = GridScale.Lines(0, 800, scale: 8.0, spacingDocumentPx: 20, subdivisions: 4).ToList();
 
         Assert.Contains(lines, l => !l.IsMajor);
         Assert.Contains(lines, l => l.IsMajor);
@@ -93,12 +82,7 @@ public sealed class GridScaleTests
     [InlineData(1.0, 0.0, 20, 4)]
     [InlineData(1.0, 400.0, 0, 4)]
     [InlineData(1.0, 400.0, 20, 0)]
-    public void ADegenerateGridYieldsNothingRatherThanSpinning(
-        double scale,
-        double length,
-        int spacing,
-        int subdivisions
-    )
+    public void ADegenerateGridYieldsNothingRatherThanSpinning(double scale, double length, int spacing, int subdivisions)
     {
         Assert.Empty(GridScale.Lines(0, length, scale, spacing, subdivisions));
     }

@@ -11,34 +11,18 @@ namespace Darkraise.Imaging.Editor.Tests.Tools;
 
 public sealed class ToolManagerTests
 {
-    private static (
-        ToolManager Manager,
-        CommandDispatcher Dispatcher,
-        Box<CanvasViewState> View
-    ) New(double scale = 1.0)
+    private static (ToolManager Manager, CommandDispatcher Dispatcher, Box<CanvasViewState> View) New(double scale = 1.0)
     {
         var view = new Box<CanvasViewState>(new CanvasViewState(scale, new PointD(0, 0)));
         var dispatcher = new CommandDispatcher();
-        var context = new ToolContext(
-            () => view.Value,
-            v => view.Value = v,
-            new ToolColorState(),
-            () => null,
-            () => null
-        );
+        var context = new ToolContext(() => view.Value, v => view.Value = v, new ToolColorState(), () => null, () => null);
         return (new ToolManager(dispatcher, context), dispatcher, view);
     }
 
     private static ToolManager Over(CommandDispatcher dispatcher)
     {
         var view = new Box<CanvasViewState>(new CanvasViewState(1.0, new PointD(0, 0)));
-        var context = new ToolContext(
-            () => view.Value,
-            v => view.Value = v,
-            new ToolColorState(),
-            () => null,
-            () => null
-        );
+        var context = new ToolContext(() => view.Value, v => view.Value = v, new ToolColorState(), () => null, () => null);
         return new ToolManager(dispatcher, context);
     }
 
@@ -228,10 +212,7 @@ public sealed class ToolManagerTests
         foreach (var id in Enum.GetValues<CommandId>())
             // ToolQuickMask keeps its name for the Q chord, but toggles a mode of the document the shell owns
             // rather than selecting a tool (v0.34 D95), so it is the one Tool* command with no rail group.
-            if (
-                id.ToString().StartsWith("Tool", StringComparison.Ordinal)
-                && id != CommandId.ToolQuickMask
-            )
+            if (id.ToString().StartsWith("Tool", StringComparison.Ordinal) && id != CommandId.ToolQuickMask)
                 Assert.Contains(id, railCommands); // no orphan Tool* command
         Assert.DoesNotContain(CommandId.ToolQuickMask, railCommands);
     }
@@ -367,24 +348,12 @@ public sealed class ToolManagerTests
         );
         manager.Select(ToolId.MarqueeRect);
         manager.Active.PointerDown(
-            new CanvasPointerEvent(
-                new PointD(0, 0),
-                new PointD(0, 0),
-                PointerButton.Left,
-                KeyModifiers.None,
-                1
-            )
+            new CanvasPointerEvent(new PointD(0, 0), new PointD(0, 0), PointerButton.Left, KeyModifiers.None, 1)
         );
 
         manager.CancelActiveGesture();
         manager.Active.PointerUp(
-            new CanvasPointerEvent(
-                new PointD(50, 50),
-                new PointD(50, 50),
-                PointerButton.Left,
-                KeyModifiers.None,
-                1
-            )
+            new CanvasPointerEvent(new PointD(50, 50), new PointD(50, 50), PointerButton.Left, KeyModifiers.None, 1)
         );
 
         // A document switch mid-drag must leave nothing behind on either document.
@@ -414,22 +383,10 @@ public sealed class ToolManagerTests
         // and a controller left without its ToolContext would silently do nothing.
         Assert.Equal(ToolId.MarqueeRect, manager.Active.Id);
         manager.Active.PointerDown(
-            new CanvasPointerEvent(
-                new PointD(0, 0),
-                new PointD(0, 0),
-                PointerButton.Left,
-                KeyModifiers.None,
-                1
-            )
+            new CanvasPointerEvent(new PointD(0, 0), new PointD(0, 0), PointerButton.Left, KeyModifiers.None, 1)
         );
         manager.Active.PointerUp(
-            new CanvasPointerEvent(
-                new PointD(50, 50),
-                new PointD(50, 50),
-                PointerButton.Left,
-                KeyModifiers.None,
-                1
-            )
+            new CanvasPointerEvent(new PointD(50, 50), new PointD(50, 50), PointerButton.Left, KeyModifiers.None, 1)
         );
         Assert.Single(port.Shapes);
     }

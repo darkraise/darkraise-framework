@@ -19,16 +19,9 @@ namespace Darkraise.Imaging.Editor.Tests.Input;
 /// </summary>
 public sealed class ShortcutOverrideTests
 {
-    private sealed record Harness(
-        ShortcutManager Manager,
-        CommandDispatcher Dispatcher,
-        List<CommandId> Invoked
-    );
+    private sealed record Harness(ShortcutManager Manager, CommandDispatcher Dispatcher, List<CommandId> Invoked);
 
-    private static Harness NewManager(
-        ImmutableDictionary<string, string?>? overrides = null,
-        params CommandId[] register
-    )
+    private static Harness NewManager(ImmutableDictionary<string, string?>? overrides = null, params CommandId[] register)
     {
         var invoked = new List<CommandId>();
         var dispatcher = new CommandDispatcher();
@@ -45,16 +38,11 @@ public sealed class ShortcutOverrideTests
             );
         }
 
-        return new Harness(
-            new ShortcutManager(dispatcher, () => false, overrides),
-            dispatcher,
-            invoked
-        );
+        return new Harness(new ShortcutManager(dispatcher, () => false, overrides), dispatcher, invoked);
     }
 
-    private static ImmutableDictionary<string, string?> Map(
-        params (CommandId Command, string? Chord)[] rows
-    ) => rows.ToImmutableDictionary(r => r.Command.ToString(), r => r.Chord);
+    private static ImmutableDictionary<string, string?> Map(params (CommandId Command, string? Chord)[] rows) =>
+        rows.ToImmutableDictionary(r => r.Command.ToString(), r => r.Chord);
 
     [Fact]
     public void AnOverride_MovesTheCommandToTheNewChord()
@@ -86,11 +74,7 @@ public sealed class ShortcutOverrideTests
     [Fact]
     public void AnOverride_OntoAnotherCommandsChord_DisplacesIt()
     {
-        var h = NewManager(
-            Map((CommandId.ToolBrush, "E")),
-            CommandId.ToolBrush,
-            CommandId.ToolEraser
-        );
+        var h = NewManager(Map((CommandId.ToolBrush, "E")), CommandId.ToolBrush, CommandId.ToolEraser);
 
         Assert.True(h.Manager.Process(KeyChord.Parse("E")));
         Assert.Equal([CommandId.ToolBrush], h.Invoked);
@@ -114,11 +98,7 @@ public sealed class ShortcutOverrideTests
     [Fact]
     public void AMalformedOverride_IsIgnored_AndTheRestOfTheTableStillWorks()
     {
-        var h = NewManager(
-            Map((CommandId.ToolBrush, "not a chord")),
-            CommandId.ToolBrush,
-            CommandId.ToolEraser
-        );
+        var h = NewManager(Map((CommandId.ToolBrush, "not a chord")), CommandId.ToolBrush, CommandId.ToolEraser);
 
         Assert.True(h.Manager.Process(KeyChord.Parse("B")));
         Assert.True(h.Manager.Process(KeyChord.Parse("E")));

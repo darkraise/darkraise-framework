@@ -29,14 +29,8 @@ public sealed class ShortcutManagerTests
         Assert.Equal(new KeyChord(0xBB, true, false, false), byCommand[CommandId.ZoomIn].Chord); // VK_OEM_PLUS
         Assert.Equal(new KeyChord(0xBD, true, false, false), byCommand[CommandId.ZoomOut].Chord); // VK_OEM_MINUS
         Assert.Equal(new KeyChord(0xDE, true, false, false), byCommand[CommandId.ToggleGrid].Chord); // VK_OEM_7, needs H2-03
-        Assert.Equal(
-            new KeyChord(0xBA, true, false, false),
-            byCommand[CommandId.ToggleGuides].Chord
-        ); // VK_OEM_1
-        Assert.Equal(
-            new KeyChord(0x20, false, false, false),
-            byCommand[CommandId.TemporaryPan].Chord
-        ); // VK_SPACE
+        Assert.Equal(new KeyChord(0xBA, true, false, false), byCommand[CommandId.ToggleGuides].Chord); // VK_OEM_1
+        Assert.Equal(new KeyChord(0x20, false, false, false), byCommand[CommandId.TemporaryPan].Chord); // VK_SPACE
     }
 
     [Fact]
@@ -290,11 +284,7 @@ public sealed class ShortcutManagerTests
     {
         // Nothing registered is not "unavailable": it is not wired in this window at all.
         var unavailable = new List<CommandId>();
-        var mgr = new ShortcutManager(
-            new CommandDispatcher(),
-            () => false,
-            onUnavailable: unavailable.Add
-        );
+        var mgr = new ShortcutManager(new CommandDispatcher(), () => false, onUnavailable: unavailable.Add);
         Assert.False(mgr.Process(KeyChord.Parse("Ctrl+S")));
         Assert.Empty(unavailable);
     }
@@ -305,12 +295,7 @@ public sealed class ShortcutManagerTests
         var unavailable = new List<CommandId>();
         var d = new CommandDispatcher();
         d.Register(CommandId.Save, () => Task.CompletedTask, () => false);
-        var mgr = new ShortcutManager(
-            d,
-            () => false,
-            onUnavailable: unavailable.Add,
-            isModalOpen: () => true
-        );
+        var mgr = new ShortcutManager(d, () => false, onUnavailable: unavailable.Add, isModalOpen: () => true);
         Assert.False(mgr.Process(KeyChord.Parse("Ctrl+S")));
         Assert.Empty(unavailable);
     }

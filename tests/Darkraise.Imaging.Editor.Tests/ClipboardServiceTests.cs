@@ -1,9 +1,9 @@
-using Darkraise.Imaging.Editor;
-using Darkraise.Imaging.Editor.Ports;
-using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor;
+using Darkraise.Imaging.Editor.Ports;
+using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Clipboard;
 using Darkraise.Imaging.Primitives;
@@ -62,9 +62,7 @@ public sealed class ClipboardServiceTests
         ClipboardFormat expected
     )
     {
-        var transport = new FakeClipboardTransport()
-            .Offer(alsoOffered, Marker(alsoOffered))
-            .Offer(preferred, Marker(preferred));
+        var transport = new FakeClipboardTransport().Offer(alsoOffered, Marker(alsoOffered)).Offer(preferred, Marker(preferred));
         var port = new FakeClipboardPort();
 
         using var result = await Create(transport, port).TryReadAsync(Ct);
@@ -98,10 +96,7 @@ public sealed class ClipboardServiceTests
     [Fact]
     public async Task TryRead_PrefersAnImageOverDroppedFiles()
     {
-        var transport = new FakeClipboardTransport { Paths = ["dropped.png"] }.Offer(
-            ClipboardSourceFormat.Dib,
-            9
-        );
+        var transport = new FakeClipboardTransport { Paths = ["dropped.png"] }.Offer(ClipboardSourceFormat.Dib, 9);
         var port = new FakeClipboardPort();
 
         using var result = await Create(transport, port).TryReadAsync(Ct);
@@ -241,8 +236,7 @@ public sealed class ClipboardServiceTests
         transport.Offer(ClipboardSourceFormat.Png, 5);
         var delays = new List<TimeSpan>();
 
-        using var result = await Create(transport, new FakeClipboardPort(), delays)
-            .TryReadAsync(Ct);
+        using var result = await Create(transport, new FakeClipboardPort(), delays).TryReadAsync(Ct);
 
         Assert.NotNull(result);
         Assert.Equal(1, transport.AvailableCalls);
@@ -253,15 +247,10 @@ public sealed class ClipboardServiceTests
     [Fact]
     public async Task TryRead_RetriesThePathReadItself_NotOnlyTheFormatProbe()
     {
-        var transport = new FakeClipboardTransport
-        {
-            Paths = ["a.png"],
-            BusyReadFailuresRemaining = 2,
-        };
+        var transport = new FakeClipboardTransport { Paths = ["a.png"], BusyReadFailuresRemaining = 2 };
         var delays = new List<TimeSpan>();
 
-        using var result = await Create(transport, new FakeClipboardPort(), delays)
-            .TryReadAsync(Ct);
+        using var result = await Create(transport, new FakeClipboardPort(), delays).TryReadAsync(Ct);
 
         Assert.NotNull(result);
         Assert.Equal(["a.png"], result.FilePaths.ToArray());
@@ -284,10 +273,7 @@ public sealed class ClipboardServiceTests
         var transport = new FakeClipboardTransport { BusyFailuresRemaining = 1 };
         transport.Offer(ClipboardSourceFormat.Png, 8);
 
-        using var result = await new ClipboardService(
-            transport,
-            new FakeClipboardPort()
-        ).TryReadAsync(Ct);
+        using var result = await new ClipboardService(transport, new FakeClipboardPort()).TryReadAsync(Ct);
 
         Assert.NotNull(result);
         Assert.Equal(2, transport.AvailableCalls);
@@ -348,10 +334,7 @@ public sealed class ClipboardServiceTests
     [Fact]
     public void HasContent_IsTrueForFilesAlone_WhereHasImageIsFalse()
     {
-        var service = Create(
-            new FakeClipboardTransport { Paths = ["a.png"] },
-            new FakeClipboardPort()
-        );
+        var service = Create(new FakeClipboardTransport { Paths = ["a.png"] }, new FakeClipboardPort());
 
         Assert.True(service.HasContent());
         Assert.False(service.HasImage());
@@ -404,24 +387,16 @@ public sealed class ClipboardServiceTests
     public async Task TryRead_PropagatesADecodeRejection()
     {
         var transport = new FakeClipboardTransport().Offer(ClipboardSourceFormat.Dib, 1, 2, 3);
-        var port = new FakeClipboardPort
-        {
-            DecodeFailure = new MalformedFileException("truncated DIB header"),
-        };
+        var port = new FakeClipboardPort { DecodeFailure = new MalformedFileException("truncated DIB header") };
 
-        await Assert.ThrowsAsync<MalformedFileException>(async () =>
-            await Create(transport, port).TryReadAsync(Ct)
-        );
+        await Assert.ThrowsAsync<MalformedFileException>(async () => await Create(transport, port).TryReadAsync(Ct));
     }
 
     [Fact]
     public async Task TryGetImageSize_IsNull_WhenTheDecodeRejectsThePayload()
     {
         var transport = new FakeClipboardTransport().Offer(ClipboardSourceFormat.Dib, 1, 2, 3);
-        var port = new FakeClipboardPort
-        {
-            DecodeFailure = new MalformedFileException("truncated DIB header"),
-        };
+        var port = new FakeClipboardPort { DecodeFailure = new MalformedFileException("truncated DIB header") };
 
         Assert.Null(await Create(transport, port).TryGetImageSizeAsync(Ct));
     }
@@ -440,10 +415,7 @@ public sealed class ClipboardServiceTests
     [Theory]
     [InlineData(CopyMode.ActiveLayer, ClipboardScope.ActiveLayerInSelection)]
     [InlineData(CopyMode.Merged, ClipboardScope.MergedInSelection)]
-    public async Task Copy_MapsModeToScope_AndPublishesTheEncodedPayload(
-        CopyMode mode,
-        ClipboardScope expected
-    )
+    public async Task Copy_MapsModeToScope_AndPublishesTheEncodedPayload(CopyMode mode, ClipboardScope expected)
     {
         var transport = new FakeClipboardTransport();
         var port = new FakeClipboardPort();
@@ -466,10 +438,7 @@ public sealed class ClipboardServiceTests
         var port = new FakeClipboardPort();
         var delays = new List<TimeSpan>();
 
-        Assert.True(
-            await Create(transport, port, delays)
-                .CopyAsync(new DocumentId(Guid.NewGuid()), CopyMode.Merged, null, Ct)
-        );
+        Assert.True(await Create(transport, port, delays).CopyAsync(new DocumentId(Guid.NewGuid()), CopyMode.Merged, null, Ct));
         Assert.Equal(3, transport.WriteCalls);
         Assert.Equal(2, delays.Count);
         Assert.Single(port.Encoded);
@@ -481,10 +450,7 @@ public sealed class ClipboardServiceTests
         var transport = new FakeClipboardTransport { BusyFailuresRemaining = int.MaxValue };
         var port = new FakeClipboardPort();
 
-        Assert.False(
-            await Create(transport, port)
-                .CopyAsync(new DocumentId(Guid.NewGuid()), CopyMode.Merged, null, Ct)
-        );
+        Assert.False(await Create(transport, port).CopyAsync(new DocumentId(Guid.NewGuid()), CopyMode.Merged, null, Ct));
         Assert.Equal(ClipboardService.MaxAttempts, transport.WriteCalls);
         Assert.Single(port.Encoded); // one encode feeds every write attempt
     }
@@ -496,9 +462,7 @@ public sealed class ClipboardCodecAdapterTests
     public async Task Encode_UsesTheNamedDocumentsOwnRevision()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var wide = await NewDocument(engine, new SizeI(64, 32), ct);
         var tall = await NewDocument(engine, new SizeI(16, 48), ct);
         var adapter = new ClipboardCodecAdapter(engine);
@@ -511,18 +475,11 @@ public sealed class ClipboardCodecAdapterTests
     public async Task Encode_Throws_WhenTheDocumentIsNotOpen()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var adapter = new ClipboardCodecAdapter(engine);
 
         await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await adapter.EncodeAsync(
-                new DocumentId(Guid.NewGuid()),
-                ClipboardScope.MergedInSelection,
-                null,
-                ct
-            )
+            await adapter.EncodeAsync(new DocumentId(Guid.NewGuid()), ClipboardScope.MergedInSelection, null, ct)
         );
     }
 
@@ -534,21 +491,11 @@ public sealed class ClipboardCodecAdapterTests
     public async Task TryGetImageSize_ReleasesTheSurfaceItDecoded()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var document = await NewDocument(engine, new SizeI(512, 512), ct);
         var adapter = new ClipboardCodecAdapter(engine);
-        var payload = await adapter.EncodeAsync(
-            document.Id,
-            ClipboardScope.MergedInSelection,
-            null,
-            ct
-        );
-        var transport = new FakeClipboardTransport().Offer(
-            ClipboardSourceFormat.Png,
-            payload.Png.ToArray()
-        );
+        var payload = await adapter.EncodeAsync(document.Id, ClipboardScope.MergedInSelection, null, ct);
+        var transport = new FakeClipboardTransport().Offer(ClipboardSourceFormat.Png, payload.Png.ToArray());
         var service = new ClipboardService(transport, adapter);
 
         long baseline = engine.Memory.Status.ResidentBytes;
@@ -575,48 +522,23 @@ public sealed class ClipboardCodecAdapterTests
     [InlineData(ClipboardSourceFormat.Png)]
     [InlineData(ClipboardSourceFormat.DibV5)]
     [InlineData(ClipboardSourceFormat.Dib)]
-    public async Task GarbageBytes_FailAnExplicitRead_ButOnlySuppressTheSizeProbe(
-        ClipboardSourceFormat offered
-    )
+    public async Task GarbageBytes_FailAnExplicitRead_ButOnlySuppressTheSizeProbe(ClipboardSourceFormat offered)
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
-        var service = new ClipboardService(
-            new FakeClipboardTransport().Offer(offered),
-            new ClipboardCodecAdapter(engine)
-        );
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        var service = new ClipboardService(new FakeClipboardTransport().Offer(offered), new ClipboardCodecAdapter(engine));
 
         Assert.Null(await service.TryGetImageSizeAsync(ct));
         Assert.NotNull(await Record.ExceptionAsync(async () => await service.TryReadAsync(ct)));
     }
 
-    private static Task<Document> NewDocument(
-        EngineRuntime engine,
-        SizeI size,
-        CancellationToken ct
-    ) =>
-        engine.Documents.CreateAsync(
-            size,
-            72,
-            ColorDepth.Bpc8,
-            ColorProfileId.SRgb,
-            BackgroundFill.White,
-            ct
-        );
+    private static Task<Document> NewDocument(EngineRuntime engine, SizeI size, CancellationToken ct) =>
+        engine.Documents.CreateAsync(size, 72, ColorDepth.Bpc8, ColorProfileId.SRgb, BackgroundFill.White, ct);
 
-    private static async Task<SizeI> RoundTripSize(
-        ClipboardCodecAdapter adapter,
-        DocumentId id,
-        CancellationToken ct
-    )
+    private static async Task<SizeI> RoundTripSize(ClipboardCodecAdapter adapter, DocumentId id, CancellationToken ct)
     {
         var payload = await adapter.EncodeAsync(id, ClipboardScope.MergedInSelection, null, ct);
-        using var decoded = await adapter.DecodeAsync(
-            new ClipboardPixels(ClipboardFormat.Png, payload.Png, []),
-            ct
-        );
+        using var decoded = await adapter.DecodeAsync(new ClipboardPixels(ClipboardFormat.Png, payload.Png, []), ct);
         return Assert.IsType<TileSurface>(decoded.Surface).Size;
     }
 }

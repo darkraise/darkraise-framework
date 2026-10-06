@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor;
 using Darkraise.Imaging.Editor.Ports;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Clipboard;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
@@ -79,11 +79,7 @@ public sealed class FakeClipboardPort : IClipboardPort
 {
     public List<ClipboardPixels> Decoded { get; } = [];
     public List<ClipboardDecodeResult> Results { get; } = [];
-    public List<(
-        DocumentId Document,
-        ClipboardScope Scope,
-        LayerId? ActiveLayer
-    )> Encoded { get; } = [];
+    public List<(DocumentId Document, ClipboardScope Scope, LayerId? ActiveLayer)> Encoded { get; } = [];
     public TileSurface? DecodedSurface { get; set; }
     public bool DecodedHasAlpha { get; set; } = true;
 
@@ -99,8 +95,7 @@ public sealed class FakeClipboardPort : IClipboardPort
     /// </summary>
     public Exception? EncodeFailure { get; set; }
 
-    public ClipboardPayload Payload { get; set; } =
-        new(new byte[] { 1 }, new byte[] { 2 }, new byte[] { 3 });
+    public ClipboardPayload Payload { get; set; } = new(new byte[] { 1 }, new byte[] { 2 }, new byte[] { 3 });
 
     public Task<ClipboardDecodeResult> DecodeAsync(ClipboardPixels raw, CancellationToken ct)
     {

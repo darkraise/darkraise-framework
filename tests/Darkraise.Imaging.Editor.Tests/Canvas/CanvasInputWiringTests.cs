@@ -132,13 +132,7 @@ public sealed class CanvasInputWiringTests
         canvas.Workspace = workspace;
         canvas.ApplyView(new CanvasViewState(1.0, new PointD(0, 200)));
 
-        var wheel = new MouseWheelEventArgs(
-            Delta: 120,
-            Horizontal: false,
-            Modifiers: KeyModifiers.None,
-            X: 400,
-            Y: 300
-        );
+        var wheel = new MouseWheelEventArgs(Delta: 120, Horizontal: false, Modifiers: KeyModifiers.None, X: 400, Y: 300);
         Assert.True(canvas.HandleMouseWheel(in wheel));
 
         // One notch is CanvasInputReducer.ScrollPhysicalPixelsPerNotch of travel; a positive delta is
@@ -160,13 +154,7 @@ public sealed class CanvasInputWiringTests
         // Window-client coordinates, which is what Window.HandleRetainedMouseWheel delivers — unlike
         // OnMouseDown/Move/Up, which InputRouter converts to control-local first. Conflating the two
         // anchors the zoom off by the menu bar's height.
-        var wheel = new MouseWheelEventArgs(
-            Delta: 120,
-            Horizontal: false,
-            Modifiers: KeyModifiers.Ctrl,
-            X: 400,
-            Y: 340
-        );
+        var wheel = new MouseWheelEventArgs(Delta: 120, Horizontal: false, Modifiers: KeyModifiers.Ctrl, X: 400, Y: 340);
         var localCursor = new PointD(400, 300);
         var documentUnderCursorBefore = workspace.View.ScreenToDocument(localCursor);
 

@@ -14,33 +14,14 @@ public sealed class EditorAssemblyTests
 {
     private static readonly Assembly Editor = typeof(ImageEditorSession).Assembly;
 
-    private static readonly string[] FrameworkAssemblies =
-    [
-        "Darkraise",
-        "Darkraise.Imaging",
-        "Darkraise.Win32UI",
-    ];
+    private static readonly string[] FrameworkAssemblies = ["Darkraise", "Darkraise.Imaging", "Darkraise.Win32UI"];
 
-    private static readonly string[] AllowedGrants =
-    [
-        "Darkraise.Imaging.Editor.Testing",
-        "Darkraise.Imaging.Editor.Tests",
-    ];
+    private static readonly string[] AllowedGrants = ["Darkraise.Imaging.Editor.Testing", "Darkraise.Imaging.Editor.Tests"];
 
-    private static readonly string[] AllowedNativeLibraries =
-    [
-        "GDI32",
-        "KERNEL32",
-        "SHELL32",
-        "USER32",
-    ];
+    private static readonly string[] AllowedNativeLibraries = ["GDI32", "KERNEL32", "SHELL32", "USER32"];
 
     private const BindingFlags Declared =
-        BindingFlags.Public
-        | BindingFlags.NonPublic
-        | BindingFlags.Instance
-        | BindingFlags.Static
-        | BindingFlags.DeclaredOnly;
+        BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
     // .NET is the shared framework this suite runs on, by file, not by name: a NuGet package named System.*
     // is not in it and fails here.
@@ -52,8 +33,7 @@ public sealed class EditorAssemblyTests
         Assert.Contains("Darkraise.Imaging", names);
 
         var offenders = names.Where(name =>
-            !FrameworkAssemblies.Contains(name)
-            && !File.Exists(Path.Combine(runtime, name + ".dll"))
+            !FrameworkAssemblies.Contains(name) && !File.Exists(Path.Combine(runtime, name + ".dll"))
         );
 
         Assert.Empty(offenders);
@@ -114,11 +94,7 @@ public sealed class EditorAssemblyTests
                 foreach (var member in IlMembers(type, method, body.GetILAsByteArray() ?? []))
                 {
                     if (
-                        member
-                            is MethodBase
-                            {
-                                Name: "add_PreviewKeyDown" or "set_AppPreviewKeyDown"
-                            } called
+                        member is MethodBase { Name: "add_PreviewKeyDown" or "set_AppPreviewKeyDown" } called
                         && called.DeclaringType == typeof(Window)
                     )
                     {
@@ -160,9 +136,7 @@ public sealed class EditorAssemblyTests
             int size = opCode.OperandType switch
             {
                 OperandType.InlineNone => 0,
-                OperandType.ShortInlineBrTarget
-                or OperandType.ShortInlineI
-                or OperandType.ShortInlineVar => 1,
+                OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
                 OperandType.InlineVar => 2,
                 OperandType.InlineI8 or OperandType.InlineR => 8,
                 OperandType.InlineSwitch => 4 + (4 * BitConverter.ToInt32(il, position)),

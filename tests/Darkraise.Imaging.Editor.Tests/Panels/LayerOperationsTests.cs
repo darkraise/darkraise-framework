@@ -1,10 +1,10 @@
 using System.Collections.Immutable;
-using Darkraise.Imaging.Editor.Panels;
-using Darkraise.Imaging.Editor.Ports;
-using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Adjustments;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
+using Darkraise.Imaging.Editor.Panels;
+using Darkraise.Imaging.Editor.Ports;
+using Darkraise.Imaging.Editor.Testing.Fakes;
 using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests.Panels;
@@ -47,9 +47,7 @@ public sealed class LayerOperationsTests
             adjustment
         );
 
-    private static (LayersPanelViewModel Model, FakeLayerEditPort Edit) Build(
-        params LayerRowInfo[] rows
-    )
+    private static (LayersPanelViewModel Model, FakeLayerEditPort Edit) Build(params LayerRowInfo[] rows)
     {
         var tree = new FakeLayerTreeSource();
         var edit = new FakeLayerEditPort();
@@ -120,15 +118,7 @@ public sealed class LayerOperationsTests
         var result = await model.RasterizeSelectedAsync(TestContext.Current.CancellationToken);
 
         Assert.True(result.Succeeded);
-        Assert.Equal(
-            [
-                "group:Rasterize Layer",
-                "cmd:RasterizeLayerCommand",
-                "cmd:RasterizeLayerCommand",
-                "endgroup",
-            ],
-            edit.Log
-        );
+        Assert.Equal(["group:Rasterize Layer", "cmd:RasterizeLayerCommand", "cmd:RasterizeLayerCommand", "endgroup"], edit.Log);
     }
 
     [Fact]
@@ -214,11 +204,7 @@ public sealed class LayerOperationsTests
     [Fact]
     public void CanRasterizeSelection_RefusesGroupsAndAdjustments()
     {
-        var (model, _) = Build(
-            Row(3),
-            Row(2, group: true),
-            Row(1, adjustment: AdjustmentKind.Invert)
-        );
+        var (model, _) = Build(Row(3), Row(2, group: true), Row(1, adjustment: AdjustmentKind.Invert));
         Assert.False(model.CanRasterizeSelection); // nothing selected
 
         model.Select(new LayerId(3u), additive: false);

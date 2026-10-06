@@ -1,8 +1,8 @@
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Editor.Tools;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Win32UI.Controls;
 using Xunit;
@@ -11,11 +11,11 @@ namespace Darkraise.Imaging.Editor.Tests;
 
 public sealed class FreeTransformControllerTests
 {
-    private static (
-        FreeTransformController Controller,
-        FakeTransformPort Port,
-        List<string> Reported
-    ) New(bool hasSelection = false, LayerId? target = null, RectD? bounds = null)
+    private static (FreeTransformController Controller, FakeTransformPort Port, List<string> Reported) New(
+        bool hasSelection = false,
+        LayerId? target = null,
+        RectD? bounds = null
+    )
     {
         var port = new FakeTransformPort();
         if (bounds is { } source)
@@ -30,11 +30,8 @@ public sealed class FreeTransformControllerTests
         return (controller, port, reported);
     }
 
-    private static CanvasPointerEvent At(
-        double x,
-        double y,
-        KeyModifiers modifiers = KeyModifiers.None
-    ) => new(new PointD(x, y), new PointD(x, y), PointerButton.Left, modifiers, 1);
+    private static CanvasPointerEvent At(double x, double y, KeyModifiers modifiers = KeyModifiers.None) =>
+        new(new PointD(x, y), new PointD(x, y), PointerButton.Left, modifiers, 1);
 
     [Fact]
     public void CtrlTBeginsATransformOverTheActiveLayer()
@@ -100,10 +97,7 @@ public sealed class FreeTransformControllerTests
         await controller.LastOperation;
 
         Assert.Equal(1, port.Handles[0].Commits);
-        Assert.Equal(
-            "The layer was deleted while it was being transformed.",
-            Assert.Single(reported)
-        );
+        Assert.Equal("The layer was deleted while it was being transformed.", Assert.Single(reported));
     }
 
     [Fact]
@@ -141,10 +135,7 @@ public sealed class FreeTransformControllerTests
         var (controller, _, reported) = New();
         var (_, port, _) = New();
 
-        var refusing = new FakeTransformPort
-        {
-            NextRefusal = "A group layer cannot be transformed.",
-        };
+        var refusing = new FakeTransformPort { NextRefusal = "A group layer cannot be transformed." };
         var messages = new List<string>();
         var blocked = new FreeTransformController(
             () => refusing,
@@ -167,12 +158,7 @@ public sealed class FreeTransformControllerTests
     {
         var port = new FakeTransformPort();
         var reported = new List<string>();
-        var controller = new FreeTransformController(
-            () => port,
-            () => null,
-            () => new FakeSelectionPort(),
-            reported.Add
-        );
+        var controller = new FreeTransformController(() => port, () => null, () => new FakeSelectionPort(), reported.Add);
 
         controller.Begin();
 
@@ -252,10 +238,7 @@ public sealed class FreeTransformControllerTests
 
         // Source (0,0,100,50) at scale 2 is PHYSICAL (0,0,200,100); into a DIP context at 150% that is
         // 133.33 wide. v0.5's brush outline shipped without this divide.
-        var chrome = controller.ChromeFor(
-            new CanvasViewState(2.0, new PointD(0, 0)),
-            dpiScale: 1.5
-        );
+        var chrome = controller.ChromeFor(new CanvasViewState(2.0, new PointD(0, 0)), dpiScale: 1.5);
 
         Assert.NotNull(chrome);
         Assert.Equal(200.0 / 1.5, chrome!.Value.Frame[1].X - chrome.Value.Frame[0].X, 4);
@@ -540,10 +523,7 @@ public sealed class FreeTransformControllerTests
 
         // The bottom edge dragged down 50 about the top: the frame's bottom is at 100 now.
         Assert.Equal(100, controller.Frame.BottomLeft.Y, 6);
-        Assert.Equal(
-            TransformHandleId.Bottom,
-            TransformHandles.HitTest(controller.Frame, new PointD(50, 100), 8)
-        );
+        Assert.Equal(TransformHandleId.Bottom, TransformHandles.HitTest(controller.Frame, new PointD(50, 100), 8));
     }
 
     [Fact]
@@ -595,9 +575,7 @@ public sealed class FreeTransformControllerTests
         Assert.Equal(new PointD(130, -20), corners.TopRight);
         Assert.Equal(new PointD(0, 0), corners.TopLeft);
         Assert.True(controller.IsQuadMode);
-        Assert.False(
-            Assert.IsType<TransformOptionsViewModel>(controller.Options).IsNumericEntryEnabled
-        );
+        Assert.False(Assert.IsType<TransformOptionsViewModel>(controller.Options).IsNumericEntryEnabled);
     }
 
     [Fact]

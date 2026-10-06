@@ -1,8 +1,8 @@
 using System.Collections.Immutable;
-using Darkraise.Imaging.Editor.Panels;
-using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
+using Darkraise.Imaging.Editor.Panels;
+using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Win32UI.Controls;
 using Xunit;
 
@@ -23,14 +23,7 @@ public sealed class LayerPlannersTests
             Row(4, LayerId.Root, 0, "bottom"),
         ];
 
-    private static LayerRowInfo Row(
-        uint id,
-        LayerId parent,
-        int depth,
-        string name,
-        bool isGroup = false,
-        bool visible = true
-    ) =>
+    private static LayerRowInfo Row(uint id, LayerId parent, int depth, string name, bool isGroup = false, bool visible = true) =>
         new(
             new LayerId(id),
             parent,
@@ -81,12 +74,7 @@ public sealed class LayerPlannersTests
     [Fact]
     public void Drop_IntoAGroup_IsAnInsideTopInsertion()
     {
-        var plan = LayerDropPlanner.Plan(
-            Tree(),
-            dragged: [new LayerId(1)],
-            target: new LayerId(2),
-            TreeDropPosition.Into
-        );
+        var plan = LayerDropPlanner.Plan(Tree(), dragged: [new LayerId(1)], target: new LayerId(2), TreeDropPosition.Into);
 
         Assert.Equal(InsertRelation.InsideTop, plan!.Value.Target.Relation);
         Assert.Equal(new LayerId(2), plan.Value.Target.Anchor);
@@ -128,23 +116,15 @@ public sealed class LayerPlannersTests
     [InlineData(1u, 1u, TreeDropPosition.After)] // onto itself
     [InlineData(1u, 99u, TreeDropPosition.Before)] // unknown anchor
     public void Drop_IsVetoed(uint dragged, uint target, TreeDropPosition position) =>
-        Assert.Null(
-            LayerDropPlanner.Plan(Tree(), [new LayerId(dragged)], new LayerId(target), position)
-        );
+        Assert.Null(LayerDropPlanner.Plan(Tree(), [new LayerId(dragged)], new LayerId(target), position));
 
     [Fact]
     public void Drop_OfTheRootLayer_IsVetoed()
     {
         // Membership alone does not veto the root once a source chooses to surface it as a row.
-        ImmutableArray<LayerRowInfo> rows =
-        [
-            Row(0, LayerId.Root, 0, "root", isGroup: true),
-            Row(1, LayerId.Root, 0, "top"),
-        ];
+        ImmutableArray<LayerRowInfo> rows = [Row(0, LayerId.Root, 0, "root", isGroup: true), Row(1, LayerId.Root, 0, "top")];
 
-        Assert.Null(
-            LayerDropPlanner.Plan(rows, [LayerId.Root], new LayerId(1), TreeDropPosition.Before)
-        );
+        Assert.Null(LayerDropPlanner.Plan(rows, [LayerId.Root], new LayerId(1), TreeDropPosition.Before));
     }
 
     [Fact]
@@ -209,17 +189,12 @@ public sealed class LayerPlannersTests
     }
 
     [Fact]
-    public void Solo_OnAnUnknownLayer_PlansNothing() =>
-        Assert.Empty(LayerVisibilityPlanner.PlanSolo(Tree(), new LayerId(99)));
+    public void Solo_OnAnUnknownLayer_PlansNothing() => Assert.Empty(LayerVisibilityPlanner.PlanSolo(Tree(), new LayerId(99)));
 
     [Fact]
     public void ToggleVisibility_InvertsWhicheverStateTheRowIsIn()
     {
-        ImmutableArray<LayerRowInfo> rows =
-        [
-            Row(1, LayerId.Root, 0, "a"),
-            Row(2, LayerId.Root, 0, "b", visible: false),
-        ];
+        ImmutableArray<LayerRowInfo> rows = [Row(1, LayerId.Root, 0, "a"), Row(2, LayerId.Root, 0, "b", visible: false)];
 
         var hide = LayerVisibilityPlanner.PlanToggle(rows, new LayerId(1));
         var show = LayerVisibilityPlanner.PlanToggle(rows, new LayerId(2));

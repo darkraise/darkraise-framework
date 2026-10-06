@@ -1,8 +1,8 @@
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Editor.Tools;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Vector;
@@ -18,21 +18,13 @@ namespace Darkraise.Imaging.Editor.Tests.Tools;
 /// </summary>
 public sealed class ShapesToolControllerTests
 {
-    private sealed record Harness(
-        ShapesToolController Tool,
-        FakeShapePort Port,
-        List<string> Reports
-    );
+    private sealed record Harness(ShapesToolController Tool, FakeShapePort Port, List<string> Reports);
 
     private static Harness Build(LayerId? target = null)
     {
         var port = new FakeShapePort();
         var reports = new List<string>();
-        var tool = new ShapesToolController(
-            ToolId.Shapes,
-            new ShapeOptionsViewModel(),
-            reports.Add
-        );
+        var tool = new ShapesToolController(ToolId.Shapes, new ShapeOptionsViewModel(), reports.Add);
         tool.Activate(
             new ToolContext(
                 () => new CanvasViewState(1.0, new PointD(0, 0)),
@@ -82,10 +74,7 @@ public sealed class ShapesToolControllerTests
         h.Tool.PointerMove(Move(95, 75, KeyModifiers.Shift | KeyModifiers.Alt));
         await h.Tool.LastOperation;
 
-        Assert.Equal(
-            ["begin:Rectangle@10,10", "drag:80,60", "drag:90,70:c", "drag:95,75:cf"],
-            h.Port.Log
-        );
+        Assert.Equal(["begin:Rectangle@10,10", "drag:80,60", "drag:90,70:c", "drag:95,75:cf"], h.Port.Log);
     }
 
     /// <summary>

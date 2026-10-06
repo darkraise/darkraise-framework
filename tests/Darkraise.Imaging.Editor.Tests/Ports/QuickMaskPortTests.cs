@@ -1,7 +1,7 @@
-using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Ops.Paint;
 using Darkraise.Imaging.Primitives;
 using Xunit;
@@ -15,18 +15,10 @@ public sealed class QuickMaskPortTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static Task<Document> NewDoc(EngineRuntime e) =>
-        e.Documents.CreateAsync(
-            new SizeI(32, 32),
-            72,
-            ColorDepth.Bpc8,
-            ColorProfileId.SRgb,
-            BackgroundFill.White,
-            Ct
-        );
+        e.Documents.CreateAsync(new SizeI(32, 32), 72, ColorDepth.Bpc8, ColorProfileId.SRgb, BackgroundFill.White, Ct);
 
     [Fact]
     public async Task EnterAndExit_TurnTheModeOnAndOff()

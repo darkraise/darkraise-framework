@@ -1,9 +1,9 @@
+using Darkraise.Imaging;
+using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Editor;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Editor.Testing.Fakes;
-using Darkraise.Imaging;
-using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Formats.Dcp;
 using Darkraise.Win32UI.Controls;
 using Xunit;
@@ -39,13 +39,8 @@ internal sealed class EditorTestHost : IAsyncDisposable
             host,
             new EditorSessionOptions
             {
-                Clipboard = new ClipboardService(
-                    new FakeClipboardTransport(),
-                    new FakeClipboardPort()
-                ),
-                DevelopPresets = new DevelopPresetStore(
-                    Path.Combine(_dir.FullName, "Presets", "Develop")
-                ),
+                Clipboard = new ClipboardService(new FakeClipboardTransport(), new FakeClipboardPort()),
+                DevelopPresets = new DevelopPresetStore(Path.Combine(_dir.FullName, "Presets", "Develop")),
             }
         );
     }
@@ -95,19 +90,9 @@ internal sealed class EditorTestHost : IAsyncDisposable
     /// </summary>
     public async Task<EditorDocument> OpenAsync(string path)
     {
-        var port = new EngineDocumentOpenPort(
-            Engine,
-            action => action(),
-            () => Task.FromResult(new CameraProfileStore([]))
-        );
+        var port = new EngineDocumentOpenPort(Engine, action => action(), () => Task.FromResult(new CameraProfileStore([])));
         var opened = await port.OpenAsync(path, null, TestContext.Current.CancellationToken);
-        var document = new EditorDocument(
-            opened.Surface,
-            Path.GetFileName(path),
-            path,
-            source: null,
-            post: action => action()
-        );
+        var document = new EditorDocument(opened.Surface, Path.GetFileName(path), path, source: null, post: action => action());
         _opened.Add(document);
         Documents.Add(document);
         return document;

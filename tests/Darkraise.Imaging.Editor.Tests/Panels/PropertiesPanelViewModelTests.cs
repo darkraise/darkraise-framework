@@ -1,8 +1,8 @@
 using System.Linq;
-using Darkraise.Imaging.Editor.Panels;
-using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Adjustments;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Panels;
+using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Primitives;
 using Xunit;
 
@@ -16,11 +16,7 @@ public sealed class PropertiesPanelViewModelTests
         var vm = new PropertiesPanelViewModel(new FakeScrubPort(), new FakeHistogramPort());
         var curve = new CurveDefinition([new PointD(0, 0), new PointD(0.5, 0.8), new PointD(1, 1)]);
 
-        vm.Select(
-            new LayerId(3),
-            AdjustmentKind.Curves,
-            new CurvesParameters(curve, null, null, null)
-        );
+        vm.Select(new LayerId(3), AdjustmentKind.Curves, new CurvesParameters(curve, null, null, null));
 
         Assert.True(vm.ShowsCurveEditor);
         Assert.Equal(3, vm.Curves.Composite.Points.Count);
@@ -129,11 +125,7 @@ public sealed class PropertiesPanelViewModelTests
     public void ClearDropsEverything()
     {
         var vm = new PropertiesPanelViewModel(new FakeScrubPort(), new FakeHistogramPort());
-        vm.Select(
-            new LayerId(3),
-            AdjustmentKind.Vibrance,
-            AdjustmentDefaults.For(AdjustmentKind.Vibrance)
-        );
+        vm.Select(new LayerId(3), AdjustmentKind.Vibrance, AdjustmentDefaults.For(AdjustmentKind.Vibrance));
 
         vm.Clear();
 
@@ -153,11 +145,7 @@ public sealed class PropertiesPanelViewModelTests
     {
         var port = new FakeScrubPort();
         var vm = new PropertiesPanelViewModel(port, new FakeHistogramPort());
-        vm.Select(
-            new LayerId(3),
-            AdjustmentKind.BrightnessContrast,
-            AdjustmentDefaults.For(AdjustmentKind.BrightnessContrast)
-        );
+        vm.Select(new LayerId(3), AdjustmentKind.BrightnessContrast, AdjustmentDefaults.For(AdjustmentKind.BrightnessContrast));
         var brightness = vm.Fields.OfType<SliderField>().Single(f => f.Label == "Brightness");
         var contrast = vm.Fields.OfType<SliderField>().Single(f => f.Label == "Contrast");
         var ct = TestContext.Current.CancellationToken;
@@ -174,10 +162,7 @@ public sealed class PropertiesPanelViewModelTests
     public async Task ScrubbingWithNothingSelectedIsRefusedRatherThanThrowing()
     {
         var vm = new PropertiesPanelViewModel(new FakeScrubPort(), new FakeHistogramPort());
-        var field = AdjustmentFormSpec
-            .Fields(AdjustmentKind.Vibrance)
-            .OfType<SliderField>()
-            .First();
+        var field = AdjustmentFormSpec.Fields(AdjustmentKind.Vibrance).OfType<SliderField>().First();
 
         Assert.False(await vm.ScrubFieldAsync(field, 10, TestContext.Current.CancellationToken));
     }
@@ -191,11 +176,7 @@ public sealed class PropertiesPanelViewModelTests
     {
         var port = new FakeScrubPort();
         var vm = new PropertiesPanelViewModel(port, new FakeHistogramPort());
-        vm.Select(
-            new LayerId(3),
-            AdjustmentKind.Curves,
-            AdjustmentDefaults.For(AdjustmentKind.Curves)
-        );
+        vm.Select(new LayerId(3), AdjustmentKind.Curves, AdjustmentDefaults.For(AdjustmentKind.Curves));
         vm.Curves.Composite.AddPoint(new PointD(0.5, 0.75));
 
         Assert.True(await vm.ScrubCurvesAsync(TestContext.Current.CancellationToken));
@@ -213,11 +194,7 @@ public sealed class PropertiesPanelViewModelTests
     {
         var port = new FakeScrubPort();
         var vm = new PropertiesPanelViewModel(port, new FakeHistogramPort());
-        vm.Select(
-            new LayerId(3),
-            AdjustmentKind.BrightnessContrast,
-            AdjustmentDefaults.For(AdjustmentKind.BrightnessContrast)
-        );
+        vm.Select(new LayerId(3), AdjustmentKind.BrightnessContrast, AdjustmentDefaults.For(AdjustmentKind.BrightnessContrast));
 
         Assert.False(await vm.ScrubCurvesAsync(TestContext.Current.CancellationToken));
         Assert.Equal(0, port.BeginCount);
@@ -231,11 +208,7 @@ public sealed class PropertiesPanelViewModelTests
     public void ClearResetsTheCurveStateSoNothingStaleIsLeftBehind()
     {
         var vm = new PropertiesPanelViewModel(new FakeScrubPort(), new FakeHistogramPort());
-        vm.Select(
-            new LayerId(3),
-            AdjustmentKind.Curves,
-            AdjustmentDefaults.For(AdjustmentKind.Curves)
-        );
+        vm.Select(new LayerId(3), AdjustmentKind.Curves, AdjustmentDefaults.For(AdjustmentKind.Curves));
         vm.Curves.Composite.AddPoint(new PointD(0.5, 0.75));
 
         vm.Clear();
@@ -243,6 +216,5 @@ public sealed class PropertiesPanelViewModelTests
         Assert.True(vm.Curves.Composite.IsIdentity);
     }
 
-    private static LevelsParameters Levels() =>
-        new(new LevelsChannel(0, 1, 1, 0, 1), null, null, null);
+    private static LevelsParameters Levels() => new(new LevelsChannel(0, 1, 1, 0, 1), null, null, null);
 }

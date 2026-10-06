@@ -1,9 +1,9 @@
-using Darkraise.Imaging.Editor;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Adjustments;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
+using Darkraise.Imaging.Editor;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Selections.Commands;
@@ -49,10 +49,7 @@ public sealed class AddAdjustmentLayerCommandTests
         await using var engine = NewEngine();
         var doc = await SingleLayerDocAsync(engine);
         await doc.ExecuteAsync(
-            new SetSelectionShapeCommand(
-                new RectangleShape(new RectD(0, 0, 32, 32)),
-                SelectionCombineMode.Replace
-            ),
+            new SetSelectionShapeCommand(new RectangleShape(new RectD(0, 0, 32, 32)), SelectionCombineMode.Replace),
             ct: Ct
         );
         var command = new AddAdjustmentLayerCommand(
@@ -80,16 +77,8 @@ public sealed class AddAdjustmentLayerCommandTests
         return lease.Pixels[idx];
     }
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static Task<Document> SingleLayerDocAsync(EngineRuntime engine) =>
-        engine.Documents.CreateAsync(
-            new SizeI(64, 64),
-            72.0,
-            ColorDepth.Bpc8,
-            ColorProfileId.SRgb,
-            BackgroundFill.White,
-            Ct
-        );
+        engine.Documents.CreateAsync(new SizeI(64, 64), 72.0, ColorDepth.Bpc8, ColorProfileId.SRgb, BackgroundFill.White, Ct);
 }

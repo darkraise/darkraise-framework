@@ -59,10 +59,7 @@ public sealed class ExportAsDialogTests
         var port = new FakeExportPort
         {
             ExportResult = new ExportResult([
-                new Darkraise.Imaging.Documents.OperationWarning(
-                    "metadata",
-                    "GPS tags were dropped."
-                ),
+                new Darkraise.Imaging.Documents.OperationWarning("metadata", "GPS tags were dropped."),
             ]),
         };
         var reported = new List<string>();
@@ -143,8 +140,7 @@ public sealed class ExportAsDialogTests
     {
         using var window = new Window();
         var dialog = OpenExport(window);
-        var format = (ComboBox)
-            Descendants(dialog.Content!).OfType<Field>().Single(f => f.Label == "Format").Input!;
+        var format = (ComboBox)Descendants(dialog.Content!).OfType<Field>().Single(f => f.Label == "Format").Input!;
         format.SelectedIndex = format.Items.IndexOf("TIFF");
         var fields = Descendants(dialog.Content!).OfType<Field>().ToArray();
         Assert.Contains(fields, f => f.Label == "Compression");
@@ -169,11 +165,7 @@ public sealed class ExportAsDialogTests
     public async Task AnExportPassesItsProgress()
     {
         var port = new FakeExportPort();
-        var tracker = new OperationTracker(
-            TimeProvider.System,
-            post: a => a(),
-            schedule: (_, _) => { }
-        );
+        var tracker = new OperationTracker(TimeProvider.System, post: a => a(), schedule: (_, _) => { });
 
         await ExportAsDialog.ExportAsync(
             ViewModel(port),

@@ -6,12 +6,7 @@ namespace Darkraise.Imaging.Editor.Tests.Dialogs;
 public sealed class TextPromptDialogTests
 {
     private static TextPromptDialogViewModel Vm(Func<string, string?>? validate = null) =>
-        new(
-            "Save preset",
-            "Name",
-            "",
-            validate ?? (s => string.IsNullOrWhiteSpace(s) ? "A preset needs a name." : null)
-        );
+        new("Save preset", "Name", "", validate ?? (s => string.IsNullOrWhiteSpace(s) ? "A preset needs a name." : null));
 
     [Fact]
     public void AnEmptyName_CannotBeAcceptedAndSaysWhy()

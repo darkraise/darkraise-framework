@@ -129,10 +129,7 @@ public sealed class CanvasInputReducerTests
         r.EndTemporaryPan();
         Assert.False(r.SpaceHeld);
         var toolDown = r.MouseDown(up.View, MouseButton.Left, 0, 0, KeyModifiers.None, 1);
-        Assert.Equal(
-            CanvasInputEffect.BeginCapture | CanvasInputEffect.ToolPointerDown,
-            toolDown.Effect
-        );
+        Assert.Equal(CanvasInputEffect.BeginCapture | CanvasInputEffect.ToolPointerDown, toolDown.Effect);
     }
 
     [Fact]
@@ -174,23 +171,14 @@ public sealed class CanvasInputReducerTests
         var r = new CanvasInputReducer();
 
         var down = r.MouseDown(View(), MouseButton.Left, 0, 0, KeyModifiers.None, 1);
-        Assert.Equal(
-            PointerButton.Left,
-            r.MouseMove(down.View, 10, 10, KeyModifiers.None).Pointer.Button
-        );
+        Assert.Equal(PointerButton.Left, r.MouseMove(down.View, 10, 10, KeyModifiers.None).Pointer.Button);
 
         var up = r.MouseUp(down.View, MouseButton.Left, 10, 10, KeyModifiers.None);
-        Assert.Equal(
-            PointerButton.None,
-            r.MouseMove(up.View, 20, 20, KeyModifiers.None).Pointer.Button
-        );
+        Assert.Equal(PointerButton.None, r.MouseMove(up.View, 20, 20, KeyModifiers.None).Pointer.Button);
 
         // A hardcoded Left would satisfy the first arm; the right-drag arm is what rules it out.
         var rightDown = r.MouseDown(up.View, MouseButton.Right, 0, 0, KeyModifiers.None, 1);
-        Assert.Equal(
-            PointerButton.Right,
-            r.MouseMove(rightDown.View, 5, 5, KeyModifiers.None).Pointer.Button
-        );
+        Assert.Equal(PointerButton.Right, r.MouseMove(rightDown.View, 5, 5, KeyModifiers.None).Pointer.Button);
     }
 
     [Fact]
@@ -201,9 +189,7 @@ public sealed class CanvasInputReducerTests
         for (var i = 0; i < 3; i++)
             v = hiRes.Wheel(v, new MouseWheelEventArgs(40, false, KeyModifiers.Ctrl, 0, 0)).View;
 
-        var standard = new CanvasInputReducer()
-            .Wheel(View(), new MouseWheelEventArgs(120, false, KeyModifiers.Ctrl, 0, 0))
-            .View;
+        var standard = new CanvasInputReducer().Wheel(View(), new MouseWheelEventArgs(120, false, KeyModifiers.Ctrl, 0, 0)).View;
 
         Assert.Equal(1.25, v.Scale, 9); // rounding each event up would land on 2.0
         Assert.Equal(standard.Scale, v.Scale, 9);
@@ -281,10 +267,7 @@ public sealed class CanvasInputReducerTests
         // And the next press must reach the tool rather than fall out of MouseDown's IsPanning
         // early return, which returns Effect.None forever.
         var next = r.MouseDown(hover.View, MouseButton.Left, 0, 0, KeyModifiers.None, 1);
-        Assert.Equal(
-            CanvasInputEffect.BeginCapture | CanvasInputEffect.ToolPointerDown,
-            next.Effect
-        );
+        Assert.Equal(CanvasInputEffect.BeginCapture | CanvasInputEffect.ToolPointerDown, next.Effect);
     }
 
     [Fact]
@@ -301,10 +284,7 @@ public sealed class CanvasInputReducerTests
         var down = r.MouseDown(View(), MouseButton.Left, 0, 0, KeyModifiers.None, 1);
         // A latched SpaceHeld turns every left press into a pan, so no tool receives another
         // pointer-down for the rest of the session.
-        Assert.Equal(
-            CanvasInputEffect.BeginCapture | CanvasInputEffect.ToolPointerDown,
-            down.Effect
-        );
+        Assert.Equal(CanvasInputEffect.BeginCapture | CanvasInputEffect.ToolPointerDown, down.Effect);
         Assert.False(r.IsPanning);
     }
 
@@ -313,19 +293,13 @@ public sealed class CanvasInputReducerTests
     {
         var r = new CanvasInputReducer();
         var down = r.MouseDown(View(), MouseButton.Right, 0, 0, KeyModifiers.None, 1);
-        Assert.Equal(
-            PointerButton.Right,
-            r.MouseMove(down.View, 5, 5, KeyModifiers.None).Pointer.Button
-        );
+        Assert.Equal(PointerButton.Right, r.MouseMove(down.View, 5, 5, KeyModifiers.None).Pointer.Button);
 
         r.Reset();
 
         // Button on a move sample means "the button currently held", so a stale Right tells the
         // active tool a drag is still in flight after the drag was cancelled out from under it.
-        Assert.Equal(
-            PointerButton.None,
-            r.MouseMove(down.View, 10, 10, KeyModifiers.None).Pointer.Button
-        );
+        Assert.Equal(PointerButton.None, r.MouseMove(down.View, 10, 10, KeyModifiers.None).Pointer.Button);
     }
 
     [Fact]

@@ -1,6 +1,6 @@
 using System.Collections.Immutable;
-using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Adjustments;
+using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Win32UI.Controls;
 using Xunit;
@@ -101,9 +101,7 @@ public sealed class CurveEditorControlTests
         var left = new PointD(0.4, 0.4);
         var target = new PointD(0.40008, 0.5);
         var right = new PointD(0.40015, 0.6);
-        state.Composite.LoadFrom(
-            new CurveDefinition([new PointD(0, 0), left, target, right, new PointD(1, 1)])
-        );
+        state.Composite.LoadFrom(new CurveDefinition([new PointD(0, 0), left, target, right, new PointD(1, 1)]));
         var targetId = state.Composite.Points[2].Id;
         var control = new CurveEditorControl
         {
@@ -135,9 +133,7 @@ public sealed class CurveEditorControlTests
     {
         // Cluster all 16 points into the left half of the plot, leaving the right half genuinely
         // empty so a click there can only ever be "add a point", never "grab an existing one".
-        var points = ImmutableArray.CreateRange(
-            Enumerable.Range(0, CurveModel.MaxPoints).Select(i => new PointD(i / 30.0, 0.5))
-        );
+        var points = ImmutableArray.CreateRange(Enumerable.Range(0, CurveModel.MaxPoints).Select(i => new PointD(i / 30.0, 0.5)));
         var state = new CurvesEditorState();
         state.Composite.LoadFrom(new CurveDefinition(points));
         Assert.Equal(CurveModel.MaxPoints, state.Composite.Points.Count);
@@ -150,9 +146,7 @@ public sealed class CurveEditorControlTests
         int started = 0;
         control.EditStarted += () => started++;
 
-        var exception = Record.Exception(() =>
-            control.MouseDownForTest(MouseButton.Left, 179, 100)
-        );
+        var exception = Record.Exception(() => control.MouseDownForTest(MouseButton.Left, 179, 100));
 
         Assert.Null(exception);
         Assert.Equal(CurveModel.MaxPoints, state.Composite.Points.Count);
@@ -210,16 +204,7 @@ public sealed class CurveEditorControlTests
     {
         var control = new CurveEditorControl { Width = 240, Height = 180 };
         var tolerance = (X: 1.0 / (control.Width - 1), Y: 1.0 / (control.Height - 1));
-        PointD[] samples =
-        [
-            new(0, 0),
-            new(1, 1),
-            new(1, 0),
-            new(0, 1),
-            new(0.5, 0.5),
-            new(0.25, 0.75),
-            new(0.9, 0.1),
-        ];
+        PointD[] samples = [new(0, 0), new(1, 1), new(1, 0), new(0, 1), new(0.5, 0.5), new(0.25, 0.75), new(0.9, 0.1)];
 
         foreach (var plot in samples)
         {

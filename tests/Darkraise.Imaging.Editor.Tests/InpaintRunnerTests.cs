@@ -1,7 +1,7 @@
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Testing.Fakes;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Ops.Paint.Inpainting;
 using Xunit;
 
@@ -51,8 +51,7 @@ public sealed class InpaintRunnerTests
 
     private static readonly ContentAwareFillRequest Req = new(new LayerId(1), false, 1f);
 
-    private static SpotHealRequest Heal(double x) =>
-        new(new LayerId(1), [new(x, 10)], 5, 1f, false);
+    private static SpotHealRequest Heal(double x) => new(new LayerId(1), [new(x, 10)], 5, 1f, false);
 
     private static Task<CommandResult> Forever(CancellationToken ct) =>
         Task.Delay(Timeout.Infinite, ct).ContinueWith(_ => CommandResult.Ok(), ct);
@@ -80,11 +79,7 @@ public sealed class InpaintRunnerTests
     {
         var (runner, _, reported, ws, port) = New();
         port.Behaviour = (_, _) =>
-            Task.FromResult(
-                CommandResult.Fail(
-                    new CommandFailure("NoSelection", "Select the area to fill first.")
-                )
-            );
+            Task.FromResult(CommandResult.Fail(new CommandFailure("NoSelection", "Select the area to fill first.")));
 
         await Bounded(runner.StartFillAsync(ws, Req));
 
@@ -123,11 +118,7 @@ public sealed class InpaintRunnerTests
         var (runner, tracker, _, ws, port) = New();
         port.Behaviour = (_, ct) => Forever(ct);
         var otherPort = new FakeInpaintPort { Behaviour = (_, ct) => Forever(ct) };
-        var other = new EditorDocument(
-            new FakeDocumentSurface { Inpaint = otherPort },
-            "b",
-            post: a => a()
-        );
+        var other = new EditorDocument(new FakeDocumentSurface { Inpaint = otherPort }, "b", post: a => a());
         var first = runner.StartFillAsync(ws, Req);
         var second = runner.StartFillAsync(other, Req);
 
@@ -182,17 +173,14 @@ public sealed class InpaintRunnerTests
             SynchronizationContext.SetSynchronizationContext(previous);
         }
 
-        await runner
-            .CancelAndWaitAsync(ws.Surface.Id)
-            .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await runner.CancelAndWaitAsync(ws.Surface.Id).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
     }
 
     [Fact]
     public async Task AnUnexpectedFailureIsReportedRatherThanLost()
     {
         var (runner, _, reported, ws, port) = New();
-        port.Behaviour = (_, _) =>
-            Task.FromException<CommandResult>(new InvalidOperationException("boom"));
+        port.Behaviour = (_, _) => Task.FromException<CommandResult>(new InvalidOperationException("boom"));
 
         await Bounded(runner.StartFillAsync(ws, Req));
 
@@ -274,9 +262,7 @@ public sealed class InpaintRunnerTests
         var running = runner.HealAsync(ws, Heal(1));
         var waiting = runner.HealAsync(ws, Heal(2));
 
-        await runner
-            .CancelAndWaitAsync(ws.Surface.Id)
-            .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await runner.CancelAndWaitAsync(ws.Surface.Id).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
         Assert.Single(port.HealRequests);
         Assert.False(await Bounded(waiting));
@@ -289,9 +275,7 @@ public sealed class InpaintRunnerTests
     {
         var (runner, _, reported, ws, port) = New();
         port.Behaviour = (_, _) =>
-            Task.FromResult(
-                CommandResult.Fail(new CommandFailure("OutsideSelection", "The spot is outside."))
-            );
+            Task.FromResult(CommandResult.Fail(new CommandFailure("OutsideSelection", "The spot is outside.")));
 
         Assert.False(await Bounded(runner.HealAsync(ws, Heal(1))));
 
@@ -319,12 +303,7 @@ public sealed class InpaintRunnerTests
         ((FakeSelectionPort)((FakeDocumentSurface)ws.Surface).Selection).HasSelection = true;
         port.Behaviour = (_, _) =>
             Task.FromResult(
-                CommandResult.Fail(
-                    new CommandFailure(
-                        "NothingToSample",
-                        "There is nothing around the spot to heal it from."
-                    )
-                )
+                CommandResult.Fail(new CommandFailure("NothingToSample", "There is nothing around the spot to heal it from."))
             );
 
         Assert.False(await Bounded(runner.HealAsync(ws, Heal(1))));
@@ -338,12 +317,7 @@ public sealed class InpaintRunnerTests
         var (runner, _, reported, ws, port) = New();
         port.Behaviour = (_, _) =>
             Task.FromResult(
-                CommandResult.Fail(
-                    new CommandFailure(
-                        "NothingToSample",
-                        "There is nothing around the spot to heal it from."
-                    )
-                )
+                CommandResult.Fail(new CommandFailure("NothingToSample", "There is nothing around the spot to heal it from."))
             );
 
         await Bounded(runner.HealAsync(ws, Heal(1)));

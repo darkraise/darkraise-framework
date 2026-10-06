@@ -10,10 +10,7 @@ public sealed class ImageEditorSessionTests
     public async Task AFaultingCommandIsReportedThroughTheHost()
     {
         await using var h = new EditorTestHost();
-        h.Session.Commands.Register(
-            CommandId.Exit,
-            () => Task.FromException(new InvalidOperationException("boom"))
-        );
+        h.Session.Commands.Register(CommandId.Exit, () => Task.FromException(new InvalidOperationException("boom")));
 
         await h.Session.Commands.InvokeAsync(CommandId.Exit);
 

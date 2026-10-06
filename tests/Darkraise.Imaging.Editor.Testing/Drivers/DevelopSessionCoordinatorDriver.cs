@@ -5,6 +5,5 @@ public static class DevelopSessionCoordinatorDriver
 {
     public const string RecapturedNotice = DevelopSessionCoordinator.RecapturedNotice;
 
-    public static Task DrainForTest(this DevelopSessionCoordinator coordinator) =>
-        coordinator.DrainForTest();
+    public static Task DrainForTest(this DevelopSessionCoordinator coordinator) => coordinator.DrainForTest();
 }

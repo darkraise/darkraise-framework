@@ -1,9 +1,9 @@
 // tests/Darkraise.Imaging.Editor.Tests/Ports/DocumentTextPortTests.cs
-using Darkraise.Imaging.Editor.Ports;
-using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Ports;
+using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Text;
 using Xunit;
@@ -21,18 +21,10 @@ public sealed class DocumentTextPortTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static Task<Document> NewDocAsync(EngineRuntime engine) =>
-        engine.Documents.CreateAsync(
-            new SizeI(400, 200),
-            72.0,
-            ColorDepth.Bpc8,
-            ColorProfileId.SRgb,
-            BackgroundFill.White,
-            Ct
-        );
+        engine.Documents.CreateAsync(new SizeI(400, 200), 72.0, ColorDepth.Bpc8, ColorProfileId.SRgb, BackgroundFill.White, Ct);
 
     private static TextStyle Style() =>
         new()
@@ -223,9 +215,7 @@ public sealed class DocumentTextPortTests
                 action();
             }
         );
-        var arrived = new TaskCompletionSource<TextEditGeometry>(
-            TaskCreationOptions.RunContinuationsAsynchronously
-        );
+        var arrived = new TaskCompletionSource<TextEditGeometry>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         using var handle = port.BeginPointText(new PointD(20, 80), Style());
         handle.GeometryChanged += g => arrived.TrySetResult(g);

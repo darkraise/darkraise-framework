@@ -1,7 +1,7 @@
-using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Ops.Paint;
 using Darkraise.Imaging.Ops.Paint.Commands;
 using Darkraise.Imaging.Primitives;
@@ -31,8 +31,7 @@ public sealed class GradientSessionTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static async Task<Document> WhitePageAsync(EngineRuntime engine) =>
         await engine.Documents.CreateAsync(
@@ -47,13 +46,7 @@ public sealed class GradientSessionTests
     private static LayerId OnlyLayer(Document doc) => doc.CurrentRevision.Root.Children[0].Id;
 
     private static GradientSpec BlackToBlack =>
-        new(
-            [
-                new ColorStop(0f, new ColorRgba(0, 0, 0, 255), 0.5f),
-                new ColorStop(1f, new ColorRgba(0, 0, 0, 255), 0.5f),
-            ],
-            []
-        );
+        new([new ColorStop(0f, new ColorRgba(0, 0, 0, 255), 0.5f), new ColorStop(1f, new ColorRgba(0, 0, 0, 255), 0.5f)], []);
 
     private static (int B, int G, int R, int A) ReadPixel(Document doc, LayerId id, int x, int y)
     {

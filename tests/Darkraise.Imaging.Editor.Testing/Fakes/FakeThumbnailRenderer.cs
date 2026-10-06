@@ -18,26 +18,15 @@ public sealed class FakeThumbnailRenderer : ILayerThumbnailRenderer
     /// <summary>Models the layer having vanished mid-render (LayerThumbnailQueue.FailureCount's own case).</summary>
     public bool ThrowUnknownLayer { get; set; }
 
-    public ValueTask<ThumbnailBitmap> RenderLayerThumbnailAsync(
-        LayerId id,
-        int maxSize,
-        CancellationToken ct
-    )
+    public ValueTask<ThumbnailBitmap> RenderLayerThumbnailAsync(LayerId id, int maxSize, CancellationToken ct)
     {
         Calls.Add(id);
         if (ThrowUnknownLayer)
-            throw new InvalidLayerOperationException(
-                LayerOperationError.UnknownLayer,
-                $"No layer {id.Value}"
-            );
+            throw new InvalidLayerOperationException(LayerOperationError.UnknownLayer, $"No layer {id.Value}");
         return new ValueTask<ThumbnailBitmap>(Bitmap(id, mask: false));
     }
 
-    public ValueTask<ThumbnailBitmap> RenderMaskThumbnailAsync(
-        LayerId id,
-        int maxSize,
-        CancellationToken ct
-    )
+    public ValueTask<ThumbnailBitmap> RenderMaskThumbnailAsync(LayerId id, int maxSize, CancellationToken ct)
     {
         MaskCalls.Add(id);
         return new ValueTask<ThumbnailBitmap>(Bitmap(id, mask: true));

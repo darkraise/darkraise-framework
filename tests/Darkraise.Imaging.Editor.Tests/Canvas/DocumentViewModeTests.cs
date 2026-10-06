@@ -8,8 +8,7 @@ public sealed class DocumentViewModeTests
 {
     // No shared shell harness exists here (see the plan's test-harness note); EditorDocument takes
     // an IDocumentSurface, and Fakes/FakeDocumentSurface.cs is the shipped double for it.
-    private static EditorDocument Workspace(string title) =>
-        new(new FakeDocumentSurface(), title, post: a => a());
+    private static EditorDocument Workspace(string title) => new(new FakeDocumentSurface(), title, post: a => a());
 
     [Fact]
     public void ANewWorkspace_StartsInLayersView()

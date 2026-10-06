@@ -1,8 +1,8 @@
-using Darkraise.Imaging.Editor.Ports;
-using Darkraise.Imaging.Editor.Tools;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Ports;
+using Darkraise.Imaging.Editor.Tools;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Vector;
@@ -25,18 +25,10 @@ public sealed class ShapeRoundTripTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static Task<Document> NewDoc(EngineRuntime e) =>
-        e.Documents.CreateAsync(
-            new SizeI(400, 200),
-            72.0,
-            ColorDepth.Bpc8,
-            ColorProfileId.SRgb,
-            BackgroundFill.White,
-            Ct
-        );
+        e.Documents.CreateAsync(new SizeI(400, 200), 72.0, ColorDepth.Bpc8, ColorProfileId.SRgb, BackgroundFill.White, Ct);
 
     /// <summary>
     /// Every option set to something OTHER than its default, so a property that silently failed to
@@ -64,19 +56,9 @@ public sealed class ShapeRoundTripTests
         try
         {
             var doc = await NewDoc(engine);
-            await using (
-                var session = new DocumentShapePort(doc).BeginCreate(
-                    strip.ToDescriptor(),
-                    new PointD(20, 30)
-                )
-            )
+            await using (var session = new DocumentShapePort(doc).BeginCreate(strip.ToDescriptor(), new PointD(20, 30)))
             {
-                await session.DragToAsync(
-                    new PointD(220, 150),
-                    constrain: false,
-                    fromCentre: false,
-                    Ct
-                );
+                await session.DragToAsync(new PointD(220, 150), constrain: false, fromCentre: false, Ct);
                 Assert.True((await session.CommitAsync(Ct)).Succeeded);
             }
             await engine.Documents.SaveAsync(doc, path, ct: Ct);
@@ -94,10 +76,7 @@ public sealed class ShapeRoundTripTests
             Assert.Equal(strip.Fill, Assert.IsType<SolidPaint>(reopened.Content.Fill).Color);
             Assert.NotNull(reopened.Content.Stroke);
             Assert.Equal(7.5, reopened.Content.Stroke.Width);
-            Assert.Equal(
-                strip.Stroke,
-                Assert.IsType<SolidPaint>(reopened.Content.Stroke.Paint).Color
-            );
+            Assert.Equal(strip.Stroke, Assert.IsType<SolidPaint>(reopened.Content.Stroke.Paint).Color);
         }
         finally
         {
@@ -120,18 +99,10 @@ public sealed class ShapeRoundTripTests
         {
             var doc = await NewDoc(engine);
             await using (
-                var session = new DocumentShapePort(doc).BeginCreate(
-                    DistinctiveStrip().ToDescriptor(),
-                    new PointD(20, 30)
-                )
+                var session = new DocumentShapePort(doc).BeginCreate(DistinctiveStrip().ToDescriptor(), new PointD(20, 30))
             )
             {
-                await session.DragToAsync(
-                    new PointD(220, 150),
-                    constrain: false,
-                    fromCentre: false,
-                    Ct
-                );
+                await session.DragToAsync(new PointD(220, 150), constrain: false, fromCentre: false, Ct);
                 await session.CommitAsync(Ct);
             }
             await engine.Documents.SaveAsync(doc, path, ct: Ct);
@@ -178,19 +149,9 @@ public sealed class ShapeRoundTripTests
         try
         {
             var doc = await NewDoc(engine);
-            await using (
-                var session = new DocumentShapePort(doc).BeginCreate(
-                    strip.ToDescriptor(),
-                    new PointD(20, 30)
-                )
-            )
+            await using (var session = new DocumentShapePort(doc).BeginCreate(strip.ToDescriptor(), new PointD(20, 30)))
             {
-                await session.DragToAsync(
-                    new PointD(220, 150),
-                    constrain: false,
-                    fromCentre: false,
-                    Ct
-                );
+                await session.DragToAsync(new PointD(220, 150), constrain: false, fromCentre: false, Ct);
                 await session.CommitAsync(Ct);
             }
             await engine.Documents.SaveAsync(doc, path, ct: Ct);
@@ -215,9 +176,7 @@ public sealed class ShapeRoundTripTests
         }
     }
 
-    private static LayerNode LastLayerOf(EngineRuntime engine) =>
-        DocumentBehind(engine).CurrentRevision.Root.Children[^1];
+    private static LayerNode LastLayerOf(EngineRuntime engine) => DocumentBehind(engine).CurrentRevision.Root.Children[^1];
 
-    private static Document DocumentBehind(EngineRuntime engine) =>
-        engine.Documents.OpenDocuments[^1];
+    private static Document DocumentBehind(EngineRuntime engine) => engine.Documents.OpenDocuments[^1];
 }

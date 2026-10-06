@@ -1,5 +1,5 @@
-using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Formats.Export;
 
 namespace Darkraise.Imaging.Editor.Testing.Fakes;
@@ -57,8 +57,6 @@ public sealed class FakeExportPort : IExportPort
         LastProgress = progress;
         if (ExportBehavior is { } behavior)
             return behavior(path, settings, progress, ct);
-        return ExportFailure is null
-            ? Task.FromResult(ExportResult)
-            : Task.FromException<ExportResult>(ExportFailure);
+        return ExportFailure is null ? Task.FromResult(ExportResult) : Task.FromException<ExportResult>(ExportFailure);
     }
 }

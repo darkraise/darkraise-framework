@@ -34,10 +34,7 @@ public sealed class FontCatalogPortTests
         // showing that order is unusable, so the sort belongs here rather than in each caller.
         var port = new EngineFontCatalogPort();
 
-        Assert.Equal(
-            port.Families.OrderBy(f => f, StringComparer.OrdinalIgnoreCase),
-            port.Families
-        );
+        Assert.Equal(port.Families.OrderBy(f => f, StringComparer.OrdinalIgnoreCase), port.Families);
         Assert.All(port.Families, f => Assert.False(string.IsNullOrWhiteSpace(f)));
     }
 

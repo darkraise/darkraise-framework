@@ -20,10 +20,7 @@ public sealed class SelectionModeStateTests
     [Fact]
     public void WithNoModifierTheOptionsBarModeIsWhatApplies()
     {
-        Assert.Equal(
-            SelectionCombineMode.Add,
-            SelectionModeState.Resolve(SelectionCombineMode.Add, KeyModifiers.None)
-        );
+        Assert.Equal(SelectionCombineMode.Add, SelectionModeState.Resolve(SelectionCombineMode.Add, KeyModifiers.None));
     }
 
     [Fact]
@@ -31,10 +28,7 @@ public sealed class SelectionModeStateTests
     {
         // Photoshop's behaviour: the bar says what an unmodified drag does, the modifier says what THIS
         // drag does. A bar set to Subtract with Shift held still adds.
-        Assert.Equal(
-            SelectionCombineMode.Add,
-            SelectionModeState.Resolve(SelectionCombineMode.Subtract, KeyModifiers.Shift)
-        );
+        Assert.Equal(SelectionCombineMode.Add, SelectionModeState.Resolve(SelectionCombineMode.Subtract, KeyModifiers.Shift));
     }
 
     [Fact]
@@ -42,10 +36,7 @@ public sealed class SelectionModeStateTests
     {
         // Only Shift and Alt carry meaning here. Ctrl belongs to the shortcut layer, and a Ctrl-drag
         // must not silently become a boolean combination.
-        Assert.Equal(
-            SelectionCombineMode.Replace,
-            SelectionModeState.Resolve(SelectionCombineMode.Replace, KeyModifiers.Ctrl)
-        );
+        Assert.Equal(SelectionCombineMode.Replace, SelectionModeState.Resolve(SelectionCombineMode.Replace, KeyModifiers.Ctrl));
     }
 
     [Fact]

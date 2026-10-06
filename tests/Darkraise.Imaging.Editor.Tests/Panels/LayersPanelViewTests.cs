@@ -1,7 +1,7 @@
-﻿using Darkraise.Imaging.Editor.Panels;
+﻿using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Editor.Testing.Fakes;
-using Darkraise.Imaging.Documents;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
 using Xunit;
@@ -35,12 +35,7 @@ public sealed class LayersPanelViewTests
         var source = new FakeLayerTreeSource();
         var model = new LayersPanelViewModel(source, new FakeLayerEditPort(), null);
         // group(1, depth 0) -> child(2, depth 1), child(3, depth 1); sibling(4, depth 0) after the group.
-        source.Publish([
-            Row(1, depth: 0, isGroup: true),
-            Row(2, depth: 1),
-            Row(3, depth: 1),
-            Row(4),
-        ]);
+        source.Publish([Row(1, depth: 0, isGroup: true), Row(2, depth: 1), Row(3, depth: 1), Row(4)]);
         var host = new Panel();
 
         using var attachment = LayersPanelView.Attach(host, model);
@@ -146,11 +141,7 @@ public sealed class LayersPanelViewTests
         var content = Paint(fixture.Tree);
 
         // A plain click on the second row, the way a person would after the tool moved the selection.
-        fixture.Tree.MouseDownForTest(
-            MouseButton.Left,
-            content.X + 4,
-            content.Y + RowHeight + (RowHeight / 2)
-        );
+        fixture.Tree.MouseDownForTest(MouseButton.Left, content.X + 4, content.Y + RowHeight + (RowHeight / 2));
 
         Assert.Equal([new LayerId(2)], SelectedIds(fixture.Tree));
         Assert.Equal([new LayerId(2)], fixture.Model.SelectedIds);
@@ -290,10 +281,7 @@ public sealed class LayersPanelViewTests
 
         ClickCentre(fixture.Tree, Assert.NotNull(fixture.Tree.VisibilityRect(new LayerId(1))));
 
-        Assert.Equal(
-            ["group:Solo Layer", "cmd:SetLayerPropertiesCommand", "endgroup"],
-            fixture.Edit.Log
-        );
+        Assert.Equal(["group:Solo Layer", "cmd:SetLayerPropertiesCommand", "endgroup"], fixture.Edit.Log);
     }
 
     [Fact]
@@ -390,10 +378,7 @@ public sealed class LayersPanelViewTests
     public void ClickingTheMaskSquareAlsoSelectsTheRow()
     {
         // Both, because that is what a person means by clicking a mask on an unselected row.
-        var fixture = Attach(
-            Row(1, hasMask: true, maskEnabled: true),
-            Row(2, hasMask: true, maskEnabled: true)
-        );
+        var fixture = Attach(Row(1, hasMask: true, maskEnabled: true), Row(2, hasMask: true, maskEnabled: true));
         using var attachment = fixture.Attachment;
         fixture.Model.Select(new LayerId(2), additive: false);
         Paint(fixture.Tree);
@@ -419,8 +404,7 @@ public sealed class LayersPanelViewTests
         Assert.Equal(MaskFocus.Layer, RowFor(fixture, 1).MaskFocus);
     }
 
-    private static LayerRowModel RowFor(Fixture fixture, uint id) =>
-        fixture.Model.Rows.Single(r => r.Id == new LayerId(id));
+    private static LayerRowModel RowFor(Fixture fixture, uint id) => fixture.Model.Rows.Single(r => r.Id == new LayerId(id));
 
     // ── The context menu ──────────────────────────────────────────────────
 
@@ -533,12 +517,7 @@ public sealed class LayersPanelViewTests
         toggle.Command!.Execute(null);
 
         Assert.Equal(
-            [
-                "group:Toggle Layer Mask",
-                "cmd:SetLayerMaskStateCommand",
-                "cmd:SetLayerMaskStateCommand",
-                "endgroup",
-            ],
+            ["group:Toggle Layer Mask", "cmd:SetLayerMaskStateCommand", "cmd:SetLayerMaskStateCommand", "endgroup"],
             fixture.Edit.Log
         );
     }
@@ -581,9 +560,7 @@ public sealed class LayersPanelViewTests
         var group = fixture.Tree.Nodes[0];
 
         Assert.True(Item(ContextMenuFor(fixture.Tree, group), "Ungroup Layers").IsEnabled);
-        Assert.False(
-            Item(ContextMenuFor(fixture.Tree, group.Children[0]), "Ungroup Layers").IsEnabled
-        );
+        Assert.False(Item(ContextMenuFor(fixture.Tree, group.Children[0]), "Ungroup Layers").IsEnabled);
     }
 
     [Theory]
@@ -602,10 +579,7 @@ public sealed class LayersPanelViewTests
         fixture.Model.Select(new LayerId(1), additive: false);
 
         var row = Item(ContextMenuFor(fixture.Tree, fixture.Tree.Nodes[0]), text);
-        Assert.True(
-            row.IsEnabled,
-            $"'{text}' is disabled, so this would assert nothing about its routing"
-        );
+        Assert.True(row.IsEnabled, $"'{text}' is disabled, so this would assert nothing about its routing");
         Assert.NotNull(row.Command);
         row.Command!.Execute(null);
 
@@ -627,10 +601,7 @@ public sealed class LayersPanelViewTests
         Assert.NotNull(row.Command);
         row.Command!.Execute(null);
 
-        Assert.Equal(
-            ["group:Clip to Layer Below", "cmd:SetClippingCommand", "endgroup"],
-            fixture.Edit.Log
-        );
+        Assert.Equal(["group:Clip to Layer Below", "cmd:SetClippingCommand", "endgroup"], fixture.Edit.Log);
     }
 
     [Fact]
@@ -689,13 +660,7 @@ public sealed class LayersPanelViewTests
         source.Publish([.. rows]);
         var host = new Panel();
         var attachment = LayersPanelView.Attach(host, model);
-        return new Fixture(
-            model,
-            source,
-            edit,
-            host.Children.OfType<LayersTreeView>().Single(),
-            attachment
-        );
+        return new Fixture(model, source, edit, host.Children.OfType<LayersTreeView>().Single(), attachment);
     }
 
     /// <summary>
@@ -724,27 +689,11 @@ public sealed class LayersPanelViewTests
 
         var badge = Assert.NotNull(fixture.Tree.EffectBadgeRect(new LayerId(1u)));
         var eye = Assert.NotNull(fixture.Tree.VisibilityRect(new LayerId(1u)));
-        Assert.True(
-            badge.X < eye.X,
-            $"the badge at x={badge.X} must sit left of the eye at x={eye.X}"
-        );
+        Assert.True(badge.X < eye.X, $"the badge at x={badge.X} must sit left of the eye at x={eye.X}");
     }
 
     private static LayerRowInfo RowWith(uint id, int effects, LayerLocks locks = LayerLocks.None) =>
-        new(
-            new LayerId(id),
-            new LayerId(0u),
-            0,
-            $"layer {id}",
-            true,
-            1f,
-            BlendMode.Normal,
-            locks,
-            false,
-            false,
-            effects,
-            false
-        );
+        new(new LayerId(id), new LayerId(0u), 0, $"layer {id}", true, 1f, BlendMode.Normal, locks, false, false, effects, false);
 
     /// <summary>
     /// Runs the tree's REAL paint over a context that draws nothing, which is the only thing that
@@ -764,11 +713,7 @@ public sealed class LayersPanelViewTests
     }
 
     private static void ClickCentre(LayersTreeView tree, Rectangle rect) =>
-        tree.MouseDownForTest(
-            MouseButton.Left,
-            rect.X + (rect.Width / 2),
-            rect.Y + (rect.Height / 2)
-        );
+        tree.MouseDownForTest(MouseButton.Left, rect.X + (rect.Width / 2), rect.Y + (rect.Height / 2));
 
     private static ContextMenu ContextMenuFor(LayersTreeView tree, TreeNode node)
     {
@@ -778,8 +723,7 @@ public sealed class LayersPanelViewTests
         return menu!;
     }
 
-    private static MenuItem Item(ContextMenu menu, string text) =>
-        menu.Items.Single(i => i.Text == text);
+    private static MenuItem Item(ContextMenu menu, string text) => menu.Items.Single(i => i.Text == text);
 
     private static LayerRowInfo Row(
         uint id,

@@ -1,5 +1,5 @@
-using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Panels;
 using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests.Panels;
@@ -54,19 +54,12 @@ public sealed class LayerThumbnailQueueTests
         /// <summary>False models a layer with no mask: RenderMaskThumbnailAsync's own Glyph short-circuit.</summary>
         public bool HasMask { get; set; } = true;
 
-        public ValueTask<ThumbnailBitmap> RenderLayerThumbnailAsync(
-            LayerId id,
-            int maxSize,
-            CancellationToken ct
-        )
+        public ValueTask<ThumbnailBitmap> RenderLayerThumbnailAsync(LayerId id, int maxSize, CancellationToken ct)
         {
             Calls.Add(id);
             Tokens.Add(ct);
             if (ThrowUnknownLayer)
-                throw new InvalidLayerOperationException(
-                    LayerOperationError.UnknownLayer,
-                    $"No layer {id.Value}"
-                );
+                throw new InvalidLayerOperationException(LayerOperationError.UnknownLayer, $"No layer {id.Value}");
             if (CompleteImmediately)
                 return new ValueTask<ThumbnailBitmap>(LayerBitmap());
             var tcs = new TaskCompletionSource<ThumbnailBitmap>();
@@ -83,11 +76,7 @@ public sealed class LayerThumbnailQueueTests
             _pending.Clear();
         }
 
-        public ValueTask<ThumbnailBitmap> RenderMaskThumbnailAsync(
-            LayerId id,
-            int maxSize,
-            CancellationToken ct
-        )
+        public ValueTask<ThumbnailBitmap> RenderMaskThumbnailAsync(LayerId id, int maxSize, CancellationToken ct)
         {
             MaskCalls.Add(id);
             MaskTokens.Add(ct);
@@ -208,11 +197,7 @@ public sealed class LayerThumbnailQueueTests
     [Fact]
     public async Task SupersededRender_ThatIgnoresItsToken_StillDoesNotPublish()
     {
-        var renderer = new FakeThumbnailRenderer
-        {
-            CompleteImmediately = false,
-            PropagateCancellation = false,
-        };
+        var renderer = new FakeThumbnailRenderer { CompleteImmediately = false, PropagateCancellation = false };
         using var queue = new LayerThumbnailQueue(renderer, 32, new ArmRecorder().Arm, Inline);
         var ready = new List<LayerId>();
         queue.Ready += (request, _) => ready.Add(request.Id);

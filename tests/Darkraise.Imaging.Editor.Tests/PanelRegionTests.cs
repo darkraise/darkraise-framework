@@ -50,8 +50,7 @@ public sealed class PanelRegionTests
 
         Assert.True(
             pane.Width >= PanelRegionView.MinExtentPx,
-            $"the panel region measured {pane.Width} px wide, "
-                + $"but must be at least {PanelRegionView.MinExtentPx}"
+            $"the panel region measured {pane.Width} px wide, " + $"but must be at least {PanelRegionView.MinExtentPx}"
         );
     }
 

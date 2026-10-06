@@ -36,12 +36,7 @@ public sealed class ToolOptionsTests
         var seen = new List<string?>();
         ((INotifyPropertyChanged)vm).PropertyChanged += (_, e) => seen.Add(e.PropertyName);
 
-        vm.Load(
-            new ToolOptionsSettings
-            {
-                Brush = new BrushOptions(Size: 1e9, Hardness: -4, Opacity: 7, Flow: 0.5),
-            }
-        );
+        vm.Load(new ToolOptionsSettings { Brush = new BrushOptions(Size: 1e9, Hardness: -4, Opacity: 7, Flow: 0.5) });
 
         Assert.Equal(BrushOptionsViewModel.MaxSize, vm.Size);
         Assert.Equal(0.0, vm.Hardness);
@@ -73,11 +68,7 @@ public sealed class ToolOptionsTests
     [Fact]
     public void ToolColorState_ResetDefault_IsBlackOnWhite()
     {
-        var colors = new ToolColorState
-        {
-            Foreground = new ColorRgba(1, 2, 3, 4),
-            Background = new ColorRgba(5, 6, 7, 8),
-        };
+        var colors = new ToolColorState { Foreground = new ColorRgba(1, 2, 3, 4), Background = new ColorRgba(5, 6, 7, 8) };
 
         colors.ResetDefault();
 

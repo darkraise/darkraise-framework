@@ -1,11 +1,11 @@
 using System.Reflection;
-using Darkraise.Imaging.Editor.Panels;
-using Darkraise.Imaging.Editor.Ports;
-using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
+using Darkraise.Imaging.Editor.Panels;
+using Darkraise.Imaging.Editor.Ports;
+using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Primitives;
 using Xunit;
 
@@ -47,9 +47,7 @@ public sealed class ClipToBelowTests
     private static (LayerId Target, bool ClipsToBelow) Unpack(DocumentCommand command)
     {
         var cmd = Assert.IsType<SetClippingCommand>(command);
-        var fields = typeof(SetClippingCommand).GetFields(
-            BindingFlags.NonPublic | BindingFlags.Instance
-        );
+        var fields = typeof(SetClippingCommand).GetFields(BindingFlags.NonPublic | BindingFlags.Instance);
         var idField = fields.Single(f => f.FieldType == typeof(LayerId));
         var flagField = fields.Single(f => f.FieldType == typeof(bool));
         return ((LayerId)idField.GetValue(cmd)!, (bool)flagField.GetValue(cmd)!);
@@ -113,15 +111,7 @@ public sealed class ClipToBelowTests
         Assert.True(result.Succeeded);
         // One undo entry for two layers — ungrouped, this would be two (LayersPanelViewModel's Solo
         // path is the exact precedent this follows).
-        Assert.Equal(
-            [
-                "group:Clip to Layer Below",
-                "cmd:SetClippingCommand",
-                "cmd:SetClippingCommand",
-                "endgroup",
-            ],
-            edit.Log
-        );
+        Assert.Equal(["group:Clip to Layer Below", "cmd:SetClippingCommand", "cmd:SetClippingCommand", "endgroup"], edit.Log);
 
         var (firstTarget, firstClips) = Unpack(edit.Commands[0]);
         var (secondTarget, secondClips) = Unpack(edit.Commands[1]);
@@ -140,9 +130,7 @@ public sealed class ClipToBelowTests
     public async Task Toggle_OnAGroup_IsRefusedRatherThanClippingIt()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var document = await engine.Documents.CreateAsync(
             new SizeI(32, 32),
             72,
@@ -153,11 +141,7 @@ public sealed class ClipToBelowTests
         );
         await document.ExecuteAsync(new AddEmptyLayerCommand("upper"), null, ct);
         var children = document.CurrentRevision.Root.Children;
-        await document.ExecuteAsync(
-            new GroupLayersCommand([children[0].Id, children[1].Id]),
-            null,
-            ct
-        );
+        await document.ExecuteAsync(new GroupLayersCommand([children[0].Id, children[1].Id]), null, ct);
         var groupId = document.CurrentRevision.Root.Children[0].Id;
 
         using var tree = new DocumentLayerTreeSource(document, action => action());
@@ -175,10 +159,7 @@ public sealed class ClipToBelowTests
     public async Task Toggle_StopsAtTheFirstFailure()
     {
         var tree = new FakeLayerTreeSource();
-        var edit = new FakeLayerEditPort
-        {
-            Result = CommandResult.Fail(new CommandFailure("LayerLocked", "pixels locked")),
-        };
+        var edit = new FakeLayerEditPort { Result = CommandResult.Fail(new CommandFailure("LayerLocked", "pixels locked")) };
         using var vm = new LayersPanelViewModel(tree, edit, null);
         tree.Publish([Row(1), Row(2)]);
         vm.Select(FirstId, additive: false);

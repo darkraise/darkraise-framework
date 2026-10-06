@@ -1,7 +1,7 @@
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Dialogs;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Tools;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Ops.Paint.Commands;
 using Darkraise.Imaging.Primitives;
 using Xunit;

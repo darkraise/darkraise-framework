@@ -1,7 +1,7 @@
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor;
 using Darkraise.Imaging.Editor.Dialogs;
 using Darkraise.Imaging.Editor.Testing.Fakes;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Export;
 using Xunit;
 
@@ -40,11 +40,7 @@ public sealed class ExportAsViewModelOperationTrackerTests
         using var scope = tracker.Begin("Export", longRunning: true);
         var running = Assert.Single(tracker.Running);
 
-        bool ok = await vm.ExportAsync(
-            "out.png",
-            scope.Progress,
-            TestContext.Current.CancellationToken
-        );
+        bool ok = await vm.ExportAsync("out.png", scope.Progress, TestContext.Current.CancellationToken);
 
         Assert.True(ok);
         Assert.Equal(0.4, running.Fraction);
@@ -69,9 +65,7 @@ public sealed class ExportAsViewModelOperationTrackerTests
             return Task.FromResult(new ExportResult([]));
         };
 
-        await Assert.ThrowsAsync<OperationCanceledException>(() =>
-            vm.ExportAsync("out.png", scope.Progress, cts.Token)
-        );
+        await Assert.ThrowsAsync<OperationCanceledException>(() => vm.ExportAsync("out.png", scope.Progress, cts.Token));
 
         Assert.True(cts.IsCancellationRequested);
     }

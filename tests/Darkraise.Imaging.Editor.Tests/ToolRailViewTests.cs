@@ -40,10 +40,7 @@ public class ToolRailViewTests
         foreach (var id in Enum.GetValues<ToolId>())
         {
             var icon = ToolRailView.IconFor(id);
-            Assert.False(
-                seen.TryGetValue(icon, out var other),
-                $"{id} and {other} both use {icon}"
-            );
+            Assert.False(seen.TryGetValue(icon, out var other), $"{id} and {other} both use {icon}");
             seen[icon] = id;
         }
     }
@@ -99,10 +96,7 @@ public class ToolRailViewTests
         // Through v0.5 both were built once from group.Primary and never updated, so selecting the
         // ellipse moved the highlight while the slot went on showing a rectangle and naming the
         // rectangular marquee. Inert then, because Marquee and Lasso were placeholders; real now.
-        Assert.Equal(
-            ToolRailView.IconFor(ToolId.MarqueeEllipse),
-            ToolRailView.IconOfSlotForTest(rail, group.Key)
-        );
+        Assert.Equal(ToolRailView.IconFor(ToolId.MarqueeEllipse), ToolRailView.IconOfSlotForTest(rail, group.Key));
         Assert.Equal("Elliptical Marquee (M)", rail.Tooltips[group.Key].Text);
     }
 
@@ -116,10 +110,7 @@ public class ToolRailViewTests
         manager.Select(ToolId.MarqueeEllipse);
         manager.Select(ToolId.MarqueeRect);
 
-        Assert.Equal(
-            ToolRailView.IconFor(ToolId.MarqueeRect),
-            ToolRailView.IconOfSlotForTest(rail, group.Key)
-        );
+        Assert.Equal(ToolRailView.IconFor(ToolId.MarqueeRect), ToolRailView.IconOfSlotForTest(rail, group.Key));
         Assert.Equal("Rectangular Marquee (M)", rail.Tooltips[group.Key].Text);
     }
 
@@ -190,12 +181,7 @@ public class ToolRailViewTests
     private static (ToolRail Rail, FakeSelectionPort Port, QuickMaskToggle Toggle) RailWithToggle()
     {
         var port = new FakeSelectionPort();
-        var toggle = new QuickMaskToggle(
-            () => port,
-            () => new QuickMaskSettings(),
-            () => false,
-            _ => { }
-        );
+        var toggle = new QuickMaskToggle(() => port, () => new QuickMaskSettings(), () => false, _ => { });
         return (ToolRailView.Build(NewManager(), toggle), port, toggle);
     }
 

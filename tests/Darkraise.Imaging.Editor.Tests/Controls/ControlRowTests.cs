@@ -53,9 +53,7 @@ public sealed class ControlRowTests
     public void AGroupCapsAVeryLongLabel()
     {
         var group = new ControlRowGroup(maxLabelWidth: 90);
-        var row = group.Add(
-            new ControlRow("A label far longer than any column should ever allow", new Slider())
-        );
+        var row = group.Add(new ControlRow("A label far longer than any column should ever allow", new Slider()));
         group.AlignLabels();
         Assert.Equal(90, row.LabelWidth);
     }
@@ -66,6 +64,5 @@ public sealed class ControlRowTests
         Assert.Equal(1, new ControlRow("Exposure", new Slider()).LabelControl.VAlign);
 
     [Fact]
-    public void RowsAreFoundByName() =>
-        Assert.Equal("row:Exposure", new ControlRow("Exposure", new Slider()).Name);
+    public void RowsAreFoundByName() => Assert.Equal("row:Exposure", new ControlRow("Exposure", new Slider()).Name);
 }

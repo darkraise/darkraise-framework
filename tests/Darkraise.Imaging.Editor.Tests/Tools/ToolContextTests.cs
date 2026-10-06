@@ -1,7 +1,7 @@
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Editor.Tools;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
 using Xunit;
 
@@ -76,11 +76,5 @@ public class ToolContextTests
     }
 
     public static ToolContext EmptyContext() =>
-        new(
-            () => new CanvasViewState(1.0, new PointD(0, 0)),
-            _ => { },
-            new ToolColorState(),
-            () => null,
-            () => null
-        );
+        new(() => new CanvasViewState(1.0, new PointD(0, 0)), _ => { }, new ToolColorState(), () => null, () => null);
 }

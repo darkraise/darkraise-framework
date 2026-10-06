@@ -32,8 +32,7 @@ public sealed class ShortcutScopeInventoryTests
 
         foreach (var mode in new[] { ShortcutScope.Canvas, ShortcutScope.Develop })
         {
-            bool expected =
-                (binding.Scope & ShortcutScope.Global) != 0 || (binding.Scope & mode) != 0;
+            bool expected = (binding.Scope & ShortcutScope.Global) != 0 || (binding.Scope & mode) != 0;
             Assert.True(
                 expected == Fires(binding.Chord, mode),
                 $"{KeyChordText.Format(binding.Chord)} ({binding.Command}, scope {binding.Scope}) "
@@ -146,12 +145,7 @@ public sealed class ShortcutScopeInventoryTests
             .Order(StringComparer.Ordinal)
             .ToArray();
 
-        Assert.Equal(
-            expected
-                .Select(c => KeyChordText.Format(KeyChord.Parse(c)))
-                .Order(StringComparer.Ordinal),
-            live
-        );
+        Assert.Equal(expected.Select(c => KeyChordText.Format(KeyChord.Parse(c))).Order(StringComparer.Ordinal), live);
     }
 
     /// <summary>

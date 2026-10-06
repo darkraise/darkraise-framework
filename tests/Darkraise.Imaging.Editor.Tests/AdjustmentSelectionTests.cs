@@ -1,9 +1,9 @@
+using Darkraise.Imaging.Adjustments;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor;
 using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Editor.Testing.Fakes;
-using Darkraise.Imaging.Adjustments;
-using Darkraise.Imaging.Documents;
 using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests;
@@ -18,11 +18,7 @@ namespace Darkraise.Imaging.Editor.Tests;
 /// </summary>
 public sealed class AdjustmentSelectionTests
 {
-    private static LayerRowInfo Row(
-        uint id,
-        AdjustmentKind? adjustment = null,
-        AdjustmentParameters? parameters = null
-    ) =>
+    private static LayerRowInfo Row(uint id, AdjustmentKind? adjustment = null, AdjustmentParameters? parameters = null) =>
         new(
             new LayerId(id),
             LayerId.Root,
@@ -40,19 +36,16 @@ public sealed class AdjustmentSelectionTests
             parameters
         );
 
-    private static (LayersPanelViewModel Layers, FakeLayerTreeSource Tree) NewLayers() =>
-        BuildLayers(new FakeLayerTreeSource());
+    private static (LayersPanelViewModel Layers, FakeLayerTreeSource Tree) NewLayers() => BuildLayers(new FakeLayerTreeSource());
 
-    private static (LayersPanelViewModel Layers, FakeLayerTreeSource Tree) BuildLayers(
-        FakeLayerTreeSource tree
-    ) => (new LayersPanelViewModel(tree, new FakeLayerEditPort(), null), tree);
+    private static (LayersPanelViewModel Layers, FakeLayerTreeSource Tree) BuildLayers(FakeLayerTreeSource tree) =>
+        (new LayersPanelViewModel(tree, new FakeLayerEditPort(), null), tree);
 
     private static (PropertiesPanelViewModel Properties, FakeScrubPort Port) NewProperties() =>
         BuildProperties(new FakeScrubPort());
 
-    private static (PropertiesPanelViewModel Properties, FakeScrubPort Port) BuildProperties(
-        FakeScrubPort port
-    ) => (new PropertiesPanelViewModel(port, new FakeHistogramPort()), port);
+    private static (PropertiesPanelViewModel Properties, FakeScrubPort Port) BuildProperties(FakeScrubPort port) =>
+        (new PropertiesPanelViewModel(port, new FakeHistogramPort()), port);
 
     [Fact]
     public async Task SelectingOneAdjustmentRowOpensItsEditor()
@@ -63,11 +56,7 @@ public sealed class AdjustmentSelectionTests
         tree.Publish([Row(1, AdjustmentKind.Vibrance, parameters)]);
         layers.Select(new LayerId(1), additive: false);
 
-        await AdjustmentSelectionBinder.SyncAsync(
-            layers,
-            properties,
-            TestContext.Current.CancellationToken
-        );
+        await AdjustmentSelectionBinder.SyncAsync(layers, properties, TestContext.Current.CancellationToken);
 
         Assert.Equal(new LayerId(1), properties.Layer);
         Assert.Equal(AdjustmentKind.Vibrance, properties.Kind);
@@ -85,11 +74,7 @@ public sealed class AdjustmentSelectionTests
         properties.Select(new LayerId(9), AdjustmentKind.Invert, new InvertParameters());
 
         layers.Select(new LayerId(1), additive: false);
-        await AdjustmentSelectionBinder.SyncAsync(
-            layers,
-            properties,
-            TestContext.Current.CancellationToken
-        );
+        await AdjustmentSelectionBinder.SyncAsync(layers, properties, TestContext.Current.CancellationToken);
 
         Assert.Null(properties.Layer);
         Assert.Null(properties.Kind);
@@ -102,18 +87,11 @@ public sealed class AdjustmentSelectionTests
         var (layers, tree) = NewLayers();
         var (properties, _) = NewProperties();
         var parameters = new VibranceParameters(30, -10);
-        tree.Publish([
-            Row(1, AdjustmentKind.Vibrance, parameters),
-            Row(2, AdjustmentKind.Vibrance, parameters),
-        ]);
+        tree.Publish([Row(1, AdjustmentKind.Vibrance, parameters), Row(2, AdjustmentKind.Vibrance, parameters)]);
         layers.Select(new LayerId(1), additive: false);
         layers.Select(new LayerId(2), additive: true);
 
-        await AdjustmentSelectionBinder.SyncAsync(
-            layers,
-            properties,
-            TestContext.Current.CancellationToken
-        );
+        await AdjustmentSelectionBinder.SyncAsync(layers, properties, TestContext.Current.CancellationToken);
 
         Assert.Null(properties.Layer);
         Assert.Null(properties.Kind);
@@ -127,20 +105,12 @@ public sealed class AdjustmentSelectionTests
         var parameters = new VibranceParameters(30, -10);
         tree.Publish([Row(1, AdjustmentKind.Vibrance, parameters)]);
         layers.Select(new LayerId(1), additive: false);
-        await AdjustmentSelectionBinder.SyncAsync(
-            layers,
-            properties,
-            TestContext.Current.CancellationToken
-        );
+        await AdjustmentSelectionBinder.SyncAsync(layers, properties, TestContext.Current.CancellationToken);
         Assert.NotNull(properties.Layer); // sanity: the editor really was open first
 
         layers.Select(new LayerId(1), additive: true); // toggling the only selected id off leaves none selected
 
-        await AdjustmentSelectionBinder.SyncAsync(
-            layers,
-            properties,
-            TestContext.Current.CancellationToken
-        );
+        await AdjustmentSelectionBinder.SyncAsync(layers, properties, TestContext.Current.CancellationToken);
 
         Assert.Null(properties.Layer);
     }

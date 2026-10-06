@@ -1,6 +1,6 @@
-﻿using Darkraise.Imaging.Editor.Ports;
-using Darkraise.Imaging.Adjustments;
+﻿using Darkraise.Imaging.Adjustments;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Ops.Paint;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Transforms;
@@ -129,10 +129,7 @@ public sealed class FakeHistogramPort : IHistogramPort
     /// </summary>
     public int ComputeCallCount { get; private set; }
 
-    public Task<HistogramData> ComputeAsync(
-        HistogramRequest request,
-        CancellationToken ct = default
-    )
+    public Task<HistogramData> ComputeAsync(HistogramRequest request, CancellationToken ct = default)
     {
         LastRequest = request;
         ComputeCallCount++;
@@ -295,17 +292,10 @@ public sealed class FakeShapePort : IDocumentShapePort
 
     private sealed class CreateHandle(FakeShapePort owner) : IShapeCreateHandle
     {
-        public Task DragToAsync(
-            PointD point,
-            bool constrain,
-            bool fromCentre,
-            CancellationToken ct = default
-        )
+        public Task DragToAsync(PointD point, bool constrain, bool fromCentre, CancellationToken ct = default)
         {
             string mods = (constrain ? "c" : string.Empty) + (fromCentre ? "f" : string.Empty);
-            owner.Log.Add(
-                $"drag:{point.X:0},{point.Y:0}{(mods.Length > 0 ? ":" + mods : string.Empty)}"
-            );
+            owner.Log.Add($"drag:{point.X:0},{point.Y:0}{(mods.Length > 0 ? ":" + mods : string.Empty)}");
             return Task.CompletedTask;
         }
 

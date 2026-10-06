@@ -19,12 +19,7 @@ public sealed class AntsPaintingTests
     private static SelectionOutline Square(ulong version = 1) =>
         new(
             version,
-            [
-                new SelectionPolyline(
-                    new Vector2[] { new(0, 0), new(10, 0), new(10, 10), new(0, 10) },
-                    IsClosed: true
-                ),
-            ],
+            [new SelectionPolyline(new Vector2[] { new(0, 0), new(10, 0), new(10, 10), new(0, 10) }, IsClosed: true)],
             isTruncated: false
         );
 

@@ -1,9 +1,9 @@
 using System.Reflection;
+using Darkraise.Imaging.Adjustments;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Controls;
 using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Editor.Testing.Fakes;
-using Darkraise.Imaging.Adjustments;
-using Darkraise.Imaging.Documents;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Theming;
 using Xunit;
@@ -28,10 +28,7 @@ public sealed class PropertiesPanelViewTests
     {
         var (host, _) = Build();
 
-        Assert.Contains(
-            PropertiesPanelView.LabelsForTest(host),
-            l => l.Text.Contains("Select an adjustment layer")
-        );
+        Assert.Contains(PropertiesPanelView.LabelsForTest(host), l => l.Text.Contains("Select an adjustment layer"));
     }
 
     [Fact]
@@ -150,11 +147,7 @@ public sealed class PropertiesPanelViewTests
             AdjustmentDefaults.For(AdjustmentKind.BrightnessContrast)
         );
 
-        model.Select(
-            new LayerId(5),
-            AdjustmentKind.Vibrance,
-            AdjustmentDefaults.For(AdjustmentKind.Vibrance)
-        );
+        model.Select(new LayerId(5), AdjustmentKind.Vibrance, AdjustmentDefaults.For(AdjustmentKind.Vibrance));
 
         Assert.Equal(2, PropertiesPanelView.SlidersForTest(host).Count());
         Assert.Contains(PropertiesPanelView.LabelsForTest(host), l => l.Text == "Vibrance");
@@ -171,17 +164,9 @@ public sealed class PropertiesPanelViewTests
     public void SelectingADifferentLayerOfTheSameKindRefreshesTheSliders()
     {
         var (host, model) = Build();
-        model.Select(
-            new LayerId(4),
-            AdjustmentKind.BrightnessContrast,
-            new BrightnessContrastParameters(50, 0)
-        );
+        model.Select(new LayerId(4), AdjustmentKind.BrightnessContrast, new BrightnessContrastParameters(50, 0));
 
-        model.Select(
-            new LayerId(5),
-            AdjustmentKind.BrightnessContrast,
-            new BrightnessContrastParameters(0, 0)
-        );
+        model.Select(new LayerId(5), AdjustmentKind.BrightnessContrast, new BrightnessContrastParameters(0, 0));
 
         var brightness = PropertiesPanelView.SlidersForTest(host).First();
         Assert.Equal(0, brightness.Value);
@@ -202,17 +187,9 @@ public sealed class PropertiesPanelViewTests
         var model = new PropertiesPanelViewModel(port, new FakeHistogramPort());
         var host = new Panel();
         PropertiesPanelView.Attach(host, model);
-        model.Select(
-            new LayerId(4),
-            AdjustmentKind.BrightnessContrast,
-            new BrightnessContrastParameters(50, 0)
-        );
+        model.Select(new LayerId(4), AdjustmentKind.BrightnessContrast, new BrightnessContrastParameters(50, 0));
 
-        model.Select(
-            new LayerId(5),
-            AdjustmentKind.BrightnessContrast,
-            new BrightnessContrastParameters(0, 0)
-        );
+        model.Select(new LayerId(5), AdjustmentKind.BrightnessContrast, new BrightnessContrastParameters(0, 0));
 
         Assert.Equal(0, port.BeginCount);
         Assert.False(port.SessionActive);
@@ -230,16 +207,8 @@ public sealed class PropertiesPanelViewTests
         var model = new PropertiesPanelViewModel(port, new FakeHistogramPort());
         var host = new Panel();
         PropertiesPanelView.Attach(host, model);
-        model.Select(
-            new LayerId(4),
-            AdjustmentKind.BrightnessContrast,
-            new BrightnessContrastParameters(50, 0)
-        );
-        model.Select(
-            new LayerId(5),
-            AdjustmentKind.BrightnessContrast,
-            new BrightnessContrastParameters(0, 0)
-        );
+        model.Select(new LayerId(4), AdjustmentKind.BrightnessContrast, new BrightnessContrastParameters(50, 0));
+        model.Select(new LayerId(5), AdjustmentKind.BrightnessContrast, new BrightnessContrastParameters(0, 0));
         Assert.Equal(0, port.BeginCount); // sanity: the reselection itself opened nothing
 
         var slider = PropertiesPanelView.SlidersForTest(host).First();
@@ -324,10 +293,7 @@ public sealed class PropertiesPanelViewTests
         model.Select(new LayerId(6), AdjustmentKind.Invert, new InvertParameters());
 
         Assert.Empty(PropertiesPanelView.SlidersForTest(host));
-        Assert.DoesNotContain(
-            PropertiesPanelView.LabelsForTest(host),
-            l => l.Text.Contains("Select an adjustment layer")
-        );
+        Assert.DoesNotContain(PropertiesPanelView.LabelsForTest(host), l => l.Text.Contains("Select an adjustment layer"));
     }
 
     // ── Additional coverage beyond the brief's seed test, exercising the checkbox gesture and the
@@ -340,15 +306,9 @@ public sealed class PropertiesPanelViewTests
         var model = new PropertiesPanelViewModel(port, new FakeHistogramPort());
         var host = new Panel();
         PropertiesPanelView.Attach(host, model);
-        model.Select(
-            new LayerId(4),
-            AdjustmentKind.HueSaturation,
-            AdjustmentDefaults.For(AdjustmentKind.HueSaturation)
-        );
+        model.Select(new LayerId(4), AdjustmentKind.HueSaturation, AdjustmentDefaults.For(AdjustmentKind.HueSaturation));
 
-        var colorize = PropertiesPanelView
-            .CheckBoxesForTest(host)
-            .Single(c => c.Name == "Colorize");
+        var colorize = PropertiesPanelView.CheckBoxesForTest(host).Single(c => c.Name == "Colorize");
         colorize.IsChecked = true;
         await Task.Yield();
 
@@ -416,19 +376,13 @@ public sealed class PropertiesPanelViewTests
     /// </summary>
     private static void RaiseDragCancelled(Slider slider)
     {
-        var field = typeof(Slider).GetField(
-            nameof(Slider.DragCancelled),
-            BindingFlags.NonPublic | BindingFlags.Instance
-        );
+        var field = typeof(Slider).GetField(nameof(Slider.DragCancelled), BindingFlags.NonPublic | BindingFlags.Instance);
         ((Action?)field!.GetValue(slider))?.Invoke();
     }
 
     private static void RaiseDragCompleted(Slider slider, double value)
     {
-        var field = typeof(Slider).GetField(
-            nameof(Slider.DragCompleted),
-            BindingFlags.NonPublic | BindingFlags.Instance
-        );
+        var field = typeof(Slider).GetField(nameof(Slider.DragCompleted), BindingFlags.NonPublic | BindingFlags.Instance);
         ((Action<double>?)field!.GetValue(slider))?.Invoke(value);
     }
 
@@ -449,10 +403,7 @@ public sealed class PropertiesPanelViewTests
         slider.Value = 40; // must not throw out of the ValueChanged handler
         await Task.Yield();
 
-        Assert.Contains(
-            PropertiesPanelView.LabelsForTest(host),
-            l => l.Name == "status" && l.Text.Length > 0
-        );
+        Assert.Contains(PropertiesPanelView.LabelsForTest(host), l => l.Name == "status" && l.Text.Length > 0);
     }
 
     [Fact]
@@ -525,11 +476,7 @@ public sealed class PropertiesPanelViewTests
         var host = new Panel();
         PropertiesPanelView.Attach(host, model);
 
-        model.Select(
-            new LayerId(4),
-            AdjustmentKind.Levels,
-            AdjustmentDefaults.For(AdjustmentKind.Levels)
-        );
+        model.Select(new LayerId(4), AdjustmentKind.Levels, AdjustmentDefaults.For(AdjustmentKind.Levels));
         await Task.Yield();
 
         Assert.Equal(1, histogram.ComputeCallCount);
@@ -569,11 +516,7 @@ public sealed class PropertiesPanelViewTests
         var model = new PropertiesPanelViewModel(new FakeScrubPort(), histogram);
         var host = new Panel();
         PropertiesPanelView.Attach(host, model);
-        model.Select(
-            new LayerId(4),
-            AdjustmentKind.Levels,
-            AdjustmentDefaults.For(AdjustmentKind.Levels)
-        );
+        model.Select(new LayerId(4), AdjustmentKind.Levels, AdjustmentDefaults.For(AdjustmentKind.Levels));
         await Task.Yield();
         Assert.Equal(1, histogram.ComputeCallCount); // the selection's own refresh
 
@@ -602,19 +545,11 @@ public sealed class PropertiesPanelViewTests
         var model = new PropertiesPanelViewModel(new FakeScrubPort(), histogram);
         var host = new Panel();
         PropertiesPanelView.Attach(host, model);
-        model.Select(
-            new LayerId(4),
-            AdjustmentKind.Levels,
-            AdjustmentDefaults.For(AdjustmentKind.Levels)
-        );
+        model.Select(new LayerId(4), AdjustmentKind.Levels, AdjustmentDefaults.For(AdjustmentKind.Levels));
         await Task.Yield();
         Assert.Equal(1, histogram.ComputeCallCount);
 
-        model.Select(
-            new LayerId(5),
-            AdjustmentKind.Levels,
-            AdjustmentDefaults.For(AdjustmentKind.Levels)
-        );
+        model.Select(new LayerId(5), AdjustmentKind.Levels, AdjustmentDefaults.For(AdjustmentKind.Levels));
         await Task.Yield();
 
         Assert.Equal(2, histogram.ComputeCallCount);
@@ -630,16 +565,10 @@ public sealed class PropertiesPanelViewTests
         var model = new PropertiesPanelViewModel(new FakeScrubPort(), histogram);
         var host = new Panel();
         PropertiesPanelView.Attach(host, model);
-        model.Select(
-            new LayerId(4),
-            AdjustmentKind.HueSaturation,
-            AdjustmentDefaults.For(AdjustmentKind.HueSaturation)
-        );
+        model.Select(new LayerId(4), AdjustmentKind.HueSaturation, AdjustmentDefaults.For(AdjustmentKind.HueSaturation));
         await Task.Yield();
 
-        var colorize = PropertiesPanelView
-            .CheckBoxesForTest(host)
-            .Single(c => c.Name == "Colorize");
+        var colorize = PropertiesPanelView.CheckBoxesForTest(host).Single(c => c.Name == "Colorize");
         colorize.IsChecked = true;
         await Task.Yield();
 
@@ -654,11 +583,7 @@ public sealed class PropertiesPanelViewTests
         var host = new Panel();
         PropertiesPanelView.Attach(host, model);
 
-        model.Select(
-            new LayerId(4),
-            AdjustmentKind.Curves,
-            new CurvesParameters(null, null, null, null)
-        );
+        model.Select(new LayerId(4), AdjustmentKind.Curves, new CurvesParameters(null, null, null, null));
         await Task.Yield();
 
         var curveEditor = PropertiesPanelView.CurveEditorsForTest(host).Single();
@@ -673,11 +598,7 @@ public sealed class PropertiesPanelViewTests
         var model = new PropertiesPanelViewModel(new FakeScrubPort(), histogram);
         var host = new Panel();
         PropertiesPanelView.Attach(host, model);
-        model.Select(
-            new LayerId(4),
-            AdjustmentKind.Curves,
-            new CurvesParameters(null, null, null, null)
-        );
+        model.Select(new LayerId(4), AdjustmentKind.Curves, new CurvesParameters(null, null, null, null));
         await Task.Yield();
         Assert.Equal(1, histogram.ComputeCallCount);
 
@@ -712,11 +633,7 @@ public sealed class PropertiesPanelViewTests
     public void TheLevelsHistogramSitsUnderTheSliderColumn()
     {
         var (host, model) = Build();
-        model.Select(
-            new LayerId(4),
-            AdjustmentKind.Levels,
-            AdjustmentDefaults.For(AdjustmentKind.Levels)
-        );
+        model.Select(new LayerId(4), AdjustmentKind.Levels, AdjustmentDefaults.For(AdjustmentKind.Levels));
 
         var backdrop = PropertiesPanelView.HistogramInsetsForTest(host);
         Assert.Equal(PropertiesPanelView.RowsForTest(host)[0].LabelWidth, backdrop.Left);

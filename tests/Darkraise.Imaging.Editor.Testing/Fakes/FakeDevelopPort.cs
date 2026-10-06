@@ -1,6 +1,6 @@
-using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Develop;
+using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Formats.Dcp;
 using Darkraise.Imaging.Primitives;
 
@@ -112,8 +112,7 @@ public sealed class FakeDevelopPort : IDocumentDevelopPort
     /// <summary>Lets a held <see cref="SetCompareAsync"/> finish.</summary>
     public void CompleteCompare()
     {
-        var gate =
-            _compareGate ?? throw new InvalidOperationException("no held compare to complete");
+        var gate = _compareGate ?? throw new InvalidOperationException("no held compare to complete");
         _compareGate = null;
         gate.SetResult();
     }
@@ -205,8 +204,7 @@ public sealed class FakeDevelopPort : IDocumentDevelopPort
         return Task.FromResult(Outcome());
     }
 
-    private DevelopCommitOutcome Outcome() =>
-        new(!RefuseNextCommit, WarnBaseChanged, WarnBaseLayerEditsDiscarded);
+    private DevelopCommitOutcome Outcome() => new(!RefuseNextCommit, WarnBaseChanged, WarnBaseLayerEditsDiscarded);
 
     public Task CancelAsync()
     {

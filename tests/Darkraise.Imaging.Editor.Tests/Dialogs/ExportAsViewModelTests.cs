@@ -1,7 +1,7 @@
-using Darkraise.Imaging.Editor.Dialogs;
-using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Editor.Dialogs;
+using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Formats.Wic;
@@ -81,9 +81,7 @@ public sealed class ExportAsViewModelTests
     [Fact]
     public void CreatePane_RejectsAFormatTheDialogDoesNotOffer()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
-            ExportAsViewModel.CreatePane(FileFormat.Dfp)
-        );
+        Assert.Throws<ArgumentOutOfRangeException>(() => ExportAsViewModel.CreatePane(FileFormat.Dfp));
     }
 
     [Theory]
@@ -108,9 +106,7 @@ public sealed class ExportAsViewModelTests
     [Fact]
     public void ToEngineAxis_RejectsNone_BecauseTheEngineEnumHasNoSuchMember()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
-            ExportAsViewModel.ToEngineAxis(ExportResizeMode.None)
-        );
+        Assert.Throws<ArgumentOutOfRangeException>(() => ExportAsViewModel.ToEngineAxis(ExportResizeMode.None));
     }
 
     [Fact]
@@ -261,12 +257,8 @@ public sealed class ExportAsViewModelTests
     [InlineData(82, 82)]
     public void Quality_IsClampedToTheEncoderRange(int input, int expected)
     {
-        var jpeg = Assert.IsType<JpegOptions>(
-            new JpegOptionsViewModel { Quality = input }.ToFormatOptions()
-        );
-        var webp = Assert.IsType<WebPOptions>(
-            new WebPOptionsViewModel { Quality = input }.ToFormatOptions()
-        );
+        var jpeg = Assert.IsType<JpegOptions>(new JpegOptionsViewModel { Quality = input }.ToFormatOptions());
+        var webp = Assert.IsType<WebPOptions>(new WebPOptionsViewModel { Quality = input }.ToFormatOptions());
 
         Assert.Equal(expected, jpeg.Quality);
         Assert.Equal(expected, webp.Quality);
@@ -416,9 +408,7 @@ public sealed class ExportAsViewModelTests
         await vm.RequestEstimate();
         Assert.Equal(port.EstimateResult, vm.EstimatedBytes);
 
-        port.EstimateFailure = new CodecUnavailableException(
-            "WebP export is not implemented until Stage 7."
-        );
+        port.EstimateFailure = new CodecUnavailableException("WebP export is not implemented until Stage 7.");
         vm.Metadata = MetadataPolicy.StripAll;
         var pending = vm.RequestEstimate();
 
@@ -463,9 +453,7 @@ public sealed class ExportAsViewModelTests
         vm.Format = FileFormat.Tiff;
         vm.Metadata = MetadataPolicy.StripAll;
 
-        Assert.True(
-            await vm.ExportAsync(@"C:\out.tif", null, TestContext.Current.CancellationToken)
-        );
+        Assert.True(await vm.ExportAsync(@"C:\out.tif", null, TestContext.Current.CancellationToken));
 
         var (path, settings) = Assert.Single(port.Exports);
         Assert.Equal(@"C:\out.tif", path);
@@ -480,16 +468,12 @@ public sealed class ExportAsViewModelTests
     {
         var port = new FakeExportPort
         {
-            ExportFailure = new CodecUnavailableException(
-                "WebP export is not implemented until Stage 7."
-            ),
+            ExportFailure = new CodecUnavailableException("WebP export is not implemented until Stage 7."),
         };
         using var vm = Create(port);
         vm.Format = FileFormat.WebP;
 
-        Assert.False(
-            await vm.ExportAsync(@"C:\out.webp", null, TestContext.Current.CancellationToken)
-        );
+        Assert.False(await vm.ExportAsync(@"C:\out.webp", null, TestContext.Current.CancellationToken));
         Assert.Contains("Stage 7", vm.Message);
     }
 
@@ -509,14 +493,7 @@ public sealed class ExportAsViewModelTests
     [InlineData(0, FileFormat.Jpeg, "JPEG", ".jpg", true, null)]
     [InlineData(1, FileFormat.Png, "PNG", ".png", true, null)]
     [InlineData(2, FileFormat.Tiff, "TIFF", ".tif", true, null)]
-    [InlineData(
-        3,
-        FileFormat.WebP,
-        "WebP",
-        ".webp",
-        false,
-        "WebP export is not implemented until Stage 7."
-    )]
+    [InlineData(3, FileFormat.WebP, "WebP", ".webp", false, "WebP export is not implemented until Stage 7.")]
     public void ExportFormats_PinEveryRow(
         int index,
         FileFormat format,

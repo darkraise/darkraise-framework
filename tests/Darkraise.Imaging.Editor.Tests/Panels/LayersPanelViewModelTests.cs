@@ -1,11 +1,11 @@
 ﻿using System.Collections.Immutable;
 using System.Reflection;
-using Darkraise.Imaging.Editor.Panels;
-using Darkraise.Imaging.Editor.Ports;
-using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
+using Darkraise.Imaging.Editor.Panels;
+using Darkraise.Imaging.Editor.Ports;
+using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Transforms.Commands;
 using Darkraise.Win32UI.Controls;
 using Xunit;
@@ -192,20 +192,11 @@ public sealed class LayersPanelViewModelTests
         using var vm = new LayersPanelViewModel(tree, edit, null);
         tree.Publish([Row(1), Row(2), Row(3)]);
 
-        await vm.ToggleVisibilityAsync(
-            new LayerId(2),
-            alt: true,
-            TestContext.Current.CancellationToken
-        );
+        await vm.ToggleVisibilityAsync(new LayerId(2), alt: true, TestContext.Current.CancellationToken);
 
         // Ungrouped, this would be two undo entries for one Alt-click.
         Assert.Equal(
-            [
-                "group:Solo Layer",
-                "cmd:SetLayerPropertiesCommand",
-                "cmd:SetLayerPropertiesCommand",
-                "endgroup",
-            ],
+            ["group:Solo Layer", "cmd:SetLayerPropertiesCommand", "cmd:SetLayerPropertiesCommand", "endgroup"],
             edit.Log
         );
     }
@@ -218,11 +209,7 @@ public sealed class LayersPanelViewModelTests
         using var vm = new LayersPanelViewModel(tree, edit, null);
         tree.Publish([Row(1)]);
 
-        await vm.ToggleVisibilityAsync(
-            new LayerId(1),
-            alt: true,
-            TestContext.Current.CancellationToken
-        );
+        await vm.ToggleVisibilityAsync(new LayerId(1), alt: true, TestContext.Current.CancellationToken);
 
         // A lone layer has no siblings to hide or restore, so an empty undo entry must not be
         // pushed onto the history log.
@@ -237,11 +224,7 @@ public sealed class LayersPanelViewModelTests
         using var vm = new LayersPanelViewModel(tree, edit, null);
         tree.Publish([Row(1), Row(2)]);
 
-        await vm.ToggleVisibilityAsync(
-            new LayerId(2),
-            alt: false,
-            TestContext.Current.CancellationToken
-        );
+        await vm.ToggleVisibilityAsync(new LayerId(2), alt: false, TestContext.Current.CancellationToken);
 
         Assert.Equal(["cmd:SetLayerPropertiesCommand"], edit.Log);
     }
@@ -254,11 +237,7 @@ public sealed class LayersPanelViewModelTests
         using var vm = new LayersPanelViewModel(tree, edit, null);
         tree.Publish([Row(1), Row(2)]);
 
-        var result = await vm.ToggleVisibilityAsync(
-            new LayerId(99),
-            alt: false,
-            TestContext.Current.CancellationToken
-        );
+        var result = await vm.ToggleVisibilityAsync(new LayerId(99), alt: false, TestContext.Current.CancellationToken);
 
         Assert.Empty(edit.Log);
         Assert.True(result.Succeeded); // nothing was attempted, so nothing failed
@@ -268,18 +247,11 @@ public sealed class LayersPanelViewModelTests
     public async Task PlainVisibilityToggle_ReturnsTheEngineFailure()
     {
         var tree = new FakeLayerTreeSource();
-        var edit = new FakeLayerEditPort
-        {
-            Result = CommandResult.Fail(new CommandFailure("LayerLocked", "pixels locked")),
-        };
+        var edit = new FakeLayerEditPort { Result = CommandResult.Fail(new CommandFailure("LayerLocked", "pixels locked")) };
         using var vm = new LayersPanelViewModel(tree, edit, null);
         tree.Publish([Row(1)]);
 
-        var result = await vm.ToggleVisibilityAsync(
-            new LayerId(1),
-            alt: false,
-            TestContext.Current.CancellationToken
-        );
+        var result = await vm.ToggleVisibilityAsync(new LayerId(1), alt: false, TestContext.Current.CancellationToken);
 
         // Document.ExecuteCoreAsync turns a ImagingException into CommandResult.Fail, so
         // discarding the result makes a click on a locked layer a silent no-op.
@@ -291,18 +263,11 @@ public sealed class LayersPanelViewModelTests
     public async Task Solo_StopsAtTheFirstFailure()
     {
         var tree = new FakeLayerTreeSource();
-        var edit = new FakeLayerEditPort
-        {
-            Result = CommandResult.Fail(new CommandFailure("LayerLocked", "pixels locked")),
-        };
+        var edit = new FakeLayerEditPort { Result = CommandResult.Fail(new CommandFailure("LayerLocked", "pixels locked")) };
         using var vm = new LayersPanelViewModel(tree, edit, null);
         tree.Publish([Row(1), Row(2), Row(3)]);
 
-        var result = await vm.ToggleVisibilityAsync(
-            new LayerId(2),
-            alt: true,
-            TestContext.Current.CancellationToken
-        );
+        var result = await vm.ToggleVisibilityAsync(new LayerId(2), alt: true, TestContext.Current.CancellationToken);
 
         Assert.False(result.Succeeded);
         // Carrying on would commit half a solo as one undo entry.
@@ -313,10 +278,7 @@ public sealed class LayersPanelViewModelTests
     public async Task DeleteSelected_ReturnsTheEngineFailure()
     {
         var tree = new FakeLayerTreeSource();
-        var edit = new FakeLayerEditPort
-        {
-            Result = CommandResult.Fail(new CommandFailure("UnknownLayer", "gone")),
-        };
+        var edit = new FakeLayerEditPort { Result = CommandResult.Fail(new CommandFailure("UnknownLayer", "gone")) };
         using var vm = new LayersPanelViewModel(tree, edit, null);
         tree.Publish([Row(1)]);
         vm.Select(new LayerId(1), additive: false);
@@ -388,14 +350,7 @@ public sealed class LayersPanelViewModelTests
 
         // Rename has its own command; routing it through SetLayerPropertiesCommand would name the
         // undo entry "Layer Properties" instead of "Rename Layer".
-        Assert.Equal(
-            [
-                "cmd:SetLayerPropertiesCommand",
-                "cmd:SetLayerPropertiesCommand",
-                "cmd:RenameLayerCommand",
-            ],
-            edit.Log
-        );
+        Assert.Equal(["cmd:SetLayerPropertiesCommand", "cmd:SetLayerPropertiesCommand", "cmd:RenameLayerCommand"], edit.Log);
     }
 
     [Fact]
@@ -440,10 +395,7 @@ public sealed class LayersPanelViewModelTests
     public async Task RejectedDrop_ReportsTheEngineFailure_NotAVeto()
     {
         var tree = new FakeLayerTreeSource();
-        var edit = new FakeLayerEditPort
-        {
-            Result = CommandResult.Fail(new CommandFailure("layer.locked", "position locked")),
-        };
+        var edit = new FakeLayerEditPort { Result = CommandResult.Fail(new CommandFailure("layer.locked", "position locked")) };
         using var vm = new LayersPanelViewModel(tree, edit, null);
         tree.Publish([Row(1), Row(2, isGroup: true)]);
 
@@ -462,9 +414,7 @@ public sealed class LayersPanelViewModelTests
     private static readonly LayerId FirstId = new(1);
     private static readonly LayerId SecondId = new(2);
 
-    private static (LayersPanelViewModel Vm, FakeLayerTreeSource Tree) NewPanelOverTree(
-        params LayerRowInfo[] rows
-    )
+    private static (LayersPanelViewModel Vm, FakeLayerTreeSource Tree) NewPanelOverTree(params LayerRowInfo[] rows)
     {
         var tree = new FakeLayerTreeSource();
         var vm = new LayersPanelViewModel(tree, new FakeLayerEditPort(), null);
@@ -661,10 +611,7 @@ public sealed class LayersPanelViewModelTests
         await vm.RotateSelectedAsync(kind, TestContext.Current.CancellationToken);
 
         var command = Assert.IsType<RotateLayersCommand>(Assert.Single(edit.Commands));
-        Assert.Equal(
-            [FirstId, SecondId],
-            GetCtorArg<RotateLayersCommand, ImmutableArray<LayerId>>(command).ToArray()
-        );
+        Assert.Equal([FirstId, SecondId], GetCtorArg<RotateLayersCommand, ImmutableArray<LayerId>>(command).ToArray());
         Assert.Equal(kind, GetCtorArg<RotateLayersCommand, RotationKind>(command));
     }
 
@@ -686,10 +633,7 @@ public sealed class LayersPanelViewModelTests
         await vm.FlipSelectedAsync(axis, TestContext.Current.CancellationToken);
 
         var command = Assert.IsType<FlipLayersCommand>(Assert.Single(edit.Commands));
-        Assert.Equal(
-            [FirstId, SecondId],
-            GetCtorArg<FlipLayersCommand, ImmutableArray<LayerId>>(command).ToArray()
-        );
+        Assert.Equal([FirstId, SecondId], GetCtorArg<FlipLayersCommand, ImmutableArray<LayerId>>(command).ToArray());
         Assert.Equal(axis, GetCtorArg<FlipLayersCommand, FlipAxis>(command));
     }
 
@@ -699,10 +643,7 @@ public sealed class LayersPanelViewModelTests
         var (vm, edit) = NewPanelWithTwoLayers();
         using var _ = vm;
 
-        var result = await vm.RotateSelectedAsync(
-            RotationKind.Cw90,
-            TestContext.Current.CancellationToken
-        );
+        var result = await vm.RotateSelectedAsync(RotationKind.Cw90, TestContext.Current.CancellationToken);
 
         Assert.Empty(edit.Commands);
         Assert.False(result.Succeeded);
@@ -715,10 +656,7 @@ public sealed class LayersPanelViewModelTests
         var (vm, edit) = NewPanelWithTwoLayers();
         using var _ = vm;
 
-        var result = await vm.FlipSelectedAsync(
-            FlipAxis.Horizontal,
-            TestContext.Current.CancellationToken
-        );
+        var result = await vm.FlipSelectedAsync(FlipAxis.Horizontal, TestContext.Current.CancellationToken);
 
         Assert.Empty(edit.Commands);
         Assert.False(result.Succeeded);
@@ -809,13 +747,7 @@ public sealed class LayersPanelViewModelTests
         // just "a request happened somewhere".
         var tree = new FakeLayerTreeSource();
         var renderer = new FakeThumbnailRenderer();
-        using var vm = new LayersPanelViewModel(
-            tree,
-            new FakeLayerEditPort(),
-            renderer,
-            RunImmediately,
-            Inline
-        );
+        using var vm = new LayersPanelViewModel(tree, new FakeLayerEditPort(), renderer, RunImmediately, Inline);
 
         tree.Publish([Row(2), Row(1)]);
 
@@ -825,14 +757,8 @@ public sealed class LayersPanelViewModelTests
         var row2 = vm.Rows.Single(r => r.Id == new LayerId(2));
         Assert.True(row1.HasThumbnail);
         Assert.True(row2.HasThumbnail);
-        Assert.Equal(
-            FakeThumbnailRenderer.Bitmap(new LayerId(1), mask: false).Bgra.ToArray(),
-            row1.Thumbnail!.Bgra.ToArray()
-        );
-        Assert.Equal(
-            FakeThumbnailRenderer.Bitmap(new LayerId(2), mask: false).Bgra.ToArray(),
-            row2.Thumbnail!.Bgra.ToArray()
-        );
+        Assert.Equal(FakeThumbnailRenderer.Bitmap(new LayerId(1), mask: false).Bgra.ToArray(), row1.Thumbnail!.Bgra.ToArray());
+        Assert.Equal(FakeThumbnailRenderer.Bitmap(new LayerId(2), mask: false).Bgra.ToArray(), row2.Thumbnail!.Bgra.ToArray());
     }
 
     [Fact]
@@ -846,13 +772,7 @@ public sealed class LayersPanelViewModelTests
         // re-rendered at full downsample cost.
         var tree = new FakeLayerTreeSource();
         var renderer = new FakeThumbnailRenderer();
-        using var vm = new LayersPanelViewModel(
-            tree,
-            new FakeLayerEditPort(),
-            renderer,
-            RunImmediately,
-            Inline
-        );
+        using var vm = new LayersPanelViewModel(tree, new FakeLayerEditPort(), renderer, RunImmediately, Inline);
 
         tree.Publish([Row(1, version: 5)]);
         Assert.Equal([new LayerId(1)], renderer.Calls);
@@ -870,13 +790,7 @@ public sealed class LayersPanelViewModelTests
         // panel comparing anything else about the row fails here.
         var tree = new FakeLayerTreeSource();
         var renderer = new FakeThumbnailRenderer();
-        using var vm = new LayersPanelViewModel(
-            tree,
-            new FakeLayerEditPort(),
-            renderer,
-            RunImmediately,
-            Inline
-        );
+        using var vm = new LayersPanelViewModel(tree, new FakeLayerEditPort(), renderer, RunImmediately, Inline);
 
         tree.Publish([Row(1, version: 5)]);
         tree.Publish([Row(1, version: 6)]);
@@ -894,13 +808,7 @@ public sealed class LayersPanelViewModelTests
         // cache cliff at half the layer count.
         var tree = new FakeLayerTreeSource();
         var renderer = new FakeThumbnailRenderer();
-        using var vm = new LayersPanelViewModel(
-            tree,
-            new FakeLayerEditPort(),
-            renderer,
-            RunImmediately,
-            Inline
-        );
+        using var vm = new LayersPanelViewModel(tree, new FakeLayerEditPort(), renderer, RunImmediately, Inline);
 
         tree.Publish([Row(1, hasMask: true, version: 5)]);
         Assert.Equal([new LayerId(1)], renderer.MaskCalls);
@@ -921,13 +829,7 @@ public sealed class LayersPanelViewModelTests
         // would leave that row blank until the layer is edited again.
         var tree = new FakeLayerTreeSource();
         var renderer = new FakeThumbnailRenderer { ThrowUnknownLayer = true };
-        using var vm = new LayersPanelViewModel(
-            tree,
-            new FakeLayerEditPort(),
-            renderer,
-            RunImmediately,
-            Inline
-        );
+        using var vm = new LayersPanelViewModel(tree, new FakeLayerEditPort(), renderer, RunImmediately, Inline);
 
         tree.Publish([Row(1, version: 5)]);
         Assert.Equal([new LayerId(1)], renderer.Calls);
@@ -948,13 +850,7 @@ public sealed class LayersPanelViewModelTests
         // engine reuses — answers a genuinely new row from a version it remembers about the old one.
         var tree = new FakeLayerTreeSource();
         var renderer = new FakeThumbnailRenderer();
-        using var vm = new LayersPanelViewModel(
-            tree,
-            new FakeLayerEditPort(),
-            renderer,
-            RunImmediately,
-            Inline
-        );
+        using var vm = new LayersPanelViewModel(tree, new FakeLayerEditPort(), renderer, RunImmediately, Inline);
 
         tree.Publish([Row(1, version: 5), Row(2, version: 5)]);
         tree.Publish([Row(2, version: 5)]); // layer 1 deleted
@@ -968,13 +864,7 @@ public sealed class LayersPanelViewModelTests
     {
         var tree = new FakeLayerTreeSource();
         var renderer = new FakeThumbnailRenderer();
-        using var vm = new LayersPanelViewModel(
-            tree,
-            new FakeLayerEditPort(),
-            renderer,
-            RunImmediately,
-            Inline
-        );
+        using var vm = new LayersPanelViewModel(tree, new FakeLayerEditPort(), renderer, RunImmediately, Inline);
 
         tree.Publish([Row(1, hasMask: true)]);
 
@@ -986,10 +876,7 @@ public sealed class LayersPanelViewModelTests
         // The mask lane must not be a copy of the layer lane's own delivery — the whole point of the
         // (id, mask) key the queue coalesces on.
         Assert.NotEqual(row.Thumbnail!.Bgra.ToArray(), row.MaskThumbnail!.Bgra.ToArray());
-        Assert.Equal(
-            FakeThumbnailRenderer.Bitmap(new LayerId(1), mask: true).Bgra.ToArray(),
-            row.MaskThumbnail!.Bgra.ToArray()
-        );
+        Assert.Equal(FakeThumbnailRenderer.Bitmap(new LayerId(1), mask: true).Bgra.ToArray(), row.MaskThumbnail!.Bgra.ToArray());
     }
 
     [Fact]
@@ -1014,13 +901,7 @@ public sealed class LayersPanelViewModelTests
     {
         var tree = new FakeLayerTreeSource();
         var renderer = new FakeThumbnailRenderer();
-        using var vm = new LayersPanelViewModel(
-            tree,
-            new FakeLayerEditPort(),
-            renderer,
-            RunImmediately,
-            Inline
-        );
+        using var vm = new LayersPanelViewModel(tree, new FakeLayerEditPort(), renderer, RunImmediately, Inline);
         var raised = new List<string?>();
         vm.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
 
@@ -1035,13 +916,7 @@ public sealed class LayersPanelViewModelTests
     {
         var tree = new FakeLayerTreeSource();
         var renderer = new FakeThumbnailRenderer { ThrowUnknownLayer = true };
-        using var vm = new LayersPanelViewModel(
-            tree,
-            new FakeLayerEditPort(),
-            renderer,
-            RunImmediately,
-            Inline
-        );
+        using var vm = new LayersPanelViewModel(tree, new FakeLayerEditPort(), renderer, RunImmediately, Inline);
 
         tree.Publish([Row(1)]);
 
@@ -1055,13 +930,7 @@ public sealed class LayersPanelViewModelTests
     {
         var tree = new FakeLayerTreeSource();
         var renderer = new FakeThumbnailRenderer();
-        var vm = new LayersPanelViewModel(
-            tree,
-            new FakeLayerEditPort(),
-            renderer,
-            RunImmediately,
-            Inline
-        );
+        var vm = new LayersPanelViewModel(tree, new FakeLayerEditPort(), renderer, RunImmediately, Inline);
         tree.Publish([Row(1)]);
         int callsBeforeDispose = renderer.Calls.Count;
         Assert.True(callsBeforeDispose > 0); // positive control: the queue is live before Dispose
@@ -1078,21 +947,13 @@ public sealed class LayersPanelViewModelTests
     private static LayerThumbnailQueue ThumbnailQueueOf(LayersPanelViewModel vm)
     {
         var field =
-            typeof(LayersPanelViewModel).GetField(
-                "_thumbnails",
-                BindingFlags.Instance | BindingFlags.NonPublic
-            )
-            ?? throw new InvalidOperationException(
-                "LayersPanelViewModel has no field '_thumbnails' — the type changed shape."
-            );
+            typeof(LayersPanelViewModel).GetField("_thumbnails", BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("LayersPanelViewModel has no field '_thumbnails' — the type changed shape.");
         return (LayerThumbnailQueue)field.GetValue(vm)!;
     }
 
     private static MethodInfo ScheduleOffThreadPoolMethod() =>
-        typeof(LayersPanelViewModel).GetMethod(
-            "ScheduleOffThreadPool",
-            BindingFlags.NonPublic | BindingFlags.Static
-        )
+        typeof(LayersPanelViewModel).GetMethod("ScheduleOffThreadPool", BindingFlags.NonPublic | BindingFlags.Static)
         ?? throw new InvalidOperationException(
             "LayersPanelViewModel has no method 'ScheduleOffThreadPool' — the type changed shape."
         );
@@ -1146,8 +1007,7 @@ public sealed class LayersPanelViewModelTests
     public void DefaultThumbnailSchedule_DisposingBeforeItFires_CancelsIt()
     {
         bool ran = false;
-        var arm = (IDisposable)
-            ScheduleOffThreadPoolMethod().Invoke(null, [(Action)(() => ran = true)])!;
+        var arm = (IDisposable)ScheduleOffThreadPoolMethod().Invoke(null, [(Action)(() => ran = true)])!;
 
         arm.Dispose();
         Thread.Sleep(400); // past the 250 ms debounce, so a late fire would have shown up by now
@@ -1158,11 +1018,7 @@ public sealed class LayersPanelViewModelTests
     /// <summary>Calls <paramref name="onRender"/> from whatever thread the queue actually renders on.</summary>
     private sealed class ThreadCapturingRenderer(Action onRender) : ILayerThumbnailRenderer
     {
-        public ValueTask<ThumbnailBitmap> RenderLayerThumbnailAsync(
-            LayerId id,
-            int maxSize,
-            CancellationToken ct
-        )
+        public ValueTask<ThumbnailBitmap> RenderLayerThumbnailAsync(LayerId id, int maxSize, CancellationToken ct)
         {
             onRender();
             return new ValueTask<ThumbnailBitmap>(
@@ -1176,11 +1032,8 @@ public sealed class LayersPanelViewModelTests
             );
         }
 
-        public ValueTask<ThumbnailBitmap> RenderMaskThumbnailAsync(
-            LayerId id,
-            int maxSize,
-            CancellationToken ct
-        ) => new(ThumbnailBitmap.Glyph);
+        public ValueTask<ThumbnailBitmap> RenderMaskThumbnailAsync(LayerId id, int maxSize, CancellationToken ct) =>
+            new(ThumbnailBitmap.Glyph);
     }
 
     [Fact]
@@ -1257,10 +1110,7 @@ public sealed class LayersPanelViewModelTests
 
         await vm.AddEmptyLayerAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(
-            LayerInsertion.AboveTop,
-            Assert.IsType<AddEmptyLayerCommand>(Assert.Single(edit.Commands)).Insertion
-        );
+        Assert.Equal(LayerInsertion.AboveTop, Assert.IsType<AddEmptyLayerCommand>(Assert.Single(edit.Commands)).Insertion);
     }
 
     [Fact]
@@ -1280,10 +1130,7 @@ public sealed class LayersPanelViewModelTests
     public async Task ARefusedDuplicateDoesNotClaimTheNextRowsToArrive()
     {
         var tree = new FakeLayerTreeSource();
-        var edit = new FakeLayerEditPort
-        {
-            Result = CommandResult.Fail(new CommandFailure("Refused", "Refused for the test.")),
-        };
+        var edit = new FakeLayerEditPort { Result = CommandResult.Fail(new CommandFailure("Refused", "Refused for the test.")) };
         using var vm = new LayersPanelViewModel(tree, edit, null);
         tree.Publish([Row(1u), Row(2u)]);
         vm.Select(new LayerId(1u), additive: false);

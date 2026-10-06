@@ -1,6 +1,6 @@
-using Darkraise.Imaging.Editor.Dialogs;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Dialogs;
 using Darkraise.Imaging.Primitives;
 using Xunit;
 
@@ -11,10 +11,7 @@ public sealed class NewDocumentViewModelTests
     [Fact]
     public void SelectPreset_FillsSizeAndPpi_AndResetsTheUnitToPixels()
     {
-        var vm = new NewDocumentViewModel(lastUsed: null, clipboardSize: null)
-        {
-            Unit = SizeUnit.Inches,
-        };
+        var vm = new NewDocumentViewModel(lastUsed: null, clipboardSize: null) { Unit = SizeUnit.Inches };
 
         vm.SelectPreset(DocumentPresets.SocialSquare);
 
@@ -57,10 +54,7 @@ public sealed class NewDocumentViewModelTests
     [Fact]
     public void PresetList_IsTheStandardTable_WithTheClipboardRowPrepended()
     {
-        Assert.Equal(
-            DocumentPresets.Standard.ToArray(),
-            new NewDocumentViewModel(null, null).Presets.ToArray()
-        );
+        Assert.Equal(DocumentPresets.Standard.ToArray(), new NewDocumentViewModel(null, null).Presets.ToArray());
 
         var withClipboard = new NewDocumentViewModel(null, new SizeI(640, 480)).Presets;
 
@@ -85,14 +79,7 @@ public sealed class NewDocumentViewModelTests
     [InlineData(7, "screen.fhd", "1920 × 1080", 1920, 1080, 72)]
     [InlineData(8, "screen.qhd", "2560 × 1440", 2560, 1440, 72)]
     [InlineData(9, "screen.uhd", "3840 × 2160", 3840, 2160, 72)]
-    public void StandardPresets_PinEveryRow(
-        int index,
-        string id,
-        string name,
-        int width,
-        int height,
-        double ppi
-    )
+    public void StandardPresets_PinEveryRow(int index, string id, string name, int width, int height, double ppi)
     {
         var preset = DocumentPresets.Standard[index];
 
@@ -120,13 +107,7 @@ public sealed class NewDocumentViewModelTests
     public void WithoutLastUsedSettings_EveryFieldComesFromTheFallback()
     {
         Assert.Equal(
-            new NewDocumentSpec(
-                new SizeI(1920, 1080),
-                72,
-                ColorDepth.Bpc8,
-                ColorProfileId.SRgb,
-                BackgroundFill.White
-            ),
+            new NewDocumentSpec(new SizeI(1920, 1080), 72, ColorDepth.Bpc8, ColorProfileId.SRgb, BackgroundFill.White),
             new NewDocumentViewModel(null, null).CreateSpec()
         );
     }

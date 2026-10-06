@@ -1,8 +1,8 @@
 using System.ComponentModel;
+using Darkraise.Imaging;
 using Darkraise.Imaging.Editor;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Testing.Fakes;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Viewports;
 using Xunit;
@@ -16,14 +16,7 @@ public sealed class EditorDocumentTests
         Action<Action>? post = null,
         string? filePath = null,
         SourceContext? source = null
-    ) =>
-        new(
-            surface,
-            filePath is null ? "Untitled-1" : Path.GetFileName(filePath),
-            filePath,
-            source,
-            post ?? (a => a())
-        );
+    ) => new(surface, filePath is null ? "Untitled-1" : Path.GetFileName(filePath), filePath, source, post ?? (a => a()));
 
     [Fact]
     public void EnsureFrames_BuildsTheSpecFromTheCurrentViewState()
@@ -48,8 +41,7 @@ public sealed class EditorDocumentTests
         var surface = new FakeDocumentSurface();
         var workspace = New(surface);
 
-        var frames = (TrackingFrameSource)
-            workspace.EnsureFrames(new SizeI(320, 240), MonitorProfileId.Default);
+        var frames = (TrackingFrameSource)workspace.EnsureFrames(new SizeI(320, 240), MonitorProfileId.Default);
 
         // A fresh ViewportView starts unsuspended with a full frame already pending
         // (Viewports/ViewportView.cs:14), so a background tab renders unless this suspends it.
@@ -64,8 +56,7 @@ public sealed class EditorDocumentTests
         var workspace = New(surface);
         workspace.Activate();
 
-        var frames = (TrackingFrameSource)
-            workspace.EnsureFrames(new SizeI(320, 240), MonitorProfileId.Default);
+        var frames = (TrackingFrameSource)workspace.EnsureFrames(new SizeI(320, 240), MonitorProfileId.Default);
 
         Assert.Equal(0, frames.SuspendCount);
     }
@@ -95,8 +86,7 @@ public sealed class EditorDocumentTests
     {
         var surface = new FakeDocumentSurface();
         var workspace = New(surface);
-        var frames = (TrackingFrameSource)
-            workspace.EnsureFrames(new SizeI(320, 240), MonitorProfileId.Default);
+        var frames = (TrackingFrameSource)workspace.EnsureFrames(new SizeI(320, 240), MonitorProfileId.Default);
 
         workspace.Activate();
         workspace.Activate();
@@ -111,8 +101,7 @@ public sealed class EditorDocumentTests
     {
         var surface = new FakeDocumentSurface();
         var workspace = New(surface);
-        var frames = (TrackingFrameSource)
-            workspace.EnsureFrames(new SizeI(320, 240), MonitorProfileId.Default);
+        var frames = (TrackingFrameSource)workspace.EnsureFrames(new SizeI(320, 240), MonitorProfileId.Default);
         workspace.Activate();
 
         workspace.Deactivate();
@@ -151,8 +140,7 @@ public sealed class EditorDocumentTests
         var log = new List<string>();
         var surface = new FakeDocumentSurface(log);
         var workspace = New(surface);
-        var frames = (TrackingFrameSource)
-            workspace.EnsureFrames(new SizeI(320, 240), MonitorProfileId.Default);
+        var frames = (TrackingFrameSource)workspace.EnsureFrames(new SizeI(320, 240), MonitorProfileId.Default);
         log.Clear();
         workspace.Activate();
         log.Clear();
@@ -173,15 +161,12 @@ public sealed class EditorDocumentTests
     {
         var surface = new FakeDocumentSurface { CloseThrows = new InvalidOperationException() };
         var workspace = New(surface);
-        var frames = (TrackingFrameSource)
-            workspace.EnsureFrames(new SizeI(320, 240), MonitorProfileId.Default);
+        var frames = (TrackingFrameSource)workspace.EnsureFrames(new SizeI(320, 240), MonitorProfileId.Default);
 
         // DocumentRegistry.CloseAsync removes the workspace before disposing it, so a faulted
         // engine close is the last chance to release the ViewportView — a leak here pins three
         // full viewport buffers in MemoryManager for the rest of the session.
-        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await workspace.DisposeAsync()
-        );
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await workspace.DisposeAsync());
 
         Assert.Equal(1, frames.DisposeCount);
         Assert.Null(workspace.Frames);

@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
-using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Ports;
 
 namespace Darkraise.Imaging.Editor.Testing.Fakes;
 
@@ -40,11 +40,9 @@ public sealed class FakeHistoryFeed : IHistoryFeed
 
     public Task<CommandResult> RedoAsync(CancellationToken ct = default) => Record("redo");
 
-    public Task<CommandResult> JumpToAsync(HistoryEntryId id, CancellationToken ct = default) =>
-        Record($"jump:{id.Value}");
+    public Task<CommandResult> JumpToAsync(HistoryEntryId id, CancellationToken ct = default) => Record($"jump:{id.Value}");
 
-    public Task<CommandResult> RevertToBaseAsync(CancellationToken ct = default) =>
-        Record("revert");
+    public Task<CommandResult> RevertToBaseAsync(CancellationToken ct = default) => Record("revert");
 
     private Task<CommandResult> Record(string call)
     {

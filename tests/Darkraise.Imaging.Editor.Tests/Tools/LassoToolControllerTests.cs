@@ -10,9 +10,7 @@ namespace Darkraise.Imaging.Editor.Tests.Tools;
 
 public sealed class LassoToolControllerTests
 {
-    private static (LassoToolController Tool, FakeSelectionPort Port, List<string> Reported) New(
-        bool polygonal = false
-    )
+    private static (LassoToolController Tool, FakeSelectionPort Port, List<string> Reported) New(bool polygonal = false)
     {
         var port = new FakeSelectionPort();
         var reported = new List<string>();
@@ -35,12 +33,8 @@ public sealed class LassoToolControllerTests
         return (tool, port, reported);
     }
 
-    private static CanvasPointerEvent At(
-        double x,
-        double y,
-        int clickCount = 1,
-        KeyModifiers modifiers = KeyModifiers.None
-    ) => new(new PointD(x, y), new PointD(x, y), PointerButton.Left, modifiers, clickCount);
+    private static CanvasPointerEvent At(double x, double y, int clickCount = 1, KeyModifiers modifiers = KeyModifiers.None) =>
+        new(new PointD(x, y), new PointD(x, y), PointerButton.Left, modifiers, clickCount);
 
     [Fact]
     public async Task AFreehandDragCommitsAPolygonOfItsPoints()

@@ -1,12 +1,12 @@
 using System.Collections.Immutable;
-using Darkraise.Imaging.Editor;
-using Darkraise.Imaging.Editor.Input;
-using Darkraise.Imaging.Editor.Ports;
-using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
+using Darkraise.Imaging.Editor;
+using Darkraise.Imaging.Editor.Input;
+using Darkraise.Imaging.Editor.Ports;
+using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Clipboard;
 using Darkraise.Imaging.Primitives;
@@ -79,17 +79,7 @@ public sealed class ClipboardCommandTests
             isTransformLive
         ).Attach();
 
-        return new Harness(
-            dispatcher,
-            transport,
-            port,
-            document.EditPort,
-            document,
-            reported,
-            selected,
-            faults,
-            places
-        );
+        return new Harness(dispatcher, transport, port, document.EditPort, document, reported, selected, faults, places);
     }
 
     private static async Task InvokeAsync(Harness h, CommandId id)
@@ -189,10 +179,7 @@ public sealed class ClipboardCommandTests
 
         // The whole point of copying first: a refused copy must never destroy the pixels it failed to take.
         Assert.Empty(h.Edit.Commands);
-        Assert.Equal(
-            "Copying the active layer requires a raster source layer.",
-            Assert.Single(h.Reported)
-        );
+        Assert.Equal("Copying the active layer requires a raster source layer.", Assert.Single(h.Reported));
     }
 
     [Fact]
@@ -219,10 +206,7 @@ public sealed class ClipboardCommandTests
         await InvokeAsync(h, CommandId.Copy);
 
         Assert.Equal(0, h.Transport.WriteCalls);
-        Assert.Equal(
-            "Copying the active layer requires a raster source layer.",
-            Assert.Single(h.Reported)
-        );
+        Assert.Equal("Copying the active layer requires a raster source layer.", Assert.Single(h.Reported));
     }
 
     [Fact]
@@ -239,10 +223,7 @@ public sealed class ClipboardCommandTests
         Assert.Equal(0, h.Transport.WriteCalls);
         Assert.Empty(h.Port.Encoded);
         Assert.Empty(h.Edit.Commands);
-        Assert.Equal(
-            "This layer's pixels are locked. Unlock the layer to cut from it.",
-            Assert.Single(h.Reported)
-        );
+        Assert.Equal("This layer's pixels are locked. Unlock the layer to cut from it.", Assert.Single(h.Reported));
     }
 
     /// <summary>
@@ -264,28 +245,13 @@ public sealed class ClipboardCommandTests
     }
 
     private static LayerRowInfo Row(LayerId id, LayerLocks locks) =>
-        new(
-            id,
-            new LayerId(0),
-            0,
-            "Layer",
-            true,
-            1f,
-            BlendMode.Normal,
-            locks,
-            false,
-            false,
-            0,
-            false
-        );
+        new(id, new LayerId(0), 0, "Layer", true, 1f, BlendMode.Normal, locks, false, false, 0, false);
 
     [Fact]
     public async Task CutReportsAFailedClear()
     {
         var h = NewRegistrar();
-        h.Edit.Result = CommandResult.Fail(
-            new CommandFailure("LayerLockedException", "The layer's pixels are locked.")
-        );
+        h.Edit.Result = CommandResult.Fail(new CommandFailure("LayerLockedException", "The layer's pixels are locked."));
 
         await InvokeAsync(h, CommandId.Cut);
 
@@ -352,10 +318,7 @@ public sealed class ClipboardCommandTests
     {
         Assert.False(NewRegistrar(withImage: false).Dispatcher.CanExecute(CommandId.Paste));
         Assert.True(NewRegistrar().Dispatcher.CanExecute(CommandId.Paste));
-        Assert.True(
-            NewRegistrar(withImage: false, paths: ["C:/pictures/a.png"])
-                .Dispatcher.CanExecute(CommandId.Paste)
-        );
+        Assert.True(NewRegistrar(withImage: false, paths: ["C:/pictures/a.png"]).Dispatcher.CanExecute(CommandId.Paste));
     }
 
     [Fact]
@@ -369,10 +332,7 @@ public sealed class ClipboardCommandTests
         // TryReadAsync answers null for "busy" and for "nothing there" alike, and the gate has already
         // established there WAS something — so "nothing to paste" here would be a false statement.
         Assert.Empty(h.Edit.Commands);
-        Assert.Equal(
-            "The clipboard is in use by another program. Try again.",
-            Assert.Single(h.Reported)
-        );
+        Assert.Equal("The clipboard is in use by another program. Try again.", Assert.Single(h.Reported));
     }
 
     [Fact]
@@ -415,20 +375,12 @@ public sealed class ClipboardCommandTests
         h.Places.AsyncLoadFactory = (path, _, _) =>
             path.EndsWith(".txt", StringComparison.Ordinal)
                 ? throw new FileFormatException("notes.txt is not an image darkfoto can read.")
-                : Task.FromResult(
-                    new PlacedSourceResult(
-                        TileSurface.CreateUniform(new SizeI(8, 8), TileFormat.Bgra8, 0ul),
-                        []
-                    )
-                );
+                : Task.FromResult(new PlacedSourceResult(TileSurface.CreateUniform(new SizeI(8, 8), TileFormat.Bgra8, 0ul), []));
 
         await InvokeAsync(h, CommandId.Paste);
 
         Assert.Single(h.Edit.Commands);
-        Assert.Equal(
-            "Pasted 1 of 2 files. notes.txt is not an image darkfoto can read.",
-            Assert.Single(h.Reported)
-        );
+        Assert.Equal("Pasted 1 of 2 files. notes.txt is not an image darkfoto can read.", Assert.Single(h.Reported));
     }
 
     /// <summary>
@@ -444,10 +396,7 @@ public sealed class ClipboardCommandTests
         await InvokeAsync(h, CommandId.Paste);
 
         Assert.Empty(h.Edit.Commands);
-        Assert.Equal(
-            "Pasting files from the clipboard isn't supported yet. Open them instead.",
-            Assert.Single(h.Reported)
-        );
+        Assert.Equal("Pasting files from the clipboard isn't supported yet. Open them instead.", Assert.Single(h.Reported));
     }
 
     [Fact]
@@ -466,9 +415,7 @@ public sealed class ClipboardCommandTests
     public async Task PasteReportsAFailedCommand()
     {
         var h = NewRegistrar();
-        h.Edit.Result = CommandResult.Fail(
-            new CommandFailure("DocumentLimitException", "This picture already has 100 layers.")
-        );
+        h.Edit.Result = CommandResult.Fail(new CommandFailure("DocumentLimitException", "This picture already has 100 layers."));
 
         await InvokeAsync(h, CommandId.Paste);
 
@@ -524,9 +471,7 @@ public sealed class ClipboardCommandTests
     [Fact]
     public async Task PasteAdoptsTheSurfaceAndMakesTheNewLayerActive()
     {
-        await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var transport = await PngOnTheClipboardAsync(engine, new SizeI(8, 8));
         long baseline = engine.Memory.Status.ResidentBytes;
 
@@ -565,29 +510,11 @@ public sealed class ClipboardCommandTests
     }
 
     /// <summary>Real PNG bytes on a fake transport, encoded by the engine's own clipboard codec.</summary>
-    private static async Task<FakeClipboardTransport> PngOnTheClipboardAsync(
-        EngineRuntime engine,
-        SizeI size
-    )
+    private static async Task<FakeClipboardTransport> PngOnTheClipboardAsync(EngineRuntime engine, SizeI size)
     {
-        var seed = await engine.Documents.CreateAsync(
-            size,
-            72.0,
-            ColorDepth.Bpc8,
-            ColorProfileId.SRgb,
-            BackgroundFill.White,
-            Ct
-        );
-        var payload = await new ClipboardCodecAdapter(engine).EncodeAsync(
-            seed.Id,
-            ClipboardScope.MergedInSelection,
-            null,
-            Ct
-        );
-        var transport = new FakeClipboardTransport().Offer(
-            ClipboardSourceFormat.Png,
-            payload.Png.ToArray()
-        );
+        var seed = await engine.Documents.CreateAsync(size, 72.0, ColorDepth.Bpc8, ColorProfileId.SRgb, BackgroundFill.White, Ct);
+        var payload = await new ClipboardCodecAdapter(engine).EncodeAsync(seed.Id, ClipboardScope.MergedInSelection, null, Ct);
+        var transport = new FakeClipboardTransport().Offer(ClipboardSourceFormat.Png, payload.Png.ToArray());
         await engine.Documents.CloseAsync(seed.Id);
         return transport;
     }

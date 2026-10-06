@@ -119,11 +119,7 @@ public sealed class RefitOnArrangeTests
     /// </summary>
     private static CanvasControl NewCanvasShowing(SizeI pictureSize, SizeI canvasSize)
     {
-        var canvas = new CanvasControl(post: _ => { })
-        {
-            Width = canvasSize.Width,
-            Height = canvasSize.Height,
-        };
+        var canvas = new CanvasControl(post: _ => { }) { Width = canvasSize.Width, Height = canvasSize.Height };
         canvas.Workspace = new EditorDocument(
             new FakeDocumentSurface { CanvasSize = pictureSize },
             "photo.jpg",

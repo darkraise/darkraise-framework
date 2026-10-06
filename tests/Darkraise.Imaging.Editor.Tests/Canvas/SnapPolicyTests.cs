@@ -1,6 +1,6 @@
 using System.Collections.Immutable;
-using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Primitives;
 using Xunit;
 
@@ -15,10 +15,7 @@ namespace Darkraise.Imaging.Editor.Tests.Canvas;
 /// </summary>
 public sealed class SnapPolicyTests
 {
-    private static readonly ImmutableArray<Guide> AGuideAtOneHundred =
-    [
-        new(new GuideId(1), GuideOrientation.Vertical, 100),
-    ];
+    private static readonly ImmutableArray<Guide> AGuideAtOneHundred = [new(new GuideId(1), GuideOrientation.Vertical, 100)];
 
     private static SnapContext Context(
         double scale = 1.0,
@@ -26,16 +23,7 @@ public sealed class SnapPolicyTests
         bool guidesVisible = true,
         bool gridVisible = false,
         int gridSpacing = 20
-    ) =>
-        new(
-            enabled,
-            scale,
-            new SizeI(4000, 3000),
-            AGuideAtOneHundred,
-            guidesVisible,
-            gridSpacing,
-            gridVisible
-        );
+    ) => new(enabled, scale, new SizeI(4000, 3000), AGuideAtOneHundred, guidesVisible, gridSpacing, gridVisible);
 
     [Fact]
     public void APointNearAGuideLandsOnIt()

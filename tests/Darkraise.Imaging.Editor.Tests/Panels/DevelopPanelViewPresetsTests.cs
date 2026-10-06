@@ -1,6 +1,6 @@
 using System.Reflection;
-using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Develop;
+using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.LayoutPrimitives;
 using Xunit;
@@ -21,10 +21,7 @@ namespace Darkraise.Imaging.Editor.Tests.Panels;
 /// </summary>
 public sealed class DevelopPanelViewPresetsTests : IDisposable
 {
-    private readonly string _root = Path.Combine(
-        Path.GetTempPath(),
-        "df-preset-view-" + Path.GetRandomFileName()
-    );
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "df-preset-view-" + Path.GetRandomFileName());
     private readonly DevelopPresetStore _store;
     private readonly List<string> _reported = [];
 
@@ -60,12 +57,7 @@ public sealed class DevelopPanelViewPresetsTests : IDisposable
         var host = new Panel();
         var port = new RecordingDevelopPort();
         var model = new DevelopPanelViewModel(port) { Vibrance = vibrance };
-        var presets = new DevelopPresetsViewModel(
-            _store,
-            model,
-            DevelopPresetSourceKind.Any,
-            _reported.Add
-        );
+        var presets = new DevelopPresetsViewModel(_store, model, DevelopPresetSourceKind.Any, _reported.Add);
         var attachment = DevelopPanelView.Attach(host, model, presets, _ => false, (_, _) => { });
         // The Vibrance setter above already posted; the tests below assert on what the PRESET group
         // posts, so the opening noise is cleared here rather than counted around in every test.
@@ -75,16 +67,14 @@ public sealed class DevelopPanelViewPresetsTests : IDisposable
 
     private static string[] Rows(Panel host) => [.. DevelopPanelView.PresetListForTest(host).Items];
 
-    private static int RowOf(Panel host, string name) =>
-        DevelopPanelView.PresetListForTest(host).Items.IndexOf(name);
+    private static int RowOf(Panel host, string name) => DevelopPanelView.PresetListForTest(host).Items.IndexOf(name);
 
     /// <summary>Raises the list's own <see cref="ListBox.HoveredIndexChanged"/> — the real subscription
     /// the view made, not a re-entry into its handler.</summary>
     private static void RaiseHovered(ListBox list, int index) =>
         RaiseIndexEvent(list, nameof(ListBox.HoveredIndexChanged), index);
 
-    private static void RaiseActivated(ListBox list, int index) =>
-        RaiseIndexEvent(list, nameof(ListBox.ItemActivated), index);
+    private static void RaiseActivated(ListBox list, int index) => RaiseIndexEvent(list, nameof(ListBox.ItemActivated), index);
 
     private static void RaiseIndexEvent(ListBox list, string name, int index)
     {
@@ -283,10 +273,7 @@ public sealed class DevelopPanelViewPresetsTests : IDisposable
         var menu = list.ItemContextMenu!(RowOf(host, "Punch"));
 
         Assert.NotNull(menu);
-        Assert.Equal(
-            ["Rename…", "Delete"],
-            menu.Items.Where(i => !i.IsSeparator).Select(i => i.Text).ToArray()
-        );
+        Assert.Equal(["Rename…", "Delete"], menu.Items.Where(i => !i.IsSeparator).Select(i => i.Text).ToArray());
         Assert.Null(list.ItemContextMenu!(list.Items.Count));
     }
 
@@ -322,8 +309,6 @@ public sealed class DevelopPanelViewPresetsTests : IDisposable
 
         // Tone still starts ticked, so this is not "everything defaults to off" passing by accident.
         Assert.True(Assert.Single(options, o => o.Group == DevelopPresetGroups.Tone).Checked);
-        Assert.False(
-            Assert.Single(options, o => o.Group == DevelopPresetGroups.CameraProfile).Checked
-        );
+        Assert.False(Assert.Single(options, o => o.Group == DevelopPresetGroups.CameraProfile).Checked);
     }
 }

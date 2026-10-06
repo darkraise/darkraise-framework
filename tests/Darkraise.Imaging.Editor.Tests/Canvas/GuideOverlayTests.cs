@@ -1,6 +1,6 @@
 using System.Collections.Immutable;
-using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Primitives;
 using Xunit;
 
@@ -17,11 +17,8 @@ namespace Darkraise.Imaging.Editor.Tests.Canvas;
 /// </summary>
 public sealed class GuideOverlayTests
 {
-    private static CanvasViewState View(
-        double scale = 1.0,
-        double originX = 0,
-        double originY = 0
-    ) => new(scale, new PointD(originX, originY));
+    private static CanvasViewState View(double scale = 1.0, double originX = 0, double originY = 0) =>
+        new(scale, new PointD(originX, originY));
 
     private static (GuideOverlay Overlay, List<GuideDrop> Drops) NewOverlay(params Guide[] existing)
     {
@@ -147,9 +144,7 @@ public sealed class GuideOverlayTests
     [Fact]
     public async Task AWholeDragIsOneCommandHoweverManyMovesItTook()
     {
-        var (overlay, drops) = NewOverlay(
-            new Guide(new GuideId(1), GuideOrientation.Vertical, 100)
-        );
+        var (overlay, drops) = NewOverlay(new Guide(new GuideId(1), GuideOrientation.Vertical, 100));
 
         Assert.True(overlay.BeginOnCanvas(new PointD(100, 0), View()));
         for (int x = 101; x < 160; x++)
@@ -243,9 +238,7 @@ public sealed class GuideOverlayTests
     [Fact]
     public async Task ACancelledDragAsksTheDocumentForNothing()
     {
-        var (overlay, drops) = NewOverlay(
-            new Guide(new GuideId(1), GuideOrientation.Vertical, 100)
-        );
+        var (overlay, drops) = NewOverlay(new Guide(new GuideId(1), GuideOrientation.Vertical, 100));
 
         Assert.True(overlay.BeginOnCanvas(new PointD(100, 0), View()));
         overlay.Cancel();

@@ -1,16 +1,13 @@
-using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Adjustments;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Ports;
 using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests.Ports;
 
 public sealed class LayerRowInfoAdjustmentTests
 {
-    private static LayerRowInfo Row(
-        AdjustmentKind? kind = null,
-        AdjustmentParameters? parameters = null
-    ) =>
+    private static LayerRowInfo Row(AdjustmentKind? kind = null, AdjustmentParameters? parameters = null) =>
         new(
             new LayerId(7),
             LayerId.Root,

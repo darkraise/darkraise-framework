@@ -18,9 +18,7 @@ public sealed class CropOptionsViewModelTests
 
     [Fact]
     public void FreePreset_HasNoRatio() =>
-        Assert.Null(
-            new CropOptionsViewModel { Preset = AspectPreset.Free }.RatioFor(AspectPreset.Free)
-        );
+        Assert.Null(new CropOptionsViewModel { Preset = AspectPreset.Free }.RatioFor(AspectPreset.Free));
 
     [Fact]
     public void OriginalPreset_HasNoRatio()
@@ -57,10 +55,8 @@ public sealed class CropOptionsViewModelTests
     }
 
     [Fact]
-    public void DeleteCroppedPixels_DefaultsToFalse() =>
-        Assert.False(new CropOptionsViewModel().DeleteCroppedPixels);
+    public void DeleteCroppedPixels_DefaultsToFalse() => Assert.False(new CropOptionsViewModel().DeleteCroppedPixels);
 
     [Fact]
-    public void StraightenMode_DefaultsToFalse() =>
-        Assert.False(new CropOptionsViewModel().StraightenMode);
+    public void StraightenMode_DefaultsToFalse() => Assert.False(new CropOptionsViewModel().StraightenMode);
 }

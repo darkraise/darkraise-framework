@@ -1,8 +1,8 @@
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Controls;
 using Darkraise.Imaging.Editor.Dialogs;
 using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Editor.Testing.Fakes;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Transforms.Commands;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
@@ -12,8 +12,7 @@ namespace Darkraise.Imaging.Editor.Tests.Dialogs;
 
 public sealed class ImageSizeDialogTests
 {
-    private static ImageSizeViewModel New(int w = 2400, int h = 1800, double ppi = 300) =>
-        new(w, h, ppi);
+    private static ImageSizeViewModel New(int w = 2400, int h = 1800, double ppi = 300) => new(w, h, ppi);
 
     /// <summary>
     /// Task 7's amendment, pinned at the exact seam it warns about. The brief originally read "execute
@@ -30,18 +29,9 @@ public sealed class ImageSizeDialogTests
         vm.Ppi = 150; // holds the physical size, so the pixel count moves too — two commands
         var edit = new FakeLayerEditPort();
 
-        await ImageSizeDialog.ApplyAsync(
-            vm,
-            edit,
-            report: _ => { },
-            TestContext.Current.CancellationToken
-        );
+        await ImageSizeDialog.ApplyAsync(vm, edit, report: _ => { }, TestContext.Current.CancellationToken);
 
-        Assert.Collection(
-            edit.Commands,
-            c => Assert.IsType<ResizeImageCommand>(c),
-            c => Assert.IsType<SetPpiCommand>(c)
-        );
+        Assert.Collection(edit.Commands, c => Assert.IsType<ResizeImageCommand>(c), c => Assert.IsType<SetPpiCommand>(c));
     }
 
     [Fact]
@@ -49,12 +39,7 @@ public sealed class ImageSizeDialogTests
     {
         var edit = new FakeLayerEditPort();
 
-        await ImageSizeDialog.ApplyAsync(
-            New(),
-            edit,
-            report: _ => { },
-            TestContext.Current.CancellationToken
-        );
+        await ImageSizeDialog.ApplyAsync(New(), edit, report: _ => { }, TestContext.Current.CancellationToken);
 
         Assert.Empty(edit.Commands);
     }
@@ -65,18 +50,10 @@ public sealed class ImageSizeDialogTests
         var vm = New(2400, 1800, 300);
         vm.Resample = true;
         vm.Ppi = 150; // two commands again
-        var edit = new FakeLayerEditPort
-        {
-            Result = CommandResult.Fail(new CommandFailure("Test", "refused")),
-        };
+        var edit = new FakeLayerEditPort { Result = CommandResult.Fail(new CommandFailure("Test", "refused")) };
         var reported = new List<string>();
 
-        await ImageSizeDialog.ApplyAsync(
-            vm,
-            edit,
-            reported.Add,
-            TestContext.Current.CancellationToken
-        );
+        await ImageSizeDialog.ApplyAsync(vm, edit, reported.Add, TestContext.Current.CancellationToken);
 
         // Both still reach the port even though each is refused — the amendment is about never
         // skipping a command up front, not about a refusal short-circuiting the rest of the list.
@@ -93,12 +70,7 @@ public sealed class ImageSizeDialogTests
         var edit = new ThrowingEditPort();
         var reported = new List<string>();
 
-        await ImageSizeDialog.ApplyAsync(
-            vm,
-            edit,
-            reported.Add,
-            TestContext.Current.CancellationToken
-        );
+        await ImageSizeDialog.ApplyAsync(vm, edit, reported.Add, TestContext.Current.CancellationToken);
 
         Assert.Equal(2, edit.Calls);
         Assert.Equal(["boom", "boom"], reported);
@@ -119,13 +91,7 @@ public sealed class ImageSizeDialogTests
         vm.PixelWidth = 40_000; // past DocumentLimits.MaxAxisPixels — CanApply must go false
         var edit = new FakeLayerEditPort();
 
-        var shown = ImageSizeDialog.ShowAsync(
-            window,
-            vm,
-            edit,
-            report: _ => { },
-            TestContext.Current.CancellationToken
-        );
+        var shown = ImageSizeDialog.ShowAsync(window, vm, edit, report: _ => { }, TestContext.Current.CancellationToken);
         var dialog = Assert.IsType<ModalDialog>(window.Children[^1]);
         var footer = (ContainerControl)dialog.Footer!;
         var okButton = footer.Children.OfType<Button>().Single(b => b.Text == "OK");
@@ -157,13 +123,7 @@ public sealed class ImageSizeDialogTests
         vm.ConstrainProportions = false;
         var edit = new FakeLayerEditPort();
 
-        var shown = ImageSizeDialog.ShowAsync(
-            window,
-            vm,
-            edit,
-            report: _ => { },
-            TestContext.Current.CancellationToken
-        );
+        var shown = ImageSizeDialog.ShowAsync(window, vm, edit, report: _ => { }, TestContext.Current.CancellationToken);
         var dialog = Assert.IsType<ModalDialog>(window.Children[^1]);
         var footer = (ContainerControl)dialog.Footer!;
         var okButton = footer.Children.OfType<Button>().Single(b => b.Text == "OK");
@@ -203,13 +163,7 @@ public sealed class ImageSizeDialogTests
         using var window = new Window();
         var edit = new FakeLayerEditPort();
 
-        var shown = ImageSizeDialog.ShowAsync(
-            window,
-            New(),
-            edit,
-            report: _ => { },
-            TestContext.Current.CancellationToken
-        );
+        var shown = ImageSizeDialog.ShowAsync(window, New(), edit, report: _ => { }, TestContext.Current.CancellationToken);
         var dialog = Assert.IsType<ModalDialog>(window.Children[^1]);
         dialog.ArrangeOverride(new Rectangle(0, 0, 880, 658));
         dialog.PerformLayout();
@@ -219,10 +173,7 @@ public sealed class ImageSizeDialogTests
         ArrangeNested(body);
 
         // The body never reaches into the footer's band — the two stack, they do not overlap.
-        Assert.True(
-            body.Y + body.Height <= footer.Y,
-            $"body ends at {body.Y + body.Height}, footer starts at {footer.Y}"
-        );
+        Assert.True(body.Y + body.Height <= footer.Y, $"body ends at {body.Y + body.Height}, footer starts at {footer.Y}");
 
         // Reading the last row may mean scrolling to it; what must never happen is it being SOMEWHERE
         // ELSE — outside the rectangle the body clips to, and so out of reach of a click.
@@ -253,11 +204,7 @@ public sealed class ImageSizeDialogTests
     {
         foreach (var child in container.Children.OfType<ContainerControl>())
         {
-            child.Layout?.Arrange(
-                child.Children,
-                new Rectangle(0, 0, child.Width, child.Height),
-                child.Padding
-            );
+            child.Layout?.Arrange(child.Children, new Rectangle(0, 0, child.Width, child.Height), child.Padding);
             ArrangeNested(child);
         }
     }
@@ -290,17 +237,13 @@ public sealed class ImageSizeDialogTests
     {
         public int Calls;
 
-        public Task<CommandResult> ExecuteAsync(
-            DocumentCommand command,
-            CancellationToken ct = default
-        )
+        public Task<CommandResult> ExecuteAsync(DocumentCommand command, CancellationToken ct = default)
         {
             Calls++;
             throw new InvalidOperationException("boom");
         }
 
-        public IDisposable BeginHistoryGroup(string displayName) =>
-            throw new NotSupportedException();
+        public IDisposable BeginHistoryGroup(string displayName) => throw new NotSupportedException();
     }
 
     private static (ModalDialog Dialog, ContainerControl Content, ImageSizeViewModel Vm) OpenOver(
@@ -338,9 +281,7 @@ public sealed class ImageSizeDialogTests
     {
         using var window = new Window();
         var (_, content, vm) = OpenOver(window);
-        var width = Descendants(content)
-            .OfType<ValueField>()
-            .Single(f => f.Name == "widthPhysical");
+        var width = Descendants(content).OfType<ValueField>().Single(f => f.Name == "widthPhysical");
         Assert.Equal("14.72", width.Text);
         double before = vm.WidthInches;
         width.BlurForHostTest();
