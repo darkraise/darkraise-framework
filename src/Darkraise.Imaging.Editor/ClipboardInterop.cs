@@ -38,8 +38,7 @@ public sealed partial class ClipboardInterop(Func<IntPtr> ownerWindow) : IClipbo
     /// </summary>
     private static readonly uint PngFormat = RegisterClipboardFormatW("PNG");
 
-    private readonly Func<IntPtr> _ownerWindow =
-        ownerWindow ?? throw new ArgumentNullException(nameof(ownerWindow));
+    private readonly Func<IntPtr> _ownerWindow = ownerWindow ?? throw new ArgumentNullException(nameof(ownerWindow));
 
     /// <summary>
     /// Answers from the format list alone, which needs no open — so a clipboard another process is holding
@@ -66,18 +65,12 @@ public sealed partial class ClipboardInterop(Func<IntPtr> ownerWindow) : IClipbo
     public ReadOnlyMemory<byte> ReadBytes(ClipboardSourceFormat format)
     {
         if (format == ClipboardSourceFormat.HdropPaths)
-            throw new ArgumentOutOfRangeException(
-                nameof(format),
-                format,
-                "CF_HDROP carries paths, not bytes; use ReadPaths."
-            );
+            throw new ArgumentOutOfRangeException(nameof(format), format, "CF_HDROP carries paths, not bytes; use ReadPaths.");
 
         Open();
         try
         {
-            return format == ClipboardSourceFormat.Bitmap
-                ? ReadBitmapAsDibV5()
-                : ReadGlobal(NativeFormat(format));
+            return format == ClipboardSourceFormat.Bitmap ? ReadBitmapAsDibV5() : ReadGlobal(NativeFormat(format));
         }
         finally
         {
@@ -149,9 +142,7 @@ public sealed partial class ClipboardInterop(Func<IntPtr> ownerWindow) : IClipbo
 
         IntPtr block = GlobalAlloc(GmemMoveable, (nuint)bytes.Length);
         if (block == IntPtr.Zero)
-            throw new InsufficientMemoryException(
-                $"GlobalAlloc could not reserve {bytes.Length} bytes for the clipboard."
-            );
+            throw new InsufficientMemoryException($"GlobalAlloc could not reserve {bytes.Length} bytes for the clipboard.");
 
         bool handedOver = false;
         try
@@ -195,9 +186,7 @@ public sealed partial class ClipboardInterop(Func<IntPtr> ownerWindow) : IClipbo
         if (size == 0)
             throw Vanished(format.ToString(System.Globalization.CultureInfo.InvariantCulture));
         if (size > int.MaxValue)
-            throw new MalformedFileException(
-                $"The clipboard payload of {size} bytes exceeds the addressable buffer size."
-            );
+            throw new MalformedFileException($"The clipboard payload of {size} bytes exceeds the addressable buffer size.");
 
         IntPtr locked = GlobalLock(handle);
         if (locked == IntPtr.Zero)
@@ -233,9 +222,7 @@ public sealed partial class ClipboardInterop(Func<IntPtr> ownerWindow) : IClipbo
             throw Vanished("CF_BITMAP");
         long bytes = (long)width * height * 4;
         if (bytes > int.MaxValue)
-            throw new MalformedFileException(
-                $"The clipboard bitmap of {width}x{height} exceeds the addressable buffer size."
-            );
+            throw new MalformedFileException($"The clipboard bitmap of {width}x{height} exceeds the addressable buffer size.");
 
         IntPtr screen = GetDC(IntPtr.Zero);
         if (screen == IntPtr.Zero)
@@ -289,18 +276,14 @@ public sealed partial class ClipboardInterop(Func<IntPtr> ownerWindow) : IClipbo
         };
 
     private static ClipboardBusyException Refused(string call) =>
-        new(
-            $"The Win32 clipboard refused {call}.",
-            new Win32Exception(Marshal.GetLastPInvokeError())
-        );
+        new($"The Win32 clipboard refused {call}.", new Win32Exception(Marshal.GetLastPInvokeError()));
 
     /// <summary>
     /// The clipboard changed between the probe that offered a format and the read that wanted it. That is
     /// the same transient condition a locked clipboard is, so it travels as the same exception and
     /// <see cref="ClipboardService"/>'s retry answers both.
     /// </summary>
-    private static ClipboardBusyException Vanished(string format) =>
-        new($"The clipboard no longer carries {format}.");
+    private static ClipboardBusyException Vanished(string format) => new($"The clipboard no longer carries {format}.");
 
     [StructLayout(LayoutKind.Sequential)]
     private struct Bitmap

@@ -1,6 +1,6 @@
+using Darkraise.Imaging.Adjustments;
 using Darkraise.Imaging.Editor;
 using Darkraise.Imaging.Editor.Input;
-using Darkraise.Imaging.Adjustments;
 using Darkraise.Mvvm;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.LayoutPrimitives;
@@ -35,11 +35,7 @@ public static class AdjustmentsPanelView
 
     /// <summary>The buttons in <see cref="AdjustmentDefaults.Tier1"/> order, for tests.</summary>
     internal static IReadOnlyList<Button> ButtonsForTest(Panel host) =>
-        host
-            .Children.OfType<UniformGrid>()
-            .SelectMany(grid => grid.Children)
-            .OfType<Button>()
-            .ToArray();
+        host.Children.OfType<UniformGrid>().SelectMany(grid => grid.Children).OfType<Button>().ToArray();
 
     private sealed class Attachment : IDisposable
     {

@@ -37,11 +37,7 @@ public sealed class ShapesToolController : IToolController
     /// </summary>
     public Task LastOperation { get; private set; } = Task.CompletedTask;
 
-    public ShapesToolController(
-        ToolId id,
-        ShapeOptionsViewModel options,
-        Action<string>? report = null
-    )
+    public ShapesToolController(ToolId id, ShapeOptionsViewModel options, Action<string>? report = null)
     {
         _id = id;
         _options = options ?? throw new ArgumentNullException(nameof(options));
@@ -226,8 +222,7 @@ public sealed class ShapesToolController : IToolController
     /// after a press-drag-release sees ALL of it. Replacing would leave the drag's publish racing the
     /// commit's assertion.
     /// </summary>
-    private void Track(Task work) =>
-        LastOperation = LastOperation.IsCompleted ? work : ChainAsync(LastOperation, work);
+    private void Track(Task work) => LastOperation = LastOperation.IsCompleted ? work : ChainAsync(LastOperation, work);
 
     private static async Task ChainAsync(Task first, Task second)
     {

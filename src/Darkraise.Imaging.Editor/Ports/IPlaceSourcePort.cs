@@ -16,16 +16,7 @@ namespace Darkraise.Imaging.Editor.Ports;
 /// </remarks>
 public interface IPlaceSourcePort
 {
-    Task<PlacedSourceResult> LoadAsync(
-        string path,
-        IProgress<OperationProgress>? progress,
-        CancellationToken ct
-    );
+    Task<PlacedSourceResult> LoadAsync(string path, IProgress<OperationProgress>? progress, CancellationToken ct);
 
-    Task<CommandResult> PlaceAsync(
-        IDocumentSurface target,
-        TileSurface source,
-        string layerName,
-        CancellationToken ct
-    );
+    Task<CommandResult> PlaceAsync(IDocumentSurface target, TileSurface source, string layerName, CancellationToken ct);
 }

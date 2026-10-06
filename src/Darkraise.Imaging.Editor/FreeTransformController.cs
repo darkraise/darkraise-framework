@@ -1,8 +1,8 @@
 using System.ComponentModel;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Editor.Tools;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Transforms;
 using Darkraise.Win32UI.Controls;
@@ -104,8 +104,7 @@ public sealed class FreeTransformController(
     public bool IsQuadMode => _quadMode;
 
     /// <summary>The frame where the picture is, in document space.</summary>
-    public QuadD Frame =>
-        _quadMode ? _quad : TransformHandles.Apply(Total, TransformHandles.Corners(_source));
+    public QuadD Frame => _quadMode ? _quad : TransformHandles.Apply(Total, TransformHandles.Corners(_source));
 
     /// <summary>
     /// Raised when the gesture stops being live — committed, cancelled, or torn down. The shell clears
@@ -141,11 +140,7 @@ public sealed class FreeTransformController(
         getTransform() is { } transform
         && getTargetLayer() is { } target
         && transform.SupportsPerspective(
-            new TransformSpec
-            {
-                Target = target,
-                SelectionPixels = getSelection()?.HasSelection ?? false,
-            }
+            new TransformSpec { Target = target, SelectionPixels = getSelection()?.HasSelection ?? false }
         );
 
     public void Begin() => Begin(TransformStartMode.Free);
@@ -250,12 +245,8 @@ public sealed class FreeTransformController(
             return;
         var delta = new PointD(e.Document.X - _grabbedFrom.X, e.Document.Y - _grabbedFrom.Y);
         bool corner = TransformHandles.IsCorner(_grabbed);
-        bool perspective =
-            corner && (_mode == TransformStartMode.Perspective || IsPerspectiveChord(e.Modifiers));
-        bool distort =
-            corner
-            && !perspective
-            && (_mode == TransformStartMode.Distort || IsDistortChord(e.Modifiers));
+        bool perspective = corner && (_mode == TransformStartMode.Perspective || IsPerspectiveChord(e.Modifiers));
+        bool distort = corner && !perspective && (_mode == TransformStartMode.Distort || IsDistortChord(e.Modifiers));
         if ((perspective || distort) && !_supportsPerspective)
         {
             ExplainNoPerspective();
@@ -276,15 +267,7 @@ public sealed class FreeTransformController(
         }
         if (_quadMode)
         {
-            PushQuad(
-                TransformHandles.AffineDrag(
-                    _grabbedFrame,
-                    _grabbed,
-                    _grabbedFrom,
-                    e.Document,
-                    e.Modifiers
-                )
-            );
+            PushQuad(TransformHandles.AffineDrag(_grabbedFrame, _grabbed, _grabbedFrom, e.Document, e.Modifiers));
             return;
         }
 
@@ -343,10 +326,7 @@ public sealed class FreeTransformController(
     }
 
     /// <summary>The frame's four corners and eight handles, in DIPs. Null when no transform is live.</summary>
-    public (IReadOnlyList<PointD> Frame, IReadOnlyList<PointD> Handles)? ChromeFor(
-        CanvasViewState view,
-        double dpiScale
-    )
+    public (IReadOnlyList<PointD> Frame, IReadOnlyList<PointD> Handles)? ChromeFor(CanvasViewState view, double dpiScale)
     {
         if (!IsActive)
             return null;
@@ -392,8 +372,7 @@ public sealed class FreeTransformController(
 
     private static bool IsDistortChord(KeyModifiers m) => m == KeyModifiers.Ctrl;
 
-    private static bool IsPerspectiveChord(KeyModifiers m) =>
-        m == (KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Shift);
+    private static bool IsPerspectiveChord(KeyModifiers m) => m == (KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Shift);
 
     private static bool TryInvert(in Matrix3x2D settled, out Matrix3x2D inverse)
     {

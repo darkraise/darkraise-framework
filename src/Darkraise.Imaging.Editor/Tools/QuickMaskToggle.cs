@@ -19,8 +19,7 @@ public sealed class QuickMaskToggle(
     private bool _toggling;
 
     internal const string FinishingStroke = "Finishing the stroke.";
-    internal const string OtherToolRefused =
-        "Quick Mask is on. Paint with the brush, pencil or eraser, or press Q to leave it.";
+    internal const string OtherToolRefused = "Quick Mask is on. Paint with the brush, pencil or eraser, or press Q to leave it.";
 
     public event EventHandler? Changed;
 
@@ -30,13 +29,7 @@ public sealed class QuickMaskToggle(
 
     /// <summary>The tools that keep working in Quick Mask (v0.34 D96): the three that paint it and the three that only look.</summary>
     public static bool Allows(ToolId id) =>
-        id
-            is ToolId.Brush
-                or ToolId.Pencil
-                or ToolId.Eraser
-                or ToolId.Hand
-                or ToolId.Zoom
-                or ToolId.Eyedropper;
+        id is ToolId.Brush or ToolId.Pencil or ToolId.Eraser or ToolId.Hand or ToolId.Zoom or ToolId.Eyedropper;
 
     public async Task ToggleAsync()
     {

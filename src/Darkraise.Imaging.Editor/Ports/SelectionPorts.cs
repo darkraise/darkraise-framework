@@ -31,10 +31,7 @@ public sealed record SelectionShapeSpec
     public static SelectionShapeSpec Polygon(ImmutableArray<PointD> points)
     {
         if (points.IsDefaultOrEmpty || points.Length < 3)
-            throw new ArgumentException(
-                "A polygon selection needs at least three points.",
-                nameof(points)
-            );
+            throw new ArgumentException("A polygon selection needs at least three points.", nameof(points));
         return new SelectionShapeSpec { Points = points };
     }
 }

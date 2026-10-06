@@ -42,8 +42,7 @@ public static class ColorPanelView
         return new Attachment(host, model);
     }
 
-    internal static string HexTextForTest(Panel host) =>
-        Find<TextBox>(host, HexBoxName)?.Text ?? "";
+    internal static string HexTextForTest(Panel host) => Find<TextBox>(host, HexBoxName)?.Text ?? "";
 
     /// <summary>
     /// Takes the attachment, not the host: setting the field's text alone cannot exercise the
@@ -53,18 +52,15 @@ public static class ColorPanelView
     /// <see cref="HistoryPanelView.ActivateForTest"/>'s identical cast-through-the-handle shape for
     /// the same reason).
     /// </summary>
-    internal static void SetHexForTest(IDisposable attachment, string hex) =>
-        ((Attachment)attachment).SetHexForTest(hex);
+    internal static void SetHexForTest(IDisposable attachment, string hex) => ((Attachment)attachment).SetHexForTest(hex);
 
     internal static Control? ControlForTest(Panel host, string name) => Find<Control>(host, name);
 
     internal static Button ButtonForTest(Panel host, string name) => Find<Button>(host, name)!;
 
-    internal static ControlRow RowForTest(Panel host, string label) =>
-        Find<ControlRow>(host, "row:" + label)!;
+    internal static ControlRow RowForTest(Panel host, string label) => Find<ControlRow>(host, "row:" + label)!;
 
-    internal static void SwapForTest(Panel host) =>
-        Find<Button>(host, SwapButtonName)?.Command?.Execute(null);
+    internal static void SwapForTest(Panel host) => Find<Button>(host, SwapButtonName)?.Command?.Execute(null);
 
     internal static void SetAlphaForTest(Panel host, double value)
     {
@@ -98,19 +94,15 @@ public static class ColorPanelView
             hNum.Value = h;
     }
 
-    internal static double HNumberValueForTest(Panel host) =>
-        Find<NumberInput>(host, HNumberName)?.Value ?? double.NaN;
+    internal static double HNumberValueForTest(Panel host) => Find<NumberInput>(host, HNumberName)?.Value ?? double.NaN;
 
-    internal static double SNumberValueForTest(Panel host) =>
-        Find<NumberInput>(host, SNumberName)?.Value ?? double.NaN;
+    internal static double SNumberValueForTest(Panel host) => Find<NumberInput>(host, SNumberName)?.Value ?? double.NaN;
 
-    internal static double LNumberValueForTest(Panel host) =>
-        Find<NumberInput>(host, LNumberName)?.Value ?? double.NaN;
+    internal static double LNumberValueForTest(Panel host) => Find<NumberInput>(host, LNumberName)?.Value ?? double.NaN;
 
     /// <summary>How many times the model-&gt;view push has run — see the doc on the property this
     /// forwards to for what it proves.</summary>
-    internal static int RefreshCountForTest(IDisposable attachment) =>
-        ((Attachment)attachment).RefreshCountForTest;
+    internal static int RefreshCountForTest(IDisposable attachment) => ((Attachment)attachment).RefreshCountForTest;
 
     private static T? Find<T>(Panel host, string name)
         where T : Control

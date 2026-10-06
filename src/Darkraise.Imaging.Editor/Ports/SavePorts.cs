@@ -54,9 +54,5 @@ public interface IDocumentSavePort
     /// see <see cref="SaveOutcome"/>. Clearing the dirty flag is the ENGINE's job (History.MarkSaved,
     /// inside SaveAsync); no caller of this port may clear one itself.
     /// </summary>
-    Task<SaveOutcome> SaveAsync(
-        string path,
-        IProgress<OperationProgress>? progress = null,
-        CancellationToken ct = default
-    );
+    Task<SaveOutcome> SaveAsync(string path, IProgress<OperationProgress>? progress = null, CancellationToken ct = default);
 }

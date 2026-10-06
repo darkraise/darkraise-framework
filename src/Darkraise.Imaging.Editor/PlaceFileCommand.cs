@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
-using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Formats;
 
 namespace Darkraise.Imaging.Editor;
@@ -39,11 +39,8 @@ public sealed record PlaceFileOutcome
     public CommandFailure? Failure { get; private init; }
     public Exception? Error { get; private init; }
 
-    public static PlaceFileOutcome Placed(
-        string path,
-        string layerName,
-        ImmutableArray<ImportWarning> warnings
-    ) => new(PlaceFileStatus.Placed, path) { LayerName = layerName, Warnings = warnings };
+    public static PlaceFileOutcome Placed(string path, string layerName, ImmutableArray<ImportWarning> warnings) =>
+        new(PlaceFileStatus.Placed, path) { LayerName = layerName, Warnings = warnings };
 
     public static PlaceFileOutcome NoDocument(string path) => new(PlaceFileStatus.NoDocument, path);
 
@@ -52,8 +49,7 @@ public sealed record PlaceFileOutcome
 
     public static PlaceFileOutcome Canceled(string path) => new(PlaceFileStatus.Canceled, path);
 
-    public static PlaceFileOutcome Failed(string path, Exception error) =>
-        new(PlaceFileStatus.Failed, path) { Error = error };
+    public static PlaceFileOutcome Failed(string path, Exception error) => new(PlaceFileStatus.Failed, path) { Error = error };
 }
 
 /// <summary>
@@ -64,11 +60,7 @@ public sealed record PlaceFileOutcome
 /// are D1 and D2 work — so Place, its progress and its tracker-driven cancel are not reachable in a
 /// running application yet.
 /// </summary>
-public sealed class PlaceFileCommand(
-    IPlaceSourcePort places,
-    IEditorDocuments registry,
-    OperationTracker? operations = null
-)
+public sealed class PlaceFileCommand(IPlaceSourcePort places, IEditorDocuments registry, OperationTracker? operations = null)
 {
     public async Task<PlaceFileOutcome> ExecuteAsync(string path, CancellationToken ct = default)
     {
@@ -95,9 +87,7 @@ public sealed class PlaceFileCommand(
 
         try
         {
-            var source = await places
-                .LoadAsync(path, scope?.Progress, cts.Token)
-                .ConfigureAwait(true);
+            var source = await places.LoadAsync(path, scope?.Progress, cts.Token).ConfigureAwait(true);
 
             // Disposed on the way out of this scope and never before the adopt returns. The adopting
             // revision AddRefs every tile while the command runs, so this release is what leaves the
@@ -107,9 +97,7 @@ public sealed class PlaceFileCommand(
             // (PlacedSourceResult's ownership contract).
             using (source)
             {
-                var result = await places
-                    .PlaceAsync(active.Surface, source.Surface, layerName, cts.Token)
-                    .ConfigureAwait(true);
+                var result = await places.PlaceAsync(active.Surface, source.Surface, layerName, cts.Token).ConfigureAwait(true);
 
                 return result.Succeeded
                     ? PlaceFileOutcome.Placed(path, layerName, source.Warnings)
@@ -120,8 +108,7 @@ public sealed class PlaceFileCommand(
         {
             return PlaceFileOutcome.Canceled(path);
         }
-        catch (Exception ex)
-            when (ex is FileFormatException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is FileFormatException or IOException or UnauthorizedAccessException)
         {
             return PlaceFileOutcome.Failed(path, ex);
         }

@@ -38,10 +38,7 @@ internal sealed class GradientStopStrip : Control
 
     private static readonly Color CheckDark = new(0x4C, 0x4C, 0x4C);
 
-    private GradientStopModel _model = new(
-        new ColorRgba(0, 0, 0, 255),
-        new ColorRgba(255, 255, 255, 255)
-    );
+    private GradientStopModel _model = new(new ColorRgba(0, 0, 0, 255), new ColorRgba(255, 255, 255, 255));
     private GradientStopId? _dragging;
     private bool _draggingAlpha;
 
@@ -72,16 +69,13 @@ internal sealed class GradientStopStrip : Control
     // across an assembly boundary (CS0507) — so each forwards to an internal twin a test can drive,
     // exactly as CanvasControl and RulerControl do.
 
-    protected override void OnMouseDown(MouseButton button, int x, int y) =>
-        HandleMouseDown(button, x, y);
+    protected override void OnMouseDown(MouseButton button, int x, int y) => HandleMouseDown(button, x, y);
 
     protected override void OnMouseMove(int x, int y) => HandleMouseMove(x, y);
 
-    protected override void OnMouseUp(MouseButton button, int x, int y) =>
-        HandleMouseUp(button, x, y);
+    protected override void OnMouseUp(MouseButton button, int x, int y) => HandleMouseUp(button, x, y);
 
-    protected override void OnMouseDoubleClick(MouseButton button, int x, int y) =>
-        HandleDoubleClick(button, x, y);
+    protected override void OnMouseDoubleClick(MouseButton button, int x, int y) => HandleDoubleClick(button, x, y);
 
     internal void HandleMouseDown(MouseButton button, int x, int y)
     {
@@ -193,11 +187,9 @@ internal sealed class GradientStopStrip : Control
 
     private double PositionAt(int x) => Math.Clamp((x - HandleHalfWidth) / TrackWidth, 0.0, 1.0);
 
-    private ColorRgba SampleColor(double position) =>
-        GradientPreview.SampleAt(_model.BuildSpec(), position);
+    private ColorRgba SampleColor(double position) => GradientPreview.SampleAt(_model.BuildSpec(), position);
 
-    private double SampleAlpha(double position) =>
-        GradientPreview.SampleAt(_model.BuildSpec(), position).A / 255.0;
+    private double SampleAlpha(double position) => GradientPreview.SampleAt(_model.BuildSpec(), position).A / 255.0;
 
     // ── Paint ───────────────────────────────────────────────────────────
 
@@ -220,13 +212,7 @@ internal sealed class GradientStopStrip : Control
                 var under = ((i / 8) + (band / 8)) % 2 == 0 ? CheckLight : CheckDark;
                 ctx.FillRectangle(x, rampTop + band, 1, Math.Min(8, RampHeight - band), under);
             }
-            ctx.FillRectangle(
-                x,
-                rampTop,
-                1,
-                RampHeight,
-                new Color(sample.R, sample.G, sample.B, sample.A)
-            );
+            ctx.FillRectangle(x, rampTop, 1, RampHeight, new Color(sample.R, sample.G, sample.B, sample.A));
         }
 
         foreach (var stop in _model.Alphas.Stops)
@@ -261,14 +247,7 @@ internal sealed class GradientStopStrip : Control
     /// house-shaped markers Photoshop uses: the drawing context has no polygon primitive, and a shape
     /// that has to be faked out of rectangles reads worse than an honest square.
     /// </summary>
-    private static void PaintHandle(
-        IDrawingContext ctx,
-        float centreX,
-        float baseY,
-        bool up,
-        Color fill,
-        bool selected
-    )
+    private static void PaintHandle(IDrawingContext ctx, float centreX, float baseY, bool up, Color fill, bool selected)
     {
         float top = up ? baseY : baseY - RailHeight;
         float size = HandleHalfWidth * 2;
@@ -276,12 +255,6 @@ internal sealed class GradientStopStrip : Control
         var border = selected ? Selected : Outline;
         ctx.DrawRectangle(centreX - HandleHalfWidth, top, size, RailHeight, border);
         if (selected)
-            ctx.DrawRectangle(
-                centreX - HandleHalfWidth - 1,
-                top - 1,
-                size + 2,
-                RailHeight + 2,
-                Ink
-            );
+            ctx.DrawRectangle(centreX - HandleHalfWidth - 1, top - 1, size + 2, RailHeight + 2, Ink);
     }
 }

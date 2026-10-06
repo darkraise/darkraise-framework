@@ -42,9 +42,7 @@ public static class FillDialog
     {
         ArgumentNullException.ThrowIfNull(host);
 
-        var tcs = new TaskCompletionSource<FillViewModel?>(
-            TaskCreationOptions.RunContinuationsAsynchronously
-        );
+        var tcs = new TaskCompletionSource<FillViewModel?>(TaskCreationOptions.RunContinuationsAsynchronously);
         FillViewModel? captured = null;
 
         Button? cancelButton = null;
@@ -57,9 +55,7 @@ public static class FillDialog
 
         // Content-Aware is left out rather than greyed where it cannot run (in Develop); the row would
         // otherwise be a choice that only refuses after OK.
-        var sources = allowContentAware
-            ? Sources
-            : Array.FindAll(Sources, s => s.Source != FillSource.ContentAware);
+        var sources = allowContentAware ? Sources : Array.FindAll(Sources, s => s.Source != FillSource.ContentAware);
         var sourceCombo = new ComboBox { Name = "source" };
         foreach (var (_, label) in sources)
             sourceCombo.Items.Add(label);
@@ -72,8 +68,7 @@ public static class FillDialog
             Visible = false,
         };
         sourceCombo.SelectionChanged += i =>
-            sampleAll.Visible =
-                i >= 0 && i < sources.Length && sources[i].Source == FillSource.ContentAware;
+            sampleAll.Visible = i >= 0 && i < sources.Length && sources[i].Source == FillSource.ContentAware;
 
         var opacityInput = new NumberInput
         {
@@ -83,10 +78,7 @@ public static class FillDialog
             Max = 100,
         };
 
-        var body = new Panel
-        {
-            Layout = new StackLayout(Orientation.Vertical, ThemeManager.Current.SpacingSm),
-        };
+        var body = new Panel { Layout = new StackLayout(Orientation.Vertical, ThemeManager.Current.SpacingSm) };
         body.Add(new Field { Label = "Use", Input = sourceCombo });
         body.Add(new Field { Input = sampleAll });
         body.Add(new Field { Label = "Opacity (%)", Input = opacityInput });

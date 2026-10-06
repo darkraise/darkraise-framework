@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
-using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
+using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Win32UI.Controls;
 
 namespace Darkraise.Imaging.Editor.Panels;
@@ -54,8 +54,7 @@ public static class LayerDropPlanner
         return new LayerDropPlan(ordered, new LayerInsertion(target, relation));
     }
 
-    public static ReorderLayersCommand ToCommand(in LayerDropPlan plan) =>
-        new(plan.Moving, plan.Target);
+    public static ReorderLayersCommand ToCommand(in LayerDropPlan plan) => new(plan.Moving, plan.Target);
 
     private static int IndexOf(ImmutableArray<LayerRowInfo> rows, LayerId id)
     {
@@ -65,11 +64,7 @@ public static class LayerDropPlanner
         return -1;
     }
 
-    private static bool IsSelfOrDescendant(
-        ImmutableArray<LayerRowInfo> rows,
-        LayerId candidate,
-        LayerId ancestor
-    )
+    private static bool IsSelfOrDescendant(ImmutableArray<LayerRowInfo> rows, LayerId candidate, LayerId ancestor)
     {
         var current = candidate;
         while (current != LayerId.Root)
@@ -92,10 +87,7 @@ public static class LayerVisibilityPlanner
     /// already the only visible one. The engine has no solo command, so this becomes N
     /// SetLayerPropertiesCommands inside one history group. Only genuine changes are emitted.
     /// </summary>
-    public static ImmutableArray<(LayerId Id, bool IsVisible)> PlanSolo(
-        ImmutableArray<LayerRowInfo> rows,
-        LayerId target
-    )
+    public static ImmutableArray<(LayerId Id, bool IsVisible)> PlanSolo(ImmutableArray<LayerRowInfo> rows, LayerId target)
     {
         if (rows.IsDefault)
             return [];
@@ -119,10 +111,7 @@ public static class LayerVisibilityPlanner
     /// The plain eye click. The decision is the negation, and a SetLayerPropertiesCommand exposes
     /// none of its arguments, so it is made here where a test can read it. Null when the row is gone.
     /// </summary>
-    public static LayerPropertyChanges? PlanToggle(
-        ImmutableArray<LayerRowInfo> rows,
-        LayerId target
-    )
+    public static LayerPropertyChanges? PlanToggle(ImmutableArray<LayerRowInfo> rows, LayerId target)
     {
         if (rows.IsDefault)
             return null;
@@ -147,8 +136,7 @@ public static class LayerOpacity
 
     public static double ToPercent(float opacity) => Math.Clamp(opacity, 0f, 1f) * 100.0;
 
-    public static LayerPropertyChanges ChangeFromPercent(double percent) =>
-        new(Opacity: FromPercent(percent));
+    public static LayerPropertyChanges ChangeFromPercent(double percent) => new(Opacity: FromPercent(percent));
 }
 
 public static class LayerBlendOptions
@@ -156,7 +144,5 @@ public static class LayerBlendOptions
     // SetLayerPropertiesCommand throws PassThroughOnNonGroup when a non-group is given PassThrough,
     // so the dropdown must not offer it there.
     public static ImmutableArray<BlendMode> For(bool isGroup) =>
-        isGroup
-            ? [.. Enum.GetValues<BlendMode>()]
-            : [.. Enum.GetValues<BlendMode>().Where(m => m != BlendMode.PassThrough)];
+        isGroup ? [.. Enum.GetValues<BlendMode>()] : [.. Enum.GetValues<BlendMode>().Where(m => m != BlendMode.PassThrough)];
 }

@@ -34,14 +34,10 @@ public sealed class DocumentGradientPort(Document document) : IDocumentGradientP
 
     private sealed class Handle(IGradientSession session) : IGradientHandle
     {
-        public Task DragToAsync(
-            PointD startPoint,
-            PointD endPoint,
-            CancellationToken ct = default
-        ) => session.DragToAsync(startPoint, endPoint, ct);
+        public Task DragToAsync(PointD startPoint, PointD endPoint, CancellationToken ct = default) =>
+            session.DragToAsync(startPoint, endPoint, ct);
 
-        public Task<CommandResult> CommitAsync(CancellationToken ct = default) =>
-            session.CommitAsync(ct);
+        public Task<CommandResult> CommitAsync(CancellationToken ct = default) => session.CommitAsync(ct);
 
         public void Cancel() => session.Cancel();
 

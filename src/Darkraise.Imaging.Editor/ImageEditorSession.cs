@@ -1,12 +1,12 @@
 using System.ComponentModel;
 using System.IO;
+using Darkraise.Imaging;
+using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Dialogs;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Editor.Tools;
-using Darkraise.Imaging;
-using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Primitives;
 
@@ -80,11 +80,7 @@ public sealed class ImageEditorSession : IDisposable
         );
     }
 
-    public static ImageEditorSession Create(
-        EngineRuntime engine,
-        EditorHost host,
-        EditorSessionOptions options
-    )
+    public static ImageEditorSession Create(EngineRuntime engine, EditorHost host, EditorSessionOptions options)
     {
         ArgumentNullException.ThrowIfNull(engine);
         ArgumentNullException.ThrowIfNull(host);
@@ -186,15 +182,9 @@ public sealed class ImageEditorSession : IDisposable
     // stale value into the panel until the second write corrects it a moment later.
     private void OnToolColorsChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (
-            e.PropertyName == nameof(ToolColorState.Foreground)
-            && ColorModel.Foreground.Rgba == ToolColors.Foreground
-        )
+        if (e.PropertyName == nameof(ToolColorState.Foreground) && ColorModel.Foreground.Rgba == ToolColors.Foreground)
             return;
-        if (
-            e.PropertyName == nameof(ToolColorState.Background)
-            && ColorModel.Background.Rgba == ToolColors.Background
-        )
+        if (e.PropertyName == nameof(ToolColorState.Background) && ColorModel.Background.Rgba == ToolColors.Background)
             return;
         ColorModel.SyncFrom(ToolColors.Foreground, ToolColors.Background);
     }

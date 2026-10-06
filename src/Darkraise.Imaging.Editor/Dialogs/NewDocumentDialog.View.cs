@@ -3,8 +3,8 @@ using Darkraise.Imaging.Color;
 namespace Darkraise.Imaging.Editor.Dialogs;
 
 using System.ComponentModel;
-using Darkraise.Imaging.Editor.Controls;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Controls;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
@@ -53,18 +53,12 @@ public static partial class NewDocumentDialog
     /// never keep showing a value the model does not hold, including a rejected edit that leaves the
     /// underlying state unchanged.</para>
     /// </summary>
-    public static Task<bool> ShowAsync(
-        ContainerControl host,
-        NewDocumentViewModel vm,
-        CancellationToken ct = default
-    )
+    public static Task<bool> ShowAsync(ContainerControl host, NewDocumentViewModel vm, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(vm);
 
-        var tcs = new TaskCompletionSource<bool>(
-            TaskCreationOptions.RunContinuationsAsynchronously
-        );
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         bool captured = false;
 
         var dialog = new ModalDialog
@@ -112,11 +106,7 @@ public static partial class NewDocumentDialog
         // CanLoadIccProfile is permanently false this version (the dialog offers no .icc file, per
         // NewDocumentViewModel's own remarks) — set once rather than re-read every SyncFields, since
         // it can never change across this dialog's lifetime.
-        var loadIccButton = new Button
-        {
-            Text = "Load .icc profile...",
-            Enabled = vm.CanLoadIccProfile,
-        };
+        var loadIccButton = new Button { Text = "Load .icc profile...", Enabled = vm.CanLoadIccProfile };
 
         var backgroundCombo = new ComboBox { Name = "background" };
         foreach (var (_, label) in BackgroundLabels)
@@ -141,9 +131,7 @@ public static partial class NewDocumentDialog
             bool custom = vm.Background.Kind == BackgroundFillKind.Color;
             backgroundHex.Enabled = custom;
             if (custom)
-                backgroundHex.Text = ColorMath.ToHex(
-                    DecomposeBackgroundColor(vm.Background.ColorBgra)
-                );
+                backgroundHex.Text = ColorMath.ToHex(DecomposeBackgroundColor(vm.Background.ColorBgra));
         }
 
         void SyncFields()
@@ -158,10 +146,7 @@ public static partial class NewDocumentDialog
             ppiInput.Value = vm.Ppi;
             depthCombo.SelectedIndex = Array.FindIndex(DepthLabels, x => x.Depth == vm.Depth);
             profileCombo.SelectedIndex = vm.Profiles.IndexOf(vm.Profile);
-            backgroundCombo.SelectedIndex = Array.FindIndex(
-                BackgroundLabels,
-                x => x.Kind == vm.Background.Kind
-            );
+            backgroundCombo.SelectedIndex = Array.FindIndex(BackgroundLabels, x => x.Kind == vm.Background.Kind);
             SyncBackgroundHex();
             // A preset is a one-shot action, not a persisted current choice — NewDocumentViewModel keeps
             // no "which preset" state, so nothing here would ever un-apply this snap-back correctly if it
@@ -204,31 +189,17 @@ public static partial class NewDocumentDialog
         };
         void CommitBackgroundHex()
         {
-            if (
-                ColorMath.NormalizeHex(backgroundHex.Text) is { } normalized
-                && ColorMath.HexToColor(normalized) is { } color
-            )
-                vm.Background = BackgroundFill.Color(
-                    ComposeBackgroundColor(color.R, color.G, color.B)
-                );
+            if (ColorMath.NormalizeHex(backgroundHex.Text) is { } normalized && ColorMath.HexToColor(normalized) is { } color)
+                vm.Background = BackgroundFill.Color(ComposeBackgroundColor(color.R, color.G, color.B));
             else
                 SyncBackgroundHex(); // rejected edit: revert the box rather than leave garbage showing
         }
         backgroundHex.Submitted += CommitBackgroundHex;
         backgroundHex.FocusLost += CommitBackgroundHex;
 
-        var body = new Panel
-        {
-            Layout = new StackLayout(Orientation.Vertical, ThemeManager.Current.SpacingMd),
-        };
+        var body = new Panel { Layout = new StackLayout(Orientation.Vertical, ThemeManager.Current.SpacingMd) };
         body.Add(new Field { Label = "Preset", Input = presetCombo });
-        body.Add(
-            new Field
-            {
-                Label = "Size",
-                Input = FormLayout.Pair(widthInput, "×", heightInput, unitCombo),
-            }
-        );
+        body.Add(new Field { Label = "Size", Input = FormLayout.Pair(widthInput, "×", heightInput, unitCombo) });
         body.Add(new Field { Label = "Resolution", Input = ppiInput });
         body.Add(new Field { Label = "Depth", Input = depthCombo });
         body.Add(new Field { Label = "Color profile", Input = profileCombo });

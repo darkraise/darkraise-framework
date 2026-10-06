@@ -26,8 +26,7 @@ public sealed class PanelLayoutController
     /// <summary>Saved order, filtered to panels that still ship, with newly added panels appended.</summary>
     public ImmutableArray<string> Order { get; private set; }
 
-    public bool IsCollapsed(string panelId) =>
-        _settings.Current.PanelLayout.Collapsed.GetValueOrDefault(panelId, false);
+    public bool IsCollapsed(string panelId) => _settings.Current.PanelLayout.Collapsed.GetValueOrDefault(panelId, false);
 
     public double WidthOrDefault(string panelId, double fallback) =>
         _settings.Current.PanelLayout.Widths.GetValueOrDefault(panelId, fallback);

@@ -38,11 +38,7 @@ public sealed class TypeToolController : IToolController
     private readonly TextOptionsViewModel _options;
     private readonly Action<string>? _report;
 
-    public TypeToolController(
-        ToolId id,
-        TextOptionsViewModel options,
-        Action<string>? report = null
-    )
+    public TypeToolController(ToolId id, TextOptionsViewModel options, Action<string>? report = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         _id = id;
@@ -135,8 +131,7 @@ public sealed class TypeToolController : IToolController
     /// <see cref="PaintOverlay"/> so the rule can be asserted without a drawing context, the way
     /// <c>CloneToolController.SourceMarkerFor</c> is.
     /// </summary>
-    public RectD? PendingBox =>
-        _dragging && _pressDocument is { } from ? Normalise(from, _dragCurrentDocument) : null;
+    public RectD? PendingBox => _dragging && _pressDocument is { } from ? Normalise(from, _dragCurrentDocument) : null;
 
     /// <summary>
     /// Only while a session is live. The canvas repaints at the scheduler's cadence for as long as a
@@ -328,13 +323,7 @@ public sealed class TypeToolController : IToolController
             return;
 
         foreach (var rect in chrome.Selection)
-            dc.FillRectangle(
-                (float)rect.X,
-                (float)rect.Y,
-                (float)rect.Width,
-                (float)rect.Height,
-                SelectionInk
-            );
+            dc.FillRectangle((float)rect.X, (float)rect.Y, (float)rect.Width, (float)rect.Height, SelectionInk);
 
         if (chrome.Box is { } box)
             Stroke(dc, box, chrome.BoxOverflow ? OverflowInk : BoxInk);
@@ -356,12 +345,7 @@ public sealed class TypeToolController : IToolController
     {
         var topLeft = view.DocumentToScreen(new PointD(documentRect.X, documentRect.Y));
         double scale = view.Scale / dpiScale;
-        return new RectD(
-            topLeft.X / dpiScale,
-            topLeft.Y / dpiScale,
-            documentRect.Width * scale,
-            documentRect.Height * scale
-        );
+        return new RectD(topLeft.X / dpiScale, topLeft.Y / dpiScale, documentRect.Width * scale, documentRect.Height * scale);
     }
 
     /// <summary>Awaits the commit a settle started, if any. The tests' handle on a fire-and-forget path.</summary>
@@ -565,8 +549,7 @@ public sealed class TypeToolController : IToolController
     private static RectD Normalise(PointD a, PointD b) =>
         new(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
 
-    private static double Distance(PointD a, PointD b) =>
-        Math.Sqrt(((a.X - b.X) * (a.X - b.X)) + ((a.Y - b.Y) * (a.Y - b.Y)));
+    private static double Distance(PointD a, PointD b) => Math.Sqrt(((a.X - b.X) * (a.X - b.X)) + ((a.Y - b.Y) * (a.Y - b.Y)));
 
     private static class VirtualKey
     {

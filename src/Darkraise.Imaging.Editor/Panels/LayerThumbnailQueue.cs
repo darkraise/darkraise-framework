@@ -111,13 +111,9 @@ public sealed class LayerThumbnailQueue : IDisposable
         {
             ThumbnailBitmap bitmap;
             if (request.Mask)
-                bitmap = await _renderer
-                    .RenderMaskThumbnailAsync(request.Id, _maxSize, token)
-                    .ConfigureAwait(true);
+                bitmap = await _renderer.RenderMaskThumbnailAsync(request.Id, _maxSize, token).ConfigureAwait(true);
             else
-                bitmap = await _renderer
-                    .RenderLayerThumbnailAsync(request.Id, _maxSize, token)
-                    .ConfigureAwait(true);
+                bitmap = await _renderer.RenderLayerThumbnailAsync(request.Id, _maxSize, token).ConfigureAwait(true);
             // Posted, never invoked inline: the default schedule is a raw Timer, so this resumes on
             // a pool thread where ConfigureAwait(true) is a no-op, and the sink raises PropertyChanged.
             // Re-checked at delivery because the engine renderer answers a cache hit without ever
@@ -143,17 +139,14 @@ public sealed class LayerThumbnailQueue : IDisposable
         {
             lock (_gate)
             {
-                if (
-                    _inflight.TryGetValue(request, out var current) && ReferenceEquals(current, cts)
-                )
+                if (_inflight.TryGetValue(request, out var current) && ReferenceEquals(current, cts))
                     _inflight.Remove(request);
                 cts.Dispose();
             }
         }
     }
 
-    private static Timer DefaultSchedule(Action action) =>
-        new Timer(_ => action(), null, 250, Timeout.Infinite);
+    private static Timer DefaultSchedule(Action action) => new Timer(_ => action(), null, 250, Timeout.Infinite);
 
     public void Dispose()
     {

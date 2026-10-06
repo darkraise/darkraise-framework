@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
-using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Clipboard;
 using Darkraise.Imaging.Primitives;
@@ -76,8 +76,7 @@ public sealed class ClipboardService
     public bool HasContent()
     {
         var available = AvailableForProbe();
-        return ImagePreference.Any(available.Contains)
-            || available.Contains(ClipboardSourceFormat.HdropPaths);
+        return ImagePreference.Any(available.Contains) || available.Contains(ClipboardSourceFormat.HdropPaths);
     }
 
     /// <summary>
@@ -98,8 +97,7 @@ public sealed class ClipboardService
 
     public async Task<ClipboardReadResult?> TryReadAsync(CancellationToken ct)
     {
-        var (gotFormats, available) = await RetryAsync(_transport.AvailableFormats, ct)
-            .ConfigureAwait(false);
+        var (gotFormats, available) = await RetryAsync(_transport.AvailableFormats, ct).ConfigureAwait(false);
         if (!gotFormats)
             return null;
 
@@ -107,19 +105,13 @@ public sealed class ClipboardService
         {
             if (!available.Contains(source))
                 continue;
-            var (gotBytes, bytes) = await RetryAsync(() => _transport.ReadBytes(source), ct)
-                .ConfigureAwait(false);
+            var (gotBytes, bytes) = await RetryAsync(() => _transport.ReadBytes(source), ct).ConfigureAwait(false);
             if (!gotBytes)
                 return null;
             var decoded = await _port
                 .DecodeAsync(new ClipboardPixels(ToCodecFormat(source), bytes, []), ct)
                 .ConfigureAwait(false);
-            return new ClipboardReadResult(
-                decoded.Surface?.Size,
-                decoded.HasAlpha,
-                decoded.RasterFilePaths,
-                decoded
-            );
+            return new ClipboardReadResult(decoded.Surface?.Size, decoded.HasAlpha, decoded.RasterFilePaths, decoded);
         }
 
         if (!available.Contains(ClipboardSourceFormat.HdropPaths))
@@ -156,16 +148,9 @@ public sealed class ClipboardService
         }
     }
 
-    public async Task<bool> CopyAsync(
-        DocumentId documentId,
-        CopyMode mode,
-        LayerId? activeLayer,
-        CancellationToken ct
-    )
+    public async Task<bool> CopyAsync(DocumentId documentId, CopyMode mode, LayerId? activeLayer, CancellationToken ct)
     {
-        var payload = await _port
-            .EncodeAsync(documentId, ToScope(mode), activeLayer, ct)
-            .ConfigureAwait(false);
+        var payload = await _port.EncodeAsync(documentId, ToScope(mode), activeLayer, ct).ConfigureAwait(false);
         var (written, _) = await RetryAsync(
                 () =>
                 {

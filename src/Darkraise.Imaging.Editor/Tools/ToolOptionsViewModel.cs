@@ -106,19 +106,10 @@ public class BrushOptionsViewModel(ToolId toolId = ToolId.Brush) : ToolOptionsVi
         {
             ToolId.Brush => toolOptions with { Brush = current },
             ToolId.Pencil => toolOptions with { Pencil = current },
-            ToolId.Clone => toolOptions with
-            {
-                CloneStamp = toolOptions.CloneStamp with { Brush = current },
-            },
+            ToolId.Clone => toolOptions with { CloneStamp = toolOptions.CloneStamp with { Brush = current } },
             ToolId.Eraser => toolOptions with { Eraser = current },
-            ToolId.SpotHeal => toolOptions with
-            {
-                SpotHeal = toolOptions.SpotHeal with { Brush = current },
-            },
-            ToolId.HealingBrush => toolOptions with
-            {
-                HealingBrush = toolOptions.HealingBrush with { Brush = current },
-            },
+            ToolId.SpotHeal => toolOptions with { SpotHeal = toolOptions.SpotHeal with { Brush = current } },
+            ToolId.HealingBrush => toolOptions with { HealingBrush = toolOptions.HealingBrush with { Brush = current } },
             _ => throw Unsupported(),
         };
     }
@@ -194,10 +185,7 @@ public sealed class WandOptionsViewModel : ToolOptionsViewModel
         prefs.Update(s =>
             s with
             {
-                ToolOptions = s.ToolOptions with
-                {
-                    Wand = new WandOptions(Tolerance, Contiguous, SampleAllLayers),
-                },
+                ToolOptions = s.ToolOptions with { Wand = new WandOptions(Tolerance, Contiguous, SampleAllLayers) },
             }
         );
 }
@@ -216,16 +204,10 @@ public sealed class MoveOptionsViewModel : ToolOptionsViewModel
         set => Set(ref _autoSelect, value);
     }
 
-    public override void Load(ToolOptionsSettings settings) =>
-        AutoSelect = settings.Move.AutoSelect;
+    public override void Load(ToolOptionsSettings settings) => AutoSelect = settings.Move.AutoSelect;
 
     public override void Persist(IEditorSettingsStore prefs) =>
-        prefs.Update(s =>
-            s with
-            {
-                ToolOptions = s.ToolOptions with { Move = new MoveOptions(AutoSelect) },
-            }
-        );
+        prefs.Update(s => s with { ToolOptions = s.ToolOptions with { Move = new MoveOptions(AutoSelect) } });
 }
 
 /// <summary>
@@ -234,8 +216,7 @@ public sealed class MoveOptionsViewModel : ToolOptionsViewModel
 /// <c>is BrushOptionsViewModel</c>, and <c>ToolManager.StepActiveBrush</c> matches the same way, so the
 /// clone stamp inherits the whole strip AND the bracket keys resize it — which is what Photoshop does.
 /// </summary>
-public sealed class CloneOptionsViewModel(ToolId toolId = ToolId.Clone)
-    : BrushOptionsViewModel(toolId)
+public sealed class CloneOptionsViewModel(ToolId toolId = ToolId.Clone) : BrushOptionsViewModel(toolId)
 {
     private readonly bool _healing = toolId switch
     {
@@ -283,19 +264,11 @@ public sealed class CloneOptionsViewModel(ToolId toolId = ToolId.Clone)
                 ToolOptions = _healing
                     ? s.ToolOptions with
                     {
-                        HealingBrush = s.ToolOptions.HealingBrush with
-                        {
-                            Aligned = Aligned,
-                            SampleAllLayers = SampleAllLayers,
-                        },
+                        HealingBrush = s.ToolOptions.HealingBrush with { Aligned = Aligned, SampleAllLayers = SampleAllLayers },
                     }
                     : s.ToolOptions with
                     {
-                        CloneStamp = s.ToolOptions.CloneStamp with
-                        {
-                            Aligned = Aligned,
-                            SampleAllLayers = SampleAllLayers,
-                        },
+                        CloneStamp = s.ToolOptions.CloneStamp with { Aligned = Aligned, SampleAllLayers = SampleAllLayers },
                     },
             }
         );
@@ -332,10 +305,7 @@ public sealed class SpotHealOptionsViewModel() : BrushOptionsViewModel(ToolId.Sp
         prefs.Update(s =>
             s with
             {
-                ToolOptions = s.ToolOptions with
-                {
-                    SpotHeal = s.ToolOptions.SpotHeal with { SampleAllLayers = SampleAllLayers },
-                },
+                ToolOptions = s.ToolOptions with { SpotHeal = s.ToolOptions.SpotHeal with { SampleAllLayers = SampleAllLayers } },
             }
         );
     }

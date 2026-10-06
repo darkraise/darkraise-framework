@@ -1,9 +1,9 @@
 ﻿using System.Collections.Immutable;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Editor.Tools;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Viewports;
@@ -283,21 +283,17 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     // override may only narrow to protected (CS0507) — so they cannot be driven from the test project
     // directly. Each one therefore forwards to an internal Handle* twin that carries the actual work,
     // mirroring the framework's own Window.Handle* naming.
-    protected override void OnMouseDown(MouseButton button, int x, int y) =>
-        HandleMouseDown(button, x, y);
+    protected override void OnMouseDown(MouseButton button, int x, int y) => HandleMouseDown(button, x, y);
 
     protected override void OnMouseMove(int x, int y) => HandleMouseMove(x, y);
 
-    protected override void OnMouseUp(MouseButton button, int x, int y) =>
-        HandleMouseUp(button, x, y);
+    protected override void OnMouseUp(MouseButton button, int x, int y) => HandleMouseUp(button, x, y);
 
-    protected override void OnMouseDoubleClick(MouseButton button, int x, int y) =>
-        HandleMouseDoubleClick(button, x, y);
+    protected override void OnMouseDoubleClick(MouseButton button, int x, int y) => HandleMouseDoubleClick(button, x, y);
 
     protected override bool OnMouseWheel(in MouseWheelEventArgs e) => HandleMouseWheel(in e);
 
-    protected override bool OnKeyDown(int keyCode) =>
-        HandleKeyDown(keyCode) || base.OnKeyDown(keyCode);
+    protected override bool OnKeyDown(int keyCode) => HandleKeyDown(keyCode) || base.OnKeyDown(keyCode);
 
     protected override void OnKeyUp(int keyCode) => HandleKeyUp(keyCode);
 
@@ -354,11 +350,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
             return false;
         if (_input.SpaceHeld || _input.IsPanning)
             return false;
-        if (
-            SuppressDocumentChrome
-            || Guides is not { } guides
-            || !guides.BeginOnCanvas(PhysicalAt(x, y), CurrentView)
-        )
+        if (SuppressDocumentChrome || Guides is not { } guides || !guides.BeginOnCanvas(PhysicalAt(x, y), CurrentView))
             return false;
 
         _guideDragging = true;
@@ -546,8 +538,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// empty until something is opened — and the reducer needs a view either way; the outcome is
     /// discarded by <see cref="ApplyView"/>'s own guard.
     /// </summary>
-    private CanvasViewState CurrentView =>
-        _workspace?.View ?? new CanvasViewState(1.0, new PointD(0, 0));
+    private CanvasViewState CurrentView => _workspace?.View ?? new CanvasViewState(1.0, new PointD(0, 0));
 
     private void Apply(CanvasInputOutcome outcome)
     {
@@ -700,12 +691,10 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     }
 
     /// <summary>Ctrl+1 and Ctrl+0's absolute sibling: an exact scale, about the centre of the surface.</summary>
-    public void ZoomTo(double scale) =>
-        ZoomAboutCentre(view => view.WithScaleAtCursor(scale, Centre));
+    public void ZoomTo(double scale) => ZoomAboutCentre(view => view.WithScaleAtCursor(scale, Centre));
 
     /// <summary>Ctrl++ / Ctrl+-: one ladder rung, about the centre of the surface.</summary>
-    public void ZoomStep(int direction) =>
-        ZoomAboutCentre(view => view.WithZoomAtCursor(direction, Centre));
+    public void ZoomStep(int direction) => ZoomAboutCentre(view => view.WithZoomAtCursor(direction, Centre));
 
     /// <summary>
     /// Raised at the end of a view change that actually took effect (workspace present, surface
@@ -916,9 +905,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
             0,
             source.Width,
             source.Height,
-            workspace.View.Scale > CrispAboveScale
-                ? BitmapInterpolation.NearestNeighbor
-                : BitmapInterpolation.Linear
+            workspace.View.Scale > CrispAboveScale ? BitmapInterpolation.NearestNeighbor : BitmapInterpolation.Linear
         );
         ctx.RestoreState(clip);
     }
@@ -941,11 +928,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         // No early return on a null tool any more: the ants must paint with no tool selected, and with
         // the Hand or Zoom tool, neither of which draws anything of its own.
         bool ants = !SuppressDocumentChrome && ExtrasVisible && _ants.HasGeometry;
-        bool guides =
-            !SuppressDocumentChrome
-            && _workspace is not null
-            && Guides is { } layer
-            && layer.Visible();
+        bool guides = !SuppressDocumentChrome && _workspace is not null && Guides is { } layer && layer.Visible();
         var grid = _workspace is not null ? Grid?.Invoke() : null;
         bool showGrid = grid is { Visible: true };
         string? badge = _workspace is not null ? CompareBadge?.Invoke() : null;
@@ -976,8 +959,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     // from the test assembly; this is how a headless test drives the same paint a real window's render
     // pass drives, the way LayersTreeView.PaintForTest reaches OnPaintContent.
 
-    internal void PaintForegroundForTest(IDrawingContext ctx, Rectangle contentArea) =>
-        OnPaintForeground(ctx, contentArea);
+    internal void PaintForegroundForTest(IDrawingContext ctx, Rectangle contentArea) => OnPaintForeground(ctx, contentArea);
 
     /// <summary>
     /// The grid, in DOCUMENT pixels, so it scrolls and zooms with the picture. Cell edges are drawn a
@@ -995,13 +977,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         float heightDip = (float)(size.Height / dpi);
 
         foreach (
-            var line in GridScale.Lines(
-                view.DocumentOrigin.X,
-                size.Width,
-                view.Scale,
-                grid.SpacingDocumentPx,
-                grid.Subdivisions
-            )
+            var line in GridScale.Lines(view.DocumentOrigin.X, size.Width, view.Scale, grid.SpacingDocumentPx, grid.Subdivisions)
         )
         {
             float x = (float)(view.DocumentToScreen(new PointD(line.DocumentPosition, 0)).X / dpi);
@@ -1009,13 +985,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         }
 
         foreach (
-            var line in GridScale.Lines(
-                view.DocumentOrigin.Y,
-                size.Height,
-                view.Scale,
-                grid.SpacingDocumentPx,
-                grid.Subdivisions
-            )
+            var line in GridScale.Lines(view.DocumentOrigin.Y, size.Height, view.Scale, grid.SpacingDocumentPx, grid.Subdivisions)
         )
         {
             float y = (float)(view.DocumentToScreen(new PointD(0, line.DocumentPosition)).Y / dpi);
@@ -1075,17 +1045,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         float w = textW + PadX * 2;
         float h = textH + PadY * 2;
         ctx.FillRoundedRect(Margin, Margin, w, h, 4f, CompareBadgeBack);
-        ctx.DrawText(
-            caption,
-            CompareBadgeFont,
-            FontSize,
-            0,
-            CompareBadgeInk,
-            Margin + PadX,
-            Margin + PadY,
-            textW,
-            textH
-        );
+        ctx.DrawText(caption, CompareBadgeFont, FontSize, 0, CompareBadgeInk, Margin + PadX, Margin + PadY, textW, textH);
     }
 
     /// <summary>
@@ -1119,12 +1079,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         }
 
         float half = _ants.PatternLength / 2f;
-        ctx.StrokePath(
-            path,
-            new Color(0, 0, 0),
-            1f,
-            DashStyle.Dash(AntsModel.DashLength, AntsModel.GapLength, _ants.DashOffset)
-        );
+        ctx.StrokePath(path, new Color(0, 0, 0), 1f, DashStyle.Dash(AntsModel.DashLength, AntsModel.GapLength, _ants.DashOffset));
         ctx.StrokePath(
             path,
             new Color(255, 255, 255),
@@ -1264,15 +1219,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         }
 
         var pixels = payload.PixelsBgra;
-        if (
-            UploadRegion(
-                dirty,
-                payload.Stride,
-                pixels.Length,
-                new SizeI(bitmap.Width, bitmap.Height)
-            )
-            is not { } rows
-        )
+        if (UploadRegion(dirty, payload.Stride, pixels.Length, new SizeI(bitmap.Width, bitmap.Height)) is not { } rows)
             return;
 
         // Whole rows rather than the dirty rect's columns: CopyFromMemory reads the span as beginning

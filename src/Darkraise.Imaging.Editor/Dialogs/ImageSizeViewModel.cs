@@ -1,5 +1,5 @@
-using Darkraise.Imaging.Editor.Mvvm;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Mvvm;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Transforms.Commands;
@@ -36,11 +36,7 @@ public sealed class ImageSizeViewModel : ObservableObject
         ArgumentOutOfRangeException.ThrowIfLessThan(pixelWidth, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(pixelHeight, 1);
         if (!double.IsFinite(ppi) || ppi <= 0)
-            throw new ArgumentOutOfRangeException(
-                nameof(ppi),
-                ppi,
-                "PPI must be a positive, finite value."
-            );
+            throw new ArgumentOutOfRangeException(nameof(ppi), ppi, "PPI must be a positive, finite value.");
 
         _originalWidth = _pixelWidth = pixelWidth;
         _originalHeight = _pixelHeight = pixelHeight;

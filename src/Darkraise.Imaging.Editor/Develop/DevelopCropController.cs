@@ -1,8 +1,8 @@
+using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Editor.Tools;
-using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
@@ -14,10 +14,7 @@ namespace Darkraise.Imaging.Editor.Develop;
 /// level tool's line. Installed as the canvas's modal gesture, ahead of the active tool, for as long
 /// as crop mode is on. Every result goes through <see cref="DevelopPanelViewModel.SetCrop"/>, which posts it.
 /// </summary>
-public sealed class DevelopCropController(
-    DevelopPanelViewModel model,
-    Func<CanvasViewState> getView
-) : IToolController
+public sealed class DevelopCropController(DevelopPanelViewModel model, Func<CanvasViewState> getView) : IToolController
 {
     private const double GrabRadiusScreenPx = 8.0;
     private const int VkReturn = 0x0D;
@@ -83,22 +80,13 @@ public sealed class DevelopCropController(
         switch (_gesture)
         {
             case Gesture.Move:
-                model.SetCrop(
-                    angle,
-                    CropFrameMath.Move(size, angle, _start.Frame, delta.X, delta.Y)
-                );
+                model.SetCrop(angle, CropFrameMath.Move(size, angle, _start.Frame, delta.X, delta.Y));
                 break;
             case Gesture.Resize:
-                model.SetCrop(
-                    angle,
-                    CropFrameMath.Resize(size, angle, _start.Frame, _handle, delta, model.CropRatio)
-                );
+                model.SetCrop(angle, CropFrameMath.Resize(size, angle, _start.Frame, _handle, delta, model.CropRatio));
                 break;
             case Gesture.Rotate:
-                var centre = new PointD(
-                    _start.Frame.X + _start.Frame.Width / 2,
-                    _start.Frame.Y + _start.Frame.Height / 2
-                );
+                var centre = new PointD(_start.Frame.X + _start.Frame.Width / 2, _start.Frame.Y + _start.Frame.Height / 2);
                 double turned = CropFrameMath.DragAngle(angle, centre, _anchor, _current);
                 model.SetCrop(turned, CropFrameMath.ShrinkToFit(size, turned, _start.Frame));
                 break;
@@ -117,10 +105,7 @@ public sealed class DevelopCropController(
         if (gesture == Gesture.Straighten)
         {
             double angle = CropFrameMath.LevelAngle(_start.AngleDegrees, _anchor, e.Document);
-            model.SetCrop(
-                angle,
-                CropFrameMath.ShrinkToFit(model.OrientedSize, angle, _start.Frame)
-            );
+            model.SetCrop(angle, CropFrameMath.ShrinkToFit(model.OrientedSize, angle, _start.Frame));
             model.Straightening = false;
             return;
         }
@@ -162,6 +147,5 @@ public sealed class DevelopCropController(
             );
     }
 
-    private static bool Contains(RectD r, PointD p) =>
-        p.X >= r.X && p.X <= r.X + r.Width && p.Y >= r.Y && p.Y <= r.Y + r.Height;
+    private static bool Contains(RectD r, PointD p) => p.X >= r.X && p.X <= r.X + r.Width && p.Y >= r.Y && p.Y <= r.Y + r.Height;
 }

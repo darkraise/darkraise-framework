@@ -46,9 +46,7 @@ public static partial class ImageSizeDialog
         ArgumentNullException.ThrowIfNull(vm);
         ArgumentNullException.ThrowIfNull(edit);
 
-        var tcs = new TaskCompletionSource<bool>(
-            TaskCreationOptions.RunContinuationsAsynchronously
-        );
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         bool captured = false;
 
         var dialog = new ModalDialog
@@ -161,10 +159,8 @@ public static partial class ImageSizeDialog
         // AwayFromZero matches ImageSizeViewModel's own ToPixels helper — a NumberInput commit is the
         // one other place (besides the physical-unit round-trip) a fractional value reaches a pixel
         // setter, and it should round the same way the model itself does.
-        pixelWidthInput.ValueChanged += value =>
-            vm.PixelWidth = (int)Math.Round(value, MidpointRounding.AwayFromZero);
-        pixelHeightInput.ValueChanged += value =>
-            vm.PixelHeight = (int)Math.Round(value, MidpointRounding.AwayFromZero);
+        pixelWidthInput.ValueChanged += value => vm.PixelWidth = (int)Math.Round(value, MidpointRounding.AwayFromZero);
+        pixelHeightInput.ValueChanged += value => vm.PixelHeight = (int)Math.Round(value, MidpointRounding.AwayFromZero);
         constrainToggle.IsOnChanged += value => vm.ConstrainProportions = value;
         unitCombo.SelectionChanged += index =>
         {
@@ -194,23 +190,12 @@ public static partial class ImageSizeDialog
                 vm.Filter = FilterLabels[index].Filter;
         };
 
-        var body = new Panel
-        {
-            Layout = new StackLayout(Orientation.Vertical, ThemeManager.Current.SpacingMd),
-        };
+        var body = new Panel { Layout = new StackLayout(Orientation.Vertical, ThemeManager.Current.SpacingMd) };
         body.Add(
-            new Field
-            {
-                Label = "Pixels",
-                Input = FormLayout.Pair(pixelWidthInput, "×", pixelHeightInput, constrainToggle),
-            }
+            new Field { Label = "Pixels", Input = FormLayout.Pair(pixelWidthInput, "×", pixelHeightInput, constrainToggle) }
         );
         body.Add(
-            new Field
-            {
-                Label = "Print size",
-                Input = FormLayout.Pair(widthPhysicalInput, "×", heightPhysicalInput, unitCombo),
-            }
+            new Field { Label = "Print size", Input = FormLayout.Pair(widthPhysicalInput, "×", heightPhysicalInput, unitCombo) }
         );
         body.Add(new Field { Label = "Resolution", Input = ppiInput });
         body.Add(new Field { Input = resampleCheckbox });

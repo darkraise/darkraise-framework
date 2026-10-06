@@ -15,11 +15,8 @@ using Color = Darkraise.Win32UI.Graphics.Color;
 /// and stays drawn until its heal lands or fails, so a quick run of dabs shows what is still to come.
 /// Switching tool or document clears the marks; the heals themselves still run.
 /// </summary>
-public sealed class SpotHealToolController(
-    ToolId id,
-    SpotHealOptionsViewModel options,
-    Action<string>? report = null
-) : IToolController
+public sealed class SpotHealToolController(ToolId id, SpotHealOptionsViewModel options, Action<string>? report = null)
+    : IToolController
 {
     internal const string NoLayer = "Select a layer to heal.";
 
@@ -123,10 +120,7 @@ public sealed class SpotHealToolController(
             return null;
         var physical = view.DocumentToScreen(point);
         var center = new PointD(physical.X / dpiScale, physical.Y / dpiScale);
-        var radius = Math.Max(
-            HealRadius() * view.Scale / dpiScale,
-            BrushToolController.MinOutlineRadiusPx
-        );
+        var radius = Math.Max(HealRadius() * view.Scale / dpiScale, BrushToolController.MinOutlineRadiusPx);
         return (center, radius);
     }
 
@@ -198,12 +192,7 @@ public sealed class SpotHealToolController(
 
     // A capsule along the path at the heal radius: a disc at every point and a band between them, all
     // in one ink so the opacity layer above shows their union evenly.
-    private static void Mark(
-        IDrawingContext dc,
-        CanvasViewState view,
-        double dpiScale,
-        Stroke stroke
-    )
+    private static void Mark(IDrawingContext dc, CanvasViewState view, double dpiScale, Stroke stroke)
     {
         float r = (float)(stroke.HealRadius * view.Scale / dpiScale);
         PointD? previous = null;

@@ -1,8 +1,8 @@
 using System.Collections.Immutable;
-using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
+using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Formats;
 
 namespace Darkraise.Imaging.Editor;
@@ -23,13 +23,7 @@ public enum PasteFilesStatus : byte
 /// What a files paste did, as counts rather than a per-file list: the caller's job is one status line,
 /// and a message per file would overwrite itself before anyone read it.
 /// </summary>
-public sealed record PasteFilesOutcome(
-    PasteFilesStatus Status,
-    int Pasted,
-    int Failed,
-    string? FirstFailure,
-    LayerId? LastLayer
-);
+public sealed record PasteFilesOutcome(PasteFilesStatus Status, int Pasted, int Failed, string? FirstFailure, LayerId? LastLayer);
 
 /// <summary>
 /// FR-INT-01's files clause: a <c>CF_HDROP</c> paste imports each file the clipboard carried as a layer
@@ -90,18 +84,14 @@ public sealed class PasteFilesCommand(IPlaceSourcePort sources, OperationTracker
         {
             try
             {
-                var source = await sources
-                    .LoadAsync(path, scope?.Progress, cts.Token)
-                    .ConfigureAwait(true);
+                var source = await sources.LoadAsync(path, scope?.Progress, cts.Token).ConfigureAwait(true);
 
                 // See the ownership paragraph above: disposed on the way out of THIS iteration, never
                 // before its own adopt returns.
                 using (source)
                 {
                     var command = new PasteLayerCommand(source.Surface, LayerNameFor(path));
-                    var result = await document
-                        .Edit.ExecuteAsync(command, cts.Token)
-                        .ConfigureAwait(true);
+                    var result = await document.Edit.ExecuteAsync(command, cts.Token).ConfigureAwait(true);
 
                     if (result.Failure is { } failure)
                     {
@@ -123,8 +113,7 @@ public sealed class PasteFilesCommand(IPlaceSourcePort sources, OperationTracker
                 canceled = true;
                 break;
             }
-            catch (Exception ex)
-                when (ex is FileFormatException or IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is FileFormatException or IOException or UnauthorizedAccessException)
             {
                 // A folder, a .txt, or bytes that are not what the extension claims. The OTHER files
                 // still land — discarding work that succeeded because something unrelated to it did not
@@ -144,8 +133,7 @@ public sealed class PasteFilesCommand(IPlaceSourcePort sources, OperationTracker
         return new PasteFilesOutcome(status, pasted, failed, firstFailure, lastLayer);
     }
 
-    private static string Label(int count) =>
-        count == 1 ? "Pasting a file" : $"Pasting {count} files";
+    private static string Label(int count) => count == 1 ? "Pasting a file" : $"Pasting {count} files";
 
     /// <summary>
     /// A file named <c>.png</c> has no stem, so the whole file name stands in rather than an empty layer

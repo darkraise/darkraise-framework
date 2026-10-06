@@ -26,9 +26,7 @@ public static class RotateArbitraryDialog
     {
         ArgumentNullException.ThrowIfNull(host);
 
-        var tcs = new TaskCompletionSource<double?>(
-            TaskCreationOptions.RunContinuationsAsynchronously
-        );
+        var tcs = new TaskCompletionSource<double?>(TaskCreationOptions.RunContinuationsAsynchronously);
         double? captured = null;
 
         Button? cancelButton = null;

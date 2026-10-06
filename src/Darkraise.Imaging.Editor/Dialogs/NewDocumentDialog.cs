@@ -21,11 +21,9 @@ public static partial class NewDocumentDialog
     /// <see cref="Darkraise.Imaging.Documents.BackgroundFill.ColorBgra"/> meaning the same thing here as it
     /// does to <c>ColorMapping.ResolveFill</c>, which reads it as this same packed value.
     /// </summary>
-    internal static uint ComposeBackgroundColor(byte r, byte g, byte b) =>
-        b | ((uint)g << 8) | ((uint)r << 16) | (0xFFu << 24);
+    internal static uint ComposeBackgroundColor(byte r, byte g, byte b) => b | ((uint)g << 8) | ((uint)r << 16) | (0xFFu << 24);
 
     /// <summary>The inverse of <see cref="ComposeBackgroundColor"/>, for rendering a stored custom
     /// colour back onto the hex field after a commit, a preset seed, or a rejected edit's revert.</summary>
-    internal static Color DecomposeBackgroundColor(uint bgra) =>
-        new((byte)(bgra >> 16), (byte)(bgra >> 8), (byte)bgra);
+    internal static Color DecomposeBackgroundColor(uint bgra) => new((byte)(bgra >> 16), (byte)(bgra >> 8), (byte)bgra);
 }

@@ -32,8 +32,7 @@ public sealed class HistoryLogFeed : IHistoryFeed, IDisposable
 
     public Task<CommandResult> RedoAsync(CancellationToken ct = default) => _log.RedoAsync(ct);
 
-    public Task<CommandResult> JumpToAsync(HistoryEntryId id, CancellationToken ct = default) =>
-        _log.JumpToAsync(id, ct);
+    public Task<CommandResult> JumpToAsync(HistoryEntryId id, CancellationToken ct = default) => _log.JumpToAsync(id, ct);
 
     /// <summary>
     /// Repeated undo, because JumpToAsync has no base-state target (HistoryLog.cs:443-455). Each step
@@ -52,8 +51,7 @@ public sealed class HistoryLogFeed : IHistoryFeed, IDisposable
         return result;
     }
 
-    private void OnChanged(object? sender, HistoryChangedEventArgs e) =>
-        _post(() => Changed?.Invoke(e.Snapshot));
+    private void OnChanged(object? sender, HistoryChangedEventArgs e) => _post(() => Changed?.Invoke(e.Snapshot));
 
     public void Dispose() => _log.Changed -= OnChanged;
 }

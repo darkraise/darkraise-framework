@@ -1,7 +1,7 @@
 using System.ComponentModel;
-using Darkraise.Imaging.Editor.Controls;
 using Darkraise.Imaging.Adjustments;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Controls;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.LayoutPrimitives;
 using Darkraise.Win32UI.Graphics;
@@ -38,19 +38,15 @@ public static class PropertiesPanelView
     /// match rather than one by name: an adjustment form nests each control inside a label/control
     /// <see cref="Stack"/>, so a flat <c>host.Children</c> index cannot reach a slider directly.
     /// </summary>
-    internal static IEnumerable<PanelSlider> SlidersForTest(Panel host) =>
-        Descendants<PanelSlider>(host);
+    internal static IEnumerable<PanelSlider> SlidersForTest(Panel host) => Descendants<PanelSlider>(host);
 
     internal static IEnumerable<Label> LabelsForTest(Panel host) => Descendants<Label>(host);
 
-    internal static IEnumerable<CheckBox> CheckBoxesForTest(Panel host) =>
-        Descendants<CheckBox>(host);
+    internal static IEnumerable<CheckBox> CheckBoxesForTest(Panel host) => Descendants<CheckBox>(host);
 
-    internal static IEnumerable<CurveEditorControl> CurveEditorsForTest(Panel host) =>
-        Descendants<CurveEditorControl>(host);
+    internal static IEnumerable<CurveEditorControl> CurveEditorsForTest(Panel host) => Descendants<CurveEditorControl>(host);
 
-    internal static IReadOnlyList<ControlRow> RowsForTest(Panel host) =>
-        [.. Descendants<ControlRow>(host)];
+    internal static IReadOnlyList<ControlRow> RowsForTest(Panel host) => [.. Descendants<ControlRow>(host)];
 
     internal static (int Left, int Right) HistogramInsetsForTest(Panel host)
     {
@@ -497,11 +493,7 @@ public static class PropertiesPanelView
                 slider.DragCancelled -= OnCancelled;
             });
             _sliderControls.Add((field, slider));
-            var row = ControlRow.ForSlider(
-                field.Label,
-                slider,
-                new ValueFormat("", field.Step < 1 ? 2 : 0, Signed: twoSided)
-            );
+            var row = ControlRow.ForSlider(field.Label, slider, new ValueFormat("", field.Step < 1 ? 2 : 0, Signed: twoSided));
             _rows.Add(row);
             return row;
         }

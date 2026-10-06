@@ -1,8 +1,8 @@
 using System.Collections.Immutable;
-using Darkraise.Imaging.Editor.Mvvm;
-using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Adjustments;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Mvvm;
+using Darkraise.Imaging.Editor.Ports;
 
 namespace Darkraise.Imaging.Editor.Panels;
 
@@ -108,17 +108,11 @@ public sealed class PropertiesPanelViewModel : ObservableObject
     public Task<bool> ScrubAsync(AdjustmentParameters value, CancellationToken ct = default) =>
         _layer is { } layer ? _binder.EditAsync(layer, value, ct) : Task.FromResult(false);
 
-    public Task<bool> ScrubFieldAsync(
-        SliderField field,
-        double value,
-        CancellationToken ct = default
-    ) => ScrubToAsync(p => field.Set(p, value), ct);
+    public Task<bool> ScrubFieldAsync(SliderField field, double value, CancellationToken ct = default) =>
+        ScrubToAsync(p => field.Set(p, value), ct);
 
-    public Task<bool> ScrubCheckAsync(
-        CheckField field,
-        bool value,
-        CancellationToken ct = default
-    ) => ScrubToAsync(p => field.Set(p, value), ct);
+    public Task<bool> ScrubCheckAsync(CheckField field, bool value, CancellationToken ct = default) =>
+        ScrubToAsync(p => field.Set(p, value), ct);
 
     /// <summary>
     /// The curve control edits CurvesEditorState directly; this turns that state into a scrub. Refuses
@@ -127,14 +121,9 @@ public sealed class PropertiesPanelViewModel : ObservableObject
     /// for a layer that isn't Curves.
     /// </summary>
     public Task<bool> ScrubCurvesAsync(CancellationToken ct = default) =>
-        _kind == AdjustmentKind.Curves
-            ? ScrubToAsync(_ => Curves.ToParameters(), ct)
-            : Task.FromResult(false);
+        _kind == AdjustmentKind.Curves ? ScrubToAsync(_ => Curves.ToParameters(), ct) : Task.FromResult(false);
 
-    private async Task<bool> ScrubToAsync(
-        Func<AdjustmentParameters, AdjustmentParameters> change,
-        CancellationToken ct
-    )
+    private async Task<bool> ScrubToAsync(Func<AdjustmentParameters, AdjustmentParameters> change, CancellationToken ct)
     {
         if (_layer is not { } layer || _parameters is not { } current)
             return false;
@@ -159,12 +148,7 @@ public sealed class PropertiesPanelViewModel : ObservableObject
         // Composite would draw the result, not the input.
         var data = await _histogram
             .ComputeAsync(
-                new HistogramRequest(
-                    HistogramScope.AdjustmentInput,
-                    layer,
-                    RespectSelection: false,
-                    ExactFullRes: false
-                ),
+                new HistogramRequest(HistogramScope.AdjustmentInput, layer, RespectSelection: false, ExactFullRes: false),
                 ct
             )
             .ConfigureAwait(true);

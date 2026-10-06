@@ -48,9 +48,7 @@ public static partial class CanvasSizeDialog
         ArgumentNullException.ThrowIfNull(vm);
         ArgumentNullException.ThrowIfNull(edit);
 
-        var tcs = new TaskCompletionSource<bool>(
-            TaskCreationOptions.RunContinuationsAsynchronously
-        );
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         bool captured = false;
 
         var dialog = new ModalDialog
@@ -78,11 +76,7 @@ public static partial class CanvasSizeDialog
         foreach (var (_, label) in AnchorLabels)
             anchorCombo.Items.Add(label);
 
-        var fillExtensionCheckbox = new CheckBox
-        {
-            Name = "fillExtension",
-            Text = "Fill extension with color",
-        };
+        var fillExtensionCheckbox = new CheckBox { Name = "fillExtension", Text = "Fill extension with color" };
         var extensionColorHex = new TextBox { Name = "extensionColorHex", Width = 100 };
 
         var messageLabel = new Label
@@ -123,10 +117,8 @@ public static partial class CanvasSizeDialog
 
         // AwayFromZero matches CanvasSizeViewModel's own pixel fields: a NumberInput commit is the one
         // place a fractional value reaches them.
-        widthInput.ValueChanged += value =>
-            vm.Width = (int)Math.Round(value, MidpointRounding.AwayFromZero);
-        heightInput.ValueChanged += value =>
-            vm.Height = (int)Math.Round(value, MidpointRounding.AwayFromZero);
+        widthInput.ValueChanged += value => vm.Width = (int)Math.Round(value, MidpointRounding.AwayFromZero);
+        heightInput.ValueChanged += value => vm.Height = (int)Math.Round(value, MidpointRounding.AwayFromZero);
         anchorCombo.SelectionChanged += index =>
         {
             if (index >= 0)
@@ -135,10 +127,7 @@ public static partial class CanvasSizeDialog
         fillExtensionCheckbox.CheckedChanged += value => vm.FillExtension = value;
         void CommitExtensionColorHex()
         {
-            if (
-                ColorMath.NormalizeHex(extensionColorHex.Text) is { } normalized
-                && ColorMath.HexToColor(normalized) is { } color
-            )
+            if (ColorMath.NormalizeHex(extensionColorHex.Text) is { } normalized && ColorMath.HexToColor(normalized) is { } color)
                 vm.ExtensionColor = new ColorRgba(color.R, color.G, color.B, 255);
             else
                 SyncFields(); // rejected edit: revert the box rather than leave garbage showing
@@ -146,13 +135,8 @@ public static partial class CanvasSizeDialog
         extensionColorHex.Submitted += CommitExtensionColorHex;
         extensionColorHex.FocusLost += CommitExtensionColorHex;
 
-        var body = new Panel
-        {
-            Layout = new StackLayout(Orientation.Vertical, ThemeManager.Current.SpacingMd),
-        };
-        body.Add(
-            new Field { Label = "Size", Input = FormLayout.Pair(widthInput, "×", heightInput) }
-        );
+        var body = new Panel { Layout = new StackLayout(Orientation.Vertical, ThemeManager.Current.SpacingMd) };
+        body.Add(new Field { Label = "Size", Input = FormLayout.Pair(widthInput, "×", heightInput) });
         body.Add(new Field { Label = "Anchor", Input = anchorCombo });
         body.Add(new Field { Input = fillExtensionCheckbox });
         body.Add(new Field { Label = "Extension color", Input = extensionColorHex });

@@ -1,7 +1,7 @@
 using System.ComponentModel;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Ports;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Transforms.Commands;
@@ -106,8 +106,7 @@ public sealed class CropToolController : IToolController
     /// the rect still cover everything" answers correctly regardless of what produced the current rect —
     /// a draw, a resize, a move, or a refit.
     /// </summary>
-    public bool HasGesture =>
-        _rect is { } rect && CanvasSize() is { } canvas && !CoversWholeCanvas(rect, canvas);
+    public bool HasGesture => _rect is { } rect && CanvasSize() is { } canvas && !CoversWholeCanvas(rect, canvas);
 
     public bool PaintsOverlay => _rect is not null;
 
@@ -203,13 +202,7 @@ public sealed class CropToolController : IToolController
                 _rect = ClampMove(MoveRect(_gestureStartRect, _anchor, e.Document), canvas);
                 break;
             case CropGestureMode.Resize:
-                _rect = ResizeRect(
-                    _gestureStartRect,
-                    _handle,
-                    e.Document,
-                    EffectiveRatio(),
-                    canvas
-                );
+                _rect = ResizeRect(_gestureStartRect, _handle, e.Document, EffectiveRatio(), canvas);
                 break;
             case CropGestureMode.Straighten:
                 _straightenCurrent = e.Document;
@@ -299,12 +292,7 @@ public sealed class CropToolController : IToolController
         if (_context?.GetEdit?.Invoke() is not { } edit)
             return false;
 
-        var command = new CropCommand(
-            rect,
-            StraightenDegrees,
-            _options.DeleteCroppedPixels,
-            ResampleFilter.Bicubic
-        );
+        var command = new CropCommand(rect, StraightenDegrees, _options.DeleteCroppedPixels, ResampleFilter.Bicubic);
         LastOperation = CommitAsync(edit, command);
         return true;
     }
@@ -367,11 +355,7 @@ public sealed class CropToolController : IToolController
         if (RectFor(view, dpiScale) is not { } rect || CanvasSize() is not { } canvasSize)
             return;
         double scale = dpiScale > 0 ? dpiScale : 1.0;
-        var canvas = CropFrameOverlay.Project(
-            new RectD(0, 0, canvasSize.Width, canvasSize.Height),
-            view,
-            scale
-        );
+        var canvas = CropFrameOverlay.Project(new RectD(0, 0, canvasSize.Width, canvasSize.Height), view, scale);
 
         CropFrameOverlay.Paint(dc, canvas, rect);
 
@@ -458,10 +442,7 @@ public sealed class CropToolController : IToolController
         p.X >= rect.X && p.X <= rect.X + rect.Width && p.Y >= rect.Y && p.Y <= rect.Y + rect.Height;
 
     private static bool CoversWholeCanvas(RectD rect, SizeI canvas) =>
-        rect.X <= 0
-        && rect.Y <= 0
-        && rect.X + rect.Width >= canvas.Width
-        && rect.Y + rect.Height >= canvas.Height;
+        rect.X <= 0 && rect.Y <= 0 && rect.X + rect.Width >= canvas.Width && rect.Y + rect.Height >= canvas.Height;
 
     private static bool IsCorner(TransformHandleId handle) =>
         handle
@@ -478,12 +459,7 @@ public sealed class CropToolController : IToolController
         double dy = current.Y - anchor.Y;
         if (ratio is not { } r || r <= 0)
             return ClampToCanvas(
-                new RectD(
-                    Math.Min(anchor.X, anchor.X + dx),
-                    Math.Min(anchor.Y, anchor.Y + dy),
-                    Math.Abs(dx),
-                    Math.Abs(dy)
-                ),
+                new RectD(Math.Min(anchor.X, anchor.X + dx), Math.Min(anchor.Y, anchor.Y + dy), Math.Abs(dx), Math.Abs(dy)),
                 canvas
             );
 
@@ -528,20 +504,9 @@ public sealed class CropToolController : IToolController
     }
 
     private static RectD MoveRect(RectD start, PointD anchor, PointD current) =>
-        new(
-            start.X + (current.X - anchor.X),
-            start.Y + (current.Y - anchor.Y),
-            start.Width,
-            start.Height
-        );
+        new(start.X + (current.X - anchor.X), start.Y + (current.Y - anchor.Y), start.Width, start.Height);
 
-    private static RectD ResizeRect(
-        RectD old,
-        TransformHandleId handle,
-        PointD to,
-        double? ratio,
-        SizeI canvas
-    )
+    private static RectD ResizeRect(RectD old, TransformHandleId handle, PointD to, double? ratio, SizeI canvas)
     {
         var raw = UnconstrainedResize(old, handle, to);
         if (ratio is not { } r || r <= 0)
@@ -586,13 +551,7 @@ public sealed class CropToolController : IToolController
     /// generalised from a square to <paramref name="ratio"/>), then clamps about the corner OPPOSITE the
     /// one dragged — the point a scale from this handle always holds fixed.
     /// </summary>
-    private static RectD ResizeCornerToRatio(
-        RectD old,
-        TransformHandleId handle,
-        RectD raw,
-        double ratio,
-        SizeI canvas
-    )
+    private static RectD ResizeCornerToRatio(RectD old, TransformHandleId handle, RectD raw, double ratio, SizeI canvas)
     {
         var (w, h) = FitSize(raw.Width, raw.Height, ratio);
         double oldX0 = old.X,
@@ -601,38 +560,10 @@ public sealed class CropToolController : IToolController
             oldY1 = old.Y + old.Height;
         return handle switch
         {
-            TransformHandleId.TopLeft => ClampRatioPreserving(
-                new PointD(oldX1, oldY1),
-                1,
-                1,
-                w,
-                h,
-                canvas
-            ),
-            TransformHandleId.TopRight => ClampRatioPreserving(
-                new PointD(oldX0, oldY1),
-                0,
-                1,
-                w,
-                h,
-                canvas
-            ),
-            TransformHandleId.BottomRight => ClampRatioPreserving(
-                new PointD(oldX0, oldY0),
-                0,
-                0,
-                w,
-                h,
-                canvas
-            ),
-            TransformHandleId.BottomLeft => ClampRatioPreserving(
-                new PointD(oldX1, oldY0),
-                1,
-                0,
-                w,
-                h,
-                canvas
-            ),
+            TransformHandleId.TopLeft => ClampRatioPreserving(new PointD(oldX1, oldY1), 1, 1, w, h, canvas),
+            TransformHandleId.TopRight => ClampRatioPreserving(new PointD(oldX0, oldY1), 0, 1, w, h, canvas),
+            TransformHandleId.BottomRight => ClampRatioPreserving(new PointD(oldX0, oldY0), 0, 0, w, h, canvas),
+            TransformHandleId.BottomLeft => ClampRatioPreserving(new PointD(oldX1, oldY0), 1, 0, w, h, canvas),
             _ => raw,
         };
     }
@@ -644,13 +575,7 @@ public sealed class CropToolController : IToolController
     /// touches — is derived from it, centred on the old rect's own mid-line since nothing in the gesture
     /// says which side it should grow toward.
     /// </summary>
-    private static RectD ResizeEdgeToRatio(
-        RectD old,
-        TransformHandleId handle,
-        RectD raw,
-        double ratio,
-        SizeI canvas
-    )
+    private static RectD ResizeEdgeToRatio(RectD old, TransformHandleId handle, RectD raw, double ratio, SizeI canvas)
     {
         double cx = old.X + (old.Width / 2);
         double cy = old.Y + (old.Height / 2);
@@ -660,14 +585,7 @@ public sealed class CropToolController : IToolController
             {
                 double h = raw.Height,
                     w = h * ratio;
-                return ClampRatioPreserving(
-                    new PointD(cx, old.Y + old.Height),
-                    0.5,
-                    1,
-                    w,
-                    h,
-                    canvas
-                );
+                return ClampRatioPreserving(new PointD(cx, old.Y + old.Height), 0.5, 1, w, h, canvas);
             }
             case TransformHandleId.Bottom:
             {
@@ -679,14 +597,7 @@ public sealed class CropToolController : IToolController
             {
                 double w = raw.Width,
                     h = w / ratio;
-                return ClampRatioPreserving(
-                    new PointD(old.X + old.Width, cy),
-                    1,
-                    0.5,
-                    w,
-                    h,
-                    canvas
-                );
+                return ClampRatioPreserving(new PointD(old.X + old.Width, cy), 1, 0.5, w, h, canvas);
             }
             case TransformHandleId.Right:
             {
@@ -704,10 +615,7 @@ public sealed class CropToolController : IToolController
     {
         double cx = rect.X + (rect.Width / 2);
         double cy = rect.Y + (rect.Height / 2);
-        var (w, h) =
-            ratio > rect.Width / rect.Height
-                ? (rect.Width, rect.Width / ratio)
-                : (rect.Height * ratio, rect.Height);
+        var (w, h) = ratio > rect.Width / rect.Height ? (rect.Width, rect.Width / ratio) : (rect.Height * ratio, rect.Height);
         return ClampRatioPreserving(new PointD(cx, cy), 0.5, 0.5, w, h, canvas);
     }
 
@@ -752,14 +660,7 @@ public sealed class CropToolController : IToolController
     /// flush against every edge (the whole-canvas default), reaching one is the everyday case here, not a
     /// rare one.
     /// </summary>
-    private static RectD ClampRatioPreserving(
-        PointD pivot,
-        double normX,
-        double normY,
-        double w,
-        double h,
-        SizeI canvas
-    )
+    private static RectD ClampRatioPreserving(PointD pivot, double normX, double normY, double w, double h, SizeI canvas)
     {
         double maxW = MaxExtentFromPivot(normX, pivot.X, canvas.Width);
         double maxH = MaxExtentFromPivot(normY, pivot.Y, canvas.Height);

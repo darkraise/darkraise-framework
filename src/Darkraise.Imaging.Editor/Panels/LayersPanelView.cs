@@ -1,9 +1,9 @@
 using System.Collections.Immutable;
 using System.Collections.Specialized;
 using System.ComponentModel;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Controls;
 using Darkraise.Imaging.Editor.Input;
-using Darkraise.Imaging.Documents;
 using Darkraise.Mvvm;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.LayoutPrimitives;
@@ -47,9 +47,7 @@ public static class LayersPanelView
         Descendants<ControlRow>(host).Single(r => r.Name == "row:Opacity");
 
     internal static IReadOnlyList<Button> FooterButtonsForTest(Panel host) =>
-        host.Children.FirstOrDefault(c => c.Name == FooterName) is { } footer
-            ? [.. Descendants<Button>(footer)]
-            : [];
+        host.Children.FirstOrDefault(c => c.Name == FooterName) is { } footer ? [.. Descendants<Button>(footer)] : [];
 
     private static IEnumerable<T> Descendants<T>(Control control)
         where T : Control
@@ -88,11 +86,7 @@ public static class LayersPanelView
     /// <paramref name="model"/> until the returned handle is disposed. With <paramref name="actions"/>,
     /// an action footer sits below the tree (v0.32, D80); without, there is none.
     /// </summary>
-    public static IDisposable Attach(
-        Panel host,
-        LayersPanelViewModel model,
-        LayerActions? actions = null
-    )
+    public static IDisposable Attach(Panel host, LayersPanelViewModel model, LayerActions? actions = null)
     {
         ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(model);
@@ -287,8 +281,7 @@ public static class LayersPanelView
                 var selected = _model.SelectedIds;
                 foreach (var node in _nodesById.Values)
                     node.IsSelected = false;
-                _tree.SelectedNode =
-                    selected.Count > 0 ? _nodesById.GetValueOrDefault(selected[0]) : null;
+                _tree.SelectedNode = selected.Count > 0 ? _nodesById.GetValueOrDefault(selected[0]) : null;
                 foreach (var id in selected)
                     if (_nodesById.TryGetValue(id, out var node))
                         node.IsSelected = true;
@@ -355,21 +348,14 @@ public static class LayersPanelView
         /// </summary>
         private void OnRowChanged(object? sender, PropertyChangedEventArgs e)
         {
-            if (
-                e.PropertyName
-                is nameof(LayerRowModel.Thumbnail)
-                    or nameof(LayerRowModel.MaskThumbnail)
-            )
+            if (e.PropertyName is nameof(LayerRowModel.Thumbnail) or nameof(LayerRowModel.MaskThumbnail))
                 _tree.Invalidate();
             // The strip's own feed. LayersPanelViewModel.Refresh REUSES the same LayerRowModel instance
             // across revisions and rewrites its Info, so an opacity or blend change made anywhere else —
             // the Properties panel, an undo, a .dfp reopen — moves no row in the collection and raises no
             // CollectionChanged for Rebuild to see. Without this the strip would show the value it was
             // given when the row list last actually changed shape.
-            else if (
-                e.PropertyName == nameof(LayerRowModel.Info)
-                && ReferenceEquals(sender, _model.PrimaryRow)
-            )
+            else if (e.PropertyName == nameof(LayerRowModel.Info) && ReferenceEquals(sender, _model.PrimaryRow))
                 RefreshStrip();
         }
 
@@ -421,12 +407,7 @@ public static class LayersPanelView
             // Fire-and-forget, matching every other view-to-viewmodel gesture in this shell
             // (WelcomeView.OpenRecentAsync, TabStripView.CloseAsync): a rejected drop reports through
             // CommandResult, not an exception, so there is nothing here for a catch to do.
-            _ = _model.ApplyDropAsync(
-                ToLayerIds(args.Dragged),
-                ToLayerId(args.Target),
-                args.Position,
-                CancellationToken.None
-            );
+            _ = _model.ApplyDropAsync(ToLayerIds(args.Dragged), ToLayerId(args.Target), args.Position, CancellationToken.None);
         }
 
         /// <summary>
@@ -478,33 +459,17 @@ public static class LayersPanelView
             // on the selection, reading _selected[0] for direction, so the three mask rows below must
             // read the same first-selected row too — matching the Layer menu's FirstSelectedMaskRow
             // (ShellWindowBuilder.cs) — or the label can promise the opposite of what the click does.
-            var firstSelectedRow = hasSelection
-                ? _model.Rows.FirstOrDefault(r => r.Id == _model.SelectedIds[0])
-                : null;
+            var firstSelectedRow = hasSelection ? _model.Rows.FirstOrDefault(r => r.Id == _model.SelectedIds[0]) : null;
 
             var menu = new ContextMenu();
-            menu.Items.Add(
-                Row("New Layer", true, () => _ = _model.AddEmptyLayerAsync(CancellationToken.None))
-            );
-            menu.Items.Add(
-                Row(
-                    "Duplicate Layer",
-                    hasSelection,
-                    () => _ = _model.DuplicateSelectedAsync(CancellationToken.None)
-                )
-            );
+            menu.Items.Add(Row("New Layer", true, () => _ = _model.AddEmptyLayerAsync(CancellationToken.None)));
+            menu.Items.Add(Row("Duplicate Layer", hasSelection, () => _ = _model.DuplicateSelectedAsync(CancellationToken.None)));
             menu.Items.Add(MenuItem.Separator());
             // Opens the framework's own inline editor over the label; the commit arrives at
             // OnNodeRenamed, so this row and F2 reach RenameAsync by the identical route.
             menu.Items.Add(Row("Rename…", node is not null, () => _tree.BeginRename(node!)));
             menu.Items.Add(MenuItem.Separator());
-            menu.Items.Add(
-                Row(
-                    "Group Layers",
-                    hasSelection,
-                    () => _ = _model.GroupSelectedAsync(CancellationToken.None)
-                )
-            );
+            menu.Items.Add(Row("Group Layers", hasSelection, () => _ = _model.GroupSelectedAsync(CancellationToken.None)));
             // Ungroup names ONE group rather than acting on the selection, so it follows the clicked
             // row: enabled only where that row is a group.
             menu.Items.Add(
@@ -519,11 +484,7 @@ public static class LayersPanelView
                 )
             );
             menu.Items.Add(
-                Row(
-                    "Clip to Layer Below",
-                    hasSelection,
-                    () => _ = _model.ToggleClipToBelowAsync(CancellationToken.None)
-                )
+                Row("Clip to Layer Below", hasSelection, () => _ = _model.ToggleClipToBelowAsync(CancellationToken.None))
             );
             menu.Items.Add(MenuItem.Separator());
             // Deliberately shorter than the Layer menu's mask submenu: Apply, From Selection, Hide All
@@ -532,11 +493,7 @@ public static class LayersPanelView
                 Row(
                     "Add Layer Mask",
                     firstSelectedRow is { Info.HasMask: false },
-                    () =>
-                        _ = _model.AddMaskAsync(
-                            new MaskInitialContent.RevealAll(),
-                            CancellationToken.None
-                        )
+                    () => _ = _model.AddMaskAsync(new MaskInitialContent.RevealAll(), CancellationToken.None)
                 )
             );
             menu.Items.Add(
@@ -559,11 +516,7 @@ public static class LayersPanelView
                 )
             );
             menu.Items.Add(MenuItem.Separator());
-            var delete = Row(
-                "Delete Layer",
-                hasSelection,
-                () => _ = _model.DeleteSelectedAsync(CancellationToken.None)
-            );
+            var delete = Row("Delete Layer", hasSelection, () => _ = _model.DeleteSelectedAsync(CancellationToken.None));
             delete.Variant = SemanticVariant.Destructive;
             menu.Items.Add(delete);
             return menu;
@@ -575,12 +528,7 @@ public static class LayersPanelView
         /// same reason: the shell's mask rows read the first selected id, so a control reading anything
         /// else could show one layer's state while editing another's.
         /// </summary>
-        private (
-            Panel Strip,
-            PanelSlider Opacity,
-            ValueField OpacityField,
-            ComboBox Blend
-        ) BuildStrip()
+        private (Panel Strip, PanelSlider Opacity, ValueField OpacityField, ComboBox Blend) BuildStrip()
         {
             var opacity = new PanelSlider
             {
@@ -666,13 +614,7 @@ public static class LayersPanelView
                 {
                     var menu = new ContextMenu();
                     foreach (var (label, id) in AdjustmentItems)
-                        menu.Items.Add(
-                            new MenuItem
-                            {
-                                Text = label,
-                                Command = new RelayCommand(() => actions.Invoke(id)),
-                            }
-                        );
+                        menu.Items.Add(new MenuItem { Text = label, Command = new RelayCommand(() => actions.Invoke(id)) });
                     menu.ShowAtControl(adjustment!);
                 },
                 () => AdjustmentItems.Any(i => actions.CanExecute(i.Id))
@@ -719,8 +661,7 @@ public static class LayersPanelView
             });
         }
 
-        private void OnOpacityDragCompleted(double _) =>
-            Fire(() => _model.ReleaseOpacityScrubAsync());
+        private void OnOpacityDragCompleted(double _) => Fire(() => _model.ReleaseOpacityScrubAsync());
 
         private void OnOpacityDragCancelled() => Fire(() => _model.CancelOpacityScrubAsync());
 
@@ -781,8 +722,7 @@ public static class LayersPanelView
 
         private static LayerId ToLayerId(TreeNode node) => (LayerId)node.Tag!;
 
-        private static ImmutableArray<LayerId> ToLayerIds(IReadOnlyList<TreeNode> nodes) =>
-            [.. nodes.Select(ToLayerId)];
+        private static ImmutableArray<LayerId> ToLayerIds(IReadOnlyList<TreeNode> nodes) => [.. nodes.Select(ToLayerId)];
 
         /// <summary>
         /// Draws one row's content: a leading layer square (thumbnail or kind glyph) plus, when the row
@@ -828,14 +768,7 @@ public static class LayersPanelView
             else
             {
                 var kind = row.Info.IsGroup ? IconKind.Folder : IconKind.Image;
-                itemCtx.DrawIcon(
-                    ctx,
-                    kind,
-                    layerRect.X,
-                    layerRect.Y,
-                    layerRect.Width,
-                    tokens.ForegroundMuted
-                );
+                itemCtx.DrawIcon(ctx, kind, layerRect.X, layerRect.Y, layerRect.Width, tokens.ForegroundMuted);
             }
 
             if (hasMask)
@@ -856,42 +789,21 @@ public static class LayersPanelView
                 }
                 else
                 {
-                    itemCtx.DrawIcon(
-                        ctx,
-                        IconKind.Image,
-                        maskRect.X,
-                        maskRect.Y,
-                        maskRect.Width,
-                        tokens.ForegroundMuted
-                    );
+                    itemCtx.DrawIcon(ctx, IconKind.Image, maskRect.X, maskRect.Y, maskRect.Width, tokens.ForegroundMuted);
                 }
 
                 if (!row.Info.MaskEnabled)
                 {
                     // The ONLY signal a disabled mask gets: MaskSampling.TileCache.Coverage8 returns 255
                     // while disabled, so the thumbnail alone renders identically to a reveal-all mask.
-                    itemCtx.DrawIcon(
-                        ctx,
-                        IconKind.Ban,
-                        maskRect.X,
-                        maskRect.Y,
-                        maskRect.Width,
-                        tokens.Destructive.Base
-                    );
+                    itemCtx.DrawIcon(ctx, IconKind.Ban, maskRect.X, maskRect.Y, maskRect.Width, tokens.Destructive.Base);
                 }
             }
 
             // Drawn even without a mask, around the layer square, so the affordance does not blink in
             // and out of existence as masks come and go.
             var focusRect = hasMask && row.MaskFocus == MaskFocus.Mask ? maskRect : layerRect;
-            ctx.DrawRectangle(
-                focusRect.X,
-                focusRect.Y,
-                focusRect.Width,
-                focusRect.Height,
-                tokens.Primary.Base,
-                1f
-            );
+            ctx.DrawRectangle(focusRect.X, focusRect.Y, focusRect.Width, focusRect.Height, tokens.Primary.Base, 1f);
             _tree.RecordFocusRects(id, layerRect, hasMask ? maskRect : null);
 
             // Drawn into the rectangle, then the SAME rectangle is handed to the tree as the eye's hit
@@ -911,14 +823,7 @@ public static class LayersPanelView
             if (row.Info.Locks != LayerLocks.None)
             {
                 trailingRight -= glyphSize + gap;
-                itemCtx.DrawIcon(
-                    ctx,
-                    IconKind.Lock,
-                    trailingRight,
-                    glyphY,
-                    glyphSize,
-                    tokens.ForegroundMuted
-                );
+                itemCtx.DrawIcon(ctx, IconKind.Lock, trailingRight, glyphY, glyphSize, tokens.ForegroundMuted);
             }
 
             // FR-UI-05's effect badge. LayerRowInfo.HasEffects has been computed for every row since
@@ -929,18 +834,8 @@ public static class LayersPanelView
             if (row.Info.HasEffects)
             {
                 trailingRight -= glyphSize + gap;
-                itemCtx.DrawIcon(
-                    ctx,
-                    IconKind.Sparkles,
-                    trailingRight,
-                    glyphY,
-                    glyphSize,
-                    tokens.ForegroundMuted
-                );
-                _tree.RecordEffectBadgeRect(
-                    id,
-                    new Rectangle((int)trailingRight, (int)glyphY, GlyphSize, GlyphSize)
-                );
+                itemCtx.DrawIcon(ctx, IconKind.Sparkles, trailingRight, glyphY, glyphSize, tokens.ForegroundMuted);
+                _tree.RecordEffectBadgeRect(id, new Rectangle((int)trailingRight, (int)glyphY, GlyphSize, GlyphSize));
             }
 
             // Shifted right by one more glyph and gap when the mask square is present, or the name
@@ -971,12 +866,7 @@ public static class LayersPanelView
         /// cannot drift into a control that is clickable somewhere the icon is not.
         /// </summary>
         private static Rectangle VisibilityRect(Rectangle bounds) =>
-            new(
-                bounds.X + bounds.Width - GlyphSize,
-                bounds.Y + ((bounds.Height - GlyphSize) / 2),
-                GlyphSize,
-                GlyphSize
-            );
+            new(bounds.X + bounds.Width - GlyphSize, bounds.Y + ((bounds.Height - GlyphSize) / 2), GlyphSize, GlyphSize);
 
         /// <summary>
         /// Where the layer square and the mask square sit at the row's leading edge, centred

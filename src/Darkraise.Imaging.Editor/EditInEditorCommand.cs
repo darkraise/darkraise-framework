@@ -1,6 +1,6 @@
+using Darkraise.Imaging;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Ports;
-using Darkraise.Imaging;
 
 namespace Darkraise.Imaging.Editor;
 
@@ -76,11 +76,9 @@ public sealed class EditInEditorCommand(
         "Committing rebuilt the base layer from the pixels Develop captured, so the brush strokes "
         + "painted on that layer since are being discarded. Undo restores them.";
 
-    internal const string CancelledNotice =
-        "Edit in Editor was cancelled, so nothing was baked into the base layer.";
+    internal const string CancelledNotice = "Edit in Editor was cancelled, so nothing was baked into the base layer.";
 
-    internal const string RefusedNotice =
-        "Edit in Editor could not be applied to this picture, so the base layer is unchanged.";
+    internal const string RefusedNotice = "Edit in Editor could not be applied to this picture, so the base layer is unchanged.";
 
     /// <summary>
     /// The documents whose commit is in flight, and the whole of what makes Edit in Editor grey while one
@@ -101,11 +99,7 @@ public sealed class EditInEditorCommand(
     /// </summary>
     public bool IsCommitting(EditorDocument workspace) => _committing.Contains(workspace);
 
-    public async Task ExecuteAsync(
-        EditorDocument workspace,
-        IDocumentDevelopPort port,
-        CancellationToken ct
-    )
+    public async Task ExecuteAsync(EditorDocument workspace, IDocumentDevelopPort port, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentNullException.ThrowIfNull(port);
@@ -138,11 +132,7 @@ public sealed class EditInEditorCommand(
         }
     }
 
-    private async Task CommitAsync(
-        EditorDocument workspace,
-        IDocumentDevelopPort port,
-        CancellationToken ct
-    )
+    private async Task CommitAsync(EditorDocument workspace, IDocumentDevelopPort port, CancellationToken ct)
     {
         DevelopCommitOutcome outcome;
         try

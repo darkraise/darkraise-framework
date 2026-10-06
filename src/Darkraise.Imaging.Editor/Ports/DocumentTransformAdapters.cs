@@ -12,8 +12,7 @@ namespace Darkraise.Imaging.Editor.Ports;
 /// </summary>
 public sealed class DocumentTransformPort(Document document) : IDocumentTransformPort
 {
-    private readonly Document _document =
-        document ?? throw new ArgumentNullException(nameof(document));
+    private readonly Document _document = document ?? throw new ArgumentNullException(nameof(document));
 
     public GestureStart BeginMove(MoveSpec spec)
     {
@@ -38,9 +37,7 @@ public sealed class DocumentTransformPort(Document document) : IDocumentTransfor
         };
         ITransformSession? session = null;
         var start = Begin(() => session = _document.BeginTransform(descriptor));
-        return start.Handle is { } handle
-            ? GestureStart.Started(handle, session!.SupportsPerspective)
-            : start;
+        return start.Handle is { } handle ? GestureStart.Started(handle, session!.SupportsPerspective) : start;
     }
 
     public bool SupportsPerspective(TransformSpec spec)
@@ -50,9 +47,7 @@ public sealed class DocumentTransformPort(Document document) : IDocumentTransfor
     }
 
     private static TransformTarget TargetOf(TransformSpec spec) =>
-        spec.SelectionPixels
-            ? TransformTarget.SelectionPixels(spec.Target)
-            : TransformTarget.Layers([spec.Target]);
+        spec.SelectionPixels ? TransformTarget.SelectionPixels(spec.Target) : TransformTarget.Layers([spec.Target]);
 
     public RectD? TransformSourceBounds(TransformSpec spec)
     {
@@ -71,18 +66,14 @@ public sealed class DocumentTransformPort(Document document) : IDocumentTransfor
             return null;
         // The same call TransformHandler.Create makes for a layer target, so the handles are drawn
         // around exactly what the gesture will act on rather than around an approximation of it.
-        var bounds = TransformGeometry.GetContentBounds(
-            revision,
-            ImmutableArray.Create(spec.Target)
-        );
+        var bounds = TransformGeometry.GetContentBounds(revision, ImmutableArray.Create(spec.Target));
         return bounds.Width <= 0 || bounds.Height <= 0 ? null : bounds;
     }
 
     // Safe without a Pin(): HistoryLog.Record TryRetains every committed revision, so a bare
     // CurrentRevision read here always lands on a revision the history log itself still holds — the
     // same anchor TransformSourceBounds' own bare read above relies on.
-    public LayerId? HitTestTopmost(PointD documentPoint) =>
-        LayerHitTest.TopmostAt(_document.CurrentRevision, documentPoint);
+    public LayerId? HitTestTopmost(PointD documentPoint) => LayerHitTest.TopmostAt(_document.CurrentRevision, documentPoint);
 
     /// <summary>
     /// Both handlers validate on THIS thread, before the session pins a baseline or lifts a float, so a
@@ -151,11 +142,7 @@ public sealed class DocumentTransformPort(Document document) : IDocumentTransfor
         public Task<CommandResult> CommitAsync(CancellationToken ct = default)
         {
             if (_closed)
-                return Task.FromResult(
-                    CommandResult.Fail(
-                        new CommandFailure("closed", "The gesture has already ended.")
-                    )
-                );
+                return Task.FromResult(CommandResult.Fail(new CommandFailure("closed", "The gesture has already ended.")));
             _closed = true;
             return _session.CommitAsync(ct);
         }

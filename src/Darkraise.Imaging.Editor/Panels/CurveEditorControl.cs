@@ -186,10 +186,7 @@ internal sealed class CurveEditorControl : Control
             double dx = px - x;
             double dy = py - y;
             double distanceSq = dx * dx + dy * dy;
-            if (
-                distanceSq <= (double)HitRadiusPixels * HitRadiusPixels
-                && distanceSq < bestDistanceSq
-            )
+            if (distanceSq <= (double)HitRadiusPixels * HitRadiusPixels && distanceSq < bestDistanceSq)
             {
                 best = id;
                 bestDistanceSq = distanceSq;
@@ -336,13 +333,7 @@ internal sealed class CurveEditorControl : Control
 
     protected override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
-        ctx.FillRectangle(
-            contentArea.X,
-            contentArea.Y,
-            contentArea.Width,
-            contentArea.Height,
-            Tokens.SurfaceSunken
-        );
+        ctx.FillRectangle(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height, Tokens.SurfaceSunken);
 
         PaintGrid(ctx, contentArea);
         HistogramPainter.Paint(ctx, contentArea, Histogram, HistogramIsPreviewQuality);
@@ -370,11 +361,7 @@ internal sealed class CurveEditorControl : Control
     private void PaintIdentityDiagonal(IDrawingContext ctx, Rectangle area) =>
         ctx.DrawLine(area.X, area.Bottom, area.Right, area.Y, Tokens.Border);
 
-    private void PaintSpline(
-        IDrawingContext ctx,
-        Rectangle area,
-        IReadOnlyList<(CurvePointId Id, PointD Position)> points
-    )
+    private void PaintSpline(IDrawingContext ctx, Rectangle area, IReadOnlyList<(CurvePointId Id, PointD Position)> points)
     {
         if (points.Count < 2 || area.Width < 2)
             return;
@@ -386,11 +373,7 @@ internal sealed class CurveEditorControl : Control
         ctx.StrokePath(path, Tokens.Primary.Base, thickness: 2f);
     }
 
-    private void PaintPoints(
-        IDrawingContext ctx,
-        Rectangle area,
-        IReadOnlyList<(CurvePointId Id, PointD Position)> points
-    )
+    private void PaintPoints(IDrawingContext ctx, Rectangle area, IReadOnlyList<(CurvePointId Id, PointD Position)> points)
     {
         const float radius = 4f;
         const float draggedRadius = 6f;

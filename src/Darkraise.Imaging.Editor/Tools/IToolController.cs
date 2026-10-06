@@ -1,8 +1,8 @@
 ﻿using System.Collections.Immutable;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Ports;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Ops.Paint;
 using Darkraise.Imaging.Ops.Paint.Inpainting;
 using Darkraise.Imaging.Primitives;
@@ -54,12 +54,7 @@ public enum ToolId
 /// One rail slot. Variants[0] is the primary; Key is the bare chord that selects the group and, on a
 /// repeat press, advances within it. Command is the CommandId H2-07 bound to that same chord.
 /// </summary>
-public sealed record ToolGroup(
-    ToolId Primary,
-    ImmutableArray<ToolId> Variants,
-    string Key,
-    CommandId Command
-);
+public sealed record ToolGroup(ToolId Primary, ImmutableArray<ToolId> Variants, string Key, CommandId Command);
 
 /// <summary>
 /// What every controller is handed on activation. It carries no engine type: per the H2-01 port canon

@@ -1,9 +1,9 @@
 using System.Collections.Immutable;
-using Darkraise.Imaging.Editor.Input;
-using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
+using Darkraise.Imaging.Editor.Input;
+using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Selections.Commands;
 
@@ -54,8 +54,7 @@ public sealed class ClipboardCommandRegistrar(
 {
     internal const string NoDocument = "Open a picture first.";
     internal const string NoLayer = "Select a layer first.";
-    internal const string LayerLocked =
-        "This layer's pixels are locked. Unlock the layer to cut from it.";
+    internal const string LayerLocked = "This layer's pixels are locked. Unlock the layer to cut from it.";
     internal const string ClipboardBusy = "The clipboard is in use by another program. Try again.";
     internal const string NothingToPaste = "There is nothing to paste.";
 
@@ -67,8 +66,7 @@ public sealed class ClipboardCommandRegistrar(
     /// because the clipboard is not empty in that state — it holds a file the person deliberately
     /// copied.
     /// </summary>
-    internal const string FilesNotSupported =
-        "Pasting files from the clipboard isn't supported yet. Open them instead.";
+    internal const string FilesNotSupported = "Pasting files from the clipboard isn't supported yet. Open them instead.";
 
     private const string PastedLayerName = "Pasted Layer";
 
@@ -76,23 +74,13 @@ public sealed class ClipboardCommandRegistrar(
     /// Every id this type brings to life. The test that walks it is what turns "we meant to register
     /// these" into "these are registered".
     /// </summary>
-    public static readonly CommandId[] Registered =
-    [
-        CommandId.Cut,
-        CommandId.Copy,
-        CommandId.CopyMerged,
-        CommandId.Paste,
-    ];
+    public static readonly CommandId[] Registered = [CommandId.Cut, CommandId.Copy, CommandId.CopyMerged, CommandId.Paste];
 
     public void Attach()
     {
         Bind(CommandId.Cut, CutAsync);
         Bind(CommandId.Copy, () => CopyAsync(CopyMode.ActiveLayer));
-        Bind(
-            CommandId.CopyMerged,
-            () => CopyAsync(CopyMode.Merged),
-            () => !(isTransformLive?.Invoke() ?? false)
-        );
+        Bind(CommandId.CopyMerged, () => CopyAsync(CopyMode.Merged), () => !(isTransformLive?.Invoke() ?? false));
         // Paste asks HasContent rather than HasImage: see that method's remarks. A missing document is
         // reported rather than greyed, the way SelectionCommandRegistrar reports its own.
         Bind(CommandId.Paste, PasteAsync, clipboard.HasContent);
@@ -115,11 +103,7 @@ public sealed class ClipboardCommandRegistrar(
             return;
         // Quick Mask paints the selection rather than a layer, so nothing here has pixels to act on
         // (v0.34 D97).
-        dispatcher.Register(
-            id,
-            handler,
-            () => !(isQuickMask?.Invoke() ?? false) && (canExecute?.Invoke() ?? true)
-        );
+        dispatcher.Register(id, handler, () => !(isQuickMask?.Invoke() ?? false) && (canExecute?.Invoke() ?? true));
     }
 
     private async Task CopyAsync(CopyMode mode)
@@ -172,9 +156,7 @@ public sealed class ClipboardCommandRegistrar(
 
         // One DocumentCommand, so one history entry — Cut is a single undoable step. A history group
         // would be inert here: HistoryLog.CloseGroup only coalesces when more than one record landed.
-        var result = await document
-            .Edit.ExecuteAsync(new ClearSelectionCommand(layer, "Cut"))
-            .ConfigureAwait(true);
+        var result = await document.Edit.ExecuteAsync(new ClearSelectionCommand(layer, "Cut")).ConfigureAwait(true);
         if (result.Failure is { } failure)
             report(failure.Message);
     }
@@ -191,11 +173,7 @@ public sealed class ClipboardCommandRegistrar(
     {
         try
         {
-            if (
-                await clipboard
-                    .CopyAsync(document, mode, layer, CancellationToken.None)
-                    .ConfigureAwait(true)
-            )
+            if (await clipboard.CopyAsync(document, mode, layer, CancellationToken.None).ConfigureAwait(true))
                 return true;
             report(ClipboardBusy);
         }
@@ -286,9 +264,7 @@ public sealed class ClipboardCommandRegistrar(
             return;
         }
 
-        var outcome = await pasteFiles
-            .ExecuteAsync(document, paths, CancellationToken.None)
-            .ConfigureAwait(true);
+        var outcome = await pasteFiles.ExecuteAsync(document, paths, CancellationToken.None).ConfigureAwait(true);
 
         if (outcome.LastLayer is { } landed)
             selectLayer(landed);
@@ -300,8 +276,7 @@ public sealed class ClipboardCommandRegistrar(
         report(
             outcome.Pasted == 0
                 ? outcome.FirstFailure ?? FilesNotSupported
-                : $"Pasted {outcome.Pasted} of {outcome.Pasted + outcome.Failed} files. "
-                    + outcome.FirstFailure
+                : $"Pasted {outcome.Pasted} of {outcome.Pasted + outcome.Failed} files. " + outcome.FirstFailure
         );
     }
 }

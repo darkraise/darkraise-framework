@@ -12,11 +12,7 @@ namespace Darkraise.Imaging.Editor.Tools;
 /// <see cref="MoveOptionsViewModel.AutoSelect"/> on, a click first re-targets the panel's selection onto
 /// the topmost layer whose pixels are opaque there.
 /// </summary>
-public sealed class MoveToolController(
-    ToolId id,
-    MoveOptionsViewModel options,
-    Action<string>? report = null
-) : IToolController
+public sealed class MoveToolController(ToolId id, MoveOptionsViewModel options, Action<string>? report = null) : IToolController
 {
     private const int VkLeft = 0x25;
     private const int VkUp = 0x26;
@@ -122,8 +118,7 @@ public sealed class MoveToolController(
     /// the thing being moved onto a guide; snapping where it started would only shift the whole gesture
     /// by however far the press missed a target by.
     /// </summary>
-    private PointD Snapped(in CanvasPointerEvent e) =>
-        _context?.Snap?.Invoke(e.Document) ?? e.Document;
+    private PointD Snapped(in CanvasPointerEvent e) => _context?.Snap?.Invoke(e.Document) ?? e.Document;
 
     public bool HandleKey(in KeyChord chord)
     {
@@ -169,11 +164,7 @@ public sealed class MoveToolController(
         }
 
         var start = transform.BeginMove(
-            new MoveSpec
-            {
-                Target = target,
-                FloatSelectionContents = _context.GetSelection?.Invoke()?.HasSelection ?? false,
-            }
+            new MoveSpec { Target = target, FloatSelectionContents = _context.GetSelection?.Invoke()?.HasSelection ?? false }
         );
         if (start.RefusalReason is { } reason)
         {

@@ -1,6 +1,6 @@
-using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Adjustments;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Ports;
 
 namespace Darkraise.Imaging.Editor.Panels;
 
@@ -18,11 +18,7 @@ public sealed class AdjustmentScrubBinder(IAdjustmentScrubPort port)
     public bool IsActive => _session is not null;
 
     /// <summary>Returns false when another layer's scrub is still live; nothing is sent in that case.</summary>
-    public async Task<bool> EditAsync(
-        LayerId layer,
-        AdjustmentParameters value,
-        CancellationToken ct = default
-    )
+    public async Task<bool> EditAsync(LayerId layer, AdjustmentParameters value, CancellationToken ct = default)
     {
         if (_session is not null && _layer != layer)
             return false;

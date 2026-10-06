@@ -1,6 +1,6 @@
-﻿using Darkraise.Imaging.Editor.Canvas;
+﻿using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Ports;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Ops.Paint;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Win32UI.Controls;
@@ -147,10 +147,7 @@ public sealed class BrushToolController(
 
     public bool HandleKey(in KeyChord chord)
     {
-        if (
-            chord is { KeyCode: 0x1B, Ctrl: false, Shift: false, Alt: false }
-            && _stroke is not null
-        )
+        if (chord is { KeyCode: 0x1B, Ctrl: false, Shift: false, Alt: false } && _stroke is not null)
         {
             CancelStroke();
             return true;

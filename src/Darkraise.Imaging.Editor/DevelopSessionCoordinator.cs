@@ -1,10 +1,10 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
+using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Develop;
 using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Editor.Ports;
-using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Editor;
@@ -120,9 +120,7 @@ public sealed class DevelopSessionCoordinator(
     /// caller mistake.</para>
     /// </summary>
     public bool IsDeveloping(EditorDocument? workspace) =>
-        workspace is not null
-        && _states.TryGetValue(workspace, out var state)
-        && state.Current is not null;
+        workspace is not null && _states.TryGetValue(workspace, out var state) && state.Current is not null;
 
     /// <summary>
     /// True when the ACTIVE document's develop panel is holding a preset application that can be put
@@ -297,8 +295,7 @@ public sealed class DevelopSessionCoordinator(
         _disposed = true;
         if (_attached)
         {
-            ((INotifyCollectionChanged)documents.Workspaces).CollectionChanged -=
-                OnWorkspacesChanged;
+            ((INotifyCollectionChanged)documents.Workspaces).CollectionChanged -= OnWorkspacesChanged;
             documents.ActiveChanged -= OnActiveChanged;
         }
         foreach (var workspace in _states.Keys.ToArray())
@@ -376,10 +373,7 @@ public sealed class DevelopSessionCoordinator(
 
     private void OnWorkspacePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (
-            e.PropertyName != nameof(EditorDocument.ViewMode)
-            || sender is not EditorDocument workspace
-        )
+        if (e.PropertyName != nameof(EditorDocument.ViewMode) || sender is not EditorDocument workspace)
             return;
         if (workspace.ViewMode == DocumentViewMode.Develop)
             Enter(workspace);
@@ -438,18 +432,12 @@ public sealed class DevelopSessionCoordinator(
         _ = RunQueuedAsync(state, () => CloseSessionAsync(session));
     }
 
-    private async Task OpenAsync(
-        EditorDocument workspace,
-        WorkspaceState state,
-        DevelopSession session
-    )
+    private async Task OpenAsync(EditorDocument workspace, WorkspaceState state, DevelopSession session)
     {
         IDocumentDevelopPort port;
         try
         {
-            port = await workspace
-                .Surface.BeginDevelopAsync(session.Cancellation.Token)
-                .ConfigureAwait(true);
+            port = await workspace.Surface.BeginDevelopAsync(session.Cancellation.Token).ConfigureAwait(true);
         }
         catch (OperationCanceledException) when (session.Cancellation.IsCancellationRequested)
         {
@@ -573,11 +561,7 @@ public sealed class DevelopSessionCoordinator(
             _shown is { } shownWorkspace && _states.TryGetValue(shownWorkspace, out var state)
                 ? state.PanelUi
                 : new DevelopPanelUiState();
-        _model = new DevelopPanelViewModel(
-            port,
-            ex => reportError($"The preview couldn't be updated. {ex.Message}"),
-            ui
-        );
+        _model = new DevelopPanelViewModel(port, ex => reportError($"The preview couldn't be updated. {ex.Message}"), ui);
         _model.PropertyChanged += OnModelPropertyChanged;
         _cropController = new DevelopCropController(
             _model,
@@ -593,9 +577,7 @@ public sealed class DevelopSessionCoordinator(
         _presets = new DevelopPresetsViewModel(
             presetStore,
             _model,
-            port.CameraReading is not null
-                ? DevelopPresetSourceKind.Raw
-                : DevelopPresetSourceKind.Rendered,
+            port.CameraReading is not null ? DevelopPresetSourceKind.Raw : DevelopPresetSourceKind.Rendered,
             reportError
         );
         // Compare belongs to the SESSION and survives a tab switch; the panel that suppresses hovering
@@ -603,15 +585,8 @@ public sealed class DevelopSessionCoordinator(
         // than left at its default, or the first hover after that switch would post a preview the port
         // withholds -- nothing on screen, and the session record rewritten twice for it.
         _presets.SuppressPreview = port.CompareMode == DevelopCompareMode.Before;
-        _view = DevelopPanelView.Attach(
-            region.DevelopHost,
-            _model,
-            _presets,
-            layout.IsCollapsed,
-            layout.SetCollapsed
-        );
-        canvas.CompareBadge = () =>
-            port.CompareMode == DevelopCompareMode.Before ? BeforeCaption : null;
+        _view = DevelopPanelView.Attach(region.DevelopHost, _model, _presets, layout.IsCollapsed, layout.SetCollapsed);
+        canvas.CompareBadge = () => port.CompareMode == DevelopCompareMode.Before ? BeforeCaption : null;
         canvas.SuppressDocumentChrome = true;
         canvas.InvalidateOverlay();
     }
@@ -678,11 +653,7 @@ public sealed class DevelopSessionCoordinator(
         _shown = incoming;
         var mode = incoming?.ViewMode ?? DocumentViewMode.Layers;
         layout.ApplyViewMode(region, mode);
-        if (
-            incoming is not null
-            && mode == DocumentViewMode.Develop
-            && SessionFor(incoming) is { } port
-        )
+        if (incoming is not null && mode == DocumentViewMode.Develop && SessionFor(incoming) is { } port)
             ShowPanel(port);
     }
 

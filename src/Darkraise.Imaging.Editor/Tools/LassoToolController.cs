@@ -13,12 +13,8 @@ using Color = Darkraise.Win32UI.Graphics.Color;
 /// Freehand and polygonal lasso (FR-SEL-02). One class constructed twice: both accumulate a point list
 /// and commit one polygon, and differ only in what adds a point — pointer movement, or a click.
 /// </summary>
-public sealed class LassoToolController(
-    ToolId id,
-    bool polygonal,
-    SelectionModeState modes,
-    Action<string>? report = null
-) : IToolController
+public sealed class LassoToolController(ToolId id, bool polygonal, SelectionModeState modes, Action<string>? report = null)
+    : IToolController
 {
     /// <summary>
     /// A click within this many DOCUMENT pixels of the first point closes a polygon, which is how a
@@ -159,14 +155,7 @@ public sealed class LassoToolController(
             return;
         for (int i = 1; i < path.Length; i++)
         {
-            dc.DrawLine(
-                (float)path[i - 1].X,
-                (float)path[i - 1].Y,
-                (float)path[i].X,
-                (float)path[i].Y,
-                new Color(0, 0, 0),
-                1f
-            );
+            dc.DrawLine((float)path[i - 1].X, (float)path[i - 1].Y, (float)path[i].X, (float)path[i].Y, new Color(0, 0, 0), 1f);
         }
         for (int i = 1; i < path.Length; i++)
         {
@@ -182,11 +171,9 @@ public sealed class LassoToolController(
         }
     }
 
-    private bool IsNearFirstPoint(PointD point) =>
-        _points.Count >= 3 && Distance(_points[0], point) <= CloseRadiusDoc;
+    private bool IsNearFirstPoint(PointD point) => _points.Count >= 3 && Distance(_points[0], point) <= CloseRadiusDoc;
 
-    private static double Distance(PointD a, PointD b) =>
-        Math.Sqrt(((a.X - b.X) * (a.X - b.X)) + ((a.Y - b.Y) * (a.Y - b.Y)));
+    private static double Distance(PointD a, PointD b) => Math.Sqrt(((a.X - b.X) * (a.X - b.X)) + ((a.Y - b.Y) * (a.Y - b.Y)));
 
     /// <summary>
     /// The single place <see cref="_points"/> (and so <see cref="PaintsOverlay"/>) clears — reached

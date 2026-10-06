@@ -1,6 +1,6 @@
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Mvvm;
 using Darkraise.Imaging.Editor.Tools;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Ops.Paint.Commands;
 using Darkraise.Imaging.Ops.Paint.Inpainting;
 using Darkraise.Imaging.Primitives;
@@ -77,8 +77,7 @@ public sealed class FillViewModel : ObservableObject
 
     public bool IsContentAware => Source == FillSource.ContentAware;
 
-    public ContentAwareFillRequest BuildContentAwareRequest(LayerId target) =>
-        new(target, SampleAllLayers, (float)Opacity);
+    public ContentAwareFillRequest BuildContentAwareRequest(LayerId target) => new(target, SampleAllLayers, (float)Opacity);
 
     public FillSelectionCommand BuildCommand(LayerId target, ToolColorState colors) =>
         new(target, ResolveColor(colors), (float)Opacity);

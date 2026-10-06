@@ -21,11 +21,7 @@ public static class FormLayout
         foreach (var field in fields)
         {
             string text = field.Required ? field.Label + " *" : field.Label;
-            var measured = ThemeRenderer.Instance.MeasureText(
-                text,
-                tokens.FontSizeSm,
-                tokens.FontWeightBold
-            );
+            var measured = ThemeRenderer.Instance.MeasureText(text, tokens.FontSizeSm, tokens.FontWeightBold);
             widest = Math.Max(widest, (int)MathF.Ceiling(measured.Width));
         }
         // An explicit LabelWidth adds no gap after the label (Field.ResolveLabelColumnWidth), so it is built in.
@@ -39,12 +35,7 @@ public static class FormLayout
         return width;
     }
 
-    public static Inline Pair(
-        Control first,
-        string separator,
-        Control second,
-        Control? trailing = null
-    )
+    public static Inline Pair(Control first, string separator, Control second, Control? trailing = null)
     {
         var row = new Inline { Gap = StackGap.Sm };
         row.Add(first);

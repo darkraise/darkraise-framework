@@ -1,6 +1,6 @@
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Mvvm;
 using Darkraise.Imaging.Editor.Ports;
-using Darkraise.Imaging.Documents;
 
 namespace Darkraise.Imaging.Editor.Panels;
 

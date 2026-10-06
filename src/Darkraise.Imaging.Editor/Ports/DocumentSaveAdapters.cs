@@ -10,10 +10,8 @@ namespace Darkraise.Imaging.Editor.Ports;
 /// </summary>
 public sealed class DocumentSavePort(DocumentManager manager, Document document) : IDocumentSavePort
 {
-    private readonly DocumentManager _manager =
-        manager ?? throw new ArgumentNullException(nameof(manager));
-    private readonly Document _document =
-        document ?? throw new ArgumentNullException(nameof(document));
+    private readonly DocumentManager _manager = manager ?? throw new ArgumentNullException(nameof(manager));
+    private readonly Document _document = document ?? throw new ArgumentNullException(nameof(document));
 
     public async Task<SaveOutcome> SaveAsync(
         string path,
@@ -24,9 +22,7 @@ public sealed class DocumentSavePort(DocumentManager manager, Document document)
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         try
         {
-            var result = await _manager
-                .SaveAsync(_document, path, options: null, progress, ct)
-                .ConfigureAwait(true);
+            var result = await _manager.SaveAsync(_document, path, options: null, progress, ct).ConfigureAwait(true);
             return SaveOutcome.Saved(result.BytesWritten);
         }
         catch (OperationCanceledException)

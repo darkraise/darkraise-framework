@@ -14,14 +14,11 @@ public sealed class DocumentScrubPort(Document document) : IAdjustmentScrubPort
         return Task.FromResult<IAdjustmentScrubSession>(new DocumentScrubSession(session));
     }
 
-    private sealed class DocumentScrubSession(InteractiveSession<AdjustmentParameters> session)
-        : IAdjustmentScrubSession
+    private sealed class DocumentScrubSession(InteractiveSession<AdjustmentParameters> session) : IAdjustmentScrubSession
     {
-        public Task UpdateAsync(AdjustmentParameters value, CancellationToken ct = default) =>
-            session.UpdateAsync(value, ct);
+        public Task UpdateAsync(AdjustmentParameters value, CancellationToken ct = default) => session.UpdateAsync(value, ct);
 
-        public Task<CommandResult> CommitAsync(CancellationToken ct = default) =>
-            session.CommitAsync(ct);
+        public Task<CommandResult> CommitAsync(CancellationToken ct = default) => session.CommitAsync(ct);
 
         public Task CancelAsync() => session.CancelAsync();
 
@@ -42,11 +39,9 @@ public sealed class DocumentLayerScrubPort(Document document) : ILayerScrubPort
 
     private sealed class Session(InteractiveSession<float> session) : ILayerOpacityScrubSession
     {
-        public Task UpdateAsync(float opacity, CancellationToken ct = default) =>
-            session.UpdateAsync(opacity, ct);
+        public Task UpdateAsync(float opacity, CancellationToken ct = default) => session.UpdateAsync(opacity, ct);
 
-        public Task<CommandResult> CommitAsync(CancellationToken ct = default) =>
-            session.CommitAsync(ct);
+        public Task<CommandResult> CommitAsync(CancellationToken ct = default) => session.CommitAsync(ct);
 
         public Task CancelAsync() => session.CancelAsync();
 
@@ -58,8 +53,6 @@ public sealed class DocumentHistogramPort(Document document) : IHistogramPort
 {
     // HistogramService is a static extension class on Document, not a service object; there is
     // nothing to resolve from the runtime.
-    public Task<HistogramData> ComputeAsync(
-        HistogramRequest request,
-        CancellationToken ct = default
-    ) => document.ComputeHistogramAsync(request, ct);
+    public Task<HistogramData> ComputeAsync(HistogramRequest request, CancellationToken ct = default) =>
+        document.ComputeHistogramAsync(request, ct);
 }

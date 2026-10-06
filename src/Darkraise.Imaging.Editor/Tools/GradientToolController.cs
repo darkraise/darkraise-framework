@@ -12,11 +12,8 @@ namespace Darkraise.Imaging.Editor.Tools;
 /// because each step publishes a volatile revision the compositor draws like any other content — so
 /// this tool paints no overlay of its own, exactly as the Shapes tool does not.
 /// </summary>
-public sealed class GradientToolController(
-    ToolId id,
-    GradientOptionsViewModel options,
-    Action<string>? report = null
-) : IToolController
+public sealed class GradientToolController(ToolId id, GradientOptionsViewModel options, Action<string>? report = null)
+    : IToolController
 {
     private ToolContext? _context;
     private IGradientHandle? _session;

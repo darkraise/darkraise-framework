@@ -24,12 +24,7 @@ public sealed record EditorHost
     /// <summary>
     /// Export As's save picker, given the suggested file name and the chosen format's filter. Null cancels.
     /// </summary>
-    public required Func<
-        string?,
-        string,
-        CancellationToken,
-        Task<string?>
-    > PickExportPath { get; init; }
+    public required Func<string?, string, CancellationToken, Task<string?>> PickExportPath { get; init; }
 
     /// <summary>The container the editor's dialogs open over.</summary>
     public required Func<ContainerControl> DialogHost { get; init; }

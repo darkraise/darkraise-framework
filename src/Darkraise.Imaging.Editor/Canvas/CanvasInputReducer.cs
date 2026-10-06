@@ -99,11 +99,7 @@ public sealed class CanvasInputReducer
     {
         var physical = ToPhysical(x, y);
         if (IsPanning)
-            return new CanvasInputOutcome(
-                CanvasInputEffect.None,
-                view,
-                Pointer(view, physical, button, modifiers, clickCount)
-            );
+            return new CanvasInputOutcome(CanvasInputEffect.None, view, Pointer(view, physical, button, modifiers, clickCount));
 
         // The framework's OnMouseMove carries no button, so whoever owns the drag state machine has to
         // remember it; CanvasPointerEvent defines Button on a move sample as the button currently held.
@@ -148,13 +144,7 @@ public sealed class CanvasInputReducer
         );
     }
 
-    public CanvasInputOutcome MouseUp(
-        CanvasViewState view,
-        MouseButton button,
-        int x,
-        int y,
-        KeyModifiers modifiers
-    )
+    public CanvasInputOutcome MouseUp(CanvasViewState view, MouseButton button, int x, int y, KeyModifiers modifiers)
     {
         var physical = ToPhysical(x, y);
         var pointer = Pointer(view, physical, ToPointerButton(button), modifiers, 1);
@@ -165,11 +155,7 @@ public sealed class CanvasInputReducer
             return new CanvasInputOutcome(CanvasInputEffect.EndCapture, view, pointer);
         }
 
-        return new CanvasInputOutcome(
-            CanvasInputEffect.EndCapture | CanvasInputEffect.ToolPointerUp,
-            view,
-            pointer
-        );
+        return new CanvasInputOutcome(CanvasInputEffect.EndCapture | CanvasInputEffect.ToolPointerUp, view, pointer);
     }
 
     public CanvasInputOutcome Wheel(CanvasViewState view, in MouseWheelEventArgs e)

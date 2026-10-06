@@ -1,5 +1,5 @@
-using Darkraise.Imaging.Editor.Mvvm;
 using Darkraise.Imaging.Develop;
+using Darkraise.Imaging.Editor.Mvvm;
 
 namespace Darkraise.Imaging.Editor.Panels;
 
@@ -63,10 +63,7 @@ public sealed class DevelopPresetsViewModel : ObservableObject
     {
         var scan = _store.Scan();
         Presets = scan.Presets;
-        Notice =
-            scan.SkippedFiles.Length == 0
-                ? null
-                : $"{scan.SkippedFiles.Length} preset file(s) could not be read.";
+        Notice = scan.SkippedFiles.Length == 0 ? null : $"{scan.SkippedFiles.Length} preset file(s) could not be read.";
     }
 
     public void HoverEnter(int index)
@@ -144,12 +141,7 @@ public sealed class DevelopPresetsViewModel : ObservableObject
             action();
         }
         catch (Exception ex)
-            when (ex
-                    is InvalidOperationException
-                        or IOException
-                        or UnauthorizedAccessException
-                        or DevelopParameterException
-            )
+            when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or DevelopParameterException)
         {
             Notice = ex.Message;
             _report(ex.Message);

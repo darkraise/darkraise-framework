@@ -163,10 +163,7 @@ public static class ToolRailView
     /// The tooltip is RETURNED rather than discarded into a <c>_ =</c>: <see cref="Build"/> has to keep
     /// it to retarget its text when the group's selected variant changes.
     /// </summary>
-    private static (RailButton Button, Tooltip Tooltip) BuildSlot(
-        ToolManager tools,
-        ToolGroup group
-    )
+    private static (RailButton Button, Tooltip Tooltip) BuildSlot(ToolManager tools, ToolGroup group)
     {
         var button = new RailButton
         {
@@ -174,11 +171,7 @@ public static class ToolRailView
             Width = SlotSizePx,
             Height = SlotSizePx,
         };
-        var tooltip = new Tooltip
-        {
-            Target = button,
-            Text = $"{ToolNameFor(group.Primary)} ({group.Key})",
-        };
+        var tooltip = new Tooltip { Target = button, Text = $"{ToolNameFor(group.Primary)} ({group.Key})" };
         button.Click += () => tools.SelectGroup(group.Key);
 
         if (group.Variants.Length > 1)
@@ -191,30 +184,19 @@ public static class ToolRailView
     {
         var menu = new ContextMenu();
         foreach (var variant in group.Variants)
-            menu.Items.Add(
-                new MenuItem
-                {
-                    Text = ToolNameFor(variant),
-                    Command = new RelayCommand(() => tools.Select(variant)),
-                }
-            );
+            menu.Items.Add(new MenuItem { Text = ToolNameFor(variant), Command = new RelayCommand(() => tools.Select(variant)) });
         menu.ShowAtControl(trigger);
     }
 
-    internal static void ActivateSlotForTest(ToolRail rail, string key) =>
-        ((RailButton)rail.Slots[key]).ActivateForTest();
+    internal static void ActivateSlotForTest(ToolRail rail, string key) => ((RailButton)rail.Slots[key]).ActivateForTest();
 
-    internal static bool IsHighlightedForTest(ToolRail rail, string key) =>
-        ((RailButton)rail.Slots[key]).IsHighlighted;
+    internal static bool IsHighlightedForTest(ToolRail rail, string key) => ((RailButton)rail.Slots[key]).IsHighlighted;
 
-    internal static IconKind? IconOfSlotForTest(ToolRail rail, string key) =>
-        ((RailButton)rail.Slots[key]).Icon;
+    internal static IconKind? IconOfSlotForTest(ToolRail rail, string key) => ((RailButton)rail.Slots[key]).Icon;
 
-    internal static void ActivateQuickMaskForTest(ToolRail rail) =>
-        ((RailButton)rail.QuickMaskButton!).ActivateForTest();
+    internal static void ActivateQuickMaskForTest(ToolRail rail) => ((RailButton)rail.QuickMaskButton!).ActivateForTest();
 
-    internal static bool IsQuickMaskHighlightedForTest(ToolRail rail) =>
-        ((RailButton)rail.QuickMaskButton!).IsHighlighted;
+    internal static bool IsQuickMaskHighlightedForTest(ToolRail rail) => ((RailButton)rail.QuickMaskButton!).IsHighlighted;
 
     private sealed class RailButton : Button
     {
