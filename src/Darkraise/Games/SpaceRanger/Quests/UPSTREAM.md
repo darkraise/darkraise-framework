@@ -21,7 +21,9 @@ Model names are C#-style rather than upstream's: `showingInfo` → `Ranges`, `cr
 `paramsConditions` → `Conditions` (each entry's `paramId`/`paramN` → `ParameterNumber`), `changingFormula` →
 `Formula`, `jumpingCountLimit` → `JumpingCountLimit`, `showingOrder` → `ShowingOrder`. Flags upstream turns into
 booleans (`dayPassed`, `active`, `showWhenZero`, `isMoney`, `alwaysShow`, `isTextByFormula`) keep their stored byte
-or int here.
+or int here. Upstream's `isChangePercentage`/`isChangeValue`/`isChangeFormula` fold into the one byte `Kind`, its
+`isStarting`/`isSuccess`/… into `Type`, a range's `str` is `Text`, and its separate `texts` and `media` lists are one
+`Texts` list of `QuestLocationText`.
 
 ## Kept on purpose
 

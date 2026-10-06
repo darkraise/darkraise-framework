@@ -301,6 +301,74 @@ public sealed class QuestReaderTests
     }
 
     [Fact]
+    public void Reads_each_header_and_location_field_into_its_own_property()
+    {
+        byte[] bytes = QuestBytes.V6Preamble().I32(1).I32(0).Str("").Str("").Location(7, QuestLocationType.Start).ToArray();
+
+        var doc = QuestReader.Read(bytes);
+
+        Assert.Equal((31, 1, 64, 7, 31), (doc.GivingRace, doc.WhenDone, doc.PlanetRace, doc.PlayerCareer, doc.PlayerRace));
+        Assert.Equal(
+            (0, 1920, 1080, 10, 8, 0, 50),
+            (
+                doc.ReputationChange,
+                doc.ScreenSizeX,
+                doc.ScreenSizeY,
+                doc.WidthSize,
+                doc.HeightSize,
+                doc.DefaultJumpCountLimit,
+                doc.Hardness
+            )
+        );
+        Assert.Equal(
+            ("TS", "TP", "D", "M", "FP", "FS", "R"),
+            (
+                doc.Strings.ToStar,
+                doc.Strings.ToPlanet,
+                doc.Strings.Date,
+                doc.Strings.Money,
+                doc.Strings.FromPlanet,
+                doc.Strings.FromStar,
+                doc.Strings.Ranger
+            )
+        );
+        Assert.Equal((7, 10, 20), (doc.Locations[0].Id, doc.Locations[0].X, doc.Locations[0].Y));
+    }
+
+    [Fact]
+    public void Keeps_a_duplicate_jump_id()
+    {
+        byte[] bytes = QuestBytes
+            .V6Preamble()
+            .I32(1)
+            .I32(2)
+            .Str("")
+            .Str("")
+            .Location(1, QuestLocationType.Start)
+            .Jump(5, 1, 1)
+            .Jump(5, 1, 1)
+            .ToArray();
+
+        Assert.Equal(new[] { 5, 5 }, QuestReader.Read(bytes).Jumps.Select(j => j.Id).ToArray());
+    }
+
+    [Fact]
+    public void Rejects_a_count_larger_than_the_remaining_data()
+    {
+        byte[] bytes = QuestBytes.V6Preamble().I32(int.MaxValue).I32(0).Str("").Str("").ToArray();
+
+        Assert.Throws<ResFormatException>(() => QuestReader.Read(bytes));
+    }
+
+    [Fact]
+    public void Rejects_a_string_length_larger_than_the_remaining_data()
+    {
+        byte[] bytes = QuestBytes.V6Preamble().I32(0).I32(0).I32(1).I32(int.MaxValue).ToArray();
+
+        Assert.Throws<ResFormatException>(() => QuestReader.Read(bytes));
+    }
+
+    [Fact]
     public void Rejects_a_negative_count()
     {
         byte[] bytes = QuestBytes.V6Preamble().I32(-1).I32(0).Str("").Str("").ToArray();
