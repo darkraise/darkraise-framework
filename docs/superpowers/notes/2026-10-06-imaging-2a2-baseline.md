@@ -68,4 +68,4 @@
 - tab-switch median, baseline then branch: 126.6 / 126.7, 125.2 / 126.0, 126.7 / 125.7 ms. Median of three: baseline 126.6, branch 126.0 (-0.5%). Verdict: within 5%.
 - develop.scrub (baseline then branch): 98.941 / 94.694, 97.516 / 86.148, 97.635 / 124.378. Median of three: baseline 97.635, branch 94.694 (-3.0%). Verdict: within 5%. The branch's third run (124.4) is an outlier; the median is unaffected.
 - develop.scrub.detail: 165.820 / 162.917, 157.818 / 158.630, 154.468 / 163.886. Median of three: baseline 157.818, branch 162.917 (+3.2%). Verdict: within 5%.
-- Absolute develop.scrub values sit at or above the 88.55 target in both builds; that target miss is pre-existing and not a 2a-2 change.
+- The develop.scrub target of 88.55 was missed in five of the six runs; the branch's second run (86.148) met it. The miss is pre-existing and not a 2a-2 change.
