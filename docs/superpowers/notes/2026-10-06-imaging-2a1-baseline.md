@@ -77,3 +77,39 @@
 - Vector 42
 - Verification 29
 - Viewports 34
+
+## After phase 2a-1 (checkpoint)
+
+- darkfoto: build/imaging-2a1 at 512e1ff7; framework: feat/imaging-editor at 4767c650 (before this note's commit)
+- Timing build: baseline worktrees at darkfoto 90e08f2b and framework 0bf7ac75, alternating with this branch's build
+
+### tab-switch-timing, alternating pairs (baseline, then branch)
+
+- baseline run 1: tab-switch median 140.3 ms, min 95.3 ms, max 173.3 ms over 20 switches
+- branch run 1: tab-switch median 154.0 ms, min 94.5 ms, max 191.8 ms over 20 switches
+- baseline run 2: tab-switch median 134.1 ms, min 92.9 ms, max 157.1 ms over 20 switches
+- branch run 2: tab-switch median 125.3 ms, min 92.1 ms, max 160.3 ms over 20 switches
+- baseline run 3: tab-switch median 125.0 ms, min 93.8 ms, max 187.7 ms over 20 switches
+- branch run 3: tab-switch median 139.9 ms, min 93.6 ms, max 198.5 ms over 20 switches
+
+### develop.scrub and develop.scrub.detail, alternating pairs (baseline, then branch)
+
+- baseline run 1: develop.scrub 94.091 (target 88.550) FAIL; develop.scrub.detail 164.452 (target 195.500) PASS
+- branch run 1: develop.scrub 93.285 (target 88.550) FAIL; develop.scrub.detail 170.927 (target 195.500) PASS
+- baseline run 2: develop.scrub 93.509 (target 88.550) FAIL; develop.scrub.detail 174.792 (target 195.500) PASS
+- branch run 2: develop.scrub 95.713 (target 88.550) FAIL; develop.scrub.detail 168.395 (target 195.500) PASS
+- baseline run 3: develop.scrub 145.364 (target 88.550) FAIL; develop.scrub.detail 183.477 (target 195.500) PASS
+- branch run 3: develop.scrub 112.320 (target 88.550) FAIL; develop.scrub.detail 188.189 (target 195.500) PASS
+
+### Verdicts (spec 5.1: within 5% of the baseline median, or within the baseline's own spread when wider)
+
+- tab-switch median: baseline 134.1 ms, branch 139.9 ms, +4.3%, allowance 15.3 ms (the baseline's spread): WITHIN
+- develop.scrub: baseline 94.091, branch 95.713, +1.7%, allowance 51.855 (the baseline's spread): WITHIN
+- develop.scrub.detail: baseline 174.792, branch 170.927, -2.2%, allowance 19.025 (the baseline's spread): WITHIN
+- The develop.scrub target (88.550) was missed by the baseline build and by this branch in all three pairs on this machine today; the Task 1 baseline runs, taken with nothing else running, passed it twice. The comparison above is paired, so machine noise applies to both.
+
+### Test counts after the phase
+
+- darkfoto App: every folder equals the baseline except Diagnostics 30 (+3), Services 164 (+4) and Architecture 3 (new folder); Native 29 and Verification 53 unchanged
+- Darkraise.Imaging.Tests, listed counts: every folder equals the baseline except Diagnostics 33 (+3) and Runtime 19 (+13); the shard run totals read 2736 against the list's 2721 (cause not investigated; the listed counts equal the baseline's apart from the two folders named)
+- Results: every darkfoto App namespace, Native, Verification, every Darkraise.Imaging.Tests shard and Darkraise.Tests (13454 passed, 1 skipped) failed 0; GuiVerify 57/57; format, register, license and AOT gates passed; modder regression failed only register row 8's five suites
