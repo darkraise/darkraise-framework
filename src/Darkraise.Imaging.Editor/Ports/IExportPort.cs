@@ -1,0 +1,24 @@
+using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Formats.Export;
+
+namespace Darkraise.Imaging.Editor.Ports;
+
+/// <summary>
+/// Export over the document the adapter is bound to. The engine's ExportService takes a
+/// DocumentRevision, which app tests cannot construct, so the adapter supplies it and the dialog
+/// view-model never names one.
+/// </summary>
+public interface IExportPort
+{
+    // Task<ExportResult>, not Task: the result carries the warnings for what the export could not
+    // honour (metadata a destination container cannot hold). Declaring it as Task still COMPILES,
+    // because Task<T> is a Task — which is exactly how the warnings were silently dropped.
+    Task<ExportResult> ExportAsync(
+        string path,
+        ExportSettings settings,
+        IProgress<OperationProgress>? progress,
+        CancellationToken ct
+    );
+
+    Task<long> EstimateSizeAsync(ExportSettings settings, CancellationToken ct);
+}

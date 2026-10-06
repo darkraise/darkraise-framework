@@ -1,0 +1,1032 @@
+using System.Runtime.CompilerServices;
+using Darkraise.Imaging.Editor.Develop;
+using Darkraise.Imaging.Editor.Mvvm;
+using Darkraise.Imaging.Editor.Ports;
+using Darkraise.Imaging.Adjustments;
+using Darkraise.Imaging.Develop;
+using Darkraise.Imaging.Formats.Dcp;
+using Darkraise.Imaging.Primitives;
+
+namespace Darkraise.Imaging.Editor.Panels;
+
+/// <summary>
+/// The headless half of the Develop panel (spec §4.3): the sliders of White Balance, Tone and Presence,
+/// and v0.30's Tone Curve and HSL, over an open <see cref="IDocumentDevelopPort"/>. Every setter rebuilds the whole
+/// <see cref="DevelopParameters"/> record and previews it, so a second slider always starts from the
+/// first one's value rather than silently undoing it.
+///
+/// <para><b>No coalescing here, and none in the engine either.</b> Develop runs on
+/// <see cref="Darkraise.Imaging.Documents.InteractiveSession{TValue}"/>, whose UpdateAsync posts every
+/// value through Document.PreviewInteractiveAsync with no latest-wins slot -- that slot belongs to the
+/// non-generic InteractiveSession serving the brush. What this path guarantees instead is ORDER:
+/// PreviewInteractiveAsync runs on the serial writer lane, so the last post always lands last. That is
+/// what makes a hover-leave restore safe, and it is why a panel that batched values of its own would
+/// still be wrong -- it could lose the drag's final resting position, which is the one value that has
+/// to survive.</para>
+/// </summary>
+public sealed class DevelopPanelViewModel : ObservableObject
+{
+    /// <summary>The bounds <see cref="DevelopParameters.Validate"/> enforces, clamped to here so the
+    /// panel can never post a record the engine rejects.</summary>
+    public const double MinTemperatureK = 2000;
+    public const double MaxTemperatureK = 50000;
+    public const double TintExtent = 150;
+    public const double MaxExposureEv = 5;
+    public const double ToneExtent = 100;
+    public const double MinSplit = ToneCurveSettings.MinSplit;
+    public const double MaxSplit = ToneCurveSettings.MaxSplit;
+    public const double SplitGap = ToneCurveSettings.MinSplitGap;
+    public const double MaxSharpenAmount = SharpeningSettings.MaxAmount;
+    public const double MinSharpenRadius = SharpeningSettings.MinRadius;
+    public const double MaxSharpenRadius = SharpeningSettings.MaxRadius;
+    public const double DetailExtent = 100;
+
+    public const double VignetteExtent = 100;
+
+    /// <summary>The property name every HSL slider change is raised under; the view refreshes all
+    /// sliders on any change, so one name serves the eight.</summary>
+    public const string HslPropertyName = "Hsl";
+
+    private readonly IDocumentDevelopPort _port;
+    private readonly Action<Exception>? _onFault;
+    private readonly DevelopCameraReading? _reading;
+    private readonly IReadOnlyList<CameraProfileInfo> _cameraProfiles;
+    private readonly DevelopPanelUiState _ui;
+
+    /// <summary>The profile Reset returns to: the first INSTALLED entry <see cref="CameraProfiles"/>
+    /// reports, since the store sorts Adobe Standard first (spec §3.5), or null (Embedded matrix) when
+    /// there is no match at all. Computed once, like <see cref="_cameraProfiles"/> itself.
+    ///
+    /// <para>An empty <see cref="CameraProfileInfo.Path"/> is what excludes the missing-profile
+    /// placeholder, which <c>EngineAdapters.CameraProfilesFor</c> appends for this document's own
+    /// unresolved selection and every real entry gets from the file it was indexed from. That row is
+    /// not a match the store reported, so it was never what "the auto-selected profile" meant -- and
+    /// on a document whose camera matches nothing else it is the ONLY row, which made it the Reset
+    /// target by accident. Its <see cref="CameraProfileInfo.Length"/> is coerced to 0 and
+    /// <c>CameraProfileStore.Candidates</c> prefilters on an EXACT length, so adopting it would have
+    /// persisted an identity no later scan could ever resolve, even once the .dcp came back.</para>
+    /// </summary>
+    private readonly CameraProfileInfo? _autoSelectedCameraProfile;
+    private DevelopParameters _current;
+
+    /// <param name="onFault">
+    /// Where a failed preview goes. The setters below are fire-and-forget by design, so without this a
+    /// failure has nowhere to arrive: a property setter never passes through CommandDispatcher's
+    /// onError. Null leaves the previous behaviour, which is why every existing call site still
+    /// compiles -- but the shipped shell passes the window's reporter.
+    /// </param>
+    /// <param name="ui">The panel's per-document choices (HSL mode, curve channel), or null for a
+    /// fresh set.</param>
+    public DevelopPanelViewModel(
+        IDocumentDevelopPort port,
+        Action<Exception>? onFault = null,
+        DevelopPanelUiState? ui = null
+    )
+    {
+        ArgumentNullException.ThrowIfNull(port);
+        _port = port;
+        _onFault = onFault;
+        _ui = ui ?? new DevelopPanelUiState();
+        _current = port.Current;
+        _crop = port.Crop;
+        _cropMode = port.CropMode;
+        _reading = port.CameraReading;
+        _cameraProfiles = port.CameraProfiles;
+        _autoSelectedCameraProfile = _cameraProfiles.FirstOrDefault(p => p.Path.Length > 0);
+        Curves.ActiveChannel = _ui.CurveChannel;
+        LoadCurves();
+
+        // First entry into Develop, on a document with a match and nothing chosen yet: auto-select
+        // spec §3.5's own default so the picker's initial state matches what the picture is about to
+        // render through. Gated on IsFirstDevelopEntry rather than firing on every construction --
+        // that flag is false the moment ANYTHING has been committed or the document has been saved and
+        // reopened with a develop section, which is exactly what stops this from re-asserting itself
+        // over a person's own deliberately-kept Embedded-matrix choice on a later re-entry.
+        if (
+            port.IsFirstDevelopEntry
+            && _current.CameraProfileId is null
+            && _autoSelectedCameraProfile is { } auto
+        )
+        {
+            Apply(
+                _current with
+                {
+                    CameraProfileId = auto.ContentHash,
+                    CameraProfileBytes = auto.Length,
+                },
+                nameof(SelectedCameraProfile)
+            );
+        }
+    }
+
+    /// <summary>Whether this document has a camera to name illuminants for. Presets are camera-referred,
+    /// so a rendered document keeps the two bare sliders (spec §3.5).</summary>
+    public bool ShowsWhiteBalanceModes => _reading is not null;
+
+    /// <summary>Whether this document has a camera to pick a profile for -- the same gate as
+    /// <see cref="ShowsWhiteBalanceModes"/>, since a rendered document has no camera profiles to offer
+    /// either (spec §4).</summary>
+    public bool ShowsCameraProfiles => _reading is not null;
+
+    /// <summary>Every profile that matches this document's camera, Adobe Standard first, or empty for a
+    /// rendered document. "Embedded matrix" is not one of these -- it is what <see cref="SelectedCameraProfile"/>
+    /// reads as null, following <see cref="WhiteBalanceModes"/>'s own shape of listing only the real
+    /// choices and leaving the fallback to the type.</summary>
+    public IReadOnlyList<CameraProfileInfo> CameraProfiles => _cameraProfiles;
+
+    /// <summary>
+    /// The profile this document currently renders through, or null for "Embedded matrix". A stored
+    /// identity that does not match any entry in <see cref="CameraProfiles"/> -- the document's profile
+    /// is not installed on this machine -- still resolves here: <see cref="IDocumentDevelopPort.CameraProfiles"/>
+    /// carries a placeholder entry for exactly that case, so this reads it back as unavailable rather
+    /// than silently reporting null or some other profile.
+    /// </summary>
+    public CameraProfileInfo? SelectedCameraProfile
+    {
+        get =>
+            _current.CameraProfileId is { Length: > 0 } id
+                ? _cameraProfiles.FirstOrDefault(p => p.ContentHash == id)
+                : null;
+        set =>
+            Apply(
+                _current with
+                {
+                    CameraProfileId = value?.ContentHash,
+                    // The missing-profile placeholder keeps whatever length is already stored rather
+                    // than taking value.Length: its own Length is coerced to 0 (there is nothing real
+                    // to report), and CameraProfileStore.Candidates filters on an EXACT length match,
+                    // so persisting that 0 would permanently strand an identity a stored null would
+                    // still have found by searching the whole pool. Anything else takes value's own
+                    // Length, the real, freshly-resolved one.
+                    //
+                    // ⚠ The test is WHAT THE ROW IS, never whether the identity changed. An empty Path
+                    // is exactly what makes a row the placeholder -- CameraProfileStore indexes every
+                    // real entry with its file's full name, and EngineAdapters.CameraProfilesFor is
+                    // the only producer of an empty one. Keying this on identity-equality instead left
+                    // the corruption two clicks away: the picker prepends "Embedded matrix", so
+                    // choosing that and then the placeholder again arrives here as a CHANGED identity
+                    // and took the coerced 0.
+                    CameraProfileBytes = value is { Path.Length: 0 }
+                        ? _current.CameraProfileBytes
+                        : value?.Length,
+                },
+                nameof(SelectedCameraProfile)
+            );
+    }
+
+    public IReadOnlyList<WhiteBalanceMode> WhiteBalanceModes { get; } =
+        Enum.GetValues<WhiteBalanceMode>();
+
+    public WhiteBalanceMode WhiteBalanceMode
+    {
+        get => _current.WhiteBalance.Mode;
+        set
+        {
+            // Choosing Custom seeds from what the boxes SHOW, exactly as ApplyWhiteBalance does for a
+            // slider touch. Writing the mode alone would drop the displayed reading and re-derive the
+            // stored 6500 K default, lurching the picture on a gesture that asked for no change.
+            // Every other mode resolves its own numbers and must keep the stored fields untouched.
+            var wb =
+                value == WhiteBalanceMode.Custom
+                    ? _current.WhiteBalance with
+                    {
+                        TemperatureK = TemperatureK,
+                        Tint = Tint,
+                        Mode = value,
+                    }
+                    : _current.WhiteBalance with
+                    {
+                        Mode = value,
+                    };
+            Apply(_current with { WhiteBalance = wb }, nameof(WhiteBalanceMode));
+        }
+    }
+
+    public double TemperatureK
+    {
+        get =>
+            _current.WhiteBalance.Mode == WhiteBalanceMode.AsShot && _reading is { } reading
+                ? reading.TemperatureK
+                : _current.WhiteBalance.ResolvedTemperatureK;
+        set =>
+            ApplyWhiteBalance(wb =>
+                wb with
+                {
+                    TemperatureK = Math.Clamp(value, MinTemperatureK, MaxTemperatureK),
+                }
+            );
+    }
+
+    public double Tint
+    {
+        get =>
+            _current.WhiteBalance.Mode == WhiteBalanceMode.AsShot && _reading is { } reading
+                ? reading.Tint
+                : _current.WhiteBalance.ResolvedTint;
+        set =>
+            ApplyWhiteBalance(wb => wb with { Tint = Math.Clamp(value, -TintExtent, TintExtent) });
+    }
+
+    public double ExposureEv
+    {
+        get => _current.Tone.ExposureEv;
+        set =>
+            ApplyTone(tone =>
+                tone with
+                {
+                    ExposureEv = Math.Clamp(value, -MaxExposureEv, MaxExposureEv),
+                }
+            );
+    }
+
+    public double Contrast
+    {
+        get => _current.Tone.Contrast;
+        set => ApplyTone(tone => tone with { Contrast = ClampTone(value) });
+    }
+
+    public double Highlights
+    {
+        get => _current.Tone.Highlights;
+        set => ApplyTone(tone => tone with { Highlights = ClampTone(value) });
+    }
+
+    public double Shadows
+    {
+        get => _current.Tone.Shadows;
+        set => ApplyTone(tone => tone with { Shadows = ClampTone(value) });
+    }
+
+    public double Whites
+    {
+        get => _current.Tone.Whites;
+        set => ApplyTone(tone => tone with { Whites = ClampTone(value) });
+    }
+
+    public double Blacks
+    {
+        get => _current.Tone.Blacks;
+        set => ApplyTone(tone => tone with { Blacks = ClampTone(value) });
+    }
+
+    public double Vibrance
+    {
+        get => _current.Presence.Vibrance;
+        set => ApplyPresence(p => p with { Vibrance = ClampTone(value) });
+    }
+
+    public double Saturation
+    {
+        get => _current.Presence.Saturation;
+        set => ApplyPresence(p => p with { Saturation = ClampTone(value) });
+    }
+
+    public double Clarity
+    {
+        get => _current.Presence.Clarity;
+        set => ApplyPresence(p => p with { Clarity = ClampTone(value) });
+    }
+
+    public double Dehaze
+    {
+        get => _current.Presence.Dehaze;
+        set => ApplyPresence(p => p with { Dehaze = ClampTone(value) });
+    }
+
+    public double SharpenAmount
+    {
+        get => _current.Detail.Sharpening.Amount;
+        set => ApplySharpening(s => s with { Amount = Math.Clamp(value, 0, MaxSharpenAmount) });
+    }
+
+    public double SharpenRadius
+    {
+        get => _current.Detail.Sharpening.Radius;
+        set =>
+            ApplySharpening(s =>
+                s with
+                {
+                    Radius = Math.Clamp(value, MinSharpenRadius, MaxSharpenRadius),
+                }
+            );
+    }
+
+    public double SharpenDetail
+    {
+        get => _current.Detail.Sharpening.Detail;
+        set => ApplySharpening(s => s with { Detail = Math.Clamp(value, 0, DetailExtent) });
+    }
+
+    public double SharpenMasking
+    {
+        get => _current.Detail.Sharpening.Masking;
+        set => ApplySharpening(s => s with { Masking = Math.Clamp(value, 0, DetailExtent) });
+    }
+
+    public double NoiseLuminance
+    {
+        get => _current.Detail.NoiseReduction.Luminance;
+        set => ApplyNoiseReduction(n => n with { Luminance = Math.Clamp(value, 0, DetailExtent) });
+    }
+
+    public double NoiseColor
+    {
+        get => _current.Detail.NoiseReduction.Color;
+        set => ApplyNoiseReduction(n => n with { Color = Math.Clamp(value, 0, DetailExtent) });
+    }
+
+    /// <summary>
+    /// The curve editor's own state, which <c>CurveEditorControl</c> reads and writes directly.
+    /// Reloaded only by <see cref="LoadCurves"/> on construction, <see cref="Adopt"/>,
+    /// <see cref="RestoreApplied"/> and <see cref="Reset"/>, never on a property refresh:
+    /// <c>CurveModel.LoadFrom</c> issues fresh point ids, so a reload during a drag would strand the
+    /// dragged id and freeze the gesture.
+    /// </summary>
+    public CurvesEditorState Curves { get; } = new();
+
+    public CurveChannel CurveChannel
+    {
+        get => Curves.ActiveChannel;
+        set
+        {
+            if (Curves.ActiveChannel == value)
+                return;
+            Curves.ActiveChannel = value;
+            _ui.CurveChannel = value;
+            Raise();
+        }
+    }
+
+    /// <summary>What the curve control's Edited and EditCancelled both call. Cancelled too: the
+    /// control rolls its model back on Escape without raising Edited, so without this the preview would
+    /// keep the abandoned drag.</summary>
+    public void OnCurveEdited() =>
+        Apply(
+            _current with
+            {
+                ToneCurve = _current.ToneCurve with
+                {
+                    Composite = ToDevelop(Curves.Composite),
+                    Red = ToDevelop(Curves.Red),
+                    Green = ToDevelop(Curves.Green),
+                    Blue = ToDevelop(Curves.Blue),
+                },
+            },
+            nameof(Curves)
+        );
+
+    public double CurveHighlights
+    {
+        get => _current.ToneCurve.Highlights;
+        set => ApplyToneCurve(t => t with { Highlights = ClampTone(value) });
+    }
+
+    public double CurveLights
+    {
+        get => _current.ToneCurve.Lights;
+        set => ApplyToneCurve(t => t with { Lights = ClampTone(value) });
+    }
+
+    public double CurveDarks
+    {
+        get => _current.ToneCurve.Darks;
+        set => ApplyToneCurve(t => t with { Darks = ClampTone(value) });
+    }
+
+    public double CurveShadows
+    {
+        get => _current.ToneCurve.Shadows;
+        set => ApplyToneCurve(t => t with { Shadows = ClampTone(value) });
+    }
+
+    // Each split stops against its neighbour rather than passing it, so the posted record is always
+    // valid and a drag never throws in the person's face.
+    public double ShadowSplit
+    {
+        get => _current.ToneCurve.ShadowSplit;
+        set =>
+            ApplyToneCurve(t =>
+                t with
+                {
+                    ShadowSplit = Math.Clamp(value, MinSplit, t.MidtoneSplit - SplitGap),
+                }
+            );
+    }
+
+    public double MidtoneSplit
+    {
+        get => _current.ToneCurve.MidtoneSplit;
+        set =>
+            ApplyToneCurve(t =>
+                t with
+                {
+                    MidtoneSplit = Math.Clamp(
+                        value,
+                        t.ShadowSplit + SplitGap,
+                        t.HighlightSplit - SplitGap
+                    ),
+                }
+            );
+    }
+
+    public double HighlightSplit
+    {
+        get => _current.ToneCurve.HighlightSplit;
+        set =>
+            ApplyToneCurve(t =>
+                t with
+                {
+                    HighlightSplit = Math.Clamp(value, t.MidtoneSplit + SplitGap, MaxSplit),
+                }
+            );
+    }
+
+    public IReadOnlyList<HslMode> HslModes { get; } = Enum.GetValues<HslMode>();
+
+    public HslMode HslMode
+    {
+        get => _ui.HslMode;
+        set
+        {
+            if (_ui.HslMode == value)
+                return;
+            _ui.HslMode = value;
+            Raise();
+        }
+    }
+
+    public double GetHsl(HslBandId band)
+    {
+        var b = _current.Hsl.Band(band);
+        return HslMode switch
+        {
+            HslMode.Saturation => b.Saturation,
+            HslMode.Luminance => b.Luminance,
+            _ => b.Hue,
+        };
+    }
+
+    public void SetHsl(HslBandId band, double value)
+    {
+        double v = ClampTone(value);
+        var b = _current.Hsl.Band(band);
+        var next = HslMode switch
+        {
+            HslMode.Saturation => b with { Saturation = v },
+            HslMode.Luminance => b with { Luminance = v },
+            _ => b with { Hue = v },
+        };
+        Apply(_current with { Hsl = _current.Hsl.With(band, next) }, HslPropertyName);
+    }
+
+    /// <summary>
+    /// Back to <see cref="DevelopParameters.Defaults"/>, white-balance mode included: Defaults is
+    /// <see cref="WhiteBalanceMode.AsShot"/>, which is what restores the byte-for-byte passthrough
+    /// entering Develop starts from.
+    ///
+    /// <para>The camera profile is the one exception to "Defaults": it goes back to
+    /// <see cref="_autoSelectedCameraProfile"/> rather than to Defaults' own null, because for a raw
+    /// document with a match the natural starting point spec §3.5 defines is that auto-selected
+    /// profile, not Embedded matrix.</para>
+    /// </summary>
+    public void Reset()
+    {
+        var target = DevelopParameters.Defaults with
+        {
+            CameraProfileId = _autoSelectedCameraProfile?.ContentHash,
+            CameraProfileBytes = _autoSelectedCameraProfile?.Length,
+        };
+        if (!Post(target))
+            return;
+        LoadCurves();
+        RaiseAll();
+    }
+
+    /// <summary>The parameters this session actually holds — what a preview must be restored TO.
+    ///
+    /// <para>Exposed because the preset browser needs it and must NOT read
+    /// <see cref="IDocumentDevelopPort.Current"/> instead: the adapter assigns that only after its own
+    /// await, so it can lag a slider drag that has already finished, and a restore built from it would
+    /// silently discard that drag.</para></summary>
+    public DevelopParameters Session => _current;
+
+    /// <summary>One-deep slot holding what to put back if the last <see cref="Adopt"/> is undone
+    /// (decision D49). One level, not a stack: FR-DEV-04 asks that applying be one undo step, not that
+    /// the session grow a parameter history — that is FR-DEV-02-era work.</summary>
+    private DevelopParameters? _beforeApplied;
+
+    public bool CanRestoreApplied => _beforeApplied is not null;
+
+    /// <summary>Posts <paramref name="p"/> without adopting it. Used for hover preview: the session's
+    /// own value is untouched, so <see cref="Restore"/> is always exact.</summary>
+    public void Preview(DevelopParameters p)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        if (p != _current)
+            PostRaw(p);
+    }
+
+    /// <summary>Puts the session's own parameters back on the canvas. Safe to call when nothing is
+    /// previewed — it posts the value already showing, which the engine treats as any other revision.
+    /// Called on hover-leave, and on every path that must abandon a preview.</summary>
+    public void Restore() => PostRaw(_current);
+
+    /// <summary>Takes <paramref name="p"/> as the session's parameters, posts it ONCE, and moves every
+    /// slider. Records the previous value for <see cref="RestoreApplied"/>.
+    ///
+    /// <para><b>Posts unconditionally, unlike every slider setter.</b> Those go through
+    /// <see cref="Post"/>, whose equality gate stops a clamped slider held past its end from posting the
+    /// same value forever. That gate is wrong here: a hover preview may be standing on the canvas, and
+    /// it is by definition a value the session does NOT hold — so applying a preset whose result equals
+    /// the session's own parameters would post nothing and leave the hovered picture on screen as
+    /// though it had been applied.</para></summary>
+    public void Adopt(DevelopParameters p)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        var before = _current;
+        _current = p;
+        LoadCurves();
+        PostRaw(p);
+        _beforeApplied = before;
+        RaiseAll();
+        Raise(nameof(CanRestoreApplied));
+    }
+
+    /// <summary>Undoes the last <see cref="Adopt"/>, once. False when there is nothing to undo, which
+    /// is what lets the Undo command fall through to layer history.
+    ///
+    /// <para><b>Posts unconditionally, for the reason <see cref="Adopt"/> gives.</b> Applying a preset
+    /// whose result EQUALS the session records that identical record as the undo target, so the equality
+    /// gate in <see cref="Post"/> would put nothing on the canvas — and what stays there is a hover
+    /// preview, a picture the session does not hold, now indistinguishable from the person's own.</para>
+    /// </summary>
+    public bool RestoreApplied()
+    {
+        if (_beforeApplied is not { } before)
+            return false;
+        _beforeApplied = null;
+        _current = before;
+        LoadCurves();
+        PostRaw(before);
+        RaiseAll();
+        Raise(nameof(CanRestoreApplied));
+        return true;
+    }
+
+    /// <summary>Posts without the equality gate <see cref="Post"/> applies and without touching
+    /// <see cref="_current"/> — a preview is by definition a value the session does not hold, and a
+    /// restore must go out even when the record it restores to is the one already recorded.</summary>
+    private void PostRaw(DevelopParameters next)
+    {
+        var update = _port.UpdateAsync(next);
+        if (_onFault is { } onFault)
+            _ = update.ContinueWith(
+                t =>
+                {
+                    if (t.Exception is { } ex)
+                        onFault(ex.GetBaseException());
+                },
+                CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted
+                    | TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default
+            );
+    }
+
+    private DevelopCrop _crop;
+    private bool _cropMode;
+    private DevelopCrop? _cropAtModeStart;
+    private bool _straightening;
+
+    /// <summary>Raised once a change of crop mode has reached the canvas, which is when the canvas has
+    /// its new size and can be refitted.</summary>
+    public event Action? CropModeSettled;
+
+    public SizeI OrientedSize => _port.OrientedSize;
+
+    public DevelopCrop Crop => _crop;
+
+    public bool CropMode
+    {
+        get => _cropMode;
+        set
+        {
+            if (value == _cropMode)
+                return;
+            if (value)
+                _cropAtModeStart = _crop;
+            else
+                ApplyCrop();
+            if (value)
+                PostCrop(_crop, true);
+        }
+    }
+
+    public double CropAngle
+    {
+        get => _crop.AngleDegrees;
+        set
+        {
+            double angle = CropFrameMath.ClampAngle(value);
+            if (angle == _crop.AngleDegrees)
+                return;
+            _cropAtModeStart ??= _crop;
+            PostCrop(
+                new DevelopCrop(angle, CropFrameMath.ShrinkToFit(OrientedSize, angle, _crop.Frame)),
+                true
+            );
+        }
+    }
+
+    public bool Straightening
+    {
+        get => _straightening;
+        set
+        {
+            if (value == _straightening)
+                return;
+            _straightening = value;
+            Raise();
+            if (value)
+                CropMode = true;
+        }
+    }
+
+    public CropAspect CropAspect
+    {
+        get => _ui.CropAspect;
+        set
+        {
+            if (value == CropAspect.Custom)
+                _ui.CustomRatio = _crop.Frame.Width / _crop.Frame.Height;
+            _ui.CropAspect = value;
+            Raise();
+            Raise(nameof(CropRatio));
+            // Spec §3.5: editing Aspect enters crop mode, locked or not.
+            if (!FitToRatio())
+                CropMode = true;
+        }
+    }
+
+    public bool CropAspectLocked
+    {
+        get => _ui.CropAspectLocked;
+        set
+        {
+            _ui.CropAspectLocked = value;
+            Raise();
+            Raise(nameof(CropRatio));
+            FitToRatio();
+        }
+    }
+
+    /// <summary>The locked width-over-height, or null when the aspect is free.</summary>
+    public double? CropRatio
+    {
+        get
+        {
+            if (!_ui.CropAspectLocked)
+                return null;
+            double landscape = _ui.CropAspect switch
+            {
+                CropAspect.Original => (double)OrientedSize.Width / OrientedSize.Height,
+                CropAspect.Square => 1,
+                CropAspect.FourByFive => 5.0 / 4,
+                CropAspect.ThreeByTwo => 3.0 / 2,
+                CropAspect.SixteenByNine => 16.0 / 9,
+                _ => _ui.CustomRatio,
+            };
+            return _ui.CropPortrait ? 1 / landscape : landscape;
+        }
+    }
+
+    public void SwapCropAspect()
+    {
+        _ui.CropPortrait = !_ui.CropPortrait;
+        Raise(nameof(CropRatio));
+        FitToRatio();
+    }
+
+    /// <summary>A frame and angle from the crop controller, already kept inside the photograph.</summary>
+    public void SetCrop(double angle, RectD frame)
+    {
+        _cropAtModeStart ??= _crop;
+        PostCrop(new DevelopCrop(CropFrameMath.ClampAngle(angle), frame), true);
+    }
+
+    /// <summary>Leaves crop mode keeping the frame (Enter, R, the toggle). A frame moved in this crop
+    /// mode is snapped to whole pixels; an untouched one keeps its edges, so entering and leaving does
+    /// not nudge a crop the editor made.</summary>
+    public void ApplyCrop()
+    {
+        var frame = _crop == _cropAtModeStart ? _crop.Frame : CropFrameMath.SnapInward(_crop.Frame);
+        _cropAtModeStart = null;
+        _straightening = false;
+        Raise(nameof(Straightening));
+        PostCrop(_crop with { Frame = frame }, false);
+    }
+
+    /// <summary>Esc: the frame and angle from when crop mode opened.</summary>
+    public void CancelCrop()
+    {
+        var back = _cropAtModeStart ?? _crop;
+        _cropAtModeStart = null;
+        _straightening = false;
+        Raise(nameof(Straightening));
+        PostCrop(back, false);
+    }
+
+    public void ResetCrop()
+    {
+        _cropAtModeStart ??= _crop;
+        var whole = CropFrameMath.Whole(OrientedSize);
+        PostCrop(
+            new DevelopCrop(0, CropRatio is { } r ? CropFrameMath.WithRatio(whole, r) : whole),
+            _cropMode
+        );
+    }
+
+    private bool FitToRatio()
+    {
+        if (CropRatio is not { } r)
+            return false;
+        _cropAtModeStart ??= _crop;
+        PostCrop(
+            _crop with
+            {
+                Frame = CropFrameMath.ShrinkToFit(
+                    OrientedSize,
+                    _crop.AngleDegrees,
+                    CropFrameMath.WithRatio(_crop.Frame, r)
+                ),
+            },
+            true
+        );
+        return true;
+    }
+
+    private void PostCrop(DevelopCrop crop, bool cropMode)
+    {
+        bool modeChanged = cropMode != _cropMode;
+        _crop = crop;
+        _cropMode = cropMode;
+        Raise(nameof(Crop));
+        Raise(nameof(CropAngle));
+        if (modeChanged)
+            Raise(nameof(CropMode));
+        _ = PostCropAsync(crop, cropMode, modeChanged);
+    }
+
+    // Awaited inside, unlike the parameter posts, because the refit must wait for the canvas to have
+    // its new size; the fault is routed exactly as Post routes a parameter fault.
+    private async Task PostCropAsync(DevelopCrop crop, bool cropMode, bool modeChanged)
+    {
+        try
+        {
+            await _port.UpdateCropAsync(crop, cropMode).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            // A refused crop mode (a square beyond DocumentLimits) must not leave the panel claiming it.
+            if (modeChanged && _cropMode == cropMode)
+            {
+                _cropMode = !cropMode;
+                Raise(nameof(CropMode));
+            }
+            _onFault?.Invoke(ex);
+            return;
+        }
+        if (modeChanged)
+            CropModeSettled?.Invoke();
+    }
+
+    public double VignetteAmount
+    {
+        get => _current.Effects.Vignette.Amount;
+        set => ApplyVignette(v => v with { Amount = ClampTone(value) });
+    }
+
+    public double VignetteMidpoint
+    {
+        get => _current.Effects.Vignette.Midpoint;
+        set => ApplyVignette(v => v with { Midpoint = Math.Clamp(value, 0, VignetteExtent) });
+    }
+
+    public double VignetteRoundness
+    {
+        get => _current.Effects.Vignette.Roundness;
+        set => ApplyVignette(v => v with { Roundness = ClampTone(value) });
+    }
+
+    public double VignetteFeather
+    {
+        get => _current.Effects.Vignette.Feather;
+        set => ApplyVignette(v => v with { Feather = Math.Clamp(value, 0, VignetteExtent) });
+    }
+
+    public double VignetteHighlights
+    {
+        get => _current.Effects.Vignette.Highlights;
+        set => ApplyVignette(v => v with { Highlights = Math.Clamp(value, 0, VignetteExtent) });
+    }
+
+    private void ApplyVignette(
+        Func<VignetteSettings, VignetteSettings> change,
+        [CallerMemberName] string? name = null
+    ) =>
+        Apply(
+            _current with
+            {
+                Effects = _current.Effects with { Vignette = change(_current.Effects.Vignette) },
+            },
+            name
+        );
+
+    /// <summary>Raises change notification for every slider at once, for the two entry points that can
+    /// move all of them. Named rather than inlined so both stay in step when a parameter is added.</summary>
+    private void RaiseAll()
+    {
+        foreach (
+            string name in (string[])
+                [
+                    nameof(WhiteBalanceMode),
+                    nameof(TemperatureK),
+                    nameof(Tint),
+                    nameof(ExposureEv),
+                    nameof(Contrast),
+                    nameof(Highlights),
+                    nameof(Shadows),
+                    nameof(Whites),
+                    nameof(Blacks),
+                    nameof(Vibrance),
+                    nameof(Saturation),
+                    nameof(Clarity),
+                    nameof(Dehaze),
+                    nameof(SharpenAmount),
+                    nameof(SharpenRadius),
+                    nameof(SharpenDetail),
+                    nameof(SharpenMasking),
+                    nameof(NoiseLuminance),
+                    nameof(NoiseColor),
+                    nameof(SelectedCameraProfile),
+                    nameof(CurveHighlights),
+                    nameof(CurveLights),
+                    nameof(CurveDarks),
+                    nameof(CurveShadows),
+                    nameof(ShadowSplit),
+                    nameof(MidtoneSplit),
+                    nameof(HighlightSplit),
+                    nameof(Curves),
+                    HslPropertyName,
+                    nameof(VignetteAmount),
+                    nameof(VignetteMidpoint),
+                    nameof(VignetteRoundness),
+                    nameof(VignetteFeather),
+                    nameof(VignetteHighlights),
+                    nameof(Crop),
+                    nameof(CropAngle),
+                    nameof(CropMode),
+                    nameof(CropRatio),
+                ]
+        )
+            Raise(name);
+    }
+
+    private static double ClampTone(double value) => Math.Clamp(value, -ToneExtent, ToneExtent);
+
+    /// <summary>
+    /// Forces <see cref="WhiteBalanceMode.Custom"/>, SEEDED FROM WHAT THE BOXES SHOW -- the camera's
+    /// reading at As-Shot, or the preset's numbers. Without the seed the first touch would jump from
+    /// the camera's balance to whatever 6500 K means for that sensor.
+    /// </summary>
+    private void ApplyWhiteBalance(
+        Func<WhiteBalanceSettings, WhiteBalanceSettings> change,
+        [CallerMemberName] string? name = null
+    ) =>
+        Apply(
+            _current with
+            {
+                WhiteBalance = change(
+                    _current.WhiteBalance with
+                    {
+                        TemperatureK = TemperatureK,
+                        Tint = Tint,
+                    }
+                ) with
+                {
+                    Mode = WhiteBalanceMode.Custom,
+                },
+            },
+            name
+        );
+
+    private void ApplyTone(
+        Func<ToneSettings, ToneSettings> change,
+        [CallerMemberName] string? name = null
+    ) => Apply(_current with { Tone = change(_current.Tone) }, name);
+
+    private void ApplyPresence(
+        Func<PresenceSettings, PresenceSettings> change,
+        [CallerMemberName] string? name = null
+    ) => Apply(_current with { Presence = change(_current.Presence) }, name);
+
+    private void ApplySharpening(
+        Func<SharpeningSettings, SharpeningSettings> change,
+        [CallerMemberName] string? name = null
+    ) =>
+        Apply(
+            _current with
+            {
+                Detail = _current.Detail with { Sharpening = change(_current.Detail.Sharpening) },
+            },
+            name
+        );
+
+    private void ApplyNoiseReduction(
+        Func<NoiseReductionSettings, NoiseReductionSettings> change,
+        [CallerMemberName] string? name = null
+    ) =>
+        Apply(
+            _current with
+            {
+                Detail = _current.Detail with
+                {
+                    NoiseReduction = change(_current.Detail.NoiseReduction),
+                },
+            },
+            name
+        );
+
+    private void ApplyToneCurve(
+        Func<ToneCurveSettings, ToneCurveSettings> change,
+        [CallerMemberName] string? name = null
+    ) => Apply(_current with { ToneCurve = change(_current.ToneCurve) }, name);
+
+    private void LoadCurves()
+    {
+        var t = _current.ToneCurve;
+        Curves.LoadFrom(
+            new CurvesParameters(
+                ToDefinition(t.Composite),
+                ToDefinition(t.Red),
+                ToDefinition(t.Green),
+                ToDefinition(t.Blue)
+            )
+        );
+    }
+
+    private static CurveDefinition? ToDefinition(DevelopCurve? curve) =>
+        curve is null ? null : new CurveDefinition(curve.Points);
+
+    private static DevelopCurve? ToDevelop(CurveModel model) =>
+        model.IsIdentity ? null : new DevelopCurve([.. model.Points.Select(p => p.Position)]);
+
+    private void Apply(DevelopParameters next, string? name)
+    {
+        if (Post(next))
+            Raise(name);
+    }
+
+    /// <summary>
+    /// Fire-and-forget on purpose: the setters are property setters a slider writes on the UI thread,
+    /// and <see cref="IDocumentDevelopPort.UpdateAsync"/> hands the revision to the engine mailbox
+    /// rather than waiting on a frame. Returns false when the record did not actually change, so a
+    /// clamped slider held past its end does not post the same value over and over.
+    /// </summary>
+    private bool Post(DevelopParameters next)
+    {
+        if (next == _current)
+            return false;
+        _current = next;
+        // v0.32, D76: the preset's undo slot only lives until the next develop change, so Undo can never
+        // throw away work done after the preset.
+        if (_beforeApplied is not null)
+        {
+            _beforeApplied = null;
+            Raise(nameof(CanRestoreApplied));
+        }
+        // Still fire-and-forget: this is a property setter on the UI thread and must not wait on a
+        // frame. Only the FAULT is routed -- the engine mailbox is what makes waiting unnecessary,
+        // and silence is what made a failed preview indistinguishable from a slider that did nothing.
+        var update = _port.UpdateAsync(next);
+        if (_onFault is { } onFault)
+            _ = update.ContinueWith(
+                t =>
+                {
+                    // Guarded rather than relying on OnlyOnFaulted alone: correctness must not depend
+                    // on a flag one `|` away from being dropped in a future edit. Without this, losing
+                    // OnlyOnFaulted would make a SUCCESSFUL update throw a NullReferenceException here
+                    // -- t.Exception is null on success, and `!` does not check that -- and that NRE
+                    // would become the fault of this discarded continuation task, observed by nobody.
+                    // That is the exact silent-failure class this method exists to fix, one level down.
+                    if (t.Exception is { } ex)
+                        onFault(ex.GetBaseException());
+                },
+                CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted
+                    | TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default
+            );
+        return true;
+    }
+}
