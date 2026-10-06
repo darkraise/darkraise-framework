@@ -47,6 +47,39 @@ public class TabControlLayoutTests
         Assert.True(arrange.Height < 300, $"content must sit below the tab strip, got height {arrange.Height}");
     }
 
+    [Fact]
+    public void Measure_TopStrip_AddsStripHeightAndContentPadding()
+    {
+        var tc = new TabControl { ContentPadding = new Padding(3, 5, 7, 11) };
+        tc.AddTab(new TabItem("A", new ArrangeRecorder { Width = 200, Height = 100 }));
+
+        var size = tc.Measure(new Size(1000, 1000));
+
+        Assert.Equal(200 + 3 + 7, size.Width);
+        Assert.Equal(100 + ThemeManager.Current.Cell + 5 + 11, size.Height);
+    }
+
+    [Fact]
+    public void Measure_LeftStrip_AddsStripWidthAndContentPadding()
+    {
+        var tc = new TabControl { Position = TabPosition.Left, ContentPadding = new Padding(3, 5, 7, 11) };
+        tc.AddTab(new TabItem("A", new ArrangeRecorder { Width = 200, Height = 100 }));
+
+        var size = tc.Measure(new Size(1000, 1000));
+
+        Assert.Equal(200 + 160 + 3 + 7, size.Width);
+        Assert.Equal(100 + 5 + 11, size.Height);
+    }
+
+    [Fact]
+    public void Measure_ExplicitHeight_IsKept()
+    {
+        var tc = new TabControl { Height = 80 };
+        tc.AddTab(new TabItem("A", new ArrangeRecorder { Width = 200, Height = 100 }));
+
+        Assert.Equal(80, tc.Measure(new Size(1000, 1000)).Height);
+    }
+
     private static readonly Rectangle ThreeTabArea = new(0, 0, 600, 300);
 
     private static TabControl ThreeFixedTabs()

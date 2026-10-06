@@ -716,6 +716,22 @@ public partial class TabControl : ContainerControl, IScrollable
         LayoutOutgoingContent();
     }
 
+    // The page is arranged below (or beside) the strip and inside ContentPadding, so a TabControl
+    // sized by its content must ask for both; measuring the page alone clipped its last rows by
+    // that amount inside a ScrollViewer or stack.
+    public override Size MeasureOverride(Size available)
+    {
+        var size = base.MeasureOverride(available);
+        var p = ContentPadding;
+        int stripWidth = Position == TabPosition.Left ? LeftStripWidth : 0;
+        int stripHeight =
+            Position == TabPosition.Top ? Math.Max(_currentStripHeight, TabHeight > 0 ? TabHeight : Tokens.Cell) : 0;
+        return new Size(
+            HasExplicitWidth ? size.Width : size.Width + stripWidth + p.Horizontal,
+            HasExplicitHeight ? size.Height : size.Height + stripHeight + p.Vertical
+        );
+    }
+
     private Rectangle ComputeContentBounds()
     {
         Rectangle bounds;
