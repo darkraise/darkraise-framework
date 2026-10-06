@@ -139,6 +139,25 @@ public class RadioButton : Control, IFrameTickable
         }
     }
 
+    private bool _groupReadOnly;
+
+    /// <summary>Written by <see cref="RadioGroup.IsReadOnly"/>. The button selects itself in
+    /// <see cref="OnClick"/> before its group hears anything, so the gate has to live here.</summary>
+    internal bool GroupReadOnly
+    {
+        get => _groupReadOnly;
+        set
+        {
+            if (_groupReadOnly == value)
+                return;
+            _groupReadOnly = value;
+            Cursor = value ? CursorType.Arrow : CursorType.Hand;
+            Invalidate();
+        }
+    }
+
+    protected internal override bool IsReadOnlyVisual => _groupReadOnly;
+
     protected override BoxStyle ComputeBoxStyle() =>
         new BoxStyle { FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null };
 
@@ -181,14 +200,17 @@ public class RadioButton : Control, IFrameTickable
         // Hover/pressed washes are host-relative (§3.1/§6), resolved via HostSurface; the circle
         // rests at Surface1, so the step must clear its own rest fill as well as the host. The
         // stroke emphasizes to BorderHover on hover AND pressed — BorderFocus is focus-only.
+        // Read-only freezes the ladder at rest, as CheckBox does: the pointer still hovers a read-only option.
         var unselFill =
-            IsPressed ? Tokens.PressStepFor(HostSurface, SurfaceLevel.Surface1)
+            _groupReadOnly ? Tokens.Surface1
+            : IsPressed ? Tokens.PressStepFor(HostSurface, SurfaceLevel.Surface1)
             : IsHovered ? Tokens.HoverStepFor(HostSurface, SurfaceLevel.Surface1)
             : Tokens.Surface1;
         // A group-level error strokes only the UNSELECTED indicators (selection.md Invalid row)
         // and outranks hover — hover feedback stays visible in the fill.
         var border =
             _groupInvalid && !_isSelected ? Tokens.Destructive.Base
+            : _groupReadOnly ? Tokens.Border
             : IsPressed || IsHovered ? Tokens.BorderHover
             : Tokens.Border;
         ctx.FillEllipse(x, y, s, s, border);
@@ -201,7 +223,8 @@ public class RadioButton : Control, IFrameTickable
         // Selected: Primary fill fades in (covering the ring at t == 1) and the
         // inner white dot scales up from the centre.
         var selFill =
-            IsPressed ? Tokens.Primary.Pressed
+            _groupReadOnly ? Tokens.Primary.Base
+            : IsPressed ? Tokens.Primary.Pressed
             : IsHovered ? Tokens.Primary.Hover
             : Tokens.Primary.Base;
         ctx.FillEllipse(x, y, s, s, selFill.WithAlpha((byte)(t * 255f)));
@@ -213,7 +236,7 @@ public class RadioButton : Control, IFrameTickable
 
     protected internal override void OnClick()
     {
-        if (!Enabled)
+        if (!Enabled || _groupReadOnly)
             return;
 
         _isSelected = true;
