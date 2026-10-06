@@ -78,11 +78,8 @@ public static class TransformHandles
     /// centre takes that handle; a point outside the bounds but within the rotation band beyond a corner
     /// rotates; anything else is <see cref="TransformHandleId.None"/>.
     /// </summary>
-    public static TransformHandleId HitTest(
-        RectD bounds,
-        PointD documentPoint,
-        double toleranceDoc
-    ) => HitTest(Corners(bounds), documentPoint, toleranceDoc);
+    public static TransformHandleId HitTest(RectD bounds, PointD documentPoint, double toleranceDoc) =>
+        HitTest(Corners(bounds), documentPoint, toleranceDoc);
 
     /// <summary>
     /// The affine matrix a drag of <paramref name="handle"/> from <paramref name="from"/> to
@@ -95,13 +92,7 @@ public static class TransformHandles
     /// instead of scaling; it has no effect on a corner or on the rotate band.
     /// </para>
     /// </summary>
-    public static Matrix3x2D MatrixFor(
-        RectD source,
-        TransformHandleId handle,
-        PointD from,
-        PointD to,
-        KeyModifiers modifiers
-    )
+    public static Matrix3x2D MatrixFor(RectD source, TransformHandleId handle, PointD from, PointD to, KeyModifiers modifiers)
     {
         if (handle is TransformHandleId.None)
             return Matrix3x2D.Identity;
@@ -146,11 +137,7 @@ public static class TransformHandles
     public static double SnapRotation(double degrees) => Math.Round(degrees / 15.0) * 15.0;
 
     private static bool IsEdge(TransformHandleId handle) =>
-        handle
-            is TransformHandleId.Top
-                or TransformHandleId.Right
-                or TransformHandleId.Bottom
-                or TransformHandleId.Left;
+        handle is TransformHandleId.Top or TransformHandleId.Right or TransformHandleId.Bottom or TransformHandleId.Left;
 
     /// <summary>
     /// The Ctrl+edge shear: the dragged edge slides along its own line by the drag distance while
@@ -158,12 +145,7 @@ public static class TransformHandles
     /// unchanged); Left/Right slide vertically (their own x is unchanged) — so exactly one of the two
     /// shear components below is ever non-zero.
     /// </summary>
-    private static Matrix3x2D SkewFor(
-        TransformHandleId handle,
-        PointD from,
-        PointD to,
-        PointD fixedPoint
-    )
+    private static Matrix3x2D SkewFor(TransformHandleId handle, PointD from, PointD to, PointD fixedPoint)
     {
         bool horizontal = handle is TransformHandleId.Top or TransformHandleId.Bottom;
         double denominator = horizontal ? from.Y - fixedPoint.Y : from.X - fixedPoint.X;
@@ -218,31 +200,14 @@ public static class TransformHandles
         );
 
     public static QuadD Apply(in Matrix3x2D m, in QuadD q) =>
-        new(
-            m.Transform(q.TopLeft),
-            m.Transform(q.TopRight),
-            m.Transform(q.BottomRight),
-            m.Transform(q.BottomLeft)
-        );
+        new(m.Transform(q.TopLeft), m.Transform(q.TopRight), m.Transform(q.BottomRight), m.Transform(q.BottomLeft));
 
     public static RectD BoundsOf(in QuadD q)
     {
-        double minX = Math.Min(
-            Math.Min(q.TopLeft.X, q.TopRight.X),
-            Math.Min(q.BottomRight.X, q.BottomLeft.X)
-        );
-        double minY = Math.Min(
-            Math.Min(q.TopLeft.Y, q.TopRight.Y),
-            Math.Min(q.BottomRight.Y, q.BottomLeft.Y)
-        );
-        double maxX = Math.Max(
-            Math.Max(q.TopLeft.X, q.TopRight.X),
-            Math.Max(q.BottomRight.X, q.BottomLeft.X)
-        );
-        double maxY = Math.Max(
-            Math.Max(q.TopLeft.Y, q.TopRight.Y),
-            Math.Max(q.BottomRight.Y, q.BottomLeft.Y)
-        );
+        double minX = Math.Min(Math.Min(q.TopLeft.X, q.TopRight.X), Math.Min(q.BottomRight.X, q.BottomLeft.X));
+        double minY = Math.Min(Math.Min(q.TopLeft.Y, q.TopRight.Y), Math.Min(q.BottomRight.Y, q.BottomLeft.Y));
+        double maxX = Math.Max(Math.Max(q.TopLeft.X, q.TopRight.X), Math.Max(q.BottomRight.X, q.BottomLeft.X));
+        double maxY = Math.Max(Math.Max(q.TopLeft.Y, q.TopRight.Y), Math.Max(q.BottomRight.Y, q.BottomLeft.Y));
         return new RectD(minX, minY, maxX - minX, maxY - minY);
     }
 
@@ -261,11 +226,7 @@ public static class TransformHandles
         };
 
     /// <summary>As <see cref="HitTest(RectD, PointD, double)"/>, against a transformed frame.</summary>
-    public static TransformHandleId HitTest(
-        in QuadD quad,
-        PointD documentPoint,
-        double toleranceDoc
-    )
+    public static TransformHandleId HitTest(in QuadD quad, PointD documentPoint, double toleranceDoc)
     {
         var best = TransformHandleId.None;
         double bestDistance = double.MaxValue;
@@ -308,27 +269,14 @@ public static class TransformHandles
     /// neighbour across that edge moves the opposite way, so the edge pinches or spreads symmetrically, the
     /// trapezoid of a perspective pull. The drag's component across the axis is dropped.
     /// </summary>
-    public static QuadD Perspective(
-        in QuadD q,
-        TransformHandleId corner,
-        PointD delta,
-        bool horizontal
-    )
+    public static QuadD Perspective(in QuadD q, TransformHandleId corner, PointD delta, bool horizontal)
     {
         var along = horizontal ? new PointD(delta.X, 0) : new PointD(0, delta.Y);
         var back = new PointD(-along.X, -along.Y);
         return (corner, horizontal) switch
         {
-            (TransformHandleId.TopLeft, true) => q with
-            {
-                TopLeft = Add(q.TopLeft, along),
-                TopRight = Add(q.TopRight, back),
-            },
-            (TransformHandleId.TopRight, true) => q with
-            {
-                TopRight = Add(q.TopRight, along),
-                TopLeft = Add(q.TopLeft, back),
-            },
+            (TransformHandleId.TopLeft, true) => q with { TopLeft = Add(q.TopLeft, along), TopRight = Add(q.TopRight, back) },
+            (TransformHandleId.TopRight, true) => q with { TopRight = Add(q.TopRight, along), TopLeft = Add(q.TopLeft, back) },
             (TransformHandleId.BottomRight, true) => q with
             {
                 BottomRight = Add(q.BottomRight, along),
@@ -367,13 +315,8 @@ public static class TransformHandles
     /// Any other drag on a quad frame: the same scale, skew or rotation <see cref="MatrixFor"/> gives for the
     /// quad's bounding box, applied to all four corners.
     /// </summary>
-    public static QuadD AffineDrag(
-        in QuadD grabbed,
-        TransformHandleId handle,
-        PointD from,
-        PointD to,
-        KeyModifiers modifiers
-    ) => Apply(MatrixFor(BoundsOf(grabbed), handle, from, to, modifiers), grabbed);
+    public static QuadD AffineDrag(in QuadD grabbed, TransformHandleId handle, PointD from, PointD to, KeyModifiers modifiers) =>
+        Apply(MatrixFor(BoundsOf(grabbed), handle, from, to, modifiers), grabbed);
 
     public static bool IsCorner(TransformHandleId handle) =>
         handle
@@ -386,11 +329,9 @@ public static class TransformHandles
 
     private static PointD Add(PointD a, PointD d) => new(a.X + d.X, a.Y + d.Y);
 
-    private static double Distance(PointD a, PointD b) =>
-        Math.Sqrt(((a.X - b.X) * (a.X - b.X)) + ((a.Y - b.Y) * (a.Y - b.Y)));
+    private static double Distance(PointD a, PointD b) => Math.Sqrt(((a.X - b.X) * (a.X - b.X)) + ((a.Y - b.Y) * (a.Y - b.Y)));
 
-    private static double Angle(PointD centre, PointD point) =>
-        Math.Atan2(point.Y - centre.Y, point.X - centre.X);
+    private static double Angle(PointD centre, PointD point) => Math.Atan2(point.Y - centre.Y, point.X - centre.X);
 
     // Scale and rotation are deliberately left to Matrix3x2D's own Scale(sx, sy, centre) and
     // Rotation(radians, centre) factories rather than assembled here: the type's column-vector

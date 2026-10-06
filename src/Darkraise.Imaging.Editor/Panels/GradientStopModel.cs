@@ -9,12 +9,7 @@ namespace Darkraise.Imaging.Editor.Panels;
 public readonly record struct GradientStopId(int Value);
 
 /// <summary>One stop on either track: where it sits, what it carries, and its skew toward the next.</summary>
-public readonly record struct GradientStop<TValue>(
-    GradientStopId Id,
-    double Position,
-    TValue Value,
-    double Midpoint
-);
+public readonly record struct GradientStop<TValue>(GradientStopId Id, double Position, TValue Value, double Midpoint);
 
 /// <summary>
 /// One track of the gradient editor — the colour stops or the alpha stops, which the engine keeps
@@ -160,9 +155,7 @@ public sealed class GradientStopTrack<TValue>
     }
 
     private bool Collides(int index, double position) =>
-        index >= 0
-        && index < _stops.Count
-        && Math.Abs(_stops[index].Position - position) < MinSeparation;
+        index >= 0 && index < _stops.Count && Math.Abs(_stops[index].Position - position) < MinSeparation;
 }
 
 /// <summary>
@@ -201,9 +194,7 @@ public sealed class GradientStopModel
 
         var alphas = ImmutableArray.CreateBuilder<AlphaStop>(Alphas.Stops.Count);
         foreach (var stop in Alphas.Stops)
-            alphas.Add(
-                new AlphaStop((float)stop.Position, (float)stop.Value, (float)stop.Midpoint)
-            );
+            alphas.Add(new AlphaStop((float)stop.Position, (float)stop.Value, (float)stop.Midpoint));
 
         return new GradientSpec(colors.ToImmutable(), alphas.ToImmutable());
     }

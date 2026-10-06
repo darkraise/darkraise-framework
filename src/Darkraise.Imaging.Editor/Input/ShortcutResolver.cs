@@ -20,14 +20,10 @@ public static class ShortcutResolver
     /// One entry per command that ends up with a live chord, chords unique across the result. A command
     /// that is explicitly unbound, or whose default chord an override took, produces no entry at all.
     /// </returns>
-    public static ImmutableArray<EffectiveShortcut> Resolve(
-        ImmutableDictionary<string, string?>? overrides
-    )
+    public static ImmutableArray<EffectiveShortcut> Resolve(ImmutableDictionary<string, string?>? overrides)
     {
         var claimed = new HashSet<KeyChord>();
-        var effective = ImmutableArray.CreateBuilder<EffectiveShortcut>(
-            ShortcutTable.Defaults.Length
-        );
+        var effective = ImmutableArray.CreateBuilder<EffectiveShortcut>(ShortcutTable.Defaults.Length);
 
         // Pass 1: overrides claim their chord first, so an override always beats a default —
         // including a default belonging to a DIFFERENT command that happens to sit on the same key.
@@ -40,9 +36,7 @@ public static class ShortcutResolver
             if (!TryParseChord(text, out var chord))
                 continue; // malformed; falls through to the defaults pass below
             if (claimed.Add(chord))
-                effective.Add(
-                    new EffectiveShortcut(b with { Chord = chord }, IsUserOverride: true)
-                );
+                effective.Add(new EffectiveShortcut(b with { Chord = chord }, IsUserOverride: true));
         }
 
         // Pass 2: defaults fill only what overrides left free. A default whose chord an override

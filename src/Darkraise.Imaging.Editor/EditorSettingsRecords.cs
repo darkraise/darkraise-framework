@@ -1,7 +1,7 @@
 ﻿using System.Collections.Immutable;
 using System.Text.Json.Serialization;
-using Darkraise.Imaging.Editor.Tools;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Editor.Tools;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Ops.Paint;
@@ -25,19 +25,10 @@ public sealed record PanelLayoutSettings
     // the same reason: once the file carries a panelLayout section at all, System.Text.Json assigns
     // all three of these in one object initializer and passes default for whichever the section omits.
     // PanelLayoutController reads Order in its constructor and Collapsed/Widths on every query.
-    private readonly ImmutableDictionary<string, bool> _collapsed = ImmutableDictionary<
-        string,
-        bool
-    >.Empty;
-    private readonly ImmutableDictionary<string, double> _widths = ImmutableDictionary<
-        string,
-        double
-    >.Empty;
+    private readonly ImmutableDictionary<string, bool> _collapsed = ImmutableDictionary<string, bool>.Empty;
+    private readonly ImmutableDictionary<string, double> _widths = ImmutableDictionary<string, double>.Empty;
     private readonly ImmutableArray<string> _order = ImmutableArray<string>.Empty;
-    private readonly ImmutableDictionary<string, bool> _visible = ImmutableDictionary<
-        string,
-        bool
-    >.Empty;
+    private readonly ImmutableDictionary<string, bool> _visible = ImmutableDictionary<string, bool>.Empty;
 
     public ImmutableDictionary<string, bool> Collapsed
     {
@@ -74,8 +65,7 @@ public sealed record PanelLayoutSettings
 // SnapSolver.Snap's own parameters (Documents/SnapSolver.cs) so a future D1 caller reads as the obvious
 // wiring rather than a renamed guess.
 public sealed record ViewSettings(
-    [property: JsonConverter(typeof(LenientEnumConverter<RulerUnit>))]
-        RulerUnit RulerUnits = RulerUnit.Pixels,
+    [property: JsonConverter(typeof(LenientEnumConverter<RulerUnit>))] RulerUnit RulerUnits = RulerUnit.Pixels,
     int GridSpacingDocumentPx = 20,
     int GridSubdivisions = 4,
     bool GridVisible = false,
@@ -118,8 +108,7 @@ public sealed record ViewSettings(
 public sealed record ExportDefaultsSettings(
     [property: JsonConverter(typeof(LenientEnumConverter<ExportColorMode>))]
         ExportColorMode ColorMode = ExportColorMode.ConvertToSRgb,
-    [property: JsonConverter(typeof(LenientEnumConverter<MetadataPolicy>))]
-        MetadataPolicy Metadata = MetadataPolicy.Preserve
+    [property: JsonConverter(typeof(LenientEnumConverter<MetadataPolicy>))] MetadataPolicy Metadata = MetadataPolicy.Preserve
 );
 
 public sealed record ToolOptionsSettings
@@ -246,12 +235,7 @@ public sealed record ToolOptionsSettings
     }
 }
 
-public sealed record BrushOptions(
-    double Size = 20,
-    double Hardness = 1.0,
-    double Opacity = 1.0,
-    double Flow = 1.0
-);
+public sealed record BrushOptions(double Size = 20, double Hardness = 1.0, double Opacity = 1.0, double Flow = 1.0);
 
 /// <summary>FR-TOOL-07: the clone stamp's brush half plus its two modes. Aligned defaults on, matching
 /// Photoshop, so a first-time retouch keeps its offset across strokes rather than snapping back.</summary>
@@ -286,11 +270,7 @@ public sealed record SpotHealToolOptions
     public bool SampleAllLayers { get; init; }
 }
 
-public sealed record WandOptions(
-    int Tolerance = 32,
-    bool Contiguous = true,
-    bool SampleAllLayers = false
-);
+public sealed record WandOptions(int Tolerance = 32, bool Contiguous = true, bool SampleAllLayers = false);
 
 // Photoshop-standard red at 50% opacity — the well-known default for this overlay.
 public sealed record QuickMaskSettings(byte R = 255, byte G = 0, byte B = 0, double Opacity = 0.5)
@@ -310,8 +290,7 @@ public sealed record QuickMaskSettings(byte R = 255, byte G = 0, byte B = 0, dou
 // Reveal All can bring them back, even after save and reopen, rather than discarding them the moment
 // the user commits the crop.
 public sealed record CropOptions(
-    [property: JsonConverter(typeof(LenientEnumConverter<AspectPreset>))]
-        AspectPreset Preset = AspectPreset.Free,
+    [property: JsonConverter(typeof(LenientEnumConverter<AspectPreset>))] AspectPreset Preset = AspectPreset.Free,
     double CustomWidth = 1.0,
     double CustomHeight = 1.0,
     bool DeleteCroppedPixels = false,
@@ -329,14 +308,12 @@ public sealed record TextOptions(
     string FontFamily = "Segoe UI",
     double SizePt = 24.0,
     ushort Weight = 400,
-    [property: JsonConverter(typeof(LenientEnumConverter<FontStyle>))]
-        FontStyle Style = FontStyle.Normal,
+    [property: JsonConverter(typeof(LenientEnumConverter<FontStyle>))] FontStyle Style = FontStyle.Normal,
     byte ColorR = 0,
     byte ColorG = 0,
     byte ColorB = 0,
     byte ColorA = 255,
-    [property: JsonConverter(typeof(LenientEnumConverter<TextAlignment>))]
-        TextAlignment Alignment = TextAlignment.Left,
+    [property: JsonConverter(typeof(LenientEnumConverter<TextAlignment>))] TextAlignment Alignment = TextAlignment.Left,
     double LineHeightFactor = 0.0,
     double TrackingPerMille = 0.0
 );
@@ -386,8 +363,7 @@ public sealed record BucketOptions(
 /// 8-bit sRGB thanks to dithering", so the setting that satisfies it should not need finding.</para>
 /// </summary>
 public sealed record GradientOptions(
-    [property: JsonConverter(typeof(LenientEnumConverter<GradientShape>))]
-        GradientShape Shape = GradientShape.Linear,
+    [property: JsonConverter(typeof(LenientEnumConverter<GradientShape>))] GradientShape Shape = GradientShape.Linear,
     bool Reverse = false,
     bool Dither = true,
     double Opacity = 1.0,
@@ -427,8 +403,7 @@ public sealed record GradientOptions(
     // A default ImmutableArray is a struct whose backing array is null and throws on any LINQ call —
     // the same hazard RecentFiles normalizes for, and System.Text.Json hands one over for any property
     // the file omits.
-    private static ImmutableArray<T> Normalize<T>(ImmutableArray<T> value) =>
-        value.IsDefault ? ImmutableArray<T>.Empty : value;
+    private static ImmutableArray<T> Normalize<T>(ImmutableArray<T> value) => value.IsDefault ? ImmutableArray<T>.Empty : value;
 }
 
 /// <summary>One persisted colour stop. Position and midpoint are 0..1; the colour is plain bytes.</summary>
@@ -442,15 +417,10 @@ public sealed record GradientColorStopSetting(
 );
 
 /// <summary>One persisted alpha stop, on the track the engine keeps independent of the colours.</summary>
-public sealed record GradientAlphaStopSetting(
-    double Position = 0.0,
-    double Alpha = 1.0,
-    double Midpoint = 0.5
-);
+public sealed record GradientAlphaStopSetting(double Position = 0.0, double Alpha = 1.0, double Midpoint = 0.5);
 
 public sealed record ShapeOptions(
-    [property: JsonConverter(typeof(LenientEnumConverter<ShapeKind>))]
-        ShapeKind Kind = ShapeKind.Rectangle,
+    [property: JsonConverter(typeof(LenientEnumConverter<ShapeKind>))] ShapeKind Kind = ShapeKind.Rectangle,
     byte FillR = 0,
     byte FillG = 0,
     byte FillB = 0,

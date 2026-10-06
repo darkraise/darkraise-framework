@@ -38,24 +38,17 @@ public sealed class DocumentShapePort(Document document) : IDocumentShapePort
             when (ex.Reason is LayerOperationError.NotAShape or LayerOperationError.UnknownLayer)
         {
             return ShapeEditStart.Refused(
-                ex.Reason == LayerOperationError.NotAShape
-                    ? ShapeEditRefusal.NotAShape
-                    : ShapeEditRefusal.UnknownLayer
+                ex.Reason == LayerOperationError.NotAShape ? ShapeEditRefusal.NotAShape : ShapeEditRefusal.UnknownLayer
             );
         }
     }
 
     private sealed class CreateHandle(IShapeCreateSession session) : IShapeCreateHandle
     {
-        public Task DragToAsync(
-            PointD point,
-            bool constrain,
-            bool fromCentre,
-            CancellationToken ct = default
-        ) => session.DragToAsync(point, constrain, fromCentre, ct);
+        public Task DragToAsync(PointD point, bool constrain, bool fromCentre, CancellationToken ct = default) =>
+            session.DragToAsync(point, constrain, fromCentre, ct);
 
-        public Task<CommandResult> CommitAsync(CancellationToken ct = default) =>
-            session.CommitAsync(ct);
+        public Task<CommandResult> CommitAsync(CancellationToken ct = default) => session.CommitAsync(ct);
 
         public void Cancel() => session.Cancel();
 
@@ -70,14 +63,12 @@ public sealed class DocumentShapePort(Document document) : IDocumentShapePort
     {
         public ShapeContent Content => session.Content;
 
-        public Task SetContentAsync(ShapeContent content, CancellationToken ct = default) =>
-            session.SetContentAsync(content, ct);
+        public Task SetContentAsync(ShapeContent content, CancellationToken ct = default) => session.SetContentAsync(content, ct);
 
         public Task SetCornerRadiusAsync(double radius, CancellationToken ct = default) =>
             session.SetCornerRadiusAsync(radius, ct);
 
-        public Task<CommandResult> CommitAsync(CancellationToken ct = default) =>
-            session.CommitAsync(ct);
+        public Task<CommandResult> CommitAsync(CancellationToken ct = default) => session.CommitAsync(ct);
 
         public void Cancel() => session.Cancel();
 

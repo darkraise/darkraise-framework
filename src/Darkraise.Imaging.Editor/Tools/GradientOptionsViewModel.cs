@@ -72,10 +72,7 @@ public sealed class GradientOptionsViewModel : ToolOptionsViewModel
     /// <c>GradientSampler</c> treats as no skew.
     /// </summary>
     public static GradientSpec DefaultSpec(ColorRgba from, ColorRgba to) =>
-        new(
-            [new ColorStop(0f, from, 0.5f), new ColorStop(1f, to, 0.5f)],
-            ImmutableArray<AlphaStop>.Empty
-        );
+        new([new ColorStop(0f, from, 0.5f), new ColorStop(1f, to, 0.5f)], ImmutableArray<AlphaStop>.Empty);
 
     public override void Load(ToolOptionsSettings settings)
     {
@@ -100,11 +97,7 @@ public sealed class GradientOptionsViewModel : ToolOptionsViewModel
             new ColorRgba(first.R, first.G, first.B, first.A),
             new ColorRgba(last.R, last.G, last.B, last.A)
         );
-        model.Colors.Reset(
-            stored.ColorStops.Select(s =>
-                (s.Position, new ColorRgba(s.R, s.G, s.B, s.A), s.Midpoint)
-            )
-        );
+        model.Colors.Reset(stored.ColorStops.Select(s => (s.Position, new ColorRgba(s.R, s.G, s.B, s.A), s.Midpoint)));
         if (stored.AlphaStops.Length >= GradientStopTrack<double>.MinStops)
             model.Alphas.Reset(stored.AlphaStops.Select(s => (s.Position, s.Alpha, s.Midpoint)));
         Authored = model;
@@ -128,14 +121,7 @@ public sealed class GradientOptionsViewModel : ToolOptionsViewModel
                     s.Midpoint
                 )),
             ];
-            alphas =
-            [
-                .. model.Alphas.Stops.Select(s => new GradientAlphaStopSetting(
-                    s.Position,
-                    s.Value,
-                    s.Midpoint
-                )),
-            ];
+            alphas = [.. model.Alphas.Stops.Select(s => new GradientAlphaStopSetting(s.Position, s.Value, s.Midpoint))];
         }
 
         prefs.Update(s =>

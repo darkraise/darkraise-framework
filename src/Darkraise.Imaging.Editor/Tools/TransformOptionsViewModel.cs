@@ -146,9 +146,7 @@ public sealed class TransformOptionsViewModel : ToolOptionsViewModel
         // genuine 170-degree rotation as -10 degrees with the picture inside out.
         if (total.Determinant < 0 && Math.Abs(angle) > Math.PI / 2)
             angle -= Math.CopySign(Math.PI, angle);
-        var upright =
-            Matrix3x2D.Rotation(-angle)
-            * new Matrix3x2D(total.M11, total.M12, total.M21, total.M22, 0, 0);
+        var upright = Matrix3x2D.Rotation(-angle) * new Matrix3x2D(total.M11, total.M12, total.M21, total.M22, 0, 0);
         var corner = total.Transform(new PointD(source.X, source.Y));
 
         X = corner.X;
@@ -156,8 +154,7 @@ public sealed class TransformOptionsViewModel : ToolOptionsViewModel
         Width = upright.M11 * source.Width;
         Height = upright.M22 * source.Height;
         AngleDegrees = Degrees(angle);
-        SkewXDegrees =
-            Math.Abs(upright.M22) > 1e-12 ? Degrees(Math.Atan(upright.M12 / upright.M22)) : 0.0;
+        SkewXDegrees = Math.Abs(upright.M22) > 1e-12 ? Degrees(Math.Atan(upright.M12 / upright.M22)) : 0.0;
         SkewYDegrees = 0.0;
     }
 
@@ -177,8 +174,7 @@ public sealed class TransformOptionsViewModel : ToolOptionsViewModel
         : value < 0 ? -MinExtent
         : MinExtent;
 
-    private static double ClampSkew(double degrees) =>
-        Math.Clamp(degrees, -MaxSkewDegrees, MaxSkewDegrees);
+    private static double ClampSkew(double degrees) => Math.Clamp(degrees, -MaxSkewDegrees, MaxSkewDegrees);
 
     private static double Radians(double degrees) => degrees * Math.PI / 180.0;
 

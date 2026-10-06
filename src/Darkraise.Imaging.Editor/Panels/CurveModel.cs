@@ -30,9 +30,7 @@ public sealed class CurveModel
     public IReadOnlyList<(CurvePointId Id, PointD Position)> Points => _points;
 
     public bool IsIdentity =>
-        _points.Count == 2
-        && _points[0].Position == new PointD(0, 0)
-        && _points[1].Position == new PointD(1, 1);
+        _points.Count == 2 && _points[0].Position == new PointD(0, 0) && _points[1].Position == new PointD(1, 1);
 
     public event Action? Changed;
 
@@ -67,10 +65,7 @@ public sealed class CurveModel
         double hi = index == _points.Count - 1 ? 1 : _points[index + 1].Position.X - MinSeparation;
         if (lo > hi)
             return false;
-        _points[index] = (
-            id,
-            new PointD(Math.Clamp(position.X, lo, hi), Math.Clamp(position.Y, 0, 1))
-        );
+        _points[index] = (id, new PointD(Math.Clamp(position.X, lo, hi), Math.Clamp(position.Y, 0, 1)));
         Changed?.Invoke();
         return true;
     }
@@ -105,9 +100,7 @@ public sealed class CurveModel
     public CurveDefinition ToDefinition() => new([.. _points.Select(p => p.Position)]);
 
     private bool Collides(int index, double x) =>
-        index >= 0
-        && index < _points.Count
-        && Math.Abs(_points[index].Position.X - x) < MinSeparation;
+        index >= 0 && index < _points.Count && Math.Abs(_points[index].Position.X - x) < MinSeparation;
 
     private int IndexOf(CurvePointId id)
     {

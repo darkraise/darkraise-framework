@@ -14,12 +14,7 @@ public enum ShortcutScope : byte
     TextEditSuppressed = 8,
 }
 
-public readonly record struct ShortcutBinding(
-    KeyChord Chord,
-    CommandId Command,
-    ShortcutScope Scope,
-    string? PsDeviation = null
-);
+public readonly record struct ShortcutBinding(KeyChord Chord, CommandId Command, ShortcutScope Scope, string? PsDeviation = null);
 
 /// <summary>A default binding after the user override layer has been applied. Stage 8 reads .Binding.Chord.</summary>
 public readonly record struct EffectiveShortcut(ShortcutBinding Binding, bool IsUserOverride);
@@ -65,12 +60,7 @@ public static class ShortcutTable
         K("Ctrl+Z", CommandId.Undo, ShortcutScope.Global),
         K("Ctrl+Shift+Z", CommandId.Redo, ShortcutScope.Global),
         K("Ctrl+Alt+Z", CommandId.StepBackward, ShortcutScope.Global),
-        K(
-            "Ctrl+Y",
-            CommandId.RedoAlt,
-            ShortcutScope.Global,
-            "Photoshop uses Ctrl+Y for proof colors"
-        ),
+        K("Ctrl+Y", CommandId.RedoAlt, ShortcutScope.Global, "Photoshop uses Ctrl+Y for proof colors"),
         K("Ctrl+X", CommandId.Cut, ShortcutScope.Global),
         K("Ctrl+C", CommandId.Copy, ShortcutScope.Global),
         K("Ctrl+Shift+C", CommandId.CopyMerged, ShortcutScope.Global),

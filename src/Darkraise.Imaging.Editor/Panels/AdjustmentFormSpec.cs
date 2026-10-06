@@ -72,10 +72,11 @@ public static class AdjustmentFormSpec
 
     private static LevelsParameters Levels(AdjustmentParameters p) => (LevelsParameters)p;
 
-    private static AdjustmentParameters WithComposite(
-        AdjustmentParameters p,
-        LevelsChannel channel
-    ) => Levels(p) with { Composite = channel };
+    private static AdjustmentParameters WithComposite(AdjustmentParameters p, LevelsChannel channel) =>
+        Levels(p) with
+        {
+            Composite = channel,
+        };
 
     private static readonly ImmutableArray<FieldSpec> LevelsFields =
     [
@@ -89,13 +90,7 @@ public static class AdjustmentFormSpec
             (p, v) =>
             {
                 var c = Levels(p).Composite;
-                return WithComposite(
-                    p,
-                    c with
-                    {
-                        InputBlack = Math.Min(v, c.InputWhite - LevelsMinGap),
-                    }
-                );
+                return WithComposite(p, c with { InputBlack = Math.Min(v, c.InputWhite - LevelsMinGap) });
             }
         ),
         new SliderField(
@@ -107,13 +102,7 @@ public static class AdjustmentFormSpec
             (p, v) =>
             {
                 var c = Levels(p).Composite;
-                return WithComposite(
-                    p,
-                    c with
-                    {
-                        InputWhite = Math.Max(v, c.InputBlack + LevelsMinGap),
-                    }
-                );
+                return WithComposite(p, c with { InputWhite = Math.Max(v, c.InputBlack + LevelsMinGap) });
             }
         ),
         new SliderField(
@@ -149,31 +138,10 @@ public static class AdjustmentFormSpec
     private static readonly ImmutableArray<FieldSpec> HueSaturationFields =
     [
         new SliderField("Hue", -180, 180, 1, p => Hs(p).Hue, (p, v) => Hs(p) with { Hue = v }),
-        new SliderField(
-            "Saturation",
-            -100,
-            100,
-            1,
-            p => Hs(p).Saturation,
-            (p, v) => Hs(p) with { Saturation = v }
-        ),
-        new SliderField(
-            "Lightness",
-            -100,
-            100,
-            1,
-            p => Hs(p).Lightness,
-            (p, v) => Hs(p) with { Lightness = v }
-        ),
+        new SliderField("Saturation", -100, 100, 1, p => Hs(p).Saturation, (p, v) => Hs(p) with { Saturation = v }),
+        new SliderField("Lightness", -100, 100, 1, p => Hs(p).Lightness, (p, v) => Hs(p) with { Lightness = v }),
         new CheckField("Colorize", p => Hs(p).Colorize, (p, v) => Hs(p) with { Colorize = v }),
-        new SliderField(
-            "Colorize hue",
-            0,
-            360,
-            1,
-            p => Hs(p).ColorizeHue,
-            (p, v) => Hs(p) with { ColorizeHue = v }
-        ),
+        new SliderField("Colorize hue", 0, 360, 1, p => Hs(p).ColorizeHue, (p, v) => Hs(p) with { ColorizeHue = v }),
         new SliderField(
             "Colorize saturation",
             0,
@@ -194,79 +162,29 @@ public static class AdjustmentFormSpec
 
     // ── Brightness/Contrast, Exposure, Vibrance ──────────────────────────────
 
-    private static BrightnessContrastParameters Bc(AdjustmentParameters p) =>
-        (BrightnessContrastParameters)p;
+    private static BrightnessContrastParameters Bc(AdjustmentParameters p) => (BrightnessContrastParameters)p;
 
     private static readonly ImmutableArray<FieldSpec> BrightnessContrastFields =
     [
-        new SliderField(
-            "Brightness",
-            -150,
-            150,
-            1,
-            p => Bc(p).Brightness,
-            (p, v) => Bc(p) with { Brightness = v }
-        ),
-        new SliderField(
-            "Contrast",
-            -50,
-            100,
-            1,
-            p => Bc(p).Contrast,
-            (p, v) => Bc(p) with { Contrast = v }
-        ),
+        new SliderField("Brightness", -150, 150, 1, p => Bc(p).Brightness, (p, v) => Bc(p) with { Brightness = v }),
+        new SliderField("Contrast", -50, 100, 1, p => Bc(p).Contrast, (p, v) => Bc(p) with { Contrast = v }),
     ];
 
     private static ExposureParameters Ex(AdjustmentParameters p) => (ExposureParameters)p;
 
     private static readonly ImmutableArray<FieldSpec> ExposureFields =
     [
-        new SliderField(
-            "Exposure",
-            -20,
-            20,
-            0.01,
-            p => Ex(p).Exposure,
-            (p, v) => Ex(p) with { Exposure = v }
-        ),
-        new SliderField(
-            "Offset",
-            -0.5,
-            0.5,
-            0.001,
-            p => Ex(p).Offset,
-            (p, v) => Ex(p) with { Offset = v }
-        ),
-        new SliderField(
-            "Gamma",
-            0.01,
-            9.99,
-            0.01,
-            p => Ex(p).GammaCorrection,
-            (p, v) => Ex(p) with { GammaCorrection = v }
-        ),
+        new SliderField("Exposure", -20, 20, 0.01, p => Ex(p).Exposure, (p, v) => Ex(p) with { Exposure = v }),
+        new SliderField("Offset", -0.5, 0.5, 0.001, p => Ex(p).Offset, (p, v) => Ex(p) with { Offset = v }),
+        new SliderField("Gamma", 0.01, 9.99, 0.01, p => Ex(p).GammaCorrection, (p, v) => Ex(p) with { GammaCorrection = v }),
     ];
 
     private static VibranceParameters Vib(AdjustmentParameters p) => (VibranceParameters)p;
 
     private static readonly ImmutableArray<FieldSpec> VibranceFields =
     [
-        new SliderField(
-            "Vibrance",
-            -100,
-            100,
-            1,
-            p => Vib(p).Vibrance,
-            (p, v) => Vib(p) with { Vibrance = v }
-        ),
-        new SliderField(
-            "Saturation",
-            -100,
-            100,
-            1,
-            p => Vib(p).Saturation,
-            (p, v) => Vib(p) with { Saturation = v }
-        ),
+        new SliderField("Vibrance", -100, 100, 1, p => Vib(p).Vibrance, (p, v) => Vib(p) with { Vibrance = v }),
+        new SliderField("Saturation", -100, 100, 1, p => Vib(p).Saturation, (p, v) => Vib(p) with { Saturation = v }),
     ];
 
     // ── Color Balance ────────────────────────────────────────────────────────
@@ -358,11 +276,7 @@ public static class AdjustmentFormSpec
             s => s.YellowBlue,
             (s, v) => s with { YellowBlue = v }
         ),
-        new CheckField(
-            "Preserve luminosity",
-            p => Cb(p).PreserveLuminosity,
-            (p, v) => Cb(p) with { PreserveLuminosity = v }
-        ),
+        new CheckField("Preserve luminosity", p => Cb(p).PreserveLuminosity, (p, v) => Cb(p) with { PreserveLuminosity = v }),
     ];
 
     // ── Black & White ────────────────────────────────────────────────────────
@@ -372,46 +286,11 @@ public static class AdjustmentFormSpec
     private static readonly ImmutableArray<FieldSpec> BlackAndWhiteFields =
     [
         new SliderField("Reds", -200, 300, 1, p => Bw(p).Reds, (p, v) => Bw(p) with { Reds = v }),
-        new SliderField(
-            "Yellows",
-            -200,
-            300,
-            1,
-            p => Bw(p).Yellows,
-            (p, v) => Bw(p) with { Yellows = v }
-        ),
-        new SliderField(
-            "Greens",
-            -200,
-            300,
-            1,
-            p => Bw(p).Greens,
-            (p, v) => Bw(p) with { Greens = v }
-        ),
-        new SliderField(
-            "Cyans",
-            -200,
-            300,
-            1,
-            p => Bw(p).Cyans,
-            (p, v) => Bw(p) with { Cyans = v }
-        ),
-        new SliderField(
-            "Blues",
-            -200,
-            300,
-            1,
-            p => Bw(p).Blues,
-            (p, v) => Bw(p) with { Blues = v }
-        ),
-        new SliderField(
-            "Magentas",
-            -200,
-            300,
-            1,
-            p => Bw(p).Magentas,
-            (p, v) => Bw(p) with { Magentas = v }
-        ),
+        new SliderField("Yellows", -200, 300, 1, p => Bw(p).Yellows, (p, v) => Bw(p) with { Yellows = v }),
+        new SliderField("Greens", -200, 300, 1, p => Bw(p).Greens, (p, v) => Bw(p) with { Greens = v }),
+        new SliderField("Cyans", -200, 300, 1, p => Bw(p).Cyans, (p, v) => Bw(p) with { Cyans = v }),
+        new SliderField("Blues", -200, 300, 1, p => Bw(p).Blues, (p, v) => Bw(p) with { Blues = v }),
+        new SliderField("Magentas", -200, 300, 1, p => Bw(p).Magentas, (p, v) => Bw(p) with { Magentas = v }),
         new CheckField("Tint", p => Bw(p).Tint, (p, v) => Bw(p) with { Tint = v }),
     ];
 }

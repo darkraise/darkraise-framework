@@ -62,7 +62,5 @@ internal static class HistogramPainter
     // pass tried (56/120): against SurfaceSunken (the Curves plot's own background) that pair read as
     // almost nothing in the real shipped window — confirmed by running the app, not by eye on a swatch.
     private static Color BarColor(bool preview) =>
-        preview
-            ? ThemeManager.Current.ForegroundMuted.WithAlpha(85)
-            : ThemeManager.Current.ForegroundMuted.WithAlpha(170);
+        preview ? ThemeManager.Current.ForegroundMuted.WithAlpha(85) : ThemeManager.Current.ForegroundMuted.WithAlpha(170);
 }

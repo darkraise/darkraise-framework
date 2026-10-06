@@ -66,11 +66,7 @@ public sealed class WandToolController(
 
     public void PaintOverlay(IDrawingContext dc, CanvasViewState view, double dpiScale) { }
 
-    private async Task ApplyAsync(
-        IDocumentSelectionPort selection,
-        Darkraise.Imaging.Primitives.PointD point,
-        WandSpec spec
-    )
+    private async Task ApplyAsync(IDocumentSelectionPort selection, Darkraise.Imaging.Primitives.PointD point, WandSpec spec)
     {
         try
         {

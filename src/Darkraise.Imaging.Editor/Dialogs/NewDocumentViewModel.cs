@@ -1,8 +1,8 @@
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
-using Darkraise.Imaging.Editor.Mvvm;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Mvvm;
 using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Editor.Dialogs;

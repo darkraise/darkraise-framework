@@ -13,8 +13,7 @@ namespace Darkraise.Imaging.Editor.Ports;
 /// </summary>
 public sealed class DocumentPaintPort(Document document) : IDocumentPaintPort
 {
-    private readonly Document _document =
-        document ?? throw new ArgumentNullException(nameof(document));
+    private readonly Document _document = document ?? throw new ArgumentNullException(nameof(document));
 
     public StrokeStart BeginStroke(StrokeSpec spec)
     {
@@ -85,9 +84,7 @@ public sealed class DocumentPaintPort(Document document) : IDocumentPaintPort
         {
             if (_closed)
                 return;
-            _session.Update(
-                InteractiveInput.Stroke(new StrokePoint(documentPoint, 1f, PointerKind.Mouse, 0))
-            );
+            _session.Update(InteractiveInput.Stroke(new StrokePoint(documentPoint, 1f, PointerKind.Mouse, 0)));
         }
 
         public async Task CommitAsync(CancellationToken ct = default)

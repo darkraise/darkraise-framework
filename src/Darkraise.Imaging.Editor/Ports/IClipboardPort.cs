@@ -14,10 +14,5 @@ public interface IClipboardPort
     /// ClipboardCodec.EncodeAsync takes a DocumentRevision, which app tests cannot construct; the adapter
     /// resolves the document and reads CurrentRevision so the port names only a DocumentId.
     /// </summary>
-    Task<ClipboardPayload> EncodeAsync(
-        DocumentId documentId,
-        ClipboardScope scope,
-        LayerId? activeLayer,
-        CancellationToken ct
-    );
+    Task<ClipboardPayload> EncodeAsync(DocumentId documentId, ClipboardScope scope, LayerId? activeLayer, CancellationToken ct);
 }

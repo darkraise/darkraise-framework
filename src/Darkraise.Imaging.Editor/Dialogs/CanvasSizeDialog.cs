@@ -15,12 +15,7 @@ public static partial class CanvasSizeDialog
     /// <see cref="ImageSizeDialog.ApplyAsync"/>, Canvas Size is always exactly one engine command — there
     /// is no separate PPI write — so there is no list to iterate.
     /// </summary>
-    public static async Task ApplyAsync(
-        CanvasSizeViewModel vm,
-        ILayerEditPort edit,
-        Action<string> report,
-        CancellationToken ct
-    )
+    public static async Task ApplyAsync(CanvasSizeViewModel vm, ILayerEditPort edit, Action<string> report, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(vm);
         ArgumentNullException.ThrowIfNull(edit);

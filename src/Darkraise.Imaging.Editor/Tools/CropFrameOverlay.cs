@@ -17,14 +17,7 @@ internal static class CropFrameOverlay
     internal static void Paint(IDrawingContext dc, RectD canvas, RectD frame)
     {
         DrawDim(dc, canvas, frame);
-        dc.DrawRectangle(
-            (float)frame.X,
-            (float)frame.Y,
-            (float)frame.Width,
-            (float)frame.Height,
-            new Color(255, 255, 255),
-            1f
-        );
+        dc.DrawRectangle((float)frame.X, (float)frame.Y, (float)frame.Width, (float)frame.Height, new Color(255, 255, 255), 1f);
         DrawThirds(dc, frame);
         foreach (var centre in TransformHandles.Positions(frame).Values)
         {
@@ -65,15 +58,7 @@ internal static class CropFrameOverlay
         // comment: reads as the same kind of thing on light and dark pictures alike), rather than a
         // one-off color invented just for this line.
         dc.DrawLine(x1, y1, x2, y2, new Color(0, 0, 0), 1f);
-        dc.DrawLine(
-            x1,
-            y1,
-            x2,
-            y2,
-            new Color(255, 255, 255),
-            1f,
-            DashStyle.Dash(AntsModel.DashLength, AntsModel.GapLength)
-        );
+        dc.DrawLine(x1, y1, x2, y2, new Color(255, 255, 255), 1f, DashStyle.Dash(AntsModel.DashLength, AntsModel.GapLength));
     }
 
     private static void DrawDim(IDrawingContext dc, RectD canvas, RectD rect)
@@ -81,23 +66,11 @@ internal static class CropFrameOverlay
         var dim = new Color(0, 0, 0, 128);
         double top = rect.Y - canvas.Y;
         if (top > 0)
-            dc.FillRectangle(
-                (float)canvas.X,
-                (float)canvas.Y,
-                (float)canvas.Width,
-                (float)top,
-                dim
-            );
+            dc.FillRectangle((float)canvas.X, (float)canvas.Y, (float)canvas.Width, (float)top, dim);
 
         double bottom = canvas.Y + canvas.Height - (rect.Y + rect.Height);
         if (bottom > 0)
-            dc.FillRectangle(
-                (float)canvas.X,
-                (float)(rect.Y + rect.Height),
-                (float)canvas.Width,
-                (float)bottom,
-                dim
-            );
+            dc.FillRectangle((float)canvas.X, (float)(rect.Y + rect.Height), (float)canvas.Width, (float)bottom, dim);
 
         double left = rect.X - canvas.X;
         if (left > 0)
@@ -105,13 +78,7 @@ internal static class CropFrameOverlay
 
         double right = canvas.X + canvas.Width - (rect.X + rect.Width);
         if (right > 0)
-            dc.FillRectangle(
-                (float)(rect.X + rect.Width),
-                (float)rect.Y,
-                (float)right,
-                (float)rect.Height,
-                dim
-            );
+            dc.FillRectangle((float)(rect.X + rect.Width), (float)rect.Y, (float)right, (float)rect.Height, dim);
     }
 
     private static void DrawThirds(IDrawingContext dc, RectD rect)

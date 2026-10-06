@@ -35,9 +35,7 @@ public static class GradientEditorDialog
         ArgumentNullException.ThrowIfNull(seed);
 
         var working = Clone(seed);
-        var tcs = new TaskCompletionSource<GradientStopModel?>(
-            TaskCreationOptions.RunContinuationsAsynchronously
-        );
+        var tcs = new TaskCompletionSource<GradientStopModel?>(TaskCreationOptions.RunContinuationsAsynchronously);
         GradientStopModel? captured = null;
 
         Button? cancelButton = null;
@@ -74,10 +72,7 @@ public static class GradientEditorDialog
             Value = 100,
         };
 
-        var body = new Panel
-        {
-            Layout = new StackLayout(Orientation.Vertical, ThemeManager.Current.SpacingSm),
-        };
+        var body = new Panel { Layout = new StackLayout(Orientation.Vertical, ThemeManager.Current.SpacingSm) };
         body.Add(strip);
         body.Add(new Field { Label = "Position (%)", Input = positionInput });
         body.Add(new Field { Label = "Midpoint (%)", Input = midpointInput });

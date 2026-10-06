@@ -1,6 +1,6 @@
 using System.Collections.ObjectModel;
-using Darkraise.Imaging.Editor.Mvvm;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Mvvm;
 using Darkraise.Win32UI.Core;
 
 namespace Darkraise.Imaging.Editor;
@@ -12,11 +12,7 @@ public sealed class RunningOperation : ObservableObject
     private string _phase = "";
     private bool _completed;
 
-    internal RunningOperation(
-        string name,
-        CancellationTokenSource? cancel,
-        DateTimeOffset startedUtc
-    )
+    internal RunningOperation(string name, CancellationTokenSource? cancel, DateTimeOffset startedUtc)
     {
         Name = name;
         _cancel = cancel;
@@ -82,11 +78,7 @@ public sealed class OperationTracker
     /// argument then fails safe by never delivering, rather than silently mutating
     /// <see cref="Running"/> from an engine thread.
     /// </param>
-    public OperationTracker(
-        TimeProvider time,
-        Action<Action>? post = null,
-        Action<TimeSpan, Action>? schedule = null
-    )
+    public OperationTracker(TimeProvider time, Action<Action>? post = null, Action<TimeSpan, Action>? schedule = null)
     {
         ArgumentNullException.ThrowIfNull(time);
         _time = time;
@@ -94,20 +86,12 @@ public sealed class OperationTracker
         // The reveal's driver (v0.32, D81, superseding D61's deferral): one tick per short operation,
         // posted to the UI thread because Tick mutates Running. Injectable so tests move time by hand.
         _schedule =
-            schedule
-            ?? (
-                (delay, callback) =>
-                    Task.Delay(delay, time).ContinueWith(_ => callback(), TaskScheduler.Default)
-            );
+            schedule ?? ((delay, callback) => Task.Delay(delay, time).ContinueWith(_ => callback(), TaskScheduler.Default));
     }
 
     public ObservableCollection<RunningOperation> Running { get; } = [];
 
-    public OperationScope Begin(
-        string displayName,
-        CancellationTokenSource? cancel = null,
-        bool longRunning = false
-    )
+    public OperationScope Begin(string displayName, CancellationTokenSource? cancel = null, bool longRunning = false)
     {
         var operation = new RunningOperation(displayName, cancel, _time.GetUtcNow());
         if (longRunning)
@@ -141,8 +125,7 @@ public sealed class OperationTracker
         }
     }
 
-    internal void Report(RunningOperation operation, OperationProgress progress) =>
-        _post(() => operation.Apply(progress));
+    internal void Report(RunningOperation operation, OperationProgress progress) => _post(() => operation.Apply(progress));
 
     internal void Complete(RunningOperation operation)
     {

@@ -72,8 +72,7 @@ public sealed class AntsModel
         return true;
     }
 
-    public void OnTick(float deltaMs) =>
-        DashOffset = (DashOffset + deltaMs * AdvancePixelsPerMs) % PatternLength;
+    public void OnTick(float deltaMs) => DashOffset = (DashOffset + deltaMs * AdvancePixelsPerMs) % PatternLength;
 
     private void Build(SelectionOutline outline, CanvasViewState view)
     {

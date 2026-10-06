@@ -14,11 +14,8 @@ namespace Darkraise.Imaging.Editor.Tools;
 /// press, so there is no in-between state for a person to see. That is what makes it a discrete
 /// <c>DocumentCommand</c> rather than an interactive session like the gradient beside it.</para>
 /// </summary>
-public sealed class PaintBucketToolController(
-    ToolId id,
-    BucketOptionsViewModel options,
-    Action<string>? report = null
-) : IToolController
+public sealed class PaintBucketToolController(ToolId id, BucketOptionsViewModel options, Action<string>? report = null)
+    : IToolController
 {
     private ToolContext? _context;
 

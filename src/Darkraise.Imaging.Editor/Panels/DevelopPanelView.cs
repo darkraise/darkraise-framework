@@ -1,8 +1,8 @@
 using System.ComponentModel;
+using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Editor.Controls;
 using Darkraise.Imaging.Editor.Develop;
 using Darkraise.Imaging.Editor.Dialogs;
-using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Formats.Dcp;
 using Darkraise.Mvvm;
 using Darkraise.Win32UI.Controls;
@@ -280,11 +280,7 @@ public static class DevelopPanelView
                 new(
                     "Post-Crop Vignetting",
                     [
-                        Tone(
-                            "Vignette Amount",
-                            m => m.VignetteAmount,
-                            (m, v) => m.VignetteAmount = v
-                        ),
+                        Tone("Vignette Amount", m => m.VignetteAmount, (m, v) => m.VignetteAmount = v),
                         new(
                             "Midpoint",
                             0,
@@ -295,11 +291,7 @@ public static class DevelopPanelView
                             Neutral: 50,
                             ValueFormat.Plain
                         ),
-                        Tone(
-                            "Roundness",
-                            m => m.VignetteRoundness,
-                            (m, v) => m.VignetteRoundness = v
-                        ),
+                        Tone("Roundness", m => m.VignetteRoundness, (m, v) => m.VignetteRoundness = v),
                         new(
                             "Feather",
                             0,
@@ -355,13 +347,11 @@ public static class DevelopPanelView
         return new Attachment(host, model, presets, isCollapsed, setCollapsed);
     }
 
-    internal static IEnumerable<PanelSlider> SlidersForTest(Panel host) =>
-        Descendants<PanelSlider>(host);
+    internal static IEnumerable<PanelSlider> SlidersForTest(Panel host) => Descendants<PanelSlider>(host);
 
     internal static IEnumerable<Label> LabelsForTest(Panel host) => Descendants<Label>(host);
 
-    internal static PanelSlider SliderForTest(Panel host, string label) =>
-        SlidersForTest(host).Single(s => s.Name == label);
+    internal static PanelSlider SliderForTest(Panel host, string label) => SlidersForTest(host).Single(s => s.Name == label);
 
     /// <summary>The mode dropdown, or null when the document is rendered and
     /// <see cref="DevelopPanelViewModel.ShowsWhiteBalanceModes"/> built no combo at all.</summary>
@@ -386,22 +376,18 @@ public static class DevelopPanelView
     /// <summary>The capture tick-boxes as "Save current as…" would offer them, with their starting
     /// checked state. Exposed so a test can pin that Exposure is offered and starts CLEARED without
     /// driving a modal dialog, which the headless suite has no message loop for.</summary>
-    internal static (string Label, DevelopPresetGroups Group, bool Checked)[] CaptureOptionsForTest(
-        bool showsCameraProfiles
-    ) =>
+    internal static (string Label, DevelopPresetGroups Group, bool Checked)[] CaptureOptionsForTest(bool showsCameraProfiles) =>
         [
             .. CaptureGroups
                 .Where(g => g.Group != DevelopPresetGroups.CameraProfile || showsCameraProfiles)
                 .Select(g => (g.Label, g.Group, !ClearedByDefault.HasFlag(g.Group))),
         ];
 
-    internal static ListBox PresetListForTest(Panel host) =>
-        Descendants<ListBox>(host).Single(l => l.Name == PresetListName);
+    internal static ListBox PresetListForTest(Panel host) => Descendants<ListBox>(host).Single(l => l.Name == PresetListName);
 
     /// <summary>The Presets group's hint line. Present whether or not it has anything to say — a hidden
     /// label is how "nothing to say" is rendered, so a test can assert on both states.</summary>
-    internal static Label PresetNoticeForTest(Panel host) =>
-        Descendants<Label>(host).Single(l => l.Name == PresetNoticeName);
+    internal static Label PresetNoticeForTest(Panel host) => Descendants<Label>(host).Single(l => l.Name == PresetNoticeName);
 
     internal static ControlRow RowForTest(Panel host, string label) =>
         Descendants<ControlRow>(host).Single(r => r.Name == "row:" + label);
@@ -423,40 +409,20 @@ public static class DevelopPanelView
     internal static PanelSlider SliderInSectionForTest(Panel host, string caption, string label) =>
         Descendants<PanelSlider>(SectionForTest(host, caption)).Single(s => s.Name == label);
 
-    internal static CheckBox CheckBoxForTest(Panel host, string name) =>
-        Descendants<CheckBox>(host).Single(c => c.Name == name);
+    internal static CheckBox CheckBoxForTest(Panel host, string name) => Descendants<CheckBox>(host).Single(c => c.Name == name);
 
     private static SliderField Tone(
         string label,
         Func<DevelopPanelViewModel, double> get,
         Action<DevelopPanelViewModel, double> set
-    ) =>
-        new(
-            label,
-            -DevelopPanelViewModel.ToneExtent,
-            DevelopPanelViewModel.ToneExtent,
-            1,
-            get,
-            set,
-            Neutral: 0,
-            SignedWhole
-        );
+    ) => new(label, -DevelopPanelViewModel.ToneExtent, DevelopPanelViewModel.ToneExtent, 1, get, set, Neutral: 0, SignedWhole);
 
     private static SliderField Split(
         string label,
         Func<DevelopPanelViewModel, double> get,
         Action<DevelopPanelViewModel, double> set
     ) =>
-        new(
-            label,
-            DevelopPanelViewModel.MinSplit,
-            DevelopPanelViewModel.MaxSplit,
-            1,
-            get,
-            set,
-            Neutral: null,
-            ValueFormat.Plain
-        );
+        new(label, DevelopPanelViewModel.MinSplit, DevelopPanelViewModel.MaxSplit, 1, get, set, Neutral: null, ValueFormat.Plain);
 
     // Reads through the model's HSL mode, so switching the mode and refreshing repoints all eight.
     private static SliderField Band(string label, HslBandId band) =>
@@ -486,11 +452,7 @@ public static class DevelopPanelView
 
     /// <summary>A section's sliders, and optionally named sub-groups below them, each with its own
     /// heading and label column (v0.35's Detail).</summary>
-    private sealed record Section(
-        string Caption,
-        SliderField[] Sliders,
-        SliderGroup[]? Groups = null
-    );
+    private sealed record Section(string Caption, SliderField[] Sliders, SliderGroup[]? Groups = null);
 
     private sealed record SliderGroup(string Heading, SliderField[] Sliders);
 
@@ -511,8 +473,7 @@ public static class DevelopPanelView
         private readonly CurveEditorControl? _curveEditor;
         private readonly ComboBox? _curveChannelCombo;
         private readonly ComboBox? _hslModeCombo;
-        private readonly List<(CheckBox Box, Func<DevelopPanelViewModel, bool> Get)> _cropChecks =
-        [];
+        private readonly List<(CheckBox Box, Func<DevelopPanelViewModel, bool> Get)> _cropChecks = [];
         private ComboBox? _aspectCombo;
 
         /// <summary>The camera-profile combo's ONE backing list -- null at index 0 for "Embedded
@@ -550,13 +511,7 @@ public static class DevelopPanelView
                 Wrap = true,
             };
             _root.Add(_presetNotice);
-            _root.Add(
-                new Button
-                {
-                    Text = SaveCurrentAsText,
-                    Command = new RelayCommand(() => _ = SaveCurrentAsync()),
-                }
-            );
+            _root.Add(new Button { Text = SaveCurrentAsText, Command = new RelayCommand(() => _ = SaveCurrentAsync()) });
             RefreshPresets();
 
             // One collapsible per section (v0.32, §3.3, B11): the panel was about 2,000 px of scrolling with
@@ -678,13 +633,7 @@ public static class DevelopPanelView
             if (index < 0 || index >= _presets.Presets.Count)
                 return null;
             var menu = new ContextMenu();
-            menu.Items.Add(
-                new MenuItem
-                {
-                    Text = RenamePresetText,
-                    Command = new RelayCommand(() => _ = RenameAsync(index)),
-                }
-            );
+            menu.Items.Add(new MenuItem { Text = RenamePresetText, Command = new RelayCommand(() => _ = RenameAsync(index)) });
             menu.Items.Add(MenuItem.Separator());
             // No confirmation: FR-DEV-04 asks only that a preset can be deleted, the row says what it
             // does, and a modal over a right-click menu costs more than the mistake does -- a starter
@@ -724,15 +673,9 @@ public static class DevelopPanelView
         {
             if (OwningWindow() is not { } window)
                 return;
-            var prompt = new TextPromptDialogViewModel(
-                "Save Preset",
-                "Name",
-                "",
-                DevelopPresetStore.NameError
-            );
+            var prompt = new TextPromptDialogViewModel("Save Preset", "Name", "", DevelopPresetStore.NameError);
             prompt.SetOptions([
-                .. OfferedGroups()
-                    .Select(g => new TextPromptOption(g.Label, !ClearedByDefault.HasFlag(g.Group))),
+                .. OfferedGroups().Select(g => new TextPromptOption(g.Label, !ClearedByDefault.HasFlag(g.Group))),
             ]);
             if (await TextPromptDialog.ShowAsync(window, prompt).ConfigureAwait(true) && !_disposed)
                 _presets.SaveCurrentAs(prompt.Text, GroupsFrom(prompt.Options));
@@ -742,9 +685,7 @@ public static class DevelopPanelView
         /// record, so offering the tick-box would let a person save a slot that selects the embedded
         /// matrix they never chose.</summary>
         private IEnumerable<(string Label, DevelopPresetGroups Group)> OfferedGroups() =>
-            CaptureGroups.Where(g =>
-                g.Group != DevelopPresetGroups.CameraProfile || _model.ShowsCameraProfiles
-            );
+            CaptureGroups.Where(g => g.Group != DevelopPresetGroups.CameraProfile || _model.ShowsCameraProfiles);
 
         private static DevelopPresetGroups GroupsFrom(IReadOnlyList<TextPromptOption> options)
         {
@@ -768,8 +709,7 @@ public static class DevelopPanelView
             return null;
         }
 
-        private void OnPresetsPropertyChanged(object? sender, PropertyChangedEventArgs e) =>
-            RefreshPresets();
+        private void OnPresetsPropertyChanged(object? sender, PropertyChangedEventArgs e) => RefreshPresets();
 
         private void RefreshPresets()
         {
@@ -840,11 +780,7 @@ public static class DevelopPanelView
         /// </summary>
         private ComboBox BuildWhiteBalanceModeCombo()
         {
-            var combo = new ComboBox
-            {
-                Name = WhiteBalanceModeComboName,
-                Placeholder = WhiteBalanceCaption,
-            };
+            var combo = new ComboBox { Name = WhiteBalanceModeComboName, Placeholder = WhiteBalanceCaption };
             foreach (var mode in _model.WhiteBalanceModes)
                 combo.Items.Add(LayersPanelView.DisplayNameOf(mode));
             combo.SelectedIndex = IndexOfMode(_model.WhiteBalanceMode);
@@ -883,11 +819,7 @@ public static class DevelopPanelView
         /// </summary>
         private ComboBox BuildCameraProfileCombo()
         {
-            var combo = new ComboBox
-            {
-                Name = CameraProfileComboName,
-                Placeholder = "Camera Profile",
-            };
+            var combo = new ComboBox { Name = CameraProfileComboName, Placeholder = "Camera Profile" };
             _cameraProfileOptions.Add(null);
             _cameraProfileOptions.AddRange(_model.CameraProfiles);
             foreach (var option in _cameraProfileOptions)
@@ -992,9 +924,7 @@ public static class DevelopPanelView
             _unsubscribe.Add(() => aspectCombo.SelectionChanged -= OnAspect);
             _aspectCombo = aspectCombo;
             controls.Add(aspectCombo);
-            controls.Add(
-                CropCheck("Lock Aspect", m => m.CropAspectLocked, (m, v) => m.CropAspectLocked = v)
-            );
+            controls.Add(CropCheck("Lock Aspect", m => m.CropAspectLocked, (m, v) => m.CropAspectLocked = v));
             controls.Add(
                 new Button
                 {
@@ -1003,9 +933,7 @@ public static class DevelopPanelView
                     Command = new RelayCommand(_model.SwapCropAspect),
                 }
             );
-            controls.Add(
-                CropCheck("Straighten", m => m.Straightening, (m, v) => m.Straightening = v)
-            );
+            controls.Add(CropCheck("Straighten", m => m.Straightening, (m, v) => m.Straightening = v));
             controls.Add(
                 new Button
                 {
@@ -1017,11 +945,7 @@ public static class DevelopPanelView
             return controls;
         }
 
-        private CheckBox CropCheck(
-            string name,
-            Func<DevelopPanelViewModel, bool> get,
-            Action<DevelopPanelViewModel, bool> set
-        )
+        private CheckBox CropCheck(string name, Func<DevelopPanelViewModel, bool> get, Action<DevelopPanelViewModel, bool> set)
         {
             var box = new CheckBox
             {
@@ -1053,8 +977,7 @@ public static class DevelopPanelView
                 _ => "Custom",
             };
 
-        private static string CameraProfileLabel(CameraProfileInfo? profile) =>
-            profile?.ProfileName ?? EmbeddedMatrixLabel;
+        private static string CameraProfileLabel(CameraProfileInfo? profile) => profile?.ProfileName ?? EmbeddedMatrixLabel;
 
         private int IndexOfCameraProfile(CameraProfileInfo? profile)
         {
@@ -1064,8 +987,7 @@ public static class DevelopPanelView
             return -1;
         }
 
-        private void OnModelPropertyChanged(object? sender, PropertyChangedEventArgs e) =>
-            RefreshValues();
+        private void OnModelPropertyChanged(object? sender, PropertyChangedEventArgs e) => RefreshValues();
 
         /// <summary>
         /// Model to view. Skips whichever slider is under an active mouse drag: writing the clamped

@@ -79,8 +79,7 @@ public sealed class CropOptionsViewModel : ToolOptionsViewModel
             AspectPreset.Square => 1.0,
             AspectPreset.FourFive => 4.0 / 5.0,
             AspectPreset.SixteenNine => 16.0 / 9.0,
-            AspectPreset.Custom when CustomWidth > 0 && CustomHeight > 0 => CustomWidth
-                / CustomHeight,
+            AspectPreset.Custom when CustomWidth > 0 && CustomHeight > 0 => CustomWidth / CustomHeight,
             AspectPreset.Custom => null,
             _ => null,
         };
@@ -102,13 +101,7 @@ public sealed class CropOptionsViewModel : ToolOptionsViewModel
             {
                 ToolOptions = s.ToolOptions with
                 {
-                    Crop = new CropOptions(
-                        Preset,
-                        CustomWidth,
-                        CustomHeight,
-                        DeleteCroppedPixels,
-                        StraightenMode
-                    ),
+                    Crop = new CropOptions(Preset, CustomWidth, CustomHeight, DeleteCroppedPixels, StraightenMode),
                 },
             }
         );

@@ -21,12 +21,7 @@ public sealed class TextPromptDialogViewModel : ObservableObject
     private string _text;
     private IReadOnlyList<TextPromptOption> _options = [];
 
-    public TextPromptDialogViewModel(
-        string title,
-        string label,
-        string initial,
-        Func<string, string?> validate
-    )
+    public TextPromptDialogViewModel(string title, string label, string initial, Func<string, string?> validate)
     {
         ArgumentNullException.ThrowIfNull(validate);
         Title = title;
@@ -97,9 +92,7 @@ public static class TextPromptDialog
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(vm);
 
-        var tcs = new TaskCompletionSource<bool>(
-            TaskCreationOptions.RunContinuationsAsynchronously
-        );
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         bool captured = false;
 
         var dialog = new ModalDialog
@@ -125,19 +118,13 @@ public static class TextPromptDialog
         };
         var cancelButton = new Button { Text = "Cancel" };
 
-        var body = new Panel
-        {
-            Layout = new StackLayout(Orientation.Vertical, ThemeManager.Current.SpacingMd),
-        };
+        var body = new Panel { Layout = new StackLayout(Orientation.Vertical, ThemeManager.Current.SpacingMd) };
         body.Add(new Field { Label = vm.Label, Input = textBox });
         foreach (var option in vm.Options)
         {
             var checkBox = new CheckBox { Text = option.Label, IsChecked = option.Checked };
             checkBox.CheckedChanged += value =>
-                vm.SetOptions(
-                    vm.Options.Select(o => o.Label == option.Label ? o with { Checked = value } : o)
-                        .ToList()
-                );
+                vm.SetOptions(vm.Options.Select(o => o.Label == option.Label ? o with { Checked = value } : o).ToList());
             body.Add(new Field { Input = checkBox });
         }
         body.Add(new Field { Input = errorLabel });

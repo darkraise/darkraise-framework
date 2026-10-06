@@ -57,13 +57,7 @@ public sealed class AddAdjustmentLayerCommand(
         var (surface, defaultValue) = selection.IsActive
             ? (MaskSurface.FromSurface(selection.Mask.Surface), (byte)0)
             : (MaskSurface.CreateUniform(ctx.Revision.CanvasSize, 255), (byte)255);
-        var mask = new LayerMask(
-            surface,
-            defaultValue,
-            new PointI(0, 0),
-            enabled: true,
-            linkedToLayer: true
-        );
+        var mask = new LayerMask(surface, defaultValue, new PointI(0, 0), enabled: true, linkedToLayer: true);
         var layer = new AdjustmentLayer(
             new LayerCommon(
                 _createdId,

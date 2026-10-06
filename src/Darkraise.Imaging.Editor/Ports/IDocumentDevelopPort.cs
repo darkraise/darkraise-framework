@@ -13,11 +13,7 @@ namespace Darkraise.Imaging.Editor.Ports;
 /// Develop captured it, was just replaced. Collapsing them into one boolean would hide which of the two
 /// happened.
 /// </summary>
-public readonly record struct DevelopCommitOutcome(
-    bool Committed,
-    bool BaseChangedUnderEdits,
-    bool BaseLayerEditsDiscarded
-);
+public readonly record struct DevelopCommitOutcome(bool Committed, bool BaseChangedUnderEdits, bool BaseLayerEditsDiscarded);
 
 /// <summary>
 /// What the canvas is showing while a develop session is open (spec §2.2). Two members, not three:

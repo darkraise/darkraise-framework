@@ -56,8 +56,7 @@ public sealed partial class LayersTreeView : TreeView
     /// or null when that row is not on screen. Public because the GUI verification harness clicks it
     /// through real Win32 and has no access to internals.
     /// </summary>
-    public Rectangle? VisibilityRect(LayerId id) =>
-        _visibilityRects.TryGetValue(id, out var rect) ? rect : null;
+    public Rectangle? VisibilityRect(LayerId id) => _visibilityRects.TryGetValue(id, out var rect) ? rect : null;
 
     /// <summary>
     /// Where the layer square and, when the row has a mask, the mask square were last painted for
@@ -71,8 +70,7 @@ public sealed partial class LayersTreeView : TreeView
     internal void RecordVisibilityRect(LayerId id, Rectangle rect) => _visibilityRects[id] = rect;
 
     /// <summary>Called by the row template with the rectangles it just drew the two squares into.</summary>
-    internal void RecordFocusRects(LayerId id, Rectangle layer, Rectangle? mask) =>
-        _focusRects[id] = (layer, mask);
+    internal void RecordFocusRects(LayerId id, Rectangle layer, Rectangle? mask) => _focusRects[id] = (layer, mask);
 
     /// <summary>
     /// Where the effect badge was last painted for <paramref name="id"/>, or null when that row has no
@@ -80,8 +78,7 @@ public sealed partial class LayersTreeView : TreeView
     /// but recording it is what lets a test and the on-screen harness assert the badge was DRAWN rather
     /// than infer it from the row data that decided to draw it.
     /// </summary>
-    public Rectangle? EffectBadgeRect(LayerId id) =>
-        _effectBadgeRects.TryGetValue(id, out var rect) ? rect : null;
+    public Rectangle? EffectBadgeRect(LayerId id) => _effectBadgeRects.TryGetValue(id, out var rect) ? rect : null;
 
     internal void RecordEffectBadgeRect(LayerId id, Rectangle rect) => _effectBadgeRects[id] = rect;
 
@@ -152,8 +149,7 @@ public sealed partial class LayersTreeView : TreeView
         return null;
     }
 
-    private static bool Contains(Rectangle rect, int x, int y) =>
-        x >= rect.X && x < rect.Right && y >= rect.Y && y < rect.Bottom;
+    private static bool Contains(Rectangle rect, int x, int y) => x >= rect.X && x < rect.Right && y >= rect.Y && y < rect.Bottom;
 
     // ── Test seams ──
     // OnMouseDown and OnPaintContent are protected-internal on Control, so they are reachable from a
@@ -172,13 +168,7 @@ public sealed partial class LayersTreeView : TreeView
     /// above it is shared with <see cref="OnMouseDown"/> so the two paths cannot drift apart.
     /// </para>
     /// </summary>
-    internal void MouseDownForTest(
-        MouseButton button,
-        int x,
-        int y,
-        bool ctrl = false,
-        bool shift = false
-    )
+    internal void MouseDownForTest(MouseButton button, int x, int y, bool ctrl = false, bool shift = false)
     {
         if (ConsumeRowChrome(button, x, y))
             return;
@@ -186,8 +176,7 @@ public sealed partial class LayersTreeView : TreeView
         PressNode(button, x, y, ctrl, shift);
     }
 
-    internal void PaintForTest(IDrawingContext ctx, Rectangle contentArea) =>
-        OnPaintContent(ctx, contentArea);
+    internal void PaintForTest(IDrawingContext ctx, Rectangle contentArea) => OnPaintContent(ctx, contentArea);
 
     [LibraryImport("user32.dll")]
     private static partial short GetKeyState(int nVirtKey);

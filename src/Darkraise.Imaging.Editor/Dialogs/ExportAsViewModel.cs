@@ -1,10 +1,10 @@
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
-using Darkraise.Imaging.Editor.Mvvm;
-using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Mvvm;
+using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Transforms;
@@ -171,8 +171,7 @@ public sealed class ExportAsViewModel : ObservableObject, IDisposable
         set => Set(ref _selectedPreset, value);
     }
 
-    public ExportSettings BuildSettings() =>
-        new(Format, OptionsPane.ToFormatOptions(), BuildResize(), Metadata, ColorMode);
+    public ExportSettings BuildSettings() => new(Format, OptionsPane.ToFormatOptions(), BuildResize(), Metadata, ColorMode);
 
     /// <summary>
     /// Applies every setting the dialog exposes — format, its options, resize, metadata and colour —
@@ -242,22 +241,14 @@ public sealed class ExportAsViewModel : ObservableObject, IDisposable
     public Task ForceEstimateAsync()
     {
         int epoch = Interlocked.Increment(ref _epoch);
-        return IsSelectedFormatSupported
-            ? RunEstimateAsync(epoch, debounce: false)
-            : SkipEstimate();
+        return IsSelectedFormatSupported ? RunEstimateAsync(epoch, debounce: false) : SkipEstimate();
     }
 
-    public async Task<bool> ExportAsync(
-        string path,
-        IProgress<OperationProgress>? progress,
-        CancellationToken ct
-    )
+    public async Task<bool> ExportAsync(string path, IProgress<OperationProgress>? progress, CancellationToken ct)
     {
         try
         {
-            var result = await _export
-                .ExportAsync(path, BuildSettings(), progress, ct)
-                .ConfigureAwait(true);
+            var result = await _export.ExportAsync(path, BuildSettings(), progress, ct).ConfigureAwait(true);
             // The file was written, but something the settings asked for could not be honoured —
             // today, metadata a destination container cannot hold. Reporting success alone would tell
             // a user their EXIF and GPS were preserved in a file that carries none.
@@ -308,26 +299,10 @@ public sealed class ExportAsViewModel : ObservableObject, IDisposable
     internal static IExportOptionsPane CreatePane(FileFormat format, FormatOptions options) =>
         (format, options) switch
         {
-            (FileFormat.Jpeg, JpegOptions o) => new JpegOptionsViewModel
-            {
-                Quality = o.Quality,
-                Subsampling = o.Subsampling,
-            },
-            (FileFormat.Png, PngOptions o) => new PngOptionsViewModel
-            {
-                Depth = o.Depth,
-                Alpha = o.Alpha,
-            },
-            (FileFormat.Tiff, TiffOptions o) => new TiffOptionsViewModel
-            {
-                Compression = o.Compression,
-                Depth = o.Depth,
-            },
-            (FileFormat.WebP, WebPOptions o) => new WebPOptionsViewModel
-            {
-                Lossless = o.Lossless,
-                Quality = o.Quality,
-            },
+            (FileFormat.Jpeg, JpegOptions o) => new JpegOptionsViewModel { Quality = o.Quality, Subsampling = o.Subsampling },
+            (FileFormat.Png, PngOptions o) => new PngOptionsViewModel { Depth = o.Depth, Alpha = o.Alpha },
+            (FileFormat.Tiff, TiffOptions o) => new TiffOptionsViewModel { Compression = o.Compression, Depth = o.Depth },
+            (FileFormat.WebP, WebPOptions o) => new WebPOptionsViewModel { Lossless = o.Lossless, Quality = o.Quality },
             _ => throw new ArgumentException(
                 $"Format {format} does not match options type {options.GetType().Name}.",
                 nameof(options)
@@ -355,9 +330,7 @@ public sealed class ExportAsViewModel : ObservableObject, IDisposable
     }
 
     private ResizeOnExport? BuildResize() =>
-        ResizeMode is ExportResizeMode.None
-            ? null
-            : new ResizeOnExport(ToEngineAxis(ResizeMode), ResizeValue, ResizeFilter);
+        ResizeMode is ExportResizeMode.None ? null : new ResizeOnExport(ToEngineAxis(ResizeMode), ResizeValue, ResizeFilter);
 
     private void ApplyResize(ResizeOnExport? resize)
     {

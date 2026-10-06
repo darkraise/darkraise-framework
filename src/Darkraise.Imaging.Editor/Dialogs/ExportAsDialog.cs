@@ -75,6 +75,5 @@ public static partial class ExportAsDialog
         }
     }
 
-    private static string DefaultFileName(ExportAsViewModel vm) =>
-        $"export{vm.SelectedOption.Extension}";
+    private static string DefaultFileName(ExportAsViewModel vm) => $"export{vm.SelectedOption.Extension}";
 }

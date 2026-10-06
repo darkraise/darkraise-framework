@@ -1,9 +1,9 @@
 using System.Runtime.CompilerServices;
+using Darkraise.Imaging.Adjustments;
+using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Editor.Develop;
 using Darkraise.Imaging.Editor.Mvvm;
 using Darkraise.Imaging.Editor.Ports;
-using Darkraise.Imaging.Adjustments;
-using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Formats.Dcp;
 using Darkraise.Imaging.Primitives;
 
@@ -77,11 +77,7 @@ public sealed class DevelopPanelViewModel : ObservableObject
     /// </param>
     /// <param name="ui">The panel's per-document choices (HSL mode, curve channel), or null for a
     /// fresh set.</param>
-    public DevelopPanelViewModel(
-        IDocumentDevelopPort port,
-        Action<Exception>? onFault = null,
-        DevelopPanelUiState? ui = null
-    )
+    public DevelopPanelViewModel(IDocumentDevelopPort port, Action<Exception>? onFault = null, DevelopPanelUiState? ui = null)
     {
         ArgumentNullException.ThrowIfNull(port);
         _port = port;
@@ -102,11 +98,7 @@ public sealed class DevelopPanelViewModel : ObservableObject
         // that flag is false the moment ANYTHING has been committed or the document has been saved and
         // reopened with a develop section, which is exactly what stops this from re-asserting itself
         // over a person's own deliberately-kept Embedded-matrix choice on a later re-entry.
-        if (
-            port.IsFirstDevelopEntry
-            && _current.CameraProfileId is null
-            && _autoSelectedCameraProfile is { } auto
-        )
+        if (port.IsFirstDevelopEntry && _current.CameraProfileId is null && _autoSelectedCameraProfile is { } auto)
         {
             Apply(
                 _current with
@@ -143,10 +135,7 @@ public sealed class DevelopPanelViewModel : ObservableObject
     /// </summary>
     public CameraProfileInfo? SelectedCameraProfile
     {
-        get =>
-            _current.CameraProfileId is { Length: > 0 } id
-                ? _cameraProfiles.FirstOrDefault(p => p.ContentHash == id)
-                : null;
+        get => _current.CameraProfileId is { Length: > 0 } id ? _cameraProfiles.FirstOrDefault(p => p.ContentHash == id) : null;
         set =>
             Apply(
                 _current with
@@ -166,16 +155,13 @@ public sealed class DevelopPanelViewModel : ObservableObject
                     // the corruption two clicks away: the picker prepends "Embedded matrix", so
                     // choosing that and then the placeholder again arrives here as a CHANGED identity
                     // and took the coerced 0.
-                    CameraProfileBytes = value is { Path.Length: 0 }
-                        ? _current.CameraProfileBytes
-                        : value?.Length,
+                    CameraProfileBytes = value is { Path.Length: 0 } ? _current.CameraProfileBytes : value?.Length,
                 },
                 nameof(SelectedCameraProfile)
             );
     }
 
-    public IReadOnlyList<WhiteBalanceMode> WhiteBalanceModes { get; } =
-        Enum.GetValues<WhiteBalanceMode>();
+    public IReadOnlyList<WhiteBalanceMode> WhiteBalanceModes { get; } = Enum.GetValues<WhiteBalanceMode>();
 
     public WhiteBalanceMode WhiteBalanceMode
     {
@@ -208,13 +194,7 @@ public sealed class DevelopPanelViewModel : ObservableObject
             _current.WhiteBalance.Mode == WhiteBalanceMode.AsShot && _reading is { } reading
                 ? reading.TemperatureK
                 : _current.WhiteBalance.ResolvedTemperatureK;
-        set =>
-            ApplyWhiteBalance(wb =>
-                wb with
-                {
-                    TemperatureK = Math.Clamp(value, MinTemperatureK, MaxTemperatureK),
-                }
-            );
+        set => ApplyWhiteBalance(wb => wb with { TemperatureK = Math.Clamp(value, MinTemperatureK, MaxTemperatureK) });
     }
 
     public double Tint
@@ -223,20 +203,13 @@ public sealed class DevelopPanelViewModel : ObservableObject
             _current.WhiteBalance.Mode == WhiteBalanceMode.AsShot && _reading is { } reading
                 ? reading.Tint
                 : _current.WhiteBalance.ResolvedTint;
-        set =>
-            ApplyWhiteBalance(wb => wb with { Tint = Math.Clamp(value, -TintExtent, TintExtent) });
+        set => ApplyWhiteBalance(wb => wb with { Tint = Math.Clamp(value, -TintExtent, TintExtent) });
     }
 
     public double ExposureEv
     {
         get => _current.Tone.ExposureEv;
-        set =>
-            ApplyTone(tone =>
-                tone with
-                {
-                    ExposureEv = Math.Clamp(value, -MaxExposureEv, MaxExposureEv),
-                }
-            );
+        set => ApplyTone(tone => tone with { ExposureEv = Math.Clamp(value, -MaxExposureEv, MaxExposureEv) });
     }
 
     public double Contrast
@@ -302,13 +275,7 @@ public sealed class DevelopPanelViewModel : ObservableObject
     public double SharpenRadius
     {
         get => _current.Detail.Sharpening.Radius;
-        set =>
-            ApplySharpening(s =>
-                s with
-                {
-                    Radius = Math.Clamp(value, MinSharpenRadius, MaxSharpenRadius),
-                }
-            );
+        set => ApplySharpening(s => s with { Radius = Math.Clamp(value, MinSharpenRadius, MaxSharpenRadius) });
     }
 
     public double SharpenDetail
@@ -404,13 +371,7 @@ public sealed class DevelopPanelViewModel : ObservableObject
     public double ShadowSplit
     {
         get => _current.ToneCurve.ShadowSplit;
-        set =>
-            ApplyToneCurve(t =>
-                t with
-                {
-                    ShadowSplit = Math.Clamp(value, MinSplit, t.MidtoneSplit - SplitGap),
-                }
-            );
+        set => ApplyToneCurve(t => t with { ShadowSplit = Math.Clamp(value, MinSplit, t.MidtoneSplit - SplitGap) });
     }
 
     public double MidtoneSplit
@@ -420,11 +381,7 @@ public sealed class DevelopPanelViewModel : ObservableObject
             ApplyToneCurve(t =>
                 t with
                 {
-                    MidtoneSplit = Math.Clamp(
-                        value,
-                        t.ShadowSplit + SplitGap,
-                        t.HighlightSplit - SplitGap
-                    ),
+                    MidtoneSplit = Math.Clamp(value, t.ShadowSplit + SplitGap, t.HighlightSplit - SplitGap),
                 }
             );
     }
@@ -432,13 +389,7 @@ public sealed class DevelopPanelViewModel : ObservableObject
     public double HighlightSplit
     {
         get => _current.ToneCurve.HighlightSplit;
-        set =>
-            ApplyToneCurve(t =>
-                t with
-                {
-                    HighlightSplit = Math.Clamp(value, t.MidtoneSplit + SplitGap, MaxSplit),
-                }
-            );
+        set => ApplyToneCurve(t => t with { HighlightSplit = Math.Clamp(value, t.MidtoneSplit + SplitGap, MaxSplit) });
     }
 
     public IReadOnlyList<HslMode> HslModes { get; } = Enum.GetValues<HslMode>();
@@ -587,8 +538,7 @@ public sealed class DevelopPanelViewModel : ObservableObject
                         onFault(ex.GetBaseException());
                 },
                 CancellationToken.None,
-                TaskContinuationOptions.OnlyOnFaulted
-                    | TaskContinuationOptions.ExecuteSynchronously,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
                 TaskScheduler.Default
             );
     }
@@ -631,10 +581,7 @@ public sealed class DevelopPanelViewModel : ObservableObject
             if (angle == _crop.AngleDegrees)
                 return;
             _cropAtModeStart ??= _crop;
-            PostCrop(
-                new DevelopCrop(angle, CropFrameMath.ShrinkToFit(OrientedSize, angle, _crop.Frame)),
-                true
-            );
+            PostCrop(new DevelopCrop(angle, CropFrameMath.ShrinkToFit(OrientedSize, angle, _crop.Frame)), true);
         }
     }
 
@@ -740,10 +687,7 @@ public sealed class DevelopPanelViewModel : ObservableObject
     {
         _cropAtModeStart ??= _crop;
         var whole = CropFrameMath.Whole(OrientedSize);
-        PostCrop(
-            new DevelopCrop(0, CropRatio is { } r ? CropFrameMath.WithRatio(whole, r) : whole),
-            _cropMode
-        );
+        PostCrop(new DevelopCrop(0, CropRatio is { } r ? CropFrameMath.WithRatio(whole, r) : whole), _cropMode);
     }
 
     private bool FitToRatio()
@@ -754,11 +698,7 @@ public sealed class DevelopPanelViewModel : ObservableObject
         PostCrop(
             _crop with
             {
-                Frame = CropFrameMath.ShrinkToFit(
-                    OrientedSize,
-                    _crop.AngleDegrees,
-                    CropFrameMath.WithRatio(_crop.Frame, r)
-                ),
+                Frame = CropFrameMath.ShrinkToFit(OrientedSize, _crop.AngleDegrees, CropFrameMath.WithRatio(_crop.Frame, r)),
             },
             true
         );
@@ -830,17 +770,8 @@ public sealed class DevelopPanelViewModel : ObservableObject
         set => ApplyVignette(v => v with { Highlights = Math.Clamp(value, 0, VignetteExtent) });
     }
 
-    private void ApplyVignette(
-        Func<VignetteSettings, VignetteSettings> change,
-        [CallerMemberName] string? name = null
-    ) =>
-        Apply(
-            _current with
-            {
-                Effects = _current.Effects with { Vignette = change(_current.Effects.Vignette) },
-            },
-            name
-        );
+    private void ApplyVignette(Func<VignetteSettings, VignetteSettings> change, [CallerMemberName] string? name = null) =>
+        Apply(_current with { Effects = _current.Effects with { Vignette = change(_current.Effects.Vignette) } }, name);
 
     /// <summary>Raises change notification for every slider at once, for the two entry points that can
     /// move all of them. Named rather than inlined so both stay in step when a parameter is added.</summary>
@@ -906,13 +837,7 @@ public sealed class DevelopPanelViewModel : ObservableObject
         Apply(
             _current with
             {
-                WhiteBalance = change(
-                    _current.WhiteBalance with
-                    {
-                        TemperatureK = TemperatureK,
-                        Tint = Tint,
-                    }
-                ) with
+                WhiteBalance = change(_current.WhiteBalance with { TemperatureK = TemperatureK, Tint = Tint }) with
                 {
                     Mode = WhiteBalanceMode.Custom,
                 },
@@ -920,63 +845,32 @@ public sealed class DevelopPanelViewModel : ObservableObject
             name
         );
 
-    private void ApplyTone(
-        Func<ToneSettings, ToneSettings> change,
-        [CallerMemberName] string? name = null
-    ) => Apply(_current with { Tone = change(_current.Tone) }, name);
+    private void ApplyTone(Func<ToneSettings, ToneSettings> change, [CallerMemberName] string? name = null) =>
+        Apply(_current with { Tone = change(_current.Tone) }, name);
 
-    private void ApplyPresence(
-        Func<PresenceSettings, PresenceSettings> change,
-        [CallerMemberName] string? name = null
-    ) => Apply(_current with { Presence = change(_current.Presence) }, name);
+    private void ApplyPresence(Func<PresenceSettings, PresenceSettings> change, [CallerMemberName] string? name = null) =>
+        Apply(_current with { Presence = change(_current.Presence) }, name);
 
-    private void ApplySharpening(
-        Func<SharpeningSettings, SharpeningSettings> change,
-        [CallerMemberName] string? name = null
-    ) =>
-        Apply(
-            _current with
-            {
-                Detail = _current.Detail with { Sharpening = change(_current.Detail.Sharpening) },
-            },
-            name
-        );
+    private void ApplySharpening(Func<SharpeningSettings, SharpeningSettings> change, [CallerMemberName] string? name = null) =>
+        Apply(_current with { Detail = _current.Detail with { Sharpening = change(_current.Detail.Sharpening) } }, name);
 
     private void ApplyNoiseReduction(
         Func<NoiseReductionSettings, NoiseReductionSettings> change,
         [CallerMemberName] string? name = null
-    ) =>
-        Apply(
-            _current with
-            {
-                Detail = _current.Detail with
-                {
-                    NoiseReduction = change(_current.Detail.NoiseReduction),
-                },
-            },
-            name
-        );
+    ) => Apply(_current with { Detail = _current.Detail with { NoiseReduction = change(_current.Detail.NoiseReduction) } }, name);
 
-    private void ApplyToneCurve(
-        Func<ToneCurveSettings, ToneCurveSettings> change,
-        [CallerMemberName] string? name = null
-    ) => Apply(_current with { ToneCurve = change(_current.ToneCurve) }, name);
+    private void ApplyToneCurve(Func<ToneCurveSettings, ToneCurveSettings> change, [CallerMemberName] string? name = null) =>
+        Apply(_current with { ToneCurve = change(_current.ToneCurve) }, name);
 
     private void LoadCurves()
     {
         var t = _current.ToneCurve;
         Curves.LoadFrom(
-            new CurvesParameters(
-                ToDefinition(t.Composite),
-                ToDefinition(t.Red),
-                ToDefinition(t.Green),
-                ToDefinition(t.Blue)
-            )
+            new CurvesParameters(ToDefinition(t.Composite), ToDefinition(t.Red), ToDefinition(t.Green), ToDefinition(t.Blue))
         );
     }
 
-    private static CurveDefinition? ToDefinition(DevelopCurve? curve) =>
-        curve is null ? null : new CurveDefinition(curve.Points);
+    private static CurveDefinition? ToDefinition(DevelopCurve? curve) => curve is null ? null : new CurveDefinition(curve.Points);
 
     private static DevelopCurve? ToDevelop(CurveModel model) =>
         model.IsIdentity ? null : new DevelopCurve([.. model.Points.Select(p => p.Position)]);
@@ -1023,8 +917,7 @@ public sealed class DevelopPanelViewModel : ObservableObject
                         onFault(ex.GetBaseException());
                 },
                 CancellationToken.None,
-                TaskContinuationOptions.OnlyOnFaulted
-                    | TaskContinuationOptions.ExecuteSynchronously,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
                 TaskScheduler.Default
             );
         return true;

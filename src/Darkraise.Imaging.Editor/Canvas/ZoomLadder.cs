@@ -17,27 +17,7 @@ public static class ZoomLadder
     public const double MaxScale = 32.0;
 
     public static ImmutableArray<double> AllStops { get; } =
-    [
-        0.10,
-        0.125,
-        0.1667,
-        0.25,
-        0.3333,
-        0.50,
-        0.6667,
-        1.0,
-        1.25,
-        1.5,
-        2.0,
-        3.0,
-        4.0,
-        6.0,
-        8.0,
-        12.0,
-        16.0,
-        24.0,
-        32.0,
-    ];
+    [0.10, 0.125, 0.1667, 0.25, 0.3333, 0.50, 0.6667, 1.0, 1.25, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0, 12.0, 16.0, 24.0, 32.0];
 
     /// <summary>
     /// <paramref name="direction"/> rungs, signed: a whole rung COUNT, not merely a sign, so a wheel
@@ -118,8 +98,5 @@ public static class ZoomLadder
     /// <paramref name="scale"/> in <paramref name="viewport"/>: screen = (document - origin) x scale.
     /// </summary>
     public static PointD CenteredOrigin(SizeI document, SizeI viewport, double scale) =>
-        new(
-            (document.Width - viewport.Width / scale) / 2.0,
-            (document.Height - viewport.Height / scale) / 2.0
-        );
+        new((document.Width - viewport.Width / scale) / 2.0, (document.Height - viewport.Height / scale) / 2.0);
 }

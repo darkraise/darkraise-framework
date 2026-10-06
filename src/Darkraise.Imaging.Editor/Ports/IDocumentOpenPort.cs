@@ -5,10 +5,7 @@ using Darkraise.Imaging.Formats;
 
 namespace Darkraise.Imaging.Editor.Ports;
 
-public sealed record OpenedDocument(
-    IDocumentSurface Surface,
-    ImmutableArray<ImportWarning> Warnings
-);
+public sealed record OpenedDocument(IDocumentSurface Surface, ImmutableArray<ImportWarning> Warnings);
 
 /// <summary>
 /// The engine's open funnel, narrowed to app-constructible types. OpenResult carries a required
@@ -21,20 +18,12 @@ public interface IDocumentOpenPort
     /// throws: NeedsDevelopException for camera raw (Open.cs:37-39), any other FileFormatException for
     /// a rejected file, OperationCanceledException on cancellation.
     /// </summary>
-    Task<OpenedDocument> OpenAsync(
-        string path,
-        IProgress<OperationProgress>? progress,
-        CancellationToken ct
-    );
+    Task<OpenedDocument> OpenAsync(string path, IProgress<OperationProgress>? progress, CancellationToken ct);
 
     /// <summary>
     /// Wraps DocumentManager.OpenRawAsync: opens a camera raw file as a document already in develop
     /// state. Reached only from the host's NeedsDevelopException handler, because
     /// the probe — not the caller — is what decides a file is raw.
     /// </summary>
-    Task<OpenedDocument> OpenRawAsync(
-        string path,
-        IProgress<OperationProgress>? progress,
-        CancellationToken ct
-    );
+    Task<OpenedDocument> OpenRawAsync(string path, IProgress<OperationProgress>? progress, CancellationToken ct);
 }

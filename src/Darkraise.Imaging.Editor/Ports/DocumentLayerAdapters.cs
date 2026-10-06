@@ -20,11 +20,7 @@ public static class LayerTreeProjection
         return builder.ToImmutable();
     }
 
-    private static void Flatten(
-        GroupLayer parent,
-        int depth,
-        ImmutableArray<LayerRowInfo>.Builder rows
-    )
+    private static void Flatten(GroupLayer parent, int depth, ImmutableArray<LayerRowInfo>.Builder rows)
     {
         for (int i = parent.Children.Length - 1; i >= 0; i--)
         {
@@ -98,11 +94,8 @@ public sealed class DocumentLayerTreeSource : ILayerTreeSource, IDisposable
 
 public sealed class DocumentLayerEditPort(Document document) : ILayerEditPort
 {
-    public Task<CommandResult> ExecuteAsync(
-        DocumentCommand command,
-        CancellationToken ct = default
-    ) => document.ExecuteAsync(command, null, ct);
+    public Task<CommandResult> ExecuteAsync(DocumentCommand command, CancellationToken ct = default) =>
+        document.ExecuteAsync(command, null, ct);
 
-    public IDisposable BeginHistoryGroup(string displayName) =>
-        document.History.OpenGroup(displayName);
+    public IDisposable BeginHistoryGroup(string displayName) => document.History.OpenGroup(displayName);
 }

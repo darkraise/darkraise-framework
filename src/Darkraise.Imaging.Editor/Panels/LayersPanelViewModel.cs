@@ -1,10 +1,10 @@
 ﻿using System.Collections.Immutable;
 using System.Collections.ObjectModel;
 using System.Globalization;
-using Darkraise.Imaging.Editor.Mvvm;
-using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
+using Darkraise.Imaging.Editor.Mvvm;
+using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Ops.Paint;
 using Darkraise.Imaging.Transforms.Commands;
 using Darkraise.Win32UI.Controls;
@@ -186,19 +186,13 @@ public sealed class LayersPanelViewModel : ObservableObject, IDisposable
     /// non-group — as CommandResult.Fail rather than an exception (Document.ExecuteCoreAsync), so the
     /// result is returned rather than discarded. A no-op reports success: nothing was attempted.
     /// </summary>
-    public async Task<CommandResult> ToggleVisibilityAsync(
-        LayerId id,
-        bool alt,
-        CancellationToken ct = default
-    )
+    public async Task<CommandResult> ToggleVisibilityAsync(LayerId id, bool alt, CancellationToken ct = default)
     {
         if (!alt)
         {
             if (LayerVisibilityPlanner.PlanToggle(_tree.Rows, id) is not { } changes)
                 return CommandResult.Ok();
-            return await _edit
-                .ExecuteAsync(new SetLayerPropertiesCommand(id, changes), ct)
-                .ConfigureAwait(true);
+            return await _edit.ExecuteAsync(new SetLayerPropertiesCommand(id, changes), ct).ConfigureAwait(true);
         }
 
         var plan = LayerVisibilityPlanner.PlanSolo(_tree.Rows, id);
@@ -210,13 +204,7 @@ public sealed class LayersPanelViewModel : ObservableObject, IDisposable
         foreach (var (layer, visible) in plan)
         {
             result = await _edit
-                .ExecuteAsync(
-                    new SetLayerPropertiesCommand(
-                        layer,
-                        new LayerPropertyChanges(IsVisible: visible)
-                    ),
-                    ct
-                )
+                .ExecuteAsync(new SetLayerPropertiesCommand(layer, new LayerPropertyChanges(IsVisible: visible)), ct)
                 .ConfigureAwait(true);
             // Carrying on past a rejection would commit half a solo as one undo entry.
             if (!result.Succeeded)
@@ -229,9 +217,7 @@ public sealed class LayersPanelViewModel : ObservableObject, IDisposable
     {
         if (_selected.Count == 0)
             return CommandResult.Ok();
-        return await _edit
-            .ExecuteAsync(new DeleteLayersCommand([.. _selected]), ct)
-            .ConfigureAwait(true);
+        return await _edit.ExecuteAsync(new DeleteLayersCommand([.. _selected]), ct).ConfigureAwait(true);
     }
 
     // ---- FR-DOC-15's four remaining operations (v0.13) ----------------------------------------
@@ -248,19 +234,14 @@ public sealed class LayersPanelViewModel : ObservableObject, IDisposable
     public Task<CommandResult> MergeDownAsync(CancellationToken ct = default) =>
         _selected.Count == 1
             ? _edit.ExecuteAsync(new MergeDownCommand(_selected[0]), ct)
-            : Task.FromResult(
-                CommandResult.Fail(
-                    new CommandFailure("NothingSelected", "Select one layer to merge down.")
-                )
-            );
+            : Task.FromResult(CommandResult.Fail(new CommandFailure("NothingSelected", "Select one layer to merge down.")));
 
     /// <summary>Collapses every visible layer into one, leaving hidden layers alone.</summary>
     public Task<CommandResult> MergeVisibleAsync(CancellationToken ct = default) =>
         _edit.ExecuteAsync(new MergeVisibleCommand(), ct);
 
     /// <summary>Collapses the whole document onto opaque white.</summary>
-    public Task<CommandResult> FlattenAsync(CancellationToken ct = default) =>
-        _edit.ExecuteAsync(new FlattenCommand(), ct);
+    public Task<CommandResult> FlattenAsync(CancellationToken ct = default) => _edit.ExecuteAsync(new FlattenCommand(), ct);
 
     /// <summary>
     /// Turns each selected layer's content into pixels. One command per layer inside a single history
@@ -271,16 +252,12 @@ public sealed class LayersPanelViewModel : ObservableObject, IDisposable
     {
         var ids = _selected.ToImmutableArray();
         if (ids.IsEmpty)
-            return CommandResult.Fail(
-                new CommandFailure("NothingSelected", "Nothing is selected.")
-            );
+            return CommandResult.Fail(new CommandFailure("NothingSelected", "Nothing is selected."));
         using (_edit.BeginHistoryGroup("Rasterize Layer"))
         {
             foreach (var id in ids)
             {
-                var result = await _edit
-                    .ExecuteAsync(new RasterizeLayerCommand(id), ct)
-                    .ConfigureAwait(true);
+                var result = await _edit.ExecuteAsync(new RasterizeLayerCommand(id), ct).ConfigureAwait(true);
                 if (!result.Succeeded)
                     return result;
             }
@@ -324,10 +301,7 @@ public sealed class LayersPanelViewModel : ObservableObject, IDisposable
     /// </summary>
     public bool CanRasterizeSelection =>
         _selected.Count > 0
-        && _selected.All(id =>
-            Rows.FirstOrDefault(r => r.Id == id)
-                is { Info: { IsGroup: false, IsAdjustment: false } }
-        );
+        && _selected.All(id => Rows.FirstOrDefault(r => r.Id == id) is { Info: { IsGroup: false, IsAdjustment: false } });
 
     private int IndexOfRow(LayerId id)
     {
@@ -359,8 +333,7 @@ public sealed class LayersPanelViewModel : ObservableObject, IDisposable
     // ---- the opacity drag (FR-UI-05) ----------------------------------------------------------
 
     /// <summary>The first selected row, which is what both strip controls act on and show.</summary>
-    public LayerRowModel? PrimaryRow =>
-        _selected.Count > 0 ? Rows.FirstOrDefault(r => r.Id == _selected[0]) : null;
+    public LayerRowModel? PrimaryRow => _selected.Count > 0 ? Rows.FirstOrDefault(r => r.Id == _selected[0]) : null;
 
     /// <summary>Whether a drag is currently open, so the view can suppress its own write-back.</summary>
     public bool IsScrubbingOpacity => _scrub is { IsActive: true };
@@ -387,56 +360,32 @@ public sealed class LayersPanelViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Drag finished: fold the gesture into one history entry.</summary>
-    public Task ReleaseOpacityScrubAsync(CancellationToken ct = default) =>
-        _scrub?.ReleaseAsync(ct) ?? Task.CompletedTask;
+    public Task ReleaseOpacityScrubAsync(CancellationToken ct = default) => _scrub?.ReleaseAsync(ct) ?? Task.CompletedTask;
 
     /// <summary>Escape, or a teardown: discard the previews without writing history.</summary>
     public Task CancelOpacityScrubAsync() => _scrub?.CancelAsync() ?? Task.CompletedTask;
 
     /// <summary>Sets the blend mode of the first selected layer. Discrete, so no session.</summary>
-    public Task<CommandResult> SetSelectedBlendAsync(
-        BlendMode blend,
-        CancellationToken ct = default
-    ) =>
+    public Task<CommandResult> SetSelectedBlendAsync(BlendMode blend, CancellationToken ct = default) =>
         PrimaryRow is { } row
             ? SetBlendAsync(row.Id, blend, ct)
-            : Task.FromResult(
-                CommandResult.Fail(new CommandFailure("NothingSelected", "Nothing is selected."))
-            );
+            : Task.FromResult(CommandResult.Fail(new CommandFailure("NothingSelected", "Nothing is selected.")));
 
-    public Task<CommandResult> SetOpacityAsync(
-        LayerId id,
-        double percent,
-        CancellationToken ct = default
-    ) =>
-        _edit.ExecuteAsync(
-            new SetLayerPropertiesCommand(id, LayerOpacity.ChangeFromPercent(percent)),
-            ct
-        );
+    public Task<CommandResult> SetOpacityAsync(LayerId id, double percent, CancellationToken ct = default) =>
+        _edit.ExecuteAsync(new SetLayerPropertiesCommand(id, LayerOpacity.ChangeFromPercent(percent)), ct);
 
-    public Task<CommandResult> SetBlendAsync(
-        LayerId id,
-        BlendMode blend,
-        CancellationToken ct = default
-    ) =>
-        _edit.ExecuteAsync(
-            new SetLayerPropertiesCommand(id, new LayerPropertyChanges(BlendMode: blend)),
-            ct
-        );
+    public Task<CommandResult> SetBlendAsync(LayerId id, BlendMode blend, CancellationToken ct = default) =>
+        _edit.ExecuteAsync(new SetLayerPropertiesCommand(id, new LayerPropertyChanges(BlendMode: blend)), ct);
 
-    public Task<CommandResult> RenameAsync(
-        LayerId id,
-        string name,
-        CancellationToken ct = default
-    ) => _edit.ExecuteAsync(new RenameLayerCommand(id, name), ct);
+    public Task<CommandResult> RenameAsync(LayerId id, string name, CancellationToken ct = default) =>
+        _edit.ExecuteAsync(new RenameLayerCommand(id, name), ct);
 
     /// <summary>Duplicates every selected layer as one undo step, and selects the copies (v0.32, B6).</summary>
     public async Task<CommandResult> DuplicateSelectedAsync(CancellationToken ct = default)
     {
         SelectNextAddedLayers();
         return DisarmUnlessSucceeded(
-            await ExecuteOnSelectionAsync(ids => new DuplicateLayersCommand(ids), ct)
-                .ConfigureAwait(true)
+            await ExecuteOnSelectionAsync(ids => new DuplicateLayersCommand(ids), ct).ConfigureAwait(true)
         );
     }
 
@@ -454,19 +403,14 @@ public sealed class LayersPanelViewModel : ObservableObject, IDisposable
     /// </summary>
     public bool CanTransformSelection =>
         _selected.Count > 0
-        && _selected.All(id =>
-            Rows.FirstOrDefault(r => r.Id == id)
-                is { Info: { IsGroup: false, IsAdjustment: false } }
-        );
+        && _selected.All(id => Rows.FirstOrDefault(r => r.Id == id) is { Info: { IsGroup: false, IsAdjustment: false } });
 
     /// <summary>
     /// Rotates every selected layer about its own content center as one undo step (FR-XFRM-04). No
     /// arbitrary-angle overload is exposed here — that variant is canvas-only.
     /// </summary>
-    public Task<CommandResult> RotateSelectedAsync(
-        RotationKind kind,
-        CancellationToken ct = default
-    ) => ExecuteOnSelectionAsync(ids => new RotateLayersCommand(ids, kind), ct);
+    public Task<CommandResult> RotateSelectedAsync(RotationKind kind, CancellationToken ct = default) =>
+        ExecuteOnSelectionAsync(ids => new RotateLayersCommand(ids, kind), ct);
 
     /// <summary>Mirrors every selected layer about the given axis as one undo step.</summary>
     public Task<CommandResult> FlipSelectedAsync(FlipAxis axis, CancellationToken ct = default) =>
@@ -494,10 +438,7 @@ public sealed class LayersPanelViewModel : ObservableObject, IDisposable
         SelectNextAddedLayers();
         return DisarmUnlessSucceeded(
             await _edit
-                .ExecuteAsync(
-                    new AddEmptyLayerCommand(NextLayerName(_rows.Select(r => r.Info.Name)), where),
-                    ct
-                )
+                .ExecuteAsync(new AddEmptyLayerCommand(NextLayerName(_rows.Select(r => r.Info.Name)), where), ct)
                 .ConfigureAwait(true)
         );
     }
@@ -512,12 +453,7 @@ public sealed class LayersPanelViewModel : ObservableObject, IDisposable
         foreach (var name in existing)
             if (
                 name.StartsWith("Layer ", StringComparison.Ordinal)
-                && int.TryParse(
-                    name.AsSpan(6),
-                    NumberStyles.None,
-                    CultureInfo.InvariantCulture,
-                    out int n
-                )
+                && int.TryParse(name.AsSpan(6), NumberStyles.None, CultureInfo.InvariantCulture, out int n)
             )
                 highest = Math.Max(highest, n);
         return "Layer " + (highest + 1).ToString(CultureInfo.InvariantCulture);
@@ -552,9 +488,7 @@ public sealed class LayersPanelViewModel : ObservableObject, IDisposable
     {
         var ids = _selected.ToImmutableArray();
         if (ids.IsEmpty)
-            return CommandResult.Fail(
-                new CommandFailure("NothingSelected", "Nothing is selected.")
-            );
+            return CommandResult.Fail(new CommandFailure("NothingSelected", "Nothing is selected."));
 
         var rowsById = _tree.Rows.ToDictionary(r => r.Id);
         using var group = _edit.BeginHistoryGroup("Clip to Layer Below");
@@ -565,9 +499,7 @@ public sealed class LayersPanelViewModel : ObservableObject, IDisposable
                 continue; // stale selection id from a document that changed under it
             // SetClippingCommand rather than SetLayerPropertiesCommand: only the former refuses
             // a group, which cannot clip, and that rule belongs on the engine side of the seam.
-            result = await _edit
-                .ExecuteAsync(new SetClippingCommand(id, !row.ClipsToBelow), ct)
-                .ConfigureAwait(true);
+            result = await _edit.ExecuteAsync(new SetClippingCommand(id, !row.ClipsToBelow), ct).ConfigureAwait(true);
             // Carrying on past a rejection would commit half the selection as one undo entry.
             if (!result.Succeeded)
                 return result;
@@ -577,9 +509,7 @@ public sealed class LayersPanelViewModel : ObservableObject, IDisposable
 
     /// <summary>The focus of the first selected row; Layer when nothing is selected or the id is stale.</summary>
     public MaskFocus ActiveFocus =>
-        _selected.Count == 0
-            ? MaskFocus.Layer
-            : Rows.FirstOrDefault(r => r.Id == _selected[0])?.MaskFocus ?? MaskFocus.Layer;
+        _selected.Count == 0 ? MaskFocus.Layer : Rows.FirstOrDefault(r => r.Id == _selected[0])?.MaskFocus ?? MaskFocus.Layer;
 
     /// <summary>
     /// Which surface a stroke should write (doc 05 §Targets). A layer that cannot take pixels — an
@@ -598,9 +528,7 @@ public sealed class LayersPanelViewModel : ObservableObject, IDisposable
                 return PaintTargetKind.LayerPixels;
             if (row.Info.IsAdjustment && row.Info.HasMask)
                 return PaintTargetKind.LayerMask;
-            return row.MaskFocus == MaskFocus.Mask
-                ? PaintTargetKind.LayerMask
-                : PaintTargetKind.LayerPixels;
+            return row.MaskFocus == MaskFocus.Mask ? PaintTargetKind.LayerMask : PaintTargetKind.LayerPixels;
         }
     }
 
@@ -613,28 +541,16 @@ public sealed class LayersPanelViewModel : ObservableObject, IDisposable
         var row = Rows.FirstOrDefault(r => r.Id == id);
         if (row is null)
             return;
-        row.MaskFocus =
-            focus == MaskFocus.Mask && row.Info.HasMask ? MaskFocus.Mask : MaskFocus.Layer;
+        row.MaskFocus = focus == MaskFocus.Mask && row.Info.HasMask ? MaskFocus.Mask : MaskFocus.Layer;
     }
 
     /// <summary>Adds a mask to every selected layer as one undo step (doc 02 §Layer operations).</summary>
-    public Task<CommandResult> AddMaskAsync(
-        MaskInitialContent content,
-        CancellationToken ct = default
-    ) =>
-        ExecuteOnEachSelectedRowAsync(
-            "Add Layer Mask",
-            id => new AddLayerMaskCommand(id, content),
-            ct
-        );
+    public Task<CommandResult> AddMaskAsync(MaskInitialContent content, CancellationToken ct = default) =>
+        ExecuteOnEachSelectedRowAsync("Add Layer Mask", id => new AddLayerMaskCommand(id, content), ct);
 
     /// <summary>Removes the mask from every selected layer as one undo step.</summary>
     public Task<CommandResult> DeleteMaskAsync(CancellationToken ct = default) =>
-        ExecuteOnEachSelectedRowAsync(
-            "Delete Layer Mask",
-            id => new DeleteLayerMaskCommand(id),
-            ct
-        );
+        ExecuteOnEachSelectedRowAsync("Delete Layer Mask", id => new DeleteLayerMaskCommand(id), ct);
 
     /// <summary>
     /// Bakes the mask into each selected layer's alpha as one undo step. Non-raster targets and
@@ -676,9 +592,7 @@ public sealed class LayersPanelViewModel : ObservableObject, IDisposable
     {
         var ids = _selected.ToImmutableArray();
         if (ids.IsEmpty)
-            return Task.FromResult(
-                CommandResult.Fail(new CommandFailure("NothingSelected", "Nothing is selected."))
-            );
+            return Task.FromResult(CommandResult.Fail(new CommandFailure("NothingSelected", "Nothing is selected.")));
 
         return _edit.ExecuteAsync(build(ids), ct);
     }
@@ -696,9 +610,7 @@ public sealed class LayersPanelViewModel : ObservableObject, IDisposable
     {
         var ids = _selected.ToImmutableArray();
         if (ids.IsEmpty)
-            return CommandResult.Fail(
-                new CommandFailure("NothingSelected", "Nothing is selected.")
-            );
+            return CommandResult.Fail(new CommandFailure("NothingSelected", "Nothing is selected."));
 
         using var group = _edit.BeginHistoryGroup(historyDisplayName);
         var result = CommandResult.Ok();
@@ -724,13 +636,9 @@ public sealed class LayersPanelViewModel : ObservableObject, IDisposable
     )
     {
         if (_selected.Count == 0)
-            return Task.FromResult(
-                CommandResult.Fail(new CommandFailure("NothingSelected", "Nothing is selected."))
-            );
+            return Task.FromResult(CommandResult.Fail(new CommandFailure("NothingSelected", "Nothing is selected.")));
         if (Rows.FirstOrDefault(r => r.Id == _selected[0]) is not { } firstRow)
-            return Task.FromResult(
-                CommandResult.Fail(new CommandFailure("NothingSelected", "Nothing is selected."))
-            );
+            return Task.FromResult(CommandResult.Fail(new CommandFailure("NothingSelected", "Nothing is selected.")));
 
         var next = negate(firstRow.Info);
         return ExecuteOnEachSelectedRowAsync(historyDisplayName, id => build(id, next), ct);
@@ -746,9 +654,7 @@ public sealed class LayersPanelViewModel : ObservableObject, IDisposable
     {
         if (LayerDropPlanner.Plan(_tree.Rows, dragged, target, position) is not { } plan)
             return false;
-        var result = await _edit
-            .ExecuteAsync(LayerDropPlanner.ToCommand(plan), ct)
-            .ConfigureAwait(true);
+        var result = await _edit.ExecuteAsync(LayerDropPlanner.ToCommand(plan), ct).ConfigureAwait(true);
         return result.Succeeded;
     }
 

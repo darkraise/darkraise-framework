@@ -1,10 +1,10 @@
 ﻿using System.Collections.Immutable;
-using Darkraise.Imaging.Editor;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
+using Darkraise.Imaging.Editor;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Dcp;
 using Darkraise.Imaging.Formats.Raw;
@@ -167,8 +167,7 @@ public sealed class DocumentSurface : IDocumentSurface, IDisposable
 
     public event Action? DirtyChanged;
 
-    private void OnHistoryChanged(object? sender, HistoryChangedEventArgs e) =>
-        DirtyChanged?.Invoke();
+    private void OnHistoryChanged(object? sender, HistoryChangedEventArgs e) => DirtyChanged?.Invoke();
 
     public async Task<IDocumentDevelopPort> BeginDevelopAsync(CancellationToken ct = default)
     {
@@ -209,42 +208,23 @@ public sealed class DocumentSurface : IDocumentSurface, IDisposable
     /// </summary>
     private List<CameraProfileInfo> CameraProfilesFor(DevelopState develop)
     {
-        if (
-            _cameraProfiles is not { } store
-            || (develop.Source as RawFileSource)?.Camera is not { } camera
-        )
+        if (_cameraProfiles is not { } store || (develop.Source as RawFileSource)?.Camera is not { } camera)
             return [];
 
         List<CameraProfileInfo> profiles = [];
         foreach (var info in store.MatchesFor(camera.Make, camera.Model))
             if (store.Select(info.ContentHash) is { } selection)
-                profiles.Add(
-                    info with
-                    {
-                        ContentHash = selection.ContentSha256,
-                        Length = selection.ByteLength,
-                    }
-                );
+                profiles.Add(info with { ContentHash = selection.ContentSha256, Length = selection.ByteLength });
 
-        if (
-            develop.Parameters.CameraProfileId is { Length: > 0 } id
-            && !profiles.Exists(p => p.ContentHash == id)
-        )
+        if (develop.Parameters.CameraProfileId is { Length: > 0 } id && !profiles.Exists(p => p.ContentHash == id))
             profiles.Add(
-                new CameraProfileInfo(
-                    id,
-                    "Missing profile",
-                    camera.Model,
-                    Path: "",
-                    develop.Parameters.CameraProfileBytes ?? 0
-                )
+                new CameraProfileInfo(id, "Missing profile", camera.Model, Path: "", develop.Parameters.CameraProfileBytes ?? 0)
             );
 
         return profiles;
     }
 
-    public IFrameSource CreateFrameSource(in ViewportSpec spec) =>
-        new ViewportFrameSource(_document.CreateViewport(spec));
+    public IFrameSource CreateFrameSource(in ViewportSpec spec) => new ViewportFrameSource(_document.CreateViewport(spec));
 
     public async Task CloseAsync()
     {
@@ -318,8 +298,7 @@ public sealed class DocumentDevelopPort(
     private DevelopCrop _latestCrop = openingCrop;
     private bool _latestCropMode;
 
-    private DevelopSessionValue ValueOf(DevelopParameters parameters) =>
-        new(parameters, _latestCrop, _latestCropMode);
+    private DevelopSessionValue ValueOf(DevelopParameters parameters) => new(parameters, _latestCrop, _latestCropMode);
 
     /// <summary>
     /// Whether the engine session has been handed a value yet. It refuses a commit before its first one,
@@ -357,17 +336,12 @@ public sealed class DocumentDevelopPort(
     public async Task UpdateCropAsync(DevelopCrop crop, bool cropMode)
     {
         ArgumentNullException.ThrowIfNull(crop);
-        var parameters =
-            CompareMode == DevelopCompareMode.Before
-                ? DevelopParameters.Defaults
-                : _latestParameters;
+        var parameters = CompareMode == DevelopCompareMode.Before ? DevelopParameters.Defaults : _latestParameters;
         _latestCrop = crop;
         _latestCropMode = cropMode;
         try
         {
-            await session
-                .UpdateAsync(new DevelopSessionValue(parameters, crop, cropMode))
-                .ConfigureAwait(true);
+            await session.UpdateAsync(new DevelopSessionValue(parameters, crop, cropMode)).ConfigureAwait(true);
         }
         catch
         {
@@ -395,13 +369,7 @@ public sealed class DocumentDevelopPort(
         if (mode == CompareMode)
             return;
         await session
-            .UpdateAsync(
-                ValueOf(
-                    mode == DevelopCompareMode.Before
-                        ? DevelopParameters.Defaults
-                        : _latestParameters
-                )
-            )
+            .UpdateAsync(ValueOf(mode == DevelopCompareMode.Before ? DevelopParameters.Defaults : _latestParameters))
             .ConfigureAwait(true);
         _posted = true;
         // Written AFTER the await, as _current is in UpdateAsync and CancelAsync: this flag describes
@@ -411,10 +379,7 @@ public sealed class DocumentDevelopPort(
         CompareMode = mode;
     }
 
-    public async Task<DevelopCommitOutcome> CommitAsync(
-        IProgress<double>? progress,
-        CancellationToken ct
-    )
+    public async Task<DevelopCommitOutcome> CommitAsync(IProgress<double>? progress, CancellationToken ct)
     {
         // The engine bakes what the session was last given, which while comparing is the identity
         // record. Without this a commit taken with the "before" picture up would flatten the
@@ -529,8 +494,7 @@ public sealed class DocumentDevelopPort(
 
     public ValueTask DisposeAsync() => session.DisposeAsync();
 
-    private static bool HasWarning(CommandResult result, string code) =>
-        result.Warnings.Any(w => w.Code == code);
+    private static bool HasWarning(CommandResult result, string code) => result.Warnings.Any(w => w.Code == code);
 }
 
 /// <summary>
@@ -610,51 +574,29 @@ public sealed class EngineDocumentOpenPort : IDocumentOpenPort
             return store;
         });
 
-    public async Task<OpenedDocument> OpenAsync(
-        string path,
-        IProgress<OperationProgress>? progress,
-        CancellationToken ct
-    )
+    public async Task<OpenedDocument> OpenAsync(string path, IProgress<OperationProgress>? progress, CancellationToken ct)
     {
         var cameraProfiles = await _cameraProfilesReady.ConfigureAwait(true);
         var manager = _engine.Documents;
         var result = await manager.OpenAsync(path, null, progress, ct).ConfigureAwait(true);
-        return new OpenedDocument(
-            new DocumentSurface(manager, _engine, result.Document, _post, cameraProfiles),
-            result.Warnings
-        );
+        return new OpenedDocument(new DocumentSurface(manager, _engine, result.Document, _post, cameraProfiles), result.Warnings);
     }
 
-    public async Task<OpenedDocument> OpenRawAsync(
-        string path,
-        IProgress<OperationProgress>? progress,
-        CancellationToken ct
-    )
+    public async Task<OpenedDocument> OpenRawAsync(string path, IProgress<OperationProgress>? progress, CancellationToken ct)
     {
         var cameraProfiles = await _cameraProfilesReady.ConfigureAwait(true);
         var manager = _engine.Documents;
         var result = await manager.OpenRawAsync(path, progress, ct).ConfigureAwait(true);
-        return new OpenedDocument(
-            new DocumentSurface(manager, _engine, result.Document, _post, cameraProfiles),
-            result.Warnings
-        );
+        return new OpenedDocument(new DocumentSurface(manager, _engine, result.Document, _post, cameraProfiles), result.Warnings);
     }
 }
 
 public sealed class EnginePlaceSourcePort(DocumentManager manager) : IPlaceSourcePort
 {
-    public Task<PlacedSourceResult> LoadAsync(
-        string path,
-        IProgress<OperationProgress>? progress,
-        CancellationToken ct
-    ) => manager.PlacedSources.LoadAsync(path, progress, ct);
+    public Task<PlacedSourceResult> LoadAsync(string path, IProgress<OperationProgress>? progress, CancellationToken ct) =>
+        manager.PlacedSources.LoadAsync(path, progress, ct);
 
-    public Task<CommandResult> PlaceAsync(
-        IDocumentSurface target,
-        TileSurface source,
-        string layerName,
-        CancellationToken ct
-    )
+    public Task<CommandResult> PlaceAsync(IDocumentSurface target, TileSurface source, string layerName, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(target);
         foreach (var document in manager.OpenDocuments)
@@ -664,9 +606,7 @@ public sealed class EnginePlaceSourcePort(DocumentManager manager) : IPlaceSourc
         // Place awaits a file decode, so the target can be closed underneath it. A refusal keeps that
         // race on the same reporting path as every other reason the engine declines the command.
         return Task.FromResult(
-            CommandResult.Fail(
-                new CommandFailure("DocumentClosed", $"Document {target.Id.Value} is not open.")
-            )
+            CommandResult.Fail(new CommandFailure("DocumentClosed", $"Document {target.Id.Value} is not open."))
         );
     }
 }
@@ -684,18 +624,13 @@ public sealed class EngineDocumentCreatePort(EngineRuntime engine) : IDocumentCr
     {
         ArgumentNullException.ThrowIfNull(read);
         var content =
-            read.Decoded.Surface
-            ?? throw new InvalidOperationException(
-                "The clipboard read carries no pixels to adopt."
-            );
+            read.Decoded.Surface ?? throw new InvalidOperationException("The clipboard read carries no pixels to adopt.");
 
         // One import-colour rule for every source. Clipboard pixels are always untagged, so every policy
         // resolves to the working default with no warning — the value here is single-sourcing the rule.
         var decision = ColorPolicies.PlanImport(embedded: null, workingDefault, policy);
         var manager = engine.Documents;
-        var document = await manager
-            .CreateFromSurfaceAsync(content, ppi, depth, decision.Working, ct)
-            .ConfigureAwait(true);
+        var document = await manager.CreateFromSurfaceAsync(content, ppi, depth, decision.Working, ct).ConfigureAwait(true);
 
         // Never disposes `read`: the caller owns it and drops the transient tile reference afterwards.
         return new OpenedDocument(

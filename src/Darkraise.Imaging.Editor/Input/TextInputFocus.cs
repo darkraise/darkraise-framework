@@ -31,10 +31,8 @@ public static class TextInputFocus
     /// long as the canvas had focus, which is almost always. Null means "never", which is what held
     /// before the type tool existed.
     /// </param>
-    public static Func<bool> PredicateFor(
-        Func<Control?> focusedControl,
-        Func<bool>? canvasIsTyping = null
-    ) => () => canvasIsTyping?.Invoke() == true || ConsumesTypedCharacters(focusedControl());
+    public static Func<bool> PredicateFor(Func<Control?> focusedControl, Func<bool>? canvasIsTyping = null) =>
+        () => canvasIsTyping?.Invoke() == true || ConsumesTypedCharacters(focusedControl());
 
     /// <summary>
     /// <see cref="TextBox"/> is the whole list, and covers more than its name suggests: it is a native
@@ -48,6 +46,5 @@ public static class TextInputFocus
     /// every combo darkfoto builds leaves <c>Searchable</c> at its default. Add a row here — with a test
     /// that can reach it — if a searchable one ever ships.</para>
     /// </summary>
-    public static bool ConsumesTypedCharacters(Control? focusedControl) =>
-        focusedControl is TextBox;
+    public static bool ConsumesTypedCharacters(Control? focusedControl) => focusedControl is TextBox;
 }

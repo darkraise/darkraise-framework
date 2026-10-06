@@ -34,11 +34,9 @@ public static class HistoryPanelView
     /// even with <c>InternalsVisibleTo</c>; this cast can, since it runs inside the enclosing type of the
     /// private nested class it names.
     /// </summary>
-    internal static void ActivateForTest(IDisposable attachment, int index) =>
-        ((Attachment)attachment).ActivateForTest(index);
+    internal static void ActivateForTest(IDisposable attachment, int index) => ((Attachment)attachment).ActivateForTest(index);
 
-    internal static int ScrollRequestsForTest(IDisposable attachment) =>
-        ((Attachment)attachment).ScrollRequests;
+    internal static int ScrollRequestsForTest(IDisposable attachment) => ((Attachment)attachment).ScrollRequests;
 
     private sealed class Attachment : IDisposable
     {
@@ -124,10 +122,7 @@ public static class HistoryPanelView
         /// separately about whether it happens to run at a safe (non-reentrant) time.
         /// </summary>
         private int IndexOfCurrentRow() =>
-            _model
-                .Rows.Select((row, index) => (row, index))
-                .FirstOrDefault(t => t.row.IsCurrent)
-                .index;
+            _model.Rows.Select((row, index) => (row, index)).FirstOrDefault(t => t.row.IsCurrent).index;
 
         /// <summary>
         /// <see cref="ListBox.ActivateOnClick"/> already moved <see cref="ListBox.SelectedIndex"/> to

@@ -1,5 +1,5 @@
-using Darkraise.Imaging.Editor.Tools;
 using Darkraise.Imaging.Develop;
+using Darkraise.Imaging.Editor.Tools;
 using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Editor.Develop;
@@ -16,8 +16,7 @@ internal static class CropFrameMath
     private const double Epsilon = 1e-6;
     private const int Halvings = 30;
 
-    internal static double ClampAngle(double degrees) =>
-        double.IsFinite(degrees) ? Math.Clamp(degrees, MinAngle, MaxAngle) : 0;
+    internal static double ClampAngle(double degrees) => double.IsFinite(degrees) ? Math.Clamp(degrees, MinAngle, MaxAngle) : 0;
 
     internal static RectD Whole(SizeI oriented)
     {
@@ -42,10 +41,7 @@ internal static class CropFrameMath
     internal static bool Inside(SizeI oriented, double angle, PointD q)
     {
         var p = ToPhoto(oriented, angle, q);
-        return p.X >= -Epsilon
-            && p.X <= oriented.Width + Epsilon
-            && p.Y >= -Epsilon
-            && p.Y <= oriented.Height + Epsilon;
+        return p.X >= -Epsilon && p.X <= oriented.Width + Epsilon && p.Y >= -Epsilon && p.Y <= oriented.Height + Epsilon;
     }
 
     internal static bool FrameInside(SizeI oriented, double angle, RectD f) =>
@@ -100,14 +96,8 @@ internal static class CropFrameMath
     {
         if (!FrameInside(oriented, angle, start))
             return ShrinkToFit(oriented, angle, start with { X = start.X + dx, Y = start.Y + dy });
-        var afterX = start with
-        {
-            X = start.X + Furthest(t => start with { X = start.X + dx * t }) * dx,
-        };
-        return afterX with
-        {
-            Y = afterX.Y + Furthest(t => afterX with { Y = afterX.Y + dy * t }) * dy,
-        };
+        var afterX = start with { X = start.X + Furthest(t => start with { X = start.X + dx * t }) * dx };
+        return afterX with { Y = afterX.Y + Furthest(t => afterX with { Y = afterX.Y + dy * t }) * dy };
 
         double Furthest(Func<double, RectD> at)
         {
@@ -127,14 +117,7 @@ internal static class CropFrameMath
         }
     }
 
-    internal static RectD Resize(
-        SizeI oriented,
-        double angle,
-        RectD start,
-        TransformHandleId handle,
-        PointD delta,
-        double? ratio
-    )
+    internal static RectD Resize(SizeI oriented, double angle, RectD start, TransformHandleId handle, PointD delta, double? ratio)
     {
         var proposed = ResizeRaw(start, handle, delta, ratio);
         if (FrameInside(oriented, angle, proposed))
@@ -164,26 +147,10 @@ internal static class CropFrameMath
 
     private static RectD ResizeRaw(RectD s, TransformHandleId handle, PointD d, double? ratio)
     {
-        bool l =
-            handle
-            is TransformHandleId.TopLeft
-                or TransformHandleId.Left
-                or TransformHandleId.BottomLeft;
-        bool r =
-            handle
-            is TransformHandleId.TopRight
-                or TransformHandleId.Right
-                or TransformHandleId.BottomRight;
-        bool t =
-            handle
-            is TransformHandleId.TopLeft
-                or TransformHandleId.Top
-                or TransformHandleId.TopRight;
-        bool b =
-            handle
-            is TransformHandleId.BottomLeft
-                or TransformHandleId.Bottom
-                or TransformHandleId.BottomRight;
+        bool l = handle is TransformHandleId.TopLeft or TransformHandleId.Left or TransformHandleId.BottomLeft;
+        bool r = handle is TransformHandleId.TopRight or TransformHandleId.Right or TransformHandleId.BottomRight;
+        bool t = handle is TransformHandleId.TopLeft or TransformHandleId.Top or TransformHandleId.TopRight;
+        bool b = handle is TransformHandleId.BottomLeft or TransformHandleId.Bottom or TransformHandleId.BottomRight;
         double left = s.X,
             top = s.Y,
             right = s.X + s.Width,

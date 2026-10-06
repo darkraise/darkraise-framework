@@ -71,13 +71,7 @@ public sealed class BucketOptionsViewModel : ToolOptionsViewModel
             {
                 ToolOptions = s.ToolOptions with
                 {
-                    Bucket = new BucketOptions(
-                        Tolerance,
-                        Contiguous,
-                        AntiAlias,
-                        SampleAllLayers,
-                        Opacity
-                    ),
+                    Bucket = new BucketOptions(Tolerance, Contiguous, AntiAlias, SampleAllLayers, Opacity),
                 },
             }
         );

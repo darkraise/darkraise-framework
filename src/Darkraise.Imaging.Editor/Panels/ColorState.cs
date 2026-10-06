@@ -92,12 +92,7 @@ public sealed class ColorState : ObservableObject
     /// <summary>S and L are in [0, 1] here — the ColorHelper scale (Theming/ColorHelper.cs:7).</summary>
     public void SetFromHsl(double h, double s, double l)
     {
-        var c = ColorHelper.FromHsl(
-            (float)h,
-            (float)Math.Clamp(s, 0, 1),
-            (float)Math.Clamp(l, 0, 1),
-            _a
-        );
+        var c = ColorHelper.FromHsl((float)h, (float)Math.Clamp(s, 0, 1), (float)Math.Clamp(l, 0, 1), _a);
         SetFromRgb(c.R, c.G, c.B, _a);
     }
 
@@ -128,8 +123,7 @@ public sealed class ColorState : ObservableObject
         };
     }
 
-    private static int Digit(char c) =>
-        int.Parse(c.ToString(), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+    private static int Digit(char c) => int.Parse(c.ToString(), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
 
     private void RaiseAll()
     {

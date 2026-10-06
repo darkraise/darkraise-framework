@@ -1,18 +1,12 @@
-using Darkraise.Imaging.Editor.Mvvm;
-using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Mvvm;
+using Darkraise.Imaging.Editor.Ports;
 
 namespace Darkraise.Imaging.Editor.Panels;
 
 /// <summary>One history row. A null Id is the synthetic base-state row that doc 11 renders first.</summary>
-public sealed record HistoryRowModel(
-    HistoryEntryId? Id,
-    string DisplayName,
-    bool IsCurrent,
-    bool IsSaved,
-    bool IsFuture
-);
+public sealed record HistoryRowModel(HistoryEntryId? Id, string DisplayName, bool IsCurrent, bool IsSaved, bool IsFuture);
 
 /// <summary>
 /// The headless half of the History panel (FR-UI-07). Row 0 is always the base state, so CurrentRowIndex

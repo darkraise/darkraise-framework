@@ -1,6 +1,6 @@
+using Darkraise.Imaging.Documents.Commands;
 using Darkraise.Imaging.Editor.Dialogs;
 using Darkraise.Imaging.Editor.Input;
-using Darkraise.Imaging.Documents.Commands;
 using Darkraise.Imaging.Ops.Paint;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Transforms;
@@ -44,49 +44,19 @@ public sealed class ImageCommandRegistrar(
 
     public void Attach()
     {
-        Bind(
-            CommandId.ImageSize,
-            () => ShowImageSizeDialogAsync(CancellationToken.None),
-            HasActiveDocument
-        );
+        Bind(CommandId.ImageSize, () => ShowImageSizeDialogAsync(CancellationToken.None), HasActiveDocument);
         Bind(
             CommandId.Crop,
             CropToSelectionAsync,
-            () =>
-                documents.Active is { } workspace
-                && workspace.Surface.Selection.SelectionBounds is not null
+            () => documents.Active is { } workspace && workspace.Surface.Selection.SelectionBounds is not null
         );
         Bind(CommandId.RevealAll, RevealAllAsync, HasActiveDocument);
-        Bind(
-            CommandId.RotateCanvas90Cw,
-            () => RotateCanvasAsync(RotationKind.Cw90),
-            HasActiveDocument
-        );
-        Bind(
-            CommandId.RotateCanvas90Ccw,
-            () => RotateCanvasAsync(RotationKind.Ccw90),
-            HasActiveDocument
-        );
-        Bind(
-            CommandId.RotateCanvas180,
-            () => RotateCanvasAsync(RotationKind.Half),
-            HasActiveDocument
-        );
-        Bind(
-            CommandId.RotateCanvasArbitrary,
-            () => ShowRotateArbitraryDialogAsync(CancellationToken.None),
-            HasActiveDocument
-        );
-        Bind(
-            CommandId.FlipCanvasHorizontal,
-            () => FlipCanvasAsync(FlipAxis.Horizontal),
-            HasActiveDocument
-        );
-        Bind(
-            CommandId.FlipCanvasVertical,
-            () => FlipCanvasAsync(FlipAxis.Vertical),
-            HasActiveDocument
-        );
+        Bind(CommandId.RotateCanvas90Cw, () => RotateCanvasAsync(RotationKind.Cw90), HasActiveDocument);
+        Bind(CommandId.RotateCanvas90Ccw, () => RotateCanvasAsync(RotationKind.Ccw90), HasActiveDocument);
+        Bind(CommandId.RotateCanvas180, () => RotateCanvasAsync(RotationKind.Half), HasActiveDocument);
+        Bind(CommandId.RotateCanvasArbitrary, () => ShowRotateArbitraryDialogAsync(CancellationToken.None), HasActiveDocument);
+        Bind(CommandId.FlipCanvasHorizontal, () => FlipCanvasAsync(FlipAxis.Horizontal), HasActiveDocument);
+        Bind(CommandId.FlipCanvasVertical, () => FlipCanvasAsync(FlipAxis.Vertical), HasActiveDocument);
         // Greyed rather than reported, matching Image ▸ Image Size… directly above it in the same menu.
         // Greying is right for a state the person can already see and reporting is right for one they
         // cannot: "no picture is open" is self-evident from the window, which is why Edit ▸ Paste greys
@@ -134,14 +104,8 @@ public sealed class ImageCommandRegistrar(
             return;
 
         var surface = workspace.Surface;
-        var vm = new ImageSizeViewModel(
-            surface.CanvasSize.Width,
-            surface.CanvasSize.Height,
-            surface.Ppi
-        );
-        await ImageSizeDialog
-            .ShowAsync(dialogHost(), vm, surface.Edit, reportError, ct)
-            .ConfigureAwait(true);
+        var vm = new ImageSizeViewModel(surface.CanvasSize.Width, surface.CanvasSize.Height, surface.Ppi);
+        await ImageSizeDialog.ShowAsync(dialogHost(), vm, surface.Edit, reportError, ct).ConfigureAwait(true);
     }
 
     // Image ▸ Reveal All, Rotate Canvas (90 CW/CCW/180/Arbitrary), Flip Canvas (Horizontal/Vertical)
@@ -154,14 +118,10 @@ public sealed class ImageCommandRegistrar(
             : Task.CompletedTask;
 
     private Task FlipCanvasAsync(FlipAxis axis) =>
-        documents.Active is { } workspace
-            ? workspace.Surface.Edit.ExecuteAsync(new FlipCanvasCommand(axis))
-            : Task.CompletedTask;
+        documents.Active is { } workspace ? workspace.Surface.Edit.ExecuteAsync(new FlipCanvasCommand(axis)) : Task.CompletedTask;
 
     private Task RevealAllAsync() =>
-        documents.Active is { } workspace
-            ? workspace.Surface.Edit.ExecuteAsync(new RevealAllCommand())
-            : Task.CompletedTask;
+        documents.Active is { } workspace ? workspace.Surface.Edit.ExecuteAsync(new RevealAllCommand()) : Task.CompletedTask;
 
     // A cancelled prompt, or a zero-degree angle, issues no command — the same "no empty history
     // entry" rule ImageSizeDialog's own ApplyAsync follows for a no-op edit.
@@ -170,9 +130,7 @@ public sealed class ImageCommandRegistrar(
         if (documents.Active is not { } workspace)
             return;
 
-        double? degrees = await RotateArbitraryDialog
-            .AskAsync(dialogHost(), ct)
-            .ConfigureAwait(true);
+        double? degrees = await RotateArbitraryDialog.AskAsync(dialogHost(), ct).ConfigureAwait(true);
         if (degrees is not { } value || value == 0)
             return;
 
@@ -191,8 +149,7 @@ public sealed class ImageCommandRegistrar(
     // deletePixelsOutside is false, matching FR-XFRM-01's non-destructive clause ("canvas bounds
     // change; pixels outside retained"), so a later Reveal All can put back exactly what this took.
     private Task CropToSelectionAsync() =>
-        documents.Active is { } workspace
-        && workspace.Surface.Selection.SelectionBounds is { } bounds
+        documents.Active is { } workspace && workspace.Surface.Selection.SelectionBounds is { } bounds
             ? workspace.Surface.Edit.ExecuteAsync(
                 new CropCommand(
                     new RectD(bounds.X, bounds.Y, bounds.Width, bounds.Height),
@@ -213,8 +170,6 @@ public sealed class ImageCommandRegistrar(
 
         var surface = workspace.Surface;
         var vm = new CanvasSizeViewModel(surface.CanvasSize.Width, surface.CanvasSize.Height);
-        await CanvasSizeDialog
-            .ShowAsync(dialogHost(), vm, surface.Edit, report, CancellationToken.None)
-            .ConfigureAwait(true);
+        await CanvasSizeDialog.ShowAsync(dialogHost(), vm, surface.Edit, report, CancellationToken.None).ConfigureAwait(true);
     }
 }

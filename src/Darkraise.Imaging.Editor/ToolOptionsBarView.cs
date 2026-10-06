@@ -243,11 +243,7 @@ public static class ToolOptionsBarView
                 TextOptionsViewModel text => BuildTextStrip(options, text, _fonts, _returnFocus),
                 TransformOptionsViewModel transform => BuildTransformStrip(options, transform),
                 BucketOptionsViewModel bucket => BuildBucketStrip(options, bucket),
-                GradientOptionsViewModel gradient => BuildGradientStrip(
-                    options,
-                    gradient,
-                    _editGradient
-                ),
+                GradientOptionsViewModel gradient => BuildGradientStrip(options, gradient, _editGradient),
                 _ => null,
             };
 
@@ -263,11 +259,7 @@ public static class ToolOptionsBarView
                 // band's FULL height, which would stretch a control designed at FontSize.Sm, whereas an
                 // Inline centres it. The padding is the gap to the options on its left, which
                 // DockLayout — unlike StackLayout — provides no spacing of its own for.
-                var group = new Inline
-                {
-                    Name = ViewSwitcherGroupName,
-                    Padding = new Padding(Tokens.SpacingLg, 0, 0, 0),
-                };
+                var group = new Inline { Name = ViewSwitcherGroupName, Padding = new Padding(Tokens.SpacingLg, 0, 0, 0) };
                 SetDock(group, DockPosition.Right);
                 Add(group);
                 _switcherAttachment = BuildViewSwitcher(group, workspace, viewSwitch.Invoke);
@@ -281,12 +273,7 @@ public static class ToolOptionsBarView
         }
 
         private static bool IsSelectionTool(ToolId id) =>
-            id
-                is ToolId.MarqueeRect
-                    or ToolId.MarqueeEllipse
-                    or ToolId.Lasso
-                    or ToolId.PolygonLasso
-                    or ToolId.Wand;
+            id is ToolId.MarqueeRect or ToolId.MarqueeEllipse or ToolId.Lasso or ToolId.PolygonLasso or ToolId.Wand;
 
         /// <summary>
         /// Built and measured off-tree, never attached or shown: this exists purely to learn the height
@@ -348,12 +335,7 @@ public static class ToolOptionsBarView
     /// <para>The session itself survives all of this untouched: <c>CanvasControl.OnLostFocus</c> resets
     /// the input reducer's latches and nothing else — it never reaches the active tool.</para>
     /// </summary>
-    private static Attachment BuildTextStrip(
-        Inline root,
-        TextOptionsViewModel text,
-        IFontCatalogPort? fonts,
-        Action? returnFocus
-    )
+    private static Attachment BuildTextStrip(Inline root, TextOptionsViewModel text, IFontCatalogPort? fonts, Action? returnFocus)
     {
         // Families come from the ENGINE's DirectWrite (spec §2.1), so a name offered here is one the
         // engine will resolve the same way when it lays the text out.
@@ -520,42 +502,15 @@ public static class ToolOptionsBarView
         // Absent for the pencil rather than present-and-inert: PencilApplier's thresholded tip never
         // reads TipHardness, so a slider here would move and change nothing on screen.
         var hardness = brush.SupportsHardness
-            ? AddSlider(
-                root,
-                "Hardness",
-                0,
-                1,
-                0.01,
-                brush.Hardness,
-                v => brush.Hardness = v,
-                ValueFormat.PercentOfOne
-            )
+            ? AddSlider(root, "Hardness", 0, 1, 0.01, brush.Hardness, v => brush.Hardness = v, ValueFormat.PercentOfOne)
             : null;
         if (brush.SupportsOpacityAndFlow)
             AddSeparator(root);
         var opacity = brush.SupportsOpacityAndFlow
-            ? AddSlider(
-                root,
-                "Opacity",
-                0,
-                1,
-                0.01,
-                brush.Opacity,
-                v => brush.Opacity = v,
-                ValueFormat.PercentOfOne
-            )
+            ? AddSlider(root, "Opacity", 0, 1, 0.01, brush.Opacity, v => brush.Opacity = v, ValueFormat.PercentOfOne)
             : null;
         var flow = brush.SupportsOpacityAndFlow
-            ? AddSlider(
-                root,
-                "Flow",
-                0,
-                1,
-                0.01,
-                brush.Flow,
-                v => brush.Flow = v,
-                ValueFormat.PercentOfOne
-            )
+            ? AddSlider(root, "Flow", 0, 1, 0.01, brush.Flow, v => brush.Flow = v, ValueFormat.PercentOfOne)
             : null;
 
         void OnBrushPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -593,12 +548,7 @@ public static class ToolOptionsBarView
         var brushPart = BuildBrushStrip(root, clone);
         AddSeparator(root);
         var aligned = AddCheckBox(root, "Aligned", clone.Aligned, v => clone.Aligned = v);
-        var sampleAll = AddCheckBox(
-            root,
-            "Sample All Layers",
-            clone.SampleAllLayers,
-            v => clone.SampleAllLayers = v
-        );
+        var sampleAll = AddCheckBox(root, "Sample All Layers", clone.SampleAllLayers, v => clone.SampleAllLayers = v);
 
         void OnClonePropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
@@ -626,12 +576,7 @@ public static class ToolOptionsBarView
     {
         var brushPart = BuildBrushStrip(root, heal);
         AddSeparator(root);
-        var sampleAll = AddCheckBox(
-            root,
-            "Sample All Layers",
-            heal.SampleAllLayers,
-            v => heal.SampleAllLayers = v
-        );
+        var sampleAll = AddCheckBox(root, "Sample All Layers", heal.SampleAllLayers, v => heal.SampleAllLayers = v);
 
         void OnHealPropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
@@ -694,11 +639,7 @@ public static class ToolOptionsBarView
     /// initial index is written BEFORE the handler is attached — otherwise merely building the strip
     /// would dispatch a command.</para>
     /// </summary>
-    private static Attachment BuildViewSwitcher(
-        Inline root,
-        EditorDocument workspace,
-        Action<CommandId> invoke
-    )
+    private static Attachment BuildViewSwitcher(Inline root, EditorDocument workspace, Action<CommandId> invoke)
     {
         var segmented = new SegmentedControl { SizeVariant = FontSize.Sm };
         foreach (var mode in ViewModeOrder)
@@ -713,11 +654,7 @@ public static class ToolOptionsBarView
         // Develop's two actions sit beside the switch (v0.32, D82), where doc 12 puts them, instead of at
         // the foot of a panel that scrolls. Through the dispatcher like the switch itself, so the menu row
         // and the button cannot disagree about when either is allowed.
-        var reset = new Button
-        {
-            Text = DevelopResetText,
-            Command = new RelayCommand(() => invoke(CommandId.ResetDevelop)),
-        };
+        var reset = new Button { Text = DevelopResetText, Command = new RelayCommand(() => invoke(CommandId.ResetDevelop)) };
         var commit = new Button
         {
             Text = DevelopCommitText,
@@ -761,11 +698,7 @@ public static class ToolOptionsBarView
     internal const string DevelopResetText = "Reset";
     internal const string DevelopCommitText = "Edit in Editor";
 
-    private static readonly DocumentViewMode[] ViewModeOrder =
-    [
-        DocumentViewMode.Layers,
-        DocumentViewMode.Develop,
-    ];
+    private static readonly DocumentViewMode[] ViewModeOrder = [DocumentViewMode.Layers, DocumentViewMode.Develop];
 
     private static string NameOf(DocumentViewMode mode) =>
         mode switch
@@ -810,12 +743,7 @@ public static class ToolOptionsBarView
             ValueFormat.Plain
         );
         var contiguous = AddCheckBox(root, "Contiguous", wand.Contiguous, v => wand.Contiguous = v);
-        var sampleAll = AddCheckBox(
-            root,
-            "Sample All Layers",
-            wand.SampleAllLayers,
-            v => wand.SampleAllLayers = v
-        );
+        var sampleAll = AddCheckBox(root, "Sample All Layers", wand.SampleAllLayers, v => wand.SampleAllLayers = v);
 
         void OnWandPropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
@@ -864,24 +792,9 @@ public static class ToolOptionsBarView
             ValueFormat.Percent
         );
         AddSeparator(root);
-        var contiguous = AddCheckBox(
-            root,
-            "Contiguous",
-            bucket.Contiguous,
-            v => bucket.Contiguous = v
-        );
-        var antiAlias = AddCheckBox(
-            root,
-            "Anti-alias",
-            bucket.AntiAlias,
-            v => bucket.AntiAlias = v
-        );
-        var sampleAll = AddCheckBox(
-            root,
-            "Sample All Layers",
-            bucket.SampleAllLayers,
-            v => bucket.SampleAllLayers = v
-        );
+        var contiguous = AddCheckBox(root, "Contiguous", bucket.Contiguous, v => bucket.Contiguous = v);
+        var antiAlias = AddCheckBox(root, "Anti-alias", bucket.AntiAlias, v => bucket.AntiAlias = v);
+        var sampleAll = AddCheckBox(root, "Sample All Layers", bucket.SampleAllLayers, v => bucket.SampleAllLayers = v);
 
         void OnChanged(object? sender, PropertyChangedEventArgs e)
         {
@@ -909,11 +822,7 @@ public static class ToolOptionsBarView
         return new Attachment(() => bucket.PropertyChanged -= OnChanged);
     }
 
-    private static readonly GradientShape[] ShapeOrder =
-    [
-        GradientShape.Linear,
-        GradientShape.Radial,
-    ];
+    private static readonly GradientShape[] ShapeOrder = [GradientShape.Linear, GradientShape.Radial];
 
     /// <summary>
     /// The gradient's strip, including the button that opens the stop editor — the ONLY way in, so a
@@ -1018,29 +927,10 @@ public static class ToolOptionsBarView
         // Floored here, unlike the transform strip's extents: CropOptionsViewModel has no clamping setter
         // to fight, and RatioFor answers null for a zero or negative ratio — which degrades Custom to Free
         // with nothing on screen saying so.
-        var width = AddNumber(
-            root,
-            "W",
-            crop.CustomWidth,
-            v => crop.CustomWidth = v,
-            new ValueFormat("", 2),
-            min: 1
-        );
-        var height = AddNumber(
-            root,
-            "H",
-            crop.CustomHeight,
-            v => crop.CustomHeight = v,
-            new ValueFormat("", 2),
-            min: 1
-        );
+        var width = AddNumber(root, "W", crop.CustomWidth, v => crop.CustomWidth = v, new ValueFormat("", 2), min: 1);
+        var height = AddNumber(root, "H", crop.CustomHeight, v => crop.CustomHeight = v, new ValueFormat("", 2), min: 1);
         AddSeparator(root);
-        var straighten = AddCheckBox(
-            root,
-            "Straighten",
-            crop.StraightenMode,
-            v => crop.StraightenMode = v
-        );
+        var straighten = AddCheckBox(root, "Straighten", crop.StraightenMode, v => crop.StraightenMode = v);
         // The whole of the owner's non-destructive-by-default ruling's escape hatch: cropping keeps the
         // pixels outside the frame unless this is ticked, and nothing else in the UI turns it on.
         var deletePixels = AddCheckBox(
@@ -1079,12 +969,7 @@ public static class ToolOptionsBarView
     /// <summary>FR-XFRM-09's auto-select-topmost toggle, bound the same two ways.</summary>
     private static Attachment BuildMoveStrip(Inline root, MoveOptionsViewModel move)
     {
-        var autoSelect = AddCheckBox(
-            root,
-            "Auto-Select",
-            move.AutoSelect,
-            v => move.AutoSelect = v
-        );
+        var autoSelect = AddCheckBox(root, "Auto-Select", move.AutoSelect, v => move.AutoSelect = v);
 
         void OnMovePropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
@@ -1108,39 +993,11 @@ public static class ToolOptionsBarView
         // the current value (ValueField), so tabbing through never writes the rounding back (D73).
         var position = new ValueFormat("", 2);
         var degrees = new ValueFormat("°", 2);
-        var x = AddNumber(
-            root,
-            "X",
-            transform.X,
-            v => transform.X = v,
-            position,
-            width: TransformFieldWidth
-        );
-        var y = AddNumber(
-            root,
-            "Y",
-            transform.Y,
-            v => transform.Y = v,
-            position,
-            width: TransformFieldWidth
-        );
+        var x = AddNumber(root, "X", transform.X, v => transform.X = v, position, width: TransformFieldWidth);
+        var y = AddNumber(root, "Y", transform.Y, v => transform.Y = v, position, width: TransformFieldWidth);
         AddSeparator(root);
-        var width = AddNumber(
-            root,
-            "W",
-            transform.Width,
-            v => transform.Width = v,
-            position,
-            width: TransformFieldWidth
-        );
-        var height = AddNumber(
-            root,
-            "H",
-            transform.Height,
-            v => transform.Height = v,
-            position,
-            width: TransformFieldWidth
-        );
+        var width = AddNumber(root, "W", transform.Width, v => transform.Width = v, position, width: TransformFieldWidth);
+        var height = AddNumber(root, "H", transform.Height, v => transform.Height = v, position, width: TransformFieldWidth);
         AddSeparator(root);
         var angle = AddNumber(
             root,
@@ -1209,12 +1066,7 @@ public static class ToolOptionsBarView
         return new Attachment(() => transform.PropertyChanged -= OnTransformPropertyChanged);
     }
 
-    private static CheckBox AddCheckBox(
-        Inline root,
-        string label,
-        bool initial,
-        Action<bool> onChanged
-    )
+    private static CheckBox AddCheckBox(Inline root, string label, bool initial, Action<bool> onChanged)
     {
         var box = new CheckBox { Text = label, IsChecked = initial };
         box.CheckedChanged += onChanged;
@@ -1259,13 +1111,7 @@ public static class ToolOptionsBarView
     }
 
     /// <inheritdoc cref="AddNumber"/>
-    private static ComboBox AddChoice(
-        Inline root,
-        string label,
-        IReadOnlyList<string> items,
-        int initial,
-        Action<int> onChanged
-    )
+    private static ComboBox AddChoice(Inline root, string label, IReadOnlyList<string> items, int initial, Action<int> onChanged)
     {
         var combo = new ComboBox { Width = 110 };
         combo.Items.AddRange(items);
@@ -1292,13 +1138,7 @@ public static class ToolOptionsBarView
     {
         var chip = new Inline { Gap = StackGap.Xs, Name = ToolChipName };
         chip.Add(new Icon { Kind = ToolRailView.IconFor(id), IconSize = 16 });
-        chip.Add(
-            new Label
-            {
-                Text = ToolRailView.ToolNameFor(id),
-                FontWeight = ThemeManager.Current.FontWeightBold,
-            }
-        );
+        chip.Add(new Label { Text = ToolRailView.ToolNameFor(id), FontWeight = ThemeManager.Current.FontWeightBold });
         return chip;
     }
 
@@ -1365,14 +1205,11 @@ public static class ToolOptionsBarView
         return slider;
     }
 
-    internal static int SliderCountForTest(ToolOptionsBar bar) =>
-        ControlsForTest<Slider>(bar).Count;
+    internal static int SliderCountForTest(ToolOptionsBar bar) => ControlsForTest<Slider>(bar).Count;
 
-    internal static void SetSizeForTest(ToolOptionsBar bar, double value) =>
-        ControlsForTest<ValueField>(bar)[0].Value = value;
+    internal static void SetSizeForTest(ToolOptionsBar bar, double value) => ControlsForTest<ValueField>(bar)[0].Value = value;
 
-    internal static double SizeForTest(ToolOptionsBar bar) =>
-        ControlsForTest<ValueField>(bar)[0].Value;
+    internal static double SizeForTest(ToolOptionsBar bar) => ControlsForTest<ValueField>(bar)[0].Value;
 
     /// <summary>Every control of one kind in the strip, in the order the strip added them.</summary>
     internal static IReadOnlyList<T> ControlsForTest<T>(ToolOptionsBar bar)

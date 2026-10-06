@@ -109,13 +109,8 @@ public static class RulerScale
     /// space names. The guide drag-out reads this, so the two directions have to agree or a guide lands
     /// somewhere other than where it was released.
     /// </summary>
-    public static double DocumentAt(
-        double offsetDip,
-        double originDocumentPx,
-        double scale,
-        double leadDip,
-        double dpiScale
-    ) => originDocumentPx + ((offsetDip - leadDip) * dpiScale / scale);
+    public static double DocumentAt(double offsetDip, double originDocumentPx, double scale, double leadDip, double dpiScale) =>
+        originDocumentPx + ((offsetDip - leadDip) * dpiScale / scale);
 
     /// <summary>
     /// Every tick visible in a span of the ruler, in document order.
@@ -149,11 +144,7 @@ public static class RulerScale
             // document a fixed epsilon would be either uselessly loose or never satisfied.
             double fromMajor = Math.Abs(at - (Math.Round(at / major) * major));
             bool isMajor = fromMajor < minor / 1000.0;
-            yield return new RulerTick(
-                at,
-                isMajor,
-                isMajor ? FormatLabel(at / perUnit, major / perUnit) : null
-            );
+            yield return new RulerTick(at, isMajor, isMajor ? FormatLabel(at / perUnit, major / perUnit) : null);
         }
     }
 

@@ -47,13 +47,7 @@ public sealed class CanvasViewState(double scale, PointD documentOrigin)
 
     /// <summary>Pans by a physical-pixel drag delta: dragging the content right moves the origin left.</summary>
     public CanvasViewState WithPan(PointD deltaPhysical) =>
-        new(
-            Scale,
-            new PointD(
-                DocumentOrigin.X - deltaPhysical.X / Scale,
-                DocumentOrigin.Y - deltaPhysical.Y / Scale
-            )
-        );
+        new(Scale, new PointD(DocumentOrigin.X - deltaPhysical.X / Scale, DocumentOrigin.Y - deltaPhysical.Y / Scale));
 
     /// <summary>
     /// Doc 12's stale-but-instant pan: the physical-pixel offset at which a bitmap whose contents were
@@ -101,9 +95,7 @@ public sealed class CanvasViewState(double scale, PointD documentOrigin)
             outputPhysicalPx.Height / Scale
         );
         var output =
-            Scale <= 1.0
-                ? outputPhysicalPx
-                : new SizeI((int)Math.Ceiling(visible.Width), (int)Math.Ceiling(visible.Height));
+            Scale <= 1.0 ? outputPhysicalPx : new SizeI((int)Math.Ceiling(visible.Width), (int)Math.Ceiling(visible.Height));
         return new ViewportSpec(visible, Scale <= 1.0 ? Scale : 1.0, output, monitor);
     }
 }

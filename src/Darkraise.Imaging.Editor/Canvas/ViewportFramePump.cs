@@ -23,11 +23,7 @@ internal sealed class ViewportFramePump : IDisposable
     private bool _dispatchPending;
     private bool _disposed;
 
-    public ViewportFramePump(
-        IFrameSource source,
-        Action<IFramePayload, RectI> uiApply,
-        Action<Action>? post = null
-    )
+    public ViewportFramePump(IFrameSource source, Action<IFramePayload, RectI> uiApply, Action<Action>? post = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(uiApply);

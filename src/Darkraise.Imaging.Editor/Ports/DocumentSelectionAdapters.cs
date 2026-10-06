@@ -12,8 +12,7 @@ namespace Darkraise.Imaging.Editor.Ports;
 /// </summary>
 public sealed class DocumentSelectionPort(Document document) : IDocumentSelectionPort
 {
-    private readonly Document _document =
-        document ?? throw new ArgumentNullException(nameof(document));
+    private readonly Document _document = document ?? throw new ArgumentNullException(nameof(document));
 
     public bool HasSelection => _document.CurrentRevision.Selection.Active.IsActive;
 
@@ -30,23 +29,15 @@ public sealed class DocumentSelectionPort(Document document) : IDocumentSelectio
 
     // Read from the CommandResult rather than through RunAsync: a command's own refusal comes back as a
     // failed result, never as an exception, so RunAsync's catches would report success.
-    public async Task<SelectionResult> EnterQuickMaskAsync(
-        ColorRgba overlayColor,
-        float overlayOpacity
-    ) =>
-        Report(
-            await _document.ExecuteAsync(new EnterQuickMaskCommand(overlayColor, overlayOpacity))
-        );
+    public async Task<SelectionResult> EnterQuickMaskAsync(ColorRgba overlayColor, float overlayOpacity) =>
+        Report(await _document.ExecuteAsync(new EnterQuickMaskCommand(overlayColor, overlayOpacity)));
 
-    public async Task<SelectionResult> ExitQuickMaskAsync() =>
-        Report(await _document.ExecuteAsync(new ExitQuickMaskCommand()));
+    public async Task<SelectionResult> ExitQuickMaskAsync() => Report(await _document.ExecuteAsync(new ExitQuickMaskCommand()));
 
     private static SelectionResult Report(CommandResult result) =>
         result.Succeeded
             ? SelectionResult.Ok()
-            : SelectionResult.Refused(
-                result.Failure?.Message ?? "Quick Mask could not be changed."
-            );
+            : SelectionResult.Refused(result.Failure?.Message ?? "Quick Mask could not be changed.");
 
     public Task<SelectionResult> SetShapeAsync(SelectionShapeSpec shape, SelectionCombineMode mode)
     {
@@ -54,19 +45,13 @@ public sealed class DocumentSelectionPort(Document document) : IDocumentSelectio
         return RunAsync(new SetSelectionShapeCommand(ToEngineShape(shape), mode));
     }
 
-    public Task<SelectionResult> WandAsync(
-        PointD documentPoint,
-        WandSpec spec,
-        SelectionCombineMode mode
-    )
+    public Task<SelectionResult> WandAsync(PointD documentPoint, WandSpec spec, SelectionCombineMode mode)
     {
         ArgumentNullException.ThrowIfNull(spec);
         // WandSelectCommand's own constructor throws when this pair is inconsistent; refusing here
         // keeps the ArgumentException off the UI thread's call stack and gives a reason a person can act on.
         if (!spec.SampleAllLayers && spec.TargetLayer is null)
-            return Task.FromResult(
-                SelectionResult.Refused("Select a layer, or turn on Sample All Layers.")
-            );
+            return Task.FromResult(SelectionResult.Refused("Select a layer, or turn on Sample All Layers."));
 
         var seed = new PointI((int)Math.Floor(documentPoint.X), (int)Math.Floor(documentPoint.Y));
         return RunAsync(

@@ -1,6 +1,6 @@
 using System.ComponentModel;
-using Darkraise.Imaging.Editor;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Editor;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Formats.Wic;
@@ -74,9 +74,7 @@ public static partial class ExportAsDialog
         ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(vm);
 
-        var tcs = new TaskCompletionSource<bool>(
-            TaskCreationOptions.RunContinuationsAsynchronously
-        );
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         bool captured = false;
 
         var dialog = new ModalDialog
@@ -130,48 +128,33 @@ public static partial class ExportAsDialog
         var cancelButton = new Button { Text = "Cancel" };
         var exportButton = new Button { Text = "Export", Variant = ButtonVariant.Primary };
 
-        void SyncFormat() =>
-            formatCombo.SelectedIndex = vm.Formats.IndexOf(
-                vm.Formats.First(f => f.Format == vm.Format)
-            );
+        void SyncFormat() => formatCombo.SelectedIndex = vm.Formats.IndexOf(vm.Formats.First(f => f.Format == vm.Format));
 
         void SyncResize()
         {
             resizeModeCombo.SelectedIndex = Array.IndexOf(ResizeModes, vm.ResizeMode);
             resizeValueInput.Value = vm.ResizeValue;
             resizeValueRow.Visible = vm.ResizeMode != ExportResizeMode.None;
-            resizeFilterCombo.SelectedIndex = Array.FindIndex(
-                ResizeFilterLabels,
-                x => x.Filter == vm.ResizeFilter
-            );
+            resizeFilterCombo.SelectedIndex = Array.FindIndex(ResizeFilterLabels, x => x.Filter == vm.ResizeFilter);
             resizeFilterRow.Visible = vm.ResizeMode != ExportResizeMode.None;
         }
 
         void SyncMetadataAndColor()
         {
-            metadataCombo.SelectedIndex = Array.FindIndex(
-                MetadataLabels,
-                x => x.Policy == vm.Metadata
-            );
-            colorModeCombo.SelectedIndex = Array.FindIndex(
-                ColorModeLabels,
-                x => x.Mode == vm.ColorMode
-            );
+            metadataCombo.SelectedIndex = Array.FindIndex(MetadataLabels, x => x.Policy == vm.Metadata);
+            colorModeCombo.SelectedIndex = Array.FindIndex(ColorModeLabels, x => x.Mode == vm.ColorMode);
         }
 
         void SyncEstimate()
         {
-            estimateLabel.Text = vm.EstimatedBytes is { } bytes
-                ? FormatBytes(bytes)
-                : "Size not estimated";
+            estimateLabel.Text = vm.EstimatedBytes is { } bytes ? FormatBytes(bytes) : "Size not estimated";
             estimateButton.Visible = vm.EstimateNeedsConfirmation;
         }
 
         void SyncMessage() => messageLabel.Text = vm.Message;
 
         INotifyPropertyChanged? subscribedPane = null;
-        void OnOptionsPanePropertyChanged(object? sender, PropertyChangedEventArgs e) =>
-            _ = vm.RequestEstimate();
+        void OnOptionsPanePropertyChanged(object? sender, PropertyChangedEventArgs e) => _ = vm.RequestEstimate();
 
         // The pane's own properties (JPEG quality, PNG alpha, ...) are set directly on the pane
         // view-model, bypassing ExportAsViewModel's setters entirely — Format is the only property
@@ -207,9 +190,7 @@ public static partial class ExportAsDialog
             presetCombo.Items.Add("Select preset...");
             foreach (var preset in vm.Presets)
                 presetCombo.Items.Add(preset.Name);
-            presetCombo.SelectedIndex = vm.SelectedPreset is { } selected
-                ? vm.Presets.IndexOf(selected) + 1
-                : 0;
+            presetCombo.SelectedIndex = vm.SelectedPreset is { } selected ? vm.Presets.IndexOf(selected) + 1 : 0;
             deletePresetButton.Enabled = vm.SelectedPreset is not null;
         }
 
@@ -328,10 +309,7 @@ public static partial class ExportAsDialog
             SyncAll();
         };
 
-        var body = new Panel
-        {
-            Layout = new StackLayout(Orientation.Vertical, ThemeManager.Current.SpacingMd),
-        };
+        var body = new Panel { Layout = new StackLayout(Orientation.Vertical, ThemeManager.Current.SpacingMd) };
         body.Add(new Field { Label = "Preset", Input = presetCombo });
         // Labelled since v0.32: the tour found an unlabelled box here. A name prompt over this dialog
         // (spec §3.4) would be the first modal over a modal in darkfoto; recorded as a finding.
@@ -376,8 +354,7 @@ public static partial class ExportAsDialog
             dialog.IsBusy = true;
             exportButton.IsBusy = true;
             cancelButton.Enabled = false;
-            bool wrote = await ExportAsync(vm, pickPath, report, operations, ct)
-                .ConfigureAwait(true);
+            bool wrote = await ExportAsync(vm, pickPath, report, operations, ct).ConfigureAwait(true);
             if (wrote)
             {
                 // IsOpen = false can fire Closed synchronously (no live FrameScheduler yet, or
@@ -436,12 +413,7 @@ public static partial class ExportAsDialog
         quality.ValueChanged += value => jpeg.Quality = (int)value;
 
         var subsampling = new ComboBox();
-        var values = new[]
-        {
-            ChromaSubsampling.Y420,
-            ChromaSubsampling.Y422,
-            ChromaSubsampling.Y444,
-        };
+        var values = new[] { ChromaSubsampling.Y420, ChromaSubsampling.Y422, ChromaSubsampling.Y444 };
         foreach (var value in values)
             subsampling.Items.Add(value.ToString());
         subsampling.SelectedIndex = Array.IndexOf(values, jpeg.Subsampling);
@@ -451,10 +423,7 @@ public static partial class ExportAsDialog
                 jpeg.Subsampling = values[index];
         };
 
-        var panel = new Panel
-        {
-            Layout = new StackLayout(Orientation.Vertical, ThemeManager.Current.SpacingSm),
-        };
+        var panel = new Panel { Layout = new StackLayout(Orientation.Vertical, ThemeManager.Current.SpacingSm) };
         panel.Add(new Field { Label = "Quality", Input = quality });
         panel.Add(new Field { Label = "Chroma subsampling", Input = subsampling });
         return panel;
@@ -493,10 +462,7 @@ public static partial class ExportAsDialog
         var alpha = new CheckBox { Text = "Keep transparency", IsChecked = png.Alpha };
         alpha.CheckedChanged += value => png.Alpha = value;
 
-        var panel = new Panel
-        {
-            Layout = new StackLayout(Orientation.Vertical, ThemeManager.Current.SpacingSm),
-        };
+        var panel = new Panel { Layout = new StackLayout(Orientation.Vertical, ThemeManager.Current.SpacingSm) };
         panel.Add(new Field { Label = "Depth", Input = depth });
         panel.Add(new Field { Input = alpha });
         return panel;
@@ -526,10 +492,7 @@ public static partial class ExportAsDialog
                 tiff.Depth = depths[index];
         };
 
-        var panel = new Panel
-        {
-            Layout = new StackLayout(Orientation.Vertical, ThemeManager.Current.SpacingSm),
-        };
+        var panel = new Panel { Layout = new StackLayout(Orientation.Vertical, ThemeManager.Current.SpacingSm) };
         panel.Add(new Field { Label = "Compression", Input = compression });
         panel.Add(new Field { Label = "Depth", Input = depth });
         return panel;
@@ -548,10 +511,7 @@ public static partial class ExportAsDialog
         };
         quality.ValueChanged += value => webp.Quality = (int)value;
 
-        var panel = new Panel
-        {
-            Layout = new StackLayout(Orientation.Vertical, ThemeManager.Current.SpacingSm),
-        };
+        var panel = new Panel { Layout = new StackLayout(Orientation.Vertical, ThemeManager.Current.SpacingSm) };
         panel.Add(new Field { Input = lossless });
         panel.Add(new Field { Label = "Quality", Input = quality });
         return panel;

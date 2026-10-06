@@ -48,10 +48,7 @@ public sealed class SelectionModeState : ObservableObject
     /// FR-SEL-04's table: Shift adds, Alt subtracts, Shift+Alt intersects, and neither leaves
     /// <paramref name="baseMode"/> — the options bar's setting — in force. Ctrl carries no meaning here.
     /// </summary>
-    public static SelectionCombineMode Resolve(
-        SelectionCombineMode baseMode,
-        KeyModifiers modifiers
-    )
+    public static SelectionCombineMode Resolve(SelectionCombineMode baseMode, KeyModifiers modifiers)
     {
         bool shift = (modifiers & KeyModifiers.Shift) != 0;
         bool alt = (modifiers & KeyModifiers.Alt) != 0;

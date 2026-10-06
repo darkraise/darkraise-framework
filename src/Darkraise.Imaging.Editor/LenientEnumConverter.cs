@@ -15,11 +15,7 @@ namespace Darkraise.Imaging.Editor;
 public sealed class LenientEnumConverter<TEnum> : JsonConverter<TEnum>
     where TEnum : struct, Enum
 {
-    public override TEnum Read(
-        ref Utf8JsonReader reader,
-        Type typeToConvert,
-        JsonSerializerOptions options
-    )
+    public override TEnum Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         var text = reader.TokenType switch
         {
@@ -28,15 +24,10 @@ public sealed class LenientEnumConverter<TEnum> : JsonConverter<TEnum>
             // accepts the numeric form too, so these three properties must not be the only ones that
             // lose a hand-edited or migration-script value. Enum.TryParse reads a digit string as the
             // underlying value and returns false when it overflows, so no cast can invent a member.
-            JsonTokenType.Number when reader.TryGetInt64(out long numeric) => numeric.ToString(
-                CultureInfo.InvariantCulture
-            ),
+            JsonTokenType.Number when reader.TryGetInt64(out long numeric) => numeric.ToString(CultureInfo.InvariantCulture),
             _ => null,
         };
-        return
-            text is not null
-            && Enum.TryParse<TEnum>(text, ignoreCase: true, out var parsed)
-            && Enum.IsDefined(parsed)
+        return text is not null && Enum.TryParse<TEnum>(text, ignoreCase: true, out var parsed) && Enum.IsDefined(parsed)
             ? parsed
             : default;
     }

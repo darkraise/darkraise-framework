@@ -9,17 +9,9 @@ namespace Darkraise.Imaging.Editor.Ports;
 /// </summary>
 public interface IInpaintPort
 {
-    Task<CommandResult> FillAsync(
-        ContentAwareFillRequest request,
-        IProgress<OperationProgress>? progress,
-        CancellationToken ct
-    );
+    Task<CommandResult> FillAsync(ContentAwareFillRequest request, IProgress<OperationProgress>? progress, CancellationToken ct);
 
-    Task<CommandResult> HealAsync(
-        SpotHealRequest request,
-        IProgress<OperationProgress>? progress,
-        CancellationToken ct
-    );
+    Task<CommandResult> HealAsync(SpotHealRequest request, IProgress<OperationProgress>? progress, CancellationToken ct);
 }
 
 public sealed class DocumentInpaintPort(Document document) : IInpaintPort
@@ -30,9 +22,6 @@ public sealed class DocumentInpaintPort(Document document) : IInpaintPort
         CancellationToken ct
     ) => ContentAwareFill.RunAsync(document, request, progress, ct);
 
-    public Task<CommandResult> HealAsync(
-        SpotHealRequest request,
-        IProgress<OperationProgress>? progress,
-        CancellationToken ct
-    ) => SpotHeal.RunAsync(document, request, progress, ct);
+    public Task<CommandResult> HealAsync(SpotHealRequest request, IProgress<OperationProgress>? progress, CancellationToken ct) =>
+        SpotHeal.RunAsync(document, request, progress, ct);
 }

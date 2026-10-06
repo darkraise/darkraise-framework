@@ -1,6 +1,6 @@
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Ports;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Ops.Paint.Inpainting;
 
 namespace Darkraise.Imaging.Editor;
@@ -17,27 +17,16 @@ public sealed class InpaintRunner(OperationTracker operations, Action<string> re
 {
     private sealed class Job(
         string name,
-        Func<
-            IInpaintPort,
-            IProgress<OperationProgress>?,
-            CancellationToken,
-            Task<CommandResult>
-        > run
+        Func<IInpaintPort, IProgress<OperationProgress>?, CancellationToken, Task<CommandResult>> run
     )
     {
         public string Name { get; } = name;
 
-        public Func<
-            IInpaintPort,
-            IProgress<OperationProgress>?,
-            CancellationToken,
-            Task<CommandResult>
-        > Run { get; } = run;
+        public Func<IInpaintPort, IProgress<OperationProgress>?, CancellationToken, Task<CommandResult>> Run { get; } = run;
 
         public CancellationTokenSource Cts { get; } = new();
 
-        public TaskCompletionSource<bool> Landed { get; } =
-            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<bool> Landed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         // The engine's own task. It completes on the thread pool once the pin is released, so a close can
         // wait for it even after the UI loop has stopped, which the runner's continuation cannot.
@@ -67,10 +56,7 @@ public sealed class InpaintRunner(OperationTracker operations, Action<string> re
         ArgumentNullException.ThrowIfNull(request);
         if (_lanes.ContainsKey(workspace.Surface.Id))
             return Task.FromResult(false);
-        return Enqueue(
-            workspace,
-            new Job("Content-Aware Fill", (port, p, ct) => port.FillAsync(request, p, ct))
-        );
+        return Enqueue(workspace, new Job("Content-Aware Fill", (port, p, ct) => port.FillAsync(request, p, ct)));
     }
 
     /// <summary>Queues a heal behind whatever the document already has. Completes with whether it landed.</summary>
@@ -78,10 +64,7 @@ public sealed class InpaintRunner(OperationTracker operations, Action<string> re
     {
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentNullException.ThrowIfNull(request);
-        return Enqueue(
-            workspace,
-            new Job("Spot Healing", (port, p, ct) => port.HealAsync(request, p, ct))
-        );
+        return Enqueue(workspace, new Job("Spot Healing", (port, p, ct) => port.HealAsync(request, p, ct)));
     }
 
     public Task CancelAndWaitAsync(DocumentId id) =>
@@ -89,8 +72,7 @@ public sealed class InpaintRunner(OperationTracker operations, Action<string> re
 
     // Snapshotted on the caller's thread: after the first await this runs on the thread pool, where the
     // dictionary is not safe to read.
-    public Task CancelAllAndWaitAsync() =>
-        Task.WhenAll(_lanes.Values.ToList().Select(CancelAndWaitAsync));
+    public Task CancelAllAndWaitAsync() => Task.WhenAll(_lanes.Values.ToList().Select(CancelAndWaitAsync));
 
     private static async Task CancelAndWaitAsync(Lane lane)
     {

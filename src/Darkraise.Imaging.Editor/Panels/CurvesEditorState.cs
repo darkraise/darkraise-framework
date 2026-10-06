@@ -30,8 +30,7 @@ public sealed class CurvesEditorState
         };
 
     /// <summary>An untouched channel emits null, which is how the engine spells "no curve here".</summary>
-    public CurvesParameters ToParameters() =>
-        new(Definition(Composite), Definition(Red), Definition(Green), Definition(Blue));
+    public CurvesParameters ToParameters() => new(Definition(Composite), Definition(Red), Definition(Green), Definition(Blue));
 
     public void LoadFrom(CurvesParameters parameters)
     {
@@ -42,6 +41,5 @@ public sealed class CurvesEditorState
         Blue.LoadFrom(parameters.Blue);
     }
 
-    private static CurveDefinition? Definition(CurveModel model) =>
-        model.IsIdentity ? null : model.ToDefinition();
+    private static CurveDefinition? Definition(CurveModel model) => model.IsIdentity ? null : model.ToDefinition();
 }

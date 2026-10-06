@@ -131,10 +131,7 @@ public sealed class DevelopCommandRegistrar(
             {
                 if (CurrentSession() is not { } port)
                     return;
-                var next =
-                    port.CompareMode == DevelopCompareMode.Off
-                        ? DevelopCompareMode.Before
-                        : DevelopCompareMode.Off;
+                var next = port.CompareMode == DevelopCompareMode.Off ? DevelopCompareMode.Before : DevelopCompareMode.Off;
                 // Suppression BRACKETS the toggle, in both directions, because SetCompareAsync awaits and
                 // the message loop runs underneath it. A hover that posted inside that window would land
                 // after the "before" picture on the way in — latest-wins, so the canvas would show the
@@ -194,19 +191,14 @@ public sealed class DevelopCommandRegistrar(
             CommandId.CommitDevelop,
             async () =>
             {
-                if (
-                    getActiveWorkspace() is not { } workspace
-                    || getSession(workspace) is not { } port
-                )
+                if (getActiveWorkspace() is not { } workspace || getSession(workspace) is not { } port)
                     return;
                 onCommittingChanged(true);
                 try
                 {
                     // CommandDispatcher.InvokeAsync carries no token of its own; the cancellation a
                     // person can actually reach is the tracker row's, which the command links below it.
-                    await commit
-                        .ExecuteAsync(workspace, port, CancellationToken.None)
-                        .ConfigureAwait(true);
+                    await commit.ExecuteAsync(workspace, port, CancellationToken.None).ConfigureAwait(true);
                 }
                 finally
                 {
@@ -240,9 +232,7 @@ public sealed class DevelopCommandRegistrar(
     }
 
     private IDocumentDevelopPort? CurrentSession() =>
-        getActiveWorkspace() is { ViewMode: DocumentViewMode.Develop } workspace
-            ? getSession(workspace)
-            : null;
+        getActiveWorkspace() is { ViewMode: DocumentViewMode.Develop } workspace ? getSession(workspace) : null;
 
     private bool HasDocument() => getActiveWorkspace() is not null;
 

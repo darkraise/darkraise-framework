@@ -1,10 +1,7 @@
 // src/Darkraise.Imaging.Editor/Input/CommandDispatcher.cs
 namespace Darkraise.Imaging.Editor.Input;
 
-public sealed class CommandDispatcher(
-    Action<CommandId, Exception>? onError = null,
-    Action<CommandId>? onUnavailable = null
-)
+public sealed class CommandDispatcher(Action<CommandId, Exception>? onError = null, Action<CommandId>? onUnavailable = null)
 {
     private readonly Dictionary<CommandId, (Func<Task> Handler, Func<bool>? CanRun)> _commands = [];
 
@@ -19,8 +16,7 @@ public sealed class CommandDispatcher(
 
     public bool IsRegistered(CommandId id) => _commands.ContainsKey(id);
 
-    public bool CanExecute(CommandId id) =>
-        _commands.TryGetValue(id, out var c) && (c.CanRun?.Invoke() ?? true);
+    public bool CanExecute(CommandId id) => _commands.TryGetValue(id, out var c) && (c.CanRun?.Invoke() ?? true);
 
     public async Task InvokeAsync(CommandId id)
     {

@@ -1,4 +1,8 @@
 ﻿using System.ComponentModel;
+using Darkraise.Imaging;
+using Darkraise.Imaging.Compositing;
+using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Documents.Commands;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Controls;
 using Darkraise.Imaging.Editor.Dialogs;
@@ -6,10 +10,6 @@ using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Editor.Tools;
-using Darkraise.Imaging;
-using Darkraise.Imaging.Compositing;
-using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Documents.Commands;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Ops.Paint;
@@ -47,9 +47,7 @@ public sealed class ImageEditorWorkspace : IDisposable
     {
         ArgumentNullException.ThrowIfNull(session);
         if (session.Workspace is not null)
-            throw new InvalidOperationException(
-                "This session already has a workspace; a session holds one (editor spec §10.2)."
-            );
+            throw new InvalidOperationException("This session already has a workspace; a session holds one (editor spec §10.2).");
         Session = session;
         session.Workspace = this;
         var host = session.Host;
@@ -203,34 +201,22 @@ public sealed class ImageEditorWorkspace : IDisposable
 
         commands.Register(
             CommandId.NewLayer,
-            () =>
-                layersModel is { } m
-                    ? m.AddEmptyLayerAsync(CancellationToken.None)
-                    : Task.CompletedTask,
+            () => layersModel is { } m ? m.AddEmptyLayerAsync(CancellationToken.None) : Task.CompletedTask,
             () => layersModel is not null
         );
         commands.Register(
             CommandId.DuplicateLayer,
-            () =>
-                layersModel is { } m
-                    ? m.DuplicateSelectedAsync(CancellationToken.None)
-                    : Task.CompletedTask,
+            () => layersModel is { } m ? m.DuplicateSelectedAsync(CancellationToken.None) : Task.CompletedTask,
             HasLayerSelection
         );
         commands.Register(
             CommandId.DeleteLayer,
-            () =>
-                layersModel is { } m
-                    ? m.DeleteSelectedAsync(CancellationToken.None)
-                    : Task.CompletedTask,
+            () => layersModel is { } m ? m.DeleteSelectedAsync(CancellationToken.None) : Task.CompletedTask,
             HasLayerSelection
         );
         commands.Register(
             CommandId.GroupLayers,
-            () =>
-                layersModel is { } m
-                    ? m.GroupSelectedAsync(CancellationToken.None)
-                    : Task.CompletedTask,
+            () => layersModel is { } m ? m.GroupSelectedAsync(CancellationToken.None) : Task.CompletedTask,
             HasLayerSelection
         );
         commands.Register(
@@ -246,40 +232,27 @@ public sealed class ImageEditorWorkspace : IDisposable
         // apart — and so a row is never offered where the engine is about to throw.
         commands.Register(
             CommandId.MergeDown,
-            () =>
-                layersModel is { } m
-                    ? m.MergeDownAsync(CancellationToken.None)
-                    : Task.CompletedTask,
+            () => layersModel is { } m ? m.MergeDownAsync(CancellationToken.None) : Task.CompletedTask,
             () => layersModel is { CanMergeDown: true }
         );
         commands.Register(
             CommandId.MergeVisible,
-            () =>
-                layersModel is { } m
-                    ? m.MergeVisibleAsync(CancellationToken.None)
-                    : Task.CompletedTask,
+            () => layersModel is { } m ? m.MergeVisibleAsync(CancellationToken.None) : Task.CompletedTask,
             () => layersModel is { CanMergeVisible: true }
         );
         commands.Register(
             CommandId.Flatten,
-            () =>
-                layersModel is { } m ? m.FlattenAsync(CancellationToken.None) : Task.CompletedTask,
+            () => layersModel is { } m ? m.FlattenAsync(CancellationToken.None) : Task.CompletedTask,
             () => layersModel is not null
         );
         commands.Register(
             CommandId.Rasterize,
-            () =>
-                layersModel is { } m
-                    ? m.RasterizeSelectedAsync(CancellationToken.None)
-                    : Task.CompletedTask,
+            () => layersModel is { } m ? m.RasterizeSelectedAsync(CancellationToken.None) : Task.CompletedTask,
             () => layersModel is { CanRasterizeSelection: true }
         );
         commands.Register(
             CommandId.ClipToBelow,
-            () =>
-                layersModel is { } m
-                    ? m.ToggleClipToBelowAsync(CancellationToken.None)
-                    : Task.CompletedTask,
+            () => layersModel is { } m ? m.ToggleClipToBelowAsync(CancellationToken.None) : Task.CompletedTask,
             HasLayerSelection
         );
 
@@ -294,42 +267,27 @@ public sealed class ImageEditorWorkspace : IDisposable
 
         commands.Register(
             CommandId.RotateLayer90Cw,
-            () =>
-                layersModel is { } m
-                    ? m.RotateSelectedAsync(RotationKind.Cw90, CancellationToken.None)
-                    : Task.CompletedTask,
+            () => layersModel is { } m ? m.RotateSelectedAsync(RotationKind.Cw90, CancellationToken.None) : Task.CompletedTask,
             CanTransformLayerSelection
         );
         commands.Register(
             CommandId.RotateLayer90Ccw,
-            () =>
-                layersModel is { } m
-                    ? m.RotateSelectedAsync(RotationKind.Ccw90, CancellationToken.None)
-                    : Task.CompletedTask,
+            () => layersModel is { } m ? m.RotateSelectedAsync(RotationKind.Ccw90, CancellationToken.None) : Task.CompletedTask,
             CanTransformLayerSelection
         );
         commands.Register(
             CommandId.RotateLayer180,
-            () =>
-                layersModel is { } m
-                    ? m.RotateSelectedAsync(RotationKind.Half, CancellationToken.None)
-                    : Task.CompletedTask,
+            () => layersModel is { } m ? m.RotateSelectedAsync(RotationKind.Half, CancellationToken.None) : Task.CompletedTask,
             CanTransformLayerSelection
         );
         commands.Register(
             CommandId.FlipLayerHorizontal,
-            () =>
-                layersModel is { } m
-                    ? m.FlipSelectedAsync(FlipAxis.Horizontal, CancellationToken.None)
-                    : Task.CompletedTask,
+            () => layersModel is { } m ? m.FlipSelectedAsync(FlipAxis.Horizontal, CancellationToken.None) : Task.CompletedTask,
             CanTransformLayerSelection
         );
         commands.Register(
             CommandId.FlipLayerVertical,
-            () =>
-                layersModel is { } m
-                    ? m.FlipSelectedAsync(FlipAxis.Vertical, CancellationToken.None)
-                    : Task.CompletedTask,
+            () => layersModel is { } m ? m.FlipSelectedAsync(FlipAxis.Vertical, CancellationToken.None) : Task.CompletedTask,
             CanTransformLayerSelection
         );
 
@@ -343,10 +301,7 @@ public sealed class ImageEditorWorkspace : IDisposable
         // through the closure for the same reason the Layer menu's own registrations above do.
         var adjustmentCoordinator = new AdjustmentCoordinator(
             new ActiveDocumentEditPort(() => host.Documents.Active?.Surface.Edit),
-            () =>
-                layersModel?.SelectedIds is [var onlySelectedForAdjustment]
-                    ? onlySelectedForAdjustment
-                    : (LayerId?)null,
+            () => layersModel?.SelectedIds is [var onlySelectedForAdjustment] ? onlySelectedForAdjustment : (LayerId?)null,
             id => layersModel?.Select(id, additive: false)
         );
         adjustmentCoordinator.Register(commands);
@@ -373,17 +328,14 @@ public sealed class ImageEditorWorkspace : IDisposable
 
         // Doc 04 / spec §4: AddLayerMaskCommand(FromSelection) refuses with no active selection, and this
         // is disabled in that state too, so the refusal is a backstop rather than the primary answer.
-        bool CanAddMaskFromSelection() =>
-            CanAddMask() && (host.Documents.Active?.Surface.Selection.HasSelection ?? false);
+        bool CanAddMaskFromSelection() => CanAddMask() && (host.Documents.Active?.Surface.Selection.HasSelection ?? false);
 
         bool HasSelectedMask() => FirstSelectedMaskRow() is { HasMask: true };
 
         // ApplyLayerMaskCommand refuses anything that is not a raster layer (MaskCommands.cs:61-65). An
         // adjustment layer's built-in mask (doc 02, spec §3.6) has HasMask true too, which is exactly the
         // case IsAdjustment exists to catch here — IsGroup alone would miss it.
-        bool CanApplyMask() =>
-            FirstSelectedMaskRow()
-                is { HasMask: true, IsGroup: false, IsAdjustment: false, IsRaster: true };
+        bool CanApplyMask() => FirstSelectedMaskRow() is { HasMask: true, IsGroup: false, IsAdjustment: false, IsRaster: true };
 
         // Neither of the menu's other two feeders — OnLayerSelectionChanged (SelectedIds) and
         // OnHistoryChangedForMenu — fires from a mask edit alone: it changes neither the selection nor
@@ -400,26 +352,17 @@ public sealed class ImageEditorWorkspace : IDisposable
 
         commands.Register(
             CommandId.AddLayerMaskRevealAll,
-            () =>
-                RunMaskOpAsync(m =>
-                    m.AddMaskAsync(new MaskInitialContent.RevealAll(), CancellationToken.None)
-                ),
+            () => RunMaskOpAsync(m => m.AddMaskAsync(new MaskInitialContent.RevealAll(), CancellationToken.None)),
             CanAddMask
         );
         commands.Register(
             CommandId.AddLayerMaskHideAll,
-            () =>
-                RunMaskOpAsync(m =>
-                    m.AddMaskAsync(new MaskInitialContent.HideAll(), CancellationToken.None)
-                ),
+            () => RunMaskOpAsync(m => m.AddMaskAsync(new MaskInitialContent.HideAll(), CancellationToken.None)),
             CanAddMask
         );
         commands.Register(
             CommandId.AddLayerMaskFromSelection,
-            () =>
-                RunMaskOpAsync(m =>
-                    m.AddMaskAsync(new MaskInitialContent.FromSelection(), CancellationToken.None)
-                ),
+            () => RunMaskOpAsync(m => m.AddMaskAsync(new MaskInitialContent.FromSelection(), CancellationToken.None)),
             CanAddMaskFromSelection
         );
         commands.Register(
@@ -464,10 +407,7 @@ public sealed class ImageEditorWorkspace : IDisposable
         // (AdjustmentCoordinator.CommandFor), never touches the active document itself, so there is
         // nothing here that a document switch could leave stale. Built once and disposed with the
         // window, same as ColorPanelAttachment.
-        var adjustmentsPanelAttachment = AdjustmentsPanelView.Attach(
-            panels.AdjustmentsHost,
-            commands
-        );
+        var adjustmentsPanelAttachment = AdjustmentsPanelView.Attach(panels.AdjustmentsHost, commands);
 
         // FR-UI-08. The persisted layout is applied BEFORE anything subscribes below, so restoring a
         // saved state cannot echo back through the handlers as a fresh write or reach a menu refresher
@@ -491,13 +431,7 @@ public sealed class ImageEditorWorkspace : IDisposable
         // doc comment records. Clamped on the way in because settings.json is a user-editable file and
         // DockPane's Extent setter does not clamp; only its resize grip does.
         panels.Pane.Extent = Math.Clamp(
-            (int)
-                Math.Round(
-                    panelLayout.WidthOrDefault(
-                        PanelRegionView.RegionId,
-                        PanelRegionView.DefaultExtentPx
-                    )
-                ),
+            (int)Math.Round(panelLayout.WidthOrDefault(PanelRegionView.RegionId, PanelRegionView.DefaultExtentPx)),
             panels.Pane.MinExtent,
             panels.Pane.MaxExtent
         );
@@ -509,9 +443,7 @@ public sealed class ImageEditorWorkspace : IDisposable
         panels.HistoryGroup.IsOpen = !panelLayout.IsCollapsed(PanelRegionView.HistoryPanelId);
         panels.ColorGroup.IsOpen = !panelLayout.IsCollapsed(PanelRegionView.ColorPanelId);
         panels.PropertiesGroup.IsOpen = !panelLayout.IsCollapsed(PanelRegionView.PropertiesPanelId);
-        panels.AdjustmentsGroup.IsOpen = !panelLayout.IsCollapsed(
-            PanelRegionView.AdjustmentsPanelId
-        );
+        panels.AdjustmentsGroup.IsOpen = !panelLayout.IsCollapsed(PanelRegionView.AdjustmentsPanelId);
 
         // A panel is on screen only when BOTH the region and its own group are open — both groups live in
         // ONE DockPane, so a closed pane hides an expanded group just as thoroughly as collapsing it
@@ -581,8 +513,7 @@ public sealed class ImageEditorWorkspace : IDisposable
         // (OpenChanged is its only event), so the shell samples Extent at the defined moments
         // PanelLayoutController's doc comment names — here on every open/close, and at teardown through
         // PanelLayoutAttachment below, which is also the shutdown path.
-        void SamplePaneWidth() =>
-            panelLayout.SetWidth(PanelRegionView.RegionId, panels.Pane.Extent);
+        void SamplePaneWidth() => panelLayout.SetWidth(PanelRegionView.RegionId, panels.Pane.Extent);
 
         void OnPaneOpenChanged(bool open)
         {
@@ -595,8 +526,7 @@ public sealed class ImageEditorWorkspace : IDisposable
         // none for Develop, which is reached by switching view rather than by opening a panel. The write
         // is the whole point — ApplyViewMode re-asserts the Develop group's IsOpen on every entry, so
         // without it a group the person collapsed in-session would spring open again on the next one.
-        void OnDevelopGroupOpenChanged(bool open) =>
-            panelLayout.SetCollapsed(PanelRegionView.DevelopPanelId, !open);
+        void OnDevelopGroupOpenChanged(bool open) => panelLayout.SetCollapsed(PanelRegionView.DevelopPanelId, !open);
 
         void OnLayersGroupOpenChanged(bool open)
         {
@@ -656,10 +586,7 @@ public sealed class ImageEditorWorkspace : IDisposable
         // Content-aware fills and spot heals run in the background, one at a time per document, with
         // their progress in the status bar. A close waits for a document's running one to release its
         // pinned revision, and the Fill row greys while any is queued.
-        var inpaints = new InpaintRunner(
-            operations,
-            message => postToUi(() => editorStatus.Message = message)
-        );
+        var inpaints = new InpaintRunner(operations, message => postToUi(() => editorStatus.Message = message));
         inpaints.Changed += RefreshAvailability;
         bool lastSampleAllLayers = false;
 
@@ -757,9 +684,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                     ),
                 () => host.Documents.Active?.Surface.Gradient,
                 request =>
-                    host.Documents.Active is { } workspace
-                        ? inpaints.HealAsync(workspace, request)
-                        : Task.FromResult(false),
+                    host.Documents.Active is { } workspace ? inpaints.HealAsync(workspace, request) : Task.FromResult(false),
                 () => layersModel?.SelectNextAddedLayers(),
                 IsQuickMask: () => quickMaskToggle?.IsOn ?? false
             ),
@@ -784,16 +709,10 @@ public sealed class ImageEditorWorkspace : IDisposable
             () => host.Settings.Current.ToolOptions.QuickMask,
             () => tools.AnyStrokeInFlight,
             message => postToUi(() => editorStatus.Message = message),
-            () =>
-                developSessions?.IsDeveloping(host.Documents.Active) != true
-                && !(liveTransform?.IsActive ?? false)
+            () => developSessions?.IsDeveloping(host.Documents.Active) != true && !(liveTransform?.IsActive ?? false)
         );
         quickMaskToggle = quickMask;
-        commands.Register(
-            CommandId.ToolQuickMask,
-            quickMask.ToggleAsync,
-            () => quickMask.CanToggle
-        );
+        commands.Register(CommandId.ToolQuickMask, quickMask.ToggleAsync, () => quickMask.CanToggle);
 
         // The six ids below were bound in ShortcutTable and MenuBarBuilder from the moment the shell
         // was built, and registered by nothing — so Ctrl+A, Ctrl+D, Ctrl+Shift+I and Ctrl+H were dead
@@ -852,14 +771,12 @@ public sealed class ImageEditorWorkspace : IDisposable
                     or CommandId.ResetDevelop
                     or CommandId.ToggleDevelopCompare
                     or CommandId.ToggleDevelopCrop;
-        session.ReportUnavailable = id =>
-            postToUi(() => editorStatus.Message = Unavailable.Message(id, ReasonUnavailable(id)));
+        session.ReportUnavailable = id => postToUi(() => editorStatus.Message = Unavailable.Message(id, ReasonUnavailable(id)));
         sayStatus = message => editorStatus.Message = message;
 
         // A zoom made mid-transform changes how many document pixels the handles' 8 px grab radius
         // covers; read once at Begin, it went stale (v0.32, B21).
-        canvas.ViewChanged += (_, _) =>
-            freeTransform.SetViewScale(canvas.Workspace?.View.Scale ?? 1.0);
+        canvas.ViewChanged += (_, _) => freeTransform.SetViewScale(canvas.Workspace?.View.Scale ?? 1.0);
 
         var selectionCommands = new SelectionCommandRegistrar(
             commands,
@@ -937,11 +854,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             // coordinator for the ACTIVE document's open session, so the registrar can no longer be
             // constructed until there is a coordinator to ask.
             developSessions.SessionFor,
-            new EditInEditorCommand(
-                developSessions.ExitAfterCommit,
-                host.ReportWarning,
-                operations
-            ),
+            new EditInEditorCommand(developSessions.ExitAfterCommit, host.ReportWarning, operations),
             canvas.InvalidateOverlay,
             // Both reach the preset browser the coordinator privately owns (ruling R21 keeps it private:
             // one poster, or the next slider nudge silently reverts the preset). Delegates, like the two
@@ -1000,9 +913,7 @@ public sealed class ImageEditorWorkspace : IDisposable
         // options view-model stores it — so nothing here touches a document or spends an undo step.
         async Task ShowGradientEditorAsync(GradientOptionsViewModel gradient)
         {
-            var seed =
-                gradient.Authored
-                ?? new GradientStopModel(toolColors.Foreground, toolColors.Background);
+            var seed = gradient.Authored ?? new GradientStopModel(toolColors.Foreground, toolColors.Background);
             var edited = await GradientEditorDialog
                 .EditAsync(host.DialogHost(), seed, CancellationToken.None)
                 .ConfigureAwait(true);
@@ -1075,9 +986,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             var view = workspace.View;
             var settings = host.Settings.Current.View;
             return new RulerView(
-                orientation == RulerOrientation.Horizontal
-                    ? view.DocumentOrigin.X
-                    : view.DocumentOrigin.Y,
+                orientation == RulerOrientation.Horizontal ? view.DocumentOrigin.X : view.DocumentOrigin.Y,
                 view.Scale,
                 workspace.Surface.Ppi,
                 settings.RulerUnits
@@ -1121,10 +1030,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 DocumentCommand? command = drop.Action switch
                 {
                     GuideDropAction.Add => new AddGuideCommand(drop.Guide),
-                    GuideDropAction.Move => new MoveGuideCommand(
-                        drop.Guide.Id,
-                        drop.Guide.Position
-                    ),
+                    GuideDropAction.Move => new MoveGuideCommand(drop.Guide.Id, drop.Guide.Position),
                     GuideDropAction.Delete => new DeleteGuideCommand(drop.Guide.Id),
                     _ => null,
                 };
@@ -1142,11 +1048,7 @@ public sealed class ImageEditorWorkspace : IDisposable
         canvas.Grid = () =>
         {
             var view = host.Settings.Current.View;
-            return new CanvasGrid(
-                view.GridVisible,
-                view.GridSpacingDocumentPx,
-                view.GridSubdivisions
-            );
+            return new CanvasGrid(view.GridVisible, view.GridSpacingDocumentPx, view.GridSubdivisions);
         };
 
         // A guide runs PERPENDICULAR to the band it came out of, so its position is a coordinate on that
@@ -1156,10 +1058,7 @@ public sealed class ImageEditorWorkspace : IDisposable
         {
             if (canvas.Workspace is not { } workspace)
                 return;
-            var orientation =
-                from == RulerOrientation.Horizontal
-                    ? GuideOrientation.Horizontal
-                    : GuideOrientation.Vertical;
+            var orientation = from == RulerOrientation.Horizontal ? GuideOrientation.Horizontal : GuideOrientation.Vertical;
             switch (phase)
             {
                 case RulerDragPhase.Begin:
@@ -1211,12 +1110,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             CommandId.ToggleGuides,
             () =>
             {
-                host.Settings.Update(s =>
-                    s with
-                    {
-                        View = s.View with { GuidesVisible = !s.View.GuidesVisible },
-                    }
-                );
+                host.Settings.Update(s => s with { View = s.View with { GuidesVisible = !s.View.GuidesVisible } });
                 canvas.Invalidate();
                 return Task.CompletedTask;
             }
@@ -1225,12 +1119,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             CommandId.ToggleGrid,
             () =>
             {
-                host.Settings.Update(s =>
-                    s with
-                    {
-                        View = s.View with { GridVisible = !s.View.GridVisible },
-                    }
-                );
+                host.Settings.Update(s => s with { View = s.View with { GridVisible = !s.View.GridVisible } });
                 canvas.Invalidate();
                 return Task.CompletedTask;
             }
@@ -1266,10 +1155,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             // mode: two accounts of "is this document developing" would eventually disagree, and the
             // one that decides whether a key fires has to be the one the develop panel itself follows.
             // Read lazily like every other getter here, because the document switch replaces it.
-            () =>
-                developSessions.IsDeveloping(host.Documents.Active)
-                    ? ShortcutScope.Develop
-                    : ShortcutScope.Canvas,
+            () => developSessions.IsDeveloping(host.Documents.Active) ? ShortcutScope.Develop : ShortcutScope.Canvas,
             id => session.ReportUnavailable?.Invoke(id),
             host.IsModalOpen
         );
@@ -1321,9 +1207,7 @@ public sealed class ImageEditorWorkspace : IDisposable
         }
 
         host.Settings.Changed += OnEditorSettingsChanged;
-        var settingsAttachment = new Attachment(() =>
-            host.Settings.Changed -= OnEditorSettingsChanged
-        );
+        var settingsAttachment = new Attachment(() => host.Settings.Changed -= OnEditorSettingsChanged);
 
         // Doc 12: changing the active document is a workspace lifecycle operation, not a view swap. Only
         // the active workspace may hold a subscribed frame pump and the canvas's retained bitmap, so the
@@ -1384,10 +1268,7 @@ public sealed class ImageEditorWorkspace : IDisposable
         // that gap on its own. This call is kept deliberately rather than removed: it is narrowly
         // scoped, it is what the on-screen check exercises, and the framework walk-up handles growth
         // only (never shrinkage) and skips a walk-up it has already tried at this exact size.
-        async Task SyncPropertiesAndRelayout(
-            LayersPanelViewModel layers,
-            PropertiesPanelViewModel props
-        )
+        async Task SyncPropertiesAndRelayout(LayersPanelViewModel layers, PropertiesPanelViewModel props)
         {
             // A sync must never crash the shell (global constraint). Swallowed rather than routed
             // to reportError, matching AdjustmentSelectionBinder.SyncAsync's own remarks on its
@@ -1522,10 +1403,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 if (incoming is not null && !historyDetached)
                 {
                     historyModel = new HistoryPanelViewModel(incoming.Surface.History);
-                    historyViewAttachment = HistoryPanelView.Attach(
-                        panels.HistoryHost,
-                        historyModel
-                    );
+                    historyViewAttachment = HistoryPanelView.Attach(panels.HistoryHost, historyModel);
                 }
             });
 
@@ -1541,14 +1419,8 @@ public sealed class ImageEditorWorkspace : IDisposable
                 propertiesViewAttachment = null;
                 if (incoming is not null && !propertiesDetached)
                 {
-                    propertiesModel = new PropertiesPanelViewModel(
-                        incoming.Surface.Scrub,
-                        incoming.Surface.Histogram
-                    );
-                    propertiesViewAttachment = PropertiesPanelView.Attach(
-                        panels.PropertiesHost,
-                        propertiesModel
-                    );
+                    propertiesModel = new PropertiesPanelViewModel(incoming.Surface.Scrub, incoming.Surface.Histogram);
+                    propertiesViewAttachment = PropertiesPanelView.Attach(panels.PropertiesHost, propertiesModel);
 
                     // The layers closure above already ran SelectTopLayerIfNoneSelected, which
                     // fired OnLayerSelectionChanged — but propertiesModel was still the OUTGOING
@@ -1610,11 +1482,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             editorStatus.ZoomPercent = (incoming?.View.Scale ?? 1.0) * 100.0;
             editorStatus.Document = incoming is null
                 ? null
-                : new DocumentStatus(
-                    incoming.Surface.CanvasSize,
-                    incoming.Surface.Depth,
-                    incoming.Surface.Profile
-                );
+                : new DocumentStatus(incoming.Surface.CanvasSize, incoming.Surface.Depth, incoming.Surface.Profile);
 
             // Repoint the menu's history subscription and re-evaluate the whole bar. Both halves are
             // needed: a switch changes Undo's answer immediately, and the incoming document's own log is
@@ -1693,9 +1561,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 CommandId.ToggleLayerMaskEnabled => FirstSelectedMaskRow() is { MaskEnabled: true }
                     ? "Disable Layer Mask"
                     : "Enable Layer Mask",
-                CommandId.ToggleLayerMaskLinked => FirstSelectedMaskRow() is { MaskLinked: true }
-                    ? "Unlink"
-                    : "Link",
+                CommandId.ToggleLayerMaskLinked => FirstSelectedMaskRow() is { MaskLinked: true } ? "Unlink" : "Link",
                 _ => null,
             };
 
@@ -1894,17 +1760,10 @@ public sealed class ImageEditorWorkspace : IDisposable
     /// </summary>
     private sealed class ActiveDocumentEditPort(Func<ILayerEditPort?> resolve) : ILayerEditPort
     {
-        public Task<CommandResult> ExecuteAsync(
-            DocumentCommand command,
-            CancellationToken ct = default
-        ) =>
+        public Task<CommandResult> ExecuteAsync(DocumentCommand command, CancellationToken ct = default) =>
             resolve() is { } port
                 ? port.ExecuteAsync(command, ct)
-                : Task.FromResult(
-                    CommandResult.Fail(
-                        new CommandFailure("NoActiveDocument", "Open a picture first.")
-                    )
-                );
+                : Task.FromResult(CommandResult.Fail(new CommandFailure("NoActiveDocument", "Open a picture first.")));
 
         public IDisposable BeginHistoryGroup(string displayName) =>
             resolve()?.BeginHistoryGroup(displayName) ?? NoOpGroup.Instance;

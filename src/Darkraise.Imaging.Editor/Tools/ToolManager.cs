@@ -36,8 +36,7 @@ public sealed class ToolManager
     /// A brush, pencil or eraser stroke is live or still committing, whichever tool is active now: a tool
     /// switch cancels a live stroke but leaves a released one committing (v0.34 D101).
     /// </summary>
-    public bool AnyStrokeInFlight =>
-        _tools.Values.Any(t => t is BrushToolController { IsStroking: true });
+    public bool AnyStrokeInFlight => _tools.Values.Any(t => t is BrushToolController { IsStroking: true });
 
     public ToolManager(
         CommandDispatcher dispatcher,
@@ -78,12 +77,7 @@ public sealed class ToolManager
                     report,
                     onColorSettled
                 ),
-                ToolId.Eraser => new BrushToolController(
-                    id,
-                    BrushToolKind.Eraser,
-                    new BrushOptionsViewModel(id),
-                    report
-                ),
+                ToolId.Eraser => new BrushToolController(id, BrushToolKind.Eraser, new BrushOptionsViewModel(id), report),
                 ToolId.Clone => new CloneToolController(id, new CloneOptionsViewModel(), report),
                 ToolId.HealingBrush => new CloneToolController(
                     id,
@@ -91,49 +85,22 @@ public sealed class ToolManager
                     report,
                     BrushToolKind.HealingBrush
                 ),
-                ToolId.SpotHeal => new SpotHealToolController(
-                    id,
-                    new SpotHealOptionsViewModel(),
-                    report
-                ),
+                ToolId.SpotHeal => new SpotHealToolController(id, new SpotHealOptionsViewModel(), report),
                 ToolId.Eyedropper => new EyedropperToolController(),
                 // One SelectionModeState shared across every selection tool, unlike the per-tool
                 // options view-models above: FR-SEL-04's boolean mode is a property of the SELECTION,
                 // not of whichever tool is drawing it, and Photoshop carries it across a tool switch.
                 ToolId.MarqueeRect => new MarqueeToolController(id, ellipse: false, _modes, report),
-                ToolId.MarqueeEllipse => new MarqueeToolController(
-                    id,
-                    ellipse: true,
-                    _modes,
-                    report
-                ),
+                ToolId.MarqueeEllipse => new MarqueeToolController(id, ellipse: true, _modes, report),
                 ToolId.Lasso => new LassoToolController(id, polygonal: false, _modes, report),
                 ToolId.PolygonLasso => new LassoToolController(id, polygonal: true, _modes, report),
-                ToolId.Wand => new WandToolController(
-                    id,
-                    new WandOptionsViewModel(),
-                    _modes,
-                    report
-                ),
+                ToolId.Wand => new WandToolController(id, new WandOptionsViewModel(), _modes, report),
                 ToolId.Move => new MoveToolController(id, new MoveOptionsViewModel(), report),
                 ToolId.Type => new TypeToolController(id, new TextOptionsViewModel(), report),
                 ToolId.Shapes => new ShapesToolController(id, new ShapeOptionsViewModel(), report),
-                ToolId.Gradient => new GradientToolController(
-                    id,
-                    new GradientOptionsViewModel(),
-                    report
-                ),
-                ToolId.PaintBucket => new PaintBucketToolController(
-                    id,
-                    new BucketOptionsViewModel(),
-                    report
-                ),
-                ToolId.Crop => new CropToolController(
-                    id,
-                    new CropOptionsViewModel(),
-                    report,
-                    postToUi
-                ),
+                ToolId.Gradient => new GradientToolController(id, new GradientOptionsViewModel(), report),
+                ToolId.PaintBucket => new PaintBucketToolController(id, new BucketOptionsViewModel(), report),
+                ToolId.Crop => new CropToolController(id, new CropOptionsViewModel(), report, postToUi),
                 _ => new PlaceholderToolController(id),
             };
 
@@ -157,14 +124,10 @@ public sealed class ToolManager
         // Every id is checked before any of them is bound, so a collision cannot leave the rail half
         // attached: the groups Register had already reached would keep routing here while the rest
         // stayed with whoever holds the colliding one.
-        var commandIds = Rail.Select(g => g.Command)
-            .Append(CommandId.BrushLarger)
-            .Append(CommandId.BrushSmaller);
+        var commandIds = Rail.Select(g => g.Command).Append(CommandId.BrushLarger).Append(CommandId.BrushSmaller);
         foreach (var id in commandIds)
             if (_dispatcher.IsRegistered(id))
-                throw new InvalidOperationException(
-                    $"Command '{id}' is already registered; detach its current owner first."
-                );
+                throw new InvalidOperationException($"Command '{id}' is already registered; detach its current owner first.");
 
         foreach (var group in Rail)
         {
@@ -235,8 +198,7 @@ public sealed class ToolManager
     /// and otherwise the one this group was last left on. The rail reads it to keep each slot's icon and
     /// tooltip naming the variant actually in force, which through v0.5 they did not.
     /// </summary>
-    public ToolId CurrentInGroup(string key) =>
-        _lastUsedInGroup.TryGetValue(key, out var id) ? id : Active.Id;
+    public ToolId CurrentInGroup(string key) => _lastUsedInGroup.TryGetValue(key, out var id) ? id : Active.Id;
 
     /// <summary>
     /// Abandon whatever gesture the active tool has open — a half-drawn marquee, a live stroke, a move
@@ -291,12 +253,7 @@ public sealed class ToolManager
     private static ImmutableArray<ToolGroup> BuildRail() =>
         [
             new(ToolId.Move, [ToolId.Move], "V", CommandId.ToolMove),
-            new(
-                ToolId.MarqueeRect,
-                [ToolId.MarqueeRect, ToolId.MarqueeEllipse],
-                "M",
-                CommandId.ToolMarquee
-            ),
+            new(ToolId.MarqueeRect, [ToolId.MarqueeRect, ToolId.MarqueeEllipse], "M", CommandId.ToolMarquee),
             new(ToolId.Lasso, [ToolId.Lasso, ToolId.PolygonLasso], "L", CommandId.ToolLasso),
             new(ToolId.Wand, [ToolId.Wand], "W", CommandId.ToolWand),
             new(ToolId.Crop, [ToolId.Crop], "C", CommandId.ToolCrop),
@@ -306,22 +263,12 @@ public sealed class ToolManager
             new(ToolId.Brush, [ToolId.Brush, ToolId.Pencil], "B", CommandId.ToolBrush),
             new(ToolId.Eraser, [ToolId.Eraser], "E", CommandId.ToolEraser),
             new(ToolId.Clone, [ToolId.Clone], "S", CommandId.ToolClone),
-            new(
-                ToolId.SpotHeal,
-                [ToolId.SpotHeal, ToolId.HealingBrush],
-                "J",
-                CommandId.ToolSpotHeal
-            ),
+            new(ToolId.SpotHeal, [ToolId.SpotHeal, ToolId.HealingBrush], "J", CommandId.ToolSpotHeal),
             new(ToolId.Type, [ToolId.Type], "T", CommandId.ToolType),
             // Two variants on one chord, the mechanism marquee, lasso and brush/pencil already use.
             // Gradient is primary because it is the one people reach for more often, which is also
             // Photoshop's ordering.
-            new(
-                ToolId.Gradient,
-                [ToolId.Gradient, ToolId.PaintBucket],
-                "G",
-                CommandId.ToolBucketGradient
-            ),
+            new(ToolId.Gradient, [ToolId.Gradient, ToolId.PaintBucket], "G", CommandId.ToolBucketGradient),
             new(ToolId.Eyedropper, [ToolId.Eyedropper], "I", CommandId.ToolEyedropper),
             new(ToolId.Shapes, [ToolId.Shapes], "U", CommandId.ToolShapes),
             new(ToolId.Hand, [ToolId.Hand], "H", CommandId.ToolHand),

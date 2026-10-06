@@ -161,13 +161,11 @@ public sealed class RulerControl : Control
     // The framework declares these hooks protected internal, which across an assembly boundary an
     // override may only narrow to protected (CS0507) — so they cannot be driven from the test project
     // directly. Each forwards to an internal twin that carries the work, exactly as CanvasControl does.
-    protected override void OnMouseDown(MouseButton button, int x, int y) =>
-        HandleMouseDown(button, x, y);
+    protected override void OnMouseDown(MouseButton button, int x, int y) => HandleMouseDown(button, x, y);
 
     protected override void OnMouseMove(int x, int y) => HandleMouseMove(x, y);
 
-    protected override void OnMouseUp(MouseButton button, int x, int y) =>
-        HandleMouseUp(button, x, y);
+    protected override void OnMouseUp(MouseButton button, int x, int y) => HandleMouseUp(button, x, y);
 
     internal void HandleMouseDown(MouseButton button, int x, int y)
     {
@@ -210,13 +208,7 @@ public sealed class RulerControl : Control
     protected override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
         ArgumentNullException.ThrowIfNull(ctx);
-        ctx.FillRectangle(
-            contentArea.X,
-            contentArea.Y,
-            contentArea.Width,
-            contentArea.Height,
-            Band
-        );
+        ctx.FillRectangle(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height, Band);
 
         if (View?.Invoke() is not { } view)
             return;
@@ -234,23 +226,10 @@ public sealed class RulerControl : Control
         double lead = LeadDip;
 
         foreach (
-            var tick in RulerScale.Ticks(
-                view.OriginDocumentPx,
-                (lengthDip - lead) * DpiScale,
-                view.Scale,
-                view.Unit,
-                view.Ppi
-            )
+            var tick in RulerScale.Ticks(view.OriginDocumentPx, (lengthDip - lead) * DpiScale, view.Scale, view.Unit, view.Ppi)
         )
         {
-            float offset = (float)
-                RulerScale.OffsetDip(
-                    tick.DocumentPosition,
-                    view.OriginDocumentPx,
-                    view.Scale,
-                    lead,
-                    DpiScale
-                );
+            float offset = (float)RulerScale.OffsetDip(tick.DocumentPosition, view.OriginDocumentPx, view.Scale, lead, DpiScale);
             if (offset < 0 || offset > lengthDip)
                 continue;
 
@@ -258,13 +237,7 @@ public sealed class RulerControl : Control
             if (horizontal)
             {
                 float x = contentArea.X + offset;
-                ctx.DrawLine(
-                    x,
-                    contentArea.Y + contentArea.Height - length,
-                    x,
-                    contentArea.Y + contentArea.Height,
-                    TickInk
-                );
+                ctx.DrawLine(x, contentArea.Y + contentArea.Height - length, x, contentArea.Y + contentArea.Height, TickInk);
                 if (tick.Label is { } label)
                     ctx.DrawText(
                         label,
@@ -283,13 +256,7 @@ public sealed class RulerControl : Control
             else
             {
                 float y = contentArea.Y + offset;
-                ctx.DrawLine(
-                    contentArea.X + contentArea.Width - length,
-                    y,
-                    contentArea.X + contentArea.Width,
-                    y,
-                    TickInk
-                );
+                ctx.DrawLine(contentArea.X + contentArea.Width - length, y, contentArea.X + contentArea.Width, y, TickInk);
                 // The vertical ruler labels BELOW its tick rather than beside it: rotated text is the
                 // conventional answer and the drawing context has no rotation seam, so the number sits
                 // in the band's width, which is why ThicknessFor sizes the band to its widest number.
@@ -318,9 +285,4 @@ public sealed class RulerControl : Control
 /// a pile of properties so a stale combination cannot be assembled — the scale and the origin must come
 /// from the same view, or the ticks are drawn for a frame that no longer exists.
 /// </summary>
-public readonly record struct RulerView(
-    double OriginDocumentPx,
-    double Scale,
-    double Ppi,
-    RulerUnit Unit
-);
+public readonly record struct RulerView(double OriginDocumentPx, double Scale, double Ppi, RulerUnit Unit);

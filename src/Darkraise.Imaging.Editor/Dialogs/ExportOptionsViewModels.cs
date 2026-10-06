@@ -1,6 +1,6 @@
 using System.Collections.Immutable;
-using Darkraise.Imaging.Editor.Mvvm;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Editor.Mvvm;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Formats.Wic;
@@ -110,12 +110,6 @@ public static class ExportFormats
         new(FileFormat.Jpeg, "JPEG", ".jpg", true, null),
         new(FileFormat.Png, "PNG", ".png", true, null),
         new(FileFormat.Tiff, "TIFF", ".tif", true, null),
-        new(
-            FileFormat.WebP,
-            "WebP",
-            ".webp",
-            false,
-            "WebP export is not implemented until Stage 7."
-        ),
+        new(FileFormat.WebP, "WebP", ".webp", false, "WebP export is not implemented until Stage 7."),
     ];
 }

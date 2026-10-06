@@ -42,8 +42,7 @@ public interface IShapeEditHandle : IAsyncDisposable
 /// </summary>
 public sealed record ShapeEditStart(IShapeEditHandle? Handle, ShapeEditRefusal Refusal)
 {
-    public static ShapeEditStart Started(IShapeEditHandle handle) =>
-        new(handle, ShapeEditRefusal.None);
+    public static ShapeEditStart Started(IShapeEditHandle handle) => new(handle, ShapeEditRefusal.None);
 
     public static ShapeEditStart Refused(ShapeEditRefusal refusal) => new(null, refusal);
 }

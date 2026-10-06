@@ -14,12 +14,8 @@ using Color = Darkraise.Win32UI.Graphics.Color;
 /// gesture is identical and only the rasterized shape differs, so two classes would be two copies of one
 /// drag.
 /// </summary>
-public sealed class MarqueeToolController(
-    ToolId id,
-    bool ellipse,
-    SelectionModeState modes,
-    Action<string>? report = null
-) : IToolController
+public sealed class MarqueeToolController(ToolId id, bool ellipse, SelectionModeState modes, Action<string>? report = null)
+    : IToolController
 {
     private ToolContext? _context;
     private PointD? _anchor;
@@ -102,10 +98,7 @@ public sealed class MarqueeToolController(
     {
         // Escape abandons an in-progress marquee and commits nothing. Only claimed while a drag is live:
         // swallowing it otherwise would keep it from reaching a live free transform or a dialog.
-        if (
-            chord is { KeyCode: 0x1B, Ctrl: false, Shift: false, Alt: false }
-            && _anchor is not null
-        )
+        if (chord is { KeyCode: 0x1B, Ctrl: false, Shift: false, Alt: false } && _anchor is not null)
         {
             _anchor = null;
             // A key press, not a pointer move — and PaintsOverlay is a live-state predicate that
@@ -136,9 +129,7 @@ public sealed class MarqueeToolController(
         double scale = dpiScale > 0 ? dpiScale : 1.0;
         var rect = RectFor(anchor, _current, _modifiers);
         var topLeft = view.DocumentToScreen(new PointD(rect.X, rect.Y));
-        var bottomRight = view.DocumentToScreen(
-            new PointD(rect.X + rect.Width, rect.Y + rect.Height)
-        );
+        var bottomRight = view.DocumentToScreen(new PointD(rect.X + rect.Width, rect.Y + rect.Height));
         return new RectD(
             topLeft.X / scale,
             topLeft.Y / scale,
@@ -189,19 +180,9 @@ public sealed class MarqueeToolController(
         }
 
         if ((modifiers & KeyModifiers.Alt) != 0)
-            return new RectD(
-                anchor.X - Math.Abs(dx),
-                anchor.Y - Math.Abs(dy),
-                Math.Abs(dx) * 2,
-                Math.Abs(dy) * 2
-            );
+            return new RectD(anchor.X - Math.Abs(dx), anchor.Y - Math.Abs(dy), Math.Abs(dx) * 2, Math.Abs(dy) * 2);
 
-        return new RectD(
-            Math.Min(anchor.X, anchor.X + dx),
-            Math.Min(anchor.Y, anchor.Y + dy),
-            Math.Abs(dx),
-            Math.Abs(dy)
-        );
+        return new RectD(Math.Min(anchor.X, anchor.X + dx), Math.Min(anchor.Y, anchor.Y + dy), Math.Abs(dx), Math.Abs(dy));
     }
 
     private async Task ApplyAsync(

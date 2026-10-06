@@ -89,19 +89,11 @@ public sealed class GuideOverlay
     /// Pulls a new guide out of a band. The orientation is PERPENDICULAR to the ruler it came from: the
     /// top band measures across and yields a horizontal guide, whose position is a Y coordinate.
     /// </summary>
-    public void BeginFromRuler(
-        GuideOrientation orientation,
-        PointD canvasPhysical,
-        CanvasViewState view
-    )
+    public void BeginFromRuler(GuideOrientation orientation, PointD canvasPhysical, CanvasViewState view)
     {
         ArgumentNullException.ThrowIfNull(view);
         _dragIsNew = true;
-        _drag = new Guide(
-            NextId(Source()),
-            orientation,
-            PositionOf(orientation, canvasPhysical, view)
-        );
+        _drag = new Guide(NextId(Source()), orientation, PositionOf(orientation, canvasPhysical, view));
         Invalidate?.Invoke();
     }
 
@@ -158,10 +150,7 @@ public sealed class GuideOverlay
         if (_drag is not { } live)
             return Task.CompletedTask;
 
-        bool overRuler =
-            live.Orientation == GuideOrientation.Horizontal
-                ? canvasPhysical.Y < 0
-                : canvasPhysical.X < 0;
+        bool overRuler = live.Orientation == GuideOrientation.Horizontal ? canvasPhysical.Y < 0 : canvasPhysical.X < 0;
         var dropped = live with { Position = PositionOf(live.Orientation, canvasPhysical, view) };
         bool wasNew = _dragIsNew;
         _drag = null;
@@ -194,11 +183,7 @@ public sealed class GuideOverlay
         Invalidate?.Invoke();
     }
 
-    private static double PositionOf(
-        GuideOrientation orientation,
-        PointD canvasPhysical,
-        CanvasViewState view
-    )
+    private static double PositionOf(GuideOrientation orientation, PointD canvasPhysical, CanvasViewState view)
     {
         var document = view.ScreenToDocument(canvasPhysical);
         return orientation == GuideOrientation.Horizontal ? document.Y : document.X;

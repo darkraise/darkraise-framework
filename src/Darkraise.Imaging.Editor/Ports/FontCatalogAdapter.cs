@@ -19,10 +19,7 @@ public sealed class EngineFontCatalogPort : IFontCatalogPort
     // IReadOnlyList rather than ImmutableArray as the cached type on purpose: ImmutableArray is a
     // struct, so caching one and exposing it through the interface would box a fresh wrapper on every
     // read of a list that never changes.
-    private readonly Lazy<IReadOnlyList<string>> _families = new(
-        Enumerate,
-        LazyThreadSafetyMode.ExecutionAndPublication
-    );
+    private readonly Lazy<IReadOnlyList<string>> _families = new(Enumerate, LazyThreadSafetyMode.ExecutionAndPublication);
 
     public IReadOnlyList<string> Families => _families.Value;
 
@@ -40,10 +37,7 @@ public sealed class EngineFontCatalogPort : IFontCatalogPort
 
         return
         [
-            .. families
-                .Select(f => f.Name)
-                .Where(n => !string.IsNullOrWhiteSpace(n))
-                .Order(StringComparer.OrdinalIgnoreCase),
+            .. families.Select(f => f.Name).Where(n => !string.IsNullOrWhiteSpace(n)).Order(StringComparer.OrdinalIgnoreCase),
         ];
     }
 }

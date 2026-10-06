@@ -1,6 +1,6 @@
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Ports;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Ops.Paint;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Win32UI.Controls;
@@ -132,10 +132,7 @@ public sealed class CloneToolController(
         _stroke = start.Handle;
         // Resolved here, from this stroke's first point, exactly as the engine will resolve it from
         // this stroke's first dab.
-        var derived = new PointD(
-            _gesture.SourcePoint.X - e.Document.X,
-            _gesture.SourcePoint.Y - e.Document.Y
-        );
+        var derived = new PointD(_gesture.SourcePoint.X - e.Document.X, _gesture.SourcePoint.Y - e.Document.Y);
         _strokeOffset = options.Aligned ? (_alignedOffset ??= derived) : derived;
         _hover = e.Document;
         _stroke?.Extend(e.Document);
@@ -163,10 +160,7 @@ public sealed class CloneToolController(
 
     public bool HandleKey(in KeyChord chord)
     {
-        if (
-            chord is { KeyCode: 0x1B, Ctrl: false, Shift: false, Alt: false }
-            && _stroke is not null
-        )
+        if (chord is { KeyCode: 0x1B, Ctrl: false, Shift: false, Alt: false } && _stroke is not null)
         {
             CancelStroke();
             // The engine resolved this stroke's offset from its first dab before the cancel returned,

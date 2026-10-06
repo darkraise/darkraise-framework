@@ -13,12 +13,7 @@ namespace Darkraise.Imaging.Editor.Controls;
     Justification = "Signed reads as 'shows its sign' (+0.35, −12), the word the spec and every caller use; "
         + "it names no type here."
 )]
-public sealed record ValueFormat(
-    string Unit = "",
-    int Decimals = 0,
-    bool Signed = false,
-    double Scale = 1
-)
+public sealed record ValueFormat(string Unit = "", int Decimals = 0, bool Signed = false, double Scale = 1)
 {
     public static readonly ValueFormat Plain = new();
     public static readonly ValueFormat Pixels = new("px");
@@ -37,10 +32,7 @@ public sealed record ValueFormat(
         if (rounded == 0)
             rounded = 0; // folds −0
         string number = Math.Abs(rounded)
-            .ToString(
-                "F" + Decimals.ToString(CultureInfo.InvariantCulture),
-                CultureInfo.InvariantCulture
-            );
+            .ToString("F" + Decimals.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
         string sign =
             rounded < 0 ? Minus.ToString()
             : Signed && rounded > 0 ? "+"
@@ -60,14 +52,8 @@ public sealed record ValueFormat(
         t = t.Replace(Minus, '-');
         if (t.Length == 0)
             return null;
-        const NumberStyles Styles =
-            NumberStyles.AllowLeadingSign
-            | NumberStyles.AllowDecimalPoint
-            | NumberStyles.AllowExponent;
-        if (
-            !double.TryParse(t, Styles, CultureInfo.InvariantCulture, out double v)
-            || !double.IsFinite(v)
-        )
+        const NumberStyles Styles = NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent;
+        if (!double.TryParse(t, Styles, CultureInfo.InvariantCulture, out double v) || !double.IsFinite(v))
             return null;
         v /= Scale;
         return v == 0 ? 0 : v;

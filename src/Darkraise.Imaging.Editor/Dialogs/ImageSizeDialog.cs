@@ -23,12 +23,7 @@ public static partial class ImageSizeDialog
     /// <para>Separated from the view so the sequence is testable without a message loop, mirroring
     /// <see cref="ExportAsDialog.ExportAsync"/>.</para>
     /// </summary>
-    public static async Task ApplyAsync(
-        ImageSizeViewModel vm,
-        ILayerEditPort edit,
-        Action<string> report,
-        CancellationToken ct
-    )
+    public static async Task ApplyAsync(ImageSizeViewModel vm, ILayerEditPort edit, Action<string> report, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(vm);
         ArgumentNullException.ThrowIfNull(edit);

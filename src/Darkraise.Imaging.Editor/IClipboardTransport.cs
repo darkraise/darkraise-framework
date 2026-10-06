@@ -16,8 +16,7 @@ public enum ClipboardSourceFormat : byte
     HdropPaths,
 }
 
-public sealed class ClipboardBusyException(string message, Exception? inner = null)
-    : Exception(message, inner);
+public sealed class ClipboardBusyException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>
 /// The Win32 clipboard, reduced to what the shell needs. The format preference order, the CF_BITMAP

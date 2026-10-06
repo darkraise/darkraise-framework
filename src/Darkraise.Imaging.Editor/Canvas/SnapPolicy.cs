@@ -50,11 +50,7 @@ public static class SnapPolicy
         // person cannot see is indistinguishable from the pointer being wrong, and the two visibility
         // toggles are the only control they have over it. Canvas edges are always offered: the edge of
         // the picture is visible by definition.
-        var targets = new SnapTargets(
-            context.GuidesVisible,
-            context.GridVisible,
-            CanvasEdges: true
-        );
+        var targets = new SnapTargets(context.GuidesVisible, context.GridVisible, CanvasEdges: true);
         return SnapSolver
             .Snap(
                 documentPoint,

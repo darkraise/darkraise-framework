@@ -102,19 +102,13 @@ public sealed class ShapeOptionsViewModel : ToolOptionsViewModel
     /// Centre alignment and no dashes: the strip offers neither yet, and defaulting them here keeps the
     /// two construction sites above from drifting apart.
     /// </summary>
-    private ShapeStroke NewStroke() =>
-        new(new SolidPaint(_stroke), _strokeWidth, StrokeAlignment.Center, [], 0);
+    private ShapeStroke NewStroke() => new(new SolidPaint(_stroke), _strokeWidth, StrokeAlignment.Center, [], 0);
 
     /// <summary>The strip's settings applied to an EXISTING geometry, for editing a selected shape.</summary>
     public ShapeContent ToContent(ShapeGeometry geometry)
     {
         ArgumentNullException.ThrowIfNull(geometry);
-        var shaped = geometry is RectangleGeometry rect
-            ? rect with
-            {
-                CornerRadius = _cornerRadius,
-            }
-            : geometry;
+        var shaped = geometry is RectangleGeometry rect ? rect with { CornerRadius = _cornerRadius } : geometry;
         bool isLine = shaped is LineGeometry;
         return new ShapeContent(
             shaped,

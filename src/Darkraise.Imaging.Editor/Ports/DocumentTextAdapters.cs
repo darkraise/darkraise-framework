@@ -33,19 +33,13 @@ public sealed class DocumentTextPort : IDocumentTextPort
     public ITextEditHandle BeginPointText(PointD anchor, TextStyle style)
     {
         ArgumentNullException.ThrowIfNull(style);
-        return new TextEditHandle(
-            _document.BeginTextEdit(TextEditDescriptor.NewPointText(anchor, style)),
-            _post
-        );
+        return new TextEditHandle(_document.BeginTextEdit(TextEditDescriptor.NewPointText(anchor, style)), _post);
     }
 
     public ITextEditHandle BeginParagraphText(RectD box, TextStyle style)
     {
         ArgumentNullException.ThrowIfNull(style);
-        return new TextEditHandle(
-            _document.BeginTextEdit(TextEditDescriptor.NewParagraphText(box, style)),
-            _post
-        );
+        return new TextEditHandle(_document.BeginTextEdit(TextEditDescriptor.NewParagraphText(box, style)), _post);
     }
 
     public TextEditStart BeginExistingLayer(LayerId layer, PointD? hitPoint = null)
@@ -53,10 +47,7 @@ public sealed class DocumentTextPort : IDocumentTextPort
         try
         {
             return TextEditStart.Started(
-                new TextEditHandle(
-                    _document.BeginTextEdit(TextEditDescriptor.ForLayer(layer, hitPoint)),
-                    _post
-                )
+                new TextEditHandle(_document.BeginTextEdit(TextEditDescriptor.ForLayer(layer, hitPoint)), _post)
             );
         }
         // TextEditSession's constructor validates the target and drops its pin before rethrowing, so
@@ -107,20 +98,17 @@ public sealed class DocumentTextPort : IDocumentTextPort
 
         public void MoveCaret(CaretMove move, bool extend) => _session.MoveCaret(move, extend);
 
-        public void SetCaretFromPoint(PointD point, bool extend) =>
-            _session.SetCaretFromPoint(point, extend);
+        public void SetCaretFromPoint(PointD point, bool extend) => _session.SetCaretFromPoint(point, extend);
 
         public void SelectAll() => _session.SelectAll();
 
         public void SetLayerStyle(TextStyle style) => _session.SetLayerStyle(style);
 
-        public void SetSelectionRunStyle(RunStyleOverrides styleOverrides) =>
-            _session.SetSelectionRunStyle(styleOverrides);
+        public void SetSelectionRunStyle(RunStyleOverrides styleOverrides) => _session.SetSelectionRunStyle(styleOverrides);
 
         public void SetBoxSize(SizeD size) => _session.SetBoxSize(size);
 
-        public Task<CommandResult> CommitAsync(CancellationToken ct = default) =>
-            _session.CommitAsync(ct);
+        public Task<CommandResult> CommitAsync(CancellationToken ct = default) => _session.CommitAsync(ct);
 
         public void Cancel() => _session.Cancel();
 

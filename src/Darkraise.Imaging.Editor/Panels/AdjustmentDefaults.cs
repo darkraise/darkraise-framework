@@ -53,13 +53,7 @@ public static class AdjustmentDefaults
             // all-null CurvesParameters is exactly the identity transform.
             AdjustmentKind.Curves => new CurvesParameters(null, null, null, null),
             AdjustmentKind.Levels => new LevelsParameters(
-                new LevelsChannel(
-                    InputBlack: 0,
-                    InputWhite: 1,
-                    Gamma: 1,
-                    OutputBlack: 0,
-                    OutputWhite: 1
-                ),
+                new LevelsChannel(InputBlack: 0, InputWhite: 1, Gamma: 1, OutputBlack: 0, OutputWhite: 1),
                 null,
                 null,
                 null
@@ -77,11 +71,7 @@ public static class AdjustmentDefaults
                 ColorizeLightness: 0
             ),
             AdjustmentKind.BrightnessContrast => new BrightnessContrastParameters(0, 0),
-            AdjustmentKind.Exposure => new ExposureParameters(
-                Exposure: 0,
-                Offset: 0,
-                GammaCorrection: 1
-            ),
+            AdjustmentKind.Exposure => new ExposureParameters(Exposure: 0, Offset: 0, GammaCorrection: 1),
             AdjustmentKind.Vibrance => new VibranceParameters(0, 0),
             AdjustmentKind.ColorBalance => new ColorBalanceParameters(
                 Shadows: default,
