@@ -1,0 +1,131 @@
+using Darkraise.Imaging.Editor;
+using Darkraise.Imaging.Editor.Canvas;
+using Darkraise.Imaging.Editor.Ports;
+using Darkraise.Imaging.Editor.Testing.Fakes;
+using Darkraise.Imaging;
+using Darkraise.Imaging.Develop;
+using Darkraise.Imaging.Formats.Dcp;
+using Darkraise.Win32UI.Controls;
+using Xunit;
+
+namespace Darkraise.Imaging.Editor.Tests;
+
+/// <summary>
+/// An editor session over test doubles alone — no shell, no composition, no realized window — the shape a
+/// second application's host takes (editor spec §5.2). Nothing here may name a darkfoto shell type.
+/// </summary>
+internal sealed class EditorTestHost : IAsyncDisposable
+{
+    private readonly DirectoryInfo _dir = Directory.CreateTempSubdirectory("darkfoto-editor-host-");
+
+    public EditorTestHost()
+    {
+        Engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        var host = new EditorHost
+        {
+            Documents = Documents,
+            Settings = Settings,
+            ReportError = Errors.Add,
+            ReportWarning = Warnings.Add,
+            PickExportPath = (_, _, _) => Task.FromResult<string?>(null),
+            DialogHost = () => Window,
+            PerformLayout = () => { },
+            FocusedControl = () => Focused,
+            IsModalOpen = () => ModalOpen,
+            Post = action => action(),
+        };
+        Session = ImageEditorSession.Create(
+            Engine,
+            host,
+            new EditorSessionOptions
+            {
+                Clipboard = new ClipboardService(
+                    new FakeClipboardTransport(),
+                    new FakeClipboardPort()
+                ),
+                DevelopPresets = new DevelopPresetStore(
+                    Path.Combine(_dir.FullName, "Presets", "Develop")
+                ),
+            }
+        );
+    }
+
+    public EngineRuntime Engine { get; }
+
+    public Window Window { get; } = new();
+
+    public FakeEditorDocuments Documents { get; } = new();
+
+    public FakeEditorSettingsStore Settings { get; } = new();
+
+    public List<string> Errors { get; } = [];
+
+    public List<string> Warnings { get; } = [];
+
+    /// <summary>What the host reports as focused; a test sets a TextBox here to type.</summary>
+    public Control? Focused { get; set; }
+
+    public bool ModalOpen { get; set; }
+
+    public ImageEditorSession Session { get; }
+
+    public ImageEditorWorkspace? Workspace { get; private set; }
+
+    /// <summary>
+    /// Adds the session's workspace and follows the documents' active one into it, as a host does: the
+    /// host decides which document is active and the workspace shows it (editor spec §10.5).
+    /// </summary>
+    public ImageEditorWorkspace AddWorkspace()
+    {
+        var workspace = new ImageEditorWorkspace(Session);
+        workspace.Canvas.Width = 800;
+        workspace.Canvas.Height = 600;
+        Documents.ActiveChanged += (_, _) => workspace.ActiveDocument = Documents.Active;
+        Workspace = workspace;
+        return workspace;
+    }
+
+    private readonly List<EditorDocument> _opened = [];
+
+    public string TempPath => _dir.FullName;
+
+    /// <summary>
+    /// Opens <paramref name="path"/> through the engine's own open port and makes it the active document.
+    /// The camera-profile scan is the empty one, as a host with no raw files would have.
+    /// </summary>
+    public async Task<EditorDocument> OpenAsync(string path)
+    {
+        var port = new EngineDocumentOpenPort(
+            Engine,
+            action => action(),
+            () => Task.FromResult(new CameraProfileStore([]))
+        );
+        var opened = await port.OpenAsync(path, null, TestContext.Current.CancellationToken);
+        var document = new EditorDocument(
+            opened.Surface,
+            Path.GetFileName(path),
+            path,
+            source: null,
+            post: action => action()
+        );
+        _opened.Add(document);
+        Documents.Add(document);
+        return document;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Documents.SetActive(null);
+        Workspace?.Dispose();
+        Session.Dispose();
+        foreach (var document in _opened)
+            await document.DisposeAsync();
+        await Engine.DisposeAsync();
+        Window.Dispose();
+        try
+        {
+            _dir.Delete(recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+}

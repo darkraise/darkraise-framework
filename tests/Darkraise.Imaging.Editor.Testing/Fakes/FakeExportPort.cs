@@ -1,0 +1,64 @@
+using Darkraise.Imaging.Editor.Ports;
+using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Formats.Export;
+
+namespace Darkraise.Imaging.Editor.Testing.Fakes;
+
+public sealed class FakeExportPort : IExportPort
+{
+    public sealed record EstimateCall(ExportSettings Settings, CancellationToken Token)
+    {
+        public TaskCompletionSource<long> Completion { get; } = new();
+    }
+
+    public List<EstimateCall> Estimates { get; } = [];
+    public List<(string Path, ExportSettings Settings)> Exports { get; } = [];
+    public IProgress<OperationProgress>? LastProgress { get; private set; }
+    public long EstimateResult { get; set; } = 123_456;
+    public bool AutoCompleteEstimates { get; set; } = true;
+    public Exception? ExportFailure { get; set; }
+    public Exception? EstimateFailure { get; set; }
+
+    /// <summary>
+    /// Full control over progress reporting and cancellation observation, for tests proving the
+    /// OperationTracker seam — takes priority over <see cref="ExportFailure"/>.
+    /// </summary>
+    public Func<
+        string,
+        ExportSettings,
+        IProgress<OperationProgress>?,
+        CancellationToken,
+        Task<ExportResult>
+    >? ExportBehavior { get; set; }
+
+    public Task<long> EstimateSizeAsync(ExportSettings settings, CancellationToken ct)
+    {
+        var call = new EstimateCall(settings, ct);
+        Estimates.Add(call);
+        if (EstimateFailure is not null)
+            call.Completion.SetException(EstimateFailure);
+        else if (AutoCompleteEstimates)
+            call.Completion.SetResult(EstimateResult);
+        return call.Completion.Task;
+    }
+
+    // What the port hands back when a test does not override it: a successful export with no
+    // warnings. Tests that care about warnings set ExportResult.
+    public ExportResult ExportResult { get; set; } = new([]);
+
+    public Task<ExportResult> ExportAsync(
+        string path,
+        ExportSettings settings,
+        IProgress<OperationProgress>? progress,
+        CancellationToken ct
+    )
+    {
+        Exports.Add((path, settings));
+        LastProgress = progress;
+        if (ExportBehavior is { } behavior)
+            return behavior(path, settings, progress, ct);
+        return ExportFailure is null
+            ? Task.FromResult(ExportResult)
+            : Task.FromException<ExportResult>(ExportFailure);
+    }
+}
