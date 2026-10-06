@@ -9,7 +9,7 @@ public sealed class EngineRuntimeTests
     [Fact]
     public async Task Create_BuildsPoolScratchAndDiagnostics_DisposeTearsDown()
     {
-        var scratchDir = Directory.CreateTempSubdirectory("darkfoto-rt-").FullName;
+        var scratchDir = Directory.CreateTempSubdirectory("darkraise-imaging-rt-").FullName;
         try
         {
             await using var runtime = EngineRuntime.Create(
@@ -39,7 +39,7 @@ public sealed class EngineRuntimeTests
     [Fact]
     public async Task DisposeAsync_IsIdempotent()
     {
-        var scratchDir = Directory.CreateTempSubdirectory("darkfoto-rt-").FullName;
+        var scratchDir = Directory.CreateTempSubdirectory("darkraise-imaging-rt-").FullName;
         try
         {
             await using var runtime = EngineRuntime.Create(

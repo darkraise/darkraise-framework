@@ -27,7 +27,7 @@ public sealed class ExportPresetStoreTests
     [Fact]
     public void SaveThenLoad_RoundTripsPresets()
     {
-        string dir = Path.Combine(Path.GetTempPath(), $"df-presets-{Guid.NewGuid():N}");
+        string dir = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-presets-{Guid.NewGuid():N}");
         string path = Path.Combine(dir, "export-presets.json");
         try
         {
@@ -73,7 +73,7 @@ public sealed class ExportPresetStoreTests
     [Fact]
     public void Load_MissingFile_ReturnsEmpty()
     {
-        string path = Path.Combine(Path.GetTempPath(), $"df-presets-{Guid.NewGuid():N}", "export-presets.json");
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-presets-{Guid.NewGuid():N}", "export-presets.json");
         var store = new ExportPresetStore(path);
 
         Assert.Empty(store.Load());
@@ -82,7 +82,7 @@ public sealed class ExportPresetStoreTests
     [Fact]
     public void Load_GarbageBytes_ReturnsEmpty_WithoutThrowing()
     {
-        string dir = Path.Combine(Path.GetTempPath(), $"df-presets-{Guid.NewGuid():N}");
+        string dir = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-presets-{Guid.NewGuid():N}");
         string path = Path.Combine(dir, "export-presets.json");
         try
         {
@@ -102,7 +102,7 @@ public sealed class ExportPresetStoreTests
     [Fact]
     public void Load_WellFormedJsonWrongShape_ReturnsEmpty_WithoutThrowing()
     {
-        string dir = Path.Combine(Path.GetTempPath(), $"df-presets-{Guid.NewGuid():N}");
+        string dir = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-presets-{Guid.NewGuid():N}");
         string path = Path.Combine(dir, "export-presets.json");
         try
         {

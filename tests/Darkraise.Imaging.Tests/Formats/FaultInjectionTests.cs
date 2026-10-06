@@ -35,7 +35,7 @@ public sealed class FaultInjectionTests
             BackgroundFill.White,
             Ct
         );
-        string path = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.dfp");
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.dfp");
         await engine.Documents.SaveAsync(doc, path, ct: Ct);
         byte[] original = await File.ReadAllBytesAsync(path, Ct);
         Assert.NotEmpty(original);
@@ -68,7 +68,7 @@ public sealed class FaultInjectionTests
         try
         {
             var svc = new ExportService(new WicEncoder(new WicFactory()), new ColorEngine());
-            string path = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.png");
+            string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.png");
             var settings = new ExportSettings(
                 FileFormat.Png,
                 new PngOptions(PixelDepthOption.Bpc8, Alpha: true),
@@ -106,7 +106,7 @@ public sealed class FaultInjectionTests
     {
         var (_, revision) = TestDocs.TwoLayerRgb8(px: 64);
         var svc = new ExportService(new WicEncoder(new WicFactory()), new ColorEngine());
-        string path = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.png");
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.png");
         var settings = new ExportSettings(
             FileFormat.Png,
             new PngOptions(PixelDepthOption.Bpc8, Alpha: true),
@@ -156,7 +156,7 @@ public sealed class FaultInjectionTests
             BackgroundFill.White,
             Ct
         );
-        string path = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.dfp");
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.dfp");
         await engine.Documents.SaveAsync(doc, path, ct: Ct);
         byte[] original = await File.ReadAllBytesAsync(path, Ct);
         Assert.NotEmpty(original);
@@ -164,7 +164,7 @@ public sealed class FaultInjectionTests
             new Dictionary<string, string?>
             {
                 // Scoped to THIS engine: unscoped, any parallel save consumed the injection.
-                ["DARKFOTO_FAULT"] = $"save.temp-write@{engine.SessionId}=112:1",
+                ["DARKRAISE_IMAGING_FAULT"] = $"save.temp-write@{engine.SessionId}=112:1",
             }
         );
         try
@@ -200,8 +200,8 @@ public sealed class FaultInjectionTests
             BackgroundFill.White,
             Ct
         );
-        string path = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.dfp");
-        VerificationHooks.ResetForTests(new Dictionary<string, string?> { ["DARKFOTO_FAULT"] = "scratch.write=112:1" });
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.dfp");
+        VerificationHooks.ResetForTests(new Dictionary<string, string?> { ["DARKRAISE_IMAGING_FAULT"] = "scratch.write=112:1" });
         try
         {
             var result = await engine.Documents.SaveAsync(doc, path, ct: Ct);

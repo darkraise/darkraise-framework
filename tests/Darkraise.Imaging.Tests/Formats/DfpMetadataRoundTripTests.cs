@@ -35,7 +35,7 @@ public sealed class DfpMetadataRoundTripTests
             Jpeg,
             [(274, 3), (0x0213, 2)]
         );
-        string path = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.jpg");
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.jpg");
         await File.WriteAllBytesAsync(path, bytes, Ct);
         return path;
     }
@@ -48,8 +48,8 @@ public sealed class DfpMetadataRoundTripTests
         // export silently produced a file with no EXIF at all. YCbCrPositioning is the marker because
         // orientation is deliberately normalised on export.
         string source = await SourceJpeg();
-        string dfp = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.dfp");
-        string exported = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.jpg");
+        string dfp = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.dfp");
+        string exported = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.jpg");
         try
         {
             await using (var engine = NewEngine())
@@ -96,7 +96,7 @@ public sealed class DfpMetadataRoundTripTests
     public async Task TheExifBlock_IsLiftedOnOpen_StoredAsItsOwnEntry_AndComesBack()
     {
         string source = await SourceJpeg();
-        string dfp = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.dfp");
+        string dfp = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.dfp");
         try
         {
             byte[] written;

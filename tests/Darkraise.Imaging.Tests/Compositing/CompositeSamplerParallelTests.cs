@@ -167,7 +167,7 @@ public sealed class CompositeSamplerParallelTests
         var doc = await NewVaryingDocAsync(e);
         var expected = SerialBaseline(doc.CurrentRevision);
         var svc = new ExportService(new WicEncoder(new WicFactory()), new ColorEngine());
-        string path = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.png");
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.png");
         try
         {
             await svc.ExportAsync(

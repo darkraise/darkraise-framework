@@ -45,7 +45,7 @@ public sealed class PlacedSourceLoaderTests
 
     private static async Task<string> WriteTempAsync(string extension, byte[] bytes)
     {
-        string path = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}{extension}");
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}{extension}");
         await File.WriteAllBytesAsync(path, bytes, Ct);
         return path;
     }

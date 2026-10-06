@@ -5,15 +5,14 @@ namespace Darkraise.Imaging.Formats.Export;
 
 public sealed record ExportPresetFile(ImmutableArray<ExportPreset> Presets);
 
-// %APPDATA%\darkfoto\export-presets.json (doc 10 §Export pipeline), source-gen STJ, atomic write via
+// %APPDATA%\<application name>\export-presets.json (doc 10 §Export pipeline), source-gen STJ, atomic write via
 // AtomicFile.Replace. The store path is injectable so callers (and tests) never touch the real profile
 // directory; the default is resolved lazily so constructing a store never touches the filesystem.
 public sealed class ExportPresetStore(string? path = null)
 {
     private readonly string _path = path ?? DefaultPath();
 
-    private static string DefaultPath() =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "darkfoto", "export-presets.json");
+    private static string DefaultPath() => ApplicationPaths.ExportPresetPath(ImagingProcess.ApplicationName);
 
     public ImmutableArray<ExportPreset> Load()
     {

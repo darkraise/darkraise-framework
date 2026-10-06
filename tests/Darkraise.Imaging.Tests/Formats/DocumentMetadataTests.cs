@@ -37,7 +37,7 @@ public sealed class DocumentMetadataTests
             ContainerTiff(),
             orientation
         );
-        string path = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.tif");
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.tif");
         await File.WriteAllBytesAsync(path, tiff, Ct);
         return path;
     }
@@ -94,7 +94,7 @@ public sealed class DocumentMetadataTests
     {
         await using var engine = NewEngine([new FixtureCodecPlugin()]);
         var size = new SizeI(16, 16);
-        string path = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.webp");
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.webp");
         await File.WriteAllBytesAsync(path, FixtureWebP.Encode(SyntheticImage.Gradient(size.Width, size.Height), size), Ct);
         try
         {

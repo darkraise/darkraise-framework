@@ -1,7 +1,10 @@
+using Darkraise.Imaging.Diagnostics;
+using Darkraise.Imaging.Gpu;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Runtime;
 
+[Collection("VerificationHooks")]
 public sealed class ApplicationNameTests
 {
     private static readonly string LocalAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
@@ -49,5 +52,126 @@ public sealed class ApplicationNameTests
         Assert.Throws<ArgumentException>(() => ApplicationPaths.ScratchFilePrefix(name));
         Assert.Throws<ArgumentException>(() => ImagingProcess.Configure(name));
         Assert.Equal(ImagingProcess.DefaultApplicationName, ImagingProcess.ApplicationName);
+    }
+
+    [Fact]
+    public async Task AnEnginesOwnName_OverridesTheProcessName()
+    {
+        string dir = Directory.CreateTempSubdirectory("darkraise-imaging-appname-").FullName;
+        try
+        {
+            await using var engine = EngineRuntime.Create(
+                new EngineOptions
+                {
+                    ApplicationName = "override-test",
+                    ScratchDirectory = dir,
+                    WorkerThreads = 1,
+                    Gpu = GpuMode.Off,
+                    Recovery = new RecoveryOptions { RecoveryDirectory = Path.Combine(dir, "recovery") },
+                }
+            );
+            Assert.Equal("override-test", engine.ApplicationName);
+            Assert.StartsWith("override-test-scratch-", Path.GetFileName(engine.Scratch.FilePath), StringComparison.Ordinal);
+        }
+        finally
+        {
+            TryDelete(dir);
+        }
+    }
+
+    [Fact]
+    public async Task AnEngineWithNoName_TakesTheProcessName()
+    {
+        string dir = Directory.CreateTempSubdirectory("darkraise-imaging-appname-").FullName;
+        try
+        {
+            await using var engine = EngineRuntime.Create(
+                new EngineOptions
+                {
+                    ScratchDirectory = dir,
+                    WorkerThreads = 1,
+                    Gpu = GpuMode.Off,
+                    Recovery = new RecoveryOptions { RecoveryDirectory = Path.Combine(dir, "recovery") },
+                }
+            );
+            Assert.Equal(ImagingProcess.ApplicationName, engine.ApplicationName);
+            Assert.StartsWith("darkraise-imaging-scratch-", Path.GetFileName(engine.Scratch.FilePath), StringComparison.Ordinal);
+        }
+        finally
+        {
+            TryDelete(dir);
+        }
+    }
+
+    [Fact]
+    public void AnInvalidEngineName_ThrowsBeforeCreatingScratch()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-rt-{Guid.NewGuid():N}");
+        Assert.Throws<ArgumentException>(() =>
+            EngineRuntime.Create(
+                new EngineOptions
+                {
+                    ApplicationName = "bad name",
+                    ScratchDirectory = dir,
+                    WorkerThreads = 1,
+                    Gpu = GpuMode.Off,
+                }
+            )
+        );
+        Assert.False(Directory.Exists(dir));
+    }
+
+    [Fact]
+    public void VerificationHooks_ReadTheNamedApplicationsVariablesOnly()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-marks-{Guid.NewGuid():N}.log");
+        try
+        {
+            VerificationHooks.ResetForTests(new Dictionary<string, string?> { ["OTHER_APP_MARKS"] = path }, "other-app");
+            VerificationHooks.Mark("named");
+            VerificationHooks.ResetForTests(new Dictionary<string, string?> { ["DARKRAISE_IMAGING_MARKS"] = path }, "other-app");
+            VerificationHooks.Mark("ignored");
+
+            var marks = File.ReadAllLines(path).Select(line => line.Split(';')[0]).ToList();
+            Assert.Contains("named", marks);
+            Assert.DoesNotContain("ignored", marks);
+        }
+        finally
+        {
+            VerificationHooks.ResetForTests(new Dictionary<string, string?>(), ImagingProcess.ApplicationName);
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void UseApplicationName_ReloadsTheHooksFromTheEnvironment()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-marks-{Guid.NewGuid():N}.log");
+        Environment.SetEnvironmentVariable("HOOKS_RELOAD_TEST_MARKS", path);
+        try
+        {
+            VerificationHooks.UseApplicationName("hooks-reload-test");
+            VerificationHooks.Mark("reloaded");
+
+            Assert.Contains("reloaded", File.ReadAllLines(path).Select(line => line.Split(';')[0]));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HOOKS_RELOAD_TEST_MARKS", null);
+            VerificationHooks.ResetForTests(new Dictionary<string, string?>(), ImagingProcess.ApplicationName);
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+    }
+
+    private static void TryDelete(string dir)
+    {
+        try
+        {
+            if (Directory.Exists(dir))
+                Directory.Delete(dir, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 }

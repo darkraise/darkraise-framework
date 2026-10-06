@@ -13,12 +13,16 @@ internal sealed class WorkerPool : IDisposable
 
     public int ThreadCount => _threads.Length;
 
-    public WorkerPool(int threadCount)
+    public WorkerPool(int threadCount, string applicationName = ImagingProcess.DefaultApplicationName)
     {
         _threads = new Thread[threadCount];
         for (int i = 0; i < threadCount; i++)
         {
-            _threads[i] = new Thread(WorkerLoop) { IsBackground = true, Name = $"darkfoto-worker-{i}" };
+            _threads[i] = new Thread(WorkerLoop)
+            {
+                IsBackground = true,
+                Name = ApplicationPaths.WorkerThreadName(applicationName, i),
+            };
             _threads[i].Start();
         }
     }

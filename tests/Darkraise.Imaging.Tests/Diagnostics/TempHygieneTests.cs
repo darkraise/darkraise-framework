@@ -401,9 +401,11 @@ public sealed class TempHygieneTests : IDisposable
         await using var runtime = EngineRuntime.Create(
             new EngineOptions
             {
+                ApplicationName = "darkfoto",
                 ScratchDirectory = _root,
                 WorkerThreads = 1,
                 Gpu = GpuMode.Off,
+                Recovery = new RecoveryOptions { RecoveryDirectory = Path.Combine(_root, "recovery") },
             }
         );
         string scratch = runtime.Scratch.FilePath;

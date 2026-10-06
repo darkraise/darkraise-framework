@@ -16,7 +16,7 @@ public sealed class EmbeddedIccTests
 
     private static async Task<string> WriteAsync(byte[] png)
     {
-        string path = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.png");
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.png");
         await File.WriteAllBytesAsync(path, png, Ct);
         return path;
     }

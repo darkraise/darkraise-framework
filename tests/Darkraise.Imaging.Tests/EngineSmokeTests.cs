@@ -15,6 +15,6 @@ public sealed class EngineSmokeTests
     [Fact]
     public void Mark_WhenMarksEnvUnset_IsNoOp()
     {
-        VerificationHooks.Mark("stage0.smoke"); // must not throw when DARKFOTO_MARKS is unset
+        VerificationHooks.Mark("stage0.smoke"); // must not throw when DARKRAISE_IMAGING_MARKS is unset
     }
 }

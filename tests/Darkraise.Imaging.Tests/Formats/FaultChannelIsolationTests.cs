@@ -29,8 +29,8 @@ public sealed class FaultChannelIsolationTests
     public async Task ARecoverySnapshot_DoesNotConsume_AnArmedDocumentSaveFault()
     {
         var (_, revision) = TestDocs.TwoLayerRgb8(px: 256);
-        string recDir = Directory.CreateTempSubdirectory("df-rec-").FullName;
-        string dfp = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.dfp");
+        string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-rec-").FullName;
+        string dfp = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.dfp");
 
         await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var doc = await engine.Documents.CreateAsync(
@@ -42,7 +42,9 @@ public sealed class FaultChannelIsolationTests
             Ct
         );
 
-        VerificationHooks.ResetForTests(new Dictionary<string, string?> { ["DARKFOTO_FAULT"] = "save.temp-write=112:1" });
+        VerificationHooks.ResetForTests(
+            new Dictionary<string, string?> { ["DARKRAISE_IMAGING_FAULT"] = "save.temp-write=112:1" }
+        );
         try
         {
             // The recovery write must sail past the armed DOCUMENT-save fault untouched.
@@ -65,8 +67,8 @@ public sealed class FaultChannelIsolationTests
     [Fact]
     public async Task AFaultScopedToOneEngine_IsInvisibleToAnother()
     {
-        string dfpA = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.dfp");
-        string dfpB = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.dfp");
+        string dfpA = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.dfp");
+        string dfpB = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.dfp");
 
         await using var engineA = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         await using var engineB = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
@@ -74,7 +76,7 @@ public sealed class FaultChannelIsolationTests
         var docB = await NewDoc(engineB);
 
         VerificationHooks.ResetForTests(
-            new Dictionary<string, string?> { ["DARKFOTO_FAULT"] = $"save.temp-write@{engineA.SessionId}=112:1" }
+            new Dictionary<string, string?> { ["DARKRAISE_IMAGING_FAULT"] = $"save.temp-write@{engineA.SessionId}=112:1" }
         );
         try
         {
@@ -100,8 +102,8 @@ public sealed class FaultChannelIsolationTests
     public async Task ADocumentSave_DoesNotConsume_AnArmedRecoveryFault()
     {
         var (_, revision) = TestDocs.TwoLayerRgb8(px: 256);
-        string recDir = Directory.CreateTempSubdirectory("df-rec-").FullName;
-        string dfp = Path.Combine(Path.GetTempPath(), $"df-{Guid.NewGuid():N}.dfp");
+        string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-rec-").FullName;
+        string dfp = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.dfp");
 
         await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var doc = await engine.Documents.CreateAsync(
@@ -113,7 +115,9 @@ public sealed class FaultChannelIsolationTests
             Ct
         );
 
-        VerificationHooks.ResetForTests(new Dictionary<string, string?> { ["DARKFOTO_FAULT"] = "recovery.temp-write=112:1" });
+        VerificationHooks.ResetForTests(
+            new Dictionary<string, string?> { ["DARKRAISE_IMAGING_FAULT"] = "recovery.temp-write=112:1" }
+        );
         try
         {
             await engine.Documents.SaveAsync(doc, dfp, ct: Ct); // unaffected by a recovery-channel fault

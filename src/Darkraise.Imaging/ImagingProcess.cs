@@ -24,5 +24,6 @@ public static class ImagingProcess
         string previous = Interlocked.Exchange(ref s_applicationName, applicationName);
         if (string.Equals(previous, applicationName, StringComparison.Ordinal))
             return;
+        Diagnostics.VerificationHooks.UseApplicationName(applicationName);
     }
 }

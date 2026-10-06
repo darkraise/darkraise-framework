@@ -21,11 +21,16 @@ internal sealed class ScratchFile : IDisposable
     public string FilePath { get; }
     public long ScratchBytes => Volatile.Read(ref _scratchBytes);
 
-    public ScratchFile(string directory, string sessionId, MemoryManager memory)
+    public ScratchFile(
+        string directory,
+        string sessionId,
+        MemoryManager memory,
+        string applicationName = ImagingProcess.DefaultApplicationName
+    )
     {
         _memory = memory;
         Directory.CreateDirectory(directory);
-        FilePath = Path.Combine(directory, $"darkfoto-scratch-{sessionId}.dat");
+        FilePath = Path.Combine(directory, $"{ApplicationPaths.ScratchFilePrefix(applicationName)}{sessionId}.dat");
         _file = new FileStream(
             FilePath,
             FileMode.Create,

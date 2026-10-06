@@ -353,7 +353,7 @@ public sealed class RecoverySharedSurfaceTests
 
     private static StoreScope NewStore()
     {
-        string sessionDir = Directory.CreateTempSubdirectory("df-recshare-").FullName;
+        string sessionDir = Directory.CreateTempSubdirectory("darkraise-imaging-recshare-").FullName;
         var docId = Guid.NewGuid();
         return new StoreScope(sessionDir, docId, new RecoveryStore(sessionDir, docId));
     }

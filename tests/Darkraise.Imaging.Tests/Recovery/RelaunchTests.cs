@@ -40,7 +40,7 @@ public sealed class RelaunchTests
     [Fact]
     public async Task Scan_FindsDeadSessionDirtyDoc_RecoverMaterializesIt()
     {
-        string recDir = Directory.CreateTempSubdirectory("df-relaunch-").FullName;
+        string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-relaunch-").FullName;
         // Session A: write a dirty snapshot, then "die" (release the session lock).
         await using (
             var a = EngineRuntime.Create(
@@ -86,7 +86,7 @@ public sealed class RelaunchTests
     [Fact]
     public async Task Discard_DeletesStore_DecliningCleansUp()
     {
-        string recDir = Directory.CreateTempSubdirectory("df-relaunch-").FullName;
+        string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-relaunch-").FullName;
         SeedDeadDirtySession(recDir);
 
         await using var b = EngineRuntime.Create(
@@ -109,7 +109,7 @@ public sealed class RelaunchTests
     [Fact]
     public async Task Scan_CorruptStore_YieldsUnreadableCandidate_NeverThrows()
     {
-        string recDir = Directory.CreateTempSubdirectory("df-relaunch-").FullName;
+        string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-relaunch-").FullName;
         string docDir = SeedDeadDirtySession(recDir);
         File.WriteAllText(Path.Combine(docDir, "current.json"), "{ this is not json");
 
@@ -133,7 +133,10 @@ public sealed class RelaunchTests
     [Fact]
     public void SessionLock_IsDead_FalseWhileHeld_TrueAfterRelease()
     {
-        string lockPath = Path.Combine(Directory.CreateTempSubdirectory("df-relaunch-lock-").FullName, "session.lock");
+        string lockPath = Path.Combine(
+            Directory.CreateTempSubdirectory("darkraise-imaging-relaunch-lock-").FullName,
+            "session.lock"
+        );
         using (SessionLock.Acquire(lockPath))
         {
             Assert.False(SessionLock.IsDead(lockPath));
@@ -148,7 +151,7 @@ public sealed class RelaunchTests
     [Fact]
     public void IsDead_TransientHolderReleasesQuickly_ReadsDead()
     {
-        string dir = Directory.CreateTempSubdirectory("df-probe-").FullName;
+        string dir = Directory.CreateTempSubdirectory("darkraise-imaging-probe-").FullName;
         string lockPath = Path.Combine(dir, "session.lock");
         File.WriteAllBytes(lockPath, []); // a dead session's leftover, unlocked lock file
         try
@@ -180,7 +183,7 @@ public sealed class RelaunchTests
     [Fact]
     public void IsDead_PersistentHolder_ReadsAlive()
     {
-        string dir = Directory.CreateTempSubdirectory("df-probe-").FullName;
+        string dir = Directory.CreateTempSubdirectory("darkraise-imaging-probe-").FullName;
         string lockPath = Path.Combine(dir, "session.lock");
         File.WriteAllBytes(lockPath, []);
         try
@@ -222,7 +225,7 @@ public sealed class RelaunchTests
     [Fact]
     public void SessionLock_Acquire_ReCreatesSessionDir_DeletedBeforeAcquire()
     {
-        string sessionDir = Directory.CreateTempSubdirectory("df-nascent-").FullName;
+        string sessionDir = Directory.CreateTempSubdirectory("darkraise-imaging-nascent-").FullName;
         string lockPath = Path.Combine(sessionDir, "session.lock");
         Directory.Delete(sessionDir, recursive: true); // sweep won the race: the dir is gone
 

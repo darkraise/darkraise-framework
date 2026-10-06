@@ -8,9 +8,14 @@ namespace Darkraise.Imaging.Recovery;
 // (EngineRuntime wiring). Every deletion this type performs is gated on SessionLock.IsDead first — a live
 // session (this process's own, or a concurrently running instance sharing the same directories) is never
 // touched, mirroring RecoveryManager.ScanAsync's own liveness filter.
-internal sealed class StorageHygiene(string recoveryRoot, string scratchRoot, RecoveryOptions options)
+internal sealed class StorageHygiene(
+    string recoveryRoot,
+    string scratchRoot,
+    RecoveryOptions options,
+    string applicationName = ImagingProcess.DefaultApplicationName
+)
 {
-    private const string ScratchPrefix = "darkfoto-scratch-";
+    private readonly string _scratchPrefix = ApplicationPaths.ScratchFilePrefix(applicationName);
     private const string ScratchSuffix = ".dat";
     private const long TwoGiB = 2L * 1024 * 1024 * 1024;
     private const int MaxHealthyChunkCount = 64;
@@ -161,10 +166,10 @@ internal sealed class StorageHygiene(string recoveryRoot, string scratchRoot, Re
         if (!Directory.Exists(scratchRoot))
             return;
         DateTime nowUtc = DateTime.UtcNow;
-        foreach (var file in SafeFiles(scratchRoot, ScratchPrefix + "*" + ScratchSuffix))
+        foreach (var file in SafeFiles(scratchRoot, _scratchPrefix + "*" + ScratchSuffix))
         {
             string name = Path.GetFileName(file);
-            int idLength = name.Length - ScratchPrefix.Length - ScratchSuffix.Length;
+            int idLength = name.Length - _scratchPrefix.Length - ScratchSuffix.Length;
             if (idLength <= 0)
                 continue;
             // A scratch file exists before its session takes the lock, so a just-started session's scratch
@@ -173,7 +178,7 @@ internal sealed class StorageHygiene(string recoveryRoot, string scratchRoot, Re
             // scratch that is not held open for its whole lifetime).
             if (IsWithinGrace(file, nowUtc))
                 continue;
-            string sessionId = name.Substring(ScratchPrefix.Length, idLength);
+            string sessionId = name.Substring(_scratchPrefix.Length, idLength);
             if (SessionLock.IsDead(Path.Combine(recoveryRoot, sessionId, "session.lock")))
                 TryDeleteFile(file);
         }

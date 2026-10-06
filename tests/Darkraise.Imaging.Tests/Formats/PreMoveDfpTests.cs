@@ -26,7 +26,7 @@ public sealed class PreMoveDfpTests
 
     private static async Task AssertResaveAsync(string name)
     {
-        string saved = Path.Combine(Path.GetTempPath(), $"df-premove-{Guid.NewGuid():N}.dfp");
+        string saved = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-premove-{Guid.NewGuid():N}.dfp");
         try
         {
             await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });

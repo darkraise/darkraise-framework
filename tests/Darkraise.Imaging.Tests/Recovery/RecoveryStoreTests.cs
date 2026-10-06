@@ -24,7 +24,7 @@ public sealed class RecoveryStoreTests
     public async Task Snapshot_IsAtomic_LoadReconstructsRevision()
     {
         var (_, revision) = TestDocs.TwoLayerRgb8(px: 1024);
-        string dir = Directory.CreateTempSubdirectory("df-rec-").FullName;
+        string dir = Directory.CreateTempSubdirectory("darkraise-imaging-rec-").FullName;
         try
         {
             var docId = Guid.NewGuid();
@@ -58,7 +58,7 @@ public sealed class RecoveryStoreTests
     public void IncrementalSnapshot_ReusesUnchangedTile_OnlyEncodesTheChangedOne()
     {
         var (store, rev0) = TestDocs.TwoLayerRgb8(px: 2048);
-        string dir = Directory.CreateTempSubdirectory("df-rec-").FullName;
+        string dir = Directory.CreateTempSubdirectory("darkraise-imaging-rec-").FullName;
         DocumentRevision? rev1 = null;
         try
         {
@@ -107,7 +107,7 @@ public sealed class RecoveryStoreTests
     public async Task WriteSnapshot_PointerSwapFails_PreviousGenerationStaysLoadable()
     {
         var (store, rev0) = TestDocs.TwoLayerRgb8(px: 512);
-        string dir = Directory.CreateTempSubdirectory("df-rec-").FullName;
+        string dir = Directory.CreateTempSubdirectory("darkraise-imaging-rec-").FullName;
         DocumentRevision? rev1 = null;
         try
         {
@@ -119,7 +119,7 @@ public sealed class RecoveryStoreTests
             // Scoped to THIS store's document. Unscoped, another engine's autosave timer consumed the
             // injection and this assertion failed with "No exception was thrown" — measured, twice.
             VerificationHooks.ResetForTests(
-                new Dictionary<string, string?> { ["DARKFOTO_FAULT"] = $"recovery.temp-write@{docGuid:N}=112:1" }
+                new Dictionary<string, string?> { ["DARKRAISE_IMAGING_FAULT"] = $"recovery.temp-write@{docGuid:N}=112:1" }
             );
             try
             {
@@ -164,7 +164,7 @@ public sealed class RecoveryStoreTests
     public async Task MultiGenerationSnapshot_LoadResolvesTilesAcrossGenerations_ByteExact()
     {
         var (store, rev0) = TestDocs.TwoLayerRgb8(px: 2048);
-        string dir = Directory.CreateTempSubdirectory("df-rec-").FullName;
+        string dir = Directory.CreateTempSubdirectory("darkraise-imaging-rec-").FullName;
         DocumentRevision? rev1 = null;
         DocumentRevision? rev2 = null;
         try
@@ -224,7 +224,7 @@ public sealed class RecoveryStoreTests
     public async Task Load_AfterCrashBeforeGeneration2Swap_ReturnsGeneration1Content()
     {
         var (store, rev0) = TestDocs.TwoLayerRgb8(px: 512);
-        string dir = Directory.CreateTempSubdirectory("df-rec-").FullName;
+        string dir = Directory.CreateTempSubdirectory("darkraise-imaging-rec-").FullName;
         DocumentRevision? rev1 = null;
         try
         {
@@ -270,7 +270,7 @@ public sealed class RecoveryStoreTests
     public async Task Load_CorruptCurrentJson_ThrowsMalformedFileException()
     {
         var (_, rev0) = TestDocs.TwoLayerRgb8(px: 256);
-        string dir = Directory.CreateTempSubdirectory("df-rec-").FullName;
+        string dir = Directory.CreateTempSubdirectory("darkraise-imaging-rec-").FullName;
         try
         {
             var docId = Guid.NewGuid();
@@ -296,7 +296,7 @@ public sealed class RecoveryStoreTests
     public async Task Load_MissingGenerationFile_ThrowsMalformedFileException()
     {
         var (_, rev0) = TestDocs.TwoLayerRgb8(px: 256);
-        string dir = Directory.CreateTempSubdirectory("df-rec-").FullName;
+        string dir = Directory.CreateTempSubdirectory("darkraise-imaging-rec-").FullName;
         try
         {
             var docId = Guid.NewGuid();
@@ -322,7 +322,7 @@ public sealed class RecoveryStoreTests
     public async Task Load_CorruptTileCrc_ThrowsMalformedFileException()
     {
         var (_, rev0) = TestDocs.TwoLayerRgb8(px: 256);
-        string dir = Directory.CreateTempSubdirectory("df-rec-").FullName;
+        string dir = Directory.CreateTempSubdirectory("darkraise-imaging-rec-").FullName;
         try
         {
             var docId = Guid.NewGuid();
@@ -355,7 +355,7 @@ public sealed class RecoveryStoreTests
     public void StampClean_RecordsCleanGeneration_AndIsResetByTheNextSnapshot()
     {
         var (store, rev0) = TestDocs.TwoLayerRgb8(px: 256);
-        string dir = Directory.CreateTempSubdirectory("df-rec-").FullName;
+        string dir = Directory.CreateTempSubdirectory("darkraise-imaging-rec-").FullName;
         DocumentRevision? rev1 = null;
         try
         {
@@ -390,7 +390,7 @@ public sealed class RecoveryStoreTests
     public async Task Delete_RemovesStoreDirectory_AndSubsequentLoadFailsTyped()
     {
         var (_, rev0) = TestDocs.TwoLayerRgb8(px: 256);
-        string dir = Directory.CreateTempSubdirectory("df-rec-").FullName;
+        string dir = Directory.CreateTempSubdirectory("darkraise-imaging-rec-").FullName;
         try
         {
             var docId = Guid.NewGuid();
@@ -424,7 +424,7 @@ public sealed class RecoveryStoreTests
     public async Task WriteSnapshot_WithNoChangedTiles_DeletesTheEmptyTileFile_AndLoadStillWorks()
     {
         var (_, rev0) = TestDocs.TwoLayerRgb8(px: 256);
-        string dir = Directory.CreateTempSubdirectory("df-rec-").FullName;
+        string dir = Directory.CreateTempSubdirectory("darkraise-imaging-rec-").FullName;
         try
         {
             var docId = Guid.NewGuid();

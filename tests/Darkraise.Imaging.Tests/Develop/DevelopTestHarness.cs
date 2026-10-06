@@ -245,7 +245,7 @@ internal sealed class DevelopTestHarness : IDisposable
     /// <summary>A fresh temp path this harness deletes on dispose.</summary>
     public string TempDfpPath()
     {
-        string path = Path.Combine(Path.GetTempPath(), $"darkfoto-develop-{Guid.NewGuid():N}.dfp");
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-develop-{Guid.NewGuid():N}.dfp");
         _tempFiles.Add(path);
         return path;
     }

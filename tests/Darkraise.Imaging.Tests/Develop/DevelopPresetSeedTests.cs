@@ -6,7 +6,11 @@ namespace Darkraise.Imaging.Tests.Develop;
 
 public sealed class DevelopPresetSeedTests : IDisposable
 {
-    private readonly string _base = Path.Combine(Path.GetTempPath(), "darkfoto-preset-seed", Guid.NewGuid().ToString("N"));
+    private readonly string _base = Path.Combine(
+        Path.GetTempPath(),
+        "darkraise-imaging-preset-seed",
+        Guid.NewGuid().ToString("N")
+    );
 
     private string Assets => Path.Combine(_base, "assets");
     private string Root => Path.Combine(_base, "root");
