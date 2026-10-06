@@ -21,8 +21,7 @@ public sealed class RecordingDrawingContext : IDrawingContext
 
     public List<Text> Texts { get; } = [];
 
-    public void FillRectangle(float x, float y, float w, float h, Color color) =>
-        Fills.Add(new Fill(x, y, w, h, color));
+    public void FillRectangle(float x, float y, float w, float h, Color color) => Fills.Add(new Fill(x, y, w, h, color));
 
     public void FillRoundedRect(float x, float y, float w, float h, float radius, Color color) { }
 
@@ -39,42 +38,13 @@ public sealed class RecordingDrawingContext : IDrawingContext
 
     public void FillEllipse(float x, float y, float w, float h, Color color) { }
 
-    public void DrawRectangle(
-        float x,
-        float y,
-        float w,
-        float h,
-        Color color,
-        float thickness = 1f
-    ) { }
+    public void DrawRectangle(float x, float y, float w, float h, Color color, float thickness = 1f) { }
 
-    public void DrawRoundedRect(
-        float x,
-        float y,
-        float w,
-        float h,
-        float radius,
-        Color color,
-        float thickness = 1f
-    ) { }
+    public void DrawRoundedRect(float x, float y, float w, float h, float radius, Color color, float thickness = 1f) { }
 
-    public void DrawLine(
-        float x1,
-        float y1,
-        float x2,
-        float y2,
-        Color color,
-        float thickness = 1f
-    ) { }
+    public void DrawLine(float x1, float y1, float x2, float y2, Color color, float thickness = 1f) { }
 
-    public void DrawEllipse(
-        float x,
-        float y,
-        float w,
-        float h,
-        Color color,
-        float thickness = 1f
-    ) { }
+    public void DrawEllipse(float x, float y, float w, float h, Color color, float thickness = 1f) { }
 
     public void DrawText(
         string text,
@@ -105,13 +75,7 @@ public sealed class RecordingDrawingContext : IDrawingContext
 
     public void FillPath(IPathBuilder path, Color color) { }
 
-    public void StrokePath(
-        IPathBuilder path,
-        Color color,
-        float thickness = 1f,
-        int lineCap = 0,
-        int lineJoin = 0
-    ) { }
+    public void StrokePath(IPathBuilder path, Color color, float thickness = 1f, int lineCap = 0, int lineJoin = 0) { }
 
     public uint SaveState() => 0;
 
@@ -159,14 +123,7 @@ public sealed class RecordingDrawingContext : IDrawingContext
 
     public void PopOpacity() { }
 
-    public void DrawBoxShadow(
-        float x,
-        float y,
-        float w,
-        float h,
-        float radius,
-        BoxShadow shadow
-    ) { }
+    public void DrawBoxShadow(float x, float y, float w, float h, float radius, BoxShadow shadow) { }
 
     public void Dispose() { }
 
@@ -176,40 +133,17 @@ public sealed class RecordingDrawingContext : IDrawingContext
 
         public void LineTo(float x, float y) { }
 
-        public void ArcTo(
-            float x,
-            float y,
-            float w,
-            float h,
-            float startAngle,
-            float sweepAngle
-        ) { }
+        public void ArcTo(float x, float y, float w, float h, float startAngle, float sweepAngle) { }
 
         public void BezierTo(float cx1, float cy1, float cx2, float cy2, float x, float y) { }
 
         public void AddLine(float x1, float y1, float x2, float y2) { }
 
-        public void AddArc(
-            float x,
-            float y,
-            float w,
-            float h,
-            float startAngle,
-            float sweepAngle
-        ) { }
+        public void AddArc(float x, float y, float w, float h, float startAngle, float sweepAngle) { }
 
         public void AddEllipse(float x, float y, float w, float h) { }
 
-        public void AddBezier(
-            float x1,
-            float y1,
-            float cx1,
-            float cy1,
-            float cx2,
-            float cy2,
-            float x2,
-            float y2
-        ) { }
+        public void AddBezier(float x1, float y1, float cx1, float cy1, float cx2, float cy2, float x2, float y2) { }
 
         public void CloseFigure() { }
 

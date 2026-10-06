@@ -9,32 +9,19 @@ namespace Darkraise.Imaging.Editor.Tests.Tools;
 
 public class EyedropperToolControllerTests
 {
-    private static (
-        EyedropperToolController Tool,
-        RecordingPaintPort Port,
-        ToolColorState Colors
-    ) Dropper()
+    private static (EyedropperToolController Tool, RecordingPaintPort Port, ToolColorState Colors) Dropper()
     {
         var port = new RecordingPaintPort();
         var colors = new ToolColorState();
         var tool = new EyedropperToolController();
         tool.Activate(
-            new ToolContext(
-                () => new CanvasViewState(1.0, new PointD(0, 0)),
-                _ => { },
-                colors,
-                () => port,
-                () => null
-            )
+            new ToolContext(() => new CanvasViewState(1.0, new PointD(0, 0)), _ => { }, colors, () => port, () => null)
         );
         return (tool, port, colors);
     }
 
-    private static CanvasPointerEvent At(
-        double x,
-        double y,
-        KeyModifiers mods = KeyModifiers.None
-    ) => new(new PointD(x, y), new PointD(x, y), PointerButton.Left, mods, 1);
+    private static CanvasPointerEvent At(double x, double y, KeyModifiers mods = KeyModifiers.None) =>
+        new(new PointD(x, y), new PointD(x, y), PointerButton.Left, mods, 1);
 
     [Fact]
     public void ClickingSamplesIntoTheForeground()

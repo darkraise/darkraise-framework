@@ -1,6 +1,6 @@
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Editor.Dialogs;
 using Darkraise.Imaging.Editor.Testing.Fakes;
-using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Formats.Wic;
@@ -17,19 +17,10 @@ namespace Darkraise.Imaging.Editor.Tests.Dialogs;
 public sealed class ExportPresetTests
 {
     private static string TempStorePath() =>
-        Path.Combine(
-            Path.GetTempPath(),
-            $"df-export-preset-tests-{Guid.NewGuid():N}",
-            "export-presets.json"
-        );
+        Path.Combine(Path.GetTempPath(), $"df-export-preset-tests-{Guid.NewGuid():N}", "export-presets.json");
 
     private static ExportAsViewModel Create(ExportPresetStore? presetStore = null) =>
-        new(
-            new FakeExportPort(),
-            canvasPixels: 1_000_000,
-            delay: (_, _) => Task.CompletedTask,
-            presetStore: presetStore
-        );
+        new(new FakeExportPort(), canvasPixels: 1_000_000, delay: (_, _) => Task.CompletedTask, presetStore: presetStore);
 
     private static ExportPreset SamplePreset(string name = "Web JPEG") =>
         new(

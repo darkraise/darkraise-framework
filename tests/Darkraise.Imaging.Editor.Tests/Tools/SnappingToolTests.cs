@@ -1,7 +1,7 @@
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Editor.Tools;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Ops.Paint;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Win32UI.Controls;
@@ -23,8 +23,7 @@ namespace Darkraise.Imaging.Editor.Tests.Tools;
 public sealed class SnappingToolTests
 {
     /// <summary>Pulls anything within four document pixels of x = 100 onto it, and nothing else.</summary>
-    private static PointD SnapToOneHundred(PointD point) =>
-        Math.Abs(point.X - 100) <= 4 ? new PointD(100, point.Y) : point;
+    private static PointD SnapToOneHundred(PointD point) => Math.Abs(point.X - 100) <= 4 ? new PointD(100, point.Y) : point;
 
     private static CanvasPointerEvent At(double x, double y) =>
         new(new PointD(x, y), new PointD(x, y), PointerButton.Left, KeyModifiers.None, 1);
@@ -115,11 +114,7 @@ public sealed class SnappingToolTests
     public void ABrushStrokeIsNotSnapped()
     {
         var paint = new RecordingPaintPort();
-        var tool = new BrushToolController(
-            ToolId.Brush,
-            BrushToolKind.Brush,
-            new BrushOptionsViewModel()
-        );
+        var tool = new BrushToolController(ToolId.Brush, BrushToolKind.Brush, new BrushOptionsViewModel());
         tool.Activate(
             new ToolContext(
                 () => new CanvasViewState(1.0, new PointD(0, 0)),

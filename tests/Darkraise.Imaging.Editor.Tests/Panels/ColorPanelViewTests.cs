@@ -81,12 +81,8 @@ public sealed class ColorPanelViewTests
 
         using var attachment = ColorPanelView.Attach(host, model);
 
-        var fgSwatch = Assert.IsType<ColorSwatchButton>(
-            ColorPanelView.ControlForTest(host, "foregroundWell")
-        );
-        var bgSwatch = Assert.IsType<ColorSwatchButton>(
-            ColorPanelView.ControlForTest(host, "backgroundWell")
-        );
+        var fgSwatch = Assert.IsType<ColorSwatchButton>(ColorPanelView.ControlForTest(host, "foregroundWell"));
+        var bgSwatch = Assert.IsType<ColorSwatchButton>(ColorPanelView.ControlForTest(host, "backgroundWell"));
         Assert.Equal(model.Foreground.ToColor(), fgSwatch.SwatchColor);
         Assert.Equal(model.Background.ToColor(), bgSwatch.SwatchColor);
     }
@@ -206,10 +202,7 @@ public sealed class ColorPanelViewTests
     /// </summary>
     private static void RaiseClick(Control control)
     {
-        var field = typeof(Control).GetField(
-            nameof(Control.Click),
-            BindingFlags.NonPublic | BindingFlags.Instance
-        );
+        var field = typeof(Control).GetField(nameof(Control.Click), BindingFlags.NonPublic | BindingFlags.Instance);
         ((Action?)field!.GetValue(control))?.Invoke();
     }
 

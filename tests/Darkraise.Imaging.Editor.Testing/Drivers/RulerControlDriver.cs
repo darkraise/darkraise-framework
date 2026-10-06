@@ -9,8 +9,7 @@ public static class RulerControlDriver
     public static void HandleMouseDown(this RulerControl ruler, MouseButton button, int x, int y) =>
         ruler.HandleMouseDown(button, x, y);
 
-    public static void HandleMouseMove(this RulerControl ruler, int x, int y) =>
-        ruler.HandleMouseMove(x, y);
+    public static void HandleMouseMove(this RulerControl ruler, int x, int y) => ruler.HandleMouseMove(x, y);
 
     public static void HandleMouseUp(this RulerControl ruler, MouseButton button, int x, int y) =>
         ruler.HandleMouseUp(button, x, y);

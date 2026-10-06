@@ -1,7 +1,7 @@
-using Darkraise.Imaging.Editor.Panels;
-using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Adjustments;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Panels;
+using Darkraise.Imaging.Editor.Testing.Fakes;
 using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests.Panels;
@@ -85,9 +85,7 @@ public sealed class AdjustmentScrubBinderTests
         var binder = new AdjustmentScrubBinder(port);
         var ct = TestContext.Current.CancellationToken;
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            binder.EditAsync(new LayerId(1), Value(10), ct)
-        );
+        await Assert.ThrowsAsync<InvalidOperationException>(() => binder.EditAsync(new LayerId(1), Value(10), ct));
         Assert.Equal(1, port.BeginCount);
 
         // Committing here would throw "no interactive value to commit" and strand the baseline pin.

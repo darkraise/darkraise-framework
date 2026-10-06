@@ -1,5 +1,5 @@
-using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Adjustments;
+using Darkraise.Imaging.Editor.Panels;
 using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests.Panels;
@@ -100,10 +100,7 @@ public sealed class AdjustmentFormSpecTests
     [Fact]
     public void LevelsInputBlackClampsBelowInputWhite()
     {
-        var levels = AdjustmentFormSpec
-            .Fields(AdjustmentKind.Levels)
-            .OfType<SliderField>()
-            .Single(f => f.Label == "Input black");
+        var levels = AdjustmentFormSpec.Fields(AdjustmentKind.Levels).OfType<SliderField>().Single(f => f.Label == "Input black");
 
         var pushed = levels.Set(AdjustmentDefaults.For(AdjustmentKind.Levels), 1.0);
 
@@ -115,10 +112,7 @@ public sealed class AdjustmentFormSpecTests
     [Fact]
     public void LevelsInputWhiteClampsAboveInputBlack()
     {
-        var fields = AdjustmentFormSpec
-            .Fields(AdjustmentKind.Levels)
-            .OfType<SliderField>()
-            .ToList();
+        var fields = AdjustmentFormSpec.Fields(AdjustmentKind.Levels).OfType<SliderField>().ToList();
         var black = fields.Single(f => f.Label == "Input black");
         var white = fields.Single(f => f.Label == "Input white");
 

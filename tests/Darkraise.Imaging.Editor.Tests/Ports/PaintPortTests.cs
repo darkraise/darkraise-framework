@@ -1,8 +1,8 @@
-using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
+using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Ops.Paint;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
@@ -18,18 +18,10 @@ public class PaintPortTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static Task<Document> SingleLayerDocAsync(EngineRuntime engine) =>
-        engine.Documents.CreateAsync(
-            new SizeI(64, 64),
-            72.0,
-            ColorDepth.Bpc8,
-            ColorProfileId.SRgb,
-            BackgroundFill.White,
-            Ct
-        );
+        engine.Documents.CreateAsync(new SizeI(64, 64), 72.0, ColorDepth.Bpc8, ColorProfileId.SRgb, BackgroundFill.White, Ct);
 
     private static BrushParameters MaskBrush() =>
         new()
@@ -43,12 +35,7 @@ public class PaintPortTests
     // Reads the layer's own surface rather than the composite, so a stroke that (wrongly) reached the
     // pixels instead of the mask would show up here even though the composite alpha test above cannot
     // tell the difference (both a masked-white and an untouched-white pixel composite the same).
-    private static (byte B, byte G, byte R, byte A) LayerPixelAt(
-        Document doc,
-        LayerId layerId,
-        int x,
-        int y
-    )
+    private static (byte B, byte G, byte R, byte A) LayerPixelAt(Document doc, LayerId layerId, int x, int y)
     {
         var layer = (RasterLayer)doc.CurrentRevision.FindLayer(layerId)!;
         int lx = x - layer.Offset.X,
@@ -65,12 +52,7 @@ public class PaintPortTests
         await using var engine = NewEngine();
         var doc = await SingleLayerDocAsync(engine);
         Assert.True(
-            (
-                await doc.ExecuteAsync(
-                    new AddLayerMaskCommand(Background, new MaskInitialContent.RevealAll()),
-                    ct: Ct
-                )
-            ).Succeeded
+            (await doc.ExecuteAsync(new AddLayerMaskCommand(Background, new MaskInitialContent.RevealAll()), ct: Ct)).Succeeded
         );
         var port = new DocumentPaintPort(doc);
         var pixelBefore = LayerPixelAt(doc, Background, 20, 20);

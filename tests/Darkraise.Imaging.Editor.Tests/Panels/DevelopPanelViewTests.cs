@@ -1,7 +1,7 @@
+using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Editor;
 using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Editor.Testing.Fakes;
-using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Formats.Dcp;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
@@ -17,13 +17,7 @@ public sealed class DevelopPanelViewTests
     {
         var host = new Panel();
         var model = new DevelopPanelViewModel(new FakeDevelopPort());
-        using var attachment = DevelopPanelView.Attach(
-            host,
-            model,
-            NoPresets(model),
-            NoCollapse,
-            NoCollapseStore
-        );
+        using var attachment = DevelopPanelView.Attach(host, model, NoPresets(model), NoCollapse, NoCollapseStore);
 
         var names = DevelopPanelView.SlidersForTest(host).Select(s => s.Name).ToArray();
 
@@ -78,27 +72,11 @@ public sealed class DevelopPanelViewTests
     {
         var host = new Panel();
         var model = new DevelopPanelViewModel(new FakeDevelopPort());
-        using var attachment = DevelopPanelView.Attach(
-            host,
-            model,
-            NoPresets(model),
-            NoCollapse,
-            NoCollapseStore
-        );
+        using var attachment = DevelopPanelView.Attach(host, model, NoPresets(model), NoCollapse, NoCollapseStore);
 
         // Each caption is a collapsible section's title since v0.32 (§3.3); SectionForTest throws on a
         // missing one.
-        foreach (
-            var caption in new[]
-            {
-                "White Balance",
-                "Tone",
-                "Presence",
-                "Tone Curve",
-                "HSL",
-                "Detail",
-            }
-        )
+        foreach (var caption in new[] { "White Balance", "Tone", "Presence", "Tone Curve", "HSL", "Detail" })
             Assert.Equal(caption, DevelopPanelView.SectionForTest(host, caption).Title);
     }
 
@@ -111,13 +89,7 @@ public sealed class DevelopPanelViewTests
     {
         var host = new Panel();
         var model = new DevelopPanelViewModel(new FakeDevelopPort());
-        using var attachment = DevelopPanelView.Attach(
-            host,
-            model,
-            NoPresets(model),
-            NoCollapse,
-            NoCollapseStore
-        );
+        using var attachment = DevelopPanelView.Attach(host, model, NoPresets(model), NoCollapse, NoCollapseStore);
 
         var measured = host.Measure(new Size(PanelRegionView.MinExtentPx, 2000));
 
@@ -134,13 +106,7 @@ public sealed class DevelopPanelViewTests
         var host = new Panel();
         var port = new FakeDevelopPort();
         var model = new DevelopPanelViewModel(port);
-        using var attachment = DevelopPanelView.Attach(
-            host,
-            model,
-            NoPresets(model),
-            NoCollapse,
-            NoCollapseStore
-        );
+        using var attachment = DevelopPanelView.Attach(host, model, NoPresets(model), NoCollapse, NoCollapseStore);
 
         DevelopPanelView.SliderForTest(host, "Exposure").Value = 1.5;
 
@@ -159,13 +125,7 @@ public sealed class DevelopPanelViewTests
         var host = new Panel();
         var port = new FakeDevelopPort();
         var model = new DevelopPanelViewModel(port);
-        using var attachment = DevelopPanelView.Attach(
-            host,
-            model,
-            NoPresets(model),
-            NoCollapse,
-            NoCollapseStore
-        );
+        using var attachment = DevelopPanelView.Attach(host, model, NoPresets(model), NoCollapse, NoCollapseStore);
 
         DevelopPanelView.SliderForTest(host, "Contrast").Value = 20;
 
@@ -178,13 +138,7 @@ public sealed class DevelopPanelViewTests
         var host = new Panel();
         var port = new FakeDevelopPort();
         var model = new DevelopPanelViewModel(port);
-        using var attachment = DevelopPanelView.Attach(
-            host,
-            model,
-            NoPresets(model),
-            NoCollapse,
-            NoCollapseStore
-        );
+        using var attachment = DevelopPanelView.Attach(host, model, NoPresets(model), NoCollapse, NoCollapseStore);
         DevelopPanelView.SliderForTest(host, "Vibrance").Value = 40;
         DevelopPanelView.SliderForTest(host, "Temperature").Value = 8000;
 
@@ -206,13 +160,7 @@ public sealed class DevelopPanelViewTests
         var host = new Panel();
         var port = new FakeDevelopPort();
         var model = new DevelopPanelViewModel(port);
-        using var attachment = DevelopPanelView.Attach(
-            host,
-            model,
-            NoPresets(model),
-            NoCollapse,
-            NoCollapseStore
-        );
+        using var attachment = DevelopPanelView.Attach(host, model, NoPresets(model), NoCollapse, NoCollapseStore);
         DevelopPanelView.SliderForTest(host, "Vibrance").Value = 40;
         var before = port.UpdateCount;
 
@@ -232,30 +180,12 @@ public sealed class DevelopPanelViewTests
         var host = new Panel();
         var port = new FakeDevelopPort { CameraReading = new DevelopCameraReading(5200, 6) };
         var model = new DevelopPanelViewModel(port);
-        using var attachment = DevelopPanelView.Attach(
-            host,
-            model,
-            NoPresets(model),
-            NoCollapse,
-            NoCollapseStore
-        );
+        using var attachment = DevelopPanelView.Attach(host, model, NoPresets(model), NoCollapse, NoCollapseStore);
 
         var combo = DevelopPanelView.WhiteBalanceModeComboForTest(host);
 
         Assert.NotNull(combo);
-        Assert.Equal(
-            [
-                "As Shot",
-                "Custom",
-                "Daylight",
-                "Cloudy",
-                "Shade",
-                "Tungsten",
-                "Fluorescent",
-                "Flash",
-            ],
-            combo!.Items
-        );
+        Assert.Equal(["As Shot", "Custom", "Daylight", "Cloudy", "Shade", "Tungsten", "Fluorescent", "Flash"], combo!.Items);
     }
 
     /// <summary>
@@ -268,13 +198,7 @@ public sealed class DevelopPanelViewTests
     {
         var host = new Panel();
         var model = new DevelopPanelViewModel(new FakeDevelopPort());
-        using var attachment = DevelopPanelView.Attach(
-            host,
-            model,
-            NoPresets(model),
-            NoCollapse,
-            NoCollapseStore
-        );
+        using var attachment = DevelopPanelView.Attach(host, model, NoPresets(model), NoCollapse, NoCollapseStore);
 
         Assert.Null(DevelopPanelView.WhiteBalanceModeComboForTest(host));
     }
@@ -285,13 +209,7 @@ public sealed class DevelopPanelViewTests
         var host = new Panel();
         var port = new FakeDevelopPort { CameraReading = new DevelopCameraReading(5200, 6) };
         var model = new DevelopPanelViewModel(port);
-        using var attachment = DevelopPanelView.Attach(
-            host,
-            model,
-            NoPresets(model),
-            NoCollapse,
-            NoCollapseStore
-        );
+        using var attachment = DevelopPanelView.Attach(host, model, NoPresets(model), NoCollapse, NoCollapseStore);
 
         var combo = DevelopPanelView.WhiteBalanceModeComboForTest(host)!;
 
@@ -304,19 +222,10 @@ public sealed class DevelopPanelViewTests
         var host = new Panel();
         var port = new FakeDevelopPort { CameraReading = new DevelopCameraReading(5200, 6) };
         var model = new DevelopPanelViewModel(port);
-        using var attachment = DevelopPanelView.Attach(
-            host,
-            model,
-            NoPresets(model),
-            NoCollapse,
-            NoCollapseStore
-        );
+        using var attachment = DevelopPanelView.Attach(host, model, NoPresets(model), NoCollapse, NoCollapseStore);
         var combo = DevelopPanelView.WhiteBalanceModeComboForTest(host)!;
 
-        combo.SelectedIndex = Array.IndexOf(
-            Enum.GetValues<WhiteBalanceMode>(),
-            WhiteBalanceMode.Tungsten
-        );
+        combo.SelectedIndex = Array.IndexOf(Enum.GetValues<WhiteBalanceMode>(), WhiteBalanceMode.Tungsten);
 
         Assert.Equal(WhiteBalanceMode.Tungsten, port.LastUpdate!.WhiteBalance.Mode);
     }
@@ -331,18 +240,9 @@ public sealed class DevelopPanelViewTests
         var host = new Panel();
         var port = new FakeDevelopPort { CameraReading = new DevelopCameraReading(5200, 6) };
         var model = new DevelopPanelViewModel(port);
-        using var attachment = DevelopPanelView.Attach(
-            host,
-            model,
-            NoPresets(model),
-            NoCollapse,
-            NoCollapseStore
-        );
+        using var attachment = DevelopPanelView.Attach(host, model, NoPresets(model), NoCollapse, NoCollapseStore);
         var combo = DevelopPanelView.WhiteBalanceModeComboForTest(host)!;
-        combo.SelectedIndex = Array.IndexOf(
-            Enum.GetValues<WhiteBalanceMode>(),
-            WhiteBalanceMode.Shade
-        );
+        combo.SelectedIndex = Array.IndexOf(Enum.GetValues<WhiteBalanceMode>(), WhiteBalanceMode.Shade);
 
         model.Reset();
 
@@ -359,13 +259,7 @@ public sealed class DevelopPanelViewTests
     {
         var host = new Panel();
         var model = new DevelopPanelViewModel(new FakeDevelopPort());
-        DevelopPanelView.Attach(
-            host,
-            model,
-            NoPresets(model),
-            isCollapsed ?? NoCollapse,
-            setCollapsed ?? NoCollapseStore
-        );
+        DevelopPanelView.Attach(host, model, NoPresets(model), isCollapsed ?? NoCollapse, setCollapsed ?? NoCollapseStore);
         return (host, model);
     }
 
@@ -373,10 +267,7 @@ public sealed class DevelopPanelViewTests
     public void EachSectionIsACollapsibleThatRemembersItsState()
     {
         var stored = new Dictionary<string, bool> { ["develop.Presence"] = true };
-        var (host, _) = AttachWith(
-            isCollapsed: k => stored.GetValueOrDefault(k),
-            setCollapsed: (k, v) => stored[k] = v
-        );
+        var (host, _) = AttachWith(isCollapsed: k => stored.GetValueOrDefault(k), setCollapsed: (k, v) => stored[k] = v);
 
         var tone = DevelopPanelView.SectionForTest(host, "Tone");
         var presence = DevelopPanelView.SectionForTest(host, "Presence");
@@ -414,10 +305,7 @@ public sealed class DevelopPanelViewTests
     public void ThePanelNoLongerCarriesResetOrEditInEditor()
     {
         var (host, _) = AttachWith();
-        Assert.DoesNotContain(
-            DevelopPanelView.ButtonsForTest(host),
-            b => b.Text is "Reset" or "Edit in Editor"
-        );
+        Assert.DoesNotContain(DevelopPanelView.ButtonsForTest(host), b => b.Text is "Reset" or "Edit in Editor");
     }
 
     /// <summary>
@@ -427,9 +315,7 @@ public sealed class DevelopPanelViewTests
     /// </summary>
     private static DevelopPresetsViewModel NoPresets(DevelopPanelViewModel model) =>
         new(
-            new DevelopPresetStore(
-                Path.Combine(Path.GetTempPath(), "df-develop-view-" + Path.GetRandomFileName())
-            ),
+            new DevelopPresetStore(Path.Combine(Path.GetTempPath(), "df-develop-view-" + Path.GetRandomFileName())),
             model,
             DevelopPresetSourceKind.Any,
             _ => { }
@@ -456,13 +342,7 @@ public sealed class DevelopPanelViewTests
             CameraProfiles = [adobeStandard, vivid],
         };
         var model = new DevelopPanelViewModel(port);
-        using var attachment = DevelopPanelView.Attach(
-            host,
-            model,
-            NoPresets(model),
-            NoCollapse,
-            NoCollapseStore
-        );
+        using var attachment = DevelopPanelView.Attach(host, model, NoPresets(model), NoCollapse, NoCollapseStore);
 
         var combo = DevelopPanelView.CameraProfileComboForTest(host);
 
@@ -477,13 +357,7 @@ public sealed class DevelopPanelViewTests
     {
         var host = new Panel();
         var model = new DevelopPanelViewModel(new FakeDevelopPort());
-        using var attachment = DevelopPanelView.Attach(
-            host,
-            model,
-            NoPresets(model),
-            NoCollapse,
-            NoCollapseStore
-        );
+        using var attachment = DevelopPanelView.Attach(host, model, NoPresets(model), NoCollapse, NoCollapseStore);
 
         Assert.Null(DevelopPanelView.CameraProfileComboForTest(host));
     }
@@ -500,13 +374,7 @@ public sealed class DevelopPanelViewTests
             CameraProfiles = [adobeStandard, vivid],
         };
         var model = new DevelopPanelViewModel(port);
-        using var attachment = DevelopPanelView.Attach(
-            host,
-            model,
-            NoPresets(model),
-            NoCollapse,
-            NoCollapseStore
-        );
+        using var attachment = DevelopPanelView.Attach(host, model, NoPresets(model), NoCollapse, NoCollapseStore);
         var combo = DevelopPanelView.CameraProfileComboForTest(host)!;
 
         combo.SelectedIndex = 2; // Embedded matrix(0), Adobe Standard(1), Vivid(2)
@@ -532,13 +400,7 @@ public sealed class DevelopPanelViewTests
             CameraProfiles = [adobeStandard],
         };
         var model = new DevelopPanelViewModel(port);
-        using var attachment = DevelopPanelView.Attach(
-            host,
-            model,
-            NoPresets(model),
-            NoCollapse,
-            NoCollapseStore
-        );
+        using var attachment = DevelopPanelView.Attach(host, model, NoPresets(model), NoCollapse, NoCollapseStore);
         var combo = DevelopPanelView.CameraProfileComboForTest(host)!;
         // Presence control: the combo has to start on the document's own stored selection, not on
         // "Embedded matrix" by default -- otherwise choosing index 0 below would be a no-op.
@@ -562,13 +424,7 @@ public sealed class DevelopPanelViewTests
             CameraProfiles = [adobeStandard, vivid],
         };
         var model = new DevelopPanelViewModel(port);
-        using var attachment = DevelopPanelView.Attach(
-            host,
-            model,
-            NoPresets(model),
-            NoCollapse,
-            NoCollapseStore
-        );
+        using var attachment = DevelopPanelView.Attach(host, model, NoPresets(model), NoCollapse, NoCollapseStore);
         var combo = DevelopPanelView.CameraProfileComboForTest(host)!;
         combo.SelectedIndex = 2; // Vivid
 
@@ -579,23 +435,12 @@ public sealed class DevelopPanelViewTests
 
     private const int VkEscape = 0x1B;
 
-    private static (
-        Panel Host,
-        DevelopPanelViewModel Model,
-        RecordingDevelopPort Port,
-        IDisposable View
-    ) Attached()
+    private static (Panel Host, DevelopPanelViewModel Model, RecordingDevelopPort Port, IDisposable View) Attached()
     {
         var host = new Panel();
         var port = new RecordingDevelopPort();
         var model = new DevelopPanelViewModel(port);
-        var view = DevelopPanelView.Attach(
-            host,
-            model,
-            NoPresets(model),
-            NoCollapse,
-            NoCollapseStore
-        );
+        var view = DevelopPanelView.Attach(host, model, NoPresets(model), NoCollapse, NoCollapseStore);
         return (host, model, port, view);
     }
 
@@ -678,14 +523,8 @@ public sealed class DevelopPanelViewTests
     {
         var options = DevelopPanelView.CaptureOptionsForTest(showsCameraProfiles: false);
 
-        Assert.Contains(
-            options,
-            o => o.Label == "Tone Curve" && o.Group == DevelopPresetGroups.ToneCurve && o.Checked
-        );
-        Assert.Contains(
-            options,
-            o => o.Label == "HSL" && o.Group == DevelopPresetGroups.Hsl && o.Checked
-        );
+        Assert.Contains(options, o => o.Label == "Tone Curve" && o.Group == DevelopPresetGroups.ToneCurve && o.Checked);
+        Assert.Contains(options, o => o.Label == "HSL" && o.Group == DevelopPresetGroups.Hsl && o.Checked);
     }
 
     /// <summary>The GUI check's own sequence: the mode through the combo, then a band slider's Value.
@@ -767,9 +606,6 @@ public sealed class DevelopPanelViewTests
     public void SaveCurrentAs_OffersTheDetailGroup_Ticked()
     {
         var options = DevelopPanelView.CaptureOptionsForTest(showsCameraProfiles: false);
-        Assert.Contains(
-            options,
-            o => o.Label == "Detail" && o.Group == DevelopPresetGroups.Detail && o.Checked
-        );
+        Assert.Contains(options, o => o.Label == "Detail" && o.Group == DevelopPresetGroups.Detail && o.Checked);
     }
 }

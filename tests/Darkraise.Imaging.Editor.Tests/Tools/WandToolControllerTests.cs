@@ -1,7 +1,7 @@
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Editor.Tools;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
 using Darkraise.Win32UI.Controls;
@@ -11,22 +11,14 @@ namespace Darkraise.Imaging.Editor.Tests.Tools;
 
 public sealed class WandToolControllerTests
 {
-    private static (
-        WandToolController Tool,
-        FakeSelectionPort Port,
-        WandOptionsViewModel Options,
-        List<string> Reported
-    ) New(LayerId? target = null)
+    private static (WandToolController Tool, FakeSelectionPort Port, WandOptionsViewModel Options, List<string> Reported) New(
+        LayerId? target = null
+    )
     {
         var port = new FakeSelectionPort();
         var options = new WandOptionsViewModel();
         var reported = new List<string>();
-        var tool = new WandToolController(
-            ToolId.Wand,
-            options,
-            new SelectionModeState(),
-            reported.Add
-        );
+        var tool = new WandToolController(ToolId.Wand, options, new SelectionModeState(), reported.Add);
         tool.Activate(
             new ToolContext(
                 () => new CanvasViewState(1.0, new PointD(0, 0)),
@@ -40,11 +32,8 @@ public sealed class WandToolControllerTests
         return (tool, port, options, reported);
     }
 
-    private static CanvasPointerEvent At(
-        double x,
-        double y,
-        KeyModifiers modifiers = KeyModifiers.None
-    ) => new(new PointD(x, y), new PointD(x, y), PointerButton.Left, modifiers, 1);
+    private static CanvasPointerEvent At(double x, double y, KeyModifiers modifiers = KeyModifiers.None) =>
+        new(new PointD(x, y), new PointD(x, y), PointerButton.Left, modifiers, 1);
 
     [Fact]
     public async Task AClickSendsThePointAndTheOptionsToThePort()

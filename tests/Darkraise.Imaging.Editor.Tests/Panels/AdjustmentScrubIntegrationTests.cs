@@ -1,10 +1,10 @@
-using Darkraise.Imaging.Editor.Panels;
-using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Adjustments;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
+using Darkraise.Imaging.Editor.Panels;
+using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Primitives;
 using Xunit;
 
@@ -16,9 +16,7 @@ public sealed class AdjustmentScrubIntegrationTests
     public async Task ThreeUpdatesAndARelease_AddExactlyOneHistoryEntry()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var document = await engine.Documents.CreateAsync(
             new SizeI(64, 64),
             72,
@@ -45,11 +43,7 @@ public sealed class AdjustmentScrubIntegrationTests
             AdjustmentKind.Levels,
             Levels(1.0)
         );
-        await document.ExecuteAsync(
-            new AddLayerCommand(adjustment, LayerInsertion.AboveTop),
-            null,
-            ct
-        );
+        await document.ExecuteAsync(new AddLayerCommand(adjustment, LayerInsertion.AboveTop), null, ct);
         int before = document.History.Snapshot.Entries.Length;
 
         var binder = new AdjustmentScrubBinder(new DocumentScrubPort(document));
@@ -67,9 +61,7 @@ public sealed class AdjustmentScrubIntegrationTests
     public async Task ASecondScrubAfterARelease_ReusesTheDocumentsSingleSlot()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var (document, layer) = await DocumentWithLevels(engine, ct);
         var binder = new AdjustmentScrubBinder(new DocumentScrubPort(document));
 
@@ -89,9 +81,7 @@ public sealed class AdjustmentScrubIntegrationTests
     public async Task ACancelledScrub_RestoresTheBaselineAndRecordsNothing()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var (document, layer) = await DocumentWithLevels(engine, ct);
         int before = document.History.Snapshot.Entries.Length;
 
@@ -104,10 +94,7 @@ public sealed class AdjustmentScrubIntegrationTests
         Assert.Equal(1.0, ((LevelsParameters)applied.Parameters).Composite.Gamma);
     }
 
-    private static async Task<(Document Document, LayerId Layer)> DocumentWithLevels(
-        EngineRuntime engine,
-        CancellationToken ct
-    )
+    private static async Task<(Document Document, LayerId Layer)> DocumentWithLevels(EngineRuntime engine, CancellationToken ct)
     {
         var document = await engine.Documents.CreateAsync(
             new SizeI(64, 64),
@@ -135,14 +122,9 @@ public sealed class AdjustmentScrubIntegrationTests
             AdjustmentKind.Levels,
             Levels(1.0)
         );
-        await document.ExecuteAsync(
-            new AddLayerCommand(adjustment, LayerInsertion.AboveTop),
-            null,
-            ct
-        );
+        await document.ExecuteAsync(new AddLayerCommand(adjustment, LayerInsertion.AboveTop), null, ct);
         return (document, layer);
     }
 
-    private static LevelsParameters Levels(double gamma) =>
-        new(new LevelsChannel(0, 1, gamma, 0, 1), null, null, null);
+    private static LevelsParameters Levels(double gamma) => new(new LevelsChannel(0, 1, gamma, 0, 1), null, null, null);
 }

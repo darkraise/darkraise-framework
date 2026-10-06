@@ -1,9 +1,9 @@
 // tests/Darkraise.Imaging.Editor.Tests/Tools/TypeToolControllerTests.cs
 using System.Collections.Immutable;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Editor.Tools;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Text;
 using Darkraise.Win32UI.Controls;
@@ -44,12 +44,8 @@ public sealed class TypeToolControllerTests
             Alignment = TextAlignment.Left,
         };
 
-    private static CanvasPointerEvent At(
-        double x,
-        double y,
-        KeyModifiers mods = KeyModifiers.None,
-        int clickCount = 1
-    ) => new(new PointD(x, y), new PointD(x, y), PointerButton.Left, mods, clickCount);
+    private static CanvasPointerEvent At(double x, double y, KeyModifiers mods = KeyModifiers.None, int clickCount = 1) =>
+        new(new PointD(x, y), new PointD(x, y), PointerButton.Left, mods, clickCount);
 
     private sealed record Harness(
         TypeToolController Tool,
@@ -247,10 +243,7 @@ public sealed class TypeToolControllerTests
         h.Tool.HandleKey(new KeyChord(VkRight, true, false, false));
         h.Tool.HandleKey(new KeyChord(VkLeft, true, false, false));
 
-        Assert.Equal(
-            [(CaretMove.Word, false), (CaretMove.WordBack, false)],
-            h.Port.LastHandle!.CaretMoves
-        );
+        Assert.Equal([(CaretMove.Word, false), (CaretMove.WordBack, false)], h.Port.LastHandle!.CaretMoves);
     }
 
     [Fact]
@@ -677,10 +670,7 @@ public sealed class TypeToolControllerTests
         h.Tool.PointerDown(At(60, 50, clickCount: 2));
 
         Assert.Single(h.Port.Handles); // no second session
-        Assert.Equal(
-            [(CaretMove.WordBack, false), (CaretMove.Word, true)],
-            h.Port.LastHandle.CaretMoves
-        );
+        Assert.Equal([(CaretMove.WordBack, false), (CaretMove.Word, true)], h.Port.LastHandle.CaretMoves);
     }
 
     [Fact]
@@ -810,12 +800,7 @@ public sealed class TypeToolControllerTests
         // destroy the size and the colour the person had chosen.
         var h = New();
         h.Hits.HitTest = _ => new LayerId(7);
-        h.Port.NextStyle = Style() with
-        {
-            FontFamily = "Consolas",
-            SizePt = 48,
-            Color = new ColorRgba(255, 0, 0, 255),
-        };
+        h.Port.NextStyle = Style() with { FontFamily = "Consolas", SizePt = 48, Color = new ColorRgba(255, 0, 0, 255) };
 
         h.Tool.PointerDown(At(80, 90, clickCount: 2));
 
@@ -840,12 +825,7 @@ public sealed class TypeToolControllerTests
     }
 
     private static TextEditGeometry Geometry(RectD bounds) =>
-        new(
-            new RectD(bounds.X, bounds.Y, 1, 20),
-            ImmutableArray<RectD>.Empty,
-            bounds,
-            BoxOverflow: false
-        );
+        new(new RectD(bounds.X, bounds.Y, 1, 20), ImmutableArray<RectD>.Empty, bounds, BoxOverflow: false);
 
     [Fact]
     public async Task CommittingNewTextSelectsItsLayer()

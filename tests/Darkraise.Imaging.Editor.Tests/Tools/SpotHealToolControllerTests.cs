@@ -1,7 +1,7 @@
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Tools;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Ops.Paint.Inpainting;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Win32UI.Controls;
@@ -17,11 +17,8 @@ public sealed class SpotHealToolControllerTests
 {
     private static readonly KeyChord Escape = new(0x1B, false, false, false);
 
-    private static CanvasPointerEvent At(
-        double x,
-        double y,
-        PointerButton button = PointerButton.Left
-    ) => new(new PointD(x, y), new PointD(x, y), button, KeyModifiers.None, 1);
+    private static CanvasPointerEvent At(double x, double y, PointerButton button = PointerButton.Left) =>
+        new(new PointD(x, y), new PointD(x, y), button, KeyModifiers.None, 1);
 
     private sealed class Harness
     {
@@ -85,10 +82,7 @@ public sealed class SpotHealToolControllerTests
         h.Tool.PointerMove(At(30, 15));
         h.Tool.PointerUp(At(30, 15));
 
-        Assert.Equal(
-            [new PointD(10, 10), new PointD(20, 10), new PointD(30, 15)],
-            Assert.Single(h.Requests).Path
-        );
+        Assert.Equal([new PointD(10, 10), new PointD(20, 10), new PointD(30, 15)], Assert.Single(h.Requests).Path);
     }
 
     [Fact]

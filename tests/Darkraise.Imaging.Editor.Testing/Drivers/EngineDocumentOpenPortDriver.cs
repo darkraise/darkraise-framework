@@ -1,5 +1,5 @@
-using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Formats.Dcp;
 
 namespace Darkraise.Imaging.Editor.Testing;

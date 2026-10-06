@@ -1,9 +1,9 @@
 // tests/Darkraise.Imaging.Editor.Tests/Ports/TextRoundTripTests.cs
-using Darkraise.Imaging.Editor.Ports;
-using Darkraise.Imaging.Editor.Tools;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Ports;
+using Darkraise.Imaging.Editor.Tools;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Text;
 using Xunit;
@@ -24,8 +24,7 @@ public sealed class TextRoundTripTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     /// <summary>
     /// Every one of the eight properties set to something OTHER than its default, so a property that
@@ -62,12 +61,7 @@ public sealed class TextRoundTripTests
                 BackgroundFill.White,
                 Ct
             );
-            using (
-                var session = new DocumentTextPort(doc).BeginParagraphText(
-                    new RectD(20, 30, 200, 120),
-                    style
-                )
-            )
+            using (var session = new DocumentTextPort(doc).BeginParagraphText(new RectD(20, 30, 200, 120), style))
             {
                 session.InsertText("words on a picture");
                 Assert.True((await session.CommitAsync(Ct)).Succeeded);
@@ -110,9 +104,7 @@ public sealed class TextRoundTripTests
                 BackgroundFill.White,
                 Ct
             );
-            using (
-                var session = new DocumentTextPort(doc).BeginPointText(new PointD(40, 90), style)
-            )
+            using (var session = new DocumentTextPort(doc).BeginPointText(new PointD(40, 90), style))
             {
                 session.InsertText("hello");
                 await session.CommitAsync(Ct);
@@ -171,12 +163,7 @@ public sealed class TextRoundTripTests
                 BackgroundFill.White,
                 Ct
             );
-            using (
-                var session = new DocumentTextPort(doc).BeginPointText(
-                    new PointD(40, 90),
-                    strip.ToStyle()
-                )
-            )
+            using (var session = new DocumentTextPort(doc).BeginPointText(new PointD(40, 90), strip.ToStyle()))
             {
                 session.InsertText("hello");
                 await session.CommitAsync(Ct);
@@ -220,6 +207,5 @@ public sealed class TextRoundTripTests
     /// keeps out of app signatures — so this reaches past it to the manager's own registry, which is
     /// the only place a test can get the engine object the assertions need.
     /// </summary>
-    private static Document DocumentBehind(EngineRuntime engine) =>
-        engine.Documents.OpenDocuments[^1];
+    private static Document DocumentBehind(EngineRuntime engine) => engine.Documents.OpenDocuments[^1];
 }

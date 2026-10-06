@@ -52,11 +52,7 @@ public sealed class FakeSelectionPort : IDocumentSelectionPort
         return Result();
     }
 
-    public Task<SelectionResult> WandAsync(
-        PointD documentPoint,
-        WandSpec spec,
-        SelectionCombineMode mode
-    )
+    public Task<SelectionResult> WandAsync(PointD documentPoint, WandSpec spec, SelectionCombineMode mode)
     {
         Wands.Add((documentPoint, spec, mode));
         return Result();

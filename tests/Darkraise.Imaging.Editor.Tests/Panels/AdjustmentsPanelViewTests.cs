@@ -1,7 +1,7 @@
+using Darkraise.Imaging.Adjustments;
 using Darkraise.Imaging.Editor;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Panels;
-using Darkraise.Imaging.Adjustments;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Theming;
 using Xunit;

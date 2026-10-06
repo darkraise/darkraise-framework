@@ -1,8 +1,8 @@
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Editor.Tools;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Ops.Paint;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Win32UI.Controls;
@@ -19,12 +19,7 @@ public class BrushToolControllerTests
     {
         var port = new RecordingPaintPort();
         var reports = new List<string>();
-        var tool = new BrushToolController(
-            ToolId.Brush,
-            BrushToolKind.Brush,
-            new BrushOptionsViewModel(),
-            reports.Add
-        );
+        var tool = new BrushToolController(ToolId.Brush, BrushToolKind.Brush, new BrushOptionsViewModel(), reports.Add);
         tool.Activate(
             new ToolContext(
                 () => new CanvasViewState(1.0, new PointD(0, 0)),
@@ -41,11 +36,11 @@ public class BrushToolControllerTests
     private static CanvasPointerEvent At(double x, double y) =>
         new(new PointD(x, y), new PointD(x, y), PointerButton.Left, KeyModifiers.None, 1);
 
-    private static (
-        BrushToolController Tool,
-        RecordingPaintPort Port,
-        List<string> Reports
-    ) InQuickMask(ToolId id, BrushToolKind kind, LayerId? layer)
+    private static (BrushToolController Tool, RecordingPaintPort Port, List<string> Reports) InQuickMask(
+        ToolId id,
+        BrushToolKind kind,
+        LayerId? layer
+    )
     {
         var port = new RecordingPaintPort();
         var reports = new List<string>();
@@ -131,10 +126,7 @@ public class BrushToolControllerTests
         Assert.Equal(1, port.BeginCalls);
         Assert.Equal(1, port.Handle.Commits);
         Assert.Equal(0, port.Handle.Cancels);
-        Assert.Equal(
-            [new PointD(10, 10), new PointD(20, 15), new PointD(30, 25)],
-            port.Handle.Extended
-        );
+        Assert.Equal([new PointD(10, 10), new PointD(20, 15), new PointD(30, 25)], port.Handle.Extended);
     }
 
     [Fact]
@@ -217,13 +209,7 @@ public class BrushToolControllerTests
         var colors = new ToolColorState { Foreground = new ColorRgba(10, 20, 30, 255) };
         var tool = new BrushToolController(ToolId.Brush, BrushToolKind.Brush, options);
         tool.Activate(
-            new ToolContext(
-                () => new CanvasViewState(1.0, new PointD(0, 0)),
-                _ => { },
-                colors,
-                () => port,
-                () => new LayerId(3)
-            )
+            new ToolContext(() => new CanvasViewState(1.0, new PointD(0, 0)), _ => { }, colors, () => port, () => new LayerId(3))
         );
 
         tool.PointerDown(At(1, 1));
@@ -279,13 +265,7 @@ public class BrushToolControllerTests
         var colors = new ToolColorState { Background = new ColorRgba(1, 2, 3, 255) };
         var tool = new BrushToolController(ToolId.Eraser, BrushToolKind.Eraser, options);
         tool.Activate(
-            new ToolContext(
-                () => new CanvasViewState(1.0, new PointD(0, 0)),
-                _ => { },
-                colors,
-                () => port,
-                () => new LayerId(9)
-            )
+            new ToolContext(() => new CanvasViewState(1.0, new PointD(0, 0)), _ => { }, colors, () => port, () => new LayerId(9))
         );
 
         tool.PointerDown(At(2, 2));
@@ -304,15 +284,7 @@ public class BrushToolControllerTests
     {
         var (tool, port, _) = Brush();
 
-        tool.PointerDown(
-            new CanvasPointerEvent(
-                new PointD(5, 5),
-                new PointD(5, 5),
-                PointerButton.Right,
-                KeyModifiers.None,
-                1
-            )
-        );
+        tool.PointerDown(new CanvasPointerEvent(new PointD(5, 5), new PointD(5, 5), PointerButton.Right, KeyModifiers.None, 1));
 
         Assert.Equal(0, port.BeginCalls);
     }
@@ -323,15 +295,7 @@ public class BrushToolControllerTests
         var (tool, port, _) = Brush();
         tool.PointerDown(At(5, 5));
 
-        tool.PointerUp(
-            new CanvasPointerEvent(
-                new PointD(5, 5),
-                new PointD(5, 5),
-                PointerButton.Right,
-                KeyModifiers.None,
-                1
-            )
-        );
+        tool.PointerUp(new CanvasPointerEvent(new PointD(5, 5), new PointD(5, 5), PointerButton.Right, KeyModifiers.None, 1));
         Assert.Equal(0, port.Handle.Commits);
 
         tool.PointerUp(At(5, 5));
@@ -342,12 +306,7 @@ public class BrushToolControllerTests
     public void APressWithNoDocumentOpenSaysSo()
     {
         var reports = new List<string>();
-        var tool = new BrushToolController(
-            ToolId.Brush,
-            BrushToolKind.Brush,
-            new BrushOptionsViewModel(),
-            reports.Add
-        );
+        var tool = new BrushToolController(ToolId.Brush, BrushToolKind.Brush, new BrushOptionsViewModel(), reports.Add);
         tool.Activate(
             new ToolContext(
                 () => new CanvasViewState(1.0, new PointD(0, 0)),
@@ -370,12 +329,7 @@ public class BrushToolControllerTests
         // of them all — a freshly opened picture reaches it the moment nothing is selected.
         var port = new RecordingPaintPort();
         var reports = new List<string>();
-        var tool = new BrushToolController(
-            ToolId.Brush,
-            BrushToolKind.Brush,
-            new BrushOptionsViewModel(),
-            reports.Add
-        );
+        var tool = new BrushToolController(ToolId.Brush, BrushToolKind.Brush, new BrushOptionsViewModel(), reports.Add);
         tool.Activate(
             new ToolContext(
                 () => new CanvasViewState(1.0, new PointD(0, 0)),
@@ -488,16 +442,10 @@ public class BrushToolControllerTests
         Assert.Equal(0, settled);
     }
 
-    private static (BrushToolController Tool, RecordingPaintPort Port) BrushWithTarget(
-        PaintTargetKind target
-    )
+    private static (BrushToolController Tool, RecordingPaintPort Port) BrushWithTarget(PaintTargetKind target)
     {
         var port = new RecordingPaintPort();
-        var tool = new BrushToolController(
-            ToolId.Brush,
-            BrushToolKind.Brush,
-            new BrushOptionsViewModel()
-        );
+        var tool = new BrushToolController(ToolId.Brush, BrushToolKind.Brush, new BrushOptionsViewModel());
         tool.Activate(
             new ToolContext(
                 () => new CanvasViewState(1.0, new PointD(0, 0)),
@@ -543,20 +491,9 @@ public class BrushToolControllerTests
         Assert.Equal(PaintTargetKind.LayerPixels, Assert.IsType<StrokeSpec>(port.LastSpec).Target);
     }
 
-    private static BrushToolController NewWithSettleHook(
-        ToolId id,
-        BrushToolKind kind,
-        RecordingPaintPort port,
-        Action onSettled
-    )
+    private static BrushToolController NewWithSettleHook(ToolId id, BrushToolKind kind, RecordingPaintPort port, Action onSettled)
     {
-        var tool = new BrushToolController(
-            id,
-            kind,
-            new BrushOptionsViewModel(id),
-            null,
-            onSettled
-        );
+        var tool = new BrushToolController(id, kind, new BrushOptionsViewModel(id), null, onSettled);
         tool.Activate(
             new ToolContext(
                 () => new CanvasViewState(1.0, new PointD(0, 0)),

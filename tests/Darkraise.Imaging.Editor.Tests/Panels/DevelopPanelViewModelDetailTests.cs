@@ -1,6 +1,6 @@
+using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Editor.Testing.Fakes;
-using Darkraise.Imaging.Develop;
 using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests.Panels;
@@ -56,11 +56,7 @@ public sealed class DevelopPanelViewModelDetailTests
     [InlineData(nameof(DevelopPanelViewModel.SharpenMasking), 0.0, 100.0)]
     [InlineData(nameof(DevelopPanelViewModel.NoiseLuminance), 0.0, 100.0)]
     [InlineData(nameof(DevelopPanelViewModel.NoiseColor), 0.0, 100.0)]
-    public void EveryDetailSlider_ClampsToTheRangeTheEngineValidates(
-        string name,
-        double min,
-        double max
-    )
+    public void EveryDetailSlider_ClampsToTheRangeTheEngineValidates(string name, double min, double max)
     {
         var port = new FakeDevelopPort();
         var vm = new DevelopPanelViewModel(port);
@@ -108,10 +104,7 @@ public sealed class DevelopPanelViewModelDetailTests
             DevelopParameters.Defaults with
             {
                 Presence = new PresenceSettings { Dehaze = 15 },
-                Detail = new DetailSettings
-                {
-                    NoiseReduction = new NoiseReductionSettings { Color = 35 },
-                },
+                Detail = new DetailSettings { NoiseReduction = new NoiseReductionSettings { Color = 35 } },
             }
         );
 

@@ -1,7 +1,7 @@
+using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Editor.Develop;
 using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Editor.Testing.Fakes;
-using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Primitives;
 using Xunit;
 
@@ -114,10 +114,7 @@ public sealed class DevelopPanelCropTests
     public void ARefusedCropMode_IsRolledBack()
     {
         var faults = new List<Exception>();
-        var port = new FakeDevelopPort
-        {
-            UpdateCropThrows = new InvalidOperationException("beyond the document limits"),
-        };
+        var port = new FakeDevelopPort { UpdateCropThrows = new InvalidOperationException("beyond the document limits") };
         var m = new DevelopPanelViewModel(port, faults.Add);
         m.CropMode = true;
         Assert.False(m.CropMode);

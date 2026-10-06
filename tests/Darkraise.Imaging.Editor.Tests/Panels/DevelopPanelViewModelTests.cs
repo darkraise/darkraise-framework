@@ -1,7 +1,7 @@
+using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Editor.Testing.Fakes;
-using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Formats.Dcp;
 using Darkraise.Imaging.Primitives;
 using Xunit;
@@ -45,29 +45,20 @@ public sealed class DevelopPanelViewModelTests
         public Task UpdateAsync(DevelopParameters parameters) =>
             LastUpdate = Task.FromException(new InvalidOperationException("the preview failed"));
 
-        public Task<DevelopCommitOutcome> CommitAsync(
-            IProgress<double>? progress,
-            CancellationToken ct
-        ) => throw new NotSupportedException("not exercised by these tests");
-
-        public Task CancelAsync() =>
+        public Task<DevelopCommitOutcome> CommitAsync(IProgress<double>? progress, CancellationToken ct) =>
             throw new NotSupportedException("not exercised by these tests");
+
+        public Task CancelAsync() => throw new NotSupportedException("not exercised by these tests");
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
-    private static FakeDevelopPort FakePort(DevelopCameraReading? reading) =>
-        new() { CameraReading = reading };
+    private static FakeDevelopPort FakePort(DevelopCameraReading? reading) => new() { CameraReading = reading };
 
     [Fact]
     public void ANewPanel_ReadsTheSessionsCurrentParameters()
     {
-        var port = new FakeDevelopPort(
-            DevelopParameters.Defaults with
-            {
-                Tone = new ToneSettings { ExposureEv = -1.5 },
-            }
-        );
+        var port = new FakeDevelopPort(DevelopParameters.Defaults with { Tone = new ToneSettings { ExposureEv = -1.5 } });
         var vm = new DevelopPanelViewModel(port);
         Assert.Equal(-1.5, vm.ExposureEv);
     }
@@ -510,11 +501,7 @@ public sealed class DevelopPanelViewModelTests
     public void SelectingAProfile_PostsItsIdentity()
     {
         var profile = Profile("hash-standard", "Adobe Standard", 120692);
-        var port = new FakeDevelopPort
-        {
-            CameraReading = new DevelopCameraReading(5200, 6),
-            CameraProfiles = [profile],
-        };
+        var port = new FakeDevelopPort { CameraReading = new DevelopCameraReading(5200, 6), CameraProfiles = [profile] };
         var vm = new DevelopPanelViewModel(port);
 
         vm.SelectedCameraProfile = profile;

@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Reflection;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Controls;
@@ -8,7 +9,6 @@ using Darkraise.Imaging.Editor.Mvvm;
 using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Editor.Tests.Tools;
 using Darkraise.Imaging.Editor.Tools;
-using Darkraise.Imaging.Documents;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.LayoutPrimitives;
 using Darkraise.Win32UI.Layout;
@@ -90,10 +90,7 @@ public class ToolOptionsBarViewTests
         // FR-TXT-02's eight properties, all of them reachable. Counted by kind rather than by total
         // children, because each control is wrapped in its own labelled Stack.
         var manager = NewAttachedManager();
-        var bar = ToolOptionsBarView.Build(
-            manager,
-            fonts: new FakeFontCatalog("Arial", "Consolas", "Segoe UI")
-        );
+        var bar = ToolOptionsBarView.Build(manager, fonts: new FakeFontCatalog("Arial", "Consolas", "Segoe UI"));
 
         manager.Select(ToolId.Type);
 
@@ -108,10 +105,7 @@ public class ToolOptionsBarViewTests
     public void TheFamilyPickerIsFilledFromTheFontCatalogue_AndSeatedOnTheCurrentFace()
     {
         var manager = NewAttachedManager();
-        var bar = ToolOptionsBarView.Build(
-            manager,
-            fonts: new FakeFontCatalog("Arial", "Consolas", "Segoe UI")
-        );
+        var bar = ToolOptionsBarView.Build(manager, fonts: new FakeFontCatalog("Arial", "Consolas", "Segoe UI"));
 
         manager.Select(ToolId.Type);
 
@@ -430,16 +424,10 @@ public class ToolOptionsBarViewTests
 
         gesture.Begin();
         var options = (TransformOptionsViewModel)gesture.Options!;
-        Assert.All(
-            ToolOptionsBarView.ControlsForTest<NumberInput>(bar),
-            f => Assert.True(f.Enabled)
-        );
+        Assert.All(ToolOptionsBarView.ControlsForTest<NumberInput>(bar), f => Assert.True(f.Enabled));
 
         options.IsNumericEntryEnabled = false;
-        Assert.All(
-            ToolOptionsBarView.ControlsForTest<NumberInput>(bar),
-            f => Assert.False(f.Enabled)
-        );
+        Assert.All(ToolOptionsBarView.ControlsForTest<NumberInput>(bar), f => Assert.False(f.Enabled));
 
         gesture.HandleKey(Escape);
         gesture.Begin(TransformStartMode.Distort);
@@ -582,9 +570,7 @@ public class ToolOptionsBarViewTests
         var manager = NewAttachedManager();
         var bar = ToolOptionsBarView.Build(manager);
         manager.Select(ToolId.Type);
-        Assert.False(
-            Assert.Single(ToolOptionsBarView.ControlsForTest<ColorPicker>(bar)).ShowHexInput
-        );
+        Assert.False(Assert.Single(ToolOptionsBarView.ControlsForTest<ColorPicker>(bar)).ShowHexInput);
     }
 
     [Fact]
@@ -607,11 +593,7 @@ public class ToolOptionsBarViewTests
     private static readonly KeyChord Escape = new(0x1B, false, false, false);
 
     private static FreeTransformController NewGesture() =>
-        new(
-            () => new FakeTransformPort(),
-            () => new LayerId(1),
-            () => new FakeSelectionPort { HasSelection = false }
-        );
+        new(() => new FakeTransformPort(), () => new LayerId(1), () => new FakeSelectionPort { HasSelection = false });
 
     private static CheckBox CheckBoxNamed(ToolOptionsBar bar, string text) =>
         ToolOptionsBarView.ControlsForTest<CheckBox>(bar).Single(b => b.Text == text);

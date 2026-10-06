@@ -5,8 +5,7 @@ using Darkraise.Imaging.Viewports;
 
 namespace Darkraise.Imaging.Editor.Testing.Fakes;
 
-public sealed class FakeFramePayload(byte[] pixels, int stride, RectI dirty, bool preview = false)
-    : IFramePayload
+public sealed class FakeFramePayload(byte[] pixels, int stride, RectI dirty, bool preview = false) : IFramePayload
 {
     public int DisposeCount { get; private set; }
 

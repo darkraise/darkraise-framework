@@ -1,9 +1,9 @@
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Editor.Tools;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Win32UI.Controls;
 using Xunit;
@@ -12,12 +12,10 @@ namespace Darkraise.Imaging.Editor.Tests.Tools;
 
 public sealed class MoveToolControllerTests
 {
-    private static (
-        MoveToolController Tool,
-        FakeTransformPort Port,
-        FakeSelectionPort Selection,
-        List<string> Reported
-    ) New(LayerId? target = null, bool hasSelection = false)
+    private static (MoveToolController Tool, FakeTransformPort Port, FakeSelectionPort Selection, List<string> Reported) New(
+        LayerId? target = null,
+        bool hasSelection = false
+    )
     {
         var port = new FakeTransformPort();
         var selection = new FakeSelectionPort { HasSelection = hasSelection };
@@ -44,11 +42,7 @@ public sealed class MoveToolControllerTests
     /// selected, so a test with auto-select OFF can prove the selection call was actually skipped rather
     /// than merely landing on the same value it started at.
     /// </summary>
-    private static (
-        MoveToolController Tool,
-        MoveOptionsViewModel Options,
-        LayersPanelViewModel Panel
-    ) NewMove()
+    private static (MoveToolController Tool, MoveOptionsViewModel Options, LayersPanelViewModel Panel) NewMove()
     {
         var tree = new FakeLayerTreeSource();
         tree.Publish([Row(1), Row(2)]);
@@ -68,29 +62,21 @@ public sealed class MoveToolControllerTests
     /// into the panel's selection, replacing whatever (id 3) was selected before — and leaves it alone
     /// when the port answers nothing, as it does at (500, 500).
     /// </summary>
-    private static (
-        MoveToolController Tool,
-        MoveOptionsViewModel Options,
-        LayersPanelViewModel Panel
-    ) NewMoveWithOverlap()
+    private static (MoveToolController Tool, MoveOptionsViewModel Options, LayersPanelViewModel Panel) NewMoveWithOverlap()
     {
         var tree = new FakeLayerTreeSource();
         tree.Publish([Row(1), Row(2), Row(3)]);
         var panel = new LayersPanelViewModel(tree, new FakeLayerEditPort(), null);
         panel.Select(new LayerId(3), additive: false);
 
-        var port = new FakeTransformPort
-        {
-            HitTest = p => p == new PointD(50, 50) ? new LayerId(1) : (LayerId?)null,
-        };
+        var port = new FakeTransformPort { HitTest = p => p == new PointD(50, 50) ? new LayerId(1) : (LayerId?)null };
         return NewMove(panel, port);
     }
 
-    private static (
-        MoveToolController Tool,
-        MoveOptionsViewModel Options,
-        LayersPanelViewModel Panel
-    ) NewMove(LayersPanelViewModel panel, FakeTransformPort port)
+    private static (MoveToolController Tool, MoveOptionsViewModel Options, LayersPanelViewModel Panel) NewMove(
+        LayersPanelViewModel panel,
+        FakeTransformPort port
+    )
     {
         var options = new MoveOptionsViewModel();
         var tool = new MoveToolController(ToolId.Move, options, report: null);
@@ -125,11 +111,7 @@ public sealed class MoveToolControllerTests
             false
         );
 
-    private static CanvasPointerEvent At(
-        double x,
-        double y,
-        KeyModifiers modifiers = KeyModifiers.None
-    ) =>
+    private static CanvasPointerEvent At(double x, double y, KeyModifiers modifiers = KeyModifiers.None) =>
         new(
             new PointD(x, y),
             // Deliberately not equal to Document: a controller that read Physical where Document
@@ -275,12 +257,7 @@ public sealed class MoveToolControllerTests
     [InlineData(0x28, false, 0, 1)] // Down
     [InlineData(0x25, true, -10, 0)] // Shift+Left
     [InlineData(0x28, true, 0, 10)] // Shift+Down
-    public async Task ArrowKeysNudgeByOneAndShiftArrowsByTen(
-        int keyCode,
-        bool shift,
-        int dx,
-        int dy
-    )
+    public async Task ArrowKeysNudgeByOneAndShiftArrowsByTen(int keyCode, bool shift, int dx, int dy)
     {
         var (tool, port, _, _) = New();
 

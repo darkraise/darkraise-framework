@@ -33,11 +33,11 @@ public sealed class CropToolControllerTests
     /// loop; supplying a spy is how <c>Enter_OnSuccess_PostsTheStateResetToTheUiThreadRatherThanMutatingInline</c>
     /// proves the reset is actually routed through it rather than applied directly.
     /// </summary>
-    private static (
-        CropToolController Tool,
-        CropOptionsViewModel Options,
-        FakeLayerEditPort Edit
-    ) NewCropWithEdit(SizeI canvas, Action<Action>? postToUi = null, Action? invalidate = null)
+    private static (CropToolController Tool, CropOptionsViewModel Options, FakeLayerEditPort Edit) NewCropWithEdit(
+        SizeI canvas,
+        Action<Action>? postToUi = null,
+        Action? invalidate = null
+    )
     {
         var options = new CropOptionsViewModel();
         var edit = new FakeLayerEditPort();
@@ -84,9 +84,7 @@ public sealed class CropToolControllerTests
             .Single(f => f.FieldType == typeof(T));
         object boxed =
             field.GetValue(command)
-            ?? throw new InvalidOperationException(
-                $"CropCommand's captured {typeof(T).Name} field was unexpectedly null."
-            );
+            ?? throw new InvalidOperationException($"CropCommand's captured {typeof(T).Name} field was unexpectedly null.");
         return (T)boxed;
     }
 
@@ -556,9 +554,7 @@ public sealed class CropToolControllerTests
     public void StraightenLineFor_IsNullWhenNoStraightenDragIsLive()
     {
         var (tool, _) = NewCrop(canvas: new SizeI(400, 300));
-        Assert.Null(
-            tool.StraightenLineFor(new CanvasViewState(1.0, new PointD(0, 0)), dpiScale: 1.0)
-        );
+        Assert.Null(tool.StraightenLineFor(new CanvasViewState(1.0, new PointD(0, 0)), dpiScale: 1.0));
     }
 
     [Fact]
@@ -572,10 +568,7 @@ public sealed class CropToolControllerTests
 
         // Document points through DocumentToScreen at scale 2, then into a DIP context at 150% — the
         // same two divides RectFor_ProjectsInDipsNotPhysicalPixels already pins for the rect.
-        var line = tool.StraightenLineFor(
-            new CanvasViewState(2.0, new PointD(0, 0)),
-            dpiScale: 1.5
-        );
+        var line = tool.StraightenLineFor(new CanvasViewState(2.0, new PointD(0, 0)), dpiScale: 1.5);
         Assert.NotNull(line);
         Assert.Equal(100.0 * 2 / 1.5, line!.Value.Start.X, 4);
         Assert.Equal(100.0 * 2 / 1.5, line.Value.Start.Y, 4);
@@ -583,9 +576,7 @@ public sealed class CropToolControllerTests
         Assert.Equal(120.0 * 2 / 1.5, line.Value.End.Y, 4);
 
         tool.PointerUp(At(200, 120));
-        Assert.Null(
-            tool.StraightenLineFor(new CanvasViewState(2.0, new PointD(0, 0)), dpiScale: 1.5)
-        );
+        Assert.Null(tool.StraightenLineFor(new CanvasViewState(2.0, new PointD(0, 0)), dpiScale: 1.5));
     }
 
     [Fact]
@@ -722,10 +713,7 @@ public sealed class CropToolControllerTests
     public void Deactivate_RepaintsSoTheFrameDoesNotStayOverThePicture()
     {
         int repaints = 0;
-        var (tool, _, _) = NewCropWithEdit(
-            canvas: new SizeI(400, 300),
-            invalidate: () => repaints++
-        );
+        var (tool, _, _) = NewCropWithEdit(canvas: new SizeI(400, 300), invalidate: () => repaints++);
         tool.PointerDown(At(50, 40));
         tool.PointerMove(At(150, 140));
         tool.PointerUp(At(150, 140));
@@ -741,11 +729,7 @@ public sealed class CropToolControllerTests
     {
         int repaints = 0;
         var posted = new List<Action>();
-        var (tool, _, _) = NewCropWithEdit(
-            canvas: new SizeI(400, 300),
-            postToUi: posted.Add,
-            invalidate: () => repaints++
-        );
+        var (tool, _, _) = NewCropWithEdit(canvas: new SizeI(400, 300), postToUi: posted.Add, invalidate: () => repaints++);
         tool.PointerDown(At(50, 40));
         tool.PointerMove(At(150, 140));
         tool.PointerUp(At(150, 140));

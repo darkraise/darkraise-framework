@@ -1,5 +1,5 @@
-using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Develop;
+using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Primitives;
 using Xunit;
 
@@ -7,8 +7,7 @@ namespace Darkraise.Imaging.Editor.Tests.Panels;
 
 public sealed class DevelopPanelViewModelCurveHslTests
 {
-    private static DevelopCurve Curve(params (double X, double Y)[] points) =>
-        new([.. points.Select(p => new PointD(p.X, p.Y))]);
+    private static DevelopCurve Curve(params (double X, double Y)[] points) => new([.. points.Select(p => new PointD(p.X, p.Y))]);
 
     [Fact]
     public void ACurveSlider_PostsTheToneCurveGroup()
@@ -161,11 +160,7 @@ public sealed class DevelopPanelViewModelCurveHslTests
     [Fact]
     public void TheUiState_SeedsAndRecordsModeAndChannel()
     {
-        var ui = new DevelopPanelUiState
-        {
-            HslMode = HslMode.Luminance,
-            CurveChannel = CurveChannel.Green,
-        };
+        var ui = new DevelopPanelUiState { HslMode = HslMode.Luminance, CurveChannel = CurveChannel.Green };
         var vm = new DevelopPanelViewModel(new RecordingDevelopPort(), null, ui);
 
         Assert.Equal(HslMode.Luminance, vm.HslMode);

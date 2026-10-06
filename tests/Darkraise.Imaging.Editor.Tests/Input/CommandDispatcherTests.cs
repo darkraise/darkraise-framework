@@ -60,9 +60,7 @@ public sealed class CommandDispatcherTests
     {
         var d = new CommandDispatcher();
         d.Register(CommandId.Save, () => Task.CompletedTask);
-        Assert.Throws<InvalidOperationException>(() =>
-            d.Register(CommandId.Save, () => Task.CompletedTask)
-        );
+        Assert.Throws<InvalidOperationException>(() => d.Register(CommandId.Save, () => Task.CompletedTask));
     }
 
     [Fact]

@@ -1,7 +1,7 @@
 using System.Reflection;
-using Darkraise.Imaging.Editor.Dialogs;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Dialogs;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
@@ -16,11 +16,7 @@ public sealed class NewDocumentDialogTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static ModalDialog OpenDialog(
-        Window window,
-        NewDocumentViewModel vm,
-        out Task<bool> shown
-    )
+    private static ModalDialog OpenDialog(Window window, NewDocumentViewModel vm, out Task<bool> shown)
     {
         shown = NewDocumentDialog.ShowAsync(window, vm, Ct);
         return Assert.IsType<ModalDialog>(window.Children[^1]);
@@ -30,9 +26,7 @@ public sealed class NewDocumentDialogTests
         ((ContainerControl)dialog.Footer!).Children.OfType<Button>().Single(b => b.Text == "OK");
 
     private static Button CancelButton(ModalDialog dialog) =>
-        ((ContainerControl)dialog.Footer!)
-            .Children.OfType<Button>()
-            .Single(b => b.Text == "Cancel");
+        ((ContainerControl)dialog.Footer!).Children.OfType<Button>().Single(b => b.Text == "Cancel");
 
     private static IEnumerable<Control> Descendants(ContainerControl root)
     {
@@ -46,8 +40,7 @@ public sealed class NewDocumentDialogTests
     }
 
     private static T Find<T>(ModalDialog dialog, Func<T, bool> predicate)
-        where T : Control =>
-        Descendants((ContainerControl)dialog.Content!).OfType<T>().Single(predicate);
+        where T : Control => Descendants((ContainerControl)dialog.Content!).OfType<T>().Single(predicate);
 
     /// <summary>Invokes a control's <see cref="Control.Click"/> the way a real mouse click eventually
     /// would, without one — the same reflection trick <c>ShellWindowBuilderTests.RaiseClick</c> and
@@ -55,10 +48,7 @@ public sealed class NewDocumentDialogTests
     /// inside <see cref="Control"/> itself.</summary>
     private static void RaiseClick(Control control)
     {
-        var field = typeof(Control).GetField(
-            nameof(Control.Click),
-            BindingFlags.NonPublic | BindingFlags.Instance
-        );
+        var field = typeof(Control).GetField(nameof(Control.Click), BindingFlags.NonPublic | BindingFlags.Instance);
         ((Action?)field!.GetValue(control))?.Invoke();
     }
 
@@ -66,10 +56,7 @@ public sealed class NewDocumentDialogTests
     /// no live native EDIT control here to press Enter in.</summary>
     private static void RaiseSubmitted(TextBox box)
     {
-        var field = typeof(TextBox).GetField(
-            nameof(TextBox.Submitted),
-            BindingFlags.NonPublic | BindingFlags.Instance
-        );
+        var field = typeof(TextBox).GetField(nameof(TextBox.Submitted), BindingFlags.NonPublic | BindingFlags.Instance);
         ((Action?)field!.GetValue(box))?.Invoke();
     }
 
@@ -163,10 +150,7 @@ public sealed class NewDocumentDialogTests
         hex.Text = "3366cc";
         RaiseSubmitted(hex);
 
-        Assert.Equal(
-            BackgroundFill.Color(NewDocumentDialog.ComposeBackgroundColor(0x33, 0x66, 0xcc)),
-            vm.Background
-        );
+        Assert.Equal(BackgroundFill.Color(NewDocumentDialog.ComposeBackgroundColor(0x33, 0x66, 0xcc)), vm.Background);
 
         RaiseClick(OkButton(dialog));
         Assert.True(await shown);

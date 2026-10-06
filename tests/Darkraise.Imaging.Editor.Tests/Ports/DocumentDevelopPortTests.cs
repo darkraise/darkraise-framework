@@ -1,5 +1,5 @@
-using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Develop;
+using Darkraise.Imaging.Editor.Testing.Fakes;
 using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests.Ports;
@@ -21,12 +21,7 @@ public sealed class DocumentDevelopPortTests
     public async Task Commit_SurfacesTheBaseChangedWarning()
     {
         var port = new FakeDevelopPort { WarnBaseChanged = true };
-        await port.UpdateAsync(
-            DevelopParameters.Defaults with
-            {
-                Tone = new ToneSettings { ExposureEv = 1 },
-            }
-        );
+        await port.UpdateAsync(DevelopParameters.Defaults with { Tone = new ToneSettings { ExposureEv = 1 } });
         var outcome = await port.CommitAsync(null, TestContext.Current.CancellationToken);
         Assert.True(outcome.BaseChangedUnderEdits);
     }
@@ -36,12 +31,7 @@ public sealed class DocumentDevelopPortTests
     {
         var port = new FakeDevelopPort();
         var opened = port.Current;
-        await port.UpdateAsync(
-            DevelopParameters.Defaults with
-            {
-                Tone = new ToneSettings { ExposureEv = 2 },
-            }
-        );
+        await port.UpdateAsync(DevelopParameters.Defaults with { Tone = new ToneSettings { ExposureEv = 2 } });
         await port.CancelAsync();
         Assert.Equal(opened, port.Current);
     }
@@ -56,12 +46,7 @@ public sealed class DocumentDevelopPortTests
     public async Task Commit_SurfacesTheBaseLayerEditsDiscardedWarning()
     {
         var port = new FakeDevelopPort { WarnBaseLayerEditsDiscarded = true };
-        await port.UpdateAsync(
-            DevelopParameters.Defaults with
-            {
-                Tone = new ToneSettings { ExposureEv = 1 },
-            }
-        );
+        await port.UpdateAsync(DevelopParameters.Defaults with { Tone = new ToneSettings { ExposureEv = 1 } });
         var outcome = await port.CommitAsync(null, TestContext.Current.CancellationToken);
         Assert.True(outcome.BaseLayerEditsDiscarded);
         Assert.False(outcome.BaseChangedUnderEdits);
@@ -76,17 +61,8 @@ public sealed class DocumentDevelopPortTests
     [Fact]
     public async Task Commit_CanSurfaceBothWarningsAtOnce()
     {
-        var port = new FakeDevelopPort
-        {
-            WarnBaseChanged = true,
-            WarnBaseLayerEditsDiscarded = true,
-        };
-        await port.UpdateAsync(
-            DevelopParameters.Defaults with
-            {
-                Tone = new ToneSettings { ExposureEv = 1 },
-            }
-        );
+        var port = new FakeDevelopPort { WarnBaseChanged = true, WarnBaseLayerEditsDiscarded = true };
+        await port.UpdateAsync(DevelopParameters.Defaults with { Tone = new ToneSettings { ExposureEv = 1 } });
         var outcome = await port.CommitAsync(null, TestContext.Current.CancellationToken);
         Assert.True(outcome.BaseChangedUnderEdits);
         Assert.True(outcome.BaseLayerEditsDiscarded);

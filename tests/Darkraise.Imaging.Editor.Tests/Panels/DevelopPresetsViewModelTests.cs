@@ -1,5 +1,5 @@
-using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Develop;
+using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Formats.Dcp;
 using Xunit;
 
@@ -7,10 +7,7 @@ namespace Darkraise.Imaging.Editor.Tests.Panels;
 
 public sealed class DevelopPresetsViewModelTests : IDisposable
 {
-    private readonly string _root = Path.Combine(
-        Path.GetTempPath(),
-        "df-preset-vm-" + Path.GetRandomFileName()
-    );
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "df-preset-vm-" + Path.GetRandomFileName());
     private readonly DevelopPresetStore _store;
     private readonly List<string> _reported = [];
 
@@ -156,14 +153,7 @@ public sealed class DevelopPresetsViewModelTests : IDisposable
     public void Apply_MovesTheOwnersSliders()
     {
         var (_, owner) = Owner(7);
-        _store.Save(
-            DevelopPreset.Capture(
-                Look(33),
-                DevelopPresetGroups.Presence,
-                "Pop",
-                DevelopPresetSourceKind.Any
-            )
-        );
+        _store.Save(DevelopPreset.Capture(Look(33), DevelopPresetGroups.Presence, "Pop", DevelopPresetSourceKind.Any));
         var vm = Browser(owner);
 
         vm.Apply(IndexOf(vm, "Pop"));
@@ -185,9 +175,7 @@ public sealed class DevelopPresetsViewModelTests : IDisposable
                     Tone = new() { ExposureEv = 2 },
                     WhiteBalance = new() { Mode = WhiteBalanceMode.Custom, TemperatureK = 8000 },
                 },
-                DevelopPresetGroups.Tone
-                    | DevelopPresetGroups.Exposure
-                    | DevelopPresetGroups.WhiteBalance,
+                DevelopPresetGroups.Tone | DevelopPresetGroups.Exposure | DevelopPresetGroups.WhiteBalance,
                 "Rendered look",
                 DevelopPresetSourceKind.Rendered
             )
@@ -231,10 +219,7 @@ public sealed class DevelopPresetsViewModelTests : IDisposable
         owner.ExposureEv = 3;
         var vm = Browser(owner);
 
-        vm.SaveCurrentAs(
-            "Mine",
-            DevelopPresetGroups.Tone | DevelopPresetGroups.Exposure | DevelopPresetGroups.Presence
-        );
+        vm.SaveCurrentAs("Mine", DevelopPresetGroups.Tone | DevelopPresetGroups.Exposure | DevelopPresetGroups.Presence);
 
         var saved = Assert.Single(vm.Presets);
         Assert.Equal("Mine", saved.Name);
@@ -297,11 +282,7 @@ public sealed class DevelopPresetsViewModelTests : IDisposable
 
     /// <summary>A browser over exactly one preset named Punch, with the port already proven to record
     /// posts. Index 0 is the only valid row, so -1 and 1 are both stale.</summary>
-    private (
-        RecordingDevelopPort Port,
-        DevelopPanelViewModel Owner,
-        DevelopPresetsViewModel Vm
-    ) OneRowBrowser()
+    private (RecordingDevelopPort Port, DevelopPanelViewModel Owner, DevelopPresetsViewModel Vm) OneRowBrowser()
     {
         var (port, owner) = Owner(7);
         _store.Save(TonePreset("Punch", 2));
@@ -398,10 +379,7 @@ public sealed class DevelopPresetsViewModelTests : IDisposable
         _store.Save(TonePreset("Punch", 2));
         var vm = Browser(owner);
         Assert.Null(vm.Notice);
-        File.WriteAllText(
-            Path.Combine(_root, "Broken" + DevelopPresetStore.Extension),
-            "{ this is not json"
-        );
+        File.WriteAllText(Path.Combine(_root, "Broken" + DevelopPresetStore.Extension), "{ this is not json");
 
         vm.Refresh();
 
@@ -420,16 +398,7 @@ public sealed class DevelopPresetsViewModelTests : IDisposable
     {
         var port = new RecordingDevelopPort
         {
-            CameraProfiles =
-            [
-                new CameraProfileInfo(
-                    "installed-hash",
-                    "Adobe Standard",
-                    "ILCE-6400",
-                    "C:/a.dcp",
-                    40
-                ),
-            ],
+            CameraProfiles = [new CameraProfileInfo("installed-hash", "Adobe Standard", "ILCE-6400", "C:/a.dcp", 40)],
         };
         var owner = new DevelopPanelViewModel(port);
         _store.Save(

@@ -1,5 +1,5 @@
-using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Adjustments;
+using Darkraise.Imaging.Editor.Panels;
 using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests.Panels;
@@ -78,9 +78,7 @@ public sealed class AdjustmentDefaultsTests
     [Fact]
     public void BlackAndWhiteDefaultsToTheStandardChannelWeights()
     {
-        var bw = Assert.IsType<BlackAndWhiteParameters>(
-            AdjustmentDefaults.For(AdjustmentKind.BlackAndWhite)
-        );
+        var bw = Assert.IsType<BlackAndWhiteParameters>(AdjustmentDefaults.For(AdjustmentKind.BlackAndWhite));
 
         Assert.Equal(40, bw.Reds);
         Assert.Equal(60, bw.Yellows);
@@ -94,8 +92,6 @@ public sealed class AdjustmentDefaultsTests
     [Fact]
     public void ATierTwoKindIsRefusedRatherThanGuessedAt()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
-            AdjustmentDefaults.For(AdjustmentKind.Posterize)
-        );
+        Assert.Throws<ArgumentOutOfRangeException>(() => AdjustmentDefaults.For(AdjustmentKind.Posterize));
     }
 }

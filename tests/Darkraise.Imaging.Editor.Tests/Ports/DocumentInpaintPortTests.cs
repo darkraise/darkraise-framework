@@ -1,7 +1,7 @@
-using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Ops.Paint.Inpainting;
 using Darkraise.Imaging.Primitives;
 using Xunit;
@@ -13,9 +13,7 @@ public sealed class DocumentInpaintPortTests
     [Fact]
     public async Task TheAdapterPassesTheEnginesRefusalThrough()
     {
-        await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var doc = await engine.Documents.CreateAsync(
             new SizeI(64, 64),
             72,

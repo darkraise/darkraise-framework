@@ -19,11 +19,7 @@ public sealed class ViewportFramePumpTests
         var applied = new List<RectI>();
         var payloads = new List<FakeFramePayload>();
         var source = new FakeFrameSource();
-        using var pump = new ViewportFramePump(
-            source,
-            (_, dirty) => applied.Add(dirty),
-            post: posted.Enqueue
-        );
+        using var pump = new ViewportFramePump(source, (_, dirty) => applied.Add(dirty), post: posted.Enqueue);
 
         for (var i = 0; i < 100; i++)
         {
@@ -170,10 +166,7 @@ public sealed class ViewportFramePumpTests
                     {
                         for (var i = 0; i < 250; i++)
                         {
-                            var payload = new CountingPayload(
-                                new RectI(i, lane, 1, 1),
-                                totalDisposals
-                            );
+                            var payload = new CountingPayload(new RectI(i, lane, 1, 1), totalDisposals);
                             payloads.Add(payload);
                             source.Emit(payload);
                         }

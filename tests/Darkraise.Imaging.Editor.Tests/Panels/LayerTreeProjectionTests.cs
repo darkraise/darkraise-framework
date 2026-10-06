@@ -1,6 +1,6 @@
 ﻿using System.Collections.Immutable;
-using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Effects;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
@@ -14,12 +14,7 @@ namespace Darkraise.Imaging.Editor.Tests.Panels;
 /// </summary>
 public sealed class LayerTreeProjectionTests
 {
-    private static LayerCommon Common(
-        uint id,
-        string name,
-        LayerMask? mask = null,
-        ulong version = 0
-    ) =>
+    private static LayerCommon Common(uint id, string name, LayerMask? mask = null, ulong version = 0) =>
         new(
             new LayerId(id),
             name,
@@ -34,16 +29,8 @@ public sealed class LayerTreeProjectionTests
             ContentVersion: version
         );
 
-    private static FillLayer Leaf(
-        uint id,
-        string name,
-        LayerMask? mask = null,
-        ulong version = 0
-    ) =>
-        new FillLayer(
-            Common(id, name, mask, version),
-            new FillContent.SolidFill(new ColorRgba(0, 0, 0, 255))
-        );
+    private static FillLayer Leaf(uint id, string name, LayerMask? mask = null, ulong version = 0) =>
+        new FillLayer(Common(id, name, mask, version), new FillContent.SolidFill(new ColorRgba(0, 0, 0, 255)));
 
     // Disabled and unlinked, so the projection is forced to read the mask's real state: a projection
     // that hardcodes true, or one that never reads the mask at all, both fail this.
@@ -67,28 +54,18 @@ public sealed class LayerTreeProjectionTests
             linkedToLayer: false
         );
 
-    private static GroupLayer Group(uint id, string name, params LayerNode[] children) =>
-        new(Common(id, name), [.. children]);
+    private static GroupLayer Group(uint id, string name, params LayerNode[] children) => new(Common(id, name), [.. children]);
 
     // Children are bottom → top, so this root reads on screen as: top(5) / group(2)[ 4, 3 ] / bottom(1).
     private static GroupLayer Tree() =>
-        Group(
-            0,
-            "Root",
-            Leaf(1, "bottom"),
-            Group(2, "group", Leaf(3, "inner one"), Leaf(4, "inner two")),
-            Leaf(5, "top")
-        );
+        Group(0, "Root", Leaf(1, "bottom"), Group(2, "group", Leaf(3, "inner one"), Leaf(4, "inner two")), Leaf(5, "top"));
 
     [Fact]
     public void Project_FlattensChildrenTopToBottom_WithGroupsFollowedByTheirContents()
     {
         var rows = LayerTreeProjection.Project(Tree());
 
-        Assert.Equal(
-            [new LayerId(5), new LayerId(2), new LayerId(4), new LayerId(3), new LayerId(1)],
-            rows.Select(r => r.Id)
-        );
+        Assert.Equal([new LayerId(5), new LayerId(2), new LayerId(4), new LayerId(3), new LayerId(1)], rows.Select(r => r.Id));
     }
 
     [Fact]
@@ -104,10 +81,7 @@ public sealed class LayerTreeProjectionTests
     {
         var rows = LayerTreeProjection.Project(Tree());
 
-        Assert.Equal(
-            [LayerId.Root, LayerId.Root, new LayerId(2), new LayerId(2), LayerId.Root],
-            rows.Select(r => r.ParentId)
-        );
+        Assert.Equal([LayerId.Root, LayerId.Root, new LayerId(2), new LayerId(2), LayerId.Root], rows.Select(r => r.ParentId));
     }
 
     [Fact]
@@ -204,8 +178,7 @@ public sealed class LayerTreeProjectionTests
     }
 
     [Fact]
-    public void Project_OfAnEmptyRoot_IsEmpty() =>
-        Assert.Empty(LayerTreeProjection.Project(Group(0, "Root")));
+    public void Project_OfAnEmptyRoot_IsEmpty() => Assert.Empty(LayerTreeProjection.Project(Group(0, "Root")));
 
     /// <summary>
     /// The panel scopes thumbnail requests by this number, and LayerThumbnailRenderer caches both
@@ -216,9 +189,7 @@ public sealed class LayerTreeProjectionTests
     [Fact]
     public void Project_CarriesEachNodesOwnContentVersion()
     {
-        var rows = LayerTreeProjection.Project(
-            Group(0, "Root", Leaf(1, "older", version: 7), Leaf(2, "newer", version: 41))
-        );
+        var rows = LayerTreeProjection.Project(Group(0, "Root", Leaf(1, "older", version: 7), Leaf(2, "newer", version: 41)));
 
         // Children are walked bottom -> top, so the second child leads the rows.
         Assert.Equal(41ul, rows[0].ContentVersion);

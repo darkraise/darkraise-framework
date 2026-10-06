@@ -1,6 +1,6 @@
 ﻿using System.Text;
-using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Text;
 
@@ -44,9 +44,7 @@ public sealed class FakeDocumentTextPort : IDocumentTextPort
     {
         LastReEnteredLayer = layer;
         LastHitPoint = hitPoint;
-        return RefuseReEntryWith is { } reason
-            ? TextEditStart.Refused(reason)
-            : TextEditStart.Started(Track());
+        return RefuseReEntryWith is { } reason ? TextEditStart.Refused(reason) : TextEditStart.Started(Track());
     }
 
     /// <summary>What the NEXT handle reports as its kind. Re-entry is the case that matters: the
@@ -129,8 +127,7 @@ public sealed class FakeTextEditHandle : ITextEditHandle
 
     public void SetLayerStyle(TextStyle style) => LayerStyles.Add(style);
 
-    public void SetSelectionRunStyle(RunStyleOverrides styleOverrides) =>
-        RunStyles.Add(styleOverrides);
+    public void SetSelectionRunStyle(RunStyleOverrides styleOverrides) => RunStyles.Add(styleOverrides);
 
     public void SetBoxSize(SizeD size) => BoxSizes.Add(size);
 

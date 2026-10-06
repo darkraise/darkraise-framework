@@ -45,9 +45,7 @@ public sealed class SelectionPortTests
     [Fact]
     public void PolygonSpecRejectsFewerThanThreePoints()
     {
-        Assert.Throws<ArgumentException>(() =>
-            SelectionShapeSpec.Polygon([new PointD(0, 0), new PointD(1, 1)])
-        );
+        Assert.Throws<ArgumentException>(() => SelectionShapeSpec.Polygon([new PointD(0, 0), new PointD(1, 1)]));
     }
 
     [Fact]

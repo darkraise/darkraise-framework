@@ -1,8 +1,8 @@
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Editor.Tools;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Ops.Paint;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Win32UI.Controls;
@@ -69,11 +69,7 @@ public sealed class PencilToolTests
     public void SelectingThePencil_SendsThePencilKindToThePaintPort_NotTheBrushKind()
     {
         var port = new RecordingPaintPort();
-        var tool = new BrushToolController(
-            ToolId.Pencil,
-            BrushToolKind.Pencil,
-            new BrushOptionsViewModel(ToolId.Pencil)
-        );
+        var tool = new BrushToolController(ToolId.Pencil, BrushToolKind.Pencil, new BrushOptionsViewModel(ToolId.Pencil));
         tool.Activate(
             new ToolContext(
                 () => new CanvasViewState(1.0, new PointD(0, 0)),

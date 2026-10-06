@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
-using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
@@ -48,11 +48,7 @@ public sealed class FakePlaceSourcePort : IPlaceSourcePort
         Task<PlacedSourceResult>
     >? AsyncLoadFactory { get; set; }
 
-    public async Task<PlacedSourceResult> LoadAsync(
-        string path,
-        IProgress<OperationProgress>? progress,
-        CancellationToken ct
-    )
+    public async Task<PlacedSourceResult> LoadAsync(string path, IProgress<OperationProgress>? progress, CancellationToken ct)
     {
         LoadCount++;
         LastPath = path;
@@ -64,18 +60,10 @@ public sealed class FakePlaceSourcePort : IPlaceSourcePort
             await gate.ConfigureAwait(false);
         if (LoadThrows is { } ex)
             throw ex;
-        return new PlacedSourceResult(
-            TileSurface.CreateUniform(SourceSize, TileFormat.Bgra8, 0ul),
-            Warnings
-        );
+        return new PlacedSourceResult(TileSurface.CreateUniform(SourceSize, TileFormat.Bgra8, 0ul), Warnings);
     }
 
-    public Task<CommandResult> PlaceAsync(
-        IDocumentSurface target,
-        TileSurface source,
-        string layerName,
-        CancellationToken ct
-    )
+    public Task<CommandResult> PlaceAsync(IDocumentSurface target, TileSurface source, string layerName, CancellationToken ct)
     {
         PlaceCount++;
         LastTarget = target;

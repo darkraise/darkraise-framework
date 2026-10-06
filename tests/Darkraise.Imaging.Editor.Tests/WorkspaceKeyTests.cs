@@ -22,10 +22,8 @@ public sealed class WorkspaceKeyTests
 
         // Read through the event's backing field: a Window offers no public way to ask what listens.
         var field =
-            typeof(Window).GetField(
-                "PreviewKeyDown",
-                BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public
-            ) ?? throw new InvalidOperationException("Window has no field-like PreviewKeyDown.");
+            typeof(Window).GetField("PreviewKeyDown", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)
+            ?? throw new InvalidOperationException("Window has no field-like PreviewKeyDown.");
         Assert.Null(field.GetValue(h.Window));
     }
 
@@ -56,10 +54,7 @@ public sealed class WorkspaceKeyTests
 
         h.ModalOpen = false;
         Assert.False(workspace.TryHandleKey(KeyChord.Parse("Ctrl+Z")));
-        Assert.Equal(
-            Unavailable.Message(CommandId.Undo, "with no picture open"),
-            h.Session.Status.Message
-        );
+        Assert.Equal(Unavailable.Message(CommandId.Undo, "with no picture open"), h.Session.Status.Message);
     }
 
     [Fact]

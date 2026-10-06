@@ -1,7 +1,7 @@
-using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Tiles;
@@ -14,9 +14,7 @@ public sealed class DocumentTransformPortTests
 {
     private static async Task<(EngineRuntime Engine, Document Doc, LayerId Layer)> OneRasterLayer()
     {
-        var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
+        var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var doc = await engine.Documents.CreateAsync(
             new SizeI(256, 256),
             72,
@@ -49,9 +47,7 @@ public sealed class DocumentTransformPortTests
         await using var _ = engine;
         var port = new DocumentTransformPort(doc);
 
-        Assert.False(
-            port.SupportsPerspective(new TransformSpec { Target = layer, SelectionPixels = true })
-        );
+        Assert.False(port.SupportsPerspective(new TransformSpec { Target = layer, SelectionPixels = true }));
         Assert.True(port.SupportsPerspective(new TransformSpec { Target = layer }));
     }
 
@@ -61,19 +57,12 @@ public sealed class DocumentTransformPortTests
         var (engine, doc, layer) = await OneRasterLayer();
         await using var _ = engine;
         var port = new DocumentTransformPort(doc);
-        var start = port.BeginTransform(
-            new TransformSpec { Target = layer, StartAsPerspective = true }
-        );
+        var start = port.BeginTransform(new TransformSpec { Target = layer, StartAsPerspective = true });
 
         int before = doc.History.Snapshot.Entries.Length;
 
         start.Handle!.UpdateCorners(
-            new QuadD(
-                new PointD(10, 10),
-                new PointD(240, 30),
-                new PointD(230, 220),
-                new PointD(20, 250)
-            )
+            new QuadD(new PointD(10, 10), new PointD(240, 30), new PointD(230, 220), new PointD(20, 250))
         );
         var result = await start.Handle.CommitAsync(TestContext.Current.CancellationToken);
 
@@ -88,9 +77,7 @@ public sealed class DocumentTransformPortTests
         var (engine, doc, layer) = await OneRasterLayer();
         await using var _ = engine;
         var port = new DocumentTransformPort(doc);
-        var start = port.BeginTransform(
-            new TransformSpec { Target = layer, StartAsPerspective = true }
-        );
+        var start = port.BeginTransform(new TransformSpec { Target = layer, StartAsPerspective = true });
         int before = doc.History.Snapshot.Entries.Length;
 
         // A perspective gesture that was never given a quad has nothing the engine can commit.
@@ -131,9 +118,7 @@ public sealed class DocumentTransformPortTests
         }
         var port = new DocumentTransformPort(doc);
 
-        var refused = port.BeginTransform(
-            new TransformSpec { Target = text, StartAsPerspective = true }
-        );
+        var refused = port.BeginTransform(new TransformSpec { Target = text, StartAsPerspective = true });
         Assert.Null(refused.Handle);
         Assert.False(string.IsNullOrWhiteSpace(refused.RefusalReason));
         Assert.False(port.SupportsPerspective(new TransformSpec { Target = text }));

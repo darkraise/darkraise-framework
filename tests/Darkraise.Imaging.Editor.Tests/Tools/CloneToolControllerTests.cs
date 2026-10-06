@@ -1,7 +1,7 @@
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Editor.Tools;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Ops.Paint;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Win32UI.Controls;
@@ -25,11 +25,8 @@ namespace Darkraise.Imaging.Editor.Tests.Tools;
 /// </summary>
 public sealed class CloneToolControllerTests
 {
-    private static CanvasPointerEvent At(
-        double x,
-        double y,
-        KeyModifiers mods = KeyModifiers.None
-    ) => new(new PointD(x, y), new PointD(x, y), PointerButton.Left, mods, 1);
+    private static CanvasPointerEvent At(double x, double y, KeyModifiers mods = KeyModifiers.None) =>
+        new(new PointD(x, y), new PointD(x, y), PointerButton.Left, mods, 1);
 
     private static CanvasPointerEvent AltAt(double x, double y) => At(x, y, KeyModifiers.Alt);
 
@@ -42,11 +39,7 @@ public sealed class CloneToolControllerTests
     {
         var port = new RecordingPaintPort();
         var reports = new List<string>();
-        var options = new CloneOptionsViewModel
-        {
-            Aligned = aligned,
-            SampleAllLayers = sampleAllLayers,
-        };
+        var options = new CloneOptionsViewModel { Aligned = aligned, SampleAllLayers = sampleAllLayers };
         var tool = new CloneToolController(ToolId.Clone, options, reports.Add, kind);
         tool.Activate(
             new ToolContext(
@@ -182,10 +175,7 @@ public sealed class CloneToolControllerTests
 
         Stroke(tool, 10, 10);
 
-        Assert.Equal(
-            expected is { } id ? new LayerId(id) : null,
-            port.LastSpec!.CloneOptions!.SourceLayer
-        );
+        Assert.Equal(expected is { } id ? new LayerId(id) : null, port.LastSpec!.CloneOptions!.SourceLayer);
     }
 
     [Fact]
@@ -226,12 +216,7 @@ public sealed class CloneToolControllerTests
     public void AControllerForAToolThatTakesNoSource_IsRefused()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            new CloneToolController(
-                ToolId.Clone,
-                new CloneOptionsViewModel(),
-                null,
-                BrushToolKind.Brush
-            )
+            new CloneToolController(ToolId.Clone, new CloneOptionsViewModel(), null, BrushToolKind.Brush)
         );
     }
 
@@ -356,10 +341,7 @@ public sealed class CloneToolControllerTests
         tool.PointerDown(AltAt(40, 60));
         tool.PointerUp(AltAt(40, 60));
 
-        Assert.Equal(
-            new PointD(40, 60),
-            tool.SourceMarkerFor(new CanvasViewState(1.0, new PointD(0, 0)), 1.0)
-        );
+        Assert.Equal(new PointD(40, 60), tool.SourceMarkerFor(new CanvasViewState(1.0, new PointD(0, 0)), 1.0));
     }
 
     /// <summary>
@@ -377,10 +359,7 @@ public sealed class CloneToolControllerTests
         tool.PointerDown(At(10, 10)); // offset = (40,60) - (10,10) = (30,50)
         tool.PointerMove(At(25, 30));
 
-        Assert.Equal(
-            new PointD(55, 80),
-            tool.SourceMarkerFor(new CanvasViewState(1.0, new PointD(0, 0)), 1.0)
-        );
+        Assert.Equal(new PointD(55, 80), tool.SourceMarkerFor(new CanvasViewState(1.0, new PointD(0, 0)), 1.0));
     }
 
     /// <summary>
@@ -400,9 +379,6 @@ public sealed class CloneToolControllerTests
 
         tool.PointerMove(At(100, 100)); // hovering, no button down
 
-        Assert.Equal(
-            new PointD(x, y),
-            tool.SourceMarkerFor(new CanvasViewState(1.0, new PointD(0, 0)), 1.0)
-        );
+        Assert.Equal(new PointD(x, y), tool.SourceMarkerFor(new CanvasViewState(1.0, new PointD(0, 0)), 1.0));
     }
 }

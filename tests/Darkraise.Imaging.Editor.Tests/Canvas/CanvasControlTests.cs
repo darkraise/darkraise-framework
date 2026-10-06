@@ -83,10 +83,7 @@ public sealed class CanvasControlTests
         // that fits the wrong axis, or floors to a rung, cannot pass.
         Assert.Equal((viewport.Width - 2 * ZoomLadder.FitMarginPx) / 4000.0, expected, 9);
         Assert.Equal(expected, workspace.View.Scale);
-        Assert.Equal(
-            ZoomLadder.CenteredOrigin(document, viewport, expected),
-            workspace.View.DocumentOrigin
-        );
+        Assert.Equal(ZoomLadder.CenteredOrigin(document, viewport, expected), workspace.View.DocumentOrigin);
     }
 
     [Fact]
@@ -94,11 +91,7 @@ public sealed class CanvasControlTests
     {
         var posted = new Queue<Action>();
         var surface = new FakeDocumentSurface();
-        using var canvas = new CanvasControl(posted.Enqueue)
-        {
-            Width = LogicalWidth,
-            Height = LogicalHeight,
-        };
+        using var canvas = new CanvasControl(posted.Enqueue) { Width = LogicalWidth, Height = LogicalHeight };
         await using var workspace = NewWorkspace(surface);
         canvas.Workspace = workspace;
         var frames = surface.Frames!;
@@ -247,11 +240,7 @@ public sealed class CanvasControlTests
     {
         var posted = new Queue<Action>();
         var surface = new FakeDocumentSurface();
-        using var canvas = new CanvasControl(posted.Enqueue)
-        {
-            Width = LogicalWidth,
-            Height = LogicalHeight,
-        };
+        using var canvas = new CanvasControl(posted.Enqueue) { Width = LogicalWidth, Height = LogicalHeight };
         await using var workspace = NewWorkspace(surface);
         canvas.Workspace = workspace;
         canvas.ApplyView(new CanvasViewState(1.0, new PointD(100, 50)));
@@ -271,11 +260,7 @@ public sealed class CanvasControlTests
     {
         var posted = new Queue<Action>();
         var surface = new FakeDocumentSurface();
-        using var canvas = new CanvasControl(posted.Enqueue)
-        {
-            Width = LogicalWidth,
-            Height = LogicalHeight,
-        };
+        using var canvas = new CanvasControl(posted.Enqueue) { Width = LogicalWidth, Height = LogicalHeight };
         await using var workspace = NewWorkspace(surface);
         canvas.Workspace = workspace;
         canvas.ApplyView(new CanvasViewState(1.0, new PointD(0, 0)));
@@ -294,11 +279,7 @@ public sealed class CanvasControlTests
     {
         var posted = new Queue<Action>();
         var surface = new FakeDocumentSurface();
-        using var canvas = new CanvasControl(posted.Enqueue)
-        {
-            Width = LogicalWidth,
-            Height = LogicalHeight,
-        };
+        using var canvas = new CanvasControl(posted.Enqueue) { Width = LogicalWidth, Height = LogicalHeight };
         await using var workspace = NewWorkspace(surface);
         canvas.Workspace = workspace;
         canvas.ApplyView(new CanvasViewState(1.0, new PointD(100, 50)));
@@ -320,11 +301,7 @@ public sealed class CanvasControlTests
     {
         var surface = new FakeDocumentSurface();
         // Synchronous post so the pump's drain — and so the payload's disposal — happens inline.
-        using var canvas = new CanvasControl(post: action => action())
-        {
-            Width = LogicalWidth,
-            Height = LogicalHeight,
-        };
+        using var canvas = new CanvasControl(post: action => action()) { Width = LogicalWidth, Height = LogicalHeight };
         await using var workspace = NewWorkspace(surface);
         await using var other = NewWorkspace(new FakeDocumentSurface());
 
@@ -421,8 +398,7 @@ public sealed class CanvasControlTests
         Assert.Null(region);
     }
 
-    private static CanvasControl NewCanvas() =>
-        new(post: _ => { }) { Width = LogicalWidth, Height = LogicalHeight };
+    private static CanvasControl NewCanvas() => new(post: _ => { }) { Width = LogicalWidth, Height = LogicalHeight };
 
     private static EditorDocument NewWorkspace(FakeDocumentSurface surface) =>
         new(surface, "photo.jpg", post: action => action());

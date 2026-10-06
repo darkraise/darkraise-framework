@@ -31,9 +31,7 @@ public sealed class DriverForwardTests
     private static List<string> MissingTargets(IEnumerable<MethodInfo> forwards) =>
         forwards
             .Where(m =>
-                m.GetParameters()[0]
-                    .ParameterType.GetMember(m.Name, BindingFlags.NonPublic | BindingFlags.Instance)
-                    .Length == 0
+                m.GetParameters()[0].ParameterType.GetMember(m.Name, BindingFlags.NonPublic | BindingFlags.Instance).Length == 0
             )
             .Select(m => $"{m.DeclaringType!.Name}.{m.Name}")
             .ToList();

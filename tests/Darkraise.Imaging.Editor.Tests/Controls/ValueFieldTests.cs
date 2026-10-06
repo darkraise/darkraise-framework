@@ -15,13 +15,8 @@ public sealed class ValueFieldTests
     [InlineData(0, "", 0, true, "0")]
     [InlineData(-0.0001, "", 2, true, "0.00")]
     [InlineData(14.722222222222221, "in", 2, false, "14.72 in")]
-    public void FormatsUnitsDecimalsAndSign(
-        double value,
-        string unit,
-        int decimals,
-        bool showSign,
-        string expected
-    ) => Assert.Equal(expected, new ValueFormat(unit, decimals, showSign).Format(value));
+    public void FormatsUnitsDecimalsAndSign(double value, string unit, int decimals, bool showSign, string expected) =>
+        Assert.Equal(expected, new ValueFormat(unit, decimals, showSign).Format(value));
 
     [Theory]
     [InlineData("48 px", "px", 48.0)]

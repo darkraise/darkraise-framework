@@ -1,9 +1,9 @@
-﻿using Darkraise.Imaging.Editor;
+﻿using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Editor.Tools;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Win32UI.Controls;
 using Xunit;
@@ -12,8 +12,7 @@ namespace Darkraise.Imaging.Editor.Tests.Tools;
 
 public class ToolManagerControllerTests
 {
-    private static ToolManager NewManager() =>
-        new(new CommandDispatcher(), ToolContextTests.EmptyContext());
+    private static ToolManager NewManager() => new(new CommandDispatcher(), ToolContextTests.EmptyContext());
 
     [Fact]
     public void TheBrushSlotHoldsARealBrushController()
@@ -104,13 +103,7 @@ public class ToolManagerControllerTests
         manager.Select(ToolId.Brush);
 
         manager.Active.PointerDown(
-            new CanvasPointerEvent(
-                new PointD(5, 5),
-                new PointD(5, 5),
-                PointerButton.Left,
-                KeyModifiers.None,
-                1
-            )
+            new CanvasPointerEvent(new PointD(5, 5), new PointD(5, 5), PointerButton.Left, KeyModifiers.None, 1)
         );
 
         Assert.Equal(["This layer is locked."], reported);

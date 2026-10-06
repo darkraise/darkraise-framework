@@ -29,38 +29,26 @@ public sealed class TransformHandlesTests
     [Fact]
     public void APointNearACornerHitsThatCorner()
     {
-        Assert.Equal(
-            TransformHandleId.TopLeft,
-            TransformHandles.HitTest(Source, new PointD(2, 2), toleranceDoc: 5)
-        );
+        Assert.Equal(TransformHandleId.TopLeft, TransformHandles.HitTest(Source, new PointD(2, 2), toleranceDoc: 5));
     }
 
     [Fact]
     public void APointBetweenTwoHandlesTakesTheNearerOne()
     {
         // Left edge midpoint is (0,25) and the top-left corner is (0,0); (0,20) is nearer the midpoint.
-        Assert.Equal(
-            TransformHandleId.Left,
-            TransformHandles.HitTest(Source, new PointD(0, 20), toleranceDoc: 30)
-        );
+        Assert.Equal(TransformHandleId.Left, TransformHandles.HitTest(Source, new PointD(0, 20), toleranceDoc: 30));
     }
 
     [Fact]
     public void APointJustOutsideACornerRotates()
     {
-        Assert.Equal(
-            TransformHandleId.Rotate,
-            TransformHandles.HitTest(Source, new PointD(-8, -8), toleranceDoc: 5)
-        );
+        Assert.Equal(TransformHandleId.Rotate, TransformHandles.HitTest(Source, new PointD(-8, -8), toleranceDoc: 5));
     }
 
     [Fact]
     public void APointFarFromEverythingHitsNothing()
     {
-        Assert.Equal(
-            TransformHandleId.None,
-            TransformHandles.HitTest(Source, new PointD(400, 400), toleranceDoc: 5)
-        );
+        Assert.Equal(TransformHandleId.None, TransformHandles.HitTest(Source, new PointD(400, 400), toleranceDoc: 5));
     }
 
     [Fact]
@@ -162,13 +150,7 @@ public sealed class TransformHandlesTests
     {
         Assert.Equal(
             Matrix3x2D.Identity,
-            TransformHandles.MatrixFor(
-                Source,
-                TransformHandleId.None,
-                new PointD(0, 0),
-                new PointD(99, 99),
-                KeyModifiers.None
-            )
+            TransformHandles.MatrixFor(Source, TransformHandleId.None, new PointD(0, 0), new PointD(99, 99), KeyModifiers.None)
         );
     }
 
@@ -205,13 +187,7 @@ public sealed class TransformHandlesTests
     public void TheSkewSetIsExactlyTheFourEdgeHandles()
     {
         Assert.Equal(
-            new[]
-            {
-                TransformHandleId.Top,
-                TransformHandleId.Right,
-                TransformHandleId.Bottom,
-                TransformHandleId.Left,
-            },
+            new[] { TransformHandleId.Top, TransformHandleId.Right, TransformHandleId.Bottom, TransformHandleId.Left },
             TransformHandles.Skew
         );
     }
@@ -299,20 +275,8 @@ public sealed class TransformHandlesTests
         // Skew is an edge gesture; a corner has no single edge to shear along, so Ctrl is ignored there.
         PointD from = new(100, 50),
             to = new(140, 50);
-        var withoutCtrl = TransformHandles.MatrixFor(
-            Source,
-            TransformHandleId.BottomRight,
-            from,
-            to,
-            KeyModifiers.None
-        );
-        var withCtrl = TransformHandles.MatrixFor(
-            Source,
-            TransformHandleId.BottomRight,
-            from,
-            to,
-            KeyModifiers.Ctrl
-        );
+        var withoutCtrl = TransformHandles.MatrixFor(Source, TransformHandleId.BottomRight, from, to, KeyModifiers.None);
+        var withCtrl = TransformHandles.MatrixFor(Source, TransformHandleId.BottomRight, from, to, KeyModifiers.Ctrl);
 
         Assert.Equal(withoutCtrl, withCtrl);
         Assert.Equal(0.0, withCtrl.M12, 6);
@@ -326,20 +290,8 @@ public sealed class TransformHandlesTests
         // divert it into a skew.
         PointD from = new(150, 25),
             to = new(50, 125);
-        var withoutCtrl = TransformHandles.MatrixFor(
-            Source,
-            TransformHandleId.Rotate,
-            from,
-            to,
-            KeyModifiers.None
-        );
-        var withCtrl = TransformHandles.MatrixFor(
-            Source,
-            TransformHandleId.Rotate,
-            from,
-            to,
-            KeyModifiers.Ctrl
-        );
+        var withoutCtrl = TransformHandles.MatrixFor(Source, TransformHandleId.Rotate, from, to, KeyModifiers.None);
+        var withCtrl = TransformHandles.MatrixFor(Source, TransformHandleId.Rotate, from, to, KeyModifiers.Ctrl);
 
         Assert.Equal(withoutCtrl, withCtrl);
     }
@@ -351,13 +303,7 @@ public sealed class TransformHandlesTests
         // ruled out explicitly rather than left untested.
         PointD from = new(50, 0),
             to = new(70, 0);
-        var ctrlOnly = TransformHandles.MatrixFor(
-            Source,
-            TransformHandleId.Top,
-            from,
-            to,
-            KeyModifiers.Ctrl
-        );
+        var ctrlOnly = TransformHandles.MatrixFor(Source, TransformHandleId.Top, from, to, KeyModifiers.Ctrl);
         var ctrlShift = TransformHandles.MatrixFor(
             Source,
             TransformHandleId.Top,
@@ -394,13 +340,7 @@ public sealed class TransformHandlesTests
     {
         PointD from = new(50, 0),
             to = new(70, 0);
-        var ctrlAlt = TransformHandles.MatrixFor(
-            Source,
-            TransformHandleId.Top,
-            from,
-            to,
-            KeyModifiers.Ctrl | KeyModifiers.Alt
-        );
+        var ctrlAlt = TransformHandles.MatrixFor(Source, TransformHandleId.Top, from, to, KeyModifiers.Ctrl | KeyModifiers.Alt);
         var ctrlAltShift = TransformHandles.MatrixFor(
             Source,
             TransformHandleId.Top,
@@ -412,16 +352,12 @@ public sealed class TransformHandlesTests
         Assert.Equal(ctrlAlt, ctrlAltShift);
     }
 
-    private static QuadD Square() =>
-        new(new PointD(0, 0), new PointD(100, 0), new PointD(100, 100), new PointD(0, 100));
+    private static QuadD Square() => new(new PointD(0, 0), new PointD(100, 0), new PointD(100, 100), new PointD(0, 100));
 
     [Fact]
     public void HandlesSitOnTheQuadsCornersAndEdgeMidpoints()
     {
-        var quad = TransformHandles.Apply(
-            Matrix3x2D.Rotation(Math.PI / 2, new PointD(50, 50)),
-            Square()
-        );
+        var quad = TransformHandles.Apply(Matrix3x2D.Rotation(Math.PI / 2, new PointD(50, 50)), Square());
         var positions = TransformHandles.Positions(quad);
 
         // A quarter turn about the centre takes the top-left corner to the top-right.
@@ -436,21 +372,14 @@ public sealed class TransformHandlesTests
     {
         var quad = TransformHandles.Apply(Matrix3x2D.Translation(300, 0), Square());
 
-        Assert.Equal(
-            TransformHandleId.TopLeft,
-            TransformHandles.HitTest(quad, new PointD(302, 1), 8)
-        );
+        Assert.Equal(TransformHandleId.TopLeft, TransformHandles.HitTest(quad, new PointD(302, 1), 8));
         Assert.Equal(TransformHandleId.None, TransformHandles.HitTest(quad, new PointD(2, 1), 8));
     }
 
     [Fact]
     public void DistortMovesOneCornerAlone()
     {
-        var moved = TransformHandles.Distort(
-            Square(),
-            TransformHandleId.TopRight,
-            new PointD(20, -10)
-        );
+        var moved = TransformHandles.Distort(Square(), TransformHandleId.TopRight, new PointD(20, -10));
 
         Assert.Equal(new PointD(120, -10), moved.TopRight);
         Assert.Equal(new PointD(0, 0), moved.TopLeft);
@@ -462,28 +391,12 @@ public sealed class TransformHandlesTests
     [Theory]
     [InlineData(TransformHandleId.TopLeft, true, 7, 0, TransformHandleId.TopRight, 93, 0)]
     [InlineData(TransformHandleId.TopRight, true, 107, 0, TransformHandleId.TopLeft, -7, 0)]
-    [InlineData(
-        TransformHandleId.BottomRight,
-        true,
-        107,
-        100,
-        TransformHandleId.BottomLeft,
-        -7,
-        100
-    )]
+    [InlineData(TransformHandleId.BottomRight, true, 107, 100, TransformHandleId.BottomLeft, -7, 100)]
     [InlineData(TransformHandleId.BottomLeft, true, 7, 100, TransformHandleId.BottomRight, 93, 100)]
     [InlineData(TransformHandleId.TopLeft, false, 0, 5, TransformHandleId.BottomLeft, 0, 95)]
     [InlineData(TransformHandleId.BottomLeft, false, 0, 105, TransformHandleId.TopLeft, 0, -5)]
     [InlineData(TransformHandleId.TopRight, false, 100, 5, TransformHandleId.BottomRight, 100, 95)]
-    [InlineData(
-        TransformHandleId.BottomRight,
-        false,
-        100,
-        105,
-        TransformHandleId.TopRight,
-        100,
-        -5
-    )]
+    [InlineData(TransformHandleId.BottomRight, false, 100, 105, TransformHandleId.TopRight, 100, -5)]
     public void PerspectiveMovesTheCornerAndMirrorsItsNeighbourAlongTheGivenAxis(
         TransformHandleId corner,
         bool horizontal,
@@ -526,11 +439,7 @@ public sealed class TransformHandlesTests
     [Fact]
     public void AnEdgeDragOnAQuadScalesItsBoundsAndCarriesAllFourCorners()
     {
-        var quad = TransformHandles.Distort(
-            Square(),
-            TransformHandleId.TopRight,
-            new PointD(20, 0)
-        );
+        var quad = TransformHandles.Distort(Square(), TransformHandleId.TopRight, new PointD(20, 0));
         var wider = TransformHandles.AffineDrag(
             quad,
             TransformHandleId.Right,
@@ -548,11 +457,7 @@ public sealed class TransformHandlesTests
     [Fact]
     public void AnAltDragOnAQuadScalesAboutTheCentreOfItsBounds()
     {
-        var quad = TransformHandles.Distort(
-            Square(),
-            TransformHandleId.TopRight,
-            new PointD(20, 0)
-        );
+        var quad = TransformHandles.Distort(Square(), TransformHandleId.TopRight, new PointD(20, 0));
         var wider = TransformHandles.AffineDrag(
             quad,
             TransformHandleId.Right,

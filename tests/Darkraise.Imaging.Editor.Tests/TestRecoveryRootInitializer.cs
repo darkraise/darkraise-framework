@@ -21,11 +21,7 @@ internal static class TestRecoveryRootInitializer
         // Before the redirect: the sweep captures the variable as this process inherited it.
         TempHygiene.SweepInBackground(TempHygieneOptions.Default);
 
-        string root = Path.Combine(
-            Path.GetTempPath(),
-            "darkraise-imaging-test-recovery",
-            Guid.NewGuid().ToString("N")
-        );
+        string root = Path.Combine(Path.GetTempPath(), "darkraise-imaging-test-recovery", Guid.NewGuid().ToString("N"));
         Environment.SetEnvironmentVariable(RecoveryRootVariable, root);
         s_root = root;
         AppDomain.CurrentDomain.ProcessExit += static (_, _) => TryDeleteOwnRoot();

@@ -10,8 +10,7 @@ namespace Darkraise.Imaging.Editor.Testing.Fakes;
 /// </summary>
 public sealed class FakePaintPort : IDocumentPaintPort
 {
-    public StrokeStart BeginStroke(StrokeSpec spec) =>
-        StrokeStart.Refused("This fake surface does not support painting.");
+    public StrokeStart BeginStroke(StrokeSpec spec) => StrokeStart.Refused("This fake surface does not support painting.");
 
     public ColorRgba? SampleColor(PointD documentPoint) => null;
 }

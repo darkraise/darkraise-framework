@@ -131,10 +131,7 @@ public sealed class CanvasViewStateTests
     [Fact]
     public void ToViewportSpec_RejectsAZeroAreaOutputSurface() =>
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            new CanvasViewState(1.0, default).ToViewportSpec(
-                new SizeI(0, 600),
-                MonitorProfileId.Default
-            )
+            new CanvasViewState(1.0, default).ToViewportSpec(new SizeI(0, 600), MonitorProfileId.Default)
         );
 
     [Fact]

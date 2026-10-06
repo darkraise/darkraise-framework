@@ -1,8 +1,8 @@
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Editor.Testing.Fakes;
-using Darkraise.Imaging.Documents;
 using Darkraise.Win32UI.Controls;
 using Xunit;
 
@@ -29,25 +29,8 @@ namespace Darkraise.Imaging.Editor.Tests.Panels;
 /// </summary>
 public sealed class LayersPanelStripTests
 {
-    private static LayerRowInfo Row(
-        uint id,
-        float opacity = 1f,
-        BlendMode blend = BlendMode.Normal
-    ) =>
-        new(
-            new LayerId(id),
-            new LayerId(0u),
-            0,
-            $"layer {id}",
-            true,
-            opacity,
-            blend,
-            LayerLocks.None,
-            false,
-            false,
-            0,
-            false
-        );
+    private static LayerRowInfo Row(uint id, float opacity = 1f, BlendMode blend = BlendMode.Normal) =>
+        new(new LayerId(id), new LayerId(0u), 0, $"layer {id}", true, opacity, blend, LayerLocks.None, false, false, 0, false);
 
     private sealed record Harness(
         Panel Host,

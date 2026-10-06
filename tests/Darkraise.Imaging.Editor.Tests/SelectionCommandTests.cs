@@ -15,11 +15,9 @@ namespace Darkraise.Imaging.Editor.Tests;
 /// </summary>
 public sealed class SelectionCommandTests
 {
-    private static (
-        CommandDispatcher Dispatcher,
-        FakeSelectionPort Port,
-        List<string> Reported
-    ) NewRegistrar(bool withDocument = true)
+    private static (CommandDispatcher Dispatcher, FakeSelectionPort Port, List<string> Reported) NewRegistrar(
+        bool withDocument = true
+    )
     {
         var port = new FakeSelectionPort();
         var dispatcher = new CommandDispatcher();
@@ -100,10 +98,7 @@ public sealed class SelectionCommandTests
 
         foreach (var id in SelectionCommandRegistrar.Registered)
         {
-            Assert.True(
-                dispatcher.IsRegistered(id),
-                $"{id} lost its registration, which is a dead row"
-            );
+            Assert.True(dispatcher.IsRegistered(id), $"{id} lost its registration, which is a dead row");
             Assert.False(
                 dispatcher.CanExecute(id),
                 $"{id} renders ENABLED with no picture open, and answers a click by explaining a state "
@@ -155,12 +150,7 @@ public sealed class SelectionCommandTests
     {
         var dispatcher = new CommandDispatcher();
         var visible = true;
-        new SelectionCommandRegistrar(
-            dispatcher,
-            () => null,
-            _ => { },
-            toggleExtras: () => visible = !visible
-        ).Attach();
+        new SelectionCommandRegistrar(dispatcher, () => null, _ => { }, toggleExtras: () => visible = !visible).Attach();
 
         Assert.False(dispatcher.CanExecute(CommandId.ToggleExtras));
         await dispatcher.InvokeAsync(CommandId.ToggleExtras);
@@ -211,10 +201,7 @@ public sealed class SelectionCommandTests
     [Fact]
     public void ReselectHasTheChordFrSel04Names()
     {
-        var binding = Assert.Single(
-            ShortcutTable.Defaults,
-            b => b.Command == CommandId.ReselectLast
-        );
+        var binding = Assert.Single(ShortcutTable.Defaults, b => b.Command == CommandId.ReselectLast);
 
         Assert.Equal("Ctrl+Shift+D", KeyChordText.Format(binding.Chord));
     }

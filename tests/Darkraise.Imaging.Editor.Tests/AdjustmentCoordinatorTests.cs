@@ -1,10 +1,10 @@
+using Darkraise.Imaging.Adjustments;
+using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Documents.Commands;
 using Darkraise.Imaging.Editor;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Editor.Ports;
-using Darkraise.Imaging.Adjustments;
-using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Documents.Commands;
 using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests;
@@ -15,10 +15,7 @@ public sealed class AdjustmentCoordinatorTests
     {
         public List<DocumentCommand> Executed { get; } = [];
 
-        public Task<CommandResult> ExecuteAsync(
-            DocumentCommand command,
-            CancellationToken ct = default
-        )
+        public Task<CommandResult> ExecuteAsync(DocumentCommand command, CancellationToken ct = default)
         {
             Executed.Add(command);
             return Task.FromResult(CommandResult.Ok());
@@ -57,10 +54,7 @@ public sealed class AdjustmentCoordinatorTests
         var port = new RecordingEditPort();
         var coordinator = new AdjustmentCoordinator(port, () => null, _ => { });
 
-        await coordinator.CreateAsync(
-            AdjustmentKind.Vibrance,
-            TestContext.Current.CancellationToken
-        );
+        await coordinator.CreateAsync(AdjustmentKind.Vibrance, TestContext.Current.CancellationToken);
 
         var command = Assert.IsType<AddAdjustmentLayerCommand>(Assert.Single(port.Executed));
         Assert.Equal(AdjustmentKind.Vibrance, command.Kind);

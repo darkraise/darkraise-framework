@@ -1,5 +1,5 @@
-using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Transforms;
 
@@ -51,8 +51,7 @@ public sealed class FakeTransformPort : IDocumentTransformPort
         return Start(SupportsPerspective(spec));
     }
 
-    public bool SupportsPerspective(TransformSpec spec) =>
-        !spec.SelectionPixels && SupportsPerspectiveAnswer;
+    public bool SupportsPerspective(TransformSpec spec) => !spec.SelectionPixels && SupportsPerspectiveAnswer;
 
     public RectD? TransformSourceBounds(TransformSpec spec) => SourceBounds;
 
@@ -96,9 +95,7 @@ public sealed class RecordingGestureHandle : IGestureHandle
     {
         Commits++;
         return Task.FromResult(
-            CommitRefusal is { } reason
-                ? CommandResult.Fail(new CommandFailure("refused", reason))
-                : CommandResult.Ok()
+            CommitRefusal is { } reason ? CommandResult.Fail(new CommandFailure("refused", reason)) : CommandResult.Ok()
         );
     }
 

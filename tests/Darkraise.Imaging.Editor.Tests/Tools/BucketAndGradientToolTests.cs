@@ -1,10 +1,10 @@
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Editor.Tools;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Ops.Paint;
 using Darkraise.Imaging.Ops.Paint.Commands;
 using Darkraise.Imaging.Primitives;
@@ -21,11 +21,8 @@ namespace Darkraise.Imaging.Editor.Tests.Tools;
 /// </summary>
 public sealed class BucketAndGradientToolTests
 {
-    private static CanvasPointerEvent At(
-        double x,
-        double y,
-        PointerButton button = PointerButton.Left
-    ) => new(new PointD(x, y), new PointD(x, y), button, KeyModifiers.None, 1);
+    private static CanvasPointerEvent At(double x, double y, PointerButton button = PointerButton.Left) =>
+        new(new PointD(x, y), new PointD(x, y), button, KeyModifiers.None, 1);
 
     private static ToolContext Context(
         FakeLayerEditPort? edit = null,
@@ -84,11 +81,7 @@ public sealed class BucketAndGradientToolTests
     public async Task AClickWithNoDocumentIsReportedRatherThanThrown()
     {
         var reports = new List<string>();
-        var tool = new PaintBucketToolController(
-            ToolId.PaintBucket,
-            new BucketOptionsViewModel(),
-            reports.Add
-        );
+        var tool = new PaintBucketToolController(ToolId.PaintBucket, new BucketOptionsViewModel(), reports.Add);
         tool.Activate(Context());
 
         tool.PointerDown(At(4, 4));
@@ -113,16 +106,7 @@ public sealed class BucketAndGradientToolTests
         await tool.LastOperation;
 
         Assert.False(tool.HasLiveGesture);
-        Assert.Equal(
-            [
-                "begin:Linear:2stops:dither@1",
-                "drag:0,0->10,0",
-                "drag:0,0->20,0",
-                "commit",
-                "dispose",
-            ],
-            port.Log
-        );
+        Assert.Equal(["begin:Linear:2stops:dither@1", "drag:0,0->10,0", "drag:0,0->20,0", "commit", "dispose"], port.Log);
     }
 
     /// <summary>
@@ -219,10 +203,7 @@ public sealed class BucketAndGradientToolTests
             SampleAllLayers = true,
             Opacity = 0.25,
         };
-        var settings = new ToolOptionsSettings
-        {
-            Bucket = new BucketOptions(77, false, false, true, 0.25),
-        };
+        var settings = new ToolOptionsSettings { Bucket = new BucketOptions(77, false, false, true, 0.25) };
 
         var reloaded = new BucketOptionsViewModel();
         reloaded.Load(settings);
@@ -242,10 +223,7 @@ public sealed class BucketAndGradientToolTests
     [Fact]
     public void AnAuthoredGradientRoundTripsAndAnEmptyOneStaysDefault()
     {
-        var authored = new GradientStopModel(
-            new ColorRgba(1, 2, 3, 255),
-            new ColorRgba(9, 8, 7, 255)
-        );
+        var authored = new GradientStopModel(new ColorRgba(1, 2, 3, 255), new ColorRgba(9, 8, 7, 255));
         authored.Colors.Add(0.5, new ColorRgba(40, 50, 60, 255));
         authored.Alphas.Add(0.25, 0.5);
 
@@ -267,13 +245,7 @@ public sealed class BucketAndGradientToolTests
                         s.Midpoint
                     )),
                 ],
-                [
-                    .. authored.Alphas.Stops.Select(s => new GradientAlphaStopSetting(
-                        s.Position,
-                        s.Value,
-                        s.Midpoint
-                    )),
-                ]
+                [.. authored.Alphas.Stops.Select(s => new GradientAlphaStopSetting(s.Position, s.Value, s.Midpoint))]
             ),
         };
 
@@ -316,10 +288,7 @@ public sealed class BucketAndGradientToolTests
     [Fact]
     public void GradientOptionsRoundTripThroughTheirOwnSlot()
     {
-        var settings = new ToolOptionsSettings
-        {
-            Gradient = new GradientOptions(GradientShape.Radial, true, false, 0.5),
-        };
+        var settings = new ToolOptionsSettings { Gradient = new GradientOptions(GradientShape.Radial, true, false, 0.5) };
 
         var reloaded = new GradientOptionsViewModel();
         reloaded.Load(settings);

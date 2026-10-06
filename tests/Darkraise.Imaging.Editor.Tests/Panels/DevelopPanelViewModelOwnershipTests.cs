@@ -1,5 +1,5 @@
-using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Develop;
+using Darkraise.Imaging.Editor.Panels;
 using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests.Panels;

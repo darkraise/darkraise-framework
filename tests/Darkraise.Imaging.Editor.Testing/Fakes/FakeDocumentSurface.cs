@@ -1,8 +1,8 @@
 using System.Collections.Immutable;
-using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Viewports;
@@ -230,11 +230,7 @@ public sealed class FakeDocumentOpenPort : IDocumentOpenPort
     public IProgress<OperationProgress>? LastProgress { get; private set; }
     public CancellationToken LastToken { get; private set; }
 
-    public Task<OpenedDocument> OpenAsync(
-        string path,
-        IProgress<OperationProgress>? progress,
-        CancellationToken ct
-    )
+    public Task<OpenedDocument> OpenAsync(string path, IProgress<OperationProgress>? progress, CancellationToken ct)
     {
         OpenCount++;
         LastPath = path;
@@ -260,11 +256,7 @@ public sealed class FakeDocumentOpenPort : IDocumentOpenPort
 
     public string? LastRawPath { get; private set; }
 
-    public Task<OpenedDocument> OpenRawAsync(
-        string path,
-        IProgress<OperationProgress>? progress,
-        CancellationToken ct
-    )
+    public Task<OpenedDocument> OpenRawAsync(string path, IProgress<OperationProgress>? progress, CancellationToken ct)
     {
         RawOpenCount++;
         LastRawPath = path;
@@ -277,12 +269,7 @@ public sealed class FakeDocumentOpenPort : IDocumentOpenPort
     }
 
     private async Task<OpenedDocument> OpenAsyncCore(
-        Func<
-            string,
-            IProgress<OperationProgress>?,
-            CancellationToken,
-            Task<IDocumentSurface>
-        > factory,
+        Func<string, IProgress<OperationProgress>?, CancellationToken, Task<IDocumentSurface>> factory,
         string path,
         IProgress<OperationProgress>? progress,
         CancellationToken ct

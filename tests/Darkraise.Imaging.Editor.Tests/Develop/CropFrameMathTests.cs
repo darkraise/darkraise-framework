@@ -52,14 +52,7 @@ public sealed class CropFrameMathTests
     public void Resize_HoldsALockedRatio_AndAnchorsTheOppositeCorner()
     {
         var start = new RectD(200, 250, 160, 90);
-        var resized = CropFrameMath.Resize(
-            Photo,
-            0,
-            start,
-            TransformHandleId.BottomRight,
-            new PointD(40, 0),
-            16.0 / 9
-        );
+        var resized = CropFrameMath.Resize(Photo, 0, start, TransformHandleId.BottomRight, new PointD(40, 0), 16.0 / 9);
         Assert.Equal(200, resized.X, 9);
         Assert.Equal(250, resized.Y, 9);
         Assert.Equal(16.0 / 9, resized.Width / resized.Height, 9);
@@ -70,14 +63,7 @@ public sealed class CropFrameMathTests
     public void Resize_PastThePhotograph_IsClampedInside()
     {
         var start = new RectD(200, 250, 100, 80);
-        var resized = CropFrameMath.Resize(
-            Photo,
-            5,
-            start,
-            TransformHandleId.Right,
-            new PointD(5000, 0),
-            null
-        );
+        var resized = CropFrameMath.Resize(Photo, 5, start, TransformHandleId.Right, new PointD(5000, 0), null);
         Assert.True(CropFrameMath.FrameInside(Photo, 5, resized));
         Assert.True(resized.Width > 100);
     }
@@ -97,12 +83,7 @@ public sealed class CropFrameMathTests
     [Fact]
     public void DraggingAQuarterTurn_IsClampedToTheRange()
     {
-        double angle = CropFrameMath.DragAngle(
-            0,
-            new PointD(0, 0),
-            new PointD(10, 0),
-            new PointD(0, 10)
-        );
+        double angle = CropFrameMath.DragAngle(0, new PointD(0, 0), new PointD(10, 0), new PointD(0, 10));
         Assert.Equal(45, angle, 9);
         Assert.Equal(-44.99, CropFrameMath.ClampAngle(-45), 9);
     }
@@ -110,10 +91,7 @@ public sealed class CropFrameMathTests
     [Fact]
     public void SnapInward_RoundsEachEdgeTowardTheCentre()
     {
-        Assert.Equal(
-            new RectD(11, 21, 99, 49),
-            CropFrameMath.SnapInward(new RectD(10.2, 20.7, 100.5, 50.1))
-        );
+        Assert.Equal(new RectD(11, 21, 99, 49), CropFrameMath.SnapInward(new RectD(10.2, 20.7, 100.5, 50.1)));
     }
 
     [Fact]

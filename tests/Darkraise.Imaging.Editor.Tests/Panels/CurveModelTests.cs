@@ -1,5 +1,5 @@
-using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Adjustments;
+using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Primitives;
 using Xunit;
 
@@ -13,10 +13,7 @@ public sealed class CurveModelTests
         var model = new CurveModel();
 
         Assert.True(model.IsIdentity);
-        Assert.Equal(
-            [new PointD(0, 0), new PointD(1, 1)],
-            model.Points.Select(p => p.Position).ToArray()
-        );
+        Assert.Equal([new PointD(0, 0), new PointD(1, 1)], model.Points.Select(p => p.Position).ToArray());
         model.ToDefinition().Validate(); // the engine's own rule, not a restatement of it
     }
 
@@ -140,9 +137,7 @@ public sealed class CurveModelTests
         // the user edits Green and the engine receives Blue. Every channel therefore gets a curve that
         // is distinct in both axes, and every channel is asserted on both legs of the round trip.
         var state = new CurvesEditorState();
-        state.LoadFrom(
-            new CurvesParameters(Bend(0.1, 0.9), Bend(0.2, 0.8), Bend(0.3, 0.7), Bend(0.4, 0.6))
-        );
+        state.LoadFrom(new CurvesParameters(Bend(0.1, 0.9), Bend(0.2, 0.8), Bend(0.3, 0.7), Bend(0.4, 0.6)));
 
         Assert.Equal(new PointD(0.1, 0.9), state.Composite.Points[1].Position);
         Assert.Equal(new PointD(0.2, 0.8), state.Red.Points[1].Position);
@@ -163,9 +158,7 @@ public sealed class CurveModelTests
         // Seeded with four distinct curves so a mis-routed arm names the channel it actually reached
         // instead of printing two indistinguishable identity ramps.
         var state = new CurvesEditorState();
-        state.LoadFrom(
-            new CurvesParameters(Bend(0.1, 0.9), Bend(0.2, 0.8), Bend(0.3, 0.7), Bend(0.4, 0.6))
-        );
+        state.LoadFrom(new CurvesParameters(Bend(0.1, 0.9), Bend(0.2, 0.8), Bend(0.3, 0.7), Bend(0.4, 0.6)));
 
         Assert.Equal(new PointD(0.1, 0.9), state.Active.Points[1].Position); // the default
         Assert.Same(state.Composite, state.Active);
@@ -222,6 +215,5 @@ public sealed class CurveModelTests
         Assert.Equal(0, raised);
     }
 
-    private static CurveDefinition Bend(double x, double y) =>
-        new([new PointD(0, 0), new PointD(x, y), new PointD(1, 1)]);
+    private static CurveDefinition Bend(double x, double y) => new([new PointD(0, 0), new PointD(x, y), new PointD(1, 1)]);
 }

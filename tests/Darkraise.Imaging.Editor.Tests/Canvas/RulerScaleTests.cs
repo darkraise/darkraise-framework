@@ -25,11 +25,7 @@ public sealed class RulerScaleTests
     [InlineData(RulerUnit.Inches, 300, 300.0)]
     [InlineData(RulerUnit.Inches, 72, 72.0)]
     [InlineData(RulerUnit.Centimeters, 254, 100.0)] // 254 PPI is exactly 100 px per cm
-    public void AUnitIsWorthItsOwnNumberOfDocumentPixels(
-        RulerUnit unit,
-        double ppi,
-        double expected
-    )
+    public void AUnitIsWorthItsOwnNumberOfDocumentPixels(RulerUnit unit, double ppi, double expected)
     {
         Assert.Equal(expected, RulerScale.DocumentPixelsPerUnit(unit, ppi), 6);
     }
@@ -84,9 +80,7 @@ public sealed class RulerScaleTests
     {
         // A deliberately unround origin: the ticks must still fall on multiples of the step rather than
         // on wherever the view happens to begin.
-        var ticks = RulerScale
-            .Ticks(originDocumentPx: 37.4, lengthPhysicalPx: 800, scale: 1.0, RulerUnit.Pixels, 72)
-            .ToList();
+        var ticks = RulerScale.Ticks(originDocumentPx: 37.4, lengthPhysicalPx: 800, scale: 1.0, RulerUnit.Pixels, 72).ToList();
 
         Assert.NotEmpty(ticks);
         double step = RulerScale.MajorStepDocumentPx(1.0, RulerUnit.Pixels, 72);
@@ -112,21 +106,14 @@ public sealed class RulerScaleTests
     [Fact]
     public void LabelsReadInTheChosenUnit()
     {
-        var ticks = RulerScale
-            .Ticks(0, 2000, 1.0, RulerUnit.Inches, 300)
-            .Where(t => t.IsMajor)
-            .ToList();
+        var ticks = RulerScale.Ticks(0, 2000, 1.0, RulerUnit.Inches, 300).Where(t => t.IsMajor).ToList();
 
         var atOneInch = ticks.FirstOrDefault(t => Math.Abs(t.DocumentPosition - 300) < 0.001);
         Assert.NotNull(atOneInch.Label);
         // Asserted as a VALUE, not as exact text. The step here is half an inch, so the label reads
         // "1.0" rather than "1" — and that is correct, because "1" beside "0.5" would read as a
         // different precision. What must hold is that 300 document pixels denotes one inch.
-        Assert.Equal(
-            1.0,
-            double.Parse(atOneInch.Label, System.Globalization.CultureInfo.CurrentCulture),
-            6
-        );
+        Assert.Equal(1.0, double.Parse(atOneInch.Label, System.Globalization.CultureInfo.CurrentCulture), 6);
     }
 
     /// <summary>
@@ -136,19 +123,12 @@ public sealed class RulerScaleTests
     [Fact]
     public void LabelPrecisionFollowsTheStep()
     {
-        var coarse = RulerScale
-            .Ticks(0, 800, 1.0, RulerUnit.Pixels, 72)
-            .Where(t => t.IsMajor && t.DocumentPosition > 0)
-            .ToList();
+        var coarse = RulerScale.Ticks(0, 800, 1.0, RulerUnit.Pixels, 72).Where(t => t.IsMajor && t.DocumentPosition > 0).ToList();
         Assert.All(coarse, t => Assert.DoesNotContain(".", t.Label));
 
         // Zoomed far in on an inch ruler the step is a fraction of an inch, so labels must carry
         // decimals or every one of them would read the same.
-        var fine = RulerScale
-            .Ticks(0, 400, 24.0, RulerUnit.Inches, 300)
-            .Where(t => t.IsMajor)
-            .Select(t => t.Label)
-            .ToList();
+        var fine = RulerScale.Ticks(0, 400, 24.0, RulerUnit.Inches, 300).Where(t => t.IsMajor).Select(t => t.Label).ToList();
         Assert.Equal(fine.Count, fine.Distinct().Count());
     }
 
@@ -166,13 +146,7 @@ public sealed class RulerScaleTests
     {
         Assert.Equal(
             lead,
-            RulerScale.OffsetDip(
-                documentPosition: 250,
-                originDocumentPx: 250,
-                scale: 0.37,
-                leadDip: lead,
-                dpiScale: 1.5
-            ),
+            RulerScale.OffsetDip(documentPosition: 250, originDocumentPx: 250, scale: 0.37, leadDip: lead, dpiScale: 1.5),
             6
         );
     }

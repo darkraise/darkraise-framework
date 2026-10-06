@@ -1,7 +1,7 @@
-using Darkraise.Imaging.Editor.Panels;
-using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Panels;
+using Darkraise.Imaging.Editor.Testing.Fakes;
 using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests.Panels;
@@ -138,9 +138,7 @@ public sealed class HistoryPanelViewModelTests
     {
         var feed = new FakeHistoryFeed
         {
-            Result = CommandResult.Fail(
-                new CommandFailure("HistoryGroupOpen", "Cannot jump while a history group is open.")
-            ),
+            Result = CommandResult.Fail(new CommandFailure("HistoryGroupOpen", "Cannot jump while a history group is open.")),
         };
         using var vm = new HistoryPanelViewModel(feed);
         feed.Publish(FakeHistoryFeed.SnapshotOf(1, "Open", "Brush Stroke"));

@@ -8,8 +8,7 @@ namespace Darkraise.Imaging.Editor.Tests.Dialogs;
 
 public sealed class ImageSizeViewModelTests
 {
-    private static ImageSizeViewModel New(int w = 2400, int h = 1800, double ppi = 300) =>
-        new(w, h, ppi);
+    private static ImageSizeViewModel New(int w = 2400, int h = 1800, double ppi = 300) => new(w, h, ppi);
 
     [Fact]
     public void PhysicalSize_DerivesFromPixelsAndPpi()
@@ -168,11 +167,7 @@ public sealed class ImageSizeViewModelTests
         vm.Resample = true;
         vm.Ppi = 150; // holds the physical size, so the pixel count moves too
         var commands = vm.BuildCommands();
-        Assert.Collection(
-            commands,
-            c => Assert.IsType<ResizeImageCommand>(c),
-            c => Assert.IsType<SetPpiCommand>(c)
-        );
+        Assert.Collection(commands, c => Assert.IsType<ResizeImageCommand>(c), c => Assert.IsType<SetPpiCommand>(c));
         Assert.Equal(new SizeI(1200, 900), vm.PixelSize);
         Assert.Equal(150, vm.Ppi, precision: 6);
     }
@@ -210,9 +205,7 @@ public sealed class ImageSizeViewModelTests
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new ImageSizeViewModel(0, 1800, 300));
         Assert.Throws<ArgumentOutOfRangeException>(() => new ImageSizeViewModel(2400, 1800, 0));
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
-            new ImageSizeViewModel(2400, 1800, double.NaN)
-        );
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ImageSizeViewModel(2400, 1800, double.NaN));
     }
 
     [Fact]

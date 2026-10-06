@@ -13,13 +13,7 @@ public sealed class ImageCommandRegistrarTests
     {
         using var window = new Window();
         var dispatcher = new CommandDispatcher();
-        var registrar = new ImageCommandRegistrar(
-            dispatcher,
-            new FakeEditorDocuments(),
-            () => window,
-            _ => { },
-            _ => { }
-        );
+        var registrar = new ImageCommandRegistrar(dispatcher, new FakeEditorDocuments(), () => window, _ => { }, _ => { });
 
         registrar.Attach();
         foreach (var id in ImageCommandRegistrar.Registered)
@@ -36,13 +30,7 @@ public sealed class ImageCommandRegistrarTests
         using var window = new Window();
         var dispatcher = new CommandDispatcher();
         dispatcher.Register(CommandId.Crop, () => Task.CompletedTask);
-        var registrar = new ImageCommandRegistrar(
-            dispatcher,
-            new FakeEditorDocuments(),
-            () => window,
-            _ => { },
-            _ => { }
-        );
+        var registrar = new ImageCommandRegistrar(dispatcher, new FakeEditorDocuments(), () => window, _ => { }, _ => { });
 
         registrar.Attach();
         registrar.Detach();
@@ -56,13 +44,7 @@ public sealed class ImageCommandRegistrarTests
     {
         using var window = new Window();
         var dispatcher = new CommandDispatcher();
-        new ImageCommandRegistrar(
-            dispatcher,
-            new FakeEditorDocuments(),
-            () => window,
-            _ => { },
-            _ => { }
-        ).Attach();
+        new ImageCommandRegistrar(dispatcher, new FakeEditorDocuments(), () => window, _ => { }, _ => { }).Attach();
 
         foreach (var id in ImageCommandRegistrar.Registered)
             Assert.False(dispatcher.CanExecute(id), $"{id} is offered with no picture open");

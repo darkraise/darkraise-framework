@@ -10,9 +10,7 @@ namespace Darkraise.Imaging.Editor.Tests.Tools;
 
 public sealed class MarqueeToolControllerTests
 {
-    private static (MarqueeToolController Tool, FakeSelectionPort Port, List<string> Reported) New(
-        bool ellipse = false
-    )
+    private static (MarqueeToolController Tool, FakeSelectionPort Port, List<string> Reported) New(bool ellipse = false)
     {
         var port = new FakeSelectionPort();
         var reported = new List<string>();
@@ -110,11 +108,7 @@ public sealed class MarqueeToolControllerTests
     [Fact]
     public void ShiftConstrainsToASquare()
     {
-        var r = MarqueeToolController.RectFor(
-            new PointD(0, 0),
-            new PointD(40, 10),
-            KeyModifiers.Shift
-        );
+        var r = MarqueeToolController.RectFor(new PointD(0, 0), new PointD(40, 10), KeyModifiers.Shift);
 
         // The larger extent wins, so the square always contains the pointer's own axis of travel.
         Assert.Equal(new RectD(0, 0, 40, 40), r);
@@ -123,11 +117,7 @@ public sealed class MarqueeToolControllerTests
     [Fact]
     public void ShiftKeepsTheSquareOnTheDraggedSideOfTheAnchor()
     {
-        var r = MarqueeToolController.RectFor(
-            new PointD(100, 100),
-            new PointD(60, 90),
-            KeyModifiers.Shift
-        );
+        var r = MarqueeToolController.RectFor(new PointD(100, 100), new PointD(60, 90), KeyModifiers.Shift);
 
         // Dragging up and left from (100,100): the square's far corner is (60,60), not (140,140).
         Assert.Equal(new RectD(60, 60, 40, 40), r);
@@ -136,11 +126,7 @@ public sealed class MarqueeToolControllerTests
     [Fact]
     public void AltDrawsFromTheCentre()
     {
-        var r = MarqueeToolController.RectFor(
-            new PointD(50, 50),
-            new PointD(60, 70),
-            KeyModifiers.Alt
-        );
+        var r = MarqueeToolController.RectFor(new PointD(50, 50), new PointD(60, 70), KeyModifiers.Alt);
 
         // The anchor is the CENTRE, so the rectangle grows by the drag in both directions.
         Assert.Equal(new RectD(40, 30, 20, 40), r);
@@ -149,11 +135,7 @@ public sealed class MarqueeToolControllerTests
     [Fact]
     public void ShiftAndAltCombineIntoASquareAboutTheCentre()
     {
-        var r = MarqueeToolController.RectFor(
-            new PointD(50, 50),
-            new PointD(60, 70),
-            KeyModifiers.Shift | KeyModifiers.Alt
-        );
+        var r = MarqueeToolController.RectFor(new PointD(50, 50), new PointD(60, 70), KeyModifiers.Shift | KeyModifiers.Alt);
 
         Assert.Equal(new RectD(30, 30, 40, 40), r);
     }

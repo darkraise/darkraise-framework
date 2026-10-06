@@ -10,21 +10,15 @@ namespace Darkraise.Imaging.Editor.Testing;
 /// </summary>
 public static class CanvasControlDriver
 {
-    public static void HandleMouseDown(
-        this CanvasControl canvas,
-        MouseButton button,
-        int x,
-        int y
-    ) => canvas.HandleMouseDown(button, x, y);
+    public static void HandleMouseDown(this CanvasControl canvas, MouseButton button, int x, int y) =>
+        canvas.HandleMouseDown(button, x, y);
 
-    public static void HandleMouseMove(this CanvasControl canvas, int x, int y) =>
-        canvas.HandleMouseMove(x, y);
+    public static void HandleMouseMove(this CanvasControl canvas, int x, int y) => canvas.HandleMouseMove(x, y);
 
     public static void HandleMouseUp(this CanvasControl canvas, MouseButton button, int x, int y) =>
         canvas.HandleMouseUp(button, x, y);
 
-    public static void HandleKeyUp(this CanvasControl canvas, int keyCode) =>
-        canvas.HandleKeyUp(keyCode);
+    public static void HandleKeyUp(this CanvasControl canvas, int keyCode) => canvas.HandleKeyUp(keyCode);
 
     public static void HandleLostFocus(this CanvasControl canvas) => canvas.HandleLostFocus();
 

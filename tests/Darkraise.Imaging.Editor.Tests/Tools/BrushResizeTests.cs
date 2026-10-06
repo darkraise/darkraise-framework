@@ -15,8 +15,7 @@ public class BrushResizeTests
         return (manager, commands);
     }
 
-    private static BrushOptionsViewModel BrushOf(ToolManager manager) =>
-        (BrushOptionsViewModel)manager.Active.Options!;
+    private static BrushOptionsViewModel BrushOf(ToolManager manager) => (BrushOptionsViewModel)manager.Active.Options!;
 
     private static double SizeOf(ToolManager manager) => BrushOf(manager).Size;
 
@@ -150,13 +149,7 @@ public class BrushResizeTests
     {
         int invalidations = 0;
         var commands = new CommandDispatcher();
-        var manager = new ToolManager(
-            commands,
-            ToolContextTests.EmptyContext() with
-            {
-                Invalidate = () => invalidations++,
-            }
-        );
+        var manager = new ToolManager(commands, ToolContextTests.EmptyContext() with { Invalidate = () => invalidations++ });
         manager.Attach();
         manager.Select(ToolId.Brush);
 

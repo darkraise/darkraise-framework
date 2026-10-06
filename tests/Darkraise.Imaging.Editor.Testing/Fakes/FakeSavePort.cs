@@ -1,5 +1,5 @@
-using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Ports;
 
 namespace Darkraise.Imaging.Editor.Testing.Fakes;
 
@@ -15,11 +15,7 @@ public sealed class FakeSavePort : IDocumentSavePort
     /// </summary>
     public Func<string, CancellationToken, Task<SaveOutcome>>? Behavior { get; set; }
 
-    public Task<SaveOutcome> SaveAsync(
-        string path,
-        IProgress<OperationProgress>? progress = null,
-        CancellationToken ct = default
-    )
+    public Task<SaveOutcome> SaveAsync(string path, IProgress<OperationProgress>? progress = null, CancellationToken ct = default)
     {
         Saves.Add(path);
         Progress.Add(progress);
