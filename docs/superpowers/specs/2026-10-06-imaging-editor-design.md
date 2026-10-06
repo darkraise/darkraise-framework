@@ -652,3 +652,61 @@ they differ from the sections above. None changes an owner decision; the second 
    the window in any host. `TextPromptDialog` is unchanged.
 10. **The image commands** (Image Size, Crop, Reveal All, Rotate, Flip, Canvas Size) gather in an
     `ImageCommandRegistrar` the session attaches; `DocumentCommandRegistrar` keeps New Document only.
+
+## 11. Amendments made while planning phase 2a-3
+
+Planning 2a-3 read darkfoto after 2a-2 (`main` at `96dcb0ea`) and rehearsed the whole phase in a throwaway
+worktree: the editor folders moved into a project of their own, the tests sorted, the drivers written. The editor
+compiled alone; the shell needed one change; all 1,884 moved tests passed in their new assembly, and the staying
+suite passed apart from the three `EditorLayerTests` facts the project boundary replaces. These amendments govern
+where they differ from the sections above. None changes an owner decision.
+
+1. **Namespaces in 2a-3.** The editor folders keep their names under `src/Darkfoto.Editor/` and their namespaces
+   become `Darkfoto.Editor.{Canvas, Controls, Develop, Dialogs, Input, Mvvm, Panels, Ports, Tools}`. The files of
+   `src/Darkfoto.App/Editor/` (the session, the workspace and the classes that came out of `Shell/` and
+   `Services/`) go to the project root, namespace `Darkfoto.Editor`, so 2b maps them to `Darkraise.Imaging.Editor`.
+   Tests follow: `Darkfoto.Editor.Tests.<Folder>`, and the editor tests that lived in `Shell/`, `Services/` and
+   `Editor/` go to the test project's root.
+2. **The sort is by file, split by fact where a file mixes** (refines §3.6 step 6). A test file moves when it names
+   nothing but editor code, the engine, the framework and the shared fakes. It stays when it builds darkfoto's shell
+   or composition (`ShellTestHost`, `ShellFixture`, `ShellComposition`, `ShellWindowBuilder`), or uses darkfoto's
+   `DocumentRegistry`, `PreferencesStore` or `PreferencesEditorSettingsStore`, a shell type, `Darkfoto.Engine.Native`,
+   GuiVerify, Benchmarks or `Darkfoto.Verification`. Eight files mix the two and are split by fact: the facts that
+   persist through darkfoto's preferences, build its shell or use its registry stay. Two editor-only files stay
+   because they read darkfoto's own content: `StarterPresetTests` (its shipped presets) and `ShortcutDocParser`
+   with the fact that reads `docs/shortcuts.md`. The result is 1,884 tests moved and 1,112 staying, before the
+   guards.
+3. **The drivers** (D-ED9) are twelve static classes in `Darkfoto.Editor.Testing`, one per editor type a staying
+   test drives. An internal instance method is forwarded as an extension method of the same name, so its call
+   sites read the same in both suites (inside the editor's tests the internal member binds first). A static member,
+   a constant or a constructor is forwarded as `<Type>Driver.<Member>` (46 call sites change their type prefix),
+   and the two internal properties become extension methods (four call sites gain `()`). The staying tests use 29
+   internal members in 15 files.
+4. **The editor tests run under the neutral name** (amends §3.5's list of module initializers). Nothing the moved
+   tests assert derives from the application name, so `Darkfoto.Editor.Tests` configures none. Its module
+   initializer redirects the default name's recovery root into a temporary directory and sweeps with
+   `TempHygieneOptions.Default`, as `Darkraise.Imaging.Tests` does. Every engine locks a session directory under its
+   recovery root, so without the redirect each test engine would leave one under `%LOCALAPPDATA%`. 2b then moves the
+   suite without editing it.
+5. **`EditorLayerTests` is replaced by `EditorAssemblyTests`** in the editor's tests. The project boundary now proves
+   what its two scans proved, so they go; the guard checks references, grants, native libraries and window key
+   hooks. A reference counts as .NET only if it is a file of the shared framework the suite runs on, so register
+   row 18's hole (a NuGet package named `System.*`) is not repeated. The key-hook scan looks for
+   `Window.PreviewKeyDown` and the static `Window.AppPreviewKeyDown`, and a probe type proves the scan finds a hook.
+   This closes register row 23.
+6. **`CanvasControl.TakeFocus` becomes public.** darkfoto's status bar hands focus back to the canvas through it,
+   as the workspace's own options bar and panel pane do.
+7. **D-ED7's narrowing waits.** `PanelSlider`, `ControlRow` and `CurveEditorControl` are public today, and GuiVerify
+   reads them in 14 files. GuiVerify has no access to the editor's internals, so making them internal means routing
+   GuiVerify through the testing library. That is not needed for the compile boundary, and it is recorded as a
+   register row for 2b's planning.
+8. **The gates follow the code.** `build/verify-startup-path.ps1` scans `src/Darkfoto.Editor` as well as
+   `src/Darkfoto.App`, and darkfoto's CI runs the editor suite.
+9. **No fixture moves in 2a-3.** The one fixture a moved test reads (`MinimalHostTests`, through
+   `VerificationAssets.Locate()`) exists in both repositories. In the framework it lives under
+   `tests/Darkraise.Imaging.Tests/assets`, which a test project beside it does not find by walking up, so 2b's plan
+   must decide how the editor tests locate it.
+10. **The framework's suites and the modder's regression are not rerun in 2a-3** (narrows §5.1 for this phase).
+    The phase changes no framework source or test file, which its checkpoint confirms with `git status` and
+    `git log` over the framework's `src` and `tests`; the modder builds only the framework. The 2a-1 checkpoint ran
+    both on the same framework source.
