@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests.Architecture;
 
-// The rules that keep Darkraise.Imaging.Editor movable into the framework (editor spec §3.1): it references only .NET
+// The rules that keep Darkraise.Imaging.Editor a framework library (editor spec §3.1): it references only .NET
 // and the three framework assemblies it is built on, grants internals only to its testing library and its
 // tests, calls only Windows system libraries, and never hooks a window's key events (D-ED5).
 public sealed class EditorAssemblyTests

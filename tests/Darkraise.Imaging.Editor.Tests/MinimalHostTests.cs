@@ -1,5 +1,4 @@
 using Darkraise.Imaging.Editor.Input;
-using Darkraise.Imaging.Testing;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
 using Xunit;
@@ -13,14 +12,7 @@ namespace Darkraise.Imaging.Editor.Tests;
 /// </summary>
 public sealed class MinimalHostTests
 {
-    internal static string Fixture() =>
-        Path.Combine(
-            VerificationAssets.Locate().Root,
-            "golden",
-            "blend-modes",
-            "inputs",
-            "source.png"
-        );
+    internal static string Fixture() => Path.Combine(AppContext.BaseDirectory, "fixtures", "source.png");
 
     [Fact]
     public async Task AHostOfTestDoublesOpensPaintsUndoesSwitchesAndSaves()

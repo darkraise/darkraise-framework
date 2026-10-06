@@ -16,7 +16,7 @@ namespace Darkraise.Imaging.Editor.Tests;
 /// </summary>
 internal sealed class EditorTestHost : IAsyncDisposable
 {
-    private readonly DirectoryInfo _dir = Directory.CreateTempSubdirectory("darkfoto-editor-host-");
+    private readonly DirectoryInfo _dir = Directory.CreateTempSubdirectory("darkraise-imaging-editor-host-");
 
     public EditorTestHost()
     {
