@@ -51,6 +51,18 @@ public sealed class QuestModelCopyTests
             Assert.Same(listsBefore[i], listsAfter[i]);
     }
 
+    [Theory]
+    [MemberData(nameof(CopyableTypes))]
+    public void CopyFrom_itself_changes_nothing(Type type)
+    {
+        object subject = Populate(type, 1);
+        object expected = Populate(type, 1);
+
+        type.GetMethod("CopyFrom")!.Invoke(subject, [subject]);
+
+        AssertCopied(expected, subject, type.Name);
+    }
+
     [Fact]
     public void CloneProperties_copies_every_header_field_and_no_location_or_jump()
     {
@@ -115,6 +127,30 @@ public sealed class QuestModelCopyTests
         Assert.Equal(original, QuestWriter.Write(target));
     }
 
+    [Theory]
+    [MemberData(nameof(QuestFixtures.All), MemberType = typeof(QuestFixtures))]
+    public void Every_location_and_jump_copied_into_a_new_object_writes_back_byte_for_byte(string name)
+    {
+        byte[] original = QuestFixtures.Load(name);
+        var source = QuestReader.Read(original);
+        var target = QuestReader.Read(original);
+
+        for (int i = 0; i < source.Locations.Count; i++)
+        {
+            var fresh = new QuestLocation();
+            fresh.CopyFrom(source.Locations[i]);
+            target.Locations[i] = fresh;
+        }
+        for (int i = 0; i < source.Jumps.Count; i++)
+        {
+            var fresh = new QuestJump();
+            fresh.CopyFrom(source.Jumps[i]);
+            target.Jumps[i] = fresh;
+        }
+
+        Assert.Equal(original, QuestWriter.Write(target));
+    }
+
     private static IEnumerable<PropertyInfo> WritableDocumentProperties() =>
         typeof(QuestDocument).GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(p => p.CanWrite);
 
@@ -136,6 +172,10 @@ public sealed class QuestModelCopyTests
                 Type element = p.PropertyType.GetGenericArguments()[0];
                 list.Add(element == typeof(int) ? 40 + n : Populate(element, n * 10));
                 list.Add(element == typeof(int) ? 80 + n : Populate(element, n * 10 + 5));
+            }
+            else if (p.PropertyType == typeof(string) && n % 3 == 0)
+            {
+                p.SetValue(instance, null);
             }
             else
             {
