@@ -25,10 +25,13 @@
 ### Verification: 53 total, `failed: 0`
 - `ls "$LOCALAPPDATA/darkraise-imaging"` printed 0 entries after the editor suite ran: nothing left under a real recovery root.
 
-### Finding: `Darkfoto.App.Tests.Desktop` fails in the sequenced run and passes alone
-- In the one-namespace-per-process sequence, Desktop (1 test, last in the order) reported `failed: 1`, `exit=2`. It did so in the full runs of Tasks 3, 5, 6 and 8, and passed (`total: 1, failed: 0`) on every solo rerun: in Tasks 3, 5 and 6 (foreground) and at this checkpoint launched as a background task, so a background launch is not the cause.
-- The failure text of the in-sequence run was never captured (the runner filters the output to `total/failed` lines). Task 2 saw the same test fail once on `SetForegroundWindow` returning False, which suggests the same cause, but that is not established for the later runs.
-- Not diagnosed in this phase. It does not reproduce alone, and `GuiVerify` (the check the test wraps) passed 57/57 below. To diagnose: run the sequence with the runner's grep removed so the failure message reaches the log.
+### Finding: `Darkfoto.App.Tests.Desktop` fails in the sequenced run, on the baseline too
+- In the one-namespace-per-process sequence, Desktop (1 test, last in the order) reported `failed: 1`, `exit=2` in the full runs of Tasks 2, 3, 5, 6 and 8, and passed (`total: 1, failed: 0`) on every solo rerun, including one launched as a background task. Task 1's full sequence, the only one before the move, had it at `failed: 0`.
+- The unfiltered failure text (captured in the final-review fix wave): `Darkfoto.GuiVerify exited 95: the host window could not be confirmed in the foreground ... not a rendering regression`; `SetForegroundWindow was refused`; `GetForegroundWindow returned 0x2010A and SetForegroundWindow returned False`. Windows refused the test process the foreground, and another window (`0x2010A`) held it.
+- Discriminating run: the identical sequence (the same runner, the same machine, the same session) on the baseline build 96dcb0ea, which has none of the move in it, failed Desktop with the same exit 95 and the same foreground refusal (holder `0x2010A` again). So the failure is environmental and pre-existing, not caused by the split. Logs: `%TEMP%\imaging-2a3\seq-branch\Desktop.log` and `seq-baseline\Desktop.log`.
+- Not established: why Task 1's sequence passed (the foreground was probably obtainable then), and why a solo rerun is granted the foreground when the sequenced run is not. Both runs are launched from the same shell; the sequenced one runs `pwsh` memory-gate probes between namespaces. GuiVerify itself (the check the test wraps) passed 57/57 below, run from a solo launch.
+- Consequence for the plan's rule ("every run `failed: 0`"): that rule cannot be met for Desktop when the foreground is refused; the evidence it stands in for is the solo GuiVerify run, 57/57.
+- Earlier ledger lines called this "focus theft" and "random"; neither was verified, and "random" is wrong, because the sequenced run failed every time.
 
 ## Gates
 - `verify-format` PASSED (721 files), `verify-register` PASSED, `verify-licenses` PASSED (6 entries), `verify-startup-path` PASSED, `verify-aot` (NFR-12) PASSED including both smoke runs and the windowed smoke.
