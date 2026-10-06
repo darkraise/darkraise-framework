@@ -710,3 +710,54 @@ where they differ from the sections above. None changes an owner decision.
     The phase changes no framework source or test file, which its checkpoint confirms with `git status` and
     `git log` over the framework's `src` and `tests`; the modder builds only the framework. The 2a-1 checkpoint ran
     both on the same framework source.
+
+## 12. Amendments made while planning phase 2b
+
+Planning 2b read darkfoto after 2a-3 (`main` at `6bb8ee86`) and the framework at `master` (`e853f906`), and
+rehearsed the whole phase in throwaway worktrees of both. The editor, its testing library and its tests built in the
+framework with no warning once one name clash was resolved (item 5); all 1,890 editor tests passed there, shard by
+shard through the new runner option; darkfoto built against the moved editor with no error, its non-desktop app
+suite passed (1,096 tests), and GuiVerify passed 57 of 57. These amendments govern where they differ from the
+sections above. Item 3 records an owner decision; none changes D-ED1 to D-ED3.
+
+1. **One plan,** `docs/superpowers/plans/2026-10-07-imaging-2b-move.md`. The move commits hold copies, namespace
+   edits and project files only (§3.7), so every other change lands first in darkfoto, where its suites prove it
+   before anything moves: the `EditorDocument` rename (item 2), D-ED7 (item 3) and register row 42 (item 4).
+2. **`DocumentWorkspace` becomes `EditorDocument` in darkfoto, before the move** (amends §9.8). It is a type and
+   file rename over 61 files. Members whose names say workspace (`IEditorDocuments.Workspaces`,
+   `CanvasControl.Workspace`) keep them: renaming them is API churn §3.2 does not ask for.
+3. **D-ED7 holds** (owner's choice, 2026-10-07; closes register row 37). `ControlRow`, `ControlRowGroup`,
+   `PanelSlider`, `ColorSquareControl`, `CurveEditorControl`, `GradientStopStrip` and `HistogramPainter` become
+   internal, with `LayersPanelView.StripFor`, the one public member that returns one of them. GuiVerify, which has
+   no grant, finds them by their public base types (`Slider`, `Control`, `DockPanel`) and two new drivers:
+   `EditorControlsDriver` (type checks, a row's label and label width, a row's construction) and
+   `LayersPanelViewDriver.StripFor`. GuiVerify references the testing library from then on; the two existing
+   drivers that returned `PanelSlider` return `Slider`.
+4. **Register row 42, decided item by item.** (1) The four cref groups that name darkfoto's shell are reworded.
+   The editor generates no documentation file, as `Darkraise.Imaging` does not, so no unresolved cref breaks a
+   build. A documentation build of the editor at `6bb8ee86` lists 23 unresolved crefs, six of them in those four
+   groups, and 23 other comment warnings (CS0419, CS1587, CS1734); the other 17 crefs and those 23 warnings go to a
+   deferred register row rather than into a move. (2) A guard fact, `DriverForwardTests`, fails when an
+   extension driver names no internal member of the type it extends, which is the case that recurses. (3)
+   `ClipboardCommandRegistrar.SelectLayerForTest` and its driver replace the reflection read. (4) A fact in
+   darkfoto's app tests pins `EditorTestTheme.Density` to `DarkfotoTheme.Density`. (5) Accepted: the reference
+   guard reads assembly metadata, so an unused `ProjectReference` passes it; the editor's project file names two,
+   both used, and a third would be a reviewed project-file change.
+5. **A `Color` alias in 21 files.** Inside `Darkraise.Imaging.Editor.*`, an unqualified `Color` finds the namespace
+   `Darkraise.Imaging.Color` before the compilation unit's using directives are consulted (CS0118). Each file that
+   means Win32UI's `Color` gains `using Color = Darkraise.Win32UI.Graphics.Color;` directly after its file-scoped
+   namespace line, where it binds first. The alias is part of the move commit, as a namespace edit.
+6. **The minimal host's fixture** (closes register row 39 and §11.9). The editor test project links the imaging
+   tests' `golden/blend-modes/inputs/source.png` into its output as `fixtures/source.png`, and
+   `MinimalHostTests.Fixture()` reads it from `AppContext.BaseDirectory`: no copy and no walk.
+7. **The editor tests' temporary directory prefix** becomes `darkraise-imaging-editor-host-`, so the framework's
+   sweep, which owns names starting with the neutral application name, collects a crashed run's leftovers.
+8. **The project files spell out every setting.** The framework has no central analyzer settings, so each new
+   project states D-ED8's list itself. The editor is packable with a title, description and tags; it generates no
+   documentation file. The testing library is `IsAotCompatible` and not packable. The tests pin xUnit v3 1.0.0,
+   Microsoft Testing Platform 1.9.1 and its TRX extension 1.9.1, and suppress CA1707 and CA1861, as
+   `Darkraise.Imaging.Tests` does.
+9. **The gates follow the code into the framework.** darkfoto's startup-path gate scans the framework's editor
+   folder (through `DarkraisePath`, or darkfoto's default sibling path) and fails if that folder is missing.
+   darkfoto's CI drops its editor-tests step; the framework's CI and `publish.yml` run the editor suite, the latter
+   before packing. Register row 19's gap for the imaging suite stays the owner's.
