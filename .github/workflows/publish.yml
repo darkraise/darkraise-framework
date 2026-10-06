@@ -76,6 +76,11 @@ jobs:
       - name: Test
         run: dotnet test tests/Darkraise.Tests/Darkraise.Tests.csproj --no-build -c Release -p:Version=${{ steps.version.outputs.version }} --filter "Category!=Timing" --logger "trx"
 
+      # The editor ships as a package below, so its suite runs first (Microsoft Testing Platform: the
+      # suite is its own executable).
+      - name: Imaging editor tests
+        run: tests/Darkraise.Imaging.Editor.Tests/bin/Release/net10.0-windows/Darkraise.Imaging.Editor.Tests.exe
+
       - name: Upload test results
         if: failure()
         uses: actions/upload-artifact@v4
@@ -92,6 +97,7 @@ jobs:
           $projects = @(
             'src/Darkraise/Darkraise.csproj',
             'src/Darkraise.Imaging/Darkraise.Imaging.csproj',
+            'src/Darkraise.Imaging.Editor/Darkraise.Imaging.Editor.csproj',
             'src/Darkraise.Win32UI/Darkraise.Win32UI.csproj',
             'src/Darkraise.Win32UI.Generators/Darkraise.Win32UI.Generators.csproj',
             'src/Darkraise.WpfEx/Darkraise.WpfEx.csproj'
