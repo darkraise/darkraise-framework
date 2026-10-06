@@ -18,6 +18,22 @@ public sealed class TempHygieneTests : IDisposable
     private static readonly TimeSpan Bar = TimeSpan.FromHours(24);
     private static readonly TimeSpan EvidenceBar = TimeSpan.FromDays(14);
 
+    /// <summary>The cases below were written for darkfoto's names, so they sweep with darkfoto's options.</summary>
+    private static readonly TempHygieneOptions DarkfotoShaped = new()
+    {
+        ApplicationName = "darkfoto",
+        ExtraPrefixes = ["df"],
+        Containers =
+        [
+            "darkfoto-test-recovery",
+            "darkfoto-guiverify-recovery",
+            "darkfoto-preset-tests",
+            "darkfoto-preset-seed",
+            "darkfoto-recovery-guard-test",
+        ],
+        EvidencePrefix = "darkfoto-guiverify-",
+    };
+
     private readonly DateTimeOffset _now = new(2026, 9, 7, 12, 0, 0, TimeSpan.Zero);
 
     /// <summary>A private stand-in for <c>%TEMP%</c>, so no test here can touch the real one.</summary>
@@ -35,7 +51,8 @@ public sealed class TempHygieneTests : IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    private int Sweep(string? protectedPath = null) => TempHygiene.Sweep(_root, Bar, EvidenceBar, _now, protectedPath);
+    private int Sweep(string? protectedPath = null) =>
+        TempHygiene.Sweep(_root, Bar, EvidenceBar, _now, protectedPath, DarkfotoShaped);
 
     private string Dir(string name, TimeSpan age)
     {
@@ -356,7 +373,13 @@ public sealed class TempHygieneTests : IDisposable
     [Fact]
     public void MissingRoot_IsNotAnError()
     {
-        int removed = TempHygiene.Sweep(Path.Combine(_root, "no-such-directory"), Bar, EvidenceBar, _now);
+        int removed = TempHygiene.Sweep(
+            Path.Combine(_root, "no-such-directory"),
+            Bar,
+            EvidenceBar,
+            _now,
+            options: DarkfotoShaped
+        );
 
         Assert.Equal(0, removed);
     }
@@ -411,7 +434,13 @@ public sealed class TempHygieneTests : IDisposable
         string scratch = runtime.Scratch.FilePath;
         Assert.Equal(_root, Path.GetDirectoryName(scratch));
 
-        int removed = TempHygiene.Sweep(_root, Bar, EvidenceBar, DateTimeOffset.UtcNow + TimeSpan.FromDays(400));
+        int removed = TempHygiene.Sweep(
+            _root,
+            Bar,
+            EvidenceBar,
+            DateTimeOffset.UtcNow + TimeSpan.FromDays(400),
+            options: DarkfotoShaped
+        );
 
         Assert.True(
             System.IO.File.Exists(scratch),
@@ -425,5 +454,48 @@ public sealed class TempHygieneTests : IDisposable
 
         Assert.Equal(1, Sweep());
         Assert.False(System.IO.File.Exists(scratch), "the same name, no longer held, is collected");
+    }
+
+    [Fact]
+    public void TheDefaultOptions_CollectTheDefaultNamesLeftovers()
+    {
+        string dir = Dir("darkraise-imaging-rt-" + Path.GetRandomFileName(), TimeSpan.FromDays(3));
+        string scratch = File_("darkraise-imaging-scratch-3f2b9c1d4e5a.dat", TimeSpan.FromDays(3));
+        string container = Dir("darkraise-imaging-test-recovery", TimeSpan.FromDays(400));
+        string child = Path.Combine(container, Guid32());
+        Directory.CreateDirectory(child);
+        Directory.SetLastWriteTimeUtc(child, (_now - TimeSpan.FromDays(3)).UtcDateTime);
+
+        int removed = TempHygiene.Sweep(_root, Bar, EvidenceBar, _now);
+
+        Assert.False(Directory.Exists(dir), "a stale darkraise-imaging-* directory should be swept");
+        Assert.False(System.IO.File.Exists(scratch), "a stale default-named scratch file should be swept");
+        Assert.False(Directory.Exists(child), "a stale child of a default container should be swept");
+        Assert.Equal(3, removed);
+    }
+
+    [Fact]
+    public void EachOwner_LeavesTheOthersLeftoversAlone()
+    {
+        string darkfotos = Dir("darkfoto-shell-" + Path.GetRandomFileName(), TimeSpan.FromDays(3));
+        string defaults = Dir("darkraise-imaging-rt-" + Path.GetRandomFileName(), TimeSpan.FromDays(3));
+
+        TempHygiene.Sweep(_root, Bar, EvidenceBar, _now, options: DarkfotoShaped);
+        Assert.False(Directory.Exists(darkfotos), "darkfoto's options should sweep darkfoto's names");
+        Assert.True(Directory.Exists(defaults), "darkfoto's options must not sweep the default name's");
+
+        string darkfotosAgain = Dir("darkfoto-shell-" + Path.GetRandomFileName(), TimeSpan.FromDays(3));
+        TempHygiene.Sweep(_root, Bar, EvidenceBar, _now);
+        Assert.False(Directory.Exists(defaults), "the default options should sweep the default name's");
+        Assert.True(Directory.Exists(darkfotosAgain), "the default options must not sweep darkfoto's names");
+    }
+
+    [Fact]
+    public void WithNoEvidencePrefix_ATimestampedLogIsOrdinaryScratch()
+    {
+        string log = File_("darkraise-imaging-run-20260904-180000-000-1234.log", TimeSpan.FromDays(3));
+
+        Assert.Equal(1, TempHygiene.Sweep(_root, Bar, EvidenceBar, _now));
+        Assert.False(System.IO.File.Exists(log));
     }
 }

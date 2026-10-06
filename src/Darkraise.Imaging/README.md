@@ -35,11 +35,14 @@ decoding reach it through `IRawDecoder` and `IImageCodecPlugin`, supplied by the
 | `Darkraise.Imaging.Recovery` | `Darkfoto.Engine.Recovery` | autosave, crash recovery, storage hygiene |
 | `Darkraise.Imaging.Interop` | `Darkfoto.Engine.Interop` | DirectWrite interop |
 
-Strings the engine writes still carry darkfoto's name, so existing users' files and folders are found:
-the recovery root (`%LOCALAPPDATA%\darkfoto\recovery`, `DARKFOTO_RECOVERY_ROOT`), the export presets
-file (`%APPDATA%\darkfoto\export-presets.json`), scratch files (`darkfoto-scratch-*`), worker thread names,
-the `DARKFOTO_*` verification hooks and the `.dfp` mime type.
-Making them host-supplied is step 2 of the programme.
+Every string the engine writes that names an application derives from one application name (editor spec
+D-ED6, D-ED10): the recovery root (`%LOCALAPPDATA%\<name>\recovery`, overridable by `<NAME>_RECOVERY_ROOT`),
+the export presets file (`%APPDATA%\<name>\export-presets.json`), scratch files (`<name>-scratch-*`), worker
+thread names, and the `<NAME>_MARKS`, `<NAME>_CRASHPOINT` and `<NAME>_FAULT` verification variables. A host
+calls `ImagingProcess.Configure(name)` once at start-up, before anything can mark or build an engine;
+`EngineOptions.ApplicationName` overrides it for one engine; with neither, the name is `darkraise-imaging`.
+darkfoto configures `darkfoto`, so its users' files stay where they were. The `.dfp` mime type,
+`application/x-darkfoto`, is format and does not change.
 
 darkfoto's design documents remain its design record: `docs/design/` in the darkfoto repository.
 

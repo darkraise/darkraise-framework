@@ -1,6 +1,6 @@
 using Xunit;
 
-// Fixes collection parallelism at 16 threads. Verified empirically (task 22g) that xUnit v3's
+// Fixes collection parallelism at 16 threads. Verified empirically that xUnit v3's
 // CollectionBehaviorAttribute IS honored by the Microsoft.Testing.Platform runner this project uses.
 //
 // ⚠ THE NAME AND THE ORIGINAL RATIONALE ARE BOTH WRONG, kept here because the value is load-bearing history
