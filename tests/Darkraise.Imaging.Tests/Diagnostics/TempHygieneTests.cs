@@ -37,7 +37,7 @@ public sealed class TempHygieneTests : IDisposable
     private readonly DateTimeOffset _now = new(2026, 9, 7, 12, 0, 0, TimeSpan.Zero);
 
     /// <summary>A private stand-in for <c>%TEMP%</c>, so no test here can touch the real one.</summary>
-    private readonly string _root = Directory.CreateTempSubdirectory("df-temphygiene-tests-").FullName;
+    private readonly string _root = Directory.CreateTempSubdirectory("darkraise-imaging-temphygiene-tests-").FullName;
 
     public void Dispose()
     {

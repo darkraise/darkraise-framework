@@ -40,7 +40,7 @@ D-ED6, D-ED10): the recovery root (`%LOCALAPPDATA%\<name>\recovery`, overridable
 the export presets file (`%APPDATA%\<name>\export-presets.json`), scratch files (`<name>-scratch-*`), worker
 thread names, and the `<NAME>_MARKS`, `<NAME>_CRASHPOINT` and `<NAME>_FAULT` verification variables. A host
 calls `ImagingProcess.Configure(name)` once at start-up, before anything can mark or build an engine;
-`EngineOptions.ApplicationName` overrides it for one engine; with neither, the name is `darkraise-imaging`.
+`EngineOptions.ApplicationName` overrides it for one engine's recovery root, scratch files and worker thread names (the export presets file and the verification variables follow the process name); with neither, the name is `darkraise-imaging`.
 darkfoto configures `darkfoto`, so its users' files stay where they were. The `.dfp` mime type,
 `application/x-darkfoto`, is format and does not change.
 
