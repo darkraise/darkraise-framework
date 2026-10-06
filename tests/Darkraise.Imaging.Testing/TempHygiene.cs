@@ -3,37 +3,37 @@ using System.Text.RegularExpressions;
 namespace Darkraise.Imaging.Testing;
 
 /// <summary>
-/// Deletes darkfoto's own stale leftovers from <c>%TEMP%</c>: the backstop for every temp directory this
-/// repo creates and then fails to remove. Each site cleans up after itself on the path where its process
+/// Deletes an application's own stale leftovers from <c>%TEMP%</c>: the backstop for every temp directory a
+/// test run creates and then fails to remove. Each site cleans up after itself on the path where its process
 /// lives long enough to do so; none of that survives a watchdog force-kill, a crash, or a failing assert
 /// outside a <c>finally</c>. Only a sweep on the NEXT run can close that gap, because only the next run is
 /// guaranteed to be alive.
 ///
 /// <para>
 /// <b>Why it is bounded the way it is.</b> This deletes recursively, the destructive-file-operation class
-/// this project guards against everywhere else. <c>Darkfoto.Engine.Tests.Diagnostics.TempHygieneTests</c>
+/// this project guards against everywhere else. <c>Darkraise.Imaging.Tests.Diagnostics.TempHygieneTests</c>
 /// holds each of these limits to account.
 /// <list type="bullet">
-/// <item>A name is ours only when it carries one of darkfoto's prefixes AND ends in a token a machine
-/// generated: <see cref="Path.GetRandomFileName"/>'s 8.3 form, a GUID, an engine session id, or a
-/// timestamp. A directory a person made by hand and named after the project — <c>darkfoto-exports</c>,
-/// <c>df-dcp-samples</c> — is not ours to destroy however old it is; the prefix alone proved nothing. A
+/// <item>A name is ours only when it carries one of the owner's prefixes (<see cref="TempHygieneOptions"/>)
+/// AND ends in a token a machine generated: <see cref="Path.GetRandomFileName"/>'s 8.3 form, a GUID, an
+/// engine session id, or a timestamp. A directory a person made by hand and named after the project —
+/// <c>darkfoto-exports</c>, say — is not ours to destroy however old it is; the prefix alone proved nothing. A
 /// new producer that generates its tail some other way must extend <c>OwnedName</c> and the tests, or its
 /// leftovers are never collected. What the rule cannot tell apart is a hand-typed name that happens to
 /// have the 8.3 shape (<c>darkfoto-settings.bak</c> does); the prefix, the age bar and the root guard are
 /// what stand between that and a delete.</item>
 /// <item>Only direct children of the temp root are considered; it is never walked.</item>
-/// <item>Inside the five fixed containers in <c>Containers</c> a child is deleted by age alone, with no
-/// <c>OwnedName</c> match: those parents are darkfoto's own per-run folders, named here and created by
+/// <item>Inside the owner's fixed containers a child is deleted by age alone, with no
+/// <c>OwnedName</c> match: those parents are the owner's own per-run folders, named here and created by
 /// nothing else, so the container's name stands in for the child's — a wider licence than the top
 /// level has.</item>
 /// <item>Nothing younger than <see cref="DefaultMinimumAge"/> is touched, so a concurrently running
 /// process never has its live directory pulled out from under it. The GuiVerify harness's diagnostic
 /// evidence — its run transcript and failure captures — gets <see cref="EvidenceMinimumAge"/> instead, so
 /// a failure's only record outlives the weekend nobody read it on.</item>
-/// <item>The path in <c>DARKFOTO_RECOVERY_ROOT</c>, anything containing it and anything under it are
-/// never touched: that variable is how a developer preserves a recovery store for investigation, and the
-/// guard <c>RecoveryRootInitializer.TryDeleteRedirectedRoot</c> applies to that store applies here.</item>
+/// <item>The path in the owner's <c>&lt;NAME&gt;_RECOVERY_ROOT</c>, anything containing it and anything under it are
+/// never touched: that variable is how a developer preserves a recovery store for investigation, and a
+/// host's own guard on that store applies here too.</item>
 /// <item><see cref="SweepInBackground"/> refuses to run over a root that is not a temp directory at all;
 /// see <see cref="IsTempRoot"/>.</item>
 /// </list>
@@ -44,7 +44,7 @@ namespace Darkraise.Imaging.Testing;
 /// <see cref="DateTimeOffset.UtcNow"/>, so a clock that jumped forward makes every owned entry look
 /// abandoned, a live one included; the owned-name rule, the root guard and open handles bound what that
 /// costs, and a clock that jumped backward merely sweeps nothing. And a production engine whose
-/// <c>ScratchDirectory</c> was left at its default writes <c>darkfoto-scratch-&lt;session&gt;.dat</c>
+/// <c>ScratchDirectory</c> was left at its default writes <c>&lt;name&gt;-scratch-&lt;session&gt;.dat</c>
 /// straight into <c>%TEMP%</c>, inside this match set: it survives only because <c>ScratchFile</c> opens
 /// it <c>FileShare.None</c>, which turns the delete into the sharing violation <c>TryDelete</c> absorbs.
 /// <c>TempHygieneTests.LiveEngineScratchFile_SurvivesHoweverStaleItLooks</c> pins that dependency.
@@ -65,51 +65,39 @@ public static partial class TempHygiene
     /// </summary>
     public static readonly TimeSpan EvidenceMinimumAge = TimeSpan.FromDays(14);
 
-    private const string RecoveryRootVariable = "DARKFOTO_RECOVERY_ROOT";
-
-    /// <summary>
-    /// Fixed-name parents whose per-run GUID children are the real artifacts. These are judged by their
-    /// children's ages, never their own: a container's write time refreshes every time a run adds a child,
-    /// so it would almost never pass the age bar — and on the rare occasion it did, deleting it would take
-    /// every live sibling with it.
-    /// </summary>
-    private static readonly string[] Containers =
-    [
-        "darkfoto-test-recovery",
-        "darkfoto-guiverify-recovery",
-        "darkfoto-preset-tests",
-        "darkfoto-preset-seed",
-        "darkfoto-recovery-guard-test",
-    ];
-
     private static int s_started;
 
     /// <summary>
-    /// A name darkfoto wrote: one of its prefixes, any dash-separated words, then a token only a machine
-    /// produces. In order: <see cref="Path.GetRandomFileName"/>'s 8.3 form over its base-32 alphabet
-    /// (<c>darkfoto-shell-zw4o2kbp.owb</c>, and every <c>CreateTempSubdirectory</c> caller); a GUID in
-    /// either format, bare or with up to two extensions (<c>df-rawreopen-…</c>,
-    /// <c>df-crash-inline-….session.json</c>); and, for files only, an engine session id
-    /// (<c>darkfoto-scratch-….dat</c>) or a timestamp with an optional pid (the GuiVerify transcript and
-    /// captures). Lower-case throughout because every producer is; nothing here case-folds.
+    /// A name an owner wrote: one of its prefixes, any dash-separated words, then a token only a machine
+    /// produces. In order: <see cref="Path.GetRandomFileName"/>'s 8.3 form over its base-32 alphabet; a GUID
+    /// in either format, bare or with up to two extensions; and, for files only, an engine session id (a
+    /// scratch file) or a timestamp with an optional pid (a GuiVerify transcript or capture). Lower-case
+    /// throughout because every producer is; nothing here case-folds.
     /// </summary>
-    [GeneratedRegex(
-        @"^(?:darkfoto|df)-(?:.*-)?(?:"
-            + @"[a-z0-5]{8}\.[a-z0-5]{3}"
-            + @"|(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\.[a-z0-9]{1,8}){0,2}"
-            + @"|(?:[0-9a-f]{12}|[0-9]{8}-[0-9]{6}-[0-9]{3}(?:-[0-9]{1,10})?)(?:\.[a-z0-9]{1,8}){1,2}"
-            + @")$"
-    )]
-    private static partial Regex OwnedName();
+    private static Regex OwnedName(TempHygieneOptions options) =>
+        new(
+            "^(?:"
+                + string.Join('|', options.OwnedPrefixes.Select(Regex.Escape))
+                + ")-(?:.*-)?(?:"
+                + @"[a-z0-5]{8}\.[a-z0-5]{3}"
+                + @"|(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\.[a-z0-9]{1,8}){0,2}"
+                + @"|(?:[0-9a-f]{12}|[0-9]{8}-[0-9]{6}-[0-9]{3}(?:-[0-9]{1,10})?)(?:\.[a-z0-9]{1,8}){1,2}"
+                + ")$",
+            RegexOptions.CultureInvariant
+        );
 
     /// <summary>
-    /// The two files a GuiVerify run leaves for a person to read: <c>RunTranscript</c>'s
-    /// <c>darkfoto-guiverify-run-&lt;timestamp&gt;-&lt;pid&gt;.log</c> and
-    /// <c>CanvasSampling.DumpForDiagnosis</c>'s <c>darkfoto-guiverify-&lt;check&gt;-&lt;timestamp&gt;.png</c>.
-    /// The timestamp is what marks them: the harness's scratch files under the same prefix carry GUIDs.
+    /// The files a person reads: the evidence prefix, any words, then a timestamp with an optional pid,
+    /// ending <c>.log</c> or <c>.png</c>. The timestamp is what marks them; scratch under the same prefix
+    /// carries GUIDs.
     /// </summary>
-    [GeneratedRegex(@"^darkfoto-guiverify-(?:.*-)?[0-9]{8}-[0-9]{6}-[0-9]{3}(?:-[0-9]{1,10})?\.(?:log|png)$")]
-    private static partial Regex EvidenceName();
+    private static Regex? EvidenceName(TempHygieneOptions options) =>
+        options.EvidencePrefix is { } prefix
+            ? new(
+                "^" + Regex.Escape(prefix) + @"(?:.*-)?[0-9]{8}-[0-9]{6}-[0-9]{3}(?:-[0-9]{1,10})?\.(?:log|png)$",
+                RegexOptions.CultureInvariant
+            )
+            : null;
 
     /// <summary>
     /// Fire-and-forget sweep of the real temp root, safe to call from a module initializer. Runs off the
@@ -119,16 +107,19 @@ public static partial class TempHygiene
     /// reason a test run fails. Silently does nothing when <see cref="Path.GetTempPath"/> resolves to
     /// something that is not a temp directory; see <see cref="IsTempRoot"/>.
     ///
-    /// <para>Call it before anything in the process redirects <c>DARKFOTO_RECOVERY_ROOT</c>. The value
+    /// <para>Call it before anything in the process redirects the owner's recovery-root variable. The value
     /// read here, synchronously, is the one the sweep protects, and the inherited value is the one that
     /// can name a store that is not ours.</para>
     /// </summary>
-    public static void SweepInBackground()
+    public static void SweepInBackground(TempHygieneOptions? options = null)
     {
+        options ??= TempHygieneOptions.Default;
         if (Interlocked.Exchange(ref s_started, 1) != 0)
             return;
 
-        string? protectedPath = Environment.GetEnvironmentVariable(RecoveryRootVariable);
+        string? protectedPath = Environment.GetEnvironmentVariable(
+            ApplicationPaths.RecoveryRootVariable(options.ApplicationName)
+        );
 
         _ = Task.Run(() =>
         {
@@ -144,7 +135,7 @@ public static partial class TempHygiene
                 if (!IsTempRoot(root, declared))
                     return;
 
-                Sweep(root, DefaultMinimumAge, EvidenceMinimumAge, DateTimeOffset.UtcNow, protectedPath);
+                Sweep(root, DefaultMinimumAge, EvidenceMinimumAge, DateTimeOffset.UtcNow, protectedPath, options);
             }
             catch (Exception)
             {
@@ -189,15 +180,20 @@ public static partial class TempHygiene
     /// <param name="evidenceMinimumAge">How old a transcript or capture must be to be considered read.</param>
     /// <param name="nowUtc">Injected rather than read, so the age boundary is testable.</param>
     /// <param name="protectedPath">The recovery root in force, if any; see the type remarks.</param>
+    /// <param name="options">Whose names are owned; null is <see cref="TempHygieneOptions.Default"/>.</param>
     /// <returns>How many leftover artifacts were removed. Emptied containers are not counted.</returns>
     public static int Sweep(
         string tempRoot,
         TimeSpan minimumAge,
         TimeSpan evidenceMinimumAge,
         DateTimeOffset nowUtc,
-        string? protectedPath = null
+        string? protectedPath = null,
+        TempHygieneOptions? options = null
     )
     {
+        options ??= TempHygieneOptions.Default;
+        var owned = OwnedName(options);
+        var evidence = EvidenceName(options);
         var root = new DirectoryInfo(tempRoot);
         if (!root.Exists)
             return 0;
@@ -212,16 +208,16 @@ public static partial class TempHygiene
             if (IsReparsePoint(entry))
                 continue;
 
-            if (entry is DirectoryInfo dir && IsContainer(dir.Name))
+            if (entry is DirectoryInfo dir && options.Containers.Contains(dir.Name, StringComparer.Ordinal))
             {
                 removed += SweepContainer(dir, cutoff, protectedFull);
                 continue;
             }
 
-            if (!IsOwned(entry.Name) || Overlaps(entry.FullName, protectedFull))
+            if (!owned.IsMatch(entry.Name) || Overlaps(entry.FullName, protectedFull))
                 continue;
 
-            DateTime bar = IsEvidence(entry.Name) ? evidenceCutoff : cutoff;
+            DateTime bar = evidence?.IsMatch(entry.Name) == true ? evidenceCutoff : cutoff;
             if (entry.LastWriteTimeUtc > bar)
                 continue;
 
@@ -263,12 +259,6 @@ public static partial class TempHygiene
 
         return removed;
     }
-
-    private static bool IsOwned(string name) => OwnedName().IsMatch(name);
-
-    private static bool IsEvidence(string name) => EvidenceName().IsMatch(name);
-
-    private static bool IsContainer(string name) => Containers.Contains(name, StringComparer.Ordinal);
 
     private static bool IsReparsePoint(FileSystemInfo entry) => (entry.Attributes & FileAttributes.ReparsePoint) != 0;
 
