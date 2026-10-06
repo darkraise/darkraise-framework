@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ```bash
 tools/build.sh [project|solution]        # dotnet build; diagnostics printed once (MSBuild double-emits), errors never filtered
 tools/test.sh [filter] [--no-build]      # dotnet test with a timeout; failures once; leftover testhosts killed; build server shut down
-tools/test-imaging.sh [namespace] [--no-build]  # Darkraise.Imaging.Tests (Microsoft Testing Platform), one namespace shard per process
+tools/test-imaging.sh [--project editor] [namespace] [--no-build]  # Darkraise.Imaging.Tests, or the editor's suite (Microsoft Testing Platform), one namespace shard per process
 tools/capture.sh <page label|index>...   # headless PNG of demo pages (--mode dark,light --preset glass); prints the file paths
 tools/app.sh demo|modder start|stop|log  # run the Win32UI demo or the modder with a recorded PID
 pwsh -NoProfile -File tools/orphans.ps1  # list stray darkraise processes (-Kill only when the owner asks)
@@ -64,7 +64,7 @@ branch is checked out, and the bug it fixed comes back.
 ## Key Design Principles
 
 1. **Zero Dependencies in Core** - `Darkraise` uses only .NET BCL. Third-party dependencies go in separate projects.
-1a. **Darkraise.Imaging is Windows-only and references only .NET** - WIC, DirectWrite and other Windows system DLLs are allowed; third-party native libraries are not (raw and WebP decoders are host plug-ins). Its tests use xUnit v3 under Microsoft Testing Platform: `tools/test-imaging.sh`.
+1a. **Darkraise.Imaging is Windows-only and references only .NET** - WIC, DirectWrite and other Windows system DLLs are allowed; third-party native libraries are not (raw and WebP decoders are host plug-ins). Its tests use xUnit v3 under Microsoft Testing Platform: `tools/test-imaging.sh`. `Darkraise.Imaging.Editor`, the embeddable editor, references only .NET, `Darkraise`, `Darkraise.Win32UI` and `Darkraise.Imaging`, and grants internals only to `Darkraise.Imaging.Editor.Testing` and its tests, whose drivers are how a host's tests reach its seams; its suite runs with `tools/test-imaging.sh --project editor`.
 2. **Core DI First** - Use `ServiceContainer` (`IServiceRegistry`, `IServiceResolver`). MS DI only for external frameworks (ASP.NET Core).
 3. **Target Framework** - .NET 10 (`net10.0`), WPF projects use `net10.0-windows`; source generators target `netstandard2.0` (Roslyn requirement)
 4. **Modern C#** - Primary constructors, file-scoped namespaces, collection expressions

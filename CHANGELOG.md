@@ -13,6 +13,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and WebP decoders plug in through `IRawDecoder` and `IImageCodecPlugin`.
 - `Darkraise.Imaging.Testing`: image comparison, tolerance tables and asset registers for imaging tests
   (not packed).
+- `Darkraise.Imaging.Editor`: an embeddable image editor over `Darkraise.Imaging` (canvas, rulers, tool rail
+  and tools, options bar, the Layers, History, Properties, Color, Adjustments and Develop panels, free
+  transform, content-aware fill, and the New, Image Size, Canvas Size, Fill, Rotate, Gradient Editor and
+  Export As dialogs), moved from darkfoto. A host creates an `ImageEditorSession` from an `EditorHost` and
+  shows an `ImageEditorWorkspace`. Windows only, NativeAOT compatible.
+- `Darkraise.Imaging.Editor.Testing`: drivers over the editor's internal seams, shared fakes and a test theme,
+  for a host's own tests (not packed).
+- `tools/test-imaging.sh --project editor` runs the editor's suite shard by shard.
 - `AppZoom` (`Darkraise.Win32UI.Core`): app-wide zoom on a −8..+8 level ladder (factor 1.2 per step)
   with the Ctrl+= / Ctrl+- / Ctrl+0 chords, checked in every window ahead of `Window.AppPreviewKeyDown`.
 - `ApplicationConfiguration.EnableZoom`, `PersistZoom` (a `"zoom"` settings section) and
