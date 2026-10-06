@@ -2,3 +2,4 @@
 - 2026-10-05 `docs/superpowers/plans/2026-10-05-imaging-1b-untangle.md` — merged into `main` at 9cc9ad60 (darkfoto repository)
 - 2026-10-06 `docs/superpowers/plans/2026-10-05-imaging-1c-move-base.md` — merged into `main` at caf37dde (darkfoto repository)
 - 2026-10-06 `docs/superpowers/plans/2026-10-05-imaging-1d-move-core.md` — merged into `main` at caf37dde (darkfoto repository)
+- 2026-10-06 `docs/superpowers/plans/2026-10-06-imaging-2a1-seams.md` — merged into `master` at 81ac0ce8 (framework repository) and `main` at b4d588f2 (darkfoto repository)
