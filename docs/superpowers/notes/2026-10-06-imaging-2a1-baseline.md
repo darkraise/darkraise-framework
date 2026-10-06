@@ -113,3 +113,8 @@
 - darkfoto App: every folder equals the baseline except Diagnostics 30 (+3), Services 164 (+4) and Architecture 3 (new folder); Native 29 and Verification 53 unchanged
 - Darkraise.Imaging.Tests, listed counts: every folder equals the baseline except Diagnostics 33 (+3) and Runtime 19 (+13); the shard run totals read 2736 against the list's 2721 (cause not investigated; the listed counts equal the baseline's apart from the two folders named)
 - Results: every darkfoto App namespace, Native, Verification, every Darkraise.Imaging.Tests shard and Darkraise.Tests (13454 passed, 1 skipped) failed 0; GuiVerify 57/57; format, register, license and AOT gates passed; modder regression failed only register row 8's five suites
+
+### After the final review's fix wave
+
+- Framework 1ab1f0a8 and darkfoto b4d588f2 add two facts to ApplicationNameTests (Darkraise.Imaging.Tests Runtime 19 becomes 21) and tighten two darkfoto tests without adding any; the Task 13 checkpoint figures above were taken before them.
+- Re-run after the wave: ApplicationNameTests 15/0, shards Diagnostics 33, Recovery 47 and Runtime 21 failed 0, darkfoto EditorLayerTests 3/0 and PreferencesEditorSettingsStoreTests 2/0; format gate passed. The full suites, GuiVerify, AOT and the timing pairs were not repeated: the wave changed tests, a README and comments only.
