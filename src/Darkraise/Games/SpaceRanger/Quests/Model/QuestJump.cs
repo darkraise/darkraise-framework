@@ -21,6 +21,35 @@ public sealed class QuestJump
     public string? Image { get; set; }
     public string? Sound { get; set; }
     public string? Track { get; set; }
+
+    public QuestJump Clone()
+    {
+        var copy = new QuestJump();
+        copy.CopyFrom(this);
+        return copy;
+    }
+
+    /// <summary>Copies every field of <paramref name="other"/> into this jump. This object and its lists stay;
+    /// their elements are replaced by fresh copies.</summary>
+    public void CopyFrom(QuestJump other)
+    {
+        Priority = other.Priority;
+        DayPassed = other.DayPassed;
+        Id = other.Id;
+        FromLocationId = other.FromLocationId;
+        ToLocationId = other.ToLocationId;
+        AlwaysShow = other.AlwaysShow;
+        JumpingCountLimit = other.JumpingCountLimit;
+        ShowingOrder = other.ShowingOrder;
+        FormulaToPass = other.FormulaToPass;
+        Text = other.Text;
+        Description = other.Description;
+        Image = other.Image;
+        Sound = other.Sound;
+        Track = other.Track;
+        QuestCopy.Replace(Conditions, other.Conditions, c => c.Clone());
+        QuestCopy.Replace(Changes, other.Changes, c => c.Clone());
+    }
 }
 
 /// <summary>One parameter's condition on a jump, as stored.</summary>
@@ -37,4 +66,22 @@ public sealed class QuestJumpCondition
     /// <summary>Non-zero: the value must be divisible by one of <see cref="MustModValues"/>; zero: by none.</summary>
     public byte MustModValuesMod { get; set; }
     public List<int> MustModValues { get; } = [];
+
+    public QuestJumpCondition Clone()
+    {
+        var copy = new QuestJumpCondition();
+        copy.CopyFrom(this);
+        return copy;
+    }
+
+    public void CopyFrom(QuestJumpCondition other)
+    {
+        ParameterNumber = other.ParameterNumber;
+        MustFrom = other.MustFrom;
+        MustTo = other.MustTo;
+        MustEqualValuesEqual = other.MustEqualValuesEqual;
+        MustModValuesMod = other.MustModValuesMod;
+        QuestCopy.Replace(MustEqualValues, other.MustEqualValues, v => v);
+        QuestCopy.Replace(MustModValues, other.MustModValues, v => v);
+    }
 }

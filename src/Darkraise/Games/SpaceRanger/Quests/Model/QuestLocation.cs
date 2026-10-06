@@ -15,6 +15,29 @@ public sealed class QuestLocation
     public List<QuestLocationText> Texts { get; } = [];
     public byte IsTextByFormula { get; set; }
     public string? TextSelectFormula { get; set; }
+
+    public QuestLocation Clone()
+    {
+        var copy = new QuestLocation();
+        copy.CopyFrom(this);
+        return copy;
+    }
+
+    /// <summary>Copies every field of <paramref name="other"/> into this location. This object and its lists stay;
+    /// their elements are replaced by fresh copies.</summary>
+    public void CopyFrom(QuestLocation other)
+    {
+        DayPassed = other.DayPassed;
+        X = other.X;
+        Y = other.Y;
+        Id = other.Id;
+        MaxVisits = other.MaxVisits;
+        Type = other.Type;
+        IsTextByFormula = other.IsTextByFormula;
+        TextSelectFormula = other.TextSelectFormula;
+        QuestCopy.Replace(Changes, other.Changes, c => c.Clone());
+        QuestCopy.Replace(Texts, other.Texts, t => t.Clone());
+    }
 }
 
 public sealed class QuestLocationText
@@ -23,4 +46,19 @@ public sealed class QuestLocationText
     public string? Image { get; set; }
     public string? Sound { get; set; }
     public string? Track { get; set; }
+
+    public QuestLocationText Clone()
+    {
+        var copy = new QuestLocationText();
+        copy.CopyFrom(this);
+        return copy;
+    }
+
+    public void CopyFrom(QuestLocationText other)
+    {
+        Text = other.Text;
+        Image = other.Image;
+        Sound = other.Sound;
+        Track = other.Track;
+    }
 }

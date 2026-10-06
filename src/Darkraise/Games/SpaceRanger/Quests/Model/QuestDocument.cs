@@ -35,6 +35,41 @@ public sealed class QuestDocument
     public List<QuestLocation> Locations { get; } = [];
     public List<QuestJump> Jumps { get; } = [];
 
+    /// <summary>A document holding a copy of everything Quest Properties edits — every header field, the string
+    /// substitutions, the two texts and the parameters — with no location or jump.</summary>
+    public QuestDocument CloneProperties()
+    {
+        var copy = new QuestDocument();
+        copy.CopyPropertiesFrom(this);
+        return copy;
+    }
+
+    /// <summary>Copies what <see cref="CloneProperties"/> copies from <paramref name="other"/> into this document,
+    /// keeping this object, its <see cref="Strings"/> and its parameter list; locations and jumps are untouched.</summary>
+    public void CopyPropertiesFrom(QuestDocument other)
+    {
+        Header = other.Header;
+        MajorVersion = other.MajorVersion;
+        MinorVersion = other.MinorVersion;
+        ChangeLogString = other.ChangeLogString;
+        GivingRace = other.GivingRace;
+        WhenDone = other.WhenDone;
+        PlanetRace = other.PlanetRace;
+        PlayerCareer = other.PlayerCareer;
+        PlayerRace = other.PlayerRace;
+        ReputationChange = other.ReputationChange;
+        ScreenSizeX = other.ScreenSizeX;
+        ScreenSizeY = other.ScreenSizeY;
+        WidthSize = other.WidthSize;
+        HeightSize = other.HeightSize;
+        DefaultJumpCountLimit = other.DefaultJumpCountLimit;
+        Hardness = other.Hardness;
+        SuccessText = other.SuccessText;
+        TaskText = other.TaskText;
+        Strings.CopyFrom(other.Strings);
+        QuestCopy.Replace(Parameters, other.Parameters, p => p.Clone());
+    }
+
     /// <summary>A new quest with TGE 5.2.10's defaults, a start location, a success location and one jump.</summary>
     public static QuestDocument CreateNew()
     {
@@ -110,4 +145,22 @@ public sealed class QuestStrings
     public string? FromPlanet { get; set; }
     public string? FromStar { get; set; }
     public string? Ranger { get; set; }
+
+    public QuestStrings Clone()
+    {
+        var copy = new QuestStrings();
+        copy.CopyFrom(this);
+        return copy;
+    }
+
+    public void CopyFrom(QuestStrings other)
+    {
+        ToStar = other.ToStar;
+        ToPlanet = other.ToPlanet;
+        Date = other.Date;
+        Money = other.Money;
+        FromPlanet = other.FromPlanet;
+        FromStar = other.FromStar;
+        Ranger = other.Ranger;
+    }
 }
