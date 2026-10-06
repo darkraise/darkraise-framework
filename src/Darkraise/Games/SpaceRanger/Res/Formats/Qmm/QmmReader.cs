@@ -12,11 +12,9 @@ namespace Darkraise.Games.SpaceRanger.Res.Formats.Qmm;
 /// </summary>
 public static class QmmReader
 {
-    internal const uint HeaderV6 = 0x423A35D6u;
-    internal const uint HeaderV7 = 0x423A35D7u;
-
-    /// <summary>A version-7 quest resaved to ask players for the old TGE behaviour.</summary>
-    internal const uint HeaderV7OldTge = 0x069F6BD7u;
+    internal const uint HeaderV6 = QmmHeaders.V6;
+    internal const uint HeaderV7 = QmmHeaders.V7;
+    internal const uint HeaderV7OldTge = QmmHeaders.V7OldTge;
 
     private const int LocationDetailsBeforeChanges = 4 + 1;
     private const int JumpDetailsAfterLocations = 1 + 4 + 4;
