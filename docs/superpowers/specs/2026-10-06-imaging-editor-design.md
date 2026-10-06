@@ -608,3 +608,47 @@ window builder, the test infrastructure), and refined the design in ten places. 
     `ApplicationName`, `DefaultApplicationName`); `ApplicationPaths` derives every path, prefix and variable name
     from a name as pure functions, which darkfoto's pin test calls; `EngineRuntime.ApplicationName` reports the name
     an engine resolved.
+
+## 10. Amendments made while planning phase 2a-2
+
+Planning 2a-2 read darkfoto after 2a-1 (`main` at `b4d588f2`): `ShellWindowBuilder.Build` is one 2,500-line method
+whose editor and shell halves are interleaved and share locals through closures. These amendments govern where
+they differ from the sections above. None changes an owner decision; the second narrows D-ED1 for step 2 only.
+
+1. **Four plans** (amends §9.1). 2a-2 extracts the session and workspace inside `Darkfoto.App`
+   (three plans run in order: `docs/superpowers/plans/2026-10-06-imaging-2a2a-channels.md`, `…-2a2b-workspace.md`, `…-2a2c-host-proof.md`); **2a-3** creates the `Darkfoto.Editor*` projects,
+   the testing library and its drivers, sorts the tests and adds the reference and grant guard. 2a-3's driver list
+   and test sort are the staying tests' uses of editor internals after 2a-2 changes `ShellWindow`, so its plan is
+   written after 2a-2 lands. 2b follows 2a-3.
+2. **One workspace per session in step 2** (narrows D-ED1). `ImageEditorWorkspace` holds everything that reads
+   the canvas or the per-document panels: the tool manager, quick mask, free transform, inpaint runner, the
+   selection, clipboard, develop, layer, mask, adjustment, panel, view and undo commands, and the shortcut manager.
+   `ImageEditorSession` holds the dispatcher, operation tracker, `EditorStatus`, tool colours and the Color panel's
+   model, the image commands and the Export As dialog. A second workspace on one session throws. With one
+   workspace the tool, colours and options are app-wide, as D-ED1 requires; step 3, which brings the second
+   workspace, moves the tool manager to the session and lifts the limit.
+3. **`EditorHost` carries delegates** (amends §3.2): `Documents` (`IEditorDocuments`), `Settings`
+   (`IEditorSettingsStore`), `ReportError`, `ReportWarning`, `PickExportPath`, `DialogHost`, `PerformLayout`,
+   `FocusedControl`, `IsModalOpen` and `Post`, all required. `IEditorFiles` and `IEditorFeedback` are dropped: the
+   editor picks one path (Export As), and reporting is two delegates darkfoto already passes.
+4. **The host supplies the clipboard service and the develop preset store** through `EditorSessionOptions`;
+   darkfoto's `ShellComposition` keeps creating and seeding them. `ShowDevelop` and a session `SaveAsync` wait for
+   step 3, whose host is their only consumer: darkfoto's `SaveCoordinator` stays and composes
+   `session.Operations` and `workspace.EndLiveTransform`.
+5. **The host sets `ActiveDocument`** (amends §3.6 step 5 and keeps §9.4's `IEditorDocuments` for the develop
+   coordinator). The workspace shows and hides its canvas at the point darkfoto's `ShowDocument`/`ShowWelcome` ran;
+   darkfoto hides its welcome view before setting a document and shows it after setting null, so the two Fill
+   occupants are never visible together.
+6. **The command table is the dispatcher plus four workspace members** (amends §3.4, after §9.2):
+   `session.Commands` is the `CommandDispatcher`; `workspace.IsChecked(id)`, `workspace.CommandLabel(id)`, the
+   `AvailabilityChanged` event and `RefreshAvailability()` replace `RefreshMenu`'s editor feeders.
+7. **`EditorStatus` lives on the session** (amends §3.2) because the image commands report through it, and every
+   write raises a change, so a host that mirrors it in order never drops an editor message repeated after one of
+   its own.
+8. **`CanvasFocus.Register(scope, returnFocus)`** replaces the static `CanvasFocus.Return`; a `ValueField` returns
+   focus through the nearest registered ancestor. The workspace registers its options bar and panel pane, and
+   darkfoto its status bar.
+9. **`DevelopPanelView` keeps its own owner-window walk** for its text prompts: it reaches no shell type and finds
+   the window in any host. `TextPromptDialog` is unchanged.
+10. **The image commands** (Image Size, Crop, Reveal All, Rotate, Flip, Canvas Size) gather in an
+    `ImageCommandRegistrar` the session attaches; `DocumentCommandRegistrar` keeps New Document only.
