@@ -110,8 +110,10 @@ predate this plan.
   only a pushed CI run and a publish run can show that the hosted runner has the memory for the corpus shards and that
   `timeout` resolves to GNU coreutils under `shell: bash`.
 - The tab-switch timing allowance of spec §5.1 reads +22.8% against the baseline and +0.2% against the pre-plan commits
-  measured in the same session (see Results); the owner decides whether the second is evidence enough.
-- Row 41 is closed on this evidence: `Desktop` passed inside the sequence at Task 33 and at this checkpoint. Two passing
-  sequences do not prove the foreground is always granted, so a later failure would reopen it with the holder's name.
+  measured in the same session (see Results); the owner decides whether the second is evidence enough. Row 3 stays at
+  `verify` until then.
+- Row 41 stays at `verify`: `Desktop` passed inside the sequence at Task 33 and at this checkpoint, but two passing
+  sequences do not remove Windows' foreground lock, so the owner should see repeat runs; a later failure would now name
+  the window holding the foreground.
 - Deferred minors from the task reviews are in the ledger, among them: `VerificationHooks.Mark` reads its marks path
   outside its lock and then again inside it, so a concurrent reload can make it throw (it predates this plan).
