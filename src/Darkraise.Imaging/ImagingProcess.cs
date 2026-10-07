@@ -10,6 +10,7 @@ public static class ImagingProcess
     public const string DefaultApplicationName = "darkraise-imaging";
 
     private static string s_applicationName = DefaultApplicationName;
+    private static readonly Lock s_gate = new();
 
     public static string ApplicationName => Volatile.Read(ref s_applicationName);
 
@@ -28,9 +29,15 @@ public static class ImagingProcess
     public static void Configure(string applicationName)
     {
         ApplicationPaths.Validate(applicationName);
-        string previous = Interlocked.Exchange(ref s_applicationName, applicationName);
-        if (string.Equals(previous, applicationName, StringComparison.Ordinal))
-            return;
-        Diagnostics.VerificationHooks.UseApplicationName(applicationName);
+        // One lock for the exchange and the reload: two concurrent calls with different names would
+        // otherwise leave the name and the hooks' prefix pointing at different applications. The hooks go
+        // first, so a reader that sees the new name finds the hooks already on it.
+        lock (s_gate)
+        {
+            if (string.Equals(s_applicationName, applicationName, StringComparison.Ordinal))
+                return;
+            Diagnostics.VerificationHooks.UseApplicationName(applicationName);
+            Volatile.Write(ref s_applicationName, applicationName);
+        }
     }
 }

@@ -58,21 +58,30 @@ public static class VerificationHooks
 
     internal static void UseApplicationName(string applicationName)
     {
-        s_prefix = ApplicationPaths.EnvironmentPrefix(applicationName);
-        s_crashHits = s_faultHits = 0;
-        LoadFrom(key => Environment.GetEnvironmentVariable(key));
+        lock (s_gate)
+        {
+            s_prefix = ApplicationPaths.EnvironmentPrefix(applicationName);
+            s_crashHits = s_faultHits = 0;
+            LoadFrom(key => Environment.GetEnvironmentVariable(key));
+        }
     }
 
     internal static void ResetForTests(IDictionary<string, string?> env, string applicationName)
     {
-        s_prefix = ApplicationPaths.EnvironmentPrefix(applicationName);
-        ResetForTests(env);
+        lock (s_gate)
+        {
+            s_prefix = ApplicationPaths.EnvironmentPrefix(applicationName);
+            ResetForTests(env);
+        }
     }
 
     internal static void ResetForTests(IDictionary<string, string?> env)
     {
-        s_crashHits = s_faultHits = 0;
-        LoadFrom(key => env.TryGetValue(key, out var v) ? v : null);
+        lock (s_gate)
+        {
+            s_crashHits = s_faultHits = 0;
+            LoadFrom(key => env.TryGetValue(key, out var v) ? v : null);
+        }
     }
 
     private static void LoadFrom(Func<string, string?> get)
