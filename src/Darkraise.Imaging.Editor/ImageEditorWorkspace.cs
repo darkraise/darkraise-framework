@@ -41,6 +41,8 @@ public sealed class ImageEditorWorkspace : IDisposable
     private readonly FreeTransformController _freeTransform;
     private readonly InpaintRunner _inpaints;
     private readonly Action _teardown;
+    private readonly DevelopCommandRegistrar? _developCommands;
+    private readonly DevelopSessionCoordinator? _developSessions;
     private ContainerControl? _view;
 
     /// <summary>
@@ -56,6 +58,7 @@ public sealed class ImageEditorWorkspace : IDisposable
         var host = session.Host;
         var operations = session.Operations;
         var postToUi = host.Post;
+        bool showDevelop = session.ShowDevelop;
 
         var canvas = new CanvasControl();
         var editorStatus = new EditorStatus();
@@ -445,7 +448,7 @@ public sealed class ImageEditorWorkspace : IDisposable
 
         // The host's menu reads this region's live state through IsChecked; the host docks and adds the
         // pane, in the layout order its builder explains.
-        var panels = PanelRegionView.Build();
+        var panels = PanelRegionView.Build(includeDevelop: showDevelop);
 
         // Not per-document, unlike Layers/History/Properties below: the panel only invokes command ids
         // (AdjustmentCoordinator.CommandFor), never touches the active document itself, so there is
@@ -456,19 +459,20 @@ public sealed class ImageEditorWorkspace : IDisposable
         // FR-UI-08. The persisted layout is applied BEFORE anything subscribes below, so restoring a
         // saved state cannot echo back through the handlers as a fresh write or reach a menu refresher
         // that does not exist yet.
+        // Develop is a panel like any other here, even though only a Develop view ever shows it:
+        // ApplyViewMode reads its saved collapse state on every entry, and a panel absent from this list is
+        // a panel whose state nothing ever restores. A session that hides Develop has no such panel.
+        string[] editorPanels =
+        [
+            PanelRegionView.LayersPanelId,
+            PanelRegionView.HistoryPanelId,
+            PanelRegionView.ColorPanelId,
+            PanelRegionView.PropertiesPanelId,
+            PanelRegionView.AdjustmentsPanelId,
+        ];
         var panelLayout = new PanelLayoutController(
             host.Settings,
-            [
-                // Develop is a panel like any other here, even though only a Develop view ever shows it:
-                // ApplyViewMode reads its saved collapse state on every entry, and a panel absent from
-                // this list is a panel whose state nothing ever restores.
-                PanelRegionView.DevelopPanelId,
-                PanelRegionView.LayersPanelId,
-                PanelRegionView.HistoryPanelId,
-                PanelRegionView.ColorPanelId,
-                PanelRegionView.PropertiesPanelId,
-                PanelRegionView.AdjustmentsPanelId,
-            ]
+            showDevelop ? [PanelRegionView.DevelopPanelId, .. editorPanels] : [.. editorPanels]
         );
 
         // Widths are doubles and DockPane.Extent is an int — the type seam PanelLayoutController's own
@@ -482,7 +486,8 @@ public sealed class ImageEditorWorkspace : IDisposable
         panels.Pane.IsOpen = !panelLayout.IsCollapsed(PanelRegionView.RegionId);
         // Restored like the five below even though the group is hidden until a Develop view shows it:
         // ApplyViewMode re-asserts this on every entry, so the saved value has to be the one it reads.
-        panels.DevelopGroup.IsOpen = !panelLayout.IsCollapsed(PanelRegionView.DevelopPanelId);
+        if (showDevelop)
+            panels.DevelopGroup.IsOpen = !panelLayout.IsCollapsed(PanelRegionView.DevelopPanelId);
         panels.LayersGroup.IsOpen = !panelLayout.IsCollapsed(PanelRegionView.LayersPanelId);
         panels.HistoryGroup.IsOpen = !panelLayout.IsCollapsed(PanelRegionView.HistoryPanelId);
         panels.ColorGroup.IsOpen = !panelLayout.IsCollapsed(PanelRegionView.ColorPanelId);
@@ -858,57 +863,66 @@ public sealed class ImageEditorWorkspace : IDisposable
             message => postToUi(() => editorStatus.Message = message),
             // FR-INT-01's files clause. Raster layers, not placed ones, per D27 — see PasteFilesCommand's
             // own remarks for the list of everyday operations a PlacedLayer is still refused by.
-            new PasteFilesCommand(new EnginePlaceSourcePort(session.Engine.Documents), operations),
+            new PasteFilesCommand(
+                new EnginePlaceSourcePort(session.Engine.Documents),
+                operations,
+                needsDevelopMessage: showDevelop ? null : DevelopHiddenRawMessage
+            ),
             () => freeTransform.IsActive,
             isQuickMask: () => quickMask.IsOn
         );
         clipboardCommands.Attach();
 
-        // What turns a Develop view switch into a develop SESSION (spec §3.4). The registrar deliberately
-        // writes nothing but the view mode; this is the half that opens the engine session behind it,
-        // puts the ten sliders in the panel column, and takes both away again — per document, following
-        // the registry rather than the command, because a session belongs to a picture and not to a
-        // window.
-        // Assigns the field forward-declared beside the undo registration, which reads it to put a
-        // preset application back before it reaches layer history (decision D49).
-        developSessions = new DevelopSessionCoordinator(
-            documents,
-            panels,
-            panelLayout,
-            canvas,
-            session.DevelopPresets,
-            host.ReportError,
-            host.ReportWarning
-        );
-        developSessions.Attach();
-        // The menu's third feeder, beside the active-document switch and the history log below: a preset
-        // applied or put back changes Undo's answer without either of those firing.
-        developSessions.RestoreAvailabilityChanged += RefreshAvailability;
+        DevelopCommandRegistrar? developCommands = null;
+        if (showDevelop)
+        {
+            // What turns a Develop view switch into a develop SESSION (spec §3.4). The registrar deliberately
+            // writes nothing but the view mode; this is the half that opens the engine session behind it,
+            // puts the ten sliders in the panel column, and takes both away again — per document, following
+            // the registry rather than the command, because a session belongs to a picture and not to a
+            // window.
+            var coordinator = new DevelopSessionCoordinator(
+                documents,
+                panels,
+                panelLayout,
+                canvas,
+                session.DevelopPresets,
+                host.ReportError,
+                host.ReportWarning
+            );
+            coordinator.Attach();
+            // The menu's third feeder, beside the active-document switch and the history log below: a preset
+            // applied or put back changes Undo's answer without either of those firing.
+            coordinator.RestoreAvailabilityChanged += RefreshAvailability;
+            // Assigns the field forward-declared beside the undo registration, which reads it to put a
+            // preset application back before it reaches layer history (decision D49).
+            developSessions = coordinator;
 
-        // Image ▸ Develop, the tool options bar's Layers|Develop switcher (spec §1.4), backslash's
-        // before/after (spec §2.2) and Edit in Editor (spec §4.5). Attached with the other
-        // document-scoped registrars, and on the version that introduces each id, so a menu row is live
-        // the moment it appears rather than greyed with nothing behind it. The workspace is read lazily,
-        // like every other getter here, because the document switch replaces it — and the view mode
-        // belongs to the workspace, not to the window.
-        var developCommands = new DevelopCommandRegistrar(
-            commands,
-            () => documents.Active,
-            // Built after the coordinator, not before it as in v0.18's first cut: backslash asks the
-            // coordinator for the ACTIVE document's open session, so the registrar can no longer be
-            // constructed until there is a coordinator to ask.
-            developSessions.SessionFor,
-            new EditInEditorCommand(developSessions.ExitAfterCommit, host.ReportWarning, operations),
-            canvas.InvalidateOverlay,
-            // Both reach the preset browser the coordinator privately owns (ruling R21 keeps it private:
-            // one poster, or the next slider nudge silently reverts the preset). Delegates, like the two
-            // lookups above.
-            developSessions.SetComparing,
-            developSessions.SetCommitting,
-            developSessions.ResetActive,
-            developSessions.ToggleCropMode
-        );
-        developCommands.Attach();
+            // Image ▸ Develop, the tool options bar's Layers|Develop switcher (spec §1.4), backslash's
+            // before/after (spec §2.2) and Edit in Editor (spec §4.5). Attached with the other
+            // document-scoped registrars, and on the version that introduces each id, so a menu row is live
+            // the moment it appears rather than greyed with nothing behind it. The workspace is read lazily,
+            // like every other getter here, because the document switch replaces it — and the view mode
+            // belongs to the workspace, not to the window.
+            developCommands = new DevelopCommandRegistrar(
+                commands,
+                () => documents.Active,
+                // Built after the coordinator, not before it as in v0.18's first cut: backslash asks the
+                // coordinator for the ACTIVE document's open session, so the registrar can no longer be
+                // constructed until there is a coordinator to ask.
+                coordinator.SessionFor,
+                new EditInEditorCommand(coordinator.ExitAfterCommit, host.ReportWarning, operations),
+                canvas.InvalidateOverlay,
+                // Both reach the preset browser the coordinator privately owns (ruling R21 keeps it private:
+                // one poster, or the next slider nudge silently reverts the preset). Delegates, like the two
+                // lookups above.
+                coordinator.SetComparing,
+                coordinator.SetCommitting,
+                coordinator.ResetActive,
+                coordinator.ToggleCropMode
+            );
+            developCommands.Attach();
+        }
 
         var colorPanelAttachment = ColorPanelView.Attach(panels.ColorHost, colorModel);
 
@@ -968,7 +982,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             gradient => _ = ShowGradientEditorAsync(gradient),
             // Spec §1.4's Layers|Develop switcher. It runs the same two ids Image ▸ Develop binds
             // rather than writing ViewMode itself, so the segment and the menu row cannot drift.
-            new DocumentViewSwitch(documents, id => _ = commands.InvokeAsync(id))
+            showDevelop ? new DocumentViewSwitch(documents, id => _ = commands.InvokeAsync(id)) : null
         );
         // The parts a field commits from. The status bar's zoom field registers below, once it exists.
         var toolOptionsFocus = CanvasFocus.Register(toolOptions.Root, canvas.TakeFocus);
@@ -1190,7 +1204,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             // mode: two accounts of "is this document developing" would eventually disagree, and the
             // one that decides whether a key fires has to be the one the develop panel itself follows.
             // Read lazily like every other getter here, because the document switch replaces it.
-            () => developSessions.IsDeveloping(documents.Active) ? ShortcutScope.Develop : ShortcutScope.Canvas,
+            () => developSessions?.IsDeveloping(documents.Active) == true ? ShortcutScope.Develop : ShortcutScope.Canvas,
             id => reportUnavailable?.Invoke(id),
             host.IsModalOpen
         );
@@ -1612,8 +1626,8 @@ public sealed class ImageEditorWorkspace : IDisposable
         QuickMask = quickMask;
         SelectionCommands = selectionCommands;
         ClipboardCommands = clipboardCommands;
-        DevelopCommands = developCommands;
-        DevelopSessions = developSessions;
+        _developCommands = developCommands;
+        _developSessions = developSessions;
         Shortcuts = shortcuts;
         ColorPanelAttachment = colorPanelAttachment;
         _freeTransform = freeTransform;
@@ -1643,10 +1657,10 @@ public sealed class ImageEditorWorkspace : IDisposable
             tools.Dispose();
             selectionCommands.Detach();
             clipboardCommands.Detach();
-            developCommands.Detach();
+            developCommands?.Detach();
             // After the ids, never before: releasing them first means no further view switch can reach the
             // coordinator while it is letting its open sessions go.
-            developSessions.Dispose();
+            developSessions?.Dispose();
             settingsAttachment.Dispose();
             editorFocusAttachment.Dispose();
             menuHistoryAttachment.Dispose();
@@ -1692,9 +1706,20 @@ public sealed class ImageEditorWorkspace : IDisposable
 
     public ClipboardCommandRegistrar ClipboardCommands { get; }
 
-    public DevelopCommandRegistrar DevelopCommands { get; }
+    /// <summary>What a camera raw file pasted into a workspace that hides Develop reports (spec §3.4).</summary>
+    public const string DevelopHiddenRawMessage = "Camera raw files need Develop, which this application does not show.";
 
-    public DevelopSessionCoordinator DevelopSessions { get; }
+    /// <summary>Whether this workspace offers Develop (<see cref="EditorSessionOptions.ShowDevelop"/>).</summary>
+    public bool ShowsDevelop => _developSessions is not null;
+
+    /// <summary>The Develop commands. A workspace that hides Develop has none and refuses the read.</summary>
+    public DevelopCommandRegistrar DevelopCommands => _developCommands ?? throw DevelopHidden();
+
+    /// <summary>The develop sessions of this workspace's documents. A workspace that hides Develop has none.</summary>
+    public DevelopSessionCoordinator DevelopSessions => _developSessions ?? throw DevelopHidden();
+
+    private static InvalidOperationException DevelopHidden() =>
+        new("This workspace does not show Develop (EditorSessionOptions.ShowDevelop is false).");
 
     public ShortcutManager Shortcuts { get; }
 
