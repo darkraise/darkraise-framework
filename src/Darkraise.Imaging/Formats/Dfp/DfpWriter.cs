@@ -17,8 +17,9 @@ public sealed record DfpSaveOptions(int PreviewMaxEdge = 2048)
     /// worker that runs the save, after the revision is pinned and before the .dfp is written, with that
     /// revision's pixels as <see cref="ExportService.FlattenToRgba8"/> returns them. Returns the
     /// fingerprint the manifest stores as <c>sourceFingerprint</c>, or null for none. It must not wait on
-    /// the UI thread. Throw <see cref="SaveRefusedException"/> to refuse with a message; any throw leaves
-    /// the save point where it was and the .dfp unwritten.
+    /// the UI thread or on engine work (a command, another save): it holds a Background worker. Throw
+    /// <see cref="SaveRefusedException"/> to refuse with a message; any throw leaves the save point where it
+    /// was and the .dfp unwritten.
     /// </summary>
     public Func<FlattenedImage, CancellationToken, string?>? WriteFlattened { get; init; }
 }
