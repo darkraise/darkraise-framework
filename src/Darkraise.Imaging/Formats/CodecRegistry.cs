@@ -130,11 +130,6 @@ public sealed class CodecRegistry
         return rows.ToImmutable();
     }
 
-    [SuppressMessage(
-        "Performance",
-        "CA1822:Mark members as static",
-        Justification = "Part of the CodecRegistry instance API (callers write Documents.Codecs.ProbeAsync)."
-    )]
     public async Task<ProbeResult> ProbeAsync(string path, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(path);
@@ -146,7 +141,7 @@ public sealed class CodecRegistry
         )
         {
             read = await stream.ReadAtLeastAsync(header, HeaderBytes, throwOnEndOfStream: false, ct).ConfigureAwait(false);
-            probe = Sniff(header.AsSpan(0, read));
+            probe = Sniff(header.AsSpan(0, read), Path.GetExtension(path).ToLowerInvariant());
 
             // Camera raw is the one format the leading bytes CANNOT identify: CR2, NEF, ARW and DNG all
             // open with TIFF magic, so the signature table above matches every one of them as TIFF. The
@@ -282,13 +277,19 @@ public sealed class CodecRegistry
         ];
     }
 
-    private static ProbeResult Sniff(ReadOnlySpan<byte> header)
+    // The built-in table and the WebP check decide first, exactly as before, so a WebP file with no
+    // plug-in still fails later with CodecUnavailableException; only a header nothing knows reaches the
+    // plug-in formats, in registration order (modder-adoption spec §3.1).
+    private ProbeResult Sniff(ReadOnlySpan<byte> header, string extension)
     {
         foreach (var (format, magic, source) in Signatures)
             if (StartsWith(header, magic))
                 return new ProbeResult(format, source, NeedsDevelop: false);
         if (IsRiffWebp(header))
             return new ProbeResult(FileFormat.WebP, CodecSource.BuiltIn, NeedsDevelop: false);
+        foreach (var plugin in _plugins)
+            if (plugin.Format == FileFormat.Plugin && plugin.Probe(header, extension))
+                return new ProbeResult(FileFormat.Plugin, CodecSource.BuiltIn, NeedsDevelop: false, plugin.FormatId);
         throw new UnsupportedFormatException("The file matches no known image signature (content, not extension, governs).");
     }
 

@@ -219,7 +219,7 @@ namespace Darkraise.Imaging.Documents
             CancellationToken ct
         )
         {
-            var plugin = Codecs.PluginFor(probe.Format);
+            var plugin = Codecs.PluginFor(probe.Format, probe.PluginId);
             if (plugin is null && probe.Format != FileFormat.Psd && !IsWicDecodable(probe.Format))
                 throw new CodecUnavailableException($"No decoder is available for {probe.Format} in this build.");
 
