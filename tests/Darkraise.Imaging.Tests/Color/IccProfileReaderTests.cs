@@ -184,4 +184,32 @@ public sealed class IccProfileReaderTests
 
     [Fact]
     public void AV2TextDescription_IsRead() => Assert.Equal("sRGB built-in", Read("v2-srgb.icc").Description);
+
+    // para-type1.icc's three TRC tags share one parametricCurveType payload. Patching the green tag's
+    // function to 0 and its exponent to -1.0 makes the sample at x = 0 Pow(0, -1) = +Infinity.
+    private static byte[] WithGreenCurvePayload(string fixture, params (int At, uint Value)[] patches)
+    {
+        byte[] bytes = IccFixtures.Bytes(fixture);
+        int tagCount = (int)BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(128));
+        for (int i = 0; i < tagCount; i++)
+        {
+            int entry = 132 + (i * 12);
+            if (BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(entry)) != 0x67545243) // gTRC
+                continue;
+            int offset = (int)BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(entry + 4));
+            foreach (var (at, value) in patches)
+                BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(offset + at), value);
+            return bytes;
+        }
+        throw new InvalidOperationException($"{fixture} has no green curve tag.");
+    }
+
+    [Fact]
+    public void AParametricCurveWithANegativeExponent_IsAMalformedProfile()
+    {
+        byte[] hostile = WithGreenCurvePayload("para-type1.icc", (8, 0u), (12, 0xFFFF0000u));
+
+        var ex = Assert.Throws<MalformedFileException>(() => IccProfileReader.Read(hostile));
+        Assert.Contains("non-finite", ex.Message, StringComparison.Ordinal);
+    }
 }

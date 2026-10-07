@@ -142,7 +142,15 @@ internal static class IccProfileReader
 
         var samples = new float[TabulatedToneCurve.Samples + 1];
         for (int i = 0; i < samples.Length; i++)
-            samples[i] = (float)evaluate((float)i / TabulatedToneCurve.Samples);
+        {
+            float sample = (float)evaluate((float)i / TabulatedToneCurve.Samples);
+            // A hostile parametric curve (a negative exponent, or one large enough to overflow) yields an
+            // infinite sample and then NaN pixels. The profile is malformed, as an unreadable header is:
+            // both embedded-profile readers catch that and open the document as sRGB.
+            if (!float.IsFinite(sample))
+                throw new MalformedFileException("An ICC tone curve evaluates to a non-finite value.");
+            samples[i] = sample;
+        }
         return new TabulatedToneCurve(samples);
     }
 
