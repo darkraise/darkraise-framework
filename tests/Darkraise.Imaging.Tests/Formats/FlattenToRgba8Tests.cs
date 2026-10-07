@@ -24,11 +24,20 @@ public sealed class FlattenToRgba8Tests
 
     private static ExportService NewService(ColorEngine color) => new(new WicEncoder(new WicFactory()), color);
 
-    private static (TileStore Store, DocumentRevision Revision) OneColour(SizeI size, bool wide, ColorProfileId profile)
+    private static (TileStore Store, DocumentRevision Revision) OneColour(
+        SizeI size,
+        bool wide,
+        ColorProfileId profile,
+        byte alpha = 0xFF
+    )
     {
         var store = TileStore.CreateForTests(1L << 30);
         var format = wide ? TileFormat.Bgra16 : TileFormat.Bgra8;
-        byte[] pixel = wide ? Pixel16 : Pixel8;
+        byte[] pixel = [.. wide ? Pixel16 : Pixel8];
+        if (wide)
+            pixel[6] = pixel[7] = alpha;
+        else
+            pixel[3] = alpha;
         var baseSurface = TileSurface.CreateUniform(size, format, 0ul, store);
         using var writer = new SurfaceWriter(baseSurface, store);
         int tilesX = (size.Width + 255) / 256;
@@ -132,11 +141,10 @@ public sealed class FlattenToRgba8Tests
         }
     }
 
-    [Fact]
-    public async Task TheFlattenedPixels_AreTheOnesAnExportWrites()
+    private static async Task AssertAgreesWithAnExportAsync(bool wide, ColorProfileId profile, byte alpha)
     {
         var size = new SizeI(300, 200);
-        var (_, revision) = OneColour(size, wide: false, ColorProfile.AdobeRgbCompatible.Id);
+        var (_, revision) = OneColour(size, wide, profile, alpha);
         var service = NewService(new ColorEngine());
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.png");
         try
@@ -184,6 +192,18 @@ public sealed class FlattenToRgba8Tests
             revision.Release();
         }
     }
+
+    [Fact]
+    public Task TheFlattenedPixels_AreTheOnesAnExportWrites() =>
+        AssertAgreesWithAnExportAsync(wide: false, ColorProfile.AdobeRgbCompatible.Id, alpha: 0xFF);
+
+    [Fact]
+    public Task ATranslucentDocument_FlattensToStraightAlpha_LikeAnExport() =>
+        AssertAgreesWithAnExportAsync(wide: false, ColorProfile.AdobeRgbCompatible.Id, alpha: 0x80);
+
+    [Fact]
+    public Task ASixteenBitNonSRgbDocument_ConvertsThenReduces_LikeAnExport() =>
+        AssertAgreesWithAnExportAsync(wide: true, ColorProfile.AdobeRgbCompatible.Id, alpha: 0x80);
 
     [Fact]
     public void ACancelledToken_IsHonoured()
