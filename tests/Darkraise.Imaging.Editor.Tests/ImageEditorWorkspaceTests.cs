@@ -53,7 +53,7 @@ public sealed class ImageEditorWorkspaceTests
         Assert.Same(mine, workspace.ActiveDocument);
         Assert.Same(mine, workspace.Canvas.Workspace);
 
-        await h.Session.Commands.InvokeAsync(CommandId.SelectAll);
+        await workspace.Commands.InvokeAsync(CommandId.SelectAll);
         for (int i = 0; i < 200 && !mine.Surface.Selection.HasSelection; i++)
             await Task.Delay(25, TestContext.Current.CancellationToken);
 

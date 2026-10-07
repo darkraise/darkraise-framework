@@ -11,9 +11,10 @@ public sealed class ImageEditorSessionTests
     public async Task AFaultingCommandIsReportedThroughTheHost()
     {
         await using var h = new EditorTestHost();
-        h.Session.Commands.Register(CommandId.Exit, () => Task.FromException(new InvalidOperationException("boom")));
+        var workspace = h.AddWorkspace();
+        workspace.Commands.Register(CommandId.Exit, () => Task.FromException(new InvalidOperationException("boom")));
 
-        await h.Session.Commands.InvokeAsync(CommandId.Exit);
+        await workspace.Commands.InvokeAsync(CommandId.Exit);
 
         Assert.Equal(["Couldn't finish Exit: boom"], h.Errors);
     }
@@ -32,7 +33,6 @@ public sealed class ImageEditorSessionTests
         h.Session.ToolColors.Foreground = blue;
 
         Assert.Equal(red, h.Session.ColorModel.Foreground.Rgba);
-        Assert.False(h.Session.Commands.IsRegistered(CommandId.ImageSize));
     }
 
     [Fact]

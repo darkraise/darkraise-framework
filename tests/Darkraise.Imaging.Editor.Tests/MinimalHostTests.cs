@@ -37,7 +37,7 @@ public sealed class MinimalHostTests
             await Task.Delay(25, ct);
         Assert.True(history.CanUndo, "the drag left no committed step in the history log");
 
-        await h.Session.Commands.InvokeAsync(CommandId.Undo);
+        await workspace.Commands.InvokeAsync(CommandId.Undo);
         for (int i = 0; i < 200 && history.CanUndo; i++)
             await Task.Delay(25, ct);
         Assert.False(history.CanUndo);
