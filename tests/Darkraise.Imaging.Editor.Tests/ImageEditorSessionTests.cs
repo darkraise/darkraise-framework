@@ -23,6 +23,21 @@ public sealed class ImageEditorSessionTests
     }
 
     [Fact]
+    public async Task DisposingTheSessionDisposesTheWorkspacesStillOpen()
+    {
+        await using var h = new EditorTestHost();
+        var a = h.AddWorkspace(new FakeEditorDocuments());
+        var b = h.AddWorkspace(new FakeEditorDocuments());
+        Assert.True(a.Commands.IsRegistered(CommandId.ImageSize));
+
+        h.Session.Dispose();
+
+        Assert.Empty(h.Session.OpenWorkspaces);
+        Assert.False(a.Commands.IsRegistered(CommandId.ImageSize));
+        Assert.False(b.Commands.IsRegistered(CommandId.ImageSize));
+    }
+
+    [Fact]
     public async Task DisposingReleasesTheColorWiring()
     {
         await using var h = new EditorTestHost();

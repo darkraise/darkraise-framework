@@ -88,9 +88,14 @@ public sealed class ImageEditorSession : IDisposable
 
     internal void Detach(ImageEditorWorkspace workspace) => _workspaces.Remove(workspace);
 
-    /// <summary>Persists the tool options and releases the colour wiring. Safe to call twice.</summary>
+    /// <summary>
+    /// Disposes every workspace still open, newest first, then persists the tool options and releases the colour
+    /// wiring. Safe to call twice.
+    /// </summary>
     public void Dispose()
     {
+        for (int i = _workspaces.Count - 1; i >= 0; i--)
+            _workspaces[i].Dispose();
         ToolSelection.Persist(Host.Settings);
         ToolColors.PropertyChanged -= OnToolColorsChanged;
         ColorModel.ColorsChanged -= OnColorPanelColorsChanged;
