@@ -4,12 +4,24 @@ using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Formats.Wic;
 using Darkraise.Imaging.Tiles;
 
 namespace Darkraise.Imaging.Formats.Dfp;
 
-public sealed record DfpSaveOptions(int PreviewMaxEdge = 2048);
+public sealed record DfpSaveOptions(int PreviewMaxEdge = 2048)
+{
+    /// <summary>
+    /// Writes a flattened copy beside the .dfp (modder-adoption spec §3.2, D-MA10). Runs on the engine
+    /// worker that runs the save, after the revision is pinned and before the .dfp is written, with that
+    /// revision's pixels as <see cref="ExportService.FlattenToRgba8"/> returns them. Returns the
+    /// fingerprint the manifest stores as <c>sourceFingerprint</c>, or null for none. It must not wait on
+    /// the UI thread. Throw <see cref="SaveRefusedException"/> to refuse with a message; any throw leaves
+    /// the save point where it was and the .dfp unwritten.
+    /// </summary>
+    public Func<FlattenedImage, CancellationToken, string?>? WriteFlattened { get; init; }
+}
 
 // Assembles the .dfp Zip64 container (doc 10 §The .dfp container). Entry order is BINDING and fixed:
 //   1. mimetype      STORED, first — "application/x-darkfoto" (externally inspectable)
