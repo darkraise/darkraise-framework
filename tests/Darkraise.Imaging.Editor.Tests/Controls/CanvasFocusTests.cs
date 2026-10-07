@@ -52,4 +52,21 @@ public sealed class CanvasFocusTests
 
         Assert.Equal(0, returned);
     }
+
+    [Fact]
+    public void DisposingAReplacedRegistrationLeavesItsReplacementInPlace()
+    {
+        int first = 0;
+        int second = 0;
+        var panel = new Panel();
+        var field = new ValueField(ValueFormat.Pixels) { Value = 48 };
+        panel.Add(field);
+        var replaced = CanvasFocus.Register(panel, () => first++);
+        using var replacement = CanvasFocus.Register(panel, () => second++);
+
+        replaced.Dispose();
+        field.SubmitForHostTest();
+
+        Assert.Equal((0, 1), (first, second));
+    }
 }
