@@ -330,4 +330,57 @@ public sealed class DfpWriterTests
     {
         public void Report(OperationProgress value) => sink(value);
     }
+
+    private static MemoryStream WriteWithFingerprint(
+        WicFactory factory,
+        TileStore store,
+        DocumentRevision revision,
+        string? fingerprint
+    )
+    {
+        var ms = new MemoryStream();
+        NewWriter(factory, store)
+            .Write(ms, revision, new DfpSaveOptions(), null, fingerprint, null, TestContext.Current.CancellationToken);
+        ms.Position = 0;
+        return ms;
+    }
+
+    private static DfpManifest ManifestOf(MemoryStream ms)
+    {
+        using (ms)
+        using (var zip = new ZipArchive(ms, ZipArchiveMode.Read))
+        using (var entry = zip.GetEntry("manifest.json")!.Open())
+            return JsonSerializer.Deserialize(entry, DfpJsonContext.Default.DfpManifest)!;
+    }
+
+    [Fact]
+    public void Write_StoresTheSourceFingerprintItIsGiven_AndNoneOtherwise()
+    {
+        var (store, revision) = TestDocs.TwoLayerRgb8(px: 256);
+        using var factory = new WicFactory();
+        try
+        {
+            Assert.Equal("fp-1", ManifestOf(WriteWithFingerprint(factory, store, revision, "fp-1")).SourceFingerprint);
+            Assert.Null(ManifestOf(WriteWithFingerprint(factory, store, revision, null)).SourceFingerprint);
+
+            using var plain = new MemoryStream();
+            NewWriter(factory, store)
+                .Write(
+                    plain,
+                    revision,
+                    new DfpSaveOptions(),
+                    unknownNodes: null,
+                    progress: null,
+                    TestContext.Current.CancellationToken
+                );
+            plain.Position = 0;
+            using var zip = new ZipArchive(plain, ZipArchiveMode.Read);
+            using var reader = new StreamReader(zip.GetEntry("manifest.json")!.Open());
+            Assert.DoesNotContain("sourceFingerprint", reader.ReadToEnd(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            revision.Release();
+        }
+    }
 }

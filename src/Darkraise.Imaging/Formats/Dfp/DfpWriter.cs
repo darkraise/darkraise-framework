@@ -47,6 +47,16 @@ internal sealed class DfpWriter
         DfpUnknownNodeSidecar? unknownNodes,
         IProgress<OperationProgress>? progress,
         CancellationToken ct
+    ) => Write(output, revision, options, unknownNodes, sourceFingerprint: null, progress, ct);
+
+    public SaveResult Write(
+        Stream output,
+        DocumentRevision revision,
+        DfpSaveOptions options,
+        DfpUnknownNodeSidecar? unknownNodes,
+        string? sourceFingerprint,
+        IProgress<OperationProgress>? progress,
+        CancellationToken ct
     )
     {
         ArgumentNullException.ThrowIfNull(output);
@@ -61,7 +71,10 @@ internal sealed class DfpWriter
         // chunks. The document's unknown-node sidecar is threaded so a .dfp opened and re-saved re-emits its
         // forward-compat nodes verbatim (doc 10 §Versioning round-trip promise).
         var collector = new ChunkCollector(new DeflateTileCodec(), progress, ct);
-        var manifest = new DfpDocumentSerializer().ToManifest(revision, collector, unknownNodes);
+        var manifest = new DfpDocumentSerializer().ToManifest(revision, collector, unknownNodes) with
+        {
+            SourceFingerprint = sourceFingerprint,
+        };
         var chunks = collector.FinishChunks();
 
         // Phase 2 — preview: composite the flattened document and box-downscale to <= maxEdge. The Compositor

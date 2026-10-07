@@ -454,4 +454,38 @@ public sealed class ManifestJsonTests
         // The discriminator is present exactly once.
         Assert.Equal("raster", doc.RootElement.GetProperty("kind").GetString());
     }
+
+    private static DfpManifest Minimal() =>
+        new()
+        {
+            Canvas = new DfpCanvas(16, 16, 72, "Bpc8", "Rgb", "U8", "sRGB"),
+            Root = new DfpGroupDto
+            {
+                Id = 0,
+                Name = "Root",
+                BlendMode = "PassThrough",
+                Children = [],
+            },
+            TileMap = new DfpTileMap([]),
+        };
+
+    // D-MA6: the field is optional and additive. An older reader ignores it; this one keeps it only for
+    // the save that supplies it.
+    [Fact]
+    public void SourceFingerprint_IsWrittenAsSourceFingerprint_AndOmittedWhenNull()
+    {
+        string json = JsonSerializer.Serialize(
+            Minimal() with
+            {
+                SourceFingerprint = "sha256:abc",
+            },
+            DfpJsonContext.Default.DfpManifest
+        );
+        Assert.Contains("\"sourceFingerprint\":\"sha256:abc\"", json, StringComparison.Ordinal);
+        Assert.Equal("sha256:abc", JsonSerializer.Deserialize(json, DfpJsonContext.Default.DfpManifest)!.SourceFingerprint);
+
+        string bare = JsonSerializer.Serialize(Minimal(), DfpJsonContext.Default.DfpManifest);
+        Assert.DoesNotContain("sourceFingerprint", bare, StringComparison.Ordinal);
+        Assert.Null(JsonSerializer.Deserialize(bare, DfpJsonContext.Default.DfpManifest)!.SourceFingerprint);
+    }
 }
