@@ -4,15 +4,14 @@ using Darkraise.Imaging.Ops.Paint;
 
 namespace Darkraise.Imaging.Editor.Tools;
 
-public sealed class ToolManager
+public sealed class ToolManager : IDisposable
 {
     private readonly Dictionary<ToolId, IToolController> _tools;
-    private readonly Dictionary<string, ToolId> _lastUsedInGroup = [];
+    private readonly ToolSelection _selection;
     private readonly ToolContext _context;
     private readonly CommandDispatcher _dispatcher;
     private bool _attached;
-
-    private readonly SelectionModeState _modes = new();
+    private bool _disposed;
 
     public IReadOnlyList<ToolGroup> Rail { get; }
     public IToolController Active { get; private set; }
@@ -20,9 +19,9 @@ public sealed class ToolManager
 
     /// <summary>
     /// FR-SEL-04's boolean mode, shared by every selection tool and by the options bar's mode buttons.
-    /// Exposed here because the bar is built from <see cref="Active"/> and needs the same instance.
+    /// Exposed here because the bar is built from <see cref="Active"/> and needs the same instance; it is the session's (<see cref="ToolSelection"/>).
     /// </summary>
-    public SelectionModeState SelectionModes => _modes;
+    public SelectionModeState SelectionModes => _selection.SelectionModes;
 
     /// <summary>
     /// The one context every controller here is activated with. Exposed so the seams the shell threads
@@ -45,12 +44,16 @@ public sealed class ToolManager
         Action? onColorSettled = null,
         // Threaded straight to CropToolController; see its own doc comment on _postToUi for why a
         // commit continuation needs it.
-        Action<Action>? postToUi = null
+        Action<Action>? postToUi = null,
+        // The session's, so every workspace's manager follows one selection (spec §3.3). Null gives the
+        // manager a selection of its own, which is what a lone manager in a test wants.
+        ToolSelection? selection = null
     )
     {
         _dispatcher = dispatcher;
         _context = context;
-        Rail = BuildRail();
+        _selection = selection ?? new ToolSelection();
+        Rail = RailGroups;
         _tools = [];
         foreach (var id in Enum.GetValues<ToolId>())
             _tools[id] = id switch
@@ -60,11 +63,12 @@ public sealed class ToolManager
                 // A view-model each, never one shared: FR-UI-04 keeps option values PER TOOL, so a
                 // shared instance would hand the eraser whatever size the brush was left at. `id` is
                 // passed straight through as the persisted slot key rather than a second flag, so
-                // there is nothing here that could name one tool while persisting another's.
+                // there is nothing here that could name one tool while persisting another's. The
+                // view-models live on the session's ToolSelection.
                 ToolId.Brush => new BrushToolController(
                     id,
                     BrushToolKind.Brush,
-                    new BrushOptionsViewModel(id),
+                    _selection.Options<BrushOptionsViewModel>(id),
                     report,
                     onColorSettled
                 ),
@@ -73,41 +77,60 @@ public sealed class ToolManager
                 ToolId.Pencil => new BrushToolController(
                     id,
                     BrushToolKind.Pencil,
-                    new BrushOptionsViewModel(id),
+                    _selection.Options<BrushOptionsViewModel>(id),
                     report,
                     onColorSettled
                 ),
-                ToolId.Eraser => new BrushToolController(id, BrushToolKind.Eraser, new BrushOptionsViewModel(id), report),
-                ToolId.Clone => new CloneToolController(id, new CloneOptionsViewModel(), report),
+                ToolId.Eraser => new BrushToolController(
+                    id,
+                    BrushToolKind.Eraser,
+                    _selection.Options<BrushOptionsViewModel>(id),
+                    report
+                ),
+                ToolId.Clone => new CloneToolController(id, _selection.Options<CloneOptionsViewModel>(id), report),
                 ToolId.HealingBrush => new CloneToolController(
                     id,
-                    new CloneOptionsViewModel(id),
+                    _selection.Options<CloneOptionsViewModel>(id),
                     report,
                     BrushToolKind.HealingBrush
                 ),
-                ToolId.SpotHeal => new SpotHealToolController(id, new SpotHealOptionsViewModel(), report),
+                ToolId.SpotHeal => new SpotHealToolController(id, _selection.Options<SpotHealOptionsViewModel>(id), report),
                 ToolId.Eyedropper => new EyedropperToolController(),
                 // One SelectionModeState shared across every selection tool, unlike the per-tool
                 // options view-models above: FR-SEL-04's boolean mode is a property of the SELECTION,
                 // not of whichever tool is drawing it, and Photoshop carries it across a tool switch.
-                ToolId.MarqueeRect => new MarqueeToolController(id, ellipse: false, _modes, report),
-                ToolId.MarqueeEllipse => new MarqueeToolController(id, ellipse: true, _modes, report),
-                ToolId.Lasso => new LassoToolController(id, polygonal: false, _modes, report),
-                ToolId.PolygonLasso => new LassoToolController(id, polygonal: true, _modes, report),
-                ToolId.Wand => new WandToolController(id, new WandOptionsViewModel(), _modes, report),
-                ToolId.Move => new MoveToolController(id, new MoveOptionsViewModel(), report),
-                ToolId.Type => new TypeToolController(id, new TextOptionsViewModel(), report),
-                ToolId.Shapes => new ShapesToolController(id, new ShapeOptionsViewModel(), report),
-                ToolId.Gradient => new GradientToolController(id, new GradientOptionsViewModel(), report),
-                ToolId.PaintBucket => new PaintBucketToolController(id, new BucketOptionsViewModel(), report),
-                ToolId.Crop => new CropToolController(id, new CropOptionsViewModel(), report, postToUi),
+                ToolId.MarqueeRect => new MarqueeToolController(id, ellipse: false, _selection.SelectionModes, report),
+                ToolId.MarqueeEllipse => new MarqueeToolController(id, ellipse: true, _selection.SelectionModes, report),
+                ToolId.Lasso => new LassoToolController(id, polygonal: false, _selection.SelectionModes, report),
+                ToolId.PolygonLasso => new LassoToolController(id, polygonal: true, _selection.SelectionModes, report),
+                ToolId.Wand => new WandToolController(
+                    id,
+                    _selection.Options<WandOptionsViewModel>(id),
+                    _selection.SelectionModes,
+                    report
+                ),
+                ToolId.Move => new MoveToolController(id, _selection.Options<MoveOptionsViewModel>(id), report),
+                ToolId.Type => new TypeToolController(id, _selection.Options<TextOptionsViewModel>(id), report),
+                ToolId.Shapes => new ShapesToolController(id, _selection.Options<ShapeOptionsViewModel>(id), report),
+                ToolId.Gradient => new GradientToolController(id, _selection.Options<GradientOptionsViewModel>(id), report),
+                ToolId.PaintBucket => new PaintBucketToolController(id, _selection.Options<BucketOptionsViewModel>(id), report),
+                ToolId.Crop => new CropToolController(id, _selection.Options<CropOptionsViewModel>(id), report, postToUi),
                 _ => new PlaceholderToolController(id),
             };
 
-        Active = _tools[ToolId.Move];
+        Active = _tools[_selection.Selected];
         Active.Activate(_context);
-        foreach (var group in Rail)
-            _lastUsedInGroup[group.Key] = group.Primary;
+        _selection.SelectedChanged += OnSelectionChanged;
+    }
+
+    private void OnSelectionChanged(object? sender, EventArgs e)
+    {
+        if (Active.Id == _selection.Selected)
+            return;
+        Active.Deactivate();
+        Active = _tools[_selection.Selected];
+        Active.Activate(_context);
+        ActiveChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>
@@ -158,6 +181,21 @@ public sealed class ToolManager
         _attached = false;
     }
 
+    /// <summary>
+    /// Releases the rail's commands, stops following the session's selection and releases every controller's
+    /// hold on the shared options. Idempotent.
+    /// </summary>
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+        _disposed = true;
+        Detach();
+        _selection.SelectedChanged -= OnSelectionChanged;
+        foreach (var tool in _tools.Values)
+            (tool as IDisposable)?.Dispose();
+    }
+
     private Task StepActiveBrush(int direction)
     {
         if (Active.Options is BrushOptionsViewModel brush)
@@ -184,13 +222,7 @@ public sealed class ToolManager
     {
         if (Active.Id == id)
             return;
-        Active.Deactivate();
-        Active = _tools[id];
-        Active.Activate(_context);
-        foreach (var group in Rail)
-            if (group.Variants.Contains(id))
-                _lastUsedInGroup[group.Key] = id;
-        ActiveChanged?.Invoke(this, EventArgs.Empty);
+        _selection.Select(id);
     }
 
     /// <summary>
@@ -198,7 +230,7 @@ public sealed class ToolManager
     /// and otherwise the one this group was last left on. The rail reads it to keep each slot's icon and
     /// tooltip naming the variant actually in force, which through v0.5 they did not.
     /// </summary>
-    public ToolId CurrentInGroup(string key) => _lastUsedInGroup.TryGetValue(key, out var id) ? id : Active.Id;
+    public ToolId CurrentInGroup(string key) => _selection.LastUsedIn(key) ?? Active.Id;
 
     /// <summary>
     /// Abandon whatever gesture the active tool has open — a half-drawn marquee, a live stroke, a move
@@ -237,7 +269,7 @@ public sealed class ToolManager
         if (group.Variants.Contains(Active.Id))
             CycleGroup(key);
         else
-            Select(_lastUsedInGroup[key]);
+            Select(_selection.LastUsedIn(key) ?? group.Primary);
     }
 
     /// <summary>Advance to the next variant, wrapping. Used by the chord path and the D1 rail flyout.</summary>
@@ -249,6 +281,9 @@ public sealed class ToolManager
         var current = group.Variants.IndexOf(Active.Id);
         Select(group.Variants[(current + 1) % group.Variants.Length]);
     }
+
+    /// <summary>The rail's groups, one list for every manager and for <see cref="ToolSelection"/>.</summary>
+    internal static readonly ImmutableArray<ToolGroup> RailGroups = BuildRail();
 
     private static ImmutableArray<ToolGroup> BuildRail() =>
         [
