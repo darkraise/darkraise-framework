@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Dfp;
+using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Formats.Wic;
 using Darkraise.Imaging.Scheduling;
 
@@ -21,6 +22,7 @@ namespace Darkraise.Imaging.Documents
         {
             ArgumentNullException.ThrowIfNull(document);
             ArgumentNullException.ThrowIfNull(path);
+            var effective = options ?? new DfpSaveOptions();
 
             var tcs = new TaskCompletionSource<SaveResult>(TaskCreationOptions.RunContinuationsAsynchronously);
             _runtime.Workers.Enqueue(
@@ -40,12 +42,24 @@ namespace Darkraise.Imaging.Documents
                             {
                                 using (var wic = new WicFactory())
                                 {
-                                    var writer = new DfpWriter(new WicEncoder(wic), _runtime.Store, _runtime.Color);
+                                    var encoder = new WicEncoder(wic);
+                                    // The host's flattened copy goes first (modder-adoption spec §3.2,
+                                    // D-MA10): it reads the same pinned revision the .dfp will hold, so an
+                                    // edit landing meanwhile is in neither file, and a throw here leaves
+                                    // the .dfp and the save point exactly as they were.
+                                    string? fingerprint = null;
+                                    if (effective.WriteFlattened is { } writeFlattened)
+                                    {
+                                        var flattened = new ExportService(encoder, _runtime.Color).FlattenToRgba8(pinned, ct);
+                                        fingerprint = writeFlattened(flattened, ct);
+                                    }
+                                    var writer = new DfpWriter(encoder, _runtime.Store, _runtime.Color);
                                     result = writer.Write(
                                         ms,
                                         pinned,
-                                        options ?? new DfpSaveOptions(),
+                                        effective,
                                         document.UnknownNodes,
+                                        fingerprint,
                                         progress,
                                         ct
                                     );
