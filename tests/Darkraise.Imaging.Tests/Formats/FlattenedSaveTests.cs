@@ -9,6 +9,7 @@ using Darkraise.Imaging.Formats.Dfp;
 using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Gpu;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Scheduling;
 using Darkraise.Imaging.Tiles;
 using Xunit;
 
@@ -101,7 +102,9 @@ public sealed class FlattenedSaveTests
     [Fact]
     public async Task TheCallback_RunsOnAnEngineWorker_OverThePinnedRevision_WhileAnEditLandsMidSave()
     {
-        await using var engine = NewEngine();
+        // Two workers at least: the save's Background worker blocks inside the callback on a Refine-lane
+        // command, and that command needs a second worker to run on.
+        await using var engine = NewEngine(workers: 2);
         var doc = await NewDocumentAsync(engine);
         await doc.ExecuteAsync(new PaintTileCommand(new TileIndex(0, 0), 10, 20, 30), ct: Ct);
         string path = TempDfp();
@@ -320,6 +323,67 @@ public sealed class FlattenedSaveTests
         {
             File.Delete(plain);
             File.Delete(nulled);
+        }
+    }
+
+    // TrySetException runs before the save job's finally, so the test waits for a Background job queued
+    // behind the save on the one worker: it can only start once the save job has fully returned.
+    private static async Task AfterTheSaveJobReturnsAsync(EngineRuntime engine)
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        engine.Workers.Enqueue(EngineJob.FromAction(JobLane.Background, _ => done.SetResult()));
+        await done.Task.WaitAsync(HangGuard.Timeout, Ct);
+    }
+
+    [Theory]
+    [InlineData("refusal")]
+    [InlineData("io")]
+    [InlineData("cancel")]
+    public async Task AFailingCallback_ReleasesThePinnedRevision(string failure)
+    {
+        await using var engine = EngineRuntime.Create(
+            new EngineOptions
+            {
+                WorkerThreads = 1,
+                Gpu = GpuMode.Off,
+                Recovery = new RecoveryOptions { Enabled = false },
+            }
+        );
+        var doc = await NewDocumentAsync(engine);
+        await doc.ExecuteAsync(new PaintTileCommand(new TileIndex(0, 0), 10, 20, 30), ct: Ct);
+        var revision = doc.CurrentRevision;
+        int refs = revision.RefCount;
+        int refsInsideCallback = 0;
+        string path = TempDfp();
+        try
+        {
+            await Assert.ThrowsAnyAsync<Exception>(() =>
+                engine.Documents.SaveAsync(
+                    doc,
+                    path,
+                    Writing(
+                        (_, _) =>
+                        {
+                            refsInsideCallback = revision.RefCount;
+                            throw failure switch
+                            {
+                                "refusal" => new SaveRefusedException("Too large."),
+                                "io" => new IOException("The disk is full."),
+                                _ => new OperationCanceledException(),
+                            };
+                        }
+                    ),
+                    ct: Ct
+                )
+            );
+            await AfterTheSaveJobReturnsAsync(engine);
+
+            Assert.Equal(refs + 1, refsInsideCallback);
+            Assert.Equal(refs, revision.RefCount);
+        }
+        finally
+        {
+            File.Delete(path);
         }
     }
 }
