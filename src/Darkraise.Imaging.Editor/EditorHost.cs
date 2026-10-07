@@ -4,15 +4,12 @@ using Darkraise.Win32UI.Controls;
 namespace Darkraise.Imaging.Editor;
 
 /// <summary>
-/// What an application gives the editor (editor spec §3.2, §10.3): its documents, its settings, how to
-/// report, where dialogs open, and the window services the editor's keys and layout need. Every member is
-/// required, so a host cannot forget one and inherit a silent default.
+/// What an application gives the editor (editor spec §3.2, §10.3): its settings, how to report, where dialogs
+/// open, and the window services the editor's keys and layout need; each workspace takes its documents itself
+/// (spec D-MA9). Every member is required, so a host cannot forget one and inherit a silent default.
 /// </summary>
 public sealed record EditorHost
 {
-    /// <summary>The open documents and which is active; the host owns both.</summary>
-    public required IEditorDocuments Documents { get; init; }
-
     public required IEditorSettingsStore Settings { get; init; }
 
     /// <summary>A failure the person must read.</summary>

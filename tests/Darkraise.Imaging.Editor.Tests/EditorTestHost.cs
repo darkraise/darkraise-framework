@@ -24,7 +24,6 @@ internal sealed class EditorTestHost : IAsyncDisposable
         Engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var host = new EditorHost
         {
-            Documents = Documents,
             Settings = Settings,
             ReportError = Errors.Add,
             ReportWarning = Warnings.Add,
