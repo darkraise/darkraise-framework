@@ -181,4 +181,30 @@ public sealed class DocumentSavePortTests
         Assert.Equal(new DfpSaveOptions?[] { null, options }, fake.Options);
         Assert.True(outcome.IsSaved);
     }
+
+    // A host opens a sidecar through the open port and builds its EditorDocument over the game file's
+    // path (spec §3.2): the fingerprint reaches it through the surface, and the path is whatever it says.
+    [Fact]
+    public async Task AReopenedSidecar_ExposesItsFingerprint_ThroughTheSurface_WhateverPathTheHostGivesIt()
+    {
+        await using var h = new EditorTestHost();
+        var document = await OpenDirtyAsync(h);
+        Assert.Null(document.SourceFingerprint);
+        string sidecar = Path.Combine(h.TempPath, "texture.tex.dfp");
+        Assert.True((await document.Surface.Save.SaveAsync(sidecar, Writing((_, _) => "sha256:game"), null, Ct)).IsSaved);
+
+        var reopened = await h.OpenAsync(sidecar);
+        var overGameFile = new EditorDocument(
+            reopened.Surface,
+            "texture.tex",
+            Path.Combine(h.TempPath, "texture.tex"),
+            null,
+            a => a()
+        );
+
+        Assert.Equal("sha256:game", reopened.Surface.SourceFingerprint);
+        Assert.Equal("sha256:game", reopened.SourceFingerprint);
+        Assert.Equal("sha256:game", overGameFile.SourceFingerprint);
+        Assert.Equal(Path.Combine(h.TempPath, "texture.tex"), overGameFile.FilePath);
+    }
 }

@@ -146,6 +146,7 @@ public sealed class DocumentSurface : IDocumentSurface, IDisposable
     public ColorDepth Depth => _document.CurrentRevision.Depth;
     public ColorProfileId Profile => _document.CurrentRevision.Profile;
     public bool IsDirty => _document.History.IsDirty;
+    public string? SourceFingerprint => _document.SourceFingerprint;
     public ILayerTreeSource Layers => _layers;
     public ILayerEditPort Edit => _edit;
     public ILayerThumbnailRenderer Thumbnails => _document.Thumbnails;

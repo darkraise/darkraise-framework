@@ -229,4 +229,11 @@ public sealed class EditorDocumentTests
         Assert.Same(surface, workspace.Surface);
         Assert.Equal(1.0, workspace.View.Scale); // opens at 100%
     }
+
+    [Fact]
+    public void SourceFingerprint_ComesFromTheSurface()
+    {
+        Assert.Null(New(new FakeDocumentSurface()).SourceFingerprint);
+        Assert.Equal("fp", New(new FakeDocumentSurface { SourceFingerprint = "fp" }).SourceFingerprint);
+    }
 }
