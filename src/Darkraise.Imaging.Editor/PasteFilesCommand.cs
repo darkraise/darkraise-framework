@@ -51,7 +51,15 @@ public sealed record PasteFilesOutcome(PasteFilesStatus Status, int Pasted, int 
 /// would leak every file but the last.
 /// </para>
 /// </summary>
-public sealed class PasteFilesCommand(IPlaceSourcePort sources, OperationTracker? operations = null)
+/// <param name="needsDevelopMessage">
+/// What a camera raw file reports instead of the engine's own sentence, for a host that hides Develop and so
+/// cannot offer the step the engine's sentence names (spec §3.4). Null keeps the engine's.
+/// </param>
+public sealed class PasteFilesCommand(
+    IPlaceSourcePort sources,
+    OperationTracker? operations = null,
+    string? needsDevelopMessage = null
+)
 {
     public async Task<PasteFilesOutcome> ExecuteAsync(
         IDocumentSurface document,
@@ -119,7 +127,8 @@ public sealed class PasteFilesCommand(IPlaceSourcePort sources, OperationTracker
                 // still land — discarding work that succeeded because something unrelated to it did not
                 // would be the worse answer.
                 failed++;
-                firstFailure ??= ex.Message;
+                firstFailure ??=
+                    ex is NeedsDevelopException && needsDevelopMessage is not null ? needsDevelopMessage : ex.Message;
             }
         }
 

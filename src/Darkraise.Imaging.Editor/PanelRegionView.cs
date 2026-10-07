@@ -52,7 +52,11 @@ public static class PanelRegionView
 
     public const int DefaultExtentPx = 280;
 
-    public static PanelRegion Build()
+    /// <param name="includeDevelop">
+    /// False for a session that hides Develop (spec §3.4): the Develop group is built, so the record stays
+    /// whole, but never joins the column and never shows.
+    /// </param>
+    public static PanelRegion Build(bool includeDevelop = true)
     {
         var developHost = new Panel();
         var layersHost = new Panel();
@@ -68,7 +72,8 @@ public static class PanelRegionView
         // where Layers sits in the editor rather than under the panels it replaces. Hidden until then:
         // the Layers view is what the window opens in, and a group with no develop session behind it has
         // nothing to show.
-        groups.AddPane("Develop", developHost, startOpen: true);
+        if (includeDevelop)
+            groups.AddPane("Develop", developHost, startOpen: true);
         groups.AddPane("Layers", layersHost, startOpen: true);
         groups.AddPane("History", historyHost, startOpen: true);
         groups.AddPane("Color", colorHost, startOpen: true);
@@ -81,12 +86,21 @@ public static class PanelRegionView
         // menu's per-group toggles drive those directly: with every group in one DockPane, toggling
         // a group can only mean opening and closing its Collapsible. Read back by index rather than
         // rebuilt by hand so the AddPane calls above stay the single declaration of each group.
-        var developGroup = (Collapsible)groups.Children[0];
-        var layersGroup = (Collapsible)groups.Children[1];
-        var historyGroup = (Collapsible)groups.Children[2];
-        var colorGroup = (Collapsible)groups.Children[3];
-        var propertiesGroup = (Collapsible)groups.Children[4];
-        var adjustmentsGroup = (Collapsible)groups.Children[5];
+        int first = includeDevelop ? 1 : 0;
+        var developGroup = includeDevelop
+            ? (Collapsible)groups.Children[0]
+            : new Collapsible
+            {
+                HeaderSize = CollapsibleHeaderSize.Large,
+                Title = "Develop",
+                Content = developHost,
+                IsOpen = true,
+            };
+        var layersGroup = (Collapsible)groups.Children[first];
+        var historyGroup = (Collapsible)groups.Children[first + 1];
+        var colorGroup = (Collapsible)groups.Children[first + 2];
+        var propertiesGroup = (Collapsible)groups.Children[first + 3];
+        var adjustmentsGroup = (Collapsible)groups.Children[first + 4];
 
         // StackLayout skips invisible children when it measures and arranges, so this genuinely takes
         // the group out of the column rather than leaving an empty header behind. Visible, not IsOpen:
