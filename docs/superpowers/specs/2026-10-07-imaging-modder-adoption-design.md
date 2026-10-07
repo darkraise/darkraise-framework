@@ -207,8 +207,10 @@ lets §5.1 skip the modder (§1.5); a task that needs to break it stops and asks
 - The three `FileFormat` switches need no `Plugin` arm: metadata extraction runs only on the WIC path, which a
   plug-in decode never takes, and the export dialog switches over the fixed export targets. The plan proves each
   unreachable with a test rather than adding a dead arm.
-- The editor's Open and Place file dialogs list the catalogue's extensions, so a host's plug-in extensions appear in
-  them without further work; the plan confirms that against the dialogs' filter code.
+- The editor has no Open or Place file dialog of its own: `EditorHost` offers only `PickExportPath`
+  (`EditorHost.cs:27`), and nothing under `src/Darkraise.Imaging.Editor` reads the catalogue. Choosing a file to open
+  is the host's, so a host lists its plug-in extensions in its own picker (Part B, §9.3); darkfoto's Open filter is a
+  constant of its own (`DarkfotoApplication.cs:29-35`). Corrected while planning 3a-1.
 
 ### 3.2 Flattened pixels, and a save that writes a flattened copy
 
