@@ -1,6 +1,7 @@
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Formats.Export;
+using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Editor.Testing.Fakes;
 
@@ -58,5 +59,18 @@ public sealed class FakeExportPort : IExportPort
         if (ExportBehavior is { } behavior)
             return behavior(path, settings, progress, ct);
         return ExportFailure is null ? Task.FromResult(ExportResult) : Task.FromException<ExportResult>(ExportFailure);
+    }
+
+    /// <summary>What <see cref="FlattenToRgba8Async"/> hands back: a 4×4 transparent picture unless a test sets one.</summary>
+    public FlattenedImage Flattened { get; set; } = new(new SizeI(4, 4), new byte[4 * 4 * 4]);
+
+    public int FlattenCalls { get; private set; }
+
+    public Exception? FlattenFailure { get; set; }
+
+    public Task<FlattenedImage> FlattenToRgba8Async(CancellationToken ct = default)
+    {
+        FlattenCalls++;
+        return FlattenFailure is null ? Task.FromResult(Flattened) : Task.FromException<FlattenedImage>(FlattenFailure);
     }
 }

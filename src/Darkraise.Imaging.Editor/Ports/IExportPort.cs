@@ -21,4 +21,11 @@ public interface IExportPort
     );
 
     Task<long> EstimateSizeAsync(ExportSettings settings, CancellationToken ct);
+
+    /// <summary>
+    /// The document's flattened picture as 8-bit straight RGBA in sRGB (modder-adoption spec §3.2): the
+    /// same composite, colour conversion and depth reduction an export runs, over the current revision,
+    /// off the calling thread. A host that keeps its own file format encodes from this.
+    /// </summary>
+    Task<FlattenedImage> FlattenToRgba8Async(CancellationToken ct = default);
 }
