@@ -160,4 +160,27 @@ public sealed class PanelRegionTests
         Assert.True(region.PropertiesGroup.IsOpen);
         Assert.False(region.AdjustmentsGroup.IsOpen);
     }
+
+    [Fact]
+    public void WithoutDevelop_TheRegionHoldsNoDevelopGroup()
+    {
+        var region = PanelRegionView.Build(includeDevelop: false);
+
+        Assert.Equal(5, region.Groups.Children.Count);
+        Assert.DoesNotContain(region.Groups.Children, c => ReferenceEquals(c, region.DevelopGroup));
+        Assert.Same(region.LayersGroup, region.Groups.Children[0]);
+        Assert.Same(region.AdjustmentsGroup, region.Groups.Children[4]);
+        Assert.False(region.DevelopGroup.Visible);
+        Assert.Same(region.DevelopHost, region.DevelopGroup.Content);
+    }
+
+    [Fact]
+    public void WithDevelop_TheDevelopGroupComesFirst()
+    {
+        var region = PanelRegionView.Build();
+
+        Assert.Equal(6, region.Groups.Children.Count);
+        Assert.Same(region.DevelopGroup, region.Groups.Children[0]);
+        Assert.Same(region.LayersGroup, region.Groups.Children[1]);
+    }
 }
