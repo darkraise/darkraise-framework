@@ -54,6 +54,17 @@ public sealed class RawDecoderSeamTests
     }
 
     [Fact]
+    public async Task WithNoDecoder_ARawOpenFailsBeforeTheFileIsRead()
+    {
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        string missing = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-missing-{Guid.NewGuid():N}.arw");
+
+        await Assert.ThrowsAsync<CodecUnavailableException>(() =>
+            engine.Documents.OpenRawAsync(missing, ct: TestContext.Current.CancellationToken)
+        );
+    }
+
+    [Fact]
     public async Task WithNoPlugin_AWebPOpenIsCodecUnavailable()
     {
         await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
