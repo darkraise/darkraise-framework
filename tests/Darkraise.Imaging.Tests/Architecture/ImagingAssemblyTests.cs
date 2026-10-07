@@ -24,20 +24,24 @@ public sealed class ImagingAssemblyTests
     [Fact]
     public void ReferencesOnlyDotNet()
     {
-        var offenders = Imaging
-            .GetReferencedAssemblies()
-            .Select(a => a.Name ?? "")
-            .Where(name =>
-                !(
-                    name == "System"
-                    || name.StartsWith("System.", StringComparison.Ordinal)
-                    || name.StartsWith("Microsoft.Win32.", StringComparison.Ordinal)
-                    || name == "netstandard"
-                )
-            );
+        var names = Imaging.GetReferencedAssemblies().Select(a => a.Name ?? "").ToList();
 
-        Assert.Empty(offenders);
+        Assert.NotEmpty(names);
+        Assert.All(names, name => Assert.True(IsInSharedFramework(name), $"{name} is not in the shared framework"));
     }
+
+    // The running shared framework's directory, not a name prefix: a NuGet package named System.* (System.Drawing.Common)
+    // carries the same public key token as the framework's own assemblies, so neither prefix nor token tells them apart.
+    private static bool IsInSharedFramework(string assemblyName) =>
+        File.Exists(Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), assemblyName + ".dll"));
+
+    [Theory]
+    [InlineData("System.Runtime", true)]
+    [InlineData("netstandard", true)]
+    [InlineData("System.Collections.Immutable", true)]
+    [InlineData("System.Drawing.Common", false)]
+    public void TheSharedFrameworkCheck_RefusesANuGetPackageNamedSystem(string name, bool expected) =>
+        Assert.Equal(expected, IsInSharedFramework(name));
 
     [Fact]
     public void GrantsInternalsOnlyToTheAllowedAssemblies()
