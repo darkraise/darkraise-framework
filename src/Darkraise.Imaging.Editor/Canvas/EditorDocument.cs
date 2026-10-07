@@ -71,6 +71,13 @@ public sealed class EditorDocument : ObservableObject, IAsyncDisposable
     /// <summary>Doc 16 seam S8: stored in v1, consumed by Library mode in v2.</summary>
     public SourceContext? Source { get; }
 
+    /// <summary>
+    /// The fingerprint of the file the surface was read from (modder-adoption spec D-MA6), or null.
+    /// Independent of <see cref="FilePath"/>, which a host may point at another file, such as the game
+    /// file a .dfp sidecar belongs to.
+    /// </summary>
+    public string? SourceFingerprint => Surface.SourceFingerprint;
+
     public IFrameSource? Frames => _frames;
 
     public CanvasViewState View

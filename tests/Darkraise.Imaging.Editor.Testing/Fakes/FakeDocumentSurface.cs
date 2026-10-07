@@ -30,6 +30,7 @@ public sealed class FakeDocumentSurface : IDocumentSurface
     public ColorDepth Depth { get; set; } = ColorDepth.Bpc8;
     public ColorProfileId Profile { get; set; } = ColorProfileId.SRgb;
     public bool IsDirty { get; set; }
+    public string? SourceFingerprint { get; set; }
     public FakeLayerTreeSource LayerTree { get; set; } = new();
     public FakeLayerEditPort EditPort { get; set; } = new();
     public FakeHistoryFeed HistoryFeed { get; set; } = new();

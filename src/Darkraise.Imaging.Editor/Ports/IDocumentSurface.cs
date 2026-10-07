@@ -39,6 +39,13 @@ public interface IDocumentSurface
     bool IsDirty { get; }
 
     /// <summary>
+    /// The <c>sourceFingerprint</c> the .dfp this document was opened from carried (modder-adoption spec
+    /// D-MA6), or null. File provenance, not document state: fixed at open, never undone. A host that
+    /// keeps a flattened copy beside the .dfp compares it with that copy before trusting the layers.
+    /// </summary>
+    string? SourceFingerprint { get; }
+
+    /// <summary>
     /// Raised on an ENGINE thread whenever the history log moves (History/HistoryLog.cs:146).
     /// Subscribers must marshal to the UI thread before touching a control or a view-model.
     /// </summary>
