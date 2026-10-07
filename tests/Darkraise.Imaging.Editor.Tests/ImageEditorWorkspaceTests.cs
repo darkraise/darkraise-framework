@@ -60,4 +60,16 @@ public sealed class ImageEditorWorkspaceTests
         Assert.True(mine.Surface.Selection.HasSelection);
         Assert.False(elsewhere.Surface.Selection.HasSelection);
     }
+
+    [Fact]
+    public async Task TheWorkspaceCarriesItsCommandsAndExportAs()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+
+        Assert.True(workspace.Commands.IsRegistered(CommandId.ZoomFit));
+        Assert.True(workspace.Commands.IsRegistered(CommandId.ImageSize));
+        await workspace.ShowExportDialogAsync(TestContext.Current.CancellationToken);
+        Assert.Empty(h.Errors);
+    }
 }
