@@ -1,6 +1,9 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Darkraise.Imaging.Memory;
+using Darkraise.Imaging.Recovery;
+using Darkraise.Imaging.Scheduling;
 using Darkraise.Imaging.Testing;
 using Xunit;
 
@@ -74,5 +77,19 @@ public sealed class ImagingAssemblyTests
         var result = assets.Register.CheckCompleteness(assets.Root);
 
         Assert.True(result.Ok, string.Join(Environment.NewLine, result.Problems));
+    }
+
+    [Fact]
+    public void NoEngineInternalTakesTheApplicationNameAsAnOptionalArgument()
+    {
+        var types = new[] { typeof(ScratchFile), typeof(WorkerPool), typeof(StorageHygiene) };
+        var parameters = types
+            .SelectMany(t => t.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
+            .SelectMany(c => c.GetParameters())
+            .Where(p => p.Name == "applicationName")
+            .ToList();
+
+        Assert.Equal(3, parameters.Count);
+        Assert.DoesNotContain(parameters, p => p.IsOptional);
     }
 }

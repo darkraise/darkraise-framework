@@ -15,7 +15,7 @@ public sealed class WorkerPoolTests
     [Fact]
     public async Task InteractiveJob_PreemptsSlicedBackgroundJob()
     {
-        using var pool = new WorkerPool(threadCount: 1); // single worker forces interleaving
+        using var pool = new WorkerPool(threadCount: 1, ImagingProcess.DefaultApplicationName); // single worker forces interleaving
         var order = new List<string>();
         var gate = new SemaphoreSlim(0);
         using var interactiveEnqueued = new ManualResetEventSlim(false);
@@ -113,7 +113,7 @@ public sealed class WorkerPoolTests
     [Fact]
     public async Task CancelledJob_IsSkippedWithoutRunning()
     {
-        using var pool = new WorkerPool(threadCount: 1);
+        using var pool = new WorkerPool(threadCount: 1, ImagingProcess.DefaultApplicationName);
         using var cts = new CancellationTokenSource();
         var blocker = new SemaphoreSlim(0);
         var ran = false;
@@ -128,7 +128,7 @@ public sealed class WorkerPoolTests
     [Fact]
     public void HasQueuedWork_ReflectsLaneState()
     {
-        using var pool = new WorkerPool(threadCount: 1);
+        using var pool = new WorkerPool(threadCount: 1, ImagingProcess.DefaultApplicationName);
         var blocker = new SemaphoreSlim(0);
         var started = new SemaphoreSlim(0);
         pool.Enqueue(

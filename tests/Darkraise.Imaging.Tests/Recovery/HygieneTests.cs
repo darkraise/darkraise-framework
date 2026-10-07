@@ -24,7 +24,7 @@ public sealed class HygieneTests
         HygieneFixtures.LiveSessionWithHeldLock(recDir, scratchDir, sessionId: "live02", out var liveLock);
         try
         {
-            new StorageHygiene(recDir, scratchDir, new RecoveryOptions()).Sweep();
+            new StorageHygiene(recDir, scratchDir, new RecoveryOptions(), ImagingProcess.DefaultApplicationName).Sweep();
 
             Assert.False(Directory.Exists(Path.Combine(recDir, "dead01"))); // dead session store removed
             Assert.False(File.Exists(Path.Combine(scratchDir, "darkraise-imaging-scratch-dead01.dat")));
@@ -49,7 +49,7 @@ public sealed class HygieneTests
         try
         {
             var raised = new List<StorageHealthKind>();
-            var hyg = new StorageHygiene(recDir, recDir, new RecoveryOptions());
+            var hyg = new StorageHygiene(recDir, recDir, new RecoveryOptions(), ImagingProcess.DefaultApplicationName);
             hyg.StorageHealthChanged += e => raised.Add(e.Kind);
 
             hyg.CheckLowDisk();
@@ -74,7 +74,12 @@ public sealed class HygieneTests
             string sessionDir = HygieneFixtures.DeadSessionWithDirtyStore(recDir, "dirty-fresh", out var docGuid);
             string docDir = Path.Combine(sessionDir, docGuid.ToString("N"));
 
-            new StorageHygiene(recDir, recDir, new RecoveryOptions { RecoveryRetentionDays = 14 }).Sweep();
+            new StorageHygiene(
+                recDir,
+                recDir,
+                new RecoveryOptions { RecoveryRetentionDays = 14 },
+                ImagingProcess.DefaultApplicationName
+            ).Sweep();
 
             Assert.True(Directory.Exists(docDir));
         }
@@ -95,7 +100,12 @@ public sealed class HygieneTests
 
             // RecoveryRetentionDays = 0: any positive age at all counts as expired, so this fresh-but-
             // dirty store is still removable — no filesystem-timestamp backdating needed.
-            new StorageHygiene(recDir, recDir, new RecoveryOptions { RecoveryRetentionDays = 0 }).Sweep();
+            new StorageHygiene(
+                recDir,
+                recDir,
+                new RecoveryOptions { RecoveryRetentionDays = 0 },
+                ImagingProcess.DefaultApplicationName
+            ).Sweep();
 
             Assert.False(Directory.Exists(docDir));
         }
@@ -136,7 +146,12 @@ public sealed class HygieneTests
             // Enough once the clean store is gone, not before: proves clean data is what pays for the cap.
             long cap = dirtyBytes + 1;
             var raised = new List<StorageHealthKind>();
-            var hyg = new StorageHygiene(recDir, recDir, new RecoveryOptions { MaxRecoveryStoreBytes = cap });
+            var hyg = new StorageHygiene(
+                recDir,
+                recDir,
+                new RecoveryOptions { MaxRecoveryStoreBytes = cap },
+                ImagingProcess.DefaultApplicationName
+            );
             hyg.StorageHealthChanged += e => raised.Add(e.Kind);
 
             hyg.Sweep();
@@ -163,7 +178,12 @@ public sealed class HygieneTests
 
             long cap = Math.Max(1, dirtyBytes - 1); // strictly less than the dirty store alone
             var raised = new List<StorageHealthKind>();
-            var hyg = new StorageHygiene(recDir, recDir, new RecoveryOptions { MaxRecoveryStoreBytes = cap });
+            var hyg = new StorageHygiene(
+                recDir,
+                recDir,
+                new RecoveryOptions { MaxRecoveryStoreBytes = cap },
+                ImagingProcess.DefaultApplicationName
+            );
             hyg.StorageHealthChanged += e => raised.Add(e.Kind);
 
             hyg.Sweep();
@@ -194,7 +214,12 @@ public sealed class HygieneTests
 
                 long cap = Math.Max(1, liveBytes - 1); // less than the live store alone
                 var raised = new List<StorageHealthKind>();
-                var hyg = new StorageHygiene(recDir, scratchDir, new RecoveryOptions { MaxRecoveryStoreBytes = cap });
+                var hyg = new StorageHygiene(
+                    recDir,
+                    scratchDir,
+                    new RecoveryOptions { MaxRecoveryStoreBytes = cap },
+                    ImagingProcess.DefaultApplicationName
+                );
                 hyg.StorageHealthChanged += e => raised.Add(e.Kind);
 
                 hyg.Sweep();
@@ -231,7 +256,7 @@ public sealed class HygieneTests
             for (int i = 0; i < 65; i++)
                 store.WriteSnapshot(revision, lastSnapshotted: null);
 
-            var hyg = new StorageHygiene(dir, dir, new RecoveryOptions());
+            var hyg = new StorageHygiene(dir, dir, new RecoveryOptions(), ImagingProcess.DefaultApplicationName);
             Assert.True(hyg.ShouldCompact(store));
         }
         finally
@@ -251,7 +276,7 @@ public sealed class HygieneTests
             var store = new RecoveryStore(dir, Guid.NewGuid());
             store.WriteSnapshot(revision, lastSnapshotted: null);
 
-            var hyg = new StorageHygiene(dir, dir, new RecoveryOptions());
+            var hyg = new StorageHygiene(dir, dir, new RecoveryOptions(), ImagingProcess.DefaultApplicationName);
             Assert.False(hyg.ShouldCompact(store));
         }
         finally
@@ -281,7 +306,7 @@ public sealed class HygieneTests
             Directory.SetCreationTimeUtc(aged, backdated);
             Directory.SetLastWriteTimeUtc(aged, backdated);
 
-            new StorageHygiene(recDir, scratchDir, new RecoveryOptions()).Sweep();
+            new StorageHygiene(recDir, scratchDir, new RecoveryOptions(), ImagingProcess.DefaultApplicationName).Sweep();
 
             Assert.True(Directory.Exists(fresh)); // nascent session: protected by the grace window
             Assert.False(Directory.Exists(aged)); // aged-out empty husk: reclaimed
@@ -311,7 +336,7 @@ public sealed class HygieneTests
             File.SetCreationTimeUtc(aged, backdated);
             File.SetLastWriteTimeUtc(aged, backdated);
 
-            new StorageHygiene(recDir, scratchDir, new RecoveryOptions()).Sweep();
+            new StorageHygiene(recDir, scratchDir, new RecoveryOptions(), ImagingProcess.DefaultApplicationName).Sweep();
 
             Assert.True(File.Exists(fresh)); // nascent session's scratch: protected
             Assert.False(File.Exists(aged)); // abandoned scratch: reclaimed

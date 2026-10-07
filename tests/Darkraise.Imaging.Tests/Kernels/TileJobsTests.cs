@@ -12,7 +12,7 @@ public sealed class TileJobsTests
     [Fact]
     public void ForEachTile_VisitsEveryCoveredTileExactlyOnce()
     {
-        using var pool = new WorkerPool(4);
+        using var pool = new WorkerPool(4, ImagingProcess.DefaultApplicationName);
         var visits = new ConcurrentDictionary<TileIndex, int>();
         TileJobs.ForEachTile(
             pool,
@@ -33,7 +33,7 @@ public sealed class TileJobsTests
     public void Output_IsIdenticalAcrossWorkerCounts(int workers)
     {
         // Deterministic per-tile output into disjoint regions → hash must not depend on thread count.
-        using var pool = new WorkerPool(workers);
+        using var pool = new WorkerPool(workers, ImagingProcess.DefaultApplicationName);
         var output = new byte[16 * 16]; // one byte per tile of a 4096² region
         TileJobs.ForEachTile(
             pool,
@@ -58,7 +58,7 @@ public sealed class TileJobsTests
     [Fact]
     public void Cancellation_StopsAtTileGranularityWithOce()
     {
-        using var pool = new WorkerPool(2);
+        using var pool = new WorkerPool(2, ImagingProcess.DefaultApplicationName);
         using var cts = new CancellationTokenSource();
         int processed = 0;
         Assert.Throws<OperationCanceledException>(() =>
@@ -88,7 +88,7 @@ public sealed class TileJobsTests
     [Fact]
     public void PreCancelledToken_ThrowsOceWithoutHanging()
     {
-        using var pool = new WorkerPool(2);
+        using var pool = new WorkerPool(2, ImagingProcess.DefaultApplicationName);
         using var cts = new CancellationTokenSource();
         cts.Cancel(); // cancelled BEFORE the call
         var run = Task.Run(() =>

@@ -16,7 +16,7 @@ public sealed class ScratchFileTests : IDisposable
     public void SpillAndReadBack_RoundTripsBytes()
     {
         var mm = new MemoryManager(512L * 1024 * 1024);
-        using var scratch = new ScratchFile(_dir, "session-a", mm);
+        using var scratch = new ScratchFile(_dir, "session-a", mm, ImagingProcess.DefaultApplicationName);
         var data = new byte[256 * 1024];
         new Random(7).NextBytes(data);
         long slot = scratch.Spill(data);
@@ -32,7 +32,7 @@ public sealed class ScratchFileTests : IDisposable
     public void FreedSlot_IsReusedForSameSizeClass()
     {
         var mm = new MemoryManager(512L * 1024 * 1024);
-        using var scratch = new ScratchFile(_dir, "session-b", mm);
+        using var scratch = new ScratchFile(_dir, "session-b", mm, ImagingProcess.DefaultApplicationName);
         long slot1 = scratch.Spill(new byte[64 * 1024]);
         scratch.Free(slot1);
         long slot2 = scratch.Spill(new byte[64 * 1024]);
@@ -43,7 +43,7 @@ public sealed class ScratchFileTests : IDisposable
     public void FileName_CarriesSessionId_ForOrphanHygiene()
     {
         var mm = new MemoryManager(512L * 1024 * 1024);
-        using var scratch = new ScratchFile(_dir, "session-xyz", mm);
+        using var scratch = new ScratchFile(_dir, "session-xyz", mm, ImagingProcess.DefaultApplicationName);
         Assert.Contains("session-xyz", Path.GetFileName(scratch.FilePath));
         Assert.True(File.Exists(scratch.FilePath));
     }
@@ -53,7 +53,7 @@ public sealed class ScratchFileTests : IDisposable
     {
         VerificationHooks.ResetForTests(new Dictionary<string, string?> { ["DARKRAISE_IMAGING_FAULT"] = "scratch.write=112:1" });
         var mm = new MemoryManager(512L * 1024 * 1024);
-        using var scratch = new ScratchFile(_dir, "session-c", mm);
+        using var scratch = new ScratchFile(_dir, "session-c", mm, ImagingProcess.DefaultApplicationName);
         var ex = Assert.Throws<ScratchStorageException>(() => scratch.Spill(new byte[64 * 1024]));
         Assert.Contains("scratch", ex.Message, StringComparison.OrdinalIgnoreCase);
         Assert.True(mm.SpillFrozen);
@@ -64,7 +64,7 @@ public sealed class ScratchFileTests : IDisposable
     public void MixedSizeSpills_NeverStraddleSegment_RoundTrip()
     {
         var mm = new MemoryManager(512L * 1024 * 1024);
-        using var scratch = new ScratchFile(_dir, "session-straddle", mm);
+        using var scratch = new ScratchFile(_dir, "session-straddle", mm, ImagingProcess.DefaultApplicationName);
 
         // A 64 KiB slot misaligns _tail so a later 512 KiB slot would straddle the 64 MiB
         // segment boundary (64 KiB + 130 x 512 KiB ~= 66.6 MiB > 64 MiB) unless the allocator

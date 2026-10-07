@@ -8,12 +8,7 @@ namespace Darkraise.Imaging.Recovery;
 // (EngineRuntime wiring). Every deletion this type performs is gated on SessionLock.IsDead first — a live
 // session (this process's own, or a concurrently running instance sharing the same directories) is never
 // touched, mirroring RecoveryManager.ScanAsync's own liveness filter.
-internal sealed class StorageHygiene(
-    string recoveryRoot,
-    string scratchRoot,
-    RecoveryOptions options,
-    string applicationName = ImagingProcess.DefaultApplicationName
-)
+internal sealed class StorageHygiene(string recoveryRoot, string scratchRoot, RecoveryOptions options, string applicationName)
 {
     private readonly string _scratchPrefix = ApplicationPaths.ScratchFilePrefix(applicationName);
     private const string ScratchSuffix = ".dat";
