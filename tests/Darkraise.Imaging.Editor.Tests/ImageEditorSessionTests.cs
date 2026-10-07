@@ -27,15 +27,20 @@ public sealed class ImageEditorSessionTests
     {
         await using var h = new EditorTestHost();
         var red = new ColorRgba(200, 10, 10, 255);
+        var green = new ColorRgba(10, 200, 10, 255);
         var blue = new ColorRgba(10, 10, 200, 255);
 
         h.Session.ToolColors.Foreground = red;
         Assert.Equal(red, h.Session.ColorModel.Foreground.Rgba);
+        h.Session.ColorModel.ApplySample(green);
+        Assert.Equal(green, h.Session.ToolColors.Foreground);
 
         h.Session.Dispose();
-        h.Session.ToolColors.Foreground = blue;
 
-        Assert.Equal(red, h.Session.ColorModel.Foreground.Rgba);
+        h.Session.ToolColors.Foreground = blue;
+        Assert.Equal(green, h.Session.ColorModel.Foreground.Rgba);
+        h.Session.ColorModel.ApplySample(red);
+        Assert.Equal(blue, h.Session.ToolColors.Foreground);
     }
 
     [Fact]
