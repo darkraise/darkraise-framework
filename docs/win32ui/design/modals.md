@@ -81,7 +81,7 @@ default footer button. Enter activates the default action (the visually primary 
 ### Do / Don't
 - **Do** keep one primary action per dialog. **Don't** offer two solid accent buttons side by side.
 - **Do** let the body scroll under a pinned footer. **Don't** let the dialog grow past 80% host height.
-- **Do** disable scrim dismissal while a form has unsaved edits. **Don't** silently discard input on scrim click.
+- **Do** disable scrim dismissal while a form has unsaved edits (`ModalDialog.ScrimCloses`). **Don't** silently discard input on scrim click.
 - **Do** open follow-up steps in the same dialog frame. **Don't** chain a second centered dialog on top of the first.
 
 ### D2D notes
