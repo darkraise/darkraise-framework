@@ -1,4 +1,5 @@
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Formats.Dfp;
 
 namespace Darkraise.Imaging.Editor.Ports;
 
@@ -55,4 +56,19 @@ public interface IDocumentSavePort
     /// inside SaveAsync); no caller of this port may clear one itself.
     /// </summary>
     Task<SaveOutcome> SaveAsync(string path, IProgress<OperationProgress>? progress = null, CancellationToken ct = default);
+
+    /// <summary>
+    /// The same save with <paramref name="options"/> (modder-adoption spec §3.2): a flattened copy
+    /// through <see cref="DfpSaveOptions.WriteFlattened"/>, and its fingerprint in the manifest. A
+    /// <see cref="SaveRefusedException"/> from the callback is <see cref="SaveOutcome.Refused"/>, an
+    /// <see cref="IOException"/> likewise, and a cancellation is <see cref="SaveOutcome.Cancelled"/>;
+    /// the save point does not move on any of them. No parameter is optional, so a call with a null
+    /// second argument still reaches the member above.
+    /// </summary>
+    Task<SaveOutcome> SaveAsync(
+        string path,
+        DfpSaveOptions options,
+        IProgress<OperationProgress>? progress,
+        CancellationToken ct
+    );
 }
