@@ -130,6 +130,11 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
 
     public bool Dismissible { get; set; } = true;
 
+    /// <summary>Asked on a scrim click of a <see cref="Dismissible"/> dialog; false keeps it open. A form
+    /// returns false while it holds unsaved edits (modals.md Do/Don't). Esc and the close × do not ask:
+    /// they are deliberate.</summary>
+    public Func<bool>? ScrimCloses { get; set; }
+
     /// <summary>Show the close (×) button in the top-right of the header.</summary>
     public bool ShowCloseButton
     {
@@ -939,7 +944,7 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
         // The close × is a real child control now (MS-30) — its own hit-testing, hover, cursor,
         // and OnClick handle dismissal; only the scrim click stays here. Suspended while busy.
         var card = CardRect(new Rectangle(0, 0, Width, Height));
-        if (Dismissible && !IsBusy && !Contains(card, x, y))
+        if (Dismissible && !IsBusy && !Contains(card, x, y) && (ScrimCloses?.Invoke() ?? true))
             RequestClose(DialogResult.Cancel);
     }
 }
