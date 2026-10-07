@@ -48,6 +48,9 @@ public sealed class DfpDevelopRoundTripTests
         return h;
     }
 
+    private static DevelopTestHarness RawDocumentWith(RawCameraColor camera, bool withRawDecoder) =>
+        RawDocumentWith(camera, withRawDecoder, "C:/photos/IMG_0001.ARW", new string('a', 64));
+
     private static DevelopTestHarness RawDocumentWith(RawCameraColor camera, bool withRawDecoder, string path, string sha256)
     {
         var h = withRawDecoder
@@ -675,12 +678,7 @@ public sealed class DfpDevelopRoundTripTests
     [Fact]
     public async Task ARawSectionWithNoPersistedCamera_AndNoDecoder_TakesTheUnusableCameraExit()
     {
-        using var h = RawDocumentWith(
-            ACorpusShapedCamera(),
-            withRawDecoder: false,
-            "C:/photos/IMG_0001.ARW",
-            new string('a', 64)
-        );
+        using var h = RawDocumentWith(ACorpusShapedCamera(), withRawDecoder: false);
         byte[] corpusBytes = RawTestCorpus.SonyArw();
         string corpusPath = RawTestCorpus.SonyArwPath();
         string corpusHash = Convert.ToHexStringLower(SHA256.HashData(corpusBytes));

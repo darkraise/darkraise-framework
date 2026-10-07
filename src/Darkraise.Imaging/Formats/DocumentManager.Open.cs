@@ -126,6 +126,9 @@ namespace Darkraise.Imaging.Documents
         )
         {
             ArgumentNullException.ThrowIfNull(path);
+            // Before the read and the hash: a build with no raw decoder refuses without touching the file.
+            var decoder =
+                _runtime.RawDecoder ?? throw new CodecUnavailableException("No camera raw decoder is available in this build.");
             progress?.Report(new OperationProgress(0.0, "Reading"));
             byte[] bytes = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
@@ -141,9 +144,6 @@ namespace Darkraise.Imaging.Documents
             TileDeltaSet delta;
             using (var sink = new Formats.Ingest.TileRasterSink(_runtime.Store))
             {
-                var decoder =
-                    _runtime.RawDecoder
-                    ?? throw new CodecUnavailableException("No camera raw decoder is available in this build.");
                 color = decoder.DecodeCameraSpace(bytes, sink, ct);
                 image = sink.Complete(out delta);
             }
