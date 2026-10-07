@@ -18,7 +18,7 @@ public static class CanvasFocus
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(returnFocus);
         Scopes.AddOrUpdate(scope, returnFocus);
-        return new Registration(scope);
+        return new Registration(scope, returnFocus);
     }
 
     /// <summary>
@@ -40,13 +40,18 @@ public static class CanvasFocus
         }
     }
 
-    private sealed class Registration(Control scope) : IDisposable
+    /// <summary>Removes its own entry only: a later registration of the same scope replaced it and outlives it.</summary>
+    private sealed class Registration(Control scope, Action returnFocus) : IDisposable
     {
         private Control? _scope = scope;
 
         public void Dispose()
         {
-            if (Interlocked.Exchange(ref _scope, null) is { } registered)
+            if (
+                Interlocked.Exchange(ref _scope, null) is { } registered
+                && Scopes.TryGetValue(registered, out var current)
+                && ReferenceEquals(current, returnFocus)
+            )
                 Scopes.Remove(registered);
         }
     }
