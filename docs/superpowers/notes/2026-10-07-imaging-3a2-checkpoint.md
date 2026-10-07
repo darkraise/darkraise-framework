@@ -115,5 +115,8 @@ predate this plan.
 - Row 41 stays at `verify`: `Desktop` passed inside the sequence at Task 33 and at this checkpoint, but two passing
   sequences do not remove Windows' foreground lock, so the owner should see repeat runs; a later failure would now name
   the window holding the foreground.
-- Deferred minors from the task reviews are in the ledger, among them: `VerificationHooks.Mark` reads its marks path
-  outside its lock and then again inside it, so a concurrent reload can make it throw (it predates this plan).
+- Deferred minors from the task reviews are in the ledger. The final review's fix wave closed the one that had to be
+  fixed (`VerificationHooks.Mark` now reads its marks path under its lock) and added a test for the sink's padded-stride
+  branch; what it left is listed in `final-fix-report.md`, among it a half-built workspace leaking into the session if
+  its constructor throws and `ImageEditorSession.Dispose` ignoring open workspaces (one doc sentence owed before
+  Part B).
