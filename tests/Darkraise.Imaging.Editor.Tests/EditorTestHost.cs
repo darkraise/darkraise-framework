@@ -68,15 +68,16 @@ internal sealed class EditorTestHost : IAsyncDisposable
     public ImageEditorWorkspace? Workspace { get; private set; }
 
     /// <summary>
-    /// Adds the session's workspace and follows the documents' active one into it, as a host does: the
-    /// host decides which document is active and the workspace shows it (editor spec §10.5).
+    /// Adds a workspace over <paramref name="documents"/> (the host's own list when null) and follows that
+    /// list's active document into it, as a host does (editor spec §10.5, spec D-MA9).
     /// </summary>
-    public ImageEditorWorkspace AddWorkspace()
+    public ImageEditorWorkspace AddWorkspace(IEditorDocuments? documents = null)
     {
-        var workspace = new ImageEditorWorkspace(Session);
+        var registry = documents ?? Documents;
+        var workspace = new ImageEditorWorkspace(Session, registry);
         workspace.Canvas.Width = 800;
         workspace.Canvas.Height = 600;
-        Documents.ActiveChanged += (_, _) => workspace.ActiveDocument = Documents.Active;
+        registry.ActiveChanged += (_, _) => workspace.ActiveDocument = registry.Active;
         Workspace = workspace;
         return workspace;
     }
@@ -87,15 +88,15 @@ internal sealed class EditorTestHost : IAsyncDisposable
 
     /// <summary>
     /// Opens <paramref name="path"/> through the engine's own open port and makes it the active document.
-    /// The camera-profile scan is the empty one, as a host with no raw files would have.
+    /// The camera-profile scan is the empty one, as a host with no raw files would have. It joins <paramref name="into"/>, or the host's own list when null.
     /// </summary>
-    public async Task<EditorDocument> OpenAsync(string path)
+    public async Task<EditorDocument> OpenAsync(string path, FakeEditorDocuments? into = null)
     {
         var port = new EngineDocumentOpenPort(Engine, action => action(), () => Task.FromResult(new CameraProfileStore([])));
         var opened = await port.OpenAsync(path, null, TestContext.Current.CancellationToken);
         var document = new EditorDocument(opened.Surface, Path.GetFileName(path), path, source: null, post: action => action());
         _opened.Add(document);
-        Documents.Add(document);
+        (into ?? Documents).Add(document);
         return document;
     }
 

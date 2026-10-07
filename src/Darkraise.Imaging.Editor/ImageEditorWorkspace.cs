@@ -43,9 +43,19 @@ public sealed class ImageEditorWorkspace : IDisposable
     private readonly Action _teardown;
     private ContainerControl? _view;
 
+    /// <summary>A workspace over the host's document list. Removed once every host passes its own (D-MA9).</summary>
     public ImageEditorWorkspace(ImageEditorSession session)
+        : this(session, (session ?? throw new ArgumentNullException(nameof(session))).Host.Documents) { }
+
+    /// <summary>
+    /// A workspace over <paramref name="documents"/>: every registrar, coordinator, tool context and shortcut
+    /// scope of this workspace reads that list's active document and no other (spec §3.3, D-MA9).
+    /// </summary>
+    public ImageEditorWorkspace(ImageEditorSession session, IEditorDocuments documents)
     {
         ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(documents);
+        Documents = documents;
         if (session.Workspace is not null)
             throw new InvalidOperationException("This session already has a workspace; a session holds one (editor spec §10.2).");
         Session = session;
@@ -116,8 +126,8 @@ public sealed class ImageEditorWorkspace : IDisposable
         bool CanUndo() =>
             developSessions is { CanRestoreApplied: true }
             || developSessions?.IsInSession == true
-            || (host.Documents.Active?.Surface is IDocumentSurface s && s.History.CanUndo);
-        bool CanRedo() => host.Documents.Active?.Surface is IDocumentSurface s && s.History.CanRedo;
+            || (documents.Active?.Surface is IDocumentSurface s && s.History.CanUndo);
+        bool CanRedo() => documents.Active?.Surface is IDocumentSurface s && s.History.CanRedo;
 
         async Task UndoAsync()
         {
@@ -137,13 +147,13 @@ public sealed class ImageEditorWorkspace : IDisposable
                     return;
                 }
             }
-            if (host.Documents.Active?.Surface is IDocumentSurface surface)
+            if (documents.Active?.Surface is IDocumentSurface surface)
                 await surface.History.UndoAsync(CancellationToken.None);
         }
 
         async Task RedoAsync()
         {
-            if (host.Documents.Active?.Surface is IDocumentSurface surface)
+            if (documents.Active?.Surface is IDocumentSurface surface)
                 await surface.History.RedoAsync(CancellationToken.None);
         }
 
@@ -300,7 +310,7 @@ public sealed class ImageEditorWorkspace : IDisposable
         // fixed for saving (a coordinator holding a closed document's port). `layersModel` is read
         // through the closure for the same reason the Layer menu's own registrations above do.
         var adjustmentCoordinator = new AdjustmentCoordinator(
-            new ActiveDocumentEditPort(() => host.Documents.Active?.Surface.Edit),
+            new ActiveDocumentEditPort(() => documents.Active?.Surface.Edit),
             () => layersModel?.SelectedIds is [var onlySelectedForAdjustment] ? onlySelectedForAdjustment : (LayerId?)null,
             id => layersModel?.Select(id, additive: false)
         );
@@ -328,7 +338,7 @@ public sealed class ImageEditorWorkspace : IDisposable
 
         // Doc 04 / spec §4: AddLayerMaskCommand(FromSelection) refuses with no active selection, and this
         // is disabled in that state too, so the refusal is a backstop rather than the primary answer.
-        bool CanAddMaskFromSelection() => CanAddMask() && (host.Documents.Active?.Surface.Selection.HasSelection ?? false);
+        bool CanAddMaskFromSelection() => CanAddMask() && (documents.Active?.Surface.Selection.HasSelection ?? false);
 
         bool HasSelectedMask() => FirstSelectedMaskRow() is { HasMask: true };
 
@@ -579,7 +589,7 @@ public sealed class ImageEditorWorkspace : IDisposable
         });
 
         // Edit ▸ Fill's predicate asks this; the Image menu's commands live in ImageCommandRegistrar.
-        bool HasActiveDocument() => host.Documents.Active is not null;
+        bool HasActiveDocument() => documents.Active is not null;
 
         // The session's, shared by the Color panel and every tool.
         var toolColors = session.ToolColors;
@@ -595,7 +605,7 @@ public sealed class ImageEditorWorkspace : IDisposable
         // rather than report a refusal after the dialog has been filled in.
         async Task ShowFillDialogAsync(CancellationToken ct)
         {
-            if (host.Documents.Active is not { } workspace)
+            if (documents.Active is not { } workspace)
                 return;
             if (layersModel?.SelectedIds is not [var target])
                 return;
@@ -630,7 +640,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 HasActiveDocument()
                 && layersModel?.SelectedIds is [_]
                 && !(liveTransform?.IsActive ?? false)
-                && !(host.Documents.Active is { } active && inpaints.IsRunning(active.Surface.Id))
+                && !(documents.Active is { } active && inpaints.IsRunning(active.Surface.Id))
                 && !(quickMaskToggle?.IsOn ?? false)
         );
 
@@ -654,17 +664,17 @@ public sealed class ImageEditorWorkspace : IDisposable
                 () => canvas.Workspace?.View ?? new CanvasViewState(1.0, new PointD(0, 0)),
                 canvas.ApplyView,
                 toolColors,
-                () => host.Documents.Active?.Surface.Paint,
+                () => documents.Active?.Surface.Paint,
                 () => layersModel?.SelectedIds is [var only] ? only : (LayerId?)null,
-                () => host.Documents.Active?.Surface.Selection,
-                () => host.Documents.Active?.Surface.Transform,
-                () => host.Documents.Active?.Surface.Text,
+                () => documents.Active?.Surface.Selection,
+                () => documents.Active?.Surface.Transform,
+                () => documents.Active?.Surface.Text,
                 () => layersModel?.ActivePaintTarget ?? PaintTargetKind.LayerPixels,
-                () => host.Documents.Active?.Surface.Edit,
-                () => host.Documents.Active?.Surface.CanvasSize,
+                () => documents.Active?.Surface.Edit,
+                () => documents.Active?.Surface.CanvasSize,
                 id => layersModel?.Select(id, additive: false),
                 canvas.Invalidate,
-                () => host.Documents.Active?.Surface.Shapes,
+                () => documents.Active?.Surface.Shapes,
                 // FR-UI-09's snap, offered to every tool and taken by two. Everything it depends on is
                 // read at the moment of the drag rather than captured here: the guides are undoable
                 // document state, the zoom moves under the gesture, and the toggles are persisted
@@ -675,16 +685,15 @@ public sealed class ImageEditorWorkspace : IDisposable
                         new SnapContext(
                             host.Settings.Current.View.SnapEnabled,
                             canvas.Workspace?.View.Scale ?? 1.0,
-                            host.Documents.Active?.Surface.CanvasSize ?? default,
-                            host.Documents.Active?.Surface.Guides ?? [],
+                            documents.Active?.Surface.CanvasSize ?? default,
+                            documents.Active?.Surface.Guides ?? [],
                             host.Settings.Current.View.GuidesVisible,
                             host.Settings.Current.View.GridSpacingDocumentPx,
                             host.Settings.Current.View.GridVisible
                         )
                     ),
-                () => host.Documents.Active?.Surface.Gradient,
-                request =>
-                    host.Documents.Active is { } workspace ? inpaints.HealAsync(workspace, request) : Task.FromResult(false),
+                () => documents.Active?.Surface.Gradient,
+                request => documents.Active is { } workspace ? inpaints.HealAsync(workspace, request) : Task.FromResult(false),
                 () => layersModel?.SelectNextAddedLayers(),
                 IsQuickMask: () => quickMaskToggle?.IsOn ?? false
             ),
@@ -706,11 +715,11 @@ public sealed class ImageEditorWorkspace : IDisposable
         // FR-SEL-08's Q (v0.34 D95): a mode of the active document rather than a rail tool, so the shell, not
         // ToolManager, owns its chord and its menu row.
         var quickMask = new QuickMaskToggle(
-            () => host.Documents.Active?.Surface.Selection,
+            () => documents.Active?.Surface.Selection,
             () => host.Settings.Current.ToolOptions.QuickMask,
             () => tools.AnyStrokeInFlight,
             message => postToUi(() => editorStatus.Message = message),
-            () => developSessions?.IsDeveloping(host.Documents.Active) != true && !(liveTransform?.IsActive ?? false)
+            () => developSessions?.IsDeveloping(documents.Active) != true && !(liveTransform?.IsActive ?? false)
         );
         quickMaskToggle = quickMask;
         commands.Register(CommandId.ToolQuickMask, quickMask.ToggleAsync, () => quickMask.CanToggle);
@@ -726,9 +735,9 @@ public sealed class ImageEditorWorkspace : IDisposable
         // back on Enter or Escape. The canvas is told the zoom on the way in because the handle grab
         // radius is a SCREEN affordance, and at 800% a document-unit radius would be unhittable.
         var freeTransform = new FreeTransformController(
-            () => host.Documents.Active?.Surface.Transform,
+            () => documents.Active?.Surface.Transform,
             () => layersModel?.SelectedIds is [var onlyLayer] ? onlyLayer : (LayerId?)null,
-            () => host.Documents.Active?.Surface.Selection,
+            () => documents.Active?.Surface.Selection,
             message => postToUi(() => editorStatus.Message = message)
         );
 
@@ -760,7 +769,7 @@ public sealed class ImageEditorWorkspace : IDisposable
         // Develop's own commands are never unavailable BECAUSE of Develop, so they skip that reason.
         string? ReasonUnavailable(CommandId id) =>
             freeTransform.IsActive ? "while transforming"
-            : host.Documents.Active is not { } active ? "with no picture open"
+            : documents.Active is not { } active ? "with no picture open"
             : developSessions?.IsDeveloping(active) == true && !IsDevelopCommand(id) ? "in Develop"
             : layersModel is { SelectedIds.Count: 0 } ? "with no layer selected"
             : null;
@@ -781,7 +790,7 @@ public sealed class ImageEditorWorkspace : IDisposable
 
         var selectionCommands = new SelectionCommandRegistrar(
             commands,
-            () => host.Documents.Active?.Surface.Selection,
+            () => documents.Active?.Surface.Selection,
             message => postToUi(() => editorStatus.Message = message),
             () => canvas.ExtrasVisible = !canvas.ExtrasVisible,
             () => BeginTransform(TransformStartMode.Free),
@@ -809,7 +818,7 @@ public sealed class ImageEditorWorkspace : IDisposable
         var clipboardCommands = new ClipboardCommandRegistrar(
             commands,
             session.Clipboard,
-            () => host.Documents.Active?.Surface,
+            () => documents.Active?.Surface,
             () => layersModel?.SelectedIds is [var onlyLayer] ? onlyLayer : (LayerId?)null,
             id => postToUi(() => layersModel?.Select(id, additive: false)),
             message => postToUi(() => editorStatus.Message = message),
@@ -829,7 +838,7 @@ public sealed class ImageEditorWorkspace : IDisposable
         // Assigns the field forward-declared beside the undo registration, which reads it to put a
         // preset application back before it reaches layer history (decision D49).
         developSessions = new DevelopSessionCoordinator(
-            host.Documents,
+            documents,
             panels,
             panelLayout,
             canvas,
@@ -850,7 +859,7 @@ public sealed class ImageEditorWorkspace : IDisposable
         // belongs to the workspace, not to the window.
         var developCommands = new DevelopCommandRegistrar(
             commands,
-            () => host.Documents.Active,
+            () => documents.Active,
             // Built after the coordinator, not before it as in v0.18's first cut: backslash asks the
             // coordinator for the ACTIVE document's open session, so the registrar can no longer be
             // constructed until there is a coordinator to ask.
@@ -925,7 +934,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             gradient => _ = ShowGradientEditorAsync(gradient),
             // Spec §1.4's Layers|Develop switcher. It runs the same two ids Image ▸ Develop binds
             // rather than writing ViewMode itself, so the segment and the menu row cannot drift.
-            new DocumentViewSwitch(host.Documents, id => _ = commands.InvokeAsync(id))
+            new DocumentViewSwitch(documents, id => _ = commands.InvokeAsync(id))
         );
         // The parts a field commits from. The status bar's zoom field registers below, once it exists.
         var toolOptionsFocus = CanvasFocus.Register(toolOptions.Root, canvas.TakeFocus);
@@ -1147,7 +1156,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             // mode: two accounts of "is this document developing" would eventually disagree, and the
             // one that decides whether a key fires has to be the one the develop panel itself follows.
             // Read lazily like every other getter here, because the document switch replaces it.
-            () => developSessions.IsDeveloping(host.Documents.Active) ? ShortcutScope.Develop : ShortcutScope.Canvas,
+            () => developSessions.IsDeveloping(documents.Active) ? ShortcutScope.Develop : ShortcutScope.Canvas,
             id => session.ReportUnavailable?.Invoke(id),
             host.IsModalOpen
         );
@@ -1616,6 +1625,9 @@ public sealed class ImageEditorWorkspace : IDisposable
     }
 
     public ImageEditorSession Session { get; }
+
+    /// <summary>The documents this workspace follows (D-MA9).</summary>
+    public IEditorDocuments Documents { get; }
 
     public CanvasControl Canvas { get; }
 
