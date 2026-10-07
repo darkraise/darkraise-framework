@@ -1,4 +1,5 @@
 using Darkraise.Imaging.Editor.Input;
+using Darkraise.Imaging.Editor.Tools;
 using Darkraise.Imaging.Primitives;
 using Xunit;
 
@@ -32,5 +33,42 @@ public sealed class ImageEditorSessionTests
 
         Assert.Equal(red, h.Session.ColorModel.Foreground.Rgba);
         Assert.False(h.Session.Commands.IsRegistered(CommandId.ImageSize));
+    }
+
+    [Fact]
+    public async Task TheSessionLoadsEveryToolOptionWhenItIsCreated()
+    {
+        await using var h = new EditorTestHost(settings =>
+            settings.Update(s => s with { ToolOptions = s.ToolOptions with { Brush = new BrushOptions(37, 1, 1, 1) } })
+        );
+
+        var brush = Assert.IsType<BrushOptionsViewModel>(h.Session.ToolSelection.OptionsFor(ToolId.Brush));
+        Assert.Equal(37, brush.Size);
+    }
+
+    [Fact]
+    public async Task DisposingTheSessionPersistsEveryToolOption()
+    {
+        await using var h = new EditorTestHost();
+        var brush = Assert.IsType<BrushOptionsViewModel>(h.Session.ToolSelection.OptionsFor(ToolId.Brush));
+        brush.Size = 61;
+
+        h.Session.Dispose();
+
+        Assert.Equal(61, h.Settings.Current.ToolOptions.Brush.Size);
+    }
+
+    [Fact]
+    public async Task BuildingAWorkspace_NeitherReloadsNorReplacesTheSessionsOptions()
+    {
+        await using var h = new EditorTestHost();
+        var brush = Assert.IsType<BrushOptionsViewModel>(h.Session.ToolSelection.OptionsFor(ToolId.Brush));
+        brush.Size = 42;
+
+        var workspace = h.AddWorkspace();
+
+        Assert.Same(brush, workspace.Tools.OptionsFor(ToolId.Brush));
+        Assert.Equal(42, brush.Size);
+        Assert.Same(h.Session.ToolSelection.SelectionModes, workspace.Tools.SelectionModes);
     }
 }

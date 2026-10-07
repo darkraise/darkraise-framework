@@ -24,7 +24,7 @@ namespace Darkraise.Imaging.Editor.Tools;
 /// members alongside the rect gesture.
 /// </para>
 /// </summary>
-public sealed class CropToolController : IToolController
+public sealed class CropToolController : IToolController, IDisposable
 {
     /// <summary>Grab radius for a handle, in SCREEN pixels; converted to document units per gesture, exactly as <see cref="FreeTransformController"/>'s own handles are.</summary>
     private const double GrabRadiusScreenPx = 8.0;
@@ -67,12 +67,14 @@ public sealed class CropToolController : IToolController
         _report = report;
         _postToUi = postToUi;
         // Live, not gesture-scoped: FR-XFRM-01's "changing the preset re-fits the rect" must fire even
-        // with no pointer gesture in progress, so this subscribes once for the controller's whole
-        // lifetime rather than for the duration of a drag. ToolManager owns one CropOptionsViewModel and
-        // one CropToolController for the app's lifetime (the Wand precedent this constructor otherwise
-        // follows), so there is no shorter-lived owner to unsubscribe for.
+        // with no pointer gesture in progress, so this subscribes for the controller's whole lifetime.
+        // The options belong to the session (ToolSelection) and outlive this controller, so Dispose,
+        // which ToolManager.Dispose calls, unsubscribes.
         _options.PropertyChanged += OnOptionsChanged;
     }
+
+    /// <summary>Stops following the session's crop options.</summary>
+    public void Dispose() => _options.PropertyChanged -= OnOptionsChanged;
 
     public ToolId Id { get; }
     public CustomCursor? Cursor => null;
