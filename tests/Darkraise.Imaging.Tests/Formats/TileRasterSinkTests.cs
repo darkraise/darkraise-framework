@@ -191,13 +191,55 @@ public sealed class TileRasterSinkTests
             sink.WriteRows(y, rows, pixels.AsSpan(y * stride, rows * stride), stride);
         }
         var actual = sink.Complete(out var actualDelta);
+        AssertSameTiles(expected, actual.Surface, width, height, expectedDelta, actualDelta);
+    }
+
+    // A padded stride is not a whole band's contiguous run: the sink must copy each row's image bytes and leave the
+    // padding behind, because SurfaceIngest.WriteBands takes the image width from the stride.
+    [Theory]
+    [InlineData(300, 600, 600)]
+    [InlineData(300, 700, 256)]
+    [InlineData(256, 512, 512)]
+    public void WholeBandsWithPaddedRows_WriteTheTilesOfTheUnpaddedImage(int width, int height, int rowsPerCall)
+    {
+        var format = TileFormat.Bgra8;
+        int tight = width * format.BytesPerPixel;
+        int stride = tight + 16;
+        var pixels = new byte[tight * height];
+        new Random(width + height + rowsPerCall).NextBytes(pixels);
+        var padded = new byte[stride * height];
+        Array.Fill(padded, (byte)0xCD); // not zero: zero padding written into an uncovered tile column looks like the fill
+        for (int y = 0; y < height; y++)
+            pixels.AsSpan(y * tight, tight).CopyTo(padded.AsSpan(y * stride, tight));
+        var store = NewStore();
+        var expected = BandLoop(store, new SizeI(width, height), format, pixels, tight, out var expectedDelta);
+        using var sink = new TileRasterSink(store);
+        sink.Begin(new SizeI(width, height), format);
+        for (int y = 0; y < height; y += rowsPerCall)
+        {
+            int rows = Math.Min(rowsPerCall, height - y);
+            sink.WriteRows(y, rows, padded.AsSpan(y * stride, rows * stride), stride);
+        }
+        var actual = sink.Complete(out var actualDelta);
+        AssertSameTiles(expected, actual.Surface, width, height, expectedDelta, actualDelta);
+    }
+
+    private static void AssertSameTiles(
+        TileSurface expected,
+        TileSurface actual,
+        int width,
+        int height,
+        TileDeltaSet expectedDelta,
+        TileDeltaSet actualDelta
+    )
+    {
         try
         {
             for (int ty = 0; ty * 256 < height; ty++)
             for (int tx = 0; tx * 256 < width; tx++)
             {
                 using var a = expected.ReadTile(new TileIndex(tx, ty));
-                using var b = actual.Surface.ReadTile(new TileIndex(tx, ty));
+                using var b = actual.ReadTile(new TileIndex(tx, ty));
                 Assert.True(a.Pixels.SequenceEqual(b.Pixels), $"tile ({tx},{ty}) differs");
             }
         }
