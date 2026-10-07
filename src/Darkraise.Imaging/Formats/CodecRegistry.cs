@@ -9,15 +9,19 @@ using WicNative = Darkraise.Imaging.Formats.Wic.Wic;
 
 namespace Darkraise.Imaging.Formats;
 
+// PluginId is the plug-in's FormatId on a FileFormat.Plugin row and null everywhere else, so two
+// plug-in formats list apart (modder-adoption spec §3.1).
 public sealed record CodecDescriptor(
     FileFormat Format,
     ImmutableArray<string> Extensions,
     bool CanDecode,
     bool CanEncode,
-    CodecSource Source
+    CodecSource Source,
+    string? PluginId = null
 );
 
-public sealed record ProbeResult(FileFormat Format, CodecSource Source, bool NeedsDevelop);
+// PluginId names the plug-in whose Probe matched when Format is FileFormat.Plugin, and is null otherwise.
+public sealed record ProbeResult(FileFormat Format, CodecSource Source, bool NeedsDevelop, string? PluginId = null);
 
 public sealed record StoreCodecStatus(FileFormat Format, bool Installed, string StoreProductId, string? Requirement);
 
