@@ -34,6 +34,18 @@ public sealed class ExportServiceAdapter : IExportPort, IDisposable
     public Task<long> EstimateSizeAsync(ExportSettings settings, CancellationToken ct) =>
         _service.EstimateSizeAsync(_document.CurrentRevision, settings, ct);
 
+    // Pinned for the flatten's whole duration: a command publishing meanwhile must not free the tiles the
+    // composite is still reading. PinForComposite is the document's public pin.
+    public Task<FlattenedImage> FlattenToRgba8Async(CancellationToken ct = default) =>
+        Task.Run(
+            () =>
+            {
+                using var pin = _document.PinForComposite();
+                return _service.FlattenToRgba8(pin.Revision, ct);
+            },
+            ct
+        );
+
     public void Dispose()
     {
         if (_disposed)
