@@ -66,6 +66,9 @@ internal sealed class EditorTestHost : IAsyncDisposable
 
     public ImageEditorWorkspace? Workspace { get; private set; }
 
+    /// <summary>Every workspace <see cref="AddWorkspace"/> built, in order; all are disposed with the host.</summary>
+    public List<ImageEditorWorkspace> Workspaces { get; } = [];
+
     /// <summary>
     /// Adds a workspace over <paramref name="documents"/> (the host's own list when null) and follows that
     /// list's active document into it, as a host does (editor spec §10.5, spec D-MA9).
@@ -78,6 +81,7 @@ internal sealed class EditorTestHost : IAsyncDisposable
         workspace.Canvas.Height = 600;
         registry.ActiveChanged += (_, _) => workspace.ActiveDocument = registry.Active;
         Workspace = workspace;
+        Workspaces.Add(workspace);
         return workspace;
     }
 
@@ -102,7 +106,8 @@ internal sealed class EditorTestHost : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         Documents.SetActive(null);
-        Workspace?.Dispose();
+        foreach (var workspace in Workspaces)
+            workspace.Dispose();
         Session.Dispose();
         foreach (var document in _opened)
             await document.DisposeAsync();
