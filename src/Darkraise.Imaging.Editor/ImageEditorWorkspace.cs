@@ -698,7 +698,8 @@ public sealed class ImageEditorWorkspace : IDisposable
             // reason — handed the raw delegate rather than a pre-wrapped closure because, unlike the two
             // above, what it posts (resetting the rect/straighten state) is decided per-commit, inside
             // the controller, not fixed at construction time.
-            postToUi
+            postToUi,
+            selection: session.ToolSelection
         );
         tools.Attach();
 
@@ -867,11 +868,6 @@ public sealed class ImageEditorWorkspace : IDisposable
         developCommands.Attach();
 
         var colorPanelAttachment = ColorPanelView.Attach(panels.ColorHost, colorModel);
-        // FR-UI-04. Hydrated before the options bar below binds to it, so the bar's first paint already
-        // shows last session's values rather than the defaults every ToolOptionsViewModel is constructed
-        // with.
-        foreach (var id in Enum.GetValues<ToolId>())
-            tools.OptionsFor(id)?.Load(host.Settings.Current.ToolOptions);
 
         canvas.ActiveTool = tools.Active;
         canvas.RefreshCursor();
@@ -940,14 +936,10 @@ public sealed class ImageEditorWorkspace : IDisposable
             paneFocus.Dispose();
         });
 
-        // The write half of FR-UI-04, mirroring panelLayoutAttachment below: unlike DockPane.Extent, a
-        // ToolOptionsViewModel's own properties are already current at any moment (the options bar's
-        // two-way binding keeps them so), so there is nothing to sample here — only to write out.
-        var toolOptionsAttachment = new Attachment(() =>
-        {
-            foreach (var id in Enum.GetValues<ToolId>())
-                tools.OptionsFor(id)?.Persist(host.Settings);
-        });
+        // The write half of FR-UI-04. The session loads and persists the options it shares (spec §3.3);
+        // this persists them again at teardown so a host that disposes its settings store before the
+        // session still keeps every option. Their values are live, so writing twice writes the same thing.
+        var toolOptionsAttachment = new Attachment(() => session.ToolSelection.Persist(host.Settings));
 
         // First feeder: a gesture — pan, zoom, fit — on the canvas. ApplyView is the one funnel every
         // view change reaches the workspace through (CanvasControl.ApplyView's own remarks), so this
@@ -1603,7 +1595,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             // document revision, and the window closing is not a reason to commit words onto a picture
             // nobody is going to see saved. Every other controller's abandon IS its deactivate.
             tools.AbandonActiveGesture();
-            tools.Detach();
+            tools.Dispose();
             selectionCommands.Detach();
             clipboardCommands.Detach();
             developCommands.Detach();

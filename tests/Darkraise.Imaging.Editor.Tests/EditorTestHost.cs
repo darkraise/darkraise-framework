@@ -18,8 +18,9 @@ internal sealed class EditorTestHost : IAsyncDisposable
 {
     private readonly DirectoryInfo _dir = Directory.CreateTempSubdirectory("darkraise-imaging-editor-host-");
 
-    public EditorTestHost()
+    public EditorTestHost(Action<FakeEditorSettingsStore>? seedSettings = null)
     {
+        seedSettings?.Invoke(Settings);
         Engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var host = new EditorHost
         {

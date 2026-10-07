@@ -118,4 +118,31 @@ public sealed class ToolSelectionTests
         manager.Dispose();
         return new WeakReference(manager);
     }
+
+    [Theory]
+    [InlineData(ToolId.Crop)]
+    [InlineData(ToolId.Type)]
+    public void ADisposedManagersControllers_AreNotKeptAliveByTheSharedOptions(ToolId tool)
+    {
+        var selection = new ToolSelection();
+        var weak = DisposedControllerOf(selection, tool);
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        Assert.False(weak.IsAlive);
+        GC.KeepAlive(selection.OptionsFor(tool));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference DisposedControllerOf(ToolSelection selection, ToolId tool)
+    {
+        var manager = Over(selection);
+        manager.Select(tool);
+        var controller = manager.Active;
+        manager.Select(ToolId.Move);
+        manager.Dispose();
+        return new WeakReference(controller);
+    }
 }

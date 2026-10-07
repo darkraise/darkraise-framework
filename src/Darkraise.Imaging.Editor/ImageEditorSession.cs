@@ -29,6 +29,10 @@ public sealed class ImageEditorSession : IDisposable
         Clipboard = options.Clipboard;
         DevelopPresets = options.DevelopPresets;
 
+        // Loaded once, here, rather than by each workspace: a workspace built after a person changed an
+        // option would otherwise reload the saved value over the live one (spec §3.3).
+        ToolSelection.Load(host.Settings.Current.ToolOptions);
+
         // Hoisted above every engine call site that reports progress: opening, saving and exporting
         // join pasting and filling in the status bar's one progress cell (v0.32, B1). Each is begun
         // short, so it shows only when it runs past the tracker's reveal delay.
@@ -103,6 +107,9 @@ public sealed class ImageEditorSession : IDisposable
 
     public ColorPanelViewModel ColorModel { get; } = new();
 
+    /// <summary>The selected tool, its options and the selection mode, shared by every workspace (spec §3.3).</summary>
+    public ToolSelection ToolSelection { get; } = new();
+
     public ClipboardService Clipboard { get; }
 
     public DevelopPresetStore DevelopPresets { get; }
@@ -167,9 +174,10 @@ public sealed class ImageEditorSession : IDisposable
             .ConfigureAwait(true);
     }
 
-    /// <summary>Releases the image commands and the colour wiring. Safe to call twice.</summary>
+    /// <summary>Persists the tool options and releases the image commands and the colour wiring. Safe to call twice.</summary>
     public void Dispose()
     {
+        ToolSelection.Persist(Host.Settings);
         _imageCommands.Detach();
         ToolColors.PropertyChanged -= OnToolColorsChanged;
         ColorModel.ColorsChanged -= OnColorPanelColorsChanged;

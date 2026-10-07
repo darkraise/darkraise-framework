@@ -32,7 +32,7 @@ public readonly record struct TextChrome(
 /// that could leave one behind has to settle it, and each settles it differently: a tool switch
 /// commits what has ink, a document switch discards whatever it has (spec §2.2).</para>
 /// </summary>
-public sealed class TypeToolController : IToolController
+public sealed class TypeToolController : IToolController, IDisposable
 {
     private readonly ToolId _id;
     private readonly TextOptionsViewModel _options;
@@ -47,8 +47,12 @@ public sealed class TypeToolController : IToolController
         // Subscribed for the controller's whole life, not per session: the strip is live whenever
         // this tool is selected, and a change made with nothing open writes the defaults the NEXT
         // session will open with (spec §2.4).
+        // The options are the session's and outlive this controller; Dispose unsubscribes.
         _options.PropertyChanged += OnOptionChanged;
     }
+
+    /// <summary>Stops following the session's text options.</summary>
+    public void Dispose() => _options.PropertyChanged -= OnOptionChanged;
 
     /// <summary>
     /// How far the pointer must travel, in screen pixels, before a press counts as dragging a box
