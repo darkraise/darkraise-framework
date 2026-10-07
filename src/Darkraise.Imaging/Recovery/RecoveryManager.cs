@@ -10,6 +10,9 @@ namespace Darkraise.Imaging;
 
 public sealed record RecoveryOptions
 {
+    // D-MA13: a host that offers no recovery prompt turns it off. False creates no recovery store, takes no
+    // snapshot, locks no session directory and runs no autosave timer; saves are unaffected.
+    public bool Enabled { get; init; } = true;
     public TimeSpan AutosaveInterval { get; init; } = TimeSpan.FromMinutes(5); // FR-UI-12
     public string? RecoveryDirectory { get; init; } // default %LOCALAPPDATA%\<application name>\recovery (ApplicationPaths.DefaultRecoveryRoot)
     public long MaxRecoveryStoreBytes { get; init; } = 16L * 1024 * 1024 * 1024;
@@ -61,8 +64,9 @@ public sealed class RecoveryManager : IDisposable
     private readonly EngineRuntime _runtime;
     private readonly string _recoveryRoot;
     private readonly string _sessionRoot;
-    private readonly Recovery.SessionLock _sessionLock;
-    private readonly Recovery.AutosaveScheduler _scheduler;
+    private readonly bool _enabled;
+    private readonly Recovery.SessionLock? _sessionLock; // null while recovery is off (D-MA13)
+    private readonly Recovery.AutosaveScheduler? _scheduler; // likewise
     private readonly ConcurrentDictionary<DocumentId, Recovery.RecoveryStore> _stores = new();
 
     // The revision each document's store last WROTE, retained (TryRetain, never a bare reference) so it
@@ -122,8 +126,11 @@ public sealed class RecoveryManager : IDisposable
     internal RecoveryManager(EngineRuntime runtime, RecoveryOptions options)
     {
         _runtime = runtime;
+        _enabled = options.Enabled;
         _recoveryRoot = ResolveBaseDirectory(options.RecoveryDirectory, runtime.ApplicationName);
         _sessionRoot = Path.Combine(_recoveryRoot, runtime.SessionId);
+        if (!_enabled)
+            return; // D-MA13: nothing on disk, nothing scheduled; every write below is a no-op
         // Created and locked eagerly (not lazily on first snapshot, unlike the per-document stores below):
         // a session with zero dirty documents must still read as ALIVE for as long as it runs, and
         // ScanAsync's liveness probe (doc 11 §Recovery-on-relaunch flow step 1) has nothing else to check.
@@ -133,6 +140,8 @@ public sealed class RecoveryManager : IDisposable
         runtime.Documents.Changed += OnDocumentLifecycleChanged;
     }
 
+    internal bool HasAutosaveSchedulerForTests => _scheduler is not null;
+
     public Task SnapshotNowAsync(DocumentId id, CancellationToken ct = default) => RunBackground(() => SnapshotCore(id), ct);
 
     // Stamps cleanAtGeneration via the background lane (doc 11: called by SaveAsync on success).
@@ -141,7 +150,7 @@ public sealed class RecoveryManager : IDisposable
     public void NotifySaved(DocumentId id, int generation) =>
         _ = RunBackground(() =>
         {
-            if (_closing.ContainsKey(id))
+            if (!_enabled || _closing.ContainsKey(id))
                 return;
             object gate = GateFor(id);
             Monitor.Enter(gate);
@@ -167,7 +176,9 @@ public sealed class RecoveryManager : IDisposable
     // on its own session.lock, so scan and the live autosave path never contend for the same directory —
     // no extra exclusion logic is needed to keep the two separate.
     public Task<IReadOnlyList<RecoveryCandidate>> ScanAsync(CancellationToken ct = default) =>
-        RunBackground<IReadOnlyList<RecoveryCandidate>>(() => ScanCore(ct), ct);
+        _enabled
+            ? RunBackground<IReadOnlyList<RecoveryCandidate>>(() => ScanCore(ct), ct)
+            : Task.FromResult<IReadOnlyList<RecoveryCandidate>>([]);
 
     public Task<Document> RecoverAsync(
         RecoveryCandidateId id,
@@ -256,6 +267,8 @@ public sealed class RecoveryManager : IDisposable
     // collision with a live session's own directory — belt and braces alongside ScanAsync's own filter.
     private Recovery.RecoveryStore ResolveStore(RecoveryCandidateId id)
     {
+        if (!_enabled)
+            throw new InvalidOperationException("Recovery is disabled on this engine.");
         string docDirName = id.Value.ToString("N");
         if (Directory.Exists(_recoveryRoot))
             lock (_probeGate)
@@ -273,7 +286,7 @@ public sealed class RecoveryManager : IDisposable
     }
 
     // Test/save-point hook: drives one scheduler pass synchronously instead of waiting on the real timer.
-    internal Task TickAsync(CancellationToken ct = default) => _scheduler.TickAsync(ct);
+    internal Task TickAsync(CancellationToken ct = default) => _scheduler?.TickAsync(ct) ?? Task.CompletedTask;
 
     // Stops the timer (must run before EngineRuntime tears down the worker pool it enqueues onto) and
     // releases every retained revision this manager still holds — normally empty by this point, since
@@ -282,11 +295,11 @@ public sealed class RecoveryManager : IDisposable
     internal void Shutdown()
     {
         _runtime.Documents.Changed -= OnDocumentLifecycleChanged;
-        _scheduler.Dispose();
+        _scheduler?.Dispose();
         var remaining = new List<DocumentId>(_lastSnapshotted.Keys);
         foreach (var id in remaining)
             ReleaseDocumentState(id);
-        _sessionLock.Dispose(); // released last: this session now reads as dead to a later ScanAsync
+        _sessionLock?.Dispose(); // released last: this session now reads as dead to a later ScanAsync
     }
 
     // Explicit implementation: satisfies CA1001 (this type owns the disposable _scheduler) without
@@ -296,8 +309,8 @@ public sealed class RecoveryManager : IDisposable
 
     private void SnapshotCore(DocumentId id)
     {
-        if (_closing.ContainsKey(id))
-            return; // closing: never START a snapshot, and never re-create state a close already removed
+        if (!_enabled || _closing.ContainsKey(id))
+            return; // off, or closing: never START a snapshot, and never re-create state a close already removed
         object gate = GateFor(id);
         if (!Monitor.TryEnter(gate))
             return; // another snapshot (or a close-triggered release) already owns this document right now
