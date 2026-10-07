@@ -5,8 +5,8 @@ namespace Darkraise.Imaging.Tests;
 
 // Runs once at assembly load (a CLR guarantee, independent of the test runner/host), before any test
 // creates an engine. Redirects RecoveryManager.ResolveBaseDirectory's default fallback away from the
-// real recovery root (%LOCALAPPDATA%\<application name>\recovery) so every test engine built WITHOUT an explicit RecoveryDirectory
-// (e.g. most of AtomicSaveTests) lands in a per-process temp dir instead of contending with other test
+// real recovery root (%LOCALAPPDATA%\<application name>\recovery) so every test engine built WITHOUT an
+// explicit RecoveryDirectory (e.g. most of AtomicSaveTests) lands in a per-process temp dir instead of contending with other test
 // runs — and with a real user profile — on the shared recovery root's startup sweep. Tests that pass an
 // explicit RecoveryDirectory (the crash/recovery suites) are unaffected: that branch still wins.
 internal static class TestRecoveryRootInitializer
@@ -25,7 +25,8 @@ internal static class TestRecoveryRootInitializer
         string root = Path.Combine(Path.GetTempPath(), "darkraise-imaging-test-recovery", Guid.NewGuid().ToString("N"));
         Environment.SetEnvironmentVariable("DARKRAISE_IMAGING_RECOVERY_ROOT", root);
 
-        // Unconditional, so this process is the only one that ever sets or deletes `root`: nothing else runs this initializer, and this suite starts no child process that could inherit the variable.
+        // Unconditional, so this process is the only one that ever sets or deletes `root`: nothing else runs this
+        // initializer, and this suite starts no child process that could inherit the variable.
         s_root = root;
         AppDomain.CurrentDomain.ProcessExit += static (_, _) => TryDeleteOwnRoot();
     }

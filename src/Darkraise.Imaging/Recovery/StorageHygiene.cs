@@ -143,7 +143,8 @@ internal sealed class StorageHygiene(string recoveryRoot, string scratchRoot, Re
         TryDeleteDirectory(docDir);
         // NFR-09 log entry: the engine has no logging framework (only counters and events), so the
         // verification-mark mechanism is the closest existing analog to a durable, inspectable trace of
-        // this deletion — a no-op unless the application's marks variable (ApplicationPaths.MarksVariable) is set, same as every other mark.
+        // this deletion — a no-op unless the application's marks variable (ApplicationPaths.MarksVariable) is
+        // set, same as every other mark.
         VerificationHooks.Mark($"hygiene.retention-delete:{docGuid:N}");
     }
 

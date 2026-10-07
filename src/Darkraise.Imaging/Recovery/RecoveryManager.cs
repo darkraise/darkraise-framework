@@ -14,7 +14,9 @@ public sealed record RecoveryOptions
     // snapshot, locks no session directory and runs no autosave timer; saves are unaffected.
     public bool Enabled { get; init; } = true;
     public TimeSpan AutosaveInterval { get; init; } = TimeSpan.FromMinutes(5); // FR-UI-12
-    public string? RecoveryDirectory { get; init; } // default %LOCALAPPDATA%\<application name>\recovery (ApplicationPaths.DefaultRecoveryRoot)
+
+    // Default: %LOCALAPPDATA%\<application name>\recovery (ApplicationPaths.DefaultRecoveryRoot).
+    public string? RecoveryDirectory { get; init; }
     public long MaxRecoveryStoreBytes { get; init; } = 16L * 1024 * 1024 * 1024;
     public int RecoveryRetentionDays { get; init; } = 14;
 }

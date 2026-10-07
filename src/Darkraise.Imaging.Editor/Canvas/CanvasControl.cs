@@ -419,7 +419,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     ///
     /// <para>
     /// Keys arrive here because the host routes <c>Window.PreviewKeyDown</c> to
-    /// <see cref="Input.ShortcutManager.Process"/>, which returns false for any chord it does not own (Input/ShortcutManager.cs:46-49), so focus routing
+    /// <see cref="Input.ShortcutManager.Process"/>, which returns false for any chord it does not own, so focus routing
     /// continues and unclaimed keys — Escape, the arrows — reach the focused canvas. Modifiers come from
     /// <c>Modifiers.Current</c> because the framework's hook passes only a virtual-key code; that is the
     /// same source <see cref="Apply"/>'s pointer path already reads them from.

@@ -81,7 +81,7 @@ public static class TextPromptDialog
     ///
     /// <para>
     /// Unlike <c>ChoicePromptDialog</c>, <paramref name="vm"/> is caller-owned and outlives the
-    /// dialog (Task 9 reads <c>vm.Options</c> after this awaits), so the view-driving
+    /// dialog (its caller reads <c>vm.Options</c> after this awaits), so the view-driving
     /// <c>TextPromptDialogViewModel.PropertyChanged</c> subscription is detached in
     /// <see cref="ModalDialog.Closed"/> rather than left to leak <c>errorLabel</c>/<c>okButton</c> and
     /// everything they pin.
