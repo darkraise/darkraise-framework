@@ -24,7 +24,8 @@ public static class VerificationHooks
             return;
         lock (s_gate)
         {
-            File.AppendAllText(s_marksPath, $"{name};{Stopwatch.GetTimestamp()}\n");
+            if (s_marksPath is { } path)
+                File.AppendAllText(path, $"{name};{Stopwatch.GetTimestamp()}\n");
         }
     }
 
