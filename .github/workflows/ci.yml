@@ -47,7 +47,9 @@ jobs:
         run: tools/test-imaging.sh --project editor --no-build --trx "$GITHUB_WORKSPACE/test-results/editor"
 
       - name: Upload test results
-        if: always()
+        # Only a failed run needs its results kept, and a full storage quota must not fail the run.
+        if: failure()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: test-results
@@ -55,3 +57,4 @@ jobs:
             tests/Darkraise.Tests/TestResults
             test-results
           if-no-files-found: ignore
+          retention-days: 7
