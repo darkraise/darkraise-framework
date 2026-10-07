@@ -9,12 +9,63 @@ namespace Darkraise.Imaging.Editor.Tests;
 public sealed class ImageEditorWorkspaceTests
 {
     [Fact]
-    public async Task ASessionHoldsOneWorkspace()
+    public async Task ASessionHoldsSeveralWorkspaces_EachWithItsOwnDispatcherAndStatus()
     {
         await using var h = new EditorTestHost();
-        h.AddWorkspace();
+        var a = h.AddWorkspace(new FakeEditorDocuments());
+        var b = h.AddWorkspace(new FakeEditorDocuments());
+        try
+        {
+            Assert.NotSame(a.Commands, b.Commands);
+            Assert.NotSame(a.Status, b.Status);
+            Assert.True(a.Commands.IsRegistered(CommandId.ImageSize));
+            Assert.True(b.Commands.IsRegistered(CommandId.ImageSize));
+            Assert.Equal(new[] { a, b }, h.Session.OpenWorkspaces);
 
-        Assert.Throws<InvalidOperationException>(() => new ImageEditorWorkspace(h.Session));
+            a.Dispose();
+
+            Assert.Equal(new[] { b }, h.Session.OpenWorkspaces);
+        }
+        finally
+        {
+            a.Dispose();
+            b.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task DisposingAWorkspace_ReleasesItsImageAndColorCommands()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        CommandId[] owned = [.. ImageCommandRegistrar.Registered, CommandId.SwapColors, CommandId.ResetColors];
+        foreach (var id in owned)
+            Assert.True(workspace.Commands.IsRegistered(id), $"{id} is not held before Dispose");
+
+        workspace.Dispose();
+
+        foreach (var id in owned)
+            Assert.False(workspace.Commands.IsRegistered(id), $"{id} is still held after Dispose");
+    }
+
+    [Fact]
+    public async Task AWorkspacesUnavailableCommand_SaysWhyOnItsOwnStatus()
+    {
+        await using var h = new EditorTestHost();
+        var a = h.AddWorkspace(new FakeEditorDocuments());
+        var b = h.AddWorkspace(new FakeEditorDocuments());
+        try
+        {
+            Assert.False(a.TryHandleKey(KeyChord.Parse("Ctrl+Z")));
+
+            Assert.Equal(Unavailable.Message(CommandId.Undo, "with no picture open"), a.Status.Message);
+            Assert.Equal("", b.Status.Message);
+        }
+        finally
+        {
+            a.Dispose();
+            b.Dispose();
+        }
     }
 
     [Fact]
