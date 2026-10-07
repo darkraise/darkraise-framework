@@ -38,6 +38,9 @@ jobs:
       PUBLISH_TO_NUGET_ORG: ${{ startsWith(github.ref, 'refs/tags/v') || inputs.publish_to_nuget_org }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          lfs: true # the imaging corpus shards read LFS fixtures
+          fetch-depth: 0 # the tolerance gate compares against origin/master
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -76,17 +79,24 @@ jobs:
       - name: Test
         run: dotnet test tests/Darkraise.Tests/Darkraise.Tests.csproj --no-build -c Release -p:Version=${{ steps.version.outputs.version }} --filter "Category!=Timing" --logger "trx"
 
-      # The editor ships as a package below, so its suite runs first (Microsoft Testing Platform: the
-      # suite is its own executable).
+      # Darkraise.Imaging and Darkraise.Imaging.Editor ship as packages below, so both suites run first,
+      # one namespace shard per process (the corpus shards need gigabytes each).
+      - name: Imaging tests
+        shell: bash
+        run: tools/test-imaging.sh --no-build --trx "$GITHUB_WORKSPACE/test-results/imaging" --filter-not-trait "Category=SystemFontDependent"
+
       - name: Imaging editor tests
-        run: tests/Darkraise.Imaging.Editor.Tests/bin/Release/net10.0-windows/Darkraise.Imaging.Editor.Tests.exe
+        shell: bash
+        run: tools/test-imaging.sh --project editor --no-build --trx "$GITHUB_WORKSPACE/test-results/editor"
 
       - name: Upload test results
-        if: failure()
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: test-results
-          path: tests/Darkraise.Tests/TestResults
+          path: |
+            tests/Darkraise.Tests/TestResults
+            test-results
           if-no-files-found: ignore
 
       - name: Pack
