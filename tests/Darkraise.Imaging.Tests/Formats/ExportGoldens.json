@@ -1,0 +1,21 @@
+{
+  "windowsBuild": "10.0.26200.0",
+  "hashes": {
+    "jpeg-420-from16": "37389878f4f86b0817a03094bfc4eee2dec19279a2323c6913badc8ca412ba87",
+    "jpeg-444": "2d1b39a494a02e6265343250d301acf5e6e45b533956fe1adf1d4fa3ad0affd9",
+    "jpeg-adobe-converted-preserve": "ae5208dc4b24ef8340809ebfc1c6b4b31cb3c4c99f125f9602f64767e6666628",
+    "png16-from16": "e804aafb3299e9d49e9770cc427c8739026cadce88ae27c3d851db40bb15f7da",
+    "png16-from8": "4ea94ebac35433c1032ab25d64314a4924f6ef2af0318f2aa03b61aaa336f45e",
+    "png8-adobe-converted": "b03e5bb6265f8c380bfb48828e8492fe9261daaa8a1fffcbe48f87532e3acf7d",
+    "png8-adobe-kept": "506d7aa786265970dccd79ed4e7f433c9e8136a43fca124c6ac8cb1c55d5badc",
+    "png8-alpha": "506d7aa786265970dccd79ed4e7f433c9e8136a43fca124c6ac8cb1c55d5badc",
+    "png8-bicubic-width-333-from16": "9e47b09d41f5764400ff8b4fd28e76f1dc63ebdf5a44622da1dd249a0af761bc",
+    "png8-from16": "cd11a5fdf84c4e9f845581a11a250b3d46fc8f84815bd86221be6591a57f0207",
+    "png8-lanczos-long-edge-100": "ebdc465921d71c42056de44e0af8f862bb21b81ea05ddbcfa8cfd4c5a6098387",
+    "png8-nearest-percent-50": "198bd4d6ea0479385e6380455c810cddd2dfcfb41b0741a18fc412457854b9b0",
+    "png8-opaque": "506d7aa786265970dccd79ed4e7f433c9e8136a43fca124c6ac8cb1c55d5badc",
+    "tiff16-none-from16": "59fef6e444d242f32da11b32dbf00994bd0d0657f286f090f549ffaaa5dcb2d6",
+    "tiff8-lzw": "0ac196bddd0eb89c7a498abf7f96a1a7e00d02c1867bc979a2e7c9924f44ecaf",
+    "tiff8-zip-from16": "a021cea6ea3e51f7f51d1685e8fe5507c1fd1b9b76c399793eb1419edf93a343"
+  }
+}
