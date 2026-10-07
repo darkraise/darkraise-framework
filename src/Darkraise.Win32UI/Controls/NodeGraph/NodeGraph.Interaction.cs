@@ -92,6 +92,15 @@ public partial class NodeGraph
     public event EventHandler<GraphContextEventArgs>? ContextRequested;
 
     /// <summary>
+    /// Asked first about every left press that would select, drag or marquee, with the node under the pointer or null:
+    /// on a node the press arrives through the node's host and never reaches an <see cref="OnMouseDown"/> override, so
+    /// a consumer running its own click-to-pick step (choosing the far end of a connection from a menu, say) cannot
+    /// see it any other way. Returning true consumes the press: nothing is selected and no gesture starts. Not asked
+    /// for right or middle presses, on a locked graph, under Space, or while an annotation draw is armed.
+    /// </summary>
+    public Func<GraphNode?, bool>? LeftPressIntercept { get; set; }
+
+    /// <summary>
     /// A double-click reaches here only when it misses every host's own rectangle — most often
     /// blank canvas, but also an outside caption, which paints past its host's bounds. On a
     /// waypoint grip it removes the waypoint; on a labelled node's caption or an editable edge it
@@ -244,6 +253,9 @@ public partial class NodeGraph
             BeginPan(button, x, y);
             return;
         }
+
+        if (button == MouseButton.Left && LeftPressIntercept is { } intercept && intercept(NodeAt(x, y)))
+            return;
 
         _pressX = x;
         _pressY = y;
@@ -413,6 +425,9 @@ public partial class NodeGraph
             BeginAnnotationDraw(screenX, screenY);
             return;
         }
+
+        if (LeftPressIntercept is { } intercept && intercept(host.Node))
+            return;
 
         // Ordered ahead of HandleAt for the same reason the canvas path orders it first: an edge
         // endpoint sits exactly on its node's handle, and the inner half of that hit disc lies
