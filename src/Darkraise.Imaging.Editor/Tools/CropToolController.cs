@@ -68,8 +68,8 @@ public sealed class CropToolController : IToolController, IDisposable
         _postToUi = postToUi;
         // Live, not gesture-scoped: FR-XFRM-01's "changing the preset re-fits the rect" must fire even
         // with no pointer gesture in progress, so this subscribes for the controller's whole lifetime.
-        // The options belong to the session (ToolSelection) and outlive this controller, so Dispose,
-        // which ToolManager.Dispose calls, unsubscribes.
+        // The options belong to the session (ToolSelection) and outlive this controller, so Dispose
+        // unsubscribes.
         _options.PropertyChanged += OnOptionsChanged;
     }
 

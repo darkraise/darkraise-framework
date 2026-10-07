@@ -434,13 +434,14 @@ public sealed class TypeToolController : IToolController, IDisposable
         handle.GeometryChanged += OnGeometryChanged;
     }
 
-    /// <summary>
-    /// Ends the live session, if there is one, and leaves nothing subscribed. <c>commitIfInked</c> is the whole difference between the two settle paths: false always
-    /// cancels, true commits what would be visible and cancels what would not.
-    /// </summary>
     /// <summary>Whether the live session was begun on empty canvas, making a new text layer.</summary>
     private bool _sessionAddsLayer;
 
+    /// <summary>
+    /// Ends the live session, if there is one, and leaves nothing subscribed. <c>commitIfInked</c> is the whole
+    /// difference between the two settle paths: false always cancels, true commits what would be visible and
+    /// cancels what would not.
+    /// </summary>
     private void Settle(bool commitIfInked)
     {
         if (_session is not { } session)
