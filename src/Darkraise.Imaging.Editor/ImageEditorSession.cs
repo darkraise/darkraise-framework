@@ -1,26 +1,22 @@
 using System.ComponentModel;
-using System.IO;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Develop;
-using Darkraise.Imaging.Editor.Canvas;
-using Darkraise.Imaging.Editor.Dialogs;
-using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Editor.Tools;
-using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Editor;
 
 /// <summary>
-/// The editor's application-wide half (editor spec D-ED1, §10.2): the dispatcher every editor and host
-/// command registers on, the operation tracker a host's progress cell reads, the status the host mirrors,
-/// the tool colours and the Color panel's model, and the commands that act on the active document without
-/// a canvas.
+/// The editor's application-wide half (editor spec D-ED1; spec §3.3, D-MA9): the operation tracker a host's
+/// progress cell reads, the tool colours and the Color panel's model, the selected tool and its options, the
+/// clipboard and the develop presets. Everything that acts on a document — commands, shortcuts, status and
+/// the unavailable-command report — belongs to each <see cref="ImageEditorWorkspace"/>, so a session can hold
+/// several.
 /// </summary>
 public sealed class ImageEditorSession : IDisposable
 {
-    private readonly ImageCommandRegistrar _imageCommands;
+    private readonly List<ImageEditorWorkspace> _workspaces = [];
 
     private ImageEditorSession(EngineRuntime engine, EditorHost host, EditorSessionOptions options)
     {
@@ -38,26 +34,6 @@ public sealed class ImageEditorSession : IDisposable
         // short, so it shows only when it runs past the tracker's reveal delay.
         Operations = new OperationTracker(TimeProvider.System);
 
-        // Without an onError, CommandDispatcher.InvokeAsync catches a faulting handler and DISCARDS it
-        // (the shortcut path throws the returned Task away), so a command that fails reports nothing at
-        // all: the person presses the key and gets silence, which reads as "it worked". Refusals a
-        // handler can predict are still reported by that handler, on the status bar; this is the
-        // backstop for the ones it cannot, and it uses the same Error dialog as every other unexpected
-        // failure in this window.
-        Commands = new CommandDispatcher(
-            (id, ex) => host.ReportError($"Couldn't finish {id}: {ex.Message}"),
-            id => ReportUnavailable?.Invoke(id)
-        );
-
-        _imageCommands = new ImageCommandRegistrar(
-            Commands,
-            host.Documents,
-            host.DialogHost,
-            host.ReportError,
-            message => host.Post(() => Status.Message = message)
-        );
-        _imageCommands.Attach();
-
         // FR-UI-17. The Color panel and the tools it feeds are kept in step in both directions: a
         // colour chosen in the panel is what the brush paints, and an eyedropper sample shows up in
         // the panel. ColorPanelViewModel.SyncFrom is silent by design — it never re-raises
@@ -65,23 +41,6 @@ public sealed class ImageEditorSession : IDisposable
         // check below only guards against redundant round-trips on the other direction.
         ToolColors.PropertyChanged += OnToolColorsChanged;
         ColorModel.ColorsChanged += OnColorPanelColorsChanged;
-
-        Commands.Register(
-            CommandId.SwapColors,
-            () =>
-            {
-                ColorModel.Swap();
-                return Task.CompletedTask;
-            }
-        );
-        Commands.Register(
-            CommandId.ResetColors,
-            () =>
-            {
-                ColorModel.ResetToDefaults();
-                return Task.CompletedTask;
-            }
-        );
     }
 
     public static ImageEditorSession Create(EngineRuntime engine, EditorHost host, EditorSessionOptions options)
@@ -96,12 +55,7 @@ public sealed class ImageEditorSession : IDisposable
 
     public EditorHost Host { get; }
 
-    /// <summary>One dispatcher for the editor's commands and the host's (editor spec §9.2).</summary>
-    public CommandDispatcher Commands { get; }
-
     public OperationTracker Operations { get; }
-
-    public EditorStatus Status { get; } = new();
 
     public ToolColorState ToolColors { get; } = new();
 
@@ -114,71 +68,17 @@ public sealed class ImageEditorSession : IDisposable
 
     public DevelopPresetStore DevelopPresets { get; }
 
-    /// <summary>
-    /// How a command that cannot run says why (v0.32, D75). Set by the workspace, which knows the reasons;
-    /// until then a refusal says nothing.
-    /// </summary>
-    internal Action<CommandId>? ReportUnavailable { get; set; }
+    /// <summary>The workspaces built over this session and not yet disposed, in construction order.</summary>
+    internal IReadOnlyList<ImageEditorWorkspace> OpenWorkspaces => _workspaces;
 
-    /// <summary>
-    /// The session's one workspace (editor spec §10.2), set by the workspace's constructor and never cleared:
-    /// the workspace registers its commands on <see cref="Commands"/> for the session's lifetime, so a second
-    /// workspace on the same session is refused even after the first is disposed.
-    /// </summary>
-    internal ImageEditorWorkspace? Workspace { get; set; }
+    internal void Attach(ImageEditorWorkspace workspace) => _workspaces.Add(workspace);
 
-    /// <summary>
-    /// File ▸ Export As… over the active document. Builds a fresh ExportAsViewModel at the moment the command
-    /// runs, never at construction — the active document can (and normally does) change between the two.
-    /// initialColorMode/initialMetadata are seeded from the host's settings ONCE, when the view-model is
-    /// built, per ExportAsViewModel's own remarks: seeding on every preference change instead would let an
-    /// edit made on the Preferences ▸ Export page rewrite the choice on an export dialog a person already
-    /// has open.
-    /// </summary>
-    public async Task ShowExportDialogAsync(CancellationToken ct = default)
-    {
-        if (Host.Documents.Active is not { } workspace)
-            return;
+    internal void Detach(ImageEditorWorkspace workspace) => _workspaces.Remove(workspace);
 
-        var surface = workspace.Surface;
-        long canvasPixels = surface.CanvasSize.Width * (long)surface.CanvasSize.Height;
-        var exportDefaults = Host.Settings.Current.ExportDefaults;
-        var vm = new ExportAsViewModel(
-            surface.Export,
-            canvasPixels,
-            initialColorMode: exportDefaults.ColorMode,
-            initialMetadata: exportDefaults.Metadata,
-            // A fresh store per dialog open, same as the view-model itself: ExportPresetStore's own
-            // remarks say constructing one never touches the filesystem, so this costs nothing when
-            // Export As is never opened, and Load()/Save() both go through the one export-presets.json
-            // path the application name gives its default constructor argument, which is what makes a
-            // saved preset survive an app restart.
-            presetStore: new ExportPresetStore()
-        );
-
-        // The document's own base name, not ExportAsDialog's placeholder "export" (its own
-        // DefaultFileName remarks) — exporting photo.jpg should suggest photo.png, not export.png.
-        // The extension and filter both come from vm.SelectedOption at the moment the picker actually
-        // opens, which tracks whatever format the person has chosen in the dialog by then, not the
-        // format the dialog started with.
-        string baseName = ExportBaseName(workspace);
-        Task<string?> PickExportPath(string? _, CancellationToken pickCt) =>
-            Host.PickExportPath(
-                Path.ChangeExtension(baseName, vm.SelectedOption.Extension),
-                ExportFilterFor(vm.SelectedOption),
-                pickCt
-            );
-
-        await ExportAsDialog
-            .ShowAsync(Host.DialogHost(), vm, PickExportPath, Host.ReportError, Operations, ct)
-            .ConfigureAwait(true);
-    }
-
-    /// <summary>Persists the tool options and releases the image commands and the colour wiring. Safe to call twice.</summary>
+    /// <summary>Persists the tool options and releases the colour wiring. Safe to call twice.</summary>
     public void Dispose()
     {
         ToolSelection.Persist(Host.Settings);
-        _imageCommands.Detach();
         ToolColors.PropertyChanged -= OnToolColorsChanged;
         ColorModel.ColorsChanged -= OnColorPanelColorsChanged;
     }
@@ -204,20 +104,4 @@ public sealed class ImageEditorSession : IDisposable
         if (ToolColors.Background != background)
             ToolColors.Background = background;
     }
-
-    /// <summary>
-    /// The name Export As… suggests for <paramref name="workspace"/>, before the chosen format's
-    /// extension is appended: the file name it was opened from, or its display title (already
-    /// "Untitled-N" for a document with no path) when it has none.
-    /// </summary>
-    private static string ExportBaseName(EditorDocument workspace) =>
-        Path.GetFileNameWithoutExtension(workspace.FilePath ?? workspace.DisplayTitle);
-
-    /// <summary>
-    /// The Export As… picker's filter, built from the format the person chose rather than reused from
-    /// Save's own .dfp-only <c>SaveFilter</c> — Export reaches the flat formats, and a browser filtered to
-    /// <c>*.dfp</c> would hide every one of them from view and mislabel the picker as a project save.
-    /// </summary>
-    private static string ExportFilterFor(ExportFormatOption option) =>
-        $"{option.Label} (*{option.Extension})|*{option.Extension}";
 }

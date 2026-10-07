@@ -43,10 +43,6 @@ public sealed class ImageEditorWorkspace : IDisposable
     private readonly Action _teardown;
     private ContainerControl? _view;
 
-    /// <summary>A workspace over the host's document list. Removed once every host passes its own (D-MA9).</summary>
-    public ImageEditorWorkspace(ImageEditorSession session)
-        : this(session, (session ?? throw new ArgumentNullException(nameof(session))).Host.Documents) { }
-
     /// <summary>
     /// A workspace over <paramref name="documents"/>: every registrar, coordinator, tool context and shortcut
     /// scope of this workspace reads that list's active document and no other (spec §3.3, D-MA9).
@@ -56,17 +52,55 @@ public sealed class ImageEditorWorkspace : IDisposable
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(documents);
         Documents = documents;
-        if (session.Workspace is not null)
-            throw new InvalidOperationException("This session already has a workspace; a session holds one (editor spec §10.2).");
         Session = session;
-        session.Workspace = this;
         var host = session.Host;
-        var commands = session.Commands;
         var operations = session.Operations;
         var postToUi = host.Post;
 
         var canvas = new CanvasControl();
-        var editorStatus = session.Status;
+        var editorStatus = new EditorStatus();
+
+        // Assigned below, once the reasons it reports exist; until then a refusal says nothing (v0.32, D75).
+        Action<CommandId>? reportUnavailable = null;
+
+        // Without an onError, CommandDispatcher.InvokeAsync catches a faulting handler and DISCARDS it
+        // (the shortcut path throws the returned Task away), so a command that fails reports nothing at
+        // all: the person presses the key and gets silence, which reads as "it worked". Refusals a
+        // handler can predict are still reported by that handler, on the status bar; this is the
+        // backstop for the ones it cannot, and it uses the same Error dialog as every other unexpected
+        // failure in the host's window.
+        var commands = new CommandDispatcher(
+            (id, ex) => host.ReportError($"Couldn't finish {id}: {ex.Message}"),
+            id => reportUnavailable?.Invoke(id)
+        );
+
+        // The Image menu's commands and the two colour commands are this workspace's (spec §3.3, D-MA9):
+        // they act on this workspace's active document, and two workspaces register the same ids on two
+        // dispatchers. The colours they act on stay the session's.
+        var imageCommands = new ImageCommandRegistrar(
+            commands,
+            documents,
+            host.DialogHost,
+            host.ReportError,
+            message => postToUi(() => editorStatus.Message = message)
+        );
+        imageCommands.Attach();
+        commands.Register(
+            CommandId.SwapColors,
+            () =>
+            {
+                session.ColorModel.Swap();
+                return Task.CompletedTask;
+            }
+        );
+        commands.Register(
+            CommandId.ResetColors,
+            () =>
+            {
+                session.ColorModel.ResetToDefaults();
+                return Task.CompletedTask;
+            }
+        );
 
         // Assigned once the Free Transform controller exists further down; nothing reads it before the
         // constructor returns, because a command or a close prompt is the only thing that can.
@@ -781,7 +815,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                     or CommandId.ResetDevelop
                     or CommandId.ToggleDevelopCompare
                     or CommandId.ToggleDevelopCrop;
-        session.ReportUnavailable = id => postToUi(() => editorStatus.Message = Unavailable.Message(id, ReasonUnavailable(id)));
+        reportUnavailable = id => postToUi(() => editorStatus.Message = Unavailable.Message(id, ReasonUnavailable(id)));
         sayStatus = message => editorStatus.Message = message;
 
         // A zoom made mid-transform changes how many document pixels the handles' 8 px grab radius
@@ -1157,7 +1191,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             // one that decides whether a key fires has to be the one the develop panel itself follows.
             // Read lazily like every other getter here, because the document switch replaces it.
             () => developSessions.IsDeveloping(documents.Active) ? ShortcutScope.Develop : ShortcutScope.Canvas,
-            id => session.ReportUnavailable?.Invoke(id),
+            id => reportUnavailable?.Invoke(id),
             host.IsModalOpen
         );
 
@@ -1567,6 +1601,8 @@ public sealed class ImageEditorWorkspace : IDisposable
             };
 
         Canvas = canvas;
+        Commands = commands;
+        Status = editorStatus;
         RulerTop = rulerTop;
         RulerLeft = rulerLeft;
         Rail = rail;
@@ -1621,7 +1657,14 @@ public sealed class ImageEditorWorkspace : IDisposable
             colorPanelAttachment.Dispose();
             adjustmentsPanelAttachment.Dispose();
             activeToolAttachment.Dispose();
+            imageCommands.Detach();
+            commands.Unregister(CommandId.SwapColors);
+            commands.Unregister(CommandId.ResetColors);
+            session.Detach(this);
         };
+
+        // Last, so a constructor that throws leaves the session without a half-built workspace.
+        session.Attach(this);
     }
 
     public ImageEditorSession Session { get; }
@@ -1658,15 +1701,77 @@ public sealed class ImageEditorWorkspace : IDisposable
     public IDisposable ColorPanelAttachment { get; }
 
     /// <summary>
-    /// The dispatcher this workspace's commands are registered on, and the one a host registers its own on and
-    /// routes its menus and keys to (spec §3.3).
+    /// This workspace's dispatcher: its commands, and the host's, are registered here, and a host routes its
+    /// menus and keys for this workspace to it (spec §3.3, editor spec D-ED4).
     /// </summary>
-    public CommandDispatcher Commands => Session.Commands;
+    public CommandDispatcher Commands { get; }
 
-    /// <summary>File ▸ Export As… over this workspace's active document. With nothing open it does nothing.</summary>
-    public Task ShowExportDialogAsync(CancellationToken ct = default) => Session.ShowExportDialogAsync(ct);
+    /// <summary>What this workspace has to say on the host's status line; a host shows the active workspace's.</summary>
+    public EditorStatus Status { get; }
 
-    public EditorStatus Status => Session.Status;
+    /// <summary>
+    /// File ▸ Export As… over this workspace's active document. Builds a fresh ExportAsViewModel at the moment
+    /// the command runs, never at construction — the active document can (and normally does) change between
+    /// the two. initialColorMode/initialMetadata are seeded from the host's settings ONCE, when the view-model
+    /// is built, per ExportAsViewModel's own remarks: seeding on every preference change instead would let an
+    /// edit made on the Preferences ▸ Export page rewrite the choice on an export dialog a person already has
+    /// open. With nothing open it does nothing.
+    /// </summary>
+    public async Task ShowExportDialogAsync(CancellationToken ct = default)
+    {
+        if (Documents.Active is not { } workspace)
+            return;
+
+        var host = Session.Host;
+        var surface = workspace.Surface;
+        long canvasPixels = surface.CanvasSize.Width * (long)surface.CanvasSize.Height;
+        var exportDefaults = host.Settings.Current.ExportDefaults;
+        var vm = new ExportAsViewModel(
+            surface.Export,
+            canvasPixels,
+            initialColorMode: exportDefaults.ColorMode,
+            initialMetadata: exportDefaults.Metadata,
+            // A fresh store per dialog open, same as the view-model itself: ExportPresetStore's own
+            // remarks say constructing one never touches the filesystem, so this costs nothing when
+            // Export As is never opened, and Load()/Save() both go through the one export-presets.json
+            // path the application name gives its default constructor argument, which is what makes a
+            // saved preset survive an app restart.
+            presetStore: new ExportPresetStore()
+        );
+
+        // The document's own base name, not ExportAsDialog's placeholder "export" (its own
+        // DefaultFileName remarks) — exporting photo.jpg should suggest photo.png, not export.png.
+        // The extension and filter both come from vm.SelectedOption at the moment the picker actually
+        // opens, which tracks whatever format the person has chosen in the dialog by then, not the
+        // format the dialog started with.
+        string baseName = ExportBaseName(workspace);
+        Task<string?> PickExportPath(string? _, CancellationToken pickCt) =>
+            host.PickExportPath(
+                Path.ChangeExtension(baseName, vm.SelectedOption.Extension),
+                ExportFilterFor(vm.SelectedOption),
+                pickCt
+            );
+
+        await ExportAsDialog
+            .ShowAsync(host.DialogHost(), vm, PickExportPath, host.ReportError, Session.Operations, ct)
+            .ConfigureAwait(true);
+    }
+
+    /// <summary>
+    /// The name Export As… suggests for <paramref name="workspace"/>, before the chosen format's
+    /// extension is appended: the file name it was opened from, or its display title (already
+    /// "Untitled-N" for a document with no path) when it has none.
+    /// </summary>
+    private static string ExportBaseName(EditorDocument workspace) =>
+        Path.GetFileNameWithoutExtension(workspace.FilePath ?? workspace.DisplayTitle);
+
+    /// <summary>
+    /// The Export As… picker's filter, built from the format the person chose rather than reused from
+    /// Save's own .dfp-only <c>SaveFilter</c> — Export reaches the flat formats, and a browser filtered to
+    /// <c>*.dfp</c> would hide every one of them from view and mislabel the picker as a project save.
+    /// </summary>
+    private static string ExportFilterFor(ExportFormatOption option) =>
+        $"{option.Label} (*{option.Extension})|*{option.Extension}";
 
     /// <summary>
     /// The document on the canvas. The host sets it whenever its own active document changes; setting the
