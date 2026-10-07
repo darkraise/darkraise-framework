@@ -94,6 +94,32 @@ public sealed class ExportService(WicEncoder encoder, ColorEngine color)
         return task;
     }
 
+    /// <summary>
+    /// The revision's flattened picture as 8-bit straight RGBA in sRGB (modder-adoption spec §3.2): the
+    /// composite, the sRGB conversion and the depth reduction an export runs, with no resize, then a
+    /// BGRA-to-RGBA swap. The caller pins <paramref name="revision"/> for the call's duration.
+    /// </summary>
+    public FlattenedImage FlattenToRgba8(DocumentRevision revision, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(revision);
+        var (pixels, size, format) = FlattenComposite(revision, ct);
+        if (revision.Profile != ColorProfile.SRgb.Id)
+            pixels = ConvertToSRgb(pixels, size, format, revision.Profile);
+        int pixelCount = size.Width * size.Height;
+        byte[] bgra = ConvertDepth(pixels, pixelCount, srcWide: format.Depth == PixelDepth.Unorm16, dstWide: false);
+        ct.ThrowIfCancellationRequested();
+
+        var rgba = new byte[pixelCount * 4];
+        for (int i = 0; i < rgba.Length; i += 4)
+        {
+            rgba[i] = bgra[i + 2];
+            rgba[i + 1] = bgra[i + 1];
+            rgba[i + 2] = bgra[i];
+            rgba[i + 3] = bgra[i + 3];
+        }
+        return new FlattenedImage(size, rgba);
+    }
+
     // Batch execution (FR-FILE-11) lands with Stage 9 (bounded parallelism, per-file hardened open,
     // naming-pattern rename). The shapes are reserved now so presets and the batch dialog have a stable
     // contract to build against; invoking it before Stage 9 is a clear, typed stage-boundary rejection —
