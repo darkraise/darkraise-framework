@@ -513,4 +513,17 @@ public sealed class ExportAsViewModelTests
         Assert.Equal(supported, option.IsSupported);
         Assert.Equal(note, option.UnsupportedNote);
     }
+
+    // The export dialog's two FileFormat switches (ExportAsViewModel.CreatePane) are fed only from
+    // ExportFormats.All, a fixed list of export targets; a plug-in format is never among them, so the
+    // switches need no Plugin arm and refuse it like any other non-target.
+    [Fact]
+    public void TheExportDialog_OffersNoPluginFormat_AndBuildsNoPaneForOne()
+    {
+        Assert.DoesNotContain(ExportFormats.All, f => f.Format == FileFormat.Plugin);
+        Assert.Throws<ArgumentOutOfRangeException>(() => ExportAsViewModel.CreatePane(FileFormat.Plugin));
+        Assert.Throws<ArgumentException>(() =>
+            ExportAsViewModel.CreatePane(FileFormat.Plugin, new PngOptions(PixelDepthOption.Bpc8, Alpha: true))
+        );
+    }
 }
