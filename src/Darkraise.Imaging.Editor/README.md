@@ -26,7 +26,7 @@ the testing library's drivers.
 ## A minimal host
 
 The host owns the window, the document list and the document lifecycle (New, Open, Save, Close); the editor owns
-the canvas, tools, panels and their commands. One session holds one workspace in this version.
+the canvas, tools, panels and their commands. A session holds any number of workspaces; each takes its own document list (spec D-MA9).
 
 ```csharp
 ImagingProcess.Configure("myapp"); // recovery root, scratch files and test hooks follow this name
@@ -37,7 +37,6 @@ var engine = EngineRuntime.Create(new EngineOptions
 });
 var host = new EditorHost
 {
-    Documents = documents,          // IEditorDocuments: the open EditorDocuments and the active one
     Settings = settings,            // IEditorSettingsStore over the host's settings file
     ReportError = ShowError,
     ReportWarning = ShowWarning,
@@ -57,14 +56,34 @@ var session = ImageEditorSession.Create(
         DevelopPresets = new DevelopPresetStore(Path.Combine(appDataFolder, "Presets", "Develop")),
     }
 );
-var workspace = new ImageEditorWorkspace(session);
+var workspace = new ImageEditorWorkspace(session, documents); // IEditorDocuments: this workspace's documents and the active one
 window.Add(workspace.CreateView());
 documents.ActiveChanged += (_, _) => workspace.ActiveDocument = documents.Active;
 window.PreviewKeyDown += workspace.TryHandleKey; // the editor never hooks a window itself (D-ED5)
 ```
 
 darkfoto's `ShellWindowBuilder` is the full host: it docks the workspace's parts individually instead of
-`CreateView()`, builds its menu from `session.Commands`, and mirrors `session.Status` in its status bar.
+`CreateView()`, builds its menu from `EditorMenus.Build(workspace, shortcutText)` and registers its own commands on
+`workspace.Commands`, and mirrors `workspace.Status` in its status bar.
+
+## Several workspaces, Develop and menus
+
+- **Several workspaces.** `new ImageEditorWorkspace(session, documents)` takes the documents that workspace
+  shows; a tab-per-document host passes a one-document list per tab. Each workspace owns its dispatcher
+  (`workspace.Commands`), shortcuts, status (`workspace.Status`), unavailable-command report and Export As
+  (`workspace.ShowExportDialogAsync`); the host routes keys and menus to the active tab's workspace. The
+  session keeps what is application-wide: the selected tool, the tool options and selection mode
+  (`session.ToolSelection`, loaded once when the session is created and saved when it is disposed), the
+  colours, the clipboard and the operation tracker.
+- **Hiding Develop.** `new EditorSessionOptions { Clipboard = …, ShowDevelop = false }` needs no
+  `DevelopPresets`: the workspaces build no Develop panel, switch, coordinator or commands, and a camera raw
+  file pasted onto the canvas reports `ImageEditorWorkspace.DevelopHiddenRawMessage`. A host's own Open
+  still meets `NeedsDevelopException` for a raw file and reports it.
+- **Menus.** `EditorMenus.Build(workspace, shortcutText)` returns Edit, Image, Layer, Select, Filter, View and
+  a `Panels` group (`EditorMenus.PanelsMenuText`) as `EditorMenuItem` trees; `EditorMenus.Project` makes the
+  `Menu` controls and `EditorMenus.Refresh` re-reads enabled state, checks and the Layer Mask labels on every
+  `AvailabilityChanged`. A row bound to a host command (Edit ▸ Preferences…) is enabled once the host
+  registers that command on the workspace.
 
 ## A host's own file formats
 
@@ -74,7 +93,9 @@ overrides `Probe(header, extension)`: `header` is the file's leading bytes (at m
 path's extension in lower case with its dot, so a weak signature can lean on the extension. The registry asks
 such plug-ins, in registration order, only after every built-in signature has missed; the catalogue lists each
 one as its own `Plugin` row with its `PluginId`, and the open path decodes through the plug-in the probe named.
-A plug-in for a named format (`FileFormat.WebP`) needs neither override.
+A plug-in for a named format (`FileFormat.WebP`) needs neither override. A plug-in whose Probe or Decode
+throws anything but cancellation or a FileFormatException fails the open with a FileFormatException naming
+its FormatId; its rows and probe results report CodecSource.Plugin.
 
 ```csharp
 public sealed class GiCodecPlugin : IImageCodecPlugin
