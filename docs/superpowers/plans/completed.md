@@ -6,3 +6,5 @@
 - 2026-10-06 `docs/superpowers/plans/2026-10-06-imaging-2a2a-channels.md` — merged into `main` at 96dcb0ea (darkfoto repository)
 - 2026-10-06 `docs/superpowers/plans/2026-10-06-imaging-2a2b-workspace.md` — merged into `main` at 96dcb0ea (darkfoto repository)
 - 2026-10-06 `docs/superpowers/plans/2026-10-06-imaging-2a2c-host-proof.md` — merged into `main` at 96dcb0ea (darkfoto repository)
+- 2026-10-07 `docs/superpowers/plans/2026-10-06-imaging-2a3-projects.md` — merged into `main` at 6bb8ee86 (darkfoto repository)
+- 2026-10-07 `docs/superpowers/plans/2026-10-07-imaging-2b-move.md` — merged into `master` at a44770fb (framework repository) and `main` at db72bad4 (darkfoto repository)
