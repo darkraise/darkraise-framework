@@ -28,6 +28,7 @@ public class GraphOptionsGateTests
             "Parent",
             "IsVisualNode",
             "OwnerWindow",
+            "LeftPressIntercept",
         ];
 
         var offenders = typeof(NodeGraph)
