@@ -50,11 +50,11 @@ public sealed class WorkspaceKeyTests
 
         h.ModalOpen = true;
         Assert.False(workspace.TryHandleKey(KeyChord.Parse("Ctrl+Z")));
-        Assert.Equal("", h.Session.Status.Message);
+        Assert.Equal("", workspace.Status.Message);
 
         h.ModalOpen = false;
         Assert.False(workspace.TryHandleKey(KeyChord.Parse("Ctrl+Z")));
-        Assert.Equal(Unavailable.Message(CommandId.Undo, "with no picture open"), h.Session.Status.Message);
+        Assert.Equal(Unavailable.Message(CommandId.Undo, "with no picture open"), workspace.Status.Message);
     }
 
     [Fact]
@@ -65,7 +65,7 @@ public sealed class WorkspaceKeyTests
         var a = await h.OpenAsync(MinimalHostTests.Fixture());
         Assert.True(workspace.TryHandleKey(KeyChord.Parse("B")));
 
-        await h.Session.Commands.InvokeAsync(CommandId.EnterDevelop);
+        await workspace.Commands.InvokeAsync(CommandId.EnterDevelop);
         await workspace.DevelopSessions.DrainForTest();
 
         Assert.True(workspace.DevelopSessions.IsDeveloping(a));
