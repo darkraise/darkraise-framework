@@ -15,7 +15,11 @@ public sealed record DfpSaveOptions(int PreviewMaxEdge = 2048)
     /// <summary>
     /// Writes a flattened copy beside the .dfp (modder-adoption spec §3.2, D-MA10). Runs on the engine
     /// worker that runs the save, after the revision is pinned and before the .dfp is written, with that
-    /// revision's pixels as <see cref="ExportService.FlattenToRgba8"/> returns them. Returns the
+    /// revision's pixels as <see cref="ExportService.FlattenToRgba8"/> returns them.
+    /// The image is Width × Height × 4 bytes, allocated while the save holds the pinned revision, its own
+    /// WIC factory and the .dfp's buffers; budget about four bytes per document pixel on top of a plain save
+    /// (64 MiB for a 4,096-pixel square texture, 800 MB at the engine's 200-megapixel limit).
+    /// Returns the
     /// fingerprint the manifest stores as <c>sourceFingerprint</c>, or null for none. It must not wait on
     /// the UI thread or on engine work (a command, another save): it holds a Background worker. Throw
     /// <see cref="SaveRefusedException"/> to refuse with a message; any throw leaves the save point where it

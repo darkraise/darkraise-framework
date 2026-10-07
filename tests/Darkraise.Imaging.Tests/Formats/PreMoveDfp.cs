@@ -12,9 +12,6 @@ namespace Darkraise.Imaging.Tests.Formats;
 /// </summary>
 internal static class PreMoveDfp
 {
-    internal static IReadOnlyList<string> EngineNames { get; } =
-    ["raster", "kitchen-sink-8", "kitchen-sink-16", "psd-layered", "raw-linked"];
-
     internal static string Directory()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

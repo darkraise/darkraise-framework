@@ -5,7 +5,6 @@ using Darkraise.Imaging.Tiles;
 
 namespace Darkraise.Imaging.Kernels;
 
-// Hands its delta to recordDelta for the calling command's deferred ownership handoff.
 internal static class DepthConvert
 {
     public static TileSurface Convert(TileSurface src, ColorDepth target, TileStore store, Action<TileDeltaSet> recordDelta)
