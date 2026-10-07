@@ -21,6 +21,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Darkraise.Imaging.Editor.Testing`: drivers over the editor's internal seams, shared fakes and a test theme,
   for a host's own tests (not packed).
 - `tools/test-imaging.sh --project editor` runs the editor's suite shard by shard.
+- `Darkraise.Imaging` codec plug-ins can own a format of their own: `FileFormat.Plugin`,
+  `IImageCodecPlugin.FormatId` and `IImageCodecPlugin.Probe(header, extension)` (default interface members,
+  so an existing plug-in compiles unchanged), `ProbeResult.PluginId` and `CodecDescriptor.PluginId`. The
+  probe asks such plug-ins, in registration order, only after every built-in signature has missed.
+- `ExportService.FlattenToRgba8` and `IExportPort.FlattenToRgba8Async`: a document's flattened picture as
+  8-bit straight RGBA in sRGB (`FlattenedImage`), through the same composite, colour and depth steps an
+  export runs.
+- `DfpSaveOptions.WriteFlattened`: a save writes a host's flattened copy on the engine worker before the
+  `.dfp`, and the manifest's new optional `sourceFingerprint` field records what the callback returns;
+  `SaveRefusedException` refuses the save with a message; `IDocumentSavePort.SaveAsync(path, options,
+  progress, ct)` carries the options and maps the refusal to `SaveOutcome.Refused`. The fingerprint reads
+  back as `Document.SourceFingerprint`, `IDocumentSurface.SourceFingerprint` and
+  `EditorDocument.SourceFingerprint`; a save with no callback writes none.
+- `RecoveryOptions.Enabled` (default true): off, an engine creates no recovery store, locks no session
+  directory, takes no snapshot and runs no autosave timer.
 - `AppZoom` (`Darkraise.Win32UI.Core`): app-wide zoom on a −8..+8 level ladder (factor 1.2 per step)
   with the Ctrl+= / Ctrl+- / Ctrl+0 chords, checked in every window ahead of `Window.AppPreviewKeyDown`.
 - `ApplicationConfiguration.EnableZoom`, `PersistZoom` (a `"zoom"` settings section) and

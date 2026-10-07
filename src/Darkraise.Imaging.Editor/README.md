@@ -30,7 +30,11 @@ the canvas, tools, panels and their commands. One session holds one workspace in
 
 ```csharp
 ImagingProcess.Configure("myapp"); // recovery root, scratch files and test hooks follow this name
-var engine = EngineRuntime.Create(new EngineOptions());
+var engine = EngineRuntime.Create(new EngineOptions
+{
+    Codecs = [new MyFormatCodecPlugin()],        // optional: the host's own formats (see below)
+    Recovery = new RecoveryOptions { Enabled = false }, // optional: no autosave, no recovery store
+});
 var host = new EditorHost
 {
     Documents = documents,          // IEditorDocuments: the open EditorDocuments and the active one
@@ -61,3 +65,71 @@ window.PreviewKeyDown += workspace.TryHandleKey; // the editor never hooks a win
 
 darkfoto's `ShellWindowBuilder` is the full host: it docks the workspace's parts individually instead of
 `CreateView()`, builds its menu from `session.Commands`, and mirrors `session.Status` in its status bar.
+
+## A host's own file formats
+
+A codec plug-in for a format the engine does not know sets `Format` to `FileFormat.Plugin`, overrides
+`FormatId` with a short lower-case id (`"gi"`, `"ktex"`, never the name of a format the engine knows) and
+overrides `Probe(header, extension)`: `header` is the file's leading bytes (at most 16) and `extension` the
+path's extension in lower case with its dot, so a weak signature can lean on the extension. The registry asks
+such plug-ins, in registration order, only after every built-in signature has missed; the catalogue lists each
+one as its own `Plugin` row with its `PluginId`, and the open path decodes through the plug-in the probe named.
+A plug-in for a named format (`FileFormat.WebP`) needs neither override.
+
+```csharp
+public sealed class GiCodecPlugin : IImageCodecPlugin
+{
+    public FileFormat Format => FileFormat.Plugin;
+    public string FormatId => "gi";
+    public ImmutableArray<string> Extensions { get; } = [".gi"];
+    public bool AdvertisesEncode => false;
+    public bool Probe(ReadOnlySpan<byte> header, string extension) =>
+        header.StartsWith("gi\0\0"u8) && extension == ".gi";
+    public void Decode(ReadOnlySpan<byte> file, IRasterSink sink, CancellationToken ct) { /* decode into the sink as BGRA8 */ }
+}
+```
+
+## Flattened pixels, and a save that writes a flattened copy
+
+`surface.Export.FlattenToRgba8Async()` returns a `FlattenedImage(SizeI Size, byte[] Rgba)`: the document's
+flattened picture as 8-bit straight RGBA in sRGB, through the same composite, colour and depth steps an export
+runs, off the UI thread. A host that keeps its own file format encodes from it.
+
+A host whose file is not a `.dfp` saves the layers in a `.dfp` beside it and the flattened picture in its own
+file, in one save:
+
+```csharp
+var outcome = await surface.Save.SaveAsync(
+    "texture.tex.dfp",
+    new DfpSaveOptions
+    {
+        WriteFlattened = (image, ct) =>
+        {
+            byte[] encoded = MyEncoder.Encode(image);            // runs on the engine worker that runs the save
+            if (encoded.Length > MyLimit)
+                throw new SaveRefusedException("The texture is too large for the game."); // the save point stays
+            WriteAllBytesAtomic("texture.tex", encoded);
+            return Convert.ToHexString(SHA256.HashData(encoded)); // stored in the .dfp manifest as sourceFingerprint
+        },
+    },
+    progress,
+    ct
+);
+```
+
+The callback runs after the revision is pinned and before the `.dfp` is written, so an edit that lands
+meanwhile is in neither file and leaves the document dirty. It must not wait on the UI thread: ask any question
+(a lossy encoding, layers being flattened) before calling `SaveAsync`. A `SaveRefusedException` or an
+`IOException` from the callback is `SaveOutcome.Refused` with its message, a cancellation is
+`SaveOutcome.Cancelled`, and the save point moves only after both writes succeed.
+
+On open, the fingerprint the `.dfp` carries is `surface.SourceFingerprint` (and `EditorDocument.SourceFingerprint`);
+a document opened from anything but such a `.dfp` has null, and a save with no callback writes none. A host
+opens the `.dfp` through `IDocumentOpenPort` and may build its `EditorDocument` with `FilePath` set to the game
+file: nothing in the editor assumes `FilePath` names the file the surface was read from.
+
+## Recovery off
+
+`new RecoveryOptions { Enabled = false }` on the `EngineOptions`: the engine creates no recovery store, locks no
+session directory, takes no snapshot and runs no autosave timer. Saves are unaffected; `ScanAsync` returns
+nothing.
