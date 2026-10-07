@@ -12,4 +12,12 @@ public sealed partial class Document
     // recorded tree positions. Null for a document not opened from a .dfp (e.g. New, or a flattened WIC open)
     // and for a .dfp with no unknown nodes.
     internal DfpUnknownNodeSidecar? UnknownNodes { get; }
+
+    /// <summary>
+    /// The <c>sourceFingerprint</c> the .dfp this document was opened from carried (modder-adoption spec
+    /// D-MA6), or null for a document opened from anything else. File provenance, not document state: set
+    /// once at open, never part of a revision, never undone, and unchanged by a later save of this
+    /// document (the file that save writes carries whatever that save's callback returned).
+    /// </summary>
+    public string? SourceFingerprint { get; }
 }

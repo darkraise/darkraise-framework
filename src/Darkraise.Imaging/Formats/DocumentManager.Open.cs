@@ -441,12 +441,16 @@ namespace Darkraise.Imaging.Documents
         // surfaces and this only wires identity: the unknown-node sidecar rides along so a later save
         // re-emits the file's forward-compat nodes, and — because those nodes are absent from the live
         // tree — it also seeds the layer-id allocator above their ids (see Document's constructor).
-        internal async Task<Document> AdoptAsync(DocumentRevision revision, Formats.Dfp.DfpUnknownNodeSidecar? unknownNodes)
+        internal async Task<Document> AdoptAsync(
+            DocumentRevision revision,
+            Formats.Dfp.DfpUnknownNodeSidecar? unknownNodes,
+            string? sourceFingerprint = null
+        )
         {
             Document? doc = null;
             try
             {
-                doc = new Document(_runtime, DocumentId.New(), revision, unknownNodes);
+                doc = new Document(_runtime, DocumentId.New(), revision, unknownNodes, sourceFingerprint: sourceFingerprint);
                 _docs[doc.Id] = doc;
                 Changed?.Invoke(this, new DocumentLifecycleEventArgs(doc, DocumentLifecycle.Opened));
                 return doc;
