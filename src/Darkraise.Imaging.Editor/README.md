@@ -118,8 +118,9 @@ var outcome = await surface.Save.SaveAsync(
 ```
 
 The callback runs after the revision is pinned and before the `.dfp` is written, so an edit that lands
-meanwhile is in neither file and leaves the document dirty. It must not wait on the UI thread: ask any question
-(a lossy encoding, layers being flattened) before calling `SaveAsync`. A `SaveRefusedException` or an
+meanwhile is in neither file and leaves the document dirty. It must not wait on the UI thread or on engine work
+(a command, another save), because it holds a Background worker: ask any question (a lossy encoding, layers being
+flattened) before calling `SaveAsync`. A `SaveRefusedException` or an
 `IOException` from the callback is `SaveOutcome.Refused` with its message, a cancellation is
 `SaveOutcome.Cancelled`, and the save point moves only after both writes succeed.
 
