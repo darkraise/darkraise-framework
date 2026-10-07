@@ -8,16 +8,20 @@
 #   tools/test-imaging.sh Darkraise.Imaging.Tests.Color      one namespace (exact; children are separate)
 #   tools/test-imaging.sh --project editor [namespace...]    the editor's suite (default: --project imaging)
 #   tools/test-imaging.sh --timeout 3600 --no-build ...      per-shard budget in seconds (default 1800)
+#   tools/test-imaging.sh --trx <dir> ...                    also write one TRX file per shard into <dir>
+#   tools/test-imaging.sh --filter-not-trait <Name=Value> ... leave out the tests carrying that trait
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-TIMEOUT=1800; NOBUILD=""; PROJECT=imaging; SHARDS=()
+TIMEOUT=1800; NOBUILD=""; PROJECT=imaging; SHARDS=(); TRX_DIR=""; EXTRA=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --timeout) TIMEOUT="$2"; shift 2 ;;
     --no-build) NOBUILD=1; shift ;;
     --project) PROJECT="$2"; shift 2 ;;
-    -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+    --trx) TRX_DIR="$2"; shift 2 ;;
+    --filter-not-trait) EXTRA+=(--filter-not-trait "$2"); shift 2 ;;
+    -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
     *) SHARDS+=("$1"); shift ;;
   esac
 done
@@ -53,9 +57,12 @@ if [ ${#SHARDS[@]} -eq 0 ]; then
   fi
 fi
 
+[ -n "$TRX_DIR" ] && mkdir -p "$TRX_DIR"
 RC=0; TOTAL=0
 for ns in "${SHARDS[@]}"; do
-  OUT=$(timeout "$TIMEOUT" "$EXE" --filter-namespace "$ns" 2>&1); SHARD_RC=$?
+  ARGS=(--filter-namespace "$ns" ${EXTRA[@]+"${EXTRA[@]}"})
+  [ -n "$TRX_DIR" ] && ARGS+=(--report-trx --report-trx-filename "$ns.trx" --results-directory "$TRX_DIR")
+  OUT=$(timeout "$TIMEOUT" "$EXE" "${ARGS[@]}" 2>&1); SHARD_RC=$?
   echo "$OUT" >>"$LOG"
   COUNT=$(echo "$OUT" | sed -nE 's/^[[:space:]]+total: ([0-9]+).*/\1/p' | tail -1)
   FAILED=$(echo "$OUT" | sed -nE 's/^[[:space:]]+failed: ([0-9]+).*/\1/p' | tail -1)
@@ -67,7 +74,7 @@ done
 echo "--- summary: $TOTAL tests in ${#SHARDS[@]} shards (log: $(winpath "$LOG"))"
 # A theory's data rows run as separate tests but list as one, so the run total may exceed the listing;
 # fewer than listed means a namespace was never run.
-if [ -n "$LISTED" ] && [ "$TOTAL" -lt "$LISTED" ]; then
+if [ -n "$LISTED" ] && [ ${#EXTRA[@]} -eq 0 ] && [ "$TOTAL" -lt "$LISTED" ]; then
   echo "shards ran $TOTAL tests but the suite lists $LISTED: a namespace is missing"
   RC=1
 fi
