@@ -1,6 +1,7 @@
 using Darkraise.Imaging;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
+using Darkraise.Imaging.Formats.Dfp;
 
 namespace Darkraise.Imaging.Editor.Ports;
 
@@ -13,22 +14,45 @@ public sealed class DocumentSavePort(DocumentManager manager, Document document)
     private readonly DocumentManager _manager = manager ?? throw new ArgumentNullException(nameof(manager));
     private readonly Document _document = document ?? throw new ArgumentNullException(nameof(document));
 
-    public async Task<SaveOutcome> SaveAsync(
+    public Task<SaveOutcome> SaveAsync(
         string path,
         IProgress<OperationProgress>? progress = null,
         CancellationToken ct = default
+    ) => SaveCoreAsync(path, options: null, progress, ct);
+
+    public Task<SaveOutcome> SaveAsync(
+        string path,
+        DfpSaveOptions options,
+        IProgress<OperationProgress>? progress,
+        CancellationToken ct
+    )
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return SaveCoreAsync(path, options, progress, ct);
+    }
+
+    private async Task<SaveOutcome> SaveCoreAsync(
+        string path,
+        DfpSaveOptions? options,
+        IProgress<OperationProgress>? progress,
+        CancellationToken ct
     )
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         try
         {
-            var result = await _manager.SaveAsync(_document, path, options: null, progress, ct).ConfigureAwait(true);
+            var result = await _manager.SaveAsync(_document, path, options, progress, ct).ConfigureAwait(true);
             return SaveOutcome.Saved(result.BytesWritten);
         }
         catch (OperationCanceledException)
         {
             // Deliberately NOT a refusal: see SaveOutcome's remarks.
             return SaveOutcome.Cancelled();
+        }
+        catch (SaveRefusedException ex)
+        {
+            // The host's own WriteFlattened callback declined, with the message it chose (D-MA10).
+            return SaveOutcome.Refused(ex.Message);
         }
         catch (IOException ex)
         {
