@@ -13,7 +13,7 @@ internal sealed class WorkerPool : IDisposable
 
     public int ThreadCount => _threads.Length;
 
-    public WorkerPool(int threadCount, string applicationName = ImagingProcess.DefaultApplicationName)
+    public WorkerPool(int threadCount, string applicationName)
     {
         _threads = new Thread[threadCount];
         for (int i = 0; i < threadCount; i++)

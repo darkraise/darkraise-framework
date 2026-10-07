@@ -26,7 +26,7 @@ public sealed class EvictionTests : IDisposable
     private TileStore StoreWithScratch(string dir, long budget)
     {
         var store = TileStore.CreateForTests(budget);
-        var scratch = new ScratchFile(dir, "evict-test", store.Memory);
+        var scratch = new ScratchFile(dir, "evict-test", store.Memory, ImagingProcess.DefaultApplicationName);
         _scratches.Add(scratch);
         store.Pool.Scratch = scratch;
         return store;
