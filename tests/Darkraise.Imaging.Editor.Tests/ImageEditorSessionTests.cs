@@ -1,6 +1,9 @@
+using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Editor.Input;
+using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Editor.Tools;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Win32UI.Controls;
 using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests;
@@ -70,5 +73,58 @@ public sealed class ImageEditorSessionTests
         Assert.Same(brush, workspace.Tools.OptionsFor(ToolId.Brush));
         Assert.Equal(42, brush.Size);
         Assert.Same(h.Session.ToolSelection.SelectionModes, workspace.Tools.SelectionModes);
+    }
+
+    private static EditorHost BareHost(Window window) =>
+        new()
+        {
+            Settings = new FakeEditorSettingsStore(),
+            ReportError = _ => { },
+            ReportWarning = _ => { },
+            PickExportPath = (_, _, _) => Task.FromResult<string?>(null),
+            DialogHost = () => window,
+            PerformLayout = () => { },
+            FocusedControl = () => null,
+            IsModalOpen = () => false,
+            Post = action => action(),
+        };
+
+    private static ClipboardService FakeClipboard() => new(new FakeClipboardTransport(), new FakeClipboardPort());
+
+    [Fact]
+    public async Task ShowingDevelop_WithoutAPresetStore_IsRefused()
+    {
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        using var window = new Window();
+
+        var ex = Assert.Throws<ArgumentException>(() =>
+            ImageEditorSession.Create(engine, BareHost(window), new EditorSessionOptions { Clipboard = FakeClipboard() })
+        );
+        Assert.Contains("DevelopPresets", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task HidingDevelop_NeedsNoPresetStore()
+    {
+        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        using var window = new Window();
+
+        using var session = ImageEditorSession.Create(
+            engine,
+            BareHost(window),
+            new EditorSessionOptions { Clipboard = FakeClipboard(), ShowDevelop = false }
+        );
+
+        Assert.False(session.ShowDevelop);
+        Assert.Throws<InvalidOperationException>(() => session.DevelopPresets);
+    }
+
+    [Fact]
+    public async Task DevelopIsShownByDefault()
+    {
+        await using var h = new EditorTestHost();
+
+        Assert.True(h.Session.ShowDevelop);
+        Assert.NotNull(h.Session.DevelopPresets);
     }
 }

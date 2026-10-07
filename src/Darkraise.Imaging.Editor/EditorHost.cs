@@ -45,6 +45,15 @@ public sealed record EditorSessionOptions
     /// <summary>Cut, Copy and Paste, over the host's clipboard owner window.</summary>
     public required ClipboardService Clipboard { get; init; }
 
-    /// <summary>The develop preset folder, already seeded by the host.</summary>
-    public required DevelopPresetStore DevelopPresets { get; init; }
+    /// <summary>
+    /// The develop preset folder, already seeded by the host. Required while <see cref="ShowDevelop"/> is true
+    /// (spec D-MA12); a host that hides Develop leaves it null.
+    /// </summary>
+    public DevelopPresetStore? DevelopPresets { get; init; }
+
+    /// <summary>
+    /// Whether the editor offers Develop: its panel, its Layers | Develop switch, its six commands and its menu
+    /// rows (spec §3.4). True unless the host turns it off.
+    /// </summary>
+    public bool ShowDevelop { get; init; } = true;
 }

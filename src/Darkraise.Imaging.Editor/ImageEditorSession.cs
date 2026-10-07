@@ -17,13 +17,15 @@ namespace Darkraise.Imaging.Editor;
 public sealed class ImageEditorSession : IDisposable
 {
     private readonly List<ImageEditorWorkspace> _workspaces = [];
+    private readonly DevelopPresetStore? _developPresets;
 
     private ImageEditorSession(EngineRuntime engine, EditorHost host, EditorSessionOptions options)
     {
         Engine = engine;
         Host = host;
         Clipboard = options.Clipboard;
-        DevelopPresets = options.DevelopPresets;
+        _developPresets = options.DevelopPresets;
+        ShowDevelop = options.ShowDevelop;
 
         // Loaded once, here, rather than by each workspace: a workspace built after a person changed an
         // option would otherwise reload the saved value over the live one (spec §3.3).
@@ -48,6 +50,11 @@ public sealed class ImageEditorSession : IDisposable
         ArgumentNullException.ThrowIfNull(engine);
         ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(options);
+        if (options.ShowDevelop && options.DevelopPresets is null)
+            throw new ArgumentException(
+                "EditorSessionOptions.DevelopPresets is required while ShowDevelop is true (spec D-MA12).",
+                nameof(options)
+            );
         return new ImageEditorSession(engine, host, options);
     }
 
@@ -66,7 +73,13 @@ public sealed class ImageEditorSession : IDisposable
 
     public ClipboardService Clipboard { get; }
 
-    public DevelopPresetStore DevelopPresets { get; }
+    /// <summary>Whether this session's workspaces offer Develop (<see cref="EditorSessionOptions.ShowDevelop"/>).</summary>
+    public bool ShowDevelop { get; }
+
+    /// <summary>The develop preset folder. Only a session that shows Develop has one.</summary>
+    public DevelopPresetStore DevelopPresets =>
+        _developPresets
+        ?? throw new InvalidOperationException("This session does not show Develop, so it has no develop preset store.");
 
     /// <summary>The workspaces built over this session and not yet disposed, in construction order.</summary>
     internal IReadOnlyList<ImageEditorWorkspace> OpenWorkspaces => _workspaces;
