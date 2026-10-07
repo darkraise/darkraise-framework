@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Darkraise.Imaging.Editor;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Testing.Fakes;
@@ -152,5 +153,66 @@ public sealed class ImageEditorWorkspaceTests
 
         Assert.Empty(h.Session.OpenWorkspaces);
         Assert.False(workspace.Commands.IsRegistered(CommandId.ImageSize));
+    }
+
+    [Fact]
+    public async Task ADisposedWorkspace_IsHeldByNothingTheSessionOrHostOwns()
+    {
+        await using var h = new EditorTestHost();
+
+        var built = BuildAndDispose(h);
+        Collect();
+
+        Assert.False(built.IsAlive);
+    }
+
+    [Fact]
+    public async Task AWorkspaceWhoseConstructorThrows_IsHeldByNothingTheSessionOrHostOwns()
+    {
+        await using var h = new EditorTestHost();
+
+        var built = BuildFaulting(h);
+        Collect();
+
+        Assert.NotNull(built);
+        Assert.Empty(h.Session.OpenWorkspaces);
+        Assert.False(built.IsAlive);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference BuildAndDispose(EditorTestHost h)
+    {
+        var workspace = new ImageEditorWorkspace(h.Session, h.Documents);
+        workspace.Dispose();
+        return new WeakReference(workspace);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference? BuildFaulting(EditorTestHost h)
+    {
+        WeakReference? built = null;
+        ImageEditorWorkspace.FaultBeforeAttachForTest = workspace =>
+        {
+            built = new WeakReference(workspace);
+            throw new InvalidOperationException("late fault");
+        };
+        try
+        {
+            Assert.Throws<InvalidOperationException>(() => new ImageEditorWorkspace(h.Session, h.Documents));
+        }
+        finally
+        {
+            ImageEditorWorkspace.FaultBeforeAttachForTest = null;
+        }
+        return built;
+    }
+
+    private static void Collect()
+    {
+        for (int i = 0; i < 3; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
     }
 }
