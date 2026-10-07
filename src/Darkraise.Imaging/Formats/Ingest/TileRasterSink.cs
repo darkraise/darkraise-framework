@@ -9,7 +9,7 @@ namespace Darkraise.Imaging.Formats.Ingest;
 /// <summary>
 /// The engine's <see cref="IRasterSink"/>: it gathers rows into 256-row bands and writes each band
 /// through <see cref="SurfaceIngest.WriteBands"/>, exactly the calls every decoder made before the
-/// seam, so a decoded surface is byte-identical to what it was.
+/// seam, so a decoded surface is byte-identical to what it was; a whole aligned band skips the band buffer.
 /// </summary>
 internal sealed class TileRasterSink(TileStore store) : IRasterSink, IDisposable
 {
@@ -50,11 +50,32 @@ internal sealed class TileRasterSink(TileStore store) : IRasterSink, IDisposable
             throw new ArgumentOutOfRangeException(nameof(rowCount));
         ArgumentOutOfRangeException.ThrowIfLessThan(stride, _stride);
 
-        for (int row = 0; row < rowCount; row++)
+        int row = 0;
+        while (row < rowCount)
         {
+            // A whole tile-aligned band from a decoder that already holds the rows contiguously at the
+            // image's own stride goes straight to the tiles: the copy into _band would only be read back.
+            // A padded stride keeps the copy, because WriteBands derives the width from the stride.
+            if (_bandFill == 0 && stride == _stride && rowCount - row >= BandRows)
+            {
+                SurfaceIngest.WriteBands(
+                    _writer,
+                    pixels.Slice(row * stride, BandRows * stride),
+                    _bandY,
+                    BandRows,
+                    stride,
+                    _format
+                );
+                _bandY += BandRows;
+                _nextRow += BandRows;
+                row += BandRows;
+                continue;
+            }
+
             pixels.Slice(row * stride, _stride).CopyTo(_band.AsSpan(_bandFill * _stride, _stride));
             _bandFill++;
             _nextRow++;
+            row++;
             if (_bandFill == BandRows)
                 Flush();
         }

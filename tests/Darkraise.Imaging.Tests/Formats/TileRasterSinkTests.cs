@@ -169,4 +169,42 @@ public sealed class TileRasterSinkTests
         }
         Assert.Equal(baseline, store.Pool.ResidentBytes);
     }
+
+    [Theory]
+    [InlineData(300, 600, 600)]
+    [InlineData(256, 512, 512)]
+    [InlineData(300, 700, 256)]
+    [InlineData(300, 700, 100)]
+    public void WholeBandsInFewCalls_WriteTheTilesTheBandLoopWrites(int width, int height, int rowsPerCall)
+    {
+        var format = TileFormat.Bgra8;
+        int stride = width * format.BytesPerPixel;
+        var pixels = new byte[stride * height];
+        new Random(width + height + rowsPerCall).NextBytes(pixels);
+        var store = NewStore();
+        var expected = BandLoop(store, new SizeI(width, height), format, pixels, stride, out var expectedDelta);
+        using var sink = new TileRasterSink(store);
+        sink.Begin(new SizeI(width, height), format);
+        for (int y = 0; y < height; y += rowsPerCall)
+        {
+            int rows = Math.Min(rowsPerCall, height - y);
+            sink.WriteRows(y, rows, pixels.AsSpan(y * stride, rows * stride), stride);
+        }
+        var actual = sink.Complete(out var actualDelta);
+        try
+        {
+            for (int ty = 0; ty * 256 < height; ty++)
+            for (int tx = 0; tx * 256 < width; tx++)
+            {
+                using var a = expected.ReadTile(new TileIndex(tx, ty));
+                using var b = actual.Surface.ReadTile(new TileIndex(tx, ty));
+                Assert.True(a.Pixels.SequenceEqual(b.Pixels), $"tile ({tx},{ty}) differs");
+            }
+        }
+        finally
+        {
+            expectedDelta.ReleaseAfters();
+            actualDelta.ReleaseAfters();
+        }
+    }
 }
