@@ -19,6 +19,9 @@ public enum FileFormat
     Heic,
     Avif,
     JpegXl,
+
+    // A format the engine knows only through a registered plug-in, told apart by IImageCodecPlugin.FormatId.
+    Plugin,
 }
 
 public enum CodecSource
