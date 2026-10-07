@@ -2,6 +2,7 @@ using Darkraise.Imaging.Editor;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
 using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests;
@@ -122,5 +123,34 @@ public sealed class ImageEditorWorkspaceTests
         Assert.True(workspace.Commands.IsRegistered(CommandId.ImageSize));
         await workspace.ShowExportDialogAsync(TestContext.Current.CancellationToken);
         Assert.Empty(h.Errors);
+    }
+
+    [Fact]
+    public async Task CreateViewDocksEachPartWhereItBelongs()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+
+        var dock = Assert.IsType<DockLayout>(workspace.CreateView().Layout);
+
+        Assert.Equal(DockPosition.Top, dock.GetDockPosition(workspace.Options.Root));
+        Assert.Equal(DockPosition.Right, dock.GetDockPosition(workspace.Panels.Pane));
+        Assert.Equal(DockPosition.Left, dock.GetDockPosition(workspace.Rail.Root));
+        Assert.Equal(DockPosition.Left, dock.GetDockPosition(workspace.RulerLeft));
+        Assert.Equal(DockPosition.Top, dock.GetDockPosition(workspace.RulerTop));
+        Assert.Equal(DockPosition.Fill, dock.GetDockPosition(workspace.Canvas));
+    }
+
+    [Fact]
+    public async Task DisposingAWorkspaceTwiceIsHarmless()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+
+        workspace.Dispose();
+        workspace.Dispose();
+
+        Assert.Empty(h.Session.OpenWorkspaces);
+        Assert.False(workspace.Commands.IsRegistered(CommandId.ImageSize));
     }
 }

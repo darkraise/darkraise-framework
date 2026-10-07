@@ -11,8 +11,8 @@ namespace Darkraise.Imaging.Editor;
 
 /// <summary>
 /// The Image menu's commands: Image Size, Canvas Size, Crop, Reveal All, and the canvas rotations and flips
-/// (doc 08). Each acts on the active document's edit port and needs no canvas, which is why the session
-/// rather than a workspace owns them (editor spec §10.10).
+/// (doc 08). Each acts on the active document's edit port and needs no canvas; each workspace owns its own,
+/// over its own document registry (spec §3.3, D-MA9).
 /// </summary>
 /// <param name="reportError">Image Size's failures, which open the Error dialog.</param>
 /// <param name="report">Canvas Size's refusals, which go to the status line.</param>
@@ -42,6 +42,8 @@ public sealed class ImageCommandRegistrar(
         CommandId.CanvasSize,
     ];
 
+    private readonly List<CommandId> _bound = [];
+
     public void Attach()
     {
         Bind(CommandId.ImageSize, () => ShowImageSizeDialogAsync(CancellationToken.None), HasActiveDocument);
@@ -63,8 +65,6 @@ public sealed class ImageCommandRegistrar(
         // on an empty clipboard while Cut and Copy report — nobody can see what the clipboard holds.
         Bind(CommandId.CanvasSize, ShowCanvasSizeAsync, HasActiveDocument);
     }
-
-    private readonly List<CommandId> _bound = [];
 
     /// <summary>
     /// Releases only the ids <see cref="Attach"/> registered: an id a host held first was skipped by
