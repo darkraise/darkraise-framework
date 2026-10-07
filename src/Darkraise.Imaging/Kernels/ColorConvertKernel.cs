@@ -8,7 +8,7 @@ namespace Darkraise.Imaging.Kernels;
 /// Rewrites a surface's pixels through a <see cref="ColorTransform"/> (FR-COLR-02, doc 03 §Assign and
 /// Convert). Mirrors <see cref="DepthConvert"/> tile for tile, including its deferred ownership
 /// handoff: the converted surface is adopted by a revision created later in the same command, so the
-/// delta goes to <c>recordDelta</c> rather than being settled here.
+/// delta goes to <paramref name="recordDelta"/> rather than being settled here.
 /// </summary>
 internal static class ColorConvert
 {

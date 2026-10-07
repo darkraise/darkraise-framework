@@ -62,7 +62,7 @@ public sealed class CodecRegistry
         All = Compose(builtIn, list);
     }
 
-    // EngineRuntime runs this before it allocates anything, so a rejected list leaves nothing behind.
+    // Static, so a rejected plug-in list is refused before any runtime resource exists.
     internal static void Validate(IReadOnlyList<IImageCodecPlugin> plugins) => Validate(plugins, BuildDescriptors());
 
     private static void Validate(IReadOnlyList<IImageCodecPlugin> plugins, ImmutableArray<CodecDescriptor> builtIn)
