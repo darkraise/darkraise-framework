@@ -53,6 +53,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   a running job.
 - `JobRecord.RetryBaseDelaySeconds`, carrying a per-job retry delay.
 - `JobsOptions.AbandonedJobSweepInterval` (default one minute).
+- `Darkraise.Imaging.Editor`: several workspaces per session, each over its own `IEditorDocuments`
+  (`ImageEditorWorkspace(session, documents)`) with its own `Commands`, `Status` and `ShowExportDialogAsync`;
+  `ImageEditorSession.ToolSelection` shares the selected tool and its options across them.
+- `Darkraise.Imaging.Editor`: `EditorSessionOptions.ShowDevelop` (default true) with optional `DevelopPresets`,
+  and `ImageEditorWorkspace.ShowsDevelop`.
+- `Darkraise.Imaging.Editor`: `EditorMenus`, `EditorMenuItem` and `EditorMenuSource`, the editor's own menus
+  with a Panels group.
+- `Darkraise.Imaging`: `CodecSource.Plugin`.
 
 ### Changed
 
@@ -65,6 +73,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `IJob<TArgs>` implementations, which they never did. `JobTimeout` defaults to 30 minutes, so
   any typed job that has been quietly running longer will now be cancelled and retried. Set an
   explicit `[JobTimeout]` or raise the option before upgrading.
+- `Darkraise.Imaging.Editor`: `ImageEditorSession.Commands`, `Status` and `ShowExportDialogAsync`,
+  `EditorHost.Documents` and the one-argument `ImageEditorWorkspace` constructor are removed; their
+  replacements are on the workspace.
+- `Darkraise.Imaging`: a codec plug-in's own exception from `Probe` or `Decode` fails the open as a
+  `FileFormatException`; plug-in catalogue rows and probe results report `CodecSource.Plugin`.
+- `Darkraise.Imaging`: a raw open with no raw decoder is refused before the file is read; whole decoded bands
+  skip the sink's band buffer.
 
 ### Fixed
 
@@ -84,6 +99,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Abandoned jobs were swept only inside the hourly purge loop, so a crashed server could leave
   a job claimed for up to the sum of `MaintenanceInterval` and `AbandonedJobTimeout`. The
   sweep now runs on its own interval.
+- `Darkraise.Imaging`: an ICC profile whose tone curve evaluates to a non-finite value is malformed (the
+  document opens as sRGB) instead of producing NaN pixels; `ImagingProcess.Configure` updates the name and the
+  verification hooks under one lock.
 
 ### Darkraise.Win32UI — 1.0 polish
 
