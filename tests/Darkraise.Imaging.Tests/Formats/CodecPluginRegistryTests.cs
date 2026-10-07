@@ -15,6 +15,16 @@ public sealed class CodecPluginRegistryTests
         public void Decode(ReadOnlySpan<byte> file, IRasterSink sink, CancellationToken ct) => throw new NotSupportedException();
     }
 
+    private sealed class PluginFormatPlugin(string id) : IImageCodecPlugin
+    {
+        public FileFormat Format => FileFormat.Plugin;
+        public string FormatId => id;
+        public ImmutableArray<string> Extensions { get; } = ["." + id];
+        public bool AdvertisesEncode => false;
+
+        public void Decode(ReadOnlySpan<byte> file, IRasterSink sink, CancellationToken ct) => throw new NotSupportedException();
+    }
+
     [Fact]
     public void APlugin_AppearsInAll_BeforePsd()
     {
@@ -58,5 +68,65 @@ public sealed class CodecPluginRegistryTests
         Assert.Null(new CodecDescriptor(FileFormat.Png, [".png"], true, true, CodecSource.WicInbox).PluginId);
         Assert.Equal("gi", new ProbeResult(FileFormat.Plugin, CodecSource.BuiltIn, false, "gi").PluginId);
         Assert.Equal("gi", new CodecDescriptor(FileFormat.Plugin, [".gi"], true, false, CodecSource.BuiltIn, "gi").PluginId);
+    }
+
+    [Fact]
+    public void TwoPluginFormatPlugins_WithDifferentIds_AreAccepted_AndListedApart()
+    {
+        var gi = new PluginFormatPlugin("gi");
+        var ktex = new PluginFormatPlugin("ktex");
+        var registry = new CodecRegistry([gi, ktex]);
+
+        var rows = registry.All.Where(d => d.Format == FileFormat.Plugin).ToList();
+        Assert.Equal(new[] { "gi", "ktex" }, rows.Select(d => d.PluginId));
+        Assert.Equal(new[] { ".gi" }, rows[0].Extensions);
+        Assert.All(rows, d => Assert.True(d.CanDecode && !d.CanEncode && d.Source == CodecSource.BuiltIn));
+        Assert.Equal(
+            registry.All.ToList().FindIndex(d => d.Format == FileFormat.Psd) - 1,
+            registry.All.ToList().IndexOf(rows[1])
+        );
+        Assert.All(registry.All.Where(d => d.Format != FileFormat.Plugin), d => Assert.Null(d.PluginId));
+
+        Assert.Same(ktex, registry.PluginFor(FileFormat.Plugin, "ktex"));
+        Assert.Same(gi, registry.PluginFor(FileFormat.Plugin, "gi"));
+        Assert.Null(registry.PluginFor(FileFormat.Plugin, "nope"));
+        Assert.Null(registry.PluginFor(FileFormat.Plugin));
+    }
+
+    [Fact]
+    public void ANamedFormatPlugin_IsStillFoundByItsFormat_WhateverIdIsAsked()
+    {
+        var plugin = new Plugin(FileFormat.OpenRaster);
+        var registry = new CodecRegistry([plugin]);
+
+        Assert.Same(plugin, registry.PluginFor(FileFormat.OpenRaster));
+        Assert.Same(plugin, registry.PluginFor(FileFormat.OpenRaster, "ignored"));
+    }
+
+    [Fact]
+    public void TwoPluginsCannotShareAFormatId() =>
+        Assert.Throws<ArgumentException>(() => new CodecRegistry([new PluginFormatPlugin("gi"), new PluginFormatPlugin("gi")]));
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void APluginFormatPlugin_NeedsAFormatId(string id) =>
+        Assert.Throws<ArgumentException>(() => new CodecRegistry([new PluginFormatPlugin(id)]));
+
+    [Theory]
+    [InlineData("png")]
+    [InlineData("WebP")]
+    [InlineData("cameraraw")]
+    [InlineData("plugin")]
+    public void APluginFormatPlugin_CannotTakeAKnownFormatsName(string id) =>
+        Assert.Throws<ArgumentException>(() => new CodecRegistry([new PluginFormatPlugin(id)]));
+
+    [Fact]
+    public void APluginFormatPlugin_AndANamedFormatPlugin_Coexist()
+    {
+        var registry = new CodecRegistry([new Plugin(FileFormat.OpenRaster), new PluginFormatPlugin("gi")]);
+
+        Assert.NotNull(registry.PluginFor(FileFormat.OpenRaster));
+        Assert.NotNull(registry.PluginFor(FileFormat.Plugin, "gi"));
     }
 }

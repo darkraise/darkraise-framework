@@ -74,18 +74,34 @@ public sealed class CodecRegistry
                     $"{plugin.Format} is decoded by a built-in codec; a plug-in cannot replace it.",
                     nameof(plugins)
                 );
-            if (plugins.Count(p => p.Format == plugin.Format) > 1)
+            if (plugin.Format != FileFormat.Plugin && plugins.Count(p => p.Format == plugin.Format) > 1)
                 throw new ArgumentException($"Two plug-ins claim {plugin.Format}.", nameof(plugins));
+
+            string id = plugin.FormatId;
+            if (plugin.Format == FileFormat.Plugin)
+            {
+                if (string.IsNullOrWhiteSpace(id))
+                    throw new ArgumentException("A plug-in for FileFormat.Plugin must declare a FormatId.", nameof(plugins));
+                if (Enum.GetNames<FileFormat>().Any(name => string.Equals(name, id, StringComparison.OrdinalIgnoreCase)))
+                    throw new ArgumentException($"FormatId '{id}' names a format the engine already knows.", nameof(plugins));
+            }
+            if (plugins.Count(p => string.Equals(p.FormatId, id, StringComparison.Ordinal)) > 1)
+                throw new ArgumentException($"Two plug-ins claim the FormatId '{id}'.", nameof(plugins));
         }
     }
 
     public IReadOnlyList<CodecDescriptor> All { get; }
 
-    internal IImageCodecPlugin? PluginFor(FileFormat format)
+    // A plug-in format is looked up by the id the probe named; a named format by its FileFormat, as before.
+    internal IImageCodecPlugin? PluginFor(FileFormat format, string? pluginId = null)
     {
         foreach (var plugin in _plugins)
-            if (plugin.Format == format)
+        {
+            if (plugin.Format != format)
+                continue;
+            if (format != FileFormat.Plugin || string.Equals(plugin.FormatId, pluginId, StringComparison.Ordinal))
                 return plugin;
+        }
         return null;
     }
 
@@ -102,7 +118,14 @@ public sealed class CodecRegistry
             psd++;
         rows.InsertRange(
             psd,
-            plugins.Select(p => new CodecDescriptor(p.Format, p.Extensions, true, p.AdvertisesEncode, CodecSource.BuiltIn))
+            plugins.Select(p => new CodecDescriptor(
+                p.Format,
+                p.Extensions,
+                true,
+                p.AdvertisesEncode,
+                CodecSource.BuiltIn,
+                p.Format == FileFormat.Plugin ? p.FormatId : null
+            ))
         );
         return rows.ToImmutable();
     }
