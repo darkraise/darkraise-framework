@@ -247,4 +247,37 @@ public sealed class PluginProbeTests
         Assert.Equal(new[] { ".tex" }, rows[1].Extensions);
         Assert.All(rows, d => Assert.True(d.CanDecode));
     }
+
+    // DocumentManager.Open.cs's two FileFormat switches (ExtractMetadata, ExtractBlocks) feed only the WIC
+    // arm of DecodeToSurfaceAsync. A plug-in decode returns from the plug-in arm first, with no metadata
+    // blocks at all, so neither switch can ever be handed FileFormat.Plugin and neither needs an arm for it.
+    [Fact]
+    public async Task APluginDecode_TakesThePluginArm_AndCarriesNoSourceMetadata()
+    {
+        var gi = new FixturePluginCodec("gi", GiMagic, ".gi");
+        await using var engine = NewEngine(gi);
+        string path = await WriteAsync(".gi", Picture(GiMagic, new SizeI(8, 8)));
+        try
+        {
+            var probe = await engine.Documents.Codecs.ProbeAsync(path, Ct);
+            var decoded = await engine.Documents.DecodeToSurfaceAsync(path, probe, null, Ct);
+            try
+            {
+                Assert.Equal(1, gi.DecodeCalls);
+                Assert.Equal(1, decoded.FrameCount);
+                Assert.True(decoded.MetadataBlocks.IsEmpty);
+                Assert.True(decoded.Blocks.IsEmpty);
+                Assert.Equal(new SizeI(8, 8), decoded.Image.Surface.Size);
+            }
+            finally
+            {
+                decoded.Delta.ReleaseAfters();
+                decoded.Delta.Dispose();
+            }
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
 }
