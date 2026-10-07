@@ -42,10 +42,12 @@ if [ -z "$NOBUILD" ]; then
     || { grep -E "error [A-Z]+[0-9]+" "$LOG" | awk '!seen[$0]++' | head -50; build_server_shutdown; exit 1; }
 fi
 
+# --no-ansi on every run: under GITHUB_ACTIONS the runner colours its output, and an escape code at the start
+# of a line hides the discovery summary and the shard totals from the patterns below.
 LISTED=""
 if [ ${#SHARDS[@]} -eq 0 ]; then
   [ -x "$EXE" ] || { echo "test executable not found: $EXE"; build_server_shutdown; exit 1; }
-  LISTING=$("$EXE" --list-tests ${EXTRA[@]+"${EXTRA[@]}"} 2>/dev/null)
+  LISTING=$("$EXE" --list-tests --no-ansi ${EXTRA[@]+"${EXTRA[@]}"} 2>/dev/null)
   LISTED=$(echo "$LISTING" | sed -nE 's/^Test discovery summary: found ([0-9]+) test.*/\1/p' | tail -1)
   mapfile -t SHARDS < <(echo "$LISTING" \
     | sed -nE "s/^[[:space:]]+($SUITE_RE(\\.[^ .(]+)*)\\.[^ .(]+\\.[^ .(]+([ (].*)?\$/\\1/p" | sort -u)
@@ -60,7 +62,7 @@ fi
 [ -n "$TRX_DIR" ] && mkdir -p "$TRX_DIR"
 RC=0; TOTAL=0
 for ns in "${SHARDS[@]}"; do
-  ARGS=(--filter-namespace "$ns" ${EXTRA[@]+"${EXTRA[@]}"})
+  ARGS=(--filter-namespace "$ns" --no-ansi ${EXTRA[@]+"${EXTRA[@]}"})
   [ -n "$TRX_DIR" ] && ARGS+=(--report-trx --report-trx-filename "$ns.trx" --results-directory "$TRX_DIR")
   OUT=$(timeout "$TIMEOUT" "$EXE" "${ARGS[@]}" 2>&1); SHARD_RC=$?
   echo "$OUT" >>"$LOG"
