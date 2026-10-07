@@ -280,4 +280,56 @@ public sealed class PluginProbeTests
             File.Delete(path);
         }
     }
+
+    private sealed class FaultyPlugin(bool probeThrows) : IImageCodecPlugin
+    {
+        public FileFormat Format => FileFormat.Plugin;
+        public string FormatId => "faulty";
+        public ImmutableArray<string> Extensions { get; } = [".gi"];
+        public bool AdvertisesEncode => false;
+
+        public bool Probe(ReadOnlySpan<byte> header, string extension) =>
+            probeThrows ? throw new InvalidOperationException("probe bug") : header.StartsWith(GiMagic);
+
+        public void Decode(ReadOnlySpan<byte> file, IRasterSink sink, CancellationToken ct) =>
+            throw new InvalidOperationException("decode bug");
+    }
+
+    [Fact]
+    public async Task AProbeThatThrows_FailsTheProbeAsAFormatError_AndSkipsLaterPlugins()
+    {
+        var gi = new FixturePluginCodec("gi", GiMagic, ".gi");
+        await using var engine = NewEngine(new FaultyPlugin(probeThrows: true), gi);
+        string path = await WriteAsync(".gi", Picture(GiMagic, new SizeI(4, 4)));
+        try
+        {
+            var ex = await Assert.ThrowsAsync<FileFormatException>(() => engine.Documents.Codecs.ProbeAsync(path, Ct));
+
+            Assert.IsType<InvalidOperationException>(ex.InnerException);
+            Assert.Contains("faulty", ex.Message, StringComparison.Ordinal);
+            Assert.Equal(0, gi.ProbeCalls);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task ADecodeThatThrows_FailsTheOpenAsAFormatError()
+    {
+        await using var engine = NewEngine(new FaultyPlugin(probeThrows: false));
+        string path = await WriteAsync(".gi", Picture(GiMagic, new SizeI(4, 4)));
+        try
+        {
+            var ex = await Assert.ThrowsAsync<FileFormatException>(() => engine.Documents.OpenAsync(path, ct: Ct));
+
+            Assert.IsType<InvalidOperationException>(ex.InnerException);
+            Assert.Contains("faulty", ex.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
 }

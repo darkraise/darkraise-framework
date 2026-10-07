@@ -288,9 +288,27 @@ public sealed class CodecRegistry
         if (IsRiffWebp(header))
             return new ProbeResult(FileFormat.WebP, CodecSource.BuiltIn, NeedsDevelop: false);
         foreach (var plugin in _plugins)
-            if (plugin.Format == FileFormat.Plugin && plugin.Probe(header, extension))
+        {
+            if (plugin.Format != FileFormat.Plugin)
+                continue;
+            if (ProbeOrFail(plugin, header, extension))
                 return new ProbeResult(FileFormat.Plugin, CodecSource.BuiltIn, NeedsDevelop: false, plugin.FormatId);
+        }
         throw new UnsupportedFormatException("The file matches no known image signature (content, not extension, governs).");
+    }
+
+    // A plug-in is host code: its bug must reach every host as a failed open (a FileFormatException, which
+    // every host already reports), not as an exception type a host's open path never expected.
+    private static bool ProbeOrFail(IImageCodecPlugin plugin, ReadOnlySpan<byte> header, string extension)
+    {
+        try
+        {
+            return plugin.Probe(header, extension);
+        }
+        catch (Exception ex) when (ex is not (OperationCanceledException or FileFormatException))
+        {
+            throw new FileFormatException($"The '{plugin.FormatId}' plug-in failed while probing the file.", ex);
+        }
     }
 
     // Bounds-checked leading-byte compare through the hardening reader (NFR-10): a file shorter than the

@@ -233,7 +233,14 @@ namespace Darkraise.Imaging.Documents
                 TileDeltaSet pluginDelta;
                 using (var sink = new Formats.Ingest.TileRasterSink(_runtime.Store))
                 {
-                    plugin.Decode(bytes, sink, ct);
+                    try
+                    {
+                        plugin.Decode(bytes, sink, ct);
+                    }
+                    catch (Exception ex) when (ex is not (OperationCanceledException or FileFormatException))
+                    {
+                        throw new FileFormatException($"The '{plugin.FormatId}' plug-in failed while decoding the file.", ex);
+                    }
                     image = sink.Complete(out pluginDelta);
                 }
                 return new HardenedDecode(image, pluginDelta, FrameCount: 1, MetadataBlocks: default, Blocks: default);
