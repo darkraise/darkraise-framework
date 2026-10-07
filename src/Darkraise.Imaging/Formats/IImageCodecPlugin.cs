@@ -29,7 +29,9 @@ public interface IImageCodecPlugin
     /// 16, fewer for a shorter file) and <paramref name="extension"/> the path's extension in lower case
     /// with its dot (empty when it has none). Asked only for a plug-in whose <see cref="Format"/> is
     /// <see cref="FileFormat.Plugin"/>, in registration order, and only after every built-in signature
-    /// has missed, so a weak signature can lean on the extension.
+    /// has missed, so a weak signature can lean on the extension. Return false for bytes it cannot judge,
+    /// including a header shorter than it needs: it must not throw, because a throw fails the open and
+    /// skips every plug-in registered after it.
     /// </summary>
     bool Probe(ReadOnlySpan<byte> header, string extension) => false;
 

@@ -132,4 +132,5 @@ file: nothing in the editor assumes `FilePath` names the file the surface was re
 
 `new RecoveryOptions { Enabled = false }` on the `EngineOptions`: the engine creates no recovery store, locks no
 session directory, takes no snapshot and runs no autosave timer. Saves are unaffected; `ScanAsync` returns
-nothing.
+nothing, and `RecoverAsync` and `DiscardAsync` throw `InvalidOperationException` ("Recovery is disabled on this
+engine."), since nothing can be recovered.
