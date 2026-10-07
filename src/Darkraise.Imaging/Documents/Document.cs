@@ -98,7 +98,8 @@ public sealed partial class Document : IDisposable
         DocumentId id,
         DocumentRevision revision0,
         Formats.Dfp.DfpUnknownNodeSidecar? unknownNodes = null,
-        bool recoveredDirty = false
+        bool recoveredDirty = false,
+        string? sourceFingerprint = null
     )
     {
         _runtime = runtime;
@@ -106,6 +107,7 @@ public sealed partial class Document : IDisposable
         _revisions = new RevisionChain(revision0, HighestUnknownNodeId(unknownNodes));
         History = new HistoryLog(this, recoveredDirty); // pins revision0 as the index -1 anchor
         UnknownNodes = unknownNodes;
+        SourceFingerprint = sourceFingerprint;
     }
 
     // A preserved unknown node is absent from the live tree, so RevisionChain's own highest-id scan cannot

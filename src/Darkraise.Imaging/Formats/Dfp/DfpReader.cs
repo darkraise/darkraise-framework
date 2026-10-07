@@ -100,7 +100,7 @@ internal sealed class DfpReader
         // inside the adoption itself already rolls the whole registration back. It also seeds the
         // layer-id allocator above the sidecar's ids as well as the live tree's, so a subsequent edit
         // cannot mint an id that collides with a preserved unknown node.
-        var doc = await runtime.Documents.AdoptAsync(revision, sidecar).ConfigureAwait(false);
+        var doc = await runtime.Documents.AdoptAsync(revision, sidecar, manifest.SourceFingerprint).ConfigureAwait(false);
         progress?.Report(new OperationProgress(1.0, "Done"));
         return new OpenResult { Document = doc, Warnings = [.. warnings] };
     }
