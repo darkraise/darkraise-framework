@@ -45,7 +45,7 @@ fi
 LISTED=""
 if [ ${#SHARDS[@]} -eq 0 ]; then
   [ -x "$EXE" ] || { echo "test executable not found: $EXE"; build_server_shutdown; exit 1; }
-  LISTING=$("$EXE" --list-tests 2>/dev/null)
+  LISTING=$("$EXE" --list-tests ${EXTRA[@]+"${EXTRA[@]}"} 2>/dev/null)
   LISTED=$(echo "$LISTING" | sed -nE 's/^Test discovery summary: found ([0-9]+) test.*/\1/p' | tail -1)
   mapfile -t SHARDS < <(echo "$LISTING" \
     | sed -nE "s/^[[:space:]]+($SUITE_RE(\\.[^ .(]+)*)\\.[^ .(]+\\.[^ .(]+([ (].*)?\$/\\1/p" | sort -u)
@@ -74,7 +74,7 @@ done
 echo "--- summary: $TOTAL tests in ${#SHARDS[@]} shards (log: $(winpath "$LOG"))"
 # A theory's data rows run as separate tests but list as one, so the run total may exceed the listing;
 # fewer than listed means a namespace was never run.
-if [ -n "$LISTED" ] && [ ${#EXTRA[@]} -eq 0 ] && [ "$TOTAL" -lt "$LISTED" ]; then
+if [ -n "$LISTED" ] && [ "$TOTAL" -lt "$LISTED" ]; then
   echo "shards ran $TOTAL tests but the suite lists $LISTED: a namespace is missing"
   RC=1
 fi
