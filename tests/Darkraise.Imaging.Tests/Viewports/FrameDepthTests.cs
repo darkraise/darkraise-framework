@@ -77,6 +77,7 @@ public sealed class FrameDepthTests
             }
             f.Dispose();
         };
+        vp.RequestFullFrame();
         Assert.True(await WaitFor(() => Volatile.Read(ref frames) >= 1));
 
         byte[] pixels;

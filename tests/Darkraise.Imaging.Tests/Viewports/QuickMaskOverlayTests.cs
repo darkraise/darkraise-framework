@@ -140,6 +140,7 @@ public sealed class QuickMaskOverlayTests
             }
             f.Dispose();
         };
+        vp.RequestFullFrame();
         Assert.True(
             await WaitFor(() =>
             {

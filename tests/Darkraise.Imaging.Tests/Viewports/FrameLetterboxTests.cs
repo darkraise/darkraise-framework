@@ -60,6 +60,7 @@ public sealed class FrameLetterboxTests
             }
             f.Dispose();
         };
+        vp.RequestFullFrame();
         Assert.True(await WaitFor(() => Volatile.Read(ref frames) >= 1));
 
         // Pan the document across the viewport. Every offset is a fresh full frame, and each one cycles

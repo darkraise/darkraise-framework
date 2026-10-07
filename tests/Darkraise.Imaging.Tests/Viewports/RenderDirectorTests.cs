@@ -116,6 +116,12 @@ public sealed class RenderDirectorTests
     ///
     /// <para>Costs nothing when the machine is healthy: the loop returns the moment the condition
     /// holds.</para>
+    ///
+    /// <para>No deadline rescues a setup wait that does not follow its subscription with
+    /// <c>RequestFullFrame</c>: the render registration schedules can finish before the handler is
+    /// attached, and <c>ViewportView.PublishFrame</c> then holds that frame for a subscriber that wakes
+    /// the renderer, which nothing here did. That race, not saturation, failed this class on a two-core
+    /// runner (2026-10-07), and it fits the setup-wait failures above.</para>
     /// </summary>
     private static async Task<bool> WaitFor(Func<bool> cond, int ms = 120_000)
     {
@@ -151,11 +157,14 @@ public sealed class RenderDirectorTests
             Interlocked.Increment(ref received);
             f.Dispose();
         };
+        vp.RequestFullFrame();
         Assert.True(await WaitFor(() => received >= 1));
         engine.Diagnostics.ResetForTests();
+        int before = Volatile.Read(ref received);
         for (int x = 0; x < 8000; x += 1000) // pan across the document
             vp.Update(new ViewportSpec(new RectD(x, 0, 16384, 8192), 1.0 / 16, new SizeI(1024, 512), MonitorProfileId.Default));
-        await WaitFor(() => received >= 5);
+        // The pans supersede one another, so only the last is sure to deliver: its preview and its refine.
+        Assert.True(await WaitFor(() => Volatile.Read(ref received) >= before + 2));
         Assert.Equal(0, engine.Diagnostics.FullResTileReads); // FR-ENG-02
     }
 
@@ -238,9 +247,10 @@ public sealed class RenderDirectorTests
             Interlocked.Increment(ref received);
             f.Dispose();
         };
+        vp.RequestFullFrame();
         // Drain the registration render (preview, then refine) so the next frame is attributable to
         // the request below and nothing else.
-        Assert.True(await WaitFor(() => received >= 2), "the registration render never delivered its preview and refine frames");
+        Assert.True(await WaitFor(() => received >= 2), "the setup render never delivered its preview and refine frames");
         int before = received;
 
         vp.RequestFullFrame();
@@ -456,6 +466,7 @@ public sealed class RenderDirectorTests
             Interlocked.Increment(ref received);
             f.Dispose();
         };
+        vp.RequestFullFrame();
         Assert.True(await WaitFor(() => Volatile.Read(ref received) >= 2));
 
         // A barrier rather than Parallel.For: the inversion is a couple of instructions wide, so the
@@ -540,6 +551,7 @@ public sealed class RenderDirectorTests
             }
             f.Dispose();
         };
+        vp.RequestFullFrame();
         Assert.True(
             await WaitFor(() =>
             {
@@ -591,6 +603,7 @@ public sealed class RenderDirectorTests
             Interlocked.Increment(ref received);
             f.Dispose();
         };
+        vp.RequestFullFrame();
         Assert.True(await WaitFor(() => received >= 2));
         await engine.Documents.CloseAsync(doc.Id);
         int before = Volatile.Read(ref received);
