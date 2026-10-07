@@ -18,8 +18,8 @@ editor on GI and TEX textures.
 **How the work is split (owner's ruling, D-MA8).** This machine develops the framework and darkfoto only. **Part A**
 is phase 3a: the framework seams a second host needs, with darkfoto's small follow-on changes. It is planned and
 executed in this repository. **Part B** is phases 3b and 3c: the modder's adoption and E6's removal. It is a hand-off,
-planned and executed later in a session of the modder repository, against a framework that already has Part A. Part
-B's design is approved; its details belong to that session's plan.
+planned and executed in a session of the modder repository, against a framework that already has Part A. Its approved
+design now lives in the modder repository (see Part B below).
 
 **Words.** A *workspace* is an `ImageEditorWorkspace`, the editor's control tree. `IEditorDocuments.Workspaces` is a
 list of `EditorDocument`s and is called "the registry's documents" below to keep the two apart.
@@ -409,81 +409,12 @@ framework only, plus the editor's two port members, which are small and test the
 editor** (§3.3 to §3.5: workspaces, `ShowDevelop`, menus), in the framework and darkfoto, in place, never a worktree
 (darkfoto builds against the framework's working tree through `DarkraisePath`).
 
-# Part B — the modder's adoption (phases 3b and 3c, the modder repository)
+# Part B — the modder's adoption (moved to the modder repository)
 
-This part is the approved design the modder session plans from. Paths are under the modder's
-`src/DarkraiseModder/`. It assumes Part A is merged to the framework's `master`.
-
-## 9. Phase 3b — the modder adopts the editor
-
-1. **Composition.** The project references `Darkraise.Imaging` and `Darkraise.Imaging.Editor`. At startup `App`
-   calls `ImagingProcess.Configure("darkraise-modder")`, creates one `EngineRuntime` with the two plug-ins below and
-   `Recovery = new() { Enabled = false }` (D-MA13), and one `ImageEditorSession` with `ShowDevelop = false` and no
-   develop presets, disposed on shutdown. `EditorHost`: settings as an `editor` section of `AppSettings` through the
-   existing `SettingsStore`; errors and warnings through `Dialogs.Error` and `Diag.Log`; the root window as dialog
-   host.
-2. **Plug-ins** (`Services/ImageEdit/Codecs/`). `GiCodecPlugin` (`FormatId "gi"`) probes `gi\0\0` with extension
-   `.gi`; `KtexCodecPlugin` (`"ktex"`) probes `KTEX` with `.tex`. Both decode through the existing `Darkraise.Games`
-   readers into the sink as BGRA8. PNG is built into the engine and needs no plug-in.
-3. **Opening an editable tab.** `PrepareImage` still decodes on a worker for `ImageSourceEncoding`, the change stamp
-   and the view-only fallback. If `<file>.dfp` exists and its `SourceFingerprint` equals the SHA-256 of the game
-   file's bytes, the tab opens the sidecar; otherwise it opens the game file, and a stale sidecar is reported in the
-   status line ("Layers in texture.tex.dfp are out of date: the file changed outside the modder") and left untouched
-   until the next save replaces it. `FilePath` is the game file either way (§3.2). The document opens with the tab,
-   in a one-document `IEditorDocuments` owned by the tab; the tab's content is an empty panel, and the workspace is
-   constructed over that registry and its `CreateView()` added to the panel on the tab's first activation, so a tab
-   never shown costs a document but no editor controls.
-4. **Saving.** On the UI thread, before anything is written (D-MA10): end any live gesture; run E6's size refusals;
-   encode the current pixels once to learn the warning (`ImageSaveEncoder`), and ask the lossy warning and, for a
-   document with more than one layer, "The game file gets the flattened picture; layers are kept in texture.tex.dfp
-   beside it." — each once per tab; check the file on disk against the tab's stamp. Then
-   `SaveAsync("<file>.dfp", new DfpSaveOptions { WriteFlattened = … })`. The callback, on the engine worker, encodes
-   the flattened RGBA with `ImageSaveEncoder.Encode`, re-applies the size refusal to the encoded bytes (throwing
-   `SaveRefusedException` with E6's message), writes with `WriteAllBytesAtomic`, and returns the SHA-256 of the bytes
-   written. The unsaved-changes prompt refuses a save whose warning has not been confirmed yet, as today.
-5. **Dirty, status, keys and menus.** `EditorDocument.IsDirty` changes drive `OpenDoc.Refresh` and `SyncDirty`.
-   `OpenDoc.Image` stops assuming an `ImageView`: editable tabs carry an `ImageEdit` record (workspace, registry,
-   document) that `KindFor`, `RaiseImageStatus` (now from `workspace.Status`), `EditorToFocus` and the four save
-   gates read. `HandleGlobalChord` offers a chord to the active tab's `workspace.TryHandleKey` after the modder's
-   own chords; Ctrl+S stays the modder's. The menu bar splices in `EditorMenus.Build(activeWorkspace, …)` while an
-   editable image tab is active, the Panels group included.
-6. **The toolbar band** keeps Import PNG, Export PNG and the backdrop on editable tabs; the editor's rail, options
-   bar and panels replace E6's strip and band groups. Import PNG adds a layer (D-MA7). Export PNG writes
-   `Surface.Export.FlattenToRgba8Async()` through `Png.Encode`.
-7. **The Explorer tree** hides a `*.dfp` whose base file exists beside it and marks the base file as layered.
-
-## 10. Phase 3c — the modder removes E6
-
-Delete `ImageEditCanvas`, `ImageToolStrip`, `ImageResizeDialog`, `ImageEditSession`, `ImageUndoStack`, `PaintOps`,
-`TransformOps`, `PixelImage`, `ImageToolState`, E6's editing suite sections and the `ActiveImageEditForTest` and
-`OpenResizeDialogForTest` seams. Keep `ImageSaveEncoder`, `ImageSourceEncoding` and `ImageEditCorpusTest`. Before
-deleting, move `GiBytes` and `DdsBytes` into a shared test-support file for the four suites that borrow them. A final
-`rg` for every deleted type name finds nothing.
-
-## 11. Verification for Part B
-
-- **Equivalence in 3b, while E6 still exists:** for each row of E6's encoding table (GI 0/Bgra32, 0/Rgb565, 1, 2,
-  3-4 fallback; TEX DXT1, DXT5, RGBA; PNG), a single-layer edit saved through the new path writes the same bytes as
-  E6 saving the same pixels.
-- **`MODDER_IMAGEEDITORTEST`** replaces E6's suite: open, paint, dirty, undo to clean; the save round-trips above
-  with each warning asked once per tab and before any write; a layered save writing the sidecar, reopening from it,
-  and a stale sidecar falling back with its message; a write failure leaving both files untouched and the tab dirty;
-  Import PNG as a layer; keys reaching only the active tab and Left/Right not switching tabs; menus present only on
-  image tabs; two image tabs with separate documents and undo and a shared tool.
-- The suites that use E6's seams move onto the new ones; the regression keeps exactly its five baseline failures
-  (programme register row 8).
-- **Captures** (`MODDER_VERIFY_*`, dark and light): the editor in a GI tab, a layered tab, the menu bar on an image
-  tab; each picture read before any visual claim.
-- **NativeAOT:** the publish stays warning-free; the binary-size growth is recorded.
-- **Owner, live:** a layered edit on a real texture, saved, reopened, and seen in the game.
-
-## 12. Part B's risks and register rows
-
-Risks: memory with many image tabs open (workspaces are built lazily; each engine document holds at least one
-256 KiB tile); sidecars shipping inside mods (accepted, D-MA2); a file changed on disk between the UI-thread check
-and the worker's write (the window is the save's duration; E6 has the same window between its check and its write).
-Rows the modder session opens in its own register: packaging exclusions for sidecars, DDS/AFT/archive editing
-(existing rows #110, #111, #113), and KTEX mip chains.
+Part B (§9 phase 3b, §10 phase 3c, §11 its verification, §12 its risks and register rows) moved on 2026-10-08 to
+darkraise-modder's `docs/superpowers/specs/2026-10-07-imaging-modder-adoption-design.md`, which keeps these section
+numbers and carries §1.5 and §2 for context. Its work is tracked in the modder's
+`docs/superpowers/registers/2026-10-08-imaging-adoption.md`.
 
 ## 13. What the review corrected, and why it is recorded
 
