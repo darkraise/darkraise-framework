@@ -90,7 +90,9 @@ jobs:
         run: tools/test-imaging.sh --project editor --no-build --trx "$GITHUB_WORKSPACE/test-results/editor"
 
       - name: Upload test results
-        if: always()
+        # Only a failed run needs its results kept, and a full storage quota must not fail the run.
+        if: failure()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: test-results
@@ -98,6 +100,7 @@ jobs:
             tests/Darkraise.Tests/TestResults
             test-results
           if-no-files-found: ignore
+          retention-days: 7
 
       - name: Pack
         shell: pwsh
@@ -118,10 +121,12 @@ jobs:
           }
 
       - name: Upload packages
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: packages-${{ steps.version.outputs.version }}
           path: packages
+          retention-days: 14
 
       # --no-symbols: GitHub Packages has no symbol server, so the .snupkg files stay
       # behind as build artifacts instead of being pushed alongside each .nupkg.
