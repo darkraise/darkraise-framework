@@ -1657,6 +1657,15 @@ public sealed class ImageEditorWorkspace : IDisposable
 
     public IDisposable ColorPanelAttachment { get; }
 
+    /// <summary>
+    /// The dispatcher this workspace's commands are registered on, and the one a host registers its own on and
+    /// routes its menus and keys to (spec §3.3).
+    /// </summary>
+    public CommandDispatcher Commands => Session.Commands;
+
+    /// <summary>File ▸ Export As… over this workspace's active document. With nothing open it does nothing.</summary>
+    public Task ShowExportDialogAsync(CancellationToken ct = default) => Session.ShowExportDialogAsync(ct);
+
     public EditorStatus Status => Session.Status;
 
     /// <summary>
@@ -1671,7 +1680,7 @@ public sealed class ImageEditorWorkspace : IDisposable
 
     /// <summary>
     /// Raised wherever a command's availability, a mask row's label or a checkmark may have moved; a host
-    /// re-reads its menu through <see cref="ImageEditorSession.Commands"/>, <see cref="CommandLabel"/> and
+    /// re-reads its menu through <see cref="Commands"/>, <see cref="CommandLabel"/> and
     /// <see cref="IsChecked"/>.
     /// </summary>
     public event EventHandler? AvailabilityChanged;
