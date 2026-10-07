@@ -91,7 +91,7 @@ public sealed class PluginProbeTests
                 var probe = await engine.Documents.Codecs.ProbeAsync(path, Ct);
                 Assert.Equal(FileFormat.Plugin, probe.Format);
                 Assert.Equal("gi", probe.PluginId);
-                Assert.Equal(CodecSource.BuiltIn, probe.Source);
+                Assert.Equal(CodecSource.Plugin, probe.Source);
                 Assert.False(probe.NeedsDevelop);
                 Assert.Equal(1, first.ProbeCalls);
                 Assert.Equal(0, second.ProbeCalls);

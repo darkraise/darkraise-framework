@@ -123,7 +123,7 @@ public sealed class CodecRegistry
                 p.Extensions,
                 true,
                 p.AdvertisesEncode,
-                CodecSource.BuiltIn,
+                CodecSource.Plugin,
                 p.Format == FileFormat.Plugin ? p.FormatId : null
             ))
         );
@@ -286,13 +286,13 @@ public sealed class CodecRegistry
             if (StartsWith(header, magic))
                 return new ProbeResult(format, source, NeedsDevelop: false);
         if (IsRiffWebp(header))
-            return new ProbeResult(FileFormat.WebP, CodecSource.BuiltIn, NeedsDevelop: false);
+            return new ProbeResult(FileFormat.WebP, CodecSource.Plugin, NeedsDevelop: false);
         foreach (var plugin in _plugins)
         {
             if (plugin.Format != FileFormat.Plugin)
                 continue;
             if (ProbeOrFail(plugin, header, extension))
-                return new ProbeResult(FileFormat.Plugin, CodecSource.BuiltIn, NeedsDevelop: false, plugin.FormatId);
+                return new ProbeResult(FileFormat.Plugin, CodecSource.Plugin, NeedsDevelop: false, plugin.FormatId);
         }
         throw new UnsupportedFormatException("The file matches no known image signature (content, not extension, governs).");
     }

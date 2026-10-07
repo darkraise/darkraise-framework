@@ -29,6 +29,9 @@ public enum CodecSource
     BuiltIn,
     WicInbox,
     WicStoreExtension,
+
+    /// <summary>Decoded by a host's <see cref="IImageCodecPlugin"/>.</summary>
+    Plugin,
 }
 
 public enum MetadataPolicy
