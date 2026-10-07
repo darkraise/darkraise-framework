@@ -35,7 +35,7 @@ public sealed class CodecPluginRegistryTests
         Assert.Equal(formats.IndexOf(FileFormat.Psd) - 1, plugin);
         var row = registry.All[plugin];
         Assert.True(row.CanDecode && row.CanEncode);
-        Assert.Equal(CodecSource.BuiltIn, row.Source);
+        Assert.Equal(CodecSource.Plugin, row.Source);
         Assert.NotNull(registry.PluginFor(FileFormat.OpenRaster));
     }
 
@@ -80,7 +80,7 @@ public sealed class CodecPluginRegistryTests
         var rows = registry.All.Where(d => d.Format == FileFormat.Plugin).ToList();
         Assert.Equal(new[] { "gi", "ktex" }, rows.Select(d => d.PluginId));
         Assert.Equal(new[] { ".gi" }, rows[0].Extensions);
-        Assert.All(rows, d => Assert.True(d.CanDecode && !d.CanEncode && d.Source == CodecSource.BuiltIn));
+        Assert.All(rows, d => Assert.True(d.CanDecode && !d.CanEncode && d.Source == CodecSource.Plugin));
         Assert.Equal(
             registry.All.ToList().FindIndex(d => d.Format == FileFormat.Psd) - 1,
             registry.All.ToList().IndexOf(rows[1])
