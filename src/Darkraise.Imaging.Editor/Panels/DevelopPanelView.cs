@@ -20,7 +20,7 @@ namespace Darkraise.Imaging.Editor.Panels;
 /// <para>The sliders are <see cref="PanelSlider"/>s driven the way
 /// <see cref="PropertiesPanelView"/> drives an adjustment form's. <c>ValueChanged</c> fires for a mouse
 /// step AND for an arrow key and the framework gives no way to tell them apart by event, which is why
-/// both simply preview: an <see cref="IDocumentDevelopPort"/> is an already-open session with no
+/// both simply preview: an <see cref="Ports.IDocumentDevelopPort"/> is an already-open session with no
 /// per-gesture begin or commit, so there is nothing for a drag's edges to bracket.
 /// <see cref="Control.IsPressed"/> is read in one place only — <c>RefreshValues</c>, so a write-back
 /// never fights a thumb that is still down.</para>
@@ -324,13 +324,15 @@ public static class DevelopPanelView
     /// </summary>
     /// <param name="presets">
     /// The Presets group's own half (FR-DEV-04, decision D48). Required for the same reason
-    /// <paramref name="editInEditor"/> is: an optional one would ship a group with a live list and
+    /// <c>editInEditor</c> is: an optional one would ship a group with a live list and
     /// nothing behind it.
     /// </param>
     /// <param name="isCollapsed">Whether a section, by its <see cref="SectionKeyPrefix"/> key, was left
     /// closed. Required, like <paramref name="setCollapsed"/>: a panel that forgot its sections' state
     /// would reopen every one on each tab switch.</param>
     /// <param name="setCollapsed">Records a section opened or closed, by the same key.</param>
+    /// <param name="host">The panel the develop controls are added to.</param>
+    /// <param name="model">The view-model the controls read and write.</param>
     public static IDisposable Attach(
         Panel host,
         DevelopPanelViewModel model,

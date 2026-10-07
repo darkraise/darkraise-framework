@@ -12,7 +12,7 @@ public sealed record TextPromptOption(string Label, bool Checked);
 /// <summary>
 /// Headless state for <see cref="TextPromptDialog"/>. Rename and "Save current as..." both need to ask
 /// for a name; the preset store already owns what makes a name legal (illegal characters, duplicates),
-/// so <paramref name="validate"/> is supplied by the caller rather than re-implemented here — a second,
+/// so <c>validate</c> is supplied by the caller rather than re-implemented here — a second,
 /// drifting copy of those rules is exactly what this type must not become.
 /// </summary>
 public sealed class TextPromptDialogViewModel : ObservableObject
@@ -67,7 +67,7 @@ public sealed class TextPromptDialogViewModel : ObservableObject
 
 /// <summary>
 /// A general-purpose name prompt: a label, a text box, an optional row of capture tick-boxes, an error
-/// line, and OK/Cancel. Follows <see cref="ChoicePromptDialog"/>'s construction and view-model split —
+/// line, and OK/Cancel. Follows darkfoto's <c>ChoicePromptDialog</c>'s construction and view-model split —
 /// no other in-tree dialog asks for free-form text, so this is the one place that idiom lives.
 /// </summary>
 public static class TextPromptDialog
@@ -76,13 +76,13 @@ public static class TextPromptDialog
     /// Shows the prompt over <paramref name="owner"/> and completes with <see langword="true"/> when OK
     /// is pressed, <see langword="false"/> on Cancel or dismissal (Escape, the close button, or a
     /// backdrop click). OK stays disabled while <see cref="TextPromptDialogViewModel.CanAccept"/> is
-    /// false, mirroring <see cref="ChoicePromptDialog"/>'s one-dialog-instance, <c>Closed</c>-driven
+    /// false, mirroring <c>ChoicePromptDialog</c>'s one-dialog-instance, <c>Closed</c>-driven
     /// completion.
     ///
     /// <para>
-    /// Unlike <see cref="ChoicePromptDialog"/>, <paramref name="vm"/> is caller-owned and outlives the
+    /// Unlike <c>ChoicePromptDialog</c>, <paramref name="vm"/> is caller-owned and outlives the
     /// dialog (Task 9 reads <c>vm.Options</c> after this awaits), so the view-driving
-    /// <see cref="TextPromptDialogViewModel.PropertyChanged"/> subscription is detached in
+    /// <c>TextPromptDialogViewModel.PropertyChanged</c> subscription is detached in
     /// <see cref="ModalDialog.Closed"/> rather than left to leak <c>errorLabel</c>/<c>okButton</c> and
     /// everything they pin.
     /// </para>

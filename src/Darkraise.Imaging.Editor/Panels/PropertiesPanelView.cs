@@ -146,10 +146,10 @@ public static class PropertiesPanelView
         /// that order, and <see cref="INotifyPropertyChanged.PropertyChanged"/> fires synchronously per
         /// assignment, so a Kind-triggered <see cref="Rebuild"/> can run before Fields has been updated
         /// to match. Fields alone is not sufficient either: <see cref="AdjustmentFormSpec.Fields"/>
-        /// returns the SAME cached <see cref="ImmutableArray{T}"/> instance for a given kind on every
+        /// returns the SAME cached <see cref="System.Collections.Immutable.ImmutableArray{T}"/> instance for a given kind on every
         /// call, and an empty one compares equal to another empty one too (e.g. the very first Select of
         /// an Invert layer, going from the model's own empty-by-default Fields to Invert's equally-empty
-        /// table) — <see cref="ObservableObject.Set{T}"/> raises nothing when the new value already
+        /// table) — <c>ObservableObject.Set</c> raises nothing when the new value already
         /// equals the old one, so Fields can silently no-op on a genuine selection. Kind fires first and
         /// catches that case (Fields happens to already hold the right — possibly stale but
         /// coincidentally correct — content whenever Kind's OWN Set also no-ops); Fields fires last and

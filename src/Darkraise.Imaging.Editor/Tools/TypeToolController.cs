@@ -14,10 +14,14 @@ using Color = Darkraise.Win32UI.Graphics.Color;
 /// What the type tool's overlay draws, in DIPs. A value rather than a draw call so the conversion
 /// from the engine's document-space geometry can be asserted without a drawing context.
 /// </summary>
+/// <param name="Caret">The caret rectangle.</param>
+/// <param name="Selection">The selection highlight, one rectangle per selected run.</param>
+/// <param name="Box">The paragraph box's edges, or null for point text, which has no box.</param>
+/// <param name="CaretVisible">Whether the caret is in the visible phase of its blink.</param>
+/// <param name="BoxOverflow">Whether the text overflows its paragraph box.</param>
 public readonly record struct TextChrome(
     RectD Caret,
     IReadOnlyList<RectD> Selection,
-    /// <summary>The paragraph box's edges, or null for point text, which has no box.</summary>
     RectD? Box,
     bool CaretVisible,
     bool BoxOverflow
@@ -431,8 +435,7 @@ public sealed class TypeToolController : IToolController, IDisposable
     }
 
     /// <summary>
-    /// Ends the live session, if there is one, and leaves nothing subscribed. <paramref
-    /// name="commitIfInked"/> is the whole difference between the two settle paths: false always
+    /// Ends the live session, if there is one, and leaves nothing subscribed. <c>commitIfInked</c> is the whole difference between the two settle paths: false always
     /// cancels, true commits what would be visible and cancels what would not.
     /// </summary>
     /// <summary>Whether the live session was begun on empty canvas, making a new text layer.</summary>

@@ -77,6 +77,7 @@ public sealed class DevelopPanelViewModel : ObservableObject
     /// </param>
     /// <param name="ui">The panel's per-document choices (HSL mode, curve channel), or null for a
     /// fresh set.</param>
+    /// <param name="port">The open develop session the panel previews through.</param>
     public DevelopPanelViewModel(IDocumentDevelopPort port, Action<Exception>? onFault = null, DevelopPanelUiState? ui = null)
     {
         ArgumentNullException.ThrowIfNull(port);

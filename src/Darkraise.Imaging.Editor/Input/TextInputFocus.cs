@@ -31,6 +31,7 @@ public static class TextInputFocus
     /// long as the canvas had focus, which is almost always. Null means "never", which is what held
     /// before the type tool existed.
     /// </param>
+    /// <param name="focusedControl">Reads the control that has keyboard focus right now, or null when none does.</param>
     public static Func<bool> PredicateFor(Func<Control?> focusedControl, Func<bool>? canvasIsTyping = null) =>
         () => canvasIsTyping?.Invoke() == true || ConsumesTypedCharacters(focusedControl());
 

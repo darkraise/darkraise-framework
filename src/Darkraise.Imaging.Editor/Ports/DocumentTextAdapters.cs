@@ -24,6 +24,7 @@ public sealed class DocumentTextPort : IDocumentTextPort
     /// same default HistoryLogFeed and DocumentLayerTreeSource take; a headless test passes a
     /// synchronous one.
     /// </param>
+    /// <param name="document">The engine document whose text layers the port edits.</param>
     public DocumentTextPort(Document document, Action<Action>? post = null)
     {
         _document = document ?? throw new ArgumentNullException(nameof(document));

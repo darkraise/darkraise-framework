@@ -51,6 +51,11 @@ namespace Darkraise.Imaging.Editor;
 /// it is a folder on disk, shared by every document, and the host already seeded
 /// it once at startup so entering Develop twice does not re-scan the shipped starter pack twice.
 /// </param>
+/// <param name="documents">The open workspaces, whose active document decides which session the panel column shows.</param>
+/// <param name="region">The panel column the Develop panel replaces the editor's own groups in.</param>
+/// <param name="layout">The panel layout the editor's own groups are restored through when a session ends.</param>
+/// <param name="reportError">Where an open or commit failure is reported, as the window's Error dialog.</param>
+/// <param name="reportNotice">Where a non-fatal notice is reported. Null drops it.</param>
 public sealed class DevelopSessionCoordinator(
     IEditorDocuments documents,
     PanelRegion region,

@@ -105,6 +105,9 @@ public sealed class DocumentSurface : IDocumentSurface, IDisposable
     /// <see cref="EngineRuntime.CameraProfiles"/>'s resolver-only view, because the picker needs
     /// <c>MatchesFor</c> and <c>Select</c>, neither of which <c>ICameraProfileResolver</c> exposes.
     /// </param>
+    /// <param name="manager">The engine's document manager, which saves, exports and closes the document.</param>
+    /// <param name="engine">The engine the document belongs to.</param>
+    /// <param name="document">The engine document this surface wraps.</param>
     public DocumentSurface(
         DocumentManager manager,
         EngineRuntime engine,

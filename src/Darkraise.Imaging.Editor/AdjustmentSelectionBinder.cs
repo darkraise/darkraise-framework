@@ -4,7 +4,7 @@ namespace Darkraise.Imaging.Editor;
 
 /// <summary>
 /// The rule behind FR-UI-06's headline: exactly one selected row whose <see
-/// cref="LayerRowInfo.IsAdjustment"/> is true opens that layer in the Properties panel; zero rows,
+/// cref="Ports.LayerRowInfo.IsAdjustment"/> is true opens that layer in the Properties panel; zero rows,
 /// several rows, or a non-adjustment row clears it. A free function rather than a subscriber of its own —
 /// <c>ShellWindowBuilder</c>'s <c>OnLayerSelectionChanged</c> is the one place
 /// <see cref="LayersPanelViewModel.SelectedIds"/> is already watched (a second subscription would

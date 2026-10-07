@@ -48,6 +48,9 @@ public sealed class LayersPanelViewModel : ObservableObject, IDisposable
     /// </param>
     /// <param name="thumbnailSchedule">Forwarded to LayerThumbnailQueue's own debounce arm seam.</param>
     /// <param name="thumbnailPost">Forwarded to LayerThumbnailQueue's own UI-hop seam.</param>
+    /// <param name="tree">The document's layer rows.</param>
+    /// <param name="edit">Where layer edits are applied.</param>
+    /// <param name="scrub">Where an opacity drag is previewed and committed. Null makes an opacity change a single edit.</param>
     public LayersPanelViewModel(
         ILayerTreeSource tree,
         ILayerEditPort edit,

@@ -13,7 +13,7 @@ namespace Darkraise.Imaging.Editor.Tools;
 ///
 /// <para><b>No overlay of its own.</b> Unlike the crop and type tools, this one paints nothing —
 /// the shape a person sees mid-drag is the DOCUMENT, published as a volatile preview revision the
-/// compositor draws like any other shape layer. That is why <see cref="PaintsOverlay"/> stays false:
+/// compositor draws like any other shape layer. That is why <see cref="IToolController.PaintsOverlay"/> stays false:
 /// there is no second copy of the geometry to keep in step with the first.</para>
 ///
 /// <para><b>Modifiers are read per drag step, not latched at the press.</b> Photoshop lets a person

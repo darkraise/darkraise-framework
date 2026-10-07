@@ -6,7 +6,7 @@ using Darkraise.Win32UI.Theming;
 
 /// <summary>
 /// The numeric prompt Image ▸ Rotate Canvas ▸ Arbitrary… needs (doc 08 §Rotate &amp; flip, arbitrary
-/// angle). One field, no view-model — mirrors <see cref="ChoicePromptDialog"/>'s single-file shape
+/// angle). One field, no view-model — mirrors darkfoto's <c>ChoicePromptDialog</c>'s single-file shape
 /// rather than <see cref="ImageSizeDialog"/>'s split workflow/view/view-model family, which a single
 /// number does not need.
 /// </summary>
@@ -18,7 +18,7 @@ public static class RotateArbitraryDialog
     ///
     /// <para>
     /// One dialog instance per call, closed and removed from <paramref name="host"/> the same way
-    /// <see cref="ChoicePromptDialog.AskAsync"/> does, with the cancellation registration added only
+    /// <c>ChoicePromptDialog.AskAsync</c> does, with the cancellation registration added only
     /// after <c>IsOpen = true</c> for the same already-cancelled-token ordering reason.
     /// </para>
     /// </summary>
@@ -83,7 +83,7 @@ public static class RotateArbitraryDialog
         return tcs.Task;
     }
 
-    /// <summary>Initial focus lands on Cancel, mirroring <see cref="ChoicePromptDialog"/>'s own prompt.</summary>
+    /// <summary>Initial focus lands on Cancel, mirroring <c>ChoicePromptDialog</c>'s own prompt.</summary>
     private sealed class PromptDialog(Func<Button?> getCancelButton) : ModalDialog
     {
         protected override Control? GetInitialFocus() => getCancelButton();

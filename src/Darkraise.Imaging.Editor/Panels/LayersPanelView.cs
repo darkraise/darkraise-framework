@@ -20,7 +20,7 @@ public sealed record LayerActions(Action<CommandId> Invoke, Func<CommandId, bool
 
 /// <summary>
 /// Projects <see cref="LayersPanelViewModel"/> onto a framework <see cref="TreeView"/> (FR-UI-05). The
-/// model's rows arrive flattened top-to-bottom with a <see cref="LayerRowInfo.Depth"/>, not as a tree, so
+/// model's rows arrive flattened top-to-bottom with a <see cref="Ports.LayerRowInfo.Depth"/>, not as a tree, so
 /// every rebuild re-nests them into <see cref="TreeNode.Children"/> — the only mechanism through which the
 /// framework tree derives indentation and expand/collapse grouping (<see cref="TreeNode.Level"/> has an
 /// internal setter; TreeView computes it from Children during its own flattening, never set here).

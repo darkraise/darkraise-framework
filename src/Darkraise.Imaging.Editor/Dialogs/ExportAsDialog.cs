@@ -31,6 +31,10 @@ public static partial class ExportAsDialog
 
     /// <inheritdoc cref="ExportAsync(ExportAsViewModel, Func{string?, CancellationToken, Task{string?}}, Action{string}, CancellationToken)"/>
     /// <param name="operations">Shows the export in the status bar's progress cell when it runs long (v0.32, B1).</param>
+    /// <param name="vm">The Export As view-model the dialog edits.</param>
+    /// <param name="pickPath">Asks for the destination path, given the suggested one, and returns null when cancelled.</param>
+    /// <param name="report">Where a failure is reported.</param>
+    /// <param name="ct">Cancels the dialog and any export it started.</param>
     public static async Task<bool> ExportAsync(
         ExportAsViewModel vm,
         Func<string?, CancellationToken, Task<string?>> pickPath,

@@ -62,6 +62,11 @@ public static class ToolOptionsBarView
     /// The Layers|Develop switcher's two halves (spec §1.4). Null leaves the switcher out entirely
     /// rather than building a dead one — the headless suite has no shell to switch.
     /// </param>
+    /// <param name="tools">The tool manager whose selection decides which options strip is shown.</param>
+    /// <param name="gesture">
+    /// The active gesture's own options, which take the whole band while one is running. Null leaves them out.
+    /// </param>
+    /// <param name="editGradient">Opens the gradient editor for the given options. Null leaves the editor button out.</param>
     public static ToolOptionsBar Build(
         ToolManager tools,
         IGestureOptionsSource? gesture = null,

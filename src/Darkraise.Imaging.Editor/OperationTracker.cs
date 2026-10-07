@@ -78,6 +78,10 @@ public sealed class OperationTracker
     /// argument then fails safe by never delivering, rather than silently mutating
     /// <see cref="Running"/> from an engine thread.
     /// </param>
+    /// <param name="time">The clock operations are timed against, and the one the default scheduler delays on.</param>
+    /// <param name="schedule">
+    /// Runs a callback after a delay, which drives the reveal tick. Defaults to a delay on <paramref name="time"/>; tests supply one that moves time by hand.
+    /// </param>
     public OperationTracker(TimeProvider time, Action<Action>? post = null, Action<TimeSpan, Action>? schedule = null)
     {
         ArgumentNullException.ThrowIfNull(time);

@@ -419,7 +419,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     ///
     /// <para>
     /// Keys arrive here because the host routes <c>Window.PreviewKeyDown</c> to
-    /// <see cref="ShortcutManager.Process"/>, which returns false for any chord it does not own (Input/ShortcutManager.cs:46-49), so focus routing
+    /// <see cref="Input.ShortcutManager.Process"/>, which returns false for any chord it does not own (Input/ShortcutManager.cs:46-49), so focus routing
     /// continues and unclaimed keys — Escape, the arrows — reach the focused canvas. Modifiers come from
     /// <c>Modifiers.Current</c> because the framework's hook passes only a virtual-key code; that is the
     /// same source <see cref="Apply"/>'s pointer path already reads them from.
@@ -536,7 +536,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// <summary>
     /// The view to reduce against. A canvas with no workspace still receives input — the window is
     /// empty until something is opened — and the reducer needs a view either way; the outcome is
-    /// discarded by <see cref="ApplyView"/>'s own guard.
+    /// discarded by <see cref="ApplyView(CanvasViewState)"/>'s own guard.
     /// </summary>
     private CanvasViewState CurrentView => _workspace?.View ?? new CanvasViewState(1.0, new PointD(0, 0));
 
@@ -698,7 +698,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
 
     /// <summary>
     /// Raised at the end of a view change that actually took effect (workspace present, surface
-    /// non-zero). <see cref="ApplyView"/> is the one funnel every view change reaches the workspace
+    /// non-zero). <see cref="ApplyView(CanvasViewState)"/> is the one funnel every view change reaches the workspace
     /// through — gestures, the zoom commands and fit — so this single raise point lets anything that
     /// mirrors the current view (the status bar's zoom readout) stay live without polling.
     /// </summary>

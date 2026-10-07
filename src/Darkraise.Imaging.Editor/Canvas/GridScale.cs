@@ -29,6 +29,9 @@ public static class GridScale
     /// </summary>
     /// <param name="originDocumentPx">The document coordinate at the canvas's leading edge.</param>
     /// <param name="lengthPhysicalPx">How far the canvas runs on this axis, in physical pixels.</param>
+    /// <param name="scale">Physical pixels per document pixel.</param>
+    /// <param name="spacingDocumentPx">The distance between two major lines, in document pixels.</param>
+    /// <param name="subdivisions">How many minor intervals each major interval is split into; below 1 yields no lines.</param>
     public static IEnumerable<GridLine> Lines(
         double originDocumentPx,
         double lengthPhysicalPx,

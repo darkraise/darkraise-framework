@@ -5,20 +5,26 @@ using Darkraise.Win32UI.Controls.LayoutPrimitives;
 
 namespace Darkraise.Imaging.Editor;
 
+/// <summary>
+/// A built tool rail: its root panel, one slot per tool group, and what keeps them in step.
+/// </summary>
+/// <param name="Root">The panel that holds every slot.</param>
+/// <param name="Slots">Each group's slot control, by group key.</param>
+/// <param name="Subscription">Keeps the slots in step with the tool selection until it is disposed.</param>
+/// <param name="Tooltips">
+/// Each slot's tooltip, by group key. Held here rather than discarded at construction because the
+/// text has to be retargeted when a group's selected variant changes — and because a tooltip that
+/// nothing references is a tooltip nothing can assert on.
+/// </param>
+/// <param name="QuickMaskButton">
+/// FR-SEL-08's toggle, or null when the rail was built without one. Not a slot: Quick Mask is a mode of
+/// the document, so pressing it leaves the selected tool alone (v0.34 D95).
+/// </param>
 public sealed record ToolRail(
     Panel Root,
     IReadOnlyDictionary<string, Control> Slots,
     IDisposable Subscription,
-    /// <summary>
-    /// Each slot's tooltip, by group key. Held here rather than discarded at construction because the
-    /// text has to be retargeted when a group's selected variant changes — and because a tooltip that
-    /// nothing references is a tooltip nothing can assert on.
-    /// </summary>
     IReadOnlyDictionary<string, Tooltip> Tooltips,
-    /// <summary>
-    /// FR-SEL-08's toggle, or null when the rail was built without one. Not a slot: Quick Mask is a mode of
-    /// the document, so pressing it leaves the selected tool alone (v0.34 D95).
-    /// </summary>
     Control? QuickMaskButton = null
 );
 
