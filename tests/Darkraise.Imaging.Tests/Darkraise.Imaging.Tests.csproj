@@ -30,6 +30,10 @@
   </ItemGroup>
   <ItemGroup>
     <!-- Per-Windows-build export hashes (ExportGoldenTests); re-recorded with DARKRAISE_IMAGING_EXPORT_GOLDENS=record. -->
-    <None Include="Formats/ExportGoldens.json" CopyToOutputDirectory="PreserveNewest" Condition="Exists('Formats/ExportGoldens.json')" />
+    <None
+      Include="Formats/ExportGoldens.json"
+      CopyToOutputDirectory="PreserveNewest"
+      Condition="Exists('Formats/ExportGoldens.json')"
+    />
   </ItemGroup>
 </Project>
