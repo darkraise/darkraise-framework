@@ -89,8 +89,8 @@ public sealed class QuestDocument
             HeightSize = 8,
             DefaultJumpCountLimit = 0,
             Hardness = 50,
-            SuccessText = "",
-            TaskText = "",
+            SuccessText = "Description of congratulations",
+            TaskText = "Job Description",
             Strings =
             {
                 ToStar = "<ToStar>",
@@ -112,27 +112,20 @@ public sealed class QuestDocument
                 ToLocationId = 2,
                 Priority = 1.0,
                 ShowingOrder = 5,
-                FormulaToPass = "",
-                Text = "",
-                Description = "",
+                Text = "->",
             }
         );
         return document;
     }
 
-    private static QuestLocation NewLocation(int id, QuestLocationType type, int x, int y)
-    {
-        var location = new QuestLocation
+    private static QuestLocation NewLocation(int id, QuestLocationType type, int x, int y) =>
+        new()
         {
             Id = id,
             Type = type,
             X = x,
             Y = y,
-            TextSelectFormula = "",
         };
-        location.Texts.Add(new QuestLocationText { Text = "" });
-        return location;
-    }
 }
 
 /// <summary>The quest's string substitutions, in file order.</summary>

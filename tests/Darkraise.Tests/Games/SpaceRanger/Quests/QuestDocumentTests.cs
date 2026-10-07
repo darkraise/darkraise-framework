@@ -47,8 +47,8 @@ public sealed class QuestDocumentTests
         Assert.Equal("<FromPlanet>", doc.Strings.FromPlanet);
         Assert.Equal("<FromStar>", doc.Strings.FromStar);
         Assert.Equal("<Ranger>", doc.Strings.Ranger);
-        Assert.Equal("", doc.SuccessText);
-        Assert.Equal("", doc.TaskText);
+        Assert.Equal("Description of congratulations", doc.SuccessText);
+        Assert.Equal("Job Description", doc.TaskText);
     }
 
     [Fact]
@@ -63,20 +63,18 @@ public sealed class QuestDocumentTests
         Assert.Equal((2, QuestLocationType.Success, 1440, 540), (success.Id, success.Type, success.X, success.Y));
         foreach (var location in doc.Locations)
         {
-            var text = Assert.Single(location.Texts);
-            Assert.Equal("", text.Text);
-            Assert.Null(text.Image);
+            Assert.Empty(location.Texts);
             Assert.Empty(location.Changes);
-            Assert.Equal("", location.TextSelectFormula);
+            Assert.Null(location.TextSelectFormula);
         }
 
         var jump = Assert.Single(doc.Jumps);
         Assert.Equal((1, 1, 2), (jump.Id, jump.FromLocationId, jump.ToLocationId));
         Assert.Equal(1.0, jump.Priority);
         Assert.Equal(5, jump.ShowingOrder);
-        Assert.Equal("", jump.Text);
-        Assert.Equal("", jump.Description);
-        Assert.Equal("", jump.FormulaToPass);
+        Assert.Equal("->", jump.Text);
+        Assert.Null(jump.Description);
+        Assert.Null(jump.FormulaToPass);
         Assert.Empty(jump.Conditions);
         Assert.Empty(jump.Changes);
     }
