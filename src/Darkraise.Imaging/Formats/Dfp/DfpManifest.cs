@@ -38,6 +38,11 @@ public sealed record DfpManifest
     public DfpMetadataRef? Metadata { get; init; }
     public DfpDevelopDto? Develop { get; init; }
 
+    // File provenance, not document state (modder-adoption spec D-MA6): an opaque string the host supplied
+    // when it wrote a flattened copy beside this .dfp, so it can tell whether that copy still matches.
+    // Rebuilt from the revision on every save, so a save that supplies none drops it: the safe direction.
+    public string? SourceFingerprint { get; init; }
+
     private readonly ImmutableArray<DfpSurfaceDto> _surfaces = [];
 
     // Per-surface pixel dimensions (additive; doc 10 §Versioning policy — additive, no minReader bump). The
