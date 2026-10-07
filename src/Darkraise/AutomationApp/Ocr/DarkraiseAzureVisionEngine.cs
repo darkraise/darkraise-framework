@@ -26,7 +26,10 @@ public class DarkraiseAzureVisionEngine(
             + "computervision/imageanalysis:analyze?features=read&model-version=2023-10-01&language=en&api-version=2024-02-01";
         // Serialized, not concatenated: a URL containing a quote or backslash would otherwise
         // produce malformed JSON (or smuggle extra fields into the request body).
-        var json = JsonSerializer.Serialize(new Dictionary<string, string> { ["url"] = imageUrl });
+        var json = JsonSerializer.Serialize(
+            new Dictionary<string, string> { ["url"] = imageUrl },
+            AzureOcrJsonContext.Default.DictionaryStringString
+        );
 
         var request = new HttpRequestMessage(HttpMethod.Post, url);
         request.Content = new StringContent(json, Encoding.UTF8, "application/json");
@@ -137,4 +140,5 @@ public class AzurePoint
 [JsonSerializable(typeof(AzureOcrBlock))]
 [JsonSerializable(typeof(AzureOcrText))]
 [JsonSerializable(typeof(AzurePoint))]
+[JsonSerializable(typeof(Dictionary<string, string>))]
 internal sealed partial class AzureOcrJsonContext : JsonSerializerContext;
