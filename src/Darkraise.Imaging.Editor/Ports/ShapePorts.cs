@@ -13,6 +13,8 @@ public interface IShapeCreateHandle : IAsyncDisposable
 {
     /// <param name="constrain">Shift: square for a rectangle or ellipse, nearest 45° for a line.</param>
     /// <param name="fromCentre">Alt: grow about the anchor rather than away from it.</param>
+    /// <param name="point">The pointer's current position, in document pixels.</param>
+    /// <param name="ct">Cancels the drag step.</param>
     Task DragToAsync(PointD point, bool constrain, bool fromCentre, CancellationToken ct = default);
 
     /// <summary>

@@ -62,108 +62,113 @@ public sealed record ToolGroup(ToolId Primary, ImmutableArray<ToolId> Variants, 
 /// the app-owned <see cref="GetPaint"/> port; both it and <see cref="GetTargetLayer"/> return null
 /// when no document is active — the welcome view is up, or the active document changed mid-gesture.
 /// </summary>
+/// <param name="GetView">Reads the canvas's current view state.</param>
+/// <param name="SetView">Replaces the canvas's view state.</param>
+/// <param name="Colors">The foreground and background colours shared by every painting tool.</param>
+/// <param name="GetPaint">The paint seam for the active document, or null when none is active.</param>
+/// <param name="GetTargetLayer">The layer a gesture writes to, or null when none is active.</param>
+/// <param name="GetSelection">
+/// The selection seam, added in v0.6 beside <see cref="GetPaint"/>. Optional with a null-returning
+/// default so the many existing constructions — every brush, eyedropper and rail test — keep
+/// compiling and keep meaning "no selection port here", which is exactly true of them.
+/// </param>
+/// <param name="GetTransform">The move and free-transform seam, added in v0.6 beside <see cref="GetSelection"/>.</param>
+/// <param name="GetText">
+/// The on-canvas text-editing seam, added in v0.12 beside <see cref="GetTransform"/>. Optional with
+/// a null default so every ToolContext construction that predates the type tool keeps compiling and
+/// keeps meaning "no such port here", which is exactly true of them.
+/// </param>
+/// <param name="GetPaintTarget">
+/// Which surface a stroke should write, resolved from the layers panel's focus and from the active
+/// layer's kind. Optional with a null default so every ToolContext construction that predates masks
+/// keeps compiling and keeps meaning "paint the pixels", which is exactly true of them.
+/// </param>
+/// <param name="GetEdit">
+/// The document-command seam, for tools that issue a DocumentCommand directly rather than through a
+/// gesture port — the crop tool's CropCommand is the first. Optional with a null default so every
+/// ToolContext construction that predates it keeps compiling and keeps meaning "no such port here",
+/// which is exactly true of them.
+/// </param>
+/// <param name="GetCanvasSize">
+/// The active document's canvas size, for a tool that needs the whole canvas rather than a layer or
+/// a selection — the crop tool's initial rect (the whole canvas, at activation) is the first.
+/// Optional with a null-returning default so every ToolContext construction that predates it keeps
+/// compiling and keeps meaning "no document open", which is exactly true of them.
+/// </param>
+/// <param name="SelectLayer">
+/// Replaces the layers panel's selection with exactly one layer — the Move tool's auto-select seam
+/// (FR-XFRM-09). Optional with a null default so every ToolContext construction that predates it
+/// keeps compiling and keeps meaning "no such callback here", which is exactly true of them.
+/// </param>
+/// <param name="Invalidate">
+/// Repaints the canvas for a state change <see cref="Canvas.CanvasControl"/> has no other way to
+/// learn about. A pointer move already invalidates through <see cref="IToolController.PaintsOverlay"/>
+/// (<c>CanvasControl.Apply</c>'s own gate), and a document mutation invalidates when its resulting
+/// frame lands (<c>CanvasControl.ApplyFrame</c>) — but a key press or an options-bar control can
+/// change what <see cref="IToolController.PaintOverlay"/> would draw without either of those ever
+/// firing, and nothing else was watching. The crop tool's Escape (abandoning a rect) and its preset
+/// re-fit (an options-bar combo box) are the first two callers. Optional with a null default so
+/// every ToolContext construction that predates it keeps compiling and keeps meaning "nothing needs
+/// telling", which held for every tool before those two.
+/// </param>
+/// <param name="GetShapes">
+/// The shape create/edit seam, added in v0.14 beside <see cref="GetText"/>. Optional with a null
+/// default so every ToolContext construction that predates the Shapes tool keeps compiling and
+/// keeps meaning "no such port here", which is exactly true of them.
+/// </param>
+/// <param name="Snap">
+/// Puts a document point onto the nearest guide, grid line or canvas edge within tolerance, or
+/// returns it unchanged (FR-UI-09). Added in v0.15 beside <see cref="GetShapes"/>, optional with a
+/// null default so every ToolContext construction that predates snapping keeps compiling and keeps
+/// meaning "nothing snaps here", which is exactly true of them.
+///
+/// <para><b>Offering it is not the same as using it.</b> Only the shape create drag and the Move
+/// tool call this; a brush stroke deliberately does not, because snapping each dab of a continuous
+/// path would drag the line onto the nearest guide and fight the hand holding it. The rule for a
+/// future gesture is whether it has ONE point that means something — a corner, a translation — or a
+/// stream of points that only mean something together. See <c>SnapPolicy</c>.</para>
+/// </param>
+/// <param name="GetGradient">
+/// The gradient drag's seam (FR-TOOL-06), added in v0.16 beside <see cref="GetShapes"/>. Optional
+/// with a null default so every ToolContext construction that predates the gradient tool keeps
+/// compiling and keeps meaning "no such port here", which is exactly true of them.
+/// </param>
+/// <param name="HealSpot">
+/// Queues a spot heal on the active document (FR-TOOL-08), added in v0.31 beside
+/// <see cref="GetGradient"/>. The task completes with whether the heal landed, once it has run or
+/// been dropped, which is when the tool stops drawing its overlay. Optional with a null default so
+/// every ToolContext construction that predates spot heal keeps compiling and keeps meaning "no
+/// such seam here", which is exactly true of them.
+/// </param>
+/// <param name="SelectNextAddedLayers">
+/// Arms the layers panel to select the next layers to appear (v0.32, B7): the type tool calls it
+/// when it commits a new text layer, which arrives only after the commit returns. Optional with a
+/// null default so every ToolContext construction that predates it keeps meaning "no panel here".
+/// </param>
+/// <param name="IsQuickMask">
+/// Whether the active document is in Quick Mask (FR-SEL-08), where the brush, pencil and eraser paint the
+/// selection instead of a layer. Optional with a null default so every construction that predates Quick
+/// Mask keeps meaning "never in Quick Mask", which is exactly true of them.
+/// </param>
 public sealed record ToolContext(
     Func<CanvasViewState> GetView,
     Action<CanvasViewState> SetView,
     ToolColorState Colors,
     Func<IDocumentPaintPort?> GetPaint,
     Func<LayerId?> GetTargetLayer,
-    /// <summary>
-    /// The selection seam, added in v0.6 beside <see cref="GetPaint"/>. Optional with a null-returning
-    /// default so the many existing constructions — every brush, eyedropper and rail test — keep
-    /// compiling and keep meaning "no selection port here", which is exactly true of them.
-    /// </summary>
     Func<IDocumentSelectionPort?>? GetSelection = null,
-    /// <summary>The move and free-transform seam, added in v0.6 beside <see cref="GetSelection"/>.</summary>
     Func<IDocumentTransformPort?>? GetTransform = null,
-    /// <summary>
-    /// The on-canvas text-editing seam, added in v0.12 beside <see cref="GetTransform"/>. Optional with
-    /// a null default so every ToolContext construction that predates the type tool keeps compiling and
-    /// keeps meaning "no such port here", which is exactly true of them.
-    /// </summary>
     Func<IDocumentTextPort?>? GetText = null,
-    /// <summary>
-    /// Which surface a stroke should write, resolved from the layers panel's focus and from the active
-    /// layer's kind. Optional with a null default so every ToolContext construction that predates masks
-    /// keeps compiling and keeps meaning "paint the pixels", which is exactly true of them.
-    /// </summary>
     Func<PaintTargetKind>? GetPaintTarget = null,
-    /// <summary>
-    /// The document-command seam, for tools that issue a DocumentCommand directly rather than through a
-    /// gesture port — the crop tool's CropCommand is the first. Optional with a null default so every
-    /// ToolContext construction that predates it keeps compiling and keeps meaning "no such port here",
-    /// which is exactly true of them.
-    /// </summary>
     Func<ILayerEditPort?>? GetEdit = null,
-    /// <summary>
-    /// The active document's canvas size, for a tool that needs the whole canvas rather than a layer or
-    /// a selection — the crop tool's initial rect (the whole canvas, at activation) is the first.
-    /// Optional with a null-returning default so every ToolContext construction that predates it keeps
-    /// compiling and keeps meaning "no document open", which is exactly true of them.
-    /// </summary>
     Func<SizeI?>? GetCanvasSize = null,
-    /// <summary>
-    /// Replaces the layers panel's selection with exactly one layer — the Move tool's auto-select seam
-    /// (FR-XFRM-09). Optional with a null default so every ToolContext construction that predates it
-    /// keeps compiling and keeps meaning "no such callback here", which is exactly true of them.
-    /// </summary>
     Action<LayerId>? SelectLayer = null,
-    /// <summary>
-    /// Repaints the canvas for a state change <see cref="Canvas.CanvasControl"/> has no other way to
-    /// learn about. A pointer move already invalidates through <see cref="PaintsOverlay"/>
-    /// (<c>CanvasControl.Apply</c>'s own gate), and a document mutation invalidates when its resulting
-    /// frame lands (<c>CanvasControl.ApplyFrame</c>) — but a key press or an options-bar control can
-    /// change what <see cref="IToolController.PaintOverlay"/> would draw without either of those ever
-    /// firing, and nothing else was watching. The crop tool's Escape (abandoning a rect) and its preset
-    /// re-fit (an options-bar combo box) are the first two callers. Optional with a null default so
-    /// every ToolContext construction that predates it keeps compiling and keeps meaning "nothing needs
-    /// telling", which held for every tool before those two.
-    /// </summary>
     Action? Invalidate = null,
-    /// <summary>
-    /// The shape create/edit seam, added in v0.14 beside <see cref="GetText"/>. Optional with a null
-    /// default so every ToolContext construction that predates the Shapes tool keeps compiling and
-    /// keeps meaning "no such port here", which is exactly true of them.
-    /// </summary>
     Func<IDocumentShapePort?>? GetShapes = null,
-    /// <summary>
-    /// Puts a document point onto the nearest guide, grid line or canvas edge within tolerance, or
-    /// returns it unchanged (FR-UI-09). Added in v0.15 beside <see cref="GetShapes"/>, optional with a
-    /// null default so every ToolContext construction that predates snapping keeps compiling and keeps
-    /// meaning "nothing snaps here", which is exactly true of them.
-    ///
-    /// <para><b>Offering it is not the same as using it.</b> Only the shape create drag and the Move
-    /// tool call this; a brush stroke deliberately does not, because snapping each dab of a continuous
-    /// path would drag the line onto the nearest guide and fight the hand holding it. The rule for a
-    /// future gesture is whether it has ONE point that means something — a corner, a translation — or a
-    /// stream of points that only mean something together. See <c>SnapPolicy</c>.</para>
-    /// </summary>
     Func<PointD, PointD>? Snap = null,
-    /// <summary>
-    /// The gradient drag's seam (FR-TOOL-06), added in v0.16 beside <see cref="GetShapes"/>. Optional
-    /// with a null default so every ToolContext construction that predates the gradient tool keeps
-    /// compiling and keeps meaning "no such port here", which is exactly true of them.
-    /// </summary>
     Func<IDocumentGradientPort?>? GetGradient = null,
-    /// <summary>
-    /// Queues a spot heal on the active document (FR-TOOL-08), added in v0.31 beside
-    /// <see cref="GetGradient"/>. The task completes with whether the heal landed, once it has run or
-    /// been dropped, which is when the tool stops drawing its overlay. Optional with a null default so
-    /// every ToolContext construction that predates spot heal keeps compiling and keeps meaning "no
-    /// such seam here", which is exactly true of them.
-    /// </summary>
     Func<SpotHealRequest, Task<bool>>? HealSpot = null,
-    /// <summary>
-    /// Arms the layers panel to select the next layers to appear (v0.32, B7): the type tool calls it
-    /// when it commits a new text layer, which arrives only after the commit returns. Optional with a
-    /// null default so every ToolContext construction that predates it keeps meaning "no panel here".
-    /// </summary>
     Action? SelectNextAddedLayers = null,
-    /// <summary>
-    /// Whether the active document is in Quick Mask (FR-SEL-08), where the brush, pencil and eraser paint the
-    /// selection instead of a layer. Optional with a null default so every construction that predates Quick
-    /// Mask keeps meaning "never in Quick Mask", which is exactly true of them.
-    /// </summary>
     Func<bool>? IsQuickMask = null
 );
 

@@ -22,7 +22,7 @@ public enum PlaceFileStatus : byte
 /// <summary>
 /// The single observable result of Place. Every way a place can end short of a new layer — no document,
 /// an engine refusal, cancellation, an unreadable file — surfaces here rather than as an exception the
-/// caller has to re-classify, matching <see cref="OpenRouter.OpenAsync"/>.
+/// caller has to re-classify, matching darkfoto's <c>OpenRouter.OpenAsync</c>.
 /// </summary>
 public sealed record PlaceFileOutcome
 {

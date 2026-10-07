@@ -55,6 +55,8 @@ public sealed record PasteFilesOutcome(PasteFilesStatus Status, int Pasted, int 
 /// What a camera raw file reports instead of the engine's own sentence, for a host that hides Develop and so
 /// cannot offer the step the engine's sentence names (spec §3.4). Null keeps the engine's.
 /// </param>
+/// <param name="sources">Decodes each dropped or pasted file into pixels the paste can adopt.</param>
+/// <param name="operations">Shows the import in the status bar's progress cell when it runs long. Null shows nothing.</param>
 public sealed class PasteFilesCommand(
     IPlaceSourcePort sources,
     OperationTracker? operations = null,

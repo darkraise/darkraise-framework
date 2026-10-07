@@ -23,6 +23,11 @@ public interface IDocumentCreatePort
     /// The working profile untagged pixels are assumed to be in. No working-profile preference exists
     /// yet, so this parameter is where one plugs in.
     /// </param>
+    /// <param name="read">The clipboard read whose surface becomes the new document's background layer.</param>
+    /// <param name="ppi">The new document's pixels per inch.</param>
+    /// <param name="depth">The new document's colour depth.</param>
+    /// <param name="policy">What to do with a source profile that differs from the working one.</param>
+    /// <param name="ct">Cancels the creation.</param>
     Task<OpenedDocument> CreateFromSurfaceAsync(
         ClipboardReadResult read,
         double ppi,

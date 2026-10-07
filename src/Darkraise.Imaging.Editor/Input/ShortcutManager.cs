@@ -24,6 +24,12 @@ public sealed class ShortcutManager
     /// <paramref name="isTextInputFocused"/>, so the manager stays free of shell dependencies. Null
     /// means Canvas -- the behaviour every caller had before scope was read at all.
     /// </param>
+    /// <param name="dispatcher">The dispatcher a matched chord runs its command on.</param>
+    /// <param name="isTextInputFocused">
+    /// Whether a text control is consuming typed characters, so chords marked text-suppressed stand down.
+    /// </param>
+    /// <param name="onUnavailable">Told which registered command a chord named while it could not run. Null ignores it.</param>
+    /// <param name="isModalOpen">Whether a modal dialog is open, which silences the unavailable notice. Null means never.</param>
     public ShortcutManager(
         CommandDispatcher dispatcher,
         Func<bool> isTextInputFocused,

@@ -54,7 +54,7 @@ public static partial class ExportAsDialog
 
     /// <summary>
     /// Builds a <see cref="ModalDialog"/> over <paramref name="vm"/> and completes when the file is
-    /// written or the dialog is dismissed. Follows the hosting pattern <see cref="ChoicePromptDialog.AskAsync"/>
+    /// written or the dialog is dismissed. Follows the hosting pattern darkfoto's <c>ChoicePromptDialog.AskAsync</c>
     /// established: one dialog instance, one <see cref="ModalDialog.Closed"/> handler that removes the
     /// dialog from <paramref name="host"/> (<see cref="ModalDialog.IsOpen"/> never does) and completes the
     /// task, and a cancellation registration added only after <c>IsOpen = true</c>.

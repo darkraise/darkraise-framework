@@ -38,6 +38,13 @@ namespace Darkraise.Imaging.Editor;
 /// the pointer at rest on a preset row and would otherwise bake the preview — and then withholds hovering
 /// until the bake is over, because the engine session refuses every preview while it is committing.
 /// </param>
+/// <param name="dispatcher">The dispatcher the Develop commands are registered on.</param>
+/// <param name="getActiveWorkspace">Reads the active workspace's document, or null with nothing open.</param>
+/// <param name="getSession">Reads a document's open develop session, or null when it has none.</param>
+/// <param name="commit">Edit in Editor, which the Develop panel's button and Image ▸ Edit in Editor both run.</param>
+/// <param name="invalidateOverlay">Repaints the canvas overlay after a change the canvas cannot see for itself.</param>
+/// <param name="resetDevelop">Restores the open session's parameters to their defaults.</param>
+/// <param name="toggleCrop">Turns the Develop view's crop overlay on or off.</param>
 public sealed class DevelopCommandRegistrar(
     CommandDispatcher dispatcher,
     Func<EditorDocument?> getActiveWorkspace,

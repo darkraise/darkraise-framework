@@ -96,6 +96,10 @@ public static class RulerScale
     /// is silent: every tick is in the right order at the wrong place, and the ruler reads as merely
     /// miscalibrated rather than as wrong about where the picture starts.
     /// </param>
+    /// <param name="documentPosition">The document coordinate to place.</param>
+    /// <param name="originDocumentPx">The document coordinate at the canvas's leading edge.</param>
+    /// <param name="scale">Physical pixels per document pixel.</param>
+    /// <param name="dpiScale">Physical pixels per DIP.</param>
     public static double OffsetDip(
         double documentPosition,
         double originDocumentPx,
@@ -117,6 +121,9 @@ public static class RulerScale
     /// </summary>
     /// <param name="originDocumentPx">The document coordinate at the ruler's leading edge.</param>
     /// <param name="lengthPhysicalPx">How far the ruler runs, in physical pixels.</param>
+    /// <param name="scale">Physical pixels per document pixel.</param>
+    /// <param name="unit">The unit the ticks are counted in.</param>
+    /// <param name="ppi">The document's pixels per inch, which inches and centimetres are derived from.</param>
     public static IEnumerable<RulerTick> Ticks(
         double originDocumentPx,
         double lengthPhysicalPx,

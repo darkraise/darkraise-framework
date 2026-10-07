@@ -21,7 +21,7 @@ public static partial class ImageSizeDialog
     /// chain where the second depends on the first having succeeded.</para>
     ///
     /// <para>Separated from the view so the sequence is testable without a message loop, mirroring
-    /// <see cref="ExportAsDialog.ExportAsync"/>.</para>
+    /// <see cref="ExportAsDialog.ExportAsync(ExportAsViewModel, Func{string?, CancellationToken, Task{string?}}, Action{string}, CancellationToken)"/>.</para>
     /// </summary>
     public static async Task ApplyAsync(ImageSizeViewModel vm, ILayerEditPort edit, Action<string> report, CancellationToken ct)
     {

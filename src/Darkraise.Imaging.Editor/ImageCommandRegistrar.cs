@@ -16,6 +16,9 @@ namespace Darkraise.Imaging.Editor;
 /// </summary>
 /// <param name="reportError">Image Size's failures, which open the Error dialog.</param>
 /// <param name="report">Canvas Size's refusals, which go to the status line.</param>
+/// <param name="dispatcher">The dispatcher the Image commands are registered on.</param>
+/// <param name="documents">The open workspaces; the commands act on the active one.</param>
+/// <param name="dialogHost">Supplies the container a dialog opens in.</param>
 public sealed class ImageCommandRegistrar(
     CommandDispatcher dispatcher,
     IEditorDocuments documents,

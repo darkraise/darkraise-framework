@@ -41,7 +41,7 @@ namespace Darkraise.Imaging.Editor;
 ///
 /// <para><b>An unexpected throw is the one outcome that does not stay.</b> Nothing here knows whether a
 /// second session would fare any better, and the coordinator's own open-failure path already sets the
-/// precedent: put the view back first, then let the failure go to <see cref="CommandDispatcher"/>'s
+/// precedent: put the view back first, then let the failure go to <see cref="Input.CommandDispatcher"/>'s
 /// onError — the window's Error dialog — so the person dismissing the message does not find the window
 /// still claiming a Develop view.</para>
 /// </summary>
@@ -56,6 +56,7 @@ namespace Darkraise.Imaging.Editor;
 /// here is doc 00's warnings-not-errors kind — the commit did something, and there is a consequence
 /// worth saying out loud.
 /// </param>
+/// <param name="operations">Shows the bake in the status bar's progress cell when it runs long. Null shows nothing.</param>
 public sealed class EditInEditorCommand(
     Action<EditorDocument> exitAfterCommit,
     Action<string> report,
