@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "reference": { "cpuBrandRegex": "Ryzen 7 5800X|Core.* i7-12700", "minRamBytes": 34359738368, "minOsBuild": 22631 },
+  "rows": [
+    { "id": "blend.tile", "target": 3.0, "unit": "ms-per-megapixel", "gated": true },
+    { "id": "open.jpeg24", "target": 1000, "unit": "ms", "gated": true },
+    { "id": "history.jump50", "target": 500, "unit": "ms", "gated": true },
+    { "id": "export.estimate", "target": 0.10, "unit": "fraction", "gated": true },
+    { "id": "panzoom.frame", "target": 16.67, "unit": "ms", "gated": true },
+    { "id": "transform.preview", "target": 16.67, "unit": "ms", "gated": false },
+    { "id": "transform.preview.actual", "target": 16.67, "unit": "ms", "gated": false },
+    { "id": "transform.preview.perspective", "target": 16.67, "unit": "ms", "gated": false },
+    { "id": "inpaint.fill", "target": 5000, "unit": "ms", "gated": false },
+    { "id": "inpaint.spotheal", "target": 500, "unit": "ms", "gated": false },
+    { "id": "move.drag", "target": 16.67, "unit": "ms", "gated": false },
+    { "id": "recomposite.full", "target": 250, "unit": "ms", "gated": true },
+    { "id": "thumbnail.storm", "target": 500, "unit": "ms", "gated": false },
+    { "id": "stroke.preview", "target": 16.67, "unit": "ms", "gated": false },
+    { "id": "clone.preview", "target": 16.67, "unit": "ms", "gated": false },
+    { "id": "heal.commit", "target": 100, "unit": "ms", "gated": false },
+    { "id": "heal.commit.worst", "target": 1000, "unit": "ms", "gated": false },
+    { "id": "panzoom.frame.quickmask", "target": 16.67, "unit": "ms", "gated": false },
+    { "id": "quickmask.stroke", "target": 100, "unit": "ms", "gated": false }
+  ]
+}
