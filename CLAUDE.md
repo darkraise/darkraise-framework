@@ -133,6 +133,7 @@ Modular .NET 10 framework. Zero third-party dependencies in core library.
 - **Extensions/** - `StringExtensions`, `CollectionExtensions`, `DictionaryExtensions`, `HttpClientExtensions`, `AssemblyExtensions`, `IEnumerableExtension`, `ObjectExtensions`, `DateTimeExtensions`, `ExpressionExtensions`, `GenericExtensions`, `StreamExtensions`
 - **Helpers/** - `StringHelper`, `ByteArrayHelpers`, `TaskHelper`, `UrlHelper`, `UuidHelpers`, `PathHelper`
 - **Logging/** - `ISimpleLogger`, `ISimpleLoggerFactory`, `ILogSink`, `ILogFormatter`, `ILogEnricher`. Sinks: `SimpleConsoleSink`, `SimpleFileSink`, `SimpleDebugSink`. Formatters: `SimpleTextFormatter`, `SimpleJsonFormatter`. Builder via `LoggingRegistration`.
+- **Diagnostics/** - `CrashDump` (local minidumps: a self-dump runs a helper copy of the executable, which answers `CrashDump.HelperSwitch` through `TryRunHelper` first thing in `Main`; `TryWriteFor` dumps another process), `DumpKind`.
 - **Business/** - CQRS: `IDispatcher`, `IQueryHandler<TQuery,TResult>`, `ICommandHandler<TCommand>`. Actions: `Business<TContext>.Action<TResult>`, `BusinessActionsRegistration`. Audit: `AuditInterceptor<TAudit>`.
 - **Configurations/** - `IAppConfig<T>` / `AppConfig<T>` with `IConfigFileProvider` (`JsonConfigFileProvider`, `IniConfigFileProvider`).
 - **Translation/** - `ITranslator`, `ILanguageCodeMapper`, `Languages` (English, Russian, Vietnamese, Chinese, Japanese, Korean, French, German), `TranslationInput`, `TranslationResult`.

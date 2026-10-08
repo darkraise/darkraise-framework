@@ -85,6 +85,16 @@ darkfoto's `ShellWindowBuilder` is the full host: it docks the workspace's parts
   `AvailabilityChanged`. A row bound to a host command (Edit ▸ Preferences…) is enabled once the host
   registers that command on the workspace.
 
+## The open documents
+
+`DocumentRegistry` is a ready `IEditorDocuments`: it keeps the order of a host's open documents, which one is
+active (activating the new one before deactivating the old, so `Active` is always one of `Workspaces`), numbers
+untitled documents (`NextUntitledTitle`), and closes them (`CloseAsync`, after an optional `BeforeClose` hook). A
+host with one document per tab gives each tab a registry holding that one document. Add a document through
+`DocumentAdoptionGuard.RegisterAsync(surface, () => { var doc = new EditorDocument(...); registry.Add(doc); return doc; })`:
+if building or registering the `EditorDocument` throws, the guard closes the already-adopted document out of the
+engine and rethrows the original exception, so no document is left open with nothing on screen.
+
 ## A host's own file formats
 
 A codec plug-in for a format the engine does not know sets `Format` to `FileFormat.Plugin`, overrides

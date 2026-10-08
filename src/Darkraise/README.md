@@ -15,6 +15,7 @@ dotnet add package Darkraise
 | Data access | `IBoundedContext`, `IRepository<T>` (extends `IQueryable<T>`), change interceptors, `ChangeSet` |
 | CQRS and business actions | `IDispatcher`, `IQueryHandler<,>`, `ICommandHandler<>`, `Business<TContext>.Action<,>`, audit interceptors |
 | Logging | `ISimpleLogger` with console, file and debug sinks, text and JSON formatters, enrichers |
+| Diagnostics | `CrashDump` — local minidumps of this process (through a helper copy of the executable, answered by `TryRunHelper` in `Main`) or of another process |
 | Background jobs | `IJobClient` / `IJobServer`, cron scheduling, recurring and continuation jobs, file-backed storage |
 | HTTP and networking | `IRestClient` with a fluent request builder, auth handlers, retry policies, proxy rotation, route tracing, DNS |
 | Mail | Raw SMTP client over `TcpClient` + `SslStream` — plaintext, STARTTLS and implicit TLS |
