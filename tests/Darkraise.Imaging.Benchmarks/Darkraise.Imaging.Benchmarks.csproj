@@ -20,4 +20,8 @@
     <ProjectReference Include="../../src/Darkraise.Imaging/Darkraise.Imaging.csproj" />
     <ProjectReference Include="../Darkraise.Imaging.Testing/Darkraise.Imaging.Testing.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Copied to every referencing project's output too, where ImagingBenchmarks.TargetsPath looks. -->
+    <None Include="targets/imaging-benchmarks.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
