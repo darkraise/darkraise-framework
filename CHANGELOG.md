@@ -61,6 +61,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Darkraise.Imaging.Editor`: `EditorMenus`, `EditorMenuItem` and `EditorMenuSource`, the editor's own menus
   with a Panels group.
 - `Darkraise.Imaging`: `CodecSource.Plugin`.
+- `Darkraise.Imaging.Editor`: `DocumentRegistry`, a ready `IEditorDocuments` with ordered documents, an
+  always-registered active document, untitled numbering and one close path, and `DocumentAdoptionGuard`,
+  which closes an adopted document back out of the engine when registering it throws. Moved from darkfoto.
+- `Darkraise.Diagnostics.CrashDump`: local minidumps of this process through a helper copy of the
+  executable (`TryWriteSelf`, `TryRunHelper` for the helper's own `Main`) or of another process
+  (`TryWriteFor`), retrying `ERROR_PARTIAL_COPY`. Moved from darkfoto.
 
 ### Changed
 
