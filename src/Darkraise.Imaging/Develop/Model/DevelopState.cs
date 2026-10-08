@@ -151,6 +151,10 @@ public sealed record DevelopState(DevelopSource Source, DevelopParameters Parame
     /// canvas. Not persisted.</summary>
     internal RectD? PreviewFrame { get; init; }
 
+    /// <summary>The Sharpening analysis a preview frame shows (D124). Not persisted, and cleared by every
+    /// commit, so a bake is the photograph whatever was posted.</summary>
+    internal SharpeningPreview Preview { get; init; }
+
     /// <summary>D119: schema 2 only when the geometry needs it, so an older build drops just those
     /// documents' sections instead of rendering them misaligned.</summary>
     internal int SchemaToWrite => Geometry.IsIdentity ? 1 : 2;

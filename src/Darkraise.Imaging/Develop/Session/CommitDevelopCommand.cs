@@ -50,14 +50,14 @@ public sealed class CommitDevelopCommand(DevelopSessionValue value) : DocumentCo
         {
             ctx.MarkWholeCanvas();
             if (Value.Crop is not { } pendingCrop)
-                return ctx.With(develop: state with { Parameters = Parameters });
+                return ctx.With(develop: state with { Parameters = Parameters, Preview = Value.Preview });
             var (previewGeometry, previewCanvas, frame) = pendingCrop.Resolve(state, Value.CropMode);
             if (
                 !Value.CropMode
                 && previewCanvas == ctx.Revision.CanvasSize
                 && DevelopCrop.SameMap(previewGeometry, state.Geometry, state.Source.Pixels.Size)
             )
-                return ctx.With(develop: state with { Parameters = Parameters });
+                return ctx.With(develop: state with { Parameters = Parameters, Preview = Value.Preview });
             // A crop-mode square can be larger than the canvas it replaces; its tiles must repaint
             // too, and the baseline restore on cancel covers the same union (Document's restore).
             ctx.MarkDirty(new RectI(0, 0, previewCanvas.Width, previewCanvas.Height));
@@ -68,6 +68,7 @@ public sealed class CommitDevelopCommand(DevelopSessionValue value) : DocumentCo
                     Parameters = Parameters,
                     Geometry = previewGeometry,
                     PreviewFrame = Value.CropMode ? frame : null,
+                    Preview = Value.Preview,
                 }
             );
         }
@@ -183,6 +184,7 @@ public sealed class CommitDevelopCommand(DevelopSessionValue value) : DocumentCo
                 CommittedPixelsHash = DevelopPixelDigest.OfSurface(next),
                 BaseShape = new DevelopBaseShape(offset, next.Size, next.Format),
                 PreviewFrame = null,
+                Preview = SharpeningPreview.None,
             }
         );
     }

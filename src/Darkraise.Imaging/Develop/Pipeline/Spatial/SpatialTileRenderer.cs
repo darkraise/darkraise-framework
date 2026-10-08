@@ -87,7 +87,13 @@ internal static class SpatialTileRenderer
             ApplyCoarse(s, coarse!, level, region, margin, noiseMargin, r, g, b, trace);
         }
 
-        if (Sharpening.RunsAt(s, level))
+        if (s.HasPreview)
+        {
+            ct.ThrowIfCancellationRequested();
+            Sharpening.Analyse(r, g, b, s, level, pool);
+            trace?.Invoke("analyse");
+        }
+        else if (Sharpening.RunsAt(s, level))
         {
             ct.ThrowIfCancellationRequested();
             Sharpening.Apply(r, g, b, s, level, pool);
@@ -95,7 +101,7 @@ internal static class SpatialTileRenderer
         }
 
         ct.ThrowIfCancellationRequested();
-        WriteBack(plan, pixels, region, margin, r, g, b, dst, dstStride, placement);
+        WriteBack(plan, pixels, region, margin, r, g, b, dst, dstStride, placement, s.HasPreview);
         trace?.Invoke("back");
     }
 
@@ -158,7 +164,8 @@ internal static class SpatialTileRenderer
         FloatPlane b,
         Span<byte> dst,
         int dstStride,
-        VignettePlacement? placement
+        VignettePlacement? placement,
+        bool grey
     )
     {
         int bpp = pixels.BytesPerPixel,
@@ -184,7 +191,15 @@ internal static class SpatialTileRenderer
                 float rr = rd[k],
                     gg = gd[k],
                     bb = bd[k];
-                if (placement is { } p && plan.HasVignette)
+                if (grey)
+                {
+                    // The analysis is already an encoded grey: Back, the tone stages and the vignette are
+                    // the photograph's, not the preview's.
+                    rr = Math.Clamp(rr, 0f, 1f);
+                    gg = rr;
+                    bb = rr;
+                }
+                else if (placement is { } p && plan.HasVignette)
                     plan.Back(ref rr, ref gg, ref bb, plan.VignetteMask(p, x, y));
                 else
                     plan.Back(ref rr, ref gg, ref bb);

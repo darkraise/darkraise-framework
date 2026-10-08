@@ -137,4 +137,30 @@ public sealed class DevelopCompositeProviderSpatialTests
 
         Assert.Equal(1, h.Provider.CoarseBuildCount);
     }
+
+    [Fact]
+    public void TextureAndTheSubSliders_RebuildNoCoarseResult()
+    {
+        using var h = DevelopTestHarness.WithPaintedSource(512, 512);
+        var tile = new TileIndex(0, 0);
+        Render(h, WithClarity(30), 0, tile);
+        Assert.Equal(1, h.Provider.CoarseBuildCount);
+
+        var textured = WithClarity(30) with
+        {
+            Presence = new PresenceSettings { Clarity = 30, Texture = 60 },
+            Detail = new DetailSettings
+            {
+                NoiseReduction = new NoiseReductionSettings
+                {
+                    Luminance = 20,
+                    LuminanceDetail = 10,
+                    ColorSmoothness = 90,
+                },
+            },
+        };
+        Render(h, textured, 0, tile);
+
+        Assert.Equal(1, h.Provider.CoarseBuildCount);
+    }
 }
