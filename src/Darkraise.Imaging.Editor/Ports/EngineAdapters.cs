@@ -301,8 +301,22 @@ public sealed class DocumentDevelopPort(
     private DevelopParameters _latestParameters = opening;
     private DevelopCrop _latestCrop = openingCrop;
     private bool _latestCropMode;
+    private SharpeningPreview _latestPreview;
 
-    private DevelopSessionValue ValueOf(DevelopParameters parameters) => new(parameters, _latestCrop, _latestCropMode);
+    /// <summary>The preview mode of the last value this port handed the session.</summary>
+    internal SharpeningPreview LastPostedPreview { get; private set; }
+
+    /// <summary>The preview mode this port holds and will carry on its next post.</summary>
+    internal SharpeningPreview LatestPreview => _latestPreview;
+
+    private Task PostAsync(DevelopSessionValue value)
+    {
+        LastPostedPreview = value.Preview;
+        return session.UpdateAsync(value);
+    }
+
+    private DevelopSessionValue ValueOf(DevelopParameters parameters) =>
+        new(parameters, _latestCrop, _latestCropMode, _latestPreview);
 
     /// <summary>
     /// Whether the engine session has been handed a value yet. It refuses a commit before its first one,
@@ -332,7 +346,7 @@ public sealed class DocumentDevelopPort(
         // synchronization context this resumption is the UI thread, so the fault runs there and the
         // modal dialog behind it is raised from the only thread allowed to raise one. Flipped to false
         // for the throughput it looks like it would buy, that dialog silently moves to a pool thread.
-        await session.UpdateAsync(ValueOf(parameters)).ConfigureAwait(true);
+        await PostAsync(ValueOf(parameters)).ConfigureAwait(true);
         _posted = true;
         _current = parameters;
     }
@@ -345,7 +359,15 @@ public sealed class DocumentDevelopPort(
         _latestCropMode = cropMode;
         try
         {
-            await session.UpdateAsync(new DevelopSessionValue(parameters, crop, cropMode)).ConfigureAwait(true);
+            await PostAsync(
+                    new DevelopSessionValue(
+                        parameters,
+                        crop,
+                        cropMode,
+                        CompareMode == DevelopCompareMode.Before ? SharpeningPreview.None : _latestPreview
+                    )
+                )
+                .ConfigureAwait(true);
         }
         catch
         {
@@ -372,8 +394,11 @@ public sealed class DocumentDevelopPort(
     {
         if (mode == CompareMode)
             return;
-        await session
-            .UpdateAsync(ValueOf(mode == DevelopCompareMode.Before ? DevelopParameters.Defaults : _latestParameters))
+        await PostAsync(
+                mode == DevelopCompareMode.Before
+                    ? new DevelopSessionValue(DevelopParameters.Defaults, _latestCrop, _latestCropMode)
+                    : ValueOf(_latestParameters)
+            )
             .ConfigureAwait(true);
         _posted = true;
         // Written AFTER the await, as _current is in UpdateAsync and CancelAsync: this flag describes
@@ -383,8 +408,20 @@ public sealed class DocumentDevelopPort(
         CompareMode = mode;
     }
 
+    public async Task SetPreviewAsync(SharpeningPreview mode)
+    {
+        _latestPreview = mode;
+        // While "before" is up the mode is held, as parameters are: compare's own posts carry none, so Alt
+        // held during a compare toggle never greys the "before" picture.
+        if (CompareMode == DevelopCompareMode.Before)
+            return;
+        await PostAsync(ValueOf(_latestParameters)).ConfigureAwait(true);
+        _posted = true;
+    }
+
     public async Task<DevelopCommitOutcome> CommitAsync(IProgress<double>? progress, CancellationToken ct)
     {
+        _latestPreview = SharpeningPreview.None;
         // The engine bakes what the session was last given, which while comparing is the identity
         // record. Without this a commit taken with the "before" picture up would flatten the
         // photograph back to its source and throw the develop away.
@@ -472,7 +509,7 @@ public sealed class DocumentDevelopPort(
     {
         try
         {
-            await session.UpdateAsync(ValueOf(_latestParameters)).ConfigureAwait(true);
+            await PostAsync(ValueOf(_latestParameters)).ConfigureAwait(true);
         }
         catch (InvalidOperationException)
         {
@@ -484,6 +521,7 @@ public sealed class DocumentDevelopPort(
 
     public async Task CancelAsync()
     {
+        _latestPreview = SharpeningPreview.None;
         await session.CancelAsync().ConfigureAwait(true);
         _current = _opening;
         _crop = _openingCrop;
