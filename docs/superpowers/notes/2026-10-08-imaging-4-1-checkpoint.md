@@ -8,7 +8,7 @@ and 4 are discharged.
 
 | Repository | Branch | Head | Commits |
 |---|---|---|---|
-| darkraise-framework | `feat/imaging-4-1-moves` (from `master` 3ce84f5b) | `dc0607ae` | 7c4255d6 registry, 3a4080b3 guard, b457d1c9 crash dump, dc0607ae docs |
+| darkraise-framework | `feat/imaging-4-1-moves` (from `master` 3ce84f5b) | `9337be79` | 7c4255d6 registry, 3a4080b3 guard, b457d1c9 crash dump, dc0607ae docs, f3cdce7d this note, 9337be79 comment fixes from the final review |
 | darkfoto | `feat/imaging-4-1-moves` (from `main` 0a982e4f) | `16ec69ef` | 264f65f6 registry and guard, 36db9181 crash dump, 16ec69ef moved dump facts |
 | darkraise-modder | `docs/imaging-4-1-registry` (from `master`) | `3c321ec1` | the spec's one sentence |
 
@@ -42,6 +42,9 @@ Diagnostics namespace in the App suite: 32 − 4 retry − 4 dump − 2 helper �
 
 ## Findings
 
+- The final whole-branch review (one Claude seat) found no Critical or Important issue and three Minor comment and
+  documentation points, all fixed in 9337be79 and confirmed by a scoped re-review. One deferred minor: `TryWriteSelf`
+  has `<param>` tags but no `<summary>`.
 - None against the plan. `CrashDump.LastHelperDiagnostic` changed from an internal field to a public read-only
   property; nothing in darkfoto assigned it, so the build confirmed no caller broke.
 - Core's build raised no CA1416 for `CrashDump` on the `net10.0` target, so no `SupportedOSPlatform` attribute was added.
