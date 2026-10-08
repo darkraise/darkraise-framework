@@ -27,6 +27,8 @@ public abstract class DarkraiseApplication
     private bool _drainingForwards;
     private Controls.Window? _forwardTarget;
     private Controls.WindowShowMode _forwardTargetShowMode;
+    private CancellationTokenSource? _forwardListenerCts;
+    private Task? _forwardListener;
 
     /// <summary>
     /// The command-line arguments the application was started with: empty for <see cref="Run()"/> and
@@ -105,10 +107,18 @@ public abstract class DarkraiseApplication
             instanceGuard = SingleInstanceGuard.TryAcquire($"Darkraise:{config.ApplicationName}");
             if (instanceGuard is null)
             {
+                if (config.ForwardArguments)
+                    ForwardToPrimary(config.ApplicationName, Arguments);
                 UnwireExceptionHandling();
+                Container.Dispose();
                 MessageLoop.NotifyPumpAbandoned(); // no pump will run — stop blocking marshalers waiting for one
                 return; // another instance is already running
             }
+
+            // Before the slower startup below, so a second launch made while this one is still coming up
+            // finds a listener; what arrives is held until OnStarted has returned.
+            if (config.ForwardArguments)
+                StartForwardListener(config.ApplicationName);
         }
 
         // Initialize Direct2D factories
@@ -206,6 +216,8 @@ public abstract class DarkraiseApplication
             Container.Dispose();
 
             D2DFactoryManager.Shutdown();
+            // Before the guard is released, so a new primary never finds a pipe a dying one still owns.
+            StopForwardListener();
             instanceGuard?.Dispose();
         }
     }
@@ -227,6 +239,54 @@ public abstract class DarkraiseApplication
         if (_settingsStore is not { } store || _settingsSaveDebounce is null || _settingsSaveCts is null)
             return;
         _settingsSaveDebounce.Debounce(() => store.Save(), _settingsSaveCts.Token);
+    }
+
+    private static void ForwardToPrimary(string applicationName, IReadOnlyList<string> args)
+    {
+        // Lets the primary take the foreground when it raises its window; without it Windows' foreground
+        // lock leaves that window behind whatever the person launched from.
+        Core.NativeMethods.AllowSetForegroundWindow(Core.NativeMethods.ASFW_ANY);
+        ArgumentChannel.TrySend(ArgumentChannel.PipeNameForCurrentSession(applicationName), args, ArgumentChannel.ConnectTimeout);
+    }
+
+    private void StartForwardListener(string applicationName)
+    {
+        var cts = new CancellationTokenSource();
+        string pipeName = ArgumentChannel.PipeNameForCurrentSession(applicationName);
+        // Task.Run keeps the listener off the Win32UI synchronization context entirely; its one way back to the
+        // UI thread is the BeginInvoke.
+        _forwardListener = Task.Run(
+            () =>
+                ArgumentChannel.ListenAsync(
+                    pipeName,
+                    args => MessageLoop.BeginInvoke(() => ReceiveForwardedArguments(args)),
+                    cts.Token
+                ),
+            CancellationToken.None
+        );
+        _forwardListenerCts = cts;
+    }
+
+    private void StopForwardListener()
+    {
+        if (_forwardListenerCts is not { } cts)
+            return;
+        cts.Cancel();
+        bool stopped;
+        try
+        {
+            stopped = _forwardListener?.Wait(TimeSpan.FromSeconds(2)) ?? true;
+        }
+        catch (AggregateException)
+        {
+            // The listener's own failure must not take the rest of the shutdown down with it.
+            stopped = true;
+        }
+        // A listener still unwinding keeps reading its token; disposing the source under it could throw there.
+        if (stopped)
+            cts.Dispose();
+        _forwardListenerCts = null;
+        _forwardListener = null;
     }
 
     internal void WireExceptionHandling()

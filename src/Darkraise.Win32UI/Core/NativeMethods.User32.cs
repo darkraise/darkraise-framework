@@ -111,6 +111,12 @@ internal static partial class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool SetForegroundWindow(IntPtr hWnd);
 
+    internal const uint ASFW_ANY = uint.MaxValue;
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool AllowSetForegroundWindow(uint dwProcessId);
+
     [LibraryImport("user32.dll")]
     internal static partial IntPtr SetFocus(IntPtr hWnd);
 
