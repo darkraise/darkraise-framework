@@ -209,6 +209,29 @@ public class QuestPlayerRulesTests
         Assert.Equal(state.LocationVisitCount, edited.LocationVisitCount);
     }
 
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    public void WithParameter_rejects_a_value_that_is_not_a_finite_number(double value)
+    {
+        var doc = Q.Doc(Q.Param("[3]", max: 10));
+        Q.Loc(doc, 1, QuestLocationType.Start, "a");
+        var state = Agree(doc);
+        Assert.Throws<QuestPlayException>(() => QuestPlayer.WithParameter(doc, state, 0, value));
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(1)]
+    public void WithParameter_rejects_a_slot_the_quest_does_not_have(int slot)
+    {
+        var doc = Q.Doc(Q.Param("[3]", max: 10));
+        Q.Loc(doc, 1, QuestLocationType.Start, "a");
+        var state = Agree(doc);
+        Assert.Throws<QuestPlayException>(() => QuestPlayer.WithParameter(doc, state, slot, 5));
+    }
+
     [Fact]
     public void A_winning_log_validates_and_a_partial_one_does_not()
     {

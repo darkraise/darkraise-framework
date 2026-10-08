@@ -6,8 +6,9 @@ using Darkraise.Games.SpaceRanger.Quests.Model;
 namespace Darkraise.Tests.Games.SpaceRanger.Quests.Player;
 
 /// <summary>Reads upstream's legacy .qm test quests into the model, test-only: the product opens .qmm alone. Change and
-/// condition lists come out dense (one entry per slot), as .qm stores them. A location setting more than one type flag
-/// cannot be held by the model's single Type, so it throws rather than guess.</summary>
+/// condition lists come out dense (one entry per slot), as .qm stores them. A location setting fail and death together
+/// is a death location, as upstream's player reads it; any other combination of type flags cannot be held by the
+/// model's single Type, so it throws rather than guess.</summary>
 internal static class QmLoader
 {
     public static QuestDocument Read(byte[] data)
