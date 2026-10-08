@@ -51,6 +51,16 @@ internal sealed class PanelSlider : Slider
     /// <summary>The <c>DragCancelled</c> terminator, which only the framework can raise.</summary>
     internal void CancelDragForTest() => EndPreview();
 
+    /// <summary>The real press override, which a test cannot call because it is protected: it records the
+    /// framework's pre-drag value, which is what lets disabling or disposing raise <c>DragCancelled</c>.</summary>
+    internal void PressForTest(MouseButton button, int x, int y) => OnMouseDown(button, x, y);
+
+    /// <summary>The real release override; see <see cref="PressForTest"/>.</summary>
+    internal void ReleaseForTest(MouseButton button, int x, int y) => OnMouseUp(button, x, y);
+
+    /// <summary>Whether a preview started by a press is still showing.</summary>
+    internal bool IsPreviewing => _previewing;
+
     protected override void OnMouseDown(MouseButton button, int x, int y)
     {
         // Before the base press, which posts the pressed value at once: that post must already be a

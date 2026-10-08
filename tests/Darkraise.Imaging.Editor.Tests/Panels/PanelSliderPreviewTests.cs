@@ -104,4 +104,42 @@ public sealed class PanelSliderPreviewTests
 
         Assert.Equal(["start:Radius", "end"], events);
     }
+
+    [Fact]
+    public void ARealPressAndRelease_StartsAndEndsThePreview()
+    {
+        var (slider, events) = Slider(SharpeningPreview.Masking, KeyModifiers.Alt);
+
+        slider.PressForTest(MouseButton.Left, 10, 5);
+        Assert.Equal(["start:Masking"], events);
+
+        slider.ReleaseForTest(MouseButton.Left, 10, 5);
+        Assert.Equal(["start:Masking", "end"], events);
+    }
+
+    [Fact]
+    public void ADisabledSliderMidPress_EndsThePreviewOnce_ThroughTheFrameworksDragCancelled()
+    {
+        var (slider, events) = Slider(SharpeningPreview.Masking, KeyModifiers.Alt);
+        slider.PressForTest(MouseButton.Left, 10, 5);
+
+        slider.Enabled = false;
+        Assert.Equal(["start:Masking", "end"], events);
+
+        slider.ReleaseForTest(MouseButton.Left, 10, 5);
+        Assert.Equal(["start:Masking", "end"], events);
+    }
+
+    [Fact]
+    public void ADisposedSliderMidPress_EndsThePreviewOnce_ThroughTheFrameworksDragCancelled()
+    {
+        var (slider, events) = Slider(SharpeningPreview.Masking, KeyModifiers.Alt);
+        slider.PressForTest(MouseButton.Left, 10, 5);
+
+        slider.Dispose();
+        Assert.Equal(["start:Masking", "end"], events);
+
+        slider.ReleaseForTest(MouseButton.Left, 10, 5);
+        Assert.Equal(["start:Masking", "end"], events);
+    }
 }

@@ -131,4 +131,19 @@ public sealed class DocumentDevelopPortPreviewTests
         // already carry no preview.
         Assert.Equal(SharpeningPreview.None, port.LastPostedPreview);
     }
+
+    [Fact]
+    public async Task ClearingAPreviewThatIsNotHeld_PostsNothing_EvenAfterTheSessionHasEnded()
+    {
+        var (engine, surface) = await OpenAsync();
+        await using var _ = engine;
+        using var __ = surface;
+        await using var port = (DocumentDevelopPort)await surface.BeginDevelopAsync(Ct);
+        await port.SetPreviewAsync(SharpeningPreview.Masking);
+        await port.CommitAsync(null, Ct);
+
+        await port.SetPreviewAsync(SharpeningPreview.None);
+
+        Assert.Equal(SharpeningPreview.None, port.LatestPreview);
+    }
 }

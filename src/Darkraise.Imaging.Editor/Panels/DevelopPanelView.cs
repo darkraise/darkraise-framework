@@ -644,6 +644,9 @@ public static class DevelopPanelView
             _disposed = true;
             _model.PropertyChanged -= _onModelChanged;
             _presets.PropertyChanged -= _onPresetsChanged;
+            // A press still showing a Sharpening preview as the panel goes away has no subscriber left to end it.
+            if (_sliders.Any(s => s.Control.IsPreviewing))
+                _model.SetPreview(SharpeningPreview.None);
             foreach (var undo in _unsubscribe)
                 undo();
             _unsubscribe.Clear();

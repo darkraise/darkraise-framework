@@ -179,4 +179,25 @@ public sealed class DevelopPanelTextureTests
             DevelopPanelView.SlidersForTest(host).Where(s => s.Preview != SharpeningPreview.None).Select(s => s.Name).ToArray()
         );
     }
+
+    [Fact]
+    public void APanelDetachedMidPress_EndsThePreviewItWasShowing()
+    {
+        var (host, attachment, port) = Attach(altHeld: true);
+        DevelopPanelView.SliderForTest(host, "Masking").BeginPress(MouseButton.Left);
+
+        attachment.Dispose();
+
+        Assert.Equal([SharpeningPreview.Masking, SharpeningPreview.None], port.Previews);
+    }
+
+    [Fact]
+    public void APanelDetachedWithNoPressHeld_SendsNoPreview()
+    {
+        var (_, attachment, port) = Attach(altHeld: true);
+
+        attachment.Dispose();
+
+        Assert.Empty(port.Previews);
+    }
 }

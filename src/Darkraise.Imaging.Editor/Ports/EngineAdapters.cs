@@ -410,6 +410,9 @@ public sealed class DocumentDevelopPort(
 
     public async Task SetPreviewAsync(SharpeningPreview mode)
     {
+        // Nothing is held, so there is nothing to clear: after a commit the session is closed and a post would fault.
+        if (mode == SharpeningPreview.None && _latestPreview == SharpeningPreview.None)
+            return;
         _latestPreview = mode;
         // While "before" is up the mode is held, as parameters are: compare's own posts carry none, so Alt
         // held during a compare toggle never greys the "before" picture.
