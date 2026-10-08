@@ -58,7 +58,7 @@ public sealed class BenchmarkTargets
     }
 
     /// <summary>
-    /// Every row id declared by the loaded file. Lets a test assert its pin table covers the whole file,
+    /// Every row id declared by the loaded files. Lets a test assert its pin table covers a whole file,
     /// so a newly added row cannot ship with nothing asserting its gating.
     /// </summary>
     public IReadOnlyCollection<string> RowIds => _rows.Keys;

@@ -27,7 +27,7 @@ public static class Program
         );
 
         Console.WriteLine(
-            report.OnReferenceHardware ? "[reference hardware — gating]" : "[non-reference hardware — informational]"
+            report.OnReferenceHardware ? "[reference hardware - gating]" : "[non-reference hardware - informational]"
         );
         foreach (var r in report.Results)
         {

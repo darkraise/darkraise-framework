@@ -6,13 +6,11 @@ using Xunit;
 
 namespace Darkraise.Imaging.Tests.Benchmarks;
 
-// Task 22e anti-vacuity coverage: BenchmarkHarnessTests.cs's FixedRow proves the harness plumbing works
-// against a scripted BenchSample; these cases prove the three shipped rows do REAL engine work instead
-// of returning a hard-coded sample. Every row exposes a test-only diagnostic property that stays null
-// unless the genuine engine call it names actually ran, so a no-op Measure() stub (this branch's
-// recurring defect) fails the Assert.NotNull below before its value is ever inspected. Named
-// "BenchmarkHarness*Tests" (not a differently-named sibling) so the project's standard
-// --filter-method "*BenchmarkHarness*" scoping picks these up alongside BenchmarkHarnessTests.
+// Anti-vacuity coverage: BenchmarkHarnessTests.cs's FixedRow proves the harness plumbing works against a
+// scripted BenchSample; these cases prove the engine rows do REAL engine work instead of returning a
+// hard-coded sample. Every row exposes a test-only diagnostic property that stays null unless the genuine
+// engine call it names actually ran, so a no-op Measure() stub fails the Assert.NotNull below before its
+// value is ever inspected.
 [Collection(BenchmarkRowsCollection.Name)]
 public sealed class BenchmarkHarnessRowsTests
 {
@@ -33,8 +31,7 @@ public sealed class BenchmarkHarnessRowsTests
         ["move.drag"] = false,
         ["recomposite.full"] = true,
         ["thumbnail.storm"] = false,
-        // NOT GATED: first measurement, informational until it runs on reference hardware — the
-        // develop.scrub.raw-profile precedent.
+        // NOT GATED: first measurement, informational until it runs on reference hardware.
         ["stroke.preview"] = false,
         ["clone.preview"] = false,
         // NOT GATED: v0.33's first measurement of the heal pass, informational until it runs on reference
