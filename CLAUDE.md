@@ -8,6 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 tools/build.sh [project|solution]        # dotnet build; diagnostics printed once (MSBuild double-emits), errors never filtered
 tools/test.sh [filter] [--no-build]      # dotnet test with a timeout; failures once; leftover testhosts killed; build server shut down
 tools/test-imaging.sh [--project editor] [namespace] [--no-build]  # Darkraise.Imaging.Tests, or the editor's suite (Microsoft Testing Platform), one namespace shard per process
+tools/bench-imaging.sh [row ids] [--force-gate]  # the engine's benchmark rows in Release; gated only on the reference machine
 tools/capture.sh <page label|index>...   # headless PNG of demo pages (--mode dark,light --preset glass); prints the file paths
 tools/app.sh demo|modder start|stop|log  # run the Win32UI demo or the modder with a recorded PID
 pwsh -NoProfile -File tools/orphans.ps1  # list stray darkraise processes (-Kill only when the owner asks)
@@ -208,6 +209,7 @@ Pure Win32/Direct2D desktop UI framework — zero WPF/WinForms dependencies, Nat
 ### Tests & Samples
 
 - **Darkraise.Tests** - xUnit tests for HTML/XPath, Jobs, Mailing, Automation, Net/Http, Telegram, SpaceRanger, plus an extensive Win32UI suite under `Win32UI/` (~89 files: controls, layout, theming, and the `CodeDisplay` editor)
+- **Darkraise.Imaging.Benchmarks** - the engine's benchmark harness and nineteen rows with their targets (`targets/imaging-benchmarks.json`), moved from darkfoto; `Darkraise.Imaging.Benchmarks.Runner` (`imaging-bench`) runs them through `tools/bench-imaging.sh`. darkfoto's `dfverify bench` measures them alongside its own rows.
 - **Darkraise.ThemeDemo** - WPF theming and UI component showcase (fonts, colors, typography, buttons, text input, selection, lists, containers, range, menus, icons, animation, dialogs, misc)
 - **Darkraise.Win32UIDemo** - Win32UI framework demo app (inputs, theming, shell navigation)
 - **Darkraise.AutomationHelper** - Automation companion tool (Window Finder, Element Inspector, Screen Capture, Color Picker, Input Recorder)
