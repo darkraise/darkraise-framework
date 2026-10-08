@@ -27,6 +27,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Darkraise.Imaging/Darkraise.Imaging.csproj" />
     <ProjectReference Include="../Darkraise.Imaging.Testing/Darkraise.Imaging.Testing.csproj" />
+    <ProjectReference Include="../Darkraise.Imaging.Benchmarks/Darkraise.Imaging.Benchmarks.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- Per-Windows-build export hashes (ExportGoldenTests); re-recorded with DARKRAISE_IMAGING_EXPORT_GOLDENS=record. -->
