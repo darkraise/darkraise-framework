@@ -239,7 +239,7 @@ the running copy of an application that holds its single-instance slot; *a secon
 - Tests (`tests/Darkraise.Tests/Win32UI/`, no window, per CLAUDE.md): `ArgumentChannelTests` over a real pipe in one
   process (a round trip of paths with spaces and non-ASCII characters, an empty list, a send with nothing listening
   failing within the bound, malformed and oversized payloads skipped with the next good one arriving, cancellation
-  stopping the listener); `DispatchForwardedArgumentsTests` on an application with no root window (a non-empty list
+  stopping the listener); `ForwardedArgumentsTests` on an application with no root window (a non-empty list
   reaches `OnArgumentsForwarded`, an empty one does not, payloads before the started point are held and flushed in
   order).
 
@@ -251,8 +251,8 @@ the running copy of an application that holds its single-instance slot; *a secon
   the recovery prompt instead of discarding it (`:175`); until it completes, `OnArgumentsForwarded` queues each list.
   Then it opens, in order, its own `Arguments` and every queued list; later forwards open on arrival. Arguments that
   begin with `--` are switches, never paths, and are dropped before opening.
-- Opening routes through `OpenRouter.OpenManyAsync`. Reporting: a source-neutral `BatchOpenStatusMessage.For(opened,
-  attempted, noun)` is extracted from `DropStatusMessage.For`, which calls it with "dropped files"; the new path calls
+- Opening routes through `OpenRouter.OpenManyAsync`. Reporting: a source-neutral `BatchOpenStatusMessage.For(attempted,
+  opened, error, noun)` is extracted from `DropStatusMessage.For`, which calls it with "dropped files"; the new path calls
   it with "files". `ShellWindow` exposes the status write the drop wiring uses today so `DarkfotoApplication` can
   report. The drop texts are unchanged.
 - Headless facts: a forwarded list before the recovery prompt finishes is queued and opens after it, after the
