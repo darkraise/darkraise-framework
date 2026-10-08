@@ -22,6 +22,9 @@ dotnet add package Darkraise.Win32UI
 - **Layout** — stack, dock, grid and flow managers, plus WPF-style `Grid`, `WrapPanel`, `UniformGrid`, `Canvas` and
   `Viewbox` panels.
 - **Data binding** — one-way and two-way property binding, collection binding, and data templates.
+- **Single instance** — `ApplicationConfiguration.SingleInstance` keeps one running copy; with `ForwardArguments`, a
+  second launch hands its command line to it (`OnArgumentsForwarded`, after `OnStarted`) and its window comes forward.
+  Start with `Run(args)` or `RunAot(args)` to make the command line available as `Arguments`.
 
 ## Quick start
 

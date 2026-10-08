@@ -67,6 +67,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Darkraise.Diagnostics.CrashDump`: local minidumps of this process through a helper copy of the
   executable (`TryWriteSelf`, `TryRunHelper` for the helper's own `Main`) or of another process
   (`TryWriteFor`), retrying `ERROR_PARTIAL_COPY`. Moved from darkfoto.
+- `Darkraise.Win32UI`: `ApplicationConfiguration.ForwardArguments`. With `SingleInstance`, a second launch
+  sends its arguments to the running copy over a current-user named pipe and exits; the running copy brings
+  its window forward and receives them in `OnArgumentsForwarded`, never before `OnStarted` has returned.
+  `Run(string[])`, `RunAot(string[])` and `Arguments` carry the command line.
 
 ### Changed
 
