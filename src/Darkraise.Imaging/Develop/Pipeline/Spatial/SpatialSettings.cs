@@ -16,7 +16,8 @@ internal sealed record SpatialSettings(
     float LuminanceDetail = 50,
     float LuminanceContrast = 0,
     float ColorDetail = 50,
-    float ColorSmoothness = 50
+    float ColorSmoothness = 50,
+    float Texture = 0
 )
 {
     internal static SpatialSettings From(DevelopParameters p)
@@ -34,7 +35,8 @@ internal sealed record SpatialSettings(
             (float)noise.LuminanceDetail,
             (float)noise.LuminanceContrast,
             (float)noise.ColorDetail,
-            (float)noise.ColorSmoothness
+            (float)noise.ColorSmoothness,
+            (float)p.Presence.Texture
         );
     }
 
@@ -44,9 +46,10 @@ internal sealed record SpatialSettings(
     /// Whether the wavelet step can run v0.36's code unchanged. Exact equality, deliberately: the identity
     /// guarantee rests on taking the old path, not on a factor of one multiplying out exactly.
     /// </summary>
-    internal bool IsV036Wavelet => LuminanceDetail == 50 && LuminanceContrast == 0 && ColorDetail == 50 && ColorSmoothness == 50;
+    internal bool IsV036Wavelet =>
+        Texture == 0 && LuminanceDetail == 50 && LuminanceContrast == 0 && ColorDetail == 50 && ColorSmoothness == 50;
 
-    internal bool HasWavelet => HasNoiseReduction;
+    internal bool HasWavelet => HasNoiseReduction || Texture != 0;
     internal bool HasSharpening => SharpenAmount > 0;
     internal bool HasCoarse => Clarity != 0 || Dehaze != 0;
     internal bool Any => HasWavelet || HasSharpening || HasCoarse;
