@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Darkraise.Games.SpaceRanger.Quests.Io;
+using Darkraise.Games.SpaceRanger.Quests.Model;
 
 namespace Darkraise.Tests.Games.SpaceRanger.Quests;
 
@@ -21,6 +23,30 @@ internal static class QuestFixtures
         "test8-emptyloc.qmm",
         "test9-loop.qmm",
     ];
+
+    /// <summary>Legacy .qm test quests: the product reads .qmm only, so they load through the test-only QmLoader.</summary>
+    public static IReadOnlyList<string> QmNames { get; } =
+    [
+        "test.qm",
+        "test2.qm",
+        "test3.qm",
+        "test4.qm",
+        "test4-forqmm.qm",
+        "test5.qm",
+        "test5-emptyloctext-emptyloc-autojump.qm",
+        "test5-emptyloctext-emptyloc-noautojump.qm",
+        "test5-emptystart-usingformula.qm",
+        "test5-emptystart-usingorder.qm",
+        "test6.qm",
+        "test6-empty.qm",
+        "test9-loop-qm.qm",
+        "test10-locationtexts.qm",
+        "test11-critonlocation.qm",
+        "saveAndValidation.qm",
+    ];
+
+    public static QuestDocument LoadQuest(string name) =>
+        name.EndsWith(".qm", StringComparison.Ordinal) ? Player.QmLoader.Read(Load(name)) : QuestReader.Read(Load(name));
 
     public static IEnumerable<object[]> All()
     {
