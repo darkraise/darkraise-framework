@@ -6,11 +6,11 @@ Plan: `docs/superpowers/plans/2026-10-08-imaging-4-2-single-instance.md`. Regist
 
 | Repository | Branch | Base | Head |
 |---|---|---|---|
-| darkraise-framework | `feat/imaging-4-2-single-instance` | `b5f28d1c` (master) | `682aec5c`, plus this note's commit |
-| darkfoto | `feat/imaging-4-2-single-instance` | `16ec69ef` (main) | `87e8d0ca` |
+| darkraise-framework | `feat/imaging-4-2-single-instance` | `b5f28d1c` (master) | `e985a55a` |
+| darkfoto | `feat/imaging-4-2-single-instance` | `16ec69ef` (main) | `83157f33` |
 
-Framework commits: `c28a7bf9` argument forwarding pipe, `ccab646e` held forwarded arguments, `36be27b7` forward a second launch's arguments, `682aec5c` documentation.
-darkfoto commits: `0db400d8` batch-open status message, `96bccbc3` launch-file queue, `275af282` command line to the shell, `53fd5e79` open forwarded files after recovery, `87e8d0ca` drop the unwired gate and channel.
+Framework commits: `c28a7bf9` argument forwarding pipe, `ccab646e` held forwarded arguments, `36be27b7` forward a second launch's arguments, `682aec5c` documentation, `2e6287be` this note, `e985a55a` final-fix test.
+darkfoto commits: `0db400d8` batch-open status message, `96bccbc3` launch-file queue, `275af282` command line to the shell, `53fd5e79` open forwarded files after recovery, `87e8d0ca` drop the unwired gate and channel, `83157f33` release launch files after recovery (final fix).
 
 ## The live second-launch check
 
@@ -74,3 +74,7 @@ None open. The first live run's unopened picture was the recovery prompt holding
 ## Merge order on the owner's "merge it"
 
 Framework first, then darkfoto.
+
+## Final review
+
+One Claude review (Codex off, no `gates.md`): no Critical or Important findings, "ready to merge with fixes". One fix wave, then a scoped re-review that verdicted every fix ADDRESSED with no new issues. Fixed: `StartAsync` now releases launch files from a `finally`; the darkfoto CHANGELOG says command-line pictures open at start; the overclaiming test was renamed; a re-entrancy fact (mutation-checked) pins forward ordering inside a handler. Deferred: a live cold launch with a file on the command line (needs the owner at the recovery prompt), the untested `WindowShowMode.Hidden` skip, switch values rewritten as paths by `AbsolutePaths` (harmless today), the spec's old test-class and `For` signature wording, and a stale row in darkfoto's `docs/v0.10a-deferred-findings.md`. Out of scope, noted by the re-review: `StartAsync` runs fire-and-forget, so an exception from the prompt is never logged.
