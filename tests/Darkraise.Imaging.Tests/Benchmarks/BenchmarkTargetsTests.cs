@@ -24,6 +24,79 @@ public sealed class BenchmarkTargetsTests
         return t;
     }
 
+    private static string WriteTargets(string cpuBrandRegex, params string[] rowIds)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"bt_{Guid.NewGuid():N}.json");
+        var rows = string.Join(",", rowIds.Select(id => $$"""{ "id": "{{id}}", "target": 1.0, "unit": "ms", "gated": false }"""));
+        File.WriteAllText(
+            path,
+            $$"""
+            { "schemaVersion": 1,
+              "reference": { "cpuBrandRegex": "{{cpuBrandRegex}}", "minRamBytes": 0, "minOsBuild": 0 },
+              "rows": [ {{rows}} ] }
+            """
+        );
+        return path;
+    }
+
+    [Fact]
+    public void Load_SeveralFiles_ServesRowsFromEvery()
+    {
+        var a = WriteTargets(".*", "blend.tile");
+        var b = WriteTargets(".*", "tab.switch", "develop.scrub");
+        try
+        {
+            var targets = BenchmarkTargets.Load(a, b);
+
+            Assert.Equal(new[] { "blend.tile", "develop.scrub", "tab.switch" }, targets.RowIds.Order(StringComparer.Ordinal));
+            Assert.Equal(1.0, targets.For("develop.scrub").Target);
+        }
+        finally
+        {
+            File.Delete(a);
+            File.Delete(b);
+        }
+    }
+
+    [Fact]
+    public void Load_ARowInTwoFiles_Throws()
+    {
+        var a = WriteTargets(".*", "blend.tile");
+        var b = WriteTargets(".*", "blend.tile");
+        try
+        {
+            var ex = Assert.Throws<InvalidDataException>(() => BenchmarkTargets.Load(a, b));
+            Assert.Contains("blend.tile", ex.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(a);
+            File.Delete(b);
+        }
+    }
+
+    [Fact]
+    public void Load_FilesNamingDifferentReferenceMachines_Throws()
+    {
+        var a = WriteTargets("Ryzen", "blend.tile");
+        var b = WriteTargets("Core", "tab.switch");
+        try
+        {
+            Assert.Throws<InvalidDataException>(() => BenchmarkTargets.Load(a, b));
+        }
+        finally
+        {
+            File.Delete(a);
+            File.Delete(b);
+        }
+    }
+
+    [Fact]
+    public void Load_NoPath_Throws()
+    {
+        Assert.Throws<ArgumentException>(() => BenchmarkTargets.Load());
+    }
+
     [Fact]
     public void For_ReturnsRowTarget()
     {
