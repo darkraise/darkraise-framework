@@ -188,6 +188,15 @@ public sealed class FakeDevelopPort : IDocumentDevelopPort
         return Task.CompletedTask;
     }
 
+    /// <summary>Every mode <see cref="SetPreviewAsync"/> was given, in order.</summary>
+    public List<SharpeningPreview> Previews { get; } = [];
+
+    public Task SetPreviewAsync(SharpeningPreview mode)
+    {
+        Previews.Add(mode);
+        return Task.CompletedTask;
+    }
+
     public Task<DevelopCommitOutcome> CommitAsync(IProgress<double>? progress, CancellationToken ct)
     {
         CommitCount++;

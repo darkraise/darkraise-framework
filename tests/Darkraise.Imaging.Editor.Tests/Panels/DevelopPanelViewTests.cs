@@ -32,6 +32,7 @@ public sealed class DevelopPanelViewTests
                 "Shadows",
                 "Whites",
                 "Blacks",
+                "Texture",
                 "Clarity",
                 "Dehaze",
                 "Vibrance",
@@ -56,7 +57,11 @@ public sealed class DevelopPanelViewTests
                 "Detail",
                 "Masking",
                 "Luminance",
+                "Luminance Detail",
+                "Luminance Contrast",
                 "Color",
+                "Color Detail",
+                "Color Smoothness",
                 "Vignette Amount",
                 "Midpoint",
                 "Roundness",
@@ -555,11 +560,11 @@ public sealed class DevelopPanelViewTests
     }
 
     [Fact]
-    public void Presence_ReadsClarityDehazeVibranceSaturation()
+    public void Presence_ReadsTextureClarityDehazeVibranceSaturation()
     {
         var (host, _) = AttachWith();
         Assert.Equal(
-            ["row:Clarity", "row:Dehaze", "row:Vibrance", "row:Saturation"],
+            ["row:Texture", "row:Clarity", "row:Dehaze", "row:Vibrance", "row:Saturation"],
             DevelopPanelView.RowNamesForTest(host, "Presence")
         );
     }
@@ -570,7 +575,18 @@ public sealed class DevelopPanelViewTests
         var (host, _) = AttachWith();
 
         Assert.Equal(
-            ["row:Amount", "row:Radius", "row:Detail", "row:Masking", "row:Luminance", "row:Color"],
+            [
+                "row:Amount",
+                "row:Radius",
+                "row:Detail",
+                "row:Masking",
+                "row:Luminance",
+                "row:Luminance Detail",
+                "row:Luminance Contrast",
+                "row:Color",
+                "row:Color Detail",
+                "row:Color Smoothness",
+            ],
             DevelopPanelView.RowNamesForTest(host, "Detail")
         );
         var labels = DevelopPanelView.LabelTextsForTest(host, "Detail");
