@@ -12,9 +12,16 @@ internal static class Sharpening
 {
     internal const float MinSigma = 0.25f;
 
-    internal static float SigmaAt(SpatialSettings s, int level) => s.SharpenRadius / (1 << level);
+    /// <summary>With a preview set the analysis never skips: it runs at the floored σ, so the preview is
+    /// exact at 100% and approximate zoomed out (spec §3.4).</summary>
+    internal static float SigmaAt(SpatialSettings s, int level)
+    {
+        float sigma = s.SharpenRadius / (1 << level);
+        return s.HasPreview ? MathF.Max(MinSigma, sigma) : sigma;
+    }
 
-    internal static bool RunsAt(SpatialSettings s, int level) => s.HasSharpening && SigmaAt(s, level) >= MinSigma;
+    internal static bool RunsAt(SpatialSettings s, int level) =>
+        s.HasPreview || (s.HasSharpening && SigmaAt(s, level) >= MinSigma);
 
     /// <summary>The Gaussian's reach, plus one for the 3×3 range and the gradient.</summary>
     internal static int MarginAt(SpatialSettings s, int level) =>

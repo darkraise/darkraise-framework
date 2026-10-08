@@ -59,6 +59,7 @@ internal sealed class CompiledDevelopPlan
     public bool IsPassthrough { get; }
     public DevelopParameters Parameters { get; }
     public PixelDepth Depth { get; }
+    public SharpeningPreview Preview => Spatial.Preview;
 
     /// <summary>The v0.35 neighbourhood controls. When <see cref="HasSpatial"/> is false every path
     /// renders through <see cref="ProcessRow"/> exactly as v0.34 did.</summary>
@@ -111,7 +112,8 @@ internal sealed class CompiledDevelopPlan
         Matrix3 toWorking,
         Matrix3 fromWorking,
         bool exactTransfer,
-        CameraColorSource? camera
+        CameraColorSource? camera,
+        SharpeningPreview preview
     )
     {
         _exactTransfer = exactTransfer;
@@ -177,7 +179,7 @@ internal sealed class CompiledDevelopPlan
         // Vibrance and saturation only: Clarity and Dehaze now live in PresenceSettings too, but they
         // run in the spatial stage, and either alone must not switch this per-pixel stage on.
         _hasPresence = p.Presence.Vibrance != 0 || p.Presence.Saturation != 0;
-        Spatial = SpatialSettings.From(p);
+        Spatial = SpatialSettings.From(p, preview);
         // Camera colour is work the identity parameters do NOT describe: a raw capture at default
         // sliders still has to be neutralised and carried out of camera primaries. Copying its bytes
         // through would ship the sensor's own unbalanced dump as the picture.
@@ -189,14 +191,15 @@ internal sealed class CompiledDevelopPlan
         PixelDepth depth,
         Matrix3 documentRgbToXyz,
         bool exactTransfer = false,
-        CameraColorSource? camera = null
+        CameraColorSource? camera = null,
+        SharpeningPreview preview = SharpeningPreview.None
     )
     {
         parameters.Validate();
         // Both matrices are D65-referenced (Matrix3.cs:80), so they compose without adaptation here.
         var toWorking = Matrix3.ProPhotoToXyz.Inverse().Multiply(documentRgbToXyz);
         var fromWorking = documentRgbToXyz.Inverse().Multiply(Matrix3.ProPhotoToXyz);
-        return new CompiledDevelopPlan(parameters, depth, toWorking, fromWorking, exactTransfer, camera);
+        return new CompiledDevelopPlan(parameters, depth, toWorking, fromWorking, exactTransfer, camera, preview);
     }
 
     /// <summary>

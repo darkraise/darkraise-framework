@@ -17,10 +17,11 @@ internal sealed record SpatialSettings(
     float LuminanceContrast = 0,
     float ColorDetail = 50,
     float ColorSmoothness = 50,
-    float Texture = 0
+    float Texture = 0,
+    SharpeningPreview Preview = SharpeningPreview.None
 )
 {
-    internal static SpatialSettings From(DevelopParameters p)
+    internal static SpatialSettings From(DevelopParameters p, SharpeningPreview preview = SharpeningPreview.None)
     {
         var noise = p.Detail.NoiseReduction;
         return new(
@@ -36,7 +37,8 @@ internal sealed record SpatialSettings(
             (float)noise.LuminanceContrast,
             (float)noise.ColorDetail,
             (float)noise.ColorSmoothness,
-            (float)p.Presence.Texture
+            (float)p.Presence.Texture,
+            preview
         );
     }
 
@@ -52,5 +54,6 @@ internal sealed record SpatialSettings(
     internal bool HasWavelet => HasNoiseReduction || Texture != 0;
     internal bool HasSharpening => SharpenAmount > 0;
     internal bool HasCoarse => Clarity != 0 || Dehaze != 0;
-    internal bool Any => HasWavelet || HasSharpening || HasCoarse;
+    internal bool HasPreview => Preview != SharpeningPreview.None;
+    internal bool Any => HasWavelet || HasSharpening || HasCoarse || HasPreview;
 }
