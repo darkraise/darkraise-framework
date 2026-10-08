@@ -50,12 +50,68 @@ public sealed class SpatialTileRendererTests
                     NoiseReduction = new NoiseReductionSettings { Luminance = 40, Color = 30 },
                 },
             },
+            "texture" => d with { Presence = new PresenceSettings { Texture = 70 } },
+            "texture-negative" => d with { Presence = new PresenceSettings { Texture = -70 } },
+            "luminance-detail" => d with
+            {
+                Detail = new DetailSettings
+                {
+                    NoiseReduction = new NoiseReductionSettings { Luminance = 60, LuminanceDetail = 10 },
+                },
+            },
+            "luminance-contrast" => d with
+            {
+                Detail = new DetailSettings
+                {
+                    NoiseReduction = new NoiseReductionSettings { Luminance = 60, LuminanceContrast = 80 },
+                },
+            },
+            "color-detail" => d with
+            {
+                Detail = new DetailSettings
+                {
+                    NoiseReduction = new NoiseReductionSettings { Color = 60, ColorDetail = 90 },
+                },
+            },
+            "color-smoothness" => d with
+            {
+                Detail = new DetailSettings
+                {
+                    NoiseReduction = new NoiseReductionSettings { Color = 60, ColorSmoothness = 85 },
+                },
+            },
+            "everything-new" => d with
+            {
+                Tone = new ToneSettings { ExposureEv = 0.3, Contrast = 20 },
+                Presence = new PresenceSettings
+                {
+                    Texture = 50,
+                    Clarity = 40,
+                    Dehaze = 30,
+                },
+                Detail = new DetailSettings
+                {
+                    Sharpening = new SharpeningSettings { Amount = 80, Masking = 10 },
+                    NoiseReduction = new NoiseReductionSettings
+                    {
+                        Luminance = 40,
+                        Color = 30,
+                        LuminanceDetail = 25,
+                        LuminanceContrast = 40,
+                        ColorDetail = 25,
+                        ColorSmoothness = 75,
+                    },
+                },
+            },
             _ => throw new ArgumentOutOfRangeException(nameof(name)),
         };
     }
 
     private static CompiledDevelopPlan Plan(DevelopParameters p) =>
         CompiledDevelopPlan.Compile(p, PixelDepth.Unorm8, Matrix3.SRgbToXyz);
+
+    private static CompiledDevelopPlan Plan(DevelopParameters p, SharpeningPreview preview) =>
+        CompiledDevelopPlan.Compile(p, PixelDepth.Unorm8, Matrix3.SRgbToXyz, preview: preview);
 
     private static CoarseResult? Coarse(CompiledDevelopPlan plan, IDevelopLevelSource source) =>
         plan.Spatial.HasCoarse ? CoarsePass.Build(plan, source, new PlanePool(), Ct) : null;
@@ -86,11 +142,17 @@ public sealed class SpatialTileRendererTests
         return dst;
     }
 
-    private static void AssertSeamless(int imageWidth, int imageHeight, string control, int level)
+    private static void AssertSeamless(
+        int imageWidth,
+        int imageHeight,
+        string control,
+        int level,
+        SharpeningPreview preview = SharpeningPreview.None
+    )
     {
         using var h = DevelopTestHarness.WithPaintedSource(imageWidth, imageHeight);
         using var pyramid = h.CreateSourcePyramid();
-        var plan = Plan(Control(control));
+        var plan = Plan(Control(control), preview);
         var coarse = Coarse(plan, pyramid);
         var whole = Whole(plan, pyramid, coarse, level, out int w, out int hgt);
         var tile = new byte[S * S * 4];
@@ -120,6 +182,13 @@ public sealed class SpatialTileRendererTests
     [InlineData("dehaze")]
     [InlineData("negative")]
     [InlineData("all")]
+    [InlineData("texture")]
+    [InlineData("texture-negative")]
+    [InlineData("luminance-detail")]
+    [InlineData("luminance-contrast")]
+    [InlineData("color-detail")]
+    [InlineData("color-smoothness")]
+    [InlineData("everything-new")]
     public void TileByTile_EqualsOneBuffer_AtLevel0(string control) => AssertSeamless(768, 768, control, 0);
 
     [Theory]
@@ -129,6 +198,13 @@ public sealed class SpatialTileRendererTests
     [InlineData("clarity")]
     [InlineData("dehaze")]
     [InlineData("all")]
+    [InlineData("texture")]
+    [InlineData("texture-negative")]
+    [InlineData("luminance-detail")]
+    [InlineData("luminance-contrast")]
+    [InlineData("color-detail")]
+    [InlineData("color-smoothness")]
+    [InlineData("everything-new")]
     public void TileByTile_EqualsOneBuffer_AtLevel2(string control) => AssertSeamless(2304, 1280, control, 2);
 
     // 1600x1200 has coarse level 2, so a level-0 tile reads the coefficients by interpolation between
@@ -137,6 +213,13 @@ public sealed class SpatialTileRendererTests
     [InlineData("clarity")]
     [InlineData("dehaze")]
     [InlineData("all")]
+    [InlineData("texture")]
+    [InlineData("texture-negative")]
+    [InlineData("luminance-detail")]
+    [InlineData("luminance-contrast")]
+    [InlineData("color-detail")]
+    [InlineData("color-smoothness")]
+    [InlineData("everything-new")]
     public void TileByTile_EqualsOneBuffer_FinerThanTheCoarseLevel(string control) => AssertSeamless(1600, 1200, control, 0);
 
     [Theory]
@@ -148,6 +231,13 @@ public sealed class SpatialTileRendererTests
     [Theory]
     [InlineData("all")]
     [InlineData("sharpen")]
+    [InlineData("texture")]
+    [InlineData("texture-negative")]
+    [InlineData("luminance-detail")]
+    [InlineData("luminance-contrast")]
+    [InlineData("color-detail")]
+    [InlineData("color-smoothness")]
+    [InlineData("everything-new")]
     public void APartPaddingEdge_IsSeamlessToo(string control) => AssertSeamless(2303, 1279, control, 2);
 
     [Theory]
@@ -206,6 +296,79 @@ public sealed class SpatialTileRendererTests
         );
 
         Assert.Equal(["front", "noise", "dehaze", "clarity", "sharpen", "back"], steps);
+    }
+
+    [Theory]
+    [InlineData(SharpeningPreview.Amount, 0)]
+    [InlineData(SharpeningPreview.Amount, 2)]
+    [InlineData(SharpeningPreview.Radius, 0)]
+    [InlineData(SharpeningPreview.Radius, 2)]
+    [InlineData(SharpeningPreview.Detail, 0)]
+    [InlineData(SharpeningPreview.Detail, 2)]
+    [InlineData(SharpeningPreview.Masking, 0)]
+    [InlineData(SharpeningPreview.Masking, 2)]
+    public void TileByTile_EqualsOneBuffer_ForEachPreview(SharpeningPreview preview, int level) =>
+        AssertSeamless(level == 0 ? 1600 : 2303, level == 0 ? 1200 : 1279, "everything-new", level, preview);
+
+    [Fact]
+    public void APreviewFrame_IsGreyInsideTheCanvas()
+    {
+        using var h = DevelopTestHarness.WithPaintedSource(600, 400);
+        using var pyramid = h.CreateSourcePyramid();
+        var plan = Plan(Control("everything-new"), SharpeningPreview.Masking);
+        var whole = Whole(plan, pyramid, Coarse(plan, pyramid), 0, out int w, out int hgt);
+
+        for (int i = 0; i < w * hgt; i++)
+        {
+            Assert.Equal(whole[i * 4], whole[i * 4 + 1]);
+            Assert.Equal(whole[i * 4 + 1], whole[i * 4 + 2]);
+        }
+    }
+
+    [Fact]
+    public void APreviewFrame_WritesTheGreyWithoutBack()
+    {
+        // Detail at Amount 0 is exactly 0.5 everywhere; Back's exposure would lift it.
+        using var h = DevelopTestHarness.WithPaintedSource(600, 400);
+        using var pyramid = h.CreateSourcePyramid();
+        var plan = Plan(
+            DevelopParameters.Defaults with
+            {
+                Tone = new ToneSettings { ExposureEv = 1.0 },
+            },
+            SharpeningPreview.Detail
+        );
+        var whole = Whole(plan, pyramid, Coarse(plan, pyramid), 0, out int w, out int hgt);
+        byte grey = Depth8.FromUnit(0.5f);
+
+        for (int i = 0; i < w * hgt; i++)
+            Assert.Equal(grey, whole[i * 4 + 2]);
+    }
+
+    [Fact]
+    public void Texture_RunsInsideNoiseReduction_BeforeDehazeClarityAndSharpening()
+    {
+        using var h = DevelopTestHarness.WithPaintedSource(512, 512);
+        using var pyramid = h.CreateSourcePyramid();
+        var plan = Plan(Control("everything-new"));
+        var coarse = Coarse(plan, pyramid);
+        var trace = new List<string>();
+        var dst = new byte[S * S * 4];
+
+        SpatialTileRenderer.RenderRegion(
+            plan,
+            pyramid,
+            coarse,
+            0,
+            new RectI(0, 0, S, S),
+            dst,
+            S * 4,
+            new PlanePool(),
+            Ct,
+            trace.Add
+        );
+
+        Assert.Equal(["front", "noise", "dehaze", "clarity", "sharpen", "back"], trace);
     }
 
     [Fact]

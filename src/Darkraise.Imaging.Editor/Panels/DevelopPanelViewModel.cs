@@ -267,6 +267,12 @@ public sealed class DevelopPanelViewModel : ObservableObject
         set => ApplyPresence(p => p with { Dehaze = ClampTone(value) });
     }
 
+    public double Texture
+    {
+        get => _current.Presence.Texture;
+        set => ApplyPresence(p => p with { Texture = ClampTone(value) });
+    }
+
     public double SharpenAmount
     {
         get => _current.Detail.Sharpening.Amount;
@@ -301,6 +307,48 @@ public sealed class DevelopPanelViewModel : ObservableObject
     {
         get => _current.Detail.NoiseReduction.Color;
         set => ApplyNoiseReduction(n => n with { Color = Math.Clamp(value, 0, DetailExtent) });
+    }
+
+    public double NoiseLuminanceDetail
+    {
+        get => _current.Detail.NoiseReduction.LuminanceDetail;
+        set => ApplyNoiseReduction(n => n with { LuminanceDetail = Math.Clamp(value, 0, DetailExtent) });
+    }
+
+    public double NoiseLuminanceContrast
+    {
+        get => _current.Detail.NoiseReduction.LuminanceContrast;
+        set => ApplyNoiseReduction(n => n with { LuminanceContrast = Math.Clamp(value, 0, DetailExtent) });
+    }
+
+    public double NoiseColorDetail
+    {
+        get => _current.Detail.NoiseReduction.ColorDetail;
+        set => ApplyNoiseReduction(n => n with { ColorDetail = Math.Clamp(value, 0, DetailExtent) });
+    }
+
+    public double NoiseColorSmoothness
+    {
+        get => _current.Detail.NoiseReduction.ColorSmoothness;
+        set => ApplyNoiseReduction(n => n with { ColorSmoothness = Math.Clamp(value, 0, DetailExtent) });
+    }
+
+    /// <summary>Shows one Sharpening control's grey analysis, or the photograph again for None (D124).
+    /// Fire-and-forget like every setter here, so a failure goes to the panel's fault reporter.</summary>
+    public void SetPreview(SharpeningPreview mode)
+    {
+        var update = _port.SetPreviewAsync(mode);
+        if (_onFault is { } onFault)
+            _ = update.ContinueWith(
+                t =>
+                {
+                    if (t.Exception is { } ex)
+                        onFault(ex.GetBaseException());
+                },
+                CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default
+            );
     }
 
     /// <summary>
@@ -794,12 +842,17 @@ public sealed class DevelopPanelViewModel : ObservableObject
                     nameof(Saturation),
                     nameof(Clarity),
                     nameof(Dehaze),
+                    nameof(Texture),
                     nameof(SharpenAmount),
                     nameof(SharpenRadius),
                     nameof(SharpenDetail),
                     nameof(SharpenMasking),
                     nameof(NoiseLuminance),
                     nameof(NoiseColor),
+                    nameof(NoiseLuminanceDetail),
+                    nameof(NoiseLuminanceContrast),
+                    nameof(NoiseColorDetail),
+                    nameof(NoiseColorSmoothness),
                     nameof(SelectedCameraProfile),
                     nameof(CurveHighlights),
                     nameof(CurveLights),

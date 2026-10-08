@@ -115,6 +115,14 @@ public interface IDocumentDevelopPort : IAsyncDisposable
     Task UpdateCropAsync(DevelopCrop crop, bool cropMode);
 
     /// <summary>
+    /// Shows one Sharpening control's grey analysis in place of the photograph, or the photograph again for
+    /// <see cref="SharpeningPreview.None"/>, without touching <see cref="Current"/> or undo history (D124).
+    /// The default does nothing, so a port with no canvas, and every implementation written before
+    /// v0.37, keeps compiling.
+    /// </summary>
+    Task SetPreviewAsync(SharpeningPreview mode) => Task.CompletedTask;
+
+    /// <summary>
     /// Bakes the current parameters, and any pending crop, into the base layer as one undo step.
     /// <paramref name="progress"/> is accepted for signature parity with this codebase's other
     /// commit-shaped ports, but the engine entry point this adapts —

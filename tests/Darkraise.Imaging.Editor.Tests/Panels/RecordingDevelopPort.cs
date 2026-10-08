@@ -38,6 +38,15 @@ internal sealed class RecordingDevelopPort : IDocumentDevelopPort
 
     public Task UpdateCropAsync(DevelopCrop crop, bool cropMode) => Task.CompletedTask;
 
+    /// <summary>Every mode <see cref="SetPreviewAsync"/> was given, in order.</summary>
+    public List<SharpeningPreview> Previews { get; } = [];
+
+    public Task SetPreviewAsync(SharpeningPreview mode)
+    {
+        Previews.Add(mode);
+        return Task.CompletedTask;
+    }
+
     public Task<DevelopCommitOutcome> CommitAsync(IProgress<double>? p, CancellationToken ct) =>
         Task.FromResult(new DevelopCommitOutcome(true, false, false));
 

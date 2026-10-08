@@ -116,15 +116,20 @@ public sealed record PresenceSettings
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public double Dehaze { get; init; }
 
+    // Omitted at zero for the same reason, so a v0.36 document re-saves byte for byte (D123).
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public double Texture { get; init; }
+
     internal void Validate()
     {
         DevelopParameterException.Range(nameof(Vibrance), Vibrance, -100, 100);
         DevelopParameterException.Range(nameof(Saturation), Saturation, -100, 100);
         DevelopParameterException.Range(nameof(Clarity), Clarity, -100, 100);
         DevelopParameterException.Range(nameof(Dehaze), Dehaze, -100, 100);
+        DevelopParameterException.Range(nameof(Texture), Texture, -100, 100);
     }
 
-    internal bool IsIdentity => Vibrance == 0 && Saturation == 0 && Clarity == 0 && Dehaze == 0;
+    internal bool IsIdentity => Vibrance == 0 && Saturation == 0 && Clarity == 0 && Dehaze == 0 && Texture == 0;
 }
 
 public sealed record DevelopParameters

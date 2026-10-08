@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using Darkraise.Imaging.Develop;
+using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Controls;
 using Darkraise.Imaging.Editor.Develop;
 using Darkraise.Imaging.Editor.Dialogs;
@@ -166,6 +167,7 @@ public static class DevelopPanelView
         new(
             "Presence",
             [
+                Tone("Texture", m => m.Texture, (m, v) => m.Texture = v),
                 Tone("Clarity", m => m.Clarity, (m, v) => m.Clarity = v),
                 Tone("Dehaze", m => m.Dehaze, (m, v) => m.Dehaze = v),
                 Tone("Vibrance", m => m.Vibrance, (m, v) => m.Vibrance = v),
@@ -212,7 +214,8 @@ public static class DevelopPanelView
                             m => m.SharpenAmount,
                             (m, v) => m.SharpenAmount = v,
                             Neutral: 0,
-                            ValueFormat.Plain
+                            ValueFormat.Plain,
+                            Preview: SharpeningPreview.Amount
                         ),
                         new(
                             "Radius",
@@ -222,7 +225,8 @@ public static class DevelopPanelView
                             m => m.SharpenRadius,
                             (m, v) => m.SharpenRadius = v,
                             Neutral: null,
-                            new ValueFormat("", 1)
+                            new ValueFormat("", 1),
+                            Preview: SharpeningPreview.Radius
                         ),
                         new(
                             "Detail",
@@ -232,7 +236,8 @@ public static class DevelopPanelView
                             m => m.SharpenDetail,
                             (m, v) => m.SharpenDetail = v,
                             Neutral: null,
-                            ValueFormat.Plain
+                            ValueFormat.Plain,
+                            Preview: SharpeningPreview.Detail
                         ),
                         new(
                             "Masking",
@@ -242,7 +247,8 @@ public static class DevelopPanelView
                             m => m.SharpenMasking,
                             (m, v) => m.SharpenMasking = v,
                             Neutral: 0,
-                            ValueFormat.Plain
+                            ValueFormat.Plain,
+                            Preview: SharpeningPreview.Masking
                         ),
                     ]
                 ),
@@ -260,6 +266,26 @@ public static class DevelopPanelView
                             ValueFormat.Plain
                         ),
                         new(
+                            "Luminance Detail",
+                            0,
+                            DevelopPanelViewModel.DetailExtent,
+                            1,
+                            m => m.NoiseLuminanceDetail,
+                            (m, v) => m.NoiseLuminanceDetail = v,
+                            Neutral: null,
+                            ValueFormat.Plain
+                        ),
+                        new(
+                            "Luminance Contrast",
+                            0,
+                            DevelopPanelViewModel.DetailExtent,
+                            1,
+                            m => m.NoiseLuminanceContrast,
+                            (m, v) => m.NoiseLuminanceContrast = v,
+                            Neutral: 0,
+                            ValueFormat.Plain
+                        ),
+                        new(
                             "Color",
                             0,
                             DevelopPanelViewModel.DetailExtent,
@@ -267,6 +293,26 @@ public static class DevelopPanelView
                             m => m.NoiseColor,
                             (m, v) => m.NoiseColor = v,
                             Neutral: 0,
+                            ValueFormat.Plain
+                        ),
+                        new(
+                            "Color Detail",
+                            0,
+                            DevelopPanelViewModel.DetailExtent,
+                            1,
+                            m => m.NoiseColorDetail,
+                            (m, v) => m.NoiseColorDetail = v,
+                            Neutral: null,
+                            ValueFormat.Plain
+                        ),
+                        new(
+                            "Color Smoothness",
+                            0,
+                            DevelopPanelViewModel.DetailExtent,
+                            1,
+                            m => m.NoiseColorSmoothness,
+                            (m, v) => m.NoiseColorSmoothness = v,
+                            Neutral: null,
                             ValueFormat.Plain
                         ),
                     ]
@@ -339,6 +385,15 @@ public static class DevelopPanelView
         DevelopPresetsViewModel presets,
         Func<string, bool> isCollapsed,
         Action<string, bool> setCollapsed
+    ) => Attach(host, model, presets, isCollapsed, setCollapsed, readModifiers: null);
+
+    internal static IDisposable Attach(
+        Panel host,
+        DevelopPanelViewModel model,
+        DevelopPresetsViewModel presets,
+        Func<string, bool> isCollapsed,
+        Action<string, bool> setCollapsed,
+        Func<KeyModifiers>? readModifiers
     )
     {
         ArgumentNullException.ThrowIfNull(host);
@@ -346,7 +401,7 @@ public static class DevelopPanelView
         ArgumentNullException.ThrowIfNull(presets);
         ArgumentNullException.ThrowIfNull(isCollapsed);
         ArgumentNullException.ThrowIfNull(setCollapsed);
-        return new Attachment(host, model, presets, isCollapsed, setCollapsed);
+        return new Attachment(host, model, presets, isCollapsed, setCollapsed, readModifiers);
     }
 
     internal static IEnumerable<PanelSlider> SlidersForTest(Panel host) => Descendants<PanelSlider>(host);
@@ -449,7 +504,8 @@ public static class DevelopPanelView
         Func<DevelopPanelViewModel, double> Get,
         Action<DevelopPanelViewModel, double> Set,
         double? Neutral,
-        ValueFormat Format
+        ValueFormat Format,
+        SharpeningPreview Preview = SharpeningPreview.None
     );
 
     /// <summary>A section's sliders, and optionally named sub-groups below them, each with its own
@@ -469,6 +525,7 @@ public static class DevelopPanelView
         private readonly PropertyChangedEventHandler _onModelChanged;
         private readonly PropertyChangedEventHandler _onPresetsChanged;
         private readonly List<Action> _unsubscribe = [];
+        private readonly Func<KeyModifiers>? _readModifiers;
         private readonly List<(SliderField Field, PanelSlider Control)> _sliders = [];
         private readonly ComboBox? _whiteBalanceCombo;
         private readonly ComboBox? _cameraProfileCombo;
@@ -491,10 +548,12 @@ public static class DevelopPanelView
             DevelopPanelViewModel model,
             DevelopPresetsViewModel presets,
             Func<string, bool> isCollapsed,
-            Action<string, bool> setCollapsed
+            Action<string, bool> setCollapsed,
+            Func<KeyModifiers>? readModifiers
         )
         {
             _host = host;
+            _readModifiers = readModifiers;
             _model = model;
             _presets = presets;
             _root = new Stack { Gap = StackGap.Md };
@@ -585,6 +644,9 @@ public static class DevelopPanelView
             _disposed = true;
             _model.PropertyChanged -= _onModelChanged;
             _presets.PropertyChanged -= _onPresetsChanged;
+            // A press still showing a Sharpening preview as the panel goes away has no subscriber left to end it.
+            if (_sliders.Any(s => s.Control.IsPreviewing))
+                _model.SetPreview(SharpeningPreview.None);
             foreach (var undo in _unsubscribe)
                 undo();
             _unsubscribe.Clear();
@@ -745,6 +807,8 @@ public static class DevelopPanelView
                 Step = field.Step,
                 Value = field.Get(_model),
                 FillOrigin = field.Neutral,
+                Preview = field.Preview,
+                ReadModifiers = _readModifiers ?? (() => CanvasControl.Modifiers.Current),
             };
 
             void OnChanged(double value)
@@ -769,6 +833,15 @@ public static class DevelopPanelView
             slider.ValueChanged += OnChanged;
             _unsubscribe.Add(() => slider.ValueChanged -= OnChanged);
             _sliders.Add((field, slider));
+            if (field.Preview != SharpeningPreview.None)
+            {
+                void OnPreviewStarted(SharpeningPreview mode) => _model.SetPreview(mode);
+                void OnPreviewEnded() => _model.SetPreview(SharpeningPreview.None);
+                slider.PreviewStarted += OnPreviewStarted;
+                slider.PreviewEnded += OnPreviewEnded;
+                _unsubscribe.Add(() => slider.PreviewStarted -= OnPreviewStarted);
+                _unsubscribe.Add(() => slider.PreviewEnded -= OnPreviewEnded);
+            }
             return row;
         }
 

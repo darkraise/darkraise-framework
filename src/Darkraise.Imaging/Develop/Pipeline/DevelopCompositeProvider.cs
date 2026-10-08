@@ -156,14 +156,15 @@ public sealed class DevelopCompositeProvider : ICompositeProvider, IDisposable
         var parameters = state.Parameters;
         lock (_gate)
         {
-            if (_cached is { } c && c.Depth == depth && c.Parameters == parameters)
+            if (_cached is { } c && c.Depth == depth && c.Parameters == parameters && c.Preview == state.Preview)
                 return c; // structural equality is the cache key (doc 06 CompiledAdjustment pattern)
             _compileCount++;
             _cached = CompiledDevelopPlan.Compile(
                 parameters,
                 depth,
                 _documentRgbToXyz,
-                camera: ColorSourceFor(parameters, state.CameraProfiles)
+                camera: ColorSourceFor(parameters, state.CameraProfiles),
+                preview: state.Preview
             );
             return _cached;
         }
