@@ -20,6 +20,11 @@ public static partial class QuestPlayer
     /// sequence of the run is untouched.</summary>
     public static QuestGameState WithParameter(QuestDocument doc, QuestGameState state, int slot, double value)
     {
+        if (slot < 0 || slot >= doc.Parameters.Count || slot >= state.ParamValues.Length)
+            throw new QuestPlayException($"Parameter {Id(slot + 1)} does not exist.");
+        // NaN passes both clamp comparisons below and would then pass every condition test.
+        if (!double.IsFinite(value))
+            throw new QuestPlayException("A parameter value must be a finite number.");
         var p = doc.Parameters[slot];
         if (value > p.Max)
             value = p.Max;
