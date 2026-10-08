@@ -50,6 +50,59 @@ public sealed class SpatialTileRendererTests
                     NoiseReduction = new NoiseReductionSettings { Luminance = 40, Color = 30 },
                 },
             },
+            "texture" => d with { Presence = new PresenceSettings { Texture = 70 } },
+            "texture-negative" => d with { Presence = new PresenceSettings { Texture = -70 } },
+            "luminance-detail" => d with
+            {
+                Detail = new DetailSettings
+                {
+                    NoiseReduction = new NoiseReductionSettings { Luminance = 60, LuminanceDetail = 10 },
+                },
+            },
+            "luminance-contrast" => d with
+            {
+                Detail = new DetailSettings
+                {
+                    NoiseReduction = new NoiseReductionSettings { Luminance = 60, LuminanceContrast = 80 },
+                },
+            },
+            "color-detail" => d with
+            {
+                Detail = new DetailSettings
+                {
+                    NoiseReduction = new NoiseReductionSettings { Color = 60, ColorDetail = 90 },
+                },
+            },
+            "color-smoothness" => d with
+            {
+                Detail = new DetailSettings
+                {
+                    NoiseReduction = new NoiseReductionSettings { Color = 60, ColorSmoothness = 85 },
+                },
+            },
+            "everything-new" => d with
+            {
+                Tone = new ToneSettings { ExposureEv = 0.3, Contrast = 20 },
+                Presence = new PresenceSettings
+                {
+                    Texture = 50,
+                    Clarity = 40,
+                    Dehaze = 30,
+                },
+                Detail = new DetailSettings
+                {
+                    Sharpening = new SharpeningSettings { Amount = 80, Masking = 10 },
+                    NoiseReduction = new NoiseReductionSettings
+                    {
+                        Luminance = 40,
+                        Color = 30,
+                        LuminanceDetail = 25,
+                        LuminanceContrast = 40,
+                        ColorDetail = 25,
+                        ColorSmoothness = 75,
+                    },
+                },
+            },
             _ => throw new ArgumentOutOfRangeException(nameof(name)),
         };
     }
@@ -120,6 +173,13 @@ public sealed class SpatialTileRendererTests
     [InlineData("dehaze")]
     [InlineData("negative")]
     [InlineData("all")]
+    [InlineData("texture")]
+    [InlineData("texture-negative")]
+    [InlineData("luminance-detail")]
+    [InlineData("luminance-contrast")]
+    [InlineData("color-detail")]
+    [InlineData("color-smoothness")]
+    [InlineData("everything-new")]
     public void TileByTile_EqualsOneBuffer_AtLevel0(string control) => AssertSeamless(768, 768, control, 0);
 
     [Theory]
@@ -129,6 +189,13 @@ public sealed class SpatialTileRendererTests
     [InlineData("clarity")]
     [InlineData("dehaze")]
     [InlineData("all")]
+    [InlineData("texture")]
+    [InlineData("texture-negative")]
+    [InlineData("luminance-detail")]
+    [InlineData("luminance-contrast")]
+    [InlineData("color-detail")]
+    [InlineData("color-smoothness")]
+    [InlineData("everything-new")]
     public void TileByTile_EqualsOneBuffer_AtLevel2(string control) => AssertSeamless(2304, 1280, control, 2);
 
     // 1600x1200 has coarse level 2, so a level-0 tile reads the coefficients by interpolation between
@@ -137,6 +204,13 @@ public sealed class SpatialTileRendererTests
     [InlineData("clarity")]
     [InlineData("dehaze")]
     [InlineData("all")]
+    [InlineData("texture")]
+    [InlineData("texture-negative")]
+    [InlineData("luminance-detail")]
+    [InlineData("luminance-contrast")]
+    [InlineData("color-detail")]
+    [InlineData("color-smoothness")]
+    [InlineData("everything-new")]
     public void TileByTile_EqualsOneBuffer_FinerThanTheCoarseLevel(string control) => AssertSeamless(1600, 1200, control, 0);
 
     [Theory]
@@ -148,6 +222,13 @@ public sealed class SpatialTileRendererTests
     [Theory]
     [InlineData("all")]
     [InlineData("sharpen")]
+    [InlineData("texture")]
+    [InlineData("texture-negative")]
+    [InlineData("luminance-detail")]
+    [InlineData("luminance-contrast")]
+    [InlineData("color-detail")]
+    [InlineData("color-smoothness")]
+    [InlineData("everything-new")]
     public void APartPaddingEdge_IsSeamlessToo(string control) => AssertSeamless(2303, 1279, control, 2);
 
     [Theory]
@@ -206,6 +287,32 @@ public sealed class SpatialTileRendererTests
         );
 
         Assert.Equal(["front", "noise", "dehaze", "clarity", "sharpen", "back"], steps);
+    }
+
+    [Fact]
+    public void Texture_RunsInsideNoiseReduction_BeforeDehazeClarityAndSharpening()
+    {
+        using var h = DevelopTestHarness.WithPaintedSource(512, 512);
+        using var pyramid = h.CreateSourcePyramid();
+        var plan = Plan(Control("everything-new"));
+        var coarse = Coarse(plan, pyramid);
+        var trace = new List<string>();
+        var dst = new byte[S * S * 4];
+
+        SpatialTileRenderer.RenderRegion(
+            plan,
+            pyramid,
+            coarse,
+            0,
+            new RectI(0, 0, S, S),
+            dst,
+            S * 4,
+            new PlanePool(),
+            Ct,
+            trace.Add
+        );
+
+        Assert.Equal(["front", "noise", "dehaze", "clarity", "sharpen", "back"], trace);
     }
 
     [Fact]

@@ -15,6 +15,11 @@ internal static class NoiseReduction
     // How much of what thresholding removed Luminance Contrast gives back, per full-resolution scale.
     internal static readonly float[] ContrastWeights = [0f, 0.5f, 1.0f];
 
+    // Texture's weight per full-resolution scale (spec §3.1). ω₀ = 0 leaves noise-sized detail to noise
+    // reduction; the knee keeps strong edges from being haloed or softened.
+    internal static readonly float[] TextureWeights = [0f, 0.6f, 1.0f, 0.7f];
+    internal const float TextureKnee = 0.04f;
+
     internal static int ScalesAt(float[] thresholds, int level) => Math.Max(0, thresholds.Length - level);
 
     /// <summary>Scale j reads 2·2^j pixels either side, so n scales need 2·(2^n − 1).</summary>
@@ -26,7 +31,11 @@ internal static class NoiseReduction
     /// <summary>Color Smoothness: 0.5 at 0, 1 at 50, 2 at 100 (removes more low-frequency mottling).</summary>
     internal static float SmoothnessFactor(float smoothness) => MathF.Pow(2f, (smoothness - 50f) / 50f);
 
-    internal static int LumaScalesAt(SpatialSettings s, int level) => s.Luminance > 0 ? ScalesAt(LuminanceThresholds, level) : 0;
+    internal static int LumaScalesAt(SpatialSettings s, int level) =>
+        Math.Max(
+            s.Luminance > 0 ? ScalesAt(LuminanceThresholds, level) : 0,
+            s.Texture != 0 ? ScalesAt(TextureWeights, level) : 0
+        );
 
     internal static int MarginAt(SpatialSettings s, int level)
     {
@@ -123,18 +132,31 @@ internal static class NoiseReduction
         Array.Copy(plane.Data, current, n);
         Array.Clear(total, 0, n);
 
+        float k = s.Texture / 100f;
         for (int j = 0; j < scales; j++)
         {
             SpatialKernels.B3Smooth(current, next, scratch.Data, w, h, 1 << j);
             int f = j + level;
-            float t = strength * LuminanceThresholds[f] * lambda;
-            float addBack = contrast * ContrastWeights[f];
+            bool denoise = s.Luminance > 0 && f < LuminanceThresholds.Length;
+            float t = denoise ? strength * LuminanceThresholds[f] * lambda : 0f;
+            float addBack = denoise ? contrast * ContrastWeights[f] : 0f;
+            float gain = k * TextureWeights[f];
             for (int i = 0; i < n; i++)
             {
                 float d = current[i] - next[i];
-                float m = MathF.Abs(d) - t;
-                float shrunk = m > 0f ? MathF.CopySign(m, d) : 0f;
-                total[i] += shrunk + addBack * (d - shrunk);
+                float d1 = d;
+                if (denoise)
+                {
+                    float m = MathF.Abs(d) - t;
+                    float shrunk = m > 0f ? MathF.CopySign(m, d) : 0f;
+                    d1 = shrunk + addBack * (d - shrunk);
+                }
+                if (gain != 0f)
+                {
+                    float x = d1 / TextureKnee;
+                    d1 *= 1f + gain / (1f + x * x);
+                }
+                total[i] += d1;
             }
             (current, next) = (next, current);
         }
