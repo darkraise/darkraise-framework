@@ -12,14 +12,25 @@ internal static class NoiseReduction
     internal static readonly float[] LuminanceThresholds = [0.030f, 0.015f, 0.008f];
     internal static readonly float[] ColorThresholds = [0.040f, 0.030f, 0.020f, 0.010f];
 
+    // How much of what thresholding removed Luminance Contrast gives back, per full-resolution scale.
+    internal static readonly float[] ContrastWeights = [0f, 0.5f, 1.0f];
+
     internal static int ScalesAt(float[] thresholds, int level) => Math.Max(0, thresholds.Length - level);
 
     /// <summary>Scale j reads 2·2^j pixels either side, so n scales need 2·(2^n − 1).</summary>
     internal static int MarginFor(int scales) => 2 * ((1 << scales) - 1);
 
+    /// <summary>Luminance Detail and Color Detail: 2 at 0 (smoother), 1 at 50, 0.5 at 100.</summary>
+    internal static float DetailFactor(float detail) => MathF.Pow(2f, (50f - detail) / 50f);
+
+    /// <summary>Color Smoothness: 0.5 at 0, 1 at 50, 2 at 100 (removes more low-frequency mottling).</summary>
+    internal static float SmoothnessFactor(float smoothness) => MathF.Pow(2f, (smoothness - 50f) / 50f);
+
+    internal static int LumaScalesAt(SpatialSettings s, int level) => s.Luminance > 0 ? ScalesAt(LuminanceThresholds, level) : 0;
+
     internal static int MarginAt(SpatialSettings s, int level)
     {
-        int luminance = s.Luminance > 0 ? MarginFor(ScalesAt(LuminanceThresholds, level)) : 0;
+        int luminance = MarginFor(LumaScalesAt(s, level));
         int color = s.Color > 0 ? MarginFor(ScalesAt(ColorThresholds, level)) : 0;
         return Math.Max(luminance, color);
     }
@@ -28,16 +39,29 @@ internal static class NoiseReduction
     /// result is valid in the region inset by <see cref="MarginAt"/>.</summary>
     internal static void Apply(FloatPlane r, FloatPlane g, FloatPlane b, SpatialSettings s, int level, PlanePool pool)
     {
-        if (!s.HasNoiseReduction)
+        if (!s.HasWavelet)
             return;
         int count = r.Width * r.Height;
         SpatialKernels.ToLumaChroma(r.Data, g.Data, b.Data, count);
-        if (s.Luminance > 0)
-            Shrink(r, LuminanceThresholds, s.Luminance / 100f, level, pool);
-        if (s.Color > 0)
+        if (s.IsV036Wavelet)
         {
-            Shrink(g, ColorThresholds, s.Color / 100f, level, pool);
-            Shrink(b, ColorThresholds, s.Color / 100f, level, pool);
+            if (s.Luminance > 0)
+                Shrink(r, LuminanceThresholds, s.Luminance / 100f, level, pool);
+            if (s.Color > 0)
+            {
+                Shrink(g, ColorThresholds, s.Color / 100f, level, pool);
+                Shrink(b, ColorThresholds, s.Color / 100f, level, pool);
+            }
+        }
+        else
+        {
+            if (LumaScalesAt(s, level) > 0)
+                Luma(r, s, level, pool);
+            if (s.Color > 0)
+            {
+                Chroma(g, s, level, pool);
+                Chroma(b, s, level, pool);
+            }
         }
         SpatialKernels.FromLumaChroma(r.Data, g.Data, b.Data, count);
     }
@@ -64,6 +88,91 @@ internal static class NoiseReduction
         {
             SpatialKernels.B3Smooth(current, next, scratch.Data, w, h, 1 << j);
             float t = strength * thresholds[j + level];
+            for (int i = 0; i < n; i++)
+            {
+                float d = current[i] - next[i];
+                float m = MathF.Abs(d) - t;
+                total[i] += m > 0f ? MathF.CopySign(m, d) : 0f;
+            }
+            (current, next) = (next, current);
+        }
+
+        var result = plane.Data;
+        for (int i = 0; i < n; i++)
+            result[i] = total[i] + current[i];
+    }
+
+    /// <summary>The luma channel with Luminance Detail scaling every threshold and Luminance Contrast
+    /// giving back part of what thresholding removed (spec §3.2).</summary>
+    private static void Luma(FloatPlane plane, SpatialSettings s, int level, PlanePool pool)
+    {
+        int scales = LumaScalesAt(s, level);
+        float strength = s.Luminance / 100f;
+        float lambda = DetailFactor(s.LuminanceDetail);
+        float contrast = s.LuminanceContrast / 100f;
+        int w = plane.Width,
+            h = plane.Height,
+            n = w * h;
+        using var first = pool.Rent(w, h);
+        using var second = pool.Rent(w, h);
+        using var scratch = pool.Rent(w, h);
+        using var sum = pool.Rent(w, h);
+        var current = first.Data;
+        var next = second.Data;
+        var total = sum.Data;
+        Array.Copy(plane.Data, current, n);
+        Array.Clear(total, 0, n);
+
+        for (int j = 0; j < scales; j++)
+        {
+            SpatialKernels.B3Smooth(current, next, scratch.Data, w, h, 1 << j);
+            int f = j + level;
+            float t = strength * LuminanceThresholds[f] * lambda;
+            float addBack = contrast * ContrastWeights[f];
+            for (int i = 0; i < n; i++)
+            {
+                float d = current[i] - next[i];
+                float m = MathF.Abs(d) - t;
+                float shrunk = m > 0f ? MathF.CopySign(m, d) : 0f;
+                total[i] += shrunk + addBack * (d - shrunk);
+            }
+            (current, next) = (next, current);
+        }
+
+        var result = plane.Data;
+        for (int i = 0; i < n; i++)
+            result[i] = total[i] + current[i];
+    }
+
+    /// <summary>A chroma channel with Color Detail scaling the fine scales' thresholds and Color
+    /// Smoothness the coarse ones'. Smoothness adds no fifth scale, which would raise the level-0 margin
+    /// to 62 px (spec §3.2).</summary>
+    private static void Chroma(FloatPlane plane, SpatialSettings s, int level, PlanePool pool)
+    {
+        int scales = ScalesAt(ColorThresholds, level);
+        if (scales == 0)
+            return;
+        float strength = s.Color / 100f;
+        float detail = DetailFactor(s.ColorDetail);
+        float smoothness = SmoothnessFactor(s.ColorSmoothness);
+        int w = plane.Width,
+            h = plane.Height,
+            n = w * h;
+        using var first = pool.Rent(w, h);
+        using var second = pool.Rent(w, h);
+        using var scratch = pool.Rent(w, h);
+        using var sum = pool.Rent(w, h);
+        var current = first.Data;
+        var next = second.Data;
+        var total = sum.Data;
+        Array.Copy(plane.Data, current, n);
+        Array.Clear(total, 0, n);
+
+        for (int j = 0; j < scales; j++)
+        {
+            SpatialKernels.B3Smooth(current, next, scratch.Data, w, h, 1 << j);
+            int f = j + level;
+            float t = strength * ColorThresholds[f] * (f < 2 ? detail : smoothness);
             for (int i = 0; i < n; i++)
             {
                 float d = current[i] - next[i];
