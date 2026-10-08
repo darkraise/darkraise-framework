@@ -63,6 +63,16 @@ public class ApplicationConfiguration
     public bool SingleInstance { get; set; }
 
     /// <summary>
+    /// With <see cref="SingleInstance"/>, a second launch hands its command-line arguments to the running copy
+    /// and exits: the running copy brings its window to the front and receives them through
+    /// <c>DarkraiseApplication.OnArgumentsForwarded</c>. A second launch with no arguments only brings the window
+    /// forward. Arguments travel exactly as given: a host that accepts relative paths makes them absolute
+    /// before calling <c>Run(args)</c>, because the running copy's working directory is not the second launch's.
+    /// Ignored without <see cref="SingleInstance"/>.
+    /// </summary>
+    public bool ForwardArguments { get; set; }
+
+    /// <summary>
     /// How the root window is put on screen at startup. The default activates it, as a launched app
     /// should. Set <see cref="WindowShowMode.Maximized"/> for an app that always wants the whole
     /// screen — that is the only way to get there without the window first appearing at its normal
