@@ -58,10 +58,10 @@ public sealed class NoiseReductionTextureTests
     // coefficients sit below the knee, so Texture's gain is near its full value there.
     private static float Pattern(int x, int y) => 0.5f + 0.015f * MathF.Sin(x * 0.55f) * MathF.Sin(y * 0.45f);
 
-    private static double VarianceAfter(float texture)
+    private static double VarianceAfter(float texture, Func<int, int, float>? pattern = null)
     {
         var pool = new PlanePool();
-        var (r, g, b) = Planes(pool, Pattern);
+        var (r, g, b) = Planes(pool, pattern ?? Pattern);
         NoiseReduction.Apply(r, g, b, Texture(texture), level: 0, pool);
         return LumaVariance(r, g, b);
     }
@@ -72,6 +72,18 @@ public sealed class NoiseReductionTextureTests
         double plain = VarianceAfter(0);
         Assert.True(VarianceAfter(100) > plain * 1.3, $"{VarianceAfter(100):E3} against {plain:E3}");
         Assert.True(VarianceAfter(-100) < plain * 0.7, $"{VarianceAfter(-100):E3} against {plain:E3}");
+    }
+
+    // About 8 px between peaks: the energy sits in full-resolution scale 1, whose weight the coarser
+    // pattern above barely reaches.
+    private static float FinePattern(int x, int y) => 0.5f + 0.015f * MathF.Sin(x * 0.8f) * MathF.Sin(y * 0.8f);
+
+    [Fact]
+    public void Texture_ActsOnTheFinestBandItReaches()
+    {
+        double plain = VarianceAfter(0, FinePattern);
+        Assert.True(VarianceAfter(100, FinePattern) > plain * 1.5, $"{VarianceAfter(100, FinePattern):E3} against {plain:E3}");
+        Assert.True(VarianceAfter(-100, FinePattern) < plain * 0.6, $"{VarianceAfter(-100, FinePattern):E3} against {plain:E3}");
     }
 
     [Theory]
