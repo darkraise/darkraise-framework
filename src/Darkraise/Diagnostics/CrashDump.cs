@@ -5,6 +5,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Darkraise.Diagnostics;
 
+/// <summary>How much of the target process a minidump carries.</summary>
 public enum DumpKind
 {
     Normal = 0x0,
@@ -40,7 +41,8 @@ public static partial class CrashDump
     /// </summary>
     public static string? LastHelperDiagnostic => _lastHelperDiagnostic;
 
-    // Local-only minidump; never uploaded.
+    /// <summary>Writes a local-only minidump of this process through a helper copy of the executable;
+    /// never uploaded. <see cref="TryWriteSelf"/> reports why a dump failed.</summary>
     public static bool WriteSelf(string path, DumpKind kind = DumpKind.Normal, string? helperExePath = null) =>
         TryWriteSelf(path, kind, out _, helperExePath);
 
@@ -130,9 +132,16 @@ public static partial class CrashDump
     public static bool WriteFor(int processId, string path, DumpKind kind = DumpKind.Normal) =>
         TryWriteFor(processId, path, kind, out _);
 
-    // FileMode.Create truncates a stub into place before the native call, so a failed dump would
-    // otherwise leave a 0-byte phantom .dmp behind; it is deleted on failure. lastError carries the
-    // Win32 error (SetLastError is set) so a failed dump is diagnosable instead of a silent false.
+    /// <summary>
+    /// Writes a minidump of another live process. <see cref="FileMode.Create"/> truncates a stub into place
+    /// before the native call, so a failed dump would otherwise leave a 0-byte phantom file behind; it is
+    /// deleted on failure.
+    /// </summary>
+    /// <param name="processId">The process to dump.</param>
+    /// <param name="path">Where the dump is written; its folder is created if needed.</param>
+    /// <param name="kind">How much of the process the dump carries.</param>
+    /// <param name="lastError">0 on success; otherwise the Win32 error, so a failed dump is diagnosable
+    /// instead of a silent false.</param>
     public static bool TryWriteFor(int processId, string path, DumpKind kind, out int lastError)
     {
         lastError = 0;

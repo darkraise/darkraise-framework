@@ -41,8 +41,7 @@ public sealed class DocumentRegistryTests
     }
 
     /// <summary>
-    /// A real port
-    /// call (here, the new workspace's own frame source failing to resume) forces SetActive to throw
+    /// A real port call (here, the new workspace's own frame source failing to resume) forces SetActive to throw
     /// from inside Add's own registration window, rather than from a contrived stand-in. This is the
     /// empty-registry case: there is no prior workspace for Active to fall back to, so the only correct
     /// post-state is Active == null, matching Workspaces being empty.
@@ -149,8 +148,8 @@ public sealed class DocumentRegistryTests
 
         await registry.CloseAsync(b.Workspace);
 
-        // The 2026-07-04 body set Active = null here, which left a non-empty tab strip with no canvas
-        // and no welcome view.
+        // Active must name the promoted neighbour: clearing it here would leave a non-empty tab strip
+        // with no canvas and no welcome view.
         Assert.Same(c.Workspace, registry.Active);
         Assert.True(c.Workspace.IsActive);
         Assert.Equal(1, b.Surface.CloseCount);
