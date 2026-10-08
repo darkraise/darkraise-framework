@@ -51,6 +51,8 @@ Both runs on this machine, which is not the reference machine, so every verdict 
 
 One verdict differs: `heal.commit.worst` (ungated) failed before at 1122.433 and passed after at 978.451. Re-run alone twice (`dfverify.exe bench heal.commit.worst`), it failed both times, at 1088.841 and 1028.762, as at baseline, so the difference does not repeat and is not a finding. The row's code moved unchanged.
 
+Values that moved without changing a verdict are run-to-run variance on this non-reference machine, read under spec §5's tolerance as "same verdict": `transform.preview`, for example, measured 68.014 then 103.770, and 249.227 in the `tools/bench-imaging.sh` run below; it is ungated and its code moved unchanged.
+
 The plan's row-count pattern (`[0-9.]+`) prints 29 on both reports because `quickmask.stroke` reports a negative value; with `-?[0-9.]+` both print 30.
 
 ## `tools/bench-imaging.sh`
@@ -80,7 +82,7 @@ Built in Release with 0 warnings, exit 0, nineteen rows:
   quickmask.stroke   -5.205 (target 100.000) PASS [worst 5.494]
 ```
 
-The header prints its em dash as a hyphen when the output is redirected (deferred minor).
+The header was printed before the final fix wave replaced its em dash with an ASCII hyphen, which reads the same in a console and in redirected output.
 
 ## Baseline against now
 
