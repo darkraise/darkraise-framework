@@ -110,6 +110,9 @@ public sealed class SpatialTileRendererTests
     private static CompiledDevelopPlan Plan(DevelopParameters p) =>
         CompiledDevelopPlan.Compile(p, PixelDepth.Unorm8, Matrix3.SRgbToXyz);
 
+    private static CompiledDevelopPlan Plan(DevelopParameters p, SharpeningPreview preview) =>
+        CompiledDevelopPlan.Compile(p, PixelDepth.Unorm8, Matrix3.SRgbToXyz, preview: preview);
+
     private static CoarseResult? Coarse(CompiledDevelopPlan plan, IDevelopLevelSource source) =>
         plan.Spatial.HasCoarse ? CoarsePass.Build(plan, source, new PlanePool(), Ct) : null;
 
@@ -139,11 +142,17 @@ public sealed class SpatialTileRendererTests
         return dst;
     }
 
-    private static void AssertSeamless(int imageWidth, int imageHeight, string control, int level)
+    private static void AssertSeamless(
+        int imageWidth,
+        int imageHeight,
+        string control,
+        int level,
+        SharpeningPreview preview = SharpeningPreview.None
+    )
     {
         using var h = DevelopTestHarness.WithPaintedSource(imageWidth, imageHeight);
         using var pyramid = h.CreateSourcePyramid();
-        var plan = Plan(Control(control));
+        var plan = Plan(Control(control), preview);
         var coarse = Coarse(plan, pyramid);
         var whole = Whole(plan, pyramid, coarse, level, out int w, out int hgt);
         var tile = new byte[S * S * 4];
@@ -287,6 +296,53 @@ public sealed class SpatialTileRendererTests
         );
 
         Assert.Equal(["front", "noise", "dehaze", "clarity", "sharpen", "back"], steps);
+    }
+
+    [Theory]
+    [InlineData(SharpeningPreview.Amount, 0)]
+    [InlineData(SharpeningPreview.Amount, 2)]
+    [InlineData(SharpeningPreview.Radius, 0)]
+    [InlineData(SharpeningPreview.Radius, 2)]
+    [InlineData(SharpeningPreview.Detail, 0)]
+    [InlineData(SharpeningPreview.Detail, 2)]
+    [InlineData(SharpeningPreview.Masking, 0)]
+    [InlineData(SharpeningPreview.Masking, 2)]
+    public void TileByTile_EqualsOneBuffer_ForEachPreview(SharpeningPreview preview, int level) =>
+        AssertSeamless(level == 0 ? 1600 : 2303, level == 0 ? 1200 : 1279, "everything-new", level, preview);
+
+    [Fact]
+    public void APreviewFrame_IsGreyInsideTheCanvas()
+    {
+        using var h = DevelopTestHarness.WithPaintedSource(600, 400);
+        using var pyramid = h.CreateSourcePyramid();
+        var plan = Plan(Control("everything-new"), SharpeningPreview.Masking);
+        var whole = Whole(plan, pyramid, Coarse(plan, pyramid), 0, out int w, out int hgt);
+
+        for (int i = 0; i < w * hgt; i++)
+        {
+            Assert.Equal(whole[i * 4], whole[i * 4 + 1]);
+            Assert.Equal(whole[i * 4 + 1], whole[i * 4 + 2]);
+        }
+    }
+
+    [Fact]
+    public void APreviewFrame_WritesTheGreyWithoutBack()
+    {
+        // Detail at Amount 0 is exactly 0.5 everywhere; Back's exposure would lift it.
+        using var h = DevelopTestHarness.WithPaintedSource(600, 400);
+        using var pyramid = h.CreateSourcePyramid();
+        var plan = Plan(
+            DevelopParameters.Defaults with
+            {
+                Tone = new ToneSettings { ExposureEv = 1.0 },
+            },
+            SharpeningPreview.Detail
+        );
+        var whole = Whole(plan, pyramid, Coarse(plan, pyramid), 0, out int w, out int hgt);
+        byte grey = Depth8.FromUnit(0.5f);
+
+        for (int i = 0; i < w * hgt; i++)
+            Assert.Equal(grey, whole[i * 4 + 2]);
     }
 
     [Fact]
