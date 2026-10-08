@@ -64,7 +64,7 @@ The App sequence nets +5 (+1, +10, −6), as the plan expects. No failing tests 
 
 - Amendments: A1 lets Task 1 accept the one uncommitted register change; A2 (header) names the container disposal on a refused launch, which spec §3.3 requires.
 - Parked: `ArgumentChannel.ListenAsync` does not isolate an exception thrown by its callback. The only production callback is the `MessageLoop.BeginInvoke` hop, which cannot throw in practice, and the channel is internal.
-- Deferred minors: the forward listener is not cancelled if startup throws before the message loop's `try` (same leak class as the guard and container there); a listener failure is dropped without a trace at shutdown (`catch (AggregateException)`); `TrySend` can throw on an unusual timeout; the read-timeout path has no test; the channel tests do not dispose their `CancellationTokenSource`.
+- Deferred minors: the forward listener is not cancelled if startup throws before the message loop's `try` (same leak class as the guard and container there); a listener failure is dropped without a trace at shutdown (`catch (AggregateException)`; traced since `4265e9ef`, see below); `TrySend` can throw on an unusual timeout; the read-timeout path has no test; the channel tests do not dispose their `CancellationTokenSource`.
 - Task 11 ran its suites and gates before its live check, because the live check needs the owner at the desktop.
 
 ## Findings
@@ -78,3 +78,25 @@ Framework first, then darkfoto.
 ## Final review
 
 One Claude review (Codex off, no `gates.md`): no Critical or Important findings, "ready to merge with fixes". One fix wave, then a scoped re-review that verdicted every fix ADDRESSED with no new issues. Fixed: `StartAsync` now releases launch files from a `finally`; the darkfoto CHANGELOG says command-line pictures open at start; the overclaiming test was renamed; a re-entrancy fact (mutation-checked) pins forward ordering inside a handler. Deferred: a live cold launch with a file on the command line (needs the owner at the recovery prompt), the untested `WindowShowMode.Hidden` skip, switch values rewritten as paths by `AbsolutePaths` (harmless today), the spec's old test-class and `For` signature wording, and a stale row in darkfoto's `docs/v0.10a-deferred-findings.md`. Out of scope, noted by the re-review: `StartAsync` runs fire-and-forget, so an exception from the prompt is never logged.
+
+## After the merge
+
+Four deferred items were fixed on `fix/imaging-4-2-deferred` and merged to framework `master` (`2834d6ef`) and darkfoto `main` (`9eca458c`) on 2026-10-08. The listener's two silent failure paths, a pipe that cannot be created in `ArgumentChannel.ListenAsync` and a listener fault caught in `StopForwardListener`, now write a `Debug.WriteLine` (`4265e9ef`). The spec names `ForwardedArgumentsTests` and `For(attempted, opened, error, noun)` (`2834d6ef`). darkfoto's `AbsolutePaths` carries a comment on switch values rewritten as paths (`339d8d1b`). Row 136 of `docs/v0.10a-deferred-findings.md` lists only the file-association types that remain (`9eca458c`). Covering run: `ArgumentChannelTests` and `ForwardedArgumentsTests` 16 passed, 0 failed; the Win32UI build had 0 errors and 0 warnings; the darkfoto build succeeded.
+
+The live cold launch ran the same day against a fresh Release build of darkfoto `main`. No copy was running; darkfoto started with `forwarded.png` on its command line. The owner answered the recovery prompt, and the output was:
+
+```
+cold pid 7152
+window up: True
+title before prompt answered: darkfoto
+If a recovery prompt is showing, answer it now; the check waits up to 120 s for the title to change.
+title shows the file: True
+title: forwarded.png - darkfoto
+still running: True
+foreground is primary: True
+primary stopped
+```
+
+The screenshot (scratch, `C:/Users/Darkraise/AppData/Local/Temp/imaging-4-2/after-cold-launch.png`) shows darkfoto in front, titled "forwarded.png — darkfoto", with the `forwarded.png` tab open.
+
+Still deferred: the untested `WindowShowMode.Hidden` skip in `DispatchForwardedArguments`.
