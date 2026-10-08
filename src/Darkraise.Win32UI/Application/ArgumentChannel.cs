@@ -129,6 +129,7 @@ internal static class ArgumentChannel
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 // Another user's process holds the name; this copy cannot receive forwards.
+                Debug.WriteLine($"ArgumentChannel.ListenAsync: cannot create pipe '{pipeName}', forwarding is off: {ex.Message}");
                 return;
             }
 

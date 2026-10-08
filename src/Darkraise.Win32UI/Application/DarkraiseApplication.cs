@@ -277,9 +277,10 @@ public abstract class DarkraiseApplication
         {
             stopped = _forwardListener?.Wait(TimeSpan.FromSeconds(2)) ?? true;
         }
-        catch (AggregateException)
+        catch (AggregateException ex)
         {
             // The listener's own failure must not take the rest of the shutdown down with it.
+            System.Diagnostics.Debug.WriteLine($"DarkraiseApplication: the forward listener failed: {ex.InnerException ?? ex}");
             stopped = true;
         }
         // A listener still unwinding keeps reading its token; disposing the source under it could throw there.
