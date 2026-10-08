@@ -1,12 +1,14 @@
+using Darkraise.Imaging.Develop;
+using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Win32UI.Controls;
 
 namespace Darkraise.Imaging.Editor.Panels;
 
 /// <summary>
 /// A <see cref="Slider"/> that lets a test stage a real DRAG, for the panels that drive an interactive
-/// session from one.
+/// session from one, and that shows a Sharpening preview while an Alt-held press lasts (D124).
 ///
-/// <para><b>Why this exists.</b> The framework <see cref="Slider"/> raises the same
+/// <para><b>Why the drag seams exist.</b> The framework <see cref="Slider"/> raises the same
 /// <c>ValueChanged</c> for a mouse drag and for an arrow key, and raises no drag terminator at all for
 /// the latter (<c>Slider.OnKeyDown</c>). <see cref="Control.IsPressed"/> is the only discriminator, and
 /// its setter is <c>protected internal</c> to the framework assembly — so a test in
@@ -14,12 +16,28 @@ namespace Darkraise.Imaging.Editor.Panels;
 /// the KEYBOARD path however the test is named. Four tests in <c>PropertiesPanelViewTests</c> called
 /// themselves drag tests on exactly that mechanism and were not.</para>
 ///
-/// <para>A derived type can reach the setter, which is the whole of what this class adds. It changes
-/// no behaviour: every member below is a test seam, and nothing in the shipping paint or input path
-/// consults them.</para>
+/// <para><b>The preview.</b> Alt is read once, at the press: a second Alt tap mid-drag would arm the menu
+/// bar, and an Alt released mid-drag does not end the preview. Every way a press ends raises at least one
+/// terminator — the left release, or <c>DragCancelled</c> for Escape, a lost capture, disabling and
+/// disposal — and the flag makes <see cref="PreviewEnded"/> fire exactly once per
+/// <see cref="PreviewStarted"/>, since after Escape the physical release can still arrive.</para>
 /// </summary>
 internal sealed class PanelSlider : Slider
 {
+    private bool _previewing;
+
+    public PanelSlider() => DragCancelled += EndPreview;
+
+    /// <summary>The preview an Alt-held press on this slider shows, or None for a slider that has none.</summary>
+    internal SharpeningPreview Preview { get; init; }
+
+    /// <summary>Where the press reads Alt from; the real key state outside tests.</summary>
+    internal Func<KeyModifiers> ReadModifiers { get; init; } = () => CanvasControl.Modifiers.Current;
+
+    internal event Action<SharpeningPreview>? PreviewStarted;
+
+    internal event Action? PreviewEnded;
+
     /// <summary>Puts the control into the state a held mouse button leaves it in.</summary>
     internal void BeginDragForTest() => IsPressed = true;
 
@@ -29,4 +47,45 @@ internal sealed class PanelSlider : Slider
     /// is what the capture-loss case needs (a drag that ends with neither terminator).
     /// </summary>
     internal void EndDragForTest() => IsPressed = false;
+
+    /// <summary>The <c>DragCancelled</c> terminator, which only the framework can raise.</summary>
+    internal void CancelDragForTest() => EndPreview();
+
+    protected override void OnMouseDown(MouseButton button, int x, int y)
+    {
+        // Before the base press, which posts the pressed value at once: that post must already be a
+        // preview frame, or the grey arrives one frame late.
+        BeginPress(button);
+        base.OnMouseDown(button, x, y);
+    }
+
+    protected override void OnMouseUp(MouseButton button, int x, int y)
+    {
+        base.OnMouseUp(button, x, y);
+        EndPress(button);
+    }
+
+    internal void BeginPress(MouseButton button)
+    {
+        if (button != MouseButton.Left || !Enabled || Preview == SharpeningPreview.None || _previewing)
+            return;
+        if ((ReadModifiers() & KeyModifiers.Alt) == 0)
+            return;
+        _previewing = true;
+        PreviewStarted?.Invoke(Preview);
+    }
+
+    internal void EndPress(MouseButton button)
+    {
+        if (button == MouseButton.Left)
+            EndPreview();
+    }
+
+    private void EndPreview()
+    {
+        if (!_previewing)
+            return;
+        _previewing = false;
+        PreviewEnded?.Invoke();
+    }
 }
