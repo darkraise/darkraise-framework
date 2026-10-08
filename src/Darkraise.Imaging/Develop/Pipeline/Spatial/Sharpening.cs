@@ -97,6 +97,76 @@ internal static class Sharpening
         }
     }
 
+    /// <summary>
+    /// The preview's grey (spec §3.4): Sharpening's own analysis, written as one encoded value into all
+    /// three planes instead of being applied. It runs whatever Amount holds, so Masking can be set first.
+    /// </summary>
+    internal static void Analyse(FloatPlane r, FloatPlane g, FloatPlane b, SpatialSettings s, int level, PlanePool pool)
+    {
+        int w = r.Width,
+            h = r.Height,
+            n = w * h;
+        using var lumaPlane = pool.Rent(w, h);
+        using var blurPlane = pool.Rent(w, h);
+        using var scratch = pool.Rent(w, h);
+        using var loPlane = pool.Rent(w, h);
+        using var hiPlane = pool.Rent(w, h);
+        float[] rd = r.Data,
+            gd = g.Data,
+            bd = b.Data,
+            luma = lumaPlane.Data,
+            blur = blurPlane.Data,
+            lo = loPlane.Data,
+            hi = hiPlane.Data;
+
+        for (int i = 0; i < n; i++)
+            luma[i] = WorkingLuma.Of(SrgbTransfer.Encode(rd[i]), SrgbTransfer.Encode(gd[i]), SrgbTransfer.Encode(bd[i]));
+
+        SpatialKernels.Gaussian(luma, blur, scratch.Data, w, h, SpatialKernels.GaussianWeights(SigmaAt(s, level)));
+        SpatialKernels.Range3x3(luma, w, h, lo, hi);
+
+        float amount = s.SharpenAmount / 100f;
+        float detail = s.SharpenDetail / 100f;
+        float masking = s.SharpenMasking / 100f;
+        float threshold = 0.15f * masking * masking;
+        float perPixel = 1f / (1 << level);
+        int mx = w - 1,
+            my = h - 1;
+
+        for (int y = 0; y < h; y++)
+        {
+            int row = y * w,
+                up = (y == 0 ? 0 : y - 1) * w,
+                down = (y == my ? my : y + 1) * w;
+            for (int x = 0; x < w; x++)
+            {
+                int i = row + x;
+                float v = luma[i];
+                float sharpened = v + amount * (v - blur[i]);
+                float limited = Math.Clamp(sharpened, lo[i], hi[i]);
+                float shaped = limited + (sharpened - limited) * detail;
+                float mask = 1f;
+                if (masking > 0f)
+                {
+                    float gx = (blur[row + (x == mx ? mx : x + 1)] - blur[row + (x == 0 ? 0 : x - 1)]) * 0.5f;
+                    float gy = (blur[down + x] - blur[up + x]) * 0.5f;
+                    float gradient = MathF.Sqrt(gx * gx + gy * gy) * perPixel;
+                    mask = 1f - SmoothStep(0f, 0.05f, threshold - gradient);
+                }
+                float grey = s.Preview switch
+                {
+                    SharpeningPreview.Amount => sharpened,
+                    SharpeningPreview.Radius => 0.5f + 4f * (v - blur[i]),
+                    SharpeningPreview.Detail => 0.5f + 4f * (shaped - v),
+                    _ => mask,
+                };
+                rd[i] = grey;
+                gd[i] = grey;
+                bd[i] = grey;
+            }
+        }
+    }
+
     private static float SmoothStep(float edge0, float edge1, float x)
     {
         float t = Math.Clamp((x - edge0) / (edge1 - edge0), 0f, 1f);
