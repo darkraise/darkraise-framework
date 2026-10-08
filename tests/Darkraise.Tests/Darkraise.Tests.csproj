@@ -46,5 +46,6 @@
   <ItemGroup>
     <EmbeddedResource Include="Win32UI\Assets\solid.png" LogicalName="Darkraise.Tests.Win32UI.Assets.solid.png" />
     <EmbeddedResource Include="Games\SpaceRanger\Quests\Fixtures\*.qmm" LogicalName="Darkraise.Tests.Quests.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Games\SpaceRanger\Quests\Fixtures\*.qm" LogicalName="Darkraise.Tests.Quests.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>
