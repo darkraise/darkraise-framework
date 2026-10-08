@@ -75,11 +75,16 @@ public sealed record DevelopCrop(double AngleDegrees, RectD Frame)
 }
 
 /// <summary>
-/// What a Develop session scrubs: the parameters, and the pending crop with whether crop mode is on.
-/// A null crop means the committed geometry and canvas, which is what every parameter-only caller means;
-/// the implicit conversion keeps those callers as they were.
+/// What a Develop session scrubs: the parameters, the pending crop with whether crop mode is on, and the
+/// Sharpening preview, if one is held. A null crop means the committed geometry and canvas, which is what
+/// every parameter-only caller means; the implicit conversion keeps those callers as they were.
 /// </summary>
-public sealed record DevelopSessionValue(DevelopParameters Parameters, DevelopCrop? Crop = null, bool CropMode = false)
+public sealed record DevelopSessionValue(
+    DevelopParameters Parameters,
+    DevelopCrop? Crop = null,
+    bool CropMode = false,
+    SharpeningPreview Preview = SharpeningPreview.None
+)
 {
     public static implicit operator DevelopSessionValue(DevelopParameters parameters) => new(parameters);
 }
