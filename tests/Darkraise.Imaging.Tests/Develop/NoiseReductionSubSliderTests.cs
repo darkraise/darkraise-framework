@@ -142,6 +142,43 @@ public sealed class NoiseReductionSubSliderTests
     }
 
     [Fact]
+    public void LuminanceContrast_ReturnsABandThatDenoisingRemoved_AtTheCoarserScalesWeight()
+    {
+        // About 21 px between peaks, so the energy sits in full-resolution scale 2, where Contrast gives
+        // back all of what thresholding took (finer scales return half or none).
+        const int size = 96;
+        float Pattern(int x, int y) => 0.5f + 0.008f * MathF.Sin(x * 0.3f) * MathF.Sin(y * 0.3f);
+
+        double VarianceAt(float luminance, float contrast)
+        {
+            var pool = new PlanePool();
+            var r = pool.Rent(size, size);
+            var g = pool.Rent(size, size);
+            var b = pool.Rent(size, size);
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float v = SrgbTransfer.Decode(Pattern(x, y));
+                r.Data[y * size + x] = v;
+                g.Data[y * size + x] = v;
+                b.Data[y * size + x] = v;
+            }
+            NoiseReduction.Apply(r, g, b, Settings(luminance, 0, luminanceContrast: contrast), 0, pool);
+            int inset = NoiseReduction.MarginFor(4);
+            var values = new List<double>();
+            for (int y = inset; y < size - inset; y++)
+            for (int x = inset; x < size - inset; x++)
+                values.Add(SrgbTransfer.Encode(g.Data[y * size + x]));
+            double mean = values.Average();
+            return values.Average(v => (v - mean) * (v - mean));
+        }
+
+        double plain = VarianceAt(0, 0);
+        Assert.True(VarianceAt(100, 0) < plain * 0.05, "Luminance 100 should remove the band");
+        Assert.True(VarianceAt(100, 100) > plain * 0.4, $"{VarianceAt(100, 100) / plain:0.000} of the band came back");
+    }
+
+    [Fact]
     public void ColorDetail_MovesChromaNoise_AtTheFineScales()
     {
         double smooth = ChromaVariance(Run(Settings(0, 50, colorDetail: 0), 0));
