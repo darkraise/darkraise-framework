@@ -66,6 +66,20 @@ public sealed class DevelopPreviewStateTests
         Assert.Equal(await BakeAfterAsync(SharpeningPreview.None), await BakeAfterAsync(mode));
 
     [Fact]
+    public async Task ACommitRunOverAPreviewingRevision_DropsTheMode()
+    {
+        using var h = DevelopTestHarness.SingleLayerDocument(256, 256);
+        await using var session = await h.Document.BeginDevelopAsync(Ct);
+        await session.UpdateAsync(new DevelopSessionValue(Sharpened, Preview: SharpeningPreview.Masking), Ct);
+        Assert.Equal(SharpeningPreview.Masking, h.Document.CurrentRevision.Develop!.Preview);
+
+        var result = await h.Document.ExecuteAsync(new CommitDevelopCommand(Sharpened), ct: Ct);
+
+        Assert.True(result.Succeeded, result.Failure?.Message);
+        Assert.Equal(SharpeningPreview.None, h.Document.CurrentRevision.Develop!.Preview);
+    }
+
+    [Fact]
     public async Task SavingDuringAPreview_WritesNoPreviewMember()
     {
         using var h = DevelopTestHarness.SingleLayerDocument(256, 256);
