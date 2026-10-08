@@ -37,7 +37,7 @@ public class ForwardedArgumentsTests
     }
 
     [Fact]
-    public void Dispatch_WithNoArguments_OnlyRaisesTheWindow()
+    public void Dispatch_WithNoArguments_DoesNotCallOnArgumentsForwarded()
     {
         var app = new RecordingApp();
 
@@ -58,6 +58,32 @@ public class ForwardedArgumentsTests
         app.ReleaseHeldForwards();
 
         Assert.Equal(new[] { new[] { "first.png" }, new[] { "second.png" } }, app.Forwarded);
+    }
+
+    private sealed class ReenteringApp : DarkraiseApplication
+    {
+        public List<string> Events { get; } = [];
+
+        protected override void ConfigureServices(IServiceRegistry services) { }
+
+        protected override void OnArgumentsForwarded(IReadOnlyList<string> args)
+        {
+            Events.Add($"enter {args[0]}");
+            if (args[0] == "first.png")
+                ReceiveForwardedArguments(["second.png"]);
+            Events.Add($"leave {args[0]}");
+        }
+    }
+
+    [Fact]
+    public void AForwardArrivingInsideAHandler_WaitsForTheHandlerToFinish()
+    {
+        var app = new ReenteringApp();
+        app.ReleaseHeldForwards();
+
+        app.ReceiveForwardedArguments(["first.png"]);
+
+        Assert.Equal(["enter first.png", "leave first.png", "enter second.png", "leave second.png"], app.Events);
     }
 
     [Fact]
