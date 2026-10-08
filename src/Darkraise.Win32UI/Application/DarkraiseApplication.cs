@@ -22,17 +22,38 @@ public abstract class DarkraiseApplication
     private CancellationTokenSource? _settingsSaveCts;
     private Action? _detachZoomPersistence;
     private EventHandler<DispatchExceptionEventArgs>? _dispatchExceptionHandler;
+    private readonly Queue<IReadOnlyList<string>> _heldForwards = new();
+    private bool _forwardsReleased;
+    private bool _drainingForwards;
+    private Controls.Window? _forwardTarget;
+    private Controls.WindowShowMode _forwardTargetShowMode;
+
+    /// <summary>
+    /// The command-line arguments the application was started with: empty for <see cref="Run()"/> and
+    /// <see cref="RunAot()"/>, and before a run starts.
+    /// </summary>
+    public IReadOnlyList<string> Arguments { get; private set; } = [];
 
     [RequiresUnreferencedCode("Application bootstrapping uses reflection for ViewModel/View scanning.")]
     [RequiresDynamicCode("Convention-based application bootstrapping can create runtime generic view types.")]
-    public void Run() => RunCore(useReflectionBootstrap: true);
+    public void Run() => Run([]);
+
+    /// <summary>Starts the application as <see cref="Run()"/> does, with <paramref name="args"/> as its
+    /// <see cref="Arguments"/>.</summary>
+    [RequiresUnreferencedCode("Application bootstrapping uses reflection for ViewModel/View scanning.")]
+    [RequiresDynamicCode("Convention-based application bootstrapping can create runtime generic view types.")]
+    public void Run(string[] args) => RunCore(useReflectionBootstrap: true, args);
 
     /// <summary>
     /// Starts an application that has supplied an explicit root factory and explicit
     /// <c>DataTemplateBinder.RegisterAot</c> mappings. This avoids the assembly scanning that
-    /// <see cref="Run"/> retains for convention-based applications.
+    /// <see cref="Run()"/> retains for convention-based applications.
     /// </summary>
-    public void RunAot() => RunCore(useReflectionBootstrap: false);
+    public void RunAot() => RunAot([]);
+
+    /// <summary>Starts the application as <see cref="RunAot()"/> does, with <paramref name="args"/> as its
+    /// <see cref="Arguments"/>.</summary>
+    public void RunAot(string[] args) => RunCore(useReflectionBootstrap: false, args);
 
     // RunCore contains both modes so lifecycle setup and teardown cannot drift. The reflective calls
     // are reachable only from Run(), which is itself annotated; RunAot() takes the other branch and
@@ -47,9 +68,11 @@ public abstract class DarkraiseApplication
         "IL3050",
         Justification = "The convention bootstrap branch is exposed only through the annotated Run() method."
     )]
-    private void RunCore(bool useReflectionBootstrap)
+    private void RunCore(bool useReflectionBootstrap, string[] args)
     {
+        ArgumentNullException.ThrowIfNull(args);
         Current = this;
+        Arguments = [.. args];
 
         // Enable dark mode for common controls (scrollbars, menus, etc.)
         // Must be called before any window creation
@@ -152,8 +175,12 @@ public abstract class DarkraiseApplication
         // Show root view
         var rootWindow = useReflectionBootstrap ? bootstrapper.ShowRootView() : bootstrapper.ShowRootViewAot();
 
+        _forwardTarget = rootWindow;
+        _forwardTargetShowMode = config.RootWindowShowMode;
+
         // Post-show hook (capture harnesses, automation, etc.)
         OnStarted(rootWindow);
+        ReleaseHeldForwards();
 
         // Run message loop (blocks until WM_QUIT). An unhandled dispatch exception rethrows out
         // of Run() — the finally still tears the application down cleanly before it propagates.
@@ -219,13 +246,13 @@ public abstract class DarkraiseApplication
     /// <summary>
     /// Called when an exception escapes an event handler, paint, layout, or marshaled callback
     /// on the UI thread. Return true to swallow the exception and keep running; the default
-    /// (false) shuts the application down and rethrows the exception out of <see cref="Run"/>.
+    /// (false) shuts the application down and rethrows the exception out of <see cref="Run()"/>.
     /// </summary>
     protected virtual bool OnUnhandledException(Exception exception) => false;
 
     /// <summary>
     /// Requests an orderly application shutdown: the message loop exits with
-    /// <paramref name="exitCode"/> and <see cref="Run"/> completes its teardown.
+    /// <paramref name="exitCode"/> and <see cref="Run()"/> completes its teardown.
     /// </summary>
     public static void Shutdown(int exitCode = 0) => MessageLoop.Exit(exitCode);
 
@@ -239,6 +266,54 @@ public abstract class DarkraiseApplication
     /// screenshot harnesses, or other post-startup behaviour.
     /// </summary>
     protected virtual void OnStarted(Controls.Window rootWindow) { }
+
+    /// <summary>
+    /// Called on the UI thread with the arguments a second launch forwarded
+    /// (<see cref="ApplicationConfiguration.ForwardArguments"/>), after <see cref="OnStarted"/> has returned and
+    /// after the root window has been brought to the front. Never called with an empty list.
+    /// </summary>
+    protected virtual void OnArgumentsForwarded(IReadOnlyList<string> args) { }
+
+    // On the UI thread. Holds what arrives before OnStarted has returned, so a host never sees a forward
+    // before its own startup is done.
+    internal void ReceiveForwardedArguments(IReadOnlyList<string> args)
+    {
+        _heldForwards.Enqueue(args);
+        if (_forwardsReleased)
+            DrainHeldForwards();
+    }
+
+    internal void ReleaseHeldForwards()
+    {
+        _forwardsReleased = true;
+        DrainHeldForwards();
+    }
+
+    internal void DispatchForwardedArguments(IReadOnlyList<string> args)
+    {
+        if (_forwardTarget is { } window && _forwardTargetShowMode != Controls.WindowShowMode.Hidden)
+            window.Activate();
+        if (args.Count > 0)
+            OnArgumentsForwarded(args);
+    }
+
+    private void DrainHeldForwards()
+    {
+        // A forward that arrives while one is being handled (a nested pump inside the handler) waits its turn,
+        // so forwards are handled in the order they arrived.
+        if (_drainingForwards)
+            return;
+        _drainingForwards = true;
+        try
+        {
+            while (_heldForwards.TryDequeue(out var next))
+                DispatchForwardedArguments(next);
+        }
+        finally
+        {
+            _drainingForwards = false;
+        }
+    }
 
     protected virtual void OnExit() { }
 }
