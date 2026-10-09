@@ -1,7 +1,7 @@
-using Darkraise.Automation.Elements;
-using Darkraise.Automation.Types;
-using Darkraise.Automation.Windows;
 using Darkraise.AutomationHelper.Models;
+using Darkraise.Win32UI.Automation.Elements;
+using Darkraise.Win32UI.Automation.Types;
+using Darkraise.Win32UI.Automation.Windows;
 
 namespace Darkraise.AutomationHelper.Services;
 

@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
-using Darkraise.Diagnostics;
+using Darkraise.Win32UI.Diagnostics;
 using Xunit;
 
 namespace Darkraise.Tests.Diagnostics;

@@ -1,5 +1,5 @@
-using Darkraise.Automation.Screen;
-using Darkraise.Automation.Types;
+using Darkraise.Win32UI.Automation.Screen;
+using Darkraise.Win32UI.Automation.Types;
 
 namespace Darkraise.Tests.Automation;
 

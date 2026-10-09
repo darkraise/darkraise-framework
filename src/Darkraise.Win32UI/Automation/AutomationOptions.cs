@@ -1,0 +1,103 @@
+namespace Darkraise.Win32UI.Automation;
+
+/// <summary>
+/// Thread-local ambient options for automation operations.
+/// </summary>
+public static class AutomationSettings
+{
+    static readonly AsyncLocal<MouseOptions> _mouseOptions = new();
+    static readonly AsyncLocal<KeyboardOptions> _keyboardOptions = new();
+    static readonly AsyncLocal<WaitOptions> _waitOptions = new();
+
+    /// <summary>Mouse behavior options for the current async context.</summary>
+    public static MouseOptions Mouse
+    {
+        get => _mouseOptions.Value ??= new MouseOptions();
+        set => _mouseOptions.Value = value;
+    }
+
+    /// <summary>Keyboard behavior options for the current async context.</summary>
+    public static KeyboardOptions Keyboard
+    {
+        get => _keyboardOptions.Value ??= new KeyboardOptions();
+        set => _keyboardOptions.Value = value;
+    }
+
+    /// <summary>Wait behavior options for the current async context.</summary>
+    public static WaitOptions Wait
+    {
+        get => _waitOptions.Value ??= new WaitOptions();
+        set => _waitOptions.Value = value;
+    }
+
+    /// <summary>Reset all options to defaults for the current context.</summary>
+    public static void Reset()
+    {
+        _mouseOptions.Value = new MouseOptions();
+        _keyboardOptions.Value = new KeyboardOptions();
+        _waitOptions.Value = new WaitOptions();
+    }
+}
+
+/// <summary>
+/// Options controlling mouse behavior.
+/// </summary>
+public sealed class MouseOptions
+{
+    /// <summary>Delay in ms after each click (down+up). Default 20.</summary>
+    public int ClickSpeed { get; set; } = 20;
+
+    /// <summary>Duration in ms for smooth mouse movement. 0 = instant. Default 0.</summary>
+    public int MoveSpeed { get; set; }
+
+    /// <summary>Delay in ms between mouse down and up. Default 2.</summary>
+    public int ClickHoldTime { get; set; } = 2;
+
+    /// <summary>If true, ignores minor errors. Default false.</summary>
+    public bool Relaxed { get; set; }
+}
+
+/// <summary>
+/// Options controlling keyboard behavior.
+/// </summary>
+public sealed class KeyboardOptions
+{
+    /// <summary>Delay in ms between key down and up. Default 2.</summary>
+    public int KeySpeed { get; set; } = 2;
+
+    /// <summary>Delay in ms between characters when sending text. Default 0.</summary>
+    public int TextSpeed { get; set; }
+
+    /// <summary>Method for sending text. Default SendInput.</summary>
+    public TextSendMethod TextSendMethod { get; set; } = TextSendMethod.SendInput;
+
+    /// <summary>Whether to restore clipboard after paste operations. Default true.</summary>
+    public bool RestoreClipboard { get; set; } = true;
+}
+
+/// <summary>
+/// Options controlling wait behavior.
+/// </summary>
+public sealed class WaitOptions
+{
+    /// <summary>Default timeout in seconds for wait operations. Default 30.</summary>
+    public double DefaultTimeout { get; set; } = 30;
+
+    /// <summary>Polling interval in ms for wait loops. Default 100.</summary>
+    public int PollInterval { get; set; } = 100;
+}
+
+/// <summary>
+/// Method for sending text via keyboard.
+/// </summary>
+public enum TextSendMethod
+{
+    /// <summary>Use SendInput API with Unicode characters.</summary>
+    SendInput,
+
+    /// <summary>Use clipboard paste (Ctrl+V).</summary>
+    Paste,
+
+    /// <summary>Use WM_CHAR messages.</summary>
+    WmChar,
+}

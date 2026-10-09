@@ -1,0 +1,29 @@
+using System.Runtime.InteropServices;
+using Darkraise.Win32UI.Automation.Interop;
+using Darkraise.Win32UI.Automation.Types;
+
+namespace Darkraise.Win32UI.Automation.Input;
+
+/// <summary>
+/// The single point through which <see cref="Keyboard"/> and <see cref="Mouse"/> inject input and move or read
+/// the cursor.
+/// </summary>
+/// <remarks>
+/// Tests replace <see cref="Current"/> with a recorder so input code runs without touching the real desktop. The
+/// instance is process-wide, so a test that replaces it must run with parallelization disabled.
+/// </remarks>
+internal class InputSink
+{
+    internal static InputSink Current { get; set; } = new();
+
+    public virtual void SendInput(INPUT[] inputs) =>
+        NativeMethods.SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
+
+    public virtual void SetCursorPos(int x, int y) => NativeMethods.SetCursorPos(x, y);
+
+    public virtual AutoPoint GetCursorPos()
+    {
+        NativeMethods.GetCursorPos(out var pt);
+        return new AutoPoint(pt.X, pt.Y);
+    }
+}

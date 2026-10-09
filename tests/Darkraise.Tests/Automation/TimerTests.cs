@@ -1,4 +1,4 @@
-using Timer = Darkraise.Automation.Timer;
+using Timer = Darkraise.Win32UI.Automation.Timer;
 
 namespace Darkraise.Tests.Automation;
 

@@ -1,6 +1,6 @@
 using System.Collections.ObjectModel;
-using Darkraise.Automation.Elements;
-using Darkraise.Automation.Types;
+using Darkraise.Win32UI.Automation.Elements;
+using Darkraise.Win32UI.Automation.Types;
 
 namespace Darkraise.AutomationHelper.Models;
 

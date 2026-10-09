@@ -1,6 +1,6 @@
-using Darkraise.Automation.Os;
-using Darkraise.Automation.Types;
-using Darkraise.Automation.Windows;
+using Darkraise.Win32UI.Automation.Os;
+using Darkraise.Win32UI.Automation.Types;
+using Darkraise.Win32UI.Automation.Windows;
 
 namespace Darkraise.Tests.Automation.Windows;
 

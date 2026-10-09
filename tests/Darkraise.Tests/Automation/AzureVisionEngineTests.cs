@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text;
-using Darkraise.AutomationApp.Ocr;
-using Darkraise.AutomationApp.Ocr.Uploaders;
+using Darkraise.Win32UI.AutomationApp.Ocr;
+using Darkraise.Win32UI.AutomationApp.Ocr.Uploaders;
 
 namespace Darkraise.Tests.Automation;
 

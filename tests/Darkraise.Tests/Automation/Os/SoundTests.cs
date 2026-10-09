@@ -1,5 +1,5 @@
 using System.Runtime.Versioning;
-using Darkraise.Automation.Os;
+using Darkraise.Win32UI.Automation.Os;
 
 namespace Darkraise.Tests.Automation.Os;
 

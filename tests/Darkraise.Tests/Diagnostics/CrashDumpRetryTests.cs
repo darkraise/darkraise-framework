@@ -1,4 +1,4 @@
-using Darkraise.Diagnostics;
+using Darkraise.Win32UI.Diagnostics;
 using Xunit;
 
 namespace Darkraise.Tests.Diagnostics;
