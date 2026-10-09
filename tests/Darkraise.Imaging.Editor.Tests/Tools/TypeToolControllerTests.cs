@@ -612,6 +612,19 @@ public sealed class TypeToolControllerTests
     }
 
     [Fact]
+    public void AClickWithoutATextBackend_ReportsAndStartsNothing()
+    {
+        var h = New();
+        h.Port.RefuseNewWith = "Text editing needs a text backend; set EngineOptions.Text.";
+
+        h.Tool.PointerDown(At(80, 90));
+        h.Tool.PointerUp(At(80, 90));
+
+        Assert.Null(h.Tool.LiveSession);
+        Assert.Equal("Text editing needs a text backend; set EngineOptions.Text.", Assert.Single(h.Reports));
+    }
+
+    [Fact]
     public void ADoubleClickOnBareCanvas_StartsNothing()
     {
         var h = New(); // nothing under the point at all
