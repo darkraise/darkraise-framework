@@ -103,6 +103,7 @@ public sealed partial class Document : IDisposable
     )
     {
         _runtime = runtime;
+        _layerTree = new(_runtime.Text);
         Id = id;
         _revisions = new RevisionChain(revision0, HighestUnknownNodeId(unknownNodes));
         History = new HistoryLog(this, recoveredDirty); // pins revision0 as the index -1 anchor
@@ -136,7 +137,7 @@ public sealed partial class Document : IDisposable
     // One instance for the document's lifetime rather than one per install: it caches a LayerCompositor
     // (and that one's compiled adjustments) per tile format, which a fresh provider on every Develop
     // exit would throw away.
-    private readonly Compositing.LayerTreeCompositeProvider _layerTree = new();
+    private readonly Compositing.LayerTreeCompositeProvider _layerTree;
 
     internal Compositing.Compositor Compositor
     {
@@ -159,7 +160,7 @@ public sealed partial class Document : IDisposable
             if (_composite is not null)
                 return _composite;
             lock (_lazyGate)
-                return _composite ??= new Compositing.CompositeSampler(Compositor);
+                return _composite ??= new Compositing.CompositeSampler(Compositor, _runtime.Text);
         }
     }
 
@@ -275,8 +276,11 @@ public sealed partial class Document : IDisposable
                 // The shared cache holds this stroke's own previews once they render, and its hit path
                 // does not check revisions, so a clone or a heal reading through it could sample the
                 // stroke's in-flight pixels. This compositor only ever composites the pinned baseline.
-                cloneCompositor = new Compositing.Compositor(new Compositing.LayerTreeCompositeProvider(), _runtime.Store);
-                sampler = new Compositing.CompositeSampler(cloneCompositor);
+                cloneCompositor = new Compositing.Compositor(
+                    new Compositing.LayerTreeCompositeProvider(_runtime.Text),
+                    _runtime.Store
+                );
+                sampler = new Compositing.CompositeSampler(cloneCompositor, _runtime.Text);
             }
             var handler = Ops.Paint.BrushStrokeHandler.Create(baseline, sampler, descriptor, cloneCompositor);
             return new InteractiveSession(this, descriptor.ToInteractiveDescriptor(), handler, baseline);

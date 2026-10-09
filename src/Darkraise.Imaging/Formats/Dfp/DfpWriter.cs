@@ -6,6 +6,7 @@ using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Formats.Wic;
+using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Tiles;
 
 namespace Darkraise.Imaging.Formats.Dfp;
@@ -46,14 +47,16 @@ internal sealed class DfpWriter
     private readonly WicEncoder _wic;
     private readonly TileStore _store;
     private readonly Darkraise.Imaging.Color.ColorEngine _color;
+    private readonly ITextBackend? _text;
 
-    public DfpWriter(WicEncoder wic, TileStore store, Darkraise.Imaging.Color.ColorEngine color)
+    public DfpWriter(WicEncoder wic, TileStore store, Darkraise.Imaging.Color.ColorEngine color, ITextBackend? text)
     {
         ArgumentNullException.ThrowIfNull(wic);
         ArgumentNullException.ThrowIfNull(store);
         _wic = wic;
         _store = store;
         _color = color;
+        _text = text;
     }
 
     public SaveResult Write(
@@ -98,9 +101,9 @@ internal sealed class DfpWriter
         // tile pool balanced.
         progress?.Report(new OperationProgress(null, "Rendering preview"));
         byte[] preview;
-        using (var compositor = new Compositor(new LayerTreeCompositeProvider(), _store))
+        using (var compositor = new Compositor(new LayerTreeCompositeProvider(_text), _store))
         {
-            var sampler = new CompositeSampler(compositor);
+            var sampler = new CompositeSampler(compositor, _text);
             preview = DfpPreview.RenderPng(revision, options.PreviewMaxEdge, _wic, sampler, ct);
         }
 

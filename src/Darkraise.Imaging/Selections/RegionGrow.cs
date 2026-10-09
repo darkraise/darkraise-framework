@@ -2,6 +2,7 @@
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Tiles;
 
 namespace Darkraise.Imaging.Selections;
@@ -53,13 +54,13 @@ internal sealed class CompositeWandSource : IWandSource
     private readonly bool _is16;
     private readonly Dictionary<TileIndex, WandColor[]> _cache = new();
 
-    public CompositeWandSource(DocumentRevision revision, TileStore store, CancellationToken ct)
+    public CompositeWandSource(DocumentRevision revision, TileStore store, ITextBackend? text, CancellationToken ct)
     {
         _revision = revision;
         _ct = ct;
         _is16 = revision.Format.Depth == PixelDepth.Unorm16;
-        _compositor = new Compositor(new LayerTreeCompositeProvider(), store);
-        _sampler = new CompositeSampler(_compositor);
+        _compositor = new Compositor(new LayerTreeCompositeProvider(text), store);
+        _sampler = new CompositeSampler(_compositor, text);
         _stamp = _sampler.TakeStamp();
     }
 

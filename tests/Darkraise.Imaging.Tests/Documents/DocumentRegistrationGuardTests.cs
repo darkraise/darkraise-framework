@@ -5,6 +5,7 @@ using Darkraise.Imaging.Formats.Dfp;
 using Darkraise.Imaging.Formats.Wic;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Recovery;
+using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tests.Formats;
 using Darkraise.Imaging.Tiles;
 using Xunit;
@@ -174,7 +175,7 @@ public sealed class DocumentRegistrationGuardTests
         {
             using var factory = new WicFactory();
             using var ms = new MemoryStream();
-            new DfpWriter(new WicEncoder(factory), store, new ColorEngine()).Write(
+            new DfpWriter(new WicEncoder(factory), store, new ColorEngine(), TestEngines.Text).Write(
                 ms,
                 revision,
                 new DfpSaveOptions(),

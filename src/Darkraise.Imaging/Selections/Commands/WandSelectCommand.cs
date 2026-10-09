@@ -50,7 +50,7 @@ public sealed class WandSelectCommand : DocumentCommand
 
         bool is16 = ctx.Revision.Format.Depth == PixelDepth.Unorm16;
         using IWandSource source = _sampleAllLayers
-            ? new CompositeWandSource(ctx.Revision, ctx.Store, ctx.Cancellation)
+            ? new CompositeWandSource(ctx.Revision, ctx.Store, ctx.Text, ctx.Cancellation)
             : new LayerWandSource(ctx.RequireLayer(_layer!.Value));
 
         var seedColor = source.Sample(_seed.X, _seed.Y);

@@ -33,7 +33,7 @@ public sealed class DocumentTransformPortTests
     {
         var (engine, doc, layer) = await OneRasterLayer();
         await using var _ = engine;
-        var port = new DocumentTransformPort(doc);
+        var port = new DocumentTransformPort(doc, global::Darkraise.Imaging.Testing.TestEngines.Text);
 
         var start = port.BeginTransform(new TransformSpec { Target = layer });
 
@@ -47,7 +47,7 @@ public sealed class DocumentTransformPortTests
     {
         var (engine, doc, layer) = await OneRasterLayer();
         await using var _ = engine;
-        var port = new DocumentTransformPort(doc);
+        var port = new DocumentTransformPort(doc, global::Darkraise.Imaging.Testing.TestEngines.Text);
 
         Assert.False(port.SupportsPerspective(new TransformSpec { Target = layer, SelectionPixels = true }));
         Assert.True(port.SupportsPerspective(new TransformSpec { Target = layer }));
@@ -58,7 +58,7 @@ public sealed class DocumentTransformPortTests
     {
         var (engine, doc, layer) = await OneRasterLayer();
         await using var _ = engine;
-        var port = new DocumentTransformPort(doc);
+        var port = new DocumentTransformPort(doc, global::Darkraise.Imaging.Testing.TestEngines.Text);
         var start = port.BeginTransform(new TransformSpec { Target = layer, StartAsPerspective = true });
 
         int before = doc.History.Snapshot.Entries.Length;
@@ -78,7 +78,7 @@ public sealed class DocumentTransformPortTests
     {
         var (engine, doc, layer) = await OneRasterLayer();
         await using var _ = engine;
-        var port = new DocumentTransformPort(doc);
+        var port = new DocumentTransformPort(doc, global::Darkraise.Imaging.Testing.TestEngines.Text);
         var start = port.BeginTransform(new TransformSpec { Target = layer, StartAsPerspective = true });
         int before = doc.History.Snapshot.Entries.Length;
 
@@ -118,7 +118,7 @@ public sealed class DocumentTransformPortTests
             Assert.True((await edit.CommitAsync(TestContext.Current.CancellationToken)).Succeeded);
             text = doc.CurrentRevision.Root.Children[^1].Id;
         }
-        var port = new DocumentTransformPort(doc);
+        var port = new DocumentTransformPort(doc, global::Darkraise.Imaging.Testing.TestEngines.Text);
 
         var refused = port.BeginTransform(new TransformSpec { Target = text, StartAsPerspective = true });
         Assert.Null(refused.Handle);

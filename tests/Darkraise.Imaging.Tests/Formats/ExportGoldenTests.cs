@@ -126,7 +126,7 @@ public sealed class ExportGoldenTests
     {
         var hashes = new SortedDictionary<string, string>(StringComparer.Ordinal);
         using var factory = new WicFactory();
-        var service = new ExportService(TestEngines.Codecs, new WicEncoder(factory), new ColorEngine());
+        var service = new ExportService(TestEngines.Codecs, new WicEncoder(factory), new ColorEngine(), TestEngines.Text);
         foreach (var (name, doc, settings) in Cases)
         {
             var (_, revision) = Build(doc);

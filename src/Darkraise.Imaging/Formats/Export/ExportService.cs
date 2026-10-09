@@ -8,6 +8,7 @@ using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Wic;
 using Darkraise.Imaging.Memory;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Tiles;
 using Darkraise.Imaging.Transforms;
 
@@ -23,14 +24,16 @@ public sealed class ExportService
     private readonly IImageCodecBackend? _systemCodecs;
     private readonly WicEncoder _png;
     private readonly ColorEngine _color;
+    private readonly ITextBackend? _text;
 
-    internal ExportService(IImageCodecBackend? systemCodecs, WicEncoder png, ColorEngine color)
+    internal ExportService(IImageCodecBackend? systemCodecs, WicEncoder png, ColorEngine color, ITextBackend? text)
     {
         ArgumentNullException.ThrowIfNull(png);
         ArgumentNullException.ThrowIfNull(color);
         _systemCodecs = systemCodecs;
         _png = png;
         _color = color;
+        _text = text;
     }
 
     // Keyed on the DocumentRevision's own reference identity, not RevisionId: every document's initial
@@ -338,10 +341,7 @@ public sealed class ExportService
     // output-tile cache — every layer surface keeps reading through its own creation-time store, so this
     // never touches the document's real tile pool or memory budget. Disposed with the Compositor once
     // the region is read.
-    private static (byte[] Pixels, SizeI Size, TileFormat Format) FlattenComposite(
-        DocumentRevision revision,
-        CancellationToken ct
-    )
+    private (byte[] Pixels, SizeI Size, TileFormat Format) FlattenComposite(DocumentRevision revision, CancellationToken ct)
     {
         var size = revision.CanvasSize;
         var format = revision.Format;
@@ -353,8 +353,8 @@ public sealed class ExportService
             Memory = memory,
             Diagnostics = new EngineDiagnostics(),
         };
-        using var compositor = new Compositor(new LayerTreeCompositeProvider(), store);
-        var sampler = new CompositeSampler(compositor);
+        using var compositor = new Compositor(new LayerTreeCompositeProvider(_text), store);
+        var sampler = new CompositeSampler(compositor, _text);
         using var lease = sampler.ReadCompositeRegion(
             revision,
             sampler.TakeStamp(),
