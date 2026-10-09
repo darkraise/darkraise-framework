@@ -32,7 +32,11 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
 
 jobs:
+  portable:
+    uses: ./.github/workflows/portable-tests.yml
+
   publish:
+    needs: portable
     runs-on: windows-latest
     env:
       PUBLISH_TO_NUGET_ORG: ${{ startsWith(github.ref, 'refs/tags/v') || inputs.publish_to_nuget_org }}
@@ -76,8 +80,11 @@ jobs:
 
       # Wall-clock gates (Category=Timing) are calibrated to a dev machine; hosted runners are
       # ~2x slower and fail them without any regression. They still run locally via tools/test.sh.
-      - name: Test
+      - name: Core tests
         run: dotnet test tests/Darkraise.Tests/Darkraise.Tests.csproj --no-build -c Release -p:Version=${{ steps.version.outputs.version }} --filter "Category!=Timing" --logger "trx"
+
+      - name: Win32UI tests
+        run: dotnet test tests/Darkraise.Win32UI.Tests/Darkraise.Win32UI.Tests.csproj --no-build -c Release -p:Version=${{ steps.version.outputs.version }} --filter "Category!=Timing" --logger "trx"
 
       # Darkraise.Imaging and Darkraise.Imaging.Editor ship as packages below, so both suites run first,
       # one namespace shard per process (the corpus shards need gigabytes each).
@@ -98,6 +105,7 @@ jobs:
           name: test-results
           path: |
             tests/Darkraise.Tests/TestResults
+            tests/Darkraise.Win32UI.Tests/TestResults
             test-results
           if-no-files-found: ignore
           retention-days: 7
