@@ -14,7 +14,7 @@ namespace Darkraise.Win32UI.Generators;
 /// font weights, font sizes, durations) written directly into <c>Controls/**</c> or
 /// <c>Builder/**</c> source instead of resolving from <c>ThemeTokens</c> or a documented §3.6
 /// named rule. Formalizes the pattern families frozen by
-/// <c>Darkraise.Tests.Win32UI.LiteralBaselineTests</c> (the Task 8.1 ratchet stopgap) as a
+/// <c>Darkraise.Win32UI.Tests.LiteralBaselineTests</c> (the Task 8.1 ratchet stopgap) as a
 /// superset: every regex pattern that test pins has an equivalent rule here — including Pattern 5's
 /// arrow-bodied <c>=&gt; 10f</c> shape, covered by
 /// <see cref="AnalyzeArrowExpressionClause"/> — plus additional structural-type and
@@ -57,7 +57,7 @@ public sealed class ThemeLiteralAnalyzer : DiagnosticAnalyzer
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rule);
 
     /// <summary>
-    /// The one assembly DRUI020 analyzes. <c>Darkraise.Tests</c> and <c>Darkraise.Win32UIDemo</c>
+    /// The one assembly DRUI020 analyzes. <c>Darkraise.Win32UI.Tests</c> and <c>Darkraise.Win32UIDemo</c>
     /// also reference this analyzer project (pre-existing, for their <c>.draml</c> views), so this
     /// analyzer genuinely runs against their compilations too — the path gate alone would let a
     /// <c>Controls/</c> or <c>Builder/</c> subfolder added to either of them start emitting DRUI020

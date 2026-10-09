@@ -1,0 +1,63 @@
+namespace Darkraise.Win32UI.Tests;
+
+using System.Runtime.InteropServices;
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Theming;
+
+// Pins the Window resize floor: MinWidth/MinHeight feed WM_GETMINMAXINFO's ptMinTrackSize.
+// Written against Window's own member declarations, kept green across their deletion in
+// favor of the base Control.MinWidth/MinHeight (same names, same 0-sentinel, same defaults).
+[Collection("ThemeManager")]
+public class WindowMinSizeTests
+{
+    public WindowMinSizeTests() => ThemeManager.Initialize();
+
+    private static MINMAXINFO RunGetMinMaxInfo(Window window)
+    {
+        var mmi = default(MINMAXINFO);
+        var lParam = Marshal.AllocHGlobal(Marshal.SizeOf<MINMAXINFO>());
+        try
+        {
+            Marshal.StructureToPtr(mmi, lParam, false);
+            window.HandleGetMinMaxInfoForTest(lParam);
+            return Marshal.PtrToStructure<MINMAXINFO>(lParam);
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(lParam);
+        }
+    }
+
+    [Fact]
+    public void MinWidthMinHeight_WriteMinTrackSize()
+    {
+        // No HWND (never shown): _dpiScale stays 1, so physical == logical.
+        var window = new Window { MinWidth = 400, MinHeight = 300 };
+
+        var mmi = RunGetMinMaxInfo(window);
+
+        Assert.Equal(400, mmi.ptMinTrackSize.X);
+        Assert.Equal(300, mmi.ptMinTrackSize.Y);
+    }
+
+    [Fact]
+    public void MinUnset_LeavesMinTrackSizeUntouched()
+    {
+        var window = new Window();
+
+        var mmi = RunGetMinMaxInfo(window);
+
+        Assert.Equal(0, mmi.ptMinTrackSize.X);
+        Assert.Equal(0, mmi.ptMinTrackSize.Y);
+    }
+
+    [Fact]
+    public void MinDefaults_AreZero()
+    {
+        var window = new Window();
+
+        Assert.Equal(0, window.MinWidth);
+        Assert.Equal(0, window.MinHeight);
+    }
+}

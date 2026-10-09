@@ -1,0 +1,546 @@
+﻿using Darkraise.Win32UI.Graphics;
+
+namespace Darkraise.Win32UI.Tests;
+
+/// <summary>
+/// Mirrors Direct2DDrawingContext's row-vector post-multiply transform convention exactly —
+/// renderer transform-composition bugs only reproduce under the real composition order, so a
+/// simpler fake would silently pass broken code.
+/// </summary>
+internal sealed class RecordingDrawingContext : IDrawingContext
+{
+    internal readonly record struct RecordedRect(
+        string Op,
+        float X,
+        float Y,
+        float W,
+        float H,
+        Color Color,
+        float Thickness = 0f,
+        float Radius = 0f,
+        Color BorderColor = default,
+        int Sequence = 0,
+        CornerRadius Corners = default
+    );
+
+    internal readonly record struct RecordedShadow(
+        float X,
+        float Y,
+        float W,
+        float H,
+        float Radius,
+        BoxShadow Shadow,
+        int Sequence = 0
+    );
+
+    internal readonly record struct RecordedImage(
+        string Op,
+        float DestX,
+        float DestY,
+        float DestW,
+        float DestH,
+        int PixelWidth,
+        int PixelHeight,
+        float SrcX = 0f,
+        float SrcY = 0f,
+        float SrcW = 0f,
+        float SrcH = 0f,
+        BitmapInterpolation Interpolation = BitmapInterpolation.NearestNeighbor,
+        float Opacity = 1f,
+        int Sequence = 0
+    );
+
+    internal readonly record struct RecordedText(
+        string Text,
+        string FontFamily,
+        float FontSize,
+        int FontStyle,
+        Color Color,
+        float X,
+        float Y,
+        float W,
+        float H,
+        int HAlign = 0,
+        int VAlign = 0,
+        bool Trim = false
+    );
+
+    /// <summary>
+    /// Backing factory for <see cref="CreateRetainedBitmap"/> — unset, the call throws like the
+    /// interface default, so tests that never touch retained bitmaps are unaffected. Residency tests
+    /// point it at a real manager/software-target pair (RetainedBitmap's upload path is native D2D, so
+    /// a purely fake bitmap cannot exist) while this fake still observes that creation goes through the
+    /// CONTEXT abstraction and counts how often.
+    /// </summary>
+    public Func<int, int, RetainedBitmap>? RetainedBitmapFactory { get; set; }
+
+    public int RetainedBitmapCreations { get; private set; }
+
+    public RetainedBitmap CreateRetainedBitmap(int width, int height)
+    {
+        if (RetainedBitmapFactory is null)
+            throw new NotSupportedException("Set RetainedBitmapFactory to use CreateRetainedBitmap on this fake.");
+        RetainedBitmap bitmap = RetainedBitmapFactory(width, height);
+        RetainedBitmapCreations++;
+        return bitmap;
+    }
+
+    public List<RecordedRect> Rects { get; } = [];
+    public List<RecordedRect> Clips { get; } = [];
+    public List<RecordedRect> RoundedClips { get; } = [];
+
+    /// <summary>Paint-order sequence number recorded for each <see cref="ResetClip"/> call — lets
+    /// tests assert an op painted after a clip was released (e.g. an indicator drawn outside a
+    /// spectrum's clip bracket) without disturbing <see cref="ClipDepth"/> or any other op's recording.</summary>
+    public List<int> ResetClipSequences { get; } = [];
+
+    /// <summary>Current clip-stack depth. Should be 0 once every SetClip/SetClipRoundedRect has been
+    /// matched by a ResetClip — tests use this to catch an unbalanced clip bracket.</summary>
+    public int ClipDepth => _clipStack.Count;
+    public List<float> OpacityPushes { get; } = [];
+    public List<int> PathPointCounts { get; } = [];
+
+    /// <summary>
+    /// The untransformed vertices of each filled/stroked path, parallel to <see cref="PathPointCounts"/>.
+    /// Corner-arc geometry survives here (an arc contributes its ellipse bounding box), which the
+    /// bounding box stored on the <see cref="RecordedRect"/> collapses away.
+    /// </summary>
+    public List<IReadOnlyList<(float X, float Y)>> PathPoints { get; } = [];
+    public List<RecordedText> Texts { get; } = [];
+    public List<DashStyle> Dashes { get; } = [];
+    public List<RecordedShadow> Shadows { get; } = [];
+    public List<RecordedImage> Images { get; } = [];
+
+    private (float M11, float M12, float M21, float M22, float M31, float M32) _m = (1, 0, 0, 1, 0, 0);
+
+    // Each snapshot carries the clip DEPTH as well as the transform, mirroring
+    // Direct2DDrawingContext.SaveState — otherwise a clip pushed inside a Save/Restore bracket (as
+    // VisualTreeRenderer's ClipContent bracket does) would never be popped here, and the stale innermost
+    // clip would go on suppressing DrawBoxShadow records for the rest of the recording.
+    private readonly List<((float, float, float, float, float, float) Transform, int ClipDepth)> _saved = [];
+
+    // Monotonic paint-order counter shared across every recorded op (rects, clips, shadows, ...) so tests
+    // can pin ordering between two ops recorded into DIFFERENT lists — e.g. a container's own shadow
+    // (Shadows) versus its child clip (Clips), which VisualTreeRenderer emits in that exact sequence.
+    private int _nextSequence;
+
+    private int NextSequence() => _nextSequence++;
+
+    // World-space clip rectangles, innermost last — SetClip/SetClipRoundedRect push (intersected with
+    // any active parent clip), ResetClip pops. Lets DrawBoxShadow tell whether a descendant's own ink
+    // has zero geometric overlap with an active ancestor clip, the one op this fake filters (§13.2's
+    // ink-vs-layout rule) — every other recorded op stays unconditional so unrelated render tests that
+    // don't care about clip geometry are unaffected.
+    private readonly List<(float X, float Y, float W, float H)> _clipStack = [];
+
+    private static (float X, float Y, float W, float H) Intersect(
+        (float X, float Y, float W, float H) a,
+        (float X, float Y, float W, float H) b
+    )
+    {
+        float x0 = MathF.Max(a.X, b.X);
+        float y0 = MathF.Max(a.Y, b.Y);
+        float x1 = MathF.Min(a.X + a.W, b.X + b.W);
+        float y1 = MathF.Min(a.Y + a.H, b.Y + b.H);
+        return (x0, y0, MathF.Max(0f, x1 - x0), MathF.Max(0f, y1 - y0));
+    }
+
+    private void PushClip(float x, float y, float w, float h) =>
+        _clipStack.Add(_clipStack.Count > 0 ? Intersect(_clipStack[^1], (x, y, w, h)) : (x, y, w, h));
+
+    private void PopClip()
+    {
+        if (_clipStack.Count > 0)
+            _clipStack.RemoveAt(_clipStack.Count - 1);
+    }
+
+    private bool IsFullyClippedAway(float x, float y, float w, float h)
+    {
+        if (_clipStack.Count == 0)
+            return false;
+        var overlap = Intersect(_clipStack[^1], (x, y, w, h));
+        return overlap.W <= 0f || overlap.H <= 0f;
+    }
+
+    private void Append(float b11, float b12, float b21, float b22, float b31, float b32)
+    {
+        _m = (
+            _m.M11 * b11 + _m.M12 * b21,
+            _m.M11 * b12 + _m.M12 * b22,
+            _m.M21 * b11 + _m.M22 * b21,
+            _m.M21 * b12 + _m.M22 * b22,
+            _m.M31 * b11 + _m.M32 * b21 + b31,
+            _m.M31 * b12 + _m.M32 * b22 + b32
+        );
+    }
+
+    public void Translate(float dx, float dy) => Append(1, 0, 0, 1, dx, dy);
+
+    public void Scale(float sx, float sy) => Append(sx, 0, 0, sy, 0, 0);
+
+    public void Rotate(float angle)
+    {
+        float rad = angle * MathF.PI / 180f;
+        Append(MathF.Cos(rad), MathF.Sin(rad), -MathF.Sin(rad), MathF.Cos(rad), 0, 0);
+    }
+
+    public void ResetTransform() => _m = (1, 0, 0, 1, 0, 0);
+
+    /// <summary>Stands in for the render target's DPI / 96.</summary>
+    public float PixelScale { get; set; } = 1f;
+
+    public (float X, float Y) TransformPoint(float x, float y) =>
+        (x * _m.M11 + y * _m.M21 + _m.M31, x * _m.M12 + y * _m.M22 + _m.M32);
+
+    /// <summary>Token = list index of the snapshot (engine returns count-after-push); both schemes are
+    /// equivalent when tokens are used as opaque paired values, which is the only supported usage.</summary>
+    public uint SaveState()
+    {
+        _saved.Add((_m, _clipStack.Count));
+        return (uint)(_saved.Count - 1);
+    }
+
+    public void RestoreState(uint state)
+    {
+        // Unwind snapshot-by-snapshot rather than jumping straight to `state`, matching
+        // Direct2DDrawingContext.RestoreState: each popped snapshot releases the clips pushed after it.
+        for (int i = _saved.Count - 1; i >= (int)state; i--)
+        {
+            var (transform, clipDepth) = _saved[i];
+            while (_clipStack.Count > clipDepth)
+                PopClip();
+            _m = transform;
+        }
+        _saved.RemoveRange((int)state, _saved.Count - (int)state);
+    }
+
+    private void Record(
+        string op,
+        float x,
+        float y,
+        float w,
+        float h,
+        Color color,
+        float thickness = 0f,
+        float radius = 0f,
+        Color borderColor = default
+    )
+    {
+        var (x0, y0) = TransformPoint(x, y);
+        var (x1, y1) = TransformPoint(x + w, y + h);
+        Rects.Add(
+            new RecordedRect(
+                op,
+                MathF.Min(x0, x1),
+                MathF.Min(y0, y1),
+                MathF.Abs(x1 - x0),
+                MathF.Abs(y1 - y0),
+                color,
+                thickness,
+                radius,
+                borderColor,
+                NextSequence()
+            )
+        );
+    }
+
+    public void FillRectangle(float x, float y, float w, float h, Color color) => Record("FillRectangle", x, y, w, h, color);
+
+    public void FillRoundedRect(float x, float y, float w, float h, float radius, Color color) =>
+        Record("FillRoundedRect", x, y, w, h, color, radius: radius);
+
+    public void FillRoundedRectWithBorder(
+        float x,
+        float y,
+        float w,
+        float h,
+        float radius,
+        Color background,
+        Color border,
+        float borderWidth = 1f
+    ) => Record("FillRoundedRectWithBorder", x, y, w, h, background, borderWidth, radius, border);
+
+    public void FillEllipse(float x, float y, float w, float h, Color color) => Record("FillEllipse", x, y, w, h, color);
+
+    public void DrawRectangle(float x, float y, float w, float h, Color color, float thickness = 1f) =>
+        Record("DrawRectangle", x, y, w, h, color, thickness);
+
+    public void DrawRectangle(float x, float y, float w, float h, Color color, float thickness, in DashStyle dash)
+    {
+        Dashes.Add(dash);
+        Record("DrawRectangle", x, y, w, h, color, thickness);
+    }
+
+    public void DrawRoundedRect(float x, float y, float w, float h, float radius, Color color, float thickness = 1f) =>
+        Record("DrawRoundedRect", x, y, w, h, color, thickness, radius);
+
+    public void DrawLine(float x1, float y1, float x2, float y2, Color color, float thickness = 1f) =>
+        Record("DrawLine", MathF.Min(x1, x2), MathF.Min(y1, y2), MathF.Abs(x2 - x1), MathF.Abs(y2 - y1), color, thickness);
+
+    public void DrawEllipse(float x, float y, float w, float h, Color color, float thickness = 1f) =>
+        Record("DrawEllipse", x, y, w, h, color, thickness);
+
+    public void DrawText(
+        string text,
+        string fontFamily,
+        float fontSize,
+        int fontStyle,
+        Color color,
+        float x,
+        float y,
+        float w,
+        float h,
+        int hAlign = 0,
+        int vAlign = 0,
+        bool wordWrap = false,
+        bool trim = false
+    )
+    {
+        var (tx, ty) = TransformPoint(x, y);
+        Texts.Add(new RecordedText(text, fontFamily, fontSize, fontStyle, color, tx, ty, w, h, hAlign, vAlign, trim));
+    }
+
+    public (float Width, float Height) MeasureText(
+        string text,
+        string fontFamily,
+        float fontSize,
+        int fontStyle,
+        float maxWidth = 10000f,
+        bool wordWrap = false
+    ) => (text.Length * fontSize * 0.6f, fontSize);
+
+    public IPathBuilder CreatePath() => new RecordingPath();
+
+    public void FillPath(IPathBuilder path, Color color) => RecordPath("FillPath", path, color, 0f);
+
+    public void StrokePath(IPathBuilder path, Color color, float thickness = 1f, int lineCap = 0, int lineJoin = 0) =>
+        RecordPath("StrokePath", path, color, thickness);
+
+    public void StrokePath(IPathBuilder path, Color color, float thickness, in DashStyle dash, int lineCap = 0, int lineJoin = 0)
+    {
+        Dashes.Add(dash);
+        RecordPath("StrokePath", path, color, thickness);
+    }
+
+    private void RecordPath(string op, IPathBuilder path, Color color, float thickness)
+    {
+        if (path is not RecordingPath rp || rp.Points.Count == 0)
+            return;
+        float minX = float.MaxValue,
+            minY = float.MaxValue,
+            maxX = float.MinValue,
+            maxY = float.MinValue;
+        foreach (var (px, py) in rp.Points)
+        {
+            var (tx, ty) = TransformPoint(px, py);
+            minX = MathF.Min(minX, tx);
+            minY = MathF.Min(minY, ty);
+            maxX = MathF.Max(maxX, tx);
+            maxY = MathF.Max(maxY, ty);
+        }
+        Rects.Add(new RecordedRect(op, minX, minY, maxX - minX, maxY - minY, color, thickness, Sequence: NextSequence()));
+        PathPointCounts.Add(rp.Points.Count);
+        PathPoints.Add(rp.Points.ToArray());
+    }
+
+    public void SetClip(int x, int y, int w, int h)
+    {
+        var (x0, y0) = TransformPoint(x, y);
+        var (x1, y1) = TransformPoint(x + w, y + h);
+        float rx = MathF.Min(x0, x1),
+            ry = MathF.Min(y0, y1),
+            rw = MathF.Abs(x1 - x0),
+            rh = MathF.Abs(y1 - y0);
+        Clips.Add(new RecordedRect("SetClip", rx, ry, rw, rh, default, Sequence: NextSequence()));
+        PushClip(rx, ry, rw, rh);
+    }
+
+    public void SetClipRoundedRect(float x, float y, float w, float h, CornerRadius radius)
+    {
+        var (x0, y0) = TransformPoint(x, y);
+        var (x1, y1) = TransformPoint(x + w, y + h);
+        float rx = MathF.Min(x0, x1),
+            ry = MathF.Min(y0, y1),
+            rw = MathF.Abs(x1 - x0),
+            rh = MathF.Abs(y1 - y0);
+        RoundedClips.Add(
+            new RecordedRect(
+                "SetClipRoundedRect",
+                rx,
+                ry,
+                rw,
+                rh,
+                default,
+                Thickness: 0f,
+                Radius: radius.TopLeft,
+                Sequence: NextSequence(),
+                Corners: radius
+            )
+        );
+        PushClip(rx, ry, rw, rh);
+    }
+
+    public void ResetClip()
+    {
+        ResetClipSequences.Add(NextSequence());
+        PopClip();
+    }
+
+    public void SetClipPath(IPathBuilder path) { }
+
+    public void FillRoundedRectSides(
+        float x,
+        float y,
+        float w,
+        float h,
+        float radius,
+        Color color,
+        bool roundLeft,
+        bool roundRight
+    ) => Record("FillRoundedRectSides", x, y, w, h, color);
+
+    public void FillRoundedRectTopBottom(
+        float x,
+        float y,
+        float w,
+        float h,
+        float radius,
+        Color color,
+        bool roundTop,
+        bool roundBottom
+    ) => Record("FillRoundedRectTopBottom", x, y, w, h, color);
+
+    public void PushOpacity(float opacity) => OpacityPushes.Add(opacity);
+
+    public void PopOpacity() { }
+
+    public void DrawBoxShadow(float x, float y, float w, float h, float radius, BoxShadow shadow)
+    {
+        var (x0, y0) = TransformPoint(x, y);
+        var (x1, y1) = TransformPoint(x + w, y + h);
+        float rx = MathF.Min(x0, x1),
+            ry = MathF.Min(y0, y1),
+            rw = MathF.Abs(x1 - x0),
+            rh = MathF.Abs(y1 - y0);
+        if (IsFullyClippedAway(rx, ry, rw, rh))
+            return;
+        Shadows.Add(new RecordedShadow(rx, ry, rw, rh, radius, shadow, NextSequence()));
+    }
+
+    public void DrawImageData(
+        byte[] bgraPremultiplied,
+        int width,
+        int height,
+        float dx,
+        float dy,
+        float dw,
+        float dh,
+        float opacity = 1f
+    )
+    {
+        var (x0, y0) = TransformPoint(dx, dy);
+        var (x1, y1) = TransformPoint(dx + dw, dy + dh);
+        Images.Add(
+            new RecordedImage(
+                "DrawImageData",
+                MathF.Min(x0, x1),
+                MathF.Min(y0, y1),
+                MathF.Abs(x1 - x0),
+                MathF.Abs(y1 - y0),
+                width,
+                height,
+                Opacity: opacity,
+                Sequence: NextSequence()
+            )
+        );
+    }
+
+    public void DrawRetainedBitmap(
+        RetainedBitmap bitmap,
+        float dx,
+        float dy,
+        float dw,
+        float dh,
+        float sx,
+        float sy,
+        float sw,
+        float sh,
+        BitmapInterpolation interpolation,
+        float opacity = 1f
+    )
+    {
+        var (x0, y0) = TransformPoint(dx, dy);
+        var (x1, y1) = TransformPoint(dx + dw, dy + dh);
+        Images.Add(
+            new RecordedImage(
+                "DrawRetainedBitmap",
+                MathF.Min(x0, x1),
+                MathF.Min(y0, y1),
+                MathF.Abs(x1 - x0),
+                MathF.Abs(y1 - y0),
+                bitmap.Width,
+                bitmap.Height,
+                sx,
+                sy,
+                sw,
+                sh,
+                interpolation,
+                opacity,
+                NextSequence()
+            )
+        );
+    }
+
+    public void Dispose() { }
+
+    internal sealed class RecordingPath : IPathBuilder
+    {
+        public List<(float X, float Y)> Points { get; } = [];
+
+        public void MoveTo(float x, float y) => Points.Add((x, y));
+
+        public void LineTo(float x, float y) => Points.Add((x, y));
+
+        public void ArcTo(float x, float y, float w, float h, float startAngle, float sweepAngle)
+        {
+            // Record arc extremes coarsely: bounding box corners of the ellipse.
+            Points.Add((x, y));
+            Points.Add((x + w, y + h));
+        }
+
+        public void BezierTo(float cx1, float cy1, float cx2, float cy2, float x, float y) => Points.Add((x, y));
+
+        public void AddLine(float x1, float y1, float x2, float y2)
+        {
+            Points.Add((x1, y1));
+            Points.Add((x2, y2));
+        }
+
+        public void AddArc(float x, float y, float w, float h, float startAngle, float sweepAngle) =>
+            ArcTo(x, y, w, h, startAngle, sweepAngle);
+
+        public void AddEllipse(float x, float y, float w, float h)
+        {
+            Points.Add((x, y));
+            Points.Add((x + w, y + h));
+        }
+
+        public void AddBezier(float x1, float y1, float cx1, float cy1, float cx2, float cy2, float x2, float y2)
+        {
+            Points.Add((x1, y1));
+            Points.Add((x2, y2));
+        }
+
+        public void AddRoundedRect(float x, float y, float w, float h, float radius)
+        {
+            Points.Add((x, y));
+            Points.Add((x + w, y + h));
+        }
+
+        public void CloseFigure() { }
+
+        public void StartFigure() { }
+
+        public void Dispose() { }
+    }
+}

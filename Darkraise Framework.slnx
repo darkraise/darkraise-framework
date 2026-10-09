@@ -29,6 +29,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Darkraise.Tests/Darkraise.Tests.csproj" />
+    <Project Path="tests/Darkraise.Win32UI.Tests/Darkraise.Win32UI.Tests.csproj" />
     <Project Path="tests/Darkraise.Imaging.Benchmarks/Darkraise.Imaging.Benchmarks.csproj" />
     <Project Path="tests/Darkraise.Imaging.Benchmarks.Runner/Darkraise.Imaging.Benchmarks.Runner.csproj" />
     <Project Path="tests/Darkraise.Imaging.Testing/Darkraise.Imaging.Testing.csproj" />
