@@ -6,6 +6,7 @@ using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Formats.Wic;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Testing;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats;
@@ -69,7 +70,7 @@ public sealed class FaultInjectionTests
         var (_, revision) = TestDocs.TwoLayerRgb8(px: 64);
         try
         {
-            var svc = new ExportService(new WicEncoder(new WicFactory()), new ColorEngine());
+            var svc = new ExportService(TestEngines.Codecs, new WicEncoder(new WicFactory()), new ColorEngine());
             string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.png");
             var settings = new ExportSettings(
                 FileFormat.Png,
@@ -107,7 +108,7 @@ public sealed class FaultInjectionTests
     public async Task ExportAsync_OnFileInUseDestination_ThrowsTyped_LeavesOriginalIntact()
     {
         var (_, revision) = TestDocs.TwoLayerRgb8(px: 64);
-        var svc = new ExportService(new WicEncoder(new WicFactory()), new ColorEngine());
+        var svc = new ExportService(TestEngines.Codecs, new WicEncoder(new WicFactory()), new ColorEngine());
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.png");
         var settings = new ExportSettings(
             FileFormat.Png,

@@ -50,7 +50,11 @@ namespace Darkraise.Imaging.Documents
                                     string? fingerprint = null;
                                     if (effective.WriteFlattened is { } writeFlattened)
                                     {
-                                        var flattened = new ExportService(encoder, _runtime.Color).FlattenToRgba8(pinned, ct);
+                                        var flattened = new ExportService(
+                                            _runtime.SystemCodecs,
+                                            encoder,
+                                            _runtime.Color
+                                        ).FlattenToRgba8(pinned, ct);
                                         fingerprint = writeFlattened(flattened, ct);
                                     }
                                     var writer = new DfpWriter(encoder, _runtime.Store, _runtime.Color);

@@ -170,7 +170,11 @@ public sealed class CompositeSamplerParallelTests
         );
         var doc = await NewVaryingDocAsync(e);
         var expected = SerialBaseline(doc.CurrentRevision);
-        var svc = new ExportService(new WicEncoder(new WicFactory()), new ColorEngine());
+        var svc = new ExportService(
+            Darkraise.Imaging.Testing.TestEngines.Codecs,
+            new WicEncoder(new WicFactory()),
+            new ColorEngine()
+        );
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.png");
         try
         {

@@ -1,7 +1,6 @@
 using Darkraise.Imaging;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Export;
-using Darkraise.Imaging.Formats.Wic;
 
 namespace Darkraise.Imaging.Editor.Ports;
 
@@ -11,7 +10,6 @@ namespace Darkraise.Imaging.Editor.Ports;
 /// </summary>
 public sealed class ExportServiceAdapter : IExportPort, IDisposable
 {
-    private readonly WicFactory _factory;
     private readonly ExportService _service;
     private readonly Document _document;
     private bool _disposed;
@@ -19,8 +17,7 @@ public sealed class ExportServiceAdapter : IExportPort, IDisposable
     public ExportServiceAdapter(EngineRuntime engine, Document document)
     {
         ArgumentNullException.ThrowIfNull(engine);
-        _factory = new WicFactory();
-        _service = new ExportService(new WicEncoder(_factory), engine.Color);
+        _service = engine.Export;
         _document = document;
     }
 
@@ -51,6 +48,5 @@ public sealed class ExportServiceAdapter : IExportPort, IDisposable
         if (_disposed)
             return;
         _disposed = true;
-        _factory.Dispose();
     }
 }

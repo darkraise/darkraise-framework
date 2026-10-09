@@ -18,8 +18,21 @@ namespace Darkraise.Imaging.Formats.Export;
 // Stage 7) -> encode -> atomic write. The caller pins the DocumentRevision for the call's duration;
 // ExportService never retains or releases it (doc 00 data flow: exports read a pinned revision while
 // editing continues on the document).
-public sealed class ExportService(WicEncoder encoder, ColorEngine color)
+public sealed class ExportService
 {
+    private readonly IImageCodecBackend? _systemCodecs;
+    private readonly WicEncoder _png;
+    private readonly ColorEngine _color;
+
+    internal ExportService(IImageCodecBackend? systemCodecs, WicEncoder png, ColorEngine color)
+    {
+        ArgumentNullException.ThrowIfNull(png);
+        ArgumentNullException.ThrowIfNull(color);
+        _systemCodecs = systemCodecs;
+        _png = png;
+        _color = color;
+    }
+
     // Keyed on the DocumentRevision's own reference identity, not RevisionId: every document's initial
     // revision is id 0, so a per-document-scoped id would alias distinct documents' estimates onto each
     // other. ConditionalWeakTable's key is a weak reference — the inner dictionary (and the Tasks it
@@ -177,7 +190,7 @@ public sealed class ExportService(WicEncoder encoder, ColorEngine color)
     private byte[] ConvertToSRgb(byte[] pixels, SizeI size, TileFormat format, ColorProfileId source)
     {
         var layout = format.Depth == PixelDepth.Unorm16 ? PixelLayout.Bgra16Straight : PixelLayout.Bgra8Straight;
-        var transform = color.GetTransform(new ColorTransformKey(source, ColorProfile.SRgb.Id, layout));
+        var transform = _color.GetTransform(new ColorTransformKey(source, ColorProfile.SRgb.Id, layout));
         if (transform.IsIdentity)
             return pixels;
         var converted = new byte[pixels.Length];
@@ -215,7 +228,8 @@ public sealed class ExportService(WicEncoder encoder, ColorEngine color)
     )
     {
         byte[] eightBit = ConvertDepth(pixels, pixelCount, srcWide, dstWide: false);
-        return encoder.EncodeJpeg(eightBit, size, j.Quality, j.Subsampling, metadata.Span, policy, stored);
+        return RequireSystem(FileFormat.Jpeg)
+            .EncodeJpeg(eightBit, size, j.Quality, j.Subsampling, new MetadataCarry(metadata, policy, stored));
     }
 
     private byte[] EncodePng(PngOptions p, byte[] pixels, SizeI size, bool srcWide, int pixelCount)
@@ -224,7 +238,7 @@ public sealed class ExportService(WicEncoder encoder, ColorEngine color)
         byte[] converted = ConvertDepth(pixels, pixelCount, srcWide, dstWide);
         if (!p.Alpha)
             converted = ForceOpaque(converted, pixelCount, dstWide);
-        return encoder.EncodePng(converted, size, dstWide ? TileFormat.Bgra16 : TileFormat.Bgra8);
+        return _png.EncodePng(converted, size, dstWide ? TileFormat.Bgra16 : TileFormat.Bgra8);
     }
 
     private byte[] EncodeTiff(
@@ -240,16 +254,20 @@ public sealed class ExportService(WicEncoder encoder, ColorEngine color)
     {
         bool dstWide = t.Depth == PixelDepthOption.Bpc16;
         byte[] converted = ConvertDepth(pixels, pixelCount, srcWide, dstWide);
-        return encoder.EncodeTiff(
-            converted,
-            size,
-            dstWide ? TileFormat.Bgra16 : TileFormat.Bgra8,
-            t.Compression,
-            metadata.Span,
-            policy,
-            stored
-        );
+        return RequireSystem(FileFormat.Tiff)
+            .EncodeTiff(
+                converted,
+                size,
+                dstWide ? TileFormat.Bgra16 : TileFormat.Bgra8,
+                t.Compression,
+                new MetadataCarry(metadata, policy, stored)
+            );
     }
+
+    private IImageCodecBackend RequireSystem(FileFormat format) =>
+        _systemCodecs is { } codecs && codecs.EncodeFormats.Contains(format)
+            ? codecs
+            : throw new CodecUnavailableException($"{format} export needs a system codec backend (EngineOptions.SystemCodecs).");
 
     // The flattened composite always reads out at the document's own bit depth (revision.Format); PNG and
     // TIFF pick their own output depth independently (FormatOptions.Depth), so a mismatch converts here,
