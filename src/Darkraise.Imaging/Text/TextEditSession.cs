@@ -1,11 +1,8 @@
 ﻿using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
-using System.Runtime.InteropServices;
-using System.Runtime.InteropServices.Marshalling;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
 using Darkraise.Imaging.Effects;
-using Darkraise.Imaging.Interop;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Scheduling;
 
@@ -14,7 +11,7 @@ namespace Darkraise.Imaging.Text;
 // On-canvas text editing (doc 07 §On-canvas editing). A live gesture that edits one text unit through
 // typed operations, previews by publishing the command its commit will run (the compositor draws text
 // layers), and folds into exactly one undo entry at commit. Caret motion is grapheme-cluster aware via the DirectWrite
-// cluster map (NFR-16); Up/Down and hit-testing go through IDWriteTextLayout's hit-test surface.
+// cluster map (NFR-16); Up/Down and hit-testing go through the text backend's hit-test surface.
 
 [SuppressMessage(
     "Naming",
@@ -139,11 +136,9 @@ public interface ITextEditSession : IInteractiveSession
 
 internal sealed class TextEditSession : PinnedPreviewSession, ITextEditSession
 {
-    private static readonly StrategyBasedComWrappers ComWrappers = new();
-
     private readonly TextEditDescriptor _descriptor;
     private readonly double _ppi;
-    private readonly Lazy<IDWriteFactory> _factory;
+    private readonly ITextBackend _backend;
     private readonly List<StyleRun> _runs = new();
 
     private LayerId? _targetId; // null = new-layer path; set = edit an existing TextLayer
@@ -165,11 +160,11 @@ internal sealed class TextEditSession : PinnedPreviewSession, ITextEditSession
 
     public event Action<TextEditGeometry>? GeometryChanged;
 
-    internal TextEditSession(Document doc, TextEditDescriptor descriptor)
+    internal TextEditSession(Document doc, TextEditDescriptor descriptor, ITextBackend text)
         : base(doc, "text edit")
     {
         _descriptor = descriptor;
-        _factory = new Lazy<IDWriteFactory>(CreateFactory, LazyThreadSafetyMode.ExecutionAndPublication);
+        _backend = text;
         _ppi = PreSession.Ppi;
         try
         {
@@ -179,9 +174,7 @@ internal sealed class TextEditSession : PinnedPreviewSession, ITextEditSession
         }
         catch
         {
-            // Validation failed (not a text layer / locked): drop the factory and the pin, then rethrow.
-            if (_factory.IsValueCreated)
-                ((ComObject)(object)_factory.Value).FinalRelease();
+            // Validation failed (not a text layer / locked): drop the pin, then rethrow.
             AbortConstruction();
             throw;
         }
@@ -312,15 +305,8 @@ internal sealed class TextEditSession : PinnedPreviewSession, ITextEditSession
 
     private void InitCaretFromHit(PointD hp)
     {
-        var layout = BuildLayout(Snapshot());
-        try
-        {
-            SetCaret(HitTestDoc(layout, hp), extend: false);
-        }
-        finally
-        {
-            Release(layout);
-        }
+        using var layout = BuildLayout(Snapshot());
+        SetCaret(HitTestDoc(layout, hp), extend: false);
     }
 
     // --- ITextEditSession ---
@@ -414,12 +400,12 @@ internal sealed class TextEditSession : PinnedPreviewSession, ITextEditSession
                     break;
                 case CaretMove.Char:
                     Refresh(l =>
-                        SetCaret(StepTarget(extend, forward: true, () => NextBoundary(ClusterBoundaries(l), _caret)), extend)
+                        SetCaret(StepTarget(extend, forward: true, () => NextBoundary(l.ClusterBoundaries(), _caret)), extend)
                     );
                     break;
                 case CaretMove.CharBack:
                     Refresh(l =>
-                        SetCaret(StepTarget(extend, forward: false, () => PrevBoundary(ClusterBoundaries(l), _caret)), extend)
+                        SetCaret(StepTarget(extend, forward: false, () => PrevBoundary(l.ClusterBoundaries(), _caret)), extend)
                     );
                     break;
                 case CaretMove.LineStart:
@@ -555,16 +541,8 @@ internal sealed class TextEditSession : PinnedPreviewSession, ITextEditSession
 
     private RectD LayoutBoundsOf(TextContent content)
     {
-        var layout = BuildLayout(content);
-        try
-        {
-            Marshal.ThrowExceptionForHR(layout.GetMetrics(out var m));
-            return LayoutToDoc(new RectD(m.Left, m.Top, m.Width, m.Height));
-        }
-        finally
-        {
-            Release(layout);
-        }
+        using var layout = BuildLayout(content);
+        return LayoutToDoc(layout.Metrics);
     }
 
     // The canvas region this preview can differ from the baseline in, or null for the whole canvas.
@@ -578,12 +556,6 @@ internal sealed class TextEditSession : PinnedPreviewSession, ITextEditSession
         if (_committedInk.IsEmpty)
             return ink;
         return ink.IsEmpty ? _committedInk : RectI.Union(ink, _committedInk);
-    }
-
-    protected override void OnDisposed()
-    {
-        if (_factory.IsValueCreated)
-            ((ComObject)(object)_factory.Value).FinalRelease();
     }
 
     // --- state helpers (all under Gate) ---
@@ -715,22 +687,17 @@ internal sealed class TextEditSession : PinnedPreviewSession, ITextEditSession
 
     // Rebuild the layout, run any caret update that needs it, recompute geometry, publish the preview and
     // notify. Called under Gate so the single session DirectWrite factory is never used concurrently.
-    private void Refresh(Action<IDWriteTextLayout>? caretFromLayout)
+    private void Refresh(Action<ITextLayout>? caretFromLayout)
     {
         if (IsDisposed)
             return;
         var content = Snapshot();
-        var layout = BuildLayout(content);
-        try
+        using (var layout = BuildLayout(content))
         {
             caretFromLayout?.Invoke(layout);
             _lastGeometry = ComputeGeometry(layout);
             _lastPreviewRegion = PreviewRegion();
             PostLatestPreview(BuildCommand(content, _lastPreviewRegion));
-        }
-        finally
-        {
-            Release(layout);
         }
         NotifyGeometry(_lastGeometry);
     }
@@ -744,60 +711,23 @@ internal sealed class TextEditSession : PinnedPreviewSession, ITextEditSession
         Doc.Runtime.Workers.Enqueue(EngineJob.FromAction(JobLane.Interactive, _ => handler(geom)));
     }
 
-    // --- DirectWrite layout + caret math ---
+    // --- layout + caret math ---
 
-    private IDWriteTextLayout BuildLayout(TextContent content) => new TextLayoutBuilder(_factory.Value).Build(content, _ppi);
-
-    private static void Release(IDWriteTextLayout layout) => ((ComObject)(object)layout).FinalRelease();
+    private ITextLayout BuildLayout(TextContent content) => _backend.CreateLayout(content, _ppi);
 
     private int PrevClusterBoundaryLive(int caret)
     {
-        var layout = BuildLayout(Snapshot());
-        try
-        {
-            return PrevBoundary(ClusterBoundaries(layout), caret);
-        }
-        finally
-        {
-            Release(layout);
-        }
+        using var layout = BuildLayout(Snapshot());
+        return PrevBoundary(layout.ClusterBoundaries(), caret);
     }
 
     private int NextClusterBoundaryLive(int caret)
     {
-        var layout = BuildLayout(Snapshot());
-        try
-        {
-            return NextBoundary(ClusterBoundaries(layout), caret);
-        }
-        finally
-        {
-            Release(layout);
-        }
+        using var layout = BuildLayout(Snapshot());
+        return NextBoundary(layout.ClusterBoundaries(), caret);
     }
 
-    // Cumulative UTF-16 offsets of every grapheme-cluster boundary, [0 .. text.Length]. A caret only ever
-    // lands on one of these, so a base+combining cluster is never split (NFR-16).
-    private static unsafe int[] ClusterBoundaries(IDWriteTextLayout layout)
-    {
-        layout.GetClusterMetrics(null, 0, out uint count); // probe: sets count, returns insufficient-buffer
-        if (count == 0)
-            return [0];
-        var metrics = new DWriteClusterMetrics[count];
-        fixed (DWriteClusterMetrics* p = metrics)
-            Marshal.ThrowExceptionForHR(layout.GetClusterMetrics(p, count, out count));
-        var bounds = new int[count + 1];
-        int pos = 0;
-        for (int i = 0; i < count; i++)
-        {
-            bounds[i] = pos;
-            pos += metrics[i].Length;
-        }
-        bounds[count] = pos;
-        return bounds;
-    }
-
-    private static int NextBoundary(int[] bounds, int caret)
+    private static int NextBoundary(ImmutableArray<int> bounds, int caret)
     {
         foreach (int b in bounds)
             if (b > caret)
@@ -805,7 +735,7 @@ internal sealed class TextEditSession : PinnedPreviewSession, ITextEditSession
         return caret;
     }
 
-    private static int PrevBoundary(int[] bounds, int caret)
+    private static int PrevBoundary(ImmutableArray<int> bounds, int caret)
     {
         for (int i = bounds.Length - 1; i >= 0; i--)
             if (bounds[i] < caret)
@@ -813,62 +743,43 @@ internal sealed class TextEditSession : PinnedPreviewSession, ITextEditSession
         return caret;
     }
 
-    private static int LineEdge(IDWriteTextLayout layout, int caret, bool toStart)
+    private static int LineEdge(ITextLayout layout, int caret, bool toStart)
     {
-        Marshal.ThrowExceptionForHR(layout.HitTestTextPosition((uint)caret, 0, out _, out float y, out var m));
-        float midY = y + m.Height * 0.5f;
+        var c = layout.HitTestTextPosition(caret);
+        float midY = c.Y + c.Height * 0.5f;
         float px = toStart ? 0f : 1_000_000f;
-        Marshal.ThrowExceptionForHR(layout.HitTestPoint(px, midY, out int trailing, out _, out var hit));
-        return (int)hit.TextPosition + (trailing != 0 ? (int)hit.Length : 0);
+        return layout.HitTestPoint(px, midY);
     }
 
-    private static int VerticalMove(IDWriteTextLayout layout, int caret, int direction)
+    private static int VerticalMove(ITextLayout layout, int caret, int direction)
     {
-        Marshal.ThrowExceptionForHR(layout.HitTestTextPosition((uint)caret, 0, out float x, out float y, out var m));
-        float targetY = direction < 0 ? y - m.Height * 0.5f : y + m.Height * 1.5f;
-        Marshal.ThrowExceptionForHR(layout.HitTestPoint(x, targetY, out int trailing, out _, out var hit));
-        return (int)hit.TextPosition + (trailing != 0 ? (int)hit.Length : 0);
+        var c = layout.HitTestTextPosition(caret);
+        float targetY = direction < 0 ? c.Y - c.Height * 0.5f : c.Y + c.Height * 1.5f;
+        return layout.HitTestPoint(c.X, targetY);
     }
 
-    private int HitTestDoc(IDWriteTextLayout layout, PointD docPoint)
+    private int HitTestDoc(ITextLayout layout, PointD docPoint)
     {
         var local = _transform.Invert().Transform(new PointD(docPoint.X - _contentAnchor.X, docPoint.Y - _contentAnchor.Y));
-        Marshal.ThrowExceptionForHR(layout.HitTestPoint((float)local.X, (float)local.Y, out int trailing, out _, out var hit));
-        return (int)hit.TextPosition + (trailing != 0 ? (int)hit.Length : 0);
+        return layout.HitTestPoint((float)local.X, (float)local.Y);
     }
 
-    private TextEditGeometry ComputeGeometry(IDWriteTextLayout layout)
+    private TextEditGeometry ComputeGeometry(ITextLayout layout)
     {
-        Marshal.ThrowExceptionForHR(layout.GetMetrics(out var m));
-        var layoutBounds = LayoutToDoc(new RectD(m.Left, m.Top, m.Width, m.Height));
+        var m = layout.Metrics;
+        var layoutBounds = LayoutToDoc(m);
         bool overflow = _kind == TextKind.Paragraph && _box.Height > 0 && m.Height > _box.Height + 0.5;
 
-        Marshal.ThrowExceptionForHR(layout.HitTestTextPosition((uint)_caret, 0, out float cx, out float cy, out var cm));
-        var caretRect = LayoutToDoc(new RectD(cx, cy, 1.0, cm.Height));
+        var c = layout.HitTestTextPosition(_caret);
+        var caretRect = LayoutToDoc(new RectD(c.X, c.Y, 1.0, c.Height));
 
         var (start, len) = SelectionRange();
         var selection = len > 0 ? SelectionRects(layout, start, len) : ImmutableArray<RectD>.Empty;
         return new TextEditGeometry(caretRect, selection, layoutBounds, overflow);
     }
 
-    // Two-call DirectWrite idiom: probe with a null buffer for the visual-range count, then re-query into
-    // a right-sized buffer.
-    private unsafe ImmutableArray<RectD> SelectionRects(IDWriteTextLayout layout, int start, int len)
-    {
-        layout.HitTestTextRange((uint)start, (uint)len, 0f, 0f, null, 0, out uint actual);
-        if (actual == 0)
-            return ImmutableArray<RectD>.Empty;
-        var buffer = new DWriteHitTestMetrics[actual];
-        fixed (DWriteHitTestMetrics* p = buffer)
-            Marshal.ThrowExceptionForHR(layout.HitTestTextRange((uint)start, (uint)len, 0f, 0f, p, actual, out actual));
-        var b = ImmutableArray.CreateBuilder<RectD>((int)actual);
-        for (int i = 0; i < actual; i++)
-        {
-            var h = buffer[i];
-            b.Add(LayoutToDoc(new RectD(h.Left, h.Top, h.Width, h.Height)));
-        }
-        return b.ToImmutable();
-    }
+    private ImmutableArray<RectD> SelectionRects(ITextLayout layout, int start, int len) =>
+        [.. layout.HitTestTextRange(start, len).Select(LayoutToDoc)];
 
     // Layout space (origin at the content's Draw origin) → document space: transform then translate by the
     // content anchor. Width/height carry through (v1 goldens use identity/translation only).
@@ -876,16 +787,6 @@ internal sealed class TextEditSession : PinnedPreviewSession, ITextEditSession
     {
         var p = _transform.Transform(new PointD(r.X, r.Y));
         return new RectD(p.X + _contentAnchor.X, p.Y + _contentAnchor.Y, r.Width, r.Height);
-    }
-
-    private static IDWriteFactory CreateFactory()
-    {
-        Marshal.ThrowExceptionForHR(
-            DWrite.DWriteCreateFactory(DWrite.FactoryType.Shared, typeof(IDWriteFactory).GUID, out nint factoryPtr)
-        );
-        var factory = (IDWriteFactory)ComWrappers.GetOrCreateObjectForComInstance(factoryPtr, CreateObjectFlags.UniqueInstance);
-        Marshal.Release(factoryPtr);
-        return factory;
     }
 
     // One committed gesture folds into one undo entry: build the TextLayer and insert it in a single Apply.

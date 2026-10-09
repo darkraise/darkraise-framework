@@ -92,6 +92,24 @@ public sealed class NoTextBackendTests
         }
     }
 
+    [Fact]
+    public async Task BeginTextEdit_WithoutABackend_IsRefused()
+    {
+        await using var bare = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        var doc = await bare.Documents.CreateAsync(
+            new SizeI(64, 32),
+            72,
+            ColorDepth.Bpc8,
+            ColorProfileId.SRgb,
+            BackgroundFill.Color(OpaqueRedBgra),
+            Ct
+        );
+        var ex = Assert.Throws<NotSupportedException>(() =>
+            doc.BeginTextEdit(TextEditDescriptor.NewPointText(new PointD(4, 20), Ink().Style))
+        );
+        Assert.Equal("Text editing needs a text backend; set EngineOptions.Text.", ex.Message);
+    }
+
     private static LayerCommon Common() =>
         new(new LayerId(99), "t", true, 1f, 1f, BlendMode.Normal, LayerLocks.None, false, null, LayerEffectStack.Empty, 0);
 }

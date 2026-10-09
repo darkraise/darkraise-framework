@@ -1201,6 +1201,7 @@ public sealed partial class Document : IDisposable
     public Text.ITextEditSession BeginTextEdit(Text.TextEditDescriptor descriptor)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
-        return new Text.TextEditSession(this, descriptor);
+        var text = _runtime.Text ?? throw new NotSupportedException("Text editing needs a text backend; set EngineOptions.Text.");
+        return new Text.TextEditSession(this, descriptor, text);
     }
 }
