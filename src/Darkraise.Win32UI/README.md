@@ -25,6 +25,9 @@ dotnet add package Darkraise.Win32UI
 - **Single instance** — `ApplicationConfiguration.SingleInstance` keeps one running copy; with `ForwardArguments`, a
   second launch hands its command line to it (`OnArgumentsForwarded`, after `OnStarted`) and its window comes forward.
   Start with `Run(args)` or `RunAot(args)` to make the command line available as `Arguments`.
+- **Windows automation** — windows, UI elements, keyboard and mouse input, clipboard, screen capture and image search,
+  OCR, triggers and dialogs (`Darkraise.Win32UI.Automation`), a script framework on top
+  (`Darkraise.Win32UI.AutomationApp`), and local crash dumps (`Darkraise.Win32UI.Diagnostics.CrashDump`).
 
 ## Quick start
 

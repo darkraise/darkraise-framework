@@ -24,7 +24,7 @@ A complete control touches five places. Nothing ships with fewer.
 | Fluent builder | `src/Darkraise.Win32UI/Builder/FooBuilder.cs` | `FooBuilder : ViewBuilder<Foo, FooBuilder>` (CRTP). Every chainable method returns the builder. |
 | `View` factory method | `src/Darkraise.Win32UI/Builder/View.cs` | `public static FooBuilder Foo(...) => new(...);` with a one-line XML doc summary. |
 | Demo page entry | `samples/Darkraise.Win32UIDemo/Demos/<Category>Demos.cs` | One `Entry` in the category's `Entries()` iterator plus a `BuildFoo()` method. |
-| Tests | `tests/Darkraise.Tests/Win32UI/FooTests.cs` | `FooTests` in namespace `Darkraise.Tests.Win32UI`, xUnit. |
+| Tests | `tests/Darkraise.Win32UI.Tests/FooTests.cs` | `FooTests` in namespace `Darkraise.Win32UI.Tests`, xUnit. |
 
 Plus the paper trail: the control's section in the matching `docs/win32ui/design/*.md` spec (new controls add a
 section; behavior changes update the existing one).
@@ -312,14 +312,14 @@ private static Control BuildChip()
 If the control starts a new category, create `Demos/<Category>Demos.cs` and splice `.. <Category>Demos.Entries()`
 into `ComponentDemos.All` in `samples/Darkraise.Win32UIDemo/ComponentDemos.cs`.
 
-### 4.4 Tests — `tests/Darkraise.Tests/Win32UI/ChipTests.cs`
+### 4.4 Tests — `tests/Darkraise.Win32UI.Tests/ChipTests.cs`
 
 Tests render through `VisualTreeRenderer` into a `RecordingDrawingContext` and assert on recorded draw ops — no HWND
 needed. Anything touching tokens joins the `ThemeManager` collection (theme state is process-global) and calls
 `ThemeManager.Initialize()` in the constructor.
 
 ```csharp
-namespace Darkraise.Tests.Win32UI;
+namespace Darkraise.Win32UI.Tests;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
@@ -371,7 +371,7 @@ renderer feature gets its justification.
 A control change is complete when all of the following hold, in order:
 
 1. **Builds clean.** `dotnet build "Darkraise Framework.slnx"` — zero new warnings.
-2. **Tests pass.** `dotnet test tests/Darkraise.Tests/Darkraise.Tests.csproj` — the full Win32UI suite, not just your
+2. **Tests pass.** `dotnet test tests/Darkraise.Win32UI.Tests/Darkraise.Win32UI.Tests.csproj` — the full Win32UI suite, not just your
    new file; layout and theming changes have wide blast radius.
 3. **Formatted.** Run standalone `csharpier format .` (verify with `csharpier check .`). Do **not** use
    `dotnet csharpier` — it silently does nothing in this environment.

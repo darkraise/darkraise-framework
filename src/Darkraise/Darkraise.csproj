@@ -8,8 +8,8 @@
     <IsAotCompatible>true</IsAotCompatible>
     <IsPackable>true</IsPackable>
     <Title>Darkraise Framework</Title>
-    <Description>Zero-dependency .NET application framework core: DI container, repository pattern, CQRS, logging, jobs, REST client, SMTP, Telegram, HTML/XPath parsing, Windows automation, and shared MVVM abstractions.</Description>
-    <PackageTags>framework;dependency-injection;ioc;cqrs;repository;logging;jobs;cron;rest;http-client;smtp;email;telegram;html;xpath;automation;mvvm;zero-dependencies</PackageTags>
+    <Description>Zero-dependency, cross-platform .NET application framework core: DI container, repository pattern, CQRS, logging, jobs, REST client, SMTP, Telegram, HTML/XPath parsing, and shared MVVM abstractions.</Description>
+    <PackageTags>framework;dependency-injection;ioc;cqrs;repository;logging;jobs;cron;rest;http-client;smtp;email;telegram;html;xpath;mvvm;cross-platform;zero-dependencies</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
     <WarningsAsErrors>$(WarningsAsErrors);CA1416</WarningsAsErrors>
