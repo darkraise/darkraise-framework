@@ -300,8 +300,8 @@ architecture section and the test commands are rewritten for the merged layout.
 
 ## 9. Order of work
 
-- **Plan 4a, seams in place** (§3): may start before specs 2 and 3. Ends with darkfoto green on its branch.
-- **Plan 4b, managed codecs** (§4): after 4a, may start before specs 2 and 3.
+- **Plan 4a, seams in place** (§3): may start before the prerequisite specs (ruling 8). Ends with darkfoto green on its branch.
+- **Plan 4b, managed codecs** (§4): after 4a, may start before the prerequisite specs.
 - **Plan 4c, the move** (§5, §6, §8): after specs 2 and 3 and the Win32UI cleanup spec have merged, and after 4b.
 
 Each plan merges to `master` before the next starts, per the repository's Git Workflow.
