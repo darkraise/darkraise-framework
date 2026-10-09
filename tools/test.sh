@@ -45,12 +45,6 @@ run_suite() {
   echo "=== $name: dotnet ${args[*]}  (timeout ${TIMEOUT}s, log: $(winpath "$log"))"
   timeout "$TIMEOUT" dotnet "${args[@]}" >"$log" 2>&1
   rc=$?
-  # A filter aimed at one suite matches nothing in the other; that is not a failure.
-  if [ $rc -ne 0 ] && [ $rc -ne 124 ] && grep -q "No test matches the given testcase filter" "$log" \
-    && ! grep -qE "error [A-Z]+[0-9]+" "$log"; then
-    echo "$name: no test matches the filter"
-    rc=0
-  fi
 
   if [ -n "$RAW" ]; then cat "$log"; fi
   echo "--- $name: build errors"
@@ -59,6 +53,10 @@ run_suite() {
   grep -E "^[[:space:]]*(Failed|\[FAIL\]) " "$log" | sed -E 's/^[[:space:]]+//' | awk '!seen[$0]++' | head -100
   echo "--- $name: summary"
   grep -E "^(Passed!|Failed!|Test summary|  Total tests|  Failed:|  Passed:|  Skipped:|Test Run )" "$log" | awk '!seen[$0]++'
+  # dotnet test exits 0 when a filter matches nothing in a suite, and prints no summary line.
+  if [ $rc -eq 0 ] && ! grep -qE "^(Passed!|Failed!)" "$log"; then
+    echo "$name: no tests ran (the filter matched nothing in this suite)"
+  fi
   if [ $rc -eq 124 ]; then echo "$name: TIMED OUT after ${TIMEOUT}s"; fi
   echo "$name: exit $rc"
   if [ $rc -ne 0 ]; then OVERALL=1; fi
