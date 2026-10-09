@@ -55,6 +55,7 @@ public sealed class DirectWriteTextBackendTests
         using (var layout = new DirectWriteTextBackend().CreateLayout(Point(), TextParametricContent.DefaultPpi))
             layout.RasterizeToBuffer(region, scale, actual, TileFormat.Bgra8, CancellationToken.None);
 
+        Assert.Contains(expected, b => b != 0);
         Assert.Equal(expected, actual);
     }
 
@@ -68,6 +69,7 @@ public sealed class DirectWriteTextBackendTests
         );
         using var layout = new DirectWriteTextBackend().CreateLayout(Point(), TextParametricContent.DefaultPpi);
         var m = layout.Metrics;
+        Assert.True(m.Width > 0 && m.Height > 0);
         Assert.Equal(content.ContentBoundsDoc, new RectD(8 + m.X, 8 + m.Y, m.Width, m.Height));
     }
 

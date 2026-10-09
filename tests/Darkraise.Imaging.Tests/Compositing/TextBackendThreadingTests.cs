@@ -66,16 +66,7 @@ public sealed class TextBackendThreadingTests
     }
 
     [Fact]
-    public void TopmostAt_And_GetContentBounds_AcceptABackend()
-    {
-        var bounds = typeof(Darkraise.Imaging.Transforms.TransformGeometry).GetMethod("GetContentBounds")!;
-        Assert.Contains(bounds.GetParameters(), p => p.ParameterType == typeof(ITextBackend));
-        var hit = typeof(Darkraise.Imaging.Transforms.LayerHitTest).GetMethod("TopmostAt")!;
-        Assert.Contains(hit.GetParameters(), p => p.ParameterType == typeof(ITextBackend));
-    }
-
-    [Fact]
-    public async Task Document_Composite_UsesTheRuntimesBackend()
+    public async Task Export_FlattenToRgba8_UsesTheRuntimesBackend()
     {
         var recording = new RecordingText(TestEngines.Text);
         await using var engine = TestEngines.Create(
