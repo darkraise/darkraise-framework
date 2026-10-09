@@ -12,6 +12,9 @@ public sealed record PkgPackOptions(IReadOnlyCollection<string> ZlExtensions, in
 {
     public static PkgPackOptions Default { get; } =
         new(ZlExtensions: new[] { ".txt", ".xml", ".rc", ".cfg", ".ini", ".dat", ".lng" });
+
+    /// <summary>Asked with each file's full path; a file it rejects is left out of the archive. Null packs every file.</summary>
+    public Func<string, bool>? Include { get; init; }
 }
 
 public sealed record PkgPackProgress(int FilesDone, int FilesTotal, string CurrentPath);
@@ -32,7 +35,7 @@ public static class PkgBuilder
         }
 
         var flatPayloads = new List<byte[]>();
-        var counter = new Counter(Total: CountFiles(sourceDirectory));
+        var counter = new Counter(Total: CountFiles(sourceDirectory, options));
         PkgDirectory root = await BuildDirectoryAsync(
                 sourceDirectory,
                 options,
@@ -75,7 +78,7 @@ public static class PkgBuilder
     {
         var entries = new List<PkgEntry>();
 
-        string[] files = Directory.GetFiles(dir).OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToArray();
+        string[] files = IncludedFiles(dir, options).OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToArray();
         string[] subdirs = Directory.GetDirectories(dir).OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToArray();
 
         foreach (string filePath in files)
@@ -145,12 +148,18 @@ public static class PkgBuilder
         return false;
     }
 
-    private static int CountFiles(string dir)
+    private static IEnumerable<string> IncludedFiles(string dir, PkgPackOptions options)
     {
-        int n = Directory.GetFiles(dir).Length;
+        string[] files = Directory.GetFiles(dir);
+        return options.Include is { } include ? files.Where(include) : files;
+    }
+
+    private static int CountFiles(string dir, PkgPackOptions options)
+    {
+        int n = IncludedFiles(dir, options).Count();
         foreach (string sub in Directory.GetDirectories(dir))
         {
-            n += CountFiles(sub);
+            n += CountFiles(sub, options);
         }
         return n;
     }
