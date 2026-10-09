@@ -28,4 +28,20 @@ public sealed class WindowsImagingTests
         );
         Assert.Same(WindowsImaging.Codecs, windows.SystemCodecs);
     }
+
+    [Fact]
+    public async Task UseWindowsImaging_FillsText_AndTheRuntimeReportsIt()
+    {
+        Assert.Same(WindowsImaging.Text, new EngineOptions().UseWindowsImaging().Text);
+
+        await using var bare = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        Assert.Null(bare.Text);
+        Assert.False(bare.SupportsText);
+
+        await using var windows = EngineRuntime.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }.UseWindowsImaging()
+        );
+        Assert.Same(WindowsImaging.Text, windows.Text);
+        Assert.True(windows.SupportsText);
+    }
 }

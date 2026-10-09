@@ -19,4 +19,5 @@ public sealed record EngineOptions
     public Formats.Raw.IRawDecoder? RawDecoder { get; init; }
     public IReadOnlyList<Formats.IImageCodecPlugin>? Codecs { get; init; }
     public Formats.IImageCodecBackend? SystemCodecs { get; init; } // JPEG/TIFF/GIF; null: those formats are unavailable
+    public Text.ITextBackend? Text { get; init; } // null: text layers draw nothing and cannot be edited
 }

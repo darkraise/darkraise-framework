@@ -7,6 +7,8 @@ public static class TestEngines
 {
     public static Formats.IImageCodecBackend Codecs => WindowsImaging.Codecs;
 
+    public static Text.ITextBackend Text => WindowsImaging.Text;
+
     public static EngineRuntime Create(EngineOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
