@@ -314,8 +314,7 @@ The Fable review (2026-10-09) checked every claim against the three repositories
 | 6 | Minor | `CrashDump` is already an unreleased `### Added` entry, so "Removed" contradicted it | §7 amends the Added entry instead |
 | 7 | Minor | `tools/qr-kat.ts` writes a test file into the old project and namespace | §4.3 |
 | 8 | Minor | Test-side `cref`s and comments name old test namespaces; acceptance did not check them | §4.1; §11.1 |
-| 9 | Minor | The sweep's `
-` criterion would misfire on protocol-mandated CRLF | §4.2 narrows it |
+| 9 | Minor | The sweep's CRLF criterion would misfire on protocol-mandated CRLF | §4.2 narrows it |
 | 10 | Minor | `publish.yml`'s test steps must keep `-p:Version` | §6 |
 | 11 | Minor | The Win32UI package readme was not updated | §3.4 |
 | 12 | Nit | Core is 733 tracked files and 87,367 lines; `Win32UI` tests are 762 files | §2 |
