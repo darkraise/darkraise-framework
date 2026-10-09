@@ -12,6 +12,7 @@
     <PackageTags>framework;dependency-injection;ioc;cqrs;repository;logging;jobs;cron;rest;http-client;smtp;email;telegram;html;xpath;automation;mvvm;zero-dependencies</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <WarningsAsErrors>$(WarningsAsErrors);CA1416</WarningsAsErrors>
   </PropertyGroup>
 
   <ItemGroup>
