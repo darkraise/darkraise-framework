@@ -21,10 +21,17 @@ public sealed class FontCatalogPortTests
     [Fact]
     public void TheEngineCatalogue_IsNonEmpty_AndContainsAFamilyWindowsAlwaysShips()
     {
-        var port = new EngineFontCatalogPort();
+        var port = new EngineFontCatalogPort(Darkraise.Imaging.Windows.WindowsImaging.Fonts);
 
         Assert.NotEmpty(port.Families);
         Assert.Contains("Segoe UI", port.Families);
+    }
+
+    [Fact]
+    public void Port_WithoutACatalog_OffersNoFamilies()
+    {
+        var port = new EngineFontCatalogPort(null);
+        Assert.Empty(port.Families);
     }
 
     [Fact]
@@ -32,7 +39,7 @@ public sealed class FontCatalogPortTests
     {
         // DirectWrite hands its collection back in its own order, which is not alphabetical. A picker
         // showing that order is unusable, so the sort belongs here rather than in each caller.
-        var port = new EngineFontCatalogPort();
+        var port = new EngineFontCatalogPort(Darkraise.Imaging.Windows.WindowsImaging.Fonts);
 
         Assert.Equal(port.Families.OrderBy(f => f, StringComparer.OrdinalIgnoreCase), port.Families);
         Assert.All(port.Families, f => Assert.False(string.IsNullOrWhiteSpace(f)));
@@ -43,7 +50,7 @@ public sealed class FontCatalogPortTests
     {
         // Enumeration is a COM walk of every installed family. The list cannot change while the app
         // runs, so paying for it more than once would be pure cost.
-        var port = new EngineFontCatalogPort();
+        var port = new EngineFontCatalogPort(Darkraise.Imaging.Windows.WindowsImaging.Fonts);
 
         Assert.Same(port.Families, port.Families);
     }
