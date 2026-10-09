@@ -16,7 +16,7 @@ namespace Darkraise.Imaging.Formats.Wic;
 // The returned TileDeltaSet carries the sink's fresh tile references; the caller (Task 6 OpenAsync) owns it
 // and must never discard it. WIC HRESULT failures on corrupt input are translated to MalformedFileException
 // so a raw COMException never escapes the decode contract.
-public sealed class WicDecoder(WicFactory factory)
+internal sealed class WicDecoder(WicFactory factory)
 {
     // Opens frame 0 for metadata inspection only — no pixel decode, no tile allocation. Exists so a
     // caller can ask what a file's EXIF says without paying for its image.

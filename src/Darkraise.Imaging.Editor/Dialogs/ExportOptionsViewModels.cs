@@ -16,7 +16,7 @@ public sealed class JpegOptionsViewModel : ObservableObject, IExportOptionsPane
     private int _quality = 90;
     private ChromaSubsampling _subsampling = ChromaSubsampling.Y420;
 
-    // WicEncoder maps 1-100 linearly onto 0.01-1.0 (Formats/Wic/WicEncoder.cs); 0 is out of range.
+    // The JPEG encoder maps 1-100 linearly onto 0.01-1.0; 0 is out of range.
     public int Quality
     {
         get => _quality;

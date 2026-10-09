@@ -242,8 +242,7 @@ public sealed class DocumentSurface : IDocumentSurface, IDisposable
     /// Detaches every engine subscription this surface holds and releases native resources. Called from
     /// both teardown paths because nothing disposes the surface: EditorDocument.DisposeAsync closes
     /// it and drops it, so a close-only teardown would leak the adapters' Document.Changed and
-    /// HistoryLog.Changed handlers for the lifetime of the document, and leak <see cref="_export"/>'s
-    /// WicFactory (a native COM resource) on top. Every Dispose body here is idempotent, so this is too.
+    /// HistoryLog.Changed handlers for the lifetime of the document. Every Dispose body here is idempotent, so this is too.
     /// </summary>
     private void Release()
     {
