@@ -3,7 +3,6 @@ using Darkraise.Imaging;
 using Darkraise.Imaging.Editor.Mvvm;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
-using Darkraise.Imaging.Formats.Wic;
 
 namespace Darkraise.Imaging.Editor.Dialogs;
 
