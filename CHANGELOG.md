@@ -74,6 +74,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Darkraise.Imaging.Benchmarks` (not packed): the engine's benchmark harness and its nineteen rows with
   their targets, moved from darkfoto, and `tools/bench-imaging.sh` to run them. `BenchmarkTargets.Load`
   reads several targets files, so a host measures the engine's rows beside its own.
+- `PkgPackOptions.Include`: an optional filter `PkgBuilder.BuildAsync` asks with each file's full path; a
+  file it rejects is left out of the archive and of the progress total.
 
 ### Changed
 
