@@ -52,6 +52,9 @@ public sealed class EngineRuntime : IAsyncDisposable
     /// <summary>Whether text layers render and can be edited in this runtime.</summary>
     public bool SupportsText => Text is not null;
 
+    /// <summary>The font catalog the host supplied, or null when it supplied none.</summary>
+    public Text.IFontCatalog? Fonts { get; }
+
     private readonly Timer _hygieneTimer;
     private int _disposed;
 
@@ -63,6 +66,7 @@ public sealed class EngineRuntime : IAsyncDisposable
         CodecPlugins = options.Codecs ?? [];
         SystemCodecs = options.SystemCodecs;
         Text = options.Text;
+        Fonts = options.Fonts;
         Formats.CodecRegistry.Validate(CodecPlugins);
         SessionId = Guid.NewGuid().ToString("N")[..12];
         long budget = options.MemoryBudgetBytes ?? (long)(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes * 0.70);

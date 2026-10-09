@@ -2,19 +2,16 @@ using System.Collections.Immutable;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using Darkraise.Imaging.Interop;
+using Darkraise.Imaging.Text;
 
-namespace Darkraise.Imaging.Text;
-
-public readonly record struct FontFamilyInfo(string Name);
-
-public readonly record struct FontResolution(string ResolvedFamily, bool IsSubstitute);
+namespace Darkraise.Imaging.Windows;
 
 // Lazily bound to the system font collection: no DirectWrite call happens until the first Resolve or
 // GetFamiliesAsync (NFR-02 startup). The shared factory and system collection are process-wide singletons,
 // so each catalog wraps them with CreateObjectFlags.UniqueInstance to own an independent, disposable
 // reference; disposing one catalog never invalidates another's wrapper. Transient family/font/string
 // objects are freshly created per DirectWrite call and released deterministically at the end of that call.
-public sealed class FontCatalog : IDisposable
+public sealed class WindowsFontCatalog : IFontCatalog, IDisposable
 {
     private const string DefaultUiFamily = "Segoe UI";
     private const string PreferredLocale = "en-us";
@@ -23,7 +20,7 @@ public sealed class FontCatalog : IDisposable
 
     private readonly Lazy<CatalogHandles> _handles;
 
-    public FontCatalog()
+    public WindowsFontCatalog()
     {
         _handles = new Lazy<CatalogHandles>(CreateHandles, LazyThreadSafetyMode.ExecutionAndPublication);
     }

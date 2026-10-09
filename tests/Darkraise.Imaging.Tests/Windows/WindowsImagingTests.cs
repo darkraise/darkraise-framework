@@ -44,4 +44,17 @@ public sealed class WindowsImagingTests
         Assert.Same(WindowsImaging.Text, windows.Text);
         Assert.True(windows.SupportsText);
     }
+
+    [Fact]
+    public async Task UseWindowsImaging_FillsFonts_AndTheRuntimeExposesThem()
+    {
+        Assert.Same(WindowsImaging.Fonts, new EngineOptions().UseWindowsImaging().Fonts);
+        await using var bare = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        Assert.Null(bare.Fonts);
+        await using var windows = EngineRuntime.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }.UseWindowsImaging()
+        );
+        Assert.Same(WindowsImaging.Fonts, windows.Fonts);
+        Assert.NotEmpty(await windows.Fonts!.GetFamiliesAsync(TestContext.Current.CancellationToken));
+    }
 }

@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Text;
+using Darkraise.Imaging.Windows;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Text;
@@ -10,7 +11,7 @@ public sealed class TextModelTests
     [Fact]
     public void Resolve_MissingFamily_Substitutes_WithoutThrowing_AndPreservesRequestedName()
     {
-        using var catalog = new FontCatalog();
+        using var catalog = new WindowsFontCatalog();
         var res = catalog.Resolve("No Such Font 12345", new FontWeight(400), FontStyle.Normal);
         Assert.True(res.IsSubstitute);
         Assert.False(string.IsNullOrEmpty(res.ResolvedFamily));
@@ -28,7 +29,7 @@ public sealed class TextModelTests
     [Fact]
     public void Resolve_ExactFamily_SegoeUi_IsNotSubstitute()
     {
-        using var catalog = new FontCatalog();
+        using var catalog = new WindowsFontCatalog();
         var res = catalog.Resolve("Segoe UI", new FontWeight(400), FontStyle.Normal);
         Assert.False(res.IsSubstitute);
         Assert.False(string.IsNullOrEmpty(res.ResolvedFamily));
@@ -37,7 +38,7 @@ public sealed class TextModelTests
     [Fact]
     public void Resolve_MissingWeight_ReturnsRealFont_WithoutThrowing()
     {
-        using var catalog = new FontCatalog();
+        using var catalog = new WindowsFontCatalog();
         // Weight 350 is not a named weight; the resolver must find the nearest real font, not throw.
         var res = catalog.Resolve("Segoe UI", new FontWeight(350), FontStyle.Normal);
         Assert.False(res.IsSubstitute);
@@ -47,7 +48,7 @@ public sealed class TextModelTests
     [Fact]
     public async Task GetFamiliesAsync_ReturnsNonEmpty_ContainingSegoeUi()
     {
-        using var catalog = new FontCatalog();
+        using var catalog = new WindowsFontCatalog();
         var families = await catalog.GetFamiliesAsync(TestContext.Current.CancellationToken);
         Assert.False(families.IsDefaultOrEmpty);
         Assert.Contains(families, f => f.Name == "Segoe UI");
@@ -56,7 +57,7 @@ public sealed class TextModelTests
     [Fact]
     public async Task GetFamiliesAsync_PreCancelledToken_Throws()
     {
-        using var catalog = new FontCatalog();
+        using var catalog = new WindowsFontCatalog();
         using var cts = new CancellationTokenSource();
         await cts.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await catalog.GetFamiliesAsync(cts.Token));
