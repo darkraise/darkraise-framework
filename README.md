@@ -8,8 +8,8 @@ provider packages.
 
 | Project | Description |
 | --- | --- |
-| `Darkraise` | Core library (BCL only): dependency injection, repository pattern, CQRS, logging, background jobs, REST client, SMTP, Telegram bot, HTML/XPath parsing, Windows automation, shared MVVM (`DarkraiseScreen`, conductors, `RelayCommand`), dialogs abstraction. |
-| `Darkraise.Win32UI` | Pure Win32/Direct2D desktop UI framework — 90+ themed controls, fluent builder API, draml runtime XML markup views, MVVM with convention-based View resolution, data binding, theming (light/dark, accents, surfaces, density), NativeAOT compatible. No WPF, no WinForms. |
+| `Darkraise` | Core library (BCL only): dependency injection, repository pattern, CQRS, logging, background jobs, REST client, SMTP, Telegram bot, HTML/XPath parsing, shared MVVM (`DarkraiseScreen`, conductors, `RelayCommand`), dialogs abstraction. Runs on Windows, Linux and macOS. |
+| `Darkraise.Win32UI` | Pure Win32/Direct2D desktop UI framework — 90+ themed controls, fluent builder API, draml runtime XML markup views, MVVM with convention-based View resolution, data binding, theming (light/dark, accents, surfaces, density), NativeAOT compatible. No WPF, no WinForms. Also Windows automation (input, windows, screen capture, OCR, triggers) and crash dumps. |
 | `Darkraise.WpfEx` | WPF framework: custom MVVM, runtime light/dark theming with 15 accent presets, ~1900 Lucide icons, themed control styles, dialogs. |
 | `Darkraise.DataProvider.EFCore` (+ `SqlServer` / `Postgresql` / `Sqlite` / `MySql`) | EF Core bounded-context implementation of the core repository abstractions, one package per database provider. |
 | `Darkraise.Jobs.EFCore`, `Darkraise.Logging.Serilog`, `Darkraise.Logging.OpenTelemetry`, `Darkraise.Api` | Optional integrations for job storage, logging sinks, and ASP.NET Core. |
@@ -42,7 +42,7 @@ Consumer projects can also reference the framework by `ProjectReference`:
 </ItemGroup>
 ```
 
-`Darkraise.Win32UI` targets `net10.0-windows`; the core `Darkraise` library targets `net10.0`.
+`Darkraise.Win32UI` targets `net10.0-windows`; the core `Darkraise` library targets `net10.0` and runs on Windows, Linux and macOS.
 
 ## Quickstart: a Win32UI app
 
@@ -130,7 +130,8 @@ See [docs/win32ui/getting-started.md](docs/win32ui/getting-started.md) for the f
 
 ```bash
 dotnet build "Darkraise Framework.slnx"                    # build the entire solution
-dotnet test tests/Darkraise.Tests/Darkraise.Tests.csproj   # run the test suite
+dotnet test tests/Darkraise.Tests/Darkraise.Tests.csproj                 # portable core suite (any OS)
+dotnet test tests/Darkraise.Win32UI.Tests/Darkraise.Win32UI.Tests.csproj # Win32UI suite (Windows)
 csharpier format .                                         # format (printWidth 130)
 ```
 

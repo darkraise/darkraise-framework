@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```bash
 tools/build.sh [project|solution]        # dotnet build; diagnostics printed once (MSBuild double-emits), errors never filtered
-tools/test.sh [filter] [--no-build]      # dotnet test with a timeout; failures once; leftover testhosts killed; build server shut down
+tools/test.sh [--project core|win32ui|all] [filter] [--no-build]  # dotnet test per suite with a timeout; failures once; leftover testhosts killed; build server shut down
 tools/test-imaging.sh [--project editor] [namespace] [--no-build]  # Darkraise.Imaging.Tests, or the editor's suite (Microsoft Testing Platform), one namespace shard per process
 tools/bench-imaging.sh [row ids] [--force-gate]  # the engine's benchmark rows in Release; gated only on the reference machine
 tools/capture.sh <page label|index>...   # headless PNG of demo pages (--mode dark,light --preset glass); prints the file paths
@@ -15,7 +15,7 @@ pwsh -NoProfile -File tools/orphans.ps1  # list stray darkraise processes (-Kill
 csharpier format <files>                 # standalone CLI (printWidth 130). NOT `dotnet csharpier`: no tool manifest, it fails and silently skips
 ```
 
-Raw equivalents: `dotnet build "Darkraise Framework.slnx"`, `dotnet test tests/Darkraise.Tests/Darkraise.Tests.csproj`.
+Raw equivalents: `dotnet build "Darkraise Framework.slnx"`, `dotnet test tests/Darkraise.Tests/Darkraise.Tests.csproj` (portable core), `dotnet test tests/Darkraise.Win32UI.Tests/Darkraise.Win32UI.Tests.csproj` (Win32UI, Automation, generators).
 Prefer the scripts: they encode the gotchas listed under "Testing & Build Gotchas".
 
 ## Git Workflow
@@ -43,12 +43,12 @@ branch is checked out, and the bug it fixed comes back.
 ## Testing & Build Gotchas
 
 - **Tests never create a real popup or window HWND.** Use the `*ForTest` seams (`MarkOpenForTest`, `HwndFreeOpenForTest`, `AttachSubmenuForTest`, drive handlers directly). A live HWND on an xUnit worker thread has no message pump: it leaks a ghost window per test and has crashed the machine.
-- **Exception (owner-approved 2026-10-05): Automation window tests.** `tests/Darkraise.Tests/Automation/Windows/PumpedTestWindow.cs` creates hidden, never-activated raw `CreateWindowExW` windows that its own message-pumping thread creates, destroys and joins in `Dispose`. Only test classes in the non-parallel collection `"AutomationWindows"` may use it; no other test creates an HWND.
+- **Exception (owner-approved 2026-10-05): Automation window tests.** `tests/Darkraise.Win32UI.Tests/Automation/Windows/PumpedTestWindow.cs` creates hidden, never-activated raw `CreateWindowExW` windows that its own message-pumping thread creates, destroys and joins in `Dispose`. Only test classes in the non-parallel collection `"AutomationWindows"` may use it; no other test creates an HWND.
 - Theme tests need `[Collection("ThemeManager")]`; `ThemeManager.Initialize` does not fire `TokensChanged`.
 - **Trust the test run, not the build summary.** The printed error list can omit CS1061-class errors, and MSBuild double-emits every diagnostic (raw counts are 2x). `tools/build.sh` deduplicates and never filters.
 - Kill a running demo before rebuilding it: it locks the output DLL, the copy fails silently and the stale binary keeps running.
 - After any `dotnet build`/`test`, run `dotnet build-server shutdown` (the scripts do).
-- Suite size is ~9,000 facts; run the whole suite in the background with a timeout, and a namespace filter while iterating.
+- Suite size is ~9,000 facts across the two test projects; run the whole suite in the background with a timeout, and a namespace filter while iterating.
 
 ## Win32UI Contracts (the recurring bug classes)
 
@@ -119,13 +119,13 @@ branch is checked out, and the bug it fixed comes back.
 - **Pure triggers for control states** — No Storyboards, no VisualStateManager in control templates
 
 ### Project Configuration
-- **`Nullable enable`** in all `.csproj` files; **`ImplicitUsings enable`** and **`LangVersion latest`** in all except a few outliers (the source generator omits `ImplicitUsings`; `Darkraise.Tests` omits `LangVersion`)
+- **`Nullable enable`** in all `.csproj` files; **`ImplicitUsings enable`** and **`LangVersion latest`** in all except a few outliers (the source generator omits `ImplicitUsings`; `Darkraise.Tests` and `Darkraise.Win32UI.Tests` omit `LangVersion`)
 - **File-scoped namespaces** throughout (no block-scoped namespaces)
 - **`AllowUnsafeBlocks`** only in projects doing native/Direct2D/COM interop: `Darkraise`, `Darkraise.Win32UI`, and the `Win32UIDemo` / `AutomationHelper` samples
 
 ## Project Architecture
 
-Modular .NET 10 framework. Zero third-party dependencies in core library.
+Modular .NET 10 framework. Zero third-party dependencies in core library, which is cross-platform (`net10.0`): CA1416 is an error there and `CorePortabilityTests` fails on any native import.
 
 ### Core Library (`Darkraise`)
 
@@ -135,7 +135,6 @@ Modular .NET 10 framework. Zero third-party dependencies in core library.
 - **Extensions/** - `StringExtensions`, `CollectionExtensions`, `DictionaryExtensions`, `HttpClientExtensions`, `AssemblyExtensions`, `IEnumerableExtension`, `ObjectExtensions`, `DateTimeExtensions`, `ExpressionExtensions`, `GenericExtensions`, `StreamExtensions`
 - **Helpers/** - `StringHelper`, `ByteArrayHelpers`, `TaskHelper`, `UrlHelper`, `UuidHelpers`, `PathHelper`
 - **Logging/** - `ISimpleLogger`, `ISimpleLoggerFactory`, `ILogSink`, `ILogFormatter`, `ILogEnricher`. Sinks: `SimpleConsoleSink`, `SimpleFileSink`, `SimpleDebugSink`. Formatters: `SimpleTextFormatter`, `SimpleJsonFormatter`. Builder via `LoggingRegistration`.
-- **Diagnostics/** - `CrashDump` (local minidumps: a self-dump runs a helper copy of the executable, which answers `CrashDump.HelperSwitch` through `TryRunHelper` first thing in `Main`; `TryWriteFor` dumps another process), `DumpKind`.
 - **Business/** - CQRS: `IDispatcher`, `IQueryHandler<TQuery,TResult>`, `ICommandHandler<TCommand>`. Actions: `Business<TContext>.Action<TResult>`, `BusinessActionsRegistration`. Audit: `AuditInterceptor<TAudit>`.
 - **Configurations/** - `IAppConfig<T>` / `AppConfig<T>` with `IConfigFileProvider` (`JsonConfigFileProvider`, `IniConfigFileProvider`).
 - **Translation/** - `ITranslator`, `ILanguageCodeMapper`, `Languages` (English, Russian, Vietnamese, Chinese, Japanese, Korean, French, German), `TranslationInput`, `TranslationResult`.
@@ -148,21 +147,6 @@ Modular .NET 10 framework. Zero third-party dependencies in core library.
 - **Settings/** - `IApplicationSettings<T>`, `ApplicationSettings<T>` (JSON persistence). DI: `AddApplicationSettings<T>()`.
 - **Jobs/** - Background job system: `IJob`, `IJobClient` (`EnqueueAsync`/`ScheduleAsync`/`AddRecurringAsync`/`ContinueWithAsync`), `IJobServer`, `IJobMonitor`. Cron: `CronExpression`. Storage: `IJobStorage`, `FileJobStorage`. Builder: `AddJobs()`.
 - **Games/SpaceRanger/** - Mod management (scan, compare, export), DAT file encryption/decryption. DI: `AddSpaceRanger()`.
-- **Automation/** - Low-level Windows automation primitives (zero deps):
-  - `Elements/` - `UIElement`, `UIElementFinder`, `ElementRole`, `ElementState`
-  - `Windows/` - `WindowHandle` (Find, properties, actions), `WindowFinder`, `ChildWindowFinder`, `WildcardMatcher`
-  - `Input/` - `Clipboard`, `Keyboard`, `Mouse`, `InputBlocker`, `KeyCode`, `RegisteredHotkey`
-  - `Screen/` - `ScreenCapture`, `ScreenInfo`, `ImageFinder`, `ImageData`, `PixelColor`, `ColorFinder`
-  - `Ocr/` - `IOcrEngine`, `OcrFinder`, `OcrResult`, `OcrText`, `OcrWord`
-  - `Triggers/` - `TriggerManager`, `HotkeyTrigger`, `AutotextTrigger`, `MouseTrigger`, `WindowTrigger`, `WinEventHook`
-  - `Dialog/` - `AutomationDialog` (MessageBox, input, file dialogs, color picker, font chooser)
-  - `FileSystem/` - `FileSystemHelper`, `ShortcutFile`, `SpecialFolders`, `PathName`, `FileWatcher`
-  - `Os/` - `RegistryHelper`, `Sound`, `Computer`, `OsVersion`, `UacInfo`, `Osd`, `PopupMenu`, `TrayIcon`
-  - `Process/` - `ProcessHelper`, `ProcessLauncher`, `ProcessMemory`
-  - `Interop/` - `NativeMethods.*`, `NativeConstants`, `NativeStructs`
-  - `Types/` - `AutoPoint`, `AutoRect`, `Coord`
-  - `AutomationSettings`, `AutomationWait`, `Timer`, `PerfTimer`
-- **AutomationApp/** - Higher-level automation framework: `AutomationApplicationBase`, `ScriptBase`, `ScriptScanner`, `AutomationSetup`. OCR engines, notifications, resolution-based collections.
 - **Mvvm/** - Shared, UI-framework-agnostic MVVM layer consumed by both WpfEx and Win32UI: `DarkraiseScreen` (lifecycle + `Resolve<T>`/`Logger`/`Dialog`/`IsBusy`), `IScreen`, `IConductor`, `OneActiveConductor`, `IApplicationContext`, `IUIDispatcher`, `RelayCommand`. Attributes: `[RootViewModel]`, `[ViewModel]`.
 - **Modules/** - `IRegistrationModule` for self-contained, composable DI registration units.
 - **Dialogs/** - UI-agnostic dialog abstraction (`IDialogService`, `DialogSettings`, dialog enums) shared by the WpfEx/Win32UI implementations.
@@ -185,6 +169,22 @@ Pure Win32/Direct2D desktop UI framework — zero WPF/WinForms dependencies, Nat
 - **Forms/** - Form-model infrastructure (`FormModel`) for structured form data
 - **Registration/** - `Win32UIRegistration.AddWin32UI()`
 - **Generators** (`Darkraise.Win32UI.Generators`) - Source generator project: `DruiGenerator` (`IIncrementalGenerator`) compiles `.drui` XML markup into Win32UI control trees (schema in `DruiSchema.xsd`)
+- **Diagnostics/** - `CrashDump` (local minidumps: a self-dump runs a helper copy of the executable, which answers `CrashDump.HelperSwitch` through `TryRunHelper` first thing in `Main`; `TryWriteFor` dumps another process), `DumpKind`.
+- **Automation/** - Low-level Windows automation primitives (zero deps):
+  - `Elements/` - `UIElement`, `UIElementFinder`, `ElementRole`, `ElementState`
+  - `Windows/` - `WindowHandle` (Find, properties, actions), `WindowFinder`, `ChildWindowFinder`, `WildcardMatcher`
+  - `Input/` - `Clipboard`, `Keyboard`, `Mouse`, `InputBlocker`, `KeyCode`, `RegisteredHotkey`
+  - `Screen/` - `ScreenCapture`, `ScreenInfo`, `ImageFinder`, `ImageData`, `PixelColor`, `ColorFinder`
+  - `Ocr/` - `IOcrEngine`, `OcrFinder`, `OcrResult`, `OcrText`, `OcrWord`
+  - `Triggers/` - `TriggerManager`, `HotkeyTrigger`, `AutotextTrigger`, `MouseTrigger`, `WindowTrigger`, `WinEventHook`
+  - `Dialog/` - `AutomationDialog` (MessageBox, input, file dialogs, color picker, font chooser)
+  - `FileSystem/` - `FileSystemHelper`, `ShortcutFile`, `SpecialFolders`, `PathName`, `FileWatcher`
+  - `Os/` - `RegistryHelper`, `Sound`, `Computer`, `OsVersion`, `UacInfo`, `Osd`, `PopupMenu`, `TrayIcon`
+  - `Process/` - `ProcessHelper`, `ProcessLauncher`, `ProcessMemory`
+  - `Interop/` - `NativeMethods.*`, `NativeConstants`, `NativeStructs`
+  - `Types/` - `AutoPoint`, `AutoRect`, `Coord`
+  - `AutomationSettings`, `AutomationWait`, `Timer`, `PerfTimer`
+- **AutomationApp/** - Higher-level automation framework: `AutomationApplicationBase`, `ScriptBase`, `ScriptScanner`, `AutomationSetup`. OCR engines, notifications, resolution-based collections.
 
 ### External Dependency Projects
 
@@ -209,7 +209,8 @@ Pure Win32/Direct2D desktop UI framework — zero WPF/WinForms dependencies, Nat
 
 ### Tests & Samples
 
-- **Darkraise.Tests** - xUnit tests for HTML/XPath, Jobs, Mailing, Automation, Net/Http, Telegram, SpaceRanger, plus an extensive Win32UI suite under `Win32UI/` (~89 files: controls, layout, theming, and the `CodeDisplay` editor)
+- **Darkraise.Tests** - xUnit tests for the portable core (`net10.0`): DI, HTML/XPath, Jobs, Mailing, Net/Http, Telegram, Settings, SpaceRanger, and `CorePortabilityTests`; CI runs it on Windows, Ubuntu and macOS
+- **Darkraise.Win32UI.Tests** - xUnit tests for Win32UI (controls, layout, theming, the `CodeDisplay` editor), Automation, CrashDump and the source generators (`net10.0-windows`)
 - **Darkraise.Imaging.Benchmarks** - the engine's benchmark harness and nineteen rows with their targets (`targets/imaging-benchmarks.json`), moved from darkfoto; `Darkraise.Imaging.Benchmarks.Runner` (`imaging-bench`) runs them through `tools/bench-imaging.sh`. darkfoto's `dfverify bench` measures them alongside its own rows.
 - **Darkraise.ThemeDemo** - WPF theming and UI component showcase (fonts, colors, typography, buttons, text input, selection, lists, containers, range, menus, icons, animation, dialogs, misc)
 - **Darkraise.Win32UIDemo** - Win32UI framework demo app (inputs, theming, shell navigation)
@@ -488,8 +489,8 @@ DarkraiseTheme.ResetPrimaryColor();
 ## Namespace Conventions
 
 Namespaces follow folder structure. Root: `Darkraise`. Key sub-namespaces:
-`DependencyInjection`, `DataProvider` (`.Repository`, `.Interceptor`), `Entities` (`.Tracking`), `Extensions`, `Helpers`, `Logging`, `Business` (`.Cqrs`, `.Actions`, `.Audit`), `Configurations`, `Settings`, `Modules`, `Mvvm` (`.Attributes`), `Dialogs`, `Mailing`, `Translation`, `Text` (`.Ini`, `.Structured`, `.Epub`, `.Html`+sub), `Git`, `Net` (`.Http`+sub, `.Routing`, `.Watching`, `.ProxyProviders`), `Telegram` (+sub), `Jobs` (`.Cron`, `.Storage`, `.Server`, `.Client`), `RateLimitation`, `Games.SpaceRanger` (+sub), `Automation` (+sub), `AutomationApp` (+sub).
+`DependencyInjection`, `DataProvider` (`.Repository`, `.Interceptor`), `Entities` (`.Tracking`), `Extensions`, `Helpers`, `Logging`, `Business` (`.Cqrs`, `.Actions`, `.Audit`), `Configurations`, `Settings`, `Modules`, `Mvvm` (`.Attributes`), `Dialogs`, `Mailing`, `Translation`, `Text` (`.Ini`, `.Structured`, `.Epub`, `.Html`+sub), `Git`, `Net` (`.Http`+sub, `.Routing`, `.Watching`, `.ProxyProviders`), `Telegram` (+sub), `Jobs` (`.Cron`, `.Storage`, `.Server`, `.Client`), `RateLimitation`, `Games.SpaceRanger` (+sub).
 
 WpfEx root namespace: `Darkraise.WpfEx`. Key sub-namespaces: `Theming`, `Mvvm`, `Dialogs` (`.ViewModels`, `.Views`) (types exported to root namespace via file-scoped `namespace Darkraise.WpfEx`).
 
-Win32UI root namespace: `Darkraise.Win32UI`. Key sub-namespaces: `Application`, `Controls`, `Builder`, `Layout`, `Graphics` (`.Direct2D`), `Theming`, `Mvvm`, `Binding`, `Dialogs`, `Core`, `Registration`.
+Win32UI root namespace: `Darkraise.Win32UI`. Key sub-namespaces: `Application`, `Controls`, `Builder`, `Layout`, `Graphics` (`.Direct2D`), `Theming`, `Mvvm`, `Binding`, `Dialogs`, `Core`, `Registration`, `Automation` (+sub), `AutomationApp` (+sub), `Diagnostics`.

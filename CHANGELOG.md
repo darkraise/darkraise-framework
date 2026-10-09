@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Ubuntu and macOS CI for the core: `Darkraise.Tests` runs on both on every branch build, and publishing waits
+  for it.
 - `Darkraise.Imaging`: a tiled, layered image engine (documents, layers and history, compositing and
   blend modes, colour management with a managed ICC reader, raw develop, `.dfp`, PSD and WIC formats,
   text and shapes), moved from darkfoto. Windows only, NativeAOT compatible, references only .NET; raw
@@ -64,7 +66,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Darkraise.Imaging.Editor`: `DocumentRegistry`, a ready `IEditorDocuments` with ordered documents, an
   always-registered active document, untitled numbering and one close path, and `DocumentAdoptionGuard`,
   which closes an adopted document back out of the engine when registering it throws. Moved from darkfoto.
-- `Darkraise.Diagnostics.CrashDump`: local minidumps of this process through a helper copy of the
+- `Darkraise.Win32UI.Diagnostics.CrashDump` (in `Darkraise.Win32UI`): local minidumps of this process through a helper copy of the
   executable (`TryWriteSelf`, `TryRunHelper` for the helper's own `Main`) or of another process
   (`TryWriteFor`), retrying `ERROR_PARTIAL_COPY`. Moved from darkfoto.
 - `Darkraise.Win32UI`: `ApplicationConfiguration.ForwardArguments`. With `SingleInstance`, a second launch
@@ -79,6 +81,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Breaking:** Windows automation and crash dumps moved from `Darkraise` to `Darkraise.Win32UI`, with new
+  namespaces: `Darkraise.Automation[.*]` → `Darkraise.Win32UI.Automation[.*]`, `Darkraise.AutomationApp[.*]` →
+  `Darkraise.Win32UI.AutomationApp[.*]`, `Darkraise.Diagnostics` → `Darkraise.Win32UI.Diagnostics`. A consumer of
+  these types now references `Darkraise.Win32UI`. `Darkraise` is portable: it builds and its tests pass on
+  Windows, Linux and macOS. Every package moves to 2.0.0.
 - `JobRetryAttribute.RetryBaseDelaySeconds` now defaults to `0`, meaning "no preference", rather
   than `30`. The property was previously never read, so no behaviour depended on the old
   default; keeping it would have made every `[JobRetry(n)]` job start overriding a configured
@@ -95,6 +102,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `FileFormatException`; plug-in catalogue rows and probe results report `CodecSource.Plugin`.
 - `Darkraise.Imaging`: a raw open with no raw decoder is refused before the file is read; whole decoded bands
   skip the sink's band buffer.
+
+### Removed
+
+- `Darkraise` no longer contains `Darkraise.Automation` or `Darkraise.AutomationApp`; both continue in
+  `Darkraise.Win32UI` under `Darkraise.Win32UI.*` (see Changed).
 
 ### Fixed
 

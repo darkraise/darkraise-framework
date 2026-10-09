@@ -15,13 +15,11 @@ dotnet add package Darkraise
 | Data access | `IBoundedContext`, `IRepository<T>` (extends `IQueryable<T>`), change interceptors, `ChangeSet` |
 | CQRS and business actions | `IDispatcher`, `IQueryHandler<,>`, `ICommandHandler<>`, `Business<TContext>.Action<,>`, audit interceptors |
 | Logging | `ISimpleLogger` with console, file and debug sinks, text and JSON formatters, enrichers |
-| Diagnostics | `CrashDump` — local minidumps of this process (through a helper copy of the executable, answered by `TryRunHelper` in `Main`) or of another process |
 | Background jobs | `IJobClient` / `IJobServer`, cron scheduling, recurring and continuation jobs, file-backed storage |
 | HTTP and networking | `IRestClient` with a fluent request builder, auth handlers, retry policies, proxy rotation, route tracing, DNS |
 | Mail | Raw SMTP client over `TcpClient` + `SslStream` — plaintext, STARTTLS and implicit TLS |
 | Telegram | Bot API client, update polling, command dispatch, inline keyboard builder |
 | Text | HTML parsing with XPath, INI, EPUB read/write, structured text, encryption |
-| Windows automation | Windows, elements, input, screen capture, OCR, triggers, dialogs, registry, processes |
 | MVVM | `DarkraiseScreen`, `IConductor` / `OneActiveConductor`, `RelayCommand`, `IUIDispatcher` — UI-framework agnostic |
 | Settings and config | `IApplicationSettings<T>`, `IAppConfig<T>` with JSON and INI providers |
 
@@ -77,8 +75,8 @@ var created = await client.Post("users").WithJsonBody(new { Name = "Alice" }).Wi
 
 ## Requirements
 
-Targets `net10.0` and runs anywhere .NET 10 does. The `Darkraise.Automation` namespace wraps Win32 APIs and only
-functions on Windows — the rest of the library is platform-neutral.
+Targets `net10.0` and runs on Windows, Linux and macOS. Windows automation and crash dumps live in the
+`Darkraise.Win32UI` package.
 
 ## Related packages
 
