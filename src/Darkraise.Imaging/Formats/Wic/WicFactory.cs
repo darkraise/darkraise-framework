@@ -7,7 +7,7 @@ namespace Darkraise.Imaging.Formats.Wic;
 // with a UniqueInstance RCW (the FontCatalog idiom) so disposing one factory never invalidates another.
 // COM is initialized multithreaded for the calling thread (engine MTA workers); a thread that already
 // joined a different apartment (RPC_E_CHANGED_MODE) is left as-is — WIC works from any apartment.
-public sealed class WicFactory : IDisposable
+internal sealed class WicFactory : IDisposable
 {
     private static readonly StrategyBasedComWrappers ComWrappers = new();
     private const int RpcEChangedMode = unchecked((int)0x80010106);

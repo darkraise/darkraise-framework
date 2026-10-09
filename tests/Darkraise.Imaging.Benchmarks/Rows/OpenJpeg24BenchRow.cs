@@ -1,8 +1,8 @@
 using System.Diagnostics;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Formats;
-using Darkraise.Imaging.Formats.Wic;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Windows;
 
 namespace Darkraise.Imaging.Benchmarks.Rows;
 
@@ -30,7 +30,7 @@ public sealed class OpenJpeg24BenchRow : BenchRow
     public SizeI? LastOpenedCanvasSize { get; private set; }
 
     // DISCLOSED FIDELITY GAP (doc 10 §pass-criteria, NFR-03): there is no progressive/banded-decode
-    // first-frame signal to hook -- WicDecoder.Decode is one synchronous call that blocks until full
+    // first-frame signal to hook -- the system decode is one synchronous call that blocks until full
     // decode+ingest. This row therefore measures FULL open time, a strictly stricter superset of
     // "first interactive frame." It is an honest upper-bound proxy for NFR-03, not a first-frame
     // measurement; do not read a pass here as evidence of first-frame latency.
@@ -40,9 +40,7 @@ public sealed class OpenJpeg24BenchRow : BenchRow
         byte[] pixels = GC.AllocateUninitializedArray<byte>(checked(_width * _height * 4));
         new Random(11).NextBytes(pixels);
 
-        using var factory = new WicFactory();
-        var encoder = new WicEncoder(factory);
-        byte[] jpeg = encoder.EncodeJpeg(pixels, size, quality: 90, ChromaSubsampling.Y420);
+        byte[] jpeg = WindowsImaging.Codecs.EncodeJpeg(pixels, size, quality: 90, ChromaSubsampling.Y420, MetadataCarry.None);
 
         string path = Path.Combine(Path.GetTempPath(), $"df-openbench-{Guid.NewGuid():N}.jpg");
         File.WriteAllBytes(path, jpeg);

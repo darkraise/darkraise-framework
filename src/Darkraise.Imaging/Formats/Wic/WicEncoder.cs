@@ -12,7 +12,7 @@ namespace Darkraise.Imaging.Formats.Wic;
 // JPEG quality (ImageQuality, 1-100 mapped linearly to 0.01-1.0) and chroma subsampling, and TIFF
 // compression (None/LZW/ZIP) are written through IPropertyBag2 before frame initialization. WIC HRESULT
 // failures are translated to FileFormatException so a raw COMException never escapes the encode contract.
-public sealed class WicEncoder(WicFactory factory)
+internal sealed class WicEncoder(WicFactory factory)
 {
     private static readonly StrategyBasedComWrappers ComWrappers = new();
 

@@ -2,11 +2,11 @@ using System.Diagnostics;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
-using Darkraise.Imaging.Formats.Wic;
 using Darkraise.Imaging.Ops.Paint.Inpainting;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Selections.Commands;
+using Darkraise.Imaging.Windows;
 
 namespace Darkraise.Imaging.Benchmarks.Rows;
 
@@ -102,8 +102,7 @@ public sealed class InpaintFillBenchRow : BenchRow
         new Random(17).NextBytes(pixels);
         for (int i = 3; i < pixels.Length; i += 4)
             pixels[i] = 255;
-        using var factory = new WicFactory();
-        byte[] jpeg = new WicEncoder(factory).EncodeJpeg(pixels, size, quality: 90, ChromaSubsampling.Y420);
+        byte[] jpeg = WindowsImaging.Codecs.EncodeJpeg(pixels, size, quality: 90, ChromaSubsampling.Y420, MetadataCarry.None);
         string path = Path.Combine(Path.GetTempPath(), $"df-inpaintbench-{Guid.NewGuid():N}.jpg");
         File.WriteAllBytes(path, jpeg);
         return path;
