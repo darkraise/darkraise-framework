@@ -204,10 +204,10 @@ namespace Darkraise.Imaging.Documents
 
         // THE hardened decode: a probed path in, decoded tiles out. WebP decodes through a registered
         // codec plug-in, PSD through this build's own reader, JPEG/TIFF/GIF through the host's system codecs
-        // and PNG/BMP through the engine's WIC path, but all of them run the same declared-dimension check before allocating
-        // (NFR-10) and all three raise MalformedFileException rather than a codec-specific error. Open and
-        // Place share it precisely so a second, unhardened probing path cannot appear beside it — the
-        // failure the ClipboardCodec CF_HDROP comment also guards.
+        // and PNG/BMP through the engine's WIC path, but all of them run the same declared-dimension check
+        // before allocating (NFR-10) and report a failure as a FileFormatException rather than a
+        // codec-specific error. Open and Place share it precisely so a second, unhardened probing path cannot
+        // appear beside it — the failure the ClipboardCodec CF_HDROP comment also guards.
         //
         // Ownership travels with the result: the returned TileDeltaSet carries the writer's fresh tile
         // references and the caller must adopt or release them, never discard them.
@@ -262,7 +262,14 @@ namespace Darkraise.Imaging.Documents
                 SystemDecodeResult result;
                 using (var sink = new Formats.Ingest.TileRasterSink(_runtime.Store))
                 {
-                    result = system!.Decode(bytes, probe.Format, sink, ct);
+                    try
+                    {
+                        result = system!.Decode(bytes, probe.Format, sink, ct);
+                    }
+                    catch (Exception ex) when (ex is not (OperationCanceledException or FileFormatException))
+                    {
+                        throw new FileFormatException("The system codec backend failed while decoding the file.", ex);
+                    }
                     image = sink.Complete(out systemDelta);
                 }
                 return new HardenedDecode(

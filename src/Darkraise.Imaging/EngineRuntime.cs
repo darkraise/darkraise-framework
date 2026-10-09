@@ -186,12 +186,15 @@ public sealed class EngineRuntime : IAsyncDisposable
             if (_export is not null)
                 return _export;
             lock (_wicGate)
+            {
+                ObjectDisposedException.ThrowIf(_disposed != 0, this);
                 return _export ??= new Formats.Export.ExportService(
                     SystemCodecs,
                     new Formats.Wic.WicEncoder(FactoryLocked()),
                     Color,
                     Text
                 );
+            }
         }
     }
 
