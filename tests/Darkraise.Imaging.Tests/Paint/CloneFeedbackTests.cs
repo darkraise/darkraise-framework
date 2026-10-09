@@ -139,8 +139,16 @@ public sealed class CloneFeedbackTests
 
         var reference = await StripedDoc(e);
         var baseline = reference.Revisions.Pin();
-        var compositor = new Compositor(new LayerTreeCompositeProvider(), e.Store);
-        var handler = BrushStrokeHandler.Create(baseline, new CompositeSampler(compositor), Clone(reference), compositor);
+        var compositor = new Compositor(
+            new LayerTreeCompositeProvider(global::Darkraise.Imaging.Testing.TestEngines.Text),
+            e.Store
+        );
+        var handler = BrushStrokeHandler.Create(
+            baseline,
+            new CompositeSampler(compositor, global::Darkraise.Imaging.Testing.TestEngines.Text),
+            Clone(reference),
+            compositor
+        );
         var ctx = new InteractiveContext(e.Store, baseline);
         foreach (var point in Path)
             handler.OnUpdate(InteractiveInput.Stroke(At(point)), ctx);

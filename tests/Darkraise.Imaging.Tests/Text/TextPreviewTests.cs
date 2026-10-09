@@ -237,10 +237,13 @@ public sealed class TextPreviewTests
         using var now = doc.PinForComposite();
         using var served = doc.Composite.ReadCompositeRegion(now.Revision, now.Stamp, new RectI(0, 0, 1024, 256), ct: Ct);
         using var truthCompositor = new Darkraise.Imaging.Compositing.Compositor(
-            new Darkraise.Imaging.Compositing.LayerTreeCompositeProvider(),
+            new Darkraise.Imaging.Compositing.LayerTreeCompositeProvider(global::Darkraise.Imaging.Testing.TestEngines.Text),
             e.Store
         );
-        var truthSampler = new Darkraise.Imaging.Compositing.CompositeSampler(truthCompositor);
+        var truthSampler = new Darkraise.Imaging.Compositing.CompositeSampler(
+            truthCompositor,
+            global::Darkraise.Imaging.Testing.TestEngines.Text
+        );
         using var truth = truthSampler.ReadCompositeRegion(
             now.Revision,
             truthSampler.TakeStamp(),

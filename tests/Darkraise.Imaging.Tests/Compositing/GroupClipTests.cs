@@ -42,7 +42,11 @@ public sealed class GroupClipTests
             GroupLayer.NewRoot(new SizeI(256, 256)).WithChildren(children.ToImmutableArray())
         );
         var dst = new byte[256 * 256 * 4];
-        new LayerCompositor(TileFormat.Bgra8).CompositeRootTile(rev, new TileIndex(0, 0), dst);
+        new LayerCompositor(TileFormat.Bgra8, global::Darkraise.Imaging.Testing.TestEngines.Text).CompositeRootTile(
+            rev,
+            new TileIndex(0, 0),
+            dst
+        );
         return dst;
     }
 

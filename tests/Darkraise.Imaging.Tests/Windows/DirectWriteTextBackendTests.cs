@@ -38,7 +38,13 @@ public sealed class DirectWriteTextBackendTests
         var expected = new byte[region.Width * region.Height * 4];
         var actual = new byte[expected.Length];
 
-        using (var content = new TextParametricContent(Point()))
+        using (
+            var content = new TextParametricContent(
+                Point(),
+                TextParametricContent.DefaultPpi,
+                global::Darkraise.Imaging.Testing.TestEngines.Text
+            )
+        )
             ((IBufferParametricContent)content).RasterizeToBuffer(
                 region,
                 scale,
@@ -55,7 +61,11 @@ public sealed class DirectWriteTextBackendTests
     [Fact]
     public void Metrics_PlusAnchor_IsTheContentBounds()
     {
-        using var content = new TextParametricContent(Point());
+        using var content = new TextParametricContent(
+            Point(),
+            TextParametricContent.DefaultPpi,
+            global::Darkraise.Imaging.Testing.TestEngines.Text
+        );
         using var layout = new DirectWriteTextBackend().CreateLayout(Point(), TextParametricContent.DefaultPpi);
         var m = layout.Metrics;
         Assert.Equal(content.ContentBoundsDoc, new RectD(8 + m.X, 8 + m.Y, m.Width, m.Height));

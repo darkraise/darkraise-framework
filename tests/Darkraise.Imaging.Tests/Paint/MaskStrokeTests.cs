@@ -71,7 +71,11 @@ public sealed class MaskStrokeTests
     private static ColorRgba SampleComposite(Document doc, int x, int y)
     {
         var dst = new byte[TileFormat.Bgra8.BytesPerTile];
-        new LayerCompositor(TileFormat.Bgra8).CompositeRootTile(doc.CurrentRevision, new TileIndex(x >> 8, y >> 8), dst);
+        new LayerCompositor(TileFormat.Bgra8, global::Darkraise.Imaging.Testing.TestEngines.Text).CompositeRootTile(
+            doc.CurrentRevision,
+            new TileIndex(x >> 8, y >> 8),
+            dst
+        );
         int p = (((y & 255) << 8) | (x & 255)) * 4;
         return new ColorRgba(dst[p + 2], dst[p + 1], dst[p], dst[p + 3]);
     }

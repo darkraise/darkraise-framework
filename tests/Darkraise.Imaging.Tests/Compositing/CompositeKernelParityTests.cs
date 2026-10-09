@@ -283,7 +283,7 @@ public sealed class CompositeKernelParityTests
             ColorProfileId.SRgb,
             GroupLayer.NewRoot(canvas).WithChildren(layers.ToImmutableArray())
         );
-        var comp = new LayerCompositor(format);
+        var comp = new LayerCompositor(format, global::Darkraise.Imaging.Testing.TestEngines.Text);
         var (tilesX, tilesY) = TileMath.TileCount(canvas);
         int compared = 0;
         for (int ty = 0; ty < tilesY; ty++)

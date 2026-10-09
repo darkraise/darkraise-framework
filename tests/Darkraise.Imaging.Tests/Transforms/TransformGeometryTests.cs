@@ -381,7 +381,11 @@ public sealed class TransformGeometryTests
             (id2, new PointI(50, 50), new SizeI(100, 100))
         );
 
-        var bounds = TransformGeometry.GetContentBounds(revision, ImmutableArray.Create(id1, id2));
+        var bounds = TransformGeometry.GetContentBounds(
+            revision,
+            ImmutableArray.Create(id1, id2),
+            global::Darkraise.Imaging.Testing.TestEngines.Text
+        );
 
         Assert.Equal(new RectD(0, 0, 150, 150), bounds);
     }
@@ -391,7 +395,11 @@ public sealed class TransformGeometryTests
     {
         var revision = BuildRevision((new LayerId(1), new PointI(0, 0), new SizeI(10, 10)));
         var ex = Assert.Throws<InvalidTransformException>(() =>
-            TransformGeometry.GetContentBounds(revision, ImmutableArray<LayerId>.Empty)
+            TransformGeometry.GetContentBounds(
+                revision,
+                ImmutableArray<LayerId>.Empty,
+                global::Darkraise.Imaging.Testing.TestEngines.Text
+            )
         );
         Assert.Equal(TransformErrorReason.EmptyTarget, ex.Reason);
     }
@@ -427,7 +435,11 @@ public sealed class TransformGeometryTests
         );
 
         var ex = Assert.Throws<InvalidTransformException>(() =>
-            TransformGeometry.GetContentBounds(revision, ImmutableArray.Create(emptyGroupId))
+            TransformGeometry.GetContentBounds(
+                revision,
+                ImmutableArray.Create(emptyGroupId),
+                global::Darkraise.Imaging.Testing.TestEngines.Text
+            )
         );
         Assert.Equal(TransformErrorReason.EmptyTarget, ex.Reason);
     }

@@ -186,18 +186,18 @@ public sealed class ParametricGlobalTransformTests
         var text = new TextLayer(Common(2), InkText("Hg", new PointD(20, 30)));
         var rev = Rev(store.Store, canvas, backdrop, text);
 
-        var ink = TransformGeometry.GetContentBounds(rev, ImmutableArray.Create(new LayerId(2)));
+        var ink = TransformGeometry.GetContentBounds(rev, ImmutableArray.Create(new LayerId(2)), TestEngines.Text);
         var inside = new PointD(ink.X + ink.Width / 2.0, ink.Y + ink.Height / 2.0);
 
         // Inside the text's ink bounds: the top text layer wins over the raster behind it.
-        Assert.Equal(new LayerId(2), LayerHitTest.TopmostAt(rev, inside));
+        Assert.Equal(new LayerId(2), LayerHitTest.TopmostAt(rev, inside, TestEngines.Text));
         // Well outside the ink bounds: the pick falls through to the opaque backdrop.
-        Assert.Equal(new LayerId(1), LayerHitTest.TopmostAt(rev, new PointD(195, 118)));
+        Assert.Equal(new LayerId(1), LayerHitTest.TopmostAt(rev, new PointD(195, 118), TestEngines.Text));
 
         // Invisible text is not selectable: the pick falls through to the backdrop even inside its ink.
         var invisibleText = new TextLayer(Common(2, visible: false), InkText("Hg", new PointD(20, 30)));
         var revInvisible = Rev(store.Store, canvas, backdrop, invisibleText);
-        Assert.Equal(new LayerId(1), LayerHitTest.TopmostAt(revInvisible, inside));
+        Assert.Equal(new LayerId(1), LayerHitTest.TopmostAt(revInvisible, inside, TestEngines.Text));
     }
 
     // ── Facet C: canvas Cw90 rotates the text; four Cw90s return to a bit-identical composite ─────
@@ -255,14 +255,14 @@ public sealed class ParametricGlobalTransformTests
         var doc = await NewDoc(e, new SizeI(200, 120));
         var id = await AddText(doc, new PointD(20, 30), 40, "Hg");
 
-        var inkBefore = TransformGeometry.GetContentBounds(doc.CurrentRevision, ImmutableArray.Create(id));
+        var inkBefore = TransformGeometry.GetContentBounds(doc.CurrentRevision, ImmutableArray.Create(id), TestEngines.Text);
 
         var result = await doc.ExecuteAsync(new ResizeImageCommand(new SizeI(400, 240), ResampleFilter.Bicubic), null, Ct);
         Assert.True(result.Succeeded);
         Assert.IsType<TextLayer>(doc.CurrentRevision.FindLayer(id)); // still parametric
         Assert.Equal(new SizeI(400, 240), doc.CurrentRevision.CanvasSize);
 
-        var inkAfter = TransformGeometry.GetContentBounds(doc.CurrentRevision, ImmutableArray.Create(id));
+        var inkAfter = TransformGeometry.GetContentBounds(doc.CurrentRevision, ImmutableArray.Create(id), TestEngines.Text);
         Assert.InRange(inkAfter.Width, inkBefore.Width * 2 - 3, inkBefore.Width * 2 + 3);
         Assert.InRange(inkAfter.Height, inkBefore.Height * 2 - 3, inkBefore.Height * 2 + 3);
 

@@ -75,7 +75,11 @@ public sealed class RasterizeLayerCommandTests
     {
         const int T = TileFormat.TileSize;
         var buffer = new byte[T * T * 4];
-        new LayerCompositor(TileFormat.Bgra8).CompositeRootTile(revision, new TileIndex(0, 0), buffer);
+        new LayerCompositor(TileFormat.Bgra8, global::Darkraise.Imaging.Testing.TestEngines.Text).CompositeRootTile(
+            revision,
+            new TileIndex(0, 0),
+            buffer
+        );
         var canvas = new byte[Px * Px * 4];
         for (int y = 0; y < Px; y++)
             Array.Copy(buffer, y * T * 4, canvas, y * Px * 4, Px * 4);
@@ -321,13 +325,21 @@ public sealed class RasterizeLayerCommandTests
 
         const int T = TileFormat.TileSize;
         var wide = new byte[T * T * 4];
-        new LayerCompositor(TileFormat.Bgra8).CompositeRootTile(doc.CurrentRevision, new TileIndex(0, 0), wide);
+        new LayerCompositor(TileFormat.Bgra8, global::Darkraise.Imaging.Testing.TestEngines.Text).CompositeRootTile(
+            doc.CurrentRevision,
+            new TileIndex(0, 0),
+            wide
+        );
         Assert.True(MarginInk(wide), "the fixture must overhang, or this pins nothing");
 
         await doc.ExecuteAsync(new RasterizeLayerCommand(id), null, ct);
 
         var after = new byte[T * T * 4];
-        new LayerCompositor(TileFormat.Bgra8).CompositeRootTile(doc.CurrentRevision, new TileIndex(0, 0), after);
+        new LayerCompositor(TileFormat.Bgra8, global::Darkraise.Imaging.Testing.TestEngines.Text).CompositeRootTile(
+            doc.CurrentRevision,
+            new TileIndex(0, 0),
+            after
+        );
         Assert.False(MarginInk(after)); // the overhang is gone; the canvas itself is unchanged
         Assert.Equal(Composite(doc.CurrentRevision), Composite(doc.CurrentRevision));
     }

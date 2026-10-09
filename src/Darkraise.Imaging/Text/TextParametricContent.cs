@@ -15,17 +15,17 @@ public sealed class TextParametricContent : IParametricContent, IBufferParametri
 
     private readonly TextContent _content;
     private readonly double _ppi;
-    private readonly ITextBackend _text;
+    private readonly ITextBackend? _text;
     private readonly int _contentVersion;
     private readonly Lock _boundsGate = new();
     private RectD? _bounds;
 
-    public TextParametricContent(TextContent content, double ppi = DefaultPpi, ITextBackend? text = null)
+    public TextParametricContent(TextContent content, double ppi, ITextBackend? text)
     {
         ArgumentNullException.ThrowIfNull(content);
         _content = content;
         _ppi = ppi;
-        _text = text ?? Windows.WindowsImaging.Text;
+        _text = text;
         _contentVersion = content.GetHashCode();
     }
 
@@ -47,6 +47,8 @@ public sealed class TextParametricContent : IParametricContent, IBufferParametri
     public void Rasterize(in ContentRasterRequest request)
     {
         request.Ct.ThrowIfCancellationRequested();
+        if (_text is null)
+            return;
         using var layout = _text.CreateLayout(_content, _ppi);
         layout.Rasterize(request);
     }
@@ -64,12 +66,19 @@ public sealed class TextParametricContent : IParametricContent, IBufferParametri
         ct.ThrowIfCancellationRequested();
         if (region.IsEmpty)
             return;
+        if (_text is null)
+        {
+            dest.Clear();
+            return;
+        }
         using var layout = _text.CreateLayout(_content, _ppi);
         layout.RasterizeToBuffer(region, scale, dest, format, ct);
     }
 
     private RectD ComputeBounds()
     {
+        if (_text is null)
+            return default;
         using var layout = _text.CreateLayout(_content, _ppi);
         var m = layout.Metrics;
         return new RectD(_content.Anchor.X + m.X, _content.Anchor.Y + m.Y, m.Width, m.Height);

@@ -31,7 +31,10 @@ public sealed class ColorSamplerTests
     }
 
     private static CompositeSampler NewCompositeSampler(TileStore store) =>
-        new(new Compositor(new LayerTreeCompositeProvider(), store));
+        new(
+            new Compositor(new LayerTreeCompositeProvider(global::Darkraise.Imaging.Testing.TestEngines.Text), store),
+            global::Darkraise.Imaging.Testing.TestEngines.Text
+        );
 
     private static ulong PackBgra8(ColorRgba c) => (ulong)c.B | ((ulong)c.G << 8) | ((ulong)c.R << 16) | ((ulong)c.A << 24);
 

@@ -76,7 +76,10 @@ internal sealed class PreviewCompositeHarness(TileStore store)
 
     public byte[] Composite(DocumentRevision revision, int level, TileIndex tile)
     {
-        using var compositor = new Compositor(new LayerTreeCompositeProvider(), Store);
+        using var compositor = new Compositor(
+            new LayerTreeCompositeProvider(global::Darkraise.Imaging.Testing.TestEngines.Text),
+            Store
+        );
         using var lease = compositor.CompositeTile(
             revision,
             compositor.TakeStamp(),
@@ -88,7 +91,12 @@ internal sealed class PreviewCompositeHarness(TileStore store)
     }
 
     public static byte[] Derive(DocumentRevision revision, int level, TileIndex tile) =>
-        DeriveCore(new LayerCompositor(revision.Format), revision, level, tile);
+        DeriveCore(
+            new LayerCompositor(revision.Format, global::Darkraise.Imaging.Testing.TestEngines.Text),
+            revision,
+            level,
+            tile
+        );
 
     private static byte[] DeriveCore(LayerCompositor lc, DocumentRevision rev, int level, TileIndex tile)
     {

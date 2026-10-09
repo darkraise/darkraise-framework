@@ -130,7 +130,7 @@ public static class TransformGeometry
     private const double PivotEpsilonRelative = 1e-9;
     private const double AngleZeroEpsilon = 1e-9;
 
-    public static RectD GetContentBounds(DocumentRevision revision, ImmutableArray<LayerId> targets, ITextBackend? text = null)
+    public static RectD GetContentBounds(DocumentRevision revision, ImmutableArray<LayerId> targets, ITextBackend? text)
     {
         ArgumentNullException.ThrowIfNull(revision);
         if (targets.IsDefaultOrEmpty)

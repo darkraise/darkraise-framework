@@ -46,7 +46,11 @@ public sealed class ShapePreviewTests
     private static ColorRgba SampleAt(Document doc, int x, int y)
     {
         var buffer = new byte[TileFormat.TileSize * TileFormat.TileSize * 4];
-        new LayerCompositor(TileFormat.Bgra8).CompositeRootTile(doc.CurrentRevision, new TileIndex(0, 0), buffer);
+        new LayerCompositor(TileFormat.Bgra8, global::Darkraise.Imaging.Testing.TestEngines.Text).CompositeRootTile(
+            doc.CurrentRevision,
+            new TileIndex(0, 0),
+            buffer
+        );
         int i = ((y * TileFormat.TileSize) + x) * 4;
         return new ColorRgba(buffer[i + 2], buffer[i + 1], buffer[i], buffer[i + 3]);
     }

@@ -78,7 +78,7 @@ public sealed class PyramidTests
             ColorProfileId.SRgb,
             root
         );
-        var comp = new Compositor(new LayerTreeCompositeProvider(), store);
+        var comp = new Compositor(new LayerTreeCompositeProvider(global::Darkraise.Imaging.Testing.TestEngines.Text), store);
         using var lease = comp.CompositeTile(
             rev,
             comp.TakeStamp(),

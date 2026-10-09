@@ -69,7 +69,7 @@ public sealed class LayerCompositorTests
     {
         var store = TileStore.CreateForTests(1L << 30);
         var rev = Rev(store, Fill(1, store, 255, 0, 0, 255), Fill(2, store, 0, 0, 255, 255));
-        var comp = new LayerCompositor(TileFormat.Bgra8);
+        var comp = new LayerCompositor(TileFormat.Bgra8, global::Darkraise.Imaging.Testing.TestEngines.Text);
         var dst = new byte[256 * 256 * 4];
         Assert.True(comp.CompositeRootTile(rev, new TileIndex(0, 0), dst));
         Assert.Equal(0, dst[0]); // B
@@ -82,7 +82,7 @@ public sealed class LayerCompositorTests
     {
         var store = TileStore.CreateForTests(1L << 30);
         var rev = Rev(store, Fill(1, store, 0, 0, 0, 255), Fill(2, store, 255, 255, 255, 255, 0.5f));
-        var comp = new LayerCompositor(TileFormat.Bgra8);
+        var comp = new LayerCompositor(TileFormat.Bgra8, global::Darkraise.Imaging.Testing.TestEngines.Text);
         var dst = new byte[256 * 256 * 4];
         comp.CompositeRootTile(rev, new TileIndex(0, 0), dst);
         Assert.InRange(dst[0], 127, 128);
@@ -92,7 +92,7 @@ public sealed class LayerCompositorTests
     public void EmptyCanvas_ReturnsFalse()
     {
         var store = TileStore.CreateForTests(1L << 30);
-        var comp = new LayerCompositor(TileFormat.Bgra8);
+        var comp = new LayerCompositor(TileFormat.Bgra8, global::Darkraise.Imaging.Testing.TestEngines.Text);
         Assert.False(comp.CompositeRootTile(Rev(store), new TileIndex(0, 0), new byte[256 * 256 * 4]));
     }
 
@@ -153,7 +153,7 @@ public sealed class LayerCompositorTests
             new PointI(0, 0)
         );
         var rev = Rev(store, canvas, ColorDepth.Bpc8, layer);
-        var comp = new LayerCompositor(TileFormat.Bgra8);
+        var comp = new LayerCompositor(TileFormat.Bgra8, global::Darkraise.Imaging.Testing.TestEngines.Text);
 
         var left = new byte[256 * 256 * 4];
         Assert.False(comp.CompositeRootTile(rev, new TileIndex(0, 0), left)); // fully masked out
@@ -175,7 +175,7 @@ public sealed class LayerCompositorTests
         var bottom = Fill(1, store, 255, 0, 0, 255, format: TileFormat.Bgra16); // opaque blue
         var top = Fill(2, store, 0, 0, 255, 255, format: TileFormat.Bgra16); // opaque red
         var rev = Rev(store, new SizeI(256, 256), ColorDepth.Bpc16, bottom, top);
-        var comp = new LayerCompositor(TileFormat.Bgra16);
+        var comp = new LayerCompositor(TileFormat.Bgra16, global::Darkraise.Imaging.Testing.TestEngines.Text);
 
         var dst = new byte[256 * 256 * 4 * 2];
         Assert.True(comp.CompositeRootTile(rev, new TileIndex(0, 0), dst));
@@ -209,7 +209,7 @@ public sealed class LayerCompositorTests
             ),
             TextContent.Empty
         );
-        var comp = new LayerCompositor(TileFormat.Bgra8);
+        var comp = new LayerCompositor(TileFormat.Bgra8, global::Darkraise.Imaging.Testing.TestEngines.Text);
 
         var withText = new byte[256 * 256 * 4];
         Assert.True(comp.CompositeRootTile(Rev(store, raster, text), new TileIndex(0, 0), withText));
@@ -245,7 +245,7 @@ public sealed class LayerCompositorTests
             ImmutableArray.Create<LayerNode>(raster)
         );
         var rev = Rev(store, Fill(3, store, 0, 0, 0, 255), group); // opaque black backdrop
-        var comp = new LayerCompositor(TileFormat.Bgra8);
+        var comp = new LayerCompositor(TileFormat.Bgra8, global::Darkraise.Imaging.Testing.TestEngines.Text);
         var dst = new byte[256 * 256 * 4];
 
         comp.CompositeRootTile(rev, new TileIndex(0, 0), dst);
@@ -278,7 +278,7 @@ public sealed class LayerCompositorTests
             ),
             ImmutableArray.Create<LayerNode>(multiplyRaster)
         );
-        var comp = new LayerCompositor(TileFormat.Bgra8);
+        var comp = new LayerCompositor(TileFormat.Bgra8, global::Darkraise.Imaging.Testing.TestEngines.Text);
 
         var grouped = new byte[256 * 256 * 4];
         comp.CompositeRootTile(Rev(store, backdrop, group), new TileIndex(0, 0), grouped);
@@ -326,7 +326,7 @@ public sealed class LayerCompositorTests
             new PointI(100, 100)
         );
         var rev = Rev(store, canvas, ColorDepth.Bpc8, layer);
-        var comp = new LayerCompositor(TileFormat.Bgra8);
+        var comp = new LayerCompositor(TileFormat.Bgra8, global::Darkraise.Imaging.Testing.TestEngines.Text);
 
         var dst = new byte[256 * 256 * 4];
         Assert.True(comp.CompositeRootTile(rev, new TileIndex(1, 1), dst));

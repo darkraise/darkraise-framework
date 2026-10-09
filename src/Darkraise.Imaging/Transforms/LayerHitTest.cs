@@ -12,12 +12,7 @@ namespace Darkraise.Imaging.Transforms;
 // the first hit wins, so a stack is probed from the visually front-most layer backward.
 public static class LayerHitTest
 {
-    public static LayerId? TopmostAt(
-        DocumentRevision revision,
-        PointD documentPoint,
-        ITextBackend? text = null,
-        byte alphaThreshold = 1
-    )
+    public static LayerId? TopmostAt(DocumentRevision revision, PointD documentPoint, ITextBackend? text, byte alphaThreshold = 1)
     {
         ArgumentNullException.ThrowIfNull(revision);
         // Document point maps to the integer canvas pixel that contains it (floor); a sub-pixel point

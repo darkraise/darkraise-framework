@@ -35,7 +35,7 @@ public sealed class LevelAwareProviderTests
     [Fact]
     public void ARevisionWithoutAPreviewDeclinesEveryLevel()
     {
-        ICompositeProvider provider = new LayerTreeCompositeProvider();
+        ICompositeProvider provider = new LayerTreeCompositeProvider(global::Darkraise.Imaging.Testing.TestEngines.Text);
         var revision = DocumentRevision.CreateInitial(
             new RevisionId(0),
             new SizeI(256, 256),

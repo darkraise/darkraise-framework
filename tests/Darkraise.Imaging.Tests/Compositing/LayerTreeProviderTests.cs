@@ -42,7 +42,13 @@ public sealed class LayerTreeProviderTests
             GroupLayer.NewRoot(new SizeI(256, 256)).WithChildren(ImmutableArray.Create<LayerNode>(bg))
         );
         var dst = new byte[256 * 256 * 4];
-        Assert.True(new LayerTreeCompositeProvider().RenderBaseTile(rev, new TileIndex(0, 0), dst));
+        Assert.True(
+            new LayerTreeCompositeProvider(global::Darkraise.Imaging.Testing.TestEngines.Text).RenderBaseTile(
+                rev,
+                new TileIndex(0, 0),
+                dst
+            )
+        );
         Assert.Equal(255, dst[2]); // R
     }
 
