@@ -63,7 +63,11 @@ public sealed class DfpMetadataRoundTripTests
 
             await using var reopened = NewEngine();
             var result = await reopened.Documents.OpenAsync(dfp, ct: Ct);
-            var service = new Darkraise.Imaging.Formats.Export.ExportService(new WicEncoder(new WicFactory()), reopened.Color);
+            var service = new Darkraise.Imaging.Formats.Export.ExportService(
+                Darkraise.Imaging.Testing.TestEngines.Codecs,
+                new WicEncoder(new WicFactory()),
+                reopened.Color
+            );
 
             await service.ExportAsync(
                 result.Document.CurrentRevision,

@@ -133,6 +133,7 @@ public sealed class EngineRuntime : IAsyncDisposable
     private Formats.Wic.WicDecoder? _wicDecoder;
 
     private Formats.Clipboard.ClipboardCodec? _clipboard;
+    private Formats.Export.ExportService? _export;
 
     // The one COM imaging factory this runtime will ever own, shared by the decoder and the clipboard
     // codec: DisposeAsync releases a single _wicFactory, so whichever consumer arrives first creates it
@@ -163,6 +164,22 @@ public sealed class EngineRuntime : IAsyncDisposable
                 return _clipboard;
             lock (_wicGate)
                 return _clipboard ??= new Formats.Clipboard.ClipboardCodec(FactoryLocked(), Store);
+        }
+    }
+
+    /// <summary>The runtime's export pipeline: PNG through the engine, JPEG and TIFF through <see cref="SystemCodecs"/>.</summary>
+    public Formats.Export.ExportService Export
+    {
+        get
+        {
+            if (_export is not null)
+                return _export;
+            lock (_wicGate)
+                return _export ??= new Formats.Export.ExportService(
+                    SystemCodecs,
+                    new Formats.Wic.WicEncoder(FactoryLocked()),
+                    Color
+                );
         }
     }
 

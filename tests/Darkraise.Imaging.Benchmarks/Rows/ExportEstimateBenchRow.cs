@@ -2,7 +2,6 @@ using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
-using Darkraise.Imaging.Formats.Wic;
 using Darkraise.Imaging.Testing;
 
 namespace Darkraise.Imaging.Benchmarks.Rows;
@@ -39,8 +38,7 @@ public sealed class ExportEstimateBenchRow : BenchRow
             engine = global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions());
             var doc = ReferenceDocumentFactory.CreateAsync(_kind, engine).GetAwaiter().GetResult();
 
-            using var factory = new WicFactory();
-            var svc = new ExportService(new WicEncoder(factory), engine.Color);
+            var svc = engine.Export;
             var settings = new ExportSettings(
                 FileFormat.Png,
                 new PngOptions(PixelDepthOption.Bpc8, Alpha: true),
