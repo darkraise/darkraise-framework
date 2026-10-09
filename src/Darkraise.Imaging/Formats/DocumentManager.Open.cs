@@ -203,8 +203,8 @@ namespace Darkraise.Imaging.Documents
         }
 
         // THE hardened decode: a probed path in, decoded tiles out. WebP decodes through a registered
-        // codec plug-in, PSD through this build's own reader, everything else through in-box WIC, but
-        // all three run the same declared-dimension check before allocating
+        // codec plug-in, PSD through this build's own reader, JPEG/TIFF/GIF through the host's system codecs
+        // and PNG/BMP through the engine's WIC path, but all of them run the same declared-dimension check before allocating
         // (NFR-10) and all three raise MalformedFileException rather than a codec-specific error. Open and
         // Place share it precisely so a second, unhardened probing path cannot appear beside it — the
         // failure the ClipboardCodec CF_HDROP comment also guards.
@@ -219,7 +219,11 @@ namespace Darkraise.Imaging.Documents
         )
         {
             var plugin = Codecs.PluginFor(probe.Format, probe.PluginId);
-            if (plugin is null && probe.Format != FileFormat.Psd && !IsWicDecodable(probe.Format))
+            var system = _runtime.SystemCodecs;
+            // PNG and BMP stay the engine's own even if a backend lists them (spec §3.4).
+            bool systemDecodes =
+                !IsWicDecodable(probe.Format) && system is not null && system.DecodeFormats.Contains(probe.Format);
+            if (plugin is null && probe.Format != FileFormat.Psd && !IsWicDecodable(probe.Format) && !systemDecodes)
                 throw new CodecUnavailableException($"No decoder is available for {probe.Format} in this build.");
 
             byte[] bytes = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
@@ -251,14 +255,30 @@ namespace Darkraise.Imaging.Documents
                 return new HardenedDecode(psd, psdDelta, FrameCount: 1, MetadataBlocks: default, Blocks: default);
             }
 
+            if (systemDecodes)
+            {
+                Formats.DecodedImage image;
+                TileDeltaSet systemDelta;
+                SystemDecodeResult result;
+                using (var sink = new Formats.Ingest.TileRasterSink(_runtime.Store))
+                {
+                    result = system!.Decode(bytes, probe.Format, sink, ct);
+                    image = sink.Complete(out systemDelta);
+                }
+                return new HardenedDecode(
+                    image with
+                    {
+                        IccProfile = result.IccProfile,
+                    },
+                    systemDelta,
+                    result.FrameCount,
+                    result.MetadataCarrier,
+                    result.Blocks
+                );
+            }
+
             var decoded = _runtime.WicDecoder.Decode(bytes, _runtime.Store, out int frameCount, out var delta);
-            return new HardenedDecode(
-                decoded,
-                delta,
-                frameCount,
-                ExtractMetadata(bytes, probe.Format),
-                ExtractBlocks(bytes, probe.Format)
-            );
+            return new HardenedDecode(decoded, delta, frameCount, default, ExtractBlocks(bytes, probe.Format));
         }
 
         // The .dfp open path (doc 10 §Open flow): unlike the WIC path, the container carries the whole
@@ -502,45 +522,12 @@ namespace Darkraise.Imaging.Documents
             }
         }
 
-        // Lifts the source's EXIF/GPS/XMP into a standalone carrier the document then owns (FR-FILE-12,
-        // owner decision 2026-08-09). Only JPEG and TIFF have a block grammar to lift from; every other
-        // container yields nothing, and export warns rather than pretending it preserved something.
-        // Best-effort throughout: metadata must never fail an open.
-        private ReadOnlyMemory<byte> ExtractMetadata(byte[] bytes, FileFormat format)
-        {
-            Guid container = format switch
-            {
-                FileFormat.Jpeg => Formats.Wic.Wic.ContainerFormatJpeg,
-                FileFormat.Tiff => Formats.Wic.Wic.ContainerFormatTiff,
-                _ => Guid.Empty,
-            };
-            if (container == Guid.Empty)
-            {
-                return default;
-            }
-            try
-            {
-                // Ask the SOURCE whether it has anything, rather than inferring it from the carrier's
-                // size: the carrier is an encoded 1x1 image and is never byte-empty, so a document with
-                // no metadata would otherwise look like one whose metadata was about to be lost.
-                if (!_runtime.WicDecoder.ReadFrameMetadata<bool>(bytes, Formats.Wic.WicMetadata.HasAnyBlocks))
-                {
-                    return default;
-                }
-                return _runtime.WicEncoder.ExtractMetadataCarrier(bytes, container);
-            }
-            catch (FileFormatException)
-            {
-                return default;
-            }
-        }
-
         // The source's EXIF and XMP as RAW BLOCKS, which is what the .dfp container's metadata entries
         // are specified to hold — our carrier is an implementation detail and means nothing to another
         // tool. Best-effort: metadata must never fail an open.
         private MetadataBlocks ExtractBlocks(byte[] bytes, FileFormat format)
         {
-            if (format is not (FileFormat.Jpeg or FileFormat.Tiff or FileFormat.Png))
+            if (format != FileFormat.Png)
             {
                 return default;
             }
@@ -605,10 +592,7 @@ namespace Darkraise.Imaging.Documents
             );
         }
 
-        // WIC in-box decode covers JPEG/PNG/TIFF/BMP/GIF. WebP decodes above through a registered plug-in
-        // and PSD through this build's own reader, so neither belongs in this list; anything else the probe recognizes but no
-        // codec here can read is reported unavailable rather than handed to WIC as an unknown container.
-        private static bool IsWicDecodable(FileFormat format) =>
-            format is FileFormat.Jpeg or FileFormat.Png or FileFormat.Tiff or FileFormat.Bmp or FileFormat.Gif;
+        // PNG and BMP stay on the engine's own WIC path; JPEG/TIFF/GIF go to EngineOptions.SystemCodecs.
+        private static bool IsWicDecodable(FileFormat format) => format is FileFormat.Png or FileFormat.Bmp;
     }
 }

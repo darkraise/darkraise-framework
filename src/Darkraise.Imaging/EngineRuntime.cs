@@ -131,7 +131,6 @@ public sealed class EngineRuntime : IAsyncDisposable
     private readonly Lock _wicGate = new();
     private Formats.Wic.WicFactory? _wicFactory;
     private Formats.Wic.WicDecoder? _wicDecoder;
-    private Formats.Wic.WicEncoder? _wicEncoder;
 
     private Formats.Clipboard.ClipboardCodec? _clipboard;
 
@@ -148,19 +147,6 @@ public sealed class EngineRuntime : IAsyncDisposable
                 return _wicDecoder;
             lock (_wicGate)
                 return _wicDecoder ??= new Formats.Wic.WicDecoder(FactoryLocked());
-        }
-    }
-
-    // Shares the one factory exactly as the decoder does. The open path needs an encoder to lift a
-    // source's metadata blocks into the standalone carrier the document then owns (FR-FILE-12).
-    internal Formats.Wic.WicEncoder WicEncoder
-    {
-        get
-        {
-            if (_wicEncoder is not null)
-                return _wicEncoder;
-            lock (_wicGate)
-                return _wicEncoder ??= new Formats.Wic.WicEncoder(FactoryLocked());
         }
     }
 

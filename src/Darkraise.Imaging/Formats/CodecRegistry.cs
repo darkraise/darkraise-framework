@@ -1,11 +1,6 @@
 using System.Collections.Immutable;
-using System.Diagnostics.CodeAnalysis;
-using System.Runtime.InteropServices;
-using System.Runtime.InteropServices.Marshalling;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Formats.Hardening;
-using Darkraise.Imaging.Formats.Wic;
-using WicNative = Darkraise.Imaging.Formats.Wic.Wic;
 
 namespace Darkraise.Imaging.Formats;
 
@@ -48,17 +43,22 @@ public sealed class CodecRegistry
     ];
 
     private readonly ImmutableArray<IImageCodecPlugin> _plugins;
+    private readonly IImageCodecBackend? _systemCodecs;
 
     public CodecRegistry()
         : this([]) { }
 
     public CodecRegistry(IEnumerable<IImageCodecPlugin> plugins)
+        : this(plugins, null) { }
+
+    public CodecRegistry(IEnumerable<IImageCodecPlugin> plugins, IImageCodecBackend? systemCodecs)
     {
         ArgumentNullException.ThrowIfNull(plugins);
         var list = plugins.ToImmutableArray();
         var builtIn = BuildDescriptors();
         Validate(list, builtIn);
         _plugins = list;
+        _systemCodecs = systemCodecs;
         All = Compose(builtIn, list);
     }
 
@@ -258,17 +258,12 @@ public sealed class CodecRegistry
         return (ushort)(b[0] | (b[1] << 8));
     }
 
-    [SuppressMessage(
-        "Performance",
-        "CA1822:Mark members as static",
-        Justification = "Part of the CodecRegistry instance API (callers write Documents.Codecs.QueryStoreCodecs)."
-    )]
     public IReadOnlyList<StoreCodecStatus> QueryStoreCodecs()
     {
         // HEIC (.heic) and AVIF (.avif) both live in the HEIF container; WIC exposes no distinct AVIF
         // container GUID, so a single HEIF-decoder probe tells us whether the container path is present.
         // The AV1-vs-HEVC distinction is which Store extension is installed — reported via Requirement.
-        bool heif = HeifDecoderInstalled();
+        bool heif = _systemCodecs?.IsHeifDecoderInstalled() ?? false;
         return
         [
             new StoreCodecStatus(FileFormat.Heic, heif, "9NMZLZ57R3T7", heif ? null : "HEVC Video Extensions"),
@@ -331,46 +326,6 @@ public sealed class CodecRegistry
         bool riff = reader.ReadBytes(4).SequenceEqual("RIFF"u8);
         reader.Skip(4); // RIFF chunk size — not part of the identity
         return riff && reader.ReadBytes(4).SequenceEqual("WEBP"u8);
-    }
-
-    private static bool HeifDecoderInstalled()
-    {
-        WicFactory? factory = null;
-        try
-        {
-            factory = new WicFactory();
-            return TryCreateDecoder(factory, WicNative.ContainerFormatHeif);
-        }
-        catch (Exception ex) when (ex is COMException or InvalidOperationException)
-        {
-            return false; // no WIC / COM unavailable => report not installed, never throw from a query
-        }
-        finally
-        {
-            factory?.Dispose();
-        }
-    }
-
-    // CreateDecoder on a container GUID succeeds only when a decoder for that container is registered
-    // (WINCODEC_ERR_COMPONENTNOTFOUND otherwise), so it is the dependency-free "is this codec installed?"
-    // probe — no registry scraping, no stream.
-    private static bool TryCreateDecoder(WicFactory factory, Guid container)
-    {
-        IWICBitmapDecoder? decoder = null;
-        try
-        {
-            int hr = factory.Factory.CreateDecoder(container, 0, out decoder);
-            return hr >= 0 && decoder is not null;
-        }
-        catch (COMException)
-        {
-            return false;
-        }
-        finally
-        {
-            if (decoder is not null)
-                ((ComObject)(object)decoder).FinalRelease();
-        }
     }
 
     private static ImmutableArray<CodecDescriptor> BuildDescriptors() =>
