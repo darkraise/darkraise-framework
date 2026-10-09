@@ -10,7 +10,8 @@ namespace Darkraise.Imaging.Tests.Text;
 
 public sealed class TextEditSessionTests
 {
-    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() =>
+        global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static Task<Document> NewDoc(EngineRuntime e, CancellationToken ct) =>
         e.Documents.CreateAsync(new SizeI(400, 200), 72, ColorDepth.Bpc8, ColorProfileId.SRgb, BackgroundFill.Transparent, ct);

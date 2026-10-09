@@ -18,7 +18,8 @@ internal static class InpaintTestDocs
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    internal static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    internal static EngineRuntime NewEngine() =>
+        global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     internal static LayerCommon Common(uint id, LayerLocks locks = LayerLocks.None) =>
         new(new LayerId(id), $"L{id}", true, 1f, 1f, BlendMode.Normal, locks, false, null, LayerEffectStack.Empty, id);

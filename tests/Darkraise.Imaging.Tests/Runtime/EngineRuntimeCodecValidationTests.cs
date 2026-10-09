@@ -20,7 +20,7 @@ public sealed class EngineRuntimeCodecValidationTests
         try
         {
             Assert.Throws<ArgumentException>(() =>
-                EngineRuntime.Create(
+                global::Darkraise.Imaging.Testing.TestEngines.Create(
                     new EngineOptions
                     {
                         ScratchDirectory = dir,

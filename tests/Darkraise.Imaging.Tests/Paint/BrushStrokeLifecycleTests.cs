@@ -17,7 +17,8 @@ public sealed class BrushStrokeLifecycleTests
     // run.
     private static readonly TimeSpan Bound = TimeSpan.FromSeconds(30);
 
-    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() =>
+        global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static Task<Document> NewDoc(EngineRuntime e) =>
         e.Documents.CreateAsync(new SizeI(512, 512), 72, ColorDepth.Bpc8, ColorProfileId.SRgb, BackgroundFill.White, Ct);

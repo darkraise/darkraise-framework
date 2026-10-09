@@ -55,7 +55,8 @@ public sealed class SurfaceOwnershipHandoffTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() =>
+        global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static Task<Document> NewDoc(EngineRuntime e, SizeI size, BackgroundFill fill) =>
         e.Documents.CreateAsync(size, 72, ColorDepth.Bpc8, ColorProfileId.SRgb, fill, Ct);

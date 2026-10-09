@@ -821,7 +821,7 @@ internal sealed class DevelopTestHarness : IDisposable
     /// </summary>
     public static DevelopTestHarness TexturedDocument(int width, int height, int workerThreads = 2)
     {
-        var engine = EngineRuntime.Create(
+        var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
             new EngineOptions
             {
                 WorkerThreads = workerThreads,
@@ -859,7 +859,7 @@ internal sealed class DevelopTestHarness : IDisposable
         bool withRawDecoder = true
     )
     {
-        var engine = EngineRuntime.Create(
+        var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
             new EngineOptions
             {
                 WorkerThreads = 2,

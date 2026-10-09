@@ -48,7 +48,7 @@ public sealed class InpaintSpotHealBenchRow : BenchRow
         EngineRuntime? engine = null;
         try
         {
-            engine = EngineRuntime.Create(new EngineOptions());
+            engine = global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions());
             var doc = engine.Documents.OpenAsync(path).GetAwaiter().GetResult().Document;
             var layer = doc.CurrentRevision.Root.Children[0].Id;
             var request = new SpotHealRequest(layer, [new PointD(_width / 2.0, _height / 2.0)], _radius, 1f, false);

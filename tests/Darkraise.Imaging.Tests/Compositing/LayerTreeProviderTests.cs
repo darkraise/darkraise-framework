@@ -49,7 +49,9 @@ public sealed class LayerTreeProviderTests
     [Fact]
     public async Task CompositeSampler_ReadsTreeComposite()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var doc = await e.Documents.CreateAsync(
             new SizeI(256, 256),
             72,

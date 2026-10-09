@@ -33,7 +33,7 @@ public sealed class RecoveryDisabledTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private static EngineRuntime NewEngine(string recDir, bool enabled) =>
-        EngineRuntime.Create(
+        global::Darkraise.Imaging.Testing.TestEngines.Create(
             new EngineOptions
             {
                 WorkerThreads = 2,

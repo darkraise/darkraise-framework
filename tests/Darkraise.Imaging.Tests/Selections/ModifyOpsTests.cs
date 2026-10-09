@@ -12,7 +12,8 @@ namespace Darkraise.Imaging.Tests.Selections;
 
 file static class ModifyTestDoc
 {
-    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() =>
+        global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     public static Task<Document> CreateAsync(int width, int height)
     {

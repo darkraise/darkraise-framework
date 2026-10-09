@@ -17,7 +17,8 @@ public sealed class TransformPreviewSessionTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private static readonly Matrix3x2D Rotate = Matrix3x2D.Rotation(0.3, new PointD(512, 512));
 
-    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() =>
+        global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static (Document Doc, H Harness, LayerId Target) NewDocument(EngineRuntime engine)
     {

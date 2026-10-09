@@ -462,7 +462,9 @@ public sealed class ClipboardCodecAdapterTests
     public async Task Encode_UsesTheNamedDocumentsOwnRevision()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var wide = await NewDocument(engine, new SizeI(64, 32), ct);
         var tall = await NewDocument(engine, new SizeI(16, 48), ct);
         var adapter = new ClipboardCodecAdapter(engine);
@@ -475,7 +477,9 @@ public sealed class ClipboardCodecAdapterTests
     public async Task Encode_Throws_WhenTheDocumentIsNotOpen()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var adapter = new ClipboardCodecAdapter(engine);
 
         await Assert.ThrowsAsync<InvalidOperationException>(async () =>
@@ -491,7 +495,9 @@ public sealed class ClipboardCodecAdapterTests
     public async Task TryGetImageSize_ReleasesTheSurfaceItDecoded()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var document = await NewDocument(engine, new SizeI(512, 512), ct);
         var adapter = new ClipboardCodecAdapter(engine);
         var payload = await adapter.EncodeAsync(document.Id, ClipboardScope.MergedInSelection, null, ct);
@@ -525,7 +531,9 @@ public sealed class ClipboardCodecAdapterTests
     public async Task GarbageBytes_FailAnExplicitRead_ButOnlySuppressTheSizeProbe(ClipboardSourceFormat offered)
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var service = new ClipboardService(new FakeClipboardTransport().Offer(offered), new ClipboardCodecAdapter(engine));
 
         Assert.Null(await service.TryGetImageSizeAsync(ct));

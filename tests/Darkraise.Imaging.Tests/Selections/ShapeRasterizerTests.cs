@@ -14,7 +14,9 @@ file static class ShapeTestDoc
 {
     public static (EngineRuntime Engine, Document Document) New(int width, int height)
     {
-        var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var doc = engine
             .Documents.CreateAsync(
                 new SizeI(width, height),
@@ -31,7 +33,9 @@ file static class ShapeTestDoc
 
     public static (EngineRuntime Engine, Document Document) WithSelection(int width, int height, MaskSurface mask)
     {
-        var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var size = new SizeI(width, height);
         var format = ColorMapping.ToTileFormat(ColorDepth.Bpc8);
         var content = TileSurface.CreateUniform(

@@ -33,7 +33,7 @@ public sealed class HistoryJump50BenchRow : BenchRow
         EngineRuntime? engine = null;
         try
         {
-            engine = EngineRuntime.Create(new EngineOptions());
+            engine = global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions());
             var doc = ReferenceDocumentFactory
                 .CreateAsync(ReferenceDocumentKind.Canvas4x4Synthetic, engine)
                 .GetAwaiter()

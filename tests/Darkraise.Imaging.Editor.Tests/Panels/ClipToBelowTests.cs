@@ -130,7 +130,9 @@ public sealed class ClipToBelowTests
     public async Task Toggle_OnAGroup_IsRefusedRatherThanClippingIt()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var document = await engine.Documents.CreateAsync(
             new SizeI(32, 32),
             72,

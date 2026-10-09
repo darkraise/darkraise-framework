@@ -14,7 +14,7 @@ public sealed class StructuralCommandsTests
 {
     private static async Task<Document> Doc()
     {
-        var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        var e = global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         return await e.Documents.CreateAsync(
             new SizeI(256, 256),
             72,

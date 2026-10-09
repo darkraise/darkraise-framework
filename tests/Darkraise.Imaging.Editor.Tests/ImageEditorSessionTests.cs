@@ -114,7 +114,9 @@ public sealed class ImageEditorSessionTests
     [Fact]
     public async Task ShowingDevelop_WithoutAPresetStore_IsRefused()
     {
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         using var window = new Window();
 
         var ex = Assert.Throws<ArgumentException>(() =>
@@ -126,7 +128,9 @@ public sealed class ImageEditorSessionTests
     [Fact]
     public async Task HidingDevelop_NeedsNoPresetStore()
     {
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         using var window = new Window();
 
         using var session = ImageEditorSession.Create(

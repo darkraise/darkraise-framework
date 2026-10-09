@@ -357,7 +357,7 @@ public sealed class HygieneTests
         HygieneFixtures.DeadSessionWithScratch(recDir, recDir, sessionId: "dead03");
         try
         {
-            await using var e = EngineRuntime.Create(
+            await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
                 new EngineOptions
                 {
                     WorkerThreads = 1,

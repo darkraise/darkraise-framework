@@ -49,7 +49,9 @@ public sealed class AtomicSaveTests
     [Fact]
     public async Task SaveAsync_WritesValidDfp_MarksHistoryClean()
     {
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var doc = await engine.Documents.CreateAsync(
             new SizeI(512, 512),
             72,
@@ -75,7 +77,9 @@ public sealed class AtomicSaveTests
     [Fact]
     public async Task Save_OnReadOnlyDestination_ThrowsTyped_LeavesOriginalIntact()
     {
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var doc = await engine.Documents.CreateAsync(
             new SizeI(256, 256),
             72,
@@ -105,7 +109,9 @@ public sealed class AtomicSaveTests
     [Fact]
     public async Task Save_OnInjectedWriteFault_ThrowsDiskFull_AndCleansUpTemp()
     {
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var doc = await engine.Documents.CreateAsync(
             new SizeI(128, 128),
             72,
@@ -144,7 +150,9 @@ public sealed class AtomicSaveTests
     [Fact]
     public async Task SaveAsync_EditCommittedDuringWrite_LeavesDocumentDirty()
     {
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 4, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 4, Gpu = GpuMode.Off }
+        );
         var doc = await engine.Documents.CreateAsync(
             new SizeI(512, 512),
             72,
@@ -181,7 +189,9 @@ public sealed class AtomicSaveTests
     [Fact]
     public async Task SaveAsync_ThenUndo_ReportsDirty()
     {
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var doc = await engine.Documents.CreateAsync(
             new SizeI(512, 512),
             72,

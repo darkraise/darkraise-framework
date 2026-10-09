@@ -14,7 +14,9 @@ public sealed class ClipboardCodecAccessTests
     [Fact]
     public async Task Clipboard_IsPubliclyReachable_AndCachedPerRuntime()
     {
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
 
         var first = engine.Clipboard;
         var second = engine.Clipboard;

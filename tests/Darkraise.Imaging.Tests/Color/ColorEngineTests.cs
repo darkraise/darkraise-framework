@@ -18,7 +18,9 @@ public sealed class ColorEngineTests
     [Fact]
     public async Task GetTransform_SameProfile_IsIdentity()
     {
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var t = engine.Color.GetTransform(
             new ColorTransformKey(ColorProfileId.SRgb, ColorProfileId.SRgb, PixelLayout.Bgra8Straight)
         );
@@ -28,7 +30,9 @@ public sealed class ColorEngineTests
     [Fact]
     public async Task SRgbToAdobe_IsNonIdentity_MapsWhiteToWhite_AlphaUntouched()
     {
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var t = engine.Color.GetTransform(
             new ColorTransformKey(ColorProfile.SRgb.Id, ColorProfile.AdobeRgbCompatible.Id, PixelLayout.Bgra8Straight)
         );

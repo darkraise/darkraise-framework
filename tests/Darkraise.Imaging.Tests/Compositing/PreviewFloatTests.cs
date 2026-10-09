@@ -17,7 +17,9 @@ public sealed class PreviewFloatTests
     [Fact]
     public async Task AFloatedSelectionPreviewsAsItCommits()
     {
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var h = new H(engine.Store);
         var layer = new RasterLayer(
             H.Common(1),
@@ -62,7 +64,9 @@ public sealed class PreviewFloatTests
     [Fact]
     public async Task AFloatDraggedPastItsLayersEdgeIsClippedAsItCommits()
     {
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var h = new H(engine.Store);
         var layer = new RasterLayer(
             H.Common(1),

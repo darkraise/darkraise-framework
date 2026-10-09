@@ -18,4 +18,5 @@ public sealed record EngineOptions
     public RecoveryOptions Recovery { get; init; } = new();
     public Formats.Raw.IRawDecoder? RawDecoder { get; init; }
     public IReadOnlyList<Formats.IImageCodecPlugin>? Codecs { get; init; }
+    public Formats.IImageCodecBackend? SystemCodecs { get; init; } // JPEG/TIFF/GIF; null: those formats are unavailable
 }

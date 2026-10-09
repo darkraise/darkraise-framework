@@ -48,7 +48,9 @@ public sealed class LayerOpacityScrubTests
     [Fact]
     public async Task Commit_LandsOneHistoryEntry_HoweverManyPreviewsPrecedeIt()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var ct = TestContext.Current.CancellationToken;
         var (doc, id) = await NewDocWithLayerAsync(e, ct);
         int before = doc.History.Snapshot.Entries.Length;
@@ -72,7 +74,9 @@ public sealed class LayerOpacityScrubTests
     [Fact]
     public async Task Undo_AfterAScrub_RestoresThePreGestureValue()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var ct = TestContext.Current.CancellationToken;
         var (doc, id) = await NewDocWithLayerAsync(e, ct);
         await doc.ExecuteAsync(new SetLayerPropertiesCommand(id, new LayerPropertyChanges(Opacity: 0.8f)), null, ct);
@@ -92,7 +96,9 @@ public sealed class LayerOpacityScrubTests
     [Fact]
     public async Task Previews_DoNotEnterHistory()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var ct = TestContext.Current.CancellationToken;
         var (doc, id) = await NewDocWithLayerAsync(e, ct);
         int before = doc.History.Snapshot.Entries.Length;
@@ -108,7 +114,9 @@ public sealed class LayerOpacityScrubTests
     [Fact]
     public async Task Cancel_RestoresTheBaseline_AndFreesTheSlotForAnotherScrub()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var ct = TestContext.Current.CancellationToken;
         var (doc, id) = await NewDocWithLayerAsync(e, ct);
 
@@ -130,7 +138,9 @@ public sealed class LayerOpacityScrubTests
     [Fact]
     public async Task UnknownLayer_IsRefusedBeforeTheSessionOpens()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var ct = TestContext.Current.CancellationToken;
         var (doc, _) = await NewDocWithLayerAsync(e, ct);
 

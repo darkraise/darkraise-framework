@@ -29,7 +29,8 @@ public sealed class MalformedCorpusTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() =>
+        global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
 
     // ---- the corpus-driven suite --------------------------------------------------------------------------
 

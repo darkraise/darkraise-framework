@@ -421,7 +421,7 @@ public sealed class TempHygieneTests : IDisposable
     [Fact]
     public async Task LiveEngineScratchFile_SurvivesHoweverStaleItLooks()
     {
-        await using var runtime = EngineRuntime.Create(
+        await using var runtime = global::Darkraise.Imaging.Testing.TestEngines.Create(
             new EngineOptions
             {
                 ApplicationName = "darkfoto",

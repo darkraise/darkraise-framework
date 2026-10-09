@@ -27,7 +27,8 @@ public sealed class DocumentRegistrationGuardTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() =>
+        global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static void Refuse(object? sender, DocumentLifecycleEventArgs e)
     {
@@ -120,7 +121,7 @@ public sealed class DocumentRegistrationGuardTests
         string recoveryDir = Directory.CreateTempSubdirectory("darkraise-imaging-s7-20-").FullName;
         SeedDeadDirtySession(recoveryDir);
         await using (
-            var engine = EngineRuntime.Create(
+            var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
                 new EngineOptions
                 {
                     WorkerThreads = 2,

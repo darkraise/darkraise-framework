@@ -14,7 +14,9 @@ public sealed class DocumentTransformPortTests
 {
     private static async Task<(EngineRuntime Engine, Document Doc, LayerId Layer)> OneRasterLayer()
     {
-        var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var doc = await engine.Documents.CreateAsync(
             new SizeI(256, 256),
             72,

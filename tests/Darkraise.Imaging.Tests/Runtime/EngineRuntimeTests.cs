@@ -12,7 +12,7 @@ public sealed class EngineRuntimeTests
         var scratchDir = Directory.CreateTempSubdirectory("darkraise-imaging-rt-").FullName;
         try
         {
-            await using var runtime = EngineRuntime.Create(
+            await using var runtime = global::Darkraise.Imaging.Testing.TestEngines.Create(
                 new EngineOptions
                 {
                     MemoryBudgetBytes = 512L * 1024 * 1024,
@@ -42,7 +42,7 @@ public sealed class EngineRuntimeTests
         var scratchDir = Directory.CreateTempSubdirectory("darkraise-imaging-rt-").FullName;
         try
         {
-            await using var runtime = EngineRuntime.Create(
+            await using var runtime = global::Darkraise.Imaging.Testing.TestEngines.Create(
                 new EngineOptions
                 {
                     ScratchDirectory = scratchDir,
@@ -62,7 +62,7 @@ public sealed class EngineRuntimeTests
     [Fact]
     public async Task DefaultBudget_IsSeventyPercentOfPhysicalRam()
     {
-        var runtime = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1 });
+        var runtime = global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 1 });
         long physical = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
         Assert.InRange(runtime.Memory.BudgetBytes, (long)(physical * 0.65), (long)(physical * 0.75));
         await runtime.DisposeAsync();
@@ -72,7 +72,7 @@ public sealed class EngineRuntimeTests
     public async Task GpuOff_NeverInvokesAcceleratorFactory()
     {
         bool invoked = false;
-        var runtime = EngineRuntime.Create(
+        var runtime = global::Darkraise.Imaging.Testing.TestEngines.Create(
             new EngineOptions
             {
                 WorkerThreads = 1,

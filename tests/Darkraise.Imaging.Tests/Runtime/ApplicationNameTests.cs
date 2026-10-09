@@ -60,7 +60,7 @@ public sealed class ApplicationNameTests
         string dir = Directory.CreateTempSubdirectory("darkraise-imaging-appname-").FullName;
         try
         {
-            await using var engine = EngineRuntime.Create(
+            await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
                 new EngineOptions
                 {
                     ApplicationName = "override-test",
@@ -85,7 +85,7 @@ public sealed class ApplicationNameTests
         string dir = Directory.CreateTempSubdirectory("darkraise-imaging-appname-").FullName;
         try
         {
-            await using var engine = EngineRuntime.Create(
+            await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
                 new EngineOptions
                 {
                     ScratchDirectory = dir,
@@ -111,7 +111,7 @@ public sealed class ApplicationNameTests
         Environment.SetEnvironmentVariable("ROOT_NAME_TEST_RECOVERY_ROOT", root);
         try
         {
-            await using var engine = EngineRuntime.Create(
+            await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
                 new EngineOptions
                 {
                     ApplicationName = "root-name-test",
@@ -145,7 +145,7 @@ public sealed class ApplicationNameTests
                 File.SetLastWriteTimeUtc(path, backdated);
             }
 
-            await using var engine = EngineRuntime.Create(
+            await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
                 new EngineOptions
                 {
                     ApplicationName = "override-test",
@@ -171,7 +171,7 @@ public sealed class ApplicationNameTests
     {
         string dir = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-rt-{Guid.NewGuid():N}");
         Assert.Throws<ArgumentException>(() =>
-            EngineRuntime.Create(
+            global::Darkraise.Imaging.Testing.TestEngines.Create(
                 new EngineOptions
                 {
                     ApplicationName = "bad name",

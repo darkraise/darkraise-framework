@@ -349,7 +349,8 @@ public sealed class RecoverySharedSurfaceTests
         return open - before;
     }
 
-    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() =>
+        global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
 
     private static StoreScope NewStore()
     {

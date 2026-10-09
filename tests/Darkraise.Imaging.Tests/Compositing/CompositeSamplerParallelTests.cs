@@ -130,7 +130,9 @@ public sealed class CompositeSamplerParallelTests
     [Fact]
     public async Task ReadCompositeRegion_WholeCanvas_MatchesTheSerialPerTileBaseline()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var doc = await NewVaryingDocAsync(e);
         var canvas = new RectI(0, 0, CanvasPx, CanvasPx);
         Assert.True(TileMath.TilesCovering(canvas).Length >= 2); // the parallel branch, not the serial one
@@ -163,7 +165,9 @@ public sealed class CompositeSamplerParallelTests
     [Fact]
     public async Task ExportAsync_Png_MatchesTheSerialCompositeBaseline()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var doc = await NewVaryingDocAsync(e);
         var expected = SerialBaseline(doc.CurrentRevision);
         var svc = new ExportService(new WicEncoder(new WicFactory()), new ColorEngine());
@@ -230,7 +234,9 @@ public sealed class CompositeSamplerParallelTests
     [Fact]
     public async Task ReadCompositeRegion_CancelledMidRead_ReachesTheCallersCancellationFilter()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var doc = await NewVaryingDocAsync(e, px: 2048); // 8x8 = 64 tiles, room to cancel mid-loop
         var canvas = new RectI(0, 0, 2048, 2048);
 

@@ -95,7 +95,9 @@ public sealed class PreviewMappedTests
     [MemberData(nameof(Maps))]
     public async Task TheDraftStaysCloseToTheCommit(string name)
     {
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var h = new H(engine.Store);
         var target = new RasterLayer(H.Common(2), h.Paint(new SizeI(512, 512), H.Quadrants), new PointI(256, 256));
         var baseline = H.Revision(Canvas, false, White(h), target);
@@ -137,7 +139,9 @@ public sealed class PreviewMappedTests
     [MemberData(nameof(Maps))]
     public async Task ASteepPatternIsFilteredLikeTheCommit(string name)
     {
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var h = new H(engine.Store);
         var target = new RasterLayer(H.Common(2), h.Paint(new SizeI(512, 512), Ripples), new PointI(256, 256));
         var baseline = H.Revision(Canvas, false, White(h), target);
@@ -200,7 +204,9 @@ public sealed class PreviewMappedTests
     [Fact]
     public async Task APassThroughGroupWithAMultiplyChildMatchesItsCommit()
     {
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var h = new H(engine.Store);
         var child = new RasterLayer(
             H.Common(3, BlendMode.Multiply),
@@ -253,7 +259,9 @@ public sealed class PreviewMappedTests
     [Fact]
     public async Task AnIsolatedGroupTargetMatchesItsCommit()
     {
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var h = new H(engine.Store);
         var child = new RasterLayer(
             H.Common(3, BlendMode.Screen),
@@ -339,7 +347,9 @@ public sealed class PreviewMappedTests
     [Fact]
     public async Task ADropShadowTravelsWithItsLayer()
     {
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var h = new H(engine.Store);
         var shadow = new DropShadowEffect(
             new ColorRgba(0, 0, 0, 255),
@@ -401,7 +411,9 @@ public sealed class PreviewMappedTests
     [Fact]
     public async Task AnAdjustmentAboveTheTargetStillApplies()
     {
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var h = new H(engine.Store);
         var target = new RasterLayer(H.Common(2), h.Paint(new SizeI(512, 512), H.Quadrants), default);
         var invert = new AdjustmentLayer(H.Common(3), AdjustmentKind.Invert, new InvertParameters());
@@ -441,7 +453,9 @@ public sealed class PreviewMappedTests
     [InlineData(true)]
     public async Task AMappedShapeDrawsItsCommittedContent(bool withShadow)
     {
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var h = new H(engine.Store);
         var shadow = new DropShadowEffect(
             new ColorRgba(0, 0, 0, 255),

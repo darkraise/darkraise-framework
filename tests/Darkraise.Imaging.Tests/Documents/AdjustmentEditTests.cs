@@ -10,7 +10,8 @@ namespace Darkraise.Imaging.Tests.Documents;
 
 public sealed class AdjustmentEditTests
 {
-    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() =>
+        global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static async Task<(Document doc, LayerId id)> DocWithLevels(EngineRuntime e, CancellationToken ct)
     {

@@ -25,7 +25,7 @@ public sealed class RawDecoderSeamTests
     public async Task OpenRawAsync_UsesTheDecoderTheOptionsSupply()
     {
         var decoder = new CountingDecoder();
-        await using var engine = EngineRuntime.Create(
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
             new EngineOptions
             {
                 WorkerThreads = 2,
@@ -44,7 +44,9 @@ public sealed class RawDecoderSeamTests
     [Fact]
     public async Task WithNoDecoder_ARawOpenIsCodecUnavailable()
     {
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
 
         Assert.Null(engine.RawDecoder);
         await Assert.ThrowsAsync<CodecUnavailableException>(() =>
@@ -56,7 +58,9 @@ public sealed class RawDecoderSeamTests
     [Fact]
     public async Task WithNoDecoder_ARawOpenFailsBeforeTheFileIsRead()
     {
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         string missing = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-missing-{Guid.NewGuid():N}.arw");
 
         await Assert.ThrowsAsync<CodecUnavailableException>(() =>
@@ -67,7 +71,9 @@ public sealed class RawDecoderSeamTests
     [Fact]
     public async Task WithNoPlugin_AWebPOpenIsCodecUnavailable()
     {
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.webp");
         await File.WriteAllBytesAsync(
             path,

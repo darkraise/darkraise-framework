@@ -471,7 +471,9 @@ public sealed class ClipboardCommandTests
     [Fact]
     public async Task PasteAdoptsTheSurfaceAndMakesTheNewLayerActive()
     {
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var transport = await PngOnTheClipboardAsync(engine, new SizeI(8, 8));
         long baseline = engine.Memory.Status.ResidentBytes;
 

@@ -11,7 +11,7 @@ public sealed class GuideAndDepthTests
 {
     private static async Task<Document> Doc(ColorDepth d, CancellationToken ct)
     {
-        var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        var e = global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         return await e.Documents.CreateAsync(new SizeI(300, 200), 72, d, ColorProfileId.SRgb, BackgroundFill.White, ct);
     }
 

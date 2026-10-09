@@ -16,7 +16,8 @@ namespace Darkraise.Imaging.Tests.Transforms;
 // re-expand), both routed through the shared CanvasReanchor helper.
 public sealed class CanvasSizeTests
 {
-    private static EngineRuntime NewRuntime() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewRuntime() =>
+        global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static Document DocFromRevision(EngineRuntime rt, DocumentRevision rev0) => new(rt, DocumentId.New(), rev0);
 

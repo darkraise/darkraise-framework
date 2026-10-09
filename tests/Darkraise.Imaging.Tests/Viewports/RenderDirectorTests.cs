@@ -92,7 +92,8 @@ file sealed class GatedFillCommand(ManualResetEventSlim started, ManualResetEven
 
 public sealed class RenderDirectorTests
 {
-    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() =>
+        global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     /// <summary>
     /// A HANG GUARD, not a latency budget. Nothing in this class asserts how FAST a frame arrives —
@@ -271,7 +272,9 @@ public sealed class RenderDirectorTests
     [Fact]
     public async Task Schedule_PinsRevisionForRenderLifetime_SurvivesConcurrentPublish()
     {
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var doc = await engine.Documents.CreateAsync(
             new SizeI(512, 512),
             72,
