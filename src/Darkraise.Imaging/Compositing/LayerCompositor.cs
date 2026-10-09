@@ -15,7 +15,7 @@ using Darkraise.Imaging.Vector;
 
 namespace Darkraise.Imaging.Compositing;
 
-public sealed class LayerCompositor(TileFormat docFormat)
+public sealed class LayerCompositor(TileFormat docFormat, ITextBackend? text = null)
 {
     private const int T = TileFormat.TileSize; // 256
     private const int AdjustmentCacheLimit = 16;
@@ -302,7 +302,7 @@ public sealed class LayerCompositor(TileFormat docFormat)
             // demand into a tile buffer and blends through the raster pipeline (opacity/mode/mask). Empty
             // content stays skipped, as do the still-dormant carriers below.
             case TextLayer t when HasInk(t.Content):
-                CompositeParametric(t, new TextParametricContent(Content(t, t.Content, w), w.Ppi), tile, acc, w);
+                CompositeParametric(t, new TextParametricContent(Content(t, t.Content, w), w.Ppi, text), tile, acc, w);
                 break;
             case ShapeLayer s when HasInk(s.Content):
                 CompositeParametric(s, new ShapeParametricContent(Content(s, s.Content, w)), tile, acc, w);
@@ -533,7 +533,7 @@ public sealed class LayerCompositor(TileFormat docFormat)
             case TextLayer t:
                 CompositeParametric(
                     t.WithCommon(neutral),
-                    new TextParametricContent(Content(t, t.Content, w), w.Ppi),
+                    new TextParametricContent(Content(t, t.Content, w), w.Ppi, text),
                     tile,
                     unit,
                     w
@@ -562,7 +562,7 @@ public sealed class LayerCompositor(TileFormat docFormat)
             case TextLayer t:
                 ExtractParametricCover(
                     node,
-                    new TextParametricContent(Content(t, t.Content, w), w.Ppi),
+                    new TextParametricContent(Content(t, t.Content, w), w.Ppi, text),
                     workX,
                     workY,
                     size,

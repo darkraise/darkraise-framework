@@ -4,6 +4,7 @@ using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Diagnostics;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
+using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Tiles;
 
 namespace Darkraise.Imaging.Documents;
@@ -39,6 +40,7 @@ public sealed class CommandContext
         TileStore store,
         EngineDiagnostics diag,
         Darkraise.Imaging.Color.ColorEngine color,
+        ITextBackend? text,
         IProgress<OperationProgress>? progress,
         CancellationToken ct,
         bool isPreview = false
@@ -49,6 +51,7 @@ public sealed class CommandContext
         Store = store;
         Diagnostics = diag;
         Color = color;
+        Text = text;
         Progress = progress;
         Cancellation = ct;
         IsPreview = isPreview;
@@ -70,6 +73,7 @@ public sealed class CommandContext
     // through this one rather than building its own, or it resolves against an empty registry and
     // silently falls back to sRGB for every embedded profile the document actually carries.
     internal Darkraise.Imaging.Color.ColorEngine Color { get; }
+    internal ITextBackend? Text { get; }
     public IProgress<OperationProgress>? Progress { get; }
     public CancellationToken Cancellation { get; }
     internal RectI DirtyRegion => _dirty;

@@ -1,14 +1,19 @@
 using System.Collections.Concurrent;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Text;
 
 namespace Darkraise.Imaging.Compositing;
 
 public sealed class LayerTreeCompositeProvider : ICompositeProvider
 {
     private readonly ConcurrentDictionary<TileFormat, LayerCompositor> _byFormat = new();
+    private readonly ITextBackend? _text;
 
-    private LayerCompositor For(TileFormat format) => _byFormat.GetOrAdd(format, f => new LayerCompositor(f));
+    /// <summary>Creates a provider whose text layers are laid out by <paramref name="text"/>.</summary>
+    public LayerTreeCompositeProvider(ITextBackend? text = null) => _text = text;
+
+    private LayerCompositor For(TileFormat format) => _byFormat.GetOrAdd(format, f => new LayerCompositor(f, _text));
 
     public bool RenderBaseTile(DocumentRevision revision, TileIndex tile, Span<byte> dst)
     {

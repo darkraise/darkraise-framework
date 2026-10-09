@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Scheduling;
+using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Tiles;
 
 namespace Darkraise.Imaging.Compositing;
@@ -44,7 +45,13 @@ public sealed class CompositeSampler
     private readonly Compositor _compositor;
     private readonly ConcurrentDictionary<TileFormat, LayerCompositor> _belowByFormat = new();
 
-    internal CompositeSampler(Compositor compositor) => _compositor = compositor;
+    private readonly ITextBackend? _text;
+
+    internal CompositeSampler(Compositor compositor, ITextBackend? text = null)
+    {
+        _compositor = compositor;
+        _text = text;
+    }
 
     /// <summary>
     /// The stamp to pass to <see cref="ReadCompositeRegion(DocumentRevision, int, RectI, NodeId?, int, CancellationToken)"/>.
@@ -74,7 +81,7 @@ public sealed class CompositeSampler
         if (belowNode is { } node)
         {
             var stopBefore = node.ToLayerId();
-            var compositor = _belowByFormat.GetOrAdd(revision.Format, f => new LayerCompositor(f));
+            var compositor = _belowByFormat.GetOrAdd(revision.Format, f => new LayerCompositor(f, _text));
             var tileBuf = new byte[TileFormat.TileSize * TileFormat.TileSize * bpp];
             foreach (var tile in TileMath.TilesCovering(region))
             {

@@ -512,7 +512,16 @@ public sealed partial class Document : IDisposable
         try
         {
             var current = _revisions.Current;
-            var ctx = new CommandContext(current, _revisions, _runtime.Store, _runtime.Diagnostics, _runtime.Color, progress, ct);
+            var ctx = new CommandContext(
+                current,
+                _revisions,
+                _runtime.Store,
+                _runtime.Diagnostics,
+                _runtime.Color,
+                _runtime.Text,
+                progress,
+                ct
+            );
             var tcs = new TaskCompletionSource<CommandResult>(TaskCreationOptions.RunContinuationsAsynchronously);
             // Discrete commands run on the Refine lane so they never jump ahead of interactive dab
             // rendering; per-document serialization is the write gate above (doc 01 §Engine hosting).
@@ -789,6 +798,7 @@ public sealed partial class Document : IDisposable
                     _runtime.Store,
                     _runtime.Diagnostics,
                     _runtime.Color,
+                    _runtime.Text,
                     null,
                     ct,
                     isPreview: true

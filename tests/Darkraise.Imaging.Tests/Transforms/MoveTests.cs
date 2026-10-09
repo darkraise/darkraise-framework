@@ -191,8 +191,8 @@ public sealed class MoveTests
         var faint = UniformRaster(1, new ColorRgba(0, 0, 255, 100), canvas, store.Store); // alpha 100
         var rev = Rev(store.Store, canvas, faint);
 
-        Assert.Equal(new LayerId(1), LayerHitTest.TopmostAt(rev, new PointD(10, 10), 100));
-        Assert.Null(LayerHitTest.TopmostAt(rev, new PointD(10, 10), 101));
+        Assert.Equal(new LayerId(1), LayerHitTest.TopmostAt(rev, new PointD(10, 10), alphaThreshold: 100));
+        Assert.Null(LayerHitTest.TopmostAt(rev, new PointD(10, 10), alphaThreshold: 101));
     }
 
     [Fact]

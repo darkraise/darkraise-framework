@@ -27,7 +27,7 @@ internal static class SubtreeRasterizer
         );
         try
         {
-            var comp = new LayerCompositor(template.Format);
+            var comp = new LayerCompositor(template.Format, ctx.Text);
             var surface = TileSurface.CreateUniform(template.CanvasSize, template.Format, 0ul, store);
             using var writer = new SurfaceWriter(surface, store);
             int tx = surface.TilesX,

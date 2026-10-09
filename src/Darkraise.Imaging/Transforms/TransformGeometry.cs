@@ -130,7 +130,7 @@ public static class TransformGeometry
     private const double PivotEpsilonRelative = 1e-9;
     private const double AngleZeroEpsilon = 1e-9;
 
-    public static RectD GetContentBounds(DocumentRevision revision, ImmutableArray<LayerId> targets)
+    public static RectD GetContentBounds(DocumentRevision revision, ImmutableArray<LayerId> targets, ITextBackend? text = null)
     {
         ArgumentNullException.ThrowIfNull(revision);
         if (targets.IsDefaultOrEmpty)
@@ -142,7 +142,7 @@ public static class TransformGeometry
         {
             var node = revision.FindLayer(id);
             if (node is not null)
-                AccumulateContentBounds(node, revision.Ppi, ref union, ref any);
+                AccumulateContentBounds(node, revision.Ppi, text, ref union, ref any);
         }
         if (!any)
             throw new InvalidTransformException(
@@ -152,7 +152,7 @@ public static class TransformGeometry
         return new RectD(union.X, union.Y, union.Width, union.Height);
     }
 
-    private static void AccumulateContentBounds(LayerNode node, double ppi, ref RectI union, ref bool any)
+    private static void AccumulateContentBounds(LayerNode node, double ppi, ITextBackend? text, ref RectI union, ref bool any)
     {
         switch (node)
         {
@@ -163,12 +163,12 @@ public static class TransformGeometry
                 break;
             case GroupLayer group:
                 foreach (var child in group.Children)
-                    AccumulateContentBounds(child, ppi, ref union, ref any);
+                    AccumulateContentBounds(child, ppi, text, ref union, ref any);
                 break;
             // Parametric carriers (T6 adapters): ink bounds from the content's own layout/geometry/placement,
             // so a text/shape/placed target gets a real handles box instead of the raster-only rejection.
             case TextLayer or ShapeLayer or PlacedLayer:
-                if (ParametricInkBounds(node, ppi) is { } ink)
+                if (ParametricInkBounds(node, ppi, text) is { } ink)
                     AccumulateRectD(ink, ref union, ref any);
                 break;
         }
@@ -179,14 +179,14 @@ public static class TransformGeometry
     // mapped through the content transform here; a shape's bounds already include its transform; a placed
     // layer's are its source extent mapped through the placement. Shared by GetContentBounds (the
     // Free-Transform handles box) and LayerHitTest (bounds-hit auto-select).
-    internal static RectD? ParametricInkBounds(LayerNode node, double ppi)
+    internal static RectD? ParametricInkBounds(LayerNode node, double ppi, ITextBackend? text)
     {
         switch (node)
         {
-            case TextLayer text when text.Content.Text.Length > 0:
+            case TextLayer textLayer when textLayer.Content.Text.Length > 0:
             {
-                using var parametric = new TextParametricContent(text.Content, ppi);
-                var bounds = MapBounds(parametric.ContentBoundsDoc, text.Content.Transform);
+                using var parametric = new TextParametricContent(textLayer.Content, ppi, text);
+                var bounds = MapBounds(parametric.ContentBoundsDoc, textLayer.Content.Transform);
                 return bounds.Width > 0 && bounds.Height > 0 ? bounds : null;
             }
             case ShapeLayer shape:
