@@ -104,7 +104,7 @@ internal static class FileBrowserLogic
     /// otherwise this stays the original plain substring search, byte-identical to before wildcard
     /// support existed.
     ///
-    /// Deliberately does not call Darkraise.Win32UI.Automation.Windows.WildcardMatcher, even though core ships
+    /// Deliberately does not call Darkraise.Win32UI.Automation.Windows.WildcardMatcher, even though Win32UI ships
     /// one and DRY would normally point there. Its FindWindowFlags parameter defaults to None, so the
     /// enum itself is not actually a blocker — WildcardMatcher.IsMatch(name, query) is callable without
     /// ever naming the enum. What blocks reuse is that its public entry point unconditionally treats a

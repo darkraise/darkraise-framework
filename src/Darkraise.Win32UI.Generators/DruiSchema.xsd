@@ -3,7 +3,7 @@
   Editor validation / IntelliSense schema for .drui markup.
 
   This file mirrors DramlEmitSchema.Elements one-for-one: every element, its attribute set, and
-  whether it accepts free control children. DruiSchemaParityTests (tests/Darkraise.Tests/Generators)
+  whether it accepts free control children. DruiSchemaParityTests (tests/Darkraise.Win32UI.Tests/Generators)
   asserts that correspondence on every build, so an element added to the emit schema without a
   matching declaration here fails the suite rather than drifting silently.
 
