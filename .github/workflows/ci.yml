@@ -31,8 +31,11 @@ jobs:
 
       # Wall-clock gates (Category=Timing) are calibrated to a dev machine; hosted runners are
       # ~2x slower and fail them without any regression. They still run locally via tools/test.sh.
-      - name: Test
+      - name: Core tests
         run: dotnet test tests/Darkraise.Tests/Darkraise.Tests.csproj --no-build -c Release --filter "Category!=Timing" --logger "trx"
+
+      - name: Win32UI tests
+        run: dotnet test tests/Darkraise.Win32UI.Tests/Darkraise.Win32UI.Tests.csproj --no-build -c Release --filter "Category!=Timing" --logger "trx"
 
       # Microsoft Testing Platform, not VSTest: the suite is its own executable.
       # SystemFontDependent goldens were pinned from a Windows-shipped font, whose outlines and hinting
@@ -55,6 +58,10 @@ jobs:
           name: test-results
           path: |
             tests/Darkraise.Tests/TestResults
+            tests/Darkraise.Win32UI.Tests/TestResults
             test-results
           if-no-files-found: ignore
           retention-days: 7
+
+  portable:
+    uses: ./.github/workflows/portable-tests.yml
