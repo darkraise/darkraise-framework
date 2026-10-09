@@ -2,6 +2,7 @@ using System.IO.Compression;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Wic;
 using Darkraise.Imaging.Gpu;
 using Darkraise.Imaging.Primitives;
