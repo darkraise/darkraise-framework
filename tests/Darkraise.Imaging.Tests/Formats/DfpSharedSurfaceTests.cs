@@ -7,6 +7,7 @@ using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Dfp;
 using Darkraise.Imaging.Formats.Wic;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tiles;
 using Darkraise.Imaging.Transforms;
 using Xunit;
@@ -269,7 +270,7 @@ public sealed class DfpSharedSurfaceTests
     {
         using var factory = new WicFactory();
         var ms = new MemoryStream();
-        new DfpWriter(new WicEncoder(factory), store, new ColorEngine()).Write(
+        new DfpWriter(new WicEncoder(factory), store, new ColorEngine(), TestEngines.Text).Write(
             ms,
             revision,
             new DfpSaveOptions(),

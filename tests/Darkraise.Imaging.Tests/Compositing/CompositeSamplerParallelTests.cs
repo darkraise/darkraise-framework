@@ -173,7 +173,8 @@ public sealed class CompositeSamplerParallelTests
         var svc = new ExportService(
             Darkraise.Imaging.Testing.TestEngines.Codecs,
             new WicEncoder(new WicFactory()),
-            new ColorEngine()
+            new ColorEngine(),
+            Darkraise.Imaging.Testing.TestEngines.Text
         );
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.png");
         try

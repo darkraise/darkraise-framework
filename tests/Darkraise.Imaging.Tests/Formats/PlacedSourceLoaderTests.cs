@@ -114,7 +114,7 @@ public sealed class PlacedSourceLoaderTests
     {
         using var factory = new WicFactory();
         var ms = new MemoryStream();
-        new DfpWriter(new WicEncoder(factory), store, new ColorEngine()).Write(
+        new DfpWriter(new WicEncoder(factory), store, new ColorEngine(), TestEngines.Text).Write(
             ms,
             revision,
             new DfpSaveOptions(),

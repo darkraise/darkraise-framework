@@ -17,7 +17,7 @@ public sealed partial class Document
         Volatile.Write(ref _interactivePinReleased, 0);
         try
         {
-            var handler = Transforms.TransformHandler.Create(baseline, descriptor, _runtime.Store);
+            var handler = Transforms.TransformHandler.Create(baseline, descriptor, _runtime.Store, _runtime.Text);
             return new Transforms.TransformSession(this, handler, descriptor.PreviewLevelHint);
         }
         catch

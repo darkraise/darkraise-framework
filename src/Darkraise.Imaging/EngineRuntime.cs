@@ -170,7 +170,7 @@ public sealed class EngineRuntime : IAsyncDisposable
             if (_clipboard is not null)
                 return _clipboard;
             lock (_wicGate)
-                return _clipboard ??= new Formats.Clipboard.ClipboardCodec(FactoryLocked(), Store);
+                return _clipboard ??= new Formats.Clipboard.ClipboardCodec(FactoryLocked(), Store, Text);
         }
     }
 
@@ -185,7 +185,8 @@ public sealed class EngineRuntime : IAsyncDisposable
                 return _export ??= new Formats.Export.ExportService(
                     SystemCodecs,
                     new Formats.Wic.WicEncoder(FactoryLocked()),
-                    Color
+                    Color,
+                    Text
                 );
         }
     }

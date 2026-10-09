@@ -244,7 +244,7 @@ internal sealed class LayerHomographyTransformCommand(
                 TransformErrorReason.EmptyTarget,
                 "Free Transform requires at least one target layer."
             );
-        var bounds = TransformGeometry.GetContentBounds(ctx.Revision, targets);
+        var bounds = TransformGeometry.GetContentBounds(ctx.Revision, targets, ctx.Text);
         var center = new PointD(bounds.X + bounds.Width / 2.0, bounds.Y + bounds.Height / 2.0);
         var filter = PerTypeTransform.CommitFilterFor(commitFilter, h, center);
         var root = ctx.Revision.Root;

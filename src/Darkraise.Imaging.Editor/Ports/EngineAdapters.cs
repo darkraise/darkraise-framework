@@ -129,7 +129,7 @@ public sealed class DocumentSurface : IDocumentSurface, IDisposable
         _edit = new DocumentLayerEditPort(document);
         _paint = new DocumentPaintPort(document);
         _selection = new DocumentSelectionPort(document);
-        _transform = new DocumentTransformPort(document);
+        _transform = new DocumentTransformPort(document, engine.Text);
         _text = new DocumentTextPort(document, post);
         _shapes = new DocumentShapePort(document);
         _gradient = new DocumentGradientPort(document);

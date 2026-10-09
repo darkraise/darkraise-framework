@@ -7,6 +7,7 @@ using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Dfp;
 using Darkraise.Imaging.Formats.Wic;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tiles;
 using Xunit;
 
@@ -23,7 +24,7 @@ public sealed class DfpWriterTests
         e.CompressedLength == e.Length ? CompressionMethodStored : CompressionMethodDeflate;
 
     private static DfpWriter NewWriter(WicFactory factory, TileStore store) =>
-        new(new WicEncoder(factory), store, new ColorEngine());
+        new(new WicEncoder(factory), store, new ColorEngine(), TestEngines.Text);
 
     [Fact]
     public void Write_ProducesZip_WithMimetypeStoredFirst_AndExtractablePreview()

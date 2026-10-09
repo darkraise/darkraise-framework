@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Transforms;
 
 namespace Darkraise.Imaging.Editor.Ports;
@@ -10,7 +11,7 @@ namespace Darkraise.Imaging.Editor.Ports;
 /// Wraps the engine's move and free-transform sessions. The one place a move or transform validation
 /// failure becomes a message the status bar can show.
 /// </summary>
-public sealed class DocumentTransformPort(Document document) : IDocumentTransformPort
+public sealed class DocumentTransformPort(Document document, ITextBackend? text) : IDocumentTransformPort
 {
     private readonly Document _document = document ?? throw new ArgumentNullException(nameof(document));
 
@@ -66,14 +67,15 @@ public sealed class DocumentTransformPort(Document document) : IDocumentTransfor
             return null;
         // The same call TransformHandler.Create makes for a layer target, so the handles are drawn
         // around exactly what the gesture will act on rather than around an approximation of it.
-        var bounds = TransformGeometry.GetContentBounds(revision, ImmutableArray.Create(spec.Target));
+        var bounds = TransformGeometry.GetContentBounds(revision, ImmutableArray.Create(spec.Target), text);
         return bounds.Width <= 0 || bounds.Height <= 0 ? null : bounds;
     }
 
     // Safe without a Pin(): HistoryLog.Record TryRetains every committed revision, so a bare
     // CurrentRevision read here always lands on a revision the history log itself still holds — the
     // same anchor TransformSourceBounds' own bare read above relies on.
-    public LayerId? HitTestTopmost(PointD documentPoint) => LayerHitTest.TopmostAt(_document.CurrentRevision, documentPoint);
+    public LayerId? HitTestTopmost(PointD documentPoint) =>
+        LayerHitTest.TopmostAt(_document.CurrentRevision, documentPoint, text);
 
     /// <summary>
     /// Both handlers validate on THIS thread, before the session pins a baseline or lifts a float, so a

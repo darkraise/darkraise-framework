@@ -364,8 +364,8 @@ public sealed class RecoveryManager : IDisposable
     {
         using var wicFactory = new WicFactory();
         var wic = new WicEncoder(wicFactory);
-        using var compositor = new Compositor(new LayerTreeCompositeProvider(), _runtime.Store);
-        var sampler = new CompositeSampler(compositor);
+        using var compositor = new Compositor(new LayerTreeCompositeProvider(_runtime.Text), _runtime.Store);
+        var sampler = new CompositeSampler(compositor, _runtime.Text);
         return DfpPreview.RenderPng(revision, PreviewMaxEdge, wic, sampler, CancellationToken.None);
     }
 

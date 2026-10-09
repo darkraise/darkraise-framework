@@ -80,7 +80,7 @@ public sealed class BucketFillCommand(
         ctx.EnsureUnlocked(layer, LayerMutationKind.Pixels);
 
         using IWandSource source = sampleAllLayers
-            ? new CompositeWandSource(ctx.Revision, ctx.Store, ctx.Cancellation)
+            ? new CompositeWandSource(ctx.Revision, ctx.Store, ctx.Text, ctx.Cancellation)
             : new LayerWandSource(ctx.RequireLayer(targetLayer));
 
         // The conversion RegionGrow deliberately leaves to its caller: a 0..255 tolerance compared

@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Tiles;
 
 namespace Darkraise.Imaging.Transforms;
@@ -129,7 +130,12 @@ internal sealed class TransformHandler : IDisposable
         && !lt.Ids.IsDefaultOrEmpty
         && lt.Ids.All(id => revision.FindLayer(id) is { } node && SupportsHomography(node));
 
-    public static TransformHandler Create(DocumentRevision baseline, TransformDescriptor desc, TileStore store)
+    public static TransformHandler Create(
+        DocumentRevision baseline,
+        TransformDescriptor desc,
+        TileStore store,
+        ITextBackend? text
+    )
     {
         ArgumentNullException.ThrowIfNull(desc.Target);
 
@@ -162,7 +168,7 @@ internal sealed class TransformHandler : IDisposable
                         TransformErrorReason.TargetNotTransformable,
                         "Distort and Perspective work on raster layers and groups of them; rasterize this layer first."
                     );
-                var bounds = TransformGeometry.GetContentBounds(baseline, lt.Ids);
+                var bounds = TransformGeometry.GetContentBounds(baseline, lt.Ids, text);
                 return new TransformHandler(
                     desc.Kind,
                     lt.Ids,

@@ -23,7 +23,7 @@ public sealed class ExportServiceTests
     public async Task ExportAsync_Png_WritesDecodableFile_AtResizedDimensions()
     {
         var (store, revision) = TestDocs.TwoLayerRgb8(px: 800); // 800x800 composite
-        var svc = new ExportService(TestEngines.Codecs, new WicEncoder(new WicFactory()), new ColorEngine());
+        var svc = new ExportService(TestEngines.Codecs, new WicEncoder(new WicFactory()), new ColorEngine(), TestEngines.Text);
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.png");
         try
         {
@@ -63,7 +63,7 @@ public sealed class ExportServiceTests
     public async Task EstimateSize_MatchesActualExactly_ForPng()
     {
         var (_, revision) = TestDocs.TwoLayerRgb8(px: 256);
-        var svc = new ExportService(TestEngines.Codecs, new WicEncoder(new WicFactory()), new ColorEngine());
+        var svc = new ExportService(TestEngines.Codecs, new WicEncoder(new WicFactory()), new ColorEngine(), TestEngines.Text);
         var settings = new ExportSettings(
             FileFormat.Png,
             new PngOptions(PixelDepthOption.Bpc8, true),
@@ -91,7 +91,12 @@ public sealed class ExportServiceTests
         var (_, revision) = TestDocs.TwoLayerRgb8(px: 128);
         try
         {
-            var svc = new ExportService(TestEngines.Codecs, new WicEncoder(new WicFactory()), new ColorEngine());
+            var svc = new ExportService(
+                TestEngines.Codecs,
+                new WicEncoder(new WicFactory()),
+                new ColorEngine(),
+                TestEngines.Text
+            );
             var settings = new ExportSettings(
                 FileFormat.Png,
                 new PngOptions(PixelDepthOption.Bpc8, true),
@@ -124,7 +129,12 @@ public sealed class ExportServiceTests
         try
         {
             Assert.Equal(revisionA.Id, revisionB.Id); // sanity: confirms the aliasing scenario is real
-            var svc = new ExportService(TestEngines.Codecs, new WicEncoder(new WicFactory()), new ColorEngine());
+            var svc = new ExportService(
+                TestEngines.Codecs,
+                new WicEncoder(new WicFactory()),
+                new ColorEngine(),
+                TestEngines.Text
+            );
             var settings = new ExportSettings(
                 FileFormat.Png,
                 new PngOptions(PixelDepthOption.Bpc8, true),
@@ -150,7 +160,7 @@ public sealed class ExportServiceTests
     public async Task ExportAsync_ConvertsNonSRgbProfile_WithoutThrowing()
     {
         var (store, revision) = SingleLayerWithProfile(64, ColorProfile.AdobeRgbCompatible.Id);
-        var svc = new ExportService(TestEngines.Codecs, new WicEncoder(new WicFactory()), new ColorEngine());
+        var svc = new ExportService(TestEngines.Codecs, new WicEncoder(new WicFactory()), new ColorEngine(), TestEngines.Text);
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.png");
         try
         {
@@ -190,7 +200,7 @@ public sealed class ExportServiceTests
     public async Task ExportAsync_Jpeg_ForcesEightBitDepth_FromSixteenBitSource()
     {
         var (store, revision) = SingleLayer16Bit(64);
-        var svc = new ExportService(TestEngines.Codecs, new WicEncoder(new WicFactory()), new ColorEngine());
+        var svc = new ExportService(TestEngines.Codecs, new WicEncoder(new WicFactory()), new ColorEngine(), TestEngines.Text);
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.jpg");
         try
         {
@@ -231,7 +241,7 @@ public sealed class ExportServiceTests
     public async Task ExportAsync_WebP_ThrowsCodecUnavailable()
     {
         var (_, revision) = TestDocs.TwoLayerRgb8(px: 64);
-        var svc = new ExportService(TestEngines.Codecs, new WicEncoder(new WicFactory()), new ColorEngine());
+        var svc = new ExportService(TestEngines.Codecs, new WicEncoder(new WicFactory()), new ColorEngine(), TestEngines.Text);
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.webp");
         try
         {
@@ -256,7 +266,7 @@ public sealed class ExportServiceTests
     [Fact]
     public async Task ExportBatchAsync_ThrowsNotSupported_UntilStage9()
     {
-        var svc = new ExportService(TestEngines.Codecs, new WicEncoder(new WicFactory()), new ColorEngine());
+        var svc = new ExportService(TestEngines.Codecs, new WicEncoder(new WicFactory()), new ColorEngine(), TestEngines.Text);
         var settings = new ExportSettings(
             FileFormat.Png,
             new PngOptions(PixelDepthOption.Bpc8, true),

@@ -66,7 +66,8 @@ public sealed class DfpMetadataRoundTripTests
             var service = new Darkraise.Imaging.Formats.Export.ExportService(
                 Darkraise.Imaging.Testing.TestEngines.Codecs,
                 new WicEncoder(new WicFactory()),
-                reopened.Color
+                reopened.Color,
+                Darkraise.Imaging.Testing.TestEngines.Text
             );
 
             await service.ExportAsync(

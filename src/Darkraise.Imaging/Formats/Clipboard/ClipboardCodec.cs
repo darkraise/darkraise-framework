@@ -4,6 +4,7 @@ using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Wic;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Tiles;
 using Darkraise.Imaging.Transforms;
 
@@ -62,13 +63,15 @@ public sealed class ClipboardCodec
 {
     private readonly WicFactory _factory;
     private readonly TileStore _store;
+    private readonly ITextBackend? _text;
 
-    internal ClipboardCodec(WicFactory factory, TileStore store)
+    internal ClipboardCodec(WicFactory factory, TileStore store, ITextBackend? text)
     {
         ArgumentNullException.ThrowIfNull(factory);
         ArgumentNullException.ThrowIfNull(store);
         _factory = factory;
         _store = store;
+        _text = text;
     }
 
     public Task<ClipboardDecodeResult> DecodeAsync(ClipboardPixels raw, CancellationToken ct)
@@ -154,8 +157,8 @@ public sealed class ClipboardCodec
 
     private byte[] FlattenMerged(DocumentRevision revision, RectI region, bool clipped, CancellationToken ct)
     {
-        using var compositor = new Compositor(new LayerTreeCompositeProvider(), _store);
-        var sampler = new CompositeSampler(compositor);
+        using var compositor = new Compositor(new LayerTreeCompositeProvider(_text), _store);
+        var sampler = new CompositeSampler(compositor, _text);
         using var lease = sampler.ReadCompositeRegion(revision, sampler.TakeStamp(), region, belowNode: null, level: 0, ct);
         byte[] pixels = ToBgra8(lease.Pixels, lease.Format);
         // Weighting by a coverage of 255 is the identity — ScaleByCoverage(a, 255) == a exactly, and no

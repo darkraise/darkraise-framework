@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Documents.Commands;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Text;
@@ -71,6 +72,69 @@ public sealed class TextBackendThreadingTests
         Assert.Contains(bounds.GetParameters(), p => p.ParameterType == typeof(ITextBackend));
         var hit = typeof(Darkraise.Imaging.Transforms.LayerHitTest).GetMethod("TopmostAt")!;
         Assert.Contains(hit.GetParameters(), p => p.ParameterType == typeof(ITextBackend));
+    }
+
+    [Fact]
+    public async Task Document_Composite_UsesTheRuntimesBackend()
+    {
+        var recording = new RecordingText(TestEngines.Text);
+        await using var engine = TestEngines.Create(
+            new EngineOptions
+            {
+                WorkerThreads = 2,
+                Gpu = GpuMode.Off,
+                Text = recording,
+            }
+        );
+        var doc = await engine.Documents.CreateAsync(
+            new SizeI(64, 32),
+            72,
+            ColorDepth.Bpc8,
+            ColorProfileId.SRgb,
+            BackgroundFill.Color(0xFFFFFFFF),
+            TestContext.Current.CancellationToken
+        );
+        var text = new TextContent
+        {
+            Kind = TextKind.Point,
+            Text = "A",
+            Style = new TextStyle
+            {
+                FontFamily = "Segoe UI",
+                Weight = new FontWeight(400),
+                SizePt = 12,
+                Color = new ColorRgba(0, 0, 0, 255),
+            },
+            Anchor = new PointD(4, 20),
+        };
+        await doc.ExecuteAsync(
+            new AddLayerCommand(
+                new TextLayer(
+                    new LayerCommon(
+                        new LayerId(99),
+                        "t",
+                        true,
+                        1f,
+                        1f,
+                        BlendMode.Normal,
+                        LayerLocks.None,
+                        false,
+                        null,
+                        LayerEffectStack.Empty,
+                        0
+                    ),
+                    text
+                ),
+                LayerInsertion.AboveTop
+            ),
+            null,
+            TestContext.Current.CancellationToken
+        );
+        int before = recording.Layouts;
+
+        _ = engine.Export.FlattenToRgba8(doc.CurrentRevision, TestContext.Current.CancellationToken);
+
+        Assert.True(recording.Layouts > before);
     }
 
     internal sealed class RecordingText(ITextBackend inner) : ITextBackend
