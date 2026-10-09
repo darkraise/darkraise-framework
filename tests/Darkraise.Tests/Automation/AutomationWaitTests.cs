@@ -1,6 +1,6 @@
 using System.Diagnostics;
-using Darkraise.Automation;
 using Darkraise.Tests.Automation.Support;
+using Darkraise.Win32UI.Automation;
 
 namespace Darkraise.Tests.Automation;
 

@@ -3,11 +3,11 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
-using Darkraise.Automation.Os;
-using Darkraise.Automation.Screen;
-using Darkraise.Automation.Types;
-using Darkraise.Automation.Windows;
-using AutomationUIElement = Darkraise.Automation.Elements.UIElement;
+using Darkraise.Win32UI.Automation.Os;
+using Darkraise.Win32UI.Automation.Screen;
+using Darkraise.Win32UI.Automation.Types;
+using Darkraise.Win32UI.Automation.Windows;
+using AutomationUIElement = Darkraise.Win32UI.Automation.Elements.UIElement;
 
 namespace Darkraise.AutomationHelper.Windows;
 

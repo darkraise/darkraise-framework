@@ -1,4 +1,4 @@
-using Darkraise.Automation.Screen;
+using Darkraise.Win32UI.Automation.Screen;
 
 namespace Darkraise.Tests.Automation;
 

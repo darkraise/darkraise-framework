@@ -3,11 +3,11 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
 using System.Windows.Threading;
-using Darkraise.Automation.Input;
-using Darkraise.Automation.Triggers;
-using Darkraise.Automation.Types;
-using Darkraise.Automation.Windows;
 using Darkraise.AutomationHelper.Models;
+using Darkraise.Win32UI.Automation.Input;
+using Darkraise.Win32UI.Automation.Triggers;
+using Darkraise.Win32UI.Automation.Types;
+using Darkraise.Win32UI.Automation.Windows;
 
 namespace Darkraise.AutomationHelper.Services;
 

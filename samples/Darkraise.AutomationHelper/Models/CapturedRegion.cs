@@ -1,4 +1,4 @@
-using Darkraise.Automation.Types;
+using Darkraise.Win32UI.Automation.Types;
 
 namespace Darkraise.AutomationHelper.Models;
 

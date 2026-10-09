@@ -2,14 +2,14 @@ using System.Text;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
-using Darkraise.Automation.Os;
-using Darkraise.Automation.Screen;
-using Darkraise.Automation.Types;
-using Darkraise.Automation.Windows;
 using Darkraise.AutomationHelper.Models;
 using Darkraise.AutomationHelper.Services;
 using Darkraise.AutomationHelper.Windows;
 using Darkraise.Mvvm;
+using Darkraise.Win32UI.Automation.Os;
+using Darkraise.Win32UI.Automation.Screen;
+using Darkraise.Win32UI.Automation.Types;
+using Darkraise.Win32UI.Automation.Windows;
 using Microsoft.Win32;
 
 namespace Darkraise.AutomationHelper.ViewModels;
@@ -342,8 +342,8 @@ public class ImageFinderViewModel : DarkraiseScreen
     {
         var sb = new StringBuilder();
 
-        sb.AppendLine("using Darkraise.Automation.Screen;");
-        sb.AppendLine("using Darkraise.Automation.Windows;");
+        sb.AppendLine("using Darkraise.Win32UI.Automation.Screen;");
+        sb.AppendLine("using Darkraise.Win32UI.Automation.Windows;");
         sb.AppendLine();
 
         // Template loading

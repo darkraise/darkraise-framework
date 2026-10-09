@@ -1,7 +1,7 @@
 using System.Diagnostics;
-using Darkraise.Automation.Input;
 using Darkraise.Tests.Automation.Support;
-using ProcessHelper = Darkraise.Automation.Process.ProcessHelper;
+using Darkraise.Win32UI.Automation.Input;
+using ProcessHelper = Darkraise.Win32UI.Automation.Process.ProcessHelper;
 
 namespace Darkraise.Tests.Automation;
 

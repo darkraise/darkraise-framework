@@ -1,11 +1,11 @@
 using System.Diagnostics;
-using Darkraise.Automation.Elements;
-using Darkraise.Automation.Interop;
-using Darkraise.Automation.Ocr;
-using Darkraise.Automation.Screen;
-using Darkraise.Automation.Types;
-using Darkraise.Automation.Windows;
 using Darkraise.Tests.Automation.Support;
+using Darkraise.Win32UI.Automation.Elements;
+using Darkraise.Win32UI.Automation.Interop;
+using Darkraise.Win32UI.Automation.Ocr;
+using Darkraise.Win32UI.Automation.Screen;
+using Darkraise.Win32UI.Automation.Types;
+using Darkraise.Win32UI.Automation.Windows;
 
 namespace Darkraise.Tests.Automation;
 

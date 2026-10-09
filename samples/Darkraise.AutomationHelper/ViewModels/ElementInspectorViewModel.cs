@@ -1,14 +1,14 @@
 using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Input;
-using Darkraise.Automation.Elements;
-using Darkraise.Automation.Os;
-using Darkraise.Automation.Windows;
 using Darkraise.AutomationHelper.Models;
 using Darkraise.AutomationHelper.Services;
 using Darkraise.AutomationHelper.Windows;
 using Darkraise.Mvvm;
-using AutomationUIElement = Darkraise.Automation.Elements.UIElement;
+using Darkraise.Win32UI.Automation.Elements;
+using Darkraise.Win32UI.Automation.Os;
+using Darkraise.Win32UI.Automation.Windows;
+using AutomationUIElement = Darkraise.Win32UI.Automation.Elements.UIElement;
 
 namespace Darkraise.AutomationHelper.ViewModels;
 

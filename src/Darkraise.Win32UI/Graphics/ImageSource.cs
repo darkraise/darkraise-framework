@@ -1,7 +1,7 @@
 namespace Darkraise.Win32UI.Graphics;
 
 using System.Reflection;
-using AutomationClipboard = Darkraise.Automation.Input.Clipboard;
+using AutomationClipboard = Darkraise.Win32UI.Automation.Input.Clipboard;
 
 /// <summary>
 /// The single decode + GPU-residency owner for raster images: one <see cref="ImageSource"/> holds the

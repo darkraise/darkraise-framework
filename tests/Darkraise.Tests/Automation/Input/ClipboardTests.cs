@@ -1,5 +1,5 @@
 using System.Runtime.InteropServices;
-using Darkraise.Automation.Input;
+using Darkraise.Win32UI.Automation.Input;
 
 namespace Darkraise.Tests.Automation.Input;
 

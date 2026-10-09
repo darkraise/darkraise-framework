@@ -1,5 +1,5 @@
 using System.Collections.ObjectModel;
-using Darkraise.Automation.Windows;
+using Darkraise.Win32UI.Automation.Windows;
 
 namespace Darkraise.AutomationHelper.Models;
 

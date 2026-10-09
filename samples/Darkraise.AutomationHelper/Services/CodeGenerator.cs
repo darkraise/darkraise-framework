@@ -1,8 +1,8 @@
 using System.Text;
-using Darkraise.Automation.Elements;
-using Darkraise.Automation.Types;
-using Darkraise.Automation.Windows;
 using Darkraise.AutomationHelper.Models;
+using Darkraise.Win32UI.Automation.Elements;
+using Darkraise.Win32UI.Automation.Types;
+using Darkraise.Win32UI.Automation.Windows;
 
 namespace Darkraise.AutomationHelper.Services;
 
@@ -15,7 +15,7 @@ public class CodeGenerator : ICodeGenerator
         var name = EscapeString(window.Name);
         var programName = window.ProgramName;
 
-        sb.AppendLine("using Darkraise.Automation.Windows;");
+        sb.AppendLine("using Darkraise.Win32UI.Automation.Windows;");
         sb.AppendLine();
 
         if (!string.IsNullOrEmpty(programName))
@@ -35,7 +35,7 @@ public class CodeGenerator : ICodeGenerator
         var name = EscapeString(window.Name);
         var programName = window.ProgramName;
 
-        sb.AppendLine("using Darkraise.Automation.Windows;");
+        sb.AppendLine("using Darkraise.Win32UI.Automation.Windows;");
         sb.AppendLine();
 
         if (!string.IsNullOrEmpty(programName))
@@ -53,8 +53,8 @@ public class CodeGenerator : ICodeGenerator
     public string GenerateElementFind(WindowHandle parentWindow, UIElement element)
     {
         var sb = new StringBuilder();
-        sb.AppendLine("using Darkraise.Automation.Elements;");
-        sb.AppendLine("using Darkraise.Automation.Windows;");
+        sb.AppendLine("using Darkraise.Win32UI.Automation.Elements;");
+        sb.AppendLine("using Darkraise.Win32UI.Automation.Windows;");
         sb.AppendLine();
 
         // Generate window find first
@@ -88,8 +88,8 @@ public class CodeGenerator : ICodeGenerator
         var sb = new StringBuilder();
 
         // --- Usings ---
-        sb.AppendLine("using Darkraise.Automation.Elements;");
-        sb.AppendLine("using Darkraise.Automation.Windows;");
+        sb.AppendLine("using Darkraise.Win32UI.Automation.Elements;");
+        sb.AppendLine("using Darkraise.Win32UI.Automation.Windows;");
         sb.AppendLine();
 
         // --- Window find ---
@@ -170,8 +170,8 @@ public class CodeGenerator : ICodeGenerator
     public string GenerateScreenCapture(AutoRect rect)
     {
         var sb = new StringBuilder();
-        sb.AppendLine("using Darkraise.Automation.Screen;");
-        sb.AppendLine("using Darkraise.Automation.Types;");
+        sb.AppendLine("using Darkraise.Win32UI.Automation.Screen;");
+        sb.AppendLine("using Darkraise.Win32UI.Automation.Types;");
         sb.AppendLine();
         sb.AppendLine(
             $"var image = ScreenCapture.CaptureScreen(AutoRect.FromXYWH({rect.Left}, {rect.Top}, {rect.Width}, {rect.Height}));"
@@ -186,8 +186,8 @@ public class CodeGenerator : ICodeGenerator
         var className = EscapeString(window.ClassName);
         var name = EscapeString(window.Name);
 
-        sb.AppendLine("using Darkraise.Automation.Screen;");
-        sb.AppendLine("using Darkraise.Automation.Windows;");
+        sb.AppendLine("using Darkraise.Win32UI.Automation.Screen;");
+        sb.AppendLine("using Darkraise.Win32UI.Automation.Windows;");
         sb.AppendLine();
         sb.AppendLine($"var wnd = WindowHandle.Find(\"{name}\", \"{className}\");");
         sb.AppendLine("var image = ScreenCapture.CaptureWindow(wnd);");
@@ -198,7 +198,7 @@ public class CodeGenerator : ICodeGenerator
     public string GenerateGetPixel(int x, int y)
     {
         var sb = new StringBuilder();
-        sb.AppendLine("using Darkraise.Automation.Screen;");
+        sb.AppendLine("using Darkraise.Win32UI.Automation.Screen;");
         sb.AppendLine();
         sb.AppendLine($"var argb = ScreenCapture.GetPixel({x}, {y});");
         sb.AppendLine($"var color = PixelColor.FromArgb((int)argb);");
@@ -210,7 +210,7 @@ public class CodeGenerator : ICodeGenerator
     {
         var sb = new StringBuilder();
 
-        sb.AppendLine("using Darkraise.Automation.Windows;");
+        sb.AppendLine("using Darkraise.Win32UI.Automation.Windows;");
         sb.AppendLine();
 
         // Resolve name/className/programName based on Use* flags

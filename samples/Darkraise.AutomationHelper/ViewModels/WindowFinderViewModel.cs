@@ -1,12 +1,12 @@
 using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Input;
-using Darkraise.Automation.Os;
-using Darkraise.Automation.Windows;
 using Darkraise.AutomationHelper.Models;
 using Darkraise.AutomationHelper.Services;
 using Darkraise.AutomationHelper.Windows;
 using Darkraise.Mvvm;
+using Darkraise.Win32UI.Automation.Os;
+using Darkraise.Win32UI.Automation.Windows;
 
 namespace Darkraise.AutomationHelper.ViewModels;
 
@@ -248,7 +248,7 @@ public class WindowFinderViewModel : DarkraiseScreen
         }
     }
 
-    void ShowHighlight(Darkraise.Automation.Types.AutoRect rect)
+    void ShowHighlight(Darkraise.Win32UI.Automation.Types.AutoRect rect)
     {
         DismissHighlight();
 

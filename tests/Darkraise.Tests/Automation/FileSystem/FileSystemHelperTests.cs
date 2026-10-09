@@ -1,5 +1,5 @@
 using System.Text;
-using Darkraise.Automation.FileSystem;
+using Darkraise.Win32UI.Automation.FileSystem;
 
 namespace Darkraise.Tests.Automation.FileSystem;
 

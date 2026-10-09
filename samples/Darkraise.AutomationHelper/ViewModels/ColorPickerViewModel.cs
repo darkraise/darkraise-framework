@@ -2,12 +2,12 @@ using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
-using Darkraise.Automation.Screen;
-using Darkraise.Automation.Types;
 using Darkraise.AutomationHelper.Models;
 using Darkraise.AutomationHelper.Services;
 using Darkraise.AutomationHelper.Windows;
 using Darkraise.Mvvm;
+using Darkraise.Win32UI.Automation.Screen;
+using Darkraise.Win32UI.Automation.Types;
 
 namespace Darkraise.AutomationHelper.ViewModels;
 

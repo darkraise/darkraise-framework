@@ -1,4 +1,4 @@
-using Darkraise.Automation.Windows;
+using Darkraise.Win32UI.Automation.Windows;
 
 namespace Darkraise.Tests.Automation;
 

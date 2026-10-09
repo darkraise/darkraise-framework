@@ -1,7 +1,7 @@
 namespace Darkraise.Win32UI.Draml;
 
 using System.Diagnostics.CodeAnalysis;
-using Darkraise.Automation.FileSystem;
+using Darkraise.Win32UI.Automation.FileSystem;
 using Darkraise.Win32UI.Core;
 
 /// <summary>
