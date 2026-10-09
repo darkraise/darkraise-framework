@@ -79,4 +79,13 @@ public sealed class SystemCodecExportTests
         await using var engine = TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         Assert.Same(engine.Export, engine.Export);
     }
+
+    [Fact]
+    public async Task Runtime_Export_AfterDispose_Throws()
+    {
+        var engine = TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await engine.DisposeAsync();
+
+        Assert.Throws<ObjectDisposedException>(() => engine.Export);
+    }
 }
