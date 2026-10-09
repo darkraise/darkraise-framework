@@ -2,23 +2,20 @@ using System.Buffers;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using Darkraise.Imaging;
-using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Ingest;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 
 namespace Darkraise.Imaging.Formats.Wic;
 
-// Decodes JPEG/PNG/TIFF/BMP/GIF through WIC into a document tile surface (doc 10 §WIC codec layer):
-// decoder -> frame 0 -> declared-size check against DocumentLimits BEFORE any pixel allocation (NFR-10)
-// -> IWICFormatConverter to canonical 32bpp BGRA (or 64bpp RGBA for >8bpc sources) -> 256-row band
-// CopyPixels into a pooled buffer -> SurfaceIngest through one image-wide SurfaceWriter. EXIF orientation
-// (values 2-8) is baked into pixels during that ingest, so the returned surface is always orientation 1 and
-// its dimensions are swapped for the transposed values (5-8); DecodedImage.ExifOrientation reports the
-// original tag that was baked (bake-and-report, doc 10 §Metadata). The returned TileDeltaSet carries the
-// writer's fresh tile references; the caller (Task 6 OpenAsync) owns it and must never discard it. WIC
-// HRESULT failures on corrupt input are translated to MalformedFileException so a raw COMException never
-// escapes the decode contract.
+// Decodes JPEG/PNG/TIFF/BMP/GIF through WIC (doc 10 §WIC codec layer): decoder -> frame 0 ->
+// IWICFormatConverter to canonical 32bpp BGRA (or 64bpp RGBA for >8bpc sources) -> 256-row band
+// CopyPixels into a pooled buffer -> IRasterSink in source order. The sink checks DocumentLimits in Begin
+// (NFR-10) before any pixel allocation and bakes the EXIF orientation it is handed (values 2-8), so
+// DecodedImage.ExifOrientation reports the original tag that was baked (bake-and-report, doc 10 §Metadata).
+// The returned TileDeltaSet carries the sink's fresh tile references; the caller (Task 6 OpenAsync) owns it
+// and must never discard it. WIC HRESULT failures on corrupt input are translated to MalformedFileException
+// so a raw COMException never escapes the decode contract.
 public sealed class WicDecoder(WicFactory factory)
 {
     // Opens frame 0 for metadata inspection only — no pixel decode, no tile allocation. Exists so a
@@ -50,6 +47,16 @@ public sealed class WicDecoder(WicFactory factory)
 
     internal DecodedImage Decode(ReadOnlySpan<byte> bytes, TileStore store, out int frameCount, out TileDeltaSet delta)
     {
+        using var sink = new TileRasterSink(store);
+        frameCount = DecodeToSink(bytes, sink, CancellationToken.None, out byte[]? icc);
+        var image = sink.Complete(out delta);
+        return image with { IccProfile = icc };
+    }
+
+    // Frame 0 into the sink in source order: the sink checks DocumentLimits in Begin, before any band is
+    // rented, and bakes the EXIF orientation it is handed. Returns the container's frame count (FR-FILE-14).
+    internal int DecodeToSink(ReadOnlySpan<byte> bytes, IRasterSink sink, CancellationToken ct, out byte[]? iccProfile)
+    {
         nint streamPtr = CreateStream(bytes);
         IWICBitmapDecoder? decoder = null;
         IWICBitmapFrameDecode? frame = null;
@@ -60,22 +67,16 @@ public sealed class WicDecoder(WicFactory factory)
                 factory.Factory.CreateDecoderFromStream(streamPtr, 0, Wic.WicDecodeMetadataCacheOnDemand, out decoder),
                 "create decoder"
             );
-
             ThrowIfFailed(decoder.GetFrameCount(out uint frames), "get frame count");
-            frameCount = (int)frames; // FR-FILE-14: count surfaced; only frame 0 is decoded
-
             ThrowIfFailed(decoder.GetFrame(0, out frame), "get frame");
-
             ThrowIfFailed(frame.GetSize(out uint width, out uint height), "get size");
             if (width > int.MaxValue || height > int.MaxValue)
             {
                 throw new MalformedFileException($"Declared dimensions {width}x{height} out of range.");
             }
-            DocumentLimits.CheckDimensions((int)width, (int)height); // NFR-10: before any allocation
 
             int orientation = WicMetadata.ReadOrientation(frame);
-            byte[]? icc = WicColorProfile.TryRead(frame, factory);
-            var (transpose, flipX, flipY) = SurfaceIngest.OrientationTransform(orientation);
+            iccProfile = WicColorProfile.TryRead(frame, factory);
 
             ThrowIfFailed(frame.GetPixelFormat(out Guid sourceFormat), "get pixel format");
             bool deep = WicMetadata.IsDeep(sourceFormat);
@@ -85,8 +86,9 @@ public sealed class WicDecoder(WicFactory factory)
             ThrowIfFailed(factory.Factory.CreateFormatConverter(out converter), "create converter");
             ThrowIfFailed(converter.Initialize(frame, dstFormat, 0, 0, 0.0, 0), "initialize converter");
 
-            var surface = Ingest((int)width, (int)height, fmt, deep, converter, store, transpose, flipX, flipY, out delta);
-            return new DecodedImage(surface, fmt, orientation, icc);
+            sink.Begin(new SizeI((int)width, (int)height), fmt, orientation);
+            WriteBands((int)width, (int)height, fmt, deep, converter, sink, ct);
+            return (int)frames;
         }
         catch (COMException ex)
         {
@@ -110,30 +112,24 @@ public sealed class WicDecoder(WicFactory factory)
         }
     }
 
-    private static TileSurface Ingest(
+    private static void WriteBands(
         int width,
         int height,
         TileFormat fmt,
         bool deep,
         IWICFormatConverter converter,
-        TileStore store,
-        bool transpose,
-        bool flipX,
-        bool flipY,
-        out TileDeltaSet delta
+        IRasterSink sink,
+        CancellationToken ct
     )
     {
-        bool oriented = transpose || flipX || flipY;
-        var destSize = transpose ? new SizeI(height, width) : new SizeI(width, height);
-        var surface = TileSurface.CreateUniform(destSize, fmt, 0ul, store);
-        var writer = new SurfaceWriter(surface, store);
-        int stride = width * fmt.BytesPerPixel; // source stride; the band is decoded in source order
+        int stride = width * fmt.BytesPerPixel;
         const int bandRows = TileFormat.TileSize; // 256; bands align with tile rows
         byte[] band = ArrayPool<byte>.Shared.Rent(stride * bandRows);
         try
         {
             for (int y = 0; y < height; y += bandRows)
             {
+                ct.ThrowIfCancellationRequested();
                 int rows = Math.Min(bandRows, height - y);
                 int bandBytes = rows * stride;
                 CopyBand(converter, y, width, rows, stride, band, bandBytes);
@@ -141,32 +137,12 @@ public sealed class WicDecoder(WicFactory factory)
                 {
                     WicMetadata.SwapRedBlue16(band.AsSpan(0, bandBytes));
                 }
-                if (oriented)
-                {
-                    SurfaceIngest.WriteBandOriented(
-                        writer,
-                        band.AsSpan(0, bandBytes),
-                        y,
-                        rows,
-                        stride,
-                        fmt,
-                        destSize,
-                        transpose,
-                        flipX,
-                        flipY
-                    );
-                }
-                else
-                {
-                    SurfaceIngest.WriteBands(writer, band.AsSpan(0, bandBytes), y, rows, stride, fmt);
-                }
+                sink.WriteRows(y, rows, band.AsSpan(0, bandBytes), stride);
             }
-            return writer.Complete(out delta);
         }
         finally
         {
             ArrayPool<byte>.Shared.Return(band);
-            writer.Dispose(); // no-op after Complete; releases un-published clones on an ingest failure
         }
     }
 
