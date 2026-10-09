@@ -1,4 +1,4 @@
-using Darkraise.Imaging.Formats.Wic;
+using Darkraise.Imaging.Formats.Ingest;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats;
@@ -16,7 +16,7 @@ public sealed class OrientationTests
     [InlineData(8, true, false, true)] // rotate 90 CCW
     public void OrientationTransform_MapsExifToOps(int exif, bool transpose, bool flipX, bool flipY)
     {
-        var (t, fx, fy) = WicMetadata.OrientationTransform(exif);
+        var (t, fx, fy) = SurfaceIngest.OrientationTransform(exif);
         Assert.Equal((transpose, flipX, flipY), (t, fx, fy));
     }
 
@@ -26,6 +26,6 @@ public sealed class OrientationTests
     [InlineData(-1)]
     public void OrientationTransform_OutOfRange_IsIdentity(int exif)
     {
-        Assert.Equal((false, false, false), WicMetadata.OrientationTransform(exif));
+        Assert.Equal((false, false, false), SurfaceIngest.OrientationTransform(exif));
     }
 }

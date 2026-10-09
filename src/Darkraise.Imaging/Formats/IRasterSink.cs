@@ -9,8 +9,9 @@ namespace Darkraise.Imaging.Formats;
 /// </summary>
 public interface IRasterSink
 {
-    /// <summary>Declares the image. <paramref name="format"/> is <c>Bgra8</c> or <c>Bgra16</c>.</summary>
-    void Begin(SizeI size, TileFormat format);
+    /// <summary>Declares the image. <paramref name="format"/> is <c>Bgra8</c> or <c>Bgra16</c>. Rows arrive in
+    /// source order; <paramref name="exifOrientation"/> (1-8) says how the engine must turn them upright.</summary>
+    void Begin(SizeI size, TileFormat format, int exifOrientation = 1);
 
     /// <summary>Writes rows [y, y + rowCount). Each row starts at a multiple of
     /// <paramref name="stride"/>, which is at least the image width times the bytes per pixel.</summary>
