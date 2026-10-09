@@ -1000,7 +1000,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             var toolOptions = ToolOptionsBarView.Build(
                 tools,
                 freeTransform,
-                new EngineFontCatalogPort(),
+                new EngineFontCatalogPort(session.Engine.Fonts),
                 canvas.TakeFocus,
                 gradient => _ = ShowGradientEditorAsync(gradient),
                 // Spec §1.4's Layers|Develop switcher. It runs the same two ids Image ▸ Develop binds
