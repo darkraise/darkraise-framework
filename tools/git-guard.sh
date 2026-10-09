@@ -19,6 +19,10 @@ if printf '%s' "$cmd" | grep -Eq '(^|[;&|[:space:]])git[[:space:]]+commit([[:spa
   cd "$root" || exit 0
   mapfile -t staged < <(git diff --cached --name-only --diff-filter=ACMR -- '*.cs')
   [ ${#staged[@]} -eq 0 ] && exit 0
-  out=$(csharpier check "${staged[@]}" 2>&1) || deny "staged C# is not csharpier-formatted. Run: csharpier format <files>, re-stage, then commit. $(printf '%s' "$out" | head -5 | tr '\n' ' ')"
+  # One csharpier call per 100 paths: a single call with every staged path overflows the Windows
+  # command-line limit on a large commit and is misreported as unformatted code.
+  for ((i = 0; i < ${#staged[@]}; i += 100)); do
+    out=$(csharpier check "${staged[@]:i:100}" 2>&1) || deny "staged C# is not csharpier-formatted. Run: csharpier format <files>, re-stage, then commit. $(printf '%s' "$out" | head -5 | tr '\n' ' ')"
+  done
 fi
 exit 0
