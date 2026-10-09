@@ -1,0 +1,7 @@
+<View ViewModel="Darkraise.Win32UI.Tests.Generators.CompiledLoginViewModel">
+  <AvatarGroup Size="Lg" Max="2">
+    <Avatar Initials="AB" />
+    <Avatar Initials="CD" />
+    <Avatar Initials="EF" />
+  </AvatarGroup>
+</View>

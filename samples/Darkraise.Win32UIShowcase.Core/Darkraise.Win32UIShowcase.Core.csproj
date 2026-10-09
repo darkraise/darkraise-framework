@@ -10,6 +10,6 @@
     <ProjectReference Include="..\..\src\Darkraise.Win32UI\Darkraise.Win32UI.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="Darkraise.Tests" />
+    <InternalsVisibleTo Include="Darkraise.Win32UI.Tests" />
   </ItemGroup>
 </Project>

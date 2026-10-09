@@ -1,0 +1,8 @@
+<View ViewModel="Darkraise.Win32UI.Tests.Generators.CompiledLoginViewModel">
+  <Stack Gap="Md">
+    <Label Text="{Bind UserName}" />
+    <TextBox Text="{Bind UserName}" />
+    <CheckBox Text="Remember" IsChecked="{Bind Remember}" />
+    <Button Text="Sign in" Command="SignInCommand" CommandParameter="{Bind UserName}" />
+  </Stack>
+</View>

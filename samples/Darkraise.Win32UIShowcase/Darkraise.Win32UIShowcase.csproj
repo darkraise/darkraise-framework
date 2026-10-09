@@ -27,6 +27,6 @@
     <TrimmerRootAssembly Include="Darkraise.Win32UIShowcase" />
   </ItemGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="Darkraise.Tests" />
+    <InternalsVisibleTo Include="Darkraise.Win32UI.Tests" />
   </ItemGroup>
 </Project>
