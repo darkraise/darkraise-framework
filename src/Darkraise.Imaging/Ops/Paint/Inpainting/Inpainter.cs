@@ -1,4 +1,5 @@
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Scheduling;
 
 namespace Darkraise.Imaging.Ops.Paint.Inpainting;
 
@@ -368,7 +369,7 @@ internal static class Inpainter
         var before = (int[])lv.Nnf.Clone();
         bool forward = (iteration & 1) == 0;
         int bands = (lv.H + BandRows - 1) / BandRows;
-        Parallel.For(
+        CancellableParallel.For(
             0,
             bands,
             parallel,

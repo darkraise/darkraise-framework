@@ -260,7 +260,7 @@ internal sealed class RenderDirector : IDisposable
         var options = new ParallelOptions { CancellationToken = ct, MaxDegreeOfParallelism = Environment.ProcessorCount };
         try
         {
-            Parallel.For(
+            CancellableParallel.For(
                 0,
                 tiles.Length,
                 options,
@@ -269,9 +269,9 @@ internal sealed class RenderDirector : IDisposable
         }
         catch (AggregateException)
         {
-            // Parallel wraps whatever the body threw. A superseded render has to reach the
-            // OperationCanceledException path Schedule catches, not arrive as an aggregate that
-            // nothing on the way up recognises as a cancellation.
+            // A body failure, or a foreign token's cancellation, arrives wrapped. If the render was also
+            // superseded meanwhile it has to reach the OperationCanceledException path Schedule catches,
+            // not arrive as an aggregate that nothing on the way up recognises as a cancellation.
             ct.ThrowIfCancellationRequested();
             throw;
         }
