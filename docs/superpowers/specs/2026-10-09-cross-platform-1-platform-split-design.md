@@ -278,7 +278,8 @@ together**; until both land, either the modder or the framework is stale for the
 1. `src/Darkraise` has no `Automation/`, `AutomationApp/` or `Diagnostics/` folder, and no `.cs` file in the
    framework, its samples or its tests names `Darkraise.Automation`, `Darkraise.AutomationApp` or
    `Darkraise.Diagnostics` except as the tail of a `Darkraise.Win32UI.*` name; no file under
-   `tests/Darkraise.Win32UI.Tests` (`.cs` or `.draml`) and nothing under `tools/` names `Darkraise.Tests.`.
+   `tests/Darkraise.Win32UI.Tests` (`.cs` or `.draml`) names `Darkraise.Tests`, and `tools/qr-kat.ts` no longer names
+   `Darkraise.Tests.Win32UI` or `tests/Darkraise.Tests/Win32UI/`.
 2. `CorePortabilityTests` passes, and its recorded red run named Automation's P/Invokes.
 3. `Darkraise.csproj` treats CA1416 as an error.
 4. `tests/Darkraise.Tests` targets `net10.0`, references only `src/Darkraise`, and cross-builds for `linux-x64` and
