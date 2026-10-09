@@ -8,7 +8,8 @@ namespace Darkraise.Imaging.Tests.Formats;
 /// </summary>
 public sealed class EngineFixture : IAsyncDisposable
 {
-    public EngineRuntime Runtime { get; } = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    public EngineRuntime Runtime { get; } =
+        global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     public async ValueTask DisposeAsync() => await Runtime.DisposeAsync();
 }

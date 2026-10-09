@@ -48,7 +48,7 @@ public sealed class FlattenedSaveTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private static EngineRuntime NewEngine(int workers = 4) =>
-        EngineRuntime.Create(new EngineOptions { WorkerThreads = workers, Gpu = GpuMode.Off });
+        global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = workers, Gpu = GpuMode.Off });
 
     private static Task<Document> NewDocumentAsync(EngineRuntime engine) =>
         engine.Documents.CreateAsync(new SizeI(512, 256), 72, ColorDepth.Bpc8, ColorProfileId.SRgb, BackgroundFill.White, Ct);
@@ -341,7 +341,7 @@ public sealed class FlattenedSaveTests
     [InlineData("cancel")]
     public async Task AFailingCallback_ReleasesThePinnedRevision(string failure)
     {
-        await using var engine = EngineRuntime.Create(
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
             new EngineOptions
             {
                 WorkerThreads = 1,

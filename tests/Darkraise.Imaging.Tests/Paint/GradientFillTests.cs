@@ -29,7 +29,8 @@ public sealed class GradientFillTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() =>
+        global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static ulong Pack8(byte b, byte g, byte r, byte a) =>
         (ulong)b | ((ulong)g << 8) | ((ulong)r << 16) | ((ulong)a << 24);

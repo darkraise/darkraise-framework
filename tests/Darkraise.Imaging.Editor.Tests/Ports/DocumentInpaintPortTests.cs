@@ -13,7 +13,9 @@ public sealed class DocumentInpaintPortTests
     [Fact]
     public async Task TheAdapterPassesTheEnginesRefusalThrough()
     {
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var doc = await engine.Documents.CreateAsync(
             new SizeI(64, 64),
             72,

@@ -29,7 +29,9 @@ public sealed class PreMoveDfpTests
         string saved = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-premove-{Guid.NewGuid():N}.dfp");
         try
         {
-            await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+            await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+                new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+            );
             await PreMoveDfp.RewriteAsync(engine, PreMoveDfp.Original(name), saved, Ct);
             PreMoveDfp.AssertSamePackage(PreMoveDfp.Rewrite(name), saved);
         }

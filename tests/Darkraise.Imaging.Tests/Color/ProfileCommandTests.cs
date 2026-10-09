@@ -32,7 +32,8 @@ public sealed class ProfileCommandTests
             Ct
         );
 
-    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() =>
+        global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static RasterLayer Background(Document doc) => Assert.IsType<RasterLayer>(doc.CurrentRevision.Root.Children[0]);
 

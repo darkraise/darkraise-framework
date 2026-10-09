@@ -93,7 +93,9 @@ public sealed class RasterizeLayerCommandTests
     [Fact]
     public async Task Text_RasterizesToARasterLayer_LeavingTheCompositeUnchanged()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var ct = TestContext.Current.CancellationToken;
         var doc = await NewDocAsync(e, ct);
         var id = new LayerId(30);
@@ -123,7 +125,9 @@ public sealed class RasterizeLayerCommandTests
     [Fact]
     public async Task Text_At50PercentMultiply_CompositesIdenticallyAfterRasterize()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var ct = TestContext.Current.CancellationToken;
         var doc = await NewDocAsync(e, ct);
 
@@ -162,7 +166,9 @@ public sealed class RasterizeLayerCommandTests
     [Fact]
     public async Task HiddenText_KeepsItsPixels_AndStaysHidden()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var ct = TestContext.Current.CancellationToken;
         var doc = await NewDocAsync(e, ct);
         var id = new LayerId(30);
@@ -185,7 +191,9 @@ public sealed class RasterizeLayerCommandTests
     [Fact]
     public async Task Shape_Rasterizes()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var ct = TestContext.Current.CancellationToken;
         var doc = await NewDocAsync(e, ct);
         var id = new LayerId(30);
@@ -208,7 +216,9 @@ public sealed class RasterizeLayerCommandTests
     [Fact]
     public async Task Raster_IsANoOp()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var ct = TestContext.Current.CancellationToken;
         var doc = await NewDocAsync(e, ct);
         var id = new LayerId(30);
@@ -244,7 +254,9 @@ public sealed class RasterizeLayerCommandTests
     [InlineData("fill")]
     public async Task UnrasterizableKinds_AreRefused(string kind)
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var ct = TestContext.Current.CancellationToken;
         var doc = await NewDocAsync(e, ct);
         var id = new LayerId(30);
@@ -266,7 +278,9 @@ public sealed class RasterizeLayerCommandTests
     [Fact]
     public async Task Rasterize_IsOneUndoStep()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var ct = TestContext.Current.CancellationToken;
         var doc = await NewDocAsync(e, ct);
         var id = new LayerId(30);
@@ -289,7 +303,9 @@ public sealed class RasterizeLayerCommandTests
     [Fact]
     public async Task OverhangingText_LosesWhatFallsOutsideTheCanvas()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var ct = TestContext.Current.CancellationToken;
         var doc = await NewDocAsync(e, ct);
         var id = new LayerId(30);

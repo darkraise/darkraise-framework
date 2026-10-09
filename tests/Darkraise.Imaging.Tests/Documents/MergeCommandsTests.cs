@@ -15,7 +15,9 @@ public sealed class MergeCommandsTests
     [Fact]
     public async Task MergeDown_IsPixelIdenticalToPreMergeComposite()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var ct = TestContext.Current.CancellationToken;
         var doc = await e.Documents.CreateAsync(
             new SizeI(256, 256),
@@ -60,7 +62,9 @@ public sealed class MergeCommandsTests
     [Fact]
     public async Task Rasterize_Adjustment_Rejected()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var ct = TestContext.Current.CancellationToken;
         var doc = await e.Documents.CreateAsync(
             new SizeI(64, 64),
@@ -95,7 +99,9 @@ public sealed class MergeCommandsTests
     [Fact]
     public async Task Flatten_ComposesVisibleLayerOverOpaqueWhite()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var ct = TestContext.Current.CancellationToken;
         var doc = await e.Documents.CreateAsync(
             new SizeI(64, 64),
@@ -144,7 +150,9 @@ public sealed class MergeCommandsTests
     [Fact]
     public async Task MergeVisible_KeepsInvisibleLayer_MergesVisiblePairIntoOne()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var ct = TestContext.Current.CancellationToken;
         var doc = await e.Documents.CreateAsync(
             new SizeI(64, 64),

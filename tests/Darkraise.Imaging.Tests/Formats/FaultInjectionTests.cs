@@ -26,7 +26,9 @@ public sealed class FaultInjectionTests
     [Fact]
     public async Task SaveAsync_OnFileInUseDestination_ThrowsTyped_LeavesOriginalIntact()
     {
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var doc = await engine.Documents.CreateAsync(
             new SizeI(256, 256),
             72,
@@ -147,7 +149,9 @@ public sealed class FaultInjectionTests
     [Fact]
     public async Task SaveAsync_OnDiskFullFault_ThrowsTyped_LeavesPreviouslySavedFileIntact()
     {
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var doc = await engine.Documents.CreateAsync(
             new SizeI(128, 128),
             72,
@@ -191,7 +195,9 @@ public sealed class FaultInjectionTests
     [Fact]
     public async Task ScratchSpillFault_DoesNotFireDocumentSavePath()
     {
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var doc = await engine.Documents.CreateAsync(
             new SizeI(128, 128),
             72,

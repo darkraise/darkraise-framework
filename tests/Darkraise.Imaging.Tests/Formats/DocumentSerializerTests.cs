@@ -578,7 +578,9 @@ public sealed class DocumentSerializerTests
         using (var resolver = new InMemoryTileResolver(parsed.TileMap, new SurfaceCollector(), store))
             rebuilt = serializer.FromManifest(parsed, resolver, warnings.Add, out sidecar);
 
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var doc = new Document(engine, DocumentId.New(), rebuilt, sidecar);
         try
         {

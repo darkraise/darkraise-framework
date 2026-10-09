@@ -49,7 +49,9 @@ public sealed class FrameDepthTests
     [InlineData(ColorDepth.Bpc16)]
     public async Task AFlatDocument_ReachesTheFrameAsItsOwnColour(ColorDepth depth)
     {
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var doc = await engine.Documents.CreateAsync(
             new SizeI(Size, Size),
             72,

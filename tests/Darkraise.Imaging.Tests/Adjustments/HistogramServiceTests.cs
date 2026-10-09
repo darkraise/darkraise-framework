@@ -14,7 +14,9 @@ public sealed class HistogramServiceTests
     public async Task Composite_WhiteBackground_AllPixelsInTopBin()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var doc = await e.Documents.CreateAsync(
             new SizeI(64, 64),
             72,
@@ -33,7 +35,9 @@ public sealed class HistogramServiceTests
     public async Task LayerContent_UniformWhiteBackground_AllPixelsInTopBin()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var doc = await e.Documents.CreateAsync(
             new SizeI(64, 64),
             72,
@@ -55,7 +59,9 @@ public sealed class HistogramServiceTests
     public async Task AdjustmentInput_InvertAboveWhiteBackground_SeesUninvertedBackdrop()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var doc = await e.Documents.CreateAsync(
             new SizeI(64, 64),
             72,

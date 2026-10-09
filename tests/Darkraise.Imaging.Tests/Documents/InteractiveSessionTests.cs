@@ -123,7 +123,9 @@ public sealed class InteractiveSessionTests
     [Fact]
     public async Task LatestWins_CoalescesRapidParameterUpdates()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var doc = await NewDoc(e);
         var handler = new RecordingHandler();
         using var s = doc.BeginInteractive(new InteractiveDescriptor("Scrub", InteractiveCoalescing.LatestWins), handler);
@@ -137,7 +139,9 @@ public sealed class InteractiveSessionTests
     [Fact]
     public async Task PointQueue_PreservesEveryPointInOrder()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var doc = await NewDoc(e);
         var handler = new RecordingHandler();
         using var s = doc.BeginInteractive(new InteractiveDescriptor("Stroke", InteractiveCoalescing.PointQueue), handler);
@@ -151,7 +155,9 @@ public sealed class InteractiveSessionTests
     [Fact]
     public async Task Commit_FoldsGestureIntoOneRevision()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var doc = await NewDoc(e);
         using var s = doc.BeginInteractive(
             new InteractiveDescriptor("Stroke", InteractiveCoalescing.PointQueue),
@@ -166,7 +172,9 @@ public sealed class InteractiveSessionTests
     [Fact]
     public async Task Cancel_RestoresPreSessionRevision()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var doc = await NewDoc(e);
         var before = doc.CurrentRevision;
         var s = doc.BeginInteractive(
@@ -181,7 +189,9 @@ public sealed class InteractiveSessionTests
     [Fact]
     public async Task ThrowingUpdateHandler_DoesNotWedgeSession()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var doc = await NewDoc(e);
         using var s = doc.BeginInteractive(
             new InteractiveDescriptor("Stroke", InteractiveCoalescing.PointQueue),
@@ -201,7 +211,9 @@ public sealed class InteractiveSessionTests
     [Fact]
     public async Task ACancelledCommit_LeavesTheSessionUsable()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var doc = await NewDoc(e);
         var session = doc.BeginInteractive(new LayerOpacityScrubDescriptor(BaseLayerId(doc)));
         await session.UpdateAsync(0.5f, TestContext.Current.CancellationToken);
@@ -226,7 +238,9 @@ public sealed class InteractiveSessionTests
     [Fact]
     public async Task ACancelledCommit_KeepsTheInteractiveSlotHeld()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var ct = TestContext.Current.CancellationToken;
         var doc = await NewDoc(e);
         var session = doc.BeginInteractive(new LayerOpacityScrubDescriptor(BaseLayerId(doc)));
@@ -250,7 +264,9 @@ public sealed class InteractiveSessionTests
     [Fact]
     public async Task ACancelledCommit_LeavesCancelAsyncSafe()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var doc = await NewDoc(e);
         var session = doc.BeginInteractive(new LayerOpacityScrubDescriptor(BaseLayerId(doc)));
         await session.UpdateAsync(0.5f, TestContext.Current.CancellationToken);
@@ -265,7 +281,9 @@ public sealed class InteractiveSessionTests
     [Fact]
     public async Task ASecondConcurrentCommit_IsRefused_AndRecordsOneHistoryEntry()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var ct = TestContext.Current.CancellationToken;
         var doc = await NewDoc(e);
         // Asynchronous continuations on both: the command parks the worker thread, so a continuation
@@ -319,7 +337,9 @@ public sealed class InteractiveSessionTests
     [InlineData(true)] // ...and on the committed one, which always reaches port.DisposeAsync()
     public async Task ATerminalDuringACommitThatThenFails_LeavesTheDocumentReusable(bool viaDispose)
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var ct = TestContext.Current.CancellationToken;
         var doc = await NewDoc(e);
         var baseline = doc.CurrentRevision;
@@ -379,7 +399,9 @@ public sealed class InteractiveSessionTests
     [InlineData(true)] // ...and before it, which is what the terminal's own in-flight branch guards
     public async Task ACommitThatFailsUnderANewSession_LeavesThatSessionIntact(bool newSessionFirst)
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var ct = TestContext.Current.CancellationToken;
         var doc = await NewDoc(e);
         var baseline = doc.CurrentRevision;
@@ -432,7 +454,9 @@ public sealed class InteractiveSessionTests
     [Fact]
     public async Task ASucceededCommit_StillClosesTheSession()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var doc = await NewDoc(e);
         var session = doc.BeginInteractive(new LayerOpacityScrubDescriptor(BaseLayerId(doc)));
         await session.UpdateAsync(0.5f, TestContext.Current.CancellationToken);
@@ -456,7 +480,9 @@ public sealed class InteractiveSessionTests
     [Fact]
     public async Task ClosingTheDocument_ReleasesALiveSessionsBaselinePin()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var doc = await NewDoc(e);
         var baseline = doc.CurrentRevision;
         var session = doc.BeginInteractive(new LayerOpacityScrubDescriptor(BaseLayerId(doc)));
@@ -488,7 +514,9 @@ public sealed class InteractiveSessionTests
     [Fact]
     public async Task AFailedCommitsRevival_StandsDownOnAClosedDocument()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var ct = TestContext.Current.CancellationToken;
         var doc = await NewDoc(e);
         var baseline = doc.CurrentRevision;
@@ -545,7 +573,9 @@ public sealed class InteractiveSessionTests
     [Fact]
     public async Task ARevivedSessionsFreshPin_IsReleasedByTheDocumentsClose()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var ct = TestContext.Current.CancellationToken;
         var doc = await NewDoc(e);
         var baseline = doc.CurrentRevision;
@@ -579,7 +609,9 @@ public sealed class InteractiveSessionTests
     [Fact]
     public async Task ARawSourcedDocument_EntersDevelop()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var doc = await NewDoc(e);
 
         var camera = new RawCameraColor(

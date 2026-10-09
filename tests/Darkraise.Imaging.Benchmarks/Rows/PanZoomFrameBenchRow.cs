@@ -86,7 +86,7 @@ public sealed class PanZoomFrameBenchRow : BenchRow
         ViewportView? viewport = null;
         try
         {
-            engine = EngineRuntime.Create(new EngineOptions());
+            engine = global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions());
             var doc = engine
                 .Documents.CreateAsync(
                     new SizeI(_width, _height),

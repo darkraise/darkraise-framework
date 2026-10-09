@@ -34,7 +34,7 @@ public sealed class PlacedSourceLoaderTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private static EngineRuntime NewEngine(IReadOnlyList<IImageCodecPlugin>? codecs = null) =>
-        EngineRuntime.Create(
+        global::Darkraise.Imaging.Testing.TestEngines.Create(
             new EngineOptions
             {
                 WorkerThreads = 2,

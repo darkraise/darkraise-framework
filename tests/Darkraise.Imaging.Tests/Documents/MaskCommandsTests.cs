@@ -14,7 +14,7 @@ public sealed class MaskCommandsTests
 {
     private static async Task<(Document, LayerId)> Doc(CancellationToken ct, int size = 64)
     {
-        var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        var e = global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var doc = await e.Documents.CreateAsync(
             new SizeI(size, size),
             72,

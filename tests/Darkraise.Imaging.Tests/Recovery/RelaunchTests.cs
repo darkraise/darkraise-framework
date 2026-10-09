@@ -43,7 +43,7 @@ public sealed class RelaunchTests
         string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-relaunch-").FullName;
         // Session A: write a dirty snapshot, then "die" (release the session lock).
         await using (
-            var a = EngineRuntime.Create(
+            var a = global::Darkraise.Imaging.Testing.TestEngines.Create(
                 new EngineOptions
                 {
                     WorkerThreads = 2,
@@ -66,7 +66,7 @@ public sealed class RelaunchTests
         } // DisposeAsync releases session.lock — session A is now "dead"
 
         // Session B relaunches.
-        await using var b = EngineRuntime.Create(
+        await using var b = global::Darkraise.Imaging.Testing.TestEngines.Create(
             new EngineOptions
             {
                 WorkerThreads = 2,
@@ -89,7 +89,7 @@ public sealed class RelaunchTests
         string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-relaunch-").FullName;
         SeedDeadDirtySession(recDir);
 
-        await using var b = EngineRuntime.Create(
+        await using var b = global::Darkraise.Imaging.Testing.TestEngines.Create(
             new EngineOptions
             {
                 WorkerThreads = 1,
@@ -113,7 +113,7 @@ public sealed class RelaunchTests
         string docDir = SeedDeadDirtySession(recDir);
         File.WriteAllText(Path.Combine(docDir, "current.json"), "{ this is not json");
 
-        await using var b = EngineRuntime.Create(
+        await using var b = global::Darkraise.Imaging.Testing.TestEngines.Create(
             new EngineOptions
             {
                 WorkerThreads = 1,

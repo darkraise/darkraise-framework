@@ -42,7 +42,9 @@ public sealed class LayerThumbnailTests
     public async Task RasterLayer_ThumbnailFitsMaxSize_HasContent()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var doc = await e.Documents.CreateAsync(
             new SizeI(400, 200),
             72,
@@ -63,7 +65,9 @@ public sealed class LayerThumbnailTests
     public async Task AdjustmentLayer_HasNoContentRaster()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var doc = await e.Documents.CreateAsync(
             new SizeI(64, 64),
             72,
@@ -98,7 +102,9 @@ public sealed class LayerThumbnailTests
     public async Task RasterLayer_PaintedTile_ThumbnailAveragesEachHalf()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var doc = await e.Documents.CreateAsync(
             new SizeI(256, 256),
             72,
@@ -126,7 +132,9 @@ public sealed class LayerThumbnailTests
     public async Task MaskThumbnail_OfARevealAllMask_IsWhite()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var doc = await e.Documents.CreateAsync(
             new SizeI(64, 64),
             72,
@@ -152,7 +160,9 @@ public sealed class LayerThumbnailTests
     public async Task MaskThumbnail_OfAHideAllMask_IsBlack()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var doc = await e.Documents.CreateAsync(
             new SizeI(64, 64),
             72,
@@ -177,7 +187,9 @@ public sealed class LayerThumbnailTests
     public async Task MaskThumbnail_OfALayerWithNoMask_HasNoContent()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var doc = await e.Documents.CreateAsync(
             new SizeI(64, 64),
             72,
@@ -201,7 +213,9 @@ public sealed class LayerThumbnailTests
     public async Task LayerThumbnailAndMaskThumbnail_ForSameIdAndSize_Differ()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var doc = await e.Documents.CreateAsync(
             new SizeI(256, 256),
             72,

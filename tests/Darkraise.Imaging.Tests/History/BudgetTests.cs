@@ -85,7 +85,9 @@ public sealed class BudgetTests
     [Fact]
     public async Task UndoBytes_MatchesMemoryStatus_AfterEdits()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var doc = await e.Documents.CreateAsync(
             new SizeI(2048, 2048),
             72,
@@ -106,7 +108,9 @@ public sealed class BudgetTests
     [Fact]
     public async Task UndoBytes_TracksBufferBackedPreImages_AndMatchesSnapshot()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var doc = await e.Documents.CreateAsync(
             new SizeI(1024, 1024),
             72,
@@ -130,7 +134,7 @@ public sealed class BudgetTests
     [Fact]
     public async Task TwoHundredSteps_UndoAll_RestoresInitialStateBitExact_NoEvictions()
     {
-        await using var e = EngineRuntime.Create(
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
             new EngineOptions
             {
                 MemoryBudgetBytes = 512L * 1024 * 1024, // pressure to force spill, never evict
@@ -162,7 +166,9 @@ public sealed class BudgetTests
     [Fact]
     public async Task TrySpill_ReleasesResidentBytes_RaisesSpilledBytes_AndUndoIsPixelExact()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var doc = await e.Documents.CreateAsync(
             new SizeI(1024, 1024),
             72,
@@ -206,7 +212,9 @@ public sealed class BudgetTests
     [Fact]
     public async Task SpilledEntries_FreeScratch_OnClose()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var doc = await e.Documents.CreateAsync(
             new SizeI(1024, 1024),
             72,
@@ -230,7 +238,9 @@ public sealed class BudgetTests
     [Fact]
     public async Task TryRelease_DropsOldestEntries_NeverBelowMinUndoDepth()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var doc = await e.Documents.CreateAsync(
             new SizeI(1024, 1024),
             72,
@@ -264,7 +274,9 @@ public sealed class BudgetSpillFailureTests : IDisposable
     [Fact]
     public async Task SpillIoFailure_DropsOldestEntry_LogsDiagnostic_NeverCrashes()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var doc = await e.Documents.CreateAsync(
             new SizeI(1024, 1024),
             72,
@@ -301,7 +313,9 @@ public sealed class BudgetSpillFailureTests : IDisposable
     [Fact]
     public async Task ReadBackIoFailure_DuringLeaseOfSpilledTile_ThrowsTyped_AndRecoversAfterUnfault()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var doc = await e.Documents.CreateAsync(
             new SizeI(1024, 1024),
             72,

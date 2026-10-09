@@ -29,7 +29,9 @@ public sealed class CompositeSamplerTests
     [Fact]
     public async Task ReadCompositeRegion_ReturnsWholeTreeComposite()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var doc = await e.Documents.CreateAsync(
             new SizeI(1024, 1024),
             72,
@@ -53,7 +55,9 @@ public sealed class CompositeSamplerTests
     [Fact]
     public async Task ReadCompositeRegion_AbovePyramidBase_IsNotSupported()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var doc = await e.Documents.CreateAsync(
             new SizeI(512, 512),
             72,

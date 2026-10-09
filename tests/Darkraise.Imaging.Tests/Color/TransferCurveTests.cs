@@ -43,7 +43,9 @@ public sealed class TransferCurveTests
     [InlineData(255, 255)]
     public async Task DestinationCurve_IsTheDestinationProfilesOwn_NotSRgbs(byte input, byte expected)
     {
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var gamma = RegisterGammaProfile(engine.Color);
 
         byte[] result = Convert8(engine.Color, ColorProfile.SRgb.Id, gamma.Id, input);
@@ -65,7 +67,9 @@ public sealed class TransferCurveTests
     [InlineData(128, 129)]
     public async Task SourceCurve_IsTheSourceProfilesOwn_NotSRgbs(byte input, byte expected)
     {
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var gamma = RegisterGammaProfile(engine.Color);
 
         byte[] result = Convert8(engine.Color, gamma.Id, ColorProfile.SRgb.Id, input);
@@ -81,7 +85,9 @@ public sealed class TransferCurveTests
     {
         // The 16-bit branch of Transform is a separate loop with its own hardcoded curve calls, so an
         // 8-bit-only fix passes every assertion above and still ships the bug at depth 16.
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var gamma = RegisterGammaProfile(engine.Color);
         var transform = engine.Color.GetTransform(
             new ColorTransformKey(ColorProfile.SRgb.Id, gamma.Id, PixelLayout.Bgra16Straight)
@@ -140,7 +146,9 @@ public sealed class TransferCurveTests
     [InlineData(30, 120, 200, 72, 119, 196)]
     public async Task AdobeRgb_UsesItsOwnGamma_AsTheDestination(byte r, byte g, byte b, byte er, byte eg, byte eb)
     {
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var t = engine.Color.GetTransform(
             new ColorTransformKey(ColorProfile.SRgb.Id, ColorProfile.AdobeRgbCompatible.Id, PixelLayout.Bgra8Straight)
         );
@@ -159,7 +167,9 @@ public sealed class TransferCurveTests
     [InlineData(30, 120, 200, 0, 121, 204)]
     public async Task AdobeRgb_UsesItsOwnGamma_AsTheSource(byte r, byte g, byte b, byte er, byte eg, byte eb)
     {
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var t = engine.Color.GetTransform(
             new ColorTransformKey(ColorProfile.AdobeRgbCompatible.Id, ColorProfile.SRgb.Id, PixelLayout.Bgra8Straight)
         );
@@ -179,7 +189,9 @@ public sealed class TransferCurveTests
         // is invisible in a round trip and wrong in one direction, so it is pinned on the near-black
         // value where the two disagree most. The green channel is read because P3's green primary is
         // the one furthest from sRGB's, which keeps this from passing on a collapsed matrix.
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
 
         byte[] result = Convert8(engine.Color, ColorProfile.SRgb.Id, ColorProfile.DisplayP3.Id, 10);
 
@@ -193,7 +205,9 @@ public sealed class TransferCurveTests
     public async Task AnIdentityTransform_StillCopiesStraightThrough()
     {
         // The fast path must survive the change: same profile in and out is a copy, curves or not.
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
         var t = engine.Color.GetTransform(
             new ColorTransformKey(ColorProfile.SRgb.Id, ColorProfile.SRgb.Id, PixelLayout.Bgra8Straight)
         );

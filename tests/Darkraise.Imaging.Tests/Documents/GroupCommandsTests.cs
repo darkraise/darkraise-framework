@@ -20,7 +20,7 @@ public sealed class GroupCommandsTests
 
     private static async Task<(Document doc, LayerId a, LayerId b)> TwoLayerDoc()
     {
-        var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        var e = global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var doc = await e.Documents.CreateAsync(
             new SizeI(128, 128),
             72,
@@ -41,7 +41,7 @@ public sealed class GroupCommandsTests
 
     private static async Task<(Document doc, LayerId x, LayerId y, LayerId z)> ThreeLayerDoc()
     {
-        var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        var e = global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var doc = await e.Documents.CreateAsync(
             new SizeI(128, 128),
             72,

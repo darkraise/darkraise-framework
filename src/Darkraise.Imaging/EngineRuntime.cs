@@ -43,6 +43,9 @@ public sealed class EngineRuntime : IAsyncDisposable
 
     internal IReadOnlyList<Formats.IImageCodecPlugin> CodecPlugins { get; }
 
+    /// <summary>The system codecs the host supplied (JPEG, TIFF, GIF), or null when it supplied none.</summary>
+    public Formats.IImageCodecBackend? SystemCodecs { get; }
+
     private readonly Timer _hygieneTimer;
     private int _disposed;
 
@@ -52,6 +55,7 @@ public sealed class EngineRuntime : IAsyncDisposable
         ApplicationPaths.Validate(ApplicationName);
         RawDecoder = options.RawDecoder;
         CodecPlugins = options.Codecs ?? [];
+        SystemCodecs = options.SystemCodecs;
         Formats.CodecRegistry.Validate(CodecPlugins);
         SessionId = Guid.NewGuid().ToString("N")[..12];
         long budget = options.MemoryBudgetBytes ?? (long)(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes * 0.70);

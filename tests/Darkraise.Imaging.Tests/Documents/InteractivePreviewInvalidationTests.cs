@@ -21,7 +21,8 @@ public sealed class InteractivePreviewInvalidationTests
     private static readonly SizeI Canvas = new(1024, 256);
     private const int Sprite = 256;
 
-    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() =>
+        global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     // One opaque red square at the origin on an otherwise empty (transparent) canvas, so any pixel the
     // square does not currently cover must composite to transparent black.

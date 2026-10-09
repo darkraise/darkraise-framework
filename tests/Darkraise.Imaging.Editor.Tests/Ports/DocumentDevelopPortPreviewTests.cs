@@ -15,7 +15,9 @@ public sealed class DocumentDevelopPortPreviewTests
 
     private static async Task<(EngineRuntime Engine, DocumentSurface Surface)> OpenAsync()
     {
-        var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var document = await engine.Documents.CreateAsync(
             new SizeI(64, 64),
             72.0,

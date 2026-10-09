@@ -85,7 +85,9 @@ public sealed class RevisionReadConcurrencyTests
     [Fact]
     public async Task Histogram_ConcurrentWithRevisionPublishing_NeverReadsFreedTile()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var doc = await MakeFilledDoc(e);
         var layerId = doc.CurrentRevision.Root.Children[0].Id;
 
@@ -102,7 +104,9 @@ public sealed class RevisionReadConcurrencyTests
     [Fact]
     public async Task Thumbnail_ConcurrentWithRevisionPublishing_NeverReadsFreedTile()
     {
-        await using var e = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var doc = await MakeFilledDoc(e);
         var layerId = doc.CurrentRevision.Root.Children[0].Id;
 

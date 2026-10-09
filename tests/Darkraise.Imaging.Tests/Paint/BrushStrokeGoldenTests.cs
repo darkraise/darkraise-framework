@@ -52,7 +52,9 @@ public sealed class BrushStrokeGoldenTests
 
     private static async Task RunGolden(string name, BrushParameters brush, BrushToolKind tool)
     {
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var doc = await engine.Documents.CreateAsync(
             new SizeI(128, 128),
             72,

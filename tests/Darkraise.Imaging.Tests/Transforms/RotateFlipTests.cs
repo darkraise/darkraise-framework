@@ -20,7 +20,8 @@ namespace Darkraise.Imaging.Tests.Transforms;
 // resamples every layer and expands the canvas.
 public sealed class RotateFlipTests
 {
-    private static EngineRuntime NewRuntime() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewRuntime() =>
+        global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static Document DocFromRevision(EngineRuntime rt, DocumentRevision rev0) => new(rt, DocumentId.New(), rev0);
 

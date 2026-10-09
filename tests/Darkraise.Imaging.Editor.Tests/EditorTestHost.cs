@@ -21,7 +21,7 @@ internal sealed class EditorTestHost : IAsyncDisposable
     public EditorTestHost(Action<FakeEditorSettingsStore>? seedSettings = null, bool showDevelop = true)
     {
         seedSettings?.Invoke(Settings);
-        Engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        Engine = global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var host = new EditorHost
         {
             Settings = Settings,

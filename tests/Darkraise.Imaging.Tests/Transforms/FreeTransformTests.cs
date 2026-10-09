@@ -25,7 +25,8 @@ public sealed class FreeTransformTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() =>
+        global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static LayerCommon Common(uint id, LayerMask? mask = null, LayerLocks locks = LayerLocks.None) =>
         new(new LayerId(id), $"L{id}", true, 1f, 1f, BlendMode.Normal, locks, false, mask, LayerEffectStack.Empty, id);

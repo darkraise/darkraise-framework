@@ -84,7 +84,7 @@ public sealed class AutosaveTests
     public async Task SnapshotNow_CoversNeverSavedDocument()
     {
         string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-auto-").FullName;
-        await using var e = EngineRuntime.Create(
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
             new EngineOptions
             {
                 WorkerThreads = 2,
@@ -109,7 +109,7 @@ public sealed class AutosaveTests
     public async Task NotifySaved_StampsCleanGeneration_NoLongerARecoveryCandidate()
     {
         string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-auto-").FullName;
-        await using var e = EngineRuntime.Create(
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
             new EngineOptions
             {
                 WorkerThreads = 2,
@@ -139,7 +139,7 @@ public sealed class AutosaveTests
     public async Task SaveAsync_Success_StampsRecoveryCleanGeneration()
     {
         string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-auto-").FullName;
-        await using var e = EngineRuntime.Create(
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
             new EngineOptions
             {
                 WorkerThreads = 2,
@@ -180,7 +180,7 @@ public sealed class AutosaveTests
     public async Task SnapshotNow_SecondCall_ReusesUnchangedTile_ViaRetainedLastSnapshot()
     {
         string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-auto-").FullName;
-        await using var e = EngineRuntime.Create(
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
             new EngineOptions
             {
                 WorkerThreads = 2,
@@ -219,7 +219,7 @@ public sealed class AutosaveTests
     public async Task SnapshotNow_WritesADecodablePreviewPng()
     {
         string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-auto-").FullName;
-        await using var e = EngineRuntime.Create(
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
             new EngineOptions
             {
                 WorkerThreads = 2,
@@ -263,7 +263,7 @@ public sealed class AutosaveTests
     public async Task SnapshotNow_OnInjectedWriteFault_RaisesSnapshotFailed_KeepsPreviousGenerationLive()
     {
         string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-auto-").FullName;
-        await using var e = EngineRuntime.Create(
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
             new EngineOptions
             {
                 WorkerThreads = 2,
@@ -308,7 +308,7 @@ public sealed class AutosaveTests
     public async Task TickAsync_SnapshotsDirtyDocuments_SkipsCleanOnes()
     {
         string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-auto-").FullName;
-        await using var e = EngineRuntime.Create(
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
             new EngineOptions
             {
                 WorkerThreads = 2,
@@ -346,7 +346,7 @@ public sealed class AutosaveTests
     public async Task TickAsync_SkipsDocumentBeforeItsAutosaveIntervalElapses()
     {
         string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-auto-").FullName;
-        await using var e = EngineRuntime.Create(
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
             new EngineOptions
             {
                 WorkerThreads = 2,
@@ -380,7 +380,7 @@ public sealed class AutosaveTests
     public async Task CloseDocument_ReleasesRetainedSnapshotRevision_PoolReturnsToBaseline()
     {
         string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-auto-").FullName;
-        await using var e = EngineRuntime.Create(
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
             new EngineOptions
             {
                 WorkerThreads = 2,
@@ -412,7 +412,7 @@ public sealed class AutosaveTests
     public async Task NotifySaved_OnNeverAutosavedDocument_IsANoOp()
     {
         string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-auto-").FullName;
-        await using var e = EngineRuntime.Create(
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
             new EngineOptions
             {
                 WorkerThreads = 2,
@@ -445,7 +445,7 @@ public sealed class AutosaveTests
     public async Task CloseDuringInFlightSnapshot_DrainsSnapshotBeforeRevisionTeardown()
     {
         string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-auto-").FullName;
-        var e = EngineRuntime.Create(
+        var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
             new EngineOptions
             {
                 WorkerThreads = 2,

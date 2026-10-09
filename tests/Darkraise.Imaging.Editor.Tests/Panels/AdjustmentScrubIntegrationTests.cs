@@ -16,7 +16,9 @@ public sealed class AdjustmentScrubIntegrationTests
     public async Task ThreeUpdatesAndARelease_AddExactlyOneHistoryEntry()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var document = await engine.Documents.CreateAsync(
             new SizeI(64, 64),
             72,
@@ -61,7 +63,9 @@ public sealed class AdjustmentScrubIntegrationTests
     public async Task ASecondScrubAfterARelease_ReusesTheDocumentsSingleSlot()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var (document, layer) = await DocumentWithLevels(engine, ct);
         var binder = new AdjustmentScrubBinder(new DocumentScrubPort(document));
 
@@ -81,7 +85,9 @@ public sealed class AdjustmentScrubIntegrationTests
     public async Task ACancelledScrub_RestoresTheBaselineAndRecordsNothing()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         var (document, layer) = await DocumentWithLevels(engine, ct);
         int before = document.History.Snapshot.Entries.Length;
 

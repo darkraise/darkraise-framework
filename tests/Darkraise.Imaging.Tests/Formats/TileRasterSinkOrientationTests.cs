@@ -21,7 +21,9 @@ public sealed class TileRasterSinkOrientationTests
     [InlineData(8, false)]
     public async Task Sink_BakesOrientation_LikeWriteBandOriented(int orientation, bool wholeImage)
     {
-        await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
         byte[] source = Pattern();
         int stride = Width * 4;
 

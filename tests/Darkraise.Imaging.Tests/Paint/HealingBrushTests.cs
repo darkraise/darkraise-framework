@@ -83,7 +83,8 @@ public sealed class HealingBrushTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() =>
+        global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     // Period 9 in both axes: a clone offset that is a multiple of 9 lands the source's texture exactly in
     // phase with the target's, so only the base brightness differs between them.

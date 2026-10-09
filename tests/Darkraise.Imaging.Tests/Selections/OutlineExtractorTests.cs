@@ -20,7 +20,8 @@ public sealed class OutlineExtractorTests
 
     private static TileStore Store() => TileStore.CreateForTests(64L * 1024 * 1024);
 
-    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() =>
+        global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static MaskSurface Disc(SizeI canvas, RectD bounds, TileStore store)
     {

@@ -31,7 +31,8 @@ public sealed class ShapePreviewTests
     private const int Canvas = 256;
     private static readonly ColorRgba Blue = new(40, 80, 220, 255);
 
-    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() =>
+        global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
     private static Task<Document> NewDoc(EngineRuntime e, CancellationToken ct) =>
         e.Documents.CreateAsync(new SizeI(Canvas, Canvas), 72, ColorDepth.Bpc8, ColorProfileId.SRgb, BackgroundFill.White, ct);

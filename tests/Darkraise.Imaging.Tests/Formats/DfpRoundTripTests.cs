@@ -754,7 +754,8 @@ public sealed class DfpRoundTripTests
 
     // ---- helpers -----------------------------------------------------------------------------------------
 
-    private static EngineRuntime NewEngine() => EngineRuntime.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() =>
+        global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
 
     private static MemoryStream WriteDoc(TileStore store, DocumentRevision revision, DfpUnknownNodeSidecar? sidecar = null)
     {
