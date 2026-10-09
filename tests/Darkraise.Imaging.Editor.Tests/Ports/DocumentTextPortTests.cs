@@ -252,6 +252,18 @@ public sealed class DocumentTextPortTests
     }
 
     [Fact]
+    public async Task ReEntry_WithoutATextBackend_IsRefused_NotThrown()
+    {
+        await using var bare = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        var doc = await NewDocAsync(bare);
+        var port = new DocumentTextPort(doc, post: a => a());
+
+        var start = port.BeginExistingLayer(doc.CurrentRevision.Root.Children[0].Id);
+
+        Assert.Equal("Text editing needs a text backend; set EngineOptions.Text.", start.RefusalReason);
+    }
+
+    [Fact]
     public void AFakeTextPort_IsConstructibleFromTheAppSuite()
     {
         // H2-01: no type in this port's signature names Document, so a tool-controller test never needs

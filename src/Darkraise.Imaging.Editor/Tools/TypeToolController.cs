@@ -240,9 +240,19 @@ public sealed class TypeToolController : IToolController, IDisposable
         if (_context?.GetText?.Invoke() is not { } text)
             return;
 
-        var opened = dragged
-            ? text.BeginParagraphText(Normalise(from, e.Document), _options.ToStyle())
-            : text.BeginPointText(from, _options.ToStyle());
+        ITextEditHandle opened;
+        try
+        {
+            opened = dragged
+                ? text.BeginParagraphText(Normalise(from, e.Document), _options.ToStyle())
+                : text.BeginPointText(from, _options.ToStyle());
+        }
+        // An engine with no text backend refuses every new text layer; say so instead of crashing the tool.
+        catch (NotSupportedException ex) when (ex.Message.Contains("EngineOptions.Text", StringComparison.Ordinal))
+        {
+            _report?.Invoke(ex.Message);
+            return;
+        }
         Adopt(opened, newLayer: true);
     }
 
