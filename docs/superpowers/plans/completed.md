@@ -13,3 +13,4 @@
 - 2026-10-08 `docs/superpowers/plans/2026-10-08-imaging-4-1-moves.md` — merged into `master` at b5f28d1c (framework repository) and `main` at 16ec69ef (darkfoto repository)
 - 2026-10-08 `docs/superpowers/plans/2026-10-08-imaging-4-2-single-instance.md` — merged into `master` at 35cb89d4 (framework repository) and `main` at 83157f33 (darkfoto repository)
 - 2026-10-08 `docs/superpowers/plans/2026-10-08-imaging-4-3-benchmarks.md` — merged into `master` at ebb24403 (framework repository) and `main` at 894e2f48 (darkfoto repository)
+- 2026-10-09 `docs/superpowers/plans/2026-10-09-cross-platform-1-platform-split.md` — merged into `master` at d95e4671 (framework repository) and `main` at bba09161 (darkfoto repository)
