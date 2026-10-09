@@ -8,7 +8,7 @@ namespace Darkraise.Imaging.Formats.Ingest;
 /// <summary>
 /// The engine's <see cref="IRasterSink"/>: it gathers rows into 256-row bands and writes each band
 /// through <see cref="SurfaceIngest.WriteBands"/>, exactly the calls every decoder made before the
-/// seam, so a decoded surface is byte-identical to what it was; a whole aligned band skips the band buffer.
+/// seam, so a decoded surface is byte-identical to what it was; a whole aligned band, or the image's last partial band, skips the band buffer.
 /// </summary>
 internal sealed class TileRasterSink(TileStore store) : IRasterSink, IDisposable
 {
@@ -22,8 +22,13 @@ internal sealed class TileRasterSink(TileStore store) : IRasterSink, IDisposable
     private int _bandY;
     private int _bandFill;
     private int _nextRow;
+    private int _orientation = 1;
+    private bool _transpose;
+    private bool _flipX;
+    private bool _flipY;
+    private SizeI _destSize;
 
-    public void Begin(SizeI size, TileFormat format)
+    public void Begin(SizeI size, TileFormat format, int exifOrientation = 1)
     {
         if (_writer is not null)
             throw new InvalidOperationException("Begin was already called on this sink.");
@@ -34,7 +39,10 @@ internal sealed class TileRasterSink(TileStore store) : IRasterSink, IDisposable
         _size = size;
         _format = format;
         _stride = size.Width * format.BytesPerPixel;
-        var surface = TileSurface.CreateUniform(size, format, 0ul, store);
+        _orientation = exifOrientation;
+        (_transpose, _flipX, _flipY) = SurfaceIngest.OrientationTransform(exifOrientation);
+        _destSize = _transpose ? new SizeI(size.Height, size.Width) : size;
+        var surface = TileSurface.CreateUniform(_destSize, format, 0ul, store);
         _writer = new SurfaceWriter(surface, store);
         _band = ArrayPool<byte>.Shared.Rent(_stride * BandRows);
     }
@@ -52,22 +60,17 @@ internal sealed class TileRasterSink(TileStore store) : IRasterSink, IDisposable
         int row = 0;
         while (row < rowCount)
         {
-            // A whole tile-aligned band from a decoder that already holds the rows contiguously at the
-            // image's own stride goes straight to the tiles: the copy into _band would only be read back.
-            // A padded stride keeps the copy, because WriteBands derives the width from the stride.
-            if (_bandFill == 0 && stride == _stride && rowCount - row >= BandRows)
+            // A whole tile-aligned band, or the image's last partial band, from a decoder that already holds
+            // the rows contiguously at the image's own stride goes straight to the tiles: the copy into _band
+            // would only be read back. A padded stride keeps the copy, because WriteBands derives the width
+            // from the stride.
+            int take = Math.Min(BandRows, rowCount - row);
+            if (_bandFill == 0 && stride == _stride && (take == BandRows || _nextRow + take == _size.Height))
             {
-                SurfaceIngest.WriteBands(
-                    _writer,
-                    pixels.Slice(row * stride, BandRows * stride),
-                    _bandY,
-                    BandRows,
-                    stride,
-                    _format
-                );
-                _bandY += BandRows;
-                _nextRow += BandRows;
-                row += BandRows;
+                WriteBand(pixels.Slice(row * stride, take * stride), _bandY, take);
+                _bandY += take;
+                _nextRow += take;
+                row += take;
                 continue;
             }
 
@@ -87,16 +90,24 @@ internal sealed class TileRasterSink(TileStore store) : IRasterSink, IDisposable
         if (_nextRow != _size.Height)
             throw new InvalidOperationException($"Only {_nextRow} of {_size.Height} rows were written.");
         Flush();
-        return new DecodedImage(_writer.Complete(out delta), _format, ExifOrientation: 1);
+        return new DecodedImage(_writer.Complete(out delta), _format, ExifOrientation: _orientation);
     }
 
     private void Flush()
     {
         if (_bandFill == 0)
             return;
-        SurfaceIngest.WriteBands(_writer!, _band.AsSpan(0, _bandFill * _stride), _bandY, _bandFill, _stride, _format);
+        WriteBand(_band.AsSpan(0, _bandFill * _stride), _bandY, _bandFill);
         _bandY += _bandFill;
         _bandFill = 0;
+    }
+
+    private void WriteBand(ReadOnlySpan<byte> band, int bandY, int rows)
+    {
+        if (_transpose || _flipX || _flipY)
+            SurfaceIngest.WriteBandOriented(_writer!, band, bandY, rows, _stride, _format, _destSize, _transpose, _flipX, _flipY);
+        else
+            SurfaceIngest.WriteBands(_writer!, band, bandY, rows, _stride, _format);
     }
 
     // After Complete the writer's Dispose is a no-op; before it, it releases the unpublished tiles.

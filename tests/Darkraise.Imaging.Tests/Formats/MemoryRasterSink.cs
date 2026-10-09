@@ -13,11 +13,13 @@ internal sealed class MemoryRasterSink : IRasterSink
     public TileFormat Format { get; private set; }
     public byte[] Pixels { get; private set; } = [];
     public int RowsWritten { get; private set; }
+    public int ExifOrientation { get; private set; } = 1;
 
-    public void Begin(SizeI size, TileFormat format)
+    public void Begin(SizeI size, TileFormat format, int exifOrientation = 1)
     {
         Size = size;
         Format = format;
+        ExifOrientation = exifOrientation;
         _stride = size.Width * format.BytesPerPixel;
         Pixels = new byte[(long)_stride * size.Height];
     }

@@ -75,7 +75,7 @@ public sealed class WicDecoder(WicFactory factory)
 
             int orientation = WicMetadata.ReadOrientation(frame);
             byte[]? icc = WicColorProfile.TryRead(frame, factory);
-            var (transpose, flipX, flipY) = WicMetadata.OrientationTransform(orientation);
+            var (transpose, flipX, flipY) = SurfaceIngest.OrientationTransform(orientation);
 
             ThrowIfFailed(frame.GetPixelFormat(out Guid sourceFormat), "get pixel format");
             bool deep = WicMetadata.IsDeep(sourceFormat);
