@@ -8,7 +8,8 @@ namespace Darkraise.Imaging.Formats.Ingest;
 /// <summary>
 /// The engine's <see cref="IRasterSink"/>: it gathers rows into 256-row bands and writes each band
 /// through <see cref="SurfaceIngest.WriteBands"/>, exactly the calls every decoder made before the
-/// seam, so a decoded surface is byte-identical to what it was; a whole aligned band, or the image's last partial band, skips the band buffer.
+/// seam, so a decoded surface is byte-identical to what it was; a whole aligned band, or the image's last
+/// partial band, skips the band buffer.
 /// </summary>
 internal sealed class TileRasterSink(TileStore store) : IRasterSink, IDisposable
 {

@@ -15,10 +15,13 @@ public sealed class WindowsImageCodecs : IImageCodecBackend, IDisposable
 
     private readonly Lazy<WicFactory> _factory = new(() => new WicFactory(), LazyThreadSafetyMode.ExecutionAndPublication);
 
+    /// <inheritdoc />
     public IReadOnlySet<FileFormat> DecodeFormats => Decodes;
 
+    /// <inheritdoc />
     public IReadOnlySet<FileFormat> EncodeFormats => Encodes;
 
+    /// <inheritdoc />
     public SystemDecodeResult Decode(ReadOnlySpan<byte> file, FileFormat format, IRasterSink sink, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(sink);
@@ -29,6 +32,7 @@ public sealed class WindowsImageCodecs : IImageCodecBackend, IDisposable
         return new SystemDecodeResult(frames, icc, ReadBlocks(decoder, file, format), ExtractCarrier(decoder, file, format));
     }
 
+    /// <inheritdoc />
     public byte[] EncodeJpeg(
         ReadOnlySpan<byte> pixels,
         SizeI size,
@@ -46,6 +50,7 @@ public sealed class WindowsImageCodecs : IImageCodecBackend, IDisposable
             metadata.Stored
         );
 
+    /// <inheritdoc />
     public byte[] EncodeTiff(
         ReadOnlySpan<byte> pixels,
         SizeI size,
@@ -65,6 +70,7 @@ public sealed class WindowsImageCodecs : IImageCodecBackend, IDisposable
 
     // HEIC and AVIF share the HEIF container; WIC exposes no distinct AVIF GUID, so one HEIF-decoder probe
     // answers for both.
+    /// <inheritdoc />
     public bool IsHeifDecoderInstalled()
     {
         try
@@ -77,6 +83,7 @@ public sealed class WindowsImageCodecs : IImageCodecBackend, IDisposable
         }
     }
 
+    /// <summary>Releases the imaging factory if any call created it.</summary>
     public void Dispose()
     {
         if (_factory.IsValueCreated)

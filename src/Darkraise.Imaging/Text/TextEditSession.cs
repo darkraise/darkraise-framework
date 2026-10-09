@@ -686,7 +686,7 @@ internal sealed class TextEditSession : PinnedPreviewSession, ITextEditSession
     }
 
     // Rebuild the layout, run any caret update that needs it, recompute geometry, publish the preview and
-    // notify. Called under Gate so the single session DirectWrite factory is never used concurrently.
+    // notify. Called under Gate so no two layouts of this session are built concurrently.
     private void Refresh(Action<ITextLayout>? caretFromLayout)
     {
         if (IsDisposed)
