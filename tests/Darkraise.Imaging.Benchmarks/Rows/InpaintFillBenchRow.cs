@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Wic;
 using Darkraise.Imaging.Ops.Paint.Inpainting;
 using Darkraise.Imaging.Primitives;

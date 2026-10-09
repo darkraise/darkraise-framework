@@ -9,13 +9,6 @@ using Darkraise.Imaging.Tiles;
 
 namespace Darkraise.Imaging.Formats.Wic;
 
-public readonly record struct DecodedImage(
-    TileSurface Surface,
-    TileFormat Format,
-    int ExifOrientation,
-    byte[]? IccProfile = null
-);
-
 // Decodes JPEG/PNG/TIFF/BMP/GIF through WIC into a document tile surface (doc 10 §WIC codec layer):
 // decoder -> frame 0 -> declared-size check against DocumentLimits BEFORE any pixel allocation (NFR-10)
 // -> IWICFormatConverter to canonical 32bpp BGRA (or 64bpp RGBA for >8bpc sources) -> 256-row band

@@ -1,6 +1,5 @@
 using System.Buffers;
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Formats.Wic;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 

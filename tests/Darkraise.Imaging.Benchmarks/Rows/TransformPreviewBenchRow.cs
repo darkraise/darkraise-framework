@@ -3,6 +3,7 @@ using System.Diagnostics;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Wic;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Transforms;

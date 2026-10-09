@@ -16,11 +16,11 @@ namespace Darkraise.Imaging.Formats
     // What the one hardened decode step hands back: the decoded pixels, the delta carrying their fresh
     // tile references (the caller owns it and must never discard it), and the source's frame count.
     internal readonly record struct HardenedDecode(
-        Wic.DecodedImage Image,
+        DecodedImage Image,
         Darkraise.Imaging.Tiles.TileDeltaSet Delta,
         int FrameCount,
         ReadOnlyMemory<byte> MetadataBlocks,
-        Formats.Wic.MetadataBlocks Blocks
+        MetadataBlocks Blocks
     );
 }
 
@@ -140,7 +140,7 @@ namespace Darkraise.Imaging.Documents
 
             progress?.Report(new OperationProgress(null, "Decoding"));
             Formats.Raw.RawCameraColor color;
-            Formats.Wic.DecodedImage image;
+            DecodedImage image;
             TileDeltaSet delta;
             using (var sink = new Formats.Ingest.TileRasterSink(_runtime.Store))
             {
@@ -229,7 +229,7 @@ namespace Darkraise.Imaging.Documents
 
             if (plugin is not null)
             {
-                Formats.Wic.DecodedImage image;
+                DecodedImage image;
                 TileDeltaSet pluginDelta;
                 using (var sink = new Formats.Ingest.TileRasterSink(_runtime.Store))
                 {
@@ -539,7 +539,7 @@ namespace Darkraise.Imaging.Documents
         // The source's EXIF and XMP as RAW BLOCKS, which is what the .dfp container's metadata entries
         // are specified to hold — our carrier is an implementation detail and means nothing to another
         // tool. Best-effort: metadata must never fail an open.
-        private Formats.Wic.MetadataBlocks ExtractBlocks(byte[] bytes, FileFormat format)
+        private MetadataBlocks ExtractBlocks(byte[] bytes, FileFormat format)
         {
             if (format is not (FileFormat.Jpeg or FileFormat.Tiff or FileFormat.Png))
             {
@@ -559,7 +559,7 @@ namespace Darkraise.Imaging.Documents
             DecodedImage decoded,
             ColorProfileId? profile = null,
             ReadOnlyMemory<byte> metadataBlocks = default,
-            Formats.Wic.MetadataBlocks blocks = default
+            MetadataBlocks blocks = default
         )
         {
             var size = decoded.Surface.Size;

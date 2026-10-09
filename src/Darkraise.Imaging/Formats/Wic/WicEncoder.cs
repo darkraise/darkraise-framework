@@ -5,28 +5,6 @@ using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Formats.Wic;
 
-public enum ChromaSubsampling
-{
-    Y420,
-    Y422,
-    Y444,
-}
-
-public enum TiffCompression
-{
-    None,
-    Lzw,
-    Zip,
-}
-
-// PNG/TIFF bit depth follows the source TileFormat (Bgra8 -> 8bpc, Bgra16 -> 16bpc); this option mirrors the
-// export FormatOptions surface (doc 10 §Public API) for callers that select depth independently.
-public enum PixelDepthOption
-{
-    Bpc8,
-    Bpc16,
-}
-
 // Encodes a packed pixel buffer to a container format through WIC (doc 10 §WIC encode): CreateEncoder ->
 // Initialize(stream) -> CreateNewFrame -> property-bag options -> Initialize(options) -> SetSize ->
 // SetPixelFormat -> [orientation tag / metadata block copy] -> WritePixels -> Commit frame -> Commit encoder
