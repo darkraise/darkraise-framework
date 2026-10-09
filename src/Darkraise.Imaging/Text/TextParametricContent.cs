@@ -84,5 +84,6 @@ public sealed class TextParametricContent : IParametricContent, IBufferParametri
         return new RectD(_content.Anchor.X + m.X, _content.Anchor.Y + m.Y, m.Width, m.Height);
     }
 
+    /// <summary>Releases nothing: every layout is created and disposed within one call.</summary>
     public void Dispose() { }
 }

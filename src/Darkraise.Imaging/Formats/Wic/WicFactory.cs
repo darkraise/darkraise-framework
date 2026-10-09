@@ -4,7 +4,7 @@ using System.Runtime.InteropServices.Marshalling;
 namespace Darkraise.Imaging.Formats.Wic;
 
 // One IWICImagingFactory per EngineRuntime (doc 10 §WIC interop), created via CoCreateInstance and wrapped
-// with a UniqueInstance RCW (the FontCatalog idiom) so disposing one factory never invalidates another.
+// with a UniqueInstance RCW (the WindowsFontCatalog idiom) so disposing one factory never invalidates another.
 // COM is initialized multithreaded for the calling thread (engine MTA workers); a thread that already
 // joined a different apartment (RPC_E_CHANGED_MODE) is left as-is — WIC works from any apartment.
 internal sealed class WicFactory : IDisposable

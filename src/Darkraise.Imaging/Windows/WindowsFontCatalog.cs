@@ -11,6 +11,7 @@ namespace Darkraise.Imaging.Windows;
 // so each catalog wraps them with CreateObjectFlags.UniqueInstance to own an independent, disposable
 // reference; disposing one catalog never invalidates another's wrapper. Transient family/font/string
 // objects are freshly created per DirectWrite call and released deterministically at the end of that call.
+/// <summary>The system's fonts through DirectWrite.</summary>
 public sealed class WindowsFontCatalog : IFontCatalog, IDisposable
 {
     private const string DefaultUiFamily = "Segoe UI";
@@ -20,11 +21,13 @@ public sealed class WindowsFontCatalog : IFontCatalog, IDisposable
 
     private readonly Lazy<CatalogHandles> _handles;
 
+    /// <summary>Creates a catalog; nothing is bound to DirectWrite until the first call.</summary>
     public WindowsFontCatalog()
     {
         _handles = new Lazy<CatalogHandles>(CreateHandles, LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
+    /// <inheritdoc />
     public FontResolution Resolve(string family, FontWeight weight, FontStyle style)
     {
         ArgumentNullException.ThrowIfNull(family);
@@ -66,6 +69,7 @@ public sealed class WindowsFontCatalog : IFontCatalog, IDisposable
         }
     }
 
+    /// <inheritdoc />
     public Task<ImmutableArray<FontFamilyInfo>> GetFamiliesAsync(CancellationToken cancellationToken)
     {
         return Task.Run(() => Enumerate(cancellationToken), cancellationToken);
@@ -211,6 +215,7 @@ public sealed class WindowsFontCatalog : IFontCatalog, IDisposable
         }
     }
 
+    /// <summary>Releases the catalog's DirectWrite references.</summary>
     public void Dispose()
     {
         if (!_handles.IsValueCreated)

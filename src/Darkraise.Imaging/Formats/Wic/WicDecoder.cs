@@ -13,9 +13,9 @@ namespace Darkraise.Imaging.Formats.Wic;
 // CopyPixels into a pooled buffer -> IRasterSink in source order. The sink checks DocumentLimits in Begin
 // (NFR-10) before any pixel allocation and bakes the EXIF orientation it is handed (values 2-8), so
 // DecodedImage.ExifOrientation reports the original tag that was baked (bake-and-report, doc 10 §Metadata).
-// The returned TileDeltaSet carries the sink's fresh tile references; the caller (Task 6 OpenAsync) owns it
-// and must never discard it. WIC HRESULT failures on corrupt input are translated to MalformedFileException
-// so a raw COMException never escapes the decode contract.
+// The returned TileDeltaSet carries the sink's fresh tile references; the caller owns it and must never
+// discard it. WIC HRESULT failures on corrupt input are translated to MalformedFileException so a raw
+// COMException never escapes the decode contract.
 internal sealed class WicDecoder(WicFactory factory)
 {
     // Opens frame 0 for metadata inspection only — no pixel decode, no tile allocation. Exists so a

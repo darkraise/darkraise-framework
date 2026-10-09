@@ -11,6 +11,7 @@ namespace Darkraise.Imaging.Windows;
 /// <summary>Text layout and glyph rasterizing through DirectWrite.</summary>
 public sealed class DirectWriteTextBackend : ITextBackend
 {
+    /// <inheritdoc />
     public ITextLayout CreateLayout(TextContent content, double ppi)
     {
         ArgumentNullException.ThrowIfNull(content);
