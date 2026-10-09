@@ -28,7 +28,7 @@ public sealed class NoTextBackendTests
                 SizePt = 24,
                 Color = new ColorRgba(255, 255, 255, 255),
             },
-            Anchor = new PointD(4, 28),
+            Anchor = new PointD(4, 4),
         };
 
     [Fact]
@@ -65,6 +65,8 @@ public sealed class NoTextBackendTests
                     Ct
                 );
                 await doc.ExecuteAsync(new AddLayerCommand(new TextLayer(Common(), Ink()), LayerInsertion.AboveTop), null, Ct);
+                var inked = windows.Export.FlattenToRgba8(doc.CurrentRevision, Ct);
+                Assert.Contains(Enumerable.Range(0, inked.Rgba.Length / 4), i => inked.Rgba[i * 4 + 1] != 0);
                 await windows.Documents.SaveAsync(doc, path, ct: Ct);
             }
 
