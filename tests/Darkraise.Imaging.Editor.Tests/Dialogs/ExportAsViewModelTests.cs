@@ -4,7 +4,6 @@ using Darkraise.Imaging.Editor.Dialogs;
 using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
-using Darkraise.Imaging.Formats.Wic;
 using Darkraise.Imaging.Transforms;
 using Xunit;
 

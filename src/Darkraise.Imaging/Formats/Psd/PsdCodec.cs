@@ -2,7 +2,6 @@ using System.Buffers;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Formats.Hardening;
 using Darkraise.Imaging.Formats.Ingest;
-using Darkraise.Imaging.Formats.Wic;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 
