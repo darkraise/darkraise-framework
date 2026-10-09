@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Scheduling;
 using Darkraise.Imaging.Tiles;
 
 namespace Darkraise.Imaging.Compositing;
@@ -97,7 +98,7 @@ public sealed class CompositeSampler
         var options = new ParallelOptions { CancellationToken = ct, MaxDegreeOfParallelism = Environment.ProcessorCount };
         try
         {
-            Parallel.For(
+            CancellableParallel.For(
                 0,
                 tiles.Length,
                 options,
@@ -106,9 +107,10 @@ public sealed class CompositeSampler
         }
         catch (AggregateException)
         {
-            // Parallel wraps whatever the body threw. Callers filter a cancelled read with
-            // `catch (OperationCanceledException) when (ct.IsCancellationRequested)`, which an aggregate
-            // slips straight past — a user's cancel would surface as a failed export instead.
+            // A body failure, or a foreign token's cancellation, arrives wrapped. Callers filter a
+            // cancelled read with `catch (OperationCanceledException) when (ct.IsCancellationRequested)`,
+            // which an aggregate slips straight past — a user's cancel would surface as a failed export
+            // instead.
             ct.ThrowIfCancellationRequested();
             throw;
         }

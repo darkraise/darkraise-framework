@@ -5,6 +5,7 @@ using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Raw;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Scheduling;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Tiles;
 using Darkraise.Imaging.Transforms;
@@ -302,7 +303,7 @@ public sealed class CommitDevelopCommand(DevelopSessionValue value) : DocumentCo
             int row = ty;
             try
             {
-                Parallel.For(0, tilesX, options, tx => develop(new TileIndex(tx, row), band[tx]));
+                CancellableParallel.For(0, tilesX, options, tx => develop(new TileIndex(tx, row), band[tx]));
             }
             catch (AggregateException ae)
             {
