@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Tiles;
 
 namespace Darkraise.Imaging.Transforms;
@@ -11,7 +12,12 @@ namespace Darkraise.Imaging.Transforms;
 // the first hit wins, so a stack is probed from the visually front-most layer backward.
 public static class LayerHitTest
 {
-    public static LayerId? TopmostAt(DocumentRevision revision, PointD documentPoint, byte alphaThreshold = 1)
+    public static LayerId? TopmostAt(
+        DocumentRevision revision,
+        PointD documentPoint,
+        ITextBackend? text = null,
+        byte alphaThreshold = 1
+    )
     {
         ArgumentNullException.ThrowIfNull(revision);
         // Document point maps to the integer canvas pixel that contains it (floor); a sub-pixel point
@@ -19,7 +25,7 @@ public static class LayerHitTest
         int cx = (int)Math.Floor(documentPoint.X);
         int cy = (int)Math.Floor(documentPoint.Y);
         bool is16 = revision.Format.Depth == PixelDepth.Unorm16;
-        return HitChildren(revision.Root.Children, documentPoint, cx, cy, alphaThreshold, is16, revision.Ppi);
+        return HitChildren(revision.Root.Children, documentPoint, cx, cy, alphaThreshold, is16, revision.Ppi, text);
     }
 
     // Children are stored bottom→top (LayerCompositor convention), so the visually topmost is the last
@@ -31,19 +37,29 @@ public static class LayerHitTest
         int cy,
         byte threshold,
         bool is16,
-        double ppi
+        double ppi,
+        ITextBackend? text
     )
     {
         for (int i = children.Length - 1; i >= 0; i--)
         {
-            var hit = HitNode(children[i], point, cx, cy, threshold, is16, ppi);
+            var hit = HitNode(children[i], point, cx, cy, threshold, is16, ppi, text);
             if (hit is not null)
                 return hit;
         }
         return null;
     }
 
-    private static LayerId? HitNode(LayerNode node, PointD point, int cx, int cy, byte threshold, bool is16, double ppi)
+    private static LayerId? HitNode(
+        LayerNode node,
+        PointD point,
+        int cx,
+        int cy,
+        byte threshold,
+        bool is16,
+        double ppi,
+        ITextBackend? text
+    )
     {
         // Invisible content contributes nothing to the composite, so it is not selectable (rule 1). A
         // zero-opacity layer is likewise invisible. A hidden group prunes all of its children.
@@ -52,7 +68,7 @@ public static class LayerHitTest
         switch (node)
         {
             case GroupLayer g:
-                return HitChildren(g.Children, point, cx, cy, threshold, is16, ppi);
+                return HitChildren(g.Children, point, cx, cy, threshold, is16, ppi, text);
             case RasterLayer r:
                 return ContentAlphaAt(r, cx, cy, is16) >= threshold ? r.Id : null;
             // Text/shape carriers render post-T6, so auto-select must pick them. v1 approximation: hit by
@@ -60,7 +76,9 @@ public static class LayerHitTest
             // need a rasterization this single-tile pick loop deliberately avoids). Placed/fill/live-filter
             // carriers have no ink bounds and stay unpickable.
             default:
-                return TransformGeometry.ParametricInkBounds(node, ppi) is { } ink && ContainsPoint(ink, point) ? node.Id : null;
+                return TransformGeometry.ParametricInkBounds(node, ppi, text) is { } ink && ContainsPoint(ink, point)
+                    ? node.Id
+                    : null;
         }
     }
 
