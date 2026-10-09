@@ -892,6 +892,15 @@ public partial class Window : ContainerControl
         if (Handle == IntPtr.Zero || Children.Count == 0)
             return;
 
+        // Every window-level relayout (WM_SIZE, Show, theme, zoom, frame change) lands here, so an assigned
+        // Layout must be honoured here too: filling each child to the body stacks a DockLayout's menus,
+        // panels and status bar under its Fill child, which then paints over all of them.
+        if (Layout is not null)
+        {
+            base.PerformLayout();
+            return;
+        }
+
         NativeMethods.GetClientRect(Handle, out var rect);
         int clientW = ToLogical(rect.Width),
             clientH = ToLogical(rect.Height);
