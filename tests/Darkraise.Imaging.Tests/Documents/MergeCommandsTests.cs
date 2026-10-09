@@ -49,13 +49,21 @@ public sealed class MergeCommandsTests
         await doc.ExecuteAsync(new AddLayerCommand(Top(new LayerId(30)), new LayerInsertion(bg, InsertRelation.Above)), null, ct);
 
         var before = new byte[256 * 256 * 4];
-        new LayerCompositor(TileFormat.Bgra8).CompositeRootTile(doc.CurrentRevision, new TileIndex(0, 0), before);
+        new LayerCompositor(TileFormat.Bgra8, global::Darkraise.Imaging.Testing.TestEngines.Text).CompositeRootTile(
+            doc.CurrentRevision,
+            new TileIndex(0, 0),
+            before
+        );
 
         await doc.ExecuteAsync(new MergeDownCommand(new LayerId(30)), null, ct);
         Assert.Single(doc.CurrentRevision.Root.Children); // pair merged into one
 
         var after = new byte[256 * 256 * 4];
-        new LayerCompositor(TileFormat.Bgra8).CompositeRootTile(doc.CurrentRevision, new TileIndex(0, 0), after);
+        new LayerCompositor(TileFormat.Bgra8, global::Darkraise.Imaging.Testing.TestEngines.Text).CompositeRootTile(
+            doc.CurrentRevision,
+            new TileIndex(0, 0),
+            after
+        );
         Assert.Equal(before, after); // pixel-identical (FR-DOC-15 AC)
     }
 

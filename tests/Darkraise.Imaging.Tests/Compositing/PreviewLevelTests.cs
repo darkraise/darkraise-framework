@@ -227,7 +227,7 @@ public sealed class PreviewLevelTests
             )
         );
         cache.Release();
-        ICompositeProvider provider = new LayerTreeCompositeProvider();
+        ICompositeProvider provider = new LayerTreeCompositeProvider(global::Darkraise.Imaging.Testing.TestEngines.Text);
         var dst = new byte[preview.Format.BytesPerTile];
 
         Assert.True(provider.TryRenderLevelTile(preview, 1, new TileIndex(0, 0), dst));

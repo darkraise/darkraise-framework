@@ -648,7 +648,11 @@ internal sealed class DevelopTestHarness : IDisposable
         // A patch layer keeps the level-0 tiles unequal, so a derived level is genuinely a blend of
         // four different children rather than a value any implementation would land on by accident.
         var revision = CreateRevision(store, width, height, patch: true);
-        return new DevelopTestHarness(store, revision, new Compositor(new LayerTreeCompositeProvider(), store));
+        return new DevelopTestHarness(
+            store,
+            revision,
+            new Compositor(new LayerTreeCompositeProvider(global::Darkraise.Imaging.Testing.TestEngines.Text), store)
+        );
     }
 
     public static DevelopTestHarness WithSolidSource(int width, int height, byte b, byte g, byte r)
@@ -789,7 +793,12 @@ internal sealed class DevelopTestHarness : IDisposable
             .NewRoot(size)
             .WithChildren(ImmutableArray.Create<LayerNode>(Raster(1, "Source", source, new PointI(0, 0))));
         var revision = DocumentRevision.CreateInitial(new RevisionId(0), size, 72, ColorDepth.Bpc8, ColorProfileId.SRgb, root);
-        return new DevelopTestHarness(store, revision, new Compositor(new LayerTreeCompositeProvider(), store), source);
+        return new DevelopTestHarness(
+            store,
+            revision,
+            new Compositor(new LayerTreeCompositeProvider(global::Darkraise.Imaging.Testing.TestEngines.Text), store),
+            source
+        );
     }
 
     /// <summary>A real <see cref="Document"/> whose only layer is a raster base -- what Develop expects.</summary>
@@ -844,7 +853,7 @@ internal sealed class DevelopTestHarness : IDisposable
         return new DevelopTestHarness(
             engine.Store,
             revision,
-            new Compositor(new LayerTreeCompositeProvider(), engine.Store),
+            new Compositor(new LayerTreeCompositeProvider(global::Darkraise.Imaging.Testing.TestEngines.Text), engine.Store),
             surface,
             new Document(engine, DocumentId.New(), revision),
             engine
@@ -880,7 +889,7 @@ internal sealed class DevelopTestHarness : IDisposable
         return new DevelopTestHarness(
             engine.Store,
             revision,
-            new Compositor(new LayerTreeCompositeProvider(), engine.Store),
+            new Compositor(new LayerTreeCompositeProvider(global::Darkraise.Imaging.Testing.TestEngines.Text), engine.Store),
             textAtTheBottom ? null : surface,
             new Document(engine, DocumentId.New(), revision),
             engine

@@ -11,7 +11,7 @@ public sealed class LayerTreeCompositeProvider : ICompositeProvider
     private readonly ITextBackend? _text;
 
     /// <summary>Creates a provider whose text layers are laid out by <paramref name="text"/>.</summary>
-    public LayerTreeCompositeProvider(ITextBackend? text = null) => _text = text;
+    public LayerTreeCompositeProvider(ITextBackend? text) => _text = text;
 
     private LayerCompositor For(TileFormat format) => _byFormat.GetOrAdd(format, f => new LayerCompositor(f, _text));
 

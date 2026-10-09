@@ -98,10 +98,10 @@ public sealed class CompositeSamplerParallelTests
         int stride = px * bpp;
         var expected = new byte[stride * px];
         using var compositor = new Compositor(
-            new LayerTreeCompositeProvider(),
+            new LayerTreeCompositeProvider(global::Darkraise.Imaging.Testing.TestEngines.Text),
             TileStore.CreateForTests(Darkraise.Imaging.Memory.MemoryManager.MinimumBudgetBytes)
         );
-        var sampler = new CompositeSampler(compositor);
+        var sampler = new CompositeSampler(compositor, global::Darkraise.Imaging.Testing.TestEngines.Text);
         var (tilesX, tilesY) = TileMath.TileCount(new SizeI(px, px));
         for (int ty = 0; ty < tilesY; ty++)
         for (int tx = 0; tx < tilesX; tx++)

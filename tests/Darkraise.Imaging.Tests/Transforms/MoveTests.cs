@@ -161,9 +161,15 @@ public sealed class MoveTests
         var rev = Rev(store.Store, canvas, bottom, top);
 
         // Over the top layer's opaque square: the top leaf wins.
-        Assert.Equal(new LayerId(2), LayerHitTest.TopmostAt(rev, new PointD(105, 105)));
+        Assert.Equal(
+            new LayerId(2),
+            LayerHitTest.TopmostAt(rev, new PointD(105, 105), global::Darkraise.Imaging.Testing.TestEngines.Text)
+        );
         // Over a transparent hole in the top layer: the pick falls through to the opaque bottom leaf.
-        Assert.Equal(new LayerId(1), LayerHitTest.TopmostAt(rev, new PointD(50, 50)));
+        Assert.Equal(
+            new LayerId(1),
+            LayerHitTest.TopmostAt(rev, new PointD(50, 50), global::Darkraise.Imaging.Testing.TestEngines.Text)
+        );
     }
 
     // ── Auto-select edge cases (threshold / invisible / groups) ──────────────────────────────────
@@ -176,11 +182,17 @@ public sealed class MoveTests
         var bottom = UniformRaster(1, Red, canvas, store.Store);
         var invisibleTop = SquareRaster(2, Green, new RectI(0, 0, 256, 256), canvas, store.Store, visible: false);
         var revInvisible = Rev(store.Store, canvas, bottom, invisibleTop);
-        Assert.Equal(new LayerId(1), LayerHitTest.TopmostAt(revInvisible, new PointD(50, 50)));
+        Assert.Equal(
+            new LayerId(1),
+            LayerHitTest.TopmostAt(revInvisible, new PointD(50, 50), global::Darkraise.Imaging.Testing.TestEngines.Text)
+        );
 
         var zeroOpacityTop = SquareRaster(3, Green, new RectI(0, 0, 256, 256), canvas, store.Store, opacity: 0f);
         var revZero = Rev(store.Store, canvas, bottom, zeroOpacityTop);
-        Assert.Equal(new LayerId(1), LayerHitTest.TopmostAt(revZero, new PointD(50, 50)));
+        Assert.Equal(
+            new LayerId(1),
+            LayerHitTest.TopmostAt(revZero, new PointD(50, 50), global::Darkraise.Imaging.Testing.TestEngines.Text)
+        );
     }
 
     [Fact]
@@ -191,8 +203,23 @@ public sealed class MoveTests
         var faint = UniformRaster(1, new ColorRgba(0, 0, 255, 100), canvas, store.Store); // alpha 100
         var rev = Rev(store.Store, canvas, faint);
 
-        Assert.Equal(new LayerId(1), LayerHitTest.TopmostAt(rev, new PointD(10, 10), alphaThreshold: 100));
-        Assert.Null(LayerHitTest.TopmostAt(rev, new PointD(10, 10), alphaThreshold: 101));
+        Assert.Equal(
+            new LayerId(1),
+            LayerHitTest.TopmostAt(
+                rev,
+                new PointD(10, 10),
+                global::Darkraise.Imaging.Testing.TestEngines.Text,
+                alphaThreshold: 100
+            )
+        );
+        Assert.Null(
+            LayerHitTest.TopmostAt(
+                rev,
+                new PointD(10, 10),
+                global::Darkraise.Imaging.Testing.TestEngines.Text,
+                alphaThreshold: 101
+            )
+        );
     }
 
     [Fact]
@@ -211,7 +238,10 @@ public sealed class MoveTests
             ImmutableArray.Create<LayerNode>(square)
         );
         var revHidden = Rev(store.Store, canvas, bottom, hiddenGroup);
-        Assert.Equal(new LayerId(1), LayerHitTest.TopmostAt(revHidden, new PointD(105, 105)));
+        Assert.Equal(
+            new LayerId(1),
+            LayerHitTest.TopmostAt(revHidden, new PointD(105, 105), global::Darkraise.Imaging.Testing.TestEngines.Text)
+        );
 
         var visibleGroup = new GroupLayer(
             Common(2) with
@@ -221,7 +251,10 @@ public sealed class MoveTests
             ImmutableArray.Create<LayerNode>(square)
         );
         var revVisible = Rev(store.Store, canvas, bottom, visibleGroup);
-        Assert.Equal(new LayerId(3), LayerHitTest.TopmostAt(revVisible, new PointD(105, 105)));
+        Assert.Equal(
+            new LayerId(3),
+            LayerHitTest.TopmostAt(revVisible, new PointD(105, 105), global::Darkraise.Imaging.Testing.TestEngines.Text)
+        );
     }
 
     // ── Nudge (MoveLayersCommand) + mask link rule ───────────────────────────────────────────────

@@ -47,7 +47,7 @@ public sealed class CompositeSampler
 
     private readonly ITextBackend? _text;
 
-    internal CompositeSampler(Compositor compositor, ITextBackend? text = null)
+    internal CompositeSampler(Compositor compositor, ITextBackend? text)
     {
         _compositor = compositor;
         _text = text;

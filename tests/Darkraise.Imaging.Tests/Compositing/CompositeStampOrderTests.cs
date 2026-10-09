@@ -43,7 +43,10 @@ public sealed class CompositeStampOrderTests
     {
         using var fresh = doc.PinForComposite();
         using var served = doc.Compositor.CompositeTile(fresh.Revision, fresh.Stamp, 0, K, Ct);
-        using var truthCompositor = new Compositor(new LayerTreeCompositeProvider(), e.Store);
+        using var truthCompositor = new Compositor(
+            new LayerTreeCompositeProvider(global::Darkraise.Imaging.Testing.TestEngines.Text),
+            e.Store
+        );
         using var truth = truthCompositor.CompositeTile(fresh.Revision, truthCompositor.TakeStamp(), 0, K, Ct);
         Assert.True(
             served.Pixels.SequenceEqual(truth.Pixels),

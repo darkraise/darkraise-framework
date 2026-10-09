@@ -15,7 +15,7 @@ using Darkraise.Imaging.Vector;
 
 namespace Darkraise.Imaging.Compositing;
 
-public sealed class LayerCompositor(TileFormat docFormat, ITextBackend? text = null)
+public sealed class LayerCompositor(TileFormat docFormat, ITextBackend? text)
 {
     private const int T = TileFormat.TileSize; // 256
     private const int AdjustmentCacheLimit = 16;

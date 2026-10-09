@@ -66,7 +66,7 @@ public sealed class TextRenderTests
     public void RenderPointText_IsDeterministic_AndMatchesBundledFontGolden()
     {
         var assets = VerificationAssets.Locate();
-        using var content = new TextParametricContent(PointText());
+        using var content = new TextParametricContent(PointText(), TextParametricContent.DefaultPpi, TestEngines.Text);
         var a = Render(content, new SizeI(256, 128), ColorDepth.Bpc8);
         var b = Render(content, new SizeI(256, 128), ColorDepth.Bpc8);
         Assert.Equal(Hash(a), Hash(b));
@@ -81,7 +81,7 @@ public sealed class TextRenderTests
     public void RenderPointText_16Bit_IsDeterministic_AndMatchesGolden()
     {
         var assets = VerificationAssets.Locate();
-        using var content = new TextParametricContent(PointText());
+        using var content = new TextParametricContent(PointText(), TextParametricContent.DefaultPpi, TestEngines.Text);
         var a = Render(content, new SizeI(256, 128), ColorDepth.Bpc16);
         var b = Render(content, new SizeI(256, 128), ColorDepth.Bpc16);
         Assert.Equal(Hash(a), Hash(b));
@@ -96,7 +96,7 @@ public sealed class TextRenderTests
     public void RenderParagraphJustified_IsDeterministic_AndMatchesGolden()
     {
         var assets = VerificationAssets.Locate();
-        using var content = new TextParametricContent(ParagraphText());
+        using var content = new TextParametricContent(ParagraphText(), TextParametricContent.DefaultPpi, TestEngines.Text);
         var a = Render(content, new SizeI(256, 256), ColorDepth.Bpc8);
         var b = Render(content, new SizeI(256, 256), ColorDepth.Bpc8);
         Assert.Equal(Hash(a), Hash(b));
@@ -110,7 +110,7 @@ public sealed class TextRenderTests
     [Fact]
     public void ContentBounds_IsNonEmpty_ForPointText()
     {
-        using var content = new TextParametricContent(PointText());
+        using var content = new TextParametricContent(PointText(), TextParametricContent.DefaultPpi, TestEngines.Text);
         var bounds = content.ContentBoundsDoc;
         Assert.True(bounds.Width > 0 && bounds.Height > 0, $"bounds={bounds}");
     }

@@ -120,7 +120,7 @@ internal static class GoldenSurfaces
     /// document's own depth, tile by tile, via <see cref="LayerCompositor.CompositeRootTile"/>.</summary>
     internal static PixelBuffer CompositeToBuffer(DocumentRevision rev)
     {
-        var compositor = new LayerCompositor(rev.Format);
+        var compositor = new LayerCompositor(rev.Format, TestEngines.Text);
         bool wide = rev.Format.Depth == PixelDepth.Unorm16;
         var buffer = PixelBuffer.Allocate(
             rev.CanvasSize.Width,

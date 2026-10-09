@@ -59,7 +59,11 @@ public sealed class AdjustmentCompositeTests
             GroupLayer.NewRoot(new SizeI(256, 256)).WithChildren(ImmutableArray.Create<LayerNode>(bg, adj))
         );
         var dst = new byte[256 * 256 * 4];
-        new LayerCompositor(TileFormat.Bgra8).CompositeRootTile(rev, new TileIndex(0, 0), dst);
+        new LayerCompositor(TileFormat.Bgra8, global::Darkraise.Imaging.Testing.TestEngines.Text).CompositeRootTile(
+            rev,
+            new TileIndex(0, 0),
+            dst
+        );
         Assert.Equal(155, dst[0]); // 255 − 100
     }
 
@@ -112,7 +116,11 @@ public sealed class AdjustmentCompositeTests
             GroupLayer.NewRoot(new SizeI(256, 256)).WithChildren(ImmutableArray.Create<LayerNode>(bg, adj))
         );
         var dst = new byte[256 * 256 * 4];
-        new LayerCompositor(TileFormat.Bgra8).CompositeRootTile(rev, new TileIndex(0, 0), dst);
+        new LayerCompositor(TileFormat.Bgra8, global::Darkraise.Imaging.Testing.TestEngines.Text).CompositeRootTile(
+            rev,
+            new TileIndex(0, 0),
+            dst
+        );
         Assert.Equal(100, dst[0]); // masked out → backdrop unchanged
     }
 
@@ -166,7 +174,11 @@ public sealed class AdjustmentCompositeTests
             GroupLayer.NewRoot(new SizeI(256, 256)).WithChildren(ImmutableArray.Create<LayerNode>(bg, adj))
         );
         var dst = new byte[256 * 256 * 4];
-        new LayerCompositor(TileFormat.Bgra8).CompositeRootTile(rev, new TileIndex(0, 0), dst);
+        new LayerCompositor(TileFormat.Bgra8, global::Darkraise.Imaging.Testing.TestEngines.Text).CompositeRootTile(
+            rev,
+            new TileIndex(0, 0),
+            dst
+        );
         Assert.Equal(155, dst[0]); // B: 255 − 100
         Assert.Equal(128, dst[3]); // A: unchanged — adjustments never change backdrop coverage
     }
@@ -230,7 +242,11 @@ public sealed class AdjustmentCompositeTests
                 GroupLayer.NewRoot(size).WithChildren(ImmutableArray.Create<LayerNode>(bg, adj))
             );
             var dst = new byte[256 * 256 * 4];
-            new LayerCompositor(TileFormat.Bgra8).CompositeRootTile(rev, new TileIndex(0, 0), dst);
+            new LayerCompositor(TileFormat.Bgra8, global::Darkraise.Imaging.Testing.TestEngines.Text).CompositeRootTile(
+                rev,
+                new TileIndex(0, 0),
+                dst
+            );
             return dst;
         }
 

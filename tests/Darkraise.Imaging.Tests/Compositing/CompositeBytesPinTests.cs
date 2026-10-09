@@ -30,7 +30,10 @@ public sealed class CompositeBytesPinTests
     {
         var store = TileStore.CreateForTests(1L << 30);
         var revision = Revision(store);
-        using var compositor = new Compositor(new LayerTreeCompositeProvider(), store);
+        using var compositor = new Compositor(
+            new LayerTreeCompositeProvider(global::Darkraise.Imaging.Testing.TestEngines.Text),
+            store
+        );
         int tiles = Math.Max(1, Canvas / T >> level);
         using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         for (int ty = 0; ty < tiles; ty++)

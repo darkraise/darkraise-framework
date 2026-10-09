@@ -207,7 +207,7 @@ public sealed class ParametricCompositeTests
         var text = InkText();
 
         TileSurface baked;
-        using (var content = new TextParametricContent(text, 72))
+        using (var content = new TextParametricContent(text, 72, TestEngines.Text))
         {
             var surface = TileSurface.CreateUniform(new SizeI(T, T), TileFormat.Bgra8, 0ul, store);
             using var w = new SurfaceWriter(surface, store);
@@ -335,7 +335,7 @@ public sealed class ParametricCompositeTests
             ColorProfileId.SRgb,
             GroupLayer.NewRoot(new SizeI(T, T)).WithChildren(children.ToImmutableArray())
         );
-        var comp = new LayerCompositor(TileFormat.Bgra8);
+        var comp = new LayerCompositor(TileFormat.Bgra8, TestEngines.Text);
         var dst = new byte[T * T * 4];
         comp.CompositeRootTile(rev, new TileIndex(0, 0), dst);
         return dst;

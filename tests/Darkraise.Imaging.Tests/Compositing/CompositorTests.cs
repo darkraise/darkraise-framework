@@ -47,7 +47,11 @@ public sealed class CompositorTests
             ColorProfileId.SRgb,
             root
         );
-        return (store, rev, new Compositor(new LayerTreeCompositeProvider(), store));
+        return (
+            store,
+            rev,
+            new Compositor(new LayerTreeCompositeProvider(global::Darkraise.Imaging.Testing.TestEngines.Text), store)
+        );
     }
 
     [Fact]

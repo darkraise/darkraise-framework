@@ -538,7 +538,7 @@ public sealed class LayerEffectTests
             ColorProfileId.SRgb,
             GroupLayer.NewRoot(canvas).WithChildren(children.ToImmutableArray())
         );
-        var comp = new LayerCompositor(fmt);
+        var comp = new LayerCompositor(fmt, TestEngines.Text);
         var dst = new byte[T * T * fmt.BytesPerPixel];
         comp.CompositeRootTile(rev, tile, dst);
         return dst;
