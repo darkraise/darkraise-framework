@@ -84,8 +84,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Breaking:** Windows automation and crash dumps moved from `Darkraise` to `Darkraise.Win32UI`, with new
   namespaces: `Darkraise.Automation[.*]` → `Darkraise.Win32UI.Automation[.*]`, `Darkraise.AutomationApp[.*]` →
   `Darkraise.Win32UI.AutomationApp[.*]`, `Darkraise.Diagnostics` → `Darkraise.Win32UI.Diagnostics`. A consumer of
-  these types now references `Darkraise.Win32UI`. `Darkraise` is portable: it builds and its tests pass on
-  Windows, Linux and macOS. Every package moves to 2.0.0.
+  these types now references `Darkraise.Win32UI`. `Darkraise.Win32UI` targets `net10.0-windows`, so a project
+  that used Automation from a plain `net10.0` project must retarget to `net10.0-windows` (or stay on the 1.x
+  packages). `Darkraise` is portable: it builds and its tests pass on Windows, Linux and macOS. Every package
+  moves to 2.0.0.
 - `JobRetryAttribute.RetryBaseDelaySeconds` now defaults to `0`, meaning "no preference", rather
   than `30`. The property was previously never read, so no behaviour depended on the old
   default; keeping it would have made every `[JobRetry(n)]` job start overriding a configured

@@ -48,7 +48,7 @@ branch is checked out, and the bug it fixed comes back.
 - **Trust the test run, not the build summary.** The printed error list can omit CS1061-class errors, and MSBuild double-emits every diagnostic (raw counts are 2x). `tools/build.sh` deduplicates and never filters.
 - Kill a running demo before rebuilding it: it locks the output DLL, the copy fails silently and the stale binary keeps running.
 - After any `dotnet build`/`test`, run `dotnet build-server shutdown` (the scripts do).
-- Suite size is ~9,000 facts across the two test projects; run the whole suite in the background with a timeout, and a namespace filter while iterating.
+- Suite size is ~14,000 facts across the two test projects; run the whole suite in the background with a timeout, and a namespace filter while iterating.
 
 ## Win32UI Contracts (the recurring bug classes)
 
