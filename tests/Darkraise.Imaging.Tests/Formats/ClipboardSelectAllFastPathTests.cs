@@ -2,7 +2,6 @@
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Clipboard;
-using Darkraise.Imaging.Formats.Wic;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Testing;
@@ -167,7 +166,7 @@ public sealed class ClipboardSelectAllFastPathTests
     private static async Task<Copied> CopyAsync(ClipboardScope scope, byte cornerCoverage, bool selected = true)
     {
         var (store, revision) = Doc(new SizeI(8, 8), cornerCoverage, selected);
-        var codec = new ClipboardCodec(new WicFactory(), store, TestEngines.Text);
+        var codec = new ClipboardCodec(store, TestEngines.Text);
         var payload = await codec.EncodeAsync(revision, scope, new LayerId(1), Ct);
         return new Copied(DecodeDibV5(payload, store), store);
     }
@@ -175,7 +174,7 @@ public sealed class ClipboardSelectAllFastPathTests
     private static async Task CopyLargeAsync(byte cornerCoverage)
     {
         var (store, revision) = Doc(new SizeI(1024, 1024), cornerCoverage);
-        var codec = new ClipboardCodec(new WicFactory(), store, TestEngines.Text);
+        var codec = new ClipboardCodec(store, TestEngines.Text);
         await codec.EncodeAsync(revision, ClipboardScope.ActiveLayerInSelection, new LayerId(1), Ct);
     }
 

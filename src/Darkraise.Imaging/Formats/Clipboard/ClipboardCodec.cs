@@ -2,7 +2,8 @@
 using System.Runtime.InteropServices;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Formats.Wic;
+using Darkraise.Imaging.Formats.Ingest;
+using Darkraise.Imaging.Formats.Png;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Tiles;
@@ -27,7 +28,7 @@ public enum ClipboardScope
 public readonly record struct ClipboardPixels(ClipboardFormat Format, ReadOnlyMemory<byte> Bytes, ImmutableArray<string> Paths);
 
 // Decode result ownership (doc 10 §Clipboard codec): a non-null Surface is a brand-new, freshly-written
-// tile surface — exactly like WicDecoder.Decode's raw output before DocumentManager.OpenAsync's adoption
+// tile surface — exactly like a file decode's raw output before DocumentManager.OpenAsync's adoption
 // dance. Every one of its tiles still carries its initial writer/rent reference (refcount 1); nothing has
 // claimed it yet. A caller that adopts it into a layer tree AddRefs that tree (as every DocumentRevision
 // constructor does) and must then Dispose() this result once to drop the transient reference. Because
@@ -57,19 +58,16 @@ public sealed record ClipboardPayload(ReadOnlyMemory<byte> Png, ReadOnlyMemory<b
 
 // PNG/DIBV5/DIB clipboard codec (doc 10 §Clipboard codec; consumed by doc 12 FR-INT-01/02). This type only
 // touches byte buffers — CF_BITMAP HBITMAP<->DIBV5 conversion and the actual Win32 clipboard open/set calls
-// are app-side (NFR-18). Constructed with the engine's own WicFactory/TileStore (both internal), so — like
+// are app-side (NFR-18). Constructed with the engine's own TileStore (internal), so — like
 // DfpWriter — this class is wired up by the engine runtime, not constructed directly by app code.
 public sealed class ClipboardCodec
 {
-    private readonly WicFactory _factory;
     private readonly TileStore _store;
     private readonly ITextBackend? _text;
 
-    internal ClipboardCodec(WicFactory factory, TileStore store, ITextBackend? text)
+    internal ClipboardCodec(TileStore store, ITextBackend? text)
     {
-        ArgumentNullException.ThrowIfNull(factory);
         ArgumentNullException.ThrowIfNull(store);
-        _factory = factory;
         _store = store;
         _text = text;
     }
@@ -79,7 +77,7 @@ public sealed class ClipboardCodec
         ct.ThrowIfCancellationRequested();
         return raw.Format switch
         {
-            ClipboardFormat.Png => Task.FromResult(DecodePng(raw.Bytes.Span)),
+            ClipboardFormat.Png => Task.FromResult(DecodePng(raw.Bytes, ct)),
             ClipboardFormat.DibV5 => Task.FromResult(DecodeDib(raw.Bytes.Span, legacy: false)),
             ClipboardFormat.Dib => Task.FromResult(DecodeDib(raw.Bytes.Span, legacy: true)),
             // D27, M1: paths pass through unresolved. Each one becomes a plain raster layer once a paste
@@ -91,9 +89,11 @@ public sealed class ClipboardCodec
         };
     }
 
-    private ClipboardDecodeResult DecodePng(ReadOnlySpan<byte> bytes)
+    private ClipboardDecodeResult DecodePng(ReadOnlyMemory<byte> bytes, CancellationToken ct)
     {
-        var decoded = new WicDecoder(_factory).Decode(bytes, _store, out _, out var delta);
+        using var sink = new TileRasterSink(_store);
+        PngDecoder.Decode(bytes, sink, ct);
+        var decoded = sink.Complete(out var delta);
         delta.Dispose(); // Befores are uniform (no-op); Afters keep their fresh reference — see ClipboardDecodeResult
         return new ClipboardDecodeResult(decoded.Surface, ImmutableArray<string>.Empty, HasAlpha: true);
     }
@@ -119,7 +119,7 @@ public sealed class ClipboardCodec
             );
         ct.ThrowIfCancellationRequested();
         var (pixels, size) = FlattenScope(revision, scope, activeLayer, ct);
-        byte[] png = new WicEncoder(_factory).EncodePng(pixels, size, TileFormat.Bgra8);
+        byte[] png = PngEncoder.Encode(pixels, size, TileFormat.Bgra8);
         byte[] dibV5 = DibV5.Encode(pixels, size);
         byte[] dib = DibV5.EncodeLegacyDib(pixels, size);
         return Task.FromResult(new ClipboardPayload(png, dibV5, dib));

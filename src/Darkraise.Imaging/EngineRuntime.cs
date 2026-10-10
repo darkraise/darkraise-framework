@@ -164,7 +164,7 @@ public sealed class EngineRuntime : IAsyncDisposable
 
     /// <summary>
     /// The PNG/DIBV5/DIB clipboard codec (doc 10 §Clipboard codec). Built lazily over this runtime's
-    /// tile store and imaging factory — the codec's constructor is internal precisely so the runtime
+    /// tile store — the codec's constructor is internal precisely so the runtime
     /// wires it up rather than app code. The Win32 clipboard open/set calls stay app-side (NFR-18).
     /// </summary>
     public Formats.Clipboard.ClipboardCodec Clipboard
@@ -174,7 +174,7 @@ public sealed class EngineRuntime : IAsyncDisposable
             if (_clipboard is not null)
                 return _clipboard;
             lock (_wicGate)
-                return _clipboard ??= new Formats.Clipboard.ClipboardCodec(FactoryLocked(), Store, Text);
+                return _clipboard ??= new Formats.Clipboard.ClipboardCodec(Store, Text);
         }
     }
 
