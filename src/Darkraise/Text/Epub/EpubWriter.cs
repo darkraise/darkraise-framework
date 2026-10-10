@@ -313,7 +313,9 @@ public class EpubWriter
         // I can't think of a case where this is a bad idea.
         var coverPath = format.Opf.FindCoverPath();
         foreach (
-            var item in format.Opf.Manifest.Items.Where(e => e.MediaType.StartsWith("image/") && e.Href != coverPath).ToList()
+            var item in format
+                .Opf.Manifest.Items.Where(e => e.MediaType.StartsWith("image/", StringComparison.Ordinal) && e.Href != coverPath)
+                .ToList()
         )
         {
             format.Opf.Manifest.Items.Remove(item);

@@ -283,8 +283,8 @@ public sealed class EpubPackageProbe
     private static EpubPackageCompatibility Classify(
         string? declaredVersion,
         EpubVersion parsedVersion,
-        ICollection<EpubProbeFinding> compatibilityFindings,
-        ICollection<EpubProbeFinding> strictFindings
+        List<EpubProbeFinding> compatibilityFindings,
+        List<EpubProbeFinding> strictFindings
     )
     {
         if (parsedVersion == EpubVersion.Epub2)
