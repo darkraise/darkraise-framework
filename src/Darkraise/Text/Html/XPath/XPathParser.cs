@@ -89,10 +89,7 @@ internal sealed class XPathParser
     /// </exception>
     internal static XPathExpression Parse(string expression)
     {
-        if (expression is null)
-        {
-            throw new ArgumentNullException(nameof(expression));
-        }
+        ArgumentNullException.ThrowIfNull(expression);
 
         var lexer = new XPathLexer(expression);
         var tokens = lexer.Tokenize();
@@ -546,7 +543,7 @@ internal sealed class XPathParser
         return new LocationPath(isAbsolute: false, steps);
     }
 
-    private IReadOnlyList<LocationStep> ParseRelativeLocationPathSteps()
+    private List<LocationStep> ParseRelativeLocationPathSteps()
     {
         var steps = new List<LocationStep>();
         steps.Add(ParseStep());
@@ -791,7 +788,7 @@ internal sealed class XPathParser
     // Predicates  ->  ( '[' Expr ']' )*
     // -------------------------------------------------------------------------
 
-    private IReadOnlyList<XPathExpression> ParsePredicates()
+    private List<XPathExpression> ParsePredicates()
     {
         if (Current.Type is not XPathTokenType.LeftBracket)
         {

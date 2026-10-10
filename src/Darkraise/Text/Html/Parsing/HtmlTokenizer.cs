@@ -298,7 +298,7 @@ internal sealed class HtmlTokenizer
 
     // --- Data ---
 
-    private HtmlToken? HandleData(char c)
+    private TextToken? HandleData(char c)
     {
         if (c == '<')
         {
@@ -326,7 +326,7 @@ internal sealed class HtmlTokenizer
 
     // --- TagOpen ---
 
-    private HtmlToken? HandleTagOpen(char c)
+    private TextToken? HandleTagOpen(char c)
     {
         if (c == '!')
         {
@@ -730,7 +730,7 @@ internal sealed class HtmlTokenizer
 
     // --- CommentStart ---
 
-    private HtmlToken? HandleCommentStart(char c)
+    private CommentToken? HandleCommentStart(char c)
     {
         if (c == '-')
         {
@@ -754,7 +754,7 @@ internal sealed class HtmlTokenizer
 
     // --- CommentStartDash ---
 
-    private HtmlToken? HandleCommentStartDash(char c)
+    private CommentToken? HandleCommentStartDash(char c)
     {
         if (c == '-')
         {
@@ -810,7 +810,7 @@ internal sealed class HtmlTokenizer
 
     // --- CommentEnd ---
 
-    private HtmlToken? HandleCommentEnd(char c)
+    private CommentToken? HandleCommentEnd(char c)
     {
         if (c == '>')
         {
@@ -844,7 +844,7 @@ internal sealed class HtmlTokenizer
 
     // --- Doctype ---
 
-    private HtmlToken? HandleDoctype(char c)
+    private DoctypeToken? HandleDoctype(char c)
     {
         if (IsAsciiWhitespace(c))
         {
@@ -869,7 +869,7 @@ internal sealed class HtmlTokenizer
 
     // --- BeforeDocTypeName ---
 
-    private HtmlToken? HandleBeforeDocTypeName(char c)
+    private DoctypeToken? HandleBeforeDocTypeName(char c)
     {
         if (IsAsciiWhitespace(c))
         {
@@ -894,7 +894,7 @@ internal sealed class HtmlTokenizer
 
     // --- DocTypeName ---
 
-    private HtmlToken? HandleDocTypeName(char c)
+    private DoctypeToken? HandleDocTypeName(char c)
     {
         if (IsAsciiWhitespace(c))
         {
@@ -921,7 +921,7 @@ internal sealed class HtmlTokenizer
 
     // --- AfterDocTypeName ---
 
-    private HtmlToken? HandleAfterDocTypeName(char c)
+    private DoctypeToken? HandleAfterDocTypeName(char c)
     {
         if (IsAsciiWhitespace(c))
         {
@@ -972,7 +972,7 @@ internal sealed class HtmlTokenizer
 
     // --- BogusComment ---
 
-    private HtmlToken? HandleBogusComment(char c)
+    private CommentToken? HandleBogusComment(char c)
     {
         if (c == '>')
         {
@@ -1023,7 +1023,7 @@ internal sealed class HtmlTokenizer
 
     // --- CDATASectionEnd ---
 
-    private HtmlToken? HandleCDATASectionEnd(char c)
+    private TextToken? HandleCDATASectionEnd(char c)
     {
         if (c == '>')
         {
@@ -1459,7 +1459,7 @@ internal sealed class HtmlTokenizer
         _attrValueBuffer.Clear();
     }
 
-    private IReadOnlyDictionary<string, string> BuildAttributeDictionary()
+    private Dictionary<string, string> BuildAttributeDictionary()
     {
         FinalizeCurrentAttribute();
 

@@ -6,12 +6,12 @@ namespace Darkraise.Text.Html.Collections;
 /// <summary>
 /// An ordered collection of <see cref="HtmlNode"/> objects owned by a single parent node.
 /// Supports indexed access, mutation, and LINQ-compatible iteration.
-/// All mutation methods are thread-safe via an internal reader-writer lock.
+/// All mutation methods are thread-safe via an internal lock.
 /// </summary>
 public class HtmlNodeCollection : IEnumerable<HtmlNode>, IReadOnlyList<HtmlNode>
 {
     private readonly List<HtmlNode> _nodes;
-    private readonly ReaderWriterLockSlim _lock;
+    private readonly Lock _lock;
 
     /// <summary>
     /// Gets or sets the node that owns this collection.
@@ -25,7 +25,7 @@ public class HtmlNodeCollection : IEnumerable<HtmlNode>, IReadOnlyList<HtmlNode>
     public HtmlNodeCollection()
     {
         _nodes = [];
-        _lock = new ReaderWriterLockSlim();
+        _lock = new Lock();
     }
 
     /// <summary>
@@ -36,7 +36,7 @@ public class HtmlNodeCollection : IEnumerable<HtmlNode>, IReadOnlyList<HtmlNode>
     {
         ArgumentNullException.ThrowIfNull(nodes);
         _nodes = [.. nodes];
-        _lock = new ReaderWriterLockSlim();
+        _lock = new Lock();
     }
 
     /// <summary>Gets the number of nodes in the collection.</summary>
@@ -44,14 +44,14 @@ public class HtmlNodeCollection : IEnumerable<HtmlNode>, IReadOnlyList<HtmlNode>
     {
         get
         {
-            _lock.EnterReadLock();
+            _lock.Enter();
             try
             {
                 return _nodes.Count;
             }
             finally
             {
-                _lock.ExitReadLock();
+                _lock.Exit();
             }
         }
     }
@@ -65,14 +65,14 @@ public class HtmlNodeCollection : IEnumerable<HtmlNode>, IReadOnlyList<HtmlNode>
     {
         get
         {
-            _lock.EnterReadLock();
+            _lock.Enter();
             try
             {
                 return _nodes[index];
             }
             finally
             {
-                _lock.ExitReadLock();
+                _lock.Exit();
             }
         }
     }
@@ -87,7 +87,7 @@ public class HtmlNodeCollection : IEnumerable<HtmlNode>, IReadOnlyList<HtmlNode>
     {
         ArgumentNullException.ThrowIfNull(node);
 
-        _lock.EnterWriteLock();
+        _lock.Enter();
         try
         {
             _nodes.Add(node);
@@ -95,7 +95,7 @@ public class HtmlNodeCollection : IEnumerable<HtmlNode>, IReadOnlyList<HtmlNode>
         }
         finally
         {
-            _lock.ExitWriteLock();
+            _lock.Exit();
         }
     }
 
@@ -110,7 +110,7 @@ public class HtmlNodeCollection : IEnumerable<HtmlNode>, IReadOnlyList<HtmlNode>
     {
         ArgumentNullException.ThrowIfNull(node);
 
-        _lock.EnterWriteLock();
+        _lock.Enter();
         try
         {
             var removed = _nodes.Remove(node);
@@ -122,7 +122,7 @@ public class HtmlNodeCollection : IEnumerable<HtmlNode>, IReadOnlyList<HtmlNode>
         }
         finally
         {
-            _lock.ExitWriteLock();
+            _lock.Exit();
         }
     }
 
@@ -132,7 +132,7 @@ public class HtmlNodeCollection : IEnumerable<HtmlNode>, IReadOnlyList<HtmlNode>
     /// </summary>
     public void Clear()
     {
-        _lock.EnterWriteLock();
+        _lock.Enter();
         try
         {
             foreach (var node in _nodes)
@@ -146,7 +146,7 @@ public class HtmlNodeCollection : IEnumerable<HtmlNode>, IReadOnlyList<HtmlNode>
         }
         finally
         {
-            _lock.ExitWriteLock();
+            _lock.Exit();
         }
     }
 
@@ -157,14 +157,14 @@ public class HtmlNodeCollection : IEnumerable<HtmlNode>, IReadOnlyList<HtmlNode>
     /// <returns><see langword="true"/> if <paramref name="node"/> is present; otherwise <see langword="false"/>.</returns>
     public bool Contains(HtmlNode node)
     {
-        _lock.EnterReadLock();
+        _lock.Enter();
         try
         {
             return _nodes.Contains(node);
         }
         finally
         {
-            _lock.ExitReadLock();
+            _lock.Exit();
         }
     }
 
@@ -175,27 +175,27 @@ public class HtmlNodeCollection : IEnumerable<HtmlNode>, IReadOnlyList<HtmlNode>
     /// <param name="node">The node to locate.</param>
     public int IndexOf(HtmlNode node)
     {
-        _lock.EnterReadLock();
+        _lock.Enter();
         try
         {
             return _nodes.IndexOf(node);
         }
         finally
         {
-            _lock.ExitReadLock();
+            _lock.Exit();
         }
     }
 
     /// <summary>
     /// Returns an enumerable sequence of nodes that satisfy the given predicate.
-    /// The snapshot is taken under the read lock so modifications during iteration are safe.
+    /// The snapshot is taken under the lock so modifications during iteration are safe.
     /// </summary>
     /// <param name="predicate">A function to test each node.</param>
     public IEnumerable<HtmlNode> Where(Func<HtmlNode, bool> predicate)
     {
         ArgumentNullException.ThrowIfNull(predicate);
 
-        _lock.EnterReadLock();
+        _lock.Enter();
         List<HtmlNode> snapshot;
         try
         {
@@ -203,7 +203,7 @@ public class HtmlNodeCollection : IEnumerable<HtmlNode>, IReadOnlyList<HtmlNode>
         }
         finally
         {
-            _lock.ExitReadLock();
+            _lock.Exit();
         }
 
         return snapshot.Where(predicate);
@@ -216,7 +216,7 @@ public class HtmlNodeCollection : IEnumerable<HtmlNode>, IReadOnlyList<HtmlNode>
     public IEnumerable<T> OfType<T>()
         where T : HtmlNode
     {
-        _lock.EnterReadLock();
+        _lock.Enter();
         List<HtmlNode> snapshot;
         try
         {
@@ -224,7 +224,7 @@ public class HtmlNodeCollection : IEnumerable<HtmlNode>, IReadOnlyList<HtmlNode>
         }
         finally
         {
-            _lock.ExitReadLock();
+            _lock.Exit();
         }
 
         return snapshot.OfType<T>();
@@ -236,14 +236,14 @@ public class HtmlNodeCollection : IEnumerable<HtmlNode>, IReadOnlyList<HtmlNode>
     /// <param name="predicate">A function to test each node. When <see langword="null"/>, returns the first node.</param>
     public HtmlNode? FirstOrDefault(Func<HtmlNode, bool>? predicate = null)
     {
-        _lock.EnterReadLock();
+        _lock.Enter();
         try
         {
             return predicate is null ? _nodes.FirstOrDefault() : _nodes.FirstOrDefault(predicate);
         }
         finally
         {
-            _lock.ExitReadLock();
+            _lock.Exit();
         }
     }
 
@@ -253,14 +253,14 @@ public class HtmlNodeCollection : IEnumerable<HtmlNode>, IReadOnlyList<HtmlNode>
     /// <param name="predicate">A function to test each node. When <see langword="null"/>, returns the last node.</param>
     public HtmlNode? LastOrDefault(Func<HtmlNode, bool>? predicate = null)
     {
-        _lock.EnterReadLock();
+        _lock.Enter();
         try
         {
             return predicate is null ? _nodes.LastOrDefault() : _nodes.LastOrDefault(predicate);
         }
         finally
         {
-            _lock.ExitReadLock();
+            _lock.Exit();
         }
     }
 
@@ -287,7 +287,7 @@ public class HtmlNodeCollection : IEnumerable<HtmlNode>, IReadOnlyList<HtmlNode>
     /// <summary>Returns an enumerator over a point-in-time snapshot of the collection.</summary>
     public IEnumerator<HtmlNode> GetEnumerator()
     {
-        _lock.EnterReadLock();
+        _lock.Enter();
         List<HtmlNode> snapshot;
         try
         {
@@ -295,7 +295,7 @@ public class HtmlNodeCollection : IEnumerable<HtmlNode>, IReadOnlyList<HtmlNode>
         }
         finally
         {
-            _lock.ExitReadLock();
+            _lock.Exit();
         }
 
         return snapshot.GetEnumerator();

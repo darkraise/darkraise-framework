@@ -57,8 +57,7 @@ internal sealed class XPathLexer
     /// </exception>
     public XPathLexer(string expression)
     {
-        if (expression is null)
-            throw new ArgumentNullException(nameof(expression));
+        ArgumentNullException.ThrowIfNull(expression);
 
         _expression = expression;
         _position = 0;

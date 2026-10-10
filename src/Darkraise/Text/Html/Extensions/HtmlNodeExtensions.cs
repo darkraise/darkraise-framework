@@ -20,10 +20,7 @@ public static class HtmlNodeExtensions
     /// <exception cref="ArgumentNullException">When <paramref name="node"/> is <see langword="null"/>.</exception>
     public static IEnumerable<HtmlElement> Ancestors(this HtmlNode node)
     {
-        if (node is null)
-        {
-            throw new ArgumentNullException(nameof(node));
-        }
+        ArgumentNullException.ThrowIfNull(node);
 
         return AncestorsIterator(node);
 
@@ -51,10 +48,7 @@ public static class HtmlNodeExtensions
     /// <exception cref="ArgumentNullException">When <paramref name="node"/> is <see langword="null"/>.</exception>
     public static IEnumerable<HtmlNode> AncestorsAndSelf(this HtmlNode node)
     {
-        if (node is null)
-        {
-            throw new ArgumentNullException(nameof(node));
-        }
+        ArgumentNullException.ThrowIfNull(node);
 
         return AncestorsAndSelfIterator(node);
 
@@ -81,10 +75,7 @@ public static class HtmlNodeExtensions
     /// <exception cref="ArgumentNullException">When <paramref name="node"/> is <see langword="null"/>.</exception>
     public static IEnumerable<HtmlElement> Elements(this HtmlNode node)
     {
-        if (node is null)
-        {
-            throw new ArgumentNullException(nameof(node));
-        }
+        ArgumentNullException.ThrowIfNull(node);
 
         return ElementsIterator(node);
 
@@ -112,15 +103,9 @@ public static class HtmlNodeExtensions
     /// </exception>
     public static IEnumerable<HtmlElement> Elements(this HtmlNode node, string tagName)
     {
-        if (node is null)
-        {
-            throw new ArgumentNullException(nameof(node));
-        }
+        ArgumentNullException.ThrowIfNull(node);
 
-        if (tagName is null)
-        {
-            throw new ArgumentNullException(nameof(tagName));
-        }
+        ArgumentNullException.ThrowIfNull(tagName);
 
         return ElementsByTagIterator(node, tagName);
 
@@ -149,10 +134,7 @@ public static class HtmlNodeExtensions
     /// <exception cref="ArgumentNullException">When <paramref name="node"/> is <see langword="null"/>.</exception>
     public static IEnumerable<HtmlNode> Descendants(this HtmlNode node)
     {
-        if (node is null)
-        {
-            throw new ArgumentNullException(nameof(node));
-        }
+        ArgumentNullException.ThrowIfNull(node);
 
         return node.Descendants();
     }
@@ -165,10 +147,7 @@ public static class HtmlNodeExtensions
     /// <exception cref="ArgumentNullException">When <paramref name="node"/> is <see langword="null"/>.</exception>
     public static IEnumerable<HtmlNode> DescendantsAndSelf(this HtmlNode node)
     {
-        if (node is null)
-        {
-            throw new ArgumentNullException(nameof(node));
-        }
+        ArgumentNullException.ThrowIfNull(node);
 
         return DescendantsAndSelfIterator(node);
 
@@ -192,10 +171,7 @@ public static class HtmlNodeExtensions
     /// <exception cref="ArgumentNullException">When <paramref name="node"/> is <see langword="null"/>.</exception>
     public static IEnumerable<HtmlElement> DescendantElements(this HtmlNode node)
     {
-        if (node is null)
-        {
-            throw new ArgumentNullException(nameof(node));
-        }
+        ArgumentNullException.ThrowIfNull(node);
 
         return node.DescendantElements();
     }
@@ -212,15 +188,9 @@ public static class HtmlNodeExtensions
     /// </exception>
     public static IEnumerable<HtmlElement> DescendantElements(this HtmlNode node, string tagName)
     {
-        if (node is null)
-        {
-            throw new ArgumentNullException(nameof(node));
-        }
+        ArgumentNullException.ThrowIfNull(node);
 
-        if (tagName is null)
-        {
-            throw new ArgumentNullException(nameof(tagName));
-        }
+        ArgumentNullException.ThrowIfNull(tagName);
 
         return DescendantElementsByTagIterator(node, tagName);
 
@@ -249,10 +219,7 @@ public static class HtmlNodeExtensions
     /// <exception cref="ArgumentNullException">When <paramref name="node"/> is <see langword="null"/>.</exception>
     public static IEnumerable<HtmlNode> FollowingSiblings(this HtmlNode node)
     {
-        if (node is null)
-        {
-            throw new ArgumentNullException(nameof(node));
-        }
+        ArgumentNullException.ThrowIfNull(node);
 
         return FollowingSiblingsIterator(node);
 
@@ -276,10 +243,7 @@ public static class HtmlNodeExtensions
     /// <exception cref="ArgumentNullException">When <paramref name="node"/> is <see langword="null"/>.</exception>
     public static IEnumerable<HtmlNode> PrecedingSiblings(this HtmlNode node)
     {
-        if (node is null)
-        {
-            throw new ArgumentNullException(nameof(node));
-        }
+        ArgumentNullException.ThrowIfNull(node);
 
         return PrecedingSiblingsIterator(node);
 
@@ -303,10 +267,7 @@ public static class HtmlNodeExtensions
     /// <exception cref="ArgumentNullException">When <paramref name="node"/> is <see langword="null"/>.</exception>
     public static IEnumerable<HtmlNode> NodesAfterSelf(this HtmlNode node)
     {
-        if (node is null)
-        {
-            throw new ArgumentNullException(nameof(node));
-        }
+        ArgumentNullException.ThrowIfNull(node);
 
         return NodesAfterSelfIterator(node);
 
@@ -330,10 +291,7 @@ public static class HtmlNodeExtensions
     /// <exception cref="ArgumentNullException">When <paramref name="node"/> is <see langword="null"/>.</exception>
     public static IEnumerable<HtmlNode> NodesBeforeSelf(this HtmlNode node)
     {
-        if (node is null)
-        {
-            throw new ArgumentNullException(nameof(node));
-        }
+        ArgumentNullException.ThrowIfNull(node);
 
         return NodesBeforeSelfIterator(node);
 
@@ -367,10 +325,7 @@ public static class HtmlNodeExtensions
     /// <exception cref="ArgumentNullException">When <paramref name="node"/> is <see langword="null"/>.</exception>
     public static void Remove(this HtmlNode node)
     {
-        if (node is null)
-        {
-            throw new ArgumentNullException(nameof(node));
-        }
+        ArgumentNullException.ThrowIfNull(node);
 
         node.ParentNode?.RemoveChild(node);
     }
