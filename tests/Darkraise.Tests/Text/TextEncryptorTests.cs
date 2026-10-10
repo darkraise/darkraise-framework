@@ -8,6 +8,14 @@ public class TextEncryptorTests
 {
     private const string Key = "test-key-123";
 
+    [Fact]
+    public void Decrypt_CiphertextWrittenBeforePbkdf2Change_StillDecrypts()
+    {
+        const string Written = "Al+gtEjSVzb99MmFd0sOFr5CdXkxJTIF6haKgZYZ6dPSuzy2FCVFWSmr/S2DN3rke7wV29a8bcRBgA==";
+
+        Assert.Equal("pbkdf2 parity", TextEncryptor.Decrypt(Written, Key));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("hello world")]
