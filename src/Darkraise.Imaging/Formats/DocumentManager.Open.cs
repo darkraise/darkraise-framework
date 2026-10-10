@@ -25,7 +25,7 @@ namespace Darkraise.Imaging.Formats
 
 namespace Darkraise.Imaging.Documents
 {
-    // Formats open surface on the document manager (doc 10 §Open flow): probe → hardened WIC decode →
+    // Formats open surface on the document manager (doc 10 §Open flow): probe → hardened decode →
     // orientation already baked at ingest → wrap the ingested surface as revision 0's single background
     // raster. The delta the decode hands back carries the writer's transient tile refs; this path is the
     // caller that adopts them into the revision and releases them exactly once (Stage-5 ownership canon).
@@ -203,8 +203,8 @@ namespace Darkraise.Imaging.Documents
         }
 
         // THE hardened decode: a probed path in, decoded tiles out. WebP decodes through a registered
-        // codec plug-in, PSD through this build's own reader, JPEG/TIFF/GIF through the host's system codecs
-        // and PNG/BMP through the engine's WIC path, but all of them run the same declared-dimension check
+        // codec plug-in, PSD, PNG and BMP through this build's own readers and JPEG/TIFF/GIF through the host's
+        // system codecs, but all of them run the same declared-dimension check
         // before allocating (NFR-10) and report a failure as a FileFormatException rather than a
         // codec-specific error. Open and Place share it precisely so a second, unhardened probing path cannot
         // appear beside it — the failure the ClipboardCodec CF_HDROP comment also guards.
@@ -221,9 +221,8 @@ namespace Darkraise.Imaging.Documents
             var plugin = Codecs.PluginFor(probe.Format, probe.PluginId);
             var system = _runtime.SystemCodecs;
             // PNG and BMP stay the engine's own even if a backend lists them (spec §3.4).
-            bool systemDecodes =
-                !IsWicDecodable(probe.Format) && system is not null && system.DecodeFormats.Contains(probe.Format);
-            if (plugin is null && probe.Format != FileFormat.Psd && !IsWicDecodable(probe.Format) && !systemDecodes)
+            bool systemDecodes = !IsBuiltIn(probe.Format) && system is not null && system.DecodeFormats.Contains(probe.Format);
+            if (plugin is null && probe.Format != FileFormat.Psd && !IsBuiltIn(probe.Format) && !systemDecodes)
                 throw new CodecUnavailableException($"No decoder is available for {probe.Format} in this build.");
 
             byte[] bytes = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
@@ -284,11 +283,30 @@ namespace Darkraise.Imaging.Documents
                 );
             }
 
-            var decoded = _runtime.WicDecoder.Decode(bytes, _runtime.Store, out int frameCount, out var delta);
-            return new HardenedDecode(decoded, delta, frameCount, default, ExtractBlocks(bytes, probe.Format));
+            DecodedImage decoded;
+            TileDeltaSet delta;
+            Formats.Png.PngDecodeResult png = default;
+            using (var builtInSink = new Formats.Ingest.TileRasterSink(_runtime.Store))
+            {
+                if (probe.Format == FileFormat.Png)
+                    png = Formats.Png.PngDecoder.Decode(bytes, builtInSink, ct);
+                else
+                    Formats.Bmp.BmpDecoder.Decode(bytes, builtInSink, ct);
+                decoded = builtInSink.Complete(out delta);
+            }
+            return new HardenedDecode(
+                decoded with
+                {
+                    IccProfile = png.IccProfile,
+                },
+                delta,
+                FrameCount: 1,
+                MetadataBlocks: default,
+                Blocks: png.Blocks
+            );
         }
 
-        // The .dfp open path (doc 10 §Open flow): unlike the WIC path, the container carries the whole
+        // The .dfp open path (doc 10 §Open flow): unlike a flat image, the container carries the whole
         // layer tree, so the reader reconstructs the revision itself and this only supplies the stream.
         // The reconstruction is synchronous CPU work (it seeks the zip central directory and inflates
         // tiles), so it runs on the thread pool rather than blocking the caller.
@@ -529,25 +547,6 @@ namespace Darkraise.Imaging.Documents
             }
         }
 
-        // The source's EXIF and XMP as RAW BLOCKS, which is what the .dfp container's metadata entries
-        // are specified to hold — our carrier is an implementation detail and means nothing to another
-        // tool. Best-effort: metadata must never fail an open.
-        private MetadataBlocks ExtractBlocks(byte[] bytes, FileFormat format)
-        {
-            if (format != FileFormat.Png)
-            {
-                return default;
-            }
-            try
-            {
-                return _runtime.WicDecoder.ReadFrameMetadata(bytes, Formats.Wic.WicMetadataBlocks.Read);
-            }
-            catch (FileFormatException)
-            {
-                return default;
-            }
-        }
-
         private static DocumentRevision BuildInitialRevision(
             DecodedImage decoded,
             ColorProfileId? profile = null,
@@ -599,7 +598,7 @@ namespace Darkraise.Imaging.Documents
             );
         }
 
-        // PNG and BMP stay on the engine's own WIC path; JPEG/TIFF/GIF go to EngineOptions.SystemCodecs.
-        private static bool IsWicDecodable(FileFormat format) => format is FileFormat.Png or FileFormat.Bmp;
+        // PNG and BMP are the engine's own managed codecs; JPEG/TIFF/GIF go to EngineOptions.SystemCodecs.
+        private static bool IsBuiltIn(FileFormat format) => format is FileFormat.Png or FileFormat.Bmp;
     }
 }
