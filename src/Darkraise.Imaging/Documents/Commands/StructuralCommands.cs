@@ -192,7 +192,7 @@ public sealed class PasteLayerCommand : DocumentCommand
     // profile conversion via ConvertDepthCommand, assumes it) — ProfileCommands.cs:178-181 already paid
     // for skipping this once, for a placed source's depth drifting from the document's: an
     // IndexOutOfRangeException reading an 8-bit source as 16-bit, silent garbage the other way around.
-    // A clipboard source's depth is whatever WicDecoder picked for the bytes it decoded and is not
+    // A clipboard source's depth is whatever its decoder picked for the bytes it decoded and is not
     // guaranteed to match the document pasted into, so this conversion is not optional.
     private static Darkraise.Imaging.Tiles.TileSurface MatchDocumentDepth(
         Darkraise.Imaging.Tiles.TileSurface source,

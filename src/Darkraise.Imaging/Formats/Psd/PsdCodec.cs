@@ -9,7 +9,7 @@ namespace Darkraise.Imaging.Formats.Psd;
 
 /// <summary>
 /// Decodes a PSD's merged composite into a document tile surface (FR-FILE-06, doc 10 §PSD import),
-/// mirroring <c>WicDecoder.Ingest</c>: uniform surface, one image-wide <see cref="SurfaceWriter"/>,
+/// the way every decoder ingests: uniform surface, one image-wide <see cref="SurfaceWriter"/>,
 /// 256-row bands. Per-layer rasters are a separate pass. The returned delta carries the writer's fresh
 /// tile references and the caller owns it — see OpenAsync's handoff.
 /// </summary>

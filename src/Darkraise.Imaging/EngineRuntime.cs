@@ -137,30 +137,11 @@ public sealed class EngineRuntime : IAsyncDisposable
     // queue and the real 30-minute timer.
     internal void RunHygieneSweepForTests() => RunHygieneSweep();
 
-    // One WIC imaging factory per runtime (doc 10 §WIC interop), created lazily on the first open so
-    // engines that never decode a file pay no COM cost. The decoder is stateless over the factory.
-    private readonly Lock _wicGate = new();
-    private Formats.Wic.WicFactory? _wicFactory;
-    private Formats.Wic.WicDecoder? _wicDecoder;
+    // Guards the lazy creation of the clipboard codec and the export service.
+    private readonly Lock _gate = new();
 
     private Formats.Clipboard.ClipboardCodec? _clipboard;
     private Formats.Export.ExportService? _export;
-
-    // The one COM imaging factory this runtime will ever own, shared by the decoder and the clipboard
-    // codec: DisposeAsync releases a single _wicFactory, so whichever consumer arrives first creates it
-    // and the other reuses it. Caller must hold _wicGate.
-    private Formats.Wic.WicFactory FactoryLocked() => _wicFactory ??= new Formats.Wic.WicFactory();
-
-    internal Formats.Wic.WicDecoder WicDecoder
-    {
-        get
-        {
-            if (_wicDecoder is not null)
-                return _wicDecoder;
-            lock (_wicGate)
-                return _wicDecoder ??= new Formats.Wic.WicDecoder(FactoryLocked());
-        }
-    }
 
     /// <summary>
     /// The PNG/DIBV5/DIB clipboard codec (doc 10 §Clipboard codec). Built lazily over this runtime's
@@ -173,7 +154,7 @@ public sealed class EngineRuntime : IAsyncDisposable
         {
             if (_clipboard is not null)
                 return _clipboard;
-            lock (_wicGate)
+            lock (_gate)
                 return _clipboard ??= new Formats.Clipboard.ClipboardCodec(Store, Text);
         }
     }
@@ -185,7 +166,7 @@ public sealed class EngineRuntime : IAsyncDisposable
         {
             if (_export is not null)
                 return _export;
-            lock (_wicGate)
+            lock (_gate)
             {
                 ObjectDisposedException.ThrowIf(_disposed != 0, this);
                 return _export ??= new Formats.Export.ExportService(SystemCodecs, Color, Text);
@@ -218,7 +199,6 @@ public sealed class EngineRuntime : IAsyncDisposable
         await Documents.CloseAllAsync().ConfigureAwait(false);
         _hygieneTimer.Dispose();
         Recovery.Shutdown(); // stop the autosave timer before Workers below: it enqueues onto the pool
-        _wicFactory?.Dispose(); // release the COM imaging factory if any open ever created it
         Color.Dispose();
         Workers.Dispose();
         Accelerator?.Dispose();
