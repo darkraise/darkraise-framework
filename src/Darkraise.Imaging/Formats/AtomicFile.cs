@@ -32,7 +32,8 @@ internal sealed record AtomicWriteChannel(string TempWrite, string TempWritten, 
 /// The bytes are flushed to a temporary file beside the destination, which is then renamed over it; the rename
 /// is atomic on every supported OS. The rename itself is not flushed, because .NET has no portable directory
 /// flush: a power cut right after a save can leave the previous version, on Windows when the destination did
-/// not exist yet and on Linux and macOS always.
+/// not exist yet and on Linux and macOS always. Off Windows the replace is a plain rename of a freshly created
+/// file, so the destination's mode and owner are not preserved.
 /// </remarks>
 internal static class AtomicFile
 {
