@@ -5,7 +5,7 @@ using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Dfp;
-using Darkraise.Imaging.Formats.Wic;
+using Darkraise.Imaging.Formats.Png;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tiles;
@@ -23,17 +23,15 @@ public sealed class DfpWriterTests
     private static int RawMethod(ZipArchiveEntry e) =>
         e.CompressedLength == e.Length ? CompressionMethodStored : CompressionMethodDeflate;
 
-    private static DfpWriter NewWriter(WicFactory factory, TileStore store) =>
-        new(new WicEncoder(factory), store, new ColorEngine(), TestEngines.Text);
+    private static DfpWriter NewWriter(TileStore store) => new(store, new ColorEngine(), TestEngines.Text);
 
     [Fact]
     public void Write_ProducesZip_WithMimetypeStoredFirst_AndExtractablePreview()
     {
         var (store, revision) = TestDocs.TwoLayerRgb8(px: 1024);
-        using var factory = new WicFactory();
         using var ms = new MemoryStream();
 
-        var result = NewWriter(factory, store)
+        var result = NewWriter(store)
             .Write(ms, revision, new DfpSaveOptions(), unknownNodes: null, progress: null, TestContext.Current.CancellationToken);
 
         Assert.True(result.BytesWritten > 0);
@@ -51,14 +49,42 @@ public sealed class DfpWriterTests
         Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47 }, sig.ToArray());
     }
 
+    // No backend: the preview is a PNG the engine's own decoder reads back, the canvas box-downscaled to fit.
+    [Fact]
+    [Portable]
+    public void Write_WithoutAnyBackend_EmbedsAPreviewTheEngineDecodes()
+    {
+        var (store, revision) = TestDocs.TwoLayerRgb8(px: 1024);
+        using var ms = new MemoryStream();
+
+        new DfpWriter(store, new ColorEngine(), text: null).Write(
+            ms,
+            revision,
+            new DfpSaveOptions(PreviewMaxEdge: 100),
+            unknownNodes: null,
+            progress: null,
+            TestContext.Current.CancellationToken
+        );
+
+        ms.Position = 0;
+        using var zip = new ZipArchive(ms, ZipArchiveMode.Read);
+        using var entry = zip.GetEntry("preview.png")!.Open();
+        using var png = new MemoryStream();
+        entry.CopyTo(png);
+        var sink = new MemoryRasterSink();
+        PngDecoder.Decode(png.ToArray(), sink, TestContext.Current.CancellationToken);
+        Assert.Equal(new SizeI(94, 94), sink.Size); // 1024 / 11, the smallest whole factor that fits 100
+        Assert.Equal(TileFormat.Bgra8, sink.Format);
+        Assert.Contains(sink.Pixels, b => b != 0);
+    }
+
     [Fact]
     public void Write_EmitsEntries_InMandatedOrder()
     {
         var (store, revision) = TestDocs.TwoLayerRgb8(px: 1024);
-        using var factory = new WicFactory();
         using var ms = new MemoryStream();
 
-        NewWriter(factory, store)
+        NewWriter(store)
             .Write(ms, revision, new DfpSaveOptions(), unknownNodes: null, progress: null, TestContext.Current.CancellationToken);
 
         ms.Position = 0;
@@ -79,10 +105,9 @@ public sealed class DfpWriterTests
     public void Write_ManifestTileOffsets_ReferenceRealDeflateData_ThatDecodesToTile()
     {
         var (store, revision) = TestDocs.TwoLayerRgb8(px: 1024);
-        using var factory = new WicFactory();
         using var ms = new MemoryStream();
 
-        NewWriter(factory, store)
+        NewWriter(store)
             .Write(ms, revision, new DfpSaveOptions(), unknownNodes: null, progress: null, TestContext.Current.CancellationToken);
 
         ms.Position = 0;
@@ -125,10 +150,9 @@ public sealed class DfpWriterTests
     public void Write_Preview_IsPng_WithLongEdgeWithinMax_AndDownscales()
     {
         var (store, revision) = TestDocs.TwoLayerRgb8(px: 1024);
-        using var factory = new WicFactory();
         using var ms = new MemoryStream();
 
-        NewWriter(factory, store)
+        NewWriter(store)
             .Write(
                 ms,
                 revision,
@@ -157,9 +181,8 @@ public sealed class DfpWriterTests
         var unknown = new DfpUnknownDto { Id = 9001, Raw = raw.RootElement.Clone() };
         var sidecar = new DfpUnknownNodeSidecar { Entries = ImmutableArray.Create(new DfpUnknownNodeEntry(rootId, 0, unknown)) };
 
-        using var factory = new WicFactory();
         using var ms = new MemoryStream();
-        NewWriter(factory, store)
+        NewWriter(store)
             .Write(ms, revision, new DfpSaveOptions(), sidecar, progress: null, TestContext.Current.CancellationToken);
 
         ms.Position = 0;
@@ -183,10 +206,9 @@ public sealed class DfpWriterTests
     public void Write_UniformDocument_ProducesNoTilePayload()
     {
         var (store, revision) = UniformDoc(TileFormat.Bgra8, 512);
-        using var factory = new WicFactory();
         using var ms = new MemoryStream();
 
-        var result = NewWriter(factory, store)
+        var result = NewWriter(store)
             .Write(ms, revision, new DfpSaveOptions(), unknownNodes: null, progress: null, TestContext.Current.CancellationToken);
 
         Assert.Equal(0, result.TilesWritten);
@@ -205,10 +227,9 @@ public sealed class DfpWriterTests
     public void Write_16BitDocument_ProducesValidZipAndPreview()
     {
         var (store, revision) = UniformDoc(TileFormat.Bgra16, 300);
-        using var factory = new WicFactory();
         using var ms = new MemoryStream();
 
-        var result = NewWriter(factory, store)
+        var result = NewWriter(store)
             .Write(ms, revision, new DfpSaveOptions(), unknownNodes: null, progress: null, TestContext.Current.CancellationToken);
 
         Assert.True(result.BytesWritten > 0);
@@ -223,10 +244,9 @@ public sealed class DfpWriterTests
     public void Write_EmptyDocument_ProducesValidZipAndMinimalPreview()
     {
         var (store, revision) = EmptyDoc(64);
-        using var factory = new WicFactory();
         using var ms = new MemoryStream();
 
-        var result = NewWriter(factory, store)
+        var result = NewWriter(store)
             .Write(ms, revision, new DfpSaveOptions(), unknownNodes: null, progress: null, TestContext.Current.CancellationToken);
 
         Assert.Equal(0, result.TilesWritten);
@@ -242,12 +262,11 @@ public sealed class DfpWriterTests
     public void Write_ReportsProgress()
     {
         var (store, revision) = TestDocs.TwoLayerRgb8(px: 1024);
-        using var factory = new WicFactory();
         using var ms = new MemoryStream();
         var reports = new List<OperationProgress>();
         var progress = new SynchronousProgress(reports.Add);
 
-        NewWriter(factory, store)
+        NewWriter(store)
             .Write(ms, revision, new DfpSaveOptions(), unknownNodes: null, progress, TestContext.Current.CancellationToken);
 
         Assert.NotEmpty(reports);
@@ -257,13 +276,12 @@ public sealed class DfpWriterTests
     public void Write_DoesNotLeakCompositePool()
     {
         var (store, revision) = TestDocs.TwoLayerRgb8(px: 1024);
-        using var factory = new WicFactory();
         using var ms = new MemoryStream();
 
         // The document's own painted tiles stay resident; a leak-free save adds no NET resident bytes once the
         // preview compositor is disposed (its regenerable cache releases every pool ref).
         long before = store.Pool.ResidentBytes;
-        NewWriter(factory, store)
+        NewWriter(store)
             .Write(ms, revision, new DfpSaveOptions(), unknownNodes: null, progress: null, TestContext.Current.CancellationToken);
 
         Assert.Equal(before, store.Pool.ResidentBytes);
@@ -332,15 +350,10 @@ public sealed class DfpWriterTests
         public void Report(OperationProgress value) => sink(value);
     }
 
-    private static MemoryStream WriteWithFingerprint(
-        WicFactory factory,
-        TileStore store,
-        DocumentRevision revision,
-        string? fingerprint
-    )
+    private static MemoryStream WriteWithFingerprint(TileStore store, DocumentRevision revision, string? fingerprint)
     {
         var ms = new MemoryStream();
-        NewWriter(factory, store)
+        NewWriter(store)
             .Write(ms, revision, new DfpSaveOptions(), null, fingerprint, null, TestContext.Current.CancellationToken);
         ms.Position = 0;
         return ms;
@@ -358,14 +371,13 @@ public sealed class DfpWriterTests
     public void Write_StoresTheSourceFingerprintItIsGiven_AndNoneOtherwise()
     {
         var (store, revision) = TestDocs.TwoLayerRgb8(px: 256);
-        using var factory = new WicFactory();
         try
         {
-            Assert.Equal("fp-1", ManifestOf(WriteWithFingerprint(factory, store, revision, "fp-1")).SourceFingerprint);
-            Assert.Null(ManifestOf(WriteWithFingerprint(factory, store, revision, null)).SourceFingerprint);
+            Assert.Equal("fp-1", ManifestOf(WriteWithFingerprint(store, revision, "fp-1")).SourceFingerprint);
+            Assert.Null(ManifestOf(WriteWithFingerprint(store, revision, null)).SourceFingerprint);
 
             using var plain = new MemoryStream();
-            NewWriter(factory, store)
+            NewWriter(store)
                 .Write(
                     plain,
                     revision,

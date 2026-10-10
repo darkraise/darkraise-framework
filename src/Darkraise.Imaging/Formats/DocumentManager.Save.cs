@@ -58,7 +58,7 @@ namespace Darkraise.Imaging.Documents
                                         ).FlattenToRgba8(pinned, ct);
                                         fingerprint = writeFlattened(flattened, ct);
                                     }
-                                    var writer = new DfpWriter(encoder, _runtime.Store, _runtime.Color, _runtime.Text);
+                                    var writer = new DfpWriter(_runtime.Store, _runtime.Color, _runtime.Text);
                                     result = writer.Write(
                                         ms,
                                         pinned,

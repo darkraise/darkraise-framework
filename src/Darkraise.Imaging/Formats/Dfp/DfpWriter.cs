@@ -5,7 +5,6 @@ using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Export;
-using Darkraise.Imaging.Formats.Wic;
 using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Tiles;
 
@@ -40,20 +39,17 @@ public sealed record DfpSaveOptions(int PreviewMaxEdge = 2048)
 // whose tile map is already final, so the writer serializes first, then places the chunks, and never patches
 // the manifest — a reader resolves a tile by opening tiles/{chunk+1:D6}.bin and seeking to the offset.
 //
-// Zip64 auto-enables on the seekable output (documents can exceed 4 GiB). WIC (for the preview) and the tile
-// store (for the flattened composite) are injected — Task 11's SaveAsync supplies the engine's real instances.
+// Zip64 auto-enables on the seekable output (documents can exceed 4 GiB). The tile store (for the flattened
+// composite) is injected — SaveAsync supplies the engine's real instance.
 internal sealed class DfpWriter
 {
-    private readonly WicEncoder _wic;
     private readonly TileStore _store;
     private readonly Darkraise.Imaging.Color.ColorEngine _color;
     private readonly ITextBackend? _text;
 
-    public DfpWriter(WicEncoder wic, TileStore store, Darkraise.Imaging.Color.ColorEngine color, ITextBackend? text)
+    public DfpWriter(TileStore store, Darkraise.Imaging.Color.ColorEngine color, ITextBackend? text)
     {
-        ArgumentNullException.ThrowIfNull(wic);
         ArgumentNullException.ThrowIfNull(store);
-        _wic = wic;
         _store = store;
         _color = color;
         _text = text;
@@ -104,7 +100,7 @@ internal sealed class DfpWriter
         using (var compositor = new Compositor(new LayerTreeCompositeProvider(_text), _store))
         {
             var sampler = new CompositeSampler(compositor, _text);
-            preview = DfpPreview.RenderPng(revision, options.PreviewMaxEdge, _wic, sampler, ct);
+            preview = DfpPreview.RenderPng(revision, options.PreviewMaxEdge, sampler, ct);
         }
 
         // Phase 3 — place: entries in the mandated order; the manifest offsets are already final.

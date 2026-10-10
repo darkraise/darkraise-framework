@@ -8,7 +8,6 @@ using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Dfp;
-using Darkraise.Imaging.Formats.Wic;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tiles;
@@ -760,9 +759,8 @@ public sealed class DfpRoundTripTests
 
     private static MemoryStream WriteDoc(TileStore store, DocumentRevision revision, DfpUnknownNodeSidecar? sidecar = null)
     {
-        using var factory = new WicFactory();
         var ms = new MemoryStream();
-        new DfpWriter(new WicEncoder(factory), store, new ColorEngine(), TestEngines.Text).Write(
+        new DfpWriter(store, new ColorEngine(), TestEngines.Text).Write(
             ms,
             revision,
             new DfpSaveOptions(),
