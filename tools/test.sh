@@ -1,75 +1,203 @@
 #!/usr/bin/env bash
-# Run the framework test suites the safe way: bounded by a timeout, failures printed once, leftover
-# test hosts from this run killed, the build server shut down afterwards.
+# Run the test suites the safe way: each suite's own executable (Microsoft Testing Platform), every test
+# process bounded by a timeout, failures printed once, leftover test processes from this run killed, the
+# build server shut down afterwards. A Windows tool: Git Bash on a developer machine and the Windows CI jobs.
 #
-#   tools/test.sh                          both suites: core, then Win32UI
-#   tools/test.sh --project core           tests/Darkraise.Tests only (the portable core)
-#   tools/test.sh --project win32ui        tests/Darkraise.Win32UI.Tests only
-#   tools/test.sh NodeGraph                FullyQualifiedName~NodeGraph in each suite run
-#   tools/test.sh --timeout 900 Card       custom budget per suite in seconds (default 1800)
-#   tools/test.sh --no-build               skip the build step (suites were built already)
-#   tools/test.sh --raw ...                also print the untouched dotnet output
-#   tools/test.sh --help                   print this help
+#   tools/test.sh                                  core, then win32ui
+#   tools/test.sh --project all                    core, win32ui, imaging, editor (or a comma list of them)
+#   tools/test.sh --project win32ui NodeGraph      only tests whose fully qualified name contains NodeGraph
+#   tools/test.sh --exclude-trait Category=Timing  leave out the tests carrying that trait (repeatable)
+#   tools/test.sh --project imaging --shard Darkraise.Imaging.Tests.Color   one namespace (exact; repeatable)
+#   tools/test.sh -c Release --no-build            one configuration for every selected suite; skip the build
+#   tools/test.sh --timeout 3600                   budget per test process in seconds (default 1800)
+#   tools/test.sh --trx <dir>                      also write one TRX file per test process into <dir>
+#   tools/test.sh --raw                            also print the untouched test output
+#
+# core and win32ui run whole, in Debug, so Debug-only facts keep running. imaging and editor run in Release,
+# one process per namespace: the corpus namespaces need gigabytes each and never share a process.
+# Exit: 0 when every selected suite passed, 1 otherwise, 2 for bad arguments.
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-TIMEOUT=1800; FILTER=""; NOBUILD=""; RAW=""; PROJECT=all
+TIMEOUT=1800; TEXT=""; NOBUILD=""; RAW=""; PROJECT="core,win32ui"; CONFIG=""; TRX_DIR=""
+SHARDS=(); EXCLUDES=()
+bad_arguments() { echo "$1" >&2; exit 2; }
+needs_value() { [ $# -ge 2 ] || bad_arguments "$1 needs a value"; }
 while [ $# -gt 0 ]; do
   case "$1" in
-    --timeout) TIMEOUT="$2"; shift 2 ;;
-    --project) PROJECT="$2"; shift 2 ;;
-    --no-build) NOBUILD="--no-build"; shift ;;
+    --timeout) needs_value "$@"; TIMEOUT="$2"; shift 2 ;;
+    --project) needs_value "$@"; PROJECT="$2"; shift 2 ;;
+    --shard) needs_value "$@"; SHARDS+=("$2"); shift 2 ;;
+    --exclude-trait) needs_value "$@"; EXCLUDES+=("$2"); shift 2 ;;
+    -c) needs_value "$@"; CONFIG="$2"; shift 2 ;;
+    --trx) needs_value "$@"; TRX_DIR="$2"; shift 2 ;;
+    --no-build) NOBUILD=1; shift ;;
     --raw) RAW=1; shift ;;
-    -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
-    *) FILTER="$1"; shift ;;
+    -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
+    -*) bad_arguments "unknown option '$1'" ;;
+    *) [ -z "$TEXT" ] || bad_arguments "one filter text at most: '$TEXT' and '$1'"; TEXT="$1"; shift ;;
   esac
 done
 
-case "$PROJECT" in
-  core) SUITES=(core) ;;
-  win32ui) SUITES=(win32ui) ;;
-  all) SUITES=(core win32ui) ;;
-  *) echo "unknown --project '$PROJECT' (core|win32ui|all)" >&2; exit 2 ;;
-esac
+[[ "$TIMEOUT" =~ ^[0-9]+$ ]] || bad_arguments "--timeout takes seconds, not '$TIMEOUT'"
+case "$CONFIG" in ""|Debug|Release) ;; *) bad_arguments "-c takes Debug or Release, not '$CONFIG'" ;; esac
+for trait in ${EXCLUDES[@]+"${EXCLUDES[@]}"}; do
+  [[ "$trait" =~ ^[^=]+=.+$ ]] || bad_arguments "--exclude-trait takes Name=Value, not '$trait'"
+done
+[ "$PROJECT" = all ] && PROJECT="core,win32ui,imaging,editor"
+IFS=',' read -r -a SUITES <<<"$PROJECT"
+for suite in "${SUITES[@]}"; do
+  suite_info "$suite" || bad_arguments "unknown suite '$suite' (core, win32ui, imaging, editor or all)"
+  if [ ${#SHARDS[@]} -gt 0 ] && [ "$SUITE_MODE" != sharded ]; then
+    bad_arguments "--shard applies to imaging and editor only, not to $suite"
+  fi
+done
+
+# xUnit refuses its VSTest-syntax --filter next to any other filter option. So without filter text the
+# simple options are used (--filter-not-trait, --filter-namespace), and with text everything goes into one
+# expression. Its syntax needs a backslash before each of \ ( ) & | = ! ~
+escape_filter() { printf '%s' "$1" | sed -E 's/[\\()&|=!~]/\\&/g'; }
+SIMPLE=(); EXPRESSION=""
+if [ -n "$TEXT" ]; then
+  EXPRESSION="FullyQualifiedName~$(escape_filter "$TEXT")"
+  for trait in ${EXCLUDES[@]+"${EXCLUDES[@]}"}; do
+    EXPRESSION+="&${trait%%=*}!=$(escape_filter "${trait#*=}")"
+  done
+else
+  for trait in ${EXCLUDES[@]+"${EXCLUDES[@]}"}; do SIMPLE+=(--filter-not-trait "$trait"); done
+fi
+
+# Sets FILTER_ARGS for one test process. $1: the namespace, empty for a whole suite. $2: with filter text,
+# the classes the listing found directly in that namespace, space separated.
+build_filter() {
+  local ns=$1 classes=$2 expression=$EXPRESSION group="" class
+  FILTER_ARGS=()
+  if [ -z "$TEXT" ]; then
+    FILTER_ARGS=(${SIMPLE[@]+"${SIMPLE[@]}"})
+    [ -n "$ns" ] && FILTER_ARGS+=(--filter-namespace "$ns")
+    return 0
+  fi
+  if [ -n "$ns" ]; then
+    # "Ns.Class." is the class's own tests, "Ns.Class+" those of its nested classes.
+    for class in $classes; do
+      group+="${group:+|}FullyQualifiedName~$ns.$class.|FullyQualifiedName~$ns.$class+"
+    done
+    expression+="&($group)"
+  fi
+  if [ ${#expression} -gt 30000 ]; then
+    echo "the filter expression is ${#expression} characters long (limit 30000): give a narrower filter text"
+    return 1
+  fi
+  FILTER_ARGS=(--filter "$expression")
+}
+
+field() { printf '%s\n' "$2" | sed -nE "s/^[[:space:]]+$1: ([0-9]+).*/\\1/p" | tail -1; }
+
+# Runs one test process and prints its totals. $1: label; $2: TRX file name; $3: executable; the rest: its
+# filter arguments. Sets RAN (tests run) and returns 0 passed, 1 failed, 8 no test matched.
+run_process() {
+  local label=$1 trx=$2 exe=$3 out rc total failed succeeded skipped; shift 3
+  local args=(--no-ansi "$@")
+  [ -n "$TRX_DIR" ] && args+=(--report-trx --report-trx-filename "$trx" --results-directory "$TRX_DIR")
+  out=$(timeout "$TIMEOUT" "$exe" "${args[@]}" 2>&1); rc=$?
+  printf '%s\n' "$out" >>"$LOG"
+  [ -n "$RAW" ] && printf '%s\n' "$out"
+  total=$(field total "$out"); failed=$(field failed "$out")
+  succeeded=$(field succeeded "$out"); skipped=$(field skipped "$out"); RAN=${total:-0}
+  printf '%-60s total %5s  failed %s  succeeded %s  skipped %s\n' "$label" "${total:-?}" "${failed:-?}" \
+    "${succeeded:-?}" "${skipped:-?}"
+  [ $rc -eq 8 ] && return 8
+  [ $rc -eq 0 ] && return 0
+  [ $rc -eq 124 ] && echo "  TIMED OUT after ${TIMEOUT}s"
+  printf '%s\n' "$out" | grep -E "^failed " | awk '!seen[$0]++' | head -100
+  echo "  exit $rc"
+  return 1
+}
+
+# A suite that ran no test: fine when filter text was given (it matched nothing here), a failure otherwise.
+no_tests() {
+  if [ -n "$TEXT" ]; then echo "$1: the filter matched nothing in this suite"; return 0; fi
+  echo "$1: no tests ran"; return 1
+}
+
+run_whole() {
+  local suite=$1 exe=$2
+  build_filter "" "" || return 1
+  run_process "$suite" "$suite.trx" "$exe" ${FILTER_ARGS[@]+"${FILTER_ARGS[@]}"}
+  case $? in 0) return 0 ;; 8) no_tests "$suite" ;; *) return 1 ;; esac
+}
+
+run_sharded() {
+  local suite=$1 exe=$2 listing listed ns class rc=0 sum=0 parsed=0
+  local -A count=() classes=()
+  local selected=()
+  build_filter "" "" || return 1
+  listing=$(timeout 600 "$exe" --list-tests --no-ansi ${FILTER_ARGS[@]+"${FILTER_ARGS[@]}"} 2>&1)
+  printf '%s\n' "$listing" >>"$LOG"
+  listed=$(printf '%s\n' "$listing" | sed -nE 's/^Test discovery summary: found ([0-9]+) test.*/\1/p' | tail -1)
+  if [ -z "$listed" ]; then echo "$suite: the listing reports no test count (see the log)"; return 1; fi
+  if [ "$listed" -eq 0 ]; then no_tests "$suite"; return; fi
+
+  # A listed test reads "<namespace>.<class>.<method>", then its arguments when it is a theory row.
+  while IFS=$'\t' read -r ns class; do
+    count[$ns]=$(( ${count[$ns]:-0} + 1 )); parsed=$((parsed + 1))
+    class=${class%%+*}
+    case " ${classes[$ns]:-} " in *" $class "*) ;; *) classes[$ns]="${classes[$ns]:-} $class" ;; esac
+  done < <(printf '%s\n' "$listing" \
+    | sed -nE "s/^[[:space:]]+(${SUITE_ASM//./\\.}(\\.[^ .(]+)*)\\.([^ .(]+)\\.[^ .(]+([ (].*)?\$/\\1\\t\\3/p")
+  if [ "$parsed" -ne "$listed" ]; then
+    echo "$suite: $listed tests listed but $parsed have a name under $SUITE_ASM: the rest belong to no shard"
+    return 1
+  fi
+
+  if [ ${#SHARDS[@]} -gt 0 ]; then
+    for ns in "${SHARDS[@]}"; do
+      if [ -n "${count[$ns]:-}" ]; then selected+=("$ns"); else no_tests "$suite $ns" || rc=1; fi
+    done
+  else
+    mapfile -t selected < <(printf '%s\n' "${!count[@]}" | sort)
+  fi
+
+  for ns in ${selected[@]+"${selected[@]}"}; do
+    build_filter "$ns" "${classes[$ns]}" || return 1
+    run_process "$ns" "$suite-$ns.trx" "$exe" "${FILTER_ARGS[@]}" || rc=1
+    sum=$((sum + RAN))
+    # A theory's rows can run as more tests than list; fewer means part of the namespace never ran.
+    if [ "$RAN" -lt "${count[$ns]}" ]; then
+      echo "  ran $RAN of the ${count[$ns]} tests listed in $ns"; rc=1
+    fi
+  done
+  echo "$suite: $sum tests in ${#selected[@]} shards"
+  return $rc
+}
 
 START=$(date +%s)
 OVERALL=0
-
-run_suite() {
-  local name=$1 proj=$2 log rc
-  log="$RUN_DIR/test-$name-$(date +%Y%m%d-%H%M%S).log"
-  local args=(test "$proj" --nologo -v q)
-  [ -n "$NOBUILD" ] && args+=("$NOBUILD")
-  [ -n "$FILTER" ] && args+=(--filter "FullyQualifiedName~$FILTER")
-
-  echo "=== $name: dotnet ${args[*]}  (timeout ${TIMEOUT}s, log: $(winpath "$log"))"
-  timeout "$TIMEOUT" dotnet "${args[@]}" >"$log" 2>&1
-  rc=$?
-
-  if [ -n "$RAW" ]; then cat "$log"; fi
-  echo "--- $name: build errors"
-  grep -E "error [A-Z]+[0-9]+" "$log" | awk '!seen[$0]++' | head -50
-  echo "--- $name: failed tests"
-  grep -E "^[[:space:]]*(Failed|\[FAIL\]) " "$log" | sed -E 's/^[[:space:]]+//' | awk '!seen[$0]++' | head -100
-  echo "--- $name: summary"
-  grep -E "^(Passed!|Failed!|Test summary|  Total tests|  Failed:|  Passed:|  Skipped:|Test Run )" "$log" | awk '!seen[$0]++'
-  # dotnet test exits 0 when a filter matches nothing in a suite, and prints no summary line.
-  if [ $rc -eq 0 ] && ! grep -qE "^(Passed!|Failed!)" "$log"; then
-    echo "$name: no tests ran (the filter matched nothing in this suite)"
-  fi
-  if [ $rc -eq 124 ]; then echo "$name: TIMED OUT after ${TIMEOUT}s"; fi
-  echo "$name: exit $rc"
-  if [ $rc -ne 0 ]; then OVERALL=1; fi
-}
+IMAGES=""
+[ -n "$TRX_DIR" ] && { mkdir -p "$TRX_DIR"; TRX_DIR=$(winpath "$(cd "$TRX_DIR" && pwd)"); }
 
 for suite in "${SUITES[@]}"; do
-  case "$suite" in
-    core) run_suite core "$CORE_TESTS_PROJ" ;;
-    win32ui) run_suite win32ui "$WIN32UI_TESTS_PROJ" ;;
-  esac
+  suite_info "$suite"
+  config=${CONFIG:-$SUITE_CONFIG}
+  exe="$ROOT/tests/$SUITE_ASM/bin/$config/$SUITE_TFM/$SUITE_ASM.exe"
+  IMAGES+="${IMAGES:+|}${SUITE_ASM//./\\.}"
+  LOG="$RUN_DIR/test-$suite-$(date +%Y%m%d-%H%M%S).log"
+  echo "=== $suite: $SUITE_ASM ($config, $SUITE_MODE, timeout ${TIMEOUT}s per process, log: $(winpath "$LOG"))"
+
+  if [ -z "$NOBUILD" ]; then
+    if ! timeout 900 dotnet build "$ROOT/tests/$SUITE_ASM/$SUITE_ASM.csproj" -c "$config" -v q -nologo >"$LOG" 2>&1; then
+      echo "--- $suite: build errors"
+      grep -E ": error " "$LOG" | sed -E 's/ \[[^]]*\]$//' | awk '!seen[$0]++' | head -50
+      echo "$suite: build failed"; OVERALL=1; continue
+    fi
+  fi
+  if [ ! -x "$exe" ]; then echo "$suite: test executable not found: $(winpath "$exe")"; OVERALL=1; continue; fi
+
+  if [ "$SUITE_MODE" = sharded ]; then run_sharded "$suite" "$exe"; else run_whole "$suite" "$exe"; fi
+  if [ $? -eq 0 ]; then echo "$suite: passed"; else echo "$suite: FAILED"; OVERALL=1; fi
 done
 
-kill_spawned_since 'testhost' "$START"
+kill_spawned_since "^($IMAGES)\\.exe\$" "$START"
 build_server_shutdown
 echo "exit $OVERALL"
 exit $OVERALL

@@ -2,8 +2,6 @@
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RUN_DIR="$ROOT/.superpowers/run"
 mkdir -p "$RUN_DIR"
-CORE_TESTS_PROJ="$ROOT/tests/Darkraise.Tests/Darkraise.Tests.csproj"
-WIN32UI_TESTS_PROJ="$ROOT/tests/Darkraise.Win32UI.Tests/Darkraise.Win32UI.Tests.csproj"
 DEMO_PROJ="$ROOT/samples/Darkraise.Win32UIDemo/Darkraise.Win32UIDemo.csproj"
 DEMO_EXE="$ROOT/samples/Darkraise.Win32UIDemo/bin/Debug/net10.0-windows/Darkraise.Win32UIDemo.exe"
 MODDER_ROOT="$(cd "$ROOT/.." && pwd)/darkraise-modder"
@@ -28,3 +26,16 @@ kill_spawned_since() {
 }
 
 build_server_shutdown() { dotnet build-server shutdown >/dev/null 2>&1 || true; }
+
+# The test suites tools/test.sh drives. Sets SUITE_ASM (assembly, project and executable name), SUITE_TFM,
+# SUITE_CONFIG (the default configuration) and SUITE_MODE: "whole" is one process, "sharded" one process per
+# namespace. Returns 1 for a name that is not a suite.
+suite_info() {
+  case "$1" in
+    core) SUITE_ASM=Darkraise.Tests; SUITE_TFM=net10.0; SUITE_CONFIG=Debug; SUITE_MODE=whole ;;
+    win32ui) SUITE_ASM=Darkraise.Win32UI.Tests; SUITE_TFM=net10.0-windows; SUITE_CONFIG=Debug; SUITE_MODE=whole ;;
+    imaging) SUITE_ASM=Darkraise.Imaging.Tests; SUITE_TFM=net10.0; SUITE_CONFIG=Release; SUITE_MODE=sharded ;;
+    editor) SUITE_ASM=Darkraise.Imaging.Editor.Tests; SUITE_TFM=net10.0-windows; SUITE_CONFIG=Release; SUITE_MODE=sharded ;;
+    *) return 1 ;;
+  esac
+}
