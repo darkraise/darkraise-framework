@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace Darkraise.Logging;
@@ -20,7 +21,7 @@ public sealed class SimpleTextFormatter : ILogFormatter
     /// <summary>
     /// Gets or sets whether to include properties.
     /// </summary>
-    public bool IncludeProperties { get; set; } = false;
+    public bool IncludeProperties { get; set; }
 
     /// <summary>
     /// Gets or sets whether to include exception details.
@@ -43,7 +44,7 @@ public sealed class SimpleTextFormatter : ILogFormatter
     public void Format(LogEvent logEvent, TextWriter output)
     {
         // Timestamp
-        output.Write(logEvent.Timestamp.ToString(TimestampFormat));
+        output.Write(logEvent.Timestamp.ToString(TimestampFormat, CultureInfo.InvariantCulture));
         output.Write(' ');
 
         // Level
