@@ -142,6 +142,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Darkraise.Imaging`: an ICC profile whose tone curve evaluates to a non-finite value is malformed (the
   document opens as sRGB) instead of producing NaN pixels; `ImagingProcess.Configure` updates the name and the
   verification hooks under one lock.
+- `Darkraise.Imaging`: a JPEG export with `MetadataPolicy.Preserve` stamps EXIF orientation 1 whenever the
+  document holds stored EXIF, as a TIFF export already did; a document reopened from a `.dfp` exported the
+  source's rotation over pixels that were already turned upright. The `eXIf` block of a PNG source is stored
+  on the document, but WIC does not accept its TIFF-header form, so a JPEG export does not carry it.
 
 ### Darkraise.Win32UI — 1.0 polish
 

@@ -32,7 +32,7 @@ internal sealed class WicEncoder(WicFactory factory)
             Wic.ContainerFormatJpeg,
             // Carried blocks hold the SOURCE's orientation; the surface is upright, so stamp 1 over it.
             // Without carried blocks no orientation tag exists at all, which already means upright.
-            metadataSource.IsEmpty
+            metadataSource.IsEmpty && storedBlocks.IsEmpty
                 ? 0
                 : 1,
             new EncoderProps(

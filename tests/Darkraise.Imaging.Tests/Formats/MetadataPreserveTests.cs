@@ -8,6 +8,7 @@ using Darkraise.Imaging.Formats.Wic;
 using Darkraise.Imaging.Gpu;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
+using Darkraise.Imaging.Tests.Formats.Png;
 using Darkraise.Imaging.Tiles;
 using Xunit;
 
@@ -198,6 +199,56 @@ public sealed class MetadataPreserveTests
         }
         finally
         {
+            File.Delete(destination);
+        }
+    }
+
+    [Fact]
+    public async Task Export_Preserve_FromAPngWithRotatedExif_StampsOrientationUpright()
+    {
+        // A PNG's eXIf is stored on the document with no carrier, and its pixels are never rotated, so the
+        // block's orientation must not reach the export.
+        await using var engine = NewEngine();
+        byte[] exif =
+        [
+            .. "II"u8,
+            .. new byte[] { 0x2A, 0, 8, 0, 0, 0, 2, 0 },
+            .. new byte[] { 0x12, 0x01, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0 },
+            .. new byte[] { 0x13, 0x02, 3, 0, 1, 0, 0, 0, (byte)MarkerValue, 0, 0, 0 },
+            .. new byte[] { 0, 0, 0, 0 },
+        ];
+        byte[] png = PngFixture.Encode(
+            16,
+            16,
+            8,
+            6,
+            false,
+            PngFixture.Samples(16, 16, 8, 6),
+            extra: [PngFixture.Chunk("eXIf", exif)]
+        );
+        string source = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.png");
+        await File.WriteAllBytesAsync(source, png, Ct);
+        string destination = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.jpg");
+        var service = new ExportService(TestEngines.Codecs, engine.Color, TestEngines.Text);
+        try
+        {
+            var result = await engine.Documents.OpenAsync(source, ct: Ct);
+            Assert.False(result.Document.CurrentRevision.Metadata.ExifBlock.IsEmpty); // control: the block was stored
+            File.Delete(source);
+
+            await service.ExportAsync(
+                result.Document.CurrentRevision,
+                destination,
+                Settings(FileFormat.Jpeg, MetadataPolicy.Preserve),
+                null,
+                Ct
+            );
+
+            Assert.Equal(1, await OrientationOf(destination, engine.Store));
+        }
+        finally
+        {
+            File.Delete(source);
             File.Delete(destination);
         }
     }
