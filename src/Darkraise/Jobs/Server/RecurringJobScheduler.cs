@@ -61,7 +61,7 @@ internal sealed class RecurringJobScheduler
             try
             {
                 var now = DateTime.UtcNow;
-                var recurringJobs = await _storage.GetAllRecurringJobsAsync();
+                var recurringJobs = await _storage.GetAllRecurringJobsAsync(cancellationToken);
 
                 foreach (var recurring in recurringJobs)
                 {
