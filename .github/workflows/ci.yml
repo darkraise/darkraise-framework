@@ -32,22 +32,23 @@ jobs:
       # Wall-clock gates (Category=Timing) are calibrated to a dev machine; hosted runners are
       # ~2x slower and fail them without any regression. They still run locally via tools/test.sh.
       - name: Core tests
-        run: dotnet test tests/Darkraise.Tests/Darkraise.Tests.csproj --no-build -c Release --filter "Category!=Timing" --logger "trx"
+        shell: bash
+        run: tools/test.sh --project core --no-build -c Release --exclude-trait Category=Timing --trx "$GITHUB_WORKSPACE/test-results/core"
 
       - name: Win32UI tests
-        run: dotnet test tests/Darkraise.Win32UI.Tests/Darkraise.Win32UI.Tests.csproj --no-build -c Release --filter "Category!=Timing" --logger "trx"
+        shell: bash
+        run: tools/test.sh --project win32ui --no-build -c Release --exclude-trait Category=Timing --trx "$GITHUB_WORKSPACE/test-results/win32ui"
 
-      # Microsoft Testing Platform, not VSTest: the suite is its own executable.
       # SystemFontDependent goldens were pinned from a Windows-shipped font, whose outlines and hinting
       # differ between Windows builds, so hosted runners legitimately render other pixels; they run on the
-      # reference machine through tools/test-imaging.sh.
+      # reference machine through tools/test.sh --project imaging.
       - name: Imaging tests
         shell: bash
-        run: tools/test-imaging.sh --no-build --trx "$GITHUB_WORKSPACE/test-results/imaging" --filter-not-trait "Category=SystemFontDependent"
+        run: tools/test.sh --project imaging --no-build -c Release --exclude-trait Category=SystemFontDependent --trx "$GITHUB_WORKSPACE/test-results/imaging"
 
       - name: Imaging editor tests
         shell: bash
-        run: tools/test-imaging.sh --project editor --no-build --trx "$GITHUB_WORKSPACE/test-results/editor"
+        run: tools/test.sh --project editor --no-build -c Release --trx "$GITHUB_WORKSPACE/test-results/editor"
 
       - name: Upload test results
         # Only a failed run needs its results kept, and a full storage quota must not fail the run.
@@ -56,10 +57,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: test-results
-          path: |
-            tests/Darkraise.Tests/TestResults
-            tests/Darkraise.Win32UI.Tests/TestResults
-            test-results
+          path: test-results
           if-no-files-found: ignore
           retention-days: 7
 
