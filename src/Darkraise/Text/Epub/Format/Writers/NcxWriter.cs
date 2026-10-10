@@ -106,7 +106,11 @@ internal class NcxWriter
     {
         foreach (var navPoint in navPoints)
         {
-            var element = new XElement(NcxElements.NavPoint, new XAttribute(NcxNavPoint.Attributes.Id, navPoint.Id));
+            var element = new XElement(NcxElements.NavPoint);
+            if (navPoint.Id is not null)
+            {
+                element.Add(new XAttribute(NcxNavPoint.Attributes.Id, navPoint.Id));
+            }
             if (!string.IsNullOrWhiteSpace(navPoint.Class))
             {
                 element.Add(new XAttribute(NcxNavPoint.Attributes.Class, navPoint.Class));
@@ -116,9 +120,12 @@ internal class NcxWriter
                 element.Add(new XAttribute(NcxNavPoint.Attributes.PlayOrder, navPoint.PlayOrder.Value));
             }
             element.Add(new XElement(NcxElements.NavLabel, new XElement(NcxElements.Text, navPoint.NavLabelText)));
-            element.Add(
-                new XElement(NcxElements.Content, new XAttribute(NcxNavPoint.Attributes.ContentSrc, navPoint.ContentSrc))
-            );
+            var content = new XElement(NcxElements.Content);
+            if (navPoint.ContentSrc is not null)
+            {
+                content.Add(new XAttribute(NcxNavPoint.Attributes.ContentSrc, navPoint.ContentSrc));
+            }
+            element.Add(content);
             root.Add(element);
 
             if (navPoint.NavPoints.Any())
