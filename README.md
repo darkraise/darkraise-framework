@@ -130,8 +130,8 @@ See [docs/win32ui/getting-started.md](docs/win32ui/getting-started.md) for the f
 
 ```bash
 dotnet build "Darkraise Framework.slnx"                    # build the entire solution
-dotnet test tests/Darkraise.Tests/Darkraise.Tests.csproj                 # portable core suite (any OS)
-dotnet test tests/Darkraise.Win32UI.Tests/Darkraise.Win32UI.Tests.csproj # Win32UI suite (Windows)
+dotnet test --project tests/Darkraise.Tests/Darkraise.Tests.csproj                 # portable core suite (any OS)
+dotnet test --project tests/Darkraise.Win32UI.Tests/Darkraise.Win32UI.Tests.csproj # Win32UI suite (Windows)
 csharpier format .                                         # format (printWidth 130)
 ```
 

@@ -6,8 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```bash
 tools/build.sh [project|solution]        # dotnet build; diagnostics printed once (MSBuild double-emits), errors never filtered
-tools/test.sh [--project core|win32ui|all] [filter] [--no-build]  # dotnet test per suite with a timeout; failures once; leftover testhosts killed; build server shut down
-tools/test-imaging.sh [--project editor] [namespace] [--no-build]  # Darkraise.Imaging.Tests, or the editor's suite (Microsoft Testing Platform), one namespace shard per process
+tools/test.sh [--project core|win32ui|imaging|editor|all] [text] [--shard <namespace>] [--exclude-trait Name=Value] [-c Debug|Release] [--no-build] [--timeout <seconds>] [--trx <dir>] [--raw]  # each suite's own test executable (Microsoft Testing Platform), a timeout per process; default core,win32ui; imaging and editor run one namespace per process; failures once; leftover test processes killed; build server shut down
 tools/bench-imaging.sh [row ids] [--force-gate]  # the engine's benchmark rows in Release; gated only on the reference machine
 tools/capture.sh <page label|index>...   # headless PNG of demo pages (--mode dark,light --preset glass); prints the file paths
 tools/app.sh demo|modder start|stop|log  # run the Win32UI demo or the modder with a recorded PID
@@ -15,7 +14,7 @@ pwsh -NoProfile -File tools/orphans.ps1  # list stray darkraise processes (-Kill
 csharpier format <files>                 # standalone CLI (printWidth 130). NOT `dotnet csharpier`: no tool manifest, it fails and silently skips
 ```
 
-Raw equivalents: `dotnet build "Darkraise Framework.slnx"`, `dotnet test tests/Darkraise.Tests/Darkraise.Tests.csproj` (portable core), `dotnet test tests/Darkraise.Win32UI.Tests/Darkraise.Win32UI.Tests.csproj` (Win32UI, Automation, generators).
+Raw equivalents: `dotnet build "Darkraise Framework.slnx"`, `dotnet test --project tests/Darkraise.Tests/Darkraise.Tests.csproj` (portable core), `dotnet test --project tests/Darkraise.Win32UI.Tests/Darkraise.Win32UI.Tests.csproj` (Win32UI, Automation, generators). The root `global.json` selects the Microsoft Testing Platform runner; test options follow a literal `--`, as in `-- --filter "FullyQualifiedName~Html"`.
 Prefer the scripts: they encode the gotchas listed under "Testing & Build Gotchas".
 
 ## Git Workflow
@@ -49,6 +48,7 @@ branch is checked out, and the bug it fixed comes back.
 - Kill a running demo before rebuilding it: it locks the output DLL, the copy fails silently and the stale binary keeps running.
 - After any `dotnet build`/`test`, run `dotnet build-server shutdown` (the scripts do).
 - Suite size is ~14,000 facts across the two test projects; run the whole suite in the background with a timeout, and a namespace filter while iterating.
+- **All four suites are Microsoft Testing Platform executables** (xUnit v3): `tools/test.sh` runs `tests/<Suite>/bin/<Configuration>/<tfm>/<Suite>.exe`, and there is no `testhost`. xUnit's VSTest-syntax `--filter` cannot be combined with any other filter option (`--filter-namespace`, `--filter-trait`, `--filter-not-trait`): put everything into the one expression, or use only the simple options.
 
 ## Win32UI Contracts (the recurring bug classes)
 
@@ -66,7 +66,7 @@ branch is checked out, and the bug it fixed comes back.
 ## Key Design Principles
 
 1. **Zero Dependencies in Core** - `Darkraise` uses only .NET BCL. Third-party dependencies go in separate projects.
-1a. **Darkraise.Imaging is Windows-only and references only .NET** - WIC, DirectWrite and other Windows system DLLs are allowed; third-party native libraries are not (raw and WebP decoders are host plug-ins). Its tests use xUnit v3 under Microsoft Testing Platform: `tools/test-imaging.sh`. `Darkraise.Imaging.Editor`, the embeddable editor, references only .NET, `Darkraise`, `Darkraise.Win32UI` and `Darkraise.Imaging`, and grants internals only to `Darkraise.Imaging.Editor.Testing` and its tests, whose drivers are how a host's tests reach its seams; its suite runs with `tools/test-imaging.sh --project editor`.
+1a. **Darkraise.Imaging is Windows-only and references only .NET** - WIC, DirectWrite and other Windows system DLLs are allowed; third-party native libraries are not (raw and WebP decoders are host plug-ins). Its suite runs with `tools/test.sh --project imaging`. `Darkraise.Imaging.Editor`, the embeddable editor, references only .NET, `Darkraise`, `Darkraise.Win32UI` and `Darkraise.Imaging`, and grants internals only to `Darkraise.Imaging.Editor.Testing` and its tests, whose drivers are how a host's tests reach its seams; its suite runs with `tools/test.sh --project editor`.
 2. **Core DI First** - Use `ServiceContainer` (`IServiceRegistry`, `IServiceResolver`). MS DI only for external frameworks (ASP.NET Core).
 3. **Target Framework** - .NET 10 (`net10.0`), WPF projects use `net10.0-windows`; source generators target `netstandard2.0` (Roslyn requirement)
 4. **Modern C#** - Primary constructors, file-scoped namespaces, collection expressions

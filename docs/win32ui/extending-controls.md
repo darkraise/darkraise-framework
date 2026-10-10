@@ -371,7 +371,7 @@ renderer feature gets its justification.
 A control change is complete when all of the following hold, in order:
 
 1. **Builds clean.** `dotnet build "Darkraise Framework.slnx"` — zero new warnings.
-2. **Tests pass.** `dotnet test tests/Darkraise.Win32UI.Tests/Darkraise.Win32UI.Tests.csproj` — the full Win32UI suite, not just your
+2. **Tests pass.** `dotnet test --project tests/Darkraise.Win32UI.Tests/Darkraise.Win32UI.Tests.csproj` — the full Win32UI suite, not just your
    new file; layout and theming changes have wide blast radius.
 3. **Formatted.** Run standalone `csharpier format .` (verify with `csharpier check .`). Do **not** use
    `dotnet csharpier` — it silently does nothing in this environment.
