@@ -2,7 +2,7 @@
 
 The tiled, layered image engine darkfoto is built on, moved into the framework
 (spec `docs/superpowers/specs/2026-10-05-imaging-engine-design.md`). It references only .NET and
-calls only Windows system libraries (WIC, DirectWrite, ole32, shlwapi, kernel32); raw and WebP
+calls only Windows system libraries (WIC, DirectWrite, ole32, shlwapi); raw and WebP
 decoding reach it through `IRawDecoder` and `IImageCodecPlugin`, supplied by the host.
 
 ## Namespaces
