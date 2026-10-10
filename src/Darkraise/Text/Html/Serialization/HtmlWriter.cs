@@ -70,10 +70,7 @@ public sealed class HtmlWriter
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="doc"/> is <see langword="null"/>.</exception>
     public static string Write(HtmlDocument doc, HtmlWriterOptions? options = null)
     {
-        if (doc is null)
-        {
-            throw new ArgumentNullException(nameof(doc));
-        }
+        ArgumentNullException.ThrowIfNull(doc);
 
         var resolvedOptions = options ?? HtmlWriterOptions.Default;
         resolvedOptions.Validate();
@@ -95,10 +92,7 @@ public sealed class HtmlWriter
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="node"/> is <see langword="null"/>.</exception>
     public static string Write(HtmlNode node, HtmlWriterOptions? options = null)
     {
-        if (node is null)
-        {
-            throw new ArgumentNullException(nameof(node));
-        }
+        ArgumentNullException.ThrowIfNull(node);
 
         var resolvedOptions = options ?? HtmlWriterOptions.Default;
         resolvedOptions.Validate();
@@ -126,15 +120,9 @@ public sealed class HtmlWriter
     /// </exception>
     public static void WriteTo(HtmlDocument doc, TextWriter writer, HtmlWriterOptions? options = null)
     {
-        if (doc is null)
-        {
-            throw new ArgumentNullException(nameof(doc));
-        }
+        ArgumentNullException.ThrowIfNull(doc);
 
-        if (writer is null)
-        {
-            throw new ArgumentNullException(nameof(writer));
-        }
+        ArgumentNullException.ThrowIfNull(writer);
 
         var resolvedOptions = options ?? HtmlWriterOptions.Default;
         resolvedOptions.Validate();
@@ -155,15 +143,9 @@ public sealed class HtmlWriter
     /// </exception>
     public static void WriteTo(HtmlNode node, TextWriter writer, HtmlWriterOptions? options = null)
     {
-        if (node is null)
-        {
-            throw new ArgumentNullException(nameof(node));
-        }
+        ArgumentNullException.ThrowIfNull(node);
 
-        if (writer is null)
-        {
-            throw new ArgumentNullException(nameof(writer));
-        }
+        ArgumentNullException.ThrowIfNull(writer);
 
         var resolvedOptions = options ?? HtmlWriterOptions.Default;
         resolvedOptions.Validate();
@@ -197,15 +179,9 @@ public sealed class HtmlWriter
         HtmlWriterOptions? options = null
     )
     {
-        if (doc is null)
-        {
-            throw new ArgumentNullException(nameof(doc));
-        }
+        ArgumentNullException.ThrowIfNull(doc);
 
-        if (stream is null)
-        {
-            throw new ArgumentNullException(nameof(stream));
-        }
+        ArgumentNullException.ThrowIfNull(stream);
 
         var resolvedOptions = options ?? HtmlWriterOptions.Default;
         resolvedOptions.Validate();
@@ -282,15 +258,9 @@ public sealed class HtmlWriter
         CancellationToken cancellationToken = default
     )
     {
-        if (doc is null)
-        {
-            throw new ArgumentNullException(nameof(doc));
-        }
+        ArgumentNullException.ThrowIfNull(doc);
 
-        if (writer is null)
-        {
-            throw new ArgumentNullException(nameof(writer));
-        }
+        ArgumentNullException.ThrowIfNull(writer);
 
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -317,15 +287,9 @@ public sealed class HtmlWriter
         CancellationToken cancellationToken = default
     )
     {
-        if (node is null)
-        {
-            throw new ArgumentNullException(nameof(node));
-        }
+        ArgumentNullException.ThrowIfNull(node);
 
-        if (writer is null)
-        {
-            throw new ArgumentNullException(nameof(writer));
-        }
+        ArgumentNullException.ThrowIfNull(writer);
 
         cancellationToken.ThrowIfCancellationRequested();
 

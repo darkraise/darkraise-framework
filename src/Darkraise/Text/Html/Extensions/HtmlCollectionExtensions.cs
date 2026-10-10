@@ -21,10 +21,7 @@ public static class HtmlCollectionExtensions
     /// <exception cref="ArgumentNullException">When <paramref name="nodes"/> is <see langword="null"/>.</exception>
     public static IEnumerable<HtmlElement> Elements(this IEnumerable<HtmlNode> nodes)
     {
-        if (nodes is null)
-        {
-            throw new ArgumentNullException(nameof(nodes));
-        }
+        ArgumentNullException.ThrowIfNull(nodes);
 
         return ElementsIterator(nodes);
 
@@ -52,15 +49,9 @@ public static class HtmlCollectionExtensions
     /// </exception>
     public static IEnumerable<HtmlElement> Elements(this IEnumerable<HtmlNode> nodes, string tagName)
     {
-        if (nodes is null)
-        {
-            throw new ArgumentNullException(nameof(nodes));
-        }
+        ArgumentNullException.ThrowIfNull(nodes);
 
-        if (tagName is null)
-        {
-            throw new ArgumentNullException(nameof(tagName));
-        }
+        ArgumentNullException.ThrowIfNull(tagName);
 
         return ElementsByTagIterator(nodes, tagName);
 
@@ -89,10 +80,7 @@ public static class HtmlCollectionExtensions
     /// <exception cref="ArgumentNullException">When <paramref name="nodes"/> is <see langword="null"/>.</exception>
     public static IEnumerable<HtmlNode> Descendants(this IEnumerable<HtmlNode> nodes)
     {
-        if (nodes is null)
-        {
-            throw new ArgumentNullException(nameof(nodes));
-        }
+        ArgumentNullException.ThrowIfNull(nodes);
 
         return DescendantsIterator(nodes);
 
@@ -117,10 +105,7 @@ public static class HtmlCollectionExtensions
     /// <exception cref="ArgumentNullException">When <paramref name="nodes"/> is <see langword="null"/>.</exception>
     public static IEnumerable<HtmlElement> DescendantElements(this IEnumerable<HtmlNode> nodes)
     {
-        if (nodes is null)
-        {
-            throw new ArgumentNullException(nameof(nodes));
-        }
+        ArgumentNullException.ThrowIfNull(nodes);
 
         return DescendantElementsIterator(nodes);
 
@@ -152,15 +137,9 @@ public static class HtmlCollectionExtensions
     /// </exception>
     public static string? Attr(this IEnumerable<HtmlElement> elements, string name)
     {
-        if (elements is null)
-        {
-            throw new ArgumentNullException(nameof(elements));
-        }
+        ArgumentNullException.ThrowIfNull(elements);
 
-        if (name is null)
-        {
-            throw new ArgumentNullException(nameof(name));
-        }
+        ArgumentNullException.ThrowIfNull(name);
 
         foreach (var element in elements)
         {
@@ -187,20 +166,11 @@ public static class HtmlCollectionExtensions
     /// </exception>
     public static void Attr(this IEnumerable<HtmlElement> elements, string name, string value)
     {
-        if (elements is null)
-        {
-            throw new ArgumentNullException(nameof(elements));
-        }
+        ArgumentNullException.ThrowIfNull(elements);
 
-        if (name is null)
-        {
-            throw new ArgumentNullException(nameof(name));
-        }
+        ArgumentNullException.ThrowIfNull(name);
 
-        if (value is null)
-        {
-            throw new ArgumentNullException(nameof(value));
-        }
+        ArgumentNullException.ThrowIfNull(value);
 
         foreach (var element in elements)
         {
@@ -221,10 +191,7 @@ public static class HtmlCollectionExtensions
     /// <exception cref="ArgumentNullException">When <paramref name="elements"/> is <see langword="null"/>.</exception>
     public static string Text(this IEnumerable<HtmlElement> elements)
     {
-        if (elements is null)
-        {
-            throw new ArgumentNullException(nameof(elements));
-        }
+        ArgumentNullException.ThrowIfNull(elements);
 
         var sb = new StringBuilder();
         foreach (var element in elements)
@@ -244,10 +211,7 @@ public static class HtmlCollectionExtensions
     /// <exception cref="ArgumentNullException">When <paramref name="elements"/> is <see langword="null"/>.</exception>
     public static string Html(this IEnumerable<HtmlElement> elements)
     {
-        if (elements is null)
-        {
-            throw new ArgumentNullException(nameof(elements));
-        }
+        ArgumentNullException.ThrowIfNull(elements);
 
         var sb = new StringBuilder();
         foreach (var element in elements)
@@ -277,15 +241,9 @@ public static class HtmlCollectionExtensions
     /// </exception>
     public static IEnumerable<HtmlElement> Where(this IEnumerable<HtmlElement> elements, Func<HtmlElement, int, bool> predicate)
     {
-        if (elements is null)
-        {
-            throw new ArgumentNullException(nameof(elements));
-        }
+        ArgumentNullException.ThrowIfNull(elements);
 
-        if (predicate is null)
-        {
-            throw new ArgumentNullException(nameof(predicate));
-        }
+        ArgumentNullException.ThrowIfNull(predicate);
 
         return WhereWithIndexIterator(elements, predicate);
 

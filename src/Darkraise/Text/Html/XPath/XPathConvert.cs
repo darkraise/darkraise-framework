@@ -119,8 +119,7 @@ internal static class XPathConvert
     /// <returns>The XPath string-value of <paramref name="node"/>.</returns>
     internal static string NodeToString(HtmlNode node)
     {
-        if (node is null)
-            throw new ArgumentNullException(nameof(node));
+        ArgumentNullException.ThrowIfNull(node);
 
         return node switch
         {

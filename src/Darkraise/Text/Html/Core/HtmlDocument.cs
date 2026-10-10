@@ -14,8 +14,8 @@ namespace Darkraise.Text.Html.Core;
 /// finding elements by id, tag name, or CSS class.
 /// </para>
 /// <para>
-/// The static <see cref="Parse(string)"/> method is a stub; a full parser implementation
-/// will be added in a later phase.
+/// <see cref="Darkraise.Text.Html.Parsing.HtmlParser.Parse(string, Darkraise.Text.Html.Parsing.HtmlParserOptions)"/>
+/// parses markup into a document.
 /// </para>
 /// </remarks>
 public class HtmlDocument : HtmlNode
@@ -68,12 +68,26 @@ public class HtmlDocument : HtmlNode
     /// <summary>
     /// Gets the first <c>&lt;head&gt;</c> element in the document, or <see langword="null"/>.
     /// </summary>
-    public HtmlElement? Head => GetElementsByTagName("head").FirstOrDefault();
+    public HtmlElement? Head
+    {
+        get
+        {
+            var heads = GetElementsByTagName("head");
+            return heads.Count > 0 ? heads[0] : null;
+        }
+    }
 
     /// <summary>
     /// Gets the first <c>&lt;body&gt;</c> element in the document, or <see langword="null"/>.
     /// </summary>
-    public HtmlElement? Body => GetElementsByTagName("body").FirstOrDefault();
+    public HtmlElement? Body
+    {
+        get
+        {
+            var bodies = GetElementsByTagName("body");
+            return bodies.Count > 0 ? bodies[0] : null;
+        }
+    }
 
     /// <summary>
     /// Gets the <see cref="HtmlDocumentType"/> node declared in this document, or <see langword="null"/>.
