@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -140,6 +141,16 @@ public static class TextEncryptor
     /// Use this to migrate data encrypted with the old TextEncryptor.Encrypt method.
     /// </summary>
     [Obsolete("Use Decrypt() for new data. This method is for migrating legacy TripleDES-encrypted data only.")]
+    [SuppressMessage(
+        "Security",
+        "CA5350:Do Not Use Weak Cryptographic Algorithms",
+        Justification = "Reads data already written with TripleDES; new data uses AES-GCM."
+    )]
+    [SuppressMessage(
+        "Security",
+        "CA5351:Do Not Use Broken Cryptographic Algorithms",
+        Justification = "Reads data already written with an MD5 key hash; new data uses PBKDF2."
+    )]
     public static string DecryptLegacy(string toDecrypt, string key, bool hashKey = true)
     {
         byte[] keyArray = hashKey ? MD5.HashData(Encoding.UTF8.GetBytes(key)) : Encoding.UTF8.GetBytes(key);
@@ -165,8 +176,6 @@ public static class TextEncryptor
 
     private static byte[] DeriveKey(string password, byte[] salt)
     {
-        using var pbkdf2 = new Rfc2898DeriveBytes(password, salt, Pbkdf2Iterations, HashAlgorithmName.SHA256);
-
-        return pbkdf2.GetBytes(KeySizeBytes);
+        return Rfc2898DeriveBytes.Pbkdf2(password, salt, Pbkdf2Iterations, HashAlgorithmName.SHA256, KeySizeBytes);
     }
 }

@@ -1,5 +1,12 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Darkraise.RateLimitation;
 
+[SuppressMessage(
+    "Design",
+    "CA1001:Types that own disposable fields should be disposable",
+    Justification = "The SemaphoreSlim(1, 1) never touches AvailableWaitHandle, so it owns no unmanaged handle."
+)]
 public class RateLimiter(ITrackingClient client)
 {
     private readonly SemaphoreSlim _lock = new(1, 1);
