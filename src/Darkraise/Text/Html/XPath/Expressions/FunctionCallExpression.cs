@@ -79,46 +79,46 @@ internal sealed class FunctionCallExpression(string functionName, IReadOnlyList<
     // Node-set functions
     // -------------------------------------------------------------------------
 
-    private object EvaluateLast(XPathEvaluationContext context)
+    private double EvaluateLast(XPathEvaluationContext context)
     {
         RequireArgCount(0);
         return (double)context.Size;
     }
 
-    private object EvaluatePosition(XPathEvaluationContext context)
+    private double EvaluatePosition(XPathEvaluationContext context)
     {
         RequireArgCount(0);
         return (double)context.Position;
     }
 
-    private object EvaluateCount(XPathEvaluationContext context)
+    private double EvaluateCount(XPathEvaluationContext context)
     {
         RequireArgCount(1);
         var nodeSet = RequireNodeSet(Arguments[0].Evaluate(context), "count");
         return (double)nodeSet.Count;
     }
 
-    private object EvaluateLocalName(XPathEvaluationContext context)
+    private string EvaluateLocalName(XPathEvaluationContext context)
     {
         var node = Arguments.Count is 0 ? context.ContextNode : FirstNode(Arguments[0].Evaluate(context));
 
         return node is HtmlElement el ? el.LocalName : string.Empty;
     }
 
-    private object EvaluateName(XPathEvaluationContext context)
+    private string EvaluateName(XPathEvaluationContext context)
     {
         // In HTML there are no namespace prefixes, so name() == local-name().
         return EvaluateLocalName(context);
     }
 
-    private object EvaluateId(XPathEvaluationContext context)
+    private List<HtmlNode> EvaluateId(XPathEvaluationContext context)
     {
         RequireArgCount(1);
         var idValue = XPathConvert.ToString(Arguments[0].Evaluate(context));
         var document = context.ContextNode.OwnerDocument ?? context.ContextNode as HtmlDocument;
         if (document is null)
         {
-            return (IReadOnlyList<HtmlNode>)[];
+            return [];
         }
 
         var result = document
@@ -128,14 +128,14 @@ internal sealed class FunctionCallExpression(string functionName, IReadOnlyList<
             .Cast<HtmlNode>()
             .ToList();
 
-        return (IReadOnlyList<HtmlNode>)result;
+        return result;
     }
 
     // -------------------------------------------------------------------------
     // String functions
     // -------------------------------------------------------------------------
 
-    private object EvaluateString(XPathEvaluationContext context)
+    private string EvaluateString(XPathEvaluationContext context)
     {
         if (Arguments.Count is 0)
         {
@@ -146,7 +146,7 @@ internal sealed class FunctionCallExpression(string functionName, IReadOnlyList<
         return XPathConvert.ToString(Arguments[0].Evaluate(context));
     }
 
-    private object EvaluateConcat(XPathEvaluationContext context)
+    private string EvaluateConcat(XPathEvaluationContext context)
     {
         if (Arguments.Count < 2)
         {
@@ -156,7 +156,7 @@ internal sealed class FunctionCallExpression(string functionName, IReadOnlyList<
         return string.Concat(Arguments.Select(a => XPathConvert.ToString(a.Evaluate(context))));
     }
 
-    private object EvaluateStartsWith(XPathEvaluationContext context)
+    private bool EvaluateStartsWith(XPathEvaluationContext context)
     {
         RequireArgCount(2);
         var str = XPathConvert.ToString(Arguments[0].Evaluate(context));
@@ -164,7 +164,7 @@ internal sealed class FunctionCallExpression(string functionName, IReadOnlyList<
         return str.StartsWith(prefix, StringComparison.Ordinal);
     }
 
-    private object EvaluateContains(XPathEvaluationContext context)
+    private bool EvaluateContains(XPathEvaluationContext context)
     {
         RequireArgCount(2);
         var str = XPathConvert.ToString(Arguments[0].Evaluate(context));
@@ -172,7 +172,7 @@ internal sealed class FunctionCallExpression(string functionName, IReadOnlyList<
         return str.Contains(substring, StringComparison.Ordinal);
     }
 
-    private object EvaluateSubstringBefore(XPathEvaluationContext context)
+    private string EvaluateSubstringBefore(XPathEvaluationContext context)
     {
         RequireArgCount(2);
         var str = XPathConvert.ToString(Arguments[0].Evaluate(context));
@@ -181,7 +181,7 @@ internal sealed class FunctionCallExpression(string functionName, IReadOnlyList<
         return index < 0 ? string.Empty : str[..index];
     }
 
-    private object EvaluateSubstringAfter(XPathEvaluationContext context)
+    private string EvaluateSubstringAfter(XPathEvaluationContext context)
     {
         RequireArgCount(2);
         var str = XPathConvert.ToString(Arguments[0].Evaluate(context));
@@ -190,7 +190,7 @@ internal sealed class FunctionCallExpression(string functionName, IReadOnlyList<
         return index < 0 ? string.Empty : str[(index + needle.Length)..];
     }
 
-    private object EvaluateSubstring(XPathEvaluationContext context)
+    private string EvaluateSubstring(XPathEvaluationContext context)
     {
         if (Arguments.Count is not (2 or 3))
         {
@@ -209,7 +209,7 @@ internal sealed class FunctionCallExpression(string functionName, IReadOnlyList<
         return str.Substring(clampedStart, effectiveLength);
     }
 
-    private object EvaluateStringLength(XPathEvaluationContext context)
+    private double EvaluateStringLength(XPathEvaluationContext context)
     {
         var str = Arguments.Count is 0
             ? XPathConvert.NodeToString(context.ContextNode)
@@ -218,7 +218,7 @@ internal sealed class FunctionCallExpression(string functionName, IReadOnlyList<
         return (double)str.Length;
     }
 
-    private object EvaluateNormalizeSpace(XPathEvaluationContext context)
+    private string EvaluateNormalizeSpace(XPathEvaluationContext context)
     {
         var str = Arguments.Count is 0
             ? XPathConvert.NodeToString(context.ContextNode)
@@ -227,7 +227,7 @@ internal sealed class FunctionCallExpression(string functionName, IReadOnlyList<
         return string.Join(' ', str.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
     }
 
-    private object EvaluateTranslate(XPathEvaluationContext context)
+    private string EvaluateTranslate(XPathEvaluationContext context)
     {
         RequireArgCount(3);
         var str = XPathConvert.ToString(Arguments[0].Evaluate(context));
@@ -256,7 +256,7 @@ internal sealed class FunctionCallExpression(string functionName, IReadOnlyList<
     // Boolean functions
     // -------------------------------------------------------------------------
 
-    private object EvaluateBoolean(XPathEvaluationContext context)
+    private bool EvaluateBoolean(XPathEvaluationContext context)
     {
         RequireArgCount(1);
         return XPathConvert.ToBoolean(Arguments[0].Evaluate(context));
@@ -272,7 +272,7 @@ internal sealed class FunctionCallExpression(string functionName, IReadOnlyList<
     // Number functions
     // -------------------------------------------------------------------------
 
-    private object EvaluateNumber(XPathEvaluationContext context)
+    private double EvaluateNumber(XPathEvaluationContext context)
     {
         if (Arguments.Count is 0)
         {
@@ -283,26 +283,26 @@ internal sealed class FunctionCallExpression(string functionName, IReadOnlyList<
         return XPathConvert.ToNumber(Arguments[0].Evaluate(context));
     }
 
-    private object EvaluateSum(XPathEvaluationContext context)
+    private double EvaluateSum(XPathEvaluationContext context)
     {
         RequireArgCount(1);
         var nodeSet = RequireNodeSet(Arguments[0].Evaluate(context), "sum");
         return nodeSet.Sum(n => XPathConvert.ToNumber(XPathConvert.NodeToString(n)));
     }
 
-    private object EvaluateFloor(XPathEvaluationContext context)
+    private double EvaluateFloor(XPathEvaluationContext context)
     {
         RequireArgCount(1);
         return Math.Floor(XPathConvert.ToNumber(Arguments[0].Evaluate(context)));
     }
 
-    private object EvaluateCeiling(XPathEvaluationContext context)
+    private double EvaluateCeiling(XPathEvaluationContext context)
     {
         RequireArgCount(1);
         return Math.Ceiling(XPathConvert.ToNumber(Arguments[0].Evaluate(context)));
     }
 
-    private object EvaluateRound(XPathEvaluationContext context)
+    private double EvaluateRound(XPathEvaluationContext context)
     {
         RequireArgCount(1);
         return Math.Round(XPathConvert.ToNumber(Arguments[0].Evaluate(context)), MidpointRounding.AwayFromZero);

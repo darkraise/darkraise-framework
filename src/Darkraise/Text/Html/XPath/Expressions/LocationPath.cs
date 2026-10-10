@@ -79,7 +79,7 @@ internal sealed class LocationPath(bool isAbsolute, IReadOnlyList<LocationStep> 
             startNode = context.ContextNode;
         }
 
-        IReadOnlyList<HtmlNode> currentNodes = [startNode];
+        List<HtmlNode> currentNodes = [startNode];
 
         foreach (var step in Steps)
         {
@@ -103,7 +103,7 @@ internal sealed class LocationPath(bool isAbsolute, IReadOnlyList<LocationStep> 
     // Private helpers
     // -------------------------------------------------------------------------
 
-    private static IReadOnlyList<HtmlNode> EvaluateStep(LocationStep step, XPathEvaluationContext context)
+    private static List<HtmlNode> EvaluateStep(LocationStep step, XPathEvaluationContext context)
     {
         var axisNodes = SelectAxis(step.Axis, context.ContextNode);
         var filtered = axisNodes.Where(n => MatchesNodeTest(step.NodeTest, n)).ToList();
@@ -217,7 +217,7 @@ internal sealed class LocationPath(bool isAbsolute, IReadOnlyList<LocationStep> 
         return result;
     }
 
-    private static IReadOnlyList<HtmlNode> DeduplicateInDocumentOrder(List<HtmlNode> nodes)
+    private static List<HtmlNode> DeduplicateInDocumentOrder(List<HtmlNode> nodes)
     {
         if (nodes.Count <= 1)
         {

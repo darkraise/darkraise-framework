@@ -83,15 +83,9 @@ public sealed class XPathEvaluator
     /// </exception>
     public object Evaluate(string xpath, HtmlNode context)
     {
-        if (xpath is null)
-        {
-            throw new ArgumentNullException(nameof(xpath));
-        }
+        ArgumentNullException.ThrowIfNull(xpath);
 
-        if (context is null)
-        {
-            throw new ArgumentNullException(nameof(context));
-        }
+        ArgumentNullException.ThrowIfNull(context);
 
         var expression = GetOrCompile(xpath);
         var evaluationContext = XPathEvaluationContext.ForNode(context);

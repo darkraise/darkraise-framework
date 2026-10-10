@@ -18,7 +18,7 @@ public sealed class HtmlParserOptions
     /// Gets a value indicating whether malformed tags that cannot be recovered should be preserved
     /// as raw text rather than silently discarded. Defaults to <see langword="false"/>.
     /// </summary>
-    public bool PreserveMalformedTags { get; init; } = false;
+    public bool PreserveMalformedTags { get; init; }
 
     /// <summary>
     /// Gets a value indicating whether void elements (e.g. <c>&lt;br&gt;</c>, <c>&lt;img&gt;</c>)
@@ -32,7 +32,7 @@ public sealed class HtmlParserOptions
     /// Pure-whitespace text nodes are discarded when this is <see langword="true"/>.
     /// Defaults to <see langword="false"/>.
     /// </summary>
-    public bool TrimWhitespace { get; init; } = false;
+    public bool TrimWhitespace { get; init; }
 
     /// <summary>
     /// Gets a value indicating whether HTML character references (e.g. <c>&amp;amp;</c>, <c>&amp;#160;</c>)

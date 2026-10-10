@@ -33,7 +33,7 @@ internal sealed class HtmlTreeBuilder
     /// Formatting elements tracked by the active formatting elements list for the
     /// adoption agency algorithm (https://html.spec.whatwg.org/#formatting).
     /// </summary>
-    private static readonly IReadOnlySet<string> FormattingElements = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    private static readonly HashSet<string> FormattingElements = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "a",
         "b",
@@ -55,7 +55,7 @@ internal sealed class HtmlTreeBuilder
     /// Block-like elements that, when opened, cause any currently open &lt;p&gt; element to
     /// be implicitly closed first.
     /// </summary>
-    private static readonly IReadOnlySet<string> PClosingElements = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    private static readonly HashSet<string> PClosingElements = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "address",
         "article",
@@ -97,7 +97,7 @@ internal sealed class HtmlTreeBuilder
     /// <summary>
     /// Table-section elements that are valid direct children of a &lt;table&gt;.
     /// </summary>
-    private static readonly IReadOnlySet<string> TableSectionElements = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    private static readonly HashSet<string> TableSectionElements = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "thead",
         "tbody",
@@ -107,7 +107,7 @@ internal sealed class HtmlTreeBuilder
     /// <summary>
     /// Table-cell elements that are valid direct children of a &lt;tr&gt;.
     /// </summary>
-    private static readonly IReadOnlySet<string> TableCellElements = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    private static readonly HashSet<string> TableCellElements = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "td",
         "th",
@@ -117,7 +117,7 @@ internal sealed class HtmlTreeBuilder
     /// Elements whose textual content is treated as raw text by the tokenizer —
     /// no child element tags are recognised inside them.
     /// </summary>
-    private static readonly IReadOnlySet<string> RawTextElements = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    private static readonly HashSet<string> RawTextElements = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "script",
         "style",
@@ -133,7 +133,7 @@ internal sealed class HtmlTreeBuilder
     /// <summary>
     /// Elements that are legal content of the &lt;head&gt; section.
     /// </summary>
-    private static readonly IReadOnlySet<string> HeadContentElements = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    private static readonly HashSet<string> HeadContentElements = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "base",
         "basefont",
