@@ -11,7 +11,7 @@ namespace Darkraise.Imaging.Formats.Clipboard;
 
 // Manual BITMAPV5HEADER / BITMAPINFOHEADER codec for the CF_DIBV5 / CF_DIB clipboard formats (doc 10
 // §Clipboard codec). Clipboard DIB payloads carry no BITMAPFILEHEADER (unlike a .bmp file on disk) — the
-// buffer starts directly at the info header, so this does not reuse WicDecoder's BMP path even though the
+// buffer starts directly at the info header, so this does not reuse the .bmp file reader even though the
 // pixel layout is otherwise the same GDI DIB shape. Only BI_RGB/BI_BITFIELDS at 24/32 bpp are recognized;
 // every other combination (indexed color, RLE, 16 bpp, JPEG/PNG-in-DIB) is a typed rejection. Every
 // size/offset read from the untrusted clipboard bytes is bounds-checked through SafeBinaryReader before the

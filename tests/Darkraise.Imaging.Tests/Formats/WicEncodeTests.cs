@@ -1,4 +1,5 @@
 using Darkraise.Imaging.Formats;
+using Darkraise.Imaging.Formats.Png;
 using Darkraise.Imaging.Formats.Wic;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
@@ -29,8 +30,8 @@ public sealed class WicEncodeTests
         var encoder = new WicEncoder(factory);
         byte[] bytes = kind switch
         {
-            "png" => encoder.EncodePng(px, size, TileFormat.Bgra8),
-            "bmp" => encoder.EncodeBmp(px, size, TileFormat.Bgra8),
+            "png" => PngEncoder.Encode(px, size, TileFormat.Bgra8),
+            "bmp" => BmpBuilder.FromBgra8(px, size),
             _ => encoder.EncodeTiff(px, size, TileFormat.Bgra8, TiffCompression.Zip),
         };
 
@@ -41,32 +42,6 @@ public sealed class WicEncodeTests
             using var lease = decoded.Surface.ReadTile(new TileIndex(0, 0));
             Assert.Equal(px[0], lease.Pixels[0]); // B channel round-trips
             Assert.Equal(px[2], lease.Pixels[2]); // R channel round-trips (distinct from B)
-        }
-        finally
-        {
-            Release(delta);
-        }
-    }
-
-    // 16-bit PNG round-trip through the real encoder (Task 4's deferred deep-path closure): BGRA16 tiles
-    // swizzle B<->R into WIC 64bppRGBA on encode and back on decode, preserving all four 16-bit channels.
-    [Fact]
-    public void Encode_16BitPng_RoundTripsThroughRealEncoder()
-    {
-        var factory = new WicFactory();
-        var store = NewStore();
-        var size = new SizeI(20, 10);
-        byte[] px = SyntheticImage.Bgra16(size.Width, size.Height, seed: 11);
-
-        byte[] png = new WicEncoder(factory).EncodePng(px, size, TileFormat.Bgra16);
-        var decoded = new WicDecoder(factory).Decode(png, store, out _, out var delta);
-        try
-        {
-            Assert.Equal(TileFormat.Bgra16, decoded.Format);
-            Assert.Equal(size, decoded.Surface.Size);
-            using var lease = decoded.Surface.ReadTile(new TileIndex(0, 0));
-            for (int i = 0; i < 8; i++)
-                Assert.Equal(px[i], lease.Pixels[i]); // top-left BGRA16 pixel (8 bytes) round-trips
         }
         finally
         {

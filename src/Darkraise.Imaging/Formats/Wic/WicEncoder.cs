@@ -16,9 +16,6 @@ internal sealed class WicEncoder(WicFactory factory)
 {
     private static readonly StrategyBasedComWrappers ComWrappers = new();
 
-    public byte[] EncodePng(ReadOnlySpan<byte> pixels, SizeI size, TileFormat fmt) =>
-        Encode(pixels, size, fmt, Wic.ContainerFormatPng, 0, default, default, default);
-
     public byte[] EncodeJpeg(
         ReadOnlySpan<byte> pixels,
         SizeI size,
@@ -84,9 +81,6 @@ internal sealed class WicEncoder(WicFactory factory)
             default,
             storedBlocks
         );
-
-    public byte[] EncodeBmp(ReadOnlySpan<byte> pixels, SizeI size, TileFormat fmt) =>
-        Encode(pixels, size, fmt, Wic.ContainerFormatBmp, 0, default, default, default);
 
     // Stamps the EXIF orientation tag while encoding (doc 10 §Metadata: export rewrites orientation). Used to
     // build oriented fixtures for the decode-side bake; container must be JPEG or TIFF to carry the tag.

@@ -1,6 +1,7 @@
 using Darkraise.Imaging;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
+using Darkraise.Imaging.Formats.Png;
 using Darkraise.Imaging.Formats.Wic;
 using Darkraise.Imaging.Gpu;
 using Darkraise.Imaging.Primitives;
@@ -55,11 +56,7 @@ public sealed class RawProbeTests
         // "Content, not extension, governs" (FR-FILE-03) still holds: the extension only breaks the tie
         // between two files that BOTH open with TIFF magic. A PNG called .arw is a PNG.
         var size = new SizeI(4, 4);
-        byte[] png = new WicEncoder(new WicFactory()).EncodePng(
-            SyntheticImage.Bgra8(size.Width, size.Height, seed: 9),
-            size,
-            TileFormat.Bgra8
-        );
+        byte[] png = PngEncoder.Encode(SyntheticImage.Bgra8(size.Width, size.Height, seed: 9), size, TileFormat.Bgra8);
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.arw");
         await File.WriteAllBytesAsync(path, png, Ct);
         await using var engine = NewEngine();

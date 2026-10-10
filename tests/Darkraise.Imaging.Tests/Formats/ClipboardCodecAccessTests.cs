@@ -22,7 +22,7 @@ public sealed class ClipboardCodecAccessTests
         var second = engine.Clipboard;
 
         Assert.NotNull(first);
-        Assert.Same(first, second); // one codec per runtime, like WicDecoder
+        Assert.Same(first, second); // one codec per runtime
     }
 
     [Fact]
