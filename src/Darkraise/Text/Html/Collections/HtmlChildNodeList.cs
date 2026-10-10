@@ -7,12 +7,12 @@ namespace Darkraise.Text.Html.Collections;
 /// A live, ordered list of the direct child nodes of a single parent <see cref="HtmlNode"/>.
 /// Unlike a snapshot collection, mutations to this list are immediately reflected in the parent node's
 /// internal state. This is the collection exposed by <see cref="HtmlNode.ChildNodes"/>.
-/// All public operations are thread-safe via an internal reader-writer lock.
+/// All public operations are thread-safe via an internal lock.
 /// </summary>
 public sealed class HtmlChildNodeList : IEnumerable<HtmlNode>, IReadOnlyList<HtmlNode>
 {
     private readonly List<HtmlNode> _children;
-    private readonly ReaderWriterLockSlim _lock;
+    private readonly Lock _lock;
 
     /// <summary>
     /// Gets the node that is the parent of all children in this list.
@@ -29,7 +29,7 @@ public sealed class HtmlChildNodeList : IEnumerable<HtmlNode>, IReadOnlyList<Htm
         ArgumentNullException.ThrowIfNull(parentNode);
         ParentNode = parentNode;
         _children = [];
-        _lock = new ReaderWriterLockSlim();
+        _lock = new Lock();
     }
 
     // -------------------------------------------------------------------------
@@ -41,14 +41,14 @@ public sealed class HtmlChildNodeList : IEnumerable<HtmlNode>, IReadOnlyList<Htm
     {
         get
         {
-            _lock.EnterReadLock();
+            _lock.Enter();
             try
             {
                 return _children.Count;
             }
             finally
             {
-                _lock.ExitReadLock();
+                _lock.Exit();
             }
         }
     }
@@ -62,14 +62,14 @@ public sealed class HtmlChildNodeList : IEnumerable<HtmlNode>, IReadOnlyList<Htm
     {
         get
         {
-            _lock.EnterReadLock();
+            _lock.Enter();
             try
             {
                 return _children[index];
             }
             finally
             {
-                _lock.ExitReadLock();
+                _lock.Exit();
             }
         }
     }
@@ -89,7 +89,7 @@ public sealed class HtmlChildNodeList : IEnumerable<HtmlNode>, IReadOnlyList<Htm
     {
         ArgumentNullException.ThrowIfNull(node);
 
-        _lock.EnterWriteLock();
+        _lock.Enter();
         try
         {
             EnsureNotAlreadyParented(node);
@@ -99,7 +99,7 @@ public sealed class HtmlChildNodeList : IEnumerable<HtmlNode>, IReadOnlyList<Htm
         }
         finally
         {
-            _lock.ExitWriteLock();
+            _lock.Exit();
         }
     }
 
@@ -113,7 +113,7 @@ public sealed class HtmlChildNodeList : IEnumerable<HtmlNode>, IReadOnlyList<Htm
     {
         ArgumentNullException.ThrowIfNull(node);
 
-        _lock.EnterWriteLock();
+        _lock.Enter();
         try
         {
             EnsureNotAlreadyParented(node);
@@ -123,7 +123,7 @@ public sealed class HtmlChildNodeList : IEnumerable<HtmlNode>, IReadOnlyList<Htm
         }
         finally
         {
-            _lock.ExitWriteLock();
+            _lock.Exit();
         }
     }
 
@@ -141,7 +141,7 @@ public sealed class HtmlChildNodeList : IEnumerable<HtmlNode>, IReadOnlyList<Htm
     {
         ArgumentNullException.ThrowIfNull(node);
 
-        _lock.EnterWriteLock();
+        _lock.Enter();
         try
         {
             EnsureNotAlreadyParented(node);
@@ -151,7 +151,7 @@ public sealed class HtmlChildNodeList : IEnumerable<HtmlNode>, IReadOnlyList<Htm
         }
         finally
         {
-            _lock.ExitWriteLock();
+            _lock.Exit();
         }
     }
 
@@ -172,7 +172,7 @@ public sealed class HtmlChildNodeList : IEnumerable<HtmlNode>, IReadOnlyList<Htm
         ArgumentNullException.ThrowIfNull(newNode);
         ArgumentNullException.ThrowIfNull(referenceNode);
 
-        _lock.EnterWriteLock();
+        _lock.Enter();
         try
         {
             var idx = _children.IndexOf(referenceNode);
@@ -189,7 +189,7 @@ public sealed class HtmlChildNodeList : IEnumerable<HtmlNode>, IReadOnlyList<Htm
         }
         finally
         {
-            _lock.ExitWriteLock();
+            _lock.Exit();
         }
     }
 
@@ -210,7 +210,7 @@ public sealed class HtmlChildNodeList : IEnumerable<HtmlNode>, IReadOnlyList<Htm
         ArgumentNullException.ThrowIfNull(newNode);
         ArgumentNullException.ThrowIfNull(referenceNode);
 
-        _lock.EnterWriteLock();
+        _lock.Enter();
         try
         {
             var idx = _children.IndexOf(referenceNode);
@@ -228,7 +228,7 @@ public sealed class HtmlChildNodeList : IEnumerable<HtmlNode>, IReadOnlyList<Htm
         }
         finally
         {
-            _lock.ExitWriteLock();
+            _lock.Exit();
         }
     }
 
@@ -242,7 +242,7 @@ public sealed class HtmlChildNodeList : IEnumerable<HtmlNode>, IReadOnlyList<Htm
     {
         ArgumentNullException.ThrowIfNull(node);
 
-        _lock.EnterWriteLock();
+        _lock.Enter();
         try
         {
             var removed = _children.Remove(node);
@@ -255,7 +255,7 @@ public sealed class HtmlChildNodeList : IEnumerable<HtmlNode>, IReadOnlyList<Htm
         }
         finally
         {
-            _lock.ExitWriteLock();
+            _lock.Exit();
         }
     }
 
@@ -266,7 +266,7 @@ public sealed class HtmlChildNodeList : IEnumerable<HtmlNode>, IReadOnlyList<Htm
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="index"/> is out of range.</exception>
     public void RemoveAt(int index)
     {
-        _lock.EnterWriteLock();
+        _lock.Enter();
         try
         {
             var node = _children[index];
@@ -276,7 +276,7 @@ public sealed class HtmlChildNodeList : IEnumerable<HtmlNode>, IReadOnlyList<Htm
         }
         finally
         {
-            _lock.ExitWriteLock();
+            _lock.Exit();
         }
     }
 
@@ -285,7 +285,7 @@ public sealed class HtmlChildNodeList : IEnumerable<HtmlNode>, IReadOnlyList<Htm
     /// </summary>
     public void Clear()
     {
-        _lock.EnterWriteLock();
+        _lock.Enter();
         try
         {
             foreach (var node in _children)
@@ -296,7 +296,7 @@ public sealed class HtmlChildNodeList : IEnumerable<HtmlNode>, IReadOnlyList<Htm
         }
         finally
         {
-            _lock.ExitWriteLock();
+            _lock.Exit();
         }
     }
 
@@ -310,14 +310,14 @@ public sealed class HtmlChildNodeList : IEnumerable<HtmlNode>, IReadOnlyList<Htm
     /// <param name="node">The node to locate.</param>
     public bool Contains(HtmlNode node)
     {
-        _lock.EnterReadLock();
+        _lock.Enter();
         try
         {
             return _children.Contains(node);
         }
         finally
         {
-            _lock.ExitReadLock();
+            _lock.Exit();
         }
     }
 
@@ -327,14 +327,14 @@ public sealed class HtmlChildNodeList : IEnumerable<HtmlNode>, IReadOnlyList<Htm
     /// <param name="node">The child node to locate.</param>
     public int IndexOf(HtmlNode node)
     {
-        _lock.EnterReadLock();
+        _lock.Enter();
         try
         {
             return _children.IndexOf(node);
         }
         finally
         {
-            _lock.ExitReadLock();
+            _lock.Exit();
         }
     }
 
@@ -344,7 +344,7 @@ public sealed class HtmlChildNodeList : IEnumerable<HtmlNode>, IReadOnlyList<Htm
     /// </summary>
     public IEnumerable<HtmlElement> Elements()
     {
-        _lock.EnterReadLock();
+        _lock.Enter();
         List<HtmlNode> snapshot;
         try
         {
@@ -352,7 +352,7 @@ public sealed class HtmlChildNodeList : IEnumerable<HtmlNode>, IReadOnlyList<Htm
         }
         finally
         {
-            _lock.ExitReadLock();
+            _lock.Exit();
         }
 
         return snapshot.OfType<HtmlElement>();
@@ -366,14 +366,14 @@ public sealed class HtmlChildNodeList : IEnumerable<HtmlNode>, IReadOnlyList<Htm
     {
         get
         {
-            _lock.EnterReadLock();
+            _lock.Enter();
             try
             {
                 return _children.Count > 0 ? _children[0] : null;
             }
             finally
             {
-                _lock.ExitReadLock();
+                _lock.Exit();
             }
         }
     }
@@ -386,14 +386,14 @@ public sealed class HtmlChildNodeList : IEnumerable<HtmlNode>, IReadOnlyList<Htm
     {
         get
         {
-            _lock.EnterReadLock();
+            _lock.Enter();
             try
             {
                 return _children.Count > 0 ? _children[_children.Count - 1] : null;
             }
             finally
             {
-                _lock.ExitReadLock();
+                _lock.Exit();
             }
         }
     }
@@ -405,7 +405,7 @@ public sealed class HtmlChildNodeList : IEnumerable<HtmlNode>, IReadOnlyList<Htm
     /// <summary>Returns an enumerator over a point-in-time snapshot of the child list.</summary>
     public IEnumerator<HtmlNode> GetEnumerator()
     {
-        _lock.EnterReadLock();
+        _lock.Enter();
         List<HtmlNode> snapshot;
         try
         {
@@ -413,7 +413,7 @@ public sealed class HtmlChildNodeList : IEnumerable<HtmlNode>, IReadOnlyList<Htm
         }
         finally
         {
-            _lock.ExitReadLock();
+            _lock.Exit();
         }
 
         return snapshot.GetEnumerator();
@@ -428,7 +428,7 @@ public sealed class HtmlChildNodeList : IEnumerable<HtmlNode>, IReadOnlyList<Htm
 
     /// <summary>
     /// Wires up <see cref="HtmlNode.ParentNode"/> on the newly inserted node.
-    /// Called while the write lock is already held.
+    /// Called while the lock is already held.
     /// </summary>
     private void AttachNode(HtmlNode node, int insertedAt)
     {
@@ -438,7 +438,7 @@ public sealed class HtmlChildNodeList : IEnumerable<HtmlNode>, IReadOnlyList<Htm
 
     /// <summary>
     /// Clears <see cref="HtmlNode.ParentNode"/> and sibling links on a node being removed.
-    /// Called while the write lock is already held.
+    /// Called while the lock is already held.
     /// </summary>
     private static void DetachNode(HtmlNode node)
     {
@@ -450,7 +450,7 @@ public sealed class HtmlChildNodeList : IEnumerable<HtmlNode>, IReadOnlyList<Htm
     /// <summary>
     /// Rebuilds <see cref="HtmlNode.PreviousSibling"/> and <see cref="HtmlNode.NextSibling"/> for
     /// all children after any structural mutation.
-    /// Called while the write lock is already held.
+    /// Called while the lock is already held.
     /// </summary>
     private void UpdateSiblingLinks()
     {
@@ -465,7 +465,7 @@ public sealed class HtmlChildNodeList : IEnumerable<HtmlNode>, IReadOnlyList<Htm
     /// Throws <see cref="HtmlDomException"/> if <paramref name="node"/> already belongs to a
     /// different parent. A node that has no parent (or whose parent is the same as this list's owner)
     /// is allowed, supporting re-insertion within the same parent.
-    /// Called while the write lock is already held.
+    /// Called while the lock is already held.
     /// </summary>
     private void EnsureNotAlreadyParented(HtmlNode node)
     {
