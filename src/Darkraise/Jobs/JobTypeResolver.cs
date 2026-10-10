@@ -6,7 +6,7 @@ namespace Darkraise.Jobs;
 /// <summary>
 /// Resolves and caches job types by their type names.
 /// Serializes using <c>FullName, AssemblyName</c> format (no version) to remain stable
-/// across assembly version bumps. Falls back to <see cref="Type.GetType"/> for
+/// across assembly version bumps. Falls back to <see cref="Type.GetType(string)"/> for
 /// legacy entries that were stored as full assembly-qualified names.
 /// </summary>
 internal static class JobTypeResolver

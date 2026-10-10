@@ -42,7 +42,7 @@ public sealed class ProxyService : IDisposable
         while (!cancellationToken.IsCancellationRequested)
         {
             var proxy = await NextProxyAsync(cancellationToken);
-            var ping = await _pinger.PingAsync(proxy.Host, 1, maxPing);
+            var ping = await _pinger.PingAsync(proxy.Host, 1, maxPing, cancellationToken);
 
             if (ping <= maxPing)
             {
@@ -121,8 +121,7 @@ public sealed class ProxyService : IDisposable
             RemoveCurrentProvider();
         }
 
-        if (cancellationToken.IsCancellationRequested)
-            throw new OperationCanceledException(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
 
         throw new InvalidOperationException("All proxy providers have failed.");
     }

@@ -72,7 +72,8 @@ public static class ApplicationSettingsRegistration
         registry.RegisterInstance(typeof(TAppSettings), appSettings);
         registry.RegisterInstance(typeof(IApplicationSettings<TSettings>), appSettings);
         registry.RegisterInstance(typeof(IApplicationSettings), appSettings);
-        registry.RegisterInstance(typeof(TSettings), appSettings.Settings);
+        // ApplicationSettings loads or creates Settings in its constructor, so it is never null here.
+        registry.RegisterInstance(typeof(TSettings), appSettings.Settings!);
 
         return registry;
     }
@@ -105,7 +106,8 @@ public static class ApplicationSettingsRegistration
         registry.RegisterInstance(typeof(TAppSettings), appSettings);
         registry.RegisterInstance(typeof(IApplicationSettings<TSettings>), appSettings);
         registry.RegisterInstance(typeof(IApplicationSettings), appSettings);
-        registry.RegisterInstance(typeof(TSettings), appSettings.Settings);
+        // ApplicationSettings loads or creates Settings in its constructor, so it is never null here.
+        registry.RegisterInstance(typeof(TSettings), appSettings.Settings!);
 
         return registry;
     }
