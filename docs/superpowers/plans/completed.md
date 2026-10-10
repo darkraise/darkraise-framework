@@ -16,3 +16,4 @@
 - 2026-10-09 `docs/superpowers/plans/2026-10-09-cross-platform-1-platform-split.md` — merged into `master` at d95e4671 (framework repository) and `main` at bba09161 (darkfoto repository)
 - 2026-10-10 `docs/superpowers/plans/2026-10-09-cross-platform-4a-seams.md` — merged into `master` at 65d688b1 (framework repository) and `main` at 5eebc81b (darkfoto repository)
 - 2026-10-10 `docs/superpowers/plans/2026-10-10-cross-platform-4b-managed-codecs.md` — merged into `master` at fe43a90b
+- 2026-10-10 `docs/superpowers/plans/2026-10-10-cross-platform-2-core-warnings.md` — merged into `master` at e9a3ab05
