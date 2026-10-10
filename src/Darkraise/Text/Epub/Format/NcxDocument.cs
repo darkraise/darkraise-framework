@@ -28,11 +28,11 @@ internal static class NcxElements
 public class NcxDocument
 {
     public IList<NcxMeta> Meta { get; internal set; } = new List<NcxMeta>();
-    public string DocTitle { get; internal set; }
-    public string DocAuthor { get; internal set; }
+    public string? DocTitle { get; internal set; }
+    public string? DocAuthor { get; internal set; }
     public NcxNapMap NavMap { get; internal set; } = new NcxNapMap(); // <navMap> is a required element in NCX.
-    public NcxPageList PageList { get; internal set; }
-    public NcxNavList NavList { get; internal set; }
+    public NcxPageList? PageList { get; internal set; }
+    public NcxNavList? NavList { get; internal set; }
 }
 
 public class NcxMeta
@@ -44,9 +44,9 @@ public class NcxMeta
         public static readonly XName Scheme = "scheme";
     }
 
-    public string Name { get; internal set; }
-    public string Content { get; internal set; }
-    public string Scheme { get; internal set; }
+    public string? Name { get; internal set; }
+    public string? Content { get; internal set; }
+    public string? Scheme { get; internal set; }
 }
 
 public class NcxNapMap
@@ -54,7 +54,7 @@ public class NcxNapMap
     /// <summary>
     /// Populated only when an EPUB with NCX is read.
     /// </summary>
-    public XElement Dom { get; internal set; }
+    public XElement? Dom { get; internal set; }
     public IList<NcxNavPoint> NavPoints { get; internal set; } = new List<NcxNavPoint>();
 }
 
@@ -68,14 +68,14 @@ public class NcxNavPoint
         public static readonly XName ContentSrc = "src";
     }
 
-    public string Id { get; internal set; }
-    public string Class { get; internal set; }
+    public string? Id { get; internal set; }
+    public string? Class { get; internal set; }
     public int? PlayOrder { get; internal set; }
 
     // NavLabelText and ContentSrc are flattened elements for convenience.
     // In case <navLabel> or <content/> need to carry more data, then they should have a dedicated model created.
-    public string NavLabelText { get; internal set; }
-    public string ContentSrc { get; internal set; }
+    public string? NavLabelText { get; internal set; }
+    public string? ContentSrc { get; internal set; }
     public IList<NcxNavPoint> NavPoints { get; internal set; } = new List<NcxNavPoint>();
 
     public override string ToString()
@@ -94,14 +94,14 @@ public enum NcxPageTargetType
 
 public class NcxPageList
 {
-    public NcxNavInfo NavInfo { get; internal set; }
+    public NcxNavInfo? NavInfo { get; internal set; }
 
     public IList<NcxPageTarget> PageTargets { get; internal set; } = new List<NcxPageTarget>();
 }
 
 public class NcxNavInfo
 {
-    public string Text { get; internal set; }
+    public string? Text { get; internal set; }
 }
 
 public class NcxPageTarget
@@ -115,27 +115,27 @@ public class NcxPageTarget
         public static readonly XName ContentSrc = "src";
     }
 
-    public string Id { get; internal set; }
-    public string Value { get; internal set; }
-    public string Class { get; internal set; }
+    public string? Id { get; internal set; }
+    public string? Value { get; internal set; }
+    public string? Class { get; internal set; }
     public NcxPageTargetType? Type { get; internal set; }
-    public string NavLabelText { get; internal set; }
-    public string ContentSrc { get; internal set; }
+    public string? NavLabelText { get; internal set; }
+    public string? ContentSrc { get; internal set; }
 }
 
 public class NcxNavList
 {
-    public string Id { get; internal set; }
-    public string Class { get; internal set; }
-    public string Label { get; internal set; }
+    public string? Id { get; internal set; }
+    public string? Class { get; internal set; }
+    public string? Label { get; internal set; }
     public IList<NcxNavTarget> NavTargets { get; internal set; } = new List<NcxNavTarget>();
 }
 
 public class NcxNavTarget
 {
-    public string Id { get; internal set; }
-    public string Class { get; internal set; }
+    public string? Id { get; internal set; }
+    public string? Class { get; internal set; }
     public int? PlayOrder { get; internal set; }
-    public string Label { get; internal set; }
-    public string ContentSource { get; internal set; }
+    public string? Label { get; internal set; }
+    public string? ContentSource { get; internal set; }
 }
