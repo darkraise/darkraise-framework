@@ -18,7 +18,7 @@ public sealed class ImagingAssemblyTests
     private static readonly string[] AllowedGrants = ["Darkraise.Imaging.Testing", "Darkraise.Imaging.Tests"];
 
     // D-IM2: Windows system libraries only, never a third-party native library.
-    private static readonly string[] AllowedNativeLibraries = ["dwrite", "kernel32", "ole32", "shlwapi"];
+    private static readonly string[] AllowedNativeLibraries = ["dwrite", "ole32", "shlwapi"];
 
     // D-IM7
     [Fact]

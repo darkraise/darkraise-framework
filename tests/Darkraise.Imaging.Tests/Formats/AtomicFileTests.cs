@@ -9,6 +9,7 @@ namespace Darkraise.Imaging.Tests.Formats;
 [Collection("VerificationHooks")]
 public sealed class AtomicFileTests
 {
+    private static readonly byte[] Old = [1, 2, 3, 4];
     private static readonly byte[] New = [9, 8, 7, 6, 5];
 
     private static string NewPath() => Path.Combine(Path.GetTempPath(), $"darkraise-imaging-atomic-{Guid.NewGuid():N}.bin");
@@ -24,6 +25,65 @@ public sealed class AtomicFileTests
         );
 
     private static void Disarm() => VerificationHooks.ResetForTests(new Dictionary<string, string?>());
+
+    [Fact]
+    [Portable]
+    public void Replace_WithNoDestination_CreatesTheFile()
+    {
+        string path = NewPath();
+        try
+        {
+            AtomicFile.Replace(path, New, AtomicWriteChannel.Save, NewScope());
+
+            Assert.Equal(New, File.ReadAllBytes(path));
+            Assert.Empty(TempsOf(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    [Portable]
+    public void Replace_OverAnExistingFile_SwapsTheBytes()
+    {
+        string path = NewPath();
+        File.WriteAllBytes(path, Old);
+        try
+        {
+            AtomicFile.Replace(path, New, AtomicWriteChannel.Save, NewScope());
+
+            Assert.Equal(New, File.ReadAllBytes(path));
+            Assert.Empty(TempsOf(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    [Portable]
+    public void Replace_OnInjectedDiskFull_ThrowsDiskFull_AndLeavesTheOldFile()
+    {
+        string path = NewPath();
+        string scope = NewScope();
+        File.WriteAllBytes(path, Old);
+        Arm(scope, IoErrors.DiskFullError);
+        try
+        {
+            Assert.Throws<DiskFullException>(() => AtomicFile.Replace(path, New, AtomicWriteChannel.Save, scope));
+
+            Assert.Equal(Old, File.ReadAllBytes(path));
+            Assert.Empty(TempsOf(path));
+        }
+        finally
+        {
+            Disarm();
+            File.Delete(path);
+        }
+    }
 
     // ERROR_HANDLE_DISK_FULL (39): the second Windows code for a full disk, which the classifier adds.
     [Fact]
@@ -43,6 +103,26 @@ public sealed class AtomicFileTests
         finally
         {
             Disarm();
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Replace_OverAFileHeldExclusively_ThrowsFileInUse_AndLeavesIt()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "a Unix rename ignores the advisory lock on its destination");
+        string path = NewPath();
+        File.WriteAllBytes(path, Old);
+        try
+        {
+            using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                Assert.Throws<FileInUseException>(() => AtomicFile.Replace(path, New, AtomicWriteChannel.Save, NewScope()));
+
+            Assert.Equal(Old, File.ReadAllBytes(path));
+            Assert.Empty(TempsOf(path));
+        }
+        finally
+        {
             File.Delete(path);
         }
     }
