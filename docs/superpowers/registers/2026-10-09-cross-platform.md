@@ -1,7 +1,7 @@
 # Cross-platform restructuring programme
 
 **Source:** owner, 2026-10-08, framework session: the cross-platform overview agreed in chat, recorded in docs/superpowers/notes/2026-10-08-cross-platform-overview.md (items below quote its Specs, Open and Audit sections).
-**Covers:** docs/superpowers/specs/2026-10-09-cross-platform-1-platform-split-design.md, docs/superpowers/specs/2026-10-09-cross-platform-4-portable-imaging-design.md, docs/superpowers/specs/2026-10-10-cross-platform-2-core-warnings-design.md
+**Covers:** docs/superpowers/specs/2026-10-09-cross-platform-1-platform-split-design.md, docs/superpowers/specs/2026-10-09-cross-platform-4-portable-imaging-design.md, docs/superpowers/specs/2026-10-10-cross-platform-2-core-warnings-design.md, docs/superpowers/specs/2026-10-10-cross-platform-3-xunit-v3-design.md
 
 | # | Item | Assigned | Acceptance | State | Note |
 |---|---|---|---|---|---|
@@ -29,7 +29,7 @@
 | 22 | CHANGELOG CrashDump bullet line wider than its neighbours (spec 1 Task 7) | - | - | deferred | cosmetic |
 | 23 | Task reports quoted summaries instead of raw build/test output (spec 1 Tasks 1, 4, 8); brief sweep 6 did not parse in Git Bash | - | - | deferred | process notes; every claim was re-verified by the controller |
 | 24 | Spec 2: clean core to TreatWarningsAsErrors + AnalysisLevel latest-recommended (about 680 warnings on 2026-10-09) before the Imaging merge | docs/superpowers/plans/2026-10-10-cross-platform-2-core-warnings.md | spec 2 §6 | done | 2026-10-10 merged to local master at e9a3ab05 (fast-forward), not pushed; core strict build 0 diagnostics; suites green on the merged tree: core 2138 passed, Win32UI 11963 passed, imaging editor 2015 passed, 0 failed |
-| 25 | Spec 3: migrate Darkraise.Tests and Darkraise.Win32UI.Tests to xUnit v3 on Microsoft Testing Platform; one runner convention in tools/ keeping namespace sharding | - | - | open | owner ruling 2026-10-09 (one test stack); prerequisite of spec 4 plan 4c |
+| 25 | Spec 3: migrate Darkraise.Tests and Darkraise.Win32UI.Tests to xUnit v3 on Microsoft Testing Platform; one runner convention in tools/ keeping namespace sharding | docs/superpowers/specs/2026-10-10-cross-platform-3-xunit-v3-design.md | spec 3 §6 (item 10 as verify) | doing | spec written 2026-10-10: all four suites to xunit.v3 4.0.2 + MTP 2.5.1, one tools/test.sh, test-imaging.sh deleted |
 | 26 | Modder: drop the Darkraise.Imaging project reference and add UseWindowsImaging() where it creates an engine (spec 4 §7.2), merged with the framework branch of plan 4c | modder-repo session | spec 4 §10 item 7 | open | - |
 | 27 | Win32UI warning cleanup: TreatWarningsAsErrors + AnalysisLevel latest-recommended across Darkraise.Win32UI (own spec, count not yet measured) before spec 4 plan 4c | - | - | open | owner ruling 2026-10-09 after the spec 4 Fable review (m8): the moved WIC/DirectWrite code keeps its strict build |
 | 28 | Modder: add .UseWindowsImaging() to the EngineOptions at src/DarkraiseModder/Services/ImageEdit/ImagingHost.cs:44, merged together with the framework branch of spec 4 plan 4a (without it the modder's engine loses JPEG/TIFF/GIF and text) | modder-repo session | the modder opens a JPEG and renders a text layer against the merged framework | open | owed now, not at 4c: plan 4a merged to framework master 65d688b1 on 2026-10-10 (A6); the modder also needs RecordingSink.Begin(SizeI size, TileFormat format, int exifOrientation = 1) at ImageEditorTest.cs:1546 or it stops compiling (CS0535), plus .UseWindowsImaging() at ImagingHost.cs:44-45 |
@@ -79,3 +79,4 @@
 | 72 | FunctionCallExpression.EvaluateNot still returns object while EvaluateBoolean now returns bool (spec 2 Task 7) | - | - | deferred | cosmetic; no warning, no behaviour change |
 | 73 | csharpier skips files under the git-ignored .worktrees/ folder ("Checked 0 files"); pass --ignore-path with an empty file when formatting in a lane worktree (spec 2 lanes) | - | - | deferred | tooling gotcha, worked around in spec 2; recorded so later lane plans carry the workaround |
 | 74 | Spec 2 process notes: task reports paraphrased RED output or kept stale assumption lines (Tasks 2, 13, 16) | - | - | deferred | process notes; every claim was re-verified by the controller |
+| 75 | Remove the xUnit1051 suppression in tests/Directory.Build.props by passing TestContext.Current.CancellationToken (spec 3 §3.4) | - | - | deferred | owner ruling 2026-10-10: suppressed, the tests are short |
