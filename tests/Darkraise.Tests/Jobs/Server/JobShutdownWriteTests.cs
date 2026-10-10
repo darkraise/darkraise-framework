@@ -63,6 +63,12 @@ public sealed class JobShutdownWriteTests : IDisposable
         var updated = await _storage.GetJobAsync("shutdown-2");
         Assert.NotNull(updated);
         Assert.Equal(JobState.Enqueued, updated.State);
+
+        var history = await _storage.GetJobHistoryAsync("shutdown-2");
+        var processing = history.ToList().FindIndex(e => e.State == JobState.Processing);
+        var reEnqueued = history.ToList().FindIndex(e => e.Reason == "Re-enqueued due to server shutdown");
+        Assert.True(processing >= 0, "no Processing history entry was written for the claimed job");
+        Assert.True(reEnqueued > processing, "the shutdown re-enqueue entry must follow the Processing entry");
     }
 
     private static JobRecord NewJob(string id, JobState state) =>
