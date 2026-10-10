@@ -30,7 +30,9 @@ public sealed class PubProxyProvider : HttpProxyProviderBase
 
             var proxies = response
                 .Data.Where(p =>
-                    !string.IsNullOrEmpty(p.Ip) && int.TryParse(p.Port, out _) && !ProxyModel.IsPrivateOrReservedAddress(p.Ip!)
+                    !string.IsNullOrEmpty(p.Ip)
+                    && int.TryParse(p.Port, NumberStyles.Integer, CultureInfo.InvariantCulture, out _)
+                    && !ProxyModel.IsPrivateOrReservedAddress(p.Ip!)
                 )
                 .Select(p => new ProxyModel { Host = p.Ip!, Port = int.Parse(p.Port!, CultureInfo.InvariantCulture) })
                 .ToList();
