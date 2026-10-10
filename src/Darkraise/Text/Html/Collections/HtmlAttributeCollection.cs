@@ -9,7 +9,7 @@ namespace Darkraise.Text.Html.Collections;
 /// <see cref="HtmlElement"/>. Implements <see cref="IReadOnlyDictionary{TKey,TValue}"/> over
 /// attribute-name-to-value pairs so callers can use LINQ dictionary operations without allocating
 /// a separate dictionary.
-/// All mutation methods are thread-safe via an internal reader-writer lock.
+/// All mutation methods are thread-safe via an internal lock.
 /// </summary>
 public class HtmlAttributeCollection : IEnumerable<HtmlAttribute>, IReadOnlyDictionary<string, string>
 {
@@ -22,7 +22,7 @@ public class HtmlAttributeCollection : IEnumerable<HtmlAttribute>, IReadOnlyDict
     /// <summary>Insertion-ordered list of keys, used for stable enumeration.</summary>
     private readonly List<string> _order;
 
-    private readonly ReaderWriterLockSlim _lock;
+    private readonly Lock _lock;
 
     /// <summary>
     /// Gets or sets the element that owns this collection.
@@ -37,7 +37,7 @@ public class HtmlAttributeCollection : IEnumerable<HtmlAttribute>, IReadOnlyDict
     {
         _dict = new Dictionary<string, HtmlAttribute>(StringComparer.OrdinalIgnoreCase);
         _order = [];
-        _lock = new ReaderWriterLockSlim();
+        _lock = new Lock();
     }
 
     /// <summary>
@@ -49,7 +49,7 @@ public class HtmlAttributeCollection : IEnumerable<HtmlAttribute>, IReadOnlyDict
         ArgumentNullException.ThrowIfNull(attributes);
         _dict = new Dictionary<string, HtmlAttribute>(StringComparer.OrdinalIgnoreCase);
         _order = [];
-        _lock = new ReaderWriterLockSlim();
+        _lock = new Lock();
 
         foreach (var attr in attributes)
         {
@@ -71,14 +71,14 @@ public class HtmlAttributeCollection : IEnumerable<HtmlAttribute>, IReadOnlyDict
     {
         get
         {
-            _lock.EnterReadLock();
+            _lock.Enter();
             try
             {
                 return _dict.Count;
             }
             finally
             {
-                _lock.ExitReadLock();
+                _lock.Exit();
             }
         }
     }
@@ -88,14 +88,14 @@ public class HtmlAttributeCollection : IEnumerable<HtmlAttribute>, IReadOnlyDict
     {
         get
         {
-            _lock.EnterReadLock();
+            _lock.Enter();
             try
             {
                 return [.. _order];
             }
             finally
             {
-                _lock.ExitReadLock();
+                _lock.Exit();
             }
         }
     }
@@ -105,14 +105,14 @@ public class HtmlAttributeCollection : IEnumerable<HtmlAttribute>, IReadOnlyDict
     {
         get
         {
-            _lock.EnterReadLock();
+            _lock.Enter();
             try
             {
                 return _order.Select(k => _dict[k].Value).ToList();
             }
             finally
             {
-                _lock.ExitReadLock();
+                _lock.Exit();
             }
         }
     }
@@ -127,14 +127,14 @@ public class HtmlAttributeCollection : IEnumerable<HtmlAttribute>, IReadOnlyDict
     {
         get
         {
-            _lock.EnterReadLock();
+            _lock.Enter();
             try
             {
                 return _dict.TryGetValue(name, out var attr) ? attr.Value : null;
             }
             finally
             {
-                _lock.ExitReadLock();
+                _lock.Exit();
             }
         }
         set => Add(name, value ?? string.Empty);
@@ -145,14 +145,14 @@ public class HtmlAttributeCollection : IEnumerable<HtmlAttribute>, IReadOnlyDict
     {
         get
         {
-            _lock.EnterReadLock();
+            _lock.Enter();
             try
             {
                 return _dict[key].Value;
             }
             finally
             {
-                _lock.ExitReadLock();
+                _lock.Exit();
             }
         }
     }
@@ -172,7 +172,7 @@ public class HtmlAttributeCollection : IEnumerable<HtmlAttribute>, IReadOnlyDict
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
 
-        _lock.EnterWriteLock();
+        _lock.Enter();
         try
         {
             if (_dict.TryGetValue(name, out var existing))
@@ -188,7 +188,7 @@ public class HtmlAttributeCollection : IEnumerable<HtmlAttribute>, IReadOnlyDict
         }
         finally
         {
-            _lock.ExitWriteLock();
+            _lock.Exit();
         }
     }
 
@@ -213,7 +213,7 @@ public class HtmlAttributeCollection : IEnumerable<HtmlAttribute>, IReadOnlyDict
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
 
-        _lock.EnterWriteLock();
+        _lock.Enter();
         try
         {
             if (!_dict.Remove(name, out _))
@@ -227,14 +227,14 @@ public class HtmlAttributeCollection : IEnumerable<HtmlAttribute>, IReadOnlyDict
         }
         finally
         {
-            _lock.ExitWriteLock();
+            _lock.Exit();
         }
     }
 
     /// <summary>Removes all attributes from the collection.</summary>
     public void Clear()
     {
-        _lock.EnterWriteLock();
+        _lock.Enter();
         try
         {
             _dict.Clear();
@@ -242,7 +242,7 @@ public class HtmlAttributeCollection : IEnumerable<HtmlAttribute>, IReadOnlyDict
         }
         finally
         {
-            _lock.ExitWriteLock();
+            _lock.Exit();
         }
     }
 
@@ -256,14 +256,14 @@ public class HtmlAttributeCollection : IEnumerable<HtmlAttribute>, IReadOnlyDict
     /// <param name="name">The attribute name to look for.</param>
     public bool ContainsKey(string name)
     {
-        _lock.EnterReadLock();
+        _lock.Enter();
         try
         {
             return _dict.ContainsKey(name);
         }
         finally
         {
-            _lock.ExitReadLock();
+            _lock.Exit();
         }
     }
 
@@ -278,7 +278,7 @@ public class HtmlAttributeCollection : IEnumerable<HtmlAttribute>, IReadOnlyDict
     /// <returns><see langword="true"/> if the attribute exists; otherwise <see langword="false"/>.</returns>
     public bool TryGetValue(string name, [MaybeNullWhen(false)] out string value)
     {
-        _lock.EnterReadLock();
+        _lock.Enter();
         try
         {
             if (_dict.TryGetValue(name, out var attr))
@@ -291,7 +291,7 @@ public class HtmlAttributeCollection : IEnumerable<HtmlAttribute>, IReadOnlyDict
         }
         finally
         {
-            _lock.ExitReadLock();
+            _lock.Exit();
         }
     }
 
@@ -302,14 +302,14 @@ public class HtmlAttributeCollection : IEnumerable<HtmlAttribute>, IReadOnlyDict
     /// <param name="name">The attribute name (case-insensitive).</param>
     public HtmlAttribute? GetAttribute(string name)
     {
-        _lock.EnterReadLock();
+        _lock.Enter();
         try
         {
             return _dict.TryGetValue(name, out var attr) ? attr : null;
         }
         finally
         {
-            _lock.ExitReadLock();
+            _lock.Exit();
         }
     }
 
@@ -322,7 +322,7 @@ public class HtmlAttributeCollection : IEnumerable<HtmlAttribute>, IReadOnlyDict
     /// </summary>
     public IEnumerator<HtmlAttribute> GetEnumerator()
     {
-        _lock.EnterReadLock();
+        _lock.Enter();
         List<HtmlAttribute> snapshot;
         try
         {
@@ -330,7 +330,7 @@ public class HtmlAttributeCollection : IEnumerable<HtmlAttribute>, IReadOnlyDict
         }
         finally
         {
-            _lock.ExitReadLock();
+            _lock.Exit();
         }
 
         return snapshot.GetEnumerator();
@@ -345,7 +345,7 @@ public class HtmlAttributeCollection : IEnumerable<HtmlAttribute>, IReadOnlyDict
     /// </summary>
     IEnumerator<KeyValuePair<string, string>> IEnumerable<KeyValuePair<string, string>>.GetEnumerator()
     {
-        _lock.EnterReadLock();
+        _lock.Enter();
         List<KeyValuePair<string, string>> snapshot;
         try
         {
@@ -353,7 +353,7 @@ public class HtmlAttributeCollection : IEnumerable<HtmlAttribute>, IReadOnlyDict
         }
         finally
         {
-            _lock.ExitReadLock();
+            _lock.Exit();
         }
 
         return snapshot.GetEnumerator();

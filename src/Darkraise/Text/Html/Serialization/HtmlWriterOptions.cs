@@ -33,7 +33,7 @@ public sealed class HtmlWriterOptions
     /// <c>&lt;style&gt;</c>) and inside elements that contain only inline content,
     /// so that whitespace-sensitive rendering is not affected.
     /// </remarks>
-    public bool Indent { get; init; } = false;
+    public bool Indent { get; init; }
 
     /// <summary>
     /// Gets or sets the character used to build a single indent unit.
@@ -67,7 +67,7 @@ public sealed class HtmlWriterOptions
     /// such as <c>&lt;br /&gt;</c> instead of <c>&lt;br&gt;</c>.
     /// Defaults to <see langword="false"/> (HTML5 style).
     /// </summary>
-    public bool SelfCloseVoidElements { get; init; } = false;
+    public bool SelfCloseVoidElements { get; init; }
 
     // -------------------------------------------------------------------------
     // Attributes
@@ -89,7 +89,7 @@ public sealed class HtmlWriterOptions
     /// are emitted in the order they appear in the element's attribute collection.
     /// Defaults to <see langword="false"/>.
     /// </summary>
-    public bool SortAttributes { get; init; } = false;
+    public bool SortAttributes { get; init; }
 
     // -------------------------------------------------------------------------
     // Encoding
@@ -117,7 +117,7 @@ public sealed class HtmlWriterOptions
     /// This option only affects elements whose end tags are explicitly listed as optional
     /// by HTML5. Mandatory end tags are always emitted.
     /// </remarks>
-    public bool OmitOptionalTags { get; init; } = false;
+    public bool OmitOptionalTags { get; init; }
 
     // -------------------------------------------------------------------------
     // Validation

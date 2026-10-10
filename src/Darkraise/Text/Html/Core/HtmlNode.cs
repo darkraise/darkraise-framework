@@ -145,10 +145,7 @@ public abstract class HtmlNode
     /// <exception cref="HtmlDomException">When <paramref name="newChild"/> is this node or an ancestor.</exception>
     public HtmlNode AppendChild(HtmlNode newChild)
     {
-        if (newChild is null)
-        {
-            throw new ArgumentNullException(nameof(newChild));
-        }
+        ArgumentNullException.ThrowIfNull(newChild);
 
         ValidateInsertion(newChild);
         newChild._parentNode?.RemoveChild(newChild);
@@ -183,10 +180,7 @@ public abstract class HtmlNode
     /// <returns>The inserted node.</returns>
     public HtmlNode InsertBefore(HtmlNode newChild, HtmlNode? referenceChild)
     {
-        if (newChild is null)
-        {
-            throw new ArgumentNullException(nameof(newChild));
-        }
+        ArgumentNullException.ThrowIfNull(newChild);
 
         if (referenceChild is null)
         {
@@ -229,10 +223,7 @@ public abstract class HtmlNode
     /// <exception cref="HtmlDomException">When <paramref name="child"/> is not a child of this node.</exception>
     public HtmlNode RemoveChild(HtmlNode child)
     {
-        if (child is null)
-        {
-            throw new ArgumentNullException(nameof(child));
-        }
+        ArgumentNullException.ThrowIfNull(child);
 
         if (!ReferenceEquals(child._parentNode, this))
         {
@@ -275,15 +266,9 @@ public abstract class HtmlNode
     /// <returns>The removed old child.</returns>
     public HtmlNode ReplaceChild(HtmlNode newChild, HtmlNode oldChild)
     {
-        if (newChild is null)
-        {
-            throw new ArgumentNullException(nameof(newChild));
-        }
+        ArgumentNullException.ThrowIfNull(newChild);
 
-        if (oldChild is null)
-        {
-            throw new ArgumentNullException(nameof(oldChild));
-        }
+        ArgumentNullException.ThrowIfNull(oldChild);
 
         if (!ReferenceEquals(oldChild._parentNode, this))
         {

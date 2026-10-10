@@ -85,10 +85,7 @@ public sealed class HtmlParser
     /// <exception cref="ArgumentNullException">When <paramref name="stream"/> is <see langword="null"/>.</exception>
     public static HtmlDocument Parse(Stream stream, Encoding? encoding = null, HtmlParserOptions? options = null)
     {
-        if (stream is null)
-        {
-            throw new ArgumentNullException(nameof(stream));
-        }
+        ArgumentNullException.ThrowIfNull(stream);
 
         var effectiveOptions = options ?? DefaultOptions;
         var html = ReadStream(stream, encoding, effectiveOptions);
@@ -114,10 +111,7 @@ public sealed class HtmlParser
     /// <exception cref="FileNotFoundException">When the file at <paramref name="path"/> does not exist.</exception>
     public static HtmlDocument ParseFile(string path, Encoding? encoding = null, HtmlParserOptions? options = null)
     {
-        if (path is null)
-        {
-            throw new ArgumentNullException(nameof(path));
-        }
+        ArgumentNullException.ThrowIfNull(path);
 
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         return Parse(stream, encoding, options);
@@ -195,10 +189,7 @@ public sealed class HtmlParser
         CancellationToken cancellationToken = default
     )
     {
-        if (stream is null)
-        {
-            throw new ArgumentNullException(nameof(stream));
-        }
+        ArgumentNullException.ThrowIfNull(stream);
 
         var effectiveOptions = options ?? DefaultOptions;
         var html = await ReadStreamAsync(stream, encoding, effectiveOptions, cancellationToken).ConfigureAwait(false);
@@ -232,10 +223,7 @@ public sealed class HtmlParser
         CancellationToken cancellationToken = default
     )
     {
-        if (path is null)
-        {
-            throw new ArgumentNullException(nameof(path));
-        }
+        ArgumentNullException.ThrowIfNull(path);
 
         await using var stream = new FileStream(
             path,

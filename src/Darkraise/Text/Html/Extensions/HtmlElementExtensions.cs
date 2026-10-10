@@ -28,15 +28,9 @@ public static class HtmlElementExtensions
     /// </exception>
     public static bool HasClass(this HtmlElement element, string className)
     {
-        if (element is null)
-        {
-            throw new ArgumentNullException(nameof(element));
-        }
+        ArgumentNullException.ThrowIfNull(element);
 
-        if (className is null)
-        {
-            throw new ArgumentNullException(nameof(className));
-        }
+        ArgumentNullException.ThrowIfNull(className);
 
         return Array.IndexOf(element.ClassList, className) >= 0;
     }
@@ -52,15 +46,9 @@ public static class HtmlElementExtensions
     /// </exception>
     public static void AddClass(this HtmlElement element, string className)
     {
-        if (element is null)
-        {
-            throw new ArgumentNullException(nameof(element));
-        }
+        ArgumentNullException.ThrowIfNull(element);
 
-        if (className is null)
-        {
-            throw new ArgumentNullException(nameof(className));
-        }
+        ArgumentNullException.ThrowIfNull(className);
 
         if (HasClass(element, className))
         {
@@ -82,15 +70,9 @@ public static class HtmlElementExtensions
     /// </exception>
     public static void RemoveClass(this HtmlElement element, string className)
     {
-        if (element is null)
-        {
-            throw new ArgumentNullException(nameof(element));
-        }
+        ArgumentNullException.ThrowIfNull(element);
 
-        if (className is null)
-        {
-            throw new ArgumentNullException(nameof(className));
-        }
+        ArgumentNullException.ThrowIfNull(className);
 
         var classList = element.ClassList;
         if (classList.Length == 0)
@@ -112,15 +94,9 @@ public static class HtmlElementExtensions
     /// </exception>
     public static void ToggleClass(this HtmlElement element, string className)
     {
-        if (element is null)
-        {
-            throw new ArgumentNullException(nameof(element));
-        }
+        ArgumentNullException.ThrowIfNull(element);
 
-        if (className is null)
-        {
-            throw new ArgumentNullException(nameof(className));
-        }
+        ArgumentNullException.ThrowIfNull(className);
 
         if (HasClass(element, className))
         {
@@ -148,15 +124,9 @@ public static class HtmlElementExtensions
     /// </exception>
     public static string? Data(this HtmlElement element, string key)
     {
-        if (element is null)
-        {
-            throw new ArgumentNullException(nameof(element));
-        }
+        ArgumentNullException.ThrowIfNull(element);
 
-        if (key is null)
-        {
-            throw new ArgumentNullException(nameof(key));
-        }
+        ArgumentNullException.ThrowIfNull(key);
 
         return element.GetAttributeValue($"{DataAttributePrefix}{key}");
     }
@@ -173,20 +143,11 @@ public static class HtmlElementExtensions
     /// </exception>
     public static void Data(this HtmlElement element, string key, string value)
     {
-        if (element is null)
-        {
-            throw new ArgumentNullException(nameof(element));
-        }
+        ArgumentNullException.ThrowIfNull(element);
 
-        if (key is null)
-        {
-            throw new ArgumentNullException(nameof(key));
-        }
+        ArgumentNullException.ThrowIfNull(key);
 
-        if (value is null)
-        {
-            throw new ArgumentNullException(nameof(value));
-        }
+        ArgumentNullException.ThrowIfNull(value);
 
         element.SetAttribute($"{DataAttributePrefix}{key}", value);
     }
@@ -203,10 +164,7 @@ public static class HtmlElementExtensions
     /// <exception cref="ArgumentNullException">When <paramref name="element"/> is <see langword="null"/>.</exception>
     public static string Html(this HtmlElement element)
     {
-        if (element is null)
-        {
-            throw new ArgumentNullException(nameof(element));
-        }
+        ArgumentNullException.ThrowIfNull(element);
 
         return element.InnerHtml;
     }
@@ -222,15 +180,9 @@ public static class HtmlElementExtensions
     /// </exception>
     public static void Html(this HtmlElement element, string html)
     {
-        if (element is null)
-        {
-            throw new ArgumentNullException(nameof(element));
-        }
+        ArgumentNullException.ThrowIfNull(element);
 
-        if (html is null)
-        {
-            throw new ArgumentNullException(nameof(html));
-        }
+        ArgumentNullException.ThrowIfNull(html);
 
         // Remove all existing children.
         Empty(element);
@@ -261,10 +213,7 @@ public static class HtmlElementExtensions
     /// <exception cref="ArgumentNullException">When <paramref name="element"/> is <see langword="null"/>.</exception>
     public static string Text(this HtmlElement element)
     {
-        if (element is null)
-        {
-            throw new ArgumentNullException(nameof(element));
-        }
+        ArgumentNullException.ThrowIfNull(element);
 
         return element.InnerText;
     }
@@ -280,15 +229,9 @@ public static class HtmlElementExtensions
     /// </exception>
     public static void Text(this HtmlElement element, string text)
     {
-        if (element is null)
-        {
-            throw new ArgumentNullException(nameof(element));
-        }
+        ArgumentNullException.ThrowIfNull(element);
 
-        if (text is null)
-        {
-            throw new ArgumentNullException(nameof(text));
-        }
+        ArgumentNullException.ThrowIfNull(text);
 
         Empty(element);
 
@@ -317,15 +260,9 @@ public static class HtmlElementExtensions
     /// </exception>
     public static string? Attr(this HtmlElement element, string name)
     {
-        if (element is null)
-        {
-            throw new ArgumentNullException(nameof(element));
-        }
+        ArgumentNullException.ThrowIfNull(element);
 
-        if (name is null)
-        {
-            throw new ArgumentNullException(nameof(name));
-        }
+        ArgumentNullException.ThrowIfNull(name);
 
         return element.GetAttributeValue(name);
     }
@@ -342,20 +279,11 @@ public static class HtmlElementExtensions
     /// </exception>
     public static void Attr(this HtmlElement element, string name, string value)
     {
-        if (element is null)
-        {
-            throw new ArgumentNullException(nameof(element));
-        }
+        ArgumentNullException.ThrowIfNull(element);
 
-        if (name is null)
-        {
-            throw new ArgumentNullException(nameof(name));
-        }
+        ArgumentNullException.ThrowIfNull(name);
 
-        if (value is null)
-        {
-            throw new ArgumentNullException(nameof(value));
-        }
+        ArgumentNullException.ThrowIfNull(value);
 
         element.SetAttribute(name, value);
     }
@@ -380,15 +308,9 @@ public static class HtmlElementExtensions
     /// </exception>
     public static void Wrap(this HtmlElement element, HtmlElement wrapper)
     {
-        if (element is null)
-        {
-            throw new ArgumentNullException(nameof(element));
-        }
+        ArgumentNullException.ThrowIfNull(element);
 
-        if (wrapper is null)
-        {
-            throw new ArgumentNullException(nameof(wrapper));
-        }
+        ArgumentNullException.ThrowIfNull(wrapper);
 
         var parent =
             element.ParentNode ?? throw new InvalidOperationException("Cannot wrap a detached element (it has no parent).");
@@ -411,10 +333,7 @@ public static class HtmlElementExtensions
     /// <exception cref="InvalidOperationException">When <paramref name="element"/> has no parent.</exception>
     public static void Unwrap(this HtmlElement element)
     {
-        if (element is null)
-        {
-            throw new ArgumentNullException(nameof(element));
-        }
+        ArgumentNullException.ThrowIfNull(element);
 
         var parent =
             element.ParentNode ?? throw new InvalidOperationException("Cannot unwrap a detached element (it has no parent).");
@@ -437,10 +356,7 @@ public static class HtmlElementExtensions
     /// <exception cref="ArgumentNullException">When <paramref name="element"/> is <see langword="null"/>.</exception>
     public static void Empty(this HtmlElement element)
     {
-        if (element is null)
-        {
-            throw new ArgumentNullException(nameof(element));
-        }
+        ArgumentNullException.ThrowIfNull(element);
 
         // Walk the live list via stable next-sibling links.
         var child = element.FirstChild;
@@ -463,15 +379,9 @@ public static class HtmlElementExtensions
     /// <exception cref="InvalidOperationException">When <paramref name="element"/> has no parent.</exception>
     public static void ReplaceWith(this HtmlElement element, HtmlNode replacement)
     {
-        if (element is null)
-        {
-            throw new ArgumentNullException(nameof(element));
-        }
+        ArgumentNullException.ThrowIfNull(element);
 
-        if (replacement is null)
-        {
-            throw new ArgumentNullException(nameof(replacement));
-        }
+        ArgumentNullException.ThrowIfNull(replacement);
 
         var parent =
             element.ParentNode ?? throw new InvalidOperationException("Cannot replace a detached element (it has no parent).");
