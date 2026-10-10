@@ -316,11 +316,10 @@ public class EpubWriter
         // Remove all images except the cover.
         // I can't think of a case where this is a bad idea.
         var coverPath = Opf.FindCoverPath();
+        // Every manifest item this assembly creates has a media type.
         foreach (
             var item in Opf
-                .Manifest.Items.Where(e =>
-                    e.MediaType?.StartsWith("image/", StringComparison.Ordinal) == true && e.Href != coverPath
-                )
+                .Manifest.Items.Where(e => e.MediaType!.StartsWith("image/", StringComparison.Ordinal) && e.Href != coverPath)
                 .ToList()
         )
         {
