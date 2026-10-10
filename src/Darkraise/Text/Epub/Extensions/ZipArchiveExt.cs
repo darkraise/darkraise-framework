@@ -33,7 +33,7 @@ public static class ZipArchiveExt
         return entry ?? throw new EpubParseException($"{entryName} file not found in archive.");
     }
 
-    public static ZipArchiveEntry TryGetEntryImproved(this ZipArchive archive, string entryName)
+    public static ZipArchiveEntry? TryGetEntryImproved(this ZipArchive archive, string entryName)
     {
         // The zip specs says all file paths in an archive should be relative.
         // That is, they should not include a leading '/' character.

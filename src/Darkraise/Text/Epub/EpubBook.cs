@@ -12,25 +12,31 @@ public class EpubBook
     /// <summary>
     /// Read-only raw epub format structures.
     /// </summary>
-    public EpubFormat Format { get; internal set; }
+    // Always set by EpubPackage.Materialize.
+    public EpubFormat Format { get; internal set; } = null!;
 
-    public string Title => Format.Opf.Metadata.Titles.FirstOrDefault();
+    public string? Title => Opf.Metadata.Titles.FirstOrDefault();
 
-    public IEnumerable<string> Authors => Format.Opf.Metadata.Creators.Select(creator => creator.Text);
+    public IEnumerable<string> Authors => Opf.Metadata.Creators.Select(creator => creator.Text);
 
     /// <summary>
     /// All files within the EPUB.
     /// </summary>
-    public EpubResources Resources { get; internal set; }
+    // Always set by EpubPackage.Materialize.
+    public EpubResources Resources { get; internal set; } = null!;
 
     /// <summary>
     /// EPUB format specific resources.
     /// </summary>
-    public EpubSpecialResources SpecialResources { get; internal set; }
+    // Always set by EpubPackage.Materialize.
+    public EpubSpecialResources SpecialResources { get; internal set; } = null!;
 
-    public byte[] CoverImage { get; internal set; }
+    public byte[]? CoverImage { get; internal set; }
 
-    public IList<EpubChapter> TableOfContents { get; internal set; }
+    public IList<EpubChapter> TableOfContents { get; internal set; } = [];
+
+    // Always set by OpfReader.Read when the book is materialized.
+    private OpfDocument Opf => Format.Opf!;
 
     public string ToPlainText()
     {
@@ -46,15 +52,15 @@ public class EpubBook
 
 public class EpubChapter
 {
-    public string Id { get; set; }
-    public string AbsolutePath { get; set; }
-    public string RelativePath { get; set; }
-    public string HashLocation { get; set; }
-    public string Title { get; set; }
+    public string? Id { get; set; }
+    public string? AbsolutePath { get; set; }
+    public string? RelativePath { get; set; }
+    public string? HashLocation { get; set; }
+    public string? Title { get; set; }
 
-    public EpubChapter Parent { get; set; }
-    public EpubChapter Previous { get; set; }
-    public EpubChapter Next { get; set; }
+    public EpubChapter? Parent { get; set; }
+    public EpubChapter? Previous { get; set; }
+    public EpubChapter? Next { get; set; }
     public IList<EpubChapter> SubChapters { get; set; } = new List<EpubChapter>();
 
     public override string ToString()
@@ -79,18 +85,20 @@ public class EpubResources
 
 public class EpubSpecialResources
 {
-    public EpubTextFile Ocf { get; internal set; }
-    public EpubTextFile Opf { get; internal set; }
+    // Always set by EpubPackage.Materialize.
+    public EpubTextFile Ocf { get; internal set; } = null!;
+    public EpubTextFile Opf { get; internal set; } = null!;
     public IList<EpubTextFile> HtmlInReadingOrder { get; internal set; } = new List<EpubTextFile>();
 }
 
 public abstract class EpubFile
 {
-    public string AbsolutePath { get; set; }
-    public string Href { get; set; }
+    // Set by every code path that creates an EpubFile.
+    public string AbsolutePath { get; set; } = null!;
+    public string Href { get; set; } = null!;
     public EpubContentType ContentType { get; set; }
-    public string MimeType { get; set; }
-    public byte[] Content { get; set; }
+    public string MimeType { get; set; } = null!;
+    public byte[] Content { get; set; } = null!;
 }
 
 public class EpubByteFile : EpubFile

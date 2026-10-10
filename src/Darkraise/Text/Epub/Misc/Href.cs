@@ -5,9 +5,9 @@ namespace Darkraise.Text.Epub;
 internal class Href
 {
     public readonly string Path;
-    public readonly string HashLocation;
+    public readonly string? HashLocation;
 
-    public Href(string href)
+    public Href(string? href)
     {
         if (string.IsNullOrWhiteSpace(href))
         {

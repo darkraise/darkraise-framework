@@ -30,9 +30,9 @@ public class NavHead
     /// <summary>
     /// Instantiated only when the EPUB was read.
     /// </summary>
-    internal XElement Dom { get; set; }
+    internal XElement? Dom { get; set; }
 
-    public string Title { get; internal set; }
+    public string? Title { get; internal set; }
     public IList<NavHeadLink> Links { get; internal set; } = new List<NavHeadLink>();
     public IList<NavMeta> Metas { get; internal set; } = new List<NavMeta>();
 }
@@ -49,12 +49,12 @@ public class NavHeadLink
         public static readonly XName Media = "media";
     }
 
-    public string Href { get; internal set; }
-    public string Rel { get; internal set; }
-    public string Type { get; internal set; }
-    public string Class { get; internal set; }
-    public string Title { get; internal set; }
-    public string Media { get; internal set; }
+    public string? Href { get; internal set; }
+    public string? Rel { get; internal set; }
+    public string? Type { get; internal set; }
+    public string? Class { get; internal set; }
+    public string? Title { get; internal set; }
+    public string? Media { get; internal set; }
 }
 
 public class NavMeta
@@ -66,9 +66,9 @@ public class NavMeta
         public static readonly XName Charset = "charset";
     }
 
-    public string Name { get; internal set; }
-    public string Content { get; internal set; }
-    public string Charset { get; internal set; }
+    public string? Name { get; internal set; }
+    public string? Content { get; internal set; }
+    public string? Charset { get; internal set; }
 }
 
 public class NavBody
@@ -76,7 +76,7 @@ public class NavBody
     /// <summary>
     /// Instantiated only when the EPUB was read.
     /// </summary>
-    internal XElement Dom { get; set; }
+    internal XElement? Dom { get; set; }
 
     public IList<NavNav> Navs { get; internal set; } = new List<NavNav>();
 }
@@ -101,10 +101,10 @@ public class NavNav
     /// <summary>
     /// Instantiated only when the EPUB was read.
     /// </summary>
-    internal XElement Dom { get; set; }
+    internal XElement? Dom { get; set; }
 
-    public string Type { get; internal set; }
-    public string Id { get; internal set; }
-    public string Class { get; internal set; }
-    public string Hidden { get; internal set; }
+    public string? Type { get; internal set; }
+    public string? Id { get; internal set; }
+    public string? Class { get; internal set; }
+    public string? Hidden { get; internal set; }
 }
