@@ -51,16 +51,17 @@ internal static class NavReader
             Body = new NavBody
             {
                 Dom = body,
-                Navs = body
-                    ?.Descendants(ns + NavElements.Nav)
-                    .AsObjectList(elem => new NavNav
-                    {
-                        Dom = elem,
-                        Id = elem.Attribute(NavNav.Attributes.Id)?.Value,
-                        Class = elem.Attribute(NavNav.Attributes.Class)?.Value,
-                        Hidden = elem.Attribute(NavNav.Attributes.Hidden)?.Value,
-                        Type = elem.Attribute(NavNav.Attributes.Type)?.Value,
-                    }),
+                Navs =
+                    body?.Descendants(ns + NavElements.Nav)
+                        .AsObjectList(elem => new NavNav
+                        {
+                            Dom = elem,
+                            Id = elem.Attribute(NavNav.Attributes.Id)?.Value,
+                            Class = elem.Attribute(NavNav.Attributes.Class)?.Value,
+                            Hidden = elem.Attribute(NavNav.Attributes.Hidden)?.Value,
+                            Type = elem.Attribute(NavNav.Attributes.Type)?.Value,
+                        })
+                    ?? [],
             },
         };
 

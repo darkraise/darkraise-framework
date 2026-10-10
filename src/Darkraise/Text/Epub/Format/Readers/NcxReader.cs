@@ -22,15 +22,16 @@ internal static class NcxReader
 
         var ncx = new NcxDocument
         {
-            Meta = xml
-                .Root.Element(NcxElements.Head)
-                ?.Elements(NcxElements.Meta)
-                .AsObjectList(elem => new NcxMeta
-                {
-                    Name = (string)elem.Attribute(NcxMeta.Attributes.Name),
-                    Content = (string)elem.Attribute(NcxMeta.Attributes.Content),
-                    Scheme = (string)elem.Attribute(NcxMeta.Attributes.Scheme),
-                }),
+            Meta =
+                xml.Root.Element(NcxElements.Head)
+                    ?.Elements(NcxElements.Meta)
+                    .AsObjectList(elem => new NcxMeta
+                    {
+                        Name = (string?)elem.Attribute(NcxMeta.Attributes.Name),
+                        Content = (string?)elem.Attribute(NcxMeta.Attributes.Content),
+                        Scheme = (string?)elem.Attribute(NcxMeta.Attributes.Scheme),
+                    })
+                ?? [],
             DocTitle = xml.Root.Element(NcxElements.DocTitle)?.Element(NcxElements.Text)?.Value,
             DocAuthor = xml.Root.Element(NcxElements.DocAuthor)?.Element(NcxElements.Text)?.Value,
             NavMap = new NcxNapMap
@@ -49,16 +50,14 @@ internal static class NcxReader
                             .Elements(NcxElements.PageTarget)
                             .AsObjectList(elem => new NcxPageTarget
                             {
-                                Id = (string)elem.Attribute(NcxPageTarget.Attributes.Id),
-                                Class = (string)elem.Attribute(NcxPageTarget.Attributes.Class),
-                                Value = (string)elem.Attribute(NcxPageTarget.Attributes.Value),
-                                Type = (NcxPageTargetType?)(
-                                    elem.Attribute(NcxPageTarget.Attributes.Type) == null
-                                        ? null
-                                        : Enum.Parse(typeof(NcxPageTargetType), (string)elem.Attribute("type"), true)
-                                ),
+                                Id = (string?)elem.Attribute(NcxPageTarget.Attributes.Id),
+                                Class = (string?)elem.Attribute(NcxPageTarget.Attributes.Class),
+                                Value = (string?)elem.Attribute(NcxPageTarget.Attributes.Value),
+                                Type = elem.Attribute(NcxPageTarget.Attributes.Type) is { } typeAttribute
+                                    ? Enum.Parse<NcxPageTargetType>(typeAttribute.Value, true)
+                                    : null,
                                 NavLabelText = elem.Element(NcxElements.NavLabel)?.Element(NcxElements.Text)?.Value,
-                                ContentSrc = (string)
+                                ContentSrc = (string?)
                                     elem.Element(NcxElements.Content)?.Attribute(NcxPageTarget.Attributes.ContentSrc),
                             }),
                     },
@@ -67,18 +66,18 @@ internal static class NcxReader
                     ? null
                     : new NcxNavList
                     {
-                        Id = (string)navList.Attribute("id"),
-                        Class = (string)navList.Attribute("class"),
+                        Id = (string?)navList.Attribute("id"),
+                        Class = (string?)navList.Attribute("class"),
                         Label = navList.Element(NcxElements.NavLabel)?.Element(NcxElements.Text)?.Value,
                         NavTargets = navList
                             .Elements(NcxElements.NavTarget)
                             .AsObjectList(elem => new NcxNavTarget
                             {
-                                Id = (string)elem.Attribute("id"),
-                                Class = (string)elem.Attribute("class"),
+                                Id = (string?)elem.Attribute("id"),
+                                Class = (string?)elem.Attribute("class"),
                                 Label = navList.Element(NcxElements.NavLabel)?.Element(NcxElements.Text)?.Value,
                                 PlayOrder = (int?)elem.Attribute("playOrder"),
-                                ContentSource = (string)elem.Element(NcxElements.Content)?.Attribute("src"),
+                                ContentSource = (string?)elem.Element(NcxElements.Content)?.Attribute("src"),
                             }),
                     },
         };
@@ -92,10 +91,10 @@ internal static class NcxReader
             : element.Name != NcxElements.NavPoint ? throw new ArgumentException("The element is not <navPoint>", nameof(element))
             : new NcxNavPoint
             {
-                Id = (string)element.Attribute(NcxNavPoint.Attributes.Id),
-                Class = (string)element.Attribute(NcxNavPoint.Attributes.Class),
+                Id = (string?)element.Attribute(NcxNavPoint.Attributes.Id),
+                Class = (string?)element.Attribute(NcxNavPoint.Attributes.Class),
                 NavLabelText = element.Element(NcxElements.NavLabel)?.Element(NcxElements.Text)?.Value,
-                ContentSrc = (string)element.Element(NcxElements.Content)?.Attribute(NcxNavPoint.Attributes.ContentSrc),
+                ContentSrc = (string?)element.Element(NcxElements.Content)?.Attribute(NcxNavPoint.Attributes.ContentSrc),
                 PlayOrder = (int?)element.Attribute(NcxNavPoint.Attributes.PlayOrder),
                 NavPoints = element.Elements(NcxElements.NavPoint).AsObjectList(ReadNavPoint),
             };
