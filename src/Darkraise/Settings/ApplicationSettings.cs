@@ -16,6 +16,11 @@ namespace Darkraise.Settings;
 /// interface deliberately carries no trim/AOT attributes; the reflection here is suppressed locally instead.
 /// </remarks>
 /// <typeparam name="TSettings">The settings type.</typeparam>
+[SuppressMessage(
+    "Design",
+    "CA1001:Types that own disposable fields should be disposable",
+    Justification = "The SemaphoreSlim(1, 1) never touches AvailableWaitHandle, so it owns no unmanaged handle."
+)]
 public class ApplicationSettings<TSettings> : IApplicationSettings<TSettings>
     where TSettings : new()
 {

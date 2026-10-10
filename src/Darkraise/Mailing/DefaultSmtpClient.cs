@@ -431,28 +431,29 @@ public sealed class DefaultSmtpClient(SmtpOptions options) : IEmailClient
                 .Append("\r\n");
 
         sb.Append("Subject: ").Append(EncodeHeaderValue(message.Subject)).Append("\r\n");
-        sb.Append($"Date: {DateTime.UtcNow:R}").Append("\r\n");
-        sb.Append($"Message-ID: <{Guid.NewGuid():N}@{options.Host}>").Append("\r\n");
+        sb.Append(CultureInfo.InvariantCulture, $"Date: {DateTime.UtcNow:R}").Append("\r\n");
+        sb.Append(CultureInfo.InvariantCulture, $"Message-ID: <{Guid.NewGuid():N}@{options.Host}>").Append("\r\n");
         sb.Append("MIME-Version: 1.0").Append("\r\n");
 
         if (message.IsBodyHtml)
         {
-            sb.Append($"Content-Type: multipart/alternative; boundary=\"{boundary}\"").Append("\r\n");
+            sb.Append(CultureInfo.InvariantCulture, $"Content-Type: multipart/alternative; boundary=\"{boundary}\"")
+                .Append("\r\n");
             sb.Append("\r\n");
 
-            sb.Append($"--{boundary}").Append("\r\n");
+            sb.Append(CultureInfo.InvariantCulture, $"--{boundary}").Append("\r\n");
             sb.Append("Content-Type: text/plain; charset=utf-8").Append("\r\n");
             sb.Append("Content-Transfer-Encoding: base64").Append("\r\n");
             sb.Append("\r\n");
             sb.Append(ToBase64Wrapped(StripHtml(message.Body))).Append("\r\n");
 
-            sb.Append($"--{boundary}").Append("\r\n");
+            sb.Append(CultureInfo.InvariantCulture, $"--{boundary}").Append("\r\n");
             sb.Append("Content-Type: text/html; charset=utf-8").Append("\r\n");
             sb.Append("Content-Transfer-Encoding: base64").Append("\r\n");
             sb.Append("\r\n");
             sb.Append(ToBase64Wrapped(message.Body)).Append("\r\n");
 
-            sb.Append($"--{boundary}--").Append("\r\n");
+            sb.Append(CultureInfo.InvariantCulture, $"--{boundary}--").Append("\r\n");
         }
         else
         {
@@ -584,7 +585,7 @@ public sealed class DefaultSmtpClient(SmtpOptions options) : IEmailClient
         {
             int len = Math.Min(76, base64.Length - i);
             // RFC 5321/RFC 2045 require CRLF regardless of platform.
-            sb.Append(base64.Substring(i, len)).Append("\r\n");
+            sb.Append(base64.AsSpan(i, len)).Append("\r\n");
         }
 
         return sb.ToString().TrimEnd();

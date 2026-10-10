@@ -23,7 +23,7 @@ public static class UrlHelper
         {
             var uri = new Uri(url);
             var host = uri.Host;
-            return host.StartsWith("www.") ? host[4..] : host;
+            return host.StartsWith("www.", StringComparison.Ordinal) ? host[4..] : host;
         }
         catch
         {

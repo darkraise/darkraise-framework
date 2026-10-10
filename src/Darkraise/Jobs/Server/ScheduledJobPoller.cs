@@ -57,7 +57,7 @@ internal sealed class ScheduledJobPoller
 
                 // Atomically fetch due scheduled jobs and transition them to Enqueued
                 // in a single lock acquisition to prevent double-transition races.
-                var dueJobs = await _storage.FetchAndEnqueueDueScheduledJobsAsync(now);
+                var dueJobs = await _storage.FetchAndEnqueueDueScheduledJobsAsync(now, cancellationToken);
                 foreach (var job in dueJobs)
                 {
                     // History write is a separate operation; the state transition is already persisted above.
@@ -69,7 +69,8 @@ internal sealed class ScheduledJobPoller
                             Timestamp = now,
                             ServerName = _options.ServerName,
                             Reason = "Scheduled time reached",
-                        }
+                        },
+                        cancellationToken
                     );
 
                     _logger?.Debug($"Scheduled job {job.Id} enqueued");
@@ -77,7 +78,7 @@ internal sealed class ScheduledJobPoller
 
                 // Process failed jobs ready for retry. Each update is guarded by the state
                 // this poller read, so a job another server already re-claimed is skipped.
-                var retryJobs = await _storage.GetJobsReadyForRetryAsync(now);
+                var retryJobs = await _storage.GetJobsReadyForRetryAsync(now, cancellationToken);
                 foreach (var job in retryJobs)
                 {
                     var expectedState = job.State;
@@ -86,7 +87,7 @@ internal sealed class ScheduledJobPoller
                     job.CompletedAt = null;
                     job.NextRetryAt = null;
                     job.ServerName = null;
-                    if (!await _storage.UpdateJobAsync(job, expectedState))
+                    if (!await _storage.UpdateJobAsync(job, expectedState, cancellationToken))
                         continue;
 
                     await _storage.AddHistoryEntryAsync(
@@ -97,7 +98,8 @@ internal sealed class ScheduledJobPoller
                             Timestamp = now,
                             ServerName = _options.ServerName,
                             Reason = $"Retry {job.RetryCount}/{job.MaxRetries}",
-                        }
+                        },
+                        cancellationToken
                     );
 
                     _logger?.Debug($"Failed job {job.Id} re-enqueued for retry {job.RetryCount}/{job.MaxRetries}");

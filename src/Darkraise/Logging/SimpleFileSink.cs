@@ -73,7 +73,7 @@ public sealed class SimpleFileSink : ILogSink
     /// <summary>
     /// Gets or sets whether to auto-flush after each write.
     /// </summary>
-    public bool AutoFlush { get; set; } = false;
+    public bool AutoFlush { get; set; }
 
     /// <inheritdoc />
     public void Emit(LogEvent logEvent)

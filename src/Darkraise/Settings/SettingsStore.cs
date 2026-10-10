@@ -20,6 +20,11 @@ namespace Darkraise.Settings;
 /// <see cref="JsonSerializer.IsReflectionEnabledByDefault"/> and never runs in a reflection-disabled
 /// (AOT) build.
 /// </remarks>
+[SuppressMessage(
+    "Design",
+    "CA1001:Types that own disposable fields should be disposable",
+    Justification = "The SemaphoreSlim(1, 1) never touches AvailableWaitHandle, so it owns no unmanaged handle."
+)]
 public sealed class SettingsStore
 {
     private readonly SettingsOptions _options;

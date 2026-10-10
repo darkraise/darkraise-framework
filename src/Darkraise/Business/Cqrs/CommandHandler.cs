@@ -64,6 +64,7 @@ public abstract class CommandHandler<TContext, TCommand> : ICommandHandler<TComm
     public void Dispose()
     {
         Dispose(true);
+        GC.SuppressFinalize(this);
     }
 
     protected virtual void Dispose(bool disposing)
@@ -137,6 +138,7 @@ public abstract class CommandHandler<TContext, TCommand, TResult> : ICommandHand
     public void Dispose()
     {
         Dispose(true);
+        GC.SuppressFinalize(this);
     }
 
     protected virtual void Dispose(bool disposing)

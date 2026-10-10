@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
@@ -96,7 +97,7 @@ public static partial class StringExtensions
         if (input.Length == 0)
             return null;
 
-        var sepIndex = input.IndexOf(separator);
+        var sepIndex = input.IndexOf(separator, StringComparison.Ordinal);
         return sepIndex == -1
             ? nullIfNotFound
                 ? null
@@ -111,7 +112,7 @@ public static partial class StringExtensions
             return null;
 
         var sepIndex = input.IndexOf(separator);
-        return sepIndex == -1 ? null : input.Substring(sepIndex + 1, input.Length - sepIndex - 1);
+        return sepIndex == -1 ? null : input[(sepIndex + 1)..];
     }
 
     public static string? RightOf(this string input, string separator)
@@ -120,7 +121,7 @@ public static partial class StringExtensions
         if (input.Length == 0)
             return null;
 
-        var sepIndex = input.IndexOf(separator);
+        var sepIndex = input.IndexOf(separator, StringComparison.Ordinal);
         return sepIndex == -1 ? null : input.Substring(sepIndex + separator.Length, input.Length - sepIndex - separator.Length);
     }
 
@@ -141,7 +142,7 @@ public static partial class StringExtensions
             return null;
 
         var sepIndex = input.LastIndexOf(separator);
-        return sepIndex == -1 ? null : input.Substring(sepIndex + 1, input.Length - sepIndex - 1);
+        return sepIndex == -1 ? null : input[(sepIndex + 1)..];
     }
 
     public static string? LastRightOf(this string input, string separator, bool includeSeparator = false)
@@ -150,7 +151,7 @@ public static partial class StringExtensions
         if (input.Length == 0)
             return null;
 
-        var sepIndex = input.LastIndexOf(separator);
+        var sepIndex = input.LastIndexOf(separator, StringComparison.Ordinal);
         return sepIndex == -1 ? null
             : !includeSeparator ? input.Substring(sepIndex + separator.Length, input.Length - sepIndex - separator.Length)
             : input[sepIndex..];
@@ -162,7 +163,7 @@ public static partial class StringExtensions
         if (input.Length == 0)
             return null;
 
-        var sepIndex = input.LastIndexOf(separator);
+        var sepIndex = input.LastIndexOf(separator, StringComparison.Ordinal);
         return sepIndex == -1 ? null
             : includeSeparator ? input[..(sepIndex + separator.Length)]
             : input[..sepIndex];
@@ -214,7 +215,7 @@ public static partial class StringExtensions
 
         foreach (byte b in result)
         {
-            Sb.Append(b.ToString("x2"));
+            Sb.Append(b.ToString("x2", CultureInfo.InvariantCulture));
         }
 
         return Sb.ToString();
@@ -263,7 +264,7 @@ public static partial class StringExtensions
 
     public static (string Left, string Separator, string Right) Partition(this string input, string separator)
     {
-        var index = input.IndexOf(separator);
+        var index = input.IndexOf(separator, StringComparison.Ordinal);
         if (index == -1)
         {
             return (input, "", "");
@@ -282,7 +283,8 @@ public static partial class StringExtensions
     public static string Capitalize(this string text) =>
         string.IsNullOrEmpty(text)
             ? string.Empty
-            : char.ToUpper(text[0]) + new string([.. text[1..].Select(x => char.ToLower(x))]);
+            : char.ToUpper(text[0], CultureInfo.CurrentCulture)
+                + new string([.. text[1..].Select(x => char.ToLower(x, CultureInfo.CurrentCulture))]);
 
     public static string CapitalizeWords(this string text) => string.Join(" ", text.Split(' ').Select(Capitalize));
 
