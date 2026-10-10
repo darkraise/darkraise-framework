@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Darkraise.Imaging.Formats.Png;
 using Xunit;
 
@@ -271,6 +272,54 @@ public sealed class PngChunkReaderTests
 
         Assert.True(file.Length < 1024 * 1024);
         Assert.Null(PngChunkReader.Read(file).IccProfile);
+    }
+
+    [Fact]
+    public void Read_RepeatedOversizedIccChunks_AreInflatedOnlyOnce()
+    {
+        byte[] bomb = PngFixture.Iccp(new byte[PngChunkReader.MaxMetadataBytes + 1]);
+        byte[] file = Rgba([.. Enumerable.Repeat(bomb, 1000), Idat()]);
+
+        var clock = Stopwatch.StartNew();
+        var png = PngChunkReader.Read(file);
+        clock.Stop();
+
+        Assert.Null(png.IccProfile);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), $"Reading took {clock.Elapsed}.");
+    }
+
+    [Fact]
+    public void Read_RepeatedOversizedXmpChunks_AreInflatedOnlyOnce()
+    {
+        byte[] bomb = PngFixture.ItxtXmp(new byte[PngChunkReader.MaxMetadataBytes + 1], compressed: true);
+        byte[] file = Rgba([.. Enumerable.Repeat(bomb, 1000), Idat()]);
+
+        var clock = Stopwatch.StartNew();
+        var png = PngChunkReader.Read(file);
+        clock.Stop();
+
+        Assert.Null(png.Xmp);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), $"Reading took {clock.Elapsed}.");
+    }
+
+    [Fact]
+    public void Read_OnlyTheFirstIccChunkCounts()
+    {
+        byte[] damaged = PngFixture.Iccp([1, 2, 3], method: 1);
+
+        var png = PngChunkReader.Read(Rgba(damaged, PngFixture.Iccp([4, 5, 6]), Idat()));
+
+        Assert.Null(png.IccProfile);
+    }
+
+    [Fact]
+    public void Read_OtherTextChunksBeforeTheXmpPacket_AreSkipped()
+    {
+        byte[] packet = [.. "<x:xmpmeta/>"u8];
+
+        var png = PngChunkReader.Read(Rgba(PngFixture.ItxtXmp(packet, keyword: "Comment"), PngFixture.ItxtXmp(packet), Idat()));
+
+        Assert.Equal(packet, png.Xmp);
     }
 
     [Theory]
