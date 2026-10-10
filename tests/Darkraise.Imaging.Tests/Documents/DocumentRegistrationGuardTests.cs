@@ -2,7 +2,6 @@ using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Dfp;
-using Darkraise.Imaging.Formats.Wic;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Recovery;
 using Darkraise.Imaging.Testing;
@@ -173,9 +172,8 @@ public sealed class DocumentRegistrationGuardTests
         var (store, revision) = TestDocs.TwoLayerRgb8(px: 512);
         try
         {
-            using var factory = new WicFactory();
             using var ms = new MemoryStream();
-            new DfpWriter(new WicEncoder(factory), store, new ColorEngine(), TestEngines.Text).Write(
+            new DfpWriter(store, new ColorEngine(), TestEngines.Text).Write(
                 ms,
                 revision,
                 new DfpSaveOptions(),

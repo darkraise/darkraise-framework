@@ -1,12 +1,12 @@
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Formats.Wic;
+using Darkraise.Imaging.Formats.Png;
 using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Formats.Dfp;
 
 // The flattened preview.png embedded in every .dfp (doc 10 §The .dfp container): a whole-canvas composite of
-// the document, downscaled so its long edge is <= maxEdge, PNG-encoded through WIC so any ZIP tool can extract
+// the document, downscaled so its long edge is <= maxEdge, PNG-encoded by the engine so any ZIP tool can extract
 // a real image.
 //
 // Doc 10 specifies compositing at the pyramid level whose long edge already fits, then box-downscaling the
@@ -16,19 +16,13 @@ namespace Darkraise.Imaging.Formats.Dfp;
 // reproducibility.
 internal static class DfpPreview
 {
-    public static byte[] RenderPng(
-        DocumentRevision revision,
-        int maxEdge,
-        WicEncoder wic,
-        CompositeSampler sampler,
-        CancellationToken ct
-    )
+    public static byte[] RenderPng(DocumentRevision revision, int maxEdge, CompositeSampler sampler, CancellationToken ct)
     {
         int w = revision.CanvasSize.Width;
         int h = revision.CanvasSize.Height;
         var format = revision.Format;
         if (w <= 0 || h <= 0)
-            return wic.EncodePng(new byte[format.BytesPerPixel], new SizeI(1, 1), format);
+            return PngEncoder.Encode(new byte[format.BytesPerPixel], new SizeI(1, 1), format);
 
         using var lease = sampler.ReadCompositeRegion(
             revision,
@@ -41,13 +35,13 @@ internal static class DfpPreview
 
         int scale = DownscaleFactor(w, h, Math.Max(1, maxEdge));
         if (scale <= 1)
-            return wic.EncodePng(lease.Pixels, new SizeI(w, h), format);
+            return PngEncoder.Encode(lease.Pixels, new SizeI(w, h), format);
 
         int outW = (w + scale - 1) / scale;
         int outH = (h + scale - 1) / scale;
         var dst = new byte[outW * outH * format.BytesPerPixel];
         BoxDownscale(lease.Pixels, w, h, lease.Stride, format, dst, outW, outH, scale, ct);
-        return wic.EncodePng(dst, new SizeI(outW, outH), format);
+        return PngEncoder.Encode(dst, new SizeI(outW, outH), format);
     }
 
     // Smallest integer factor that brings the long edge within maxEdge: ceil(longEdge / maxEdge).

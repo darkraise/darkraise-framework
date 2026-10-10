@@ -3,7 +3,6 @@ using Darkraise.Imaging;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Dfp;
-using Darkraise.Imaging.Formats.Wic;
 using Darkraise.Imaging.Scheduling;
 
 namespace Darkraise.Imaging;
@@ -362,11 +361,9 @@ public sealed class RecoveryManager : IDisposable
 
     private byte[] RenderPreview(DocumentRevision revision)
     {
-        using var wicFactory = new WicFactory();
-        var wic = new WicEncoder(wicFactory);
         using var compositor = new Compositor(new LayerTreeCompositeProvider(_runtime.Text), _runtime.Store);
         var sampler = new CompositeSampler(compositor, _runtime.Text);
-        return DfpPreview.RenderPng(revision, PreviewMaxEdge, wic, sampler, CancellationToken.None);
+        return DfpPreview.RenderPng(revision, PreviewMaxEdge, sampler, CancellationToken.None);
     }
 
     private void OnDocumentLifecycleChanged(object? sender, DocumentLifecycleEventArgs e)
