@@ -19,7 +19,7 @@ internal static class PathExt
     {
         static string ensurePrefix(string str, string prefix)
         {
-            return str.StartsWith(prefix) ? str : prefix + str;
+            return str.StartsWith(prefix, StringComparison.Ordinal) ? str : prefix + str;
         }
 
         if (string.IsNullOrEmpty(directory) || filename.StartsWith('/'))
@@ -34,7 +34,7 @@ internal static class PathExt
 
         while (true)
         {
-            if (filename.StartsWith("../"))
+            if (filename.StartsWith("../", StringComparison.Ordinal))
             {
                 var newDir = GetDirectoryPath(directory);
                 if (newDir == directory)
@@ -47,7 +47,7 @@ internal static class PathExt
                 directory = newDir;
                 filename = filename[3..];
             }
-            else if (filename.StartsWith("./"))
+            else if (filename.StartsWith("./", StringComparison.Ordinal))
             {
                 filename = filename[2..];
             }

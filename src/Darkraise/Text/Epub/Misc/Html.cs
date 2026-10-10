@@ -22,10 +22,10 @@ internal static partial class Html
         html = html.Trim();
         html = NewLineRegex().Replace(html, "");
         var match = Regex.Match(html, @"<body[^>]*>.+</body>", RegexOptionsIgnoreCaseSingleLine);
-        return match.Success ? ClearText(match.Value).Trim(' ', '\r', '\n') : "";
+        return match.Success ? ClearText(match.Value)?.Trim(' ', '\r', '\n') ?? "" : "";
     }
 
-    private static string ClearText(string text)
+    private static string? ClearText(string? text)
     {
         if (text == null)
         {
@@ -38,19 +38,19 @@ internal static partial class Html
         return result;
     }
 
-    private static string RemoveHtmlTags(string text)
+    private static string? RemoveHtmlTags(string? text)
     {
         return text == null ? null : Regex.Replace(text, @"</?(\w+|\s*!--)[^>]*>", " ", RegexOptions);
     }
 
-    private static string ReplaceBlockTagsWithNewLines(string text)
+    private static string? ReplaceBlockTagsWithNewLines(string? text)
     {
         return text == null
             ? null
             : Regex.Replace(text, @"(?<!^\s*)<(p|div|h1|h2|h3|h4|h5|h6)[^>]*>", "\n", RegexOptionsIgnoreCaseMultiLine);
     }
 
-    private static string DecodeHtmlSymbols(string text)
+    private static string? DecodeHtmlSymbols(string? text)
     {
         if (text == null)
         {
@@ -70,7 +70,7 @@ internal static partial class Html
     {
         return !m.Groups["defined"].Success
             ? " "
-            : m.Groups["defined"].Value.ToLower() switch
+            : m.Groups["defined"].Value.ToLowerInvariant() switch
             {
                 "&nbsp;" => " ",
                 "&nbsp" => " ",

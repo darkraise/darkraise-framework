@@ -104,7 +104,10 @@ internal class OpfWriter
             switch (version)
             {
                 case EpubVersion.Epub2:
-                    element.Add(new XAttribute(OpfMetadataMeta.Attributes.Content, meta.Text));
+                    if (meta.Text is not null)
+                    {
+                        element.Add(new XAttribute(OpfMetadataMeta.Attributes.Content, meta.Text));
+                    }
                     break;
                 case EpubVersion.Epub3:
                     element.Add(meta.Text);

@@ -50,14 +50,14 @@ public class OpfDocument
         public static readonly XName Version = "version";
     }
 
-    public string UniqueIdentifier { get; internal set; }
+    public string? UniqueIdentifier { get; internal set; }
     public EpubVersion EpubVersion { get; internal set; }
     public OpfMetadata Metadata { get; internal set; } = new OpfMetadata();
     public OpfManifest Manifest { get; internal set; } = new OpfManifest();
     public OpfSpine Spine { get; internal set; } = new OpfSpine();
-    public OpfGuide Guide { get; internal set; } = new OpfGuide();
+    public OpfGuide? Guide { get; internal set; } = new OpfGuide();
 
-    internal string FindCoverPath()
+    internal string? FindCoverPath()
     {
         var coverMetaItem = Metadata.FindCoverMeta();
         if (coverMetaItem != null)
@@ -73,7 +73,7 @@ public class OpfDocument
         return coverItem?.Href;
     }
 
-    internal string FindAndRemoveCover()
+    internal string? FindAndRemoveCover()
     {
         var path = FindCoverPath();
         var meta = Metadata.FindAndDeleteCoverMeta();
@@ -81,9 +81,9 @@ public class OpfDocument
         return path;
     }
 
-    internal string FindNcxPath()
+    internal string? FindNcxPath()
     {
-        string path = null;
+        string? path = null;
 
         var ncxItem = Manifest.Items.FirstOrDefault(e => e.MediaType == "application/x-dtbncx+xml");
         if (ncxItem != null)
@@ -109,7 +109,7 @@ public class OpfDocument
         return path;
     }
 
-    internal string FindNavPath()
+    internal string? FindNavPath()
     {
         var navItem = Manifest.Items.FirstOrDefault(e => e.Properties.Contains("nav"));
         return navItem?.Href;
@@ -135,12 +135,12 @@ public class OpfMetadata
     public IList<string> Rights { get; internal set; } = new List<string>();
     public IList<OpfMetadataMeta> Metas { get; internal set; } = new List<OpfMetadataMeta>();
 
-    internal OpfMetadataMeta FindCoverMeta()
+    internal OpfMetadataMeta? FindCoverMeta()
     {
         return Metas.FirstOrDefault(metaItem => metaItem.Name == "cover");
     }
 
-    internal OpfMetadataMeta FindAndDeleteCoverMeta()
+    internal OpfMetadataMeta? FindAndDeleteCoverMeta()
     {
         var meta = FindCoverMeta();
         if (meta == null)
@@ -160,12 +160,13 @@ public class OpfMetadataDate
         public static readonly XName Event = Constants.OpfNamespace + "event";
     }
 
-    public string Text { get; internal set; }
+    // Always set by OpfReader.Read.
+    public string Text { get; internal set; } = null!;
 
     /// <summary>
     /// i.e. "modification"
     /// </summary>
-    public string Event { get; internal set; }
+    public string? Event { get; internal set; }
 }
 
 public class OpfMetadataCreator
@@ -177,10 +178,11 @@ public class OpfMetadataCreator
         public static readonly XName AlternateScript = Constants.OpfNamespace + "alternate-script";
     }
 
-    public string Text { get; internal set; }
-    public string Role { get; internal set; }
-    public string FileAs { get; internal set; }
-    public string AlternateScript { get; internal set; }
+    // Always set by OpfReader.Read.
+    public string Text { get; internal set; } = null!;
+    public string? Role { get; internal set; }
+    public string? FileAs { get; internal set; }
+    public string? AlternateScript { get; internal set; }
 }
 
 public class OpfMetadataIdentifier
@@ -191,9 +193,11 @@ public class OpfMetadataIdentifier
         public static readonly XName Scheme = "scheme";
     }
 
-    public string Id { get; internal set; }
-    public string Scheme { get; internal set; }
-    public string Text { get; internal set; }
+    public string? Id { get; internal set; }
+    public string? Scheme { get; internal set; }
+
+    // Always set by OpfReader.Read.
+    public string Text { get; internal set; } = null!;
 }
 
 public class OpfMetadataMeta
@@ -208,12 +212,12 @@ public class OpfMetadataMeta
         public static readonly XName Content = "content";
     }
 
-    public string Name { get; internal set; }
-    public string Id { get; internal set; }
-    public string Refines { get; internal set; }
-    public string Property { get; internal set; }
-    public string Scheme { get; internal set; }
-    public string Text { get; internal set; }
+    public string? Name { get; internal set; }
+    public string? Id { get; internal set; }
+    public string? Refines { get; internal set; }
+    public string? Property { get; internal set; }
+    public string? Scheme { get; internal set; }
+    public string? Text { get; internal set; }
 }
 
 public class OpfManifest
@@ -222,12 +226,12 @@ public class OpfManifest
 
     public IList<OpfManifestItem> Items { get; internal set; } = new List<OpfManifestItem>();
 
-    internal OpfManifestItem FindCoverItem()
+    internal OpfManifestItem? FindCoverItem()
     {
         return Items.FirstOrDefault(e => e.Properties.Contains(ManifestItemCoverImageProperty));
     }
 
-    internal void DeleteCoverItem(string id = null)
+    internal void DeleteCoverItem(string? id = null)
     {
         var item = id != null ? Items.FirstOrDefault(e => e.Id == id) : FindCoverItem();
         if (item != null)
@@ -251,14 +255,14 @@ public class OpfManifestItem
         public static readonly XName RequiredNamespace = "required-namespace";
     }
 
-    public string Id { get; internal set; }
-    public string Href { get; internal set; }
+    public string? Id { get; internal set; }
+    public string? Href { get; internal set; }
     public IList<string> Properties { get; internal set; } = new List<string>();
-    public string MediaType { get; internal set; }
-    public string RequiredNamespace { get; internal set; }
-    public string RequiredModules { get; internal set; }
-    public string Fallback { get; internal set; }
-    public string FallbackStyle { get; internal set; }
+    public string? MediaType { get; internal set; }
+    public string? RequiredNamespace { get; internal set; }
+    public string? RequiredModules { get; internal set; }
+    public string? Fallback { get; internal set; }
+    public string? FallbackStyle { get; internal set; }
 
     public override string ToString()
     {
@@ -274,8 +278,8 @@ public class OpfSpine
         public static readonly XName Toc = "toc";
     }
 
-    public string PageProgressionDirection { get; internal set; }
-    public string Toc { get; internal set; }
+    public string? PageProgressionDirection { get; internal set; }
+    public string? Toc { get; internal set; }
     public IList<OpfSpineItemRef> ItemRefs { get; internal set; } = new List<OpfSpineItemRef>();
 }
 
@@ -289,9 +293,9 @@ public class OpfSpineItemRef
         public static readonly XName Properties = "properties";
     }
 
-    public string IdRef { get; internal set; }
+    public string? IdRef { get; internal set; }
     public bool Linear { get; internal set; }
-    public string Id { get; internal set; }
+    public string? Id { get; internal set; }
     public IList<string> Properties { get; internal set; } = new List<string>();
 
     public override string ToString()
@@ -314,9 +318,9 @@ public class OpfGuideReference
         public static readonly XName Href = "href";
     }
 
-    public string Type { get; internal set; }
-    public string Title { get; internal set; }
-    public string Href { get; internal set; }
+    public string? Type { get; internal set; }
+    public string? Title { get; internal set; }
+    public string? Href { get; internal set; }
 
     public override string ToString()
     {

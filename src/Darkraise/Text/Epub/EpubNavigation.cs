@@ -12,12 +12,14 @@ internal static class EpubNavigation
             var tocNav = format.Nav.Body.Navs.SingleOrDefault(item => item.Type == NavNav.Attributes.TypeValues.Toc);
             if (tocNav != null)
             {
-                return LoadChaptersFromNav(format.Paths.NavAbsolutePath, tocNav.Dom, normalizePath);
+                // ReadFormat sets the nav path and NavReader sets Dom for every parsed nav.
+                return LoadChaptersFromNav(format.Paths.NavAbsolutePath!, tocNav.Dom!, normalizePath);
             }
         }
 
+        // ReadFormat sets the NCX path whenever it reads an NCX.
         return format.Ncx != null
-            ? LoadChaptersFromNcx(format.Paths.NcxAbsolutePath, format.Ncx.NavMap.NavPoints, normalizePath)
+            ? LoadChaptersFromNcx(format.Paths.NcxAbsolutePath!, format.Ncx.NavMap.NavPoints, normalizePath)
             : [];
     }
 

@@ -35,7 +35,7 @@ public sealed class EpubPackageMetadata
 
     internal static IReadOnlyList<T> ReadOnly<T>(IEnumerable<T> values) => new ReadOnlyCollection<T>(values.ToList());
 
-    private static IReadOnlyList<T> EmptyList<T>() => Array.Empty<T>();
+    private static T[] EmptyList<T>() => Array.Empty<T>();
 }
 
 public sealed class EpubPackageProbeOptions
