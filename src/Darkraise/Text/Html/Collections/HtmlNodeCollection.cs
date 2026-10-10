@@ -237,14 +237,17 @@ public class HtmlNodeCollection : IEnumerable<HtmlNode>, IReadOnlyList<HtmlNode>
     public HtmlNode? FirstOrDefault(Func<HtmlNode, bool>? predicate = null)
     {
         _lock.Enter();
+        List<HtmlNode> snapshot;
         try
         {
-            return predicate is null ? _nodes.FirstOrDefault() : _nodes.FirstOrDefault(predicate);
+            snapshot = [.. _nodes];
         }
         finally
         {
             _lock.Exit();
         }
+
+        return predicate is null ? snapshot.FirstOrDefault() : snapshot.FirstOrDefault(predicate);
     }
 
     /// <summary>
@@ -254,14 +257,17 @@ public class HtmlNodeCollection : IEnumerable<HtmlNode>, IReadOnlyList<HtmlNode>
     public HtmlNode? LastOrDefault(Func<HtmlNode, bool>? predicate = null)
     {
         _lock.Enter();
+        List<HtmlNode> snapshot;
         try
         {
-            return predicate is null ? _nodes.LastOrDefault() : _nodes.LastOrDefault(predicate);
+            snapshot = [.. _nodes];
         }
         finally
         {
             _lock.Exit();
         }
+
+        return predicate is null ? snapshot.LastOrDefault() : snapshot.LastOrDefault(predicate);
     }
 
     /// <summary>
