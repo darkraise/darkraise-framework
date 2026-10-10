@@ -73,6 +73,8 @@ internal static class PngChunkReader
         byte[]? icc = null;
         byte[]? exif = null;
         byte[]? xmp = null;
+        bool iccSeen = false;
+        bool xmpSeen = false;
         int pos = Signature.Length;
         bool ended = false;
         while (!ended)
@@ -137,14 +139,23 @@ internal static class PngChunkReader
                     transparency ??= data.ToArray();
                     break;
                 case Iccp:
-                    icc ??= ReadIccp(data.Span);
+                    // Only the first chunk is ever inflated: a failed inflate must not invite another attempt.
+                    if (!iccSeen)
+                    {
+                        iccSeen = true;
+                        icc = ReadIccp(data.Span);
+                    }
                     break;
                 case Exif:
                     if (exif is null && dataLength > 0)
                         exif = data.ToArray();
                     break;
                 case Itxt:
-                    xmp ??= ReadXmp(data.Span);
+                    if (!xmpSeen && IsXmpKeyword(data.Span))
+                    {
+                        xmpSeen = true;
+                        xmp = ReadXmp(data.Span);
+                    }
                     break;
                 default:
                     if (critical)
@@ -206,10 +217,16 @@ internal static class PngChunkReader
         return Inflate(data[(nul + 2)..]);
     }
 
+    private static bool IsXmpKeyword(ReadOnlySpan<byte> data)
+    {
+        int nul = data.IndexOf((byte)0);
+        return nul >= 0 && data[..nul].SequenceEqual(XmpKeyword);
+    }
+
     private static byte[]? ReadXmp(ReadOnlySpan<byte> data)
     {
         int nul = data.IndexOf((byte)0);
-        if (nul < 0 || !data[..nul].SequenceEqual(XmpKeyword) || data.Length < nul + 3)
+        if (data.Length < nul + 3)
             return null;
         byte compressed = data[nul + 1];
         byte method = data[nul + 2];
