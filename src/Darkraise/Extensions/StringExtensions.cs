@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
@@ -87,7 +87,7 @@ public static partial class StringExtensions
         if (input.Length == 0)
             return null;
 
-        var sepIndex = input.IndexOf(separator, StringComparison.Ordinal);
+        var sepIndex = input.IndexOf(separator);
         return sepIndex == -1 ? null : input[..sepIndex];
     }
 
@@ -111,7 +111,7 @@ public static partial class StringExtensions
         if (input.Length == 0)
             return null;
 
-        var sepIndex = input.IndexOf(separator, StringComparison.Ordinal);
+        var sepIndex = input.IndexOf(separator);
         return sepIndex == -1 ? null : input[(sepIndex + 1)..];
     }
 
