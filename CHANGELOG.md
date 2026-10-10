@@ -104,6 +104,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `FileFormatException`; plug-in catalogue rows and probe results report `CodecSource.Plugin`.
 - `Darkraise.Imaging`: a raw open with no raw decoder is refused before the file is read; whole decoded bands
   skip the sink's band buffer.
+- `Darkraise.Imaging` reads and writes PNG and reads BMP with its own managed codecs on every OS; WIC no longer
+  handles either, and `CodecRegistry` reports both as `CodecSource.BuiltIn`. **Behaviour changes:** a 16-bit
+  greyscale PNG opens at 16 bits per channel (WIC reduced it to 8); a PNG's `eXIf` block is read into the
+  document's metadata and its XMP packet is kept as written; a PNG with truncated or corrupt image data is
+  refused with `MalformedFileException` instead of opening degraded; an exported PNG holds the same pixels in
+  different bytes; a BMP with a 52-byte header opens.
+- `Darkraise.Imaging`: an atomic save renames with `File.Replace` or `File.Move` and no longer calls `kernel32`.
+  The rename of a file that did not exist before is no longer flushed to disk, so a power cut right after a
+  first save can lose it. `DiskFullException`'s free-byte figure is read from the path's root: it reads 0 for a
+  UNC destination, and for a folder mounted as a volume, or on Linux and macOS a separately mounted filesystem
+  such as `/home` or `/Volumes/<disk>`, it reports the root filesystem's free space instead.
 
 ### Removed
 

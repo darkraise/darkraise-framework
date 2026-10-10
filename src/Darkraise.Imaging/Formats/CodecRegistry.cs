@@ -32,10 +32,10 @@ public sealed class CodecRegistry
     // separately because its identity is a FourCC at offset 8 inside the RIFF envelope, not a leading prefix.
     private static readonly (FileFormat Format, byte[] Magic, CodecSource Source)[] Signatures =
     [
-        (FileFormat.Png, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], CodecSource.WicInbox),
+        (FileFormat.Png, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], CodecSource.BuiltIn),
         (FileFormat.Jpeg, [0xFF, 0xD8, 0xFF], CodecSource.WicInbox),
         (FileFormat.Gif, [0x47, 0x49, 0x46, 0x38], CodecSource.WicInbox), // "GIF8" (87a/89a)
-        (FileFormat.Bmp, [0x42, 0x4D], CodecSource.WicInbox), // "BM"
+        (FileFormat.Bmp, [0x42, 0x4D], CodecSource.BuiltIn), // "BM"
         (FileFormat.Tiff, [0x49, 0x49, 0x2A, 0x00], CodecSource.WicInbox), // little-endian II*
         (FileFormat.Tiff, [0x4D, 0x4D, 0x00, 0x2A], CodecSource.WicInbox), // big-endian MM*
         (FileFormat.Psd, [0x38, 0x42, 0x50, 0x53], CodecSource.BuiltIn), // "8BPS"
@@ -332,9 +332,9 @@ public sealed class CodecRegistry
         [
             new(FileFormat.Dfp, [".dfp"], true, true, CodecSource.BuiltIn),
             new(FileFormat.Jpeg, [".jpg", ".jpeg"], true, true, CodecSource.WicInbox),
-            new(FileFormat.Png, [".png"], true, true, CodecSource.WicInbox),
+            new(FileFormat.Png, [".png"], true, true, CodecSource.BuiltIn),
             new(FileFormat.Tiff, [".tif", ".tiff"], true, true, CodecSource.WicInbox),
-            new(FileFormat.Bmp, [".bmp"], true, true, CodecSource.WicInbox),
+            new(FileFormat.Bmp, [".bmp"], true, true, CodecSource.BuiltIn),
             new(FileFormat.Gif, [".gif"], true, false, CodecSource.WicInbox), // animated GIF write is Stage 9
             // Decode only — nothing in this build writes a PSD. Advertising the extension claims every
             // .psd, including the colour modes the decoder refuses; a named refusal a user can act on

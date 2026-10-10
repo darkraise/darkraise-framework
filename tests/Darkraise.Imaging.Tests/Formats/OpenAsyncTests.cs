@@ -256,7 +256,14 @@ public sealed class OpenAsyncTests
 
         var png = Single(codecs, FileFormat.Png);
         Assert.True(png.CanDecode && png.CanEncode);
-        Assert.Equal(CodecSource.WicInbox, png.Source);
+        Assert.Equal(CodecSource.BuiltIn, png.Source);
+
+        var bmp = Single(codecs, FileFormat.Bmp);
+        Assert.True(bmp.CanDecode);
+        Assert.Equal(CodecSource.BuiltIn, bmp.Source);
+
+        var jpeg = Single(codecs, FileFormat.Jpeg);
+        Assert.Equal(CodecSource.WicInbox, jpeg.Source);
 
         var dfp = Single(codecs, FileFormat.Dfp);
         Assert.True(dfp.CanDecode && dfp.CanEncode);
