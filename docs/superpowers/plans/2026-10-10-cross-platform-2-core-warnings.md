@@ -21,8 +21,8 @@
 - **Never in a lane task (2 to 14):** `tools/test.sh`, `tools/build.sh`, `tools/test-imaging.sh` or `dotnet build-server shutdown`. They kill test hosts and build servers by name, so in one lane they would kill another lane's run. Use only the two commands below, which use no build server.
 - `COUNT <prefix>...` means `bash tools/core-warnings.sh <prefix>...` from the task's working root (`W`, or `FW` in Tasks 1, 15 and 16). Prefixes are paths relative to `src/Darkraise` (a folder ending in `/`, or a whole file path). It prints each warning once, a per-rule count and `total: N`; it exits 0 when N is 0, 1 when warnings remain, 2 on a build error (Contract C1).
 - `TEST <filter>` means, from the working root:
-  `timeout 900 dotnet test tests/Darkraise.Tests/Darkraise.Tests.csproj --disable-build-servers --nologo -v n --filter "<filter>" 2>&1 | sed -E 's/ \[[^]]*\]$//' | awk '!s[$0]++' | grep -E ": error |^\s+Failed |Failed!|Passed!|Assert\.|Expected|Actual"`
-  `TEST` with no filter is the same command without `--filter "<filter>"` (the whole core suite, about 2,150 tests, a few minutes). A filter names classes as `FullyQualifiedName~<ClassName>`, joined with `|`. Read the `Passed!`/`Failed!` summary line; a `: error ` line means the build failed and the summary describes nothing.
+  `timeout 900 dotnet test tests/Darkraise.Tests/Darkraise.Tests.csproj --disable-build-servers --nologo -v m --filter "<filter>" 2>&1 | sed -E 's/ \[[^]]*\]$//' | awk '!s[$0]++' | grep -E ": error |^\s+Failed |Failed!|Passed!|Assert\.|Expected|Actual|Exception :" | grep -v ": warning "`
+  `TEST` with no filter is the same command without `--filter "<filter>"` (the whole core suite, about 2,150 tests, a few minutes). A filter names classes as `FullyQualifiedName~<ClassName>`, joined with `|`. Read the `Passed!`/`Failed!` summary line; a `: error ` line means the build failed and the summary describes nothing. Keep `-v m`: under `-v n` the runner prints `Test Run Successful.`/`Total tests:` instead of the `Passed!`/`Failed!` line, and under `-v q` it omits the failure messages.
 - If a lane's whole-suite `TEST` fails in a test that does not touch the task's files, run that test class alone with `TEST`. If it passes alone, note it in the report as a concurrent-run collision and continue; if it fails alone, it is this task's failure.
 - **Public API (owner ruling 1):** no public or protected type or member is renamed, removed, made static, given a different parameter list or a different return type, except one change: a nullable annotation (`T` to `T?`) on a member whose value can be absent (§4.5). Private and internal members may change freely.
 - **Nullable rule (spec §4.5), for every `CS86xx` warning:**
@@ -41,14 +41,14 @@
   - `CA1826`: `list.FirstOrDefault()` on an `IReadOnlyList<T>` becomes `list.Count > 0 ? list[0] : null` (keep the local you need to evaluate the list once); `First()` becomes `[0]`; `Last()` becomes `[^1]`.
   - `CA1822`: add `static` to the private or internal member; remove any `this.` on calls to it.
   - `CA1816`: add `GC.SuppressFinalize(this);` as the last statement of the flagged `Dispose()` (after an early `return` guard, never before it).
-  - `CA1865`: `EndsWith("x")`/`StartsWith("x")` with a one-character string becomes the `char` overload (`EndsWith('x')`).
+  - `CA1865`: `EndsWith("x")`/`StartsWith("x")` with a one-character string becomes the `char` overload (`EndsWith('x')`), dropping any `StringComparison.Ordinal` argument (the `char` overload is ordinal and takes none).
   - `CS1573`: add the missing `/// <param name="...">...</param>` line in the existing doc comment, in parameter order; for a `CancellationToken` write `/// <param name="cancellationToken">A token that cancels the operation.</param>` (or the parameter's own name).
   - `CS1574`, `CS0419`: point the `cref` at the member that exists (find it with `rg`), fully qualified if needed; if no such member exists in this assembly or the BCL, replace `<see cref="X"/>` with `<c>X</c>`.
   - `CS0414`, `CS0219`: delete the unused field or local and every assignment to it that has no side effect.
 - **Suppressions:** only Task 12 adds suppressions (exactly five `[SuppressMessage]` attributes). No other task adds a `[SuppressMessage]`, `#pragma warning disable`, `NoWarn` entry or `.editorconfig` line.
 - Lanes never edit `CHANGELOG.md`, `src/Darkraise/Darkraise.csproj` or any `.editorconfig`, and add test files only under `tests/Darkraise.Tests/`. A lane task that changes behaviour or a public annotation ends its report with the `CHANGELOG:` lines of Contract C4.
-- Formatting: `csharpier format <files>` (the standalone CLI, never `dotnet csharpier`; width 130) on every `.cs` file the task created or changed, before its commit; the commit hook refuses unformatted files.
-- `.cs` files are LF; `CHANGELOG.md` and `.csproj` files are CRLF. Edit with the Edit tool. `sed -i` only on LF files and only where a step gives the exact command. Python is not installed (the `python` on PATH is the Windows Store stub). Save a script or file the plan gives with the Write tool, not a heredoc.
+- Formatting: `csharpier format <files>` (the standalone CLI, never `dotnet csharpier`; width 130) on every `.cs` file the task created or changed, before its commit. The commit hook (`tools/git-guard.sh`) checks the staged files of the repository its own working directory resolves to, which for a lane can be `FW` instead of `W`, so in a lane this format step is the only guard: run `csharpier check <the same files>` before `git commit` and expect no output.
+- In a lane worktree `.cs` files are LF (`.gitattributes`: `*.cs text eol=lf`, applied by the fresh checkout); in `FW` most are still CRLF from an older checkout, so no `FW` task uses `sed` on them. `CHANGELOG.md` and `.csproj` files are CRLF everywhere. Edit with the Edit tool. `sed -i` only on LF files and only where a step gives the exact command. Python is not installed (the `python` on PATH is the Windows Store stub). Save a script or file the plan gives with the Write tool, not a heredoc.
 - Comments: only those the plan's code carries, plus the invariant comments of the nullable rule; never name a task, a lane, a register row or this plan in a comment.
 - Commits are local, conventional (`<type>(<scope>): <subject>`, 50 characters max, imperative). Never push. Only Task 15 merges, and only the lane branches into `feat/cross-platform-2`.
 - `docs/superpowers/` is git-ignored: no task adds a file there.
@@ -68,7 +68,7 @@
 
   Lane D's counter call is `COUNT --except Text/Epub/ Text/Html/ Games/ Text/Ini/ Text/Structured/`.
 - **C4 — CHANGELOG lines in a lane report:** one line per behaviour change and one per namespace whose public members gained a `?`, each starting `CHANGELOG: Changed — ` or `CHANGELOG: Fixed — ` and followed by the CHANGELOG entry itself. Each lane task gives its lines in a `text` block; the implementer copies them into the report, amended only where the task says so. Task 16 composes the CHANGELOG from these lines.
-- **C5 — Cross-lane nullable edge:** lane C annotates `Text/Ini` and `Text/Structured` types, which lane D files read: `Git/GitConfigFile.cs` and `Git/GitHelper.cs` (INI), `Text/Utils/Extension.cs` and `Text/TextServiceFactory.cs` (structured text). Lane C never edits those four files; Task 15 fixes any warning they raise after the merge.
+- **C5 — Cross-lane nullable edge:** lane C annotates `Text/Ini` and `Text/Structured` types, which lane D files read: `Git/GitConfigFile.cs` (INI: `IniPropertyCollection[string]`, declared `string` but returning null on a miss, and `InlineComment`; `IniSectionCollection[...]` already returns `IniSection?`), `Text/Utils/Extension.cs` and `Text/TextServiceFactory.cs` (structured text). `Git/GitHelper.cs` reads only `IniScheme`/`IniSchemeBuilder`, which gain no annotation. Lane C never edits those three files; Task 15 fixes any warning they raise after the merge.
 
 ## Lane protocol (controller)
 
@@ -79,23 +79,29 @@ This is a human-directed deviation from running one implementer at a time (owner
    `git worktree add .worktrees/cp2-a -b feat/cross-platform-2-a` and the same for `b`, `c` and `d`. `.worktrees/` is git-ignored.
 3. Run the lanes concurrently: one implementer per lane at a time, tasks inside a lane in order (A 2, 3, 4, 5; B 6, 7; C 8, 9, 10; D 11, 12, 13, 14). Each implementer's prompt names its `W`. A task is reviewed before the next task of its lane starts; another lane's progress never waits on it.
 4. A lane is done when its last task's review passes: its `COUNT` reports `total: 0` for its folders and `TEST` passes in its `W`.
-5. Collect every `CHANGELOG:` line from the lane reports into `L/changelog-lines.md`, then run Task 15 only after all four lanes are done, then Task 16.
+5. When a lane finishes, run `pwsh -NoProfile -File tools/orphans.ps1` (list only): a `timeout 900` that cut a `dotnet test` short can leave a `testhost` behind. Kill only a listed process whose command line names that lane's worktree, with `pwsh -NoProfile -Command "Stop-Process -Id <pid> -Force"`.
+6. Collect every `CHANGELOG:` line from the lane reports into `L/changelog-lines.md`, then run Task 15 only after all four lanes are done, then Task 16.
 
 ## Assumptions (evidence)
 
 - The 638 warnings and their split (A 290, B 141, C 110, D 97) were measured with the exact `tools/core-warnings.sh` and `.editorconfig` that Task 1 creates, on `87e3f4f7`, 2026-10-10; the per-file list is `docs/superpowers/notes/2026-10-10-cross-platform-2-warning-inventory.txt` (637 by position; one position carries two messages, the counter counts 638 lines).
-- The behaviour tests were compiled and run on 2026-10-10 against `87e3f4f7`: `SimpleTextFormatterCultureTests`, `ModuleInfoCultureTests` and `OpfReaderVersionTests` fail today and pass with the fixes in Tasks 13, 8 and 2; `TextEncryptorTests.Decrypt_CiphertextWrittenBeforePbkdf2Change_StillDecrypts`, `HtmlCollectionConcurrencyTests` and both `JobShutdownWriteTests` pass today. Forwarding the token at `JobExecutor.cs:151` and `JobWorker.cs:79` turned both job tests red (`Expected: Enqueued, Actual: Processing`).
+- The behaviour tests were compiled and run on 2026-10-10 against `87e3f4f7`: `SimpleTextFormatterCultureTests`, `ModuleInfoCultureTests` and `OpfReaderVersionTests` fail today and pass with the fixes in Tasks 13, 8 and 2; `TextEncryptorTests.Decrypt_CiphertextWrittenBeforePbkdf2Change_StillDecrypts`, `HtmlCollectionConcurrencyTests` and both `JobShutdownWriteTests` pass today. Forwarding the token at `JobWorker.cs:79` alone turns the worker test red (`Expected: Enqueued`, `Actual: Processing`); forwarding it at `JobExecutor.cs:151` turns the executor test red with `TaskCanceledException` (the cancelled write throws out of the shutdown `catch`). Re-verified 2026-10-10 on `6fcaf9ad` in a scratch worktree, together with Task 4's `OpfReaderMissingElementsTests`, which fails today.
 - The ModuleInfo `Priority` line needs an explicit `Priority.ToString(CultureInfo.InvariantCulture)` inside the conditional: verified 2026-10-10 by the same run.
 - `FileJobStorage` honours a cancelled token at every call (`FileJobStorage.cs:42`, `StorageLock.AcquireAsync(..., cancellationToken)`), which is what makes the job tests sensitive to forwarding.
 - No core test binds a fixed port or a fixed temp path (`rg` over `tests/Darkraise.Tests`, 2026-10-10), so the four lanes can run the suite at the same time.
 - Spec §4.3 names `ProxyService.cs:124` as a forwarding site; the build puts `CA2016` at `ProxyService.cs:45` (`PingAsync`) and `CA2250` at `:124`. Task 14 fixes both.
 - Spec §4.2 no longer asks for a `tr-TR` test (amended 2026-10-10 while planning): no casing site can differ under `tr-TR` (no entity `Misc/Html.cs` matches contains `I`, and `StringExtensions.Capitalize` stays person-facing on `CurrentCulture`).
-- `OpfReader.Read` on a package with no `<metadata>`, `<manifest>` or `<spine>` throws `ArgumentNullException (Parameter 'collection')` today (probe run 2026-10-10 on `87e3f4f7`), so the null collections that nullable rule 2 replaces with `[]` are never observed by a caller that read successfully. No test pins the empty collections, because a bare package may still fail elsewhere in the read; `EpubPackageTests` covers the round trip of a complete package.
+- `OpfReader.Read` on a package with no `<metadata>`, `<manifest>` or `<spine>` returns without error today, and its `Metadata.Creators`, `Metadata.Titles`, `Manifest.Items` and `Spine.ItemRefs` are `null` (probe 2026-10-10 on `6fcaf9ad`; an earlier probe's `ArgumentNullException (Parameter 'collection')` came from `Assert.Empty(null)`, not from the reader). Nullable rule 2's `?? []` therefore changes what a caller sees, so Task 4 pins it with `OpfReaderMissingElementsTests` (red today). A missing `<guide>` keeps `Guide` null: it is an object, not a collection. `EpubPackageTests` covers the round trip of a complete package.
 - Plan review round 1 (2026-10-10, judge-opus) scored executability 12 and assumptions 13 (borderline, no Critical). Every Important finding was fixed in the plan, which closes the review at round 1 under the cap rule: the EPUB collection and `CS8604` sites are now named, the writers belong to Task 4, the semaphore check accepts `new(1, 1)`, and the spec now matches the dropped `tr-TR` test.
 - The other culture sites need no test of their own: `IniFileSerializer`'s five `CA1305` sites interpolate only strings and chars, and `DefaultSmtpClient`'s `Date:` header uses the `R` format, which is invariant, so their output cannot change; `TelegramBotClient` and `PubProxyProvider` take the same `ToString(CultureInfo.InvariantCulture)`/`Parse(..., CultureInfo.InvariantCulture)` form the two tested writers do.
 - Only `Darkraise.Imaging.Editor` and its test projects build strict against core, and they use only `Darkraise.Mvvm`, whose only change here is one doc comment (`rg TreatWarningsAsErrors`, 2026-10-10).
 - `plan-lint` will dispute the subagent Execution line (one heavy task of 16): it is kept for the standing rule and the parallel lanes.
 - The Codex executor lane is off (`codex-gate usable=false reason=plugin-not-enabled review=false lane=false`, 2026-10-10), so no task carries an Executor line.
+- Self-review 2026-10-10 (after the hook fix `a4e01ba7`): three passes plus an independent Fable read-only pass; every finding is folded in above and in the tasks.
+
+## Open questions
+
+None. Two things stay unknown until execution and are bounded: Task 15's merge fallout (limited to the three C5 files) and any nullable site an implementer reports as NEEDS_CONTEXT (nullable rule 7), which the controller rules on.
 
 ## Task index
 
@@ -468,6 +474,7 @@ CHANGELOG: Changed — `Darkraise.Text.Epub.Format`: model members that can be a
 **Files:** (lane A, `W` = `FW/.worktrees/cp2-a`)
 - Modify: `src/Darkraise/Text/Epub/Format/Readers/NavReader.cs`, `NcxReader.cs`, `OcfReader.cs`, `OpfReader.cs`
 - Modify: `src/Darkraise/Text/Epub/Format/Writers/OpfWriter.cs`, `NcxWriter.cs`, `OcfWriter.cs` (only where Task 3's annotations raise a warning; they had none before)
+- Test: `tests/Darkraise.Tests/Text/Epub/OpfReaderMissingElementsTests.cs` (create)
 
 **Interfaces:**
 - Consumes: C1, C3; Task 3's model annotations.
@@ -480,12 +487,42 @@ CHANGELOG: Changed — `Darkraise.Text.Epub.Format`: model members that can be a
 
 The readers held 142 nullable warnings before Task 3 (`CS8601` 92, `CS8600` 47, `CS8604` 3); many disappear with Task 3's annotations.
 
-- [ ] **Step 1: List the warnings**
+- [ ] **Step 1: Write the failing test**
+
+Create `tests/Darkraise.Tests/Text/Epub/OpfReaderMissingElementsTests.cs`:
+
+```csharp
+using System.Xml.Linq;
+using Darkraise.Text.Epub.Format.Readers;
+
+namespace Darkraise.Tests.Text.Epub;
+
+public class OpfReaderMissingElementsTests
+{
+    [Fact]
+    public void Read_PackageWithoutMetadataManifestOrSpine_ReturnsEmptyCollections()
+    {
+        var xml = XDocument.Parse("<package version=\"3.0\" xmlns=\"http://www.idpf.org/2007/opf\"/>");
+
+        var opf = OpfReader.Read(xml);
+
+        Assert.Empty(opf.Metadata.Creators);
+        Assert.Empty(opf.Metadata.Titles);
+        Assert.Empty(opf.Manifest.Items);
+        Assert.Empty(opf.Spine.ItemRefs);
+    }
+}
+```
+
+Run: `TEST FullyQualifiedName~OpfReaderMissingElementsTests`
+Expected: FAIL, `System.ArgumentNullException : Value cannot be null. (Parameter 'collection')` (today the reader leaves these collections `null`, and `Assert.Empty` rejects a null collection). Step 3's `?? []` turns it green.
+
+- [ ] **Step 2: List the warnings**
 
 Run: `COUNT Text/Epub/Format/Readers/ > /tmp/cp2-a-readers.txt; tail -8 /tmp/cp2-a-readers.txt`
 Expected: `total:` between 1 and 142.
 
-- [ ] **Step 2: Fix each site**
+- [ ] **Step 3: Fix each site**
 
 - `CS8600` (a maybe-null value stored in a non-nullable local): declare the local `T?` (`string? version = (string)...`).
 - `CS8601` on a collection filled through `?.` (`Creators = metadata?.Elements(...).AsObjectList(readCreator)`, `ItemRefs = spine?.Elements(...)...`, `Meta = xml.Root.Element(...)?.Elements(...)...`): append `?? []` to the expression (nullable rule 2). Do this for every such collection in the four readers.
@@ -509,7 +546,7 @@ Expected: `total:` between 1 and 142.
   - Any other `CS8604`: nullable rule 7 (NEEDS_CONTEXT).
 - The writers in `Format/Writers/` raise `CS8604` where they pass a member Task 3 made `T?` to `new XAttribute(...)`, and `CS8602` where they dereference one: apply nullable rule 6 and the `?.`/`is null` forms of rule 1.
 
-- [ ] **Step 3: Check the files**
+- [ ] **Step 4: Check the files**
 
 Run: `COUNT Text/Epub/Format/ | tail -1`
 Expected: `total: 0`.
@@ -517,23 +554,23 @@ Expected: `total: 0`.
 Run: `COUNT --except Text/Epub/ | tail -1`
 Expected: `total: 348`.
 
-- [ ] **Step 4: Run the EPUB tests**
+- [ ] **Step 5: Run the EPUB tests**
 
 Run: `TEST FullyQualifiedName~Darkraise.Tests.Text.Epub`
-Expected: `Passed!`, 0 failed.
+Expected: `Passed!`, 0 failed, `OpfReaderMissingElementsTests` included.
 
-- [ ] **Step 5: Format and commit**
+- [ ] **Step 6: Format and commit**
 
 ```bash
-csharpier format src/Darkraise/Text/Epub/Format
-git add src/Darkraise/Text/Epub/Format
+csharpier format src/Darkraise/Text/Epub/Format tests/Darkraise.Tests/Text/Epub/OpfReaderMissingElementsTests.cs
+git add src/Darkraise/Text/Epub/Format tests/Darkraise.Tests/Text/Epub/OpfReaderMissingElementsTests.cs
 git commit -m "fix(epub): handle absent values in readers"
 ```
 
 Report this line:
 
 ```text
-CHANGELOG: Fixed — the EPUB readers return empty collections, instead of null, when an optional parent element (OPF metadata, manifest, spine or guide, NCX head, container root files) is missing.
+CHANGELOG: Fixed — the EPUB readers return empty collections, instead of null, when an optional parent element (OPF metadata, manifest or spine, NCX head, container root files) is missing.
 ```
 
 and this one only when this task made a public model member `T?` (naming the members):
@@ -547,11 +584,11 @@ CHANGELOG: Changed — `Darkraise.Text.Epub.Format`: model members that can be a
 ### Task 5: EPUB package, writer and misc nullable sweep
 
 **Files:** (lane A, `W` = `FW/.worktrees/cp2-a`)
-- Modify: `src/Darkraise/Text/Epub/EpubBook.cs`, `EpubNavigation.cs`, `EpubPackage.cs`, `EpubWriter.cs`, `Extensions/ZipArchiveExt.cs`, `Misc/Href.cs`, `Misc/Html.cs`, and any other `Text/Epub/` file `COUNT` lists
+- Modify: `src/Darkraise/Text/Epub/EpubBook.cs`, `EpubNavigation.cs`, `EpubPackage.cs`, `EpubWriter.cs`, `Extensions/ZipArchiveExt.cs`, `Misc/Href.cs`, `Misc/Html.cs`, `EpubPackageProbe.cs`, `EpubPackageEditor.cs`, and any other `Text/Epub/` file `COUNT` lists
 
 **Interfaces:**
 - Consumes: C1, C3; Tasks 3 and 4.
-- Produces: lane A done (C3 rule 4); the C4 line below.
+- Produces: lane A done (Lane protocol rule 4); the C4 line below.
 
 **Items:** 24
 
@@ -567,7 +604,8 @@ Expected: only `CS86xx` rules; about 37 from before Task 3 (`EpubBook` 20, `Epub
 
 Notes for this folder:
 - `EpubBook.Title => Format.Opf.Metadata.Titles.FirstOrDefault()` returns `string?` (a book can have no title); `CoverImage` is `byte[]?` (a book can have no cover). `EpubBook.Format`, `Resources`, `SpecialResources` and `TableOfContents` are always set by the EPUB reader: `= null!` with that comment, or `= []` for `TableOfContents`.
-- `EpubChapter` members the navigation reader may leave unset (`Parent`, `Previous`, `Next`, `HashLocation`, `Title`) become `T?`.
+- `EpubChapter` members the navigation reader may leave unset become `T?`: `Parent`, `Previous`, `Next`, `HashLocation`, `Title`, `Id` (`EpubNavigation.cs:51` assigns `link.Attribute("id")?.Value`), and `RelativePath` and `AbsolutePath` (unset when the nav link has no `href`, `:52-60`).
+- If Task 3 made `OcfDocument.RootFilePath` `string?`, its readers that store it in a non-nullable local warn: `EpubWriter.cs:83`, `EpubPackageProbe.cs:87`, `EpubPackageEditor.cs:204`. Declare the local `string?` and keep each reader's existing handling of a missing root file (as `EpubPackage.cs:275` already does with `?? throw new EpubParseException(...)`); where a reader has no such handling, nullable rule 7 applies.
 - `EpubWriter`: `new XAttribute(name, value)` throws on a null value, so a value that became `T?` is written only when not null: `if (value is not null) elem.Add(new XAttribute(name, value));` or the existing conditional the writer already uses for that attribute. The output for a non-null value is unchanged.
 - `Misc/Html.cs` methods that return `null` for missing input return `string?`.
 
@@ -676,9 +714,10 @@ sed -i -e 's/private readonly ReaderWriterLockSlim _lock;/private readonly Lock 
   -e 's/_lock\.ExitReadLock();/_lock.Exit();/' -e 's/_lock\.ExitWriteLock();/_lock.Exit();/' \
   -e 's/thread-safe via an internal reader-writer lock/thread-safe via an internal lock/' \
   -e 's/while the write lock is already held/while the lock is already held/' \
+  -e 's/under the read lock/under the lock/' \
   HtmlChildNodeList.cs HtmlAttributeCollection.cs HtmlNodeCollection.cs
 cd -
-rg -n "ReaderWriterLockSlim|ReadLock|WriteLock|reader-writer|write lock" src/Darkraise/Text/Html/Collections
+rg -n "ReaderWriterLockSlim|ReadLock|WriteLock|reader-writer|write lock|read lock" src/Darkraise/Text/Html/Collections
 ```
 
 Expected: the final `rg` prints nothing. If it prints a line, edit that line by hand with the Edit tool to the same pattern (`Enter()`/`Exit()`, "lock").
@@ -923,7 +962,9 @@ Expected: `51`.
 
 `Text/Ini/IniParser.cs:69`, `:136`, `:174` (`CA1310`; INI syntax is machine text): add `StringComparison.Ordinal` as the second argument of each `StartsWith(_scheme.SectionBegin)` / `StartsWith(_scheme.Comment)`.
 
-`Text/Ini/IniFileSerializer.cs:143`, `:145`, `:176`, `:195`, `:198` (`CA1305`; INI text is machine text, and every hole is a string or char, so the output cannot change): `builder.AppendLine($"...")` becomes `builder.AppendLine(CultureInfo.InvariantCulture, $"...")` and `builder.Append($"...")` becomes `builder.Append(CultureInfo.InvariantCulture, $"...")`; add `using System.Globalization;`.
+`Text/Ini/IniFileSerializer.cs:143`, `:145`, `:176`, `:195`, `:198` (`CA1305`; INI text is machine text, and every hole is a string or char, so the output cannot change): `builder.AppendLine($"...")` becomes `builder.AppendLine(CultureInfo.InvariantCulture, $"...")` and `builder.Append($"...")` becomes `builder.Append(CultureInfo.InvariantCulture, $"...")`; the file already has `using System.Globalization;`.
+
+`Games/SpaceRanger/Res/Formats/ScriptSource/Derive/ScriptBlockDecomposer.cs:157` (`CA1865`): `text.EndsWith("}", StringComparison.Ordinal)` becomes `text.EndsWith('}')`.
 
 `Text/Structured/StructuredTextReader.cs` (`CS0414`, `CA1805` on `deep`, `CS0219` on `count`): delete the field `deep` and every assignment to it; delete the local `count` and every assignment to it. Neither assignment has a side effect.
 
@@ -943,7 +984,7 @@ with one private helper in `ScriptCompiler`, used for all six sites:
 
 - [ ] **Step 3: Apply the recipes to the rest**
 
-`CA1859`, `CA1822`, `CA1805` (`Ini/Core/IniScheme.cs`), `CA1510`, `CA1865`, `CS1573` and `CS1574` by the Global Constraints recipes.
+`CA1859`, `CA1822`, `CA1805` (`Ini/Core/IniScheme.cs`), `CA1510`, `CS1573` and `CS1574` by the Global Constraints recipes.
 
 - [ ] **Step 4: Check and test**
 
@@ -973,7 +1014,7 @@ CHANGELOG: Fixed — the INI parser recognises section and comment markers by or
 
 **Files:** (lane C, `W` = `FW/.worktrees/cp2-c`)
 - Modify: `src/Darkraise/Text/Ini/Core/IniCommentContainerBase.cs`, `IniFile.cs`, `IniProperty.cs`, `IniPropertyCollection.cs`, `IniSection.cs`; `Text/Ini/IniFileSerializer.cs`, `Text/Ini/IniParser.cs`; `Text/Structured/Models/Block.cs`, `ParseData.cs`, `Property.cs`, `StructuredTextOptions.cs`; `Text/Structured/StructuredTextReader.cs`
-- Never modify: the four C5 files.
+- Never modify: the three C5 files.
 
 **Interfaces:**
 - Consumes: C1, C3; Task 9.
@@ -994,7 +1035,7 @@ Expected: `total: 40`.
 - [ ] **Step 2: Fix each site with the nullable rule**
 
 Notes for these folders:
-- A lookup that can miss returns `T?`: `IniFile.Sections[name]`, `IniPropertyCollection[key]` (and the members they return), and the structured-text lookups. `Git/GitConfigFile.cs` already treats them as nullable (spec §5).
+- A lookup that can miss returns `T?`: `IniPropertyCollection[key]` (declared `string`, returns null on a miss; `IniSectionCollection[...]` already returns `IniSection?`), `IniCommentContainerBase.InlineComment`, and the structured-text lookups. `Git/GitConfigFile.cs` already treats them as nullable (spec §5).
 - A `= null` default on a non-nullable parameter (`CS8625`) makes the parameter `T?`; the method already handles null when it has that default.
 - Model collections always filled get `= []`.
 
@@ -1254,7 +1295,7 @@ Add `cancellationToken` (the enclosing method's token, by its own name) as the l
 Run: `TEST FullyQualifiedName~Darkraise.Tests.Jobs`
 Expected: `Passed!`, 0 failed.
 
-Mutation check: in `JobWorker.cs` change the Processing write's `CancellationToken.None` to `cancellationToken`, run `TEST FullyQualifiedName~JobShutdownWriteTests`, and expect `Worker_TokenFiresAfterClaim_ReEnqueuesJob` to FAIL (`Expected: Enqueued`, `Actual: Processing`). Do the same with `JobExecutor.cs`'s `UpdateJobAsync` write and expect `Executor_ShutdownTokenAlreadyCancelled_ReEnqueuesJob` to FAIL. Restore both to `CancellationToken.None` and confirm with `git diff` that only Step 3 and 4's changes remain; run the class again: PASS.
+Mutation check: in `JobWorker.cs` change the Processing write's `CancellationToken.None` to `cancellationToken`, run `TEST FullyQualifiedName~JobShutdownWriteTests`, and expect `Worker_TokenFiresAfterClaim_ReEnqueuesJob` to FAIL (`Expected: Enqueued`, `Actual: Processing`). Do the same with `JobExecutor.cs`'s `UpdateJobAsync` write and expect `Executor_ShutdownTokenAlreadyCancelled_ReEnqueuesJob` to FAIL with `System.Threading.Tasks.TaskCanceledException` (the cancelled write throws out of the shutdown `catch`). Restore both to `CancellationToken.None` and confirm with `git diff` that only Step 3 and 4's changes remain; run the class again: PASS.
 
 - [ ] **Step 6: Check the count**
 
@@ -1557,7 +1598,7 @@ Expected: `total: 46`.
 +            if (reply.Status == IPStatus.Success && reply.Address?.Equals(_destinationAddress) == true)
 ```
 
-`Settings/ApplicationSettingsRegistration.cs:75` and `:108` (`CS8604`; `ApplicationSettings` loads or creates its settings in its constructor, `_settings = Load()`):
+`Settings/ApplicationSettingsRegistration.cs:75` and `:108` (`CS8604`; `ApplicationSettings` loads or creates its settings in its constructor, `_settings = Load()`). The identical lines at `:37` and `:131` are not flagged; leave them unchanged.
 
 ```diff
 -        registry.RegisterInstance(typeof(TSettings), appSettings.Settings);
@@ -1605,9 +1646,9 @@ CHANGELOG: Fixed — `ProxyService` and the Notion rate-limit provider forward t
 ### Task 15: Merge the lanes and fix fallout
 
 **Files:**
-- Modify (only if Step 3 lists warnings): `src/Darkraise/Git/GitConfigFile.cs`, `src/Darkraise/Git/GitHelper.cs`, `src/Darkraise/Text/Utils/Extension.cs`, `src/Darkraise/Text/TextServiceFactory.cs`
+- Modify (only if Step 3 lists warnings): `src/Darkraise/Git/GitConfigFile.cs`, `src/Darkraise/Text/Utils/Extension.cs`, `src/Darkraise/Text/TextServiceFactory.cs`
 
-Work in `FW` on `feat/cross-platform-2`, after all four lanes are done (Lane protocol rule 5). The lane worktrees are idle now, so `tools/test.sh` is allowed again.
+Work in `FW` on `feat/cross-platform-2`, after all four lanes are done (Lane protocol rule 6). The lane worktrees are idle now, so `tools/test.sh` is allowed again.
 
 **Interfaces:**
 - Consumes: C1, C3, C5; the four lane branches.
@@ -1633,7 +1674,7 @@ Expected: `git status --short` lists no path outside `docs/` (the controller's l
 - [ ] **Step 2: Count the merged tree**
 
 Run: `bash tools/core-warnings.sh | tail -8`
-Expected: `total: 0`, or only lines in the four C5 files.
+Expected: `total: 0`, or only lines in the three C5 files.
 
 - [ ] **Step 3: Fix the fallout**
 
@@ -1713,10 +1754,10 @@ Expected: `Darkraise.Tests` and `Darkraise.Win32UI.Tests` both pass, 0 failed. A
 rg -c "\[SuppressMessage\(" src/Darkraise | awk -F: '{ s += $NF } END { print "SuppressMessage " s }'
 rg -c "UnconditionalSuppressMessage" src/Darkraise | awk -F: '{ s += $NF } END { print "Unconditional " s }'
 rg -c "#pragma warning disable" src/Darkraise | awk -F: '{ s += $NF } END { print "pragma " s+0 }'
-rg -l "OpfReaderVersionTests|HtmlCollectionConcurrencyTests|ModuleInfoCultureTests|JobShutdownWriteTests|SimpleTextFormatterCultureTests|Decrypt_CiphertextWrittenBeforePbkdf2Change_StillDecrypts" tests/Darkraise.Tests | wc -l
+rg -l "OpfReaderVersionTests|OpfReaderMissingElementsTests|HtmlCollectionConcurrencyTests|ModuleInfoCultureTests|JobShutdownWriteTests|SimpleTextFormatterCultureTests|Decrypt_CiphertextWrittenBeforePbkdf2Change_StillDecrypts" tests/Darkraise.Tests | wc -l
 ```
 
-Expected: `SuppressMessage 5`, `Unconditional 11`, `pragma 0`, `6`.
+Expected: `SuppressMessage 5`, `Unconditional 11`, `pragma 0`, `7`.
 
 - [ ] **Step 6: Write the CHANGELOG**
 

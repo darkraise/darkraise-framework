@@ -125,7 +125,10 @@ Tests pin the two `None` paths with an already-cancelled token: the shutdown re-
 - A property, field or return that can be absent (optional OPF/NCX/NAV metadata, an INI or structured-text lookup
   that can miss) becomes `T?`, and the code reading it handles null with `?.`, `??` or an `is null` branch.
 - A collection that is always filled gets an empty initializer (`= []`); a value always set in the constructor is
-  set there.
+  set there. A collection a reader fills through `?.` keeps its non-nullable type and the reader appends `?? []`:
+  an EPUB package or container missing `<metadata>`, `<manifest>`, `<spine>` or `<rootfiles>` (and an NCX without a
+  head) now yields empty collections instead of null, a behaviour change pinned by a test. Amended 2026-10-10 while
+  reviewing the plan.
 - `!` and `= null!` only where an invariant really holds, with a one-line comment naming it.
 - No argument validation or `throw` is added; existing checks keep their exception type (§4.1 only rewrites their
   form).
@@ -157,8 +160,8 @@ every enumerator snapshots under the lock, and nothing awaits or yields while ho
    | C | `Games/**`, `Text/Ini`, `Text/Structured` | 110 |
    | D | everything else under `src/Darkraise`, including the `Text` root (`TextEncryptor.cs`, `TextServiceFactory.cs`) and `Text/Utils/**` | 97 |
 
-   The one cross-lane edge: `Git/GitConfigFile.cs` (lane D) reads `IniFile.Sections[...]`,
-   `IniPropertyCollection[string]` and `IniSection.Properties`, which lane C annotates `T?`. It already treats them
+   The one cross-lane edge: `Git/GitConfigFile.cs` (lane D) reads `IniPropertyCollection[string]` and
+   `InlineComment`, which lane C annotates `T?` (`IniSectionCollection[...]` already returns `IniSection?`). It already treats them
    as nullable, so no new warning is expected; the final task checks.
 
    A lane is done when `tools/core-warnings.sh <its folders>` reports zero and `Darkraise.Tests` passes. A lane does
@@ -186,7 +189,7 @@ every enumerator snapshots under the lock, and nothing awaits or yields while ho
   annotation changes surface there as warnings, not errors (its project is not strict). Rebuilding it against the
   merged framework is a modder-repo session (register row 63).
 - `CHANGELOG.md`'s `[Unreleased]` gains one entry per behaviour change (§4.2's machine-facing output, §4.3's
-  forwarded tokens, §4.4's two breaks, §4.6's lock) and one per area whose public nullable annotations changed. The `OpfReader` line mentions the message prefix.
+  forwarded tokens, §4.4's two breaks, §4.5's EPUB empty collections, §4.6's lock) and one per area whose public nullable annotations changed. The `OpfReader` line mentions the message prefix.
 
 ## 8. Out of scope
 
@@ -205,3 +208,6 @@ Every finding was folded in:
   restated in §2 and §7.
 - **Nits:** two locks per element (n9), the `EpubParseException` prefix (n10), lane D owns the `Text` root (n11),
   "no argument validation" reworded (n12).
+
+The plan's self-review on 2026-10-10 found the EPUB readers return null collections for a missing parent element
+today (an earlier probe misread), so §4.5 and §7 now record the `?? []` change; it also corrected §5's INI edge.
