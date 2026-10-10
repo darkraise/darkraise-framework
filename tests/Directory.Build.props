@@ -1,0 +1,10 @@
+<Project>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <PropertyGroup>
+    <XunitV3Version>4.0.2</XunitV3Version>
+    <TestingPlatformVersion>2.5.1</TestingPlatformVersion>
+    <!-- xUnit1051 asks every call to take TestContext.Current.CancellationToken; these tests finish in milliseconds. -->
+    <NoWarn>$(NoWarn);xUnit1051</NoWarn>
+  </PropertyGroup>
+</Project>
