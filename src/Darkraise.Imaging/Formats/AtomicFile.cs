@@ -30,10 +30,6 @@ internal sealed record AtomicWriteChannel(string TempWrite, string TempWritten, 
 
 internal static partial class AtomicFile
 {
-    private const int ErrorSharingViolation = 0x20;
-    private const int ErrorLockViolation = 0x21;
-    private const int ErrorDiskFull = 0x70;
-
     private const uint MoveFileReplaceExisting = 0x1;
     private const uint MoveFileWriteThrough = 0x8;
 
@@ -72,7 +68,7 @@ internal static partial class AtomicFile
         // id lets two writers consume each other's Nth injection across threads (phantom disk-full on one,
         // a lost hit on the other).
         if (VerificationHooks.FaultPoint(channel.TempWrite, faultScope, out int err))
-            throw new IOException($"Injected {channel.TempWrite} fault", MakeHResult(err));
+            throw new IOException($"Injected {channel.TempWrite} fault", IoErrors.ToHResult(err));
         fs.Write(bytes);
         fs.Flush(flushToDisk: true); // FlushFileBuffers: bytes are physically committed before the checkpoint
     }
@@ -87,20 +83,18 @@ internal static partial class AtomicFile
         if (!MoveFileEx(tmp, finalPath, MoveFileReplaceExisting | MoveFileWriteThrough))
         {
             int error = Marshal.GetLastWin32Error();
-            throw new IOException($"MoveFileEx failed with Win32 error {error}.", MakeHResult(error));
+            throw new IOException($"MoveFileEx failed with Win32 error {error}.", IoErrors.ToHResult(error));
         }
     }
 
     private static Exception Translate(Exception ex, string finalPath, long neededBytes) =>
         ex switch
         {
-            IOException io when (io.HResult & 0xFFFF) == ErrorDiskFull => new DiskFullException(
+            IOException io when IoErrors.Classify(io) == IoFailure.DiskFull => new DiskFullException(
                 FreeBytes(finalPath),
                 neededBytes
             ),
-            IOException io when (io.HResult & 0xFFFF) is ErrorSharingViolation or ErrorLockViolation => new FileInUseException(
-                finalPath
-            ),
+            IOException io when IoErrors.Classify(io) == IoFailure.InUse => new FileInUseException(finalPath),
             UnauthorizedAccessException => new ReadOnlyDestinationException(finalPath),
             _ => ex,
         };
@@ -120,8 +114,6 @@ internal static partial class AtomicFile
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
     }
-
-    private static int MakeHResult(int win32Error) => unchecked((int)(0x80070000u | (uint)win32Error));
 
     [LibraryImport("kernel32.dll", EntryPoint = "MoveFileExW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
