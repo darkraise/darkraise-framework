@@ -42,7 +42,7 @@ public class EpubArchive : IDisposable
     /// </summary>
     /// <param name="path"></param>
     /// <returns></returns>
-    public ZipArchiveEntry FindEntry(string path)
+    public ZipArchiveEntry? FindEntry(string path)
     {
         return string.IsNullOrWhiteSpace(path)
             ? throw new ArgumentNullException(nameof(path))

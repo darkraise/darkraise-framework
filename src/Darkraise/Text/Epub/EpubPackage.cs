@@ -51,18 +51,14 @@ public sealed class EpubPackage : IDisposable
     }
 
     public EpubPackageOptions Options { get; }
-    public string? Title => Format.Opf.Metadata.Titles.FirstOrDefault();
-    public IReadOnlyList<string> Authors => Format.Opf.Metadata.Creators.Select(creator => creator.Text).ToArray();
-    public IReadOnlyList<string> Languages => Format.Opf.Metadata.Languages.ToArray();
+    public string? Title => Opf.Metadata.Titles.FirstOrDefault();
+    public IReadOnlyList<string> Authors => Opf.Metadata.Creators.Select(creator => creator.Text).ToArray();
+    public IReadOnlyList<string> Languages => Opf.Metadata.Languages.ToArray();
     public string RenditionLayout =>
-        Format.Opf.Metadata.Metas.FirstOrDefault(meta => meta.Property == "rendition:layout")?.Text
-        ?? (
-            Format.Opf.Metadata.Metas.Any(meta => meta.Name == "fixed-layout" && meta.Text == "true")
-                ? "pre-paginated"
-                : "reflowable"
-        );
+        Opf.Metadata.Metas.FirstOrDefault(meta => meta.Property == "rendition:layout")?.Text
+        ?? (Opf.Metadata.Metas.Any(meta => meta.Name == "fixed-layout" && meta.Text == "true") ? "pre-paginated" : "reflowable");
     public string PageProgressionDirection =>
-        Format.Opf.Spine.PageProgressionDirection switch
+        Opf.Spine.PageProgressionDirection switch
         {
             "ltr" => "ltr",
             "rtl" => "rtl",
@@ -74,6 +70,12 @@ public sealed class EpubPackage : IDisposable
     public long ExpandedBytesRead => Interlocked.Read(ref _expandedBytesRead);
 
     internal EpubFormat Format { get; }
+
+    // Always set by ReadFormat.
+    private OpfDocument Opf => Format.Opf!;
+
+    // Always set by ReadFormat.
+    private string OpfPath => Format.Paths.OpfAbsolutePath!;
 
     public static EpubPackage Open(string filePath, EpubPackageOptions? options = null)
     {
@@ -164,7 +166,7 @@ public sealed class EpubPackage : IDisposable
         var resources = new EpubResources();
         foreach (var item in Manifest)
         {
-            var legacyAbsolutePath = item.Href.ToAbsolutePath(Format.Paths.OpfAbsolutePath);
+            var legacyAbsolutePath = item.Href.ToAbsolutePath(OpfPath);
             var content = ReadItem(item.AbsolutePath);
             EpubFile file;
             switch (item.ContentType)
@@ -235,11 +237,11 @@ public sealed class EpubPackage : IDisposable
             },
             Opf = new EpubTextFile
             {
-                AbsolutePath = Format.Paths.OpfAbsolutePath,
-                Href = Format.Paths.OpfAbsolutePath,
+                AbsolutePath = OpfPath,
+                Href = OpfPath,
                 ContentType = EpubContentType.Xml,
                 MimeType = ContentType.ContentTypeToMimeType[EpubContentType.Xml],
-                Content = ReadItem(Format.Paths.OpfAbsolutePath),
+                Content = ReadItem(OpfPath),
             },
             HtmlInReadingOrder = ReadingOrder
                 .Select(item => resources.Html.SingleOrDefault(file => file.Href == item.Href))
@@ -247,7 +249,7 @@ public sealed class EpubPackage : IDisposable
                 .Cast<EpubTextFile>()
                 .ToList(),
         };
-        var coverPath = Format.Opf.FindCoverPath();
+        var coverPath = Opf.FindCoverPath();
         book.CoverImage = coverPath == null ? null : resources.Images.SingleOrDefault(file => file.Href == coverPath)?.Content;
         book.TableOfContents = EpubNavigation.LoadChapters(Format, path => path.StartsWith('/') ? path : $"/{path}");
         return book;
@@ -294,8 +296,9 @@ public sealed class EpubPackage : IDisposable
     private EpubPackageItem[] CreateManifest(EpubFormat format)
     {
         var ids = new HashSet<string>(StringComparer.Ordinal);
+        // Opf and OpfAbsolutePath are always set by ReadFormat.
         return format
-            .Opf.Manifest.Items.Select(item =>
+            .Opf!.Manifest.Items.Select(item =>
             {
                 if (string.IsNullOrWhiteSpace(item.Id) || !ids.Add(item.Id))
                 {
@@ -305,7 +308,7 @@ public sealed class EpubPackage : IDisposable
                 {
                     throw new EpubParseException($"manifest item {item.Id} is missing its path or media type.");
                 }
-                var absolutePath = NormalizeLookupPath(item.Href.ToAbsolutePath(format.Paths.OpfAbsolutePath));
+                var absolutePath = NormalizeLookupPath(item.Href.ToAbsolutePath(format.Paths.OpfAbsolutePath!));
                 if (!_entries.TryGetValue(absolutePath, out var manifestEntry))
                 {
                     throw new EpubParseException($"manifest file {absolutePath} not found in archive.");
@@ -331,7 +334,8 @@ public sealed class EpubPackage : IDisposable
     {
         var byId = manifest.ToDictionary(item => item.Id, StringComparer.Ordinal);
         var readingOrder = new List<EpubPackageItem>();
-        foreach (var reference in format.Opf.Spine.ItemRefs)
+        // Opf is always set by ReadFormat.
+        foreach (var reference in format.Opf!.Spine.ItemRefs)
         {
             if (string.IsNullOrWhiteSpace(reference.IdRef) || !byId.TryGetValue(reference.IdRef, out var item))
             {
@@ -347,7 +351,8 @@ public sealed class EpubPackage : IDisposable
 
     private static void ValidatePackageStructure(EpubFormat format)
     {
-        if (format.Opf.Manifest?.Items is null || format.Opf.Manifest.Items.Count == 0)
+        // Opf is always set by ReadFormat.
+        if (format.Opf!.Manifest?.Items is null || format.Opf.Manifest.Items.Count == 0)
         {
             throw new EpubParseException("EPUB package has no manifest items.");
         }
