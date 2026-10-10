@@ -20,7 +20,7 @@ public class TextFileReader
         return new DatFile(root, format);
     }
 
-    private DatItem FromBuffer(LinesBuffer buffer, int level = -1, DatItem? parent = null, bool isRobots = false)
+    private static DatItem FromBuffer(LinesBuffer buffer, int level = -1, DatItem? parent = null, bool isRobots = false)
     {
         var raw = buffer.Get();
         var trimmed = raw?.Trim() ?? "";

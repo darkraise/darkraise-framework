@@ -79,7 +79,7 @@ public sealed record ScrItem(
 
 /// <summary>
 /// A declared local, in the shape <see cref="ScriptSource.ScriptSourceDocument"/> stores it:
-/// <see cref="Init"/> is the compiler's own <c>Init</c> payload text, so a derived TVar recompiles to
+/// <see cref="ScrLocalVar.Init"/> is the compiler's own <c>Init</c> payload text, so a derived TVar recompiles to
 /// these exact bytes.
 /// <para/>
 /// Deliberately NOT <see cref="ScrVar"/>, and deliberately not read through <c>ScrReader.ReadVar</c>.

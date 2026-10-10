@@ -66,7 +66,7 @@ public class IniParser(IniScheme scheme)
 
         // A line that opens a section header is never a property, even when the header is
         // malformed — falling through would add a property literally named "[Section".
-        if (line.TrimStart().StartsWith(_scheme.SectionBegin))
+        if (line.TrimStart().StartsWith(_scheme.SectionBegin, StringComparison.Ordinal))
         {
             ProcessSectionHeaderLine(line, iniFile, state);
             return;
@@ -133,7 +133,7 @@ public class IniParser(IniScheme scheme)
 
     private bool ProcessSectionHeaderLine(string line, IniFile iniFile, ParseState state)
     {
-        if (!line.TrimStart().StartsWith(_scheme.SectionBegin))
+        if (!line.TrimStart().StartsWith(_scheme.SectionBegin, StringComparison.Ordinal))
         {
             return false;
         }
@@ -171,7 +171,7 @@ public class IniParser(IniScheme scheme)
 
     private bool ProcessCommentLine(string line, ParseState state)
     {
-        if (!line.TrimStart().StartsWith(_scheme.Comment))
+        if (!line.TrimStart().StartsWith(_scheme.Comment, StringComparison.Ordinal))
         {
             return false;
         }

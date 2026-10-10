@@ -42,8 +42,8 @@ public static class PkgBuilder
                 flatPayloads,
                 progress,
                 pauseGate,
-                cancellationToken,
-                counter
+                counter,
+                cancellationToken
             )
             .ConfigureAwait(false);
 
@@ -72,8 +72,8 @@ public static class PkgBuilder
         List<byte[]> flatPayloads,
         IProgress<PkgPackProgress>? progress,
         Func<CancellationToken, Task>? pauseGate,
-        CancellationToken ct,
-        Counter counter
+        Counter counter,
+        CancellationToken ct
     )
     {
         var entries = new List<PkgEntry>();
@@ -114,7 +114,7 @@ public static class PkgBuilder
 
         foreach (string sub in subdirs)
         {
-            PkgDirectory subTree = await BuildDirectoryAsync(sub, options, flatPayloads, progress, pauseGate, ct, counter)
+            PkgDirectory subTree = await BuildDirectoryAsync(sub, options, flatPayloads, progress, pauseGate, counter, ct)
                 .ConfigureAwait(false);
             string name = Path.GetFileName(sub);
             entries.Add(

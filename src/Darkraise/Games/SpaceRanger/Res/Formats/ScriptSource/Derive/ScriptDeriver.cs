@@ -191,7 +191,7 @@ public static class ScriptDeriver
         /// <summary>
         /// <c>name:type:value</c> per element, joined by <c>;</c>. Every corpus element is unnamed and
         /// holds an integer, so neither separator can occur in the parts; a name or value that did
-        /// contain one would come back split, which is why <see cref="Decode"/>'s inverse is pinned by a
+        /// contain one would come back split, which is why <c>ScriptCompiler.DecodeArrayElements</c>'s inverse is pinned by a
         /// round-trip test rather than trusted.
         /// </summary>
         private static string Encode(IReadOnlyList<ScrArrayElement> elements) =>
@@ -521,7 +521,7 @@ public static class ScriptDeriver
         /// Built here rather than added to ScriptPayload, because one call site does not earn a new
         /// public API — and JsonSerializer.SerializeToElement is not an option: the Modder app sets
         /// PublishAot, so it compiles and then throws at run time. JsonDocument.Parse is AOT-safe.</summary>
-        private static JsonElement AttackItems(IReadOnlyList<int> ids)
+        private static JsonElement AttackItems(List<int> ids)
         {
             var builder = new StringBuilder("[");
             for (int i = 0; i < ids.Count; i++)
@@ -552,7 +552,7 @@ public static class ScriptDeriver
             ScriptPayload.SetText(node.Payload, "EMsg", ether);
         }
 
-        private void Statuses(ScriptObject owner, IReadOnlyList<int> status)
+        private static void Statuses(ScriptObject owner, IReadOnlyList<int> status)
         {
             string[] keys =
             [
