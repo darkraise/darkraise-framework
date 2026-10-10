@@ -1,0 +1,19 @@
+[*.cs]
+
+# Public constants carry underscores (Constants.DEFAULT_*); renaming them breaks callers.
+dotnet_diagnostic.CA1707.severity = none
+
+# Public types end in reserved suffixes (Zl01Stream, HtmlAttribute); renaming them breaks callers.
+dotnet_diagnostic.CA1711.severity = none
+
+# Members named after Visual Basic keywords (Get, Set, Property, Mod, Next); core does not target Visual Basic.
+dotnet_diagnostic.CA1716.severity = none
+
+# Identifiers that name a type (ScrVarType.Integer, Object) mirror file formats and APIs.
+dotnet_diagnostic.CA1720.severity = none
+
+# Static members on generic types (AppConfig<T>, EpubPackageMetadataPatch<T>); moving them breaks callers.
+dotnet_diagnostic.CA1000.severity = none
+
+# Making a public or protected member static breaks callers, so only non-public members are checked.
+dotnet_code_quality.CA1822.api_surface = private, internal
