@@ -123,7 +123,7 @@ internal sealed class JobExecutor
                             // already-running Task meant the timeout could never interrupt a typed
                             // job: CancelAfter fired on a token nobody was observing.
                             await ExecuteWithTimeout(
-                                ct => InvokeTyped(typedMethod, jobInstance, args, context, ct, job),
+                                ct => InvokeTyped(typedMethod, jobInstance, args, context, job, ct),
                                 job,
                                 jobCts.Token
                             );
@@ -148,7 +148,7 @@ internal sealed class JobExecutor
             job.State = JobState.Enqueued;
             job.StartedAt = null;
             job.ServerName = null;
-            await _storage.UpdateJobAsync(job, expectedState);
+            await _storage.UpdateJobAsync(job, expectedState, CancellationToken.None);
 
             await _storage.AddHistoryEntryAsync(
                 job.Id,
@@ -158,7 +158,8 @@ internal sealed class JobExecutor
                     Timestamp = DateTime.UtcNow,
                     ServerName = _options.ServerName,
                     Reason = "Re-enqueued due to server shutdown",
-                }
+                },
+                CancellationToken.None
             );
         }
         catch (OperationCanceledException) when (jobCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
@@ -190,8 +191,8 @@ internal sealed class JobExecutor
         object instance,
         object args,
         JobContext context,
-        CancellationToken cancellationToken,
-        JobRecord job
+        JobRecord job,
+        CancellationToken cancellationToken
     )
     {
         try
