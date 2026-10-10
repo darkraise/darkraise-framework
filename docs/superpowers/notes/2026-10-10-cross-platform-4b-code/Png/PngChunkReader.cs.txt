@@ -1,0 +1,264 @@
+using System.Buffers.Binary;
+using System.IO.Compression;
+using System.Text;
+using Darkraise.Imaging.Formats.Dfp;
+
+namespace Darkraise.Imaging.Formats.Png;
+
+internal enum PngColorType : byte
+{
+    Gray = 0,
+    Rgb = 2,
+    Palette = 3,
+    GrayAlpha = 4,
+    Rgba = 6,
+}
+
+internal readonly record struct PngHeader(
+    int Width,
+    int Height,
+    int BitDepth,
+    PngColorType ColorType,
+    bool Interlaced
+)
+{
+    public int Channels =>
+        ColorType switch
+        {
+            PngColorType.Gray or PngColorType.Palette => 1,
+            PngColorType.GrayAlpha => 2,
+            PngColorType.Rgb => 3,
+            _ => 4,
+        };
+
+    public int FilterUnit => Math.Max(1, Channels * BitDepth / 8);
+
+    public int RowBytes(int width) => checked((int)(((long)width * Channels * BitDepth + 7) / 8));
+}
+
+internal sealed class PngFile
+{
+    public required PngHeader Header { get; init; }
+    public required IReadOnlyList<ReadOnlyMemory<byte>> ImageData { get; init; }
+    public byte[]? Palette { get; init; }
+    public byte[]? Transparency { get; init; }
+    public byte[]? IccProfile { get; init; }
+    public byte[]? Exif { get; init; }
+    public byte[]? Xmp { get; init; }
+}
+
+// Splits a PNG into its header, its IDAT segments and the ancillary chunks the engine keeps. Metadata is
+// best-effort: a damaged iCCP, eXIf or iTXt chunk yields no metadata rather than failing the open.
+internal static class PngChunkReader
+{
+    public const int MaxMetadataBytes = 16 * 1024 * 1024;
+
+    private const uint Ihdr = 0x49484452;
+    private const uint Plte = 0x504C5445;
+    private const uint Idat = 0x49444154;
+    private const uint Iend = 0x49454E44;
+    private const uint Trns = 0x74524E53;
+    private const uint Iccp = 0x69434350;
+    private const uint Exif = 0x65584966;
+    private const uint Itxt = 0x69545874;
+
+    public static ReadOnlySpan<byte> Signature => [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+
+    private static ReadOnlySpan<byte> XmpKeyword => "XML:com.adobe.xmp"u8;
+
+    public static PngFile Read(ReadOnlyMemory<byte> file)
+    {
+        var bytes = file.Span;
+        if (bytes.Length < Signature.Length || !bytes[..Signature.Length].SequenceEqual(Signature))
+            throw new MalformedFileException("Not a PNG file: the signature is missing.");
+
+        PngHeader? header = null;
+        var imageData = new List<ReadOnlyMemory<byte>>();
+        byte[]? palette = null;
+        byte[]? transparency = null;
+        byte[]? icc = null;
+        byte[]? exif = null;
+        byte[]? xmp = null;
+        int pos = Signature.Length;
+        bool ended = false;
+        while (!ended)
+        {
+            // A file cut off after its image data still opens (libpng and WIC accept a missing IEND).
+            if (bytes.Length - pos < 12)
+            {
+                if (imageData.Count > 0)
+                    break;
+                throw new MalformedFileException("The PNG file ends before its image data.");
+            }
+            uint length = BinaryPrimitives.ReadUInt32BigEndian(bytes.Slice(pos, 4));
+            if (length > (uint)(bytes.Length - pos - 12))
+            {
+                if (imageData.Count > 0)
+                    break;
+                throw new MalformedFileException("A PNG chunk runs past the end of the file.");
+            }
+            var type = bytes.Slice(pos + 4, 4);
+            foreach (byte b in type)
+            {
+                if (!char.IsAsciiLetter((char)b))
+                    throw new MalformedFileException("A PNG chunk has an invalid type.");
+            }
+            uint tag = BinaryPrimitives.ReadUInt32BigEndian(type);
+            if (header is null && tag != Ihdr)
+                throw new MalformedFileException("The PNG file does not start with an IHDR chunk.");
+
+            int dataLength = (int)length;
+            var data = file.Slice(pos + 8, dataLength);
+            uint crc = BinaryPrimitives.ReadUInt32BigEndian(bytes.Slice(pos + 8 + dataLength, 4));
+            bool crcValid = Crc32.Compute(bytes.Slice(pos + 4, 4 + dataLength)) == crc;
+            bool critical = (type[0] & 0x20) == 0;
+            pos += 12 + dataLength;
+            if (!crcValid)
+            {
+                if (critical)
+                    throw new MalformedFileException(
+                        $"The PNG {Encoding.ASCII.GetString(type)} chunk fails its CRC check."
+                    );
+                continue;
+            }
+
+            switch (tag)
+            {
+                case Ihdr:
+                    if (header is not null)
+                        throw new MalformedFileException("The PNG file has a second IHDR chunk.");
+                    header = ParseHeader(data.Span);
+                    break;
+                case Plte:
+                    if (dataLength == 0 || dataLength % 3 != 0 || dataLength > 256 * 3)
+                        throw new MalformedFileException("The PNG palette has an invalid length.");
+                    if (palette is null && imageData.Count == 0)
+                        palette = data.ToArray();
+                    break;
+                case Idat:
+                    imageData.Add(data);
+                    break;
+                case Iend:
+                    ended = true;
+                    break;
+                case Trns:
+                    transparency ??= data.ToArray();
+                    break;
+                case Iccp:
+                    icc ??= ReadIccp(data.Span);
+                    break;
+                case Exif:
+                    if (exif is null && dataLength > 0)
+                        exif = data.ToArray();
+                    break;
+                case Itxt:
+                    xmp ??= ReadXmp(data.Span);
+                    break;
+                default:
+                    if (critical)
+                        throw new MalformedFileException(
+                            $"The PNG file has an unknown critical chunk {Encoding.ASCII.GetString(type)}."
+                        );
+                    break;
+            }
+        }
+
+        var h = header ?? throw new MalformedFileException("The PNG file has no IHDR chunk.");
+        if (imageData.Count == 0)
+            throw new MalformedFileException("The PNG file has no image data.");
+        if (h.ColorType == PngColorType.Palette && palette is null)
+            throw new MalformedFileException("The PNG palette image has no PLTE chunk.");
+        return new PngFile
+        {
+            Header = h,
+            ImageData = imageData,
+            Palette = palette,
+            Transparency = transparency,
+            IccProfile = icc,
+            Exif = exif,
+            Xmp = xmp,
+        };
+    }
+
+    private static PngHeader ParseHeader(ReadOnlySpan<byte> data)
+    {
+        if (data.Length != 13)
+            throw new MalformedFileException("The PNG IHDR chunk is not 13 bytes long.");
+        uint width = BinaryPrimitives.ReadUInt32BigEndian(data);
+        uint height = BinaryPrimitives.ReadUInt32BigEndian(data[4..]);
+        if (width == 0 || height == 0 || width > int.MaxValue || height > int.MaxValue)
+            throw new MalformedFileException($"The PNG declares an invalid size {width}x{height}.");
+        int depth = data[8];
+        var colorType = (PngColorType)data[9];
+        bool valid = colorType switch
+        {
+            PngColorType.Gray => depth is 1 or 2 or 4 or 8 or 16,
+            PngColorType.Rgb or PngColorType.GrayAlpha or PngColorType.Rgba => depth is 8 or 16,
+            PngColorType.Palette => depth is 1 or 2 or 4 or 8,
+            _ => false,
+        };
+        if (!valid)
+            throw new MalformedFileException(
+                $"The PNG colour type {data[9]} cannot have bit depth {depth}."
+            );
+        if (data[10] != 0 || data[11] != 0)
+            throw new MalformedFileException(
+                "The PNG uses an unknown compression or filter method."
+            );
+        if (data[12] > 1)
+            throw new MalformedFileException("The PNG uses an unknown interlace method.");
+        return new PngHeader((int)width, (int)height, depth, colorType, data[12] == 1);
+    }
+
+    private static byte[]? ReadIccp(ReadOnlySpan<byte> data)
+    {
+        int nul = data.IndexOf((byte)0);
+        if (nul < 1 || nul > 79 || data.Length < nul + 2 || data[nul + 1] != 0)
+            return null;
+        return Inflate(data[(nul + 2)..]);
+    }
+
+    private static byte[]? ReadXmp(ReadOnlySpan<byte> data)
+    {
+        int nul = data.IndexOf((byte)0);
+        if (nul < 0 || !data[..nul].SequenceEqual(XmpKeyword) || data.Length < nul + 3)
+            return null;
+        byte compressed = data[nul + 1];
+        byte method = data[nul + 2];
+        var rest = data[(nul + 3)..];
+        int language = rest.IndexOf((byte)0);
+        if (language < 0)
+            return null;
+        rest = rest[(language + 1)..];
+        int translated = rest.IndexOf((byte)0);
+        if (translated < 0)
+            return null;
+        var text = rest[(translated + 1)..];
+        if (compressed == 0)
+            return text.IsEmpty ? null : text.ToArray();
+        return compressed == 1 && method == 0 ? Inflate(text) : null;
+    }
+
+    private static byte[]? Inflate(ReadOnlySpan<byte> compressed)
+    {
+        try
+        {
+            using var input = new MemoryStream(compressed.ToArray(), writable: false);
+            using var zlib = new ZLibStream(input, CompressionMode.Decompress);
+            using var output = new MemoryStream();
+            var buffer = new byte[81920];
+            int read;
+            while ((read = zlib.Read(buffer)) > 0)
+            {
+                if (output.Length + read > MaxMetadataBytes)
+                    return null;
+                output.Write(buffer, 0, read);
+            }
+            return output.Length == 0 ? null : output.ToArray();
+        }
+        catch (InvalidDataException)
+        {
+            return null;
+        }
+    }
+}

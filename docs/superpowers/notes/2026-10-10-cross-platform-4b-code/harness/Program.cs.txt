@@ -1,0 +1,666 @@
+using System.Buffers.Binary;
+using System.IO.Compression;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Darkraise.Imaging.Formats;
+using Darkraise.Imaging.Formats.Bmp;
+using Darkraise.Imaging.Formats.Png;
+using Darkraise.Imaging.Primitives;
+
+namespace Scratch;
+
+internal sealed class Sink : IRasterSink
+{
+    private int _stride;
+    public SizeI Size;
+    public TileFormat Format;
+    public byte[] Pixels = [];
+    public int Rows;
+
+    public void Begin(SizeI size, TileFormat format, int exifOrientation = 1)
+    {
+        Size = size;
+        Format = format;
+        _stride = size.Width * format.BytesPerPixel;
+        Pixels = new byte[(long)_stride * size.Height];
+    }
+
+    public void WriteRows(int y, int rowCount, ReadOnlySpan<byte> pixels, int stride)
+    {
+        if (y != Rows)
+            throw new InvalidOperationException("order");
+        for (int r = 0; r < rowCount; r++)
+            pixels.Slice(r * stride, _stride).CopyTo(Pixels.AsSpan((y + r) * _stride, _stride));
+        Rows += rowCount;
+    }
+}
+
+internal static class Program
+{
+    private static int s_fail;
+    private static int s_pass;
+
+    [STAThread]
+    private static int Main()
+    {
+        if (Environment.GetCommandLineArgs().Length > 1) { Timing(); return 0; }
+        Matrix();
+        RepoPngs(@"C:\Repositories\Personal\darkraise-framework");
+        EncoderThroughWic();
+        Bmps();
+        Console.WriteLine($"pass {s_pass} fail {s_fail}");
+        return s_fail == 0 ? 0 : 1;
+    }
+
+    private static void Timing()
+    {
+        int w = 6000, h = 4000;
+        var px = new byte[w * h * 4];
+        uint state = 2463534242;
+        for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++)
+        {
+            state ^= state << 13; state ^= state >> 17; state ^= state << 5;
+            int o = (y * w + x) * 4;
+            px[o] = (byte)(x * 255 / w + (state & 7)); px[o + 1] = (byte)(y * 255 / h + ((state >> 3) & 7));
+            px[o + 2] = (byte)((x + y) * 255 / (w + h) + ((state >> 6) & 7)); px[o + 3] = 255;
+        }
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var png = PngEncoder.Encode(px, new SizeI(w, h), TileFormat.Bgra8);
+        Console.WriteLine($"encode {sw.ElapsedMilliseconds} ms, {png.Length} bytes");
+        sw.Restart();
+        var sink = new Sink();
+        PngDecoder.Decode(png, sink, CancellationToken.None);
+        Console.WriteLine($"decode {sw.ElapsedMilliseconds} ms");
+        sw.Restart();
+        Wic(png);
+        Console.WriteLine($"wic decode {sw.ElapsedMilliseconds} ms");
+    }
+
+    private static void Check(string name, bool ok, string detail = "")
+    {
+        if (ok)
+            s_pass++;
+        else
+        {
+            s_fail++;
+            Console.WriteLine($"FAIL {name} {detail}");
+        }
+    }
+
+    private static (TileFormat Format, int W, int H, byte[] Pixels) Wic(byte[] bytes)
+    {
+        using var ms = new MemoryStream(bytes);
+        var decoder = BitmapDecoder.Create(
+            ms,
+            BitmapCreateOptions.PreservePixelFormat,
+            BitmapCacheOption.OnLoad
+        );
+        var frame = decoder.Frames[0];
+        var f = frame.Format;
+        bool deep =
+            f == PixelFormats.Rgb48 || f == PixelFormats.Rgba64 || f == PixelFormats.Prgba64;
+        var target = deep ? PixelFormats.Rgba64 : PixelFormats.Bgra32;
+        var conv = new FormatConvertedBitmap(frame, target, null, 0);
+        int w = conv.PixelWidth,
+            h = conv.PixelHeight;
+        int bpp = deep ? 8 : 4;
+        var px = new byte[w * h * bpp];
+        conv.CopyPixels(px, w * bpp, 0);
+        if (deep)
+            for (int i = 0; i < px.Length; i += 8)
+            {
+                (px[i], px[i + 4]) = (px[i + 4], px[i]);
+                (px[i + 1], px[i + 5]) = (px[i + 5], px[i + 1]);
+            }
+        return (deep ? TileFormat.Bgra16 : TileFormat.Bgra8, w, h, px);
+    }
+
+    private static Sink Managed(byte[] bytes)
+    {
+        var sink = new Sink();
+        PngDecoder.Decode(bytes, sink, CancellationToken.None);
+        return sink;
+    }
+
+    private static void Compare(string name, byte[] bytes, bool gray16Rule = false)
+    {
+        Sink m;
+        try
+        {
+            m = Managed(bytes);
+        }
+        catch (Exception ex)
+        {
+            Check(name, false, "managed threw " + ex.Message);
+            return;
+        }
+        var w = Wic(bytes);
+        if (gray16Rule)
+        {
+            Check(name + " gray16 managed deep", m.Format == TileFormat.Bgra16);
+            Check(name + " gray16 wic shallow", w.Format == TileFormat.Bgra8);
+            return;
+        }
+        Check(name + " format", m.Format == w.Format, $"{m.Format} vs {w.Format}");
+        Check(name + " size", m.Size == new SizeI(w.W, w.H));
+        if (m.Format == w.Format && m.Pixels.Length == w.Pixels.Length)
+        {
+            int diff = -1;
+            for (int i = 0; i < m.Pixels.Length; i++)
+                if (m.Pixels[i] != w.Pixels[i])
+                {
+                    diff = i;
+                    break;
+                }
+            Check(
+                name + " pixels",
+                diff < 0,
+                diff < 0 ? "" : $"first diff at byte {diff}: {m.Pixels[diff]} vs {w.Pixels[diff]}"
+            );
+        }
+    }
+
+    private static readonly (int, int, int, int)[] Adam7 =
+    [
+        (0, 0, 8, 8),
+        (4, 0, 8, 8),
+        (0, 4, 4, 8),
+        (2, 0, 4, 4),
+        (0, 2, 2, 4),
+        (1, 0, 2, 2),
+        (0, 1, 1, 2),
+    ];
+
+    private static int Channels(int ct) =>
+        ct switch
+        {
+            0 or 3 => 1,
+            4 => 2,
+            2 => 3,
+            _ => 4,
+        };
+
+    public static byte[] Encode(
+        int width,
+        int height,
+        int depth,
+        int colorType,
+        bool interlaced,
+        int[] samples,
+        byte[]? palette = null,
+        byte[]? trns = null
+    )
+    {
+        int ch = Channels(colorType);
+        int unit = Math.Max(1, ch * depth / 8);
+        var raw = new MemoryStream();
+        var passes = interlaced ? Adam7 : [(0, 0, 1, 1)];
+        int rowIndex = 0;
+        foreach (var (x0, y0, dx, dy) in passes)
+        {
+            int pw = width > x0 ? (width - x0 + dx - 1) / dx : 0;
+            int ph = height > y0 ? (height - y0 + dy - 1) / dy : 0;
+            if (pw == 0 || ph == 0)
+                continue;
+            int rowBytes = (pw * ch * depth + 7) / 8;
+            var prev = new byte[rowBytes];
+            for (int py = 0; py < ph; py++)
+            {
+                var packed = new byte[rowBytes];
+                for (int px = 0; px < pw; px++)
+                for (int c = 0; c < ch; c++)
+                {
+                    int v = samples[(((y0 + py * dy) * width) + x0 + px * dx) * ch + c];
+                    int si = px * ch + c;
+                    if (depth == 16)
+                    {
+                        packed[si * 2] = (byte)(v >> 8);
+                        packed[si * 2 + 1] = (byte)v;
+                    }
+                    else if (depth == 8)
+                        packed[si] = (byte)v;
+                    else
+                    {
+                        int bit = si * depth;
+                        packed[bit / 8] |= (byte)(v << (8 - depth - bit % 8));
+                    }
+                }
+                int type = rowIndex % 5;
+                raw.WriteByte((byte)type);
+                var outRow = new byte[rowBytes];
+                for (int i = 0; i < rowBytes; i++)
+                {
+                    int a = i >= unit ? packed[i - unit] : 0,
+                        b = prev[i],
+                        cc = i >= unit ? prev[i - unit] : 0;
+                    int p = type switch
+                    {
+                        0 => 0,
+                        1 => a,
+                        2 => b,
+                        3 => (a + b) / 2,
+                        _ => Paeth(a, b, cc),
+                    };
+                    outRow[i] = (byte)(packed[i] - p);
+                }
+                raw.Write(outRow);
+                prev = packed;
+                rowIndex++;
+            }
+        }
+        var z = new MemoryStream();
+        using (var zs = new ZLibStream(z, CompressionLevel.Fastest, true))
+            zs.Write(raw.ToArray());
+        var file = new MemoryStream();
+        file.Write([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+        var ihdr = new byte[13];
+        BinaryPrimitives.WriteInt32BigEndian(ihdr, width);
+        BinaryPrimitives.WriteInt32BigEndian(ihdr.AsSpan(4), height);
+        ihdr[8] = (byte)depth;
+        ihdr[9] = (byte)colorType;
+        ihdr[12] = (byte)(interlaced ? 1 : 0);
+        Chunk(file, "IHDR", ihdr);
+        if (palette is not null)
+            Chunk(file, "PLTE", palette);
+        if (trns is not null)
+            Chunk(file, "tRNS", trns);
+        Chunk(file, "IDAT", z.ToArray());
+        Chunk(file, "IEND", []);
+        return file.ToArray();
+    }
+
+    private static int Paeth(int a, int b, int c)
+    {
+        int p = a + b - c,
+            pa = Math.Abs(p - a),
+            pb = Math.Abs(p - b),
+            pc = Math.Abs(p - c);
+        return pa <= pb && pa <= pc ? a
+            : pb <= pc ? b
+            : c;
+    }
+
+    private static void Chunk(Stream s, string type, byte[] data)
+    {
+        var len = new byte[4];
+        BinaryPrimitives.WriteInt32BigEndian(len, data.Length);
+        s.Write(len);
+        var td = new byte[4 + data.Length];
+        System.Text.Encoding.ASCII.GetBytes(type).CopyTo(td, 0);
+        data.CopyTo(td, 4);
+        s.Write(td);
+        BinaryPrimitives.WriteUInt32BigEndian(len, Darkraise.Imaging.Formats.Dfp.Crc32.Compute(td));
+        s.Write(len);
+    }
+
+    public static int[] Samples(int w, int h, int depth, int ct)
+    {
+        int ch = Channels(ct);
+        var s = new int[w * h * ch];
+        int max = 1 << depth;
+        for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++)
+        for (int c = 0; c < ch; c++)
+            s[(y * w + x) * ch + c] = (x * 7919 + y * 104729 + c * 15485 + 7) % max;
+        return s;
+    }
+
+    private static void Matrix()
+    {
+        (int ct, int d)[] combos =
+        [
+            (0, 1),
+            (0, 2),
+            (0, 4),
+            (0, 8),
+            (0, 16),
+            (2, 8),
+            (2, 16),
+            (3, 1),
+            (3, 2),
+            (3, 4),
+            (3, 8),
+            (4, 8),
+            (4, 16),
+            (6, 8),
+            (6, 16),
+        ];
+        foreach (var (ct, d) in combos)
+        foreach (bool il in new[] { false, true })
+        {
+            int w = 23,
+                h = 19;
+            var samples = Samples(w, h, d, ct);
+            byte[]? pal = null;
+            if (ct == 3)
+            {
+                int entries = Math.Min(1 << d, 200);
+                pal = new byte[entries * 3];
+                for (int i = 0; i < pal.Length; i++)
+                    pal[i] = (byte)(i * 37 + 11);
+            }
+            string n = $"ct{ct} d{d} il{il}";
+            Compare(n, Encode(w, h, d, ct, il, samples, pal), gray16Rule: ct == 0 && d == 16);
+            // tRNS variants
+            if (ct == 0)
+            {
+                int key = samples[5];
+                Compare(
+                    n + " trns",
+                    Encode(w, h, d, ct, il, samples, null, [(byte)(key >> 8), (byte)key])
+                );
+            }
+            if (ct == 2)
+            {
+                int r = samples[3 * 4],
+                    g = samples[3 * 4 + 1],
+                    b = samples[3 * 4 + 2];
+                Compare(
+                    n + " trns",
+                    Encode(
+                        w,
+                        h,
+                        d,
+                        ct,
+                        il,
+                        samples,
+                        null,
+                        [(byte)(r >> 8), (byte)r, (byte)(g >> 8), (byte)g, (byte)(b >> 8), (byte)b]
+                    )
+                );
+            }
+            if (ct == 3)
+            {
+                Compare(n + " trns-partial", Encode(w, h, d, ct, il, samples, pal, [0, 128, 255]));
+                var full = new byte[pal!.Length / 3];
+                for (int i = 0; i < full.Length; i++)
+                    full[i] = (byte)(i * 13);
+                Compare(n + " trns-full", Encode(w, h, d, ct, il, samples, pal, full));
+            }
+        }
+    }
+
+    private static void RepoPngs(string root)
+    {
+        string[] skip =
+        [
+            "bin",
+            "obj",
+            ".git",
+            "node_modules",
+            "artifacts",
+            "TestResults",
+            ".vs",
+            ".superpowers",
+        ];
+        var stack = new Stack<string>();
+        stack.Push(root);
+        while (stack.Count > 0)
+        {
+            var dir = stack.Pop();
+            foreach (var d in Directory.GetDirectories(dir))
+                if (!skip.Contains(Path.GetFileName(d)))
+                    stack.Push(d);
+            foreach (var f in Directory.GetFiles(dir, "*.png"))
+            {
+                var bytes = File.ReadAllBytes(f);
+                Compare(Path.GetRelativePath(root, f), bytes);
+            }
+        }
+    }
+
+    private static void EncoderThroughWic()
+    {
+        var bgra8 = new byte[37 * 29 * 4];
+        for (int i = 0; i < bgra8.Length; i++)
+            bgra8[i] = (byte)(i * 31 + (i >> 7));
+        var png8 = PngEncoder.Encode(bgra8, new SizeI(37, 29), TileFormat.Bgra8);
+        Compare("enc8", png8);
+        var w8 = Wic(png8);
+        Check("enc8 vs source", w8.Pixels.AsSpan().SequenceEqual(bgra8));
+        var bgra16 = new byte[37 * 29 * 8];
+        for (int i = 0; i < bgra16.Length; i++)
+            bgra16[i] = (byte)(i * 13 + (i >> 5));
+        var png16 = PngEncoder.Encode(bgra16, new SizeI(37, 29), TileFormat.Bgra16);
+        Compare("enc16", png16);
+        var w16 = Wic(png16);
+        Check("enc16 vs source", w16.Pixels.AsSpan().SequenceEqual(bgra16));
+        Check(
+            "deterministic",
+            PngEncoder
+                .Encode(bgra8, new SizeI(37, 29), TileFormat.Bgra8)
+                .AsSpan()
+                .SequenceEqual(png8)
+        );
+    }
+
+    // ---- BMP ----
+    private static byte[] Bmp(
+        int headerSize,
+        int width,
+        int height,
+        int bitCount,
+        int compression,
+        byte[] pixels,
+        byte[]? palette = null,
+        uint[]? masks = null,
+        int colorsUsed = 0
+    )
+    {
+        int masksAfter = headerSize == 40 && masks is not null ? masks.Length * 4 : 0;
+        int offBits = 14 + headerSize + masksAfter + (palette?.Length ?? 0);
+        var buf = new byte[offBits + pixels.Length];
+        buf[0] = (byte)'B';
+        buf[1] = (byte)'M';
+        BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(2), buf.Length);
+        BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(10), offBits);
+        BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(14), headerSize);
+        if (headerSize == 12)
+        {
+            BinaryPrimitives.WriteUInt16LittleEndian(buf.AsSpan(18), (ushort)width);
+            BinaryPrimitives.WriteUInt16LittleEndian(buf.AsSpan(20), (ushort)height);
+            BinaryPrimitives.WriteUInt16LittleEndian(buf.AsSpan(22), 1);
+            BinaryPrimitives.WriteUInt16LittleEndian(buf.AsSpan(24), (ushort)bitCount);
+        }
+        else
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(18), width);
+            BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(22), height);
+            BinaryPrimitives.WriteUInt16LittleEndian(buf.AsSpan(26), 1);
+            BinaryPrimitives.WriteUInt16LittleEndian(buf.AsSpan(28), (ushort)bitCount);
+            BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(30), compression);
+            BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(34), pixels.Length);
+            BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(46), colorsUsed);
+            if (masks is not null)
+            {
+                int fit =
+                    headerSize == 40 ? masks.Length : Math.Min(masks.Length, (headerSize - 40) / 4);
+                for (int i = 0; i < fit; i++)
+                    BinaryPrimitives.WriteUInt32LittleEndian(buf.AsSpan(54 + i * 4), masks[i]);
+            }
+        }
+        palette?.CopyTo(buf, 14 + headerSize + masksAfter);
+        pixels.CopyTo(buf, offBits);
+        return buf;
+    }
+
+    // valueAt(x, y) is the raw value for image row y (0 = top); rows go into the file bottom-up unless topDown.
+    private static byte[] Rows(
+        int width,
+        int height,
+        int bitCount,
+        Func<int, int, uint> valueAt,
+        bool topDown = false
+    )
+    {
+        int stride = (width * bitCount + 31) / 32 * 4;
+        var data = new byte[stride * height];
+        for (int y = 0; y < height; y++)
+        {
+            int fileRow = topDown ? y : height - 1 - y;
+            var row = data.AsSpan(fileRow * stride, stride);
+            for (int x = 0; x < width; x++)
+            {
+                uint v = valueAt(x, y);
+                switch (bitCount)
+                {
+                    case 1:
+                    case 4:
+                    case 8:
+                        int bit = x * bitCount;
+                        row[bit / 8] |= (byte)(v << (8 - bitCount - bit % 8));
+                        break;
+                    case 16:
+                        BinaryPrimitives.WriteUInt16LittleEndian(row[(x * 2)..], (ushort)v);
+                        break;
+                    case 24:
+                        row[x * 3] = (byte)v;
+                        row[x * 3 + 1] = (byte)(v >> 8);
+                        row[x * 3 + 2] = (byte)(v >> 16);
+                        break;
+                    default:
+                        BinaryPrimitives.WriteUInt32LittleEndian(row[(x * 4)..], v);
+                        break;
+                }
+            }
+        }
+        return data;
+    }
+
+    private static byte[] Pal(int entries, int entrySize)
+    {
+        var p = new byte[entries * entrySize];
+        for (int i = 0; i < entries; i++)
+        {
+            p[i * entrySize] = (byte)(i * 29 + 3);
+            p[i * entrySize + 1] = (byte)(i * 53 + 7);
+            p[i * entrySize + 2] = (byte)(i * 97 + 1);
+            if (entrySize == 4)
+                p[i * entrySize + 3] = 0x5A;
+        }
+        return p;
+    }
+
+    private static void CompareBmp(string name, byte[] bytes)
+    {
+        var m = new Sink();
+        try
+        {
+            BmpDecoder.Decode(bytes, m, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            Check(name, false, "managed threw " + ex.Message);
+            return;
+        }
+        (TileFormat, int, int, byte[]) w;
+        try
+        {
+            w = Wic(bytes);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"note {name}: WIC rejects ({ex.GetType().Name})");
+            return;
+        }
+        int diff = -1;
+        for (int i = 0; i < Math.Min(m.Pixels.Length, w.Item4.Length); i++)
+            if (m.Pixels[i] != w.Item4[i])
+            {
+                diff = i;
+                break;
+            }
+        Check(
+            name,
+            m.Pixels.Length == w.Item4.Length && diff < 0,
+            diff < 0 ? "" : $"first diff byte {diff}: {m.Pixels[diff]} vs {w.Item4[diff]}"
+        );
+    }
+
+    private static void Bmps()
+    {
+        int W = 13,
+            H = 7;
+        uint V(int x, int y, int bits) => (uint)((x * 7 + y * 13 + 5) % (1 << Math.Min(bits, 30)));
+        foreach (int bits in new[] { 1, 4, 8 })
+        {
+            CompareBmp(
+                $"bmp {bits} rgb",
+                Bmp(40, W, H, bits, 0, Rows(W, H, bits, (x, y) => V(x, y, bits)), Pal(1 << bits, 4))
+            );
+            CompareBmp(
+                $"bmp {bits} core",
+                Bmp(12, W, H, bits, 0, Rows(W, H, bits, (x, y) => V(x, y, bits)), Pal(1 << bits, 3))
+            );
+        }
+        CompareBmp(
+            "bmp 8 short palette",
+            Bmp(40, W, H, 8, 0, Rows(W, H, 8, (x, y) => V(x, y, 8)), Pal(10, 4), colorsUsed: 10)
+        );
+        uint C24(int x, int y) => (uint)(x * 0x0A0B0C + y * 0x030507) & 0xFFFFFF;
+        CompareBmp("bmp 24", Bmp(40, W, H, 24, 0, Rows(W, H, 24, C24)));
+        CompareBmp("bmp 24 topdown", Bmp(40, W, -H, 24, 0, Rows(W, H, 24, C24, topDown: true)));
+        CompareBmp("bmp 24 core", Bmp(12, W, H, 24, 0, Rows(W, H, 24, C24)));
+        uint C16(int x, int y) => (uint)(x * 2311 + y * 977) & 0xFFFF;
+        CompareBmp("bmp 16 555", Bmp(40, W, H, 16, 0, Rows(W, H, 16, C16)));
+        CompareBmp(
+            "bmp 16 565",
+            Bmp(40, W, H, 16, 3, Rows(W, H, 16, C16), masks: [0xF800, 0x07E0, 0x001F])
+        );
+        uint C32(int x, int y) => (uint)(x * 0x01030507 + y * 0x0B0D1113) | 0x10000000u;
+        CompareBmp("bmp 32 rgb", Bmp(40, W, H, 32, 0, Rows(W, H, 32, C32)));
+        CompareBmp(
+            "bmp 32 rgb 124",
+            Bmp(124, W, H, 32, 0, Rows(W, H, 32, C32), masks: [0xFF0000, 0xFF00, 0xFF, 0xFF000000])
+        );
+        CompareBmp(
+            "bmp 32 bf 108 alpha",
+            Bmp(108, W, H, 32, 3, Rows(W, H, 32, C32), masks: [0xFF0000, 0xFF00, 0xFF, 0xFF000000])
+        );
+        CompareBmp(
+            "bmp 32 bf 124 alpha",
+            Bmp(124, W, H, 32, 3, Rows(W, H, 32, C32), masks: [0xFF0000, 0xFF00, 0xFF, 0xFF000000])
+        );
+        CompareBmp(
+            "bmp 32 bf 56 alpha",
+            Bmp(56, W, H, 32, 3, Rows(W, H, 32, C32), masks: [0xFF0000, 0xFF00, 0xFF, 0xFF000000])
+        );
+        CompareBmp(
+            "bmp 32 bf 40",
+            Bmp(40, W, H, 32, 3, Rows(W, H, 32, C32), masks: [0xFF0000, 0xFF00, 0xFF])
+        );
+        CompareBmp(
+            "bmp 32 bf 101010",
+            Bmp(
+                108,
+                W,
+                H,
+                32,
+                3,
+                Rows(W, H, 32, C32),
+                masks: [0x3FF00000, 0x000FFC00, 0x000003FF, 0xC0000000]
+            )
+        );
+        CompareBmp(
+            "bmp 16 bf 4444",
+            Bmp(108, W, H, 16, 3, Rows(W, H, 16, C16), masks: [0x0F00, 0x00F0, 0x000F, 0xF000])
+        );
+        CompareBmp("probe 32 alpha low byte", Bmp(108, W, H, 32, 3, Rows(W, H, 32, C32), masks: [0xFF000000, 0xFF0000, 0xFF00, 0xFF]));
+        CompareBmp("probe 32 alpha 0x0F", Bmp(108, W, H, 32, 3, Rows(W, H, 32, C32), masks: [0xFF0000, 0xFF00, 0xFF, 0x0F000000]));
+        CompareBmp("probe 32 bgr order alpha", Bmp(108, W, H, 32, 3, Rows(W, H, 32, C32), masks: [0xFF, 0xFF00, 0xFF0000, 0xFF000000]));
+        CompareBmp("probe 16 1555", Bmp(108, W, H, 16, 3, Rows(W, H, 16, C16), masks: [0x7C00, 0x03E0, 0x001F, 0x8000]));
+        CompareBmp("probe 16 565 124", Bmp(124, W, H, 16, 3, Rows(W, H, 16, C16), masks: [0xF800, 0x07E0, 0x001F, 0]));
+        CompareBmp("probe 32 bf 108 noalpha", Bmp(108, W, H, 32, 3, Rows(W, H, 32, C32), masks: [0xFF0000, 0xFF00, 0xFF, 0]));
+        CompareBmp("probe 32 alpha 0x7F", Bmp(108, W, H, 32, 3, Rows(W, H, 32, C32), masks: [0xFF0000, 0xFF00, 0xFF, 0x7F000000]));
+        // RLE8: run of 3 idx 2, absolute 4 bytes, EOL, delta (2,1), run, EOB
+        byte[] rle8 = [3, 2, 0, 4, 9, 8, 7, 6, 0, 0, 2, 5, 0, 2, 2, 1, 4, 3, 0, 1];
+        CompareBmp("bmp rle8", Bmp(40, W, H, 8, 1, rle8, Pal(256, 4)));
+        byte[] rle4 = [5, 0x12, 0, 3, 0x45, 0x60, 0, 0, 0, 2, 3, 0, 6, 0x9A, 0, 1];
+        CompareBmp("bmp rle4", Bmp(40, W, H, 4, 2, rle4, Pal(16, 4)));
+        CompareBmp(
+            "bmp 52 header",
+            Bmp(52, W, H, 32, 3, Rows(W, H, 32, C32), masks: [0xFF0000, 0xFF00, 0xFF])
+        );
+    }
+}

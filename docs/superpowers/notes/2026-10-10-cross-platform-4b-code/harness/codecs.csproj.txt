@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <NoWarn>$(NoWarn);CA1707;CA1861;CA1515;CA1303</NoWarn>
+    <RootNamespace>Scratch</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="System.IO" />
+    <Compile Include="C:/Repositories/Personal/darkraise-framework/src/Darkraise.Imaging/Formats/IRasterSink.cs" />
+    <Compile Include="C:/Repositories/Personal/darkraise-framework/src/Darkraise.Imaging/Primitives/Geometry.cs" />
+    <Compile Include="C:/Repositories/Personal/darkraise-framework/src/Darkraise.Imaging/Primitives/TileFormat.cs" />
+    <Compile Include="C:/Repositories/Personal/darkraise-framework/src/Darkraise.Imaging/FileFormatException.cs" />
+    <Compile Include="C:/Repositories/Personal/darkraise-framework/src/Darkraise.Imaging/ImagingException.cs" />
+    <Compile Include="C:/Repositories/Personal/darkraise-framework/src/Darkraise.Imaging/Formats/MetadataBlocks.cs" />
+    <Compile Include="C:/Repositories/Personal/darkraise-framework/src/Darkraise.Imaging/Formats/Dfp/Crc32.cs" />
+  </ItemGroup>
+</Project>
