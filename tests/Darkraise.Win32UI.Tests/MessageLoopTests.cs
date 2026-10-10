@@ -67,32 +67,45 @@ public class MessageLoopTests
     [Fact]
     public void Lifecycle_InitializeInstallsContext_StopRejectsMarshaling_ReinitializeRecovers()
     {
-        // Before Initialize: cross-thread marshaling has nobody to pump it — must throw, not deadlock.
-        Assert.False(MessageLoop.IsInitialized);
-        Assert.IsType<InvalidOperationException>(InvokeFromBackgroundThread());
-
-        // Initialize marks this thread as the UI thread and installs the SynchronizationContext.
+        // A sibling fact may already have initialized or stopped the static loop. Start from that
+        // state on purpose, then reset, so the sequence below holds in any test order.
         MessageLoop.Initialize();
-        Assert.True(MessageLoop.IsInitialized);
-        Assert.True(MessageLoop.CheckAccess());
-        Assert.IsType<Win32UISynchronizationContext>(SynchronizationContext.Current);
-
-        // Idempotent: a second Initialize must not throw or steal thread affinity.
-        MessageLoop.Initialize();
-        Assert.True(MessageLoop.CheckAccess());
-
-        // Send on the UI thread runs inline.
-        var sent = false;
-        SynchronizationContext.Current!.Send(_ => sent = true, null);
-        Assert.True(sent);
-
-        // After the pump stops, cross-thread marshaling must throw, not deadlock.
         MessageLoop.NotifyStopped();
-        Assert.IsType<InvalidOperationException>(InvokeFromBackgroundThread());
+        MessageLoop.ResetForTest();
+        try
+        {
+            // Before Initialize: cross-thread marshaling has nobody to pump it — must throw, not deadlock.
+            Assert.False(MessageLoop.IsInitialized);
+            Assert.IsType<InvalidOperationException>(InvokeFromBackgroundThread());
 
-        // Re-initialize recovers (and leaves the loop usable for any later test).
-        MessageLoop.Initialize();
-        Assert.True(MessageLoop.CheckAccess());
+            // Initialize marks this thread as the UI thread and installs the SynchronizationContext.
+            MessageLoop.Initialize();
+            Assert.True(MessageLoop.IsInitialized);
+            Assert.True(MessageLoop.CheckAccess());
+            Assert.IsType<Win32UISynchronizationContext>(SynchronizationContext.Current);
+
+            // Idempotent: a second Initialize must not throw or steal thread affinity.
+            MessageLoop.Initialize();
+            Assert.True(MessageLoop.CheckAccess());
+
+            // Send on the UI thread runs inline.
+            var sent = false;
+            SynchronizationContext.Current!.Send(_ => sent = true, null);
+            Assert.True(sent);
+
+            // After the pump stops, cross-thread marshaling must throw, not deadlock.
+            MessageLoop.NotifyStopped();
+            Assert.IsType<InvalidOperationException>(InvokeFromBackgroundThread());
+
+            // Re-initialize recovers.
+            MessageLoop.Initialize();
+            Assert.True(MessageLoop.CheckAccess());
+        }
+        finally
+        {
+            // Leaves the loop usable for any later test, whichever assertion failed.
+            MessageLoop.Initialize();
+        }
     }
 
     // The drain-slicing tests use DrainYieldHookForTest to stand in for "a pump is running and a

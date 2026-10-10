@@ -104,6 +104,14 @@ public static class MessageLoop
         );
     }
 
+    // Test seam: returns the static loop to its never-initialized state, which nothing in production
+    // can do, so a test of the Initialize lifecycle holds whichever test ran before it.
+    internal static void ResetForTest()
+    {
+        _uiThreadId = 0;
+        _stopped = false;
+    }
+
     /// <summary>
     /// Run the message pump (blocks until WM_QUIT). Returns the exit code passed to
     /// <see cref="Exit(int)"/> / carried by WM_QUIT.
