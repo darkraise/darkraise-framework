@@ -6,7 +6,6 @@ using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
-using Darkraise.Imaging.Formats.Wic;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tiles;
@@ -125,8 +124,7 @@ public sealed class ExportGoldenTests
     private static async Task<SortedDictionary<string, string>> HashAllAsync(CancellationToken ct)
     {
         var hashes = new SortedDictionary<string, string>(StringComparer.Ordinal);
-        using var factory = new WicFactory();
-        var service = new ExportService(TestEngines.Codecs, new WicEncoder(factory), new ColorEngine(), TestEngines.Text);
+        var service = new ExportService(TestEngines.Codecs, new ColorEngine(), TestEngines.Text);
         foreach (var (name, doc, settings) in Cases)
         {
             var (_, revision) = Build(doc);

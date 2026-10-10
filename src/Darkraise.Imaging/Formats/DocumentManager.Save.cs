@@ -1,7 +1,6 @@
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Dfp;
 using Darkraise.Imaging.Formats.Export;
-using Darkraise.Imaging.Formats.Wic;
 using Darkraise.Imaging.Scheduling;
 
 namespace Darkraise.Imaging.Documents
@@ -40,35 +39,22 @@ namespace Darkraise.Imaging.Documents
                             SaveResult result;
                             using (var ms = new MemoryStream())
                             {
-                                using (var wic = new WicFactory())
+                                // The host's flattened copy goes first (modder-adoption spec §3.2,
+                                // D-MA10): it reads the same pinned revision the .dfp will hold, so an
+                                // edit landing meanwhile is in neither file, and a throw here leaves
+                                // the .dfp and the save point exactly as they were.
+                                string? fingerprint = null;
+                                if (effective.WriteFlattened is { } writeFlattened)
                                 {
-                                    var encoder = new WicEncoder(wic);
-                                    // The host's flattened copy goes first (modder-adoption spec §3.2,
-                                    // D-MA10): it reads the same pinned revision the .dfp will hold, so an
-                                    // edit landing meanwhile is in neither file, and a throw here leaves
-                                    // the .dfp and the save point exactly as they were.
-                                    string? fingerprint = null;
-                                    if (effective.WriteFlattened is { } writeFlattened)
-                                    {
-                                        var flattened = new ExportService(
-                                            _runtime.SystemCodecs,
-                                            encoder,
-                                            _runtime.Color,
-                                            _runtime.Text
-                                        ).FlattenToRgba8(pinned, ct);
-                                        fingerprint = writeFlattened(flattened, ct);
-                                    }
-                                    var writer = new DfpWriter(_runtime.Store, _runtime.Color, _runtime.Text);
-                                    result = writer.Write(
-                                        ms,
-                                        pinned,
-                                        effective,
-                                        document.UnknownNodes,
-                                        fingerprint,
-                                        progress,
-                                        ct
-                                    );
+                                    var flattened = new ExportService(
+                                        _runtime.SystemCodecs,
+                                        _runtime.Color,
+                                        _runtime.Text
+                                    ).FlattenToRgba8(pinned, ct);
+                                    fingerprint = writeFlattened(flattened, ct);
                                 }
+                                var writer = new DfpWriter(_runtime.Store, _runtime.Color, _runtime.Text);
+                                result = writer.Write(ms, pinned, effective, document.UnknownNodes, fingerprint, progress, ct);
                                 AtomicFile.Replace(
                                     path,
                                     ms.GetBuffer().AsSpan(0, (int)ms.Length),
