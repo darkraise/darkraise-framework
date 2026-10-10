@@ -2,7 +2,7 @@
 # the demo and the modder. Listing is always safe; -Kill is explicit because the owner may be
 # running the same apps from an IDE.
 param([switch]$Kill)
-$names = 'testhost|dotnet|Darkraise\.Win32UIDemo|DarkraiseModder|VBCSCompiler|MSBuild'
+$names = 'testhost|dotnet|Darkraise\.Win32UIDemo|DarkraiseModder|VBCSCompiler|MSBuild|Darkraise\.(Imaging\.(Editor\.)?|Win32UI\.)?Tests\.exe'
 $procs = Get-CimInstance Win32_Process |
   Where-Object { $_.Name -match $names -and $_.CommandLine -like '*darkraise*' } |
   Sort-Object CreationDate
