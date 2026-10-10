@@ -4,7 +4,6 @@ using System.Diagnostics;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
-using Xunit.Abstractions;
 
 /// <summary>
 /// The control at the largest real-world size measured for it: 1,242 nodes and 1,176 edges. Asserts

@@ -5,7 +5,6 @@ using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Layout.Graph;
 using Darkraise.Win32UI.Theming;
-using Xunit.Abstractions;
 
 /// <summary>Shares the non-parallel timing collection with the layout gate: wall-clock is the
 /// assertion, and a class sharing the CPU with the suite measures the suite.</summary>

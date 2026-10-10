@@ -2,7 +2,6 @@ namespace Darkraise.Win32UI.Tests;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout.Graph;
-using Xunit.Abstractions;
 
 public class OrganicIslandPackerTests(ITestOutputHelper output)
 {
