@@ -10,7 +10,6 @@
     <IsTestProject>true</IsTestProject>
     <OutputType>Exe</OutputType>
     <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
-    <TestingPlatformDotnetTestSupport>true</TestingPlatformDotnetTestSupport>
     <!-- CA1707: xUnit's Method_Scenario_Result names; CA1861: literal arrays in assertions. -->
     <NoWarn>$(NoWarn);CA1707;CA1861</NoWarn>
   </PropertyGroup>
@@ -20,9 +19,8 @@
     </AssemblyAttribute>
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="xunit.v3" Version="1.0.0" />
-    <PackageReference Include="Microsoft.Testing.Platform" Version="1.9.1" />
-    <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" Version="1.9.1" />
+    <PackageReference Include="xunit.v3" Version="$(XunitV3Version)" />
+    <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" Version="$(TestingPlatformVersion)" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Darkraise.Imaging/Darkraise.Imaging.csproj" />

@@ -1,7 +1,7 @@
-using Xunit;
+using Xunit.v3;
 
-// Fixes collection parallelism at 16 threads. Verified empirically that xUnit v3's
-// CollectionBehaviorAttribute IS honored by the Microsoft.Testing.Platform runner this project uses.
+// Fixes test parallelism at 16 threads. xUnit 4 made CollectionBehaviorAttribute.MaxParallelThreads obsolete;
+// ParallelizationAttribute.MaxThreads (namespace Xunit.v3) is its replacement.
 //
 // ⚠ THE NAME AND THE ORIGINAL RATIONALE ARE BOTH WRONG, kept here because the value is load-bearing history
 // rather than a considered choice. This was introduced as "half this CI class's logical processors
@@ -38,4 +38,4 @@ using Xunit;
 // The standing lesson is about the deadline, not the number: any test in this suite that time-boxes an
 // asynchronous wait is measuring the scheduler as much as the code, and should be written so its
 // deadline can only catch a genuine hang.
-[assembly: CollectionBehavior(MaxParallelThreads = 16)]
+[assembly: Parallelization(MaxThreads = 16)]
