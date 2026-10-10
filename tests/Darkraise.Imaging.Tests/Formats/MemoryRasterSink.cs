@@ -13,6 +13,7 @@ internal sealed class MemoryRasterSink : IRasterSink
     public TileFormat Format { get; private set; }
     public byte[] Pixels { get; private set; } = [];
     public int RowsWritten { get; private set; }
+    public int LargestWrite { get; private set; }
     public int ExifOrientation { get; private set; } = 1;
 
     public void Begin(SizeI size, TileFormat format, int exifOrientation = 1)
@@ -31,6 +32,7 @@ internal sealed class MemoryRasterSink : IRasterSink
         for (int row = 0; row < rowCount; row++)
             pixels.Slice(row * stride, _stride).CopyTo(Pixels.AsSpan((y + row) * _stride, _stride));
         RowsWritten += rowCount;
+        LargestWrite = Math.Max(LargestWrite, rowCount);
     }
 
     public ushort[] Pixel16At(int x, int y) =>

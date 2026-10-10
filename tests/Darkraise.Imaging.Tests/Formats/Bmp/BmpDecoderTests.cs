@@ -405,6 +405,37 @@ public sealed class BmpDecoderTests
     }
 
     [Fact]
+    public void Decode_ATallRle8_WritesBandByBand()
+    {
+        byte[] palette = BmpFixture.Palette(256, 4);
+        // Rows count from the bottom; the bands hold rows 0-87, 88-343 and 344-599. Two of colour 4; end of
+        // line; up 255 and 87; one of colour 6; end of line; right 1; one of colour 7; up 168; one of colour 8;
+        // end of line; up 86; three of colour 9; end of bitmap.
+        byte[] lower = [2, 4, 0, 0, 0, 2, 0, 255, 0, 2, 0, 87, 1, 6, 0, 0, 0, 2, 1, 0, 1, 7];
+        byte[] upper = [0, 2, 0, 168, 1, 8, 0, 0, 0, 2, 0, 86, 3, 9, 0, 1];
+
+        var sink = Decode(BmpFixture.Build(40, 3, 600, 8, BiRle8, [.. lower, .. upper], palette));
+
+        Assert.Equal(
+            Painted(
+                3,
+                600,
+                palette,
+                (0, 0, 4),
+                (1, 0, 4),
+                (0, 343, 6),
+                (1, 344, 7),
+                (2, 512, 8),
+                (0, 599, 9),
+                (1, 599, 9),
+                (2, 599, 9)
+            ),
+            sink.Pixels
+        );
+        Assert.True(sink.LargestWrite <= TileFormat.TileSize, $"one write carried {sink.LargestWrite} rows");
+    }
+
+    [Fact]
     public void Decode_ATallImage_CrossesBands()
     {
         byte[] file = BmpFixture.Build(40, 3, 600, 24, BiRgb, BmpFixture.Rows(3, 600, 24, Colour24));
