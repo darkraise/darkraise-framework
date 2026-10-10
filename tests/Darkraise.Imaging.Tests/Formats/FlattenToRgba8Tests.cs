@@ -164,7 +164,7 @@ public sealed class FlattenToRgba8Tests
                 null,
                 Ct
             );
-            var exported = Png.Decode(path);
+            var exported = Testing.Png.Decode(path);
 
             Assert.Equal(size.Width, exported.Width);
             Assert.Equal(size.Height, exported.Height);

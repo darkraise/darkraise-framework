@@ -52,8 +52,8 @@ internal static class PreMoveDfp
             byte[] got = ReadAll(actual.GetEntry(entry.FullName)!);
             if (entry.FullName == "preview.png")
             {
-                var a = Png.Decode(want);
-                var b = Png.Decode(got);
+                var a = Testing.Png.Decode(want);
+                var b = Testing.Png.Decode(got);
                 if (
                     (a.Width, a.Height, a.Channels, a.Depth) != (b.Width, b.Height, b.Channels, b.Depth)
                     || !a.Data.AsSpan().SequenceEqual(b.Data)
