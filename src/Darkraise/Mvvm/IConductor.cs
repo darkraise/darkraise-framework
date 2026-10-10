@@ -1,7 +1,7 @@
 namespace Darkraise.Mvvm;
 
 /// <summary>
-/// Manages child screen lifecycle. Used by <see cref="TabControlAssist"/>
+/// Manages child screen lifecycle. Used by <c>TabControlAssist</c>
 /// to close tabs via <see cref="DeactivateItemAsync"/>.
 /// </summary>
 public interface IConductor

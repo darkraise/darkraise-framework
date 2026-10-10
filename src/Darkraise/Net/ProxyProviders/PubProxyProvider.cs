@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Darkraise.Net.Models;
 
@@ -31,7 +32,7 @@ public sealed class PubProxyProvider : HttpProxyProviderBase
                 .Data.Where(p =>
                     !string.IsNullOrEmpty(p.Ip) && int.TryParse(p.Port, out _) && !ProxyModel.IsPrivateOrReservedAddress(p.Ip!)
                 )
-                .Select(p => new ProxyModel { Host = p.Ip!, Port = int.Parse(p.Port!) })
+                .Select(p => new ProxyModel { Host = p.Ip!, Port = int.Parse(p.Port!, CultureInfo.InvariantCulture) })
                 .ToList();
 
             return proxies.Count > 0

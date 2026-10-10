@@ -57,7 +57,8 @@ internal sealed class MaintenanceTask
                 var now = DateTime.UtcNow;
                 var purged = await _storage.PurgeJobsAsync(
                     now - _options.CompletedJobRetention,
-                    now - _options.FailedJobRetention
+                    now - _options.FailedJobRetention,
+                    cancellationToken
                 );
                 if (purged > 0)
                     _logger?.Information($"Maintenance purged {purged} old jobs");

@@ -200,8 +200,7 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
     /// <inheritdoc />
     public object? GetService(Type serviceType)
     {
-        if (Volatile.Read(ref _disposed) != 0)
-            throw new ObjectDisposedException(nameof(ServiceContainer));
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
 
         if (!_descriptors.TryGetValue(new ServiceKey(serviceType, null), out var descriptor))
         {
@@ -228,8 +227,7 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
     public object? GetKeyedService(string key, Type serviceType)
     {
         ArgumentNullException.ThrowIfNull(key);
-        if (Volatile.Read(ref _disposed) != 0)
-            throw new ObjectDisposedException(nameof(ServiceContainer));
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
 
         if (!_descriptors.TryGetValue(new ServiceKey(serviceType, key), out var descriptor))
         {
@@ -565,8 +563,7 @@ internal sealed class ServiceScope : IServiceScope, IServiceResolver, IAsyncDisp
 
     public object? GetService(Type serviceType)
     {
-        if (Volatile.Read(ref _disposed) != 0)
-            throw new ObjectDisposedException(nameof(ServiceScope));
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
 
         // Return scope-aware instances for DI infrastructure types
         if (serviceType == typeof(IServiceResolver))
@@ -594,8 +591,7 @@ internal sealed class ServiceScope : IServiceScope, IServiceResolver, IAsyncDisp
     public object? GetKeyedService(string key, Type serviceType)
     {
         ArgumentNullException.ThrowIfNull(key);
-        if (Volatile.Read(ref _disposed) != 0)
-            throw new ObjectDisposedException(nameof(ServiceScope));
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
 
         var descriptor = _container.GetDescriptor(new ServiceKey(serviceType, key));
         if (descriptor is null)

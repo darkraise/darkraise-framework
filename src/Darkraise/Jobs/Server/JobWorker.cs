@@ -73,9 +73,10 @@ internal sealed class JobWorker
         {
             try
             {
-                var job = await _storage.FetchNextJobAsync(_options.ServerName);
+                var job = await _storage.FetchNextJobAsync(_options.ServerName, cancellationToken);
                 if (job is not null)
                 {
+                    // The job is claimed: a cancelled write here would skip ExecuteAsync, whose shutdown path re-enqueues it.
                     await _storage.AddHistoryEntryAsync(
                         job.Id,
                         new JobHistoryEntry
@@ -83,7 +84,8 @@ internal sealed class JobWorker
                             State = JobState.Processing,
                             Timestamp = DateTime.UtcNow,
                             ServerName = _options.ServerName,
-                        }
+                        },
+                        CancellationToken.None
                     );
 
                     await _executor.ExecuteAsync(job, cancellationToken);

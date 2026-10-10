@@ -208,6 +208,8 @@ public class SimpleLogger : ISimpleLogger, IDisposable
             _enrichers = [];
             _filters = [];
         }
+
+        GC.SuppressFinalize(this);
     }
 }
 

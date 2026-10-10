@@ -273,7 +273,7 @@ public sealed class RouteTracer : IDisposable
             hopInfo.UpdateRtt(reply.RoundtripTime);
 
             // Check if destination reached
-            if (reply.Status == IPStatus.Success && reply.Address.Equals(_destinationAddress))
+            if (reply.Status == IPStatus.Success && reply.Address?.Equals(_destinationAddress) == true)
             {
                 hopInfo.IsDestination = true;
                 if (_destinationReachedTtl == -1)

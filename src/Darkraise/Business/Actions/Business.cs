@@ -168,6 +168,7 @@ public abstract partial class Business<TContext> : IDisposable
     public void Dispose()
     {
         Dispose(true);
+        GC.SuppressFinalize(this);
     }
 
     protected virtual void Dispose(bool disposing)
