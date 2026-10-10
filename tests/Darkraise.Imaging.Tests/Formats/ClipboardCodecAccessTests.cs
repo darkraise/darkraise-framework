@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging.Formats.Clipboard;
-using Darkraise.Imaging.Formats.Wic;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tiles;
@@ -36,7 +35,7 @@ public sealed class ClipboardCodecAccessTests
         long baseline = store.Pool.ResidentBytes;
 
         byte[] dib = DibV5.Encode(SyntheticImage.BgraWithAlpha(8, 8), new SizeI(8, 8));
-        var codec = new ClipboardCodec(new WicFactory(), store, TestEngines.Text);
+        var codec = new ClipboardCodec(store, TestEngines.Text);
         var result = await codec.DecodeAsync(new ClipboardPixels(ClipboardFormat.DibV5, dib, ImmutableArray<string>.Empty), Ct);
 
         Assert.NotNull(result.Surface);
