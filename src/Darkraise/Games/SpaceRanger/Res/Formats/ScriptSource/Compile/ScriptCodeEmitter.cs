@@ -134,12 +134,12 @@ public sealed class ScriptCodeEmitter
 
     private static string Condition(ScriptObject node) => JoinCode(node);
 
-    private static string TextField(IReadOnlyDictionary<string, JsonElement> payload, string key) =>
+    private static string TextField(Dictionary<string, JsonElement> payload, string key) =>
         payload.TryGetValue(key, out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString() ?? string.Empty
             : string.Empty;
 
-    private static int IntField(IReadOnlyDictionary<string, JsonElement> payload, string key) =>
+    private static int IntField(Dictionary<string, JsonElement> payload, string key) =>
         payload.TryGetValue(key, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number)
             ? number
             : 0;
@@ -190,7 +190,7 @@ public sealed class ScriptCodeEmitter
         return level + keyword + "(" + condition + ") {\r\n" + EmitChildren(node, level + Indent) + level + "}\r\n";
     }
 
-    private int RequireIndex(int index, ScriptObject target)
+    private static int RequireIndex(int index, ScriptObject target)
     {
         if (index < 0)
         {
@@ -284,7 +284,7 @@ public sealed class ScriptCodeEmitter
         }
     }
 
-    private IReadOnlyDictionary<string, JsonElement> LinkPayload(ScriptObject source, ScriptObject target) =>
+    private Dictionary<string, JsonElement> LinkPayload(ScriptObject source, ScriptObject target) =>
         context.FindOutgoingLink(source, target)?.Payload ?? NoPayload;
 
     private void EmitDialogChange(ScriptObject node, string level, StringBuilder builder)

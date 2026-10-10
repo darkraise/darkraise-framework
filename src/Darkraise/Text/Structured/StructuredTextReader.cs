@@ -12,7 +12,6 @@ namespace Darkraise.Text.Structured;
 
 internal class StructuredTextReader : IStructuredTextReader
 {
-    long deep = 0;
     protected StructuredTextOptions Configuration { get; }
     protected StructuredTextOptions.RegexPattern RegexPattern { get; }
 
@@ -93,7 +92,7 @@ internal class StructuredTextReader : IStructuredTextReader
             .Where(line => !string.IsNullOrEmpty(line));
     }
 
-    private IEnumerable<ParseData> PopulateParseData(
+    private static IEnumerable<ParseData> PopulateParseData(
         Match open,
         Match close,
         string content,
@@ -188,7 +187,6 @@ internal class StructuredTextReader : IStructuredTextReader
         }
 
         int level = 0;
-        int count = 0;
         while (open != null && close != null)
         {
             var nextOpen = opens.FirstOrDefault(m => m.Index > open.Index);

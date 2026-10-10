@@ -154,7 +154,7 @@ public static class ScriptBlockDecomposer
         condition = string.Empty;
         inner = string.Empty;
 
-        if (keyword.Length == 0 || !text.EndsWith("}", StringComparison.Ordinal))
+        if (keyword.Length == 0 || !text.EndsWith('}'))
             return false;
 
         int open = keyword.Length;
