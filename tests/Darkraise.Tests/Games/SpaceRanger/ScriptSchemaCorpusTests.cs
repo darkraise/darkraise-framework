@@ -10,7 +10,6 @@ using System.Text.Json;
 using Darkraise.Games.SpaceRanger.Res.Formats.ScriptSource;
 using Darkraise.Games.SpaceRanger.Res.Formats.ScriptSource.Schema;
 using Xunit;
-using Xunit.Abstractions;
 
 /// <summary>
 /// The schema claims to name every integer the shipped scripts store. This sweep is what makes that

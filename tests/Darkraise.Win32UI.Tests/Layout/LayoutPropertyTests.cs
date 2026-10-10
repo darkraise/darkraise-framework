@@ -3,7 +3,6 @@ namespace Darkraise.Win32UI.Tests;
 using System.Diagnostics;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout.Graph;
-using Xunit.Abstractions;
 
 /// <summary>Runs alone: the timing gate below measures wall-clock, and a class that shares the
 /// CPU with the rest of the suite measures the suite, not the layout.</summary>

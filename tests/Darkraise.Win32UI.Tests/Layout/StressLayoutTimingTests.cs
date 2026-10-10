@@ -3,7 +3,6 @@ namespace Darkraise.Win32UI.Tests;
 using System.Diagnostics;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout.Graph;
-using Xunit.Abstractions;
 
 [Collection("LayoutTiming")]
 public class StressLayoutTimingTests(ITestOutputHelper output)
