@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Ingest;
 using Darkraise.Imaging.Formats.Png;
@@ -381,6 +382,44 @@ public sealed class PngDecoderTests
         Assert.Contains("exceed limits", ex.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Decode_AnInterlacedHeaderFarBeyondItsImageData_IsRefusedBeforeAllocatingTheImage()
+    {
+        byte[] file = PngFixture.File(
+            PngFixture.Ihdr(8000, 8000, 8, 6, interlaced: true),
+            PngFixture.Chunk("IDAT", PngFixture.Zlib(new byte[16])),
+            PngFixture.Iend()
+        );
+        var sink = new DiscardingRasterSink();
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Throws<MalformedFileException>(() => PngDecoder.Decode(file, sink, CancellationToken.None));
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.True(allocated < 8 * 1024 * 1024, $"Decoding allocated {allocated} bytes.");
+    }
+
+    [Fact]
+    public void Decode_AnInterlacedImageThatCompressesAlmostAsFarAsDeflateAllows_StillDecodes()
+    {
+        const int Size = 4096;
+        byte[] raw = PngFixture.Scanlines(Size, Size, 1, 0, interlaced: true, new int[Size * Size]);
+        using var packed = new MemoryStream();
+        using (var zlib = new ZLibStream(packed, CompressionLevel.SmallestSize, leaveOpen: true))
+            zlib.Write(raw);
+        byte[] file = PngFixture.File(
+            PngFixture.Ihdr(Size, Size, 1, 0, interlaced: true),
+            PngFixture.Chunk("IDAT", packed.ToArray()),
+            PngFixture.Iend()
+        );
+        var sink = new DiscardingRasterSink();
+
+        PngDecoder.Decode(file, sink, CancellationToken.None);
+
+        Assert.True(packed.Length * 100 < raw.Length, $"{raw.Length} bytes compressed to {packed.Length}.");
+        Assert.Equal(Size, sink.RowsWritten);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -415,5 +454,14 @@ public sealed class PngDecoderTests
             delta.ReleaseAfters();
             delta.Dispose();
         }
+    }
+
+    private sealed class DiscardingRasterSink : IRasterSink
+    {
+        public int RowsWritten { get; private set; }
+
+        public void Begin(SizeI size, TileFormat format, int exifOrientation = 1) { }
+
+        public void WriteRows(int y, int rowCount, ReadOnlySpan<byte> pixels, int stride) => RowsWritten += rowCount;
     }
 }
