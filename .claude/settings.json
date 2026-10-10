@@ -14,7 +14,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash tools/session-start.sh",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/tools/session-start.sh\"",
             "timeout": 20
           }
         ]
@@ -26,7 +26,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash tools/session-end.sh",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/tools/session-end.sh\"",
             "timeout": 30
           }
         ]
@@ -38,7 +38,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash tools/git-guard.sh",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/tools/git-guard.sh\"",
             "timeout": 30
           }
         ]
@@ -50,7 +50,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash tools/format-hook.sh",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/tools/format-hook.sh\"",
             "timeout": 30
           }
         ]
