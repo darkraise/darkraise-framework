@@ -19,10 +19,13 @@ public enum ImageFormat
 public class EpubWriter
 {
     private readonly string opfPath = "EPUB/package.opf";
-    private readonly string ncxPath = "EPUB/toc.ncx";
+    private readonly string? ncxPath = "EPUB/toc.ncx";
 
     private readonly EpubFormat format;
     private readonly EpubResources resources;
+
+    // Both constructors guarantee format.Opf is set.
+    private OpfDocument Opf => format.Opf!;
 
     public EpubWriter()
     {
@@ -80,8 +83,9 @@ public class EpubWriter
         format = book.Format;
         resources = book.Resources;
 
-        opfPath = format.Ocf.RootFilePath;
-        ncxPath = format.Opf.FindNcxPath();
+        // The EPUB reader rejects a book without an OCF root file.
+        opfPath = format.Ocf!.RootFilePath!;
+        ncxPath = Opf.FindNcxPath();
 
         if (ncxPath != null)
         {
@@ -176,7 +180,7 @@ public class EpubWriter
                 throw new InvalidOperationException($"Unsupported file type: {type}");
         }
 
-        format.Opf.Manifest.Items.Add(
+        Opf.Manifest.Items.Add(
             new OpfManifestItem
             {
                 Id = Guid.NewGuid().ToString("N"),
@@ -198,12 +202,12 @@ public class EpubWriter
             throw new ArgumentNullException(nameof(author));
         }
 
-        format.Opf.Metadata.Creators.Add(new OpfMetadataCreator { Text = author });
+        Opf.Metadata.Creators.Add(new OpfMetadataCreator { Text = author });
     }
 
     public void ClearAuthors()
     {
-        format.Opf.Metadata.Creators.Clear();
+        Opf.Metadata.Creators.Clear();
     }
 
     public void RemoveAuthor(string author)
@@ -213,15 +217,15 @@ public class EpubWriter
             throw new ArgumentNullException(nameof(author));
         }
 
-        foreach (var entity in format.Opf.Metadata.Creators.Where(e => e.Text == author).ToList())
+        foreach (var entity in Opf.Metadata.Creators.Where(e => e.Text == author).ToList())
         {
-            format.Opf.Metadata.Creators.Remove(entity);
+            Opf.Metadata.Creators.Remove(entity);
         }
     }
 
     public void RemoveTitle()
     {
-        format.Opf.Metadata.Titles.Clear();
+        Opf.Metadata.Titles.Clear();
     }
 
     public void SetTitle(string title)
@@ -232,10 +236,10 @@ public class EpubWriter
         }
 
         RemoveTitle();
-        format.Opf.Metadata.Titles.Add(title);
+        Opf.Metadata.Titles.Add(title);
     }
 
-    public EpubChapter AddChapter(string title, string html, string fileId = null)
+    public EpubChapter AddChapter(string title, string html, string? fileId = null)
     {
         if (string.IsNullOrWhiteSpace(title))
         {
@@ -261,10 +265,10 @@ public class EpubWriter
             Href = file.Href,
             MediaType = file.MimeType,
         };
-        format.Opf.Manifest.Items.Add(manifestItem);
+        Opf.Manifest.Items.Add(manifestItem);
 
         var spineItem = new OpfSpineItemRef { IdRef = manifestItem.Id, Linear = true };
-        format.Opf.Spine.ItemRefs.Add(spineItem);
+        Opf.Spine.ItemRefs.Add(spineItem);
 
         FindNavTocOl()?.Add(new XElement(NavElements.Li, new XElement(NavElements.A, new XAttribute("href", file.Href), title)));
 
@@ -288,8 +292,8 @@ public class EpubWriter
 
     public void ClearChapters()
     {
-        var spineItems = format.Opf.Spine.ItemRefs.Select(spine => format.Opf.Manifest.Items.Single(e => e.Id == spine.IdRef));
-        var otherItems = format.Opf.Manifest.Items.Where(e => !spineItems.Contains(e)).ToList();
+        var spineItems = Opf.Spine.ItemRefs.Select(spine => Opf.Manifest.Items.Single(e => e.Id == spine.IdRef));
+        var otherItems = Opf.Manifest.Items.Where(e => !spineItems.Contains(e)).ToList();
 
         foreach (var item in spineItems)
         {
@@ -301,24 +305,26 @@ public class EpubWriter
                 resources.Html.Remove(file);
             }
 
-            format.Opf.Manifest.Items.Remove(item);
+            Opf.Manifest.Items.Remove(item);
         }
 
-        format.Opf.Spine.ItemRefs.Clear();
-        format.Opf.Guide = null;
+        Opf.Spine.ItemRefs.Clear();
+        Opf.Guide = null;
         format.Ncx?.NavMap.NavPoints.Clear();
         FindNavTocOl()?.Descendants().Remove();
 
         // Remove all images except the cover.
         // I can't think of a case where this is a bad idea.
-        var coverPath = format.Opf.FindCoverPath();
+        var coverPath = Opf.FindCoverPath();
         foreach (
-            var item in format
-                .Opf.Manifest.Items.Where(e => e.MediaType.StartsWith("image/", StringComparison.Ordinal) && e.Href != coverPath)
+            var item in Opf
+                .Manifest.Items.Where(e =>
+                    e.MediaType?.StartsWith("image/", StringComparison.Ordinal) == true && e.Href != coverPath
+                )
                 .ToList()
         )
         {
-            format.Opf.Manifest.Items.Remove(item);
+            Opf.Manifest.Items.Remove(item);
 
             var image = resources.Images.Single(e => e.Href == new Href(item.Href).Path);
             resources.Images.Remove(image);
@@ -332,7 +338,7 @@ public class EpubWriter
 
     public void RemoveCover()
     {
-        var path = format.Opf.FindAndRemoveCover();
+        var path = Opf.FindAndRemoveCover();
         if (path == null)
         {
             return;
@@ -393,7 +399,7 @@ public class EpubWriter
             MediaType = coverResource.MimeType,
         };
         coverItem.Properties.Add(OpfManifest.ManifestItemCoverImageProperty);
-        format.Opf.Manifest.Items.Add(coverItem);
+        Opf.Manifest.Items.Add(coverItem);
     }
 
     public byte[] Write()
@@ -415,11 +421,12 @@ public class EpubWriter
         using var archive = new ZipArchive(stream, ZipArchiveMode.Create, true);
         archive.CreateEntry("mimetype", MimeTypeWriter.Format());
         archive.CreateEntry(Format.Constants.OcfPath, OcfWriter.Format(opfPath));
-        archive.CreateEntry(opfPath, OpfWriter.Format(format.Opf));
+        archive.CreateEntry(opfPath, OpfWriter.Format(Opf));
 
         if (format.Ncx != null)
         {
-            archive.CreateEntry(ncxPath, NcxWriter.Format(format.Ncx));
+            // ncxPath is set whenever the format carries an NCX.
+            archive.CreateEntry(ncxPath!, NcxWriter.Format(format.Ncx));
         }
 
         var allFiles = new[]
@@ -438,17 +445,18 @@ public class EpubWriter
         }
     }
 
-    private XElement FindNavTocOl()
+    private XElement? FindNavTocOl()
     {
         if (format.Nav == null)
         {
             return null;
         }
 
-        var ns = format.Nav.Body.Dom.Name.Namespace;
+        // A nav parsed by NavReader or built by the constructor always has Dom.
+        var ns = format.Nav.Body.Dom!.Name.Namespace;
         var element = format
             .Nav.Body.Dom.Descendants(ns + NavElements.Nav)
-            .SingleOrDefault(e => (string)e.Attribute(NavNav.Attributes.Type) == NavNav.Attributes.TypeValues.Toc)
+            .SingleOrDefault(e => (string?)e.Attribute(NavNav.Attributes.Type) == NavNav.Attributes.TypeValues.Toc)
             ?.Element(ns + NavElements.Ol);
 
         return element ?? throw new EpubWriteException(@"Missing ol: <nav type=""toc""><ol/></nav>");
