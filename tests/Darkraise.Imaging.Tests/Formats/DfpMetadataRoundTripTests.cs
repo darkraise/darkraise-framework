@@ -89,6 +89,11 @@ public sealed class DfpMetadataRoundTripTests
                 frame => WicMetadata.ReadUShortTag(frame, 0x0213)
             );
             Assert.Equal(2, marker);
+            int? orientation = new WicDecoder(factory).ReadFrameMetadata(
+                await File.ReadAllBytesAsync(exported, Ct),
+                frame => WicMetadata.ReadUShortTag(frame, 0x0112)
+            );
+            Assert.Equal(1, orientation);
         }
         finally
         {
