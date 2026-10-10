@@ -81,6 +81,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- `Darkraise` (core) builds with `TreatWarningsAsErrors` and `AnalysisLevel=latest-recommended`, as
+  `Darkraise.Imaging` does. Five rules that would force a public rename are off for core
+  (`src/Darkraise/.editorconfig`), and `CA1822` checks only non-public members.
+- `OpfReader` (reached through the EPUB readers) throws `EpubParseException` instead of `System.Exception` for
+  an unsupported EPUB version; the message gains the "EPUB parsing error: " prefix, and code catching
+  `Exception` still catches it.
+- `Darkraise.Text.Epub` and `Darkraise.Text.Epub.Format`: public members that can be absent are now annotated
+  nullable: `EpubBook.Title`, `EpubBook.CoverImage`, `EpubChapter.Id`, `EpubChapter.AbsolutePath`,
+  `EpubChapter.RelativePath`, `EpubChapter.HashLocation`, `EpubChapter.Title`, `EpubChapter.Parent`,
+  `EpubChapter.Previous`, `EpubChapter.Next`, `EpubArchive.FindEntry`, `ZipArchiveExt.TryGetEntryImproved`,
+  `EpubWriter.AddChapter` parameter `fileId`, and the members of the format models.
+- `Darkraise.Text.Ini` and `Darkraise.Text.Structured`: lookups that can miss and members that can be absent
+  are now annotated nullable. `Block.Children` is now an empty list instead of null.
+- HTML node, child and attribute collections guard their state with `System.Threading.Lock` instead of a
+  `ReaderWriterLockSlim` each, so an element no longer holds two undisposed reader-writer locks; concurrent
+  readers of one collection now take turns.
+- `TextEncryptor` derives its key with `Rfc2898DeriveBytes.Pbkdf2`, which yields the same bytes, so existing
+  ciphertext still decrypts.
+- `ServiceContainer` reports the full type name as `ObjectDisposedException.ObjectName`, and `SpanWriter`'s
+  `ArgumentOutOfRangeException.ParamName` is now `value` (was `_position`).
 - **Breaking:** Windows automation and crash dumps moved from `Darkraise` to `Darkraise.Win32UI`, with new
   namespaces: `Darkraise.Automation[.*]` → `Darkraise.Win32UI.Automation[.*]`, `Darkraise.AutomationApp[.*]` →
   `Darkraise.Win32UI.AutomationApp[.*]`, `Darkraise.Diagnostics` → `Darkraise.Win32UI.Diagnostics`. A consumer of
@@ -123,6 +143,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- EPUB archive paths, media types and entity names are compared and lower-cased culture-invariant.
+- The EPUB readers return empty collections, instead of null, when an optional parent element (OPF metadata,
+  manifest or spine, NCX head, container root files) is missing. `NcxWriter` (navPoint id and content source)
+  and `OpfWriter` (EPUB 2 meta text) omit the attribute for a null value instead of throwing.
+- An XPath number literal's text form is culture-invariant.
+- `ModuleInfo.ToString` (the ModuleInfo.txt writer) and `ModComparator` write numbers culture-invariant, so a
+  negative priority no longer depends on the user's locale.
+- The INI parser recognises section and comment markers by ordinal comparison.
+- `Darkraise.Text.Structured`: reading text that leaves a block unclosed after a closed one no longer throws
+  `NullReferenceException`; the unclosed block is ignored, as it already was when it was the only block.
+- The job server forwards its cancellation token to storage in the worker's fetch, the scheduled and retry
+  poller, the recurring scheduler and maintenance, so shutdown no longer waits for those calls; the shutdown
+  re-enqueue and the worker's Processing history entry still complete, so a job claimed as shutdown begins is
+  re-enqueued instead of left Processing.
+- `SimpleTextFormatter` writes timestamps culture-invariant, so log lines no longer change with the user's
+  locale.
+- Telegram numeric parameters, proxy ports, SMTP headers and hex strings are formatted culture-invariant, and
+  `StringExtensions` separator lookups, `UrlHelper` and `GitRepository` prefix checks compare ordinally.
+- `ProxyService` and the Notion rate-limit provider forward their cancellation token to pings and Notion API
+  calls. The Notion tracking provider skips a page with a null title or text instead of throwing
+  `NullReferenceException`, and `RouteTracer` treats a null address as not the destination.
 - A job that observed cancellation and returned was recorded as `Succeeded`. It is now
   recorded as `Cancelled`.
 - A job that let `OperationCanceledException` escape was treated as a failure and retried.
