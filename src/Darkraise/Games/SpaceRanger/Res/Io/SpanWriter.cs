@@ -22,7 +22,7 @@ public ref struct SpanWriter
     {
         if (_position >= _data.Length)
         {
-            throw new ArgumentOutOfRangeException(nameof(_position), "Write past end of buffer.");
+            throw new ArgumentOutOfRangeException(nameof(value), "Write past end of buffer.");
         }
         _data[_position++] = value;
     }

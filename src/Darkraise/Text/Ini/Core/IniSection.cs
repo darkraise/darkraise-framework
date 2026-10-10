@@ -7,9 +7,9 @@ public class IniSection : IniCommentContainerBase, IHasProperties
 {
     public IniPropertyCollection Properties { get; set; }
     public string SectionName { get; set; }
-    public string SectionValue { get; set; }
+    public string? SectionValue { get; set; }
 
-    public IniSection(string name, string value = null)
+    public IniSection(string name, string? value = null)
     {
         SectionName = name;
         SectionValue = value;

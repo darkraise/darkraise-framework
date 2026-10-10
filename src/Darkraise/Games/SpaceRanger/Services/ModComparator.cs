@@ -1,3 +1,4 @@
+using System.Globalization;
 using Darkraise.Games.SpaceRanger.Comparers;
 using Darkraise.Games.SpaceRanger.Enums;
 using Darkraise.Games.SpaceRanger.Extensions;
@@ -227,8 +228,8 @@ public class ModComparator(IModScanner scanner) : IModComparator
             diffData.AddDiff(
                 ModuleInfo.KeyNoNormalResources,
                 DiffType.Modified,
-                newModuleInfo.NoNormalResources?.ToString() ?? "",
-                oldModuleInfo.NoNormalResources?.ToString() ?? ""
+                newModuleInfo.NoNormalResources?.ToString(CultureInfo.InvariantCulture) ?? "",
+                oldModuleInfo.NoNormalResources?.ToString(CultureInfo.InvariantCulture) ?? ""
             );
 
         if (!compareRusOnly)

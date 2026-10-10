@@ -12,7 +12,6 @@ namespace Darkraise.Text.Structured;
 
 internal class StructuredTextReader : IStructuredTextReader
 {
-    long deep = 0;
     protected StructuredTextOptions Configuration { get; }
     protected StructuredTextOptions.RegexPattern RegexPattern { get; }
 
@@ -93,9 +92,9 @@ internal class StructuredTextReader : IStructuredTextReader
             .Where(line => !string.IsNullOrEmpty(line));
     }
 
-    private IEnumerable<ParseData> PopulateParseData(
-        Match open,
-        Match close,
+    private static IEnumerable<ParseData> PopulateParseData(
+        Match? open,
+        Match? close,
         string content,
         List<Match> opens,
         List<Match> closes,
@@ -158,7 +157,7 @@ internal class StructuredTextReader : IStructuredTextReader
                     closes.Remove(close);
                     yield return result;
 
-                    if (nextOpen.Index > nextClose.Index)
+                    if (nextClose is null || nextOpen.Index > nextClose.Index)
                     {
                         foreach (var pd in PopulateParseData(prevOpen, nextClose, content, opens, closes, currentLevel - 1))
                         {
@@ -173,86 +172,6 @@ internal class StructuredTextReader : IStructuredTextReader
                         }
                     }
                 }
-            }
-        }
-    }
-
-    private static IEnumerable<ParseData> PopData(List<Match> opens, List<Match> closes)
-    {
-        Match open = null,
-            close = null;
-        if (opens.Count > 0)
-        {
-            open = opens[0];
-            close = closes.FirstOrDefault(m => m.Index > open.Index);
-        }
-
-        int level = 0;
-        int count = 0;
-        while (open != null && close != null)
-        {
-            var nextOpen = opens.FirstOrDefault(m => m.Index > open.Index);
-            var nextClose = closes.FirstOrDefault(m => m.Index > close.Index);
-            var prevOpen = opens.LastOrDefault(m => m.Index < open.Index);
-            var prevClose = closes.LastOrDefault(m => m.Index < close.Index);
-
-            if (nextOpen == null)
-            {
-                var result = new ParseData
-                {
-                    Level = level,
-                    StartIndex = open.Index,
-                    Length = close.Index - open.Index + 1,
-                };
-                //result.ContentBuilder.Append(content.Substring(result.StartIndex, result.Length));
-                opens.Remove(open);
-                closes.Remove(close);
-                yield return result;
-
-                open = nextOpen;
-                close = nextClose;
-                level--;
-            }
-            else
-            {
-                if (nextOpen.Index < close.Index) // Next child
-                {
-                    open = nextOpen;
-                    level++;
-                }
-                else
-                {
-                    var result = new ParseData
-                    {
-                        Level = level,
-                        StartIndex = open.Index,
-                        Length = close.Index - open.Index + 1,
-                    };
-                    //var l = content.Length;
-                    //var meow = content.Substring(result.StartIndex, result.Length);
-                    //result.ContentBuilder = new StringBuilder(meow);
-                    opens.Remove(open);
-                    closes.Remove(close);
-                    yield return result;
-
-                    if (nextOpen.Index > nextClose.Index)
-                    {
-                        open = prevOpen;
-                        close = nextClose;
-                        level--;
-                    }
-                    else
-                    {
-                        open = nextOpen;
-                        close = nextClose;
-                    }
-                }
-            }
-
-            if (open == null && opens.Count > 0)
-            {
-                open = opens[0];
-                close ??= closes.FirstOrDefault(m => m.Index > open.Index);
             }
         }
     }

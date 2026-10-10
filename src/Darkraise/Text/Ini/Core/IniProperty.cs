@@ -2,11 +2,11 @@
 
 namespace Darkraise.Text.Ini;
 
-public class IniProperty(string key, string value = null) : IniCommentContainerBase
+public class IniProperty(string key, string? value = null) : IniCommentContainerBase
 {
     public string Key { get; set; } = key;
-    public string Value { get; set; } = value;
-    public IniSection Parent { get; set; }
+    public string? Value { get; set; } = value;
+    public IniSection? Parent { get; set; }
 
     public override string ToString()
     {

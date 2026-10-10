@@ -7,11 +7,12 @@ namespace Darkraise.Text.Structured.Models;
 
 internal class StructuredTextOptions
 {
-    public List<string> StartBrackets { get; set; }
-    public List<string> EndBrackets { get; set; }
+    // Set through HasBlock; the reader's constructor reads them, so no reader exists without them.
+    public List<string> StartBrackets { get; set; } = null!;
+    public List<string> EndBrackets { get; set; } = null!;
     public char Indentation { get; set; }
     public int IndentCount { get; set; }
-    public Encoding Encoding { get; set; }
+    public Encoding? Encoding { get; set; }
 
     internal class RegexPattern(StructuredTextOptions configuration)
     {

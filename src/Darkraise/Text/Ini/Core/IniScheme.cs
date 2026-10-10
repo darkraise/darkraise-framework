@@ -11,7 +11,7 @@ public class IniScheme
 
     public string PropertyAssignment { get; internal set; } = "=";
 
-    public bool WriteIndentation { get; internal set; } = false;
+    public bool WriteIndentation { get; internal set; }
     public char IndentationCharacter { get; internal set; } = '\t';
     public int IndentationMultiply { get; internal set; } = 1;
 

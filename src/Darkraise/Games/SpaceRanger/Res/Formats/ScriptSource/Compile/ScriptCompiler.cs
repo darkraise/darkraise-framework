@@ -198,7 +198,7 @@ public static class ScriptCompiler
         /// 35, 39, 4, 41). The reference keeps the table in a name-keyed block, which is where that
         /// ordering comes from.
         /// </summary>
-        private IReadOnlyList<ScriptTextEntry> OrderedTable() =>
+        private List<ScriptTextEntry> OrderedTable() =>
             extractor.Table.OrderBy(e => e.Id.ToString(CultureInfo.InvariantCulture), StringComparer.Ordinal).ToList();
 
         private byte[] WriteHeader()
@@ -408,7 +408,7 @@ public static class ScriptCompiler
                 tail.WriteWideString(place.Name);
                 Declare(place.Name, 0);
 
-                var star = context.RelatedTargets(place, "TStar").FirstOrDefault();
+                var star = FirstOrNull(context.RelatedTargets(place, "TStar"));
                 tail.WriteWideString(star?.Name ?? string.Empty);
 
                 int type = IntOf(place.Payload, "Place.Type");
@@ -474,9 +474,9 @@ public static class ScriptCompiler
                 Declare(item.Name, 0);
 
                 var container =
-                    context.RelatedTargets(item, "TPlace").FirstOrDefault()
-                    ?? context.RelatedTargets(item, "TGroup").FirstOrDefault()
-                    ?? context.RelatedTargets(item, "TPlanet").FirstOrDefault();
+                    FirstOrNull(context.RelatedTargets(item, "TPlace"))
+                    ?? FirstOrNull(context.RelatedTargets(item, "TGroup"))
+                    ?? FirstOrNull(context.RelatedTargets(item, "TPlanet"));
 
                 int kind = IntOf(item.Payload, "Class");
                 if (container is null && kind != 5)
@@ -507,7 +507,7 @@ public static class ScriptCompiler
                 tail.WriteWideString(group.Name);
                 Declare(group.Name, (uint)i);
 
-                var planet = context.RelatedTargets(group, "TPlanet").FirstOrDefault();
+                var planet = FirstOrNull(context.RelatedTargets(group, "TPlanet"));
                 if (planet is null)
                 {
                     diagnostics.Add(Where(group) + ": no planet is linked to it");
@@ -515,7 +515,7 @@ public static class ScriptCompiler
 
                 tail.WriteWideString(planet?.Name ?? string.Empty);
 
-                var state = context.RelatedTargets(group, "TState").FirstOrDefault();
+                var state = FirstOrNull(context.RelatedTargets(group, "TState"));
                 if (state is null)
                 {
                     diagnostics.Add(Where(group) + ": no state is linked to it");
@@ -700,7 +700,7 @@ public static class ScriptCompiler
             }
         }
 
-        private void WriteStatuses(ScrTailBuilder tail, ScriptObject owner)
+        private static void WriteStatuses(ScrTailBuilder tail, ScriptObject owner)
         {
             foreach (
                 string key in new[]
@@ -888,7 +888,7 @@ public static class ScriptCompiler
         /// <c>;</c>. An absent or malformed value yields no elements, which reproduces the trivial
         /// placeholder every other corpus array writes rather than guessing at a shape.
         /// </summary>
-        private static IReadOnlyList<ScrArrayElement> DecodeArrayElements(string encoded)
+        private static List<ScrArrayElement> DecodeArrayElements(string encoded)
         {
             if (encoded.Length == 0)
                 return [];
@@ -1026,7 +1026,7 @@ public static class ScriptCompiler
 
         private float SingleOf(ScriptObject owner, string key) => SingleOf(owner.Payload, key, Where(owner));
 
-        private float SingleOf(IReadOnlyDictionary<string, JsonElement> payload, string key, string owner)
+        private float SingleOf(Dictionary<string, JsonElement> payload, string key, string owner)
         {
             if (!payload.TryGetValue(key, out var value))
             {
@@ -1057,19 +1057,21 @@ public static class ScriptCompiler
 
         private static string Where(ScriptObject obj) => $"{obj.Type} '{obj.Name}' (#{obj.Id})";
 
-        private static string TextOf(IReadOnlyDictionary<string, JsonElement> payload, string key) =>
+        private static ScriptObject? FirstOrNull(IReadOnlyList<ScriptObject> list) => list.Count > 0 ? list[0] : null;
+
+        private static string TextOf(Dictionary<string, JsonElement> payload, string key) =>
             payload.TryGetValue(key, out var value) && value.ValueKind == JsonValueKind.String
                 ? value.GetString() ?? string.Empty
                 : string.Empty;
 
-        private static int IntOf(IReadOnlyDictionary<string, JsonElement> payload, string key, int fallback = 0) =>
+        private static int IntOf(Dictionary<string, JsonElement> payload, string key, int fallback = 0) =>
             payload.TryGetValue(key, out var value)
             && value.ValueKind == JsonValueKind.Number
             && value.TryGetInt32(out int number)
                 ? number
                 : fallback;
 
-        private static bool BoolOf(IReadOnlyDictionary<string, JsonElement> payload, string key) =>
+        private static bool BoolOf(Dictionary<string, JsonElement> payload, string key) =>
             payload.TryGetValue(key, out var value) && value.ValueKind == JsonValueKind.True;
     }
 }
