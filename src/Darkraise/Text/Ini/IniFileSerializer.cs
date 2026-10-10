@@ -91,7 +91,7 @@ public class IniFileSerializer(IniScheme? iniScheme = null)
         return (T)targetInstance;
     }
 
-    private static object DeserializeSection(
+    private static object? DeserializeSection(
         IniSection section,
         [DynamicallyAccessedMembers(
             DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
@@ -129,7 +129,7 @@ public class IniFileSerializer(IniScheme? iniScheme = null)
         }
     }
 
-    private static void WriteComment(StringBuilder builder, string comment, bool inline, IniScheme scheme)
+    private static void WriteComment(StringBuilder builder, string? comment, bool inline, IniScheme scheme)
     {
         ArgumentNullException.ThrowIfNull(builder);
 

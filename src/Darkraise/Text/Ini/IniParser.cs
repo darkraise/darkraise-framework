@@ -122,7 +122,8 @@ public class IniParser(IniScheme scheme)
         }
         else
         {
-            iniFile.Sections[state.SectionName, state.SectionValue].Properties.Add(property);
+            // ProcessSectionHeaderLine adds the section before it sets state.SectionName.
+            iniFile.Sections[state.SectionName, state.SectionValue]!.Properties.Add(property);
         }
 
         state.Comments = [];
