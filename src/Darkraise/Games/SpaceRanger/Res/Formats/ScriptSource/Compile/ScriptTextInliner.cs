@@ -29,6 +29,7 @@ public sealed class ScriptTextInliner
     /// <param name="table">The localisation rows, as read from the mod's own table.</param>
     /// <param name="textPath">The prefix the compiler built as <c>"Script." + name + "."</c>. A
     /// reference carrying any other prefix belongs to another script and is left alone.</param>
+    /// <param name="preserve">Whether to leave every reference as the binary carries it, making inlining the identity.</param>
     public ScriptTextInliner(IReadOnlyList<ScriptTextEntry> table, string textPath, bool preserve = false)
     {
         ArgumentNullException.ThrowIfNull(table);
@@ -76,7 +77,7 @@ public sealed class ScriptTextInliner
     /// hand-written <c>Format</c> whose first argument happens to be single-quoted carries no
     /// placeholder, and folding it would drop a wrapper the author wrote.
     /// </summary>
-    private string Unhoist(string code)
+    private static string Unhoist(string code)
     {
         const string Open = "Format('";
         var builder = new StringBuilder();
@@ -147,7 +148,7 @@ public sealed class ScriptTextInliner
 
     /// <summary>Whether every placeholder the argument list names is actually in the head, which is
     /// what separates a hoisted literal from a hand-written Format that merely looks like one.</summary>
-    private static bool Placeholders(string head, IReadOnlyList<string> arguments)
+    private static bool Placeholders(string head, List<string> arguments)
     {
         for (int i = 0; i + 1 < arguments.Count; i += 2)
         {
@@ -468,7 +469,7 @@ public sealed class ScriptTextInliner
     }
 
     /// <summary>Whether any bracket run in <paramref name="rowText"/> defeats the round trip.</summary>
-    private static bool Unreproducible(string rowText, bool folded, IReadOnlyList<string> arguments)
+    private static bool Unreproducible(string rowText, bool folded, List<string> arguments)
     {
         // Runs only matter on the fold path. Off it the row text is inlined verbatim inside whatever
         // wrapper the binary shipped, and ScriptTextExtractor's `matched` shortcut maps the hoisted

@@ -137,6 +137,10 @@ public static class KtexEncoder
             _ => throw new NotSupportedException($"KtexEncoder writes Dxt1, Dxt5 or Rgba; got {format}."),
         };
 
+    /// <param name="rgba">The source pixels, four bytes per pixel.</param>
+    /// <param name="width">The width of the full-size image in pixels.</param>
+    /// <param name="height">The height of the full-size image in pixels.</param>
+    /// <param name="format">The pixel format to write.</param>
     /// <param name="mipCount">How many levels to write, the full-size image first and each next one half the size of
     /// the last; capped where a level would reach one pixel in both directions. The smaller levels are built from
     /// <paramref name="rgba"/>, so a texture opened with a chain can be saved with one.</param>

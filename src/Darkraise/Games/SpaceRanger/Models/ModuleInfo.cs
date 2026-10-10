@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace Darkraise.Games.SpaceRanger.Models;
@@ -44,37 +45,40 @@ public class ModuleInfo(string filePath)
     public override string ToString()
     {
         var sb = new StringBuilder();
-        sb.AppendLine($"{KeyName}={Name}");
-        sb.AppendLine($"{KeyAuthor}={Author}");
-        sb.AppendLine($"{KeyConflict}={Conflict}");
-        sb.AppendLine($"{KeyDependence}={Dependence}");
-        sb.AppendLine($"{KeyPriority}={(Priority == -1 ? "" : Priority)}");
-        sb.AppendLine($"{KeySection}={Section}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"{KeyName}={Name}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"{KeyAuthor}={Author}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"{KeyConflict}={Conflict}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"{KeyDependence}={Dependence}");
+        sb.AppendLine(
+            CultureInfo.InvariantCulture,
+            $"{KeyPriority}={(Priority == -1 ? "" : Priority.ToString(CultureInfo.InvariantCulture))}"
+        );
+        sb.AppendLine(CultureInfo.InvariantCulture, $"{KeySection}={Section}");
 
         if (!string.IsNullOrWhiteSpace(SectionEng))
-            sb.AppendLine($"{KeySectionEng}={SectionEng}");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{KeySectionEng}={SectionEng}");
 
-        sb.AppendLine($"{KeyLanguages}={Languages}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"{KeyLanguages}={Languages}");
 
         if (NoNormalResources.HasValue)
-            sb.AppendLine($"{KeyNoNormalResources}={NoNormalResources}");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{KeyNoNormalResources}={NoNormalResources}");
 
         foreach (var (key, value) in AdditionalData)
-            sb.AppendLine($"{key}={value}");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{key}={value}");
 
         sb.AppendLine();
-        sb.AppendLine($"{KeySmallDescription}={SmallDescription}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"{KeySmallDescription}={SmallDescription}");
 
         foreach (var desc in FullDescription)
-            sb.AppendLine($"{KeyFullDescription}={desc}");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{KeyFullDescription}={desc}");
 
         sb.AppendLine();
 
         if (!string.IsNullOrWhiteSpace(SmallDescriptionEng))
-            sb.AppendLine($"{KeySmallDescriptionEng}={SmallDescriptionEng}");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{KeySmallDescriptionEng}={SmallDescriptionEng}");
 
         foreach (var desc in FullDescriptionEng)
-            sb.AppendLine($"{KeyFullDescriptionEng}={desc}");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{KeyFullDescriptionEng}={desc}");
 
         foreach (var (code, language) in ExtraLanguages)
         {
@@ -84,11 +88,11 @@ public class ModuleInfo(string filePath)
             // IsNullOrEmpty, matching IsEmpty: a value of one space is kept, as the loader read it.
             sb.AppendLine();
             if (!string.IsNullOrEmpty(language.Section))
-                sb.AppendLine($"{KeySection}{code}={language.Section}");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"{KeySection}{code}={language.Section}");
             if (!string.IsNullOrEmpty(language.SmallDescription))
-                sb.AppendLine($"{KeySmallDescription}{code}={language.SmallDescription}");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"{KeySmallDescription}{code}={language.SmallDescription}");
             foreach (var desc in language.FullDescription)
-                sb.AppendLine($"{KeyFullDescription}{code}={desc}");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"{KeyFullDescription}{code}={desc}");
         }
 
         return sb.ToString();

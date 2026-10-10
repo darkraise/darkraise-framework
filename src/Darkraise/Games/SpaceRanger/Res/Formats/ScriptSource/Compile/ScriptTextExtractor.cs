@@ -32,6 +32,9 @@ public sealed class ScriptTextExtractor
     private readonly IReadOnlySet<int> reserved;
     private int nextId;
 
+    /// <param name="previous">The previous build's table, whose identifiers are reused.</param>
+    /// <param name="textPath">The prefix of the identifiers this extractor allocates.</param>
+    /// <param name="preserve">Whether to leave the code untouched, so a document whose references were never inlined round-trips byte for byte.</param>
     /// <param name="reserved">Ids new text must not take: rows another script writes into the same Lang.dat
     /// table. Text <paramref name="previous"/> already holds keeps its id even when it is reserved.</param>
     public ScriptTextExtractor(

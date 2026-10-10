@@ -16,10 +16,7 @@ public static class GiEncoder
 {
     public static GiImage Encode(RawBitmap raw, GiEncodingOptions options)
     {
-        if (raw is null)
-        {
-            throw new ArgumentNullException(nameof(raw));
-        }
+        ArgumentNullException.ThrowIfNull(raw);
         if (raw.Format != PixelFormat.Bgra32)
         {
             throw new NotSupportedException($"GiEncoder accepts Bgra32 RawBitmap only; got {raw.Format}.");

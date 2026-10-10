@@ -6,6 +6,6 @@ public class IniFile(IniScheme iniScheme) : IniCommentContainerBase, IHasPropert
 {
     public IniSectionCollection Sections { get; } = [];
     public IniPropertyCollection Properties { get; } = [];
-    public static new string InlineComment => null;
+    public static new string? InlineComment => null;
     public IniScheme Scheme { get; } = iniScheme;
 }

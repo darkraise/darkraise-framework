@@ -91,8 +91,8 @@ public class IniFileSerializer(IniScheme? iniScheme = null)
         return (T)targetInstance;
     }
 
-    private object DeserializeSection(
-        IHasProperties section,
+    private static object? DeserializeSection(
+        IniSection section,
         [DynamicallyAccessedMembers(
             DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
         )]
@@ -129,7 +129,7 @@ public class IniFileSerializer(IniScheme? iniScheme = null)
         }
     }
 
-    private static void WriteComment(StringBuilder builder, string comment, bool inline, IniScheme scheme)
+    private static void WriteComment(StringBuilder builder, string? comment, bool inline, IniScheme scheme)
     {
         ArgumentNullException.ThrowIfNull(builder);
 
@@ -140,9 +140,9 @@ public class IniFileSerializer(IniScheme? iniScheme = null)
         }
 
         if (inline)
-            builder.AppendLine($" {scheme.Comment} {comment}");
+            builder.AppendLine(CultureInfo.InvariantCulture, $" {scheme.Comment} {comment}");
         else
-            builder.AppendLine($"{scheme.Comment} {comment}");
+            builder.AppendLine(CultureInfo.InvariantCulture, $"{scheme.Comment} {comment}");
     }
 
     private static void WriteComments(StringBuilder builder, List<IniComment> comments, int indentLevel, IniScheme scheme)
@@ -173,7 +173,7 @@ public class IniFileSerializer(IniScheme? iniScheme = null)
             WriteIndentation(builder, 1, scheme);
         }
 
-        builder.Append($"{iniProperty.Key} {scheme.PropertyAssignment} {iniProperty.Value}");
+        builder.Append(CultureInfo.InvariantCulture, $"{iniProperty.Key} {scheme.PropertyAssignment} {iniProperty.Value}");
         WriteComment(builder, iniProperty.InlineComment, true, scheme);
     }
 
@@ -192,10 +192,10 @@ public class IniFileSerializer(IniScheme? iniScheme = null)
 
         WriteComments(builder, section.Comments, 0, scheme);
         WriteBlankLines(builder, section.NumberOfBlankLines, scheme);
-        builder.Append($"{scheme.SectionBegin}{section.SectionName}");
+        builder.Append(CultureInfo.InvariantCulture, $"{scheme.SectionBegin}{section.SectionName}");
         if (!string.IsNullOrEmpty(section.SectionValue))
         {
-            builder.Append($" \"{section.SectionValue}\"");
+            builder.Append(CultureInfo.InvariantCulture, $" \"{section.SectionValue}\"");
         }
 
         builder.Append(scheme.SectionEnd);

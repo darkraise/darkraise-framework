@@ -147,7 +147,7 @@ public sealed class ScriptCompileContext
             ? priority
             : 0;
 
-    private IReadOnlyList<ScriptObject> Targets(IEnumerable<int> ids, string targetType)
+    private List<ScriptObject> Targets(IEnumerable<int> ids, string targetType)
     {
         var wanted = ids.ToHashSet();
         return ByType(targetType).Where(o => wanted.Contains(o.Id)).ToList();
