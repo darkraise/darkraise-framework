@@ -82,7 +82,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - `Darkraise` (core) builds with `TreatWarningsAsErrors` and `AnalysisLevel=latest-recommended`, as
-  `Darkraise.Imaging` does. Five rules that would force a public rename are off for core
+  `Darkraise.Imaging` does. Five rules that would force a public rename or move are off for core
   (`src/Darkraise/.editorconfig`), and `CA1822` checks only non-public members.
 - `OpfReader` (reached through the EPUB readers) throws `EpubParseException` instead of `System.Exception` for
   an unsupported EPUB version; the message gains the "EPUB parsing error: " prefix, and code catching
@@ -145,8 +145,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - EPUB archive paths, media types and entity names are compared and lower-cased culture-invariant.
 - The EPUB readers return empty collections, instead of null, when an optional parent element (OPF metadata,
-  manifest or spine, NCX head, container root files) is missing. `NcxWriter` (navPoint id and content source)
-  and `OpfWriter` (EPUB 2 meta text) omit the attribute for a null value instead of throwing.
+  manifest or spine, NCX head, nav body, container root files) is missing. A nav document without a body no
+  longer makes the table of contents throw; it falls back to the NCX. `NcxWriter` (navPoint id and content
+  source) and `OpfWriter` (EPUB 2 meta text) omit the attribute for a null value instead of throwing.
 - An XPath number literal's text form is culture-invariant.
 - `ModuleInfo.ToString` (the ModuleInfo.txt writer) and `ModComparator` write numbers culture-invariant, so a
   negative priority no longer depends on the user's locale.
@@ -156,7 +157,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The job server forwards its cancellation token to storage in the worker's fetch, the scheduled and retry
   poller, the recurring scheduler and maintenance, so shutdown no longer waits for those calls; the shutdown
   re-enqueue and the worker's Processing history entry still complete, so a job claimed as shutdown begins is
-  re-enqueued instead of left Processing.
+  still re-enqueued as before.
 - `SimpleTextFormatter` writes timestamps culture-invariant, so log lines no longer change with the user's
   locale.
 - Telegram numeric parameters, proxy ports, SMTP headers and hex strings are formatted culture-invariant, and
