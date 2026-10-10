@@ -189,3 +189,96 @@ Use `scripts/register add docs/superpowers/registers/2026-10-09-cross-platform.m
 - WicEncoder.EncodeJpeg stamps orientation only when a carrier exists (suspected, unverified): open.
 - CodecRegistry lists BMP as encodable but nothing encodes BMP after plan 4b: open.
 - Row 33: Task 19 notes that plan 4b Task 17 removed `_wicFactory` (the DisposeAsync race item).
+
+## Verified code and measurements (session 2, 2026-10-10)
+
+The production code for Tasks 2 and 5-10 is written and compile-checked in
+`docs/superpowers/notes/2026-10-10-cross-platform-4b-code/` (`IoErrors.cs.txt`, `Png/*.cs.txt`, `Bmp/BmpDecoder.cs.txt`;
+renamed `.txt` so no hook formats or builds them). Splice each file verbatim into its task's Step 3. They built with
+`TreatWarningsAsErrors` and `AnalysisLevel=latest-recommended` in a scratch project that compiled the engine's real
+`IRasterSink.cs`, `Geometry.cs`, `TileFormat.cs`, `FileFormatException.cs`, `ImagingException.cs`, `MetadataBlocks.cs`
+and `Dfp/Crc32.cs`. The harness (`harness/Program.cs.txt`, `harness/codecs.csproj.txt`: net10.0-windows with UseWPF,
+so WPF's decoders are WIC; it needs `<Using Include="System.IO" />` because the WPF SDK drops that implicit using)
+compared managed against WIC: 447 pass, 1 expected failure (solid.png, below). The code read for the remaining
+tasks is done and summarised below, so the next session writes the plan without reading code again.
+
+Corrections to the contracts above, all measured against WIC by the harness:
+
+- Grey tRNS at depth 1-8: a key match is transparent black (0,0,0,0), not "colour kept"; WIC zeroes the colour
+  there (it reports Indexed8). 16-bit grey tRNS and RGB tRNS (8 and 16 bit) keep the colour with alpha 0, as WIC
+  does. `PngRowConverter.cs.txt` implements this.
+- BMP alpha counts only for the exact 32-bit BI_BITFIELDS B-G-R-A 8-8-8-8 layout (masks 0xFF0000, 0xFF00, 0xFF,
+  alpha 0xFF000000) with a 108 or 124-byte header. 10-10-10-2, 4-4-4-4, 1-5-5-5, alpha in the low byte, alpha masks
+  0x0F000000 and 0x7F000000, and swapped colour masks all read alpha 255 in WIC, while their colour masks still
+  apply. `BmpDecoder.cs.txt` implements this; Task 10's tests and Task 11's parity rows include those layouts.
+- FilterBest: `Math.Abs((sbyte)b)` throws OverflowException on -128; the code uses `Math.Abs((int)(sbyte)b)`.
+- `samples/Darkraise.Win32UIDemo/Assets/solid.png` is malformed (IHDR 2x2 RGB 8-bit, but rows of 12 bytes). WIC
+  decodes it leniently; the managed decoder throws MalformedFileException (unknown filter type 234). Task 11's
+  repository walk lists it as an expected refusal and asserts the managed decoder throws Malformed. Add a register
+  row: that demo asset is a malformed PNG, cause unknown (check whether Win32UI's `Graphics/PngEncoder.cs` wrote it).
+- WIC rejects the 52-byte BMP header; the managed reader accepts it, as designed. Everything else matched: every
+  colour type and depth, interlaced and not, filters cycling, palettes partial and full with partial and full tRNS,
+  every tracked repository PNG but solid.png, managed-encoded Bgra8 and Bgra16 read back through WIC byte-identical
+  to the source, encoder determinism, BMP 1/4/8 BI_RGB and core headers, a short palette with an index past it,
+  24-bit bottom-up, top-down and core, 16-bit 555 and 565, 32-bit BI_RGB (40 and 124 headers), RLE8 and RLE4 with
+  delta, end of line and end of bitmap.
+- Timing in the scratch harness, 6000x4000 noisy gradient, Release: managed encode 3,753 ms (44 MB output at
+  CompressionLevel.Optimal), managed decode 511 ms, WIC decode 404 ms. Record it; do not gate on it.
+
+Code facts for the tasks still to write (verified this session on master f031d389):
+
+- AtomicFile (`Formats/AtomicFile.cs`): constants at :33-38, `MakeHResult` :124, the LibraryImports :126-142,
+  `Rename` :80-92, `Translate` :94-106, `FreeBytes` :108-112. Copy the DriveInfo idiom from `StorageHygiene.cs:297`
+  (`new DriveInfo(Path.GetPathRoot(Path.GetFullPath(path))!)`). Task 3's red test: an injected
+  `save.temp-write@<guid>=39:1` (ERROR_HANDLE_DISK_FULL) must give DiskFullException (Windows-only), in a new
+  `Formats/AtomicFileTests.cs` with `[Collection("VerificationHooks")]`, calling
+  `AtomicFile.Replace(path, bytes, AtomicWriteChannel.Save, faultScope: guid)` and resetting with
+  `VerificationHooks.ResetForTests(new Dictionary<string, string?>())` in finally. The existing held-destination
+  proof is `FaultInjectionTests.cs:30-60`.
+- SessionLock (`Recovery/SessionLock.cs`): comment and constants at :50-54, `IsSharingViolation` at :109-110. The
+  four facts in `RelaunchTests.cs` (class at :36, no collection attribute): `SessionLock_IsDead_FalseWhileHeld_TrueAfterRelease`,
+  `IsDead_TransientHolderReleasesQuickly_ReadsDead` (the one that fails on Unix today),
+  `IsDead_PersistentHolder_ReadsAlive`, `SessionLock_Acquire_ReCreatesSessionDir_DeletedBeforeAcquire`. `[Portable]`
+  resolves there without a using.
+- `ImagingAssemblyTests.cs:21` holds `AllowedNativeLibraries`; the test reads DllImportAttribute, which
+  LibraryImport generates.
+- The test project carries `[assembly: SupportedOSPlatform("windows")]` and ImplicitUsings; test classes are
+  `public sealed`, helpers `internal static`, and async tests use `Ct => TestContext.Current.CancellationToken`.
+- Existing helpers: `SyntheticImage.Bgra8/Bgra16/BgraWithAlpha/Gradient`, `PngBuilder.FromBgra8/FromBgra16/FromBgra8WithIcc`
+  and `BmpBuilder.FromBgra8` (32-bit BI_RGB, top-down) in `Formats/WicTestImages.cs`; `TestDocs.TwoLayerRgb8(px)` in
+  `Formats/DocumentSerializerTests.cs:972` (namespace Tests.Formats); `IccTestProfiles` in namespace
+  `Darkraise.Imaging.Tests.Color` (it walks up to `assets/`). Open results: `result.Document.CurrentRevision` with
+  `.Profile`, `.Depth`, `.Metadata.ExifBlock/XmpBlock/ExifOrientation` and `.Root.Children[0]` as a RasterLayer whose
+  `.Surface.ReadTile(new TileIndex(x, y))` lease has `.Pixels`; `engine.Color.TryGetProfile(id, out var p)` with `p.IccBytes`.
+- No namespace clash: nothing in `Darkraise.Imaging.Tests.Formats` uses the Testing `Png` class, and no src code
+  under `Darkraise.Imaging.Formats.*` names a bare `Png` or `Bmp` type. In src prefer
+  `using Darkraise.Imaging.Formats.Png;`. `DocumentManager.Open.cs`'s second block is
+  `namespace Darkraise.Imaging.Documents` (not Formats), so write `Formats.Png.PngDecoder` and `Formats.Bmp.BmpDecoder` there.
+- `DocumentManager.Open.cs`: `DecodeToSurfaceAsync` :214-289 (systemDecodes :224-227, the WIC branch :287-288);
+  comments naming WIC at :28-29, :205-208 and :293-294; `ExtractBlocks` :532-549; `IsWicDecodable` :602-603.
+  HardenedDecode is `(Image, Delta, FrameCount, ReadOnlyMemory<byte> MetadataBlocks, MetadataBlocks Blocks)`.
+- WIC tokens outside Windows/ and Formats/Wic/, which Task 19's guard must bring to zero: RecoveryManager.cs:6
+  (using) and :365-366; DibV5.cs:14 (comment); ClipboardCodec.cs:5 (using), :30 and :60 (comments), :64-75, :96,
+  :122; StructuralCommands.cs:195 (comment); PsdCodec.cs:12 (comment); EngineRuntime.cs:140-200 and :226;
+  DocumentManager.Open.cs:287 and :543; DocumentManager.Save.cs:4 (using) and :43-45; ExportService.cs:8 (using),
+  :25-37, and comments :79, :278, :313; DfpWriter.cs:43 (comment), :47-56, :107; DfpPreview.cs:3 (using), :9
+  (comment), :19-50.
+- Test sites: `DfpWriterTests` has helpers `NewWriter(WicFactory factory, TileStore store)` at :26-27 and
+  `WriteWithFingerprint(WicFactory factory, ...)` at :336; change both signatures and every call. Tests that decode
+  exported PNGs with `new WicDecoder(new WicFactory())` stay as they are (Windows-only by construction).
+  WicEncodeTests: theory rows `png` and `bmp` at :20-21 (png row to `PngEncoder.Encode`, bmp row to
+  `BmpBuilder.FromBgra8`); delete `Encode_16BitPng_RoundTripsThroughRealEncoder` at :54-77.
+- `ExportGoldens.json` holds ten `png*` keys (png16-from16, png16-from8, png8-adobe-converted, png8-adobe-kept,
+  png8-alpha, png8-bicubic-width-333-from16, png8-from16, png8-lanczos-long-edge-100, png8-nearest-percent-50,
+  png8-opaque); record mode writes `tests/Darkraise.Imaging.Tests/Formats/ExportGoldens.json` itself.
+- `portable-tests.yml` has one job, `core`; add `imaging` beside it with the same matrix, checkout and setup-dotnet steps.
+- Recovery API: `engine.Recovery.SnapshotNowAsync(doc.Id, ct)`, `ScanAsync(ct)` returning
+  `RecoveryCandidate(Id, Title, OriginalPath, LastSnapshotUtc, StoreBytes, IsReadable, ReadOnlyMemory<byte> PreviewPng)`,
+  `RecoverAsync(id, ct: ct)`; options `new RecoveryOptions { RecoveryDirectory = dir }`. A snapshot needs a dirty
+  document: copy the file-scoped `FillTileCommand` from `RelaunchTests.cs:14-29`. Save with
+  `engine.Documents.SaveAsync(doc, path, ct: ct)`, reopen with `engine.Documents.OpenDfpAsync(path, ct: ct)`, close
+  with `engine.Documents.CloseAsync(doc.Id)`, export with `engine.Export.ExportAsync(doc.CurrentRevision, path, settings, null, ct)`.
+- darkfoto: `DF/tests/Darkfoto.Engine.Native.Tests` and `DF/tests/Darkfoto.Verification.Tests` are net10.0 Testing
+  Platform executables under `bin/Release/net10.0/`; the App sequence script is plan 4a's Task 1 Step 4, copied verbatim.
+- Plan header: copy plan 4a's (`docs/superpowers/plans/2026-10-09-cross-platform-4a-seams.md`, everything before
+  `### Task 1`) with `cross-platform-4b` in `T`, `L` and the branch; drop its "never remove a PNG or BMP path" constraint.
