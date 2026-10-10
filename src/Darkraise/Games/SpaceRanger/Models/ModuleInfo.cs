@@ -49,7 +49,10 @@ public class ModuleInfo(string filePath)
         sb.AppendLine(CultureInfo.InvariantCulture, $"{KeyAuthor}={Author}");
         sb.AppendLine(CultureInfo.InvariantCulture, $"{KeyConflict}={Conflict}");
         sb.AppendLine(CultureInfo.InvariantCulture, $"{KeyDependence}={Dependence}");
-        sb.AppendLine(CultureInfo.InvariantCulture, $"{KeyPriority}={(Priority == -1 ? "" : Priority.ToString(CultureInfo.InvariantCulture))}");
+        sb.AppendLine(
+            CultureInfo.InvariantCulture,
+            $"{KeyPriority}={(Priority == -1 ? "" : Priority.ToString(CultureInfo.InvariantCulture))}"
+        );
         sb.AppendLine(CultureInfo.InvariantCulture, $"{KeySection}={Section}");
 
         if (!string.IsNullOrWhiteSpace(SectionEng))
