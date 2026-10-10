@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Buffers.Binary;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Formats.Bmp;
@@ -111,7 +112,7 @@ internal static class BmpDecoder
         if (compression is BiRle8 or BiRle4)
         {
             sink.Begin(new SizeI(width, height), TileFormat.Bgra8);
-            DecodeRle(file[(int)pixelOffset..], width, height, compression == BiRle4, palette, sink);
+            DecodeRle(file[(int)pixelOffset..], width, height, compression == BiRle4, palette, sink, ct);
             return;
         }
 
@@ -235,79 +236,149 @@ internal static class BmpDecoder
         }
     }
 
-    // RLE coordinates count rows from the bottom. Every byte starts as opaque black, so a delta jump or an
-    // early end of line or bitmap leaves the skipped pixels black; a write outside the image is dropped, and a
-    // stream that ends early stops where it ends.
-    private static void DecodeRle(ReadOnlySpan<byte> data, int width, int height, bool rle4, uint[] palette, IRasterSink sink)
+    // RLE coordinates count rows from the bottom, while the sink takes rows top-down, so a first pass over the
+    // stream records where each band's commands start, and each band is then decoded alone: a stream of a few
+    // bytes may legally cover the whole declared size, which is never buffered whole. Every pixel starts as
+    // opaque black, so a delta jump or an early end of line or bitmap leaves the skipped pixels black; a write
+    // outside the image is dropped, and a stream that ends early stops where it ends.
+    private static void DecodeRle(
+        ReadOnlySpan<byte> data,
+        int width,
+        int height,
+        bool rle4,
+        uint[] palette,
+        IRasterSink sink,
+        CancellationToken ct
+    )
     {
-        int stride = width * 4;
-        byte[] image = new byte[checked(stride * height)];
-        for (int i = 3; i < image.Length; i += 4)
-            image[i] = 255;
-        int x = 0;
-        int y = 0;
-        int pos = 0;
-        while (pos + 1 < data.Length && y < height)
+        int bands = (height + BandRows - 1) / BandRows;
+        var starts = new RleCursor[bands];
+        var cursor = default(RleCursor);
+        int next = bands - 1;
+        do
         {
-            int count = data[pos];
-            int value = data[pos + 1];
-            pos += 2;
-            if (count > 0)
+            while (next >= 0 && cursor.Y >= BandBottom(next, height))
+                starts[next--] = cursor;
+        } while (Step(data, ref cursor, rle4, palette, width, height, [], 0, 0));
+        while (next >= 0)
+            starts[next--] = cursor;
+
+        int stride = width * 4;
+        byte[] band = ArrayPool<byte>.Shared.Rent(stride * Math.Min(BandRows, height));
+        try
+        {
+            for (int k = 0; k < bands; k++)
+            {
+                ct.ThrowIfCancellationRequested();
+                int rows = Math.Min(BandRows, height - (k * BandRows));
+                var pixels = band.AsSpan(0, rows * stride);
+                MemoryMarshal.Cast<byte, uint>(pixels).Fill(OpaqueBlack);
+                int bottom = BandBottom(k, height);
+                int top = bottom + rows;
+                var c = starts[k];
+                while (c.Y < top && Step(data, ref c, rle4, palette, width, height, pixels, bottom, top)) { }
+                sink.WriteRows(k * BandRows, rows, pixels, stride);
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(band);
+        }
+    }
+
+    // The lowest RLE row of the band that holds image rows [k * BandRows, k * BandRows + BandRows).
+    private static int BandBottom(int k, int height) => height - Math.Min((k + 1) * BandRows, height);
+
+    // Runs the command at the cursor, painting only RLE rows [bottom, top) into band; false once the stream or
+    // the image has ended.
+    private static bool Step(
+        ReadOnlySpan<byte> data,
+        ref RleCursor c,
+        bool rle4,
+        uint[] palette,
+        int width,
+        int height,
+        Span<byte> band,
+        int bottom,
+        int top
+    )
+    {
+        if (c.Pos + 1 >= data.Length || c.Y >= height)
+            return false;
+        int count = data[c.Pos];
+        int value = data[c.Pos + 1];
+        c.Pos += 2;
+        bool painting = c.Y >= bottom && c.Y < top;
+        if (count > 0)
+        {
+            if (painting)
             {
                 for (int i = 0; i < count; i++)
                 {
                     int index = rle4 ? ((i & 1) == 0 ? value >> 4 : value & 0x0F) : value;
-                    Put(image, width, height, x++, y, palette[index]);
+                    Put(band, width, top, c.X + i, c.Y, palette[index]);
                 }
-                continue;
             }
-            switch (value)
-            {
-                case 0:
-                    x = 0;
-                    y++;
+            c.X += count;
+            return true;
+        }
+        switch (value)
+        {
+            case 0:
+                c.X = 0;
+                c.Y++;
+                break;
+            case 1:
+                c.Pos = data.Length;
+                break;
+            case 2:
+                if (c.Pos + 1 >= data.Length)
+                {
+                    c.Pos = data.Length;
                     break;
-                case 1:
-                    pos = data.Length;
+                }
+                c.X += data[c.Pos];
+                c.Y += data[c.Pos + 1];
+                c.Pos += 2;
+                break;
+            default:
+                int bytes = rle4 ? (value + 1) / 2 : value;
+                if (c.Pos + bytes > data.Length)
+                {
+                    c.Pos = data.Length;
                     break;
-                case 2:
-                    if (pos + 1 >= data.Length)
-                    {
-                        pos = data.Length;
-                        break;
-                    }
-                    x += data[pos];
-                    y += data[pos + 1];
-                    pos += 2;
-                    break;
-                default:
-                    int bytes = rle4 ? (value + 1) / 2 : value;
-                    if (pos + bytes > data.Length)
-                    {
-                        pos = data.Length;
-                        break;
-                    }
+                }
+                if (painting)
+                {
                     for (int i = 0; i < value; i++)
                     {
-                        int b = data[pos + (rle4 ? i / 2 : i)];
+                        int b = data[c.Pos + (rle4 ? i / 2 : i)];
                         int index = rle4 ? ((i & 1) == 0 ? b >> 4 : b & 0x0F) : b;
-                        Put(image, width, height, x++, y, palette[index]);
+                        Put(band, width, top, c.X + i, c.Y, palette[index]);
                     }
-                    pos += bytes + (bytes & 1);
-                    break;
-            }
+                }
+                c.X += value;
+                c.Pos += bytes + (bytes & 1);
+                break;
         }
-        sink.WriteRows(0, height, image, stride);
+        return true;
     }
 
-    private static void Put(byte[] image, int width, int height, int x, int y, uint color)
+    private static void Put(Span<byte> band, int width, int top, int x, int y, uint color)
     {
-        if (x < 0 || x >= width || y < 0 || y >= height)
+        if (x < 0 || x >= width)
             return;
-        BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan((((height - 1 - y) * width) + x) * 4), color);
+        BinaryPrimitives.WriteUInt32LittleEndian(band[((((top - 1 - y) * width) + x) * 4)..], color);
     }
 
     private static uint ReadU32(ReadOnlySpan<byte> file, int offset) => BinaryPrimitives.ReadUInt32LittleEndian(file[offset..]);
+
+    private struct RleCursor
+    {
+        public int Pos;
+        public int X;
+        public int Y;
+    }
 
     private readonly record struct Masks(MaskChannel Red, MaskChannel Green, MaskChannel Blue, MaskChannel Alpha);
 
