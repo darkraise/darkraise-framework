@@ -8,7 +8,7 @@ namespace Darkraise.Text.Epub;
 public sealed class EpubPackage : IDisposable
 {
     private readonly ZipArchive _archive;
-    private readonly IReadOnlyDictionary<string, ZipArchiveEntry> _entries;
+    private readonly Dictionary<string, ZipArchiveEntry> _entries;
     private readonly SemaphoreSlim _readLease = new(1, 1);
     private bool _disposed;
     private long _expandedBytesRead;
@@ -291,7 +291,7 @@ public sealed class EpubPackage : IDisposable
         return format;
     }
 
-    private IReadOnlyList<EpubPackageItem> CreateManifest(EpubFormat format)
+    private EpubPackageItem[] CreateManifest(EpubFormat format)
     {
         var ids = new HashSet<string>(StringComparer.Ordinal);
         return format
@@ -306,7 +306,7 @@ public sealed class EpubPackage : IDisposable
                     throw new EpubParseException($"manifest item {item.Id} is missing its path or media type.");
                 }
                 var absolutePath = NormalizeLookupPath(item.Href.ToAbsolutePath(format.Paths.OpfAbsolutePath));
-                if (!_entries.ContainsKey(absolutePath))
+                if (!_entries.TryGetValue(absolutePath, out var manifestEntry))
                 {
                     throw new EpubParseException($"manifest file {absolutePath} not found in archive.");
                 }
@@ -318,7 +318,7 @@ public sealed class EpubPackage : IDisposable
                     absolutePath,
                     item.MediaType,
                     contentType,
-                    _entries[absolutePath].Length,
+                    manifestEntry.Length,
                     item.Properties.ToArray(),
                     [],
                     linear
@@ -327,7 +327,7 @@ public sealed class EpubPackage : IDisposable
             .ToArray();
     }
 
-    private static IReadOnlyList<EpubPackageItem> CreateReadingOrder(EpubFormat format, IReadOnlyList<EpubPackageItem> manifest)
+    private static List<EpubPackageItem> CreateReadingOrder(EpubFormat format, IReadOnlyList<EpubPackageItem> manifest)
     {
         var byId = manifest.ToDictionary(item => item.Id, StringComparer.Ordinal);
         var readingOrder = new List<EpubPackageItem>();
@@ -357,10 +357,7 @@ public sealed class EpubPackage : IDisposable
         }
     }
 
-    private static IReadOnlyDictionary<string, ZipArchiveEntry> ValidateAndIndexEntries(
-        ZipArchive archive,
-        EpubPackageOptions options
-    )
+    private static Dictionary<string, ZipArchiveEntry> ValidateAndIndexEntries(ZipArchive archive, EpubPackageOptions options)
     {
         if (archive.Entries.Count > options.MaxEntries)
         {
@@ -431,7 +428,7 @@ public sealed class EpubPackage : IDisposable
 
     private static string NormalizeEntryPath(string path)
     {
-        if (string.IsNullOrWhiteSpace(path) || path.IndexOf('\0') >= 0)
+        if (string.IsNullOrWhiteSpace(path) || path.Contains('\0'))
         {
             throw new EpubParseException("archive contains an invalid empty path.");
         }
@@ -446,7 +443,7 @@ public sealed class EpubPackage : IDisposable
 
     private static string NormalizeLookupPath(string path)
     {
-        if (string.IsNullOrWhiteSpace(path) || path.IndexOf('\0') >= 0)
+        if (string.IsNullOrWhiteSpace(path) || path.Contains('\0'))
         {
             throw new EpubParseException("EPUB item path is invalid.");
         }

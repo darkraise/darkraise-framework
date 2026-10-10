@@ -70,7 +70,7 @@ internal static partial class Html
     {
         return !m.Groups["defined"].Success
             ? " "
-            : m.Groups["defined"].Value.ToLower() switch
+            : m.Groups["defined"].Value.ToLowerInvariant() switch
             {
                 "&nbsp;" => " ",
                 "&nbsp" => " ",

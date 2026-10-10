@@ -133,6 +133,6 @@ internal static class OpfReader
         return string.IsNullOrWhiteSpace(version) ? throw new ArgumentNullException(nameof(version))
             : version == "2.0" ? EpubVersion.Epub2
             : version is "3.0" or "3.0.1" or "3.1" ? EpubVersion.Epub3
-            : throw new Exception($"Unsupported EPUB version: {version}.");
+            : throw new EpubParseException($"Unsupported EPUB version: {version}.");
     }
 }

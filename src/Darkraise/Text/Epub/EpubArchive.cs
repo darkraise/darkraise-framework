@@ -57,5 +57,7 @@ public class EpubArchive : IDisposable
             _disposed = true;
             archive.Dispose();
         }
+
+        GC.SuppressFinalize(this);
     }
 }
