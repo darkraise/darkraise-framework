@@ -1,7 +1,7 @@
 # Cross-platform restructuring programme
 
 **Source:** owner, 2026-10-08, framework session: the cross-platform overview agreed in chat, recorded in docs/superpowers/notes/2026-10-08-cross-platform-overview.md (items below quote its Specs, Open and Audit sections).
-**Covers:** docs/superpowers/specs/2026-10-09-cross-platform-1-platform-split-design.md, docs/superpowers/specs/2026-10-09-cross-platform-4-portable-imaging-design.md
+**Covers:** docs/superpowers/specs/2026-10-09-cross-platform-1-platform-split-design.md, docs/superpowers/specs/2026-10-09-cross-platform-4-portable-imaging-design.md, docs/superpowers/specs/2026-10-10-cross-platform-2-core-warnings-design.md
 
 | # | Item | Assigned | Acceptance | State | Note |
 |---|---|---|---|---|---|
@@ -28,7 +28,7 @@
 | 21 | portable-tests.yml has no timeout-minutes; workflows validated by js-yaml only, no actionlint on this machine (spec 1 Task 6) | - | - | deferred | matches the existing workflows; revisit only if a CI run hangs |
 | 22 | CHANGELOG CrashDump bullet line wider than its neighbours (spec 1 Task 7) | - | - | deferred | cosmetic |
 | 23 | Task reports quoted summaries instead of raw build/test output (spec 1 Tasks 1, 4, 8); brief sweep 6 did not parse in Git Bash | - | - | deferred | process notes; every claim was re-verified by the controller |
-| 24 | Spec 2: clean core to TreatWarningsAsErrors + AnalysisLevel latest-recommended (about 680 warnings on 2026-10-09) before the Imaging merge | - | - | open | owner ruling 2026-10-09 (clean core first); prerequisite of spec 4 plan 4c |
+| 24 | Spec 2: clean core to TreatWarningsAsErrors + AnalysisLevel latest-recommended (about 680 warnings on 2026-10-09) before the Imaging merge | docs/superpowers/specs/2026-10-10-cross-platform-2-core-warnings-design.md | spec 2 §6 | doing | owner ruling 2026-10-09 (clean core first); prerequisite of spec 4 plan 4c |
 | 25 | Spec 3: migrate Darkraise.Tests and Darkraise.Win32UI.Tests to xUnit v3 on Microsoft Testing Platform; one runner convention in tools/ keeping namespace sharding | - | - | open | owner ruling 2026-10-09 (one test stack); prerequisite of spec 4 plan 4c |
 | 26 | Modder: drop the Darkraise.Imaging project reference and add UseWindowsImaging() where it creates an engine (spec 4 §7.2), merged with the framework branch of plan 4c | modder-repo session | spec 4 §10 item 7 | open | - |
 | 27 | Win32UI warning cleanup: TreatWarningsAsErrors + AnalysisLevel latest-recommended across Darkraise.Win32UI (own spec, count not yet measured) before spec 4 plan 4c | - | - | open | owner ruling 2026-10-09 after the spec 4 Fable review (m8): the moved WIC/DirectWrite code keeps its strict build |
@@ -67,3 +67,4 @@
 | 60 | One portable test may round differently on arm64 (macOS AdvSimd kernels); the first macOS run decides (plan 4b final review item 10) | - | - | deferred | decided by the first macos-latest run (row 37) |
 | 61 | PNG eXIf never reaches JPEG or TIFF exports (WIC rejects the TIFF-header stream); the TIFF route is untested (plan 4b final review) | - | - | open | owner decision, left open |
 | 62 | Plan 4b process notes: acceptance.md does not say the baseline commit (47a95d3) differs from the acceptance commit (6134cef); timing-harness Program.cs line-wrapped by the formatter (Tasks 1, 19) | - | - | deferred | process notes; no code effect |
+| 63 | Modder: rebuild against the framework after spec 2 merges (ModuleInfo now written culture-invariant; Settings nullable annotations changed), spec 2 §7 | modder-repo session | the modder builds and its suite passes against the merged framework | open | - |
