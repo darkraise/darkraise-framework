@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Diagnostics;
 
@@ -28,11 +27,15 @@ internal sealed record AtomicWriteChannel(string TempWrite, string TempWritten, 
         new($"{prefix}.temp-write", $"{prefix}.temp-written", $"{prefix}.pre-rename");
 }
 
-internal static partial class AtomicFile
+/// <summary>Replaces a file with new bytes so that a reader sees the old file or the new one, never a torn one.</summary>
+/// <remarks>
+/// The bytes are flushed to a temporary file beside the destination, which is then renamed over it; the rename
+/// is atomic on every supported OS. The rename itself is not flushed, because .NET has no portable directory
+/// flush: a power cut right after a save can leave the previous version, on Windows when the destination did
+/// not exist yet and on Linux and macOS always.
+/// </remarks>
+internal static class AtomicFile
 {
-    private const uint MoveFileReplaceExisting = 0x1;
-    private const uint MoveFileWriteThrough = 0x8;
-
     // channel is required rather than defaulted: a new caller silently inheriting the document-save ids is
     // exactly the collision this parameter exists to prevent.
     // faultScope identifies WHICH writer this is (an engine session, a recovery document), so an armed fault
@@ -73,17 +76,16 @@ internal static partial class AtomicFile
         fs.Flush(flushToDisk: true); // FlushFileBuffers: bytes are physically committed before the checkpoint
     }
 
+    // File.Replace needs a destination to replace; without one, or if it vanished meanwhile, a plain move does.
     private static void Rename(string tmp, string finalPath)
     {
-        if (File.Exists(finalPath))
+        try
         {
             File.Replace(tmp, finalPath, destinationBackupFileName: null);
-            return;
         }
-        if (!MoveFileEx(tmp, finalPath, MoveFileReplaceExisting | MoveFileWriteThrough))
+        catch (FileNotFoundException)
         {
-            int error = Marshal.GetLastWin32Error();
-            throw new IOException($"MoveFileEx failed with Win32 error {error}.", IoErrors.ToHResult(error));
+            File.Move(tmp, finalPath, overwrite: true);
         }
     }
 
@@ -101,8 +103,14 @@ internal static partial class AtomicFile
 
     private static long FreeBytes(string finalPath)
     {
-        string dir = Path.GetDirectoryName(finalPath)!;
-        return GetDiskFreeSpaceEx(dir, out ulong freeAvailable, out _, out _) ? (long)freeAvailable : 0;
+        try
+        {
+            return new DriveInfo(Path.GetPathRoot(finalPath)!).AvailableFreeSpace;
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            return 0;
+        }
     }
 
     private static void SafeDelete(string path)
@@ -114,22 +122,4 @@ internal static partial class AtomicFile
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
     }
-
-    [LibraryImport("kernel32.dll", EntryPoint = "MoveFileExW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool MoveFileEx(string existingFileName, string newFileName, uint flags);
-
-    [LibraryImport(
-        "kernel32.dll",
-        EntryPoint = "GetDiskFreeSpaceExW",
-        StringMarshalling = StringMarshalling.Utf16,
-        SetLastError = true
-    )]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool GetDiskFreeSpaceEx(
-        string directoryName,
-        out ulong freeBytesAvailable,
-        out ulong totalBytes,
-        out ulong totalFreeBytes
-    );
 }
