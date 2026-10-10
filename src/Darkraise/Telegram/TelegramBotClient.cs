@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Darkraise.Net.Http;
@@ -8,8 +9,8 @@ namespace Darkraise.Telegram;
 
 public sealed class TelegramBotClient : ITelegramBotClient
 {
-    private readonly IRestClient _client;
-    private readonly IRestClient _fileClient;
+    private readonly RestClient _client;
+    private readonly RestClient _fileClient;
     private readonly JsonSerializerOptions _jsonOptions;
     private bool _disposed;
 
@@ -233,7 +234,7 @@ public sealed class TelegramBotClient : ITelegramBotClient
                 extra =>
                 {
                     if (duration.HasValue)
-                        extra.Add(new StringContent(duration.Value.ToString()), "duration");
+                        extra.Add(new StringContent(duration.Value.ToString(CultureInfo.InvariantCulture)), "duration");
                     if (performer is not null)
                         extra.Add(new StringContent(performer), "performer");
                     if (title is not null)
@@ -288,11 +289,11 @@ public sealed class TelegramBotClient : ITelegramBotClient
                 extra =>
                 {
                     if (duration.HasValue)
-                        extra.Add(new StringContent(duration.Value.ToString()), "duration");
+                        extra.Add(new StringContent(duration.Value.ToString(CultureInfo.InvariantCulture)), "duration");
                     if (width.HasValue)
-                        extra.Add(new StringContent(width.Value.ToString()), "width");
+                        extra.Add(new StringContent(width.Value.ToString(CultureInfo.InvariantCulture)), "width");
                     if (height.HasValue)
-                        extra.Add(new StringContent(height.Value.ToString()), "height");
+                        extra.Add(new StringContent(height.Value.ToString(CultureInfo.InvariantCulture)), "height");
                 }
             );
         }
@@ -341,7 +342,7 @@ public sealed class TelegramBotClient : ITelegramBotClient
                 extra =>
                 {
                     if (duration.HasValue)
-                        extra.Add(new StringContent(duration.Value.ToString()), "duration");
+                        extra.Add(new StringContent(duration.Value.ToString(CultureInfo.InvariantCulture)), "duration");
                 }
             );
         }
@@ -433,7 +434,7 @@ public sealed class TelegramBotClient : ITelegramBotClient
         return HandleResponse<T>(response);
     }
 
-    private T HandleResponse<T>(RestResponse response)
+    private static T HandleResponse<T>(RestResponse response)
     {
         if (response.ErrorException is not null && response.Content is null)
             throw response.ErrorException;
@@ -487,7 +488,7 @@ public sealed class TelegramBotClient : ITelegramBotClient
             .AcceptJson()
             .WithMultipartBody(form =>
             {
-                form.Add(new StringContent(chatId.ToString()), "chat_id");
+                form.Add(new StringContent(chatId.ToString(CultureInfo.InvariantCulture)), "chat_id");
                 form.Add(new StreamContent(inputFile.Content!), mediaField, inputFile.FileName!);
 
                 if (caption is not null)
@@ -497,7 +498,10 @@ public sealed class TelegramBotClient : ITelegramBotClient
                 if (disableNotification.HasValue)
                     form.Add(new StringContent(disableNotification.Value.ToString().ToLowerInvariant()), "disable_notification");
                 if (replyToMessageId.HasValue)
-                    form.Add(new StringContent(replyToMessageId.Value.ToString()), "reply_to_message_id");
+                    form.Add(
+                        new StringContent(replyToMessageId.Value.ToString(CultureInfo.InvariantCulture)),
+                        "reply_to_message_id"
+                    );
                 if (replyMarkup is not null)
                     form.Add(
                         new StringContent(

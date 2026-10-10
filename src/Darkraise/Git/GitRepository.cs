@@ -119,7 +119,7 @@ public class GitRepository : IDisposable
             return null;
 
         const string refPrefix = "ref: refs/heads/";
-        if (head.StartsWith(refPrefix))
+        if (head.StartsWith(refPrefix, StringComparison.Ordinal))
             return head[refPrefix.Length..];
 
         // Detached HEAD - return first 7 characters of commit hash
@@ -157,7 +157,7 @@ public class GitRepository : IDisposable
         {
             var content = File.ReadAllText(gitPath).Trim();
             const string gitdirPrefix = "gitdir: ";
-            if (content.StartsWith(gitdirPrefix))
+            if (content.StartsWith(gitdirPrefix, StringComparison.Ordinal))
             {
                 var relativePath = content[gitdirPrefix.Length..];
                 return System.IO.Path.GetFullPath(System.IO.Path.Combine(repositoryPath, relativePath));
