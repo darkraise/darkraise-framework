@@ -116,8 +116,10 @@ Read and measured 2026-10-10 on this machine (SDK 10.0.401, no `global.json`).
 ### 3.1 Declared once
 
 - **`global.json`** (new, repository root) holds only `{ "test": { "runner": "Microsoft.Testing.Platform" } }`. It pins
-  no SDK. It lands in the same commit as the four project moves (§3.2), because with it in place `dotnet test` refuses
-  any VSTest project.
+  no SDK. It lands in the commit that moves core and Win32UI (§3.2), the last two VSTest projects: with it in place
+  `dotnet test` refuses any VSTest project, and nothing drives the imaging suites through `dotnet test` before their
+  own move, which follows in the next commit (amended 2026-10-10 while planning; it read "the same commit as the four
+  project moves").
 - **`tests/Directory.Build.props`** (new) first imports the root file, `<Import
   Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />`, so every
   project under `tests/` keeps the root properties (darkfoto consumes `Darkraise.Imaging.Testing` and
@@ -142,7 +144,9 @@ platform's TrxReport extension (`--report-trx`), the option CI and the runner us
 
 - The six `using Xunit.Abstractions;` lines are deleted (`ITestOutputHelper` lives in `Xunit`).
 - `ParallelismCap.cs`: `[assembly: CollectionBehavior(MaxParallelThreads = 16)]` becomes `[assembly:
-  Parallelization(MaxThreads = 16)]`, with its comment updated; the obsolete form would fail the strict build.
+  Parallelization(MaxThreads = 16)]`, with its comment updated; the obsolete form would fail the strict build. The
+  attribute is `Xunit.v3.ParallelizationAttribute`, so the file's `using Xunit;` becomes `using Xunit.v3;` (found by
+  the planning trial, 2026-10-10: under `using Xunit;` the new form does not compile).
 - **The imaging suites' extensibility surface** (§2: `EngineFixture`, the two `ITraitAttribute` attributes,
   `Assert.SkipUnless`/`SkipWhen`, `TestContext.Current.AddWarning`) is the first thing the imaging move checks: it
   compiles unchanged, or each break is ported to its 4.0 equivalent with the test's behaviour unchanged.
