@@ -12,6 +12,9 @@ internal static class PngDecoder
 {
     private const int BandRows = TileFormat.TileSize;
 
+    // Deflate cannot expand by more than 258 bytes per 2 bits, which is 1032 to 1.
+    private const int MaxDeflateRatio = 1032;
+
     private static readonly (int X0, int Y0, int Dx, int Dy)[] Adam7 =
     [
         (0, 0, 8, 8),
@@ -34,7 +37,7 @@ internal static class PngDecoder
         {
             using var zlib = new ZLibStream(new SegmentStream(png.ImageData), CompressionMode.Decompress);
             if (header.Interlaced)
-                DecodeInterlaced(zlib, header, converter, sink, ct);
+                DecodeInterlaced(zlib, header, converter, sink, png.ImageData.Sum(segment => (long)segment.Length), ct);
             else
                 DecodeSequential(zlib, header, converter, sink, ct);
         }
@@ -87,15 +90,19 @@ internal static class PngDecoder
     }
 
     // Each pass is a small image of its own; its pixels scatter into one full buffer, which every pass
-    // together covers exactly once, so the buffer needs no clearing.
+    // together covers exactly once, so the buffer needs no clearing. The buffer is allocated whole, so a
+    // header that declares far more rows than the compressed data could ever hold is refused first.
     private static void DecodeInterlaced(
         Stream zlib,
         PngHeader header,
         PngRowConverter converter,
         IRasterSink sink,
+        long compressedBytes,
         CancellationToken ct
     )
     {
+        if (compressedBytes < InterlacedRawBytes(header) / MaxDeflateRatio)
+            throw new MalformedFileException("The PNG image data is too small for its declared size.");
         int bpp = converter.OutputFormat.BytesPerPixel;
         int stride = header.Width * bpp;
         byte[] image = GC.AllocateUninitializedArray<byte>(checked(stride * header.Height));
@@ -136,6 +143,19 @@ internal static class PngDecoder
             ArrayPool<byte>.Shared.Return(converted);
         }
         sink.WriteRows(0, header.Height, image, stride);
+    }
+
+    private static long InterlacedRawBytes(PngHeader header)
+    {
+        long total = 0;
+        foreach (var (x0, y0, dx, dy) in Adam7)
+        {
+            int passWidth = header.Width > x0 ? (header.Width - x0 + dx - 1) / dx : 0;
+            int passHeight = header.Height > y0 ? (header.Height - y0 + dy - 1) / dy : 0;
+            if (passWidth > 0 && passHeight > 0)
+                total += passHeight * (1L + header.RowBytes(passWidth));
+        }
+        return total;
     }
 
     // The IDAT payloads in file order, read as the one zlib stream they form together.
