@@ -93,7 +93,7 @@ public class EpubSpecialResources
 
 public abstract class EpubFile
 {
-    // Set by every code path that creates an EpubFile.
+    // Set by every code path in this assembly that creates an EpubFile.
     public string AbsolutePath { get; set; } = null!;
     public string Href { get; set; } = null!;
     public EpubContentType ContentType { get; set; }
