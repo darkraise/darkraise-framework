@@ -155,7 +155,7 @@ public class GitWorkingDirectory
         return new GitRepository(repoPath);
     }
 
-    private void ScanDirectory(
+    private static void ScanDirectory(
         string directory,
         int currentDepth,
         int maxDepth,
@@ -209,7 +209,7 @@ public class GitWorkingDirectory
         }
     }
 
-    private IEnumerable<string> EnumerateGitDirectories(
+    private static IEnumerable<string> EnumerateGitDirectories(
         string directory,
         int currentDepth,
         int maxDepth,

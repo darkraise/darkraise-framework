@@ -261,7 +261,7 @@ public sealed class RestClient : IRestClient
         return new Uri(resource);
     }
 
-    private static string AppendQuery(string resource, IReadOnlyCollection<KeyValuePair<string, string>> queryParameters)
+    private static string AppendQuery(string resource, Dictionary<string, string> queryParameters)
     {
         if (queryParameters.Count == 0)
             return resource;
