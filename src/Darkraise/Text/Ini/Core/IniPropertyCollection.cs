@@ -7,7 +7,7 @@ namespace Darkraise.Text.Ini;
 
 public class IniPropertyCollection : IEnumerable<IniProperty>
 {
-    internal IniSection Parent { get; set; }
+    internal IniSection? Parent { get; set; }
     private readonly Dictionary<string, IniProperty> InnerDict;
 
     public IniPropertyCollection()
@@ -20,7 +20,7 @@ public class IniPropertyCollection : IEnumerable<IniProperty>
         InnerDict = collection.ToDictionary(ip => ip.Key);
     }
 
-    public string this[string key]
+    public string? this[string key]
     {
         get => InnerDict.TryGetValue(key, out var result) ? result.Value : null;
         set => Set(key, value, out _);
@@ -36,15 +36,16 @@ public class IniPropertyCollection : IEnumerable<IniProperty>
         return false;
     }
 
-    public void Set(string key, string value, out IniProperty property)
+    public void Set(string key, string? value, out IniProperty property)
     {
-        if (!InnerDict.TryGetValue(key, out property))
+        if (!InnerDict.TryGetValue(key, out var existing))
         {
             property = new IniProperty(key, value) { Parent = Parent };
             InnerDict.Add(key, property);
         }
         else
         {
+            property = existing;
             property.Value = value;
         }
     }
