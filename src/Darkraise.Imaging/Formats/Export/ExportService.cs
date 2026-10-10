@@ -5,7 +5,7 @@ using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Diagnostics;
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Formats.Wic;
+using Darkraise.Imaging.Formats.Png;
 using Darkraise.Imaging.Memory;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Text;
@@ -22,16 +22,13 @@ namespace Darkraise.Imaging.Formats.Export;
 public sealed class ExportService
 {
     private readonly IImageCodecBackend? _systemCodecs;
-    private readonly WicEncoder _png;
     private readonly ColorEngine _color;
     private readonly ITextBackend? _text;
 
-    internal ExportService(IImageCodecBackend? systemCodecs, WicEncoder png, ColorEngine color, ITextBackend? text)
+    internal ExportService(IImageCodecBackend? systemCodecs, ColorEngine color, ITextBackend? text)
     {
-        ArgumentNullException.ThrowIfNull(png);
         ArgumentNullException.ThrowIfNull(color);
         _systemCodecs = systemCodecs;
-        _png = png;
         _color = color;
         _text = text;
     }
@@ -76,8 +73,7 @@ public sealed class ExportService
     }
 
     // Real encode to an exact byte count (FR-FILE-17): Encode() always fully materializes the encoded
-    // bytes (WicEncoder round-trips every format through an in-memory COM stream and returns the
-    // complete byte[]), so the estimate and a real export share the identical code path and are
+    // bytes (every encoder returns the complete byte[]), so the estimate and a real export share the identical code path and are
     // byte-identical by construction — no separate "counting stream" abstraction exists to build one
     // against. Concurrent identical requests coalesce onto one Task via the cache below; a 300 ms UI-side
     // debounce is the dialog's concern to own (the engine has no timer facility), so this cache is the
@@ -235,13 +231,13 @@ public sealed class ExportService
             .EncodeJpeg(eightBit, size, j.Quality, j.Subsampling, new MetadataCarry(metadata, policy, stored));
     }
 
-    private byte[] EncodePng(PngOptions p, byte[] pixels, SizeI size, bool srcWide, int pixelCount)
+    private static byte[] EncodePng(PngOptions p, byte[] pixels, SizeI size, bool srcWide, int pixelCount)
     {
         bool dstWide = p.Depth == PixelDepthOption.Bpc16;
         byte[] converted = ConvertDepth(pixels, pixelCount, srcWide, dstWide);
         if (!p.Alpha)
             converted = ForceOpaque(converted, pixelCount, dstWide);
-        return _png.EncodePng(converted, size, dstWide ? TileFormat.Bgra16 : TileFormat.Bgra8);
+        return PngEncoder.Encode(converted, size, dstWide ? TileFormat.Bgra16 : TileFormat.Bgra8);
     }
 
     private byte[] EncodeTiff(
@@ -275,7 +271,7 @@ public sealed class ExportService
     // The flattened composite always reads out at the document's own bit depth (revision.Format); PNG and
     // TIFF pick their own output depth independently (FormatOptions.Depth), so a mismatch converts here,
     // exact-integer per doc 03 (DepthMath.Expand8To16 / Reduce16To8). JPEG has no depth option — it
-    // always forces 8bpc, matching WicEncoder.EncodeJpeg's fixed Bgra8 frame.
+    // always forces 8bpc, matching the JPEG encoder's fixed Bgra8 frame.
     private static byte[] ConvertDepth(byte[] src, int pixelCount, bool srcWide, bool dstWide)
     {
         if (srcWide == dstWide)
@@ -310,7 +306,7 @@ public sealed class ExportService
         }
     }
 
-    // PNG's "Alpha: false" still rides WicEncoder's BGRA container (it has no 24bpp true-color path), so
+    // PNG's "Alpha: false" still writes an RGBA file (the encoder has no 24bpp true-color path), so
     // "no alpha" means the export carries no transparency rather than a narrower pixel format.
     private static byte[] ForceOpaque(byte[] pixels, int pixelCount, bool wide)
     {

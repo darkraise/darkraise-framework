@@ -154,7 +154,7 @@ public sealed class MetadataPreserveTests
         File.Delete(source); // the decisive step: nothing may read the original from here on
 
         string destination = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.jpg");
-        var service = new ExportService(TestEngines.Codecs, new WicEncoder(new WicFactory()), engine.Color, TestEngines.Text);
+        var service = new ExportService(TestEngines.Codecs, engine.Color, TestEngines.Text);
         try
         {
             await service.ExportAsync(result.Document.CurrentRevision, destination, Settings(FileFormat.Jpeg, policy), null, Ct);
@@ -186,7 +186,7 @@ public sealed class MetadataPreserveTests
         File.Delete(source);
 
         string destination = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.{extension}");
-        var service = new ExportService(TestEngines.Codecs, new WicEncoder(new WicFactory()), engine.Color, TestEngines.Text);
+        var service = new ExportService(TestEngines.Codecs, engine.Color, TestEngines.Text);
         try
         {
             await service.ExportAsync(
@@ -216,7 +216,7 @@ public sealed class MetadataPreserveTests
         File.Delete(source);
 
         string destination = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.tif");
-        var service = new ExportService(TestEngines.Codecs, new WicEncoder(new WicFactory()), engine.Color, TestEngines.Text);
+        var service = new ExportService(TestEngines.Codecs, engine.Color, TestEngines.Text);
         try
         {
             await service.ExportAsync(
@@ -246,7 +246,7 @@ public sealed class MetadataPreserveTests
         File.Delete(source);
 
         string destination = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.png");
-        var service = new ExportService(TestEngines.Codecs, new WicEncoder(new WicFactory()), engine.Color, TestEngines.Text);
+        var service = new ExportService(TestEngines.Codecs, engine.Color, TestEngines.Text);
         try
         {
             var export = await service.ExportAsync(
@@ -284,7 +284,7 @@ public sealed class MetadataPreserveTests
         string source = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.jpg");
         await File.WriteAllBytesAsync(source, plain, Ct);
         string destination = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.png");
-        var service = new ExportService(TestEngines.Codecs, new WicEncoder(new WicFactory()), engine.Color, TestEngines.Text);
+        var service = new ExportService(TestEngines.Codecs, engine.Color, TestEngines.Text);
         try
         {
             var result = await engine.Documents.OpenAsync(source, ct: Ct);
@@ -318,7 +318,7 @@ public sealed class MetadataPreserveTests
         File.Delete(source);
 
         string destination = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.png");
-        var service = new ExportService(TestEngines.Codecs, new WicEncoder(new WicFactory()), engine.Color, TestEngines.Text);
+        var service = new ExportService(TestEngines.Codecs, engine.Color, TestEngines.Text);
         try
         {
             var export = await service.ExportAsync(
@@ -347,7 +347,7 @@ public sealed class MetadataPreserveTests
         string source = await SourceWithOrientation(Tiff, "tif");
         var result = await engine.Documents.OpenAsync(source, ct: Ct);
         File.Delete(source);
-        var service = new ExportService(TestEngines.Codecs, new WicEncoder(new WicFactory()), engine.Color, TestEngines.Text);
+        var service = new ExportService(TestEngines.Codecs, engine.Color, TestEngines.Text);
         string low = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.jpg");
         string high = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.jpg");
         try

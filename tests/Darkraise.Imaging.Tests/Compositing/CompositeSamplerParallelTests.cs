@@ -172,7 +172,6 @@ public sealed class CompositeSamplerParallelTests
         var expected = SerialBaseline(doc.CurrentRevision);
         var svc = new ExportService(
             Darkraise.Imaging.Testing.TestEngines.Codecs,
-            new WicEncoder(new WicFactory()),
             new ColorEngine(),
             Darkraise.Imaging.Testing.TestEngines.Text
         );
