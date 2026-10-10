@@ -1,3 +1,5 @@
+using Darkraise.Imaging.Formats;
+
 namespace Darkraise.Imaging.Recovery;
 
 // Session liveness marker (doc 11 §Recovery-on-relaunch flow step 1, Task 20). Held open exclusively for
@@ -10,6 +12,12 @@ namespace Darkraise.Imaging.Recovery;
 // becomes openable again the instant the process is gone. That is exactly what makes IsDead authoritative
 // rather than a heuristic: "openable exclusively" and "no live holder" are the same fact on this platform,
 // for both a crash and a clean shutdown (which reaches the same state by disposing the handle instead).
+/// <summary>The session liveness marker: a lock file its engine holds open exclusively for as long as it lives.</summary>
+/// <remarks>
+/// On Linux and macOS .NET implements <see cref="FileShare.None"/> with an advisory <c>flock</c>, and skips it
+/// when <c>DOTNET_SYSTEM_IO_DISABLEFILELOCKING</c> is set or the filesystem does not support locks. There
+/// <see cref="IsDead"/> reads a live session as dead.
+/// </remarks>
 internal sealed class SessionLock : IDisposable
 {
     private readonly FileStream _stream;
@@ -46,12 +54,6 @@ internal sealed class SessionLock : IDisposable
             }
         }
     }
-
-    // Windows surfaces a FileShare.None open conflict as an IOException whose low-16-bit HResult is
-    // ERROR_SHARING_VIOLATION (or ERROR_LOCK_VIOLATION for a byte-range lock) — matched the same way
-    // AtomicFile.Translate distinguishes an in-use destination from any other I/O failure.
-    private const int ErrorSharingViolation = 0x20;
-    private const int ErrorLockViolation = 0x21;
 
     // A sharing violation on the probe has two possible sources that must be told apart, and elapsed time
     // is the only discriminator. A REAL live session holds its session.lock open (FileShare.None) for the
@@ -106,8 +108,8 @@ internal sealed class SessionLock : IDisposable
         }
     }
 
-    private static bool IsSharingViolation(IOException ex) =>
-        (ex.HResult & 0xFFFF) is ErrorSharingViolation or ErrorLockViolation;
+    // A FileShare.None open conflict, which each OS reports its own way (IoErrors).
+    private static bool IsSharingViolation(IOException ex) => IoErrors.Classify(ex) == IoFailure.InUse;
 
     public void Dispose() => _stream.Dispose();
 }
