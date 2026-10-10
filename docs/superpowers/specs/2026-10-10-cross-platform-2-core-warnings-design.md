@@ -93,8 +93,10 @@ by moving the token last. Every `CA1822` site left after §3.2 is `private`, so 
   `SimpleTextFormatter.cs:46` and the SMTP `Date:` header at `DefaultSmtpClient.cs:434`) uses
   `CultureInfo.InvariantCulture` or `StringComparison.Ordinal`.
 - Text a person reads (exception and log message text, not its timestamp) uses `CultureInfo.CurrentCulture`.
-- The plan classifies every site. Tests run the machine-facing writers under `de-DE`, and the casing sites under
-  `tr-TR`, and assert the invariant output.
+- The plan classifies every site. Tests run two machine-facing writers (`SimpleTextFormatter`'s timestamp and
+  `ModuleInfo.ToString`) under `de-DE` and assert the invariant output. There is no `tr-TR` test: no casing site's
+  output can differ under it (no entity `Misc/Html.cs` lower-cases contains `I`, and `StringExtensions.Capitalize`
+  stays on the current culture). Amended 2026-10-10 while planning.
 
 ### 4.3 Cancellation (`CA2016`; 19 sites)
 
