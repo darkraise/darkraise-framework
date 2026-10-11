@@ -1,3 +1,4 @@
+using System.Globalization;
 using Darkraise.Logging;
 
 namespace Darkraise.Win32UI.AutomationApp.Logging;
@@ -29,11 +30,11 @@ public class ScriptFileSink : ILogSink
 
         var debugFilename = options.DebugFilenamePattern.Replace(
             "{Timestamp:yyyy_MM_dd_HHmmss}",
-            timestamp.ToString("yyyy_MM_dd_HHmmss")
+            timestamp.ToString("yyyy_MM_dd_HHmmss", CultureInfo.InvariantCulture)
         );
         var errorFilename = options.ErrorFilenamePattern.Replace(
             "{Timestamp:yyyy_MM_dd_HHmmss}",
-            timestamp.ToString("yyyy_MM_dd_HHmmss")
+            timestamp.ToString("yyyy_MM_dd_HHmmss", CultureInfo.InvariantCulture)
         );
 
         _debugSink = new SimpleFileSink(

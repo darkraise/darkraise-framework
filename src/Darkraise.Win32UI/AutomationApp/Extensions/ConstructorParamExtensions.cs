@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 
 namespace Darkraise.Win32UI.AutomationApp.Extensions;
 
@@ -8,7 +9,7 @@ public static class ConstructorParamExtensions
     {
         if (param.Type == typeof(int) || param.Type == typeof(int?))
         {
-            return Convert.ToInt32(param.Value);
+            return Convert.ToInt32(param.Value, CultureInfo.InvariantCulture);
         }
 
         if (param.Type == typeof(string))

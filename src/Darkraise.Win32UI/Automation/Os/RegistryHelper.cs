@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.Versioning;
 using Microsoft.Win32;
 
@@ -22,13 +23,13 @@ public static class RegistryHelper
     /// <summary>Reads a registry value and casts it to <typeparamref name="T"/>. Returns <paramref name="defaultValue"/> when absent or on cast failure.</summary>
     public static T? GetValue<T>(string keyPath, string? valueName = null, T? defaultValue = default)
     {
-        var raw = GetValue(keyPath, valueName, defaultValue);
+        var raw = GetValue(keyPath, valueName, (object?)defaultValue);
         if (raw is T typed)
             return typed;
 
         try
         {
-            return (T?)Convert.ChangeType(raw, typeof(T));
+            return (T?)Convert.ChangeType(raw, typeof(T), CultureInfo.InvariantCulture);
         }
         catch
         {
