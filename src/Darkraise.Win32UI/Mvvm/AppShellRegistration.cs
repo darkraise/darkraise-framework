@@ -10,7 +10,7 @@ internal static class AppShellRegistration
     [RequiresUnreferencedCode("Scans the app assembly for AppShellViewModel subclasses.")]
     public static void RegisterFrameworkShellViews(params Assembly[] appAssemblies)
     {
-        DataTemplateBinder.Register(typeof(ShellContentPage), typeof(ShellContentPageView));
+        DataTemplateBinder.Register<ShellContentPage, ShellContentPageView>();
 
         foreach (var assembly in appAssemblies)
         {

@@ -139,7 +139,7 @@ internal static class HIconFactory
         finally
         {
             NativeMethods.DeleteDC(memDc);
-            NativeMethods.ReleaseDC(IntPtr.Zero, screenDc);
+            _ = NativeMethods.ReleaseDC(IntPtr.Zero, screenDc);
         }
     }
 }

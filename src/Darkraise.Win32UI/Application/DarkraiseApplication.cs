@@ -11,7 +11,7 @@ using Darkraise.Win32UI.Graphics.Direct2D;
 using Darkraise.Win32UI.Registration;
 using Darkraise.Win32UI.Theming;
 
-public abstract class DarkraiseApplication
+public abstract class DarkraiseApplication : IDisposable
 {
     public static DarkraiseApplication? Current { get; private set; }
     public ServiceContainer Container { get; private set; } = null!;
@@ -29,6 +29,22 @@ public abstract class DarkraiseApplication
     private Controls.WindowShowMode _forwardTargetShowMode;
     private CancellationTokenSource? _forwardListenerCts;
     private Task? _forwardListener;
+
+    /// <summary>Releases the cancellation source of the debounced settings save.</summary>
+    public void Dispose()
+    {
+        Dispose(true);
+        GC.SuppressFinalize(this);
+    }
+
+    /// <summary>Releases what the application owns when <paramref name="disposing"/> is true.</summary>
+    protected virtual void Dispose(bool disposing)
+    {
+        if (!disposing)
+            return;
+        _settingsSaveCts?.Dispose();
+        _settingsSaveCts = null;
+    }
 
     /// <summary>
     /// The command-line arguments the application was started with: empty for <see cref="Run()"/> and
@@ -78,7 +94,7 @@ public abstract class DarkraiseApplication
 
         // Enable dark mode for common controls (scrollbars, menus, etc.)
         // Must be called before any window creation
-        Core.NativeMethods.SetPreferredAppMode(1); // 1 = AllowDark
+        _ = Core.NativeMethods.SetPreferredAppMode(1); // 1 = AllowDark
 
         // Initialize message loop (includes DPI awareness)
         MessageLoop.Initialize();
@@ -169,7 +185,7 @@ public abstract class DarkraiseApplication
 
         // Set dark/light mode for common controls based on the EFFECTIVE theme (not config.Theme,
         // which can differ from a persisted or System-resolved theme).
-        Core.NativeMethods.SetPreferredAppMode(ThemeManager.Theme == AppTheme.Dark ? 2 : 3); // 2=ForceDark, 3=ForceLight
+        _ = Core.NativeMethods.SetPreferredAppMode(ThemeManager.Theme == AppTheme.Dark ? 2 : 3); // 2=ForceDark, 3=ForceLight
         Core.NativeMethods.FlushMenuThemes();
 
         // Set up application context for DarkraiseScreen.Resolve<T>()

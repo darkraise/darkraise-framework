@@ -15,7 +15,7 @@ internal sealed class D2DRenderTargetManager : IDisposable
     // generation counter is bumped on device-loss recreation (a later FX-01 part); Task 9 only stamps
     // and exposes it.
     private readonly List<WeakReference<RetainedBitmap>> _retainedBitmaps = new();
-    private int _deviceGeneration = 0;
+    private int _deviceGeneration;
 
     // Opt into CPU (WARP) rendering via DRUI_SOFTWARE_RENDER=1. Hardware D2D
     // surfaces are not reliably readable by GDI BitBlt/PrintWindow on some
