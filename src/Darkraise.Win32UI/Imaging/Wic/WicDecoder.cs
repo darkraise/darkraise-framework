@@ -3,9 +3,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Formats;
-using Darkraise.Imaging.Formats.Ingest;
 using Darkraise.Imaging.Primitives;
-using Darkraise.Imaging.Tiles;
 
 namespace Darkraise.Win32UI.Imaging;
 
@@ -44,14 +42,6 @@ internal sealed class WicDecoder(WicFactory factory)
             if (streamPtr != 0)
                 Marshal.Release(streamPtr);
         }
-    }
-
-    internal DecodedImage Decode(ReadOnlySpan<byte> bytes, TileStore store, out int frameCount, out TileDeltaSet delta)
-    {
-        using var sink = new TileRasterSink(store);
-        frameCount = DecodeToSink(bytes, sink, CancellationToken.None, out byte[]? icc);
-        var image = sink.Complete(out delta);
-        return image with { IccProfile = icc };
     }
 
     // Frame 0 into the sink in source order: the sink checks DocumentLimits in Begin, before any band is

@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
@@ -6,7 +7,6 @@ using Darkraise.Imaging.Gpu;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tiles;
-using Darkraise.Win32UI.Imaging;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats;
@@ -28,13 +28,7 @@ public sealed class RawProbeTests
         // The discriminating negative control. A rule that fired on TIFF magic alone would drag every
         // real TIFF into Develop and break TIFF open outright, and this synthetic one carries no camera
         // tags at all — which is exactly what separates it from the corpus raw.
-        var size = new SizeI(8, 8);
-        byte[] tiff = new WicEncoder(new WicFactory()).EncodeTiff(
-            SyntheticImage.Bgra8(size.Width, size.Height, seed: 3),
-            size,
-            TileFormat.Bgra8,
-            TiffCompression.Zip
-        );
+        byte[] tiff = MinimalTiff();
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.tif");
         await File.WriteAllBytesAsync(path, tiff, Ct);
         await using var engine = NewEngine();
@@ -79,13 +73,7 @@ public sealed class RawProbeTests
     {
         // The mirror image, pinning the IFD half: a raw extension alone must not be enough. This file
         // has no Make tag, so renaming an editor's TIFF to .arw cannot divert it into Develop.
-        var size = new SizeI(8, 8);
-        byte[] tiff = new WicEncoder(new WicFactory()).EncodeTiff(
-            SyntheticImage.Bgra8(size.Width, size.Height, seed: 4),
-            size,
-            TileFormat.Bgra8,
-            TiffCompression.None
-        );
+        byte[] tiff = MinimalTiff();
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.arw");
         await File.WriteAllBytesAsync(path, tiff, Ct);
         await using var engine = NewEngine();
@@ -99,6 +87,28 @@ public sealed class RawProbeTests
         finally
         {
             File.Delete(path);
+        }
+    }
+
+    // A little-endian TIFF whose one IFD carries only ImageWidth and ImageLength: a real TIFF to the probe (the
+    // II* magic and a well-formed IFD0) that, with no Make tag and no DNG version, can never be a camera raw.
+    private static byte[] MinimalTiff()
+    {
+        var tiff = new byte[8 + 2 + (2 * 12) + 4];
+        "II"u8.CopyTo(tiff);
+        BinaryPrimitives.WriteUInt16LittleEndian(tiff.AsSpan(2), 42);
+        BinaryPrimitives.WriteUInt32LittleEndian(tiff.AsSpan(4), 8); // IFD0 right after the header
+        BinaryPrimitives.WriteUInt16LittleEndian(tiff.AsSpan(8), 2); // two entries, then a zero next-IFD offset
+        WriteShortEntry(tiff.AsSpan(10), tag: 0x0100, value: 8); // ImageWidth
+        WriteShortEntry(tiff.AsSpan(22), tag: 0x0101, value: 8); // ImageLength
+        return tiff;
+
+        static void WriteShortEntry(Span<byte> entry, ushort tag, ushort value)
+        {
+            BinaryPrimitives.WriteUInt16LittleEndian(entry, tag);
+            BinaryPrimitives.WriteUInt16LittleEndian(entry[2..], 3); // SHORT
+            BinaryPrimitives.WriteUInt32LittleEndian(entry[4..], 1);
+            BinaryPrimitives.WriteUInt16LittleEndian(entry[8..], value);
         }
     }
 }

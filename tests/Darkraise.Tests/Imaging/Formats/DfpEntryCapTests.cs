@@ -8,9 +8,7 @@ using Darkraise.Imaging.Formats.Hardening;
 using Darkraise.Imaging.Gpu;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
-using Darkraise.Imaging.Tests.Color;
 using Darkraise.Imaging.Tiles;
-using Darkraise.Win32UI.Imaging;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats;
@@ -30,8 +28,6 @@ public sealed class DfpEntryCapTests
     private static EngineRuntime NewEngine() =>
         global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
-    private static readonly Guid Jpeg = new("19e4a5aa-5662-4fc5-a0c0-1758028e1057");
-
     // Replaces (or adds) one entry with `bytes` zeros, written in chunks so the test never holds the
     // oversized payload in memory itself.
     private static void StuffEntry(string dfp, string entryName, long bytes)
@@ -44,27 +40,18 @@ public sealed class DfpEntryCapTests
             stream.Write(chunk, 0, (int)Math.Min(chunk.Length, bytes - written));
     }
 
-    private static async Task<string> SaveJpegBackedDfp(EngineRuntime engine, string dfp)
+    // Any saved container serves: StuffEntry adds the oversized entry itself when the save wrote none.
+    private static async Task<string> SaveDfp(EngineRuntime engine, string dfp)
     {
-        var size = new SizeI(16, 16);
-        byte[] jpeg = new WicEncoder(new WicFactory()).EncodeWithExifTags(
-            SyntheticImage.Bgra8(size.Width, size.Height, seed: 41),
-            size,
-            TileFormat.Bgra8,
-            Jpeg,
-            [(274, 3)]
+        var doc = await engine.Documents.CreateAsync(
+            new SizeI(16, 16),
+            72,
+            ColorDepth.Bpc8,
+            ColorProfileId.SRgb,
+            BackgroundFill.White,
+            Ct
         );
-        string source = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.jpg");
-        await File.WriteAllBytesAsync(source, jpeg, Ct);
-        try
-        {
-            var opened = await engine.Documents.OpenAsync(source, ct: Ct);
-            await engine.Documents.SaveAsync(opened.Document, dfp, ct: Ct);
-        }
-        finally
-        {
-            File.Delete(source);
-        }
+        await engine.Documents.SaveAsync(doc, dfp, ct: Ct);
         return dfp;
     }
 
@@ -77,7 +64,7 @@ public sealed class DfpEntryCapTests
         try
         {
             await using (var engine = NewEngine())
-                await SaveJpegBackedDfp(engine, dfp);
+                await SaveDfp(engine, dfp);
 
             StuffEntry(dfp, entryName, FormatCaps.XmpPacketBytes + (1L << 20));
 

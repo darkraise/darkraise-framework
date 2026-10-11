@@ -6,7 +6,6 @@ using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
-using Darkraise.Win32UI.Imaging;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Compositing;
@@ -192,38 +191,20 @@ public sealed class CompositeSamplerParallelTests
                 TestContext.Current.CancellationToken
             );
 
-            var store = TileStore.CreateForTests(Darkraise.Imaging.Memory.MemoryManager.MinimumBudgetBytes);
-            var decoded = new WicDecoder(new WicFactory()).Decode(
+            var sink = new Darkraise.Imaging.Testing.MemoryRasterSink();
+            Darkraise.Imaging.Formats.Png.PngDecoder.Decode(
                 await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken),
-                store,
-                out _,
-                out var delta
+                sink,
+                TestContext.Current.CancellationToken
             );
-            try
-            {
-                const int S = TileFormat.TileSize;
-                int bpp = doc.CurrentRevision.Format.BytesPerPixel;
-                int stride = CanvasPx * bpp;
-                Assert.Equal(new SizeI(CanvasPx, CanvasPx), decoded.Surface.Size);
-                Assert.Equal(doc.CurrentRevision.Format, decoded.Format);
-                var (tilesX, tilesY) = TileMath.TileCount(decoded.Surface.Size);
-                for (int ty = 0; ty < tilesY; ty++)
-                for (int tx = 0; tx < tilesX; tx++)
-                {
-                    using var tile = decoded.Surface.ReadTile(new TileIndex(tx, ty));
-                    for (int y = 0; y < S; y++)
-                        Assert.True(
-                            tile.Pixels.Slice(y * S * bpp, S * bpp)
-                                .SequenceEqual(expected.AsSpan(((ty * S) + y) * stride + (tx * S * bpp), S * bpp)),
-                            $"tile ({tx},{ty}) row {y} of the exported file differs from the serial baseline"
-                        );
-                }
-            }
-            finally
-            {
-                delta.ReleaseAfters();
-                delta.Dispose();
-            }
+            Assert.Equal(new SizeI(CanvasPx, CanvasPx), sink.Size);
+            Assert.Equal(doc.CurrentRevision.Format, sink.Format);
+            int stride = CanvasPx * doc.CurrentRevision.Format.BytesPerPixel;
+            for (int y = 0; y < CanvasPx; y++)
+                Assert.True(
+                    sink.Pixels.AsSpan(y * stride, stride).SequenceEqual(expected.AsSpan(y * stride, stride)),
+                    $"row {y} of the exported file differs from the serial baseline"
+                );
         }
         finally
         {

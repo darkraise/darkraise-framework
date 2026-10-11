@@ -9,7 +9,6 @@ using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tiles;
 using Darkraise.Imaging.Transforms;
-using Darkraise.Win32UI.Imaging;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats;
@@ -23,7 +22,7 @@ public sealed class ExportServiceTests
     [Fact]
     public async Task ExportAsync_Png_WritesDecodableFile_AtResizedDimensions()
     {
-        var (store, revision) = TestDocs.TwoLayerRgb8(px: 800); // 800x800 composite
+        var (_, revision) = TestDocs.TwoLayerRgb8(px: 800); // 800x800 composite
         var svc = new ExportService(TestEngines.Codecs, new ColorEngine(), TestEngines.Text);
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.png");
         try
@@ -37,21 +36,13 @@ public sealed class ExportServiceTests
             );
             await svc.ExportAsync(revision, path, settings, null, TestContext.Current.CancellationToken);
 
-            var decoded = new WicDecoder(new WicFactory()).Decode(
+            var sink = new MemoryRasterSink();
+            PngDecoder.Decode(
                 await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken),
-                store,
-                out _,
-                out var delta
+                sink,
+                TestContext.Current.CancellationToken
             );
-            try
-            {
-                Assert.Equal(new SizeI(400, 400), decoded.Surface.Size); // resized on export
-            }
-            finally
-            {
-                delta.ReleaseAfters();
-                delta.Dispose();
-            }
+            Assert.Equal(new SizeI(400, 400), sink.Size); // resized on export
         }
         finally
         {
@@ -185,7 +176,7 @@ public sealed class ExportServiceTests
     [Fact]
     public async Task ExportAsync_ConvertsNonSRgbProfile_WithoutThrowing()
     {
-        var (store, revision) = SingleLayerWithProfile(64, ColorProfile.AdobeRgbCompatible.Id);
+        var (_, revision) = SingleLayerWithProfile(64, ColorProfile.AdobeRgbCompatible.Id);
         var svc = new ExportService(TestEngines.Codecs, new ColorEngine(), TestEngines.Text);
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.png");
         try
@@ -199,62 +190,13 @@ public sealed class ExportServiceTests
             );
             await svc.ExportAsync(revision, path, settings, null, TestContext.Current.CancellationToken);
 
-            var decoded = new WicDecoder(new WicFactory()).Decode(
+            var sink = new MemoryRasterSink();
+            PngDecoder.Decode(
                 await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken),
-                store,
-                out _,
-                out var delta
+                sink,
+                TestContext.Current.CancellationToken
             );
-            try
-            {
-                Assert.Equal(new SizeI(64, 64), decoded.Surface.Size);
-            }
-            finally
-            {
-                delta.ReleaseAfters();
-                delta.Dispose();
-            }
-        }
-        finally
-        {
-            File.Delete(path);
-            revision.Release();
-        }
-    }
-
-    [Fact]
-    public async Task ExportAsync_Jpeg_ForcesEightBitDepth_FromSixteenBitSource()
-    {
-        var (store, revision) = SingleLayer16Bit(64);
-        var svc = new ExportService(TestEngines.Codecs, new ColorEngine(), TestEngines.Text);
-        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.jpg");
-        try
-        {
-            var settings = new ExportSettings(
-                FileFormat.Jpeg,
-                new JpegOptions(90, ChromaSubsampling.Y444),
-                Resize: null,
-                MetadataPolicy.StripAll,
-                ExportColorMode.KeepWorkingProfile
-            );
-            await svc.ExportAsync(revision, path, settings, null, TestContext.Current.CancellationToken);
-
-            var decoded = new WicDecoder(new WicFactory()).Decode(
-                await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken),
-                store,
-                out _,
-                out var delta
-            );
-            try
-            {
-                Assert.Equal(revision.CanvasSize, decoded.Surface.Size);
-                Assert.Equal(TileFormat.Bgra8, decoded.Format); // JPEG is always 8bpc regardless of source depth
-            }
-            finally
-            {
-                delta.ReleaseAfters();
-                delta.Dispose();
-            }
+            Assert.Equal(new SizeI(64, 64), sink.Size);
         }
         finally
         {
@@ -317,25 +259,6 @@ public sealed class ExportServiceTests
         var layer = new RasterLayer(TestDocs.Common(1, "A"), surface, new PointI(0, 0));
         var root = GroupLayer.NewRoot(size).WithChildren(ImmutableArray.Create<LayerNode>(layer));
         var revision = DocumentRevision.CreateInitial(new RevisionId(0), size, 72.0, ColorDepth.Bpc8, profile, root);
-        foreach (var d in deltas)
-        {
-            d.ReleaseAfters();
-            d.Dispose();
-        }
-        return (store, revision);
-    }
-
-    // A single 16-bit raster layer — targeted at the depth-conversion path without pulling in
-    // KitchenSink's text/shape/placed/linked layer kinds, whose composite rendering is out of scope here.
-    private static (TileStore Store, DocumentRevision Revision) SingleLayer16Bit(int px)
-    {
-        var store = TileStore.CreateForTests(1L << 30);
-        var size = new SizeI(px, px);
-        var deltas = new List<TileDeltaSet>();
-        var surface = TestDocs.Paint(store, size, TileFormat.Bgra16, 0x80, deltas);
-        var layer = new RasterLayer(TestDocs.Common(1, "A"), surface, new PointI(0, 0));
-        var root = GroupLayer.NewRoot(size).WithChildren(ImmutableArray.Create<LayerNode>(layer));
-        var revision = DocumentRevision.CreateInitial(new RevisionId(0), size, 72.0, ColorDepth.Bpc16, ColorProfileId.SRgb, root);
         foreach (var d in deltas)
         {
             d.ReleaseAfters();

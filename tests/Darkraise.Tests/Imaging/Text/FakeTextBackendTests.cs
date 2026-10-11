@@ -6,7 +6,7 @@ using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Tiles;
 using RectI = Darkraise.Imaging.Primitives.RectI;
 
-namespace Darkraise.Imaging.Tests.Testing;
+namespace Darkraise.Imaging.Tests.Text;
 
 // The contract every portable engine test leans on: the fake lays text out the same way on every machine, its
 // boxes grow with the text and the size, and its hit tests invert each other.
