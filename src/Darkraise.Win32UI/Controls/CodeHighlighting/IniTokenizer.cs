@@ -170,7 +170,7 @@ public sealed class IniTokenizer : ISyntaxTokenizer
             var c = new LexerCursor(line) { Pos = start };
             c.ScanString(first, '\0');
             int strEnd = Math.Min(c.Pos, end);
-            output.Add(new CodeToken(start, strEnd - start, TokenKind.String));
+            output.Add(new CodeToken(start, strEnd - start, TokenKind.StringLiteral));
             // Any trailing text past a closed quote keeps the default colour.
             if (strEnd < end)
                 output.Add(new CodeToken(strEnd, end - strEnd, TokenKind.Default));

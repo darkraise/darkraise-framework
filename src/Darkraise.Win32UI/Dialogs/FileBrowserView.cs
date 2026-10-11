@@ -208,7 +208,7 @@ internal sealed class FileBrowserView : ContainerControl
         {
             ItemHeight = Tokens.Cell,
             ShowBorder = false,
-            SelectionMode = _multiSelect ? ListSelectionMode.Multiple : ListSelectionMode.Single,
+            SelectionMode = _multiSelect ? ListSelectionMode.Multiple : ListSelectionMode.One,
         };
         _list.Margin = new Margin(0, 4, 12, 4);
         _list.ItemTemplate = DrawEntry;

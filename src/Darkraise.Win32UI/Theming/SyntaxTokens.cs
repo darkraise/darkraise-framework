@@ -12,7 +12,7 @@ public record SyntaxTokens(
     Color Comment,
     Color Keyword,
     Color ControlKeyword,
-    Color String,
+    Color StringLiteral,
     Color Number,
     Color Type,
     Color Function,

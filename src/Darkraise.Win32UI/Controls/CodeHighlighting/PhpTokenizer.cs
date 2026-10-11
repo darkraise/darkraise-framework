@@ -134,7 +134,7 @@ public sealed class PhpTokenizer : ISyntaxTokenizer
             char quote = state.Context == CtxSingleString ? '\'' : '"';
             bool closed = ResumeString(ref c, quote);
             if (c.Pos > start)
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
             if (!closed)
                 return;
             state = default;
@@ -143,13 +143,13 @@ public sealed class PhpTokenizer : ISyntaxTokenizer
         {
             if (IsHeredocClose(line))
             {
-                output.Add(new CodeToken(0, line.Length, TokenKind.String));
+                output.Add(new CodeToken(0, line.Length, TokenKind.StringLiteral));
                 state = default;
                 return;
             }
             else if (line.Length > 0)
             {
-                output.Add(new CodeToken(0, line.Length, TokenKind.String));
+                output.Add(new CodeToken(0, line.Length, TokenKind.StringLiteral));
                 return;
             }
             else
@@ -250,7 +250,7 @@ public sealed class PhpTokenizer : ISyntaxTokenizer
             {
                 int start = c.Pos;
                 bool closed = c.ScanString('"');
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
                 if (!closed)
                 {
                     state.Context = CtxDoubleString;
@@ -263,7 +263,7 @@ public sealed class PhpTokenizer : ISyntaxTokenizer
             {
                 int start = c.Pos;
                 bool closed = c.ScanString('\'');
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
                 if (!closed)
                 {
                     state.Context = CtxSingleString;
@@ -355,7 +355,7 @@ public sealed class PhpTokenizer : ISyntaxTokenizer
             c.Advance();
         }
 
-        output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+        output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
         state.Context = CtxHeredoc;
         return true;
     }

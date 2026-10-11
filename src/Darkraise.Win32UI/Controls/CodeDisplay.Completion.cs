@@ -281,7 +281,7 @@ public partial class CodeDisplay
         return kind switch
         {
             CompletionItemKind.Keyword => ("K", p.Keyword),
-            CompletionItemKind.Snippet => ("S", p.String),
+            CompletionItemKind.Snippet => ("S", p.StringLiteral),
             CompletionItemKind.Function => ("F", p.Function),
             CompletionItemKind.Method => ("M", p.Function),
             CompletionItemKind.Variable => ("V", p.Variable),

@@ -150,7 +150,7 @@ public sealed class PowerShellTokenizer : ISyntaxTokenizer
                 int start = c.Pos;
                 bool single = c.Peek() == '\'';
                 c.ScanToEnd();
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
                 state.Context = single ? CtxHereStringSingle : CtxHereStringDouble;
                 return;
             }
@@ -166,7 +166,7 @@ public sealed class PowerShellTokenizer : ISyntaxTokenizer
                 int start = c.Pos;
                 char escape = ch == '"' ? '`' : '\0';
                 c.ScanString(ch, escape);
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
                 continue;
             }
 
@@ -292,12 +292,12 @@ public sealed class PowerShellTokenizer : ISyntaxTokenizer
         if (c.Pos == 0 && c.Current == quote && c.Peek() == '@')
         {
             c.Advance(2);
-            output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+            output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
             return true;
         }
         c.ScanToEnd();
         if (c.Pos > start)
-            output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+            output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
         return false;
     }
 

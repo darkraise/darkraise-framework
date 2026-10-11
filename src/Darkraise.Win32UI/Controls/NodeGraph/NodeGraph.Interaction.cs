@@ -870,7 +870,7 @@ public partial class NodeGraph
         return false;
     }
 
-    protected internal override bool OnMouseWheel(in MouseWheelEventArgs e)
+    protected internal override bool OnMouseWheel(in MouseWheelInput e)
     {
         var (localX, localY) = Core.CoordinateMapper.FromWindow(this, e.X, e.Y);
         return HandleWheel(e.Delta, (int)localX, (int)localY);

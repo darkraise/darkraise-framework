@@ -21,7 +21,7 @@ public class TokenizerSemanticTests
         Assert.Equal(TokenKind.ControlKeyword, Tok.KindOf(CodeLanguage.CSharp, "if (x) return y;", "return"));
         Assert.Equal(TokenKind.Type, Tok.KindOf(CodeLanguage.CSharp, "int count = 0;", "int"));
         Assert.Equal(TokenKind.Number, Tok.KindOf(CodeLanguage.CSharp, "int count = 42;", "42"));
-        Assert.Equal(TokenKind.String, Tok.KindOf(CodeLanguage.CSharp, "var s = \"hello\";", "\"hello\""));
+        Assert.Equal(TokenKind.StringLiteral, Tok.KindOf(CodeLanguage.CSharp, "var s = \"hello\";", "\"hello\""));
         Assert.Equal(TokenKind.Constant, Tok.KindOf(CodeLanguage.CSharp, "var ok = true;", "true"));
         Assert.Equal(TokenKind.Comment, Tok.KindOf(CodeLanguage.CSharp, "x = 1; // note", "// note"));
         Assert.Equal(TokenKind.DocComment, Tok.KindOf(CodeLanguage.CSharp, "/// <summary>doc</summary>", "<summary>"));
@@ -74,8 +74,8 @@ public class TokenizerSemanticTests
         Assert.Equal(TokenKind.ControlKeyword, Tok.KindOf(CodeLanguage.JavaScript, "if (x) return;", "return"));
         Assert.Equal(TokenKind.Constant, Tok.KindOf(CodeLanguage.JavaScript, "let y = null;", "null"));
         Assert.Equal(TokenKind.Number, Tok.KindOf(CodeLanguage.JavaScript, "let y = 42;", "42"));
-        Assert.Equal(TokenKind.String, Tok.KindOf(CodeLanguage.JavaScript, "let s = \"hi\";", "\"hi\""));
-        Assert.Equal(TokenKind.String, Tok.KindOf(CodeLanguage.JavaScript, "let s = 'hi';", "'hi'"));
+        Assert.Equal(TokenKind.StringLiteral, Tok.KindOf(CodeLanguage.JavaScript, "let s = \"hi\";", "\"hi\""));
+        Assert.Equal(TokenKind.StringLiteral, Tok.KindOf(CodeLanguage.JavaScript, "let s = 'hi';", "'hi'"));
         Assert.Equal(TokenKind.Comment, Tok.KindOf(CodeLanguage.JavaScript, "x = 1; // note", "// note"));
     }
 
@@ -96,7 +96,7 @@ public class TokenizerSemanticTests
     public void Json_Keys_Values()
     {
         Assert.Equal(TokenKind.Property, Tok.KindOf(CodeLanguage.Json, "\"name\": \"value\"", "\"name\""));
-        Assert.Equal(TokenKind.String, Tok.KindOf(CodeLanguage.Json, "\"name\": \"value\"", "\"value\""));
+        Assert.Equal(TokenKind.StringLiteral, Tok.KindOf(CodeLanguage.Json, "\"name\": \"value\"", "\"value\""));
         Assert.Equal(TokenKind.Number, Tok.KindOf(CodeLanguage.Json, "\"count\": 42", "42"));
         Assert.Equal(TokenKind.Constant, Tok.KindOf(CodeLanguage.Json, "\"flag\": true", "true"));
         Assert.Equal(TokenKind.Constant, Tok.KindOf(CodeLanguage.Json, "\"x\": null", "null"));
@@ -108,7 +108,7 @@ public class TokenizerSemanticTests
     {
         Assert.Equal(TokenKind.Tag, Tok.KindOf(CodeLanguage.Xml, "<div class=\"a\">", "div"));
         Assert.Equal(TokenKind.Attribute, Tok.KindOf(CodeLanguage.Xml, "<div class=\"a\">", "class"));
-        Assert.Equal(TokenKind.String, Tok.KindOf(CodeLanguage.Xml, "<div class=\"a\">", "\"a\""));
+        Assert.Equal(TokenKind.StringLiteral, Tok.KindOf(CodeLanguage.Xml, "<div class=\"a\">", "\"a\""));
         Assert.Equal(TokenKind.Comment, Tok.KindOf(CodeLanguage.Xml, "<!-- hi -->", "hi"));
         Assert.Equal(TokenKind.Tag, Tok.KindOf(CodeLanguage.Html, "<span>x</span>", "span"));
     }
@@ -120,7 +120,7 @@ public class TokenizerSemanticTests
         Assert.Equal(TokenKind.Keyword, Tok.KindOf(CodeLanguage.Sql, "SELECT * FROM t", "SELECT"));
         Assert.Equal(TokenKind.Keyword, Tok.KindOf(CodeLanguage.Sql, "select * from t", "select"));
         Assert.Equal(TokenKind.Keyword, Tok.KindOf(CodeLanguage.Sql, "select * from t", "from"));
-        Assert.Equal(TokenKind.String, Tok.KindOf(CodeLanguage.Sql, "WHERE name = 'Ada'", "'Ada'"));
+        Assert.Equal(TokenKind.StringLiteral, Tok.KindOf(CodeLanguage.Sql, "WHERE name = 'Ada'", "'Ada'"));
         Assert.Equal(TokenKind.Number, Tok.KindOf(CodeLanguage.Sql, "WHERE total > 100", "100"));
         Assert.Equal(TokenKind.Comment, Tok.KindOf(CodeLanguage.Sql, "-- a comment", "-- a comment"));
     }
@@ -135,7 +135,7 @@ public class TokenizerSemanticTests
         Assert.Equal(TokenKind.Constant, Tok.KindOf(CodeLanguage.Python, "x = None", "None"));
         Assert.Equal(TokenKind.Constant, Tok.KindOf(CodeLanguage.Python, "x = True", "True"));
         Assert.Equal(TokenKind.Number, Tok.KindOf(CodeLanguage.Python, "x = 42", "42"));
-        Assert.Equal(TokenKind.String, Tok.KindOf(CodeLanguage.Python, "s = \"hi\"", "\"hi\""));
+        Assert.Equal(TokenKind.StringLiteral, Tok.KindOf(CodeLanguage.Python, "s = \"hi\"", "\"hi\""));
         Assert.Equal(TokenKind.Comment, Tok.KindOf(CodeLanguage.Python, "x = 1  # note", "# note"));
     }
 
@@ -155,7 +155,7 @@ public class TokenizerSemanticTests
     public void Yaml_Keys_Values_Comments()
     {
         Assert.Equal(TokenKind.Property, Tok.KindOf(CodeLanguage.Yaml, "name: build", "name"));
-        Assert.Equal(TokenKind.String, Tok.KindOf(CodeLanguage.Yaml, "key: \"quoted\"", "\"quoted\""));
+        Assert.Equal(TokenKind.StringLiteral, Tok.KindOf(CodeLanguage.Yaml, "key: \"quoted\"", "\"quoted\""));
         Assert.Equal(TokenKind.Number, Tok.KindOf(CodeLanguage.Yaml, "count: 3", "3"));
         Assert.Equal(TokenKind.Constant, Tok.KindOf(CodeLanguage.Yaml, "flag: true", "true"));
         Assert.Equal(TokenKind.Comment, Tok.KindOf(CodeLanguage.Yaml, "# a comment", "# a comment"));
@@ -171,7 +171,7 @@ public class TokenizerSemanticTests
         Assert.Equal(TokenKind.Keyword, Tok.KindOf(CodeLanguage.Bash, "if [ -f x ]; then", "if"));
         Assert.Equal(TokenKind.Variable, Tok.KindOf(CodeLanguage.Bash, "echo $HOME", "$HOME"));
         Assert.Equal(TokenKind.Variable, Tok.KindOf(CodeLanguage.Bash, "echo ${NAME}", "${NAME}"));
-        Assert.Equal(TokenKind.String, Tok.KindOf(CodeLanguage.Bash, "echo \"hi\"", "\"hi\""));
+        Assert.Equal(TokenKind.StringLiteral, Tok.KindOf(CodeLanguage.Bash, "echo \"hi\"", "\"hi\""));
         Assert.Equal(TokenKind.Comment, Tok.KindOf(CodeLanguage.Bash, "ls -la  # list", "# list"));
         Assert.Equal(TokenKind.Preprocessor, Tok.KindOf(CodeLanguage.Bash, "#!/usr/bin/env bash", "#!/usr/bin/env bash"));
     }

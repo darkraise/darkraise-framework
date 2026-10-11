@@ -28,7 +28,7 @@
       <Inline Gap="Lg" Align="Start">
         <Stack Gap="Sm" Width="240">
           <Label Text="ListBox" FontSize="Sm" />
-          <ListBox SelectionMode="Single" ShowBorder="true" Height="140">
+          <ListBox SelectionMode="One" ShowBorder="true" Height="140">
             <Item Text="Inbox" />
             <Item Text="Drafts" />
             <Item Text="Sent" />

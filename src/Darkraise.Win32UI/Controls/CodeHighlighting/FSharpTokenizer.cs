@@ -142,7 +142,7 @@ public sealed class FSharpTokenizer : ISyntaxTokenizer
             int start = c.Pos;
             bool closed = ScanVerbatimBody(ref c);
             if (c.Pos > start)
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
             if (!closed)
                 return;
             state = default;
@@ -152,7 +152,7 @@ public sealed class FSharpTokenizer : ISyntaxTokenizer
             int start = c.Pos;
             bool closed = c.ScanUntil("\"\"\"");
             if (c.Pos > start)
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
             if (!closed)
                 return;
             state = default;
@@ -227,7 +227,7 @@ public sealed class FSharpTokenizer : ISyntaxTokenizer
                 int start = c.Pos;
                 c.Advance(2);
                 bool closed = ScanVerbatimBody(ref c);
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
                 if (!closed)
                 {
                     state.Context = CtxVerbatimString;
@@ -241,7 +241,7 @@ public sealed class FSharpTokenizer : ISyntaxTokenizer
                 int start = c.Pos;
                 c.Advance(3);
                 bool closed = c.ScanUntil("\"\"\"");
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
                 if (!closed)
                 {
                     state.Context = CtxTripleString;
@@ -254,7 +254,7 @@ public sealed class FSharpTokenizer : ISyntaxTokenizer
             {
                 int start = c.Pos;
                 c.ScanString('"');
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
                 continue;
             }
 
@@ -262,7 +262,7 @@ public sealed class FSharpTokenizer : ISyntaxTokenizer
             {
                 int start = c.Pos;
                 c.ScanString('\'');
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
                 continue;
             }
 

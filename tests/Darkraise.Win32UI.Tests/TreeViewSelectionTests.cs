@@ -141,7 +141,7 @@ public class TreeViewSelectionTests
     [Fact]
     public void Single_IgnoresModifiers()
     {
-        var tree = Flat(5, TreeSelectionMode.Single, out var nodes);
+        var tree = Flat(5, TreeSelectionMode.One, out var nodes);
         tree.SelectFromClickForTest(nodes[0], ctrl: false, shift: false);
         tree.SelectFromClickForTest(nodes[2], ctrl: true, shift: false); // ctrl ignored
 
@@ -182,7 +182,7 @@ public class TreeViewSelectionTests
     [Fact]
     public void RightClick_SelectsNode_AndInvokesContextMenuHook()
     {
-        var tree = Flat(4, TreeSelectionMode.Single, out var nodes);
+        var tree = Flat(4, TreeSelectionMode.One, out var nodes);
         TreeNode? menuFor = null;
         tree.NodeContextMenu = n =>
         {

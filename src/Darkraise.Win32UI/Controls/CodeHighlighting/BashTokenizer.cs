@@ -95,7 +95,7 @@ public sealed class BashTokenizer : ISyntaxTokenizer
             char escape = state.Context == CtxSingleString ? '\0' : '\\';
             bool resumed = ResumeQuoted(ref c, quote, escape);
             if (c.Pos > s)
-                output.Add(new CodeToken(s, c.Pos - s, TokenKind.String));
+                output.Add(new CodeToken(s, c.Pos - s, TokenKind.StringLiteral));
             if (!resumed)
                 return; // still unterminated — keep the carry
             state.Context = CtxNone;
@@ -133,7 +133,7 @@ public sealed class BashTokenizer : ISyntaxTokenizer
                 int start = c.Pos;
                 c.Advance();
                 bool closed = ResumeQuoted(ref c, '\'', '\0');
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
                 if (!closed)
                 {
                     state.Context = CtxSingleString;
@@ -147,7 +147,7 @@ public sealed class BashTokenizer : ISyntaxTokenizer
                 int start = c.Pos;
                 c.Advance();
                 bool closed = ResumeQuoted(ref c, '"', '\\');
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
                 if (!closed)
                 {
                     state.Context = CtxDoubleString;

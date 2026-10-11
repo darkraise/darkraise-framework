@@ -127,7 +127,7 @@ public sealed class DockerfileTokenizer : ISyntaxTokenizer
             {
                 int start = c.Pos;
                 c.ScanString('"');
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
                 continue;
             }
 
@@ -135,7 +135,7 @@ public sealed class DockerfileTokenizer : ISyntaxTokenizer
             {
                 int start = c.Pos;
                 c.ScanString('\'', '\0');
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
                 continue;
             }
 

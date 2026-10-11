@@ -152,7 +152,7 @@ public sealed class CTokenizer : ISyntaxTokenizer
             if (ch is '"' or '\'')
             {
                 c.ScanString(ch);
-                output.Add(new CodeToken(pos, c.Pos - pos, TokenKind.String));
+                output.Add(new CodeToken(pos, c.Pos - pos, TokenKind.StringLiteral));
                 continue;
             }
 
@@ -160,7 +160,7 @@ public sealed class CTokenizer : ISyntaxTokenizer
             {
                 c.Advance(prefixLength);
                 c.ScanString(c.Current);
-                output.Add(new CodeToken(pos, c.Pos - pos, TokenKind.String));
+                output.Add(new CodeToken(pos, c.Pos - pos, TokenKind.StringLiteral));
                 continue;
             }
 
@@ -209,13 +209,13 @@ public sealed class CTokenizer : ISyntaxTokenizer
         {
             int start = c.Pos;
             c.ScanUntil(">");
-            output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+            output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
         }
         else if (!c.Eof && c.Current == '"')
         {
             int start = c.Pos;
             c.ScanString('"');
-            output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+            output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
         }
 
         if (c.Pos < c.Length)

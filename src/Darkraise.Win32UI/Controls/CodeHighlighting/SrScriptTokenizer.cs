@@ -86,7 +86,7 @@ public sealed class SrScriptTokenizer : ISyntaxTokenizer
             if (ch is '\'' or '"')
             {
                 c.ScanString(ch);
-                output.Add(new CodeToken(pos, c.Pos - pos, TokenKind.String));
+                output.Add(new CodeToken(pos, c.Pos - pos, TokenKind.StringLiteral));
                 continue;
             }
 

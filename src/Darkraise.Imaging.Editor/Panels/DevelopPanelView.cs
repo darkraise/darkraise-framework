@@ -665,7 +665,7 @@ public static class DevelopPanelView
             var list = new ListBox
             {
                 Name = PresetListName,
-                SelectionMode = ListSelectionMode.Single,
+                SelectionMode = ListSelectionMode.One,
                 ActivateOnClick = true,
                 Height = PresetListHeight,
             };

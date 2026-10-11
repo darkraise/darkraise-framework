@@ -136,7 +136,7 @@ public sealed class DartTokenizer : ISyntaxTokenizer
             int start = c.Pos;
             bool closed = ScanTripleBody(ref c, quote, raw);
             if (c.Pos > start)
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
             if (!closed)
                 return;
             state = default;
@@ -184,7 +184,7 @@ public sealed class DartTokenizer : ISyntaxTokenizer
             {
                 c.Advance(); // 'r'
                 bool closed = ScanStringLiteral(ref c, ref state, raw: true);
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
                 if (!closed && state.Context == CtxTripleString)
                     return;
                 continue;
@@ -193,7 +193,7 @@ public sealed class DartTokenizer : ISyntaxTokenizer
             if (ch is '"' or '\'')
             {
                 bool closed = ScanStringLiteral(ref c, ref state, raw: false);
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
                 if (!closed && state.Context == CtxTripleString)
                     return;
                 continue;

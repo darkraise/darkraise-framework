@@ -132,7 +132,7 @@ public sealed class RubyTokenizer : ISyntaxTokenizer
             char escape = state.Context == CtxSingleString ? '\0' : '\\';
             bool closed = ResumeQuoted(ref c, quote, escape);
             if (c.Pos > s)
-                output.Add(new CodeToken(s, c.Pos - s, TokenKind.String));
+                output.Add(new CodeToken(s, c.Pos - s, TokenKind.StringLiteral));
             if (!closed)
                 return; // still unterminated — keep the carry
             state = default;
@@ -167,7 +167,7 @@ public sealed class RubyTokenizer : ISyntaxTokenizer
                 int start = c.Pos;
                 c.Advance();
                 bool closed = ResumeQuoted(ref c, '"', '\\');
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
                 if (!closed)
                 {
                     state.Context = CtxDoubleString;
@@ -181,7 +181,7 @@ public sealed class RubyTokenizer : ISyntaxTokenizer
                 int start = c.Pos;
                 c.Advance();
                 bool closed = ResumeQuoted(ref c, '\'', '\\');
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
                 if (!closed)
                 {
                     state.Context = CtxSingleString;

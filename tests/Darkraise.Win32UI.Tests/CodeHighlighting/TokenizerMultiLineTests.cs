@@ -23,14 +23,14 @@ public class TokenizerMultiLineTests
     public void CSharp_VerbatimString_SpansLines()
     {
         const string code = "var s = @\"line one\nline two\";";
-        Assert.Equal(TokenKind.String, Tok.KindInDoc(CodeLanguage.CSharp, code, 1, "line two"));
+        Assert.Equal(TokenKind.StringLiteral, Tok.KindInDoc(CodeLanguage.CSharp, code, 1, "line two"));
     }
 
     [Fact]
     public void JavaScript_TemplateLiteral_SpansLines()
     {
         const string code = "const t = `first\nsecond`;";
-        Assert.Equal(TokenKind.String, Tok.KindInDoc(CodeLanguage.JavaScript, code, 1, "second"));
+        Assert.Equal(TokenKind.StringLiteral, Tok.KindInDoc(CodeLanguage.JavaScript, code, 1, "second"));
     }
 
     [Fact]
@@ -45,14 +45,14 @@ public class TokenizerMultiLineTests
     public void TypeScript_TemplateLiteral_SpansLines()
     {
         const string code = "const t = `first\nsecond`;";
-        Assert.Equal(TokenKind.String, Tok.KindInDoc(CodeLanguage.TypeScript, code, 1, "second"));
+        Assert.Equal(TokenKind.StringLiteral, Tok.KindInDoc(CodeLanguage.TypeScript, code, 1, "second"));
     }
 
     [Fact]
     public void Python_TripleQuoted_SpansLines()
     {
         const string code = "doc = \"\"\"first line\nsecond line\"\"\"";
-        Assert.Equal(TokenKind.String, Tok.KindInDoc(CodeLanguage.Python, code, 1, "second line"));
+        Assert.Equal(TokenKind.StringLiteral, Tok.KindInDoc(CodeLanguage.Python, code, 1, "second line"));
     }
 
     [Fact]
@@ -67,7 +67,7 @@ public class TokenizerMultiLineTests
     public void Xml_Cdata_SpansLines()
     {
         const string code = "<![CDATA[ first\nsecond ]]>";
-        Assert.Equal(TokenKind.String, Tok.KindInDoc(CodeLanguage.Xml, code, 1, "second"));
+        Assert.Equal(TokenKind.StringLiteral, Tok.KindInDoc(CodeLanguage.Xml, code, 1, "second"));
     }
 
     [Fact]
@@ -105,14 +105,14 @@ public class TokenizerMultiLineTests
     public void Bash_SingleQuotedString_SpansLines()
     {
         const string code = "echo 'first\nsecond'";
-        Assert.Equal(TokenKind.String, Tok.KindInDoc(CodeLanguage.Bash, code, 1, "second"));
+        Assert.Equal(TokenKind.StringLiteral, Tok.KindInDoc(CodeLanguage.Bash, code, 1, "second"));
     }
 
     [Fact]
     public void Bash_DoubleQuotedString_SpansLines()
     {
         const string code = "echo \"first\nsecond\"";
-        Assert.Equal(TokenKind.String, Tok.KindInDoc(CodeLanguage.Bash, code, 1, "second"));
+        Assert.Equal(TokenKind.StringLiteral, Tok.KindInDoc(CodeLanguage.Bash, code, 1, "second"));
     }
 
     [Fact]

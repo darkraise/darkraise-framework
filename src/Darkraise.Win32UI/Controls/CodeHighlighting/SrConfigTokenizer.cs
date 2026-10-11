@@ -139,7 +139,7 @@ public sealed class SrConfigTokenizer : ISyntaxTokenizer
         if (IndexOf(line, start, end, "<") < 0)
         {
             string val = line.Substring(start, end - start);
-            output.Add(new CodeToken(start, end - start, IsNumeric(val) ? TokenKind.Number : TokenKind.String));
+            output.Add(new CodeToken(start, end - start, IsNumeric(val) ? TokenKind.Number : TokenKind.StringLiteral));
             return;
         }
 
@@ -148,7 +148,7 @@ public sealed class SrConfigTokenizer : ISyntaxTokenizer
         void Flush(int upto)
         {
             if (upto > textStart)
-                output.Add(new CodeToken(textStart, upto - textStart, TokenKind.String));
+                output.Add(new CodeToken(textStart, upto - textStart, TokenKind.StringLiteral));
         }
         while (i < end)
         {

@@ -42,7 +42,7 @@ public static partial class DramlRegistry
                 ),
                 ["ShowBorder"] = DramlSetter.Bool((c, v) => ((ListBox)c).ShowBorder = v),
                 ["ActivateOnClick"] = DramlSetter.Bool((c, v) => ((ListBox)c).ActivateOnClick = v),
-                ["ItemHeight"] = DramlSetter.Int((c, v) => ((ListBox)c).ItemHeight = v),
+                ["ItemHeight"] = DramlSetter.WholeNumber((c, v) => ((ListBox)c).ItemHeight = v),
                 ["HasError"] = DramlSetter.BindableBool((c, v) => ((ListBox)c).HasError = v),
                 ["IsBusy"] = DramlSetter.BindableBool((c, v) => ((ListBox)c).IsBusy = v),
                 ["ItemsSource"] = DramlSetter.BindableItems(
@@ -70,8 +70,8 @@ public static partial class DramlRegistry
             () => new MultiSelect(),
             new Dictionary<string, DramlSetter>
             {
-                ["Placeholder"] = DramlSetter.String((c, v) => ((MultiSelect)c).Placeholder = v),
-                ["MaxVisibleItems"] = DramlSetter.Int((c, v) => ((MultiSelect)c).MaxVisibleItems = v),
+                ["Placeholder"] = DramlSetter.Text((c, v) => ((MultiSelect)c).Placeholder = v),
+                ["MaxVisibleItems"] = DramlSetter.WholeNumber((c, v) => ((MultiSelect)c).MaxVisibleItems = v),
                 ["HasError"] = DramlSetter.BindableBool((c, v) => ((MultiSelect)c).HasError = v),
                 ["IsBusy"] = DramlSetter.BindableBool((c, v) => ((MultiSelect)c).IsBusy = v),
                 ["ItemsSource"] = DramlSetter.BindableItems(
@@ -155,7 +155,7 @@ public static partial class DramlRegistry
                 ["Rounded"] = DramlSetter.Enum<Carousel.CarouselRounded>((c, v) => ((Carousel)c).Rounded = v),
                 ["Loop"] = DramlSetter.Bool((c, v) => ((Carousel)c).Loop = v),
                 ["ShowArrows"] = DramlSetter.Bool((c, v) => ((Carousel)c).ShowArrows = v),
-                ["TransitionDuration"] = DramlSetter.String(
+                ["TransitionDuration"] = DramlSetter.Text(
                     (c, v) =>
                         ((Carousel)c).TransitionDuration = TimeSpan.TryParse(
                             v,
@@ -175,7 +175,7 @@ public static partial class DramlRegistry
             () => new DropdownMenu(),
             new Dictionary<string, DramlSetter>
             {
-                ["MaxVisibleItems"] = DramlSetter.Int((c, v) => ((DropdownMenu)c).MaxVisibleItems = v),
+                ["MaxVisibleItems"] = DramlSetter.WholeNumber((c, v) => ((DropdownMenu)c).MaxVisibleItems = v),
             },
             children: new Dictionary<string, DramlChildHandler>
             {

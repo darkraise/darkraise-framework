@@ -2439,7 +2439,7 @@ public partial class Window : ContainerControl
     /// a scrollable ancestor. Raised for observation only; a handler cannot change the routing that
     /// already happened.
     /// </summary>
-    public event Action<Control?, MouseWheelEventArgs, bool>? WheelRouted;
+    public event Action<Control?, MouseWheelInput, bool>? WheelRouted;
 
     private void HandleRetainedMouseWheel(uint msg, IntPtr wParam, IntPtr lParam)
     {
@@ -2462,7 +2462,7 @@ public partial class Window : ContainerControl
         if (InputState.IsKeyDown(0x12))
             mods |= KeyModifiers.Alt; // VK_MENU
 
-        var wheelArgs = new MouseWheelEventArgs(delta, horizontal, mods, lx, ly);
+        var wheelArgs = new MouseWheelInput(delta, horizontal, mods, lx, ly);
         if (WheelRouter.Dispatch(target, in wheelArgs))
         {
             WheelRouted?.Invoke(target, wheelArgs, true);

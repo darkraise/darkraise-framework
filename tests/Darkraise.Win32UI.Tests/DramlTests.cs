@@ -1175,7 +1175,7 @@ public class DramlTests
         DramlRegistry.RegisterElement(
             "Gauge",
             () => new Gauge(),
-            new Dictionary<string, DramlSetter> { ["Level"] = DramlSetter.Int((c, v) => ((Gauge)c).Level = v) }
+            new Dictionary<string, DramlSetter> { ["Level"] = DramlSetter.WholeNumber((c, v) => ((Gauge)c).Level = v) }
         );
         try
         {

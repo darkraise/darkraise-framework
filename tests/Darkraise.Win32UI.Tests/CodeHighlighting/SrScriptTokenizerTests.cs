@@ -25,11 +25,11 @@ public class SrScriptTokenizerTests
 
     [Fact]
     public void Single_quoted_string_is_a_string() =>
-        Assert.Equal(TokenKind.String, Tok.KindOf(Lang, "SetName('nova');", "'nova'"));
+        Assert.Equal(TokenKind.StringLiteral, Tok.KindOf(Lang, "SetName('nova');", "'nova'"));
 
     [Fact]
     public void Double_quoted_string_is_a_string() =>
-        Assert.Equal(TokenKind.String, Tok.KindOf(Lang, "CT(\"Script.Mod.5\")", "\"Script.Mod.5\""));
+        Assert.Equal(TokenKind.StringLiteral, Tok.KindOf(Lang, "CT(\"Script.Mod.5\")", "\"Script.Mod.5\""));
 
     [Theory]
     [InlineData("123")]
@@ -66,7 +66,7 @@ public class SrScriptTokenizerTests
 
     [Fact]
     public void Escaped_quote_does_not_end_the_string() =>
-        Assert.Equal(TokenKind.String, Tok.KindOf(Lang, @"s = 'it\'s fine' ;", @"fine"));
+        Assert.Equal(TokenKind.StringLiteral, Tok.KindOf(Lang, @"s = 'it\'s fine' ;", @"fine"));
 
     [Theory]
     [InlineData("->")]

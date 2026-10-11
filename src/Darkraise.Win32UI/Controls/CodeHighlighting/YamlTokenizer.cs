@@ -144,14 +144,14 @@ public sealed class YamlTokenizer : ISyntaxTokenizer
         if (ch == '"')
         {
             c.ScanString('"');
-            output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+            output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
             return;
         }
 
         if (ch == '\'')
         {
             c.ScanString('\'', '\0');
-            output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+            output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
             return;
         }
 

@@ -143,7 +143,7 @@ public sealed class CSharpTokenizer : ISyntaxTokenizer
             int start = c.Pos;
             bool closed = ScanVerbatimBody(ref c);
             if (c.Pos > start)
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
             if (!closed)
                 return;
             state.Context = CtxNone;
@@ -199,7 +199,7 @@ public sealed class CSharpTokenizer : ISyntaxTokenizer
             {
                 c.Advance(2);
                 bool closed = ScanVerbatimBody(ref c);
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
                 if (!closed)
                 {
                     state.Context = CtxVerbatimString;
@@ -212,7 +212,7 @@ public sealed class CSharpTokenizer : ISyntaxTokenizer
             {
                 c.Advance(3);
                 bool closed = ScanVerbatimBody(ref c);
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
                 if (!closed)
                 {
                     state.Context = CtxVerbatimString;
@@ -225,21 +225,21 @@ public sealed class CSharpTokenizer : ISyntaxTokenizer
             {
                 c.Advance();
                 c.ScanString('"');
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
                 continue;
             }
 
             if (ch == '"')
             {
                 c.ScanString('"');
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
                 continue;
             }
 
             if (ch == '\'')
             {
                 c.ScanString('\'');
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
                 continue;
             }
 

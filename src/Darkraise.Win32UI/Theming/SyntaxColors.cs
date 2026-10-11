@@ -19,7 +19,7 @@ internal static class SyntaxColors
             Comment: new(0x57, 0xA6, 0x4A),
             Keyword: new(0x56, 0x9C, 0xD6),
             ControlKeyword: new(0xC5, 0x86, 0xC0),
-            String: new(0xD6, 0x9D, 0x85),
+            StringLiteral: new(0xD6, 0x9D, 0x85),
             Number: new(0xB5, 0xCE, 0xA8),
             Type: new(0x4E, 0xC9, 0xB0),
             Function: new(0xDC, 0xDC, 0xAA),
@@ -35,7 +35,7 @@ internal static class SyntaxColors
             Comment: new(0x00, 0x7F, 0x00),
             Keyword: new(0x00, 0x00, 0xFF),
             ControlKeyword: new(0x8F, 0x08, 0xC4),
-            String: new(0xA3, 0x15, 0x15),
+            StringLiteral: new(0xA3, 0x15, 0x15),
             Number: new(0x00, 0x00, 0x00),
             // §10 floor: VS 2022 light type #2B91AF cleared only 3.1868:1 against SurfaceSunken — well
             // under the 4.5:1 floor. Darkened (same hue/saturation) to #23768E, which clears 4.5378:1.

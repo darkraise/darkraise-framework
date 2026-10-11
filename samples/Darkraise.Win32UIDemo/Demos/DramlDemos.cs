@@ -95,7 +95,7 @@ internal static class DramlDemos
                     () => new Gauge(),
                     new Dictionary<string, DramlSetter>
                     {
-                        ["Level"] = DramlSetter.Int((c, v) => ((Gauge)c).Level = v),
+                        ["Level"] = DramlSetter.WholeNumber((c, v) => ((Gauge)c).Level = v),
                         ["Tint"] = DramlSetter.Color((c, v) => ((Gauge)c).Tint = v),
                     },
                     allowsChildren: false

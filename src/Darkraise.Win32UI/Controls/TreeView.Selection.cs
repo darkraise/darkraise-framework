@@ -9,7 +9,7 @@ public partial class TreeView
     private TreeNode? _anchor;
 
     /// <summary>Whether one node or many may be selected at once.</summary>
-    public TreeSelectionMode SelectionMode { get; set; } = TreeSelectionMode.Single;
+    public TreeSelectionMode SelectionMode { get; set; } = TreeSelectionMode.One;
 
     /// <summary>Every selected node; the primary is <see cref="SelectedNode"/>.</summary>
     public IReadOnlyList<TreeNode> SelectedNodes => _selected;
@@ -46,7 +46,7 @@ public partial class TreeView
     /// <summary>Resolve a left-click into a selection change, honoring mode and Ctrl/Shift.</summary>
     private void SelectFromClick(TreeNode node, bool ctrl, bool shift)
     {
-        if (SelectionMode == TreeSelectionMode.Single)
+        if (SelectionMode == TreeSelectionMode.One)
         {
             SelectOnly(node);
             _anchor = node;

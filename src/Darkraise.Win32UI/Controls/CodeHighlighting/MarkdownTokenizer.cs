@@ -29,12 +29,12 @@ public sealed class MarkdownTokenizer : ISyntaxTokenizer
                 if (IsClosingFence(line, (char)state.Data))
                 {
                     if (line.Length > 0)
-                        output.Add(new CodeToken(0, line.Length, TokenKind.String));
+                        output.Add(new CodeToken(0, line.Length, TokenKind.StringLiteral));
                     state = default;
                 }
                 else if (line.Length > 0)
                 {
-                    output.Add(new CodeToken(0, line.Length, TokenKind.String));
+                    output.Add(new CodeToken(0, line.Length, TokenKind.StringLiteral));
                 }
                 return;
 
@@ -108,7 +108,7 @@ public sealed class MarkdownTokenizer : ISyntaxTokenizer
         if (run < MinFenceLength)
             return false;
 
-        output.Add(new CodeToken(indentEnd, line.Length - indentEnd, TokenKind.String));
+        output.Add(new CodeToken(indentEnd, line.Length - indentEnd, TokenKind.StringLiteral));
         state.Context = CtxFencedCode;
         state.Data = fence;
         return true;
@@ -239,7 +239,7 @@ public sealed class MarkdownTokenizer : ISyntaxTokenizer
         bool closed = c.ScanUntil(fence);
         if (!closed)
             c.ScanToEnd();
-        output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+        output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
     }
 
     private static bool TryEmphasis(ref LexerCursor c, List<CodeToken> output)
@@ -302,7 +302,7 @@ public sealed class MarkdownTokenizer : ISyntaxTokenizer
                         break;
                 }
             }
-            output.Add(new CodeToken(urlStart, c.Pos - urlStart, TokenKind.String));
+            output.Add(new CodeToken(urlStart, c.Pos - urlStart, TokenKind.StringLiteral));
         }
 
         return true;

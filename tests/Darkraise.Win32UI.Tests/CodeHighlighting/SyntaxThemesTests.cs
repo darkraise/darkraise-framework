@@ -81,7 +81,7 @@ public class SyntaxThemesTests
         Assert.Equal(direct.Function, registry.Function);
         Assert.Equal(direct.Variable, registry.Variable);
         Assert.Equal(direct.Number, registry.Number);
-        Assert.Equal(direct.String, registry.String);
+        Assert.Equal(direct.StringLiteral, registry.StringLiteral);
         Assert.Equal(direct.Comment, registry.Comment);
         Assert.Equal(direct.Operator, registry.Operator);
     }
@@ -200,7 +200,7 @@ public class SyntaxThemesTests
         if (name != "Darkraise") // Darkraise's Variable is live — checked by Darkraise_Variable_TracksLiveForeground
             Assert.Equal(variable, theme.Variable);
         Assert.Equal(number, theme.Number);
-        Assert.Equal(str, theme.String);
+        Assert.Equal(str, theme.StringLiteral);
         Assert.Equal(op, theme.Operator);
     }
 
@@ -243,7 +243,7 @@ public class SyntaxThemesTests
         Assert.Equal(teal.Type, rose.Type);
         Assert.Equal(teal.Function, rose.Function);
         Assert.Equal(teal.Number, rose.Number);
-        Assert.Equal(teal.String, rose.String);
+        Assert.Equal(teal.StringLiteral, rose.StringLiteral);
         Assert.Equal(teal.Comment, rose.Comment);
         Assert.Equal(teal.Operator, rose.Operator);
     }
@@ -266,7 +266,7 @@ public class SyntaxThemesTests
         Assert.Equal(neutral.Type, ocean.Type);
         Assert.Equal(neutral.Function, ocean.Function);
         Assert.Equal(neutral.Number, ocean.Number);
-        Assert.Equal(neutral.String, ocean.String);
+        Assert.Equal(neutral.StringLiteral, ocean.StringLiteral);
         Assert.Equal(neutral.Comment, ocean.Comment);
         Assert.Equal(neutral.Operator, ocean.Operator);
     }

@@ -445,7 +445,7 @@ end
         Assert.Equal(TokenKind.Type, Tok.KindOf(CodeLanguage.Java, "int count = 0xFF;", "int"));
         Assert.Equal(TokenKind.Number, Tok.KindOf(CodeLanguage.Java, "int count = 0xFF;", "0xFF"));
         Assert.Equal(TokenKind.Constant, Tok.KindOf(CodeLanguage.Java, "boolean ok = true;", "true"));
-        Assert.Equal(TokenKind.String, Tok.KindOf(CodeLanguage.Java, "return \"Hello, \" + name;", "\"Hello, \""));
+        Assert.Equal(TokenKind.StringLiteral, Tok.KindOf(CodeLanguage.Java, "return \"Hello, \" + name;", "\"Hello, \""));
         Assert.Equal(TokenKind.Comment, Tok.KindOf(CodeLanguage.Java, "x = 1; // note", "// note"));
         Assert.Equal(TokenKind.Annotation, Tok.KindOf(CodeLanguage.Java, "@Override public void run() {}", "@Override"));
         Assert.Equal(TokenKind.DocComment, Tok.KindOf(CodeLanguage.Java, "/** A summary. */", "A summary"));
@@ -455,13 +455,13 @@ end
     public void C_Semantics()
     {
         Assert.Equal(TokenKind.Preprocessor, Tok.KindOf(CodeLanguage.C, "#include <stdio.h>", "#include"));
-        Assert.Equal(TokenKind.String, Tok.KindOf(CodeLanguage.C, "#include <stdio.h>", "<stdio.h>"));
+        Assert.Equal(TokenKind.StringLiteral, Tok.KindOf(CodeLanguage.C, "#include <stdio.h>", "<stdio.h>"));
         Assert.Equal(TokenKind.Type, Tok.KindOf(CodeLanguage.C, "int main(void) {", "int"));
         Assert.Equal(TokenKind.Function, Tok.KindOf(CodeLanguage.C, "int main(void) {", "main"));
         Assert.Equal(TokenKind.ControlKeyword, Tok.KindOf(CodeLanguage.C, "if (x > 0) return 1;", "return"));
         Assert.Equal(TokenKind.Keyword, Tok.KindOf(CodeLanguage.C, "typedef struct Node Node;", "typedef"));
         Assert.Equal(TokenKind.Number, Tok.KindOf(CodeLanguage.C, "unsigned long total = 0xFF;", "0xFF"));
-        Assert.Equal(TokenKind.String, Tok.KindOf(CodeLanguage.C, "char *s = \"hello\";", "\"hello\""));
+        Assert.Equal(TokenKind.StringLiteral, Tok.KindOf(CodeLanguage.C, "char *s = \"hello\";", "\"hello\""));
         Assert.Equal(TokenKind.Constant, Tok.KindOf(CodeLanguage.C, "ptr = NULL;", "NULL"));
         Assert.Equal(TokenKind.Comment, Tok.KindOf(CodeLanguage.C, "x = 1; // trailing", "// trailing"));
     }
@@ -474,7 +474,7 @@ end
         Assert.Equal(TokenKind.ControlKeyword, Tok.KindOf(CodeLanguage.Cpp, "if (x) return y;", "return"));
         Assert.Equal(TokenKind.Type, Tok.KindOf(CodeLanguage.Cpp, "int count = 0;", "int"));
         Assert.Equal(TokenKind.Number, Tok.KindOf(CodeLanguage.Cpp, "int count = 0x2A;", "0x2A"));
-        Assert.Equal(TokenKind.String, Tok.KindOf(CodeLanguage.Cpp, "auto s = \"hello\";", "\"hello\""));
+        Assert.Equal(TokenKind.StringLiteral, Tok.KindOf(CodeLanguage.Cpp, "auto s = \"hello\";", "\"hello\""));
         Assert.Equal(TokenKind.Constant, Tok.KindOf(CodeLanguage.Cpp, "bool ok = nullptr;", "nullptr"));
         Assert.Equal(TokenKind.Comment, Tok.KindOf(CodeLanguage.Cpp, "x = 1; // note", "// note"));
         Assert.Equal(TokenKind.Preprocessor, Tok.KindOf(CodeLanguage.Cpp, "#include <iostream>", "#include"));
@@ -490,7 +490,7 @@ end
         Assert.Equal(TokenKind.ControlKeyword, Tok.KindOf(CodeLanguage.Go, "return Pi * r", "return"));
         Assert.Equal(TokenKind.Type, Tok.KindOf(CodeLanguage.Go, "const Pi float64 = 3.14159", "float64"));
         Assert.Equal(TokenKind.Number, Tok.KindOf(CodeLanguage.Go, "const Pi float64 = 3.14159", "3.14159"));
-        Assert.Equal(TokenKind.String, Tok.KindOf(CodeLanguage.Go, "msg := \"hello\"", "\"hello\""));
+        Assert.Equal(TokenKind.StringLiteral, Tok.KindOf(CodeLanguage.Go, "msg := \"hello\"", "\"hello\""));
         Assert.Equal(TokenKind.Operator, Tok.KindOf(CodeLanguage.Go, "items := make([]int, 0)", ":="));
         Assert.Equal(TokenKind.Function, Tok.KindOf(CodeLanguage.Go, "n := len(items)", "len"));
         Assert.Equal(TokenKind.Constant, Tok.KindOf(CodeLanguage.Go, "return nil", "nil"));
@@ -505,15 +505,15 @@ end
         Assert.Equal(TokenKind.ControlKeyword, Tok.KindOf(CodeLanguage.Rust, "match count {", "match"));
         Assert.Equal(TokenKind.Type, Tok.KindOf(CodeLanguage.Rust, "let count: u32 = 0xFF;", "u32"));
         Assert.Equal(TokenKind.Number, Tok.KindOf(CodeLanguage.Rust, "let count: u32 = 0xFF;", "0xFF"));
-        Assert.Equal(TokenKind.String, Tok.KindOf(CodeLanguage.Rust, "let s = \"hello\";", "\"hello\""));
+        Assert.Equal(TokenKind.StringLiteral, Tok.KindOf(CodeLanguage.Rust, "let s = \"hello\";", "\"hello\""));
         Assert.Equal(TokenKind.Constant, Tok.KindOf(CodeLanguage.Rust, "let x = None;", "None"));
         Assert.Equal(TokenKind.Comment, Tok.KindOf(CodeLanguage.Rust, "let x = 1; // note", "// note"));
         Assert.Equal(TokenKind.DocComment, Tok.KindOf(CodeLanguage.Rust, "//! Crate docs.", "//! Crate docs."));
         Assert.Equal(TokenKind.Annotation, Tok.KindOf(CodeLanguage.Rust, "#[derive(Debug)]", "#[derive(Debug)]"));
         Assert.Equal(TokenKind.Function, Tok.KindOf(CodeLanguage.Rust, "println!(\"hi\");", "println"));
-        Assert.Equal(TokenKind.String, Tok.KindOf(CodeLanguage.Rust, "let c = 'x';", "'x'"));
+        Assert.Equal(TokenKind.StringLiteral, Tok.KindOf(CodeLanguage.Rust, "let c = 'x';", "'x'"));
         Assert.Equal(TokenKind.Annotation, Tok.KindOf(CodeLanguage.Rust, "let r: &'static str = x;", "'static"));
-        Assert.Equal(TokenKind.String, Tok.KindOf(CodeLanguage.Rust, "let s = r#\"raw\"#;", "r#\"raw\"#"));
+        Assert.Equal(TokenKind.StringLiteral, Tok.KindOf(CodeLanguage.Rust, "let s = r#\"raw\"#;", "r#\"raw\"#"));
     }
 
     [Fact]
@@ -524,7 +524,7 @@ end
         Assert.Equal(TokenKind.Keyword, Tok.KindOf(CodeLanguage.Kotlin, "    val name: String = \"unit circle\"", "val"));
         Assert.Equal(TokenKind.Type, Tok.KindOf(CodeLanguage.Kotlin, "    val name: String = \"unit circle\"", "String"));
         Assert.Equal(
-            TokenKind.String,
+            TokenKind.StringLiteral,
             Tok.KindOf(CodeLanguage.Kotlin, "    val name: String = \"unit circle\"", "\"unit circle\"")
         );
         Assert.Equal(TokenKind.Number, Tok.KindOf(CodeLanguage.Kotlin, "    val count: Int = 0xFF", "0xFF"));
@@ -578,7 +578,7 @@ end
         Assert.Equal(TokenKind.Type, Tok.KindOf(CodeLanguage.Php, "function greet(string $name)", "string"));
         Assert.Equal(TokenKind.Variable, Tok.KindOf(CodeLanguage.Php, "$count = 42;", "$count"));
         Assert.Equal(TokenKind.Number, Tok.KindOf(CodeLanguage.Php, "$count = 42;", "42"));
-        Assert.Equal(TokenKind.String, Tok.KindOf(CodeLanguage.Php, "$x = 'Hi';", "'Hi'"));
+        Assert.Equal(TokenKind.StringLiteral, Tok.KindOf(CodeLanguage.Php, "$x = 'Hi';", "'Hi'"));
         Assert.Equal(TokenKind.Constant, Tok.KindOf(CodeLanguage.Php, "$ok = true;", "true"));
         Assert.Equal(TokenKind.Comment, Tok.KindOf(CodeLanguage.Php, "$x = 1; // note", "// note"));
         Assert.Equal(TokenKind.Comment, Tok.KindOf(CodeLanguage.Php, "$x = 1; # hash", "# hash"));
@@ -595,7 +595,7 @@ end
         Assert.Equal(TokenKind.ControlKeyword, Tok.KindOf(CodeLanguage.Ruby, "return result", "return"));
         Assert.Equal(TokenKind.Constant, Tok.KindOf(CodeLanguage.Ruby, "flag = nil", "nil"));
         Assert.Equal(TokenKind.Number, Tok.KindOf(CodeLanguage.Ruby, "count = 42", "42"));
-        Assert.Equal(TokenKind.String, Tok.KindOf(CodeLanguage.Ruby, "msg = 'hello'", "'hello'"));
+        Assert.Equal(TokenKind.StringLiteral, Tok.KindOf(CodeLanguage.Ruby, "msg = 'hello'", "'hello'"));
         Assert.Equal(TokenKind.Comment, Tok.KindOf(CodeLanguage.Ruby, "x = 1  # note", "# note"));
         Assert.Equal(TokenKind.Variable, Tok.KindOf(CodeLanguage.Ruby, "@name = name", "@name"));
     }
@@ -611,7 +611,7 @@ end
         Assert.Equal(TokenKind.Annotation, Tok.KindOf(CodeLanguage.Dart, "@immutable", "@immutable"));
         Assert.Equal(TokenKind.ControlKeyword, Tok.KindOf(CodeLanguage.Dart, "    return Point(hex);", "return"));
         Assert.Equal(TokenKind.Number, Tok.KindOf(CodeLanguage.Dart, "    final hex = 0xFF;", "0xFF"));
-        Assert.Equal(TokenKind.String, Tok.KindOf(CodeLanguage.Dart, "import 'dart:math' as math;", "'dart:math'"));
+        Assert.Equal(TokenKind.StringLiteral, Tok.KindOf(CodeLanguage.Dart, "import 'dart:math' as math;", "'dart:math'"));
         Assert.Equal(TokenKind.Constant, Tok.KindOf(CodeLanguage.Dart, "  var ok = true;", "true"));
     }
 
@@ -622,11 +622,11 @@ end
         Assert.Equal(TokenKind.Keyword, Tok.KindOf(CodeLanguage.Markdown, "## Sub heading", "## Sub heading"));
         Assert.Equal(TokenKind.Type, Tok.KindOf(CodeLanguage.Markdown, "This is **bold** text", "**bold**"));
         Assert.Equal(TokenKind.Type, Tok.KindOf(CodeLanguage.Markdown, "An _italic_ word", "_italic_"));
-        Assert.Equal(TokenKind.String, Tok.KindOf(CodeLanguage.Markdown, "Use `code` here", "`code`"));
+        Assert.Equal(TokenKind.StringLiteral, Tok.KindOf(CodeLanguage.Markdown, "Use `code` here", "`code`"));
         Assert.Equal(TokenKind.Comment, Tok.KindOf(CodeLanguage.Markdown, "> a quote", "> a quote"));
         Assert.Equal(TokenKind.Punctuation, Tok.KindOf(CodeLanguage.Markdown, "1. Step one", "1."));
         Assert.Equal(TokenKind.Property, Tok.KindOf(CodeLanguage.Markdown, "See [docs](http://x) now", "[docs]"));
-        Assert.Equal(TokenKind.String, Tok.KindOf(CodeLanguage.Markdown, "See [docs](http://x) now", "(http://x)"));
+        Assert.Equal(TokenKind.StringLiteral, Tok.KindOf(CodeLanguage.Markdown, "See [docs](http://x) now", "(http://x)"));
         Assert.Equal(TokenKind.Comment, Tok.KindOf(CodeLanguage.Markdown, "text <!-- note --> more", "<!-- note -->"));
     }
 
@@ -638,7 +638,7 @@ end
         Assert.Equal(TokenKind.Tag, Tok.KindOf(CodeLanguage.Toml, "[[products]]", "products"));
         Assert.Equal(TokenKind.Property, Tok.KindOf(CodeLanguage.Toml, "title = \"Edge Gateway\"", "title"));
         Assert.Equal(TokenKind.Operator, Tok.KindOf(CodeLanguage.Toml, "title = \"Edge Gateway\"", "="));
-        Assert.Equal(TokenKind.String, Tok.KindOf(CodeLanguage.Toml, "title = \"Edge Gateway\"", "\"Edge Gateway\""));
+        Assert.Equal(TokenKind.StringLiteral, Tok.KindOf(CodeLanguage.Toml, "title = \"Edge Gateway\"", "\"Edge Gateway\""));
         Assert.Equal(TokenKind.Number, Tok.KindOf(CodeLanguage.Toml, "port = 8080", "8080"));
         Assert.Equal(TokenKind.Number, Tok.KindOf(CodeLanguage.Toml, "mask = 0xDEAD_BEEF", "0xDEAD_BEEF"));
         Assert.Equal(TokenKind.Constant, Tok.KindOf(CodeLanguage.Toml, "enabled = true", "true"));
@@ -656,13 +656,16 @@ end
         );
         Assert.Equal(TokenKind.Keyword, Tok.KindOf(CodeLanguage.Dockerfile, "ENV NODE_ENV=\"production\" PORT=8080", "ENV"));
         Assert.Equal(
-            TokenKind.String,
+            TokenKind.StringLiteral,
             Tok.KindOf(CodeLanguage.Dockerfile, "ENV NODE_ENV=\"production\" PORT=8080", "\"production\"")
         );
         Assert.Equal(TokenKind.Number, Tok.KindOf(CodeLanguage.Dockerfile, "EXPOSE 8080", "8080"));
         Assert.Equal(TokenKind.Variable, Tok.KindOf(CodeLanguage.Dockerfile, "RUN echo ${PORT}", "${PORT}"));
         Assert.Equal(TokenKind.Variable, Tok.KindOf(CodeLanguage.Dockerfile, "RUN echo $HOME", "$HOME"));
-        Assert.Equal(TokenKind.String, Tok.KindOf(CodeLanguage.Dockerfile, "ENTRYPOINT [\"node\", \"server.js\"]", "\"node\""));
+        Assert.Equal(
+            TokenKind.StringLiteral,
+            Tok.KindOf(CodeLanguage.Dockerfile, "ENTRYPOINT [\"node\", \"server.js\"]", "\"node\"")
+        );
         Assert.Equal(
             TokenKind.Keyword,
             Tok.KindOf(CodeLanguage.Dockerfile, "HEALTHCHECK --interval=30s CMD curl", "HEALTHCHECK")
@@ -682,13 +685,13 @@ end
         Assert.Equal(TokenKind.Property, Tok.KindOf(CodeLanguage.Ini, "host = localhost", "host"));
         Assert.Equal(TokenKind.Operator, Tok.KindOf(CodeLanguage.Ini, "host = localhost", "="));
         Assert.Equal(TokenKind.Number, Tok.KindOf(CodeLanguage.Ini, "port = 5432", "5432"));
-        Assert.Equal(TokenKind.String, Tok.KindOf(CodeLanguage.Ini, "name = \"Ada Lovelace\"", "\"Ada Lovelace\""));
+        Assert.Equal(TokenKind.StringLiteral, Tok.KindOf(CodeLanguage.Ini, "name = \"Ada Lovelace\"", "\"Ada Lovelace\""));
         Assert.Equal(TokenKind.Constant, Tok.KindOf(CodeLanguage.Ini, "enabled = true", "true"));
         Assert.Equal(TokenKind.Operator, Tok.KindOf(CodeLanguage.Ini, "level: debug", ":"));
         Assert.Equal(TokenKind.Constant, Tok.KindOf(CodeLanguage.Ini, "enabled = true ; on by default", "true"));
         Assert.Equal(TokenKind.Comment, Tok.KindOf(CodeLanguage.Ini, "enabled = true ; on by default", "; on by default"));
         Assert.Equal(TokenKind.Default, Tok.KindOf(CodeLanguage.Ini, "password = s3cr3t#1", "s3cr3t#1"));
-        Assert.Equal(TokenKind.String, Tok.KindOf(CodeLanguage.Ini, "msg = \"a ; b\"", "\"a ; b\""));
+        Assert.Equal(TokenKind.StringLiteral, Tok.KindOf(CodeLanguage.Ini, "msg = \"a ; b\"", "\"a ; b\""));
     }
 
     [Fact]
@@ -756,7 +759,7 @@ end
         Assert.Equal(TokenKind.ControlKeyword, Tok.KindOf(CodeLanguage.VisualBasic, "If x Then Return y", "Return"));
         Assert.Equal(TokenKind.Type, Tok.KindOf(CodeLanguage.VisualBasic, "Dim count As Integer = 0", "Integer"));
         Assert.Equal(TokenKind.Number, Tok.KindOf(CodeLanguage.VisualBasic, "Dim mask As Integer = &HFF", "&HFF"));
-        Assert.Equal(TokenKind.String, Tok.KindOf(CodeLanguage.VisualBasic, "Dim s As String = \"hi\"", "\"hi\""));
+        Assert.Equal(TokenKind.StringLiteral, Tok.KindOf(CodeLanguage.VisualBasic, "Dim s As String = \"hi\"", "\"hi\""));
         Assert.Equal(TokenKind.Constant, Tok.KindOf(CodeLanguage.VisualBasic, "Dim ok As Boolean = True", "True"));
     }
 
@@ -768,7 +771,10 @@ end
         Assert.Equal(TokenKind.ControlKeyword, Tok.KindOf(CodeLanguage.PowerShell, "foreach ($n in $names) {", "foreach"));
         Assert.Equal(TokenKind.Variable, Tok.KindOf(CodeLanguage.PowerShell, "foreach ($n in $names) {", "$names"));
         Assert.Equal(TokenKind.Constant, Tok.KindOf(CodeLanguage.PowerShell, "    $ok = $true", "$true"));
-        Assert.Equal(TokenKind.String, Tok.KindOf(CodeLanguage.PowerShell, "    $msg = \"Hello, $name!\"", "\"Hello, $name!\""));
+        Assert.Equal(
+            TokenKind.StringLiteral,
+            Tok.KindOf(CodeLanguage.PowerShell, "    $msg = \"Hello, $name!\"", "\"Hello, $name!\"")
+        );
         Assert.Equal(TokenKind.Number, Tok.KindOf(CodeLanguage.PowerShell, "    [int]$count = 42", "42"));
         Assert.Equal(TokenKind.Type, Tok.KindOf(CodeLanguage.PowerShell, "    [int]$count = 42", "int"));
         Assert.Equal(TokenKind.Operator, Tok.KindOf(CodeLanguage.PowerShell, "    if ($count -gt 0) {", "-gt"));
@@ -785,7 +791,7 @@ end
         Assert.Equal(TokenKind.Constant, Tok.KindOf(CodeLanguage.Lua, "self.x = nil", "nil"));
         Assert.Equal(TokenKind.Constant, Tok.KindOf(CodeLanguage.Lua, "local ok = true", "true"));
         Assert.Equal(TokenKind.Number, Tok.KindOf(CodeLanguage.Lua, "self.x = 0x1F", "0x1F"));
-        Assert.Equal(TokenKind.String, Tok.KindOf(CodeLanguage.Lua, "local s = 'hi'", "'hi'"));
+        Assert.Equal(TokenKind.StringLiteral, Tok.KindOf(CodeLanguage.Lua, "local s = 'hi'", "'hi'"));
         Assert.Equal(TokenKind.Function, Tok.KindOf(CodeLanguage.Lua, "self.x = tonumber(x)", "tonumber"));
         Assert.Equal(TokenKind.Operator, Tok.KindOf(CodeLanguage.Lua, "local z = a .. b", ".."));
     }

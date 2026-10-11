@@ -291,7 +291,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
 
     protected override void OnMouseDoubleClick(MouseButton button, int x, int y) => HandleMouseDoubleClick(button, x, y);
 
-    protected override bool OnMouseWheel(in MouseWheelEventArgs e) => HandleMouseWheel(in e);
+    protected override bool OnMouseWheel(in MouseWheelInput e) => HandleMouseWheel(in e);
 
     protected override bool OnKeyDown(int keyCode) => HandleKeyDown(keyCode) || base.OnKeyDown(keyCode);
 
@@ -383,7 +383,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         Apply(_input.MouseDown(CurrentView, button, x, y, Modifiers.Current, clickCount: 2));
     }
 
-    internal bool HandleMouseWheel(in MouseWheelEventArgs e)
+    internal bool HandleMouseWheel(in MouseWheelInput e)
     {
         SyncInput();
         if (_workspace is null)
@@ -394,7 +394,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         // same, so the wheel has to be converted here or Ctrl+wheel anchors off by this control's
         // offset in the window — the menu bar's height, in the shipped shell.
         var (localX, localY) = ToLocal(e.X, e.Y);
-        var local = new MouseWheelEventArgs(e.Delta, e.Horizontal, e.Modifiers, localX, localY);
+        var local = new MouseWheelInput(e.Delta, e.Horizontal, e.Modifiers, localX, localY);
         Apply(_input.Wheel(CurrentView, in local));
         return true;
     }

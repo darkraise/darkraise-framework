@@ -1301,7 +1301,7 @@ public abstract partial class Control : IDisposable
     protected internal virtual void OnMouseDoubleClick(MouseButton button, int x, int y) { }
 
     /// <summary>Wheel handler offered before the internal scroll walk; return true to consume. FX-03.</summary>
-    protected internal virtual bool OnMouseWheel(in MouseWheelEventArgs e) => false;
+    protected internal virtual bool OnMouseWheel(in MouseWheelInput e) => false;
 
     /// <summary>
     /// Fallback for <see cref="HasMouseCapture"/> when no router is reachable (no owner window yet, or

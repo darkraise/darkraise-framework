@@ -230,7 +230,7 @@ public sealed class CssTokenizer : ISyntaxTokenizer
     private static void ScanCssString(ref LexerCursor c, List<CodeToken> output, int start, char quote)
     {
         c.ScanString(quote);
-        output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+        output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
     }
 
     private static void ScanCssName(ref LexerCursor c)

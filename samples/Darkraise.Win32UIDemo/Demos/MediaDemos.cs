@@ -1152,7 +1152,7 @@ internal static class MediaDemos
     {
         internal Action? ZoomChanged { get; set; }
 
-        protected override bool OnMouseWheel(in MouseWheelEventArgs e)
+        protected override bool OnMouseWheel(in MouseWheelInput e)
         {
             if (e.Horizontal || e.Delta == 0)
                 return false;

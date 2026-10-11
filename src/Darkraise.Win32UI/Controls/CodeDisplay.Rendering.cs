@@ -896,7 +896,7 @@ public partial class CodeDisplay
             if (col < t.End)
                 return t.Kind
                     is not (
-                        TokenKind.String
+                        TokenKind.StringLiteral
                         or TokenKind.StringEscape
                         or TokenKind.Comment
                         or TokenKind.DocComment

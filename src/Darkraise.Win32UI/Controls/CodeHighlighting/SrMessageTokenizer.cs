@@ -43,7 +43,7 @@ public sealed class SrMessageTokenizer : ISyntaxTokenizer
             {
                 int close = line.IndexOf('"', i + 1);
                 int end = close > i ? close + 1 : line.Length;
-                output.Add(new CodeToken(i, end - i, TokenKind.String));
+                output.Add(new CodeToken(i, end - i, TokenKind.StringLiteral));
                 i = end;
                 continue;
             }

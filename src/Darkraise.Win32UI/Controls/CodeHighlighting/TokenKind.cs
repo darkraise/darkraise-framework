@@ -35,7 +35,7 @@ public enum TokenKind
     Number,
 
     /// <summary>String / character literal.</summary>
-    String,
+    StringLiteral,
 
     /// <summary>Escape sequence inside a string (e.g. <c>\n</c>).</summary>
     StringEscape,

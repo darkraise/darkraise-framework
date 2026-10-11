@@ -1547,14 +1547,14 @@ public class FileBrowserViewTests
     public void Ctor_MultiSelectTrue_SaveMode_IsIgnored_ListStaysSingleSelection()
     {
         var view = new FileBrowserView(FileBrowserMode.Save, null, Path.GetTempPath(), null, multiSelect: true);
-        Assert.Equal(ListSelectionMode.Single, view.ListForTest.SelectionMode);
+        Assert.Equal(ListSelectionMode.One, view.ListForTest.SelectionMode);
     }
 
     [Fact]
     public void Ctor_MultiSelectTrue_FolderMode_IsIgnored_ListStaysSingleSelection()
     {
         var view = new FileBrowserView(FileBrowserMode.Folder, null, Path.GetTempPath(), null, multiSelect: true);
-        Assert.Equal(ListSelectionMode.Single, view.ListForTest.SelectionMode);
+        Assert.Equal(ListSelectionMode.One, view.ListForTest.SelectionMode);
     }
 
     [Fact]

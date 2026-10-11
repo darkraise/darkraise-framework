@@ -25,7 +25,7 @@ public class SyntaxTokensTests
         Assert.Equal(Color.FromArgb(0x57, 0xA6, 0x4A), s.Comment);
         Assert.Equal(Color.FromArgb(0x56, 0x9C, 0xD6), s.Keyword);
         Assert.Equal(Color.FromArgb(0xC5, 0x86, 0xC0), s.ControlKeyword);
-        Assert.Equal(Color.FromArgb(0xD6, 0x9D, 0x85), s.String);
+        Assert.Equal(Color.FromArgb(0xD6, 0x9D, 0x85), s.StringLiteral);
         Assert.Equal(Color.FromArgb(0xB5, 0xCE, 0xA8), s.Number);
         Assert.Equal(Color.FromArgb(0x4E, 0xC9, 0xB0), s.Type);
         Assert.Equal(Color.FromArgb(0xDC, 0xDC, 0xAA), s.Function);
@@ -40,7 +40,7 @@ public class SyntaxTokensTests
         Assert.Equal(Color.FromArgb(0x00, 0x7F, 0x00), s.Comment); // nudged from VS #008000 for §10 contrast
         Assert.Equal(Color.FromArgb(0x00, 0x00, 0xFF), s.Keyword);
         Assert.Equal(Color.FromArgb(0x8F, 0x08, 0xC4), s.ControlKeyword);
-        Assert.Equal(Color.FromArgb(0xA3, 0x15, 0x15), s.String);
+        Assert.Equal(Color.FromArgb(0xA3, 0x15, 0x15), s.StringLiteral);
         Assert.Equal(Color.FromArgb(0x00, 0x00, 0x00), s.Number);
         Assert.Equal(Color.FromArgb(0x23, 0x76, 0x8E), s.Type); // nudged from VS #2B91AF for §10 contrast
         Assert.Equal(Color.FromArgb(0x79, 0x5E, 0x26), s.Function);
@@ -77,7 +77,7 @@ public class SyntaxTokensTests
         Assert.Equal(teal.Comment, rose.Comment);
         Assert.Equal(teal.Keyword, rose.Keyword);
         Assert.Equal(teal.ControlKeyword, rose.ControlKeyword);
-        Assert.Equal(teal.String, rose.String);
+        Assert.Equal(teal.StringLiteral, rose.StringLiteral);
         Assert.Equal(teal.Number, rose.Number);
         Assert.Equal(teal.Type, rose.Type);
         Assert.Equal(teal.Function, rose.Function);
@@ -102,7 +102,7 @@ public class SyntaxTokensTests
         Assert.Equal(neutral.Comment, ocean.Comment);
         Assert.Equal(neutral.Keyword, ocean.Keyword);
         Assert.Equal(neutral.ControlKeyword, ocean.ControlKeyword);
-        Assert.Equal(neutral.String, ocean.String);
+        Assert.Equal(neutral.StringLiteral, ocean.StringLiteral);
         Assert.Equal(neutral.Number, ocean.Number);
         Assert.Equal(neutral.Type, ocean.Type);
         Assert.Equal(neutral.Function, ocean.Function);
@@ -219,7 +219,7 @@ public class SyntaxTokensTests
     [InlineData(TokenKind.Function, nameof(SyntaxTheme.Function))]
     [InlineData(TokenKind.Variable, nameof(SyntaxTheme.Variable))]
     [InlineData(TokenKind.Number, nameof(SyntaxTheme.Number))]
-    [InlineData(TokenKind.String, nameof(SyntaxTheme.String))]
+    [InlineData(TokenKind.StringLiteral, nameof(SyntaxTheme.StringLiteral))]
     [InlineData(TokenKind.Comment, nameof(SyntaxTheme.Comment))]
     [InlineData(TokenKind.Operator, nameof(SyntaxTheme.Operator))]
     public void Resolve_OneOfTheNineHues_ResolvesToItself(TokenKind kind, string hueMember)
@@ -234,7 +234,7 @@ public class SyntaxTokensTests
             nameof(SyntaxTheme.Function) => palette.Function,
             nameof(SyntaxTheme.Variable) => palette.Variable,
             nameof(SyntaxTheme.Number) => palette.Number,
-            nameof(SyntaxTheme.String) => palette.String,
+            nameof(SyntaxTheme.StringLiteral) => palette.StringLiteral,
             nameof(SyntaxTheme.Comment) => palette.Comment,
             nameof(SyntaxTheme.Operator) => palette.Operator,
             _ => throw new System.InvalidOperationException(hueMember),
