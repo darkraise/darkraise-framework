@@ -328,10 +328,10 @@ public partial class CodeDisplay
     }
 
     /// <summary>
-    /// Paint one visual row of <paramref name="lineIndex"/>.
+    /// Paint one visual row of <c>lineIndex</c>.
     /// <para>
     /// A wrapped row is a SLICE of its line: the whole line is drawn shifted left by
-    /// <paramref name="segBase"/> columns and cut at the right. <paramref name="segCols"/> is how
+    /// <c>segBase</c> columns and cut at the right. <c>segCols</c> is how
     /// many columns this row's own slice occupies — which is NOT the wrap width whenever the row
     /// ended on a word boundary, because a word break leaves the row short. Cutting at the wrap
     /// width instead let the first characters of the NEXT row's word paint in that leftover space,
@@ -917,7 +917,7 @@ public partial class CodeDisplay
     /// all seven visually identical apart from size/radius. The six intelligence popups (not the rename
     /// box, which stays instant) wrap this call in <see cref="ApplyPopupMotion"/> for the §7 Pop fade/scale.
     /// </summary>
-    private void PaintPopupChrome(IDrawingContext ctx, float x, float y, float w, float h, float radius)
+    private static void PaintPopupChrome(IDrawingContext ctx, float x, float y, float w, float h, float radius)
     {
         var shadows = Tokens.Raise2.Span;
         for (int i = shadows.Length - 1; i >= 0; i--)

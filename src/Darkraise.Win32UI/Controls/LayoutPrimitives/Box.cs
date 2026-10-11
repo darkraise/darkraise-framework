@@ -115,7 +115,7 @@ public class Box : Panel
         }
     }
 
-    /// <summary>Convenience alias for <see cref="Surface"/> in Box terms.</summary>
+    /// <summary>Convenience alias for <see cref="Panel.Surface"/> in Box terms.</summary>
     public BoxSurfaceVariant Variant
     {
         get => _surfaceVariant;
@@ -195,7 +195,7 @@ public class Box : Panel
         "BoxPadding.None (and the unreachable default arm) is the defined absence of padding — zero has no "
             + "token; every other arm resolves a Spacing*/ContainerPadding token"
     )]
-    private int ResolveSpacing(BoxPadding p) =>
+    private static int ResolveSpacing(BoxPadding p) =>
         p switch
         {
             BoxPadding.None => 0,
@@ -211,7 +211,7 @@ public class Box : Panel
         "BoxRounded.None (and the unreachable default arm) is definitionally zero radius — square corners; "
             + "every other arm resolves a Radius* token"
     )]
-    private int ResolveRadius(BoxRounded r) =>
+    private static int ResolveRadius(BoxRounded r) =>
         r switch
         {
             BoxRounded.None => 0,

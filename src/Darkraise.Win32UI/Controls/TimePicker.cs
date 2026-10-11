@@ -276,7 +276,7 @@ public class TimePicker : Panel
             ShowBorder = false,
         };
 
-    private Panel LabeledColumn(string header, ListBox list)
+    private static Panel LabeledColumn(string header, ListBox list)
     {
         var col = new Panel { Layout = new StackLayout(Orientation.Vertical, Tokens.SpacingXs), Surface = SurfaceLevel.None };
         col.Add(

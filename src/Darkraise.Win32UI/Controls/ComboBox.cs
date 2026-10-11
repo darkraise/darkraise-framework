@@ -678,7 +678,7 @@ public class ComboBox : Control, IFrameTickable
             Cursor = CursorType.Hand;
         }
 
-        private int ItemHeight => Math.Max(1, ThemeManager.Current.ControlHeight);
+        private static int ItemHeight => Math.Max(1, ThemeManager.Current.ControlHeight);
 
         /// <summary>Rows on screen — the filtered view while searching, otherwise every item.</summary>
         private int RowCount => _owner.VisibleCount;

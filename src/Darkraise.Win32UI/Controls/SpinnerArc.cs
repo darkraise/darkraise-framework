@@ -4,7 +4,7 @@ using Darkraise.Win32UI.Graphics;
 
 /// <summary>
 /// Shared renderer for the indeterminate "spinner" look — a faint full-circle track with a 270°
-/// foreground arc starting at <paramref name="startDegrees"/>. Used by both <see cref="Spinner"/> and
+/// foreground arc starting at <c>startDegrees</c>. Used by both <see cref="Spinner"/> and
 /// the indeterminate mode of <see cref="CircularProgressBar"/> so the two stay visually identical and
 /// the arc-drawing isn't duplicated.
 /// </summary>

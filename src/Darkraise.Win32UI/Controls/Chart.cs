@@ -359,8 +359,8 @@ public class Chart : Control, IFrameTickable
 
     // data.md §Chart Motion: entrance build and scale/series re-interpolation both run the §7
     // expressive tempo; the token also zeroes them under reduced motion, which a const cannot.
-    private float EnterDurationMs => ThemeTokens.MotionExpressiveMs;
-    private float UpdateDurationMs => ThemeTokens.MotionExpressiveMs;
+    private static float EnterDurationMs => ThemeTokens.MotionExpressiveMs;
+    private static float UpdateDurationMs => ThemeTokens.MotionExpressiveMs;
     private float _durationMs;
     private List<double[]>? _previousValues; // last settled data — shape-match baseline
     private List<double[]>? _lerpFrom; // active update-tween source (old values)
@@ -371,7 +371,7 @@ public class Chart : Control, IFrameTickable
 
     // data.md §Chart Motion: slice hover offset / scatter point growth run the 150ms §7 state
     // tempo (a hover-driven ease, not a hover-fill fade — HoverOutMs is the wrong semantic home).
-    private float HoverDurationMs => ThemeTokens.MotionStateMs;
+    private static float HoverDurationMs => ThemeTokens.MotionStateMs;
 
     // Scatter hover: a single eased amount for the point being emphasised
     // (_scatterHoverPoint = the hovered point, or the one retracting after the

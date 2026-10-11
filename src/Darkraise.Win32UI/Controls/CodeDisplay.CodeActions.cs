@@ -282,7 +282,7 @@ public partial class CodeDisplay
         ctx.RestoreState(motionState);
     }
 
-    private Color CodeActionGlyphColor(CodeActionKind kind) =>
+    private static Color CodeActionGlyphColor(CodeActionKind kind) =>
         kind switch
         {
             CodeActionKind.QuickFix => Tokens.Warning.Base,

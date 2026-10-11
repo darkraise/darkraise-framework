@@ -59,15 +59,13 @@ public class GapLadderTests
     [InlineData(Grid.GridGap.Xl, 24)]
     public void Grid_Gap_ResolvesToSpacingTokenLadder(Grid.GridGap gap, int expected)
     {
-        var grid = new Grid();
-        Assert.Equal(expected, grid.ResolveGapForTest(gap));
+        Assert.Equal(expected, Grid.ResolveGapForTest(gap));
     }
 
     [Fact]
     public void Grid_Gap_Density_ResolvesStackGapToken()
     {
-        var grid = new Grid();
-        Assert.Equal(ThemeManager.Current.StackGap, grid.ResolveGapForTest(Grid.GridGap.Density));
+        Assert.Equal(ThemeManager.Current.StackGap, Grid.ResolveGapForTest(Grid.GridGap.Density));
     }
 
     // ── Defaults (spec: StackPanel Density/12, Inline Sm/8, Grid Md/12) ──
@@ -90,8 +88,7 @@ public class GapLadderTests
     [Fact]
     public void Grid_DefaultGap_IsMd_ResolvesTwelve()
     {
-        var grid = new Grid();
-        Assert.Equal(12, grid.ResolveGapForTest(Grid.GridGap.Md));
+        Assert.Equal(12, Grid.ResolveGapForTest(Grid.GridGap.Md));
     }
 
     // ── Density re-resolution (the snapshot-bug class) ──

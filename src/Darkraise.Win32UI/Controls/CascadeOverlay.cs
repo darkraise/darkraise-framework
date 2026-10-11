@@ -86,7 +86,7 @@ internal sealed class CascadeOverlay : ContainerControl, IFrameTickable
             ApplyFramePositions();
     }
 
-    private int HeaderHeight => Tokens.Cell;
+    private static int HeaderHeight => Tokens.Cell;
 
     private bool CurrentHasHeader => _stack.Count > 0;
 
@@ -96,7 +96,7 @@ internal sealed class CascadeOverlay : ContainerControl, IFrameTickable
 
     private static int MaxVisibleRows(bool hasHeader) => hasHeader ? MaxPanelRows - 1 : MaxPanelRows;
 
-    private int RowsAreaY(bool hasHeader) => hasHeader ? HeaderHeight : 0;
+    private static int RowsAreaY(bool hasHeader) => hasHeader ? HeaderHeight : 0;
 
     // ── Test seams ──
 

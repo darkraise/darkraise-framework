@@ -20,7 +20,7 @@ internal sealed class FindReplaceBar : Panel
     // code.md:78-82 — one CellSm row (24px at comfortable density; density-tracked via Tokens, so a
     // runtime density switch resizes the rows — see ApplyTokenSizes/OnThemeChanged); a leading CellSm
     // chevron expands the replace row beneath.
-    private int RowH => Tokens.CellSm;
+    private static int RowH => Tokens.CellSm;
     private const int FieldWidth = 200; // "search input (min 200px)"
     private const int CounterWidth = 64; // fits "99 of 999" / "No results" without truncating
 
@@ -331,7 +331,7 @@ internal sealed class FindReplaceBar : Panel
     /// (<paramref name="apply"/> false) and the real arrange pass (<paramref name="apply"/> true), so the
     /// two can never disagree.
     /// </summary>
-    private int LayoutRow(int y, int leadingIndent, bool apply, params Control[] items)
+    private static int LayoutRow(int y, int leadingIndent, bool apply, params Control[] items)
     {
         int gap = Tokens.SpacingXs;
         int x = Tokens.SpacingSm + leadingIndent;

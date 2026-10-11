@@ -43,7 +43,7 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
     private const int PresetButtonMinWidth = 80;
     private const int CloseHit = 28;
     private const int CloseGlyph = 13;
-    private int TitleIconGap => Tokens.SpacingSm;
+    private static int TitleIconGap => Tokens.SpacingSm;
 
     // Vertical breathing room around the body content — applied equally above and
     // below so the content sits centered between the header and footer dividers.
@@ -400,9 +400,9 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
 
     internal void SetAnimTargetForTests(float target) => _animTarget = target;
 
-    internal Color CardBorderColorForTests => CardBorderColor;
+    internal static Color CardBorderColorForTests => CardBorderColor;
 
-    internal Color TitleTextColorForTests => TitleTextColor;
+    internal static Color TitleTextColorForTests => TitleTextColor;
 
     internal Color TitleIconColorForTests => AccentColor;
 
@@ -644,11 +644,11 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
 
     /// <summary>Card outline colour — always the neutral border, regardless of variant (modals.md
     /// Variants: "a tinted border would dilute the accent-means-interactive rule").</summary>
-    private Color CardBorderColor => Tokens.Border;
+    private static Color CardBorderColor => Tokens.Border;
 
     /// <summary>Title text colour — always neutral foreground; only <see cref="TitleIcon"/> carries
     /// the variant tint (see <see cref="AccentColor"/>).</summary>
-    private Color TitleTextColor => Tokens.Foreground;
+    private static Color TitleTextColor => Tokens.Foreground;
 
     protected override BoxStyle ComputeBoxStyle() =>
         new()

@@ -121,7 +121,7 @@ public class Collapsible : Panel, IFrameTickable
     }
 
     /// <summary>Width the chevron reserves at the trailing edge of the header.</summary>
-    private float ChevronReserve => Tokens.SpacingSm + ChevronSize;
+    private static float ChevronReserve => Tokens.SpacingSm + ChevronSize;
 
     private const float ChevronSize = 16f;
 

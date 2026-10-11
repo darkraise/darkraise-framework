@@ -54,6 +54,7 @@ public partial class ContainerControl
     /// Resolves this container's subtree against <paramref name="contentWidth"/> when that width is
     /// externally imposed.
     /// </summary>
+    /// <param name="contentWidth">This container's content-box width in logical pixels.</param>
     /// <param name="widthIsImposed">
     /// True when this container's width comes from outside it — an explicit size, a stretch, or a
     /// fill — rather than from its own children.

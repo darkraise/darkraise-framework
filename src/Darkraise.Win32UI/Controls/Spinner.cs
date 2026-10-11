@@ -146,7 +146,7 @@ public class Spinner : Control, IFrameTickable
             _ => 2.5f,
         };
 
-    private Color ColorFor(SpinnerVariant v) =>
+    private static Color ColorFor(SpinnerVariant v) =>
         v switch
         {
             SpinnerVariant.Default => Tokens.Foreground,

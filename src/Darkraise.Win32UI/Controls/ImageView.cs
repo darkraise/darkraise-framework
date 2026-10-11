@@ -7,7 +7,7 @@ using Darkraise.Win32UI.Theming;
 /// <summary>
 /// Displays a decoded raster image (premultiplied BGRA8 pixels) scaled per <see cref="SizeMode"/> and
 /// centered, over a checkerboard so transparency is visible. The image is held as raw pixels and blitted
-/// via <see cref="IDrawingContext.DrawImageData"/>; callers decode their own formats (PNG, DDS/BC, Klei
+/// via <see cref="IDrawingContext.DrawImageData(byte[], int, int, float, float, float, float, float)"/>; callers decode their own formats (PNG, DDS/BC, Klei
 /// KTEX, SR GI, …) into BGRA first.
 /// </summary>
 public class ImageView : Control
@@ -95,7 +95,7 @@ public class ImageView : Control
     /// shared with <see cref="Image"/>, via <see cref="ImageFit.Compute"/>. Defaults to
     /// <see cref="ImageSizeMode.Fit"/>, which reproduces ImageView's original (pre-<c>SizeMode</c>)
     /// contain-fit behaviour exactly. <see cref="ImageSizeMode.Fill"/> crops the image to cover the box;
-    /// since <see cref="IDrawingContext.DrawImageData"/> has no source rectangle, ImageView renders that
+    /// since <see cref="IDrawingContext.DrawImageData(byte[], int, int, float, float, float, float, float)"/> has no source rectangle, ImageView renders that
     /// crop as an overflowing destination over the full image instead (bounded by <c>ClipContent</c>) —
     /// see <see cref="OnPaintContent"/>.
     /// </summary>
@@ -555,7 +555,7 @@ public class ImageView : Control
 
     // Same recipe as ColorCheckerboard (T-5.17): 12px cells alternating Surface1/Surface3 with
     // identical partial-cell clamping — delegated so the two never drift.
-    private void DrawCheckerboard(IDrawingContext ctx, Rectangle area) => ColorCheckerboard.Draw(ctx, area, Tokens);
+    private static void DrawCheckerboard(IDrawingContext ctx, Rectangle area) => ColorCheckerboard.Draw(ctx, area, Tokens);
 
     [ThemeExempt("Image inspection backgrounds represent exact RGB channels independently of the application theme.")]
     private Color? ResolveBackdrop() =>

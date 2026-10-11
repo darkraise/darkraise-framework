@@ -59,7 +59,7 @@ public partial class DataGrid
         }
     }
 
-    /// <summary>Fixed width of the selection column in pixels. Default <see cref="ThemeTokens.Cell"/> (32px, data.md).</summary>
+    /// <summary>Fixed width of the selection column in pixels. Default <see cref="Theming.ThemeTokens.Cell"/> (32px, data.md).</summary>
     public int SelectionColumnWidth
     {
         get => _selectionColumnWidth > 0 ? _selectionColumnWidth : Tokens.Cell;

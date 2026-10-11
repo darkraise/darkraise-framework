@@ -138,7 +138,7 @@ public class Steps : Control
         return LabelOverhang * 2 + CircleSize * n + Tokens.SpacingXl * System.Math.Max(n - 1, 0);
     }
 
-    private void DrawNumber(IDrawingContext ctx, int index, int cx, int cy, int circleSize, Color color, int fontStyle) =>
+    private static void DrawNumber(IDrawingContext ctx, int index, int cx, int cy, int circleSize, Color color, int fontStyle) =>
         ctx.DrawText(
             (index + 1).ToString(CultureInfo.CurrentCulture),
             Tokens.FontFamily,

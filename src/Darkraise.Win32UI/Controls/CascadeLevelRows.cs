@@ -37,7 +37,7 @@ internal sealed class CascadeLevelRows : Control, IScrollable, IFrameTickable
     /// <summary>Fired on a row click/tap: the row index and whether the click landed in the branch chevron zone.</summary>
     internal event Action<int, bool>? RowActivated;
 
-    private int ItemHeight => Math.Max(1, Tokens.Cell);
+    private static int ItemHeight => Math.Max(1, Tokens.Cell);
 
     private int RowCount =>
         _isLoading ? SkeletonRowCount

@@ -15,7 +15,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
     /// <summary>
     /// A self-painting leaf overlay: it clears its popup window to <c>SurfaceOverlay</c> and paints
     /// its own rows onto that (it hosts no child <see cref="Control"/>s — its "children" are
-    /// <see cref="MenuItem"/> DATA, and its <see cref="Parent"/> is never set, since the popup is a
+    /// <see cref="MenuItem"/> DATA, and its <see cref="Control.Parent"/> is never set, since the popup is a
     /// top-level window).
     ///
     /// Both surface seams are declared because a caller can reasonably reach for either, and a wrong
@@ -84,13 +84,13 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
     private bool _leaving; // window kept alive (non-interactive to new input) until the leave finishes
     private long _lastAnimTick;
 
-    private float EnterDurationMs => ThemeTokens.MotionOpenMs;
+    private static float EnterDurationMs => ThemeTokens.MotionOpenMs;
 
-    private float ExitDurationMs => ThemeTokens.MotionOpenMs * ThemeTokens.MotionExitFactor;
+    private static float ExitDurationMs => ThemeTokens.MotionOpenMs * ThemeTokens.MotionExitFactor;
 
-    internal float EnterDurationMsForTest => EnterDurationMs;
+    internal static float EnterDurationMsForTest => EnterDurationMs;
 
-    internal float ExitDurationMsForTest => ExitDurationMs;
+    internal static float ExitDurationMsForTest => ExitDurationMs;
 
     internal bool IsAnimatingForTest => _animRunning;
 
@@ -99,7 +99,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
 
     private MenuPopup Root => _parent is null ? this : _parent.Root;
 
-    /// <summary>The DWM frame border colour last resolved from the tokens and pushed at <see cref="Handle"/>.</summary>
+    /// <summary>The DWM frame border colour last resolved from the tokens and pushed at <see cref="Control.Handle"/>.</summary>
     private uint _pushedBorderColor;
 
     internal uint PushedDwmBorderColorForTest => _pushedBorderColor;

@@ -23,7 +23,7 @@ public partial class ContainerControl : Control
     /// <summary>
     /// CSS-style <c>overflow</c> for this container's CHILD controls only (design-system.md §13.2):
     /// <see cref="Overflow.Hidden"/> clips descendants to the border-inset padding box; it never
-    /// clips this control's own <see cref="OnPaintContent"/> drawing — an owner-draw host must clip its own
+    /// clips this control's own <see cref="Control.OnPaintContent(IDrawingContext, Layout.Rectangle)"/> drawing — an owner-draw host must clip its own
     /// painting itself. Unset (the default) leaves each class's built-in clipping behaviour exactly as it was
     /// before this property existed, including a subclass's dynamic <c>ComputeBoxStyle</c> override; an
     /// explicit set here always wins over it.

@@ -56,9 +56,9 @@ public class WindowDialog : Window, IFrameTickable
 
     internal override bool SizeIsContentDerived => true;
 
-    private int ContentPad => Tokens.SpacingLg;
+    private static int ContentPad => Tokens.SpacingLg;
     private const int ButtonWidth = 80;
-    private int ButtonSpacing => Tokens.SpacingSm;
+    private static int ButtonSpacing => Tokens.SpacingSm;
     private const int MinDialogHeight = 140;
     private const int IconSize = 28;
     private const int MeasureMaxH = 4096;
@@ -80,7 +80,7 @@ public class WindowDialog : Window, IFrameTickable
             + "line and the zero sides are structural absence; the live metric is the SpacingMd left gap (modals.md:305). "
             + "Carried as the message host's Padding because DockLayout ignores child margins."
     )]
-    private Padding MessagePadding => new(Tokens.SpacingMd, 2, 0, 0);
+    private static Padding MessagePadding => new(Tokens.SpacingMd, 2, 0, 0);
 
     [ThemeExempt(
         "structural zeros — horizontal and bottom padding moved off _root and onto the band/body host below, "
@@ -457,7 +457,7 @@ public class WindowDialog : Window, IFrameTickable
         return scroll; // padding comes from the body host
     }
 
-    private Control? BuildPresetFooter()
+    private Panel? BuildPresetFooter()
     {
         _defaultButton = null;
         if (Buttons is not { } preset)
@@ -521,7 +521,7 @@ public class WindowDialog : Window, IFrameTickable
     /// <summary>Result selected by Esc / the X button for the current preset.</summary>
     /// <summary>Result an Esc / X dismissal completes with. modals.md maps Esc to Cancel on every
     /// preset, including the ones that have no Cancel button of their own.</summary>
-    private DialogResult CancelResult => DialogResult.Cancel;
+    private static DialogResult CancelResult => DialogResult.Cancel;
 
     private static IconKind? IconForVariant(SemanticVariant v) =>
         v switch
@@ -1071,7 +1071,7 @@ public class WindowDialog : Window, IFrameTickable
 
     // Whole-run length: PulseCount bounces at the §7 "expressive" tempo. Token-derived, so reduced
     // motion collapses it to 0 (MotionExpressiveMs is 0 then) and the in-window pulse is skipped.
-    private float PulseDurationMs => ThemeTokens.MotionExpressiveMs * PulseCount;
+    private static float PulseDurationMs => ThemeTokens.MotionExpressiveMs * PulseCount;
 
     /// <summary>
     /// Draw the user's eye to this dialog when they interact with its blocked (disabled) owner: a short

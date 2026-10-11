@@ -799,7 +799,7 @@ public class Calendar : Control, IFrameTickable
         return leftCap ? new CornerRadius(radius, 0, 0, radius) : new CornerRadius(0, radius, radius, 0);
     }
 
-    private void PaintFocusRingOnFace(IDrawingContext ctx, ThemeTokens tokens, float x, float y, float size)
+    private static void PaintFocusRingOnFace(IDrawingContext ctx, ThemeTokens tokens, float x, float y, float size)
     {
         ctx.DrawRoundedRect(x, y, size, size, tokens.RadiusSm, tokens.BorderFocus, 1f);
         var halo = tokens.Primary.Base.WithAlpha((byte)(255 * ThemeTokens.FocusHaloAlpha));
@@ -943,7 +943,7 @@ public class Calendar : Control, IFrameTickable
     }
 
     /// <summary>Focus-visible on a Year/Decade tile: same 1px BorderFocus + halo recipe as the day face.</summary>
-    private void PaintTileFocus(IDrawingContext ctx, ThemeTokens tokens, Layout.Rectangle contentArea, int index)
+    private static void PaintTileFocus(IDrawingContext ctx, ThemeTokens tokens, Layout.Rectangle contentArea, int index)
     {
         float cellW = contentArea.Width / (float)YearCols;
         float gridTop = contentArea.Y + HeaderHeight + 8f;
@@ -1027,7 +1027,7 @@ public class Calendar : Control, IFrameTickable
     }
 
     /// <summary>Returns the 0-based cell index hit by (x, y) in Year/Decade views, or -1.</summary>
-    private int HitTestCell(int x, int y, Layout.Rectangle contentArea)
+    private static int HitTestCell(int x, int y, Layout.Rectangle contentArea)
     {
         float gridTop = contentArea.Y + HeaderHeight + 8f;
         float cellW = contentArea.Width / (float)YearCols;
@@ -1050,7 +1050,7 @@ public class Calendar : Control, IFrameTickable
     private const int TodayButtonWidth = 58;
     private const int TodayButtonHeight = 26;
 
-    private Layout.Rectangle GetPrevArrowRect(Layout.Rectangle area)
+    private static Layout.Rectangle GetPrevArrowRect(Layout.Rectangle area)
     {
         float gridLeft = area.X + (area.Width - Cols * CellSize) / 2f;
         int cx = (int)(gridLeft + 12f);
@@ -1058,7 +1058,7 @@ public class Calendar : Control, IFrameTickable
         return new Layout.Rectangle(cx - NavButtonSize / 2, cy - NavButtonSize / 2, NavButtonSize, NavButtonSize);
     }
 
-    private Layout.Rectangle GetNextArrowRect(Layout.Rectangle area)
+    private static Layout.Rectangle GetNextArrowRect(Layout.Rectangle area)
     {
         float gridLeft = area.X + (area.Width - Cols * CellSize) / 2f;
         int cx = (int)(gridLeft + Cols * CellSize - 12f);
@@ -1076,7 +1076,7 @@ public class Calendar : Control, IFrameTickable
         return new Layout.Rectangle(x, y, w, h);
     }
 
-    private Layout.Rectangle GetTodayButtonRect(Layout.Rectangle contentArea)
+    private static Layout.Rectangle GetTodayButtonRect(Layout.Rectangle contentArea)
     {
         int footerTop = contentArea.Y + contentArea.Height - FooterHeight;
         int x = contentArea.X + (contentArea.Width - TodayButtonWidth) / 2;
@@ -1087,13 +1087,15 @@ public class Calendar : Control, IFrameTickable
     private static bool Contains(Layout.Rectangle r, int x, int y) =>
         x >= r.X && x < r.X + r.Width && y >= r.Y && y < r.Y + r.Height;
 
-    private bool HitTestPrevArrow(int x, int y, Layout.Rectangle contentArea) => Contains(GetPrevArrowRect(contentArea), x, y);
+    private static bool HitTestPrevArrow(int x, int y, Layout.Rectangle contentArea) =>
+        Contains(GetPrevArrowRect(contentArea), x, y);
 
-    private bool HitTestNextArrow(int x, int y, Layout.Rectangle contentArea) => Contains(GetNextArrowRect(contentArea), x, y);
+    private static bool HitTestNextArrow(int x, int y, Layout.Rectangle contentArea) =>
+        Contains(GetNextArrowRect(contentArea), x, y);
 
     private bool HitTestHeaderTitle(int x, int y, Layout.Rectangle contentArea) => Contains(GetTitleRect(contentArea), x, y);
 
-    private bool HitTestTodayButton(int x, int y, Layout.Rectangle contentArea) =>
+    private static bool HitTestTodayButton(int x, int y, Layout.Rectangle contentArea) =>
         Contains(GetTodayButtonRect(contentArea), x, y);
 
     // ── Content area computation ──

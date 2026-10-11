@@ -410,7 +410,7 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
     // Pixel bounds cannot be resolved once and stored: they are a percentage of an extent that
     // changes on every resize, and Width is zero while the panels are being declared. So they are
     // converted fresh against the extent actually available at the moment they are needed.
-    private (float Min, float Max) EffectiveBounds(PanelInfo panel, int usableExtent)
+    private static (float Min, float Max) EffectiveBounds(PanelInfo panel, int usableExtent)
     {
         float min = panel.Min;
         float max = panel.Max;
@@ -787,6 +787,7 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
     private float _resetTo;
     private bool _resetReportsCommit; // see ResetHandle(reportCommit:)
 
+    /// <param name="handleIndex">The index of the handle to reset.</param>
     /// <param name="reportCommit">True to fire <see cref="LeftFractionCommitted"/> with the settled
     /// fraction once the reset finishes. Both callers — the double-click and the Enter-key paths —
     /// pass true: a reset settles the split at a specific value exactly like a drag ending does, so

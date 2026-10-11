@@ -278,7 +278,7 @@ public partial class CodeDisplay
             _undo.RemoveAt(0);
     }
 
-    private bool TryCoalesce(EditRecord top, EditRecord next)
+    private static bool TryCoalesce(EditRecord top, EditRecord next)
     {
         switch (next.Kind)
         {
@@ -489,7 +489,7 @@ public partial class CodeDisplay
     public void Focus() => (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.SetFocus(this, focusVisible: true);
 
     // code.md: the Ctrl+0 zoom-reset target is the Body 13px editor size.
-    private float DefaultFontSize => Tokens.FontSizeBody;
+    private static float DefaultFontSize => Tokens.FontSizeBody;
 
     /// <summary>
     /// Raised instead of a font-size change while anything subscribes. A host that keeps one size for

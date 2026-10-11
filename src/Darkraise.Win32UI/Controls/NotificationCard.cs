@@ -150,7 +150,7 @@ public class NotificationCard : ContainerControl
 
     // No accent stripe (removed — semantics carry via the variant icon + opt-in VariantBorder, per
     // feedback.md's "Set rationalization"): icon inset (SpacingLg) + icon (IconSize) + gap (SpacingMd).
-    private int ContentLeft => Tokens.SpacingLg + IconSize + Tokens.SpacingMd;
+    private static int ContentLeft => Tokens.SpacingLg + IconSize + Tokens.SpacingMd;
 
     private int ContentWidthFor(int width) => Math.Max(0, width - ContentLeft - RightInset);
 
@@ -363,7 +363,7 @@ public class NotificationCard : ContainerControl
 
     private Rectangle CloseRect() => HeaderGeometry(ContentArea()).Close;
 
-    private void DrawIcon(IDrawingContext ctx, IconKind kind, Color color, float x, float y)
+    private static void DrawIcon(IDrawingContext ctx, IconKind kind, Color color, float x, float y)
     {
         var pathData = IconData.GetPathData(kind);
         if (pathData is null)

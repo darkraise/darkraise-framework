@@ -63,7 +63,7 @@ public sealed class CssTokenizer : ISyntaxTokenizer
         }
     }
 
-    private void ScanSelectorToken(ref LexerCursor c, ref TokenizerState state, List<CodeToken> output)
+    private static void ScanSelectorToken(ref LexerCursor c, ref TokenizerState state, List<CodeToken> output)
     {
         char ch = c.Current;
         int start = c.Pos;
@@ -140,7 +140,7 @@ public sealed class CssTokenizer : ISyntaxTokenizer
         EmitFallback(ref c, output);
     }
 
-    private void ScanBlockToken(ref LexerCursor c, ref TokenizerState state, List<CodeToken> output)
+    private static void ScanBlockToken(ref LexerCursor c, ref TokenizerState state, List<CodeToken> output)
     {
         char ch = c.Current;
         int start = c.Pos;

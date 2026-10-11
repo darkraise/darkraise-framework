@@ -43,14 +43,14 @@ public class NotificationBanner : ContainerControl, IScaleVolatileSurface
 
     /// <summary>Enter duration — a screen-corner banner is an inserted notification row (§7 Unfold),
     /// not toast-kin, so it takes the popover/menu tempo rather than the dialog/toast tempo.</summary>
-    private float OpenMs => ThemeTokens.MotionOpenMs;
+    private static float OpenMs => ThemeTokens.MotionOpenMs;
 
     /// <summary>Exit duration — the §7 60% rule against <see cref="OpenMs"/>.</summary>
-    private float CloseMs => ThemeTokens.MotionOpenMs * ThemeTokens.MotionExitFactor;
+    private static float CloseMs => ThemeTokens.MotionOpenMs * ThemeTokens.MotionExitFactor;
 
-    internal float OpenMsForTest => OpenMs;
+    internal static float OpenMsForTest => OpenMs;
 
-    internal float CloseMsForTest => CloseMs;
+    internal static float CloseMsForTest => CloseMs;
 
     /// <summary>Number of times <c>WM_SIZE</c> asked the popup's render target to follow the window.</summary>
     internal int RenderTargetResizesForTest => _d2dResizer.Count;

@@ -14,7 +14,7 @@ public class Stat : Control
     private const int IconGlyph = 24;
 
     // status.md Stat Anatomy: the icon clears the text block by SpacingMd.
-    private int IconTextGap => Tokens.SpacingMd;
+    private static int IconTextGap => Tokens.SpacingMd;
 
     public Stat()
     {
@@ -222,7 +222,7 @@ public class Stat : Control
         return max + Padding.Horizontal;
     }
 
-    private int MeasureLine(string text, float fontSize, int fontWeight)
+    private static int MeasureLine(string text, float fontSize, int fontWeight)
     {
         var (tw, _) = ThemeRenderer.MeasureText(text, fontSize, fontWeight, maxWidth: 10000f);
         return (int)System.Math.Ceiling(tw) + 2;

@@ -259,7 +259,7 @@ public class ColorPicker : Panel
         ApplyDisabled();
     }
 
-    private Control BuildControlRow(bool hasBody)
+    private Panel BuildControlRow(bool hasBody)
     {
         _swatch = new ColorSwatchButton
         {
@@ -300,7 +300,7 @@ public class ColorPicker : Panel
         return row;
     }
 
-    private Control BuildBody(bool popover)
+    private Panel BuildBody(bool popover)
     {
         // w-72 popover (288) minus p-3 padding (12*2) ≈ 264 inner width; inline stretches to host.
         var body = new Panel { Layout = new StackLayout(Orientation.Vertical, Tokens.SpacingMd) { Align = StackAlign.Stretch } };

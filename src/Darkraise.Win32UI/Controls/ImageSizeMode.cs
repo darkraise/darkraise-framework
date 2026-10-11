@@ -24,7 +24,7 @@ public enum ImageSizeMode
     ///
     /// <para>Because the crop lives in <c>Src</c>, drawing this mode needs a draw call that accepts a source
     /// sub-rectangle — <see cref="IDrawingContext.DrawRetainedBitmap"/> — not
-    /// <see cref="IDrawingContext.DrawImageData"/>, which has no source rectangle and always draws the whole
+    /// <see cref="IDrawingContext.DrawImageData(byte[], int, int, float, float, float, float, float)"/>, which has no source rectangle and always draws the whole
     /// buffer. A caller stuck on a full-source-only draw path can still render this mode by scaling the FULL
     /// image and letting it overflow the box (then clipping via <see cref="BoxStyle.ClipContent"/>): given
     /// this mode's own <c>(dest, src)</c> result, <c>scale = boxWidth / src.Width</c>, then

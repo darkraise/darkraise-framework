@@ -222,8 +222,8 @@ public class Textarea : TextBox, IScrollable
     // ── Geometry ──
 
     private const int Border = 1;
-    private int PadX => Tokens.SpacingSm + 1;
-    private int PadTop => Tokens.SpacingSm;
+    private static int PadX => Tokens.SpacingSm + 1;
+    private static int PadTop => Tokens.SpacingSm;
     private int CounterStripHeight => ShowCounter ? (int)Tokens.FontSizeSm + 8 : 0;
 
     private float LineHeight
@@ -258,7 +258,7 @@ public class Textarea : TextBox, IScrollable
         return new Rectangle(area.Right - ScrollbarPainter.StripWidth, (int)ty, ScrollbarPainter.StripWidth, (int)th);
     }
 
-    private Rectangle ResizeGripRect(Rectangle area) => new(area.Right - 16, area.Bottom - 16, 16, 16);
+    private static Rectangle ResizeGripRect(Rectangle area) => new(area.Right - 16, area.Bottom - 16, 16, 16);
 
     private bool ContentOverflows()
     {

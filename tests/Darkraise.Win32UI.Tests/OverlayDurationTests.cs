@@ -144,8 +144,8 @@ public class OverlayDurationTests
     {
         var toast = Toast.Show(NewWindow(), "message", duration: System.TimeSpan.Zero);
         Assert.NotNull(toast);
-        Assert.Equal(ThemeTokens.MotionExpressiveMs, toast!.OpenMsForTest);
-        Assert.Equal(ThemeTokens.MotionExpressiveMs * ThemeTokens.MotionExitFactor, toast.CloseMsForTest);
+        Assert.Equal(ThemeTokens.MotionExpressiveMs, Toast.OpenMsForTest);
+        Assert.Equal(ThemeTokens.MotionExpressiveMs * ThemeTokens.MotionExitFactor, Toast.CloseMsForTest);
     }
 
     // Under reduced motion OpenMs/CloseMs clamp to 0, and a scheduler tick can legitimately carry
@@ -189,8 +189,8 @@ public class OverlayDurationTests
     public void NotificationBanner_Durations_MatchMotionOpenTokenAndExitFactor()
     {
         var banner = NotificationBanner.NewForTest();
-        Assert.Equal(ThemeTokens.MotionOpenMs, banner.OpenMsForTest);
-        Assert.Equal(ThemeTokens.MotionOpenMs * ThemeTokens.MotionExitFactor, banner.CloseMsForTest);
+        Assert.Equal(ThemeTokens.MotionOpenMs, NotificationBanner.OpenMsForTest);
+        Assert.Equal(ThemeTokens.MotionOpenMs * ThemeTokens.MotionExitFactor, NotificationBanner.CloseMsForTest);
     }
 
     private static Darkraise.Win32UI.Controls.Window NewWindow() => new() { Width = 800, Height = 600 };

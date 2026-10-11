@@ -224,7 +224,7 @@ public class Badge : ContainerControl
         }
     }
 
-    /// <summary>Overlay mode: force-hide the overlay while the child still renders. Ignored inline (use <see cref="Visible"/>).</summary>
+    /// <summary>Overlay mode: force-hide the overlay while the child still renders. Ignored inline (use <see cref="Control.Visible"/>).</summary>
     public bool BadgeVisible
     {
         get => _badgeVisible;
@@ -641,7 +641,7 @@ public class Badge : ContainerControl
             _ => AccentPreset.Blue,
         };
 
-    private float FontSizeFor(BadgeSize size) =>
+    private static float FontSizeFor(BadgeSize size) =>
         size switch
         {
             BadgeSize.Sm => Tokens.FontSizeCaption,

@@ -515,7 +515,7 @@ public class Carousel : ContainerControl, IFrameTickable
     private Rectangle GetViewportArea(Rectangle contentArea) =>
         new(contentArea.X, contentArea.Y, contentArea.Width, System.Math.Max(0, contentArea.Height - DotRowReserve));
 
-    private Rectangle GetArrowRect(bool right, Rectangle viewportArea)
+    private static Rectangle GetArrowRect(bool right, Rectangle viewportArea)
     {
         int y = viewportArea.Y + (viewportArea.Height - ArrowSize) / 2;
         int x = right ? viewportArea.X + viewportArea.Width - ArrowInset - ArrowSize : viewportArea.X + ArrowInset;
@@ -559,7 +559,7 @@ public class Carousel : ContainerControl, IFrameTickable
     /// a SpacingMd gap below it. Shared by <see cref="GetIndicatorStripRect"/> and
     /// <see cref="ComputeDotRects"/> so their y-coordinate can never drift apart.
     /// </summary>
-    private int DotRowTop(Rectangle contentArea) => contentArea.Y + contentArea.Height - DotSize - Tokens.SpacingMd;
+    private static int DotRowTop(Rectangle contentArea) => contentArea.Y + contentArea.Height - DotSize - Tokens.SpacingMd;
 
     private Rectangle GetIndicatorStripRect(Rectangle contentArea)
     {

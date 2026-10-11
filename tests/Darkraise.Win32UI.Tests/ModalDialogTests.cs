@@ -121,7 +121,7 @@ public class ModalDialogTests
     {
         var dialog = new ModalDialog { Variant = variant };
         var t = ThemeManager.Current;
-        Assert.Equal(t.Border, dialog.CardBorderColorForTests);
+        Assert.Equal(t.Border, ModalDialog.CardBorderColorForTests);
     }
 
     [Theory]
@@ -135,7 +135,7 @@ public class ModalDialogTests
     {
         var dialog = new ModalDialog { Variant = variant };
         var t = ThemeManager.Current;
-        Assert.Equal(t.Foreground, dialog.TitleTextColorForTests);
+        Assert.Equal(t.Foreground, ModalDialog.TitleTextColorForTests);
     }
 
     [Fact]

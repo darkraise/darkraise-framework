@@ -1014,7 +1014,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
 
     private int RowFromY(int y, int contentOriginY) => (y - contentOriginY - HeaderHeight + _scroller.Offset) / RowHeight;
 
-    private int ColumnFromX(int x, int contentOriginX, int[] colWidths)
+    private static int ColumnFromX(int x, int contentOriginX, int[] colWidths)
     {
         int cx = contentOriginX;
         for (int c = 0; c < colWidths.Length; c++)

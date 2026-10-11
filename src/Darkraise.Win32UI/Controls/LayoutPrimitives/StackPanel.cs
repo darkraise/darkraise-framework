@@ -94,7 +94,7 @@ public class StackPanel : Panel
     }
 
     [ThemeExempt("StackGap.None is definitionally zero — a semantic no-gap sentinel; every other arm resolves a token")]
-    private int ResolveGap(StackGap g) =>
+    private static int ResolveGap(StackGap g) =>
         g switch
         {
             StackGap.None => 0,

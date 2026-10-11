@@ -13,7 +13,7 @@ using Darkraise.Win32UI.Layout;
 /// </summary>
 /// <remarks>
 /// The "context" the footer reacts to is the <see cref="Input"/> reference itself: read
-/// <see cref="Textarea.Text"/>, subscribe to <see cref="TextBox.TextChanged"/>/<see cref="TextBox.Submitted"/>,
+/// <see cref="TextBox.Text"/>, subscribe to <see cref="TextBox.TextChanged"/>/<see cref="TextBox.Submitted"/>,
 /// and call <see cref="Textarea.Clear"/>/<see cref="Textarea.AppendText"/>. <see cref="Value"/>,
 /// <see cref="TextChanged"/>, and <see cref="Submitted"/> are proxied here for convenience.
 /// </remarks>
@@ -97,7 +97,7 @@ public class InputGroup : ContainerControl
     }
 
     private const int Border = 1;
-    private int Pad => Tokens.SpacingSm;
+    private static int Pad => Tokens.SpacingSm;
 
     private int FooterBandHeight(int innerWidth)
     {
