@@ -76,7 +76,7 @@ internal sealed class GraphZoomControls : ContainerControl, IGraphPanelContent
     internal Toggle SnapForTests { get; }
     internal ScrollViewer ScrollerForTests => _scroll;
 
-    internal string TooltipForTests(Control target) => _tips[target].Text;
+    internal string? TooltipForTests(Control target) => _tips[target].Text;
 
     private Button AddButton(IconKind icon, string text, Action action)
     {

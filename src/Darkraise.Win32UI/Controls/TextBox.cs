@@ -791,8 +791,8 @@ public class TextBox : Control, IFrameTickable
                 // its host paints — SurfaceRaised.
                 var hdc = wParam;
                 var bg = InlineHost ? Tokens.SurfaceRaised : Tokens.SurfaceSunken;
-                NativeMethods.SetTextColor(hdc, (uint)Tokens.Foreground.ToColorRef());
-                NativeMethods.SetBkColor(hdc, (uint)bg.ToColorRef());
+                _ = NativeMethods.SetTextColor(hdc, (uint)Tokens.Foreground.ToColorRef());
+                _ = NativeMethods.SetBkColor(hdc, (uint)bg.ToColorRef());
 
                 if (_backgroundBrush != IntPtr.Zero)
                     NativeMethods.DeleteObject(_backgroundBrush);

@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Controls;
 
 using System;
+using System.Globalization;
 using System.Linq;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
@@ -335,7 +336,7 @@ public class ThemeSettings : Panel
                 1,
                 4,
                 () => ThemeManager.WindowBorderIntensity,
-                v => v.ToString(),
+                v => v.ToString(CultureInfo.CurrentCulture),
                 ThemeManager.SetWindowBorderIntensity,
                 syncs
             ),
@@ -454,7 +455,7 @@ public class ThemeSettings : Panel
                     1,
                     4,
                     () => ThemeManager.WindowBorderIntensity,
-                    v => v.ToString(),
+                    v => v.ToString(CultureInfo.CurrentCulture),
                     ThemeManager.SetWindowBorderIntensity
                 )
             );

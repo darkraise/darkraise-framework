@@ -1,5 +1,6 @@
 ﻿namespace Darkraise.Win32UI.Controls;
 
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Darkraise.Win32UI.Controls.CodeActions;
@@ -504,7 +505,7 @@ public partial class CodeDisplay
             ctx.FillRectangle(contentArea.X, y, bandW, _lineHeight, Tokens.Surface2);
             if (_showLineNumbers && _gutterW > 0)
                 ctx.DrawText(
-                    (headers[k] + 1).ToString(),
+                    (headers[k] + 1).ToString(CultureInfo.CurrentCulture),
                     FontFamily,
                     _fontSize,
                     0,

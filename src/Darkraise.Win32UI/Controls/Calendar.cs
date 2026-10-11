@@ -498,7 +498,7 @@ public class Calendar : Control, IFrameTickable
     private string CurrentTitle() =>
         _displayMode switch
         {
-            CalendarDisplayMode.Year => _displayDate.Year.ToString(),
+            CalendarDisplayMode.Year => _displayDate.Year.ToString(EffectiveCulture),
             CalendarDisplayMode.Decade => DecadeTitle(),
             _ => new DateTime(_displayDate.Year, _displayDate.Month, 1).ToString("MMMM yyyy", EffectiveCulture),
         };
@@ -552,7 +552,7 @@ public class Calendar : Control, IFrameTickable
                 float cellX = gridLeft + i * CellSize;
                 ThemeRenderer.DrawText(
                     ctx,
-                    day.ToString(),
+                    day.ToString(EffectiveCulture),
                     tokens.ForegroundSubtle,
                     cellX,
                     gridTop,
@@ -675,7 +675,7 @@ public class Calendar : Control, IFrameTickable
 
             ThemeRenderer.DrawText(
                 ctx,
-                day.ToString(),
+                day.ToString(EffectiveCulture),
                 textColor,
                 cellX,
                 cellY,
@@ -703,7 +703,7 @@ public class Calendar : Control, IFrameTickable
 
                 ThemeRenderer.DrawText(
                     ctx,
-                    (i + 1).ToString(),
+                    (i + 1).ToString(EffectiveCulture),
                     tokens.ForegroundSubtle,
                     cellX,
                     cellY,
@@ -925,7 +925,7 @@ public class Calendar : Control, IFrameTickable
 
             ThemeRenderer.DrawText(
                 ctx,
-                displayYear.ToString(),
+                displayYear.ToString(EffectiveCulture),
                 textColor,
                 cellX,
                 cellY,

@@ -1154,7 +1154,7 @@ public partial class Window : ContainerControl
         // reference is still outstanding, so checking it is what makes this safe to call twice
         // (WM_CLOSE then WM_DESTROY) without a double-free.
         if (Handle != IntPtr.Zero)
-            NativeMethods.RevokeDragDrop(Handle);
+            _ = NativeMethods.RevokeDragDrop(Handle);
 
         if (_dropTargetPtr != IntPtr.Zero)
         {
@@ -2405,7 +2405,7 @@ public partial class Window : ContainerControl
             NativeMethods.SelectObject(memDc, oldObj);
             NativeMethods.DeleteObject(dib);
             NativeMethods.DeleteDC(memDc);
-            NativeMethods.ReleaseDC(IntPtr.Zero, screenDc);
+            _ = NativeMethods.ReleaseDC(IntPtr.Zero, screenDc);
         }
 
         width = pw;

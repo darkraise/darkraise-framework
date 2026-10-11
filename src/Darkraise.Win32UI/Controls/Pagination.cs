@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Controls;
 
+using System.Globalization;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
@@ -312,7 +313,7 @@ public class Pagination : Control
                 var weight = isCurrentPage ? Tokens.FontWeightBold : Tokens.FontWeightNormal;
                 ThemeRenderer.DrawText(
                     ctx,
-                    cell.Page.ToString(),
+                    cell.Page.ToString(CultureInfo.CurrentCulture),
                     textColor,
                     x,
                     y,

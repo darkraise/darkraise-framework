@@ -438,7 +438,7 @@ public class Card : Panel
             int seatY = Math.Max(0, (LegendHeight - seat.Height) / 2);
             _headerContent.ArrangeOverride(new Rectangle(seatX, seatY, seat.Width, seat.Height));
         }
-        else if (SeatsInsetHeader)
+        else if (SeatsInsetHeader && _headerContent is { } insetHeader)
         {
             // Trailing edge of the header strip, the way a section header wears its actions. Clamped
             // to the leading padding rather than trusted to fit: a card narrower than its own header
@@ -447,7 +447,7 @@ public class Card : Panel
             var seat = SeatSize;
             int seatX = Math.Max(Tokens.ContainerPadding, Width - Tokens.ContainerPadding - seat.Width);
             int seatY = Tokens.ContainerPadding + Math.Max(0, (InsetHeaderHeight - seat.Height) / 2);
-            _headerContent.ArrangeOverride(new Rectangle(seatX, seatY, seat.Width, seat.Height));
+            insetHeader.ArrangeOverride(new Rectangle(seatX, seatY, seat.Width, seat.Height));
         }
 
         // Single child + fixed height → fill child to inner bounds

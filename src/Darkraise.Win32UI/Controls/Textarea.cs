@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Controls;
 
 using System;
+using System.Globalization;
 using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
@@ -215,7 +216,8 @@ public class Textarea : TextBox, IScrollable
     }
 
     /// <summary>Counter string: <c>n</c>, or <c>n / max</c> when a non-zero MaxLength is given.</summary>
-    internal static string FormatCounter(int len, int maxLength) => maxLength > 0 ? $"{len} / {maxLength}" : len.ToString();
+    internal static string FormatCounter(int len, int maxLength) =>
+        maxLength > 0 ? $"{len} / {maxLength}" : len.ToString(CultureInfo.CurrentCulture);
 
     // ── Geometry ──
 
