@@ -14,4 +14,8 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Darkraise/Darkraise.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Darkraise.Tests" />
+    <InternalsVisibleTo Include="Darkraise.Win32UI.Tests" />
+  </ItemGroup>
 </Project>

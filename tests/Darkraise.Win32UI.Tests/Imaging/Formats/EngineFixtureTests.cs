@@ -1,4 +1,5 @@
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Testing;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats;

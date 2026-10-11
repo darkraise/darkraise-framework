@@ -10,6 +10,7 @@ using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tiles;
 using Xunit;
+using Crc32 = Darkraise.Imaging.Testing.Crc32;
 
 namespace Darkraise.Imaging.Tests.Formats;
 

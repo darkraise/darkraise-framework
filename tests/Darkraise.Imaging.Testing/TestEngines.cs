@@ -4,42 +4,42 @@ using Darkraise.Imaging.Text;
 namespace Darkraise.Imaging.Testing;
 
 /// <summary>
-/// Engines for tests: every backend the test did not set is the one the test assembly registered through
-/// <see cref="Use"/>, normally from a module initializer. This project is portable, so it cannot name the
-/// Windows backends itself.
+/// Engines for tests. Portable by default: text goes through <see cref="FakeTextBackend"/>, fonts through
+/// <see cref="FakeFontCatalog"/> and there is no system codec backend, so JPEG, TIFF and GIF are unavailable. A
+/// Windows test assembly swaps in the real backends through <see cref="Use"/>, normally from a module initializer.
 /// </summary>
 public static class TestEngines
 {
-    private static (IImageCodecBackend Codecs, ITextBackend Text, IFontCatalog Fonts)? s_backends;
+    private static IImageCodecBackend? s_codecs;
+    private static ITextBackend s_text = FakeTextBackend.Instance;
+    private static IFontCatalog s_fonts = FakeFontCatalog.Instance;
 
     public static void Use(IImageCodecBackend codecs, ITextBackend text, IFontCatalog fonts)
     {
         ArgumentNullException.ThrowIfNull(codecs);
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(fonts);
-        s_backends = (codecs, text, fonts);
+        s_codecs = codecs;
+        s_text = text;
+        s_fonts = fonts;
     }
 
-    private static (IImageCodecBackend Codecs, ITextBackend Text, IFontCatalog Fonts) Backends =>
-        s_backends
-        ?? throw new InvalidOperationException(
-            "No test backends are registered: call TestEngines.Use from a module initializer of the test assembly."
-        );
+    /// <summary>The registered system codec backend, or null when the host registered none.</summary>
+    public static IImageCodecBackend? Codecs => s_codecs;
 
-    public static IImageCodecBackend Codecs => Backends.Codecs;
+    public static ITextBackend Text => s_text;
 
-    public static ITextBackend Text => Backends.Text;
+    public static IFontCatalog Fonts => s_fonts;
 
     public static EngineRuntime Create(EngineOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        var backends = Backends;
         return EngineRuntime.Create(
             options with
             {
-                SystemCodecs = options.SystemCodecs ?? backends.Codecs,
-                Text = options.Text ?? backends.Text,
-                Fonts = options.Fonts ?? backends.Fonts,
+                SystemCodecs = options.SystemCodecs ?? s_codecs,
+                Text = options.Text ?? s_text,
+                Fonts = options.Fonts ?? s_fonts,
             }
         );
     }

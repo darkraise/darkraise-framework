@@ -2,11 +2,11 @@ using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
 
-namespace Darkraise.Imaging.Tests.Formats.Png;
+namespace Darkraise.Imaging.Testing;
 
 // Builds PNG files chunk by chunk for the managed codec's tests. It shares no code with the codec: the CRC is
 // the test project's own (Formats/WicTestImages.cs).
-internal static partial class PngFixture
+public static partial class PngFixture
 {
     public static byte[] Signature => [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 

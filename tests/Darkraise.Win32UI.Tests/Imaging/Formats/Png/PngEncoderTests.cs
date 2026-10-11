@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Formats.Png;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Testing;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats.Png;

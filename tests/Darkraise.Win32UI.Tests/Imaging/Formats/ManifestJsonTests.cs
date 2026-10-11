@@ -5,6 +5,7 @@ using Darkraise.Imaging.Effects;
 using Darkraise.Imaging.Formats.Dfp;
 using Darkraise.Imaging.Ops.Paint;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Vector;
 using Xunit;

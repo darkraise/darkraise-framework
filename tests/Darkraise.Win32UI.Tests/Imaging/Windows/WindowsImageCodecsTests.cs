@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tests.Formats;
 using Darkraise.Win32UI.Imaging;
 using Xunit;

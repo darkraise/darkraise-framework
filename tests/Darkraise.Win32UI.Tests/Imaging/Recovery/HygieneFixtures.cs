@@ -1,4 +1,5 @@
 using Darkraise.Imaging.Recovery;
+using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tests.Formats;
 
 namespace Darkraise.Imaging.Tests.Recovery;

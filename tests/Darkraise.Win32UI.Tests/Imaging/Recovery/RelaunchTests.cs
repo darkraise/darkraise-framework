@@ -3,9 +3,11 @@ using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Recovery;
+using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tests.Formats;
 using Darkraise.Imaging.Tiles;
 using Xunit;
+using RectI = Darkraise.Imaging.Primitives.RectI;
 
 namespace Darkraise.Imaging.Tests.Recovery;
 

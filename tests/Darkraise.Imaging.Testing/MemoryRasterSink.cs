@@ -2,10 +2,10 @@ using System.Runtime.InteropServices;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Primitives;
 
-namespace Darkraise.Imaging.Tests.Formats;
+namespace Darkraise.Imaging.Testing;
 
 /// <summary>A sink that keeps the decoded image as one flat buffer, for decoder tests.</summary>
-internal sealed class MemoryRasterSink : IRasterSink
+public sealed class MemoryRasterSink : IRasterSink
 {
     private int _stride;
 

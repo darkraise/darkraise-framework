@@ -4,18 +4,18 @@ using Darkraise.Imaging;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Primitives;
 
-namespace Darkraise.Imaging.Tests.Formats;
+namespace Darkraise.Imaging.Testing;
 
 /// <summary>
 /// A WebP-shaped stand-in for engine tests (D-IM13): a RIFF/WEBP envelope, so the probe routes it as
 /// WebP, around a payload of exact BGRA8 pixels that <see cref="FixtureCodecPlugin"/> decodes.
 /// Tests of libwebp itself use the real codec.
 /// </summary>
-internal static class FixtureWebP
+public static class FixtureWebP
 {
-    internal static ReadOnlySpan<byte> Marker => "DFWEBFIX"u8;
+    public static ReadOnlySpan<byte> Marker => "DFWEBFIX"u8;
 
-    internal static byte[] Encode(byte[] bgra, SizeI size)
+    public static byte[] Encode(byte[] bgra, SizeI size)
     {
         int payload = 8 + 8 + bgra.Length;
         var file = new byte[12 + payload];
@@ -30,7 +30,7 @@ internal static class FixtureWebP
     }
 }
 
-internal sealed class FixtureCodecPlugin : IImageCodecPlugin
+public sealed class FixtureCodecPlugin : IImageCodecPlugin
 {
     public FileFormat Format => FileFormat.WebP;
 
