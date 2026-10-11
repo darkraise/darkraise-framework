@@ -26,9 +26,22 @@ public sealed class DramlSetter
         SubscribeChanged = subscribeChanged;
     }
 
-    /// <summary>An integer attribute.</summary>
+    /// <summary>An integer attribute, read culture-invariant.</summary>
     public static DramlSetter WholeNumber(Action<Control, int> set) =>
-        new((c, v) => set(c, int.TryParse(v, out var i) ? i : throw new FormatException($"expected an integer, got '{v}'")));
+        new(
+            (c, v) =>
+                set(
+                    c,
+                    int.TryParse(
+                        v,
+                        System.Globalization.NumberStyles.Integer,
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        out var i
+                    )
+                        ? i
+                        : throw new FormatException($"expected an integer, got '{v}'")
+                )
+        );
 
     /// <summary>A number attribute, read culture-invariant.</summary>
     public static DramlSetter Number(Action<Control, double> set) =>
