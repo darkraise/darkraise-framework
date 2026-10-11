@@ -1,6 +1,5 @@
 namespace Darkraise.Win32UI.Controls.Tabs.Rendering;
 
-using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Theming;
 
 public readonly struct TabMeasureContext

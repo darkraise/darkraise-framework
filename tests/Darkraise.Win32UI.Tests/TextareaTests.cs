@@ -175,7 +175,6 @@ public class TextareaTests
     [Fact]
     public void PaintLineSelection_PaintsSelectionFill_NotSolidPrimary()
     {
-        var ta = new Textarea();
         var ctx = new RecordingDrawingContext();
 
         Textarea.PaintLineSelection(
@@ -203,7 +202,6 @@ public class TextareaTests
     {
         // The line's text is drawn exactly once, by the caller (OnPaintContent's loop), before or
         // after this fill — never a second, recolored draw of the selected substring here.
-        var ta = new Textarea();
         var ctx = new RecordingDrawingContext();
 
         Textarea.PaintLineSelection(

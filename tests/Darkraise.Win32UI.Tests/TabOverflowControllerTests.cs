@@ -45,9 +45,6 @@ public class TabOverflowControllerTests
     [Fact]
     public void GetHiddenTabIndices_ReturnsTabsBeyondVisibleRange()
     {
-        var c = new TabOverflowController();
-        c.Configure(overflowAmount: 200, stripWidth: 300);
-
         var bounds = new[]
         {
             new Rectangle(0, 0, 100, 40),
@@ -67,7 +64,6 @@ public class TabOverflowControllerTests
     [Fact]
     public void GetHiddenTabIndices_VerticalStrip_DetectsTabsBelowTheVisibleRange()
     {
-        var c = new TabOverflowController();
         // Left strip: tabs stack along Y; the visible window is Y in [0, 100).
         var bounds = new[]
         {

@@ -205,10 +205,10 @@ public static class ScreenCapture
                 pixelHandle.Free();
             }
 
-            // Convert from BGRA to 0xAARRGGBB
             if (copiedLines == 0)
                 return ImageData.Empty;
 
+            // Convert from BGRA to 0xAARRGGBB
             ConvertBgraToArgb(pixels);
             return new ImageData(pixels, rect.Width, rect.Height);
         }
