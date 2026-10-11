@@ -2,6 +2,7 @@ using Darkraise.Imaging;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Psd;
+using Darkraise.Imaging.Testing;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats;
@@ -10,15 +11,7 @@ namespace Darkraise.Imaging.Tests.Formats;
 // lack, so this doubles as the regression net for the whole PSD surface.
 public sealed class PsdCorpusTests
 {
-    private static string CorpusDir()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "assets")))
-        {
-            dir = dir.Parent;
-        }
-        return Path.Combine(dir!.FullName, "assets/verification/corpus/psd");
-    }
+    private static string CorpusDir() => VerificationAssets.Path("corpus/psd");
 
     private static PsdStructure Read(string name) => PsdReader.ReadStructure(File.ReadAllBytes(Path.Combine(CorpusDir(), name)));
 

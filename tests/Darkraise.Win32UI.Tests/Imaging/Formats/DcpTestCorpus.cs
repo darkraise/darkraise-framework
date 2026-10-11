@@ -1,46 +1,31 @@
 using System.Collections.Generic;
 using System.IO;
+using Darkraise.Imaging.Testing;
 
 namespace Darkraise.Imaging.Tests.Formats;
 
 /// <summary>
 /// The one real camera profile this repository tracks
 /// (`assets/verification/corpus/dcp/sony-ilce6400-adobe-standard.dcp`, 120,692 bytes, Adobe's
-/// dual-illuminant Adobe Standard profile for the same body as the corpus raw frame). Located by
-/// walking up from the test binary, matching <see cref="RawTestCorpus"/>.
+/// dual-illuminant Adobe Standard profile for the same body as the corpus raw frame). Located through
+/// <see cref="VerificationAssets"/>.
 /// </summary>
 internal static class DcpTestCorpus
 {
     internal static byte[] SonyAdobeStandard() => File.ReadAllBytes(SonyAdobeStandardPath());
 
-    internal static string SonyAdobeStandardPath()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "assets")))
-        {
-            dir = dir.Parent;
-        }
-        return Path.Combine(dir!.FullName, "assets/verification/corpus/dcp/sony-ilce6400-adobe-standard.dcp");
-    }
+    internal static string SonyAdobeStandardPath() => VerificationAssets.Path("corpus/dcp/sony-ilce6400-adobe-standard.dcp");
 
     /// <summary>
     /// The shipped Adobe Standard profile with its five table tags removed and committed as its own
     /// file, so the byte-identity gate in <c>CompiledDevelopPlanTests</c> does not depend on
     /// <see cref="StripTableTags"/> staying correct -- it reads bytes that were generated once and
-    /// then frozen. Located the same walk-up-to-<c>assets</c> way <see cref="SonyAdobeStandardPath"/>
-    /// does.
+    /// then frozen.
     /// </summary>
     internal static byte[] NoTablesProfileBytes() => File.ReadAllBytes(NoTablesProfilePath());
 
-    internal static string NoTablesProfilePath()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "assets")))
-        {
-            dir = dir.Parent;
-        }
-        return Path.Combine(dir!.FullName, "assets/verification/corpus/dcp/sony-ilce6400-adobe-standard-no-tables.dcp");
-    }
+    internal static string NoTablesProfilePath() =>
+        VerificationAssets.Path("corpus/dcp/sony-ilce6400-adobe-standard-no-tables.dcp");
 
     /// <summary>
     /// The shipped Adobe Standard profile with its five table tags (HueSatMap1/2, LookTable's three

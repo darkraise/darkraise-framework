@@ -12,21 +12,8 @@ namespace Darkraise.Imaging.Tests.Formats;
 // bytes independently before any of this code existed.
 public sealed class PsdReaderTests
 {
-    private static byte[] Corpus()
-    {
-        string path = Path.Combine(AppContext.BaseDirectory, "assets/verification/corpus/psd/layered-adjustment-rgb8.psd");
-        if (!File.Exists(path))
-        {
-            // Walk up to the repo root when the corpus is not copied beside the test binary.
-            var dir = new DirectoryInfo(AppContext.BaseDirectory);
-            while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "assets")))
-            {
-                dir = dir.Parent;
-            }
-            path = Path.Combine(dir!.FullName, "assets/verification/corpus/psd/layered-adjustment-rgb8.psd");
-        }
-        return File.ReadAllBytes(path);
-    }
+    private static byte[] Corpus() =>
+        File.ReadAllBytes(Testing.VerificationAssets.Path("corpus/psd/layered-adjustment-rgb8.psd"));
 
     [Fact]
     public void ReadStructure_ReportsTheHeader()

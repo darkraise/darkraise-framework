@@ -5,6 +5,7 @@ using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Gpu;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tiles;
 using Xunit;
 
@@ -20,15 +21,7 @@ public sealed class PsdCodecTests
     private static EngineRuntime NewEngine() =>
         global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
 
-    private static string CorpusDir()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "assets")))
-        {
-            dir = dir.Parent;
-        }
-        return Path.Combine(dir!.FullName, "assets/verification/corpus/psd");
-    }
+    private static string CorpusDir() => VerificationAssets.Path("corpus/psd");
 
     private static string Corpus(string name) => Path.Combine(CorpusDir(), name);
 

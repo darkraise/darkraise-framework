@@ -12,13 +12,7 @@ namespace Darkraise.Imaging.Tests.Formats;
 /// </summary>
 internal static class PreMoveDfp
 {
-    internal static string Directory()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !System.IO.Directory.Exists(Path.Combine(dir.FullName, "assets")))
-            dir = dir.Parent;
-        return Path.Combine(dir!.FullName, "assets/verification/corpus/dfp-premove");
-    }
+    internal static string Directory() => VerificationAssets.Path("corpus/dfp-premove");
 
     internal static string Original(string name) => Path.Combine(Directory(), $"{name}.dfp");
 

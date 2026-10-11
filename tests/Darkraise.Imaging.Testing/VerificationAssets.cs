@@ -1,7 +1,14 @@
 namespace Darkraise.Imaging.Testing;
 
+/// <summary>
+/// The shared verification assets under <c>tests/assets/verification</c>: the first <c>assets/verification</c>
+/// directory holding a <c>register.json</c> above the test output. Every test reaches an asset through this type,
+/// so no test stops in another <c>assets</c> folder on the way up.
+/// </summary>
 public sealed class VerificationAssets
 {
+    private static string? s_root;
+
     public string Root { get; }
     public AssetRegister Register { get; }
     public ToleranceTable Tolerances { get; }
@@ -13,30 +20,47 @@ public sealed class VerificationAssets
         Tolerances = tolerances;
     }
 
-    public static VerificationAssets Locate()
+    /// <summary>The <c>assets/verification</c> directory.</summary>
+    public static string LocateRoot()
     {
+        if (s_root is not null)
+            return s_root;
         string? dir = AppContext.BaseDirectory;
         while (dir is not null)
         {
-            string candidate = Path.Combine(dir, "assets", "verification");
-            if (File.Exists(Path.Combine(candidate, "register.json")))
-                return new VerificationAssets(
-                    candidate,
-                    AssetRegister.Load(Path.Combine(candidate, "register.json")),
-                    ToleranceTable.Load(Path.Combine(candidate, "tolerances.json"))
-                );
+            string candidate = System.IO.Path.Combine(dir, "assets", "verification");
+            if (File.Exists(System.IO.Path.Combine(candidate, "register.json")))
+                return s_root = candidate;
             dir = Directory.GetParent(dir)?.FullName;
         }
         throw new MissingAssetException("Could not locate assets/verification above the base directory.");
+    }
+
+    /// <summary>The full path of an asset named relative to <c>assets/verification</c>, such as <c>icc/srgb.icc</c>
+    /// or <c>corpus/psd</c>.</summary>
+    public static string Path(string relativePath)
+    {
+        ArgumentNullException.ThrowIfNull(relativePath);
+        return System.IO.Path.Combine(LocateRoot(), relativePath);
+    }
+
+    public static VerificationAssets Locate()
+    {
+        string root = LocateRoot();
+        return new VerificationAssets(
+            root,
+            AssetRegister.Load(System.IO.Path.Combine(root, "register.json")),
+            ToleranceTable.Load(System.IO.Path.Combine(root, "tolerances.json"))
+        );
     }
 
     public string Resolve(string assetId, string? item = null)
     {
         var asset = Register.ById(assetId);
         string baseDir = asset.PathGlob.Contains('/') ? asset.PathGlob[..asset.PathGlob.LastIndexOf('/')] : "";
-        string full = item is null ? Path.Combine(Root, asset.PathGlob) : Path.Combine(Root, baseDir, item);
+        string full = item is null ? System.IO.Path.Combine(Root, asset.PathGlob) : System.IO.Path.Combine(Root, baseDir, item);
         if (item is not null && !File.Exists(full))
             throw new MissingAssetException($"Asset '{assetId}' item '{item}' missing at {full}.");
-        return Path.GetFullPath(full);
+        return System.IO.Path.GetFullPath(full);
     }
 }

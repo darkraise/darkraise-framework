@@ -3,6 +3,7 @@ using System.IO;
 using System.Text;
 using Darkraise.Imaging.Formats.Dcp;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Testing;
 
 namespace Darkraise.Imaging.Tests.Formats;
 
@@ -669,15 +670,7 @@ internal static class DcpTestFixtures
         );
     }
 
-    internal static string MalformedDir()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "assets")))
-        {
-            dir = dir.Parent;
-        }
-        return Path.Combine(dir!.FullName, "assets/verification/corpus/malformed");
-    }
+    internal static string MalformedDir() => VerificationAssets.Path("corpus/malformed");
 
     // Deliberately NOT a test: no [Fact], so nothing regenerates the committed corpus as a side
     // effect of running the suite. To rewrite the fixtures after changing a builder above, add a
