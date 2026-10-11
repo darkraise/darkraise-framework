@@ -116,14 +116,14 @@ internal static class OrganicSubstructures
             {
                 if (!members.Contains(w))
                     continue;
-                if (!index.ContainsKey(w))
+                if (!index.TryGetValue(w, out int indexW))
                 {
                     Visit(w);
                     low[v] = Math.Min(low[v], low[w]);
                 }
                 else if (onStack.Contains(w))
                 {
-                    low[v] = Math.Min(low[v], index[w]);
+                    low[v] = Math.Min(low[v], indexW);
                 }
             }
 

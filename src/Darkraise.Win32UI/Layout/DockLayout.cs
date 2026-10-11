@@ -23,7 +23,7 @@ public class DockLayout : ILayoutManager
     /// <summary>
     /// When true, the last visible child fills the remaining space regardless of
     /// its own dock (WPF <c>DockPanel.LastChildFill</c>). Off by default so the
-    /// existing <see cref="View"/> docking helpers behave as before.
+    /// existing <see cref="Darkraise.Win32UI.Builder.View"/> docking helpers behave as before.
     /// </summary>
     public bool LastChildFill { get; set; }
 
@@ -35,7 +35,7 @@ public class DockLayout : ILayoutManager
 
     public void OnChildRemoved(Controls.Control child) => _dockPositions.Remove(child);
 
-    private int LastVisibleIndex(IReadOnlyList<Controls.Control> children)
+    private static int LastVisibleIndex(IReadOnlyList<Controls.Control> children)
     {
         for (int i = children.Count - 1; i >= 0; i--)
             if (children[i].Visible)

@@ -386,7 +386,7 @@ internal static class PlanarGridSeed
         return positions;
     }
 
-    private static IReadOnlyList<IReadOnlyList<int>> ProtectedFaces(
+    private static IReadOnlyList<int>[] ProtectedFaces(
         int nodeCount,
         IReadOnlyList<PlanarEdge> edges,
         IReadOnlyDictionary<int, IReadOnlyList<int>> rotation,
@@ -411,7 +411,7 @@ internal static class PlanarGridSeed
         return result.Distinct(CycleComparer.Instance).OrderBy(face => CycleKey(face, rank)).Cast<IReadOnlyList<int>>().ToArray();
     }
 
-    private static IReadOnlyList<EdgeBlock> FindBlocks(int nodeCount, IReadOnlyList<PlanarEdge> edges, IReadOnlyList<int> rank)
+    private static EdgeBlock[] FindBlocks(int nodeCount, IReadOnlyList<PlanarEdge> edges, IReadOnlyList<int> rank)
     {
         var adjacency = Enumerable.Range(0, nodeCount).Select(_ => new List<int>()).ToArray();
         for (int edge = 0; edge < edges.Count; edge++)
@@ -489,10 +489,10 @@ internal static class PlanarGridSeed
         }
     }
 
-    private static IReadOnlyList<FaceWalk> EnumerateFaces(
+    private static List<FaceWalk> EnumerateFaces(
         IEnumerable<int> vertices,
-        IReadOnlyDictionary<int, PlanarEdge> edges,
-        IReadOnlyDictionary<int, List<int>> rotation
+        Dictionary<int, PlanarEdge> edges,
+        Dictionary<int, List<int>> rotation
     )
     {
         var visited = new HashSet<(int Vertex, int Edge)>();
@@ -527,11 +527,7 @@ internal static class PlanarGridSeed
         return faces;
     }
 
-    private static IReadOnlyList<int[]> ConnectedComponents(
-        int nodeCount,
-        IReadOnlyList<PlanarEdge> edges,
-        IReadOnlyList<int> rank
-    )
+    private static List<int[]> ConnectedComponents(int nodeCount, IReadOnlyList<PlanarEdge> edges, IReadOnlyList<int> rank)
     {
         var adjacency = Enumerable.Range(0, nodeCount).Select(_ => new List<int>()).ToArray();
         foreach (var edge in edges)
@@ -603,11 +599,11 @@ internal static class PlanarGridSeed
         return true;
     }
 
-    private static bool HasInvalidIntersection(IReadOnlyDictionary<int, GraphPoint> positions, IReadOnlyList<PlanarEdge> edges)
+    private static bool HasInvalidIntersection(Dictionary<int, GraphPoint> positions, PlanarEdge[] edges)
     {
-        for (int first = 0; first < edges.Count; first++)
+        for (int first = 0; first < edges.Length; first++)
         {
-            for (int second = first + 1; second < edges.Count; second++)
+            for (int second = first + 1; second < edges.Length; second++)
             {
                 var a = edges[first];
                 var b = edges[second];
@@ -623,9 +619,9 @@ internal static class PlanarGridSeed
         return false;
     }
 
-    private static IReadOnlyList<int> OrientAndNormalize(
+    private static int[] OrientAndNormalize(
         IReadOnlyList<int> face,
-        IReadOnlyDictionary<int, GraphPoint> positions,
+        Dictionary<int, GraphPoint> positions,
         IReadOnlyList<int> rank
     )
     {
@@ -657,7 +653,7 @@ internal static class PlanarGridSeed
         return new GraphPoint((float)point.X, (float)point.Y);
     }
 
-    private static List<int> CyclicBetween(IReadOnlyList<int> values, int first, int last)
+    private static List<int> CyclicBetween(List<int> values, int first, int last)
     {
         int at = -1;
         for (int index = 0; index < values.Count; index++)
@@ -679,15 +675,15 @@ internal static class PlanarGridSeed
         throw new InvalidOperationException("Canonical contour did not reach its second endpoint.");
     }
 
-    private static bool CyclicEqual(IReadOnlyList<int> first, IReadOnlyList<int> second)
+    private static bool CyclicEqual(int[] first, int[] second)
     {
-        if (first.Count != second.Count)
+        if (first.Length != second.Length)
             return false;
-        for (int offset = 0; offset < first.Count; offset++)
+        for (int offset = 0; offset < first.Length; offset++)
         {
             bool equal = true;
-            for (int index = 0; index < first.Count; index++)
-                if (first[index] != second[(index + offset) % second.Count])
+            for (int index = 0; index < first.Length; index++)
+                if (first[index] != second[(index + offset) % second.Length])
                 {
                     equal = false;
                     break;
@@ -711,9 +707,9 @@ internal static class PlanarGridSeed
         return face.Skip(start).Concat(face.Take(start)).ToArray();
     }
 
-    private static int CompareSequences(IReadOnlyList<int> first, IReadOnlyList<int> second, IReadOnlyList<int> rank)
+    private static int CompareSequences(int[] first, int[] second, IReadOnlyList<int> rank)
     {
-        for (int index = 0; index < first.Count; index++)
+        for (int index = 0; index < first.Length; index++)
         {
             int compared = CompareVertex(first[index], second[index], rank);
             if (compared != 0)
@@ -753,7 +749,7 @@ internal static class PlanarGridSeed
         public static MutableEmbedding From(
             IReadOnlyList<int> vertices,
             IReadOnlyList<PlanarEdge> edges,
-            IReadOnlyDictionary<int, PlanarEdge> edgeById,
+            Dictionary<int, PlanarEdge> edgeById,
             IReadOnlyDictionary<int, IReadOnlyList<int>> sourceRotation
         )
         {
