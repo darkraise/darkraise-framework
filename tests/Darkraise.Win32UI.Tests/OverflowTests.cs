@@ -115,11 +115,11 @@ public class OverflowTests
         panel.Overflow = Overflow.Hidden;
 
         // A boolean clip flip must snap, never tween — even with a live FrameScheduler attached.
-        Assert.Null(panel.Transition);
+        Assert.Null(panel.BoxTransition);
         Assert.True(panel.CurrentBoxStyle.ClipChildren);
 
         panel.Overflow = Overflow.Hidden; // redundant set — guarded no-op
-        Assert.Null(panel.Transition);
+        Assert.Null(panel.BoxTransition);
         Assert.True(panel.CurrentBoxStyle.ClipChildren);
     }
 

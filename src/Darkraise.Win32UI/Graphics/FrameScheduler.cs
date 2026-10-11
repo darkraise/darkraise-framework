@@ -62,15 +62,15 @@ internal sealed class FrameScheduler
         var snapshot = _transitionControls.ToArray();
         foreach (var control in snapshot)
         {
-            if (control.Transition is not { IsAnimating: true })
+            if (control.BoxTransition is not { IsAnimating: true })
             {
                 _transitionControls.Remove(control);
                 continue;
             }
 
-            control.Transition.Tick(deltaMs);
+            control.BoxTransition.Tick(deltaMs);
 
-            if (!control.Transition.IsAnimating)
+            if (!control.BoxTransition.IsAnimating)
                 _transitionControls.Remove(control);
         }
 

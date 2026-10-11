@@ -259,7 +259,7 @@ public partial class CodeDisplay
                 _vScroller.SnapTo(Math.Clamp(newY, 0, _maxScrollY));
                 _draggingV = _vScrollbarPainter.IsDragging;
                 if (_draggingV)
-                    CaptureMouse(); // stepper clicks step without dragging — capturing here would leak
+                    BeginMouseCapture(); // stepper clicks step without dragging — capturing here would leak
                 Invalidate();
             }
             return;
@@ -271,7 +271,7 @@ public partial class CodeDisplay
                 _hScroller.SnapTo(Math.Clamp(newX, 0, _maxScrollX));
                 _draggingH = _hScrollbarPainter.IsDragging;
                 if (_draggingH)
-                    CaptureMouse();
+                    BeginMouseCapture();
                 Invalidate();
             }
             return;
@@ -309,7 +309,7 @@ public partial class CodeDisplay
             _boxAnchorVisCol = vc;
             _boxSelecting = true;
             _secondaryCarets.Clear();
-            CaptureMouse();
+            BeginMouseCapture();
             ApplyBoxSelection(vl, vc);
             return;
         }
@@ -325,7 +325,7 @@ public partial class CodeDisplay
             _desiredCol = VisualColumn(_document.GetLine(_caretLine), _caretCol);
             MergeCarets();
             _selecting = true;
-            CaptureMouse();
+            BeginMouseCapture();
             Invalidate();
             RaiseStateChanged();
             return;
@@ -362,7 +362,7 @@ public partial class CodeDisplay
         }
 
         _selecting = true;
-        CaptureMouse();
+        BeginMouseCapture();
     }
 
     protected internal override void OnMouseUp(MouseButton button, int x, int y)
@@ -377,7 +377,7 @@ public partial class CodeDisplay
         if (TryFindBarMouseUp(x, y))
             return;
         if (_selecting || _draggingV || _draggingH || _boxSelecting)
-            ReleaseMouseCapture();
+            EndMouseCapture();
         if (_draggingV || _draggingH)
             Invalidate(); // repaint the thumb out of its pressed state
         _vScrollbarPainter.EndDrag();

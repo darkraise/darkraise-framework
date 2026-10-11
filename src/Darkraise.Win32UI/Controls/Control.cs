@@ -760,7 +760,7 @@ public abstract partial class Control : IDisposable
     private int? _cornerRadiusOverride;
 
     /// <summary>Per-control transition engine, created on first animated style change.</summary>
-    internal TransitionEngine? Transition { get; private set; }
+    internal TransitionEngine? BoxTransition { get; private set; }
 
     /// <summary>The cached box style used by the renderer. Returns the transition's current value when animating.</summary>
     internal BoxStyle CurrentBoxStyle
@@ -772,7 +772,7 @@ public abstract partial class Control : IDisposable
                 _currentBoxStyle = BuildBoxStyle();
                 _boxStyleInitialized = true;
             }
-            return Transition is { IsAnimating: true } ? Transition.Current : _currentBoxStyle;
+            return BoxTransition is { IsAnimating: true } ? BoxTransition.Current : _currentBoxStyle;
         }
     }
 
@@ -935,15 +935,15 @@ public abstract partial class Control : IDisposable
             // Animated path: transition from current visual state to target
             _currentBoxStyle = target;
 
-            Transition ??= new TransitionEngine();
-            Transition.Start(previous, target, ResolveTransitionDurationMs(kind));
+            BoxTransition ??= new TransitionEngine();
+            BoxTransition.Start(previous, target, ResolveTransitionDurationMs(kind));
             scheduler.Register(this);
         }
         else
         {
             // Instant swap (no scheduler, no window, or theme change)
             _currentBoxStyle = target;
-            Transition = null;
+            BoxTransition = null;
         }
 
         if (IsVisualNode)

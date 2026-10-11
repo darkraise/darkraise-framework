@@ -27,7 +27,6 @@ internal sealed class ResizableHandle : Control
     private const float GripDotPitch = 4f;
 
     private const int VkShift = 0x10;
-    private const int VkReturn = 0x0D;
     private const int VkEnd = 0x23;
     private const int VkHome = 0x24;
 

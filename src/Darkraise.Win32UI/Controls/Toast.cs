@@ -21,7 +21,7 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
 
     private static readonly List<Toast> _active = [];
 
-    internal const int Margin = 12; // inset from the client edge (shared with ToastStack)
+    internal const int EdgeInset = 12; // inset from the client edge (shared with ToastStack)
 
     // feedback.md Toast: stacked toasts sit SpacingSm apart.
     private static int Gap => ThemeManager.Current.SpacingSm;
@@ -256,7 +256,7 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
         {
             if (t.OwnerWindow != owner || t.Stack is not null)
                 continue; // deck members lay out via their ToastStack, never this run
-            int off = offsets.TryGetValue(t._position, out var o) ? o : Margin;
+            int off = offsets.TryGetValue(t._position, out var o) ? o : EdgeInset;
             t._stackOffset = off;
             int cardH = t._card.Measure(new Size(t._card.Width, int.MaxValue)).Height;
             offsets[t._position] = off + cardH + Gap;
@@ -269,10 +269,10 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
     {
         if (Width <= 0 || Height <= 0)
             return;
-        int cardW = Math.Max(120, Math.Min(NotificationCard.DefaultWidth, Width - 2 * Margin));
+        int cardW = Math.Max(120, Math.Min(NotificationCard.DefaultWidth, Width - 2 * EdgeInset));
         _card.Width = cardW;
         int cardH = _card.Measure(new Size(cardW, Height)).Height;
-        var (cx, cy) = NotificationLayout.Place(_position, Width, Height, cardW, cardH, Margin, _stackOffset);
+        var (cx, cy) = NotificationLayout.Place(_position, Width, Height, cardW, cardH, EdgeInset, _stackOffset);
         _card.ArrangeOverride(new Rectangle(cx, cy, cardW, cardH));
     }
 
