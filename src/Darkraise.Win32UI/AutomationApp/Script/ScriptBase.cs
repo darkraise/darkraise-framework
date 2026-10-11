@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 using Darkraise.DependencyInjection;
 using Darkraise.Win32UI.Automation;
@@ -359,7 +360,7 @@ public abstract partial class ScriptBase : DarkraisePropertyChangedBase
 
     protected void ShowStatus(string message, params object[] args)
     {
-        var msg = args.Length > 0 ? string.Format(message, args) : message;
+        var msg = args.Length > 0 ? string.Format(CultureInfo.CurrentCulture, message, args) : message;
         ShowStatus(msg);
     }
 

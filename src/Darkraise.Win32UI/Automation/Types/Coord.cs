@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Darkraise.Win32UI.Automation.Types;
 
 /// <summary>
@@ -56,11 +58,11 @@ public readonly struct Coord
     public override string ToString() =>
         _type switch
         {
-            CoordType.Absolute => _value.ToString(),
+            CoordType.Absolute => _value.ToString(CultureInfo.InvariantCulture),
             CoordType.Center => "center",
             CoordType.Fraction => $"{_fraction:F2}f",
             CoordType.Reverse => $"-{_value}",
-            _ => _value.ToString(),
+            _ => _value.ToString(CultureInfo.InvariantCulture),
         };
 }
 

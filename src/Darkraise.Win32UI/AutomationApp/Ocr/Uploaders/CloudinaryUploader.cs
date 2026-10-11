@@ -52,6 +52,6 @@ public class CloudinaryUploader(string apiKey, string apiSecret, string apiUrl, 
     private static string GenerateSignature(string requestParams)
     {
         var hash = SHA1.HashData(Encoding.UTF8.GetBytes(requestParams));
-        return Convert.ToHexString(hash).ToLower();
+        return Convert.ToHexStringLower(hash);
     }
 }

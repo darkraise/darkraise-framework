@@ -239,7 +239,7 @@ public static class OcrFinder
     {
         bool caseInsensitive = false;
         var search = needle;
-        if (search.StartsWith("**i "))
+        if (search.StartsWith("**i ", StringComparison.Ordinal))
         {
             caseInsensitive = true;
             search = search[4..];

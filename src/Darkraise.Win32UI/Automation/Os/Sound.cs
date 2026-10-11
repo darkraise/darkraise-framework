@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
@@ -86,11 +87,25 @@ public static class Sound
         {
             // SVSFlagsAsync = 1; synchronous = 0
             uint flags = async ? 1u : 0u;
-            voiceType.InvokeMember("Speak", BindingFlags.InvokeMethod, binder: null, target: voice, args: [text, flags]);
+            voiceType.InvokeMember(
+                "Speak",
+                BindingFlags.InvokeMethod,
+                binder: null,
+                target: voice,
+                args: [text, flags],
+                culture: CultureInfo.InvariantCulture
+            );
 
             if (!async)
             {
-                voiceType.InvokeMember("WaitUntilDone", BindingFlags.InvokeMethod, binder: null, target: voice, args: [10_000]); // 10-second maximum wait
+                voiceType.InvokeMember(
+                    "WaitUntilDone",
+                    BindingFlags.InvokeMethod,
+                    binder: null,
+                    target: voice,
+                    args: [10_000],
+                    culture: CultureInfo.InvariantCulture
+                ); // 10-second maximum wait
             }
         }
         finally
@@ -115,7 +130,16 @@ public static class Sound
         try
         {
             var result = (float)
-                volume.GetType().InvokeMember("GetMasterVolumeLevelScalar", BindingFlags.InvokeMethod, null, volume, null)!;
+                volume
+                    .GetType()
+                    .InvokeMember(
+                        "GetMasterVolumeLevelScalar",
+                        BindingFlags.InvokeMethod,
+                        null,
+                        volume,
+                        null,
+                        CultureInfo.InvariantCulture
+                    )!;
             return result;
         }
         finally
@@ -138,7 +162,14 @@ public static class Sound
         {
             volume
                 .GetType()
-                .InvokeMember("SetMasterVolumeLevelScalar", BindingFlags.InvokeMethod, null, volume, [level, Guid.Empty]);
+                .InvokeMember(
+                    "SetMasterVolumeLevelScalar",
+                    BindingFlags.InvokeMethod,
+                    null,
+                    volume,
+                    [level, Guid.Empty],
+                    CultureInfo.InvariantCulture
+                );
         }
         finally
         {
@@ -159,7 +190,10 @@ public static class Sound
 
             try
             {
-                var result = (bool)volume.GetType().InvokeMember("GetMute", BindingFlags.InvokeMethod, null, volume, null)!;
+                var result = (bool)
+                    volume
+                        .GetType()
+                        .InvokeMember("GetMute", BindingFlags.InvokeMethod, null, volume, null, CultureInfo.InvariantCulture)!;
                 return result;
             }
             finally
@@ -177,7 +211,16 @@ public static class Sound
 
             try
             {
-                volume.GetType().InvokeMember("SetMute", BindingFlags.InvokeMethod, null, volume, [value, Guid.Empty]);
+                volume
+                    .GetType()
+                    .InvokeMember(
+                        "SetMute",
+                        BindingFlags.InvokeMethod,
+                        null,
+                        volume,
+                        [value, Guid.Empty],
+                        CultureInfo.InvariantCulture
+                    );
             }
             finally
             {
@@ -202,7 +245,14 @@ public static class Sound
                 return (null, null);
 
             // Get default audio endpoint (eRender=0, eConsole=0)
-            var device = enumeratorType.InvokeMember("QueryInterface", BindingFlags.InvokeMethod, null, enumerator, null);
+            var device = enumeratorType.InvokeMember(
+                "QueryInterface",
+                BindingFlags.InvokeMethod,
+                null,
+                enumerator,
+                null,
+                CultureInfo.InvariantCulture
+            );
 
             // Use the IMMDeviceEnumerator::GetDefaultAudioEndpoint method
             // eRender = 0, eConsole = 0
@@ -211,7 +261,8 @@ public static class Sound
                 BindingFlags.InvokeMethod,
                 null,
                 enumerator,
-                [0, 0]
+                [0, 0],
+                CultureInfo.InvariantCulture
             );
 
             Marshal.ReleaseComObject(enumerator);
@@ -233,7 +284,8 @@ public static class Sound
                         0 /* CLSCTX_ALL */
                         ,
                         nint.Zero,
-                    ]
+                    ],
+                    CultureInfo.InvariantCulture
                 );
 
             return (endpoint, volume);

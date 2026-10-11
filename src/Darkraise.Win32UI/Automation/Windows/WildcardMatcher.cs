@@ -26,9 +26,9 @@ public static class WildcardMatcher
             return string.Equals(input, pattern, comparison);
         }
 
-        if ((flags & FindWindowOptions.Regex) != 0 || pattern.StartsWith("**r "))
+        if ((flags & FindWindowOptions.Regex) != 0 || pattern.StartsWith("**r ", StringComparison.Ordinal))
         {
-            var regexPattern = pattern.StartsWith("**r ") ? pattern[4..] : pattern;
+            var regexPattern = pattern.StartsWith("**r ", StringComparison.Ordinal) ? pattern[4..] : pattern;
             var options = (flags & FindWindowOptions.CaseSensitive) != 0 ? RegexOptions.None : RegexOptions.IgnoreCase;
             try
             {
