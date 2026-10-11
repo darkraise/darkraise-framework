@@ -83,7 +83,7 @@ public sealed class ThumbnailStormBenchRow : BenchRow
         EngineRuntime? engine = null;
         try
         {
-            engine = global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions());
+            engine = BenchEngines.Create(new EngineOptions());
             var doc = BuildDocument(engine);
             var renderer = new LayerThumbnailRenderer(doc);
             var ids = doc.CurrentRevision.Root.Children.Select(c => c.Id).ToArray();

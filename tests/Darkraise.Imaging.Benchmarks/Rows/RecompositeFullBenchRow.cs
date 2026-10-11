@@ -91,7 +91,7 @@ public sealed class RecompositeFullBenchRow : BenchRow
         EngineRuntime? engine = null;
         try
         {
-            engine = global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions());
+            engine = BenchEngines.Create(new EngineOptions());
             var doc = BuildDocument(engine);
             // Fully qualified so a host namespace that declares its own RectI cannot capture the name.
             var canvas = new Darkraise.Imaging.Primitives.RectI(0, 0, _width, _height);

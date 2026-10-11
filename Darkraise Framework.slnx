@@ -17,7 +17,6 @@
     <Project Path="src/Darkraise.DataProvider.EFCore.Sqlite/Darkraise.DataProvider.EFCore.Sqlite.csproj" />
     <Project Path="src/Darkraise.DataProvider.EFCore.SqlServer/Darkraise.DataProvider.EFCore.SqlServer.csproj" />
     <Project Path="src/Darkraise.DataProvider.EFCore/Darkraise.DataProvider.EFCore.csproj" />
-    <Project Path="src/Darkraise.Imaging/Darkraise.Imaging.csproj" />
     <Project Path="src/Darkraise.Imaging.Editor/Darkraise.Imaging.Editor.csproj" />
     <Project Path="src/Darkraise.Jobs.EFCore/Darkraise.Jobs.EFCore.csproj" />
     <Project Path="src/Darkraise.Logging.OpenTelemetry/Darkraise.Logging.OpenTelemetry.csproj" />
@@ -35,7 +34,6 @@
     <Project Path="tests/Darkraise.Imaging.Testing/Darkraise.Imaging.Testing.csproj" />
     <Project Path="tests/Darkraise.Imaging.Editor.Testing/Darkraise.Imaging.Editor.Testing.csproj" />
     <Project Path="tests/Darkraise.Imaging.Editor.Tests/Darkraise.Imaging.Editor.Tests.csproj" />
-    <Project Path="tests/Darkraise.Imaging.Tests/Darkraise.Imaging.Tests.csproj" />
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/Darkraise.AutomationHelper/Darkraise.AutomationHelper.csproj" />

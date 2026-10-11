@@ -9,7 +9,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 PROJECT=tests/Darkraise.Imaging.Benchmarks.Runner/Darkraise.Imaging.Benchmarks.Runner.csproj
-EXE=tests/Darkraise.Imaging.Benchmarks.Runner/bin/Release/net10.0/imaging-bench.exe
+EXE=tests/Darkraise.Imaging.Benchmarks.Runner/bin/Release/net10.0-windows/imaging-bench.exe
 
 if ! timeout 1200 dotnet build "$PROJECT" -c Release -v q -nologo; then
   dotnet build-server shutdown >/dev/null 2>&1

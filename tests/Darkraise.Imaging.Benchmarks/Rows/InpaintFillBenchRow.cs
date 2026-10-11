@@ -6,7 +6,7 @@ using Darkraise.Imaging.Ops.Paint.Inpainting;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Selections.Commands;
-using Darkraise.Imaging.Windows;
+using Darkraise.Win32UI.Imaging;
 
 namespace Darkraise.Imaging.Benchmarks.Rows;
 
@@ -55,7 +55,7 @@ public sealed class InpaintFillBenchRow : BenchRow
         EngineRuntime? engine = null;
         try
         {
-            engine = global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions());
+            engine = BenchEngines.Create(new EngineOptions());
             var doc = engine.Documents.OpenAsync(path).GetAwaiter().GetResult().Document;
             var layer = doc.CurrentRevision.Root.Children[0].Id;
             double x = (_width - _hole) / 2.0,
