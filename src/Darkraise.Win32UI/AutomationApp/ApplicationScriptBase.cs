@@ -8,6 +8,7 @@ public abstract class ApplicationScriptBase<[DynamicallyAccessedMembers(Dynamica
     : ScriptBase
     where TApp : AutomationApplicationBase
 {
+    /// <summary>True once the application object has been created for this script.</summary>
     protected bool Initialized { get; set; }
     protected TApp App { get; private set; } = null!;
     protected virtual bool ShouldEnsureAppOpen => true;

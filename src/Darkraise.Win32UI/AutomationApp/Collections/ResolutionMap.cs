@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.AutomationApp.Collections;
 
+/// <summary>Base for a dictionary-backed <see cref="IResolutionMap{T}"/>.</summary>
 public abstract class ResolutionMap<T> : IResolutionMap<T>
 {
     private readonly Dictionary<string, T> _dict = [];

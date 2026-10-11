@@ -20,6 +20,8 @@ public abstract class AutomationApplicationBase(WindowHandle appWnd, Interruptio
     protected virtual IImageMap Images => throw new NotImplementedException();
     protected virtual IResolutionMap<AutoRect> Rectangles => throw new NotImplementedException();
     protected virtual IResolutionMap<AutoPoint> Locations => throw new NotImplementedException();
+
+    /// <summary>The OCR engine used when a call names none.</summary>
     protected OcrEngine DefaultEngine { get; set; } = OcrEngine.Default;
     protected OcrEngines? OcrEngines { get; set; }
     public string Resolution { get; } = resolution;

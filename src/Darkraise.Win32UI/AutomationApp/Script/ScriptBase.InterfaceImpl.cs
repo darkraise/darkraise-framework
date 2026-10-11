@@ -83,6 +83,7 @@ public partial class ScriptBase : IScript
         }
     }
 
+    /// <inheritdoc />
     public void StopScript()
     {
         if (_interruptionTokenSource.IsPaused)
@@ -96,12 +97,14 @@ public partial class ScriptBase : IScript
         return _interruptionTokenSource.PauseAsync();
     }
 
+    /// <inheritdoc />
     public void ResumeScript()
     {
         _interruptionTokenSource.Resume();
         Status = ScriptStatus.Running;
     }
 
+    /// <inheritdoc />
     public void ExitScript(ScriptExitCode exitCode)
     {
         if (IsRunning)

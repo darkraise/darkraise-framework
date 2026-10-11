@@ -1616,6 +1616,7 @@ public abstract partial class Control : IDisposable
         OwnerWindow?.PerformLayout();
     }
 
+    /// <summary>The active theme's tokens.</summary>
     protected static ThemeTokens Tokens => ThemeManager.Current;
 
     /// <summary>

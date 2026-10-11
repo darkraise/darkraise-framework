@@ -12,6 +12,7 @@ public static class ThemeRenderer
 
     // ── Surface drawing ──
 
+    /// <summary>Fills a rounded surface and, when a border colour is given, strokes it.</summary>
     public static void DrawSurface(
         IDrawingContext ctx,
         float x,
@@ -36,6 +37,7 @@ public static class ThemeRenderer
     /// not a variable axis.</summary>
     private static int FontStyle(int fontWeight, bool italic) => (fontWeight >= 600 ? 1 : 0) | (italic ? 2 : 0);
 
+    /// <summary>Draws text in the theme's font.</summary>
     public static void DrawText(
         IDrawingContext ctx,
         string text,
@@ -143,6 +145,7 @@ public static class ThemeRenderer
     // read as a heavy rule next to the Border hairline every other surface uses. Matching the rest of
     // the framework was chosen over the contrast floor: a divider is decorative, and the inconsistency
     // was the more visible defect.
+    /// <summary>Draws a one-pixel divider in the theme's border colour, snapped to a pixel centre.</summary>
     public static void DrawDivider(IDrawingContext ctx, float x1, float y1, float x2, float y2)
     {
         var color = Tokens.Border;
