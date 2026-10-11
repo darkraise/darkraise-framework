@@ -1,5 +1,6 @@
 using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Testing;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Color;

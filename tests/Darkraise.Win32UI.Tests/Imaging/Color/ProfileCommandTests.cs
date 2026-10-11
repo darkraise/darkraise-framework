@@ -5,6 +5,7 @@ using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
 using Darkraise.Imaging.Effects;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Tiles;
 using Darkraise.Imaging.Vector;

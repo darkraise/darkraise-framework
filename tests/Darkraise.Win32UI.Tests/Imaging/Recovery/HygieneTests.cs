@@ -1,6 +1,7 @@
 using Darkraise.Imaging;
 using Darkraise.Imaging.Diagnostics;
 using Darkraise.Imaging.Recovery;
+using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tests.Formats;
 using Xunit;
 

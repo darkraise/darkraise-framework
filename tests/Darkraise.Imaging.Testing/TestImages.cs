@@ -2,12 +2,12 @@ using System.IO.Compression;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Primitives;
 
-namespace Darkraise.Imaging.Tests.Formats;
+namespace Darkraise.Imaging.Testing;
 
 // Test-side image builders. Task 5's WicEncoder does not exist yet, so the round-trip fixtures are
 // produced here from raw bytes: a minimal PNG writer (signature + IHDR + zlib IDAT + IEND with CRC32),
 // a minimal BMP writer, and deterministic seeded pixel generators. WIC parses these as real images.
-internal static class SyntheticImage
+public static class SyntheticImage
 {
     // Opaque BGRA gradient: blue varies along x, green along y, red on the diagonal. Chosen so a
     // transposed or mirrored ingest changes the bytes rather than round-tripping unnoticed.
@@ -89,7 +89,7 @@ internal static class SyntheticImage
     }
 }
 
-internal static class PngBuilder
+public static class PngBuilder
 {
     private const int ColorTypeRgba = 6;
 
@@ -255,7 +255,7 @@ internal static class PngBuilder
     private static ushort ReadU16Le(byte[] d, int off) => (ushort)(d[off] | (d[off + 1] << 8));
 }
 
-internal static class BmpBuilder
+public static class BmpBuilder
 {
     // Top-down 32-bit BGRA BMP (negative height); pixel bytes are already BGRA so no swap on encode.
     public static byte[] FromBgra8(byte[] bgra, SizeI size)
@@ -300,7 +300,7 @@ internal static class BmpBuilder
     }
 }
 
-internal static class MalformedImages
+public static class MalformedImages
 {
     // Lying header: IHDR declares w x h (used with values over DocumentLimits) but carries no real pixels.
     public static byte[] PngWithDeclaredDims(int w, int h) => PngBuilder.WithDeclaredDims(w, h);
@@ -317,7 +317,7 @@ internal static class MalformedImages
     }
 }
 
-internal static class Crc32
+public static class Crc32
 {
     private static readonly uint[] Table = BuildTable();
 

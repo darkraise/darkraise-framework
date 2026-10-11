@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Gpu;
+using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tests.Formats;
 using Xunit;
 

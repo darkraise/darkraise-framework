@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using Darkraise.Imaging.Formats.Bmp;
 using Darkraise.Imaging.Formats.Ingest;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tiles;
 using Xunit;
 

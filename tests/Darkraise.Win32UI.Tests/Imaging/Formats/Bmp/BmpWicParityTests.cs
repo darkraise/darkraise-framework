@@ -1,4 +1,5 @@
 using Darkraise.Imaging.Formats.Bmp;
+using Darkraise.Imaging.Testing;
 using Darkraise.Win32UI.Imaging;
 using Xunit;
 

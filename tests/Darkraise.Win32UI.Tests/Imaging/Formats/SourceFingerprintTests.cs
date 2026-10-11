@@ -5,6 +5,7 @@ using Darkraise.Imaging.Formats.Dfp;
 using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Gpu;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Testing;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats;

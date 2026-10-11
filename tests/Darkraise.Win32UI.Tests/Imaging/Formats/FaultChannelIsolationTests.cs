@@ -6,6 +6,7 @@ using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Gpu;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Recovery;
+using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tests.Formats;
 using Xunit;
 

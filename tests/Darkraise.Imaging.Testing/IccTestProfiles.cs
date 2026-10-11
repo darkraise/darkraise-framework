@@ -1,8 +1,8 @@
-namespace Darkraise.Imaging.Tests.Color;
+namespace Darkraise.Imaging.Testing;
 
 // Real ICC bytes from the committed LittleCMS-generated fixtures (assets/verification/icc), so the
 // tests parse genuine profiles without a native dependency.
-internal static class IccTestProfiles
+public static class IccTestProfiles
 {
     public static byte[] SRgb() => IccFixtures.Bytes("srgb.icc");
 

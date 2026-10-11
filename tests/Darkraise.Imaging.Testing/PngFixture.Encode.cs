@@ -1,9 +1,9 @@
-namespace Darkraise.Imaging.Tests.Formats.Png;
+namespace Darkraise.Imaging.Testing;
 
 // A reference PNG encoder for every colour type, bit depth and interlace mode, written from the PNG
 // specification. It shares nothing with the engine's filters or its Adam7 table, so the decoder is never
 // tested against its own arithmetic.
-internal static partial class PngFixture
+public static partial class PngFixture
 {
     private static readonly (int X0, int Y0, int Dx, int Dy)[] InterlacePasses =
     [

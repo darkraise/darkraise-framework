@@ -3,47 +3,10 @@ using Darkraise.Imaging.Testing;
 
 namespace Darkraise.Imaging.Tests;
 
-// Runs once at assembly load (a CLR guarantee, independent of the test runner/host), before any test
-// creates an engine. Redirects RecoveryManager.ResolveBaseDirectory's default fallback away from the
-// real recovery root (%LOCALAPPDATA%\<application name>\recovery) so every test engine built WITHOUT an
-// explicit RecoveryDirectory (e.g. most of AtomicSaveTests) lands in a per-process temp dir instead of contending with other test
-// runs — and with a real user profile — on the shared recovery root's startup sweep. Tests that pass an
-// explicit RecoveryDirectory (the crash/recovery suites) are unaffected: that branch still wins.
+// Runs once at assembly load, before any test creates an engine: every engine built without an explicit
+// RecoveryDirectory lands in a per-process temp directory instead of the real recovery root.
 internal static class TestRecoveryRootInitializer
 {
-    private static string? s_root;
-
     [ModuleInitializer]
-    internal static void RedirectRecoveryRoot()
-    {
-        // Before the redirect below overwrites DARKRAISE_IMAGING_RECOVERY_ROOT: the sweep captures the variable as
-        // this process inherited it, and that inherited value is the one that can name a store that is
-        // not ours to delete. This is the backstop for the paths ProcessExit never reaches — a test host
-        // killed outright leaves its root behind.
-        TempHygiene.SweepInBackground(TempHygieneOptions.Default);
-
-        string root = Path.Combine(Path.GetTempPath(), "darkraise-imaging-test-recovery", Guid.NewGuid().ToString("N"));
-        Environment.SetEnvironmentVariable("DARKRAISE_IMAGING_RECOVERY_ROOT", root);
-
-        // Unconditional, so this process is the only one that ever sets or deletes `root`: nothing else runs this
-        // initializer, and this suite starts no child process that could inherit the variable.
-        s_root = root;
-        AppDomain.CurrentDomain.ProcessExit += static (_, _) => TryDeleteOwnRoot();
-    }
-
-    /// <summary>
-    /// Best-effort, and silent by design: a test run must not fail — or print — over a scratch directory
-    /// it could not remove at exit. Whatever this misses, the next run's sweep collects.
-    /// </summary>
-    private static void TryDeleteOwnRoot()
-    {
-        if (s_root is not { Length: > 0 } root)
-            return;
-        try
-        {
-            if (Directory.Exists(root))
-                Directory.Delete(root, recursive: true);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-    }
+    internal static void RedirectRecoveryRoot() => TestRecoveryRoot.Redirect();
 }

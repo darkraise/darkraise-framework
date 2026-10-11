@@ -1,14 +1,12 @@
-using Darkraise.Imaging.Testing;
-
-namespace Darkraise.Imaging.Tests.Color;
+namespace Darkraise.Imaging.Testing;
 
 /// <summary>
 /// The committed ICC profiles under <c>assets/verification/icc</c>, generated once by LittleCMS
 /// (see that folder's README).
 /// </summary>
-internal static class IccFixtures
+public static class IccFixtures
 {
-    internal static IReadOnlyList<string> All { get; } =
+    public static IReadOnlyList<string> All { get; } =
     [
         "srgb.icc",
         "gamma-1.8.icc",
@@ -37,9 +35,9 @@ internal static class IccFixtures
         "bad-colorspace.icc",
     ];
 
-    internal static string Directory() => VerificationAssets.Path("icc");
+    public static string Directory() => VerificationAssets.Path("icc");
 
-    internal static string Path(string name) => System.IO.Path.Combine(Directory(), name);
+    public static string Path(string name) => System.IO.Path.Combine(Directory(), name);
 
-    internal static byte[] Bytes(string name) => File.ReadAllBytes(Path(name));
+    public static byte[] Bytes(string name) => File.ReadAllBytes(Path(name));
 }

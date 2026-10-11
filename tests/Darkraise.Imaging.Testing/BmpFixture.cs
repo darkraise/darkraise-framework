@@ -1,10 +1,10 @@
 using System.Buffers.Binary;
 
-namespace Darkraise.Imaging.Tests.Formats.Bmp;
+namespace Darkraise.Imaging.Testing;
 
 // Builds .bmp files field by field for the managed reader's tests: any header size, bit count and
 // compression, with the palette and colour masks placed where each header version keeps them.
-internal static class BmpFixture
+public static class BmpFixture
 {
     // A 12-byte header is the OS/2 core header (16-bit size fields, no compression field). Masks follow a
     // 40-byte header as extra bytes; a larger header holds as many of them as fit from header offset 40.

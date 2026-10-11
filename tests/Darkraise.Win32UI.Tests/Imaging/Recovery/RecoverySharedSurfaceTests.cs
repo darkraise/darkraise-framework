@@ -7,6 +7,7 @@ using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Dfp;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Recovery;
+using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tests.Formats;
 using Darkraise.Imaging.Tiles;
 using Darkraise.Imaging.Transforms;
