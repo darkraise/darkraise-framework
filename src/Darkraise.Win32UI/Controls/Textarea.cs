@@ -417,7 +417,7 @@ public class Textarea : TextBox, IScrollable
     /// Paints the translucent <see cref="Darkraise.Win32UI.Theming.ThemeTokens.SelectionFill"/> rectangle for one visual line's
     /// selected run, behind the glyphs — the caller draws the line's text exactly once, on top.
     /// </summary>
-    internal void PaintLineSelection(
+    internal static void PaintLineSelection(
         IDrawingContext ctx,
         string line,
         int lineStart,

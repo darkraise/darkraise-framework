@@ -2,7 +2,8 @@ namespace Darkraise.Win32UI.Controls;
 
 public partial class NodeGraph
 {
-    internal GraphPoint NodeCentre(GraphNode node) => new(node.X + node.EffectiveWidth / 2f, node.Y + node.EffectiveHeight / 2f);
+    internal static GraphPoint NodeCentre(GraphNode node) =>
+        new(node.X + node.EffectiveWidth / 2f, node.Y + node.EffectiveHeight / 2f);
 
     /// <summary>
     /// The side a perimeter endpoint routes from: the outward normal's dominant axis. Ties go to
@@ -105,7 +106,7 @@ public partial class NodeGraph
     /// <summary>A synthetic handle standing for "anywhere on the perimeter" of a perimeter node, so
     /// the connection state machine — which pins a source handle — can start from one. The visible
     /// compass grips are separate; this is the ungripped fallback a reconnect pins to.</summary>
-    internal GraphHandle PerimeterGripFor(GraphNode node, HandleKind kind) =>
+    internal static GraphHandle PerimeterGripFor(GraphNode node, HandleKind kind) =>
         new()
         {
             Id = kind == HandleKind.Source ? "perimeter-out" : "perimeter-in",
@@ -167,10 +168,10 @@ public partial class NodeGraph
 
     /// <summary>Where a grip sits: the outline point in its compass direction.</summary>
     [Darkraise.Win32UI.Theming.ThemeExempt("a far-away aim point along each compass axis - geometry, not themed chrome")]
-    internal GraphPoint GripPosition(GraphNode node, GraphHandle grip) => PerimeterPoint(node, grip.Side);
+    internal static GraphPoint GripPosition(GraphNode node, GraphHandle grip) => PerimeterPoint(node, grip.Side);
 
     [Darkraise.Win32UI.Theming.ThemeExempt("a far-away aim point along each compass axis - geometry, not themed chrome")]
-    internal GraphPoint PerimeterPoint(GraphNode node, HandleSide side)
+    internal static GraphPoint PerimeterPoint(GraphNode node, HandleSide side)
     {
         float w = node.EffectiveWidth;
         float h = node.EffectiveHeight;

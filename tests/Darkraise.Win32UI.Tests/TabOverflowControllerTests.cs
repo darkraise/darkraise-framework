@@ -57,7 +57,7 @@ public class TabOverflowControllerTests
             new Rectangle(400, 0, 100, 40),
         };
 
-        var hidden = c.GetHiddenTabIndices(bounds, stripLeft: 0, stripWidth: 300);
+        var hidden = TabOverflowController.GetHiddenTabIndices(bounds, stripLeft: 0, stripWidth: 300);
 
         Assert.Contains(3, hidden);
         Assert.Contains(4, hidden);
@@ -76,7 +76,7 @@ public class TabOverflowControllerTests
             new Rectangle(0, 100, 120, 40), // starts at the bottom edge -> scrolled out
         };
 
-        var hidden = c.GetHiddenTabIndices(bounds, stripAlongStart: 0, stripAlongSize: 100, isVertical: true);
+        var hidden = TabOverflowController.GetHiddenTabIndices(bounds, stripAlongStart: 0, stripAlongSize: 100, isVertical: true);
 
         Assert.Contains(2, hidden);
         Assert.DoesNotContain(0, hidden);

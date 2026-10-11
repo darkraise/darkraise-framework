@@ -125,7 +125,7 @@ public class Animate : ContainerControl, IFrameTickable, IVisualEffect
     }
 
     /// <summary>Apply opacity/scale effects AFTER children are painted.</summary>
-    internal void ApplyAnimationPostEffects(IDrawingContext ctx, float w, float h)
+    internal static void ApplyAnimationPostEffects(IDrawingContext ctx, float w, float h)
     {
         // No post-effects — Pulse and Ping now use transforms (opacity/scale), not overlays
     }

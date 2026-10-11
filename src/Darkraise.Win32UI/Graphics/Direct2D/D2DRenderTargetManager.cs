@@ -144,7 +144,7 @@ internal sealed class D2DRenderTargetManager : IDisposable
     }
 
     /// <summary>Check if device is lost and needs recreation.</summary>
-    public bool CheckDeviceLost(int endDrawHr)
+    public static bool CheckDeviceLost(int endDrawHr)
     {
         return endDrawHr == D2DErrors.D2DERR_RECREATE_TARGET;
     }

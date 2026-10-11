@@ -471,9 +471,9 @@ public class TextBox : Control, IFrameTickable
                 return;
             _isBusy = value;
             if (value)
-                _busySpinner.Start(this);
+                BusySpinner.Start(this);
             else
-                _busySpinner.Stop(this);
+                BusySpinner.Stop(this);
             Invalidate();
         }
     }
@@ -483,7 +483,7 @@ public class TextBox : Control, IFrameTickable
     /// <see cref="AdornedInput"/>) can inset an affix by the same amount, keeping the affix aligned
     /// with where the text sits. Density-tracked via <see cref="Control.Tokens"/>.
     /// </summary>
-    internal int InnerTextPadding => Tokens.SpacingSm + 1;
+    internal static int InnerTextPadding => Tokens.SpacingSm + 1;
 
     /// <summary>The clear button is shown only when enabled, editable, the field has text, and no
     /// busy spinner occupies the suffix slot (the spinner replaces it, text-input.md Busy row).</summary>
@@ -1088,7 +1088,7 @@ public class TextBox : Control, IFrameTickable
         // Visual-node controls have no HWND to trigger registration earlier — lazily register the
         // first time OwnerWindow/FrameScheduler become available (Button's busy hook).
         if (_isBusy)
-            _busySpinner.Start(this);
+            BusySpinner.Start(this);
     }
 
     void IFrameTickable.OnFrameTick(float deltaMs)
@@ -1539,7 +1539,7 @@ public class TextBox : Control, IFrameTickable
 
     protected override void OnDisposing()
     {
-        _busySpinner.Stop(this);
+        BusySpinner.Stop(this);
         ReleaseCaretBlinker();
         DestroyEditResources();
     }

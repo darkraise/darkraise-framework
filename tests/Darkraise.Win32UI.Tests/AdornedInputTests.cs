@@ -109,7 +109,7 @@ public class AdornedInputTests
         adorned.IsVisualNode = true; // drive layout headlessly (no HWND)
         adorned.ArrangeOverride(new Darkraise.Win32UI.Layout.Rectangle(0, 0, 240, ThemeManager.Current.ControlHeight));
 
-        var inset = adorned.InputBox.InnerTextPadding; // affix sits exactly where the text sits
+        var inset = TextBox.InnerTextPadding; // affix sits exactly where the text sits
         Assert.Equal(inset, prefix.X); // leading glyph inset from the rounded corner
         Assert.Equal(240 - inset - suffix.Width, suffix.X); // trailing glyph inset symmetrically
     }
@@ -135,7 +135,7 @@ public class AdornedInputTests
             SuffixFillsEdge = true,
         };
 
-        var inset = adorned.InputBox.InnerTextPadding;
+        var inset = TextBox.InnerTextPadding;
         Assert.Equal(inset, adorned.Padding.Left);
         Assert.Equal(0, adorned.Padding.Right);
 
@@ -162,7 +162,7 @@ public class AdornedInputTests
         {
             Prefix = new Panel { Width = 10, Height = 10 },
         };
-        var inset = adorned.InputBox.InnerTextPadding;
+        var inset = TextBox.InnerTextPadding;
         Assert.Equal(inset, adorned.Padding.Left); // leading side inset by the textbox inner padding
         Assert.Equal(0, adorned.Padding.Right); // trailing side untouched (no suffix)
     }

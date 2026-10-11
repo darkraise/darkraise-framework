@@ -714,7 +714,7 @@ internal sealed partial class InputRouter
     /// the popup.
     /// </para>
     /// </summary>
-    internal bool BubbleKeyDown(Control? start, int keyCode)
+    internal static bool BubbleKeyDown(Control? start, int keyCode)
     {
         for (var c = start; c is not null; c = c.Parent)
             if (c.OnKeyDown(keyCode))

@@ -216,9 +216,9 @@ public class Button : Control, IFrameTickable
                 return;
             _isBusy = value;
             if (value)
-                _busySpinner.Start(this);
+                BusySpinner.Start(this);
             else
-                _busySpinner.Stop(this);
+                BusySpinner.Stop(this);
             Invalidate();
         }
     }
@@ -229,7 +229,7 @@ public class Button : Control, IFrameTickable
         // Visual-node controls have no HWND to trigger registration earlier — lazily register the
         // first time OwnerWindow/FrameScheduler become available, mirroring Spinner's own hook.
         if (_isBusy)
-            _busySpinner.Start(this);
+            BusySpinner.Start(this);
     }
 
     void IFrameTickable.OnFrameTick(float deltaMs)
@@ -240,7 +240,7 @@ public class Button : Control, IFrameTickable
 
     protected override void OnDisposing()
     {
-        _busySpinner.Stop(this);
+        BusySpinner.Stop(this);
         base.OnDisposing();
     }
 
