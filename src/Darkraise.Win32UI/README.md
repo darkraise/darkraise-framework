@@ -13,6 +13,7 @@ dotnet add package Darkraise.Win32UI
 - **90+ themed controls** — buttons, inputs, selects, data grid, tree view, tabs, menus, dialogs, drawers, popovers,
   toasts, charts, calendars, color picker, and a full syntax-highlighting code editor with completion, diagnostics,
   folding, multi-caret and find/replace.
+- **The image engine's Windows backends** — WIC codecs for JPEG, TIFF and GIF and DirectWrite text for the engine in `Darkraise`, enabled with `EngineOptions.UseWindowsImaging()`.
 - **Fluent builder API** — compose views in C# through the static `View` factory, or write them in `.draml` markup and
   let [`Darkraise.Win32UI.Generators`](https://www.nuget.org/packages/Darkraise.Win32UI.Generators) compile them.
 - **Convention-based MVVM** — `FooViewModel` resolves to `FooView`; screens get lifecycle hooks, DI resolution, logging

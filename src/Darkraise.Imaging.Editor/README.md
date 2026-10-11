@@ -4,7 +4,7 @@ The embeddable image editor darkfoto is built on, moved into the framework (spec
 `docs/superpowers/specs/2026-10-06-imaging-editor-design.md`): canvas and rulers, tool rail and tools, options bar,
 the Layers, History, Properties, Color, Adjustments and Develop panels, free transform, content-aware fill, and the
 New, Image Size, Canvas Size, Fill, Rotate, Gradient Editor and Export As dialogs. It references only .NET,
-`Darkraise`, `Darkraise.Win32UI` and `Darkraise.Imaging`, and grants internals only to
+`Darkraise` and `Darkraise.Win32UI`, and grants internals only to
 `Darkraise.Imaging.Editor.Testing` and its own tests. A host's tests reach the editor's internal seams through
 the testing library's drivers.
 

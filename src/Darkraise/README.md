@@ -22,6 +22,7 @@ dotnet add package Darkraise
 | Text | HTML parsing with XPath, INI, EPUB read/write, structured text, encryption |
 | MVVM | `DarkraiseScreen`, `IConductor` / `OneActiveConductor`, `RelayCommand`, `IUIDispatcher` — UI-framework agnostic |
 | Settings and config | `IApplicationSettings<T>`, `IAppConfig<T>` with JSON and INI providers |
+| Imaging | a tiled, layered image engine: documents, layers and history, compositing, colour management, raw develop, `.dfp`, PSD, managed PNG and BMP, text and shapes; the Windows codecs and text come from `Darkraise.Win32UI` |
 
 Also: `ActionResult<T>` / `OperationResult<T>` result types, pagination, debouncing, pause and interruption tokens, and
 Git repository helpers.
