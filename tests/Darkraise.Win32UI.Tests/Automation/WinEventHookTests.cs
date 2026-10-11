@@ -57,7 +57,7 @@ public class WinEventHookTests
     [Fact]
     public void WinEventArgs_RecordProperties()
     {
-        var args = new WinEventArgs(3, (nint)0x12345, 0, 0, 100, 5000);
+        var args = new WinEventInfo(3, (nint)0x12345, 0, 0, 100, 5000);
         Assert.Equal(3u, args.EventType);
         Assert.Equal((nint)0x12345, args.Hwnd);
         Assert.Equal(0, args.ObjectId);
@@ -69,16 +69,16 @@ public class WinEventHookTests
     [Fact]
     public void WinEventArgs_Equality()
     {
-        var a = new WinEventArgs(3, (nint)100, 0, 0, 1, 2);
-        var b = new WinEventArgs(3, (nint)100, 0, 0, 1, 2);
+        var a = new WinEventInfo(3, (nint)100, 0, 0, 1, 2);
+        var b = new WinEventInfo(3, (nint)100, 0, 0, 1, 2);
         Assert.Equal(a, b);
     }
 
     [Fact]
     public void WinEventArgs_Inequality()
     {
-        var a = new WinEventArgs(3, (nint)100, 0, 0, 1, 2);
-        var b = new WinEventArgs(4, (nint)100, 0, 0, 1, 2);
+        var a = new WinEventInfo(3, (nint)100, 0, 0, 1, 2);
+        var b = new WinEventInfo(4, (nint)100, 0, 0, 1, 2);
         Assert.NotEqual(a, b);
     }
 

@@ -3,7 +3,7 @@ using Darkraise.Win32UI.AutomationApp.Images;
 
 namespace Darkraise.Win32UI.AutomationApp.Collections;
 
-public abstract class ImagesCollectionBase : ResolutionBasedCollection<ImageDefinition>, IImagesCollection
+public abstract class ImagesCollectionBase : ResolutionMap<ImageDefinition>, IImageMap
 {
     private static readonly char[] _pathDelimiters = ['\\'];
     protected abstract string ImageRelativePath { get; }

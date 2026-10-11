@@ -68,7 +68,7 @@ public static class Mouse
         ClickCore(MouseButton.Middle, x, y, 1, cancellationToken);
 
     /// <summary>Clicks with the specified button at the specified coordinates.</summary>
-    public static void ClickEx(
+    public static void ClickWith(
         MouseButton button,
         int x,
         int y,

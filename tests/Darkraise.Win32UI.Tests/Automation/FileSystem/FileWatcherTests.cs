@@ -90,7 +90,7 @@ public class FileWatcherTests : IDisposable
     [Fact]
     public async Task Watch_DetectsCreatedFile()
     {
-        var tcs = new TaskCompletionSource<FileWatchEventArgs>();
+        var tcs = new TaskCompletionSource<FileWatchChange>();
         using var watcher = FileWatcher.Watch(_testDir, args => tcs.TrySetResult(args));
 
         var filePath = Path.Combine(_testDir, "test.txt");
@@ -110,7 +110,7 @@ public class FileWatcherTests : IDisposable
         var filePath = Path.Combine(_testDir, "todelete.txt");
         await File.WriteAllTextAsync(filePath, "hello");
 
-        var events = new List<FileWatchEventArgs>();
+        var events = new List<FileWatchChange>();
         using var watcher = FileWatcher.Watch(_testDir, args => events.Add(args));
 
         // Short delay to ensure watcher is ready
@@ -125,7 +125,7 @@ public class FileWatcherTests : IDisposable
     [Fact]
     public async Task Watch_WithFilter_OnlyMatchesFilter()
     {
-        var events = new List<FileWatchEventArgs>();
+        var events = new List<FileWatchChange>();
         using var watcher = FileWatcher.Watch(_testDir, "*.txt", args => events.Add(args));
 
         // Create a .log file (should NOT be detected by *.txt filter)
@@ -143,7 +143,7 @@ public class FileWatcherTests : IDisposable
     [Fact]
     public void FileWatchEventArgs_Properties()
     {
-        var args = new FileWatchEventArgs("/path/to/file.txt", "file.txt", FileWatchChangeType.Created);
+        var args = new FileWatchChange("/path/to/file.txt", "file.txt", FileWatchChangeType.Created);
         Assert.Equal("/path/to/file.txt", args.FullPath);
         Assert.Equal("file.txt", args.Name);
         Assert.Equal(FileWatchChangeType.Created, args.ChangeType);

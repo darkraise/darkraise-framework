@@ -191,7 +191,7 @@ public class WindowFinderViewModel : DarkraiseScreen
                 SearchConfig.UseClassName && !string.IsNullOrEmpty(SearchConfig.ClassName) ? SearchConfig.ClassName : null;
             var programName =
                 SearchConfig.UseProgramName && !string.IsNullOrEmpty(SearchConfig.ProgramName) ? SearchConfig.ProgramName : null;
-            var flags = SearchConfig.FindHiddenToo ? FindWindowFlags.HiddenToo : FindWindowFlags.None;
+            var flags = SearchConfig.FindHiddenToo ? FindWindowOptions.HiddenToo : FindWindowOptions.None;
 
             WindowHandle wnd;
 

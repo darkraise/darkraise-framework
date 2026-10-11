@@ -12,24 +12,24 @@ public static class WildcardMatcher
     /// <summary>
     /// Checks if a string matches a pattern with optional wildcards.
     /// </summary>
-    public static bool IsMatch(string? input, string? pattern, FindWindowFlags flags = FindWindowFlags.None)
+    public static bool IsMatch(string? input, string? pattern, FindWindowOptions flags = FindWindowOptions.None)
     {
         if (pattern is null)
             return true;
         if (input is null)
             return false;
 
-        if ((flags & FindWindowFlags.Exact) != 0)
+        if ((flags & FindWindowOptions.Exact) != 0)
         {
             var comparison =
-                (flags & FindWindowFlags.CaseSensitive) != 0 ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+                (flags & FindWindowOptions.CaseSensitive) != 0 ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
             return string.Equals(input, pattern, comparison);
         }
 
-        if ((flags & FindWindowFlags.Regex) != 0 || pattern.StartsWith("**r "))
+        if ((flags & FindWindowOptions.Regex) != 0 || pattern.StartsWith("**r "))
         {
             var regexPattern = pattern.StartsWith("**r ") ? pattern[4..] : pattern;
-            var options = (flags & FindWindowFlags.CaseSensitive) != 0 ? RegexOptions.None : RegexOptions.IgnoreCase;
+            var options = (flags & FindWindowOptions.CaseSensitive) != 0 ? RegexOptions.None : RegexOptions.IgnoreCase;
             try
             {
                 return Regex.IsMatch(input, regexPattern, options, TimeSpan.FromSeconds(1));
@@ -40,7 +40,7 @@ public static class WildcardMatcher
             }
         }
 
-        return WildcardMatch(input, pattern, (flags & FindWindowFlags.CaseSensitive) != 0);
+        return WildcardMatch(input, pattern, (flags & FindWindowOptions.CaseSensitive) != 0);
     }
 
     static bool WildcardMatch(string input, string pattern, bool caseSensitive)

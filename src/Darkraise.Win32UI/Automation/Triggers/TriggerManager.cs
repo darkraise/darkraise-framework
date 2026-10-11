@@ -81,7 +81,7 @@ public sealed class TriggerManager : IDisposable
     }
 
     /// <summary>Adds an autotext trigger.</summary>
-    public AutotextTrigger AddAutotext(string text, string replacement, AutotextFlags flags = AutotextFlags.None)
+    public AutotextTrigger AddAutotext(string text, string replacement, AutotextOptions flags = AutotextOptions.None)
     {
         var trigger = new AutotextTrigger(text, replacement, flags);
         lock (_triggerLock)
@@ -90,7 +90,7 @@ public sealed class TriggerManager : IDisposable
     }
 
     /// <summary>Adds an autotext trigger with action.</summary>
-    public AutotextTrigger AddAutotext(string text, Action action, AutotextFlags flags = AutotextFlags.None)
+    public AutotextTrigger AddAutotext(string text, Action action, AutotextOptions flags = AutotextOptions.None)
     {
         var trigger = new AutotextTrigger(text, action, flags);
         lock (_triggerLock)
@@ -312,7 +312,7 @@ public sealed class TriggerManager : IDisposable
                 }
                 else if (IsPostfixKey(data.Key))
                 {
-                    CheckAutotextTriggers(autotextSnapshot, AutotextPostfix.Char);
+                    CheckAutotextTriggers(autotextSnapshot, AutotextPostfix.Character);
                     CheckAutotextTriggers(autotextSnapshot, AutotextPostfix.Key);
                 }
                 else if (data.Key is KeyCode.Back)
@@ -360,7 +360,7 @@ public sealed class TriggerManager : IDisposable
                 continue;
 
             var comparison =
-                (trigger.Flags & AutotextFlags.MatchCase) != 0 ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+                (trigger.Flags & AutotextOptions.MatchCase) != 0 ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
 
             if (typed.EndsWith(trigger.Text, comparison))
             {
@@ -373,7 +373,7 @@ public sealed class TriggerManager : IDisposable
                     _typedChars.Clear();
                 _actionQueue.Enqueue(() =>
                 {
-                    if ((flags & AutotextFlags.DontErase) == 0)
+                    if ((flags & AutotextOptions.DontErase) == 0)
                     {
                         for (int i = 0; i < text.Length; i++)
                             Keyboard.Press(KeyCode.Back);
@@ -473,10 +473,10 @@ public sealed class TriggerManager : IDisposable
             {
                 (WindowTriggerEvent.Active, NativeConstants.EVENT_SYSTEM_FOREGROUND) => true,
                 (WindowTriggerEvent.ActiveOnce, NativeConstants.EVENT_SYSTEM_FOREGROUND) => true,
-                (WindowTriggerEvent.ActiveNew, NativeConstants.EVENT_SYSTEM_FOREGROUND) => true,
+                (WindowTriggerEvent.ActiveCreated, NativeConstants.EVENT_SYSTEM_FOREGROUND) => true,
                 (WindowTriggerEvent.Visible, NativeConstants.EVENT_OBJECT_SHOW) => true,
                 (WindowTriggerEvent.VisibleOnce, NativeConstants.EVENT_OBJECT_SHOW) => true,
-                (WindowTriggerEvent.VisibleNew, NativeConstants.EVENT_OBJECT_SHOW) => true,
+                (WindowTriggerEvent.VisibleCreated, NativeConstants.EVENT_OBJECT_SHOW) => true,
                 (WindowTriggerEvent.NameChanged, NativeConstants.EVENT_OBJECT_NAMECHANGE) => true,
                 (WindowTriggerEvent.Destroyed, NativeConstants.EVENT_OBJECT_DESTROY) => true,
                 _ => false,

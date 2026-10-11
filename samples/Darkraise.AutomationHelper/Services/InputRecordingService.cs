@@ -246,7 +246,7 @@ public sealed class InputRecordingService : IInputRecordingService
 
     // WinEventHook fires on the UI thread (WINEVENT_OUTOFCONTEXT), so no
     // queuing needed — we process directly here.
-    void OnForegroundChanged(WinEventArgs args)
+    void OnForegroundChanged(WinEventInfo args)
     {
         if (!IsRecording || IsPaused)
             return;

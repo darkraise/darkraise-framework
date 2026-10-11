@@ -14,7 +14,7 @@ public enum WindowTriggerEvent
     ActiveOnce,
 
     /// <summary>Fires when a new window matching the criteria is created and activated.</summary>
-    ActiveNew,
+    ActiveCreated,
 
     /// <summary>Fires when the window becomes visible.</summary>
     Visible,
@@ -23,7 +23,7 @@ public enum WindowTriggerEvent
     VisibleOnce,
 
     /// <summary>Fires when a new matching window becomes visible.</summary>
-    VisibleNew,
+    VisibleCreated,
 
     /// <summary>Fires when the window name changes.</summary>
     NameChanged,

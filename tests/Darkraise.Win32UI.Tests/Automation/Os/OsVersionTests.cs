@@ -49,14 +49,14 @@ public class OsVersionTests
     public void MinVersions_AreMonotonicallyOrdered()
     {
         // Higher version checks imply all lower version checks
-        if (OsVersion.MinWin11_24H2)
+        if (OsVersion.MinWin11V24H2)
         {
-            Assert.True(OsVersion.MinWin11_23H2);
-            Assert.True(OsVersion.MinWin11_22H2);
+            Assert.True(OsVersion.MinWin11V23H2);
+            Assert.True(OsVersion.MinWin11V22H2);
             Assert.True(OsVersion.MinWin11);
-            Assert.True(OsVersion.MinWin10_1903);
-            Assert.True(OsVersion.MinWin10_1809);
-            Assert.True(OsVersion.MinWin10_1607);
+            Assert.True(OsVersion.MinWin10V1903);
+            Assert.True(OsVersion.MinWin10V1809);
+            Assert.True(OsVersion.MinWin10V1607);
             Assert.True(OsVersion.MinWin10);
         }
         else if (OsVersion.MinWin11)

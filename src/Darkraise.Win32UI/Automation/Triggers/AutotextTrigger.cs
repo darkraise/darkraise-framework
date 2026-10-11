@@ -4,7 +4,7 @@ namespace Darkraise.Win32UI.Automation.Triggers;
 /// Autotext trigger flags.
 /// </summary>
 [Flags]
-public enum AutotextFlags
+public enum AutotextOptions
 {
     None = 0,
 
@@ -24,7 +24,7 @@ public enum AutotextFlags
 public enum AutotextPostfix
 {
     /// <summary>Trigger after typing the text followed by a non-alphanumeric character.</summary>
-    Char,
+    Character,
 
     /// <summary>Trigger after typing the text followed by a specific key (e.g., Tab, Space).</summary>
     Key,
@@ -48,10 +48,10 @@ public sealed class AutotextTrigger
     public Action? Action { get; }
 
     /// <summary>Trigger flags.</summary>
-    public AutotextFlags Flags { get; set; }
+    public AutotextOptions Flags { get; set; }
 
     /// <summary>Postfix behavior.</summary>
-    public AutotextPostfix Postfix { get; set; } = AutotextPostfix.Char;
+    public AutotextPostfix Postfix { get; set; } = AutotextPostfix.Character;
 
     /// <summary>Optional scope.</summary>
     public TriggerScope? Scope { get; set; }
@@ -59,14 +59,14 @@ public sealed class AutotextTrigger
     /// <summary>Whether the trigger is enabled.</summary>
     public bool Enabled { get; set; } = true;
 
-    public AutotextTrigger(string text, string replacement, AutotextFlags flags = AutotextFlags.None)
+    public AutotextTrigger(string text, string replacement, AutotextOptions flags = AutotextOptions.None)
     {
         Text = text;
         Replacement = replacement;
         Flags = flags;
     }
 
-    public AutotextTrigger(string text, Action action, AutotextFlags flags = AutotextFlags.None)
+    public AutotextTrigger(string text, Action action, AutotextOptions flags = AutotextOptions.None)
     {
         Text = text;
         Replacement = "";

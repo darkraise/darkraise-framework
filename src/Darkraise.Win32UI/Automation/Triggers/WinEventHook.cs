@@ -31,7 +31,7 @@ public sealed class WinEventHook : IDisposable
     public static WinEventHook Hook(
         uint eventMin,
         uint eventMax,
-        Action<WinEventArgs> callback,
+        Action<WinEventInfo> callback,
         uint processId = 0,
         uint threadId = 0
     )
@@ -40,7 +40,7 @@ public sealed class WinEventHook : IDisposable
 
         WinEventProc proc = (hHook, eventType, hwnd, objectId, childId, threadIdArg, time) =>
         {
-            callback(new WinEventArgs(eventType, hwnd, objectId, childId, threadIdArg, time));
+            callback(new WinEventInfo(eventType, hwnd, objectId, childId, threadIdArg, time));
         };
 
         var hook = NativeMethods.SetWinEventHook(
@@ -67,11 +67,11 @@ public sealed class WinEventHook : IDisposable
     }
 
     /// <summary>Hooks the foreground window change event.</summary>
-    public static WinEventHook HookForeground(Action<WinEventArgs> callback) =>
+    public static WinEventHook HookForeground(Action<WinEventInfo> callback) =>
         Hook(NativeConstants.EVENT_SYSTEM_FOREGROUND, NativeConstants.EVENT_SYSTEM_FOREGROUND, callback);
 
     /// <summary>Hooks the window name change event.</summary>
-    public static WinEventHook HookNameChange(Action<WinEventArgs> callback) =>
+    public static WinEventHook HookNameChange(Action<WinEventInfo> callback) =>
         Hook(NativeConstants.EVENT_OBJECT_NAMECHANGE, NativeConstants.EVENT_OBJECT_NAMECHANGE, callback);
 
     /// <summary>Unhooks the event.</summary>
@@ -96,7 +96,7 @@ public sealed class WinEventHook : IDisposable
 /// <param name="ChildId">Child ID within the object.</param>
 /// <param name="ThreadId">Thread that triggered the event.</param>
 /// <param name="Time">Event time in milliseconds.</param>
-public record WinEventArgs(uint EventType, nint Hwnd, int ObjectId, int ChildId, uint ThreadId, uint Time);
+public record WinEventInfo(uint EventType, nint Hwnd, int ObjectId, int ChildId, uint ThreadId, uint Time);
 
 /// <summary>
 /// Named constants for common WinEvent types.

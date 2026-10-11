@@ -17,9 +17,9 @@ public abstract class AutomationApplicationBase(WindowHandle appWnd, Interruptio
 
     public WindowHandle AppWnd { get; protected set; } = appWnd;
     protected InterruptionToken Token { get; } = interruptionToken;
-    protected virtual IImagesCollection Images => throw new NotImplementedException();
-    protected virtual IResolutionBasedCollection<AutoRect> Rectangles => throw new NotImplementedException();
-    protected virtual IResolutionBasedCollection<AutoPoint> Locations => throw new NotImplementedException();
+    protected virtual IImageMap Images => throw new NotImplementedException();
+    protected virtual IResolutionMap<AutoRect> Rectangles => throw new NotImplementedException();
+    protected virtual IResolutionMap<AutoPoint> Locations => throw new NotImplementedException();
     protected OcrEngine DefaultEngine = OcrEngine.Default;
     protected OcrEngines? OcrEngines { get; set; }
     public string Resolution { get; } = resolution;

@@ -11,7 +11,7 @@ public sealed class ChildWindowFinder
     readonly string? _name;
     readonly string? _className;
     readonly int? _controlId;
-    readonly FindWindowFlags _flags;
+    readonly FindWindowOptions _flags;
     readonly Func<WindowHandle, bool>? _also;
 
     public ChildWindowFinder(
@@ -19,7 +19,7 @@ public sealed class ChildWindowFinder
         string? name = null,
         string? className = null,
         int? controlId = null,
-        FindWindowFlags flags = FindWindowFlags.None,
+        FindWindowOptions flags = FindWindowOptions.None,
         Func<WindowHandle, bool>? also = null
     )
     {
@@ -72,7 +72,7 @@ public sealed class ChildWindowFinder
 
     bool Matches(WindowHandle w)
     {
-        if ((_flags & FindWindowFlags.HiddenToo) == 0 && !w.IsVisible)
+        if ((_flags & FindWindowOptions.HiddenToo) == 0 && !w.IsVisible)
             return false;
 
         if (_name is not null && !WildcardMatcher.IsMatch(w.Name, _name, _flags))

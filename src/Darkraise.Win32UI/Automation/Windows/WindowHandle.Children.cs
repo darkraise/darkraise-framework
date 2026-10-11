@@ -12,7 +12,7 @@ public readonly partial struct WindowHandle
         string? name = null,
         string? className = null,
         int? controlId = null,
-        FindWindowFlags flags = FindWindowFlags.None,
+        FindWindowOptions flags = FindWindowOptions.None,
         Func<WindowHandle, bool>? also = null
     )
     {
@@ -26,7 +26,7 @@ public readonly partial struct WindowHandle
     public WindowHandle[] ChildAll(
         string? name = null,
         string? className = null,
-        FindWindowFlags flags = FindWindowFlags.None,
+        FindWindowOptions flags = FindWindowOptions.None,
         Func<WindowHandle, bool>? also = null
     )
     {

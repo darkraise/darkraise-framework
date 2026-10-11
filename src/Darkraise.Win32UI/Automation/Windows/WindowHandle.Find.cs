@@ -19,7 +19,7 @@ public readonly partial struct WindowHandle
         string? name = null,
         string? className = null,
         string? programName = null,
-        FindWindowFlags flags = FindWindowFlags.None,
+        FindWindowOptions flags = FindWindowOptions.None,
         Func<WindowHandle, bool>? also = null
     )
     {
@@ -34,7 +34,7 @@ public readonly partial struct WindowHandle
         string? name = null,
         string? className = null,
         string? programName = null,
-        FindWindowFlags flags = FindWindowFlags.None,
+        FindWindowOptions flags = FindWindowOptions.None,
         Func<WindowHandle, bool>? also = null
     )
     {
@@ -57,7 +57,7 @@ public readonly partial struct WindowHandle
         string? name = null,
         string? className = null,
         string? programName = null,
-        FindWindowFlags flags = FindWindowFlags.None,
+        FindWindowOptions flags = FindWindowOptions.None,
         Func<WindowHandle, bool>? also = null,
         CancellationToken cancellationToken = default
     )

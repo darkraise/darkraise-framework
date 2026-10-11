@@ -20,7 +20,7 @@ public sealed class UIElementFinder
     ElementState? _stateMask;
     ElementState? _stateValue;
     int _maxDepth = 20;
-    FindWindowFlags _matchFlags;
+    FindWindowOptions _matchFlags;
 
     public UIElementFinder(WindowHandle window)
     {
@@ -64,7 +64,7 @@ public sealed class UIElementFinder
     }
 
     /// <summary>Set matching flags (case-sensitive, regex, etc.).</summary>
-    public UIElementFinder MatchFlags(FindWindowFlags flags)
+    public UIElementFinder MatchFlags(FindWindowOptions flags)
     {
         _matchFlags = flags;
         return this;

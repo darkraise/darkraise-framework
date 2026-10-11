@@ -3,7 +3,7 @@ namespace Darkraise.Win32UI.Automation.Screen;
 /// <summary>
 /// Capture method selection for screen/window capture.
 /// </summary>
-public enum CaptureFlags
+public enum CaptureOptions
 {
     /// <summary>Default capture using BitBlt from screen DC.</summary>
     Default,

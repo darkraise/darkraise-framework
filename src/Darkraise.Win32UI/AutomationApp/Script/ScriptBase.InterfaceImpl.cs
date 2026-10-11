@@ -63,7 +63,7 @@ public partial class ScriptBase : IScript
                 var errorMessage =
                     $"Resolution not supported!\r\nDetected resolution: {currentResolution}\r\nSupported resolution:\r\n{supportedResolutions}";
                 Logger.Error(new AutomationException(errorMessage), errorMessage);
-                Exit(ScriptExitCode.AutoOnFailed);
+                ExitScript(ScriptExitCode.AutoOnFailed);
                 return;
             }
             else
@@ -79,14 +79,14 @@ public partial class ScriptBase : IScript
         catch (Exception ex)
         {
             Logger.Error(ex);
-            Exit(ScriptExitCode.AutoOnFailed);
+            ExitScript(ScriptExitCode.AutoOnFailed);
         }
     }
 
-    public void Stop()
+    public void StopScript()
     {
         if (_interruptionTokenSource.IsPaused)
-            Resume();
+            ResumeScript();
         _interruptionTokenSource.Cancel();
     }
 
@@ -96,16 +96,16 @@ public partial class ScriptBase : IScript
         return _interruptionTokenSource.PauseAsync();
     }
 
-    public void Resume()
+    public void ResumeScript()
     {
         _interruptionTokenSource.Resume();
         Status = ScriptStatus.Running;
     }
 
-    public void Exit(ScriptExitCode exitCode)
+    public void ExitScript(ScriptExitCode exitCode)
     {
         if (IsRunning)
-            Stop();
+            StopScript();
         _innerTask?.Wait();
         _triggers.Stop();
         _triggers.Dispose();

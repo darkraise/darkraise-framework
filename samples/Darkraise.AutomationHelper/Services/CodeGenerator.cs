@@ -222,7 +222,7 @@ public class CodeGenerator : ICodeGenerator
         var programName =
             config.UseProgramName && !string.IsNullOrEmpty(config.ProgramName) ? $"\"{EscapeString(config.ProgramName)}\"" : null;
 
-        var flags = config.FindHiddenToo ? "FindWindowFlags.HiddenToo" : null;
+        var flags = config.FindHiddenToo ? "FindWindowOptions.HiddenToo" : null;
 
         switch (format)
         {
@@ -273,7 +273,7 @@ public class CodeGenerator : ICodeGenerator
             var ctrlId =
                 controlConfig.UseControlId && controlConfig.ControlId.HasValue ? controlConfig.ControlId.Value.ToString() : null;
 
-            var ctrlFlags = controlConfig.FindHiddenToo ? "FindWindowFlags.HiddenToo" : null;
+            var ctrlFlags = controlConfig.FindHiddenToo ? "FindWindowOptions.HiddenToo" : null;
 
             var ctrlArgs = BuildWindowArgs([ctrlName, ctrlClassName, ctrlId, ctrlFlags]);
             sb.AppendLine($"var ctrl = wnd.Child({ctrlArgs});");
@@ -318,7 +318,7 @@ public class CodeGenerator : ICodeGenerator
         var programName =
             config.UseProgramName && !string.IsNullOrEmpty(config.ProgramName) ? $"\"{EscapeString(config.ProgramName)}\"" : null;
 
-        var hiddenFlag = config.FindHiddenToo ? ", FindWindowFlags.HiddenToo" : "";
+        var hiddenFlag = config.FindHiddenToo ? ", FindWindowOptions.HiddenToo" : "";
 
         if (programName is not null)
             sb.AppendLine($"var wnd = WindowHandle.Find({name}, {className}, {programName}{hiddenFlag});");

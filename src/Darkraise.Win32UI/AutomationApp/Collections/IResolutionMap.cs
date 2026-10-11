@@ -1,6 +1,6 @@
 namespace Darkraise.Win32UI.AutomationApp.Collections;
 
-public interface IResolutionBasedCollection<T>
+public interface IResolutionMap<T>
 {
     T this[string key] { get; }
     T this[string resolutionKey, string key, bool isFullScreen] { get; }
