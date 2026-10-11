@@ -56,7 +56,7 @@ branch is checked out, and the bug it fixed comes back.
 - A visual-state property setter must invalidate: `Invalidate()` if paint-only, `InvalidateBoxStyle()` if it feeds `ComputeBoxStyle`, plus `RequestHostLayout()` if it changes the measured size. "Only re-renders on hover" means a setter is missing this.
 - Hit-testing returns the deepest hit-visible control and does not bubble. Display-only children over an interactive parent get `IsHitTestVisible = false`.
 - Theme changes reach HWND-owning controls only. A host that manually attaches a persistent visual-node subtree overrides `OnThemeChanged`: `base` first, then `RefreshThemeTree(hostedRoot)`.
-- `Stack`/`Inline.Wrap` is a no-op; real wrapping is `WrapPanel` (`FlowLayout`).
+- `StackPanel`/`Inline.Wrap` is a no-op; real wrapping is `WrapPanel` (`FlowLayout`).
 - Explicit `Width`/`Height` beats a stretching parent (`HasExplicitWidth`/`HasExplicitHeight`).
 - A control that changes its own desired size walks to the render host and calls `PerformLayout()`; `Invalidate()` only repaints.
 - Boolean `BoxStyle` toggles use `InvalidateBoxStyle(animate: false)`.
@@ -123,6 +123,7 @@ branch is checked out, and the bug it fixed comes back.
 - **`Nullable enable`** in all `.csproj` files; **`ImplicitUsings enable`** and **`LangVersion latest`** in all except a few outliers (the source generator omits `ImplicitUsings`; `Darkraise.Tests` and `Darkraise.Win32UI.Tests` omit `LangVersion`)
 - **File-scoped namespaces** throughout (no block-scoped namespaces)
 - **`AllowUnsafeBlocks`** only in projects doing native/Direct2D/COM interop: `Darkraise`, `Darkraise.Win32UI`, and the `Win32UIDemo` / `AutomationHelper` samples
+- **`TreatWarningsAsErrors` and `AnalysisLevel=latest-recommended`** in `Darkraise`, `Darkraise.Win32UI`, the imaging projects and the Imaging editor; count what a change adds with `tools/warnings.sh core|win32ui`.
 
 ## Project Architecture
 
