@@ -197,7 +197,7 @@ public static class HistoryPanelView
             var tokens = itemContext.Tokens;
             var bounds = itemContext.Bounds;
 
-            ThemeRenderer.Instance.DrawText(
+            ThemeRenderer.DrawText(
                 ctx,
                 itemContext.Text,
                 row.IsFuture ? tokens.ForegroundSubtle : itemContext.Foreground,

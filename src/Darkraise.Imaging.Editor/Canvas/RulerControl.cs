@@ -56,7 +56,7 @@ public sealed class RulerControl : Control
     public static int ThicknessFor(SizeI canvas)
     {
         int largest = Math.Max(FourDigits, Math.Max(canvas.Width, canvas.Height));
-        var measured = ThemeRenderer.Instance.MeasureText(
+        var measured = ThemeRenderer.MeasureText(
             largest.ToString(CultureInfo.InvariantCulture),
             LabelSize,
             ThemeManager.Current.FontWeightNormal

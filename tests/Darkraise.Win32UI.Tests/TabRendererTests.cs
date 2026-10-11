@@ -272,7 +272,6 @@ public class TabRendererTests
             CloseHoverIndex = closeHoverIndex,
             HasKeyboardFocus = focusIndex >= 0,
             Tokens = ThemeManager.Current,
-            Renderer = ThemeRenderer.Instance,
             HostSurface = host,
         };
 
@@ -331,7 +330,6 @@ public class TabRendererTests
             PressedCloseIndex = -1,
             HasKeyboardFocus = false,
             Tokens = ThemeManager.Current,
-            Renderer = ThemeRenderer.Instance,
         };
         var ctx = new RecordingDrawingContext();
         new UnderlineTabStripRenderer().PaintStrip(ctx, rc);

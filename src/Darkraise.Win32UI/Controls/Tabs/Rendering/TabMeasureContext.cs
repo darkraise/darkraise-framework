@@ -7,5 +7,4 @@ public readonly struct TabMeasureContext
 {
     public TabPosition Position { get; init; }
     public ThemeTokens Tokens { get; init; }
-    public ThemeRenderer Renderer { get; init; }
 }

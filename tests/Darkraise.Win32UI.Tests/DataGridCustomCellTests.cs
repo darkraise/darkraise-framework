@@ -26,7 +26,6 @@ public class DataGridCustomCellTests
             IsRowHovered = false,
             Enabled = true,
             Tokens = ThemeManager.Current,
-            Renderer = ThemeRenderer.Instance,
             MousePosition = (7, 8),
         };
 

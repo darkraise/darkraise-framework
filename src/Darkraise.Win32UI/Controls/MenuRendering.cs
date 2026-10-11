@@ -25,7 +25,6 @@ internal static class MenuRendering
     public const int HighlightInsetY = 2; // and this far from the row top/bottom
 
     private static ThemeTokens Tokens => ThemeManager.Current;
-    private static ThemeRenderer Renderer => ThemeRenderer.Instance;
 
     /// <summary>Row foreground: the variant's base color when enabled (neutral for Default/Custom), subtle when disabled.</summary>
     internal static Color ResolveForeground(MenuItem item, ThemeTokens tokens) =>
@@ -65,15 +64,15 @@ internal static class MenuRendering
                 continue;
 
             var (textW, _) = measureContext is not null
-                ? Renderer.MeasureText(measureContext, item.Text)
-                : Renderer.MeasureText(item.Text);
+                ? ThemeRenderer.MeasureText(measureContext, item.Text)
+                : ThemeRenderer.MeasureText(item.Text);
             int itemWidth = IconAreaWidth + ItemPaddingH + (int)textW + ItemPaddingH;
 
             if (!string.IsNullOrEmpty(item.ShortcutText))
             {
                 var (shortW, _) = measureContext is not null
-                    ? Renderer.MeasureText(measureContext, item.ShortcutText, Tokens.FontSizeSm)
-                    : Renderer.MeasureText(item.ShortcutText, Tokens.FontSizeSm);
+                    ? ThemeRenderer.MeasureText(measureContext, item.ShortcutText, Tokens.FontSizeSm)
+                    : ThemeRenderer.MeasureText(item.ShortcutText, Tokens.FontSizeSm);
                 itemWidth += ShortcutPadding + (int)shortW;
             }
 
@@ -153,7 +152,7 @@ internal static class MenuRendering
                 int sepY = y + SeparatorHeight / 2;
                 // Same call the Divider control makes, so a separator and a Divider dropped into the
                 // same menu are indistinguishable.
-                Renderer.DrawDivider(ctx, ItemPaddingH, sepY, width - ItemPaddingH, sepY);
+                ThemeRenderer.DrawDivider(ctx, ItemPaddingH, sepY, width - ItemPaddingH, sepY);
                 y += SeparatorHeight;
                 continue;
             }
@@ -185,7 +184,7 @@ internal static class MenuRendering
                     DrawIcon(ctx, pathData, 4, y, itemHeight, fgColor);
             }
 
-            Renderer.DrawText(
+            ThemeRenderer.DrawText(
                 ctx,
                 item.Text,
                 fgColor,
@@ -203,7 +202,7 @@ internal static class MenuRendering
             if (!string.IsNullOrEmpty(item.ShortcutText))
             {
                 var shortcutColor = item.IsEnabled ? Tokens.ForegroundMuted : Tokens.ForegroundSubtle;
-                Renderer.DrawText(
+                ThemeRenderer.DrawText(
                     ctx,
                     item.ShortcutText,
                     shortcutColor,

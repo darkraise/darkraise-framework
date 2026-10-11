@@ -44,7 +44,7 @@ public class Accordion : Panel
         for (int i = 1; i < panes.Count; i++)
         {
             float y = panes[i].Y - Tokens.SpacingXs / 2f;
-            Renderer.DrawDivider(ctx, contentArea.X, y, contentArea.X + contentArea.Width, y);
+            ThemeRenderer.DrawDivider(ctx, contentArea.X, y, contentArea.X + contentArea.Width, y);
         }
     }
 

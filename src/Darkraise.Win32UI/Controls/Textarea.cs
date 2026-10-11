@@ -232,7 +232,7 @@ public class Textarea : TextBox, IScrollable
                 return LineHeightOverrideForTest;
             if (_lineHeight <= 0)
             {
-                float h = Renderer.MeasureText("Mg", Tokens.FontSizeMd).Height;
+                float h = ThemeRenderer.MeasureText("Mg", Tokens.FontSizeMd).Height;
                 _lineHeight = h > 0 ? h : Tokens.FontSizeMd * 1.4f;
             }
             return _lineHeight;
@@ -330,7 +330,7 @@ public class Textarea : TextBox, IScrollable
         // Placeholder — top-left, multi-line.
         if (string.IsNullOrEmpty(Text) && !IsFocused && !string.IsNullOrEmpty(Placeholder))
         {
-            Renderer.DrawText(
+            ThemeRenderer.DrawText(
                 ctx,
                 Placeholder,
                 Tokens.ForegroundSubtle,
@@ -496,7 +496,7 @@ public class Textarea : TextBox, IScrollable
         string txt = FormatCounter(Text.Length, MaxLength);
         var color = MaxLength > 0 && Text.Length >= MaxLength ? Tokens.Destructive.Base : Tokens.ForegroundSubtle;
         float cw = area.Width - 2 * (Border + PadX);
-        Renderer.DrawText(
+        ThemeRenderer.DrawText(
             ctx,
             txt,
             color,
@@ -561,7 +561,7 @@ public class Textarea : TextBox, IScrollable
         string line = GetEditLine(row, lineLen);
 
         float clickX = x - tx;
-        int col = clickX <= 0 ? 0 : Renderer.HitTestPoint(line, clickX, 0f, Tokens.FontSizeMd);
+        int col = clickX <= 0 ? 0 : ThemeRenderer.HitTestPoint(line, clickX, 0f, Tokens.FontSizeMd);
         col = Math.Clamp(col, 0, line.Length);
         return lineStart + col;
     }

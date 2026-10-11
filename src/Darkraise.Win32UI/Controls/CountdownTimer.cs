@@ -69,7 +69,7 @@ public class CountdownTimer : Control, IFrameTickable
     {
         // Measure with the same family/size/bold weight OnPaintContent draws with
         // (FontFamilyMono, FontSizeXl, bold); the widest format is HH:MM:SS.
-        var (tw, th) = Renderer.MeasureText(
+        var (tw, th) = ThemeRenderer.MeasureText(
             "00:00:00",
             ThemeTokens.FontFamilyMono,
             Tokens.FontSizeXl,

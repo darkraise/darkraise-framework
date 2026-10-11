@@ -76,10 +76,10 @@ public class Highlight : Control
         if (before.Length > 0)
         {
             DrawRun(ctx, before, Tokens.Foreground, x, contentArea);
-            x += Renderer.MeasureText(ctx, before, Tokens.FontSizeMd).Width;
+            x += ThemeRenderer.MeasureText(ctx, before, Tokens.FontSizeMd).Width;
         }
 
-        var (matchW, matchH) = Renderer.MeasureText(ctx, match, Tokens.FontSizeMd);
+        var (matchW, matchH) = ThemeRenderer.MeasureText(ctx, match, Tokens.FontSizeMd);
         float midY = contentArea.Y + (contentArea.Height - matchH) / 2f;
         ctx.FillRoundedRect(x - 2, midY, matchW + 4, matchH, Tokens.RadiusSm, Tokens.HighlightFill);
         DrawRun(ctx, match, Tokens.Primary.Base, x, contentArea);
@@ -111,7 +111,7 @@ public class Highlight : Control
 
     public override Layout.Size MeasureOverride(Layout.Size available)
     {
-        var (tw, th) = Renderer.MeasureText(Text, Tokens.FontSizeMd);
+        var (tw, th) = ThemeRenderer.MeasureText(Text, Tokens.FontSizeMd);
         return new Layout.Size(
             HasExplicitWidth ? AuthoredWidth : (int)System.Math.Ceiling(tw),
             HasExplicitHeight ? AuthoredHeight : (int)System.Math.Ceiling(th)

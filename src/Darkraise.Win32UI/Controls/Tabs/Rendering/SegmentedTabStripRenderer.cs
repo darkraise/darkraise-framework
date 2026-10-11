@@ -65,7 +65,6 @@ public sealed class SegmentedTabStripRenderer : ITabStripRenderer
                     b,
                     horizontalPad,
                     tokens: rc.Tokens,
-                    renderer: rc.Renderer,
                     textColor: textColor,
                     iconColor: textColor,
                     closeColor: closeHovered ? rc.Tokens.Foreground : rc.Tokens.ForegroundMuted,

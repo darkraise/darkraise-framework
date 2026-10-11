@@ -148,7 +148,7 @@ public class Alert : Panel
             // multi-line description is clipped at the bottom. The leading icon (when present)
             // narrows the wrap column exactly as it narrows the paint column above.
             float wrapWidth = System.Math.Max(effectiveWidth - Padding.Horizontal - iconReserve, 1);
-            var (_, dh) = Renderer.MeasureText(Description, Tokens.FontSizeSm, maxWidth: wrapWidth, wordWrap: true);
+            var (_, dh) = ThemeRenderer.MeasureText(Description, Tokens.FontSizeSm, maxWidth: wrapWidth, wordWrap: true);
             descH = (int)System.Math.Ceiling(dh);
         }
         int h = titleH + descH + Padding.Vertical;

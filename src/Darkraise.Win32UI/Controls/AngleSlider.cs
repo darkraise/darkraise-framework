@@ -181,7 +181,7 @@ public class AngleSlider : Control, IFrameTickable
             float fontSize = emphasize ? Tokens.FontSizeEmphasis : Tokens.FontSizeMd;
             int weight = emphasize ? Tokens.FontWeightBold : Tokens.FontWeightNormal;
             string text = Step is { } s && s > 0f && s < 1f ? $"{_valueDegrees:0.#}°" : $"{MathF.Round(_valueDegrees):0}°";
-            Renderer.DrawText(
+            ThemeRenderer.DrawText(
                 ctx,
                 text,
                 Tokens.Foreground,

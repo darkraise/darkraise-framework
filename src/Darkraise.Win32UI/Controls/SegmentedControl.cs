@@ -381,10 +381,10 @@ public class SegmentedControl : Control
             if (iconKind.HasValue && !string.IsNullOrEmpty(_items[i]))
             {
                 float iconSize = fontSize + 2;
-                float totalItemW = iconSize + 4 + Renderer.MeasureText(_items[i], fontSize).Width;
+                float totalItemW = iconSize + 4 + ThemeRenderer.MeasureText(_items[i], fontSize).Width;
                 float startX = cellX + (cellW - totalItemW) / 2;
                 DrawIconAt(ctx, iconKind.Value, startX, cellY + (cellH - iconSize) / 2, iconSize, textColor, 2f);
-                Renderer.DrawText(
+                ThemeRenderer.DrawText(
                     ctx,
                     _items[i],
                     textColor,
@@ -413,7 +413,7 @@ public class SegmentedControl : Control
             }
             else
             {
-                Renderer.DrawText(
+                ThemeRenderer.DrawText(
                     ctx,
                     _items[i],
                     textColor,
@@ -544,7 +544,7 @@ public class SegmentedControl : Control
         if (icon.HasValue)
             w += (fontSize + 2) + (hasText ? 4 : 0);
         if (hasText)
-            w += Renderer.MeasureText(_items[i], fontSize).Width;
+            w += ThemeRenderer.MeasureText(_items[i], fontSize).Width;
         return (int)MathF.Ceiling(w) + Tokens.SpacingMd * 2;
     }
 

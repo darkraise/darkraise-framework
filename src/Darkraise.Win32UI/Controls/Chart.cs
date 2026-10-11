@@ -765,13 +765,13 @@ public class Chart : Control, IFrameTickable
             {
                 // Horizontal bars draw CATEGORY labels in the left band.
                 foreach (var label in Labels)
-                    yLabelMax = MathF.Max(yLabelMax, Renderer.MeasureText(label, Tokens.FontSizeSm).Width);
+                    yLabelMax = MathF.Max(yLabelMax, ThemeRenderer.MeasureText(label, Tokens.FontSizeSm).Width);
             }
             else
             {
                 for (int i = 0; i < ticks.Count; i++)
                 {
-                    var (w, _) = Renderer.MeasureText(FormatValue(ticks.At(i), ticks.Step), Tokens.FontSizeSm);
+                    var (w, _) = ThemeRenderer.MeasureText(FormatValue(ticks.At(i), ticks.Step), Tokens.FontSizeSm);
                     yLabelMax = MathF.Max(yLabelMax, w);
                 }
             }
@@ -784,7 +784,7 @@ public class Chart : Control, IFrameTickable
             cartesianAxes,
             yLabelMax,
             Tokens.FontSizeSm + 4,
-            name => Renderer.MeasureText(name, Tokens.FontSizeSm).Width
+            name => ThemeRenderer.MeasureText(name, Tokens.FontSizeSm).Width
         );
     }
 
@@ -1449,12 +1449,12 @@ public class Chart : Control, IFrameTickable
                 w,
                 8
                     + 6
-                    + Renderer.MeasureText(ctx, name, Tokens.FontSizeSm).Width
+                    + ThemeRenderer.MeasureText(ctx, name, Tokens.FontSizeSm).Width
                     + 16
-                    + Renderer.MeasureText(ctx, value, Tokens.FontSizeSm).Width
+                    + ThemeRenderer.MeasureText(ctx, value, Tokens.FontSizeSm).Width
             );
         if (title.Length > 0)
-            w = MathF.Max(w, Renderer.MeasureText(ctx, title, Tokens.FontSizeSm, fontWeight: Tokens.FontWeightBold).Width);
+            w = MathF.Max(w, ThemeRenderer.MeasureText(ctx, title, Tokens.FontSizeSm, fontWeight: Tokens.FontWeightBold).Width);
         w += 20;
         float h = (title.Length > 0 ? rowH : 0) + rows.Count * rowH + 12;
 

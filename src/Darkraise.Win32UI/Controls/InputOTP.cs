@@ -272,7 +272,7 @@ public class InputOTP : Control, IFrameTickable
             if (i < _value.Length)
             {
                 var fg = Tokens.Foreground;
-                Renderer.DrawText(
+                ThemeRenderer.DrawText(
                     ctx,
                     _value[i].ToString(),
                     fg,
@@ -300,12 +300,12 @@ public class InputOTP : Control, IFrameTickable
         {
             // Busy row: 16px spinner + Small "Verifying…" centred below the slot row.
             float statusY = top + SlotH + Gap;
-            float textW = MathF.Ceiling(Renderer.MeasureText(BusyText, Tokens.FontSizeSm).Width);
+            float textW = MathF.Ceiling(ThemeRenderer.MeasureText(BusyText, Tokens.FontSizeSm).Width);
             float pairW = BusySpinner.Diameter + Tokens.SpacingXs + textW;
             float pairX = startX + System.Math.Max(0, (RowWidth - pairW) / 2f);
             var spinnerSlot = new Rectangle((int)pairX, (int)statusY, (int)BusySpinner.Diameter, StatusRowH);
             _busySpinner.Paint(ctx, spinnerSlot, Tokens.ForegroundMuted);
-            Renderer.DrawText(
+            ThemeRenderer.DrawText(
                 ctx,
                 BusyText,
                 Tokens.ForegroundMuted,

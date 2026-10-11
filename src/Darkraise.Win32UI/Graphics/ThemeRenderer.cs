@@ -6,15 +6,13 @@ using Darkraise.Win32UI.Theming;
 /// <summary>
 /// Draws themed UI primitives using current <see cref="ThemeTokens"/>.
 /// </summary>
-public sealed class ThemeRenderer
+public static class ThemeRenderer
 {
-    public static ThemeRenderer Instance { get; } = new();
-
-    private ThemeTokens Tokens => ThemeManager.Current;
+    private static ThemeTokens Tokens => ThemeManager.Current;
 
     // ── Surface drawing ──
 
-    public void DrawSurface(
+    public static void DrawSurface(
         IDrawingContext ctx,
         float x,
         float y,
@@ -38,7 +36,7 @@ public sealed class ThemeRenderer
     /// not a variable axis.</summary>
     private static int FontStyle(int fontWeight, bool italic) => (fontWeight >= 600 ? 1 : 0) | (italic ? 2 : 0);
 
-    public void DrawText(
+    public static void DrawText(
         IDrawingContext ctx,
         string text,
         Color color,
@@ -61,7 +59,7 @@ public sealed class ThemeRenderer
     }
 
     /// <summary>Measure text using the active <see cref="IDrawingContext"/>.</summary>
-    public (float Width, float Height) MeasureText(
+    public static (float Width, float Height) MeasureText(
         IDrawingContext ctx,
         string text,
         float? fontSize = null,
@@ -80,7 +78,7 @@ public sealed class ThemeRenderer
     /// Measure text without an active render target using DirectWrite directly.
     /// Use this overload for hit-testing and layout calculations outside the paint pass.
     /// </summary>
-    public (float Width, float Height) MeasureText(
+    public static (float Width, float Height) MeasureText(
         string text,
         float? fontSize = null,
         int fontWeight = 0,
@@ -100,7 +98,7 @@ public sealed class ThemeRenderer
     /// measure with that same family, otherwise the proportional UI font
     /// under-measures the wider glyphs and the draw clips on the trailing edge.
     /// </summary>
-    public (float Width, float Height) MeasureText(
+    public static (float Width, float Height) MeasureText(
         string text,
         string fontFamily,
         float fontSize,
@@ -118,7 +116,7 @@ public sealed class ThemeRenderer
     /// Map a horizontal pixel offset to a character index in O(1) via DirectWrite.
     /// Drop-in replacement for per-character substring measurement loops.
     /// </summary>
-    public int HitTestPoint(
+    public static int HitTestPoint(
         string text,
         float pointX,
         float pointY = 0f,
@@ -145,7 +143,7 @@ public sealed class ThemeRenderer
     // read as a heavy rule next to the Border hairline every other surface uses. Matching the rest of
     // the framework was chosen over the contrast floor: a divider is decorative, and the inconsistency
     // was the more visible defect.
-    public void DrawDivider(IDrawingContext ctx, float x1, float y1, float x2, float y2)
+    public static void DrawDivider(IDrawingContext ctx, float x1, float y1, float x2, float y2)
     {
         var color = Tokens.Border;
 

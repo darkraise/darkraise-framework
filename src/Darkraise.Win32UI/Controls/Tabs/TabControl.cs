@@ -1297,12 +1297,7 @@ public partial class TabControl : ContainerControl, IScrollable
         {
             _measureCtx = ctx;
             _measureRenderer = renderer;
-            _measureMc = new TabMeasureContext
-            {
-                Position = Position,
-                Tokens = Tokens,
-                Renderer = Renderer,
-            };
+            _measureMc = new TabMeasureContext { Position = Position, Tokens = Tokens };
             _measureIsVertical = Position == TabPosition.Left;
 
             // Tab item height: the requested TabHeight (or the default), floored at what the tallest
@@ -1386,7 +1381,6 @@ public partial class TabControl : ContainerControl, IScrollable
             CloseHoverIndex = _closeHoverIndex,
             HasKeyboardFocus = IsFocusVisible,
             Tokens = Tokens,
-            Renderer = Renderer,
             HostSurface = HostSurface,
         };
 

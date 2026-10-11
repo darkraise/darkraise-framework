@@ -207,7 +207,7 @@ public class Menu : Control
         for (int i = 0; i < Items.Count; i++)
         {
             var item = Items[i];
-            var (textW, _) = Renderer.MeasureText(ctx, item.Text);
+            var (textW, _) = ThemeRenderer.MeasureText(ctx, item.Text);
             int itemWidth = ItemWidthFor(textW);
 
             bool isOpen = i == _openIndex;
@@ -225,7 +225,7 @@ public class Menu : Control
                 !item.IsEnabled ? Tokens.ForegroundSubtle
                 : ItemStyle == MenuItemStyle.Ghost && !isHighlighted ? Tokens.ForegroundMuted
                 : Tokens.Foreground;
-            Renderer.DrawText(
+            ThemeRenderer.DrawText(
                 ctx,
                 item.Text,
                 labelColor,

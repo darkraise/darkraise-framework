@@ -194,7 +194,7 @@ public sealed class RulerScaleTests
     {
         int thickness = RulerControl.ThicknessFor(new SizeI(w, h));
         var t = ThemeManager.Current;
-        var widest = ThemeRenderer.Instance.MeasureText(
+        var widest = ThemeRenderer.MeasureText(
             Math.Max(w, h).ToString(CultureInfo.InvariantCulture),
             RulerControl.LabelSize,
             t.FontWeightNormal

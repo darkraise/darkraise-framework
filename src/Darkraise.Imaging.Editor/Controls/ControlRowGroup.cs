@@ -37,7 +37,7 @@ internal sealed class ControlRowGroup : StackPanel
         int widest = 0;
         foreach (var row in rows)
         {
-            var measured = ThemeRenderer.Instance.MeasureText(row.LabelControl.Text, tokens.FontSizeSm, tokens.FontWeightNormal);
+            var measured = ThemeRenderer.MeasureText(row.LabelControl.Text, tokens.FontSizeSm, tokens.FontWeightNormal);
             widest = Math.Max(widest, (int)MathF.Ceiling(measured.Width));
         }
         int width = Math.Min(maxLabelWidth, widest + tokens.SpacingSm);

@@ -355,7 +355,7 @@ public class Badge : ContainerControl
         float tw = 0f,
             th = 0f;
         if (hasText)
-            (tw, th) = Renderer.MeasureText(ctx, Text, fontSize, fontWeight: Tokens.FontWeightBold);
+            (tw, th) = ThemeRenderer.MeasureText(ctx, Text, fontSize, fontWeight: Tokens.FontWeightBold);
 
         // Lay out icon + text as one centred group (mirrors Button.OnPaintContent).
         float iconW = hasIcon ? iconSize : 0f;
@@ -444,7 +444,7 @@ public class Badge : ContainerControl
         var fontSize = FontSizeFor(Size);
         var (padX, padY) = PaddingFor(Size);
         // The bold convention split applies (measure weight>=600, draw fontStyle bit).
-        var (tw, th) = Renderer.MeasureText(Text, fontSize, fontWeight: Tokens.FontWeightBold);
+        var (tw, th) = ThemeRenderer.MeasureText(Text, fontSize, fontWeight: Tokens.FontWeightBold);
         float h = MathF.Ceiling(th) + padY * 2;
         // Half the inline horizontal padding (padX total = padX/2 per side): the
         // inline values suit standalone pills and would defeat the circle rule.
@@ -538,7 +538,7 @@ public class Badge : ContainerControl
         float tw = 0f,
             th = 0f;
         if (hasText)
-            (tw, th) = Renderer.MeasureText(Text, fontSize, fontWeight: Tokens.FontWeightBold);
+            (tw, th) = ThemeRenderer.MeasureText(Text, fontSize, fontWeight: Tokens.FontWeightBold);
 
         float iconW = hasIcon ? iconSize : 0f;
         float gap = hasIcon && hasText ? IconTextGap : 0f;

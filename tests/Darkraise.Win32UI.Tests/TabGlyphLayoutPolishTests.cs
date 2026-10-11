@@ -22,7 +22,6 @@ public class TabGlyphLayoutPolishTests
             new Rectangle(0, 0, width, 32),
             horizontalPadding: 12,
             t,
-            ThemeRenderer.Instance,
             t.Foreground,
             t.Foreground,
             t.ForegroundMuted,

@@ -207,10 +207,9 @@ public class StatTests
         var size = stat.MeasureOverride(new Size(int.MaxValue, 200));
         Assert.True(size.Width < int.MaxValue / 2, $"width must be finite, was {size.Width}");
 
-        var renderer = ThemeRenderer.Instance;
         var tokens = ThemeManager.Current;
         int Line(string text, float fontSize, int weight) =>
-            (int)Math.Ceiling(renderer.MeasureText(text, fontSize, weight, 10000f).Width) + 2;
+            (int)Math.Ceiling(ThemeRenderer.MeasureText(text, fontSize, weight, 10000f).Width) + 2;
         int expected = new[]
         {
             Line("Revenue", tokens.FontSizeSm, tokens.FontWeightNormal),

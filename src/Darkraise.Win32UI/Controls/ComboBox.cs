@@ -356,7 +356,7 @@ public class ComboBox : Control, IFrameTickable
         if (IsFiltering)
         {
             // While typing, the trigger shows what is being searched for, not the stale value.
-            Renderer.DrawText(
+            ThemeRenderer.DrawText(
                 ctx,
                 _filter,
                 Tokens.Foreground,
@@ -376,7 +376,7 @@ public class ComboBox : Control, IFrameTickable
         }
         else if (SelectedItem is { } text)
         {
-            Renderer.DrawText(
+            ThemeRenderer.DrawText(
                 ctx,
                 text,
                 Tokens.Foreground,
@@ -392,7 +392,7 @@ public class ComboBox : Control, IFrameTickable
         }
         else if (!string.IsNullOrEmpty(Placeholder))
         {
-            Renderer.DrawText(
+            ThemeRenderer.DrawText(
                 ctx,
                 Placeholder,
                 Tokens.ForegroundSubtle,
@@ -800,7 +800,7 @@ public class ComboBox : Control, IFrameTickable
             if (rowCount == 0)
             {
                 if (_owner.IsFiltering)
-                    ThemeRenderer.Instance.DrawText(
+                    ThemeRenderer.DrawText(
                         ctx,
                         NoMatchesText,
                         tokens.ForegroundSubtle,
@@ -871,7 +871,7 @@ public class ComboBox : Control, IFrameTickable
                 }
                 else
                 {
-                    ThemeRenderer.Instance.DrawText(
+                    ThemeRenderer.DrawText(
                         ctx,
                         _owner.VisibleItem(i),
                         tokens.Foreground,

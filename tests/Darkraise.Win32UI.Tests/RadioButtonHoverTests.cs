@@ -164,7 +164,7 @@ public class RadioButtonHoverTests
 
         var rb = new RadioButton { Text = "Notify me", Size = size };
         var measuredWidth = rb.MeasureOverride(new Size(400, 400)).Width;
-        var expectedTextWidth = (int)ThemeRenderer.Instance.MeasureText("Notify me", expectedFontSize).Width;
+        var expectedTextWidth = (int)ThemeRenderer.MeasureText("Notify me", expectedFontSize).Width;
         Assert.Equal(rb.IndicatorSize + rb.IndicatorGap + expectedTextWidth, measuredWidth);
 
         var ctx = new RecordingDrawingContext();

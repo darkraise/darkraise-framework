@@ -60,7 +60,7 @@ public static class TabGlyphLayout
         // Measure with the bold weight so every tab reserves room for the selected (bold) label — the
         // active tab never clips, and widths don't shift when the selection changes. A preview tab
         // reserves bold+italic for the same reason: the slant is wider than the upright it replaces.
-        var (textWidth, textHeight) = mc.Renderer.MeasureText(
+        var (textWidth, textHeight) = ThemeRenderer.MeasureText(
             ctx,
             item.Header,
             mc.Tokens.FontSizeMd,
@@ -80,7 +80,7 @@ public static class TabGlyphLayout
             badgeWidth = BadgeDotSize;
         else if (item.Badge is not null)
         {
-            var (badgeTextWidth, _) = mc.Renderer.MeasureText(ctx, item.Badge, mc.Tokens.FontSizeSm, mc.Tokens.FontWeightBold);
+            var (badgeTextWidth, _) = ThemeRenderer.MeasureText(ctx, item.Badge, mc.Tokens.FontSizeSm, mc.Tokens.FontWeightBold);
             badgeWidth = Math.Max(BadgeMinWidth, (int)MathF.Ceiling(badgeTextWidth) + BadgeTextPadding);
         }
 
@@ -228,7 +228,6 @@ public static class TabGlyphLayout
         Rectangle tabBounds,
         int horizontalPadding,
         ThemeTokens tokens,
-        ThemeRenderer renderer,
         Color textColor,
         Color iconColor,
         Color closeColor,
@@ -241,7 +240,7 @@ public static class TabGlyphLayout
         int badgeTextWidth = 0;
         if (item.Badge is not null && item.BadgeStyle == TabBadgeStyle.Pill)
         {
-            var (bw, _) = renderer.MeasureText(ctx, item.Badge, tokens.FontSizeSm, tokens.FontWeightBold);
+            var (bw, _) = ThemeRenderer.MeasureText(ctx, item.Badge, tokens.FontSizeSm, tokens.FontWeightBold);
             badgeTextWidth = (int)MathF.Ceiling(bw);
         }
 
@@ -252,7 +251,7 @@ public static class TabGlyphLayout
 
         bool anyAccessory = parts.HasIcon || parts.HasBadge || parts.HasClose;
         int textHAlign = anyAccessory ? 0 : 1;
-        renderer.DrawText(
+        ThemeRenderer.DrawText(
             ctx,
             item.Header,
             textColor,
@@ -285,7 +284,7 @@ public static class TabGlyphLayout
                     radius,
                     badgeFill
                 );
-                renderer.DrawText(
+                ThemeRenderer.DrawText(
                     ctx,
                     item.Badge,
                     badgeText,

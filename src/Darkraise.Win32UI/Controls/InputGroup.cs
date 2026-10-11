@@ -168,7 +168,7 @@ public class InputGroup : ContainerControl
         // band/divider geometry must NOT subtract the border again — contentArea.X already equals Border.
         int band = FooterBandHeight(contentArea.Width);
         float y = contentArea.Bottom - band; // top edge of the footer band
-        Renderer.DrawDivider(ctx, contentArea.X + Pad, y, contentArea.Right - Pad, y);
+        ThemeRenderer.DrawDivider(ctx, contentArea.X + Pad, y, contentArea.Right - Pad, y);
     }
 
     protected internal override void OnMouseDown(MouseButton button, int x, int y)

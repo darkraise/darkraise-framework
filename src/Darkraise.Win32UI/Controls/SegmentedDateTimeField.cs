@@ -754,7 +754,7 @@ internal sealed class SegmentedDateTimeField : Control, IFrameTickable
         Invalidate();
     }
 
-    // ── Layout / paint (one measurement API throughout — Renderer.MeasureText/DrawText) ──
+    // ── Layout / paint (one measurement API throughout — ThemeRenderer.MeasureText/DrawText) ──
 
     private string SegmentDisplayText(Slot seg)
     {
@@ -797,7 +797,7 @@ internal sealed class SegmentedDateTimeField : Control, IFrameTickable
             if (lit.Length > 0)
             {
                 cursor += Tokens.SpacingXs;
-                float w = Renderer.MeasureText(lit, Tokens.FontSizeMd, Tokens.FontWeightNormal).Width;
+                float w = ThemeRenderer.MeasureText(lit, Tokens.FontSizeMd, Tokens.FontWeightNormal).Width;
                 runs.Add(
                     new RunMetrics
                     {
@@ -816,7 +816,7 @@ internal sealed class SegmentedDateTimeField : Control, IFrameTickable
             {
                 var seg = _segments[segIndex];
                 string text = SegmentDisplayText(seg);
-                float tw = Renderer.MeasureText(text, Tokens.FontSizeMd, Tokens.FontWeightNormal).Width;
+                float tw = ThemeRenderer.MeasureText(text, Tokens.FontSizeMd, Tokens.FontWeightNormal).Width;
                 float boxW = tw + Tokens.SpacingXs * 2;
                 runs.Add(
                     new RunMetrics
@@ -841,7 +841,7 @@ internal sealed class SegmentedDateTimeField : Control, IFrameTickable
             return;
 
         var runs = BuildRuns(contentArea.X);
-        float lineH = Renderer.MeasureText("0", Tokens.FontSizeMd, Tokens.FontWeightNormal).Height;
+        float lineH = ThemeRenderer.MeasureText("0", Tokens.FontSizeMd, Tokens.FontWeightNormal).Height;
         float pillH = lineH + Tokens.SpacingXs * 2;
         float pillTop = contentArea.Y + (contentArea.Height - pillH) / 2f;
 
@@ -852,7 +852,7 @@ internal sealed class SegmentedDateTimeField : Control, IFrameTickable
         {
             if (!run.IsSegment)
             {
-                Renderer.DrawText(
+                ThemeRenderer.DrawText(
                     ctx,
                     run.Text,
                     Tokens.ForegroundSubtle,
@@ -889,7 +889,7 @@ internal sealed class SegmentedDateTimeField : Control, IFrameTickable
                 seg.IsInvalid ? Tokens.Destructive.Base
                 : seg.Value is null ? Tokens.ForegroundSubtle
                 : Tokens.Foreground;
-            Renderer.DrawText(
+            ThemeRenderer.DrawText(
                 ctx,
                 run.Text,
                 color,

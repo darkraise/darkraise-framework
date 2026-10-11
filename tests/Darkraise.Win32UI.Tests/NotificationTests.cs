@@ -347,7 +347,7 @@ public class NotificationCardTests
         var area = card.ContentAreaForTest();
         var tokens = ThemeManager.Current;
         float titleLine = ThemeRenderer
-            .Instance.MeasureText("Upload complete", tokens.FontSizeMd, tokens.FontWeightBold, 10000f, wordWrap: false)
+            .MeasureText("Upload complete", tokens.FontSizeMd, tokens.FontWeightBold, 10000f, wordWrap: false)
             .Height;
         float expected = area.Y + 14 + titleLine / 2f; // PadV = 14, centred on the title's first line
 

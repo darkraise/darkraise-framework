@@ -480,7 +480,7 @@ public class Calendar : Control, IFrameTickable
                 tokens.RadiusSm,
                 HoverPlateFill(tokens)
             );
-        Renderer.DrawText(
+        ThemeRenderer.DrawText(
             ctx,
             CurrentTitle(),
             tokens.Foreground,
@@ -515,7 +515,7 @@ public class Calendar : Control, IFrameTickable
         {
             int dayIndex = ((int)FirstDayOfWeek + col) % 7;
             float cellX = gridLeft + col * CellSize;
-            Renderer.DrawText(
+            ThemeRenderer.DrawText(
                 ctx,
                 _dayNames[dayIndex],
                 tokens.ForegroundMuted,
@@ -550,7 +550,7 @@ public class Calendar : Control, IFrameTickable
             {
                 int day = daysInPrev - startOffset + 1 + i;
                 float cellX = gridLeft + i * CellSize;
-                Renderer.DrawText(
+                ThemeRenderer.DrawText(
                     ctx,
                     day.ToString(),
                     tokens.ForegroundSubtle,
@@ -673,7 +673,7 @@ public class Calendar : Control, IFrameTickable
             else
                 textColor = tokens.Foreground;
 
-            Renderer.DrawText(
+            ThemeRenderer.DrawText(
                 ctx,
                 day.ToString(),
                 textColor,
@@ -701,7 +701,7 @@ public class Calendar : Control, IFrameTickable
                 float cellX = gridLeft + col * CellSize;
                 float cellY = gridTop + row * CellSize;
 
-                Renderer.DrawText(
+                ThemeRenderer.DrawText(
                     ctx,
                     (i + 1).ToString(),
                     tokens.ForegroundSubtle,
@@ -854,7 +854,7 @@ public class Calendar : Control, IFrameTickable
                 isSelectedMonth ? tokens.Primary.Foreground
                 : !enabled ? Dim45(tokens.Foreground)
                 : tokens.Foreground;
-            Renderer.DrawText(
+            ThemeRenderer.DrawText(
                 ctx,
                 _monthNames[i],
                 textColor,
@@ -923,7 +923,7 @@ public class Calendar : Control, IFrameTickable
                 : isOutside ? tokens.ForegroundSubtle
                 : tokens.Foreground;
 
-            Renderer.DrawText(
+            ThemeRenderer.DrawText(
                 ctx,
                 displayYear.ToString(),
                 textColor,
@@ -988,7 +988,7 @@ public class Calendar : Control, IFrameTickable
         }
 
         var textColor = todayInRange ? tokens.Primary.Base : tokens.ForegroundSubtle;
-        Renderer.DrawText(
+        ThemeRenderer.DrawText(
             ctx,
             "Today",
             textColor,
@@ -1068,7 +1068,7 @@ public class Calendar : Control, IFrameTickable
 
     private Layout.Rectangle GetTitleRect(Layout.Rectangle area)
     {
-        var (tw, _) = Renderer.MeasureText(CurrentTitle(), Tokens.FontSizeMd, Tokens.FontWeightBold);
+        var (tw, _) = ThemeRenderer.MeasureText(CurrentTitle(), Tokens.FontSizeMd, Tokens.FontWeightBold);
         int w = (int)MathF.Ceiling(tw) + 16;
         int h = 24;
         int x = area.X + (area.Width - w) / 2;

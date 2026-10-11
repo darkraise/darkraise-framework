@@ -2,6 +2,7 @@ namespace Darkraise.Win32UI.Controls;
 
 using System.Globalization;
 using System.Linq;
+using Darkraise.Win32UI.Graphics;
 
 public class DataGridColumn
 {
@@ -466,7 +467,7 @@ public class DataGridColumn
         float textW = iconX - padding - textX;
         // Normal foreground regardless of selection (matches the grid's own default text render —
         // Primary.Foreground would be unreadable on the lighter selection tint).
-        c.Renderer.DrawText(
+        ThemeRenderer.DrawText(
             c.Context,
             text,
             tokens.Foreground,

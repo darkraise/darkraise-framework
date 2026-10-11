@@ -43,9 +43,6 @@ public readonly struct DataGridCellPaintContext
     /// <summary>Live theme colors. Equivalent to the global <c>ThemeManager.Current</c>.</summary>
     public ThemeTokens Tokens { get; init; }
 
-    /// <summary>Themed text rendering. Equivalent to the global <c>ThemeRenderer.Instance</c>.</summary>
-    public ThemeRenderer Renderer { get; init; }
-
     /// <summary>Pointer position relative to <see cref="Bounds"/>, or null when the pointer is not over this cell.</summary>
     public (int X, int Y)? MousePosition { get; init; }
 }

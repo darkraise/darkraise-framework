@@ -68,12 +68,12 @@ internal sealed class BreadcrumbBar : Control
     {
         var label = _segments[segIndex].Label;
         float icon = segIndex == 0 ? IconSize + IconGap : 0f;
-        return Pad + icon + Renderer.MeasureText(label, FontSize).Width + Pad;
+        return Pad + icon + ThemeRenderer.MeasureText(label, FontSize).Width + Pad;
     }
 
-    private float SeparatorWidth() => SepGap + Renderer.MeasureText("›", FontSize).Width + SepGap;
+    private float SeparatorWidth() => SepGap + ThemeRenderer.MeasureText("›", FontSize).Width + SepGap;
 
-    private float EllipsisWidth() => Pad + Renderer.MeasureText("…", FontSize).Width + Pad;
+    private float EllipsisWidth() => Pad + ThemeRenderer.MeasureText("…", FontSize).Width + Pad;
 
     // Positioned chips for the given bar width — the single source both paint and hit-test walk, and
     // the ONE place EditAffordanceWidth is ever subtracted.

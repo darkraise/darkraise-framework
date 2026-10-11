@@ -233,10 +233,10 @@ public class Slider : Control
     /// itself (unlike its width), so <see cref="MeasureOverride"/> can reserve room for it without
     /// a live <see cref="IDrawingContext"/> or knowing the formatted value in advance.
     /// </summary>
-    private float TooltipBubbleHeight => Tokens.FontSizeSm + 2 * Tokens.SpacingXs;
+    private static float TooltipBubbleHeight => Tokens.FontSizeSm + 2 * Tokens.SpacingXs;
 
     /// <summary>Breathing room between the thumb's edge and the bubble's nearest edge.</summary>
-    private float TooltipGap => Tokens.SpacingXs;
+    private static float TooltipGap => Tokens.SpacingXs;
 
     /// <summary>
     /// Extra HEIGHT <see cref="MeasureOverride"/> adds for <see cref="Orientation.Horizontal"/> when
@@ -248,7 +248,7 @@ public class Slider : Control
     /// <see cref="TooltipBubbleHeight"/> of room actually lands above the thumb, not split evenly
     /// above and below, without having to also shift where the track paints.
     /// </summary>
-    private int HorizontalTooltipReserve => (int)MathF.Ceiling(2 * (TooltipBubbleHeight + TooltipGap));
+    private static int HorizontalTooltipReserve => (int)MathF.Ceiling(2 * (TooltipBubbleHeight + TooltipGap));
 
     /// <summary>
     /// Extra WIDTH <see cref="MeasureOverride"/> adds for <see cref="Orientation.Vertical"/> when
@@ -258,7 +258,7 @@ public class Slider : Control
     /// <see cref="TooltipBubbleHeight"/> — plus that <see cref="ThumbRadius"/>/<see cref="TooltipGap"/>
     /// offset. Measured from the worst case of <see cref="Min"/>/<see cref="Max"/> (the widest text this
     /// slider can ever show, not just whatever <see cref="Value"/> happens to be at measure time) via
-    /// the ctx-less <see cref="ThemeRenderer.MeasureText(string,float?,int,float,bool)"/> overload,
+    /// the ctx-less <see cref="Darkraise.Win32UI.Graphics.ThemeRenderer.MeasureText(string, float?, int, float, bool, bool)"/> overload,
     /// which exists precisely for measuring outside the paint pass — <see cref="MeasureOverride"/> has
     /// no live <see cref="IDrawingContext"/> to measure through. Doubled for the same dead-centering
     /// reason <see cref="HorizontalTooltipReserve"/> is.
@@ -267,8 +267,8 @@ public class Slider : Control
     {
         get
         {
-            var minWidth = Renderer.MeasureText(FormatValue(Min), Tokens.FontSizeSm).Width;
-            var maxWidth = Renderer.MeasureText(FormatValue(Max), Tokens.FontSizeSm).Width;
+            var minWidth = ThemeRenderer.MeasureText(FormatValue(Min), Tokens.FontSizeSm).Width;
+            var maxWidth = ThemeRenderer.MeasureText(FormatValue(Max), Tokens.FontSizeSm).Width;
             var bubbleWidth = MathF.Max(minWidth, maxWidth) + 2 * Tokens.SpacingSm;
             return (int)MathF.Ceiling(2 * (bubbleWidth + ThumbRadius + TooltipGap));
         }
@@ -351,11 +351,11 @@ public class Slider : Control
     /// <summary>Perpendicular length of each ruler tick mark, flush against the rail's outer edge —
     /// reuses <see cref="ThemeTokens.SpacingXs"/> rather than introducing an independent geometry
     /// literal.</summary>
-    private float TickMarkLength => Tokens.SpacingXs;
+    private static float TickMarkLength => Tokens.SpacingXs;
 
     /// <summary>Gap between the ruler strip's tick marks (or the rail itself, when <see
     /// cref="ShowTicks"/> is off) and its text labels.</summary>
-    private float TickLabelGap => Tokens.SpacingXs;
+    private static float TickLabelGap => Tokens.SpacingXs;
 
     /// <summary>
     /// The ONE line-height source for a ruler label at <see cref="ThemeTokens.FontSizeSm"/> —
@@ -371,15 +371,15 @@ public class Slider : Control
     /// <paramref name="ctx"/> mirrors <see cref="AlongTrackLabelExtent"/>'s null-ctx convention: paint
     /// has a live context to measure through; <see cref="MeasureOverride"/> (and this control's own
     /// reserve properties) do not, so they fall back to the ctx-less
-    /// <see cref="ThemeRenderer.MeasureText(string,float?,int,float,bool)"/> overload — a process-wide
+    /// <see cref="Darkraise.Win32UI.Graphics.ThemeRenderer.MeasureText(string, float?, int, float, bool, bool)"/> overload — a process-wide
     /// DirectWrite singleton (the <c>Field</c> auto-width precedent) that lazily creates its own
     /// factories on first use, so it needs no window or live device and is safe to call from headless
     /// layout.
     /// </summary>
-    private float TickLabelLineHeight(IDrawingContext? ctx) =>
+    private static float TickLabelLineHeight(IDrawingContext? ctx) =>
         ctx is not null
-            ? Renderer.MeasureText(ctx, "0", Tokens.FontSizeSm).Height
-            : Renderer.MeasureText("0", Tokens.FontSizeSm).Height;
+            ? ThemeRenderer.MeasureText(ctx, "0", Tokens.FontSizeSm).Height
+            : ThemeRenderer.MeasureText("0", Tokens.FontSizeSm).Height;
 
     /// <summary>
     /// Extra HEIGHT <see cref="MeasureOverride"/> adds for <see cref="Orientation.Horizontal"/> when
@@ -427,7 +427,7 @@ public class Slider : Control
             var trackLength = MathF.Max(resolvedHeight - 2 * ThumbInset, 0f);
             var widest = 0f;
             foreach (var (_, text) in RulerLabelEntries(null, trackLength))
-                widest = MathF.Max(widest, Renderer.MeasureText(text, Tokens.FontSizeSm).Width);
+                widest = MathF.Max(widest, ThemeRenderer.MeasureText(text, Tokens.FontSizeSm).Width);
             strip += TickLabelGap + widest;
         }
         return (int)MathF.Ceiling(2 * strip);
@@ -448,7 +448,7 @@ public class Slider : Control
     {
         var text = FormatValue();
         var fontSize = Tokens.FontSizeSm;
-        var textWidth = Renderer.MeasureText(ctx, text, fontSize).Width;
+        var textWidth = ThemeRenderer.MeasureText(ctx, text, fontSize).Width;
         var bubbleW = textWidth + 2 * Tokens.SpacingSm;
         var bubbleH = TooltipBubbleHeight;
 
@@ -466,7 +466,7 @@ public class Slider : Control
         }
 
         ctx.FillRoundedRect(bx, by, bubbleW, bubbleH, Tokens.RadiusSm, Tokens.SurfaceOverlay);
-        Renderer.DrawText(ctx, text, Tokens.Foreground, bx, by, bubbleW, bubbleH, fontSize, hAlign: 1, vAlign: 1);
+        ThemeRenderer.DrawText(ctx, text, Tokens.Foreground, bx, by, bubbleW, bubbleH, fontSize, hAlign: 1, vAlign: 1);
     }
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
@@ -895,7 +895,7 @@ public class Slider : Control
     /// <summary>Colour for a step dot at <paramref name="tickFraction"/>: <c>Primary.Foreground</c>
     /// (legible against the accent-filled rail) while inside the filled origin..thumb segment,
     /// <c>ForegroundMuted</c> (legible against <c>SurfaceSunken</c>) past it.</summary>
-    private Color StepDotColor(float tickFraction, float valueFraction, float originFraction) =>
+    private static Color StepDotColor(float tickFraction, float valueFraction, float originFraction) =>
         tickFraction >= MathF.Min(originFraction, valueFraction) && tickFraction <= MathF.Max(originFraction, valueFraction)
             ? Tokens.Primary.Foreground
             : Tokens.ForegroundMuted;
@@ -992,9 +992,9 @@ public class Slider : Control
         var lineHeight = TickLabelLineHeight(ctx);
         foreach (var (fraction, text) in RulerLabelEntries(ctx, trackWidth))
         {
-            var textWidth = Renderer.MeasureText(ctx, text, Tokens.FontSizeSm).Width;
+            var textWidth = ThemeRenderer.MeasureText(ctx, text, Tokens.FontSizeSm).Width;
             var x = trackLeft + trackWidth * fraction;
-            Renderer.DrawText(
+            ThemeRenderer.DrawText(
                 ctx,
                 text,
                 Tokens.ForegroundMuted,
@@ -1047,10 +1047,10 @@ public class Slider : Control
         var contentBottom = trackBottom + ThumbInset;
         foreach (var (fraction, text) in RulerLabelEntries(ctx, trackLength))
         {
-            var textWidth = Renderer.MeasureText(ctx, text, Tokens.FontSizeSm).Width;
+            var textWidth = ThemeRenderer.MeasureText(ctx, text, Tokens.FontSizeSm).Width;
             var y = trackBottom - trackLength * fraction;
             var labelY = MathF.Max(contentTop, MathF.Min(y - lineHeight / 2f, contentBottom - lineHeight));
-            Renderer.DrawText(ctx, text, Tokens.ForegroundMuted, labelX, labelY, textWidth, lineHeight, Tokens.FontSizeSm);
+            ThemeRenderer.DrawText(ctx, text, Tokens.ForegroundMuted, labelX, labelY, textWidth, lineHeight, Tokens.FontSizeSm);
         }
     }
 
@@ -1065,13 +1065,13 @@ public class Slider : Control
     /// over-thin, dropping labels that would have fit perfectly well stacked by height.
     /// <paramref name="ctx"/> may be null (measuring for <see cref="MeasureOverride"/>, which has no
     /// live render target), in which case the ctx-less <see
-    /// cref="ThemeRenderer.MeasureText(string,float?,int,float,bool)"/> overload is used instead
+    /// cref="Darkraise.Win32UI.Graphics.ThemeRenderer.MeasureText(string, float?, int, float, bool, bool)"/> overload is used instead
     /// (forwarded through <see cref="TickLabelLineHeight(IDrawingContext?)"/> for the vertical branch).
     /// </summary>
     private float AlongTrackLabelExtent(IDrawingContext? ctx, string text) =>
         Orientation == Orientation.Vertical ? TickLabelLineHeight(ctx)
-        : ctx is not null ? Renderer.MeasureText(ctx, text, Tokens.FontSizeSm).Width
-        : Renderer.MeasureText(text, Tokens.FontSizeSm).Width;
+        : ctx is not null ? ThemeRenderer.MeasureText(ctx, text, Tokens.FontSizeSm).Width
+        : ThemeRenderer.MeasureText(text, Tokens.FontSizeSm).Width;
 
     /// <summary>
     /// Candidate interior-label strides, in ascending order — every value is Step's own decade
