@@ -1,7 +1,6 @@
 using Darkraise.Imaging.Formats.Png;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
-using Darkraise.Imaging.Tests.Color;
 using Darkraise.Win32UI.Imaging;
 using Xunit;
 
@@ -82,8 +81,24 @@ public sealed class PngWicParityTests
         return null;
     }
 
+    public static TheoryData<int, int, bool> EveryTypeDepthAndInterlace()
+    {
+        var data = new TheoryData<int, int, bool>();
+        foreach (var (colorType, depth, interlaced) in PngFixture.EveryTypeDepthAndInterlace())
+            data.Add(colorType, depth, interlaced);
+        return data;
+    }
+
+    public static TheoryData<int, int, bool, string> TransparencyVariants()
+    {
+        var data = new TheoryData<int, int, bool, string>();
+        foreach (var (colorType, depth, interlaced, kind) in PngFixture.TransparencyVariants())
+            data.Add(colorType, depth, interlaced, kind);
+        return data;
+    }
+
     [Theory]
-    [MemberData(nameof(PngDecoderTests.EveryTypeDepthAndInterlace), MemberType = typeof(PngDecoderTests))]
+    [MemberData(nameof(EveryTypeDepthAndInterlace))]
     public void EveryColourTypeAndDepth_DecodesAsWicDecodesIt(int colorType, int depth, bool interlaced)
     {
         int[] samples = PngFixture.Samples(W, H, depth, colorType);
@@ -107,7 +122,7 @@ public sealed class PngWicParityTests
     }
 
     [Theory]
-    [MemberData(nameof(PngDecoderTests.TransparencyVariants), MemberType = typeof(PngDecoderTests))]
+    [MemberData(nameof(TransparencyVariants))]
     public void Transparency_DecodesAsWicDecodesIt(int colorType, int depth, bool interlaced, string kind)
     {
         int[] samples = PngFixture.Samples(W, H, depth, colorType);

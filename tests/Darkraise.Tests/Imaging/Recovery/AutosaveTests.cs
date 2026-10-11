@@ -6,7 +6,6 @@ using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Dfp;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
-using Darkraise.Win32UI.Imaging;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Recovery;
@@ -242,19 +241,10 @@ public sealed class AutosaveTests
         Assert.True(File.Exists(previewPath));
         byte[] png = await File.ReadAllBytesAsync(previewPath, Ct);
 
-        var factory = new WicFactory();
-        var store = TileStore.CreateForTests(64L * 1024 * 1024);
-        var decoded = new WicDecoder(factory).Decode(png, store, out _, out var delta);
-        try
-        {
-            Assert.Equal(300, decoded.Surface.Size.Width);
-            Assert.Equal(200, decoded.Surface.Size.Height);
-        }
-        finally
-        {
-            delta.ReleaseAfters();
-            delta.Dispose();
-        }
+        var sink = new Darkraise.Imaging.Testing.MemoryRasterSink();
+        Darkraise.Imaging.Formats.Png.PngDecoder.Decode(png, sink, Ct);
+        Assert.Equal(300, sink.Size.Width);
+        Assert.Equal(200, sink.Size.Height);
     }
 
     // doc 11 §Error handling: a write fault must be swallowed (never crash the caller), raised as

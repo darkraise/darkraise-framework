@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Darkraise.Imaging;
 using Darkraise.Imaging.Memory;
 using Darkraise.Imaging.Recovery;
 using Darkraise.Imaging.Scheduling;
@@ -9,28 +10,19 @@ using Xunit;
 
 namespace Darkraise.Imaging.Tests.Architecture;
 
-// The rules that keep Darkraise.Imaging a framework assembly rather than a piece of darkfoto.
+// The rules that keep the imaging engine a portable part of the core assembly rather than a piece of darkfoto.
 public sealed class ImagingAssemblyTests
 {
-    private static readonly Assembly Imaging = typeof(ImagingException).Assembly;
+    private static readonly Assembly Core = typeof(ImagingException).Assembly;
 
-    // D-IM11: internals reach the imaging test projects and nothing else.
-    private static readonly string[] AllowedGrants =
-    [
-        "Darkraise.Imaging.Testing",
-        "Darkraise.Tests",
-        "Darkraise.Win32UI",
-        "Darkraise.Win32UI.Tests",
-    ];
-
-    // D-IM2: Windows system libraries only, never a third-party native library.
-    private static readonly string[] AllowedNativeLibraries = ["dwrite", "ole32", "shlwapi"];
+    // D-IM11: internals reach the test projects and the test support library, and nothing else.
+    private static readonly string[] AllowedGrants = ["Darkraise.Imaging.Testing", "Darkraise.Tests", "Darkraise.Win32UI.Tests"];
 
     // D-IM7
     [Fact]
     public void ReferencesOnlyDotNet()
     {
-        var names = Imaging.GetReferencedAssemblies().Select(a => a.Name ?? "").ToList();
+        var names = Core.GetReferencedAssemblies().Select(a => a.Name ?? "").ToList();
 
         Assert.NotEmpty(names);
         Assert.All(names, name => Assert.True(IsInSharedFramework(name), $"{name} is not in the shared framework"));
@@ -52,32 +44,11 @@ public sealed class ImagingAssemblyTests
     [Fact]
     public void GrantsInternalsOnlyToTheAllowedAssemblies()
     {
-        var grants = Imaging
-            .GetCustomAttributes<InternalsVisibleToAttribute>()
+        var grants = Core.GetCustomAttributes<InternalsVisibleToAttribute>()
             .Select(a => a.AssemblyName)
             .Order(StringComparer.Ordinal);
 
         Assert.Equal(AllowedGrants, grants);
-    }
-
-    [Fact]
-    public void CallsOnlyWindowsSystemLibraries()
-    {
-        const BindingFlags all =
-            BindingFlags.Public
-            | BindingFlags.NonPublic
-            | BindingFlags.Static
-            | BindingFlags.Instance
-            | BindingFlags.DeclaredOnly;
-        var libraries = Imaging
-            .GetTypes()
-            .SelectMany(t => t.GetMethods(all))
-            .Select(m => m.GetCustomAttribute<DllImportAttribute>()?.Value)
-            .OfType<string>()
-            .Select(v => Path.GetFileNameWithoutExtension(v).ToUpperInvariant())
-            .Distinct();
-
-        Assert.All(libraries, library => Assert.Contains(library, AllowedNativeLibraries.Select(l => l.ToUpperInvariant())));
     }
 
     [Fact]

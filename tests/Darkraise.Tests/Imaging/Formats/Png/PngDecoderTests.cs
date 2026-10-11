@@ -104,30 +104,9 @@ public sealed class PngDecoderTests
 
     public static TheoryData<int, int, bool> EveryTypeDepthAndInterlace()
     {
-        (int ColorType, int Depth)[] combos =
-        [
-            (0, 1),
-            (0, 2),
-            (0, 4),
-            (0, 8),
-            (0, 16),
-            (2, 8),
-            (2, 16),
-            (3, 1),
-            (3, 2),
-            (3, 4),
-            (3, 8),
-            (4, 8),
-            (4, 16),
-            (6, 8),
-            (6, 16),
-        ];
         var data = new TheoryData<int, int, bool>();
-        foreach (var (colorType, depth) in combos)
-        {
-            data.Add(colorType, depth, false);
-            data.Add(colorType, depth, true);
-        }
+        foreach (var (colorType, depth, interlaced) in PngFixture.EveryTypeDepthAndInterlace())
+            data.Add(colorType, depth, interlaced);
         return data;
     }
 
@@ -150,18 +129,8 @@ public sealed class PngDecoderTests
     public static TheoryData<int, int, bool, string> TransparencyVariants()
     {
         var data = new TheoryData<int, int, bool, string>();
-        foreach (bool interlaced in new[] { false, true })
-        {
-            foreach (int depth in new[] { 1, 2, 4, 8, 16 })
-                data.Add(0, depth, interlaced, "key");
-            foreach (int depth in new[] { 8, 16 })
-                data.Add(2, depth, interlaced, "key");
-            foreach (int depth in new[] { 1, 2, 4, 8 })
-            {
-                data.Add(3, depth, interlaced, "partial");
-                data.Add(3, depth, interlaced, "full");
-            }
-        }
+        foreach (var (colorType, depth, interlaced, kind) in PngFixture.TransparencyVariants())
+            data.Add(colorType, depth, interlaced, kind);
         return data;
     }
 

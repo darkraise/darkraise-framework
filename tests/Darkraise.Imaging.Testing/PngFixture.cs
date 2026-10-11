@@ -10,6 +10,57 @@ public static partial class PngFixture
 {
     public static byte[] Signature => [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
+    private static readonly (int ColorType, int Depth)[] TypeDepthCombos =
+    [
+        (0, 1),
+        (0, 2),
+        (0, 4),
+        (0, 8),
+        (0, 16),
+        (2, 8),
+        (2, 16),
+        (3, 1),
+        (3, 2),
+        (3, 4),
+        (3, 8),
+        (4, 8),
+        (4, 16),
+        (6, 8),
+        (6, 16),
+    ];
+
+    private static readonly int[] GreyDepths = [1, 2, 4, 8, 16];
+    private static readonly int[] TruecolourDepths = [8, 16];
+    private static readonly int[] IndexedDepths = [1, 2, 4, 8];
+
+    /// <summary>Every colour type and bit depth the specification allows, each with and without interlacing.</summary>
+    public static IEnumerable<(int ColorType, int Depth, bool Interlaced)> EveryTypeDepthAndInterlace()
+    {
+        foreach (var (colorType, depth) in TypeDepthCombos)
+        {
+            yield return (colorType, depth, false);
+            yield return (colorType, depth, true);
+        }
+    }
+
+    /// <summary>The tRNS forms per colour type: a colour key for grey and truecolour, a partial and a full table for
+    /// indexed, each with and without interlacing.</summary>
+    public static IEnumerable<(int ColorType, int Depth, bool Interlaced, string Kind)> TransparencyVariants()
+    {
+        foreach (bool interlaced in (bool[])[false, true])
+        {
+            foreach (int depth in GreyDepths)
+                yield return (0, depth, interlaced, "key");
+            foreach (int depth in TruecolourDepths)
+                yield return (2, depth, interlaced, "key");
+            foreach (int depth in IndexedDepths)
+            {
+                yield return (3, depth, interlaced, "partial");
+                yield return (3, depth, interlaced, "full");
+            }
+        }
+    }
+
     public static byte[] Chunk(string type, byte[] data) => Chunk(type, data, corruptCrc: false);
 
     public static byte[] ChunkWithBadCrc(string type, byte[] data) => Chunk(type, data, corruptCrc: true);
