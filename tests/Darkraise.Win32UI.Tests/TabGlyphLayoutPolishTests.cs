@@ -1,6 +1,5 @@
 using Darkraise.Win32UI.Controls.Tabs;
 using Darkraise.Win32UI.Controls.Tabs.Rendering;
-using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 using Xunit;

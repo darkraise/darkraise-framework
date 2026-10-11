@@ -1,7 +1,6 @@
 namespace Darkraise.Win32UI.Controls.Tabs.Rendering;
 
 using System.Collections.Generic;
-using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 

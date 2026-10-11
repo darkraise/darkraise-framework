@@ -188,7 +188,6 @@ public class OverlayDurationTests
     [Fact]
     public void NotificationBanner_Durations_MatchMotionOpenTokenAndExitFactor()
     {
-        var banner = NotificationBanner.NewForTest();
         Assert.Equal(ThemeTokens.MotionOpenMs, NotificationBanner.OpenMsForTest);
         Assert.Equal(ThemeTokens.MotionOpenMs * ThemeTokens.MotionExitFactor, NotificationBanner.CloseMsForTest);
     }
