@@ -4,7 +4,7 @@ namespace Darkraise.Imaging.Tiles;
 
 /// <summary>
 /// Asks of a coverage mask the one question that lets a caller skip coverage weighting altogether:
-/// is every pixel of <paramref name="region"/> covered at 255?
+/// is every pixel of <c>region</c> covered at 255?
 ///
 /// <para>
 /// O(tiles), never O(pixels). Tiles are uniform-value-backed (<see cref="TileSurface.TryGetUniform"/>),

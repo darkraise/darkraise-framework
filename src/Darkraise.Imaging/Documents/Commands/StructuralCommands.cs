@@ -106,7 +106,7 @@ public sealed class AddEmptyLayerCommand(string layerName, LayerInsertion? inser
 /// <remarks>
 /// The surface is adopted, not copied when its depth already matches the document — same ownership
 /// contract as <see cref="PlaceLayerCommand"/>: the revision built here AddRefs every tile, so the
-/// producer of <paramref name="source"/> (normally ClipboardCodec.DecodeAsync's ClipboardDecodeResult)
+/// producer of <c>source</c> (normally ClipboardCodec.DecodeAsync's ClipboardDecodeResult)
 /// still owns its own transient reference and must release it exactly once after this command
 /// completes, whether or not the paste succeeded. A source whose depth differs from the document's is
 /// converted to a brand-new surface first (see <see cref="MatchDocumentDepth"/>), which is what gets

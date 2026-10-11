@@ -125,7 +125,7 @@ internal static class CompositeKernels
         );
 
     /// <summary>
-    /// <see cref="OverNormal"/> for a source that is one repeated colour, so no source buffer has to be
+    /// <see cref="OverOnePixel"/> for a source that is one repeated colour, so no source buffer has to be
     /// materialized — the inline-uniform tile case.
     /// </summary>
     internal static void OverNormalUniform(

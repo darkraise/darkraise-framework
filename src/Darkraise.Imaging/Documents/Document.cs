@@ -867,6 +867,8 @@ public sealed partial class Document : IDisposable
     /// afterwards: a pin re-armed for them would have nothing left to release it, and would leak the
     /// baseline revision for the document's life.</para>
     /// </param>
+    /// <param name="command">The command the session built from its final value.</param>
+    /// <param name="ct">Cancels the commit.</param>
     internal async Task<CommandResult> CommitInteractiveAsync(
         DocumentCommand command,
         CancellationToken ct,

@@ -13,6 +13,11 @@ public sealed partial class Document
     /// <c>Darkraise.Imaging.Documents</c>, which carries no alpha track and no dither flag — and it would
     /// compile.
     /// </param>
+    /// <param name="target">The raster layer the gradient fills.</param>
+    /// <param name="shape">The gradient geometry.</param>
+    /// <param name="reverse">Whether the stops run from end to start.</param>
+    /// <param name="dither">Whether the 8-bit quantize applies the hash dither.</param>
+    /// <param name="opacity">The fill opacity, 0 to 1.</param>
     public IGradientSession BeginGradient(
         LayerId target,
         Ops.Paint.GradientSpec spec,
