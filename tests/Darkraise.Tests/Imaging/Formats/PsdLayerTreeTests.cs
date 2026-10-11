@@ -6,6 +6,7 @@ using Xunit;
 namespace Darkraise.Imaging.Tests.Formats;
 
 // Expected structure comes from an independent decode of the file, not from this parser.
+[Corpus]
 public sealed class PsdLayerTreeTests
 {
     private static string CorpusDir() => VerificationAssets.Path("corpus/psd");

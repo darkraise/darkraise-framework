@@ -9,6 +9,7 @@ using Xunit;
 
 namespace Darkraise.Imaging.Tests.Develop;
 
+[Corpus]
 public sealed class DevelopStateTests
 {
     // The corpus Sony ILCE-6400 measurement, matching RawColorMathTests.SonyCamera: CamMul is the

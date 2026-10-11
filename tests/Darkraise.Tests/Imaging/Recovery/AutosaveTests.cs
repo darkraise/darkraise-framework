@@ -3,6 +3,7 @@ using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Diagnostics;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Dfp;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
@@ -127,7 +128,7 @@ public sealed class AutosaveTests
         await doc.ExecuteAsync(new FillTileCommand(new TileIndex(0, 0), 1), ct: Ct);
         int gen = await SnapshotAndGetGen(e, doc);
         e.Recovery.NotifySaved(doc.Id, gen);
-        await WaitUntilAsync(() => !RecoveryProbe.IsDirtyCandidate(recDir, doc.Id), TimeSpan.FromSeconds(2)); // background stamp
+        await WaitUntilAsync(() => !RecoveryProbe.IsDirtyCandidate(recDir, doc.Id), HangGuard.Timeout); // background stamp
         Assert.False(RecoveryProbe.IsDirtyCandidate(recDir, doc.Id)); // cleanAtGeneration stamped
     }
 
@@ -162,7 +163,7 @@ public sealed class AutosaveTests
         try
         {
             await e.Documents.SaveAsync(doc, path, ct: Ct);
-            await WaitUntilAsync(() => !RecoveryProbe.IsDirtyCandidate(recDir, doc.Id), TimeSpan.FromSeconds(2));
+            await WaitUntilAsync(() => !RecoveryProbe.IsDirtyCandidate(recDir, doc.Id), HangGuard.Timeout);
         }
         finally
         {
@@ -277,7 +278,10 @@ public sealed class AutosaveTests
 
         // Scoped to this document's recovery store, so a parallel engine's autosave timer cannot eat it.
         VerificationHooks.ResetForTests(
-            new Dictionary<string, string?> { ["DARKRAISE_IMAGING_FAULT"] = $"recovery.temp-write@{doc.Id.Value:N}=112:1" }
+            new Dictionary<string, string?>
+            {
+                ["DARKRAISE_IMAGING_FAULT"] = $"recovery.temp-write@{doc.Id.Value:N}={IoErrors.DiskFullError}:1",
+            }
         );
         try
         {

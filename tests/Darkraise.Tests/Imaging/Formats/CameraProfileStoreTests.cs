@@ -12,6 +12,7 @@ namespace Darkraise.Imaging.Tests.Formats;
 // body and (where the test needs one) a corrupt file, never against the machine's real Adobe
 // directory: %ProgramData% holds thousands of profiles on a developer box and none on a build agent,
 // so a test that read it would be neither hermetic nor stable.
+[Corpus]
 public sealed class CameraProfileStoreTests : IDisposable
 {
     private const string CorpusModel = "Sony ILCE-6400";
@@ -31,8 +32,9 @@ public sealed class CameraProfileStoreTests : IDisposable
 
     // Profiles live in Camera\<model>\ and Adobe Standard\ subfolders, never at the top level, so a
     // scan that did not recurse would find nothing at all on a real machine.
-    private string PlaceCorpus(string relativeDir = @"Camera\Sony ILCE-6400")
+    private string PlaceCorpus(string? relativeDir = null)
     {
+        relativeDir ??= Path.Combine("Camera", "Sony ILCE-6400");
         string dir = Path.Combine(_root, relativeDir);
         Directory.CreateDirectory(dir);
         string path = Path.Combine(dir, "sony-ilce6400-adobe-standard.dcp");

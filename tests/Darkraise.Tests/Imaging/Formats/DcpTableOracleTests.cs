@@ -11,6 +11,7 @@ namespace Darkraise.Imaging.Tests.Formats;
 /// Hue/Saturation/Value Mapping Table") before the oracle existed, so the oracle is checked against
 /// arithmetic rather than against itself.
 /// </summary>
+[Corpus]
 public sealed class DcpTableOracleTests
 {
     private const ushort HueSatMapDimsTag = 50937;

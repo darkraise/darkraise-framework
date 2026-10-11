@@ -6,6 +6,7 @@ using Xunit;
 
 namespace Darkraise.Imaging.Tests.Develop;
 
+[Corpus]
 public sealed class CameraColorSourceTests
 {
     /// <summary>

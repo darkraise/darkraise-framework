@@ -10,6 +10,7 @@ namespace Darkraise.Imaging.Tests.Formats;
 // Asserts against the real corpus file rather than a synthesised one: a fixture we wrote would only
 // prove the parser reads what we wrote. Expected values were established by decoding the file's
 // bytes independently before any of this code existed.
+[Corpus]
 public sealed class PsdReaderTests
 {
     private static byte[] Corpus() =>

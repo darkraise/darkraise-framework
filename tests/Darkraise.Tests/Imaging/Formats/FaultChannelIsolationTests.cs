@@ -46,7 +46,7 @@ public sealed class FaultChannelIsolationTests
         );
 
         VerificationHooks.ResetForTests(
-            new Dictionary<string, string?> { ["DARKRAISE_IMAGING_FAULT"] = "save.temp-write=112:1" }
+            new Dictionary<string, string?> { ["DARKRAISE_IMAGING_FAULT"] = $"save.temp-write={IoErrors.DiskFullError}:1" }
         );
         try
         {
@@ -83,7 +83,10 @@ public sealed class FaultChannelIsolationTests
         var docB = await NewDoc(engineB);
 
         VerificationHooks.ResetForTests(
-            new Dictionary<string, string?> { ["DARKRAISE_IMAGING_FAULT"] = $"save.temp-write@{engineA.SessionId}=112:1" }
+            new Dictionary<string, string?>
+            {
+                ["DARKRAISE_IMAGING_FAULT"] = $"save.temp-write@{engineA.SessionId}={IoErrors.DiskFullError}:1",
+            }
         );
         try
         {
@@ -125,7 +128,7 @@ public sealed class FaultChannelIsolationTests
         );
 
         VerificationHooks.ResetForTests(
-            new Dictionary<string, string?> { ["DARKRAISE_IMAGING_FAULT"] = "recovery.temp-write=112:1" }
+            new Dictionary<string, string?> { ["DARKRAISE_IMAGING_FAULT"] = $"recovery.temp-write={IoErrors.DiskFullError}:1" }
         );
         try
         {

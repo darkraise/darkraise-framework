@@ -7,6 +7,7 @@ using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats;
 
+[Corpus]
 public sealed class DcpReaderTests
 {
     /// <summary>

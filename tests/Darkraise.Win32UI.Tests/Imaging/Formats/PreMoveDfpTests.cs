@@ -6,6 +6,7 @@ namespace Darkraise.Imaging.Tests.Formats;
 
 // Spec §3.4: moving the engine must not change a byte darkfoto writes. Each case opens a file the
 // pre-move build wrote and saves it; the result must equal what the pre-move build saved from it.
+[Corpus]
 public sealed class PreMoveDfpTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;

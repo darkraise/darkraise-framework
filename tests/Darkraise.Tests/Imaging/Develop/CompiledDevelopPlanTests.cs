@@ -9,6 +9,7 @@ using Xunit;
 
 namespace Darkraise.Imaging.Tests.Develop;
 
+[Corpus]
 public sealed class CompiledDevelopPlanTests
 {
     /// <summary>Every test here that takes a camera but no profile means the embedded case, so the

@@ -9,6 +9,7 @@ namespace Darkraise.Imaging.Tests.Formats;
 
 // Runs the structure parser across every corpus PSD. Each file was chosen for a feature the others
 // lack, so this doubles as the regression net for the whole PSD surface.
+[Corpus]
 public sealed class PsdCorpusTests
 {
     private static string CorpusDir() => VerificationAssets.Path("corpus/psd");

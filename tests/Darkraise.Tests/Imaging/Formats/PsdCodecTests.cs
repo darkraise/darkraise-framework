@@ -14,6 +14,7 @@ namespace Darkraise.Imaging.Tests.Formats;
 // The merged-composite half of PSD import (FR-FILE-06), over the real corpus. Every expected pixel
 // below came from an independent decode of the corpus bytes rather than from observing this codec, so
 // a symmetric misreading cannot make the reader agree with itself.
+[Corpus]
 public sealed class PsdCodecTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;

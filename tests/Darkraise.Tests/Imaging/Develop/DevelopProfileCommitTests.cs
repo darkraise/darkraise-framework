@@ -15,6 +15,7 @@ namespace Darkraise.Imaging.Tests.Develop;
 /// matrix would leave the person a file that does not match what they approved, with no diagnostic and
 /// no way back.
 /// </summary>
+[Corpus]
 public sealed class DevelopProfileCommitTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-commit-profiles-{Guid.NewGuid():N}");

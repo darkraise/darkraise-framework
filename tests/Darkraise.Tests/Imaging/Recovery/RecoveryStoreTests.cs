@@ -122,7 +122,10 @@ public sealed class RecoveryStoreTests
             // Scoped to THIS store's document. Unscoped, another engine's autosave timer consumed the
             // injection and this assertion failed with "No exception was thrown" — measured, twice.
             VerificationHooks.ResetForTests(
-                new Dictionary<string, string?> { ["DARKRAISE_IMAGING_FAULT"] = $"recovery.temp-write@{docGuid:N}=112:1" }
+                new Dictionary<string, string?>
+                {
+                    ["DARKRAISE_IMAGING_FAULT"] = $"recovery.temp-write@{docGuid:N}={IoErrors.DiskFullError}:1",
+                }
             );
             try
             {
