@@ -17,7 +17,7 @@ public sealed class CanvasInputReducerTests
         var cursor = new PointD(500, 400);
         var before = v.ScreenToDocument(cursor);
 
-        var outcome = r.Wheel(v, new MouseWheelEventArgs(120, false, KeyModifiers.Ctrl, 500, 400));
+        var outcome = r.Wheel(v, new MouseWheelInput(120, false, KeyModifiers.Ctrl, 500, 400));
 
         Assert.Equal(CanvasInputEffect.ViewChanged, outcome.Effect);
         Assert.True(outcome.View.Scale > v.Scale);
@@ -33,7 +33,7 @@ public sealed class CanvasInputReducerTests
         var physicalCursor = new PointD(200, 100); // 100,50 DIP at 200% DPI
         var before = v.ScreenToDocument(physicalCursor);
 
-        var outcome = r.Wheel(v, new MouseWheelEventArgs(120, false, KeyModifiers.Ctrl, 100, 50));
+        var outcome = r.Wheel(v, new MouseWheelInput(120, false, KeyModifiers.Ctrl, 100, 50));
 
         Assert.Equal(before.X, outcome.View.ScreenToDocument(physicalCursor).X, 6);
     }
@@ -44,7 +44,7 @@ public sealed class CanvasInputReducerTests
         var r = new CanvasInputReducer();
         var v = View(scale: 2.0);
 
-        var outcome = r.Wheel(v, new MouseWheelEventArgs(120, false, KeyModifiers.None, 10, 10));
+        var outcome = r.Wheel(v, new MouseWheelInput(120, false, KeyModifiers.None, 10, 10));
 
         Assert.Equal(v.Scale, outcome.View.Scale, 9);
         Assert.Equal(0.0, outcome.View.DocumentOrigin.X, 9);
@@ -57,9 +57,9 @@ public sealed class CanvasInputReducerTests
         var r = new CanvasInputReducer();
         var v = View();
 
-        var half = r.Wheel(v, new MouseWheelEventArgs(60, false, KeyModifiers.None, 0, 0));
-        var full = r.Wheel(v, new MouseWheelEventArgs(120, false, KeyModifiers.None, 0, 0));
-        var back = r.Wheel(v, new MouseWheelEventArgs(-120, false, KeyModifiers.None, 0, 0));
+        var half = r.Wheel(v, new MouseWheelInput(60, false, KeyModifiers.None, 0, 0));
+        var full = r.Wheel(v, new MouseWheelInput(120, false, KeyModifiers.None, 0, 0));
+        var back = r.Wheel(v, new MouseWheelInput(-120, false, KeyModifiers.None, 0, 0));
 
         Assert.Equal(-60.0, half.View.DocumentOrigin.Y, 6); // Math.Sign() would give -120 here
         Assert.Equal(-120.0, full.View.DocumentOrigin.Y, 6);
@@ -72,7 +72,7 @@ public sealed class CanvasInputReducerTests
         var r = new CanvasInputReducer();
 
         // Window.HandleRetainedMouseWheel folds Shift+wheel into Horizontal, so the flag alone selects the axis.
-        var outcome = r.Wheel(View(), new MouseWheelEventArgs(120, true, KeyModifiers.Shift, 0, 0));
+        var outcome = r.Wheel(View(), new MouseWheelInput(120, true, KeyModifiers.Shift, 0, 0));
 
         Assert.Equal(-120.0, outcome.View.DocumentOrigin.X, 6);
         Assert.Equal(0.0, outcome.View.DocumentOrigin.Y, 9);
@@ -187,9 +187,9 @@ public sealed class CanvasInputReducerTests
         var hiRes = new CanvasInputReducer();
         var v = View();
         for (var i = 0; i < 3; i++)
-            v = hiRes.Wheel(v, new MouseWheelEventArgs(40, false, KeyModifiers.Ctrl, 0, 0)).View;
+            v = hiRes.Wheel(v, new MouseWheelInput(40, false, KeyModifiers.Ctrl, 0, 0)).View;
 
-        var standard = new CanvasInputReducer().Wheel(View(), new MouseWheelEventArgs(120, false, KeyModifiers.Ctrl, 0, 0)).View;
+        var standard = new CanvasInputReducer().Wheel(View(), new MouseWheelInput(120, false, KeyModifiers.Ctrl, 0, 0)).View;
 
         Assert.Equal(1.25, v.Scale, 9); // rounding each event up would land on 2.0
         Assert.Equal(standard.Scale, v.Scale, 9);
@@ -201,7 +201,7 @@ public sealed class CanvasInputReducerTests
     {
         var r = new CanvasInputReducer();
 
-        var outcome = r.Wheel(View(), new MouseWheelEventArgs(40, false, KeyModifiers.Ctrl, 0, 0));
+        var outcome = r.Wheel(View(), new MouseWheelInput(40, false, KeyModifiers.Ctrl, 0, 0));
 
         Assert.Equal(1.0, outcome.View.Scale, 9);
     }
@@ -212,10 +212,10 @@ public sealed class CanvasInputReducerTests
         var r = new CanvasInputReducer();
 
         // A fast flick, or a driver that folds two notches into one WM_MOUSEWHEEL.
-        var two = r.Wheel(View(), new MouseWheelEventArgs(240, false, KeyModifiers.Ctrl, 0, 0));
+        var two = r.Wheel(View(), new MouseWheelInput(240, false, KeyModifiers.Ctrl, 0, 0));
         Assert.Equal(1.5, two.View.Scale, 9); // 1.0 -> 1.25 -> 1.5, not a single rung
 
-        var back = r.Wheel(two.View, new MouseWheelEventArgs(-360, false, KeyModifiers.Ctrl, 0, 0));
+        var back = r.Wheel(two.View, new MouseWheelInput(-360, false, KeyModifiers.Ctrl, 0, 0));
         Assert.Equal(0.6667, back.View.Scale, 9); // 1.5 -> 1.25 -> 1.0 -> 0.6667
     }
 
@@ -225,7 +225,7 @@ public sealed class CanvasInputReducerTests
         var r = new CanvasInputReducer();
         var v = View();
 
-        var outcome = r.Wheel(v, new MouseWheelEventArgs(40, false, KeyModifiers.Ctrl, 0, 0));
+        var outcome = r.Wheel(v, new MouseWheelInput(40, false, KeyModifiers.Ctrl, 0, 0));
 
         // ViewChanged drives a viewport re-spec and a repaint; an identity view still pays for both.
         Assert.Equal(CanvasInputEffect.None, outcome.Effect);
@@ -238,10 +238,10 @@ public sealed class CanvasInputReducerTests
     public void CtrlWheel_ReversingDirection_DiscardsResidueEarnedTheOtherWay()
     {
         var r = new CanvasInputReducer();
-        var v = r.Wheel(View(), new MouseWheelEventArgs(80, false, KeyModifiers.Ctrl, 0, 0)).View;
+        var v = r.Wheel(View(), new MouseWheelInput(80, false, KeyModifiers.Ctrl, 0, 0)).View;
         Assert.Equal(1.0, v.Scale, 9);
 
-        v = r.Wheel(v, new MouseWheelEventArgs(-120, false, KeyModifiers.Ctrl, 0, 0)).View;
+        v = r.Wheel(v, new MouseWheelInput(-120, false, KeyModifiers.Ctrl, 0, 0)).View;
 
         // Carrying the +80 forward would net -40 and swallow a deliberate whole notch backwards.
         Assert.Equal(0.6667, v.Scale, 9);
@@ -306,14 +306,14 @@ public sealed class CanvasInputReducerTests
     public void Reset_DiscardsPartialWheelResidue()
     {
         var r = new CanvasInputReducer();
-        var v = r.Wheel(View(), new MouseWheelEventArgs(80, false, KeyModifiers.Ctrl, 0, 0)).View;
+        var v = r.Wheel(View(), new MouseWheelInput(80, false, KeyModifiers.Ctrl, 0, 0)).View;
         Assert.Equal(1.0, v.Scale, 9); // two thirds of a notch, banked but not yet spent
 
         r.Reset();
 
         // A wheel gesture does not span a focus change: carrying the banked 80 forward completes
         // the next event's 40 into a whole notch the user never rolled in one motion.
-        v = r.Wheel(v, new MouseWheelEventArgs(40, false, KeyModifiers.Ctrl, 0, 0)).View;
+        v = r.Wheel(v, new MouseWheelInput(40, false, KeyModifiers.Ctrl, 0, 0)).View;
         Assert.Equal(1.0, v.Scale, 9);
     }
 

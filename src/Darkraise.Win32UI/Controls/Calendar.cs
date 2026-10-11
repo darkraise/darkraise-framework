@@ -27,7 +27,7 @@ public class Calendar : Control, IFrameTickable
     private DateTime? _selectedDate;
     private DateTime _displayDate = new(DateTime.Today.Year, DateTime.Today.Month, 1);
     private CultureInfo? _culture;
-    private CalendarSelectionMode _selectionMode = CalendarSelectionMode.Single;
+    private CalendarSelectionMode _selectionMode = CalendarSelectionMode.One;
     private DateTime? _rangeStart;
     private DateTime? _rangeEnd;
     private bool _rangePending;
@@ -1263,7 +1263,7 @@ public class Calendar : Control, IFrameTickable
     {
         switch (_selectionMode)
         {
-            case CalendarSelectionMode.Single:
+            case CalendarSelectionMode.One:
                 SelectedDate = date;
                 break;
             case CalendarSelectionMode.Range:
@@ -1388,7 +1388,7 @@ public class Calendar : Control, IFrameTickable
                     return false;
                 if (_focusedDate < MinDate || _focusedDate > MaxDate)
                     return true;
-                if (_selectionMode == CalendarSelectionMode.Single)
+                if (_selectionMode == CalendarSelectionMode.One)
                     SelectedDate = _focusedDate;
                 else
                     RangePress(_focusedDate);

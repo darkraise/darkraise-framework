@@ -186,7 +186,7 @@ public sealed class SqlTokenizer : ISyntaxTokenizer
             if (ch == '\'')
             {
                 ScanSqlString(ref c);
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
                 continue;
             }
 

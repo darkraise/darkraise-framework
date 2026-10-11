@@ -26,10 +26,10 @@ public sealed class DramlSetter
         SubscribeChanged = subscribeChanged;
     }
 
-    public static DramlSetter Int(Action<Control, int> set) =>
+    public static DramlSetter WholeNumber(Action<Control, int> set) =>
         new((c, v) => set(c, int.TryParse(v, out var i) ? i : throw new FormatException($"expected an integer, got '{v}'")));
 
-    public static DramlSetter Double(Action<Control, double> set) =>
+    public static DramlSetter Number(Action<Control, double> set) =>
         new(
             (c, v) =>
                 set(
@@ -43,7 +43,7 @@ public sealed class DramlSetter
     public static DramlSetter Bool(Action<Control, bool> set) =>
         new((c, v) => set(c, bool.TryParse(v, out var b) ? b : throw new FormatException($"expected true/false, got '{v}'")));
 
-    public static DramlSetter String(Action<Control, string> set) => new((c, v) => set(c, v));
+    public static DramlSetter Text(Action<Control, string> set) => new((c, v) => set(c, v));
 
     public static DramlSetter Enum<TEnum>(Action<Control, TEnum> set)
         where TEnum : struct, Enum =>
@@ -134,14 +134,14 @@ public sealed class DramlSetter
     /// <summary>An int property that supports <c>{Bind ...}</c>.</summary>
     internal static DramlSetter BindableInt(Action<Control, int> set, Action<Control, Action<object?>>? subscribe = null)
     {
-        var text = Int(set);
+        var text = WholeNumber(set);
         return new DramlSetter(text.ApplyText, (c, v) => set(c, v is int i ? i : Convert.ToInt32(v ?? 0)), subscribe);
     }
 
     /// <summary>A double property that supports <c>{Bind ...}</c>.</summary>
     internal static DramlSetter BindableDouble(Action<Control, double> set, Action<Control, Action<object?>>? subscribe = null)
     {
-        var text = Double(set);
+        var text = Number(set);
         return new DramlSetter(text.ApplyText, (c, v) => set(c, v is double d ? d : Convert.ToDouble(v ?? 0.0)), subscribe);
     }
 

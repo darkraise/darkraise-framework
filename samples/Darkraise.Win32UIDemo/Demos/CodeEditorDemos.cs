@@ -521,7 +521,7 @@ internal static class CodeEditorDemos
             Function = new Color(0x39, 0xFF, 0x14),
             Variable = tokens.Foreground,
             Number = new Color(0xFF, 0xD1, 0x00),
-            String = new Color(0xFF, 0x61, 0xF6),
+            StringLiteral = new Color(0xFF, 0x61, 0xF6),
             Comment = new Color(0x6B, 0x6B, 0x8D),
             Operator = tokens.ForegroundMuted,
             Invalid = tokens.Destructive.Base,

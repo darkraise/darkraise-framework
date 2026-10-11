@@ -134,7 +134,7 @@ public sealed class JavaTokenizer : ISyntaxTokenizer
             int start = c.Pos;
             bool closed = ScanTextBlockBody(ref c);
             if (c.Pos > start)
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
             if (!closed)
                 return;
             state = default;
@@ -180,7 +180,7 @@ public sealed class JavaTokenizer : ISyntaxTokenizer
             {
                 c.Advance(3);
                 bool closed = ScanTextBlockBody(ref c);
-                output.Add(new CodeToken(pos, c.Pos - pos, TokenKind.String));
+                output.Add(new CodeToken(pos, c.Pos - pos, TokenKind.StringLiteral));
                 if (!closed)
                 {
                     state.Context = CtxTextBlock;
@@ -192,14 +192,14 @@ public sealed class JavaTokenizer : ISyntaxTokenizer
             if (ch == '"')
             {
                 c.ScanString('"');
-                output.Add(new CodeToken(pos, c.Pos - pos, TokenKind.String));
+                output.Add(new CodeToken(pos, c.Pos - pos, TokenKind.StringLiteral));
                 continue;
             }
 
             if (ch == '\'')
             {
                 c.ScanString('\'');
-                output.Add(new CodeToken(pos, c.Pos - pos, TokenKind.String));
+                output.Add(new CodeToken(pos, c.Pos - pos, TokenKind.StringLiteral));
                 continue;
             }
 

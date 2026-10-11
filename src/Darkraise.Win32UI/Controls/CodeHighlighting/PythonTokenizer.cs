@@ -97,7 +97,7 @@ public sealed class PythonTokenizer : ISyntaxTokenizer
             int start = c.Pos;
             bool closed = c.ScanUntil(terminator);
             if (c.Pos > start)
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
             if (!closed)
                 return;
             state = default;
@@ -206,12 +206,12 @@ public sealed class PythonTokenizer : ISyntaxTokenizer
                 state.Context = CtxTripleString;
                 state.Data = quote;
             }
-            output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+            output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
             return true;
         }
 
         c.ScanString(quote);
-        output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+        output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
         return true;
     }
 

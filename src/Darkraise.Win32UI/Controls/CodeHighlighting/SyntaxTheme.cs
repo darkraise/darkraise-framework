@@ -28,7 +28,7 @@ public sealed class SyntaxTheme
     public Color Builtin { get; init; }
     public Color Variable { get; init; }
     public Color Number { get; init; }
-    public Color String { get; init; }
+    public Color StringLiteral { get; init; }
     public Color Comment { get; init; }
     public Color Operator { get; init; }
     public Color Invalid { get; init; }
@@ -72,7 +72,7 @@ public sealed class SyntaxTheme
             TokenKind.Function or TokenKind.Property => Function,
             TokenKind.Variable => Variable,
             TokenKind.Number or TokenKind.StringEscape or TokenKind.Constant or TokenKind.Regex => Number,
-            TokenKind.String => String,
+            TokenKind.StringLiteral => StringLiteral,
             TokenKind.Comment or TokenKind.DocComment => Comment,
             TokenKind.Operator or TokenKind.Punctuation => Operator,
             TokenKind.Invalid => Invalid,
@@ -122,7 +122,7 @@ public sealed class SyntaxTheme
             Builtin = flavor == AppTheme.Dark ? DarkBuiltin : LightBuiltin,
             Variable = hues.Variable,
             Number = hues.Number,
-            String = hues.String,
+            StringLiteral = hues.StringLiteral,
             Comment = hues.Comment,
             Operator = hues.Operator,
             Invalid = tokens.Destructive.Base,

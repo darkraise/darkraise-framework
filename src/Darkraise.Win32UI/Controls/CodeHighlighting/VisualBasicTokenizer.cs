@@ -175,7 +175,7 @@ public sealed class VisualBasicTokenizer : ISyntaxTokenizer
             int start = c.Pos;
             bool closed = ScanStringBody(ref c);
             if (c.Pos > start)
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
             if (!closed)
                 return;
             state = default;
@@ -222,7 +222,7 @@ public sealed class VisualBasicTokenizer : ISyntaxTokenizer
             if (ch == '"')
             {
                 bool closed = ScanStringBody(ref c);
-                output.Add(new CodeToken(pos, c.Pos - pos, TokenKind.String));
+                output.Add(new CodeToken(pos, c.Pos - pos, TokenKind.StringLiteral));
                 if (!closed)
                 {
                     state.Context = CtxString;

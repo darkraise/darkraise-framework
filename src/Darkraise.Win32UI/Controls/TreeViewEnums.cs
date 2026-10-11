@@ -4,7 +4,7 @@ namespace Darkraise.Win32UI.Controls;
 public enum TreeSelectionMode
 {
     /// <summary>Exactly one node selected at a time (Ctrl/Shift ignored).</summary>
-    Single,
+    One,
 
     /// <summary>Ctrl toggles and Shift ranges to build a multi-node selection.</summary>
     Extended,

@@ -152,7 +152,7 @@ public sealed class KotlinTokenizer : ISyntaxTokenizer
             int start = c.Pos;
             bool closed = c.ScanUntil("\"\"\"");
             if (c.Pos > start)
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
             if (!closed)
                 return;
             state.Context = CtxNone;
@@ -193,7 +193,7 @@ public sealed class KotlinTokenizer : ISyntaxTokenizer
             {
                 c.Advance(3);
                 bool closed = c.ScanUntil("\"\"\"");
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
                 if (!closed)
                 {
                     state.Context = CtxRawString;
@@ -205,14 +205,14 @@ public sealed class KotlinTokenizer : ISyntaxTokenizer
             if (ch == '"')
             {
                 c.ScanString('"');
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
                 continue;
             }
 
             if (ch == '\'')
             {
                 c.ScanString('\'');
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
                 continue;
             }
 

@@ -164,7 +164,7 @@ public sealed class TypeScriptTokenizer : ISyntaxTokenizer
             {
                 int start = c.Pos;
                 c.ScanString(cur);
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
                 prevWasDot = false;
             }
             else if (cur == Backtick)
@@ -260,14 +260,14 @@ public sealed class TypeScriptTokenizer : ISyntaxTokenizer
             if (ch == Backtick)
             {
                 c.Advance();
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
                 state.Context = CtxNone;
                 return true;
             }
             c.Advance();
         }
         if (c.Pos > start)
-            output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+            output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
         state.Context = CtxTemplate;
         return false;
     }
@@ -310,7 +310,7 @@ public sealed class TypeScriptTokenizer : ISyntaxTokenizer
             return kind switch
             {
                 TokenKind.Number => false,
-                TokenKind.String => false,
+                TokenKind.StringLiteral => false,
                 TokenKind.Regex => false,
                 TokenKind.Default => false,
                 TokenKind.Type => false,

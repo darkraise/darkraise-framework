@@ -10,10 +10,10 @@ public class MouseWheelRoutingTests
 
     private sealed class WheelProbe : Control
     {
-        public MouseWheelEventArgs? Last;
+        public MouseWheelInput? Last;
         public bool Consume = true;
 
-        protected internal override bool OnMouseWheel(in MouseWheelEventArgs e)
+        protected internal override bool OnMouseWheel(in MouseWheelInput e)
         {
             Last = e;
             return Consume;
@@ -24,7 +24,7 @@ public class MouseWheelRoutingTests
     public void Dispatch_DeliversDeltaAndModifiers()
     {
         var probe = new WheelProbe();
-        var args = new MouseWheelEventArgs(120, Horizontal: false, KeyModifiers.Ctrl, 40, 50);
+        var args = new MouseWheelInput(120, Horizontal: false, KeyModifiers.Ctrl, 40, 50);
 
         bool consumed = WheelRouter.Dispatch(probe, in args);
 
@@ -40,7 +40,7 @@ public class MouseWheelRoutingTests
         var parent = new WheelProbe();
         var child = new WheelProbe { Consume = false };
         child.Parent = parent;
-        var args = new MouseWheelEventArgs(-120, Horizontal: true, KeyModifiers.Shift, 0, 0);
+        var args = new MouseWheelInput(-120, Horizontal: true, KeyModifiers.Shift, 0, 0);
 
         bool consumed = WheelRouter.Dispatch(child, in args);
 
@@ -53,7 +53,7 @@ public class MouseWheelRoutingTests
     public void Dispatch_ReturnsFalse_WhenNobodyConsumes()
     {
         var probe = new WheelProbe { Consume = false };
-        var args = new MouseWheelEventArgs(120, false, KeyModifiers.None, 0, 0);
+        var args = new MouseWheelInput(120, false, KeyModifiers.None, 0, 0);
         Assert.False(WheelRouter.Dispatch(probe, in args));
     }
 
@@ -67,7 +67,7 @@ public class MouseWheelRoutingTests
         public bool OnMouseWheelCalled;
         public bool HandleScrollCalled;
 
-        protected internal override bool OnMouseWheel(in MouseWheelEventArgs e)
+        protected internal override bool OnMouseWheel(in MouseWheelInput e)
         {
             OnMouseWheelCalled = true;
             return true;
@@ -84,7 +84,7 @@ public class MouseWheelRoutingTests
     public void Dispatch_ConsumesViaOnMouseWheel_WithoutTouchingIScrollable()
     {
         var probe = new ConsumingScrollableProbe();
-        var args = new MouseWheelEventArgs(120, false, KeyModifiers.None, 0, 0);
+        var args = new MouseWheelInput(120, false, KeyModifiers.None, 0, 0);
 
         bool consumed = WheelRouter.Dispatch(probe, in args);
 
@@ -98,7 +98,7 @@ public class MouseWheelRoutingTests
     // ListBoxWheelRoutingTests.RouteWheel. Proves the intended precedence: WheelRouter.Dispatch
     // (the new public OnMouseWheel offer) runs BEFORE the existing IScrollable walk, and a
     // consumed OnMouseWheel prevents the internal scroll walk from running at all.
-    private static bool RouteRetainedWheel(Control? target, in MouseWheelEventArgs e)
+    private static bool RouteRetainedWheel(Control? target, in MouseWheelInput e)
     {
         if (WheelRouter.Dispatch(target, in e))
             return true;
@@ -117,7 +117,7 @@ public class MouseWheelRoutingTests
     public void RetainedFlow_OnMouseWheelConsumes_BeforeScrollWalkRuns()
     {
         var probe = new ConsumingScrollableProbe();
-        var args = new MouseWheelEventArgs(-120, false, KeyModifiers.None, 5, 5);
+        var args = new MouseWheelInput(-120, false, KeyModifiers.None, 5, 5);
 
         bool consumed = RouteRetainedWheel(probe, in args);
 

@@ -49,7 +49,7 @@ public sealed class GraphQlTokenizer : ISyntaxTokenizer
             int start = c.Pos;
             bool closed = c.ScanUntil("\"\"\"");
             if (c.Pos > start)
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
             if (!closed)
                 return;
             state = default;
@@ -79,7 +79,7 @@ public sealed class GraphQlTokenizer : ISyntaxTokenizer
                 {
                     c.Advance(3);
                     bool closed = c.ScanUntil("\"\"\"");
-                    output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                    output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
                     if (!closed)
                     {
                         state.Context = CtxBlockString;
@@ -89,7 +89,7 @@ public sealed class GraphQlTokenizer : ISyntaxTokenizer
                 else
                 {
                     c.ScanString('"');
-                    output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                    output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
                 }
                 continue;
             }

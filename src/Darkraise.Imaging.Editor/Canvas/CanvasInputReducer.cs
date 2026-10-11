@@ -158,7 +158,7 @@ public sealed class CanvasInputReducer
         return new CanvasInputOutcome(CanvasInputEffect.EndCapture | CanvasInputEffect.ToolPointerUp, view, pointer);
     }
 
-    public CanvasInputOutcome Wheel(CanvasViewState view, in MouseWheelEventArgs e)
+    public CanvasInputOutcome Wheel(CanvasViewState view, in MouseWheelInput e)
     {
         var cursor = ToPhysical(e.X, e.Y);
 

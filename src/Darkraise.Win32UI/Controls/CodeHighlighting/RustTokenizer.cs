@@ -128,7 +128,7 @@ public sealed class RustTokenizer : ISyntaxTokenizer
             int hashes = state.Data;
             bool closed = ResumeRawString(ref c, hashes);
             if (c.Pos > start)
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
             if (!closed)
                 return;
             state = default;
@@ -194,7 +194,7 @@ public sealed class RustTokenizer : ISyntaxTokenizer
                 int start = c.Pos;
                 c.Advance(); // 'b'
                 c.ScanString(c.Current);
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
                 continue;
             }
 
@@ -202,7 +202,7 @@ public sealed class RustTokenizer : ISyntaxTokenizer
             {
                 int start = c.Pos;
                 c.ScanString('"');
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
                 continue;
             }
 
@@ -213,7 +213,7 @@ public sealed class RustTokenizer : ISyntaxTokenizer
                 if (IsCharLiteral(in c))
                 {
                     c.ScanString('\'');
-                    output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                    output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
                 }
                 else
                 {
@@ -303,7 +303,7 @@ public sealed class RustTokenizer : ISyntaxTokenizer
 
         c.Advance(i + 1); // prefix + opening quote
         bool closed = ResumeRawString(ref c, hashes);
-        output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+        output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
         if (!closed)
         {
             state.Context = CtxRawString;

@@ -22,7 +22,7 @@ public class ComplexControlsTests
     public void ListBox_DefaultSingleSelect()
     {
         var lb = new ListBox();
-        Assert.Equal(ListSelectionMode.Single, lb.SelectionMode);
+        Assert.Equal(ListSelectionMode.One, lb.SelectionMode);
     }
 
     [Fact]

@@ -1,7 +1,7 @@
 namespace Darkraise.Win32UI.Controls;
 
 /// <summary>High-resolution wheel delta with modifier and client-position state. FX-03.</summary>
-public readonly record struct MouseWheelEventArgs(int Delta, bool Horizontal, KeyModifiers Modifiers, int X, int Y);
+public readonly record struct MouseWheelInput(int Delta, bool Horizontal, KeyModifiers Modifiers, int X, int Y);
 
 /// <summary>
 /// Offers a wheel event to the hit-test target and its ancestors, innermost first,
@@ -10,7 +10,7 @@ public readonly record struct MouseWheelEventArgs(int Delta, bool Horizontal, Ke
 /// </summary>
 internal static class WheelRouter
 {
-    internal static bool Dispatch(Control? target, in MouseWheelEventArgs e)
+    internal static bool Dispatch(Control? target, in MouseWheelInput e)
     {
         for (var c = target; c is not null; c = c.Parent)
         {

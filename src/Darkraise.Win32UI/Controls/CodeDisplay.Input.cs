@@ -981,7 +981,7 @@ public partial class CodeDisplay
     /// </summary>
     public bool WheelZoom { get; set; }
 
-    protected internal override bool OnMouseWheel(in MouseWheelEventArgs e)
+    protected internal override bool OnMouseWheel(in MouseWheelInput e)
     {
         // Alt is refused because many layouts deliver AltGr as Ctrl+Alt; the same rule AppZoom's chords use.
         if (

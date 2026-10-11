@@ -67,7 +67,7 @@ public class DataGridSelectionColumnTests
     public void Enabling_ForcesMultipleSelectionMode()
     {
         var g = MakeGrid();
-        Assert.Equal(DataGridSelectionMode.Single, g.SelectionMode);
+        Assert.Equal(DataGridSelectionMode.One, g.SelectionMode);
         g.ShowSelectionColumn = true;
         Assert.Equal(DataGridSelectionMode.Multiple, g.SelectionMode);
     }
@@ -247,7 +247,7 @@ public class DataGridSelectionColumnTests
     {
         var g = MakeGrid();
         g.ShowSelectionColumn = true;
-        g.SelectionMode = DataGridSelectionMode.Single;
+        g.SelectionMode = DataGridSelectionMode.One;
         Assert.Equal(DataGridSelectionMode.Multiple, g.SelectionMode); // rejected — the column requires Multiple
     }
 
@@ -258,9 +258,9 @@ public class DataGridSelectionColumnTests
         g.ShowSelectionColumn = true;
         g.ShowSelectionColumn = false;
         g.SelectionUnit = DataGridSelectionUnit.Cell;
-        g.SelectionMode = DataGridSelectionMode.Single;
+        g.SelectionMode = DataGridSelectionMode.One;
         Assert.Equal(DataGridSelectionUnit.Cell, g.SelectionUnit);
-        Assert.Equal(DataGridSelectionMode.Single, g.SelectionMode);
+        Assert.Equal(DataGridSelectionMode.One, g.SelectionMode);
     }
 
     [Fact]

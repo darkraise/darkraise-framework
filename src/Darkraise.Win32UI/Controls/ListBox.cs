@@ -144,7 +144,7 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
 
     internal void ItemActivatedForTest(int index) => ItemActivated?.Invoke(index);
 
-    public ListSelectionMode SelectionMode { get; set; } = ListSelectionMode.Single;
+    public ListSelectionMode SelectionMode { get; set; } = ListSelectionMode.One;
     public bool ShowBorder { get; set; } = true;
 
     /// <summary>
@@ -213,7 +213,7 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
                 return;
             _selectedIndex = clamped;
 
-            if (SelectionMode == ListSelectionMode.Single)
+            if (SelectionMode == ListSelectionMode.One)
             {
                 _selectedIndices.Clear();
                 if (clamped >= 0)
@@ -841,7 +841,7 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
             _lastActivateIndex = -1;
             ItemActivated?.Invoke(_hoveredIndex);
         }
-        else if (ActivateOnClick && SelectionMode == ListSelectionMode.Single)
+        else if (ActivateOnClick && SelectionMode == ListSelectionMode.One)
         {
             ItemActivated?.Invoke(_hoveredIndex);
         }
@@ -875,7 +875,7 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
             case 0x28: // VK_DOWN — always consumed: at minimum re-confirms scroll visibility
                 if (_selectedIndex < _items.Count - 1)
                 {
-                    if (SelectionMode == ListSelectionMode.Single)
+                    if (SelectionMode == ListSelectionMode.One)
                         SelectedIndex = _selectedIndex + 1;
                     else
                         MoveSelectionTo(_selectedIndex + 1);
@@ -886,7 +886,7 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
             case 0x26: // VK_UP — always consumed: at minimum re-confirms scroll visibility
                 if (_selectedIndex > 0)
                 {
-                    if (SelectionMode == ListSelectionMode.Single)
+                    if (SelectionMode == ListSelectionMode.One)
                         SelectedIndex = _selectedIndex - 1;
                     else
                         MoveSelectionTo(_selectedIndex - 1);

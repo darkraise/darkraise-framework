@@ -16,7 +16,7 @@ public static partial class DramlRegistry
                 ["ShowCheckBoxes"] = DramlSetter.Bool((c, v) => ((TreeView)c).ShowCheckBoxes = v),
                 ["ShowIndentGuides"] = DramlSetter.Bool((c, v) => ((TreeView)c).ShowIndentGuides = v),
                 ["ShowBorder"] = DramlSetter.Bool((c, v) => ((TreeView)c).ShowBorder = v),
-                ["IndentSize"] = DramlSetter.Int((c, v) => ((TreeView)c).IndentSize = v),
+                ["IndentSize"] = DramlSetter.WholeNumber((c, v) => ((TreeView)c).IndentSize = v),
                 ["SelectionStyle"] = DramlSetter.Enum<TreeSelectionStyle>((c, v) => ((TreeView)c).SelectionStyle = v),
                 ["SelectionVariant"] = DramlSetter.Enum<SemanticVariant>((c, v) => ((TreeView)c).SelectionVariant = v),
             },
@@ -46,8 +46,8 @@ public static partial class DramlRegistry
             {
                 ["ShowChrome"] = DramlSetter.Bool((c, v) => ((Menu)c).ShowChrome = v),
                 ["BackgroundColor"] = DramlSetter.Color((c, v) => ((Menu)c).BackgroundColor = v),
-                ["ItemPadding"] = DramlSetter.Int((c, v) => ((Menu)c).ItemPadding = v),
-                ["ItemCornerRadius"] = DramlSetter.Int((c, v) => ((Menu)c).ItemCornerRadius = v),
+                ["ItemPadding"] = DramlSetter.WholeNumber((c, v) => ((Menu)c).ItemPadding = v),
+                ["ItemCornerRadius"] = DramlSetter.WholeNumber((c, v) => ((Menu)c).ItemCornerRadius = v),
                 ["ItemHoverFill"] = DramlSetter.Color((c, v) => ((Menu)c).ItemHoverFill = v),
                 ["ItemOpenFill"] = DramlSetter.Color((c, v) => ((Menu)c).ItemOpenFill = v),
                 ["ItemStyle"] = DramlSetter.Enum<MenuItemStyle>((c, v) => ((Menu)c).ItemStyle = v),
@@ -68,7 +68,7 @@ public static partial class DramlRegistry
             () => new CascadeSelect(),
             new Dictionary<string, DramlSetter>
             {
-                ["Placeholder"] = DramlSetter.String((c, v) => ((CascadeSelect)c).Placeholder = v),
+                ["Placeholder"] = DramlSetter.Text((c, v) => ((CascadeSelect)c).Placeholder = v),
                 ["AllowBranchSelection"] = DramlSetter.Bool((c, v) => ((CascadeSelect)c).AllowBranchSelection = v),
             },
             children: new Dictionary<string, DramlChildHandler>

@@ -176,7 +176,7 @@ public sealed class CppTokenizer : ISyntaxTokenizer
             int start = c.Pos;
             bool closed = ScanRawBody(ref c);
             if (c.Pos > start)
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
             if (!closed)
                 return;
             state = default;
@@ -228,14 +228,14 @@ public sealed class CppTokenizer : ISyntaxTokenizer
             if (ch == '"')
             {
                 c.ScanString('"');
-                output.Add(new CodeToken(pos, c.Pos - pos, TokenKind.String));
+                output.Add(new CodeToken(pos, c.Pos - pos, TokenKind.StringLiteral));
                 continue;
             }
 
             if (ch == '\'')
             {
                 c.ScanString('\'');
-                output.Add(new CodeToken(pos, c.Pos - pos, TokenKind.String));
+                output.Add(new CodeToken(pos, c.Pos - pos, TokenKind.StringLiteral));
                 continue;
             }
 
@@ -296,7 +296,7 @@ public sealed class CppTokenizer : ISyntaxTokenizer
         bool closed = ScanRawBody(ref c);
         if (!closed)
             state.Context = CtxRawString;
-        output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+        output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
         return true;
     }
 

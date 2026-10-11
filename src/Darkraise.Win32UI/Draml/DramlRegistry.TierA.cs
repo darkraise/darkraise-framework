@@ -18,7 +18,7 @@ public static partial class DramlRegistry
             {
                 ["Text"] = DramlSetter.BindableString((c, v) => ((QrCode)c).Text = v),
                 ["ErrorCorrection"] = DramlSetter.Enum<QrEcc>((c, v) => ((QrCode)c).ErrorCorrection = v),
-                ["Size"] = DramlSetter.Int((c, v) => ((QrCode)c).Size = v),
+                ["Size"] = DramlSetter.WholeNumber((c, v) => ((QrCode)c).Size = v),
                 ["ModuleShape"] = DramlSetter.Enum<QrModuleShape>((c, v) => ((QrCode)c).ModuleShape = v),
                 ["EyeStyle"] = DramlSetter.Enum<QrEyeStyle>((c, v) => ((QrCode)c).EyeStyle = v),
                 ["Palette"] = DramlSetter.Enum<QrPalette>((c, v) => ((QrCode)c).Palette = v),
@@ -33,9 +33,9 @@ public static partial class DramlRegistry
                     (c, v) => ((RatingGroup)c).Value = v,
                     (c, push) => ((RatingGroup)c).ValueChanged += d => push(d)
                 ),
-                ["Max"] = DramlSetter.Int((c, v) => ((RatingGroup)c).Max = v),
+                ["Max"] = DramlSetter.WholeNumber((c, v) => ((RatingGroup)c).Max = v),
                 ["Icon"] = DramlSetter.Enum<IconKind>((c, v) => ((RatingGroup)c).Icon = v),
-                ["IconSize"] = DramlSetter.Int((c, v) => ((RatingGroup)c).IconSize = v),
+                ["IconSize"] = DramlSetter.WholeNumber((c, v) => ((RatingGroup)c).IconSize = v),
                 ["AllowHalf"] = DramlSetter.Bool((c, v) => ((RatingGroup)c).AllowHalf = v),
                 ["IsReadOnly"] = DramlSetter.Bool((c, v) => ((RatingGroup)c).IsReadOnly = v),
             }
@@ -45,9 +45,7 @@ public static partial class DramlRegistry
             () => new Steps(),
             new Dictionary<string, DramlSetter>
             {
-                ["Labels"] = DramlSetter.String(
-                    (c, v) => ((Steps)c).Labels = v.Split(';', StringSplitOptions.RemoveEmptyEntries)
-                ),
+                ["Labels"] = DramlSetter.Text((c, v) => ((Steps)c).Labels = v.Split(';', StringSplitOptions.RemoveEmptyEntries)),
                 ["CurrentStep"] = DramlSetter.BindableInt((c, v) => ((Steps)c).CurrentStep = v),
             }
         );
@@ -60,7 +58,7 @@ public static partial class DramlRegistry
                     (c, v) => ((ColorPicker)c).Value = v,
                     (c, push) => ((ColorPicker)c).ValueChanged += col => push(col)
                 ),
-                ["Label"] = DramlSetter.String((c, v) => ((ColorPicker)c).Label = v),
+                ["Label"] = DramlSetter.Text((c, v) => ((ColorPicker)c).Label = v),
                 ["Embedded"] = DramlSetter.Bool((c, v) => ((ColorPicker)c).Embedded = v),
                 ["ShowHexInput"] = DramlSetter.Bool((c, v) => ((ColorPicker)c).ShowHexInput = v),
                 ["ShowTrigger"] = DramlSetter.Bool((c, v) => ((ColorPicker)c).ShowTrigger = v),
@@ -89,7 +87,7 @@ public static partial class DramlRegistry
             new Dictionary<string, DramlSetter>
             {
                 ["Value"] = DramlSetter.BindableDouble((c, v) => ((CircularProgressBar)c).Value = v),
-                ["Max"] = DramlSetter.Double((c, v) => ((CircularProgressBar)c).Max = v),
+                ["Max"] = DramlSetter.Number((c, v) => ((CircularProgressBar)c).Max = v),
                 ["IsIndeterminate"] = DramlSetter.Bool((c, v) => ((CircularProgressBar)c).IsIndeterminate = v),
                 ["Shape"] = DramlSetter.Enum<CircularProgressBar.CircularProgressShape>(
                     (c, v) => ((CircularProgressBar)c).Shape = v
@@ -99,7 +97,7 @@ public static partial class DramlRegistry
                     (c, v) => ((CircularProgressBar)c).Size = v
                 ),
                 ["ShowLabel"] = DramlSetter.Bool((c, v) => ((CircularProgressBar)c).ShowLabel = v),
-                ["Label"] = DramlSetter.String((c, v) => ((CircularProgressBar)c).Label = v),
+                ["Label"] = DramlSetter.Text((c, v) => ((CircularProgressBar)c).Label = v),
             }
         );
 
@@ -115,7 +113,7 @@ public static partial class DramlRegistry
                     (c, v) => ((AngleSlider)c).ValueDegrees = (float)v,
                     (c, push) => ((AngleSlider)c).ValueChanged += d => push(d)
                 ),
-                ["Step"] = DramlSetter.Double((c, v) => ((AngleSlider)c).Step = (float)v),
+                ["Step"] = DramlSetter.Number((c, v) => ((AngleSlider)c).Step = (float)v),
                 ["Compact"] = DramlSetter.Bool((c, v) => ((AngleSlider)c).Compact = v),
             }
         );
@@ -146,9 +144,9 @@ public static partial class DramlRegistry
             () => new DateInput(),
             new Dictionary<string, DramlSetter>
             {
-                ["Value"] = DramlSetter.String((c, v) => ((DateInput)c).Value = ParseDateOnly(v)),
-                ["MinDate"] = DramlSetter.String((c, v) => ((DateInput)c).MinDate = ParseDateOnly(v)),
-                ["MaxDate"] = DramlSetter.String((c, v) => ((DateInput)c).MaxDate = ParseDateOnly(v)),
+                ["Value"] = DramlSetter.Text((c, v) => ((DateInput)c).Value = ParseDateOnly(v)),
+                ["MinDate"] = DramlSetter.Text((c, v) => ((DateInput)c).MinDate = ParseDateOnly(v)),
+                ["MaxDate"] = DramlSetter.Text((c, v) => ((DateInput)c).MaxDate = ParseDateOnly(v)),
                 ["HasError"] = DramlSetter.Bool((c, v) => ((DateInput)c).HasError = v),
             }
         );
@@ -159,8 +157,8 @@ public static partial class DramlRegistry
             () => new TimePicker(),
             new Dictionary<string, DramlSetter>
             {
-                ["Value"] = DramlSetter.String((c, v) => ((TimePicker)c).Value = ParseTimeOnly(v)),
-                ["MinuteStep"] = DramlSetter.Int((c, v) => ((TimePicker)c).MinuteStep = v),
+                ["Value"] = DramlSetter.Text((c, v) => ((TimePicker)c).Value = ParseTimeOnly(v)),
+                ["MinuteStep"] = DramlSetter.WholeNumber((c, v) => ((TimePicker)c).MinuteStep = v),
                 ["HasError"] = DramlSetter.Bool((c, v) => ((TimePicker)c).HasError = v),
             }
         );
@@ -188,8 +186,8 @@ public static partial class DramlRegistry
                             ((DateRangePicker)c).MaxDate = d;
                     }
                 ),
-                ["Format"] = DramlSetter.String((c, v) => ((DateRangePicker)c).Format = v),
-                ["Placeholder"] = DramlSetter.String((c, v) => ((DateRangePicker)c).Placeholder = v),
+                ["Format"] = DramlSetter.Text((c, v) => ((DateRangePicker)c).Format = v),
+                ["Placeholder"] = DramlSetter.Text((c, v) => ((DateRangePicker)c).Placeholder = v),
             }
         );
 
@@ -200,7 +198,7 @@ public static partial class DramlRegistry
             () => new CountdownTimer(),
             new Dictionary<string, DramlSetter>
             {
-                ["Initial"] = DramlSetter.String((c, v) => ((CountdownTimer)c).Initial = ParseTimeSpan(v)),
+                ["Initial"] = DramlSetter.Text((c, v) => ((CountdownTimer)c).Initial = ParseTimeSpan(v)),
                 ["CountingDown"] = DramlSetter.Bool((c, v) => ((CountdownTimer)c).CountingDown = v),
             }
         );
@@ -211,7 +209,7 @@ public static partial class DramlRegistry
             () => new InputOTP(),
             new Dictionary<string, DramlSetter>
             {
-                ["Length"] = DramlSetter.Int((c, v) => ((InputOTP)c).Length = v),
+                ["Length"] = DramlSetter.WholeNumber((c, v) => ((InputOTP)c).Length = v),
                 ["Value"] = DramlSetter.BindableString(
                     (c, v) => ((InputOTP)c).Value = v,
                     (c, push) => ((InputOTP)c).ValueChanged += t => push(t)
@@ -219,7 +217,7 @@ public static partial class DramlRegistry
                 ["NumericOnly"] = DramlSetter.Bool((c, v) => ((InputOTP)c).NumericOnly = v),
                 ["HasError"] = DramlSetter.BindableBool((c, v) => ((InputOTP)c).HasError = v),
                 ["IsBusy"] = DramlSetter.BindableBool((c, v) => ((InputOTP)c).IsBusy = v),
-                ["BusyText"] = DramlSetter.String((c, v) => ((InputOTP)c).BusyText = v),
+                ["BusyText"] = DramlSetter.Text((c, v) => ((InputOTP)c).BusyText = v),
             }
         );
 
@@ -230,7 +228,7 @@ public static partial class DramlRegistry
             {
                 ["StrokeColor"] = DramlSetter.Color((c, v) => ((SignaturePad)c).StrokeColor = v),
                 ["PadColor"] = DramlSetter.Color((c, v) => ((SignaturePad)c).PadColor = v),
-                ["StrokeWidth"] = DramlSetter.Double((c, v) => ((SignaturePad)c).StrokeWidth = (float)v),
+                ["StrokeWidth"] = DramlSetter.Number((c, v) => ((SignaturePad)c).StrokeWidth = (float)v),
                 ["HasError"] = DramlSetter.BindableBool((c, v) => ((SignaturePad)c).HasError = v),
             }
         );
@@ -261,7 +259,7 @@ public static partial class DramlRegistry
             new Dictionary<string, DramlSetter>
             {
                 ["Text"] = DramlSetter.BindableString((c, v) => ((Marquee)c).Text = v),
-                ["PixelsPerSecond"] = DramlSetter.Double((c, v) => ((Marquee)c).PixelsPerSecond = (float)v),
+                ["PixelsPerSecond"] = DramlSetter.Number((c, v) => ((Marquee)c).PixelsPerSecond = (float)v),
                 ["IsScrolling"] = DramlSetter.BindableBool((c, v) => ((Marquee)c).IsScrolling = v),
                 ["PauseOnHover"] = DramlSetter.Bool((c, v) => ((Marquee)c).PauseOnHover = v),
             },
@@ -301,7 +299,7 @@ public static partial class DramlRegistry
                     (c, v) => ((Pagination)c).CurrentPage = v,
                     (c, push) => ((Pagination)c).PageChanged += p => push(p)
                 ),
-                ["VisiblePageCount"] = DramlSetter.Int((c, v) => ((Pagination)c).VisiblePageCount = v),
+                ["VisiblePageCount"] = DramlSetter.WholeNumber((c, v) => ((Pagination)c).VisiblePageCount = v),
                 ["Variant"] = DramlSetter.Enum<PaginationVariant>((c, v) => ((Pagination)c).Variant = v),
                 ["SizeVariant"] = DramlSetter.Enum<FontSize>((c, v) => ((Pagination)c).SizeVariant = v),
                 ["ShowFirstLast"] = DramlSetter.Bool((c, v) => ((Pagination)c).ShowFirstLast = v),
@@ -315,7 +313,7 @@ public static partial class DramlRegistry
             {
                 ["Text"] = DramlSetter.BindableString((c, v) => ((Toggle)c).Text = v),
                 ["Icon"] = DramlSetter.Enum<IconKind>((c, v) => ((Toggle)c).Icon = v),
-                ["IconSize"] = DramlSetter.Double((c, v) => ((Toggle)c).IconSize = (float)v),
+                ["IconSize"] = DramlSetter.Number((c, v) => ((Toggle)c).IconSize = (float)v),
                 ["IsOn"] = DramlSetter.BindableBool(
                     (c, v) => ((Toggle)c).IsOn = v,
                     (c, push) => ((Toggle)c).IsOnChanged += b => push(b)

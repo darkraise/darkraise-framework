@@ -73,7 +73,7 @@ public sealed class LuaTokenizer : ISyntaxTokenizer
         if (state.Context is CtxLongComment or CtxLongString)
         {
             int level = state.Data;
-            var kind = state.Context == CtxLongComment ? TokenKind.Comment : TokenKind.String;
+            var kind = state.Context == CtxLongComment ? TokenKind.Comment : TokenKind.StringLiteral;
             int start = c.Pos;
             bool closed = c.ScanUntil(CloseBracket(level));
             if (c.Pos > start)
@@ -116,7 +116,7 @@ public sealed class LuaTokenizer : ISyntaxTokenizer
             {
                 int start = c.Pos;
                 c.ScanString(current);
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
                 continue;
             }
 
@@ -173,7 +173,7 @@ public sealed class LuaTokenizer : ISyntaxTokenizer
         int start = c.Pos;
         ConsumeLongBracketOpen(ref c, level);
         bool closed = c.ScanUntil(CloseBracket(level));
-        output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+        output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
         if (!closed)
         {
             state.Context = CtxLongString;

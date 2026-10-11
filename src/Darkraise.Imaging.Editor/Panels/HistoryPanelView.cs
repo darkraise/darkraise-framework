@@ -55,7 +55,7 @@ public static class HistoryPanelView
             _model = model;
             _list = new ListBox
             {
-                SelectionMode = ListSelectionMode.Single,
+                SelectionMode = ListSelectionMode.One,
                 ActivateOnClick = true,
                 ItemTemplate = PaintRow,
             };

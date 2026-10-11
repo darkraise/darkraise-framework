@@ -31,7 +31,7 @@ public sealed class TomlTokenizer : ISyntaxTokenizer
             int start = c.Pos;
             bool closed = c.ScanUntil(terminator);
             if (c.Pos > start)
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
             if (!closed)
                 return;
             state = default;
@@ -196,12 +196,12 @@ public sealed class TomlTokenizer : ISyntaxTokenizer
                 state.Context = CtxMultilineString;
                 state.Data = quote;
             }
-            output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+            output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
             return;
         }
 
         c.ScanString(quote, quote == '"' ? '\\' : '\0');
-        var kind = valueMode ? TokenKind.String : QuotedKeyKind(ref c);
+        var kind = valueMode ? TokenKind.StringLiteral : QuotedKeyKind(ref c);
         output.Add(new CodeToken(start, c.Pos - start, kind));
     }
 
@@ -211,7 +211,7 @@ public sealed class TomlTokenizer : ISyntaxTokenizer
         int i = c.Pos;
         while (i < c.Length && (c.Line[i] == ' ' || c.Line[i] == '\t'))
             i++;
-        return i < c.Length && (c.Line[i] == '=' || c.Line[i] == '.') ? TokenKind.Property : TokenKind.String;
+        return i < c.Length && (c.Line[i] == '=' || c.Line[i] == '.') ? TokenKind.Property : TokenKind.StringLiteral;
     }
 
     /// <summary>

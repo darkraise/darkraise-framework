@@ -141,8 +141,8 @@ public static partial class DramlRegistry
             () => new GridPanel(),
             new Dictionary<string, DramlSetter>
             {
-                ["Rows"] = DramlSetter.String((c, v) => AddGridDefinitions(v, ((GridPanel)c).AddRow)),
-                ["Columns"] = DramlSetter.String((c, v) => AddGridDefinitions(v, ((GridPanel)c).AddColumn)),
+                ["Rows"] = DramlSetter.Text((c, v) => AddGridDefinitions(v, ((GridPanel)c).AddRow)),
+                ["Columns"] = DramlSetter.Text((c, v) => AddGridDefinitions(v, ((GridPanel)c).AddColumn)),
             },
             allowsChildren: true,
             attached: new DramlAttachedHandler(
@@ -177,12 +177,12 @@ public static partial class DramlRegistry
             () => new Field(),
             new Dictionary<string, DramlSetter>
             {
-                ["Label"] = DramlSetter.String((c, v) => ((Field)c).Label = v),
-                ["Hint"] = DramlSetter.String((c, v) => ((Field)c).Hint = v),
+                ["Label"] = DramlSetter.Text((c, v) => ((Field)c).Label = v),
+                ["Hint"] = DramlSetter.Text((c, v) => ((Field)c).Hint = v),
                 ["Error"] = DramlSetter.BindableString((c, v) => ((Field)c).Error = v),
                 ["Required"] = DramlSetter.Bool((c, v) => ((Field)c).Required = v),
                 ["Orientation"] = DramlSetter.Enum<Orientation>((c, v) => ((Field)c).Orientation = v),
-                ["LabelWidth"] = DramlSetter.Int((c, v) => ((Field)c).LabelWidth = v),
+                ["LabelWidth"] = DramlSetter.WholeNumber((c, v) => ((Field)c).LabelWidth = v),
                 ["LabelAlign"] = DramlSetter.Enum<LabelAlign>((c, v) => ((Field)c).LabelAlign = v),
                 ["LabelTextAlign"] = DramlSetter.Enum<LabelTextAlign>((c, v) => ((Field)c).LabelTextAlign = v),
             },
@@ -198,7 +198,7 @@ public static partial class DramlRegistry
                 ["Text"] = DramlSetter.BindableString((c, v) => ((Label)c).Text = v),
                 ["FontSize"] = DramlSetter.Enum<FontSize>((c, v) => ((Label)c).FontSizeKind = v),
                 ["Bold"] = DramlSetter.Bool((c, v) => ((Label)c).FontWeight = v ? 700 : 400),
-                ["VAlign"] = DramlSetter.Int((c, v) => ((Label)c).VAlign = v),
+                ["VAlign"] = DramlSetter.WholeNumber((c, v) => ((Label)c).VAlign = v),
             }
         );
         RegisterElement(
@@ -221,7 +221,7 @@ public static partial class DramlRegistry
                     (c, v) => ((TextBox)c).Text = v,
                     (c, push) => ((TextBox)c).TextChanged += t => push(t)
                 ),
-                ["Placeholder"] = DramlSetter.String((c, v) => ((TextBox)c).Placeholder = v),
+                ["Placeholder"] = DramlSetter.Text((c, v) => ((TextBox)c).Placeholder = v),
             }
         );
         RegisterElement(
@@ -229,7 +229,7 @@ public static partial class DramlRegistry
             () => new CheckBox(),
             new Dictionary<string, DramlSetter>
             {
-                ["Text"] = DramlSetter.String((c, v) => ((CheckBox)c).Text = v),
+                ["Text"] = DramlSetter.Text((c, v) => ((CheckBox)c).Text = v),
                 ["IsChecked"] = DramlSetter.BindableBool(
                     (c, v) => ((CheckBox)c).IsChecked = v,
                     (c, push) => ((CheckBox)c).CheckedChanged += b => push(b)
@@ -243,7 +243,7 @@ public static partial class DramlRegistry
             () => new RadioButton(),
             new Dictionary<string, DramlSetter>
             {
-                ["Text"] = DramlSetter.String((c, v) => ((RadioButton)c).Text = v),
+                ["Text"] = DramlSetter.Text((c, v) => ((RadioButton)c).Text = v),
                 ["IsSelected"] = DramlSetter.Bool((c, v) => ((RadioButton)c).IsSelected = v),
                 ["Size"] = DramlSetter.Enum<ControlSize>((c, v) => ((RadioButton)c).Size = v),
             }
@@ -287,7 +287,7 @@ public static partial class DramlRegistry
             new Dictionary<string, DramlSetter>
             {
                 ["Kind"] = DramlSetter.Enum<IconKind>((c, v) => ((Icon)c).Kind = v),
-                ["IconSize"] = DramlSetter.Int((c, v) => ((Icon)c).IconSize = v),
+                ["IconSize"] = DramlSetter.WholeNumber((c, v) => ((Icon)c).IconSize = v),
             }
         );
         RegisterElement("Divider", () => new Divider(), None());
@@ -300,7 +300,7 @@ public static partial class DramlRegistry
                     (c, v) => ((PasswordInput)c).Text = v,
                     (c, push) => ((PasswordInput)c).TextChanged += t => push(t)
                 ),
-                ["Placeholder"] = DramlSetter.String((c, v) => ((PasswordInput)c).Placeholder = v),
+                ["Placeholder"] = DramlSetter.Text((c, v) => ((PasswordInput)c).Placeholder = v),
                 ["Revealed"] = DramlSetter.Bool((c, v) => ((PasswordInput)c).Revealed = v),
             }
         );
@@ -328,7 +328,7 @@ public static partial class DramlRegistry
                     (c, v) => ((Textarea)c).Text = v,
                     (c, push) => ((Textarea)c).TextChanged += t => push(t)
                 ),
-                ["Placeholder"] = DramlSetter.String((c, v) => ((Textarea)c).Placeholder = v),
+                ["Placeholder"] = DramlSetter.Text((c, v) => ((Textarea)c).Placeholder = v),
             }
         );
         RegisterElement(
@@ -340,7 +340,7 @@ public static partial class DramlRegistry
                     (c, v) => ((DatePicker)c).SelectedDate = v,
                     (c, push) => ((DatePicker)c).DateChanged += d => push(d)
                 ),
-                ["Format"] = DramlSetter.String((c, v) => ((DatePicker)c).Format = v),
+                ["Format"] = DramlSetter.Text((c, v) => ((DatePicker)c).Format = v),
             }
         );
         RegisterElement(
@@ -349,7 +349,7 @@ public static partial class DramlRegistry
             new Dictionary<string, DramlSetter>
             {
                 ["Variant"] = DramlSetter.Enum<SemanticVariant>((c, v) => ((Alert)c).Variant = v),
-                ["Title"] = DramlSetter.String((c, v) => ((Alert)c).Title = v),
+                ["Title"] = DramlSetter.Text((c, v) => ((Alert)c).Title = v),
                 ["Description"] = DramlSetter.BindableString((c, v) => ((Alert)c).Description = v),
             }
         );
@@ -371,7 +371,7 @@ public static partial class DramlRegistry
             () => new AvatarGroup(),
             new Dictionary<string, DramlSetter>
             {
-                ["Max"] = DramlSetter.Int((c, v) => ((AvatarGroup)c).Max = v),
+                ["Max"] = DramlSetter.WholeNumber((c, v) => ((AvatarGroup)c).Max = v),
                 ["Size"] = DramlSetter.Enum<Avatar.AvatarSize>((c, v) => ((AvatarGroup)c).Size = v),
             },
             children: new Dictionary<string, DramlChildHandler>
@@ -401,8 +401,8 @@ public static partial class DramlRegistry
                             grid.Invalidate();
                     }
                 ),
-                ["CellPadding"] = DramlSetter.Int((c, v) => ((DataGrid)c).CellPadding = v),
-                ["HeaderPadding"] = DramlSetter.Int((c, v) => ((DataGrid)c).HeaderPadding = v),
+                ["CellPadding"] = DramlSetter.WholeNumber((c, v) => ((DataGrid)c).CellPadding = v),
+                ["HeaderPadding"] = DramlSetter.WholeNumber((c, v) => ((DataGrid)c).HeaderPadding = v),
                 ["ShowSelectionBorder"] = DramlSetter.Bool((c, v) => ((DataGrid)c).ShowSelectionBorder = v),
             },
             children: new Dictionary<string, DramlChildHandler>
@@ -439,14 +439,14 @@ public static partial class DramlRegistry
             () => new ImageView(),
             new Dictionary<string, DramlSetter>
             {
-                ["Source"] = DramlSetter.String(
+                ["Source"] = DramlSetter.Text(
                     (c, v) =>
                     {
                         if (!((ImageView)c).LoadFile(v))
                             throw new FormatException($"could not load image '{v}'");
                     }
                 ),
-                ["Zoom"] = DramlSetter.Double((c, v) => ((ImageView)c).Zoom = (float)v),
+                ["Zoom"] = DramlSetter.Number((c, v) => ((ImageView)c).Zoom = (float)v),
                 ["SizeMode"] = DramlSetter.Enum<ImageSizeMode>((c, v) => ((ImageView)c).SizeMode = v),
             }
         );
@@ -455,7 +455,7 @@ public static partial class DramlRegistry
             () => new Image(),
             new Dictionary<string, DramlSetter>
             {
-                ["Source"] = DramlSetter.String(
+                ["Source"] = DramlSetter.Text(
                     (c, v) =>
                     {
                         var image = (Image)c;
@@ -525,7 +525,7 @@ public static partial class DramlRegistry
             () => new ComboBox(),
             new Dictionary<string, DramlSetter>
             {
-                ["Items"] = DramlSetter.String(
+                ["Items"] = DramlSetter.Text(
                     (c, v) =>
                     {
                         var combo = (ComboBox)c;
@@ -533,8 +533,8 @@ public static partial class DramlRegistry
                         combo.Items.AddRange(v.Split(';', StringSplitOptions.RemoveEmptyEntries));
                     }
                 ),
-                ["Placeholder"] = DramlSetter.String((c, v) => ((ComboBox)c).Placeholder = v),
-                ["MaxVisibleItems"] = DramlSetter.Int((c, v) => ((ComboBox)c).MaxVisibleItems = v),
+                ["Placeholder"] = DramlSetter.Text((c, v) => ((ComboBox)c).Placeholder = v),
+                ["MaxVisibleItems"] = DramlSetter.WholeNumber((c, v) => ((ComboBox)c).MaxVisibleItems = v),
                 ["SelectedIndex"] = DramlSetter.BindableInt(
                     (c, v) => ((ComboBox)c).SelectedIndex = v,
                     (c, push) => ((ComboBox)c).SelectionChanged += i => push(i)

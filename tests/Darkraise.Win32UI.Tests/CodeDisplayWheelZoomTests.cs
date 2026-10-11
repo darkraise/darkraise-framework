@@ -30,7 +30,7 @@ public class CodeDisplayWheelZoomTests
 
     private static bool Wheel(CodeDisplay editor, int delta, KeyModifiers modifiers, bool horizontal = false)
     {
-        var args = new MouseWheelEventArgs(delta, horizontal, modifiers, 10, 10);
+        var args = new MouseWheelInput(delta, horizontal, modifiers, 10, 10);
         return WheelRouter.Dispatch(editor, in args);
     }
 

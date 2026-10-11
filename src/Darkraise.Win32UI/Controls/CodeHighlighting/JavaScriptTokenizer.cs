@@ -121,7 +121,7 @@ public sealed class JavaScriptTokenizer : ISyntaxTokenizer
             int s = c.Pos;
             bool closed = ScanTemplateBody(ref c);
             if (c.Pos > s)
-                output.Add(new CodeToken(s, c.Pos - s, TokenKind.String));
+                output.Add(new CodeToken(s, c.Pos - s, TokenKind.StringLiteral));
             if (!closed)
                 return;
             state.Context = CtxNone;
@@ -176,8 +176,8 @@ public sealed class JavaScriptTokenizer : ISyntaxTokenizer
             if (ch is '"' or '\'')
             {
                 c.ScanString(ch);
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
-                prevKind = TokenKind.String;
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
+                prevKind = TokenKind.StringLiteral;
                 prevChar = ch;
                 hasPrev = true;
                 continue;
@@ -186,13 +186,13 @@ public sealed class JavaScriptTokenizer : ISyntaxTokenizer
             if (ch == '`')
             {
                 bool closed = ScanTemplateBody(ref c);
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
                 if (!closed)
                 {
                     state.Context = CtxTemplate;
                     return;
                 }
-                prevKind = TokenKind.String;
+                prevKind = TokenKind.StringLiteral;
                 prevChar = '`';
                 hasPrev = true;
                 continue;

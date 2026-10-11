@@ -42,8 +42,8 @@ public static class CustomElements
             () => new AppMark(),
             new Dictionary<string, DramlSetter>
             {
-                ["Letter"] = DramlSetter.String((c, v) => ((AppMark)c).Letter = v),
-                ["TileSize"] = DramlSetter.Int((c, v) => ((AppMark)c).TileSize = v),
+                ["Letter"] = DramlSetter.Text((c, v) => ((AppMark)c).Letter = v),
+                ["TileSize"] = DramlSetter.WholeNumber((c, v) => ((AppMark)c).TileSize = v),
             }
         );
     }

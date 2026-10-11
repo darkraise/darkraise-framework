@@ -130,7 +130,7 @@ public sealed class GoTokenizer : ISyntaxTokenizer
             int start = c.Pos;
             bool closed = c.ScanUntil("`");
             if (c.Pos > start)
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
             if (!closed)
                 return;
             state.Context = CtxNone;
@@ -169,7 +169,7 @@ public sealed class GoTokenizer : ISyntaxTokenizer
             {
                 c.Advance();
                 bool closed = c.ScanUntil("`");
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
                 if (!closed)
                 {
                     state.Context = CtxRawString;
@@ -181,14 +181,14 @@ public sealed class GoTokenizer : ISyntaxTokenizer
             if (ch == '"')
             {
                 c.ScanString('"');
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
                 continue;
             }
 
             if (ch == '\'')
             {
                 c.ScanString('\'');
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
                 continue;
             }
 

@@ -6,7 +6,7 @@ using Darkraise.Win32UI.Graphics;
 /// <summary>Whether the grid allows one selected unit at a time or several.</summary>
 public enum DataGridSelectionMode
 {
-    Single,
+    One,
     Multiple,
 }
 
@@ -29,7 +29,7 @@ public partial class DataGrid
     private int _anchorDisplayRow = -1;
     private int _anchorCol = -1;
 
-    private DataGridSelectionMode _selectionMode = DataGridSelectionMode.Single;
+    private DataGridSelectionMode _selectionMode = DataGridSelectionMode.One;
     private DataGridSelectionUnit _selectionUnit = DataGridSelectionUnit.Row;
 
     /// <summary>

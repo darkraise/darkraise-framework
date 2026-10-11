@@ -3,7 +3,7 @@ namespace Darkraise.Win32UI.Controls.CodeHighlighting;
 /// <summary>
 /// Tokenizer for JSON, tolerant of JSONC extensions (line and block comments). Double-quoted
 /// strings are classified as <see cref="TokenKind.Property"/> when followed by a colon and
-/// <see cref="TokenKind.String"/> otherwise; <c>true</c>/<c>false</c>/<c>null</c> map to
+/// <see cref="TokenKind.StringLiteral"/> otherwise; <c>true</c>/<c>false</c>/<c>null</c> map to
 /// <see cref="TokenKind.Constant"/>. Block comments carry across lines via <see cref="TokenizerState"/>.
 /// </summary>
 public sealed class JsonTokenizer : ISyntaxTokenizer
@@ -65,7 +65,7 @@ public sealed class JsonTokenizer : ISyntaxTokenizer
             if (ch == '"')
             {
                 c.ScanString('"');
-                TokenKind kind = IsPropertyKey(line, c.Pos) ? TokenKind.Property : TokenKind.String;
+                TokenKind kind = IsPropertyKey(line, c.Pos) ? TokenKind.Property : TokenKind.StringLiteral;
                 output.Add(new CodeToken(start, c.Pos - start, kind));
                 continue;
             }

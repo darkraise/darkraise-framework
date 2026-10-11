@@ -19,7 +19,7 @@ public static partial class DramlRegistry
             () => new Collapsible(),
             new Dictionary<string, DramlSetter>
             {
-                ["Title"] = DramlSetter.String((c, v) => ((Collapsible)c).Title = v),
+                ["Title"] = DramlSetter.Text((c, v) => ((Collapsible)c).Title = v),
                 ["IsOpen"] = DramlSetter.BindableBool(
                     (c, v) => ((Collapsible)c).IsOpen = v,
                     (c, push) => ((Collapsible)c).OpenChanged += b => push(b)
@@ -47,8 +47,8 @@ public static partial class DramlRegistry
             () => new SettingRow(),
             new Dictionary<string, DramlSetter>
             {
-                ["Title"] = DramlSetter.String((c, v) => ((SettingRow)c).Title = v),
-                ["Description"] = DramlSetter.String((c, v) => ((SettingRow)c).Description = v),
+                ["Title"] = DramlSetter.Text((c, v) => ((SettingRow)c).Title = v),
+                ["Description"] = DramlSetter.Text((c, v) => ((SettingRow)c).Description = v),
                 ["Stacked"] = DramlSetter.Bool((c, v) => ((SettingRow)c).Stacked = v),
             },
             children: new Dictionary<string, DramlChildHandler>
@@ -70,7 +70,7 @@ public static partial class DramlRegistry
             new Dictionary<string, DramlSetter>
             {
                 ["Icon"] = DramlSetter.Enum<IconKind>((c, v) => ((CardHead)c).Icon = v),
-                ["Title"] = DramlSetter.String((c, v) => ((CardHead)c).Title = v),
+                ["Title"] = DramlSetter.Text((c, v) => ((CardHead)c).Title = v),
             },
             children: new Dictionary<string, DramlChildHandler>
             {
@@ -118,7 +118,7 @@ public static partial class DramlRegistry
                     (c, v) => ((AdornedInput)c).Text = v,
                     (c, push) => ((AdornedInput)c).TextChanged += t => push(t)
                 ),
-                ["Placeholder"] = DramlSetter.String((c, v) => ((AdornedInput)c).Placeholder = v),
+                ["Placeholder"] = DramlSetter.Text((c, v) => ((AdornedInput)c).Placeholder = v),
                 ["HasError"] = DramlSetter.Bool((c, v) => ((AdornedInput)c).HasError = v),
             },
             children: new Dictionary<string, DramlChildHandler>
@@ -217,10 +217,10 @@ public static partial class DramlRegistry
             {
                 ["IsOpen"] = DramlSetter.BindableBool((c, v) => ((Drawer)c).IsOpen = v),
                 ["Side"] = DramlSetter.Enum<Drawer.DrawerSide>((c, v) => ((Drawer)c).Side = v),
-                ["Extent"] = DramlSetter.Int((c, v) => ((Drawer)c).Extent = v),
+                ["Extent"] = DramlSetter.WholeNumber((c, v) => ((Drawer)c).Extent = v),
                 ["Dismissible"] = DramlSetter.Bool((c, v) => ((Drawer)c).Dismissible = v),
                 ["ShowCloseButton"] = DramlSetter.Bool((c, v) => ((Drawer)c).ShowCloseButton = v),
-                ["BackdropBlur"] = DramlSetter.Double((c, v) => ((Drawer)c).BackdropBlur = (float)v),
+                ["BackdropBlur"] = DramlSetter.Number((c, v) => ((Drawer)c).BackdropBlur = (float)v),
                 ["ScrollBody"] = DramlSetter.Bool((c, v) => ((Drawer)c).ScrollBody = v),
                 ["ShowDragHandle"] = DramlSetter.Bool((c, v) => ((Drawer)c).ShowDragHandle = v),
             },
@@ -264,10 +264,10 @@ public static partial class DramlRegistry
             {
                 ["IsOpen"] = DramlSetter.BindableBool((c, v) => ((Drawer)c).IsOpen = v),
                 ["Side"] = DramlSetter.Enum<Drawer.DrawerSide>((c, v) => ((Drawer)c).Side = v),
-                ["Extent"] = DramlSetter.Int((c, v) => ((Drawer)c).Extent = v),
+                ["Extent"] = DramlSetter.WholeNumber((c, v) => ((Drawer)c).Extent = v),
                 ["Dismissible"] = DramlSetter.Bool((c, v) => ((Drawer)c).Dismissible = v),
                 ["ShowCloseButton"] = DramlSetter.Bool((c, v) => ((Drawer)c).ShowCloseButton = v),
-                ["BackdropBlur"] = DramlSetter.Double((c, v) => ((Drawer)c).BackdropBlur = (float)v),
+                ["BackdropBlur"] = DramlSetter.Number((c, v) => ((Drawer)c).BackdropBlur = (float)v),
                 ["ScrollBody"] = DramlSetter.Bool((c, v) => ((Drawer)c).ScrollBody = v),
                 ["ShowDragHandle"] = DramlSetter.Bool((c, v) => ((Drawer)c).ShowDragHandle = v),
             },
@@ -311,8 +311,8 @@ public static partial class DramlRegistry
             {
                 ["IsOpen"] = DramlSetter.BindableBool((c, v) => ((Popover)c).IsOpen = v),
                 ["Placement"] = DramlSetter.Enum<PopoverPlacement>((c, v) => ((Popover)c).Placement = v),
-                ["Offset"] = DramlSetter.Int((c, v) => ((Popover)c).Offset = v),
-                ["ContentPadding"] = DramlSetter.Int((c, v) => ((Popover)c).ContentPadding = v),
+                ["Offset"] = DramlSetter.WholeNumber((c, v) => ((Popover)c).Offset = v),
+                ["ContentPadding"] = DramlSetter.WholeNumber((c, v) => ((Popover)c).ContentPadding = v),
                 ["DismissOnTriggerClick"] = DramlSetter.Bool((c, v) => ((Popover)c).DismissOnTriggerClick = v),
                 ["AttachTriggerEvents"] = DramlSetter.Bool((c, v) => ((Popover)c).AttachTriggerEvents = v),
                 ["Text"] = DramlSetter.BindableString((c, v) => ((Popover)c).Text = v),
@@ -340,7 +340,7 @@ public static partial class DramlRegistry
                 ["IsOpen"] = DramlSetter.BindableBool((c, v) => ((Popover)c).IsOpen = v),
                 ["Text"] = DramlSetter.BindableString((c, v) => ((Popover)c).Text = v),
                 ["Placement"] = DramlSetter.Enum<PopoverPlacement>((c, v) => ((Popover)c).Placement = v),
-                ["Offset"] = DramlSetter.Int((c, v) => ((Popover)c).Offset = v),
+                ["Offset"] = DramlSetter.WholeNumber((c, v) => ((Popover)c).Offset = v),
                 ["AnchorToCursor"] = DramlSetter.Bool((c, v) => ((Tooltip)c).AnchorToCursor = v),
                 ["FollowCursor"] = DramlSetter.Bool((c, v) => ((Tooltip)c).FollowCursor = v),
             },
@@ -367,8 +367,8 @@ public static partial class DramlRegistry
                 ["IsOpen"] = DramlSetter.BindableBool((c, v) => ((Popover)c).IsOpen = v),
                 ["Text"] = DramlSetter.BindableString((c, v) => ((Popover)c).Text = v),
                 ["Placement"] = DramlSetter.Enum<PopoverPlacement>((c, v) => ((Popover)c).Placement = v),
-                ["Offset"] = DramlSetter.Int((c, v) => ((Popover)c).Offset = v),
-                ["ContentPadding"] = DramlSetter.Int((c, v) => ((Popover)c).ContentPadding = v),
+                ["Offset"] = DramlSetter.WholeNumber((c, v) => ((Popover)c).Offset = v),
+                ["ContentPadding"] = DramlSetter.WholeNumber((c, v) => ((Popover)c).ContentPadding = v),
                 ["AnchorToCursor"] = DramlSetter.Bool((c, v) => ((Tooltip)c).AnchorToCursor = v),
                 ["FollowCursor"] = DramlSetter.Bool((c, v) => ((Tooltip)c).FollowCursor = v),
             },
@@ -402,9 +402,9 @@ public static partial class DramlRegistry
                 ["Dismissible"] = DramlSetter.Bool((c, v) => ((ModalDialog)c).Dismissible = v),
                 ["ShowCloseButton"] = DramlSetter.Bool((c, v) => ((ModalDialog)c).ShowCloseButton = v),
                 ["TitleIcon"] = DramlSetter.Enum<IconKind>((c, v) => ((ModalDialog)c).TitleIcon = v),
-                ["BackdropBlur"] = DramlSetter.Double((c, v) => ((ModalDialog)c).BackdropBlur = (float)v),
-                ["CardWidth"] = DramlSetter.Int((c, v) => ((ModalDialog)c).CardWidth = v),
-                ["CardHeight"] = DramlSetter.Int((c, v) => ((ModalDialog)c).CardHeight = v),
+                ["BackdropBlur"] = DramlSetter.Number((c, v) => ((ModalDialog)c).BackdropBlur = (float)v),
+                ["CardWidth"] = DramlSetter.WholeNumber((c, v) => ((ModalDialog)c).CardWidth = v),
+                ["CardHeight"] = DramlSetter.WholeNumber((c, v) => ((ModalDialog)c).CardHeight = v),
                 ["IsOpen"] = DramlSetter.BindableBool(
                     (c, v) => ((ModalDialog)c).IsOpen = v,
                     (c, push) =>
@@ -450,9 +450,9 @@ public static partial class DramlRegistry
                 ["Title"] = DramlSetter.BindableString((c, v) => ((AlertDialog)c).Title = v),
                 ["Message"] = DramlSetter.BindableString((c, v) => ((AlertDialog)c).Message = v),
                 ["ConfirmText"] = DramlSetter.BindableString((c, v) => ((AlertDialog)c).ConfirmText = v),
-                ["CancelText"] = DramlSetter.String((c, v) => ((AlertDialog)c).CancelText = v),
+                ["CancelText"] = DramlSetter.Text((c, v) => ((AlertDialog)c).CancelText = v),
                 ["BadgeIcon"] = DramlSetter.Enum<IconKind>((c, v) => ((AlertDialog)c).BadgeIcon = v),
-                ["TypeToConfirm"] = DramlSetter.String((c, v) => ((AlertDialog)c).TypeToConfirm = v),
+                ["TypeToConfirm"] = DramlSetter.Text((c, v) => ((AlertDialog)c).TypeToConfirm = v),
                 ["Variant"] = DramlSetter.Enum<SemanticVariant>((c, v) => ((AlertDialog)c).Variant = v),
                 ["ContentAlignment"] = DramlSetter.Enum<AlertDialog.AlertContentAlignment>(
                     (c, v) => ((AlertDialog)c).ContentAlignment = v
@@ -492,10 +492,10 @@ public static partial class DramlRegistry
             new Dictionary<string, DramlSetter>
             {
                 ["Edge"] = DramlSetter.Enum<DockEdge>((c, v) => ((DockPane)c).Edge = v),
-                ["Extent"] = DramlSetter.Int((c, v) => ((DockPane)c).Extent = v),
-                ["MinExtent"] = DramlSetter.Int((c, v) => ((DockPane)c).MinExtent = v),
-                ["MaxExtent"] = DramlSetter.Int((c, v) => ((DockPane)c).MaxExtent = v),
-                ["CollapsedExtent"] = DramlSetter.Int((c, v) => ((DockPane)c).CollapsedExtent = v),
+                ["Extent"] = DramlSetter.WholeNumber((c, v) => ((DockPane)c).Extent = v),
+                ["MinExtent"] = DramlSetter.WholeNumber((c, v) => ((DockPane)c).MinExtent = v),
+                ["MaxExtent"] = DramlSetter.WholeNumber((c, v) => ((DockPane)c).MaxExtent = v),
+                ["CollapsedExtent"] = DramlSetter.WholeNumber((c, v) => ((DockPane)c).CollapsedExtent = v),
                 ["ShowResizeGrip"] = DramlSetter.Bool((c, v) => ((DockPane)c).ShowResizeGrip = v),
                 ["Title"] = DramlSetter.BindableString((c, v) => ((DockPane)c).Title = v),
                 ["IsOpen"] = DramlSetter.BindableBool(
@@ -527,10 +527,10 @@ public static partial class DramlRegistry
             new Dictionary<string, DramlSetter>
             {
                 ["Orientation"] = DramlSetter.Enum<Orientation>((c, v) => ((Resizable)c).Orientation = v),
-                ["HandleSize"] = DramlSetter.Int((c, v) => ((Resizable)c).HandleSize = v),
+                ["HandleSize"] = DramlSetter.WholeNumber((c, v) => ((Resizable)c).HandleSize = v),
                 ["ShowGrip"] = DramlSetter.Bool((c, v) => ((Resizable)c).ShowGrip = v),
                 ["HandleStyle"] = DramlSetter.Enum<ResizeHandleStyle>((c, v) => ((Resizable)c).HandleStyle = v),
-                ["LeftFraction"] = DramlSetter.Double((c, v) => ((Resizable)c).LeftFraction = (float)v),
+                ["LeftFraction"] = DramlSetter.Number((c, v) => ((Resizable)c).LeftFraction = (float)v),
             },
             children: new Dictionary<string, DramlChildHandler>
             {
@@ -582,7 +582,7 @@ public static partial class DramlRegistry
             {
                 ["Type"] = DramlSetter.Enum<TransitionType>((c, v) => ((Transition)c).Type = v),
                 ["Direction"] = DramlSetter.Enum<TransitionDirection>((c, v) => ((Transition)c).Direction = v),
-                ["Distance"] = DramlSetter.Double((c, v) => ((Transition)c).Distance = (float)v),
+                ["Distance"] = DramlSetter.Number((c, v) => ((Transition)c).Distance = (float)v),
                 ["Show"] = DramlSetter.BindableBool((c, v) => ((Transition)c).Show = v),
             },
             children: new Dictionary<string, DramlChildHandler>
@@ -641,8 +641,8 @@ public static partial class DramlRegistry
             () => new AppBar(),
             new Dictionary<string, DramlSetter>
             {
-                ["Title"] = DramlSetter.String((c, v) => ((AppBar)c).Title = v),
-                ["Subtitle"] = DramlSetter.String((c, v) => ((AppBar)c).Subtitle = v),
+                ["Title"] = DramlSetter.Text((c, v) => ((AppBar)c).Title = v),
+                ["Subtitle"] = DramlSetter.Text((c, v) => ((AppBar)c).Subtitle = v),
             },
             children: new Dictionary<string, DramlChildHandler>
             {
@@ -703,7 +703,7 @@ public static partial class DramlRegistry
                 ["SegmentedVariant"] = DramlSetter.Enum<SegmentedVariant>((c, v) => ((ThemeSettings)c).SegmentedVariant = v),
                 ["VisibleAxes"] = DramlSetter.Enum<ThemeAxis>((c, v) => ((ThemeSettings)c).VisibleAxes = v),
                 ["Chromeless"] = DramlSetter.Bool((c, v) => ((ThemeSettings)c).Chromeless = v),
-                ["LabelWidth"] = DramlSetter.Int((c, v) => ((ThemeSettings)c).LabelWidth = v),
+                ["LabelWidth"] = DramlSetter.WholeNumber((c, v) => ((ThemeSettings)c).LabelWidth = v),
             }
         );
 

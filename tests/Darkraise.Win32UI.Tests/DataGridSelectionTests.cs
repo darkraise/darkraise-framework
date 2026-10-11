@@ -44,7 +44,7 @@ public class DataGridSelectionTests
     public void Defaults_SingleRowAlternating()
     {
         var g = new DataGrid();
-        Assert.Equal(DataGridSelectionMode.Single, g.SelectionMode);
+        Assert.Equal(DataGridSelectionMode.One, g.SelectionMode);
         Assert.Equal(DataGridSelectionUnit.Row, g.SelectionUnit);
         Assert.True(g.AlternativeMode);
     }

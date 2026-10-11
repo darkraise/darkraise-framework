@@ -286,7 +286,7 @@ public class DataSurfaceSelectionFillTests
     public void SelectionColumn_Active_RejectsNonMultipleSelectionMode()
     {
         var g = MakeCheckColumnGrid();
-        g.SelectionMode = DataGridSelectionMode.Single; // attempted change while the column is active
+        g.SelectionMode = DataGridSelectionMode.One; // attempted change while the column is active
         Assert.Equal(DataGridSelectionMode.Multiple, g.SelectionMode);
     }
 

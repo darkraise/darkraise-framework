@@ -33,7 +33,7 @@ public sealed class XmlTokenizer : ISyntaxTokenizer
                 state.Context = CtxNone;
                 break;
             case CtxCdata:
-                if (!ResumeUntil(ref c, "]]>", TokenKind.String, output))
+                if (!ResumeUntil(ref c, "]]>", TokenKind.StringLiteral, output))
                     return;
                 state.Context = CtxNone;
                 break;
@@ -82,7 +82,7 @@ public sealed class XmlTokenizer : ISyntaxTokenizer
                 {
                     int start = c.Pos;
                     bool closed = c.ScanUntil("]]>");
-                    output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                    output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
                     if (!closed)
                     {
                         state.Context = CtxCdata;
@@ -205,7 +205,7 @@ public sealed class XmlTokenizer : ISyntaxTokenizer
             {
                 int start = c.Pos;
                 c.ScanString(c.Current, '\0');
-                output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.StringLiteral));
                 continue;
             }
             if (IsAttributeNameChar(c.Current))

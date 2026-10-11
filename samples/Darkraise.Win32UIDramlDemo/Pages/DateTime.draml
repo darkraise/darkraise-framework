@@ -26,7 +26,7 @@
       <Label Text="Calendar" FontSize="Lg" Bold="true" />
       <Calendar
         SelectedDate="2026-07-20"
-        SelectionMode="Single"
+        SelectionMode="One"
         DisplayMode="Month"
         FirstDayOfWeek="Monday"
         ShowTodayButton="true"

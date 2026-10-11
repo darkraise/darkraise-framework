@@ -4,7 +4,7 @@ namespace Darkraise.Win32UI.Controls;
 /// (two-press pending-endpoint machine), or not at all (display/browse only).</summary>
 public enum CalendarSelectionMode
 {
-    Single,
+    One,
     Range,
     None,
 }
