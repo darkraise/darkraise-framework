@@ -67,14 +67,14 @@ public class StateTempoTests
 
         probe.IsHovered = true;
 
-        Assert.True(probe.Transition!.IsAnimating);
+        Assert.True(probe.BoxTransition!.IsAnimating);
         Assert.Equal(restColor, probe.CurrentBoxStyle.Background); // still at "from" right after Start
 
-        probe.Transition.Tick(89f);
-        Assert.True(probe.Transition.IsAnimating, "hover-in is 90ms — 89ms alone must not reach target");
+        probe.BoxTransition.Tick(89f);
+        Assert.True(probe.BoxTransition.IsAnimating, "hover-in is 90ms — 89ms alone must not reach target");
 
-        probe.Transition.Tick(1f); // total 90ms
-        Assert.False(probe.Transition.IsAnimating);
+        probe.BoxTransition.Tick(1f); // total 90ms
+        Assert.False(probe.BoxTransition.IsAnimating);
         Assert.Equal(new Color(150, 150, 150), probe.CurrentBoxStyle.Background);
     }
 
@@ -83,15 +83,15 @@ public class StateTempoTests
     {
         var probe = WireProbe();
         probe.IsHovered = true;
-        probe.Transition!.Tick(90f); // settle hovered
+        probe.BoxTransition!.Tick(90f); // settle hovered
 
         probe.IsHovered = false;
 
-        probe.Transition.Tick(90f);
-        Assert.True(probe.Transition.IsAnimating, "hover-out is 140ms — 90ms alone must not reach target");
+        probe.BoxTransition.Tick(90f);
+        Assert.True(probe.BoxTransition.IsAnimating, "hover-out is 140ms — 90ms alone must not reach target");
 
-        probe.Transition.Tick(50f); // total 140ms
-        Assert.False(probe.Transition.IsAnimating);
+        probe.BoxTransition.Tick(50f); // total 140ms
+        Assert.False(probe.BoxTransition.IsAnimating);
         Assert.Equal(new Color(200, 200, 200), probe.CurrentBoxStyle.Background);
     }
 
@@ -102,7 +102,7 @@ public class StateTempoTests
 
         probe.IsPressed = true;
 
-        Assert.False(probe.Transition!.IsAnimating); // 0ms duration snaps immediately
+        Assert.False(probe.BoxTransition!.IsAnimating); // 0ms duration snaps immediately
         Assert.Equal(new Color(10, 10, 10), probe.CurrentBoxStyle.Background);
     }
 
@@ -114,12 +114,12 @@ public class StateTempoTests
 
         probe.IsPressed = false;
 
-        Assert.True(probe.Transition!.IsAnimating);
-        probe.Transition.Tick(89f);
-        Assert.True(probe.Transition.IsAnimating, "press-out is 90ms — 89ms alone must not reach target");
+        Assert.True(probe.BoxTransition!.IsAnimating);
+        probe.BoxTransition.Tick(89f);
+        Assert.True(probe.BoxTransition.IsAnimating, "press-out is 90ms — 89ms alone must not reach target");
 
-        probe.Transition.Tick(1f); // total 90ms
-        Assert.False(probe.Transition.IsAnimating);
+        probe.BoxTransition.Tick(1f); // total 90ms
+        Assert.False(probe.BoxTransition.IsAnimating);
         Assert.Equal(new Color(200, 200, 200), probe.CurrentBoxStyle.Background);
     }
 
@@ -130,12 +130,12 @@ public class StateTempoTests
 
         probe.BorderColor = new Color(1, 2, 3); // any box-style change with no more specific kind
 
-        Assert.True(probe.Transition!.IsAnimating);
-        probe.Transition.Tick(149f);
-        Assert.True(probe.Transition.IsAnimating, "unclassified changes use the 150ms Toggle tempo");
+        Assert.True(probe.BoxTransition!.IsAnimating);
+        probe.BoxTransition.Tick(149f);
+        Assert.True(probe.BoxTransition.IsAnimating, "unclassified changes use the 150ms Toggle tempo");
 
-        probe.Transition.Tick(1f); // total 150ms
-        Assert.False(probe.Transition.IsAnimating);
+        probe.BoxTransition.Tick(1f); // total 150ms
+        Assert.False(probe.BoxTransition.IsAnimating);
     }
 
     [Fact]
@@ -151,7 +151,10 @@ public class StateTempoTests
         probe.IsHovered = true;
         probe.OnMouseEnter();
 
-        probe.Transition!.Tick(90f);
-        Assert.False(probe.Transition.IsAnimating, "the redundant call must not have restarted the transition at a longer tempo");
+        probe.BoxTransition!.Tick(90f);
+        Assert.False(
+            probe.BoxTransition.IsAnimating,
+            "the redundant call must not have restarted the transition at a longer tempo"
+        );
     }
 }

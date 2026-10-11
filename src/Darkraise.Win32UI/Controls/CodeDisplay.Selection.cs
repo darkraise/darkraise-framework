@@ -179,7 +179,7 @@ public partial class CodeDisplay
 
     // ── Capture ──
 
-    private void CaptureMouse()
+    private void BeginMouseCapture()
     {
         if (IsVisualNode)
             (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.Capture(this);
@@ -187,7 +187,7 @@ public partial class CodeDisplay
             NativeMethods.SetCapture(Handle);
     }
 
-    private void ReleaseMouseCapture()
+    private void EndMouseCapture()
     {
         if (IsVisualNode)
             (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.ReleaseCapture();

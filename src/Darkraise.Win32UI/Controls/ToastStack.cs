@@ -178,7 +178,7 @@ internal sealed class ToastStack : Control, IFrameTickable
             return;
         int gap = ThemeManager.Current.SpacingSm;
         var expandedOffsets = new int[n];
-        int run = Toast.Margin;
+        int run = Toast.EdgeInset;
         for (int i = n - 1; i >= 0; i--)
         {
             expandedOffsets[i] = run;
@@ -195,9 +195,9 @@ internal sealed class ToastStack : Control, IFrameTickable
             // exactly at the corner (reverse-Z hit-testing then finds the front card first), expanded
             // members occupy the full run. Behind cards are additionally hit-transparent while
             // collapsed so a taller card's exposed strip cannot swallow input (front-only close).
-            m.Toast.ApplyStackLayout(_hovered ? expandedOffsets[i] : Toast.Margin, hitTransparent: !_hovered && depth > 0);
+            m.Toast.ApplyStackLayout(_hovered ? expandedOffsets[i] : Toast.EdgeInset, hitTransparent: !_hovered && depth > 0);
 
-            float toOffset = _hovered ? expandedOffsets[i] : Toast.Margin + CollapsedPeek * depth;
+            float toOffset = _hovered ? expandedOffsets[i] : Toast.EdgeInset + CollapsedPeek * depth;
             float toScale = _hovered ? 1f : MathF.Pow(DepthScale, depth);
             float toOpacity = _hovered || depth < MaxVisibleDepth ? 1f : 0f;
 

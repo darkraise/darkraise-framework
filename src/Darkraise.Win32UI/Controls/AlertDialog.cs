@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Controls;
 
+using System.Diagnostics.CodeAnalysis;
 using Darkraise.Dialogs;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
@@ -133,28 +134,32 @@ public class AlertDialog : ModalDialog
     }
 
     /// <summary>The verb button's label — required, no "OK" fallback (modals.md: "restates the verb and count").</summary>
-    public string ConfirmText
+    [NotNull]
+    public override string? ConfirmText
     {
         get => _confirmText;
         set
         {
-            if (_confirmText == value)
+            var text = value ?? "";
+            if (_confirmText == text)
                 return;
-            _confirmText = value;
-            _confirmButton.Text = value;
+            _confirmText = text;
+            _confirmButton.Text = text;
         }
     }
 
     /// <summary>The safe-exit button's label. Defaults to "Cancel" (modals.md: "Cancel is always literally 'Cancel'").</summary>
-    public string CancelText
+    [NotNull]
+    public override string? CancelText
     {
         get => _cancelText;
         set
         {
-            if (_cancelText == value)
+            var text = value ?? "Cancel";
+            if (_cancelText == text)
                 return;
-            _cancelText = value;
-            _cancelButton.Text = value;
+            _cancelText = text;
+            _cancelButton.Text = text;
         }
     }
 

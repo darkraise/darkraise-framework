@@ -18,7 +18,6 @@ public class TextBox : Control, IFrameTickable
     private static readonly System.Collections.Generic.Dictionary<IntPtr, IntPtr> _editOrigProcs = new();
     private static readonly System.Collections.Generic.Dictionary<IntPtr, TextBox> _editInstances = new();
 
-    private const int VkReturn = 0x0D;
     private const int VkEscape = 0x1B;
     private const int VkTab = 0x09;
     private const int VkControl = 0x11;

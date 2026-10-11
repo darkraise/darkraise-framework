@@ -208,7 +208,7 @@ public partial class CodeDisplay
         _findBarPressed = target;
         target.IsPressed = true;
         target.OnMouseDown(MouseButton.Left, tlx, tly);
-        CaptureMouse();
+        BeginMouseCapture();
         Invalidate();
         return true;
     }
@@ -271,7 +271,7 @@ public partial class CodeDisplay
             pressed.OnClick();
 
         _findBarPressed = null;
-        ReleaseMouseCapture();
+        EndMouseCapture();
         Invalidate();
         return true;
     }

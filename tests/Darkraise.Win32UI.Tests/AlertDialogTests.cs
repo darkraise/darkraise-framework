@@ -43,6 +43,21 @@ public class AlertDialogTests
     // ── (a) Defaults ──
 
     [Fact]
+    public void ConfirmAndCancelText_SetThroughAModalDialogReference_ReachTheButtons()
+    {
+        var dialog = new AlertDialog { Message = "m" };
+        ModalDialog modal = dialog;
+
+        modal.ConfirmText = "Delete file";
+        modal.CancelText = "Keep";
+
+        var (cancel, confirm) = Footer(dialog);
+        Assert.Equal("Delete file", confirm.Text);
+        Assert.Equal("Keep", cancel.Text);
+        Assert.Equal("Delete file", dialog.ConfirmText);
+    }
+
+    [Fact]
     public void Defaults_DismissibleFalse_NoCloseButton_CardWidth360()
     {
         var dialog = new AlertDialog { Message = "m", ConfirmText = "Delete" };
