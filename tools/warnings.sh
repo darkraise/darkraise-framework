@@ -51,7 +51,7 @@ fi
 
 # A warning of this project loses its path up to the project folder. One that names a file elsewhere in the
 # repository belongs to a referenced project and is dropped; one that names no repository file is kept.
-WARNINGS=$(grep -E ": warning " "$LOG" | sed -E 's/ \[[^]]*\]$//' | tr '\' '/' \
+WARNINGS=$(grep -E ": warning " "$LOG" | sed -E 's/ \[[^]]*\]$//' | tr '\\' '/' \
   | awk -v own="/src/$NAME/" -v root="$(cygpath -m "$ROOT")/" '
       {
         i = index($0, own)
