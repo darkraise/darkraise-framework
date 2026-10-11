@@ -203,9 +203,9 @@ public class AngleSlider : Control, IFrameTickable
         {
             float innerR = r + ringThickness / 2f + FocusInnerGap;
             ctx.DrawEllipse(cx - innerR, cy - innerR, innerR * 2, innerR * 2, Tokens.BorderFocus, 1f);
-            float haloR = innerR + 0.5f + Tokens.FocusHaloWidth / 2f;
-            var haloColor = Tokens.Primary.Base.WithAlpha((byte)(255 * Tokens.FocusHaloAlpha));
-            ctx.DrawEllipse(cx - haloR, cy - haloR, haloR * 2, haloR * 2, haloColor, Tokens.FocusHaloWidth);
+            float haloR = innerR + 0.5f + ThemeTokens.FocusHaloWidth / 2f;
+            var haloColor = Tokens.Primary.Base.WithAlpha((byte)(255 * ThemeTokens.FocusHaloAlpha));
+            ctx.DrawEllipse(cx - haloR, cy - haloR, haloR * 2, haloR * 2, haloColor, ThemeTokens.FocusHaloWidth);
         }
     }
 
@@ -342,7 +342,7 @@ public class AngleSlider : Control, IFrameTickable
         float target = IsHovered && !IsPressed ? 1f : 0f;
         if (_hoverT != target)
         {
-            float stepMs = target > _hoverT ? Tokens.MotionMicroMs : Tokens.HoverOutMs;
+            float stepMs = target > _hoverT ? ThemeTokens.MotionMicroMs : ThemeTokens.HoverOutMs;
             float step = stepMs > 0f ? deltaMs / stepMs : float.MaxValue;
             if (MathF.Abs(target - _hoverT) <= step)
                 _hoverT = target;

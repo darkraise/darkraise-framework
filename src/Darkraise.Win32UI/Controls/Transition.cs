@@ -40,7 +40,7 @@ public class Transition : ContainerControl, IFrameTickable, IVisualEffect
     /// </summary>
     public TimeSpan Duration
     {
-        get => TimeSpan.FromMilliseconds(_durationMsOverride ?? Tokens.MotionOpenMs);
+        get => TimeSpan.FromMilliseconds(_durationMsOverride ?? ThemeTokens.MotionOpenMs);
         set => _durationMsOverride = (float)value.TotalMilliseconds;
     }
 

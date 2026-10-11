@@ -169,13 +169,13 @@ internal static class TokenGalleryDemos
             ),
             new TokenRow(
                 "SelectionFillFor(Primary)",
-                t => t.SelectionFillFor(t.Primary),
+                t => ThemeTokens.SelectionFillFor(t.Primary),
                 Specimen.Overlay,
                 "generalizes SelectionFill to any variant"
             ),
             new TokenRow(
                 "SelectionFillFor(Destructive)",
-                t => t.SelectionFillFor(t.Destructive),
+                t => ThemeTokens.SelectionFillFor(t.Destructive),
                 Specimen.Overlay,
                 "generalizes SelectionFill to any variant"
             ),
@@ -189,10 +189,10 @@ internal static class TokenGalleryDemos
     private static Control BuildScrims() =>
         Section(
             "§3.6 Per-role scrims",
-            new TokenRow("ScrimOwnerDim", t => t.ScrimOwnerDim, Specimen.Overlay, "Owner blocked by its modal"),
-            new TokenRow("ScrimModalBackdrop", t => t.ScrimModalBackdrop, Specimen.Overlay, "Modal-dialog backdrop"),
-            new TokenRow("ScrimMediaHover", t => t.ScrimMediaHover, Specimen.Overlay, "Over-media plate, hovered"),
-            new TokenRow("ScrimMediaRest", t => t.ScrimMediaRest, Specimen.Overlay, "Over-media plate at rest"),
+            new TokenRow("ScrimOwnerDim", t => ThemeTokens.ScrimOwnerDim, Specimen.Overlay, "Owner blocked by its modal"),
+            new TokenRow("ScrimModalBackdrop", t => ThemeTokens.ScrimModalBackdrop, Specimen.Overlay, "Modal-dialog backdrop"),
+            new TokenRow("ScrimMediaHover", t => ThemeTokens.ScrimMediaHover, Specimen.Overlay, "Over-media plate, hovered"),
+            new TokenRow("ScrimMediaRest", t => ThemeTokens.ScrimMediaRest, Specimen.Overlay, "Over-media plate at rest"),
             Note(
                 "Deliberately black in both themes — a scrim darkens regardless of mode — and each role keeps its own "
                     + "alpha: the near-identical values are separate treatments, never unified."
@@ -206,19 +206,19 @@ internal static class TokenGalleryDemos
             "§3.6 System constants",
             new ConstantRow(
                 "DisabledOpacity",
-                t => t.DisabledOpacity.ToString("0.00"),
+                t => ThemeTokens.DisabledOpacity.ToString("0.00"),
                 ConstantSpecimen.Disabled,
                 "Dim on content, fills, borders"
             ),
             new ConstantRow(
                 "FocusHaloAlpha",
-                t => t.FocusHaloAlpha.ToString("0.00"),
+                t => ThemeTokens.FocusHaloAlpha.ToString("0.00"),
                 ConstantSpecimen.Halo,
                 "Alpha of the §6 focus halo"
             ),
             new ConstantRow(
                 "FocusHaloWidth",
-                t => $"{t.FocusHaloWidth:0}px",
+                t => $"{ThemeTokens.FocusHaloWidth:0}px",
                 ConstantSpecimen.Halo,
                 "Width, drawn outside the bounds"
             ),
@@ -242,7 +242,7 @@ internal static class TokenGalleryDemos
     {
         ctx.DrawText(
             name,
-            t.FontFamilyMono,
+            ThemeTokens.FontFamilyMono,
             t.FontSizeSm,
             0,
             t.Foreground,
@@ -257,7 +257,7 @@ internal static class TokenGalleryDemos
         );
         ctx.DrawText(
             value,
-            t.FontFamilyMono,
+            ThemeTokens.FontFamilyMono,
             t.FontSizeCaption,
             0,
             t.ForegroundMuted,
@@ -419,7 +419,7 @@ internal static class TokenGalleryDemos
 
             ctx.DrawText(
                 _name,
-                t.FontFamilyMono,
+                ThemeTokens.FontFamilyMono,
                 t.FontSizeSm,
                 0,
                 t.Foreground,
@@ -438,7 +438,7 @@ internal static class TokenGalleryDemos
                 float x = area.X + NameCol + (index * (ChipW + Gap));
                 ctx.FillRoundedRect(x, y, ChipW, ChipH, r, fill);
                 ctx.DrawRoundedRect(x + 0.5f, y + 0.5f, ChipW - 1, ChipH - 1, r, t.Border);
-                ctx.DrawText(text, t.FontFamilyMono, t.FontSizeCaption, 0, textColor, x, y, ChipW, ChipH, 1, 1);
+                ctx.DrawText(text, ThemeTokens.FontFamilyMono, t.FontSizeCaption, 0, textColor, x, y, ChipW, ChipH, 1, 1);
             }
 
             Chip(0, set.Base, Hex(set.Base), set.Foreground);
@@ -453,10 +453,10 @@ internal static class TokenGalleryDemos
             ctx.DrawRoundedRect(sx + 0.5f, y + 0.5f, ChipW - 1, ChipH - 1, r, t.Border);
             ctx.DrawText(
                 Hex(set.Base),
-                t.FontFamilyMono,
+                ThemeTokens.FontFamilyMono,
                 t.FontSizeCaption,
                 0,
-                t.SubtleForegroundFor(set),
+                ThemeTokens.SubtleForegroundFor(set),
                 sx,
                 y,
                 ChipW,
@@ -507,14 +507,14 @@ internal static class TokenGalleryDemos
             {
                 ctx.FillRoundedRect(area.X, y, ChipW, ChipH, r, t.Primary.Base);
                 // PushOpacity is the mechanism VisualTreeRenderer applies to a disabled node.
-                ctx.PushOpacity(t.DisabledOpacity);
+                ctx.PushOpacity(ThemeTokens.DisabledOpacity);
                 ctx.FillRoundedRect(area.X + ChipW + 4, y, ChipW, ChipH, r, t.Primary.Base);
                 ctx.PopOpacity();
             }
             else
             {
-                float hw = t.FocusHaloWidth;
-                var halo = t.Primary.Base.WithAlpha((byte)Math.Clamp(t.FocusHaloAlpha * 255f, 0f, 255f));
+                float hw = ThemeTokens.FocusHaloWidth;
+                var halo = t.Primary.Base.WithAlpha((byte)Math.Clamp(ThemeTokens.FocusHaloAlpha * 255f, 0f, 255f));
                 float hx = area.X + hw;
                 ctx.DrawRoundedRect(hx - (hw / 2f), y - (hw / 2f), ChipW + hw, ChipH + hw, r + (hw / 2f), halo, hw);
                 ctx.FillRoundedRect(hx, y, ChipW, ChipH, r, t.SurfaceRaised);

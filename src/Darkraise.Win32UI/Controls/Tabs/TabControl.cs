@@ -298,7 +298,7 @@ public partial class TabControl : ContainerControl, IScrollable
     /// </summary>
     public TimeSpan ContentAnimationDuration
     {
-        get => TimeSpan.FromMilliseconds(_contentAnimationDurationMsOverride ?? Tokens.MotionMicroMs);
+        get => TimeSpan.FromMilliseconds(_contentAnimationDurationMsOverride ?? ThemeTokens.MotionMicroMs);
         set => _contentAnimationDurationMsOverride = (float)value.TotalMilliseconds;
     }
 

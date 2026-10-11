@@ -318,7 +318,7 @@ public class ButtonGroupFusedSegmentTests
 
         // The disabled segment's own 45% dim lives in an opacity layer the group's foreground pass
         // sits outside of, so the hairline has to fold the dim into its alpha itself.
-        byte dimmed = (byte)(SeamAlpha * ThemeManager.Current.DisabledOpacity);
+        byte dimmed = (byte)(SeamAlpha * ThemeTokens.DisabledOpacity);
         Assert.Equal(28, dimmed); // 64 x 0.45
         var expected = ThemeManager.Current.Primary.Foreground.WithAlpha(dimmed);
 

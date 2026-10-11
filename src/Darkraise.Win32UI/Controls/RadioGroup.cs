@@ -2,6 +2,7 @@ namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 /// <summary>
 /// Vertical group of <see cref="RadioButton"/>s sharing a single
@@ -30,7 +31,7 @@ public class RadioGroup : Panel
     public RadioGroup()
     {
         Padding = Padding.Zero;
-        Layout = new StackLayout(Orientation.Vertical, Tokens.FormLabelGap);
+        Layout = new StackLayout(Orientation.Vertical, ThemeTokens.FormLabelGap);
         Focusable = true;
     }
 

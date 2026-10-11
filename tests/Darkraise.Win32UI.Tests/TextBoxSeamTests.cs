@@ -365,12 +365,12 @@ public class TextBoxSeamTests
 
         var ring = box.CurrentBoxStyle.FocusRing;
         Assert.NotNull(ring);
-        Assert.Equal(t.Primary.Base.WithAlpha((byte)(255 * t.FocusHaloAlpha)), ring!.Value.Color);
-        Assert.Equal(t.FocusHaloWidth, ring.Value.Width);
+        Assert.Equal(t.Primary.Base.WithAlpha((byte)(255 * ThemeTokens.FocusHaloAlpha)), ring!.Value.Color);
+        Assert.Equal(ThemeTokens.FocusHaloWidth, ring.Value.Width);
         Assert.Null(ring.Value.InnerColor); // the field's own border is the 1px outline
 
         box.HasError = true;
         ring = box.CurrentBoxStyle.FocusRing;
-        Assert.Equal(t.Destructive.Base.WithAlpha((byte)(255 * t.FocusHaloAlpha)), ring!.Value.Color);
+        Assert.Equal(t.Destructive.Base.WithAlpha((byte)(255 * ThemeTokens.FocusHaloAlpha)), ring!.Value.Color);
     }
 }

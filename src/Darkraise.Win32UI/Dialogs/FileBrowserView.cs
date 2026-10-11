@@ -1679,7 +1679,7 @@ internal sealed class FileBrowserView : ContainerControl
                 SvgPathParser.ParseToPath(_cachedPath, pathData, GlyphSize / 24f);
             }
 
-            var dim = ResolveColor(ThemeColor.Muted).WithAlpha((byte)(255 * Tokens.DisabledOpacity));
+            var dim = ResolveColor(ThemeColor.Muted).WithAlpha((byte)(255 * ThemeTokens.DisabledOpacity));
             float baseX = contentArea.X + (contentArea.Width - GlyphSize) / 2f;
             float baseY = contentArea.Y + (contentArea.Height - GlyphSize) / 2f;
 

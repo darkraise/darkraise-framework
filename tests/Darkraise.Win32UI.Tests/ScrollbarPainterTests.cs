@@ -9,9 +9,9 @@ file static class ScrollbarFadeMath
 {
     // §6 hover fade (not a §7 overlay exit): 90ms in / 140ms out, entrance-family curve both
     // directions (design decision recorded in Task 5.2a — CL-23).
-    public static float FadeInMs => ThemeManager.Current.MotionMicroMs;
+    public static float FadeInMs => ThemeTokens.MotionMicroMs;
 
-    public static float FadeOutMs => ThemeManager.Current.HoverOutMs;
+    public static float FadeOutMs => ThemeTokens.HoverOutMs;
 
     public static float Eased(float t) => Easing.Entrance(t);
 }
@@ -62,7 +62,7 @@ public class ScrollbarPainterTests
         Assert.True(p.IsAnimating);
         Assert.Equal(4, p.ThumbRect(Track, 0, 400, 200).Width); // t=0: fade starts at idle
 
-        // Fade-in is 90ms (Tokens.MotionMicroMs) on the shared §7 Entrance curve.
+        // Fade-in is 90ms (ThemeTokens.MotionMicroMs) on the shared §7 Entrance curve.
         clock.Advance(24);
         Assert.True(p.IsAnimating);
         int expectedMidWidth = (int)MathF.Round(4 + 4 * ScrollbarFadeMath.Eased(24f / ScrollbarFadeMath.FadeInMs));

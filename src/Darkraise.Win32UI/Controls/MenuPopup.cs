@@ -84,9 +84,9 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
     private bool _leaving; // window kept alive (non-interactive to new input) until the leave finishes
     private long _lastAnimTick;
 
-    private float EnterDurationMs => Tokens.MotionOpenMs;
+    private float EnterDurationMs => ThemeTokens.MotionOpenMs;
 
-    private float ExitDurationMs => Tokens.MotionOpenMs * Tokens.MotionExitFactor;
+    private float ExitDurationMs => ThemeTokens.MotionOpenMs * ThemeTokens.MotionExitFactor;
 
     internal float EnterDurationMsForTest => EnterDurationMs;
 

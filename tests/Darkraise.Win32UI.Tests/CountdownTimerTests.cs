@@ -20,7 +20,7 @@ public class CountdownTimerTests
         VisualTreeRenderer.Render(timer, ctx, 160, 60);
 
         var text = Assert.Single(ctx.Texts);
-        Assert.Equal(ThemeManager.Current.FontFamilyMono, text.FontFamily);
+        Assert.Equal(ThemeTokens.FontFamilyMono, text.FontFamily);
     }
 
     // ── Idle-tick lifecycle (Task 5.5, M-2): "Register with FrameScheduler as continuous only while

@@ -266,7 +266,7 @@ public class InputOTP : Control, IFrameTickable
                     SlotH,
                     new CornerRadius(Tokens.RadiusMd),
                     FocusRing.Halo(Tokens, _hasError ? Tokens.Destructive : null),
-                    Tokens.FocusHaloWidth
+                    ThemeTokens.FocusHaloWidth
                 );
 
             if (i < _value.Length)

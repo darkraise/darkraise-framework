@@ -114,14 +114,14 @@ public class Carousel : ContainerControl, IFrameTickable
 
     /// <summary>
     /// Duration of a slide-to-slide transition. Defaults live to the §7 expressive tempo
-    /// (<c>Tokens.MotionExpressiveMs</c>, 240ms) until a consumer sets it explicitly, which then
+    /// (<c>ThemeTokens.MotionExpressiveMs</c>, 240ms) until a consumer sets it explicitly, which then
     /// wins. containers.md specs Fade at 180ms, but the control has one duration for both
     /// transitions rather than a per-mode default — a consumer wanting the spec'd Fade tempo sets
     /// this directly.
     /// </summary>
     public System.TimeSpan TransitionDuration
     {
-        get => System.TimeSpan.FromMilliseconds(_transitionDurationMsOverride ?? Tokens.MotionExpressiveMs);
+        get => System.TimeSpan.FromMilliseconds(_transitionDurationMsOverride ?? ThemeTokens.MotionExpressiveMs);
         set => _transitionDurationMsOverride = (float)value.TotalMilliseconds;
     }
 
@@ -296,7 +296,7 @@ public class Carousel : ContainerControl, IFrameTickable
             CarouselRounded.Sm => Tokens.RadiusSm,
             CarouselRounded.Md => Tokens.RadiusMd,
             CarouselRounded.Lg => Tokens.RadiusLg,
-            CarouselRounded.Full => Tokens.RadiusPill,
+            CarouselRounded.Full => ThemeTokens.RadiusPill,
             _ => Tokens.RadiusLg,
         };
 
@@ -341,14 +341,14 @@ public class Carousel : ContainerControl, IFrameTickable
         // FrameScheduler invalidates the owning window once per frame.
     }
 
-    // CL-17: the dot cross-fade runs its own 90ms clock off Tokens.MotionMicroMs — independent of
+    // CL-17: the dot cross-fade runs its own 90ms clock off ThemeTokens.MotionMicroMs — independent of
     // the slide's TransitionDuration/_progress above, so it settles on its own schedule even while
     // a much longer slide is still running.
     private void TickDotFade(float deltaMs)
     {
         if (_dotFadeFromIndex < 0)
             return;
-        float dotDur = Tokens.MotionMicroMs;
+        float dotDur = ThemeTokens.MotionMicroMs;
         if (dotDur <= 0f)
         {
             _dotFadeFromIndex = -1; // reduced motion — jump straight to settled
@@ -536,7 +536,7 @@ public class Carousel : ContainerControl, IFrameTickable
 
     /// <summary>
     /// Eased progress (0 → 1) of the in-place pill cross-fade — <see cref="Easing.Entrance"/> over
-    /// <c>Tokens.MotionMicroMs</c> (90ms), driven by its own clock (<see cref="TickDotFade"/>),
+    /// <c>ThemeTokens.MotionMicroMs</c> (90ms), driven by its own clock (<see cref="TickDotFade"/>),
     /// independent of the slide transition's own duration/progress. 1 (fully settled, incoming dot
     /// at full <see cref="ThemeTokens.Primary"/>) whenever no fade is in flight, so callers never
     /// special-case the steady state.
@@ -547,7 +547,7 @@ public class Carousel : ContainerControl, IFrameTickable
         {
             if (_dotFadeFromIndex < 0)
                 return 1f;
-            float dur = Tokens.MotionMicroMs;
+            float dur = ThemeTokens.MotionMicroMs;
             if (dur <= 0f)
                 return 1f;
             return Easing.Entrance(System.Math.Clamp(_dotFadeElapsed / dur, 0f, 1f));
@@ -720,7 +720,7 @@ public class Carousel : ContainerControl, IFrameTickable
 
         // Below dots sit on the control's own background — theme-token colours, no scrim. Overlay
         // dots sit over the slide media, so they borrow the arrows' recipe exactly: a rest scrim
-        // plate behind the row (Tokens.ScrimMediaRest, the arrows' rest plate) plus the fixed-white
+        // plate behind the row (ThemeTokens.ScrimMediaRest, the arrows' rest plate) plus the fixed-white
         // MediaScrimGlyph family for the dots (full white active, DisabledOpacity-dimmed inactive —
         // the same two on-scrim tints the arrows use). No third over-media treatment is introduced.
         bool overlay = _dotPlacement == DotPlacement.Overlay;
@@ -729,10 +729,10 @@ public class Carousel : ContainerControl, IFrameTickable
             var strip = GetIndicatorStripRect(contentArea);
             int pad = Tokens.SpacingSm;
             int ph = strip.Height + 2 * pad;
-            ctx.FillRoundedRect(strip.X - pad, strip.Y - pad, strip.Width + 2 * pad, ph, ph / 2f, Tokens.ScrimMediaRest);
+            ctx.FillRoundedRect(strip.X - pad, strip.Y - pad, strip.Width + 2 * pad, ph, ph / 2f, ThemeTokens.ScrimMediaRest);
         }
 
-        var dimmedGlyph = MediaScrimGlyph.WithAlpha((byte)(MediaScrimGlyph.A * Tokens.DisabledOpacity));
+        var dimmedGlyph = MediaScrimGlyph.WithAlpha((byte)(MediaScrimGlyph.A * ThemeTokens.DisabledOpacity));
         var activeColor = overlay ? MediaScrimGlyph : Tokens.Primary.Base;
         var restTint = overlay ? dimmedGlyph : Tokens.ForegroundSubtle;
         var hoverTint = overlay ? MediaScrimGlyph : Tokens.ForegroundMuted;
@@ -772,11 +772,11 @@ public class Carousel : ContainerControl, IFrameTickable
         // Arrows still overlay the slide media (unlike the dot row, which moved below the
         // viewport), so they keep their solid scrim plate for legibility over arbitrary media —
         // CL-19 owns any further arrow redesign. A disabled end (Loop = false) mutes the glyph.
-        var bg = enabled && hovered ? tokens.ScrimMediaHover : tokens.ScrimMediaRest;
+        var bg = enabled && hovered ? ThemeTokens.ScrimMediaHover : ThemeTokens.ScrimMediaRest;
         ctx.FillEllipse(r.X, r.Y, r.Width, r.Height, bg);
 
         const float iconSize = 16f;
-        var fg = enabled ? MediaScrimGlyph : MediaScrimGlyph.WithAlpha((byte)(MediaScrimGlyph.A * tokens.DisabledOpacity));
+        var fg = enabled ? MediaScrimGlyph : MediaScrimGlyph.WithAlpha((byte)(MediaScrimGlyph.A * ThemeTokens.DisabledOpacity));
         IconPainter.Stroke(ctx, chevron, r.X + (r.Width - iconSize) / 2f, r.Y + (r.Height - iconSize) / 2f, iconSize, fg);
     }
 }

@@ -333,9 +333,9 @@ public class DataSurfaceSelectionFillTests
     {
         var tokens = ThemeManager.Current;
         var expected = tokens.Destructive.Base.WithAlpha(36);
-        var actual = tokens.SelectionFillFor(tokens.Destructive);
+        var actual = ThemeTokens.SelectionFillFor(tokens.Destructive);
 
         Assert.Equal(expected, actual);
-        Assert.NotEqual(tokens.SelectionFillFor(tokens.Primary), actual);
+        Assert.NotEqual(ThemeTokens.SelectionFillFor(tokens.Primary), actual);
     }
 }

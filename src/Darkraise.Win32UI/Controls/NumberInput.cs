@@ -4,6 +4,7 @@ using System.Globalization;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 /// <summary>
 /// Numeric input mirroring the web template's <c>&lt;NumberInput&gt;</c>: a single bordered
@@ -519,7 +520,7 @@ public sealed class NumberInputStepper : Control, IFrameTickable
         // dim (decision 6) is a per-glyph alpha and only applies while the control itself stays enabled.
         var color =
             !controlEnabled ? Tokens.ForegroundMuted
-            : !canUseHalf ? Tokens.ForegroundMuted.WithAlpha((byte)(255 * Tokens.DisabledOpacity))
+            : !canUseHalf ? Tokens.ForegroundMuted.WithAlpha((byte)(255 * ThemeTokens.DisabledOpacity))
             : hovered ? Tokens.Foreground
             : Tokens.ForegroundMuted;
         IconPainter.Stroke(ctx, kind, x + (w - icon) / 2f, y + (h - icon) / 2f, icon, color);

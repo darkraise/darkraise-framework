@@ -183,7 +183,7 @@ public class Box : Panel
         {
             style = style with
             {
-                BorderColor = Tokens.Primary.Base.WithAlpha((byte)(255 * Tokens.FocusHaloAlpha)),
+                BorderColor = Tokens.Primary.Base.WithAlpha((byte)(255 * ThemeTokens.FocusHaloAlpha)),
                 BorderWidth = 1f,
             };
         }
@@ -218,7 +218,7 @@ public class Box : Panel
             BoxRounded.Sm => Tokens.RadiusSm,
             BoxRounded.Md => Tokens.RadiusMd,
             BoxRounded.Lg => Tokens.RadiusLg,
-            BoxRounded.Full => Tokens.RadiusPill,
+            BoxRounded.Full => ThemeTokens.RadiusPill,
             _ => 0,
         };
 

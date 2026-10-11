@@ -304,7 +304,7 @@ public class AdornedInputTests
         adorned.InputBox.IsFocusVisible = true; // keyboard: halo appears
         var ring = adorned.CurrentBoxStyle.FocusRing;
         Assert.NotNull(ring);
-        Assert.Equal(t.Primary.Base.WithAlpha((byte)(255 * t.FocusHaloAlpha)), ring!.Value.Color);
+        Assert.Equal(t.Primary.Base.WithAlpha((byte)(255 * ThemeTokens.FocusHaloAlpha)), ring!.Value.Color);
 
         adorned.InputBox.IsFocusVisible = false; // same-control reconcile: no focus events fire
         Assert.Null(adorned.CurrentBoxStyle.FocusRing);

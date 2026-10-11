@@ -1233,10 +1233,10 @@ public partial class Window : ContainerControl
                     contentArea.Height,
                     Graphics.CornerRadius.Zero,
                     DisabledBackdropBlurAmount,
-                    Tokens.ScrimOwnerDim
+                    ThemeTokens.ScrimOwnerDim
                 );
             else
-                ctx.FillRectangle(0, 0, contentArea.Width, contentArea.Height, Tokens.ScrimOwnerDim);
+                ctx.FillRectangle(0, 0, contentArea.Width, contentArea.Height, ThemeTokens.ScrimOwnerDim);
         }
 
         // Optional painted client-area border, opt-in via WindowChrome.BorderThickness

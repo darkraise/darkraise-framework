@@ -125,7 +125,7 @@ public record ThemeTokens
     /// (Primary, Destructive, ...) is chosen per call site, mirroring <see cref="AccentBorderFor"/>.
     /// <c>SelectionFillFor(Primary)</c> equals <see cref="SelectionFill"/> exactly.
     /// </summary>
-    public Color SelectionFillFor(ColorSet variant) => variant.Base.WithAlpha(36);
+    public static Color SelectionFillFor(ColorSet variant) => variant.Base.WithAlpha(36);
 
     /// <summary>
     /// design-system.md §3.4 "subtle" on-fill color for the given semantic variant: the base color
@@ -135,7 +135,7 @@ public record ThemeTokens
     /// caller-chosen variant, mirroring <see cref="AccentBorderFor"/>. Used by Alert/Banner's
     /// leading variant glyph.
     /// </summary>
-    public Color SubtleForegroundFor(ColorSet variant) =>
+    public static Color SubtleForegroundFor(ColorSet variant) =>
         ThemeManager.Theme == AppTheme.Dark ? variant.Base : ColorHelper.ShiftLightness(variant.Base, -0.20f);
 
     // ── System constants (design-system.md §3.6) ──
@@ -143,39 +143,39 @@ public record ThemeTokens
     // control writes the literal. Expression-bodied (not init) since nothing ever overrides them.
 
     /// <summary>Disabled dim applied to content, fills, and borders — a dimmed <see cref="Border"/> reads as <see cref="BorderSubtle"/>.</summary>
-    public float DisabledOpacity => 0.45f;
+    public static float DisabledOpacity => 0.45f;
 
     /// <summary>
     /// Read-only dim — applied through the SAME single opacity layer as <see cref="DisabledOpacity"/>, but much
     /// closer to full: a read-only control reads as dimmed yet still interactive (focus and hit-testing unaffected),
     /// distinctly less faded than a disabled one.
     /// </summary>
-    public float ReadOnlyOpacity => 0.72f;
+    public static float ReadOnlyOpacity => 0.72f;
 
     /// <summary>Alpha factor (0..1) of the §6 focus-visible halo.</summary>
-    public float FocusHaloAlpha => 0.25f;
+    public static float FocusHaloAlpha => 0.25f;
 
     /// <summary>Width in pixels of the §6 focus-visible halo, drawn outside the control bounds.</summary>
-    public float FocusHaloWidth => 3f;
+    public static float FocusHaloWidth => 3f;
 
     /// <summary>Gap in pixels between a form label and the control it labels.</summary>
-    public int FormLabelGap => 6;
+    public static int FormLabelGap => 6;
 
     // Per-role scrim constants: fixed black washes that must stay theme-independent (they darken
     // regardless of light/dark mode). Each role keeps its own alpha — they are deliberately not
     // unified (owner-dim 100 vs modal-backdrop 110 are different treatments, not drift).
 
     /// <summary>~40% black wash over a window blocked by a modal owner dialog (window-shell.md's blocked-owner dim).</summary>
-    public Color ScrimOwnerDim => new(0, 0, 0, 100);
+    public static Color ScrimOwnerDim => new(0, 0, 0, 100);
 
     /// <summary>Dimming scrim of the modal-dialog backdrop, painted over (or composed with) the blurred snapshot.</summary>
-    public Color ScrimModalBackdrop => new(0, 0, 0, 110);
+    public static Color ScrimModalBackdrop => new(0, 0, 0, 110);
 
     /// <summary>Over-media scrim plate, hovered — fixed black for glyph legibility over arbitrary slide media.</summary>
-    public Color ScrimMediaHover => new(0, 0, 0, 120);
+    public static Color ScrimMediaHover => new(0, 0, 0, 120);
 
     /// <summary>Over-media scrim plate at rest.</summary>
-    public Color ScrimMediaRest => new(0, 0, 0, 70);
+    public static Color ScrimMediaRest => new(0, 0, 0, 70);
 
     // ── Motion durations (design-system.md §7) ──
     // The fixed duration scale. Consumed by a later motion phase — no animation call site reads
@@ -186,25 +186,25 @@ public record ThemeTokens
     // live — ambient environment state like the theme itself, not a clamp repeated at each call site.
 
     /// <summary>90ms — hover fades, glyph color, current-item marker cross-fade.</summary>
-    public float MotionMicroMs => MotionSettings.AnimationsEnabled ? 90f : 0f;
+    public static float MotionMicroMs => MotionSettings.AnimationsEnabled ? 90f : 0f;
 
     /// <summary>150ms — check marks, switch thumb.</summary>
-    public float MotionStateMs => MotionSettings.AnimationsEnabled ? 150f : 0f;
+    public static float MotionStateMs => MotionSettings.AnimationsEnabled ? 150f : 0f;
 
     /// <summary>180ms — popovers, menus, tooltips.</summary>
-    public float MotionOpenMs => MotionSettings.AnimationsEnabled ? 180f : 0f;
+    public static float MotionOpenMs => MotionSettings.AnimationsEnabled ? 180f : 0f;
 
     /// <summary>240ms — dialogs, drawers, toasts.</summary>
-    public float MotionExpressiveMs => MotionSettings.AnimationsEnabled ? 240f : 0f;
+    public static float MotionExpressiveMs => MotionSettings.AnimationsEnabled ? 240f : 0f;
 
     /// <summary>320ms — sheet and page transitions.</summary>
-    public float MotionLargeMs => MotionSettings.AnimationsEnabled ? 320f : 0f;
+    public static float MotionLargeMs => MotionSettings.AnimationsEnabled ? 320f : 0f;
 
     /// <summary>140ms hover fade-out — slower than the 90ms fade-in so it absorbs transient pointer passes.</summary>
-    public float HoverOutMs => MotionSettings.AnimationsEnabled ? 140f : 0f;
+    public static float HoverOutMs => MotionSettings.AnimationsEnabled ? 140f : 0f;
 
     /// <summary>Exit/close durations run this fraction of their matching entrance duration (the "60% law").</summary>
-    public float MotionExitFactor => 0.6f;
+    public static float MotionExitFactor => 0.6f;
 
     // ── Radii (Radius axis-driven; RadiusButton lets pill go fully circular) ──
     public int RadiusSm { get; init; }
@@ -219,7 +219,7 @@ public record ThemeTokens
     /// The full-circle / capsule radius sentinel (§3.6 fixed constant, not Radius-axis-driven):
     /// large enough to always exceed half the box, then clamped to min(w,h)/2 before Direct2D per §5.
     /// </summary>
-    public int RadiusPill => RadiusTokens.Pill;
+    public static int RadiusPill => RadiusTokens.Pill;
 
     // ── Static spacing scale (Tailwind's gap-1..8) ──
     public int SpacingXs { get; init; }
@@ -276,7 +276,7 @@ public record ThemeTokens
     /// every theme. The DirectWrite text-format layer substitutes Consolas when Cascadia Mono isn't
     /// installed — this token's value never changes at runtime.
     /// </summary>
-    public string FontFamilyMono => "Cascadia Mono";
+    public static string FontFamilyMono => "Cascadia Mono";
 
     // 7-step type ramp (design-system.md §4).
     public float FontSizeCaption { get; init; }

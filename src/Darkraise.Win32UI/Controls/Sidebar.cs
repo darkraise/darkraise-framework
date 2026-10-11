@@ -360,7 +360,7 @@ public class Sidebar : Panel, IFrameTickable
     /// </summary>
     public TimeSpan TransitionDuration
     {
-        get => TimeSpan.FromMilliseconds(_transitionDurationMsOverride ?? Tokens.MotionExpressiveMs);
+        get => TimeSpan.FromMilliseconds(_transitionDurationMsOverride ?? ThemeTokens.MotionExpressiveMs);
         set => _transitionDurationMsOverride = (float)value.TotalMilliseconds;
     }
 

@@ -18,7 +18,7 @@ public class Field : Panel
     public Field()
     {
         Padding = Padding.Zero;
-        Layout = new StackLayout(Orientation.Vertical, Tokens.FormLabelGap);
+        Layout = new StackLayout(Orientation.Vertical, ThemeTokens.FormLabelGap);
     }
 
     private string _label = "";
@@ -343,7 +343,7 @@ public class Field : Panel
             return LabelWidth;
         var labelText = Required ? Label + " *" : Label;
         float measured = ThemeRenderer.Instance.MeasureText(labelText, Tokens.FontSizeSm, Tokens.FontWeightBold).Width;
-        return (int)MathF.Ceiling(measured) + Tokens.FormLabelGap;
+        return (int)MathF.Ceiling(measured) + ThemeTokens.FormLabelGap;
     }
 
     // A theme change (e.g. Density swap) can shift FontSizeSm or the font family; an auto-measured
@@ -391,7 +391,9 @@ public class Field : Panel
                 // Right-aligned text across the whole column would end flush against the input; it stops
                 // one FormLabelGap short, the same breathing room a start-aligned label gets after it.
                 float columnWidth =
-                    LabelTextAlign == LabelTextAlign.Right ? Math.Max(0, contentArea.X - Tokens.FormLabelGap) : contentArea.X;
+                    LabelTextAlign == LabelTextAlign.Right
+                        ? Math.Max(0, contentArea.X - ThemeTokens.FormLabelGap)
+                        : contentArea.X;
                 ctx.DrawText(
                     labelText,
                     Tokens.FontFamily,

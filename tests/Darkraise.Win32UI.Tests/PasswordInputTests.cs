@@ -128,10 +128,10 @@ public class PasswordInputTests
         pi.InputBox.IsFocusVisible = true;
         var ring = pi.CurrentBoxStyle.FocusRing;
         Assert.NotNull(ring);
-        Assert.Equal(t.Primary.Base.WithAlpha((byte)(255 * t.FocusHaloAlpha)), ring!.Value.Color);
+        Assert.Equal(t.Primary.Base.WithAlpha((byte)(255 * ThemeTokens.FocusHaloAlpha)), ring!.Value.Color);
 
         pi.HasError = true;
         ring = pi.CurrentBoxStyle.FocusRing;
-        Assert.Equal(t.Destructive.Base.WithAlpha((byte)(255 * t.FocusHaloAlpha)), ring!.Value.Color);
+        Assert.Equal(t.Destructive.Base.WithAlpha((byte)(255 * ThemeTokens.FocusHaloAlpha)), ring!.Value.Color);
     }
 }

@@ -460,12 +460,12 @@ public class ToggleSwitch : Control, IFrameTickable
 
     // actions.md:274-276 — the thumb (and the crossfading track) run the Movement curve over
     // 150ms in EITHER direction; the switch has no exit asymmetry, unlike CheckBox/RadioButton.
-    // Tokens.MotionStateMs already clamps to 0 under reduced motion, so a duration <= 0 here
+    // ThemeTokens.MotionStateMs already clamps to 0 under reduced motion, so a duration <= 0 here
     // settles on the very next tick for free.
     private void TickAnimation(float deltaMs)
     {
         var target = _isOn ? 1.0 : 0.0;
-        float duration = Tokens.MotionStateMs;
+        float duration = ThemeTokens.MotionStateMs;
 
         _thumbElapsedMs += deltaMs;
         float raw = duration <= 0f ? 1f : MathF.Min(1f, _thumbElapsedMs / duration);

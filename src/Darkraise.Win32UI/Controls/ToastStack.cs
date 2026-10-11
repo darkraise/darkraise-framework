@@ -262,7 +262,7 @@ internal sealed class ToastStack : Control, IFrameTickable
             }
         }
 
-        float duration = MathF.Max(Tokens.MotionStateMs, 1f); // the feedback.md stack-reflow tempo
+        float duration = MathF.Max(ThemeTokens.MotionStateMs, 1f); // the feedback.md stack-reflow tempo
         bool pending = false;
         foreach (var m in _members)
         {

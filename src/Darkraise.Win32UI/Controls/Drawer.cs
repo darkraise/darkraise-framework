@@ -120,11 +120,11 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect, IOverlayH
 
     /// <summary>Default enter duration when no consumer override is set. <see cref="Sheet"/> overrides
     /// this to the larger §7 sheet tempo.</summary>
-    protected virtual float DefaultOpenDurationMs => Tokens.MotionExpressiveMs;
+    protected virtual float DefaultOpenDurationMs => ThemeTokens.MotionExpressiveMs;
 
     /// <summary>Default exit duration when no consumer override is set — the §7 60% rule against
     /// <see cref="DefaultOpenDurationMs"/>.</summary>
-    protected virtual float DefaultCloseDurationMs => Tokens.MotionExpressiveMs * Tokens.MotionExitFactor;
+    protected virtual float DefaultCloseDurationMs => ThemeTokens.MotionExpressiveMs * ThemeTokens.MotionExitFactor;
 
     /// <summary>Enter (slide-in) animation duration. Defaults live to <see cref="DefaultOpenDurationMs"/>
     /// until a consumer sets it explicitly, which then wins.</summary>
@@ -554,7 +554,7 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect, IOverlayH
         // scrim. Both the blur strength and the scrim alpha ramp with the open
         // progress — the drawer never fades its node (only the overlay), so unlike
         // Dialog the ramp lives here rather than in a node-level Opacity.
-        var backdrop = Tokens.ScrimModalBackdrop;
+        var backdrop = ThemeTokens.ScrimModalBackdrop;
         var scrim = backdrop.WithAlpha((byte)(backdrop.A * Eased));
         if (BackdropBlur > 0)
             ctx.FillRoundedRectBackdropBlur(0, 0, Width, Height, Graphics.CornerRadius.Zero, BackdropBlur * Eased, scrim);
@@ -874,7 +874,7 @@ public class Sheet : Drawer
     }
 
     /// <summary>Sheets use the §7 large/page-transition tempo, not Drawer's dialog tempo.</summary>
-    protected override float DefaultOpenDurationMs => Tokens.MotionLargeMs;
+    protected override float DefaultOpenDurationMs => ThemeTokens.MotionLargeMs;
 
-    protected override float DefaultCloseDurationMs => Tokens.MotionLargeMs * Tokens.MotionExitFactor;
+    protected override float DefaultCloseDurationMs => ThemeTokens.MotionLargeMs * ThemeTokens.MotionExitFactor;
 }

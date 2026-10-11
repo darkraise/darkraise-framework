@@ -111,7 +111,7 @@ public class Swap : Control, IFrameTickable
     /// </summary>
     public System.TimeSpan Duration
     {
-        get => System.TimeSpan.FromMilliseconds(_durationMsOverride ?? Tokens.MotionStateMs);
+        get => System.TimeSpan.FromMilliseconds(_durationMsOverride ?? ThemeTokens.MotionStateMs);
         set => _durationMsOverride = (float)value.TotalMilliseconds;
     }
 

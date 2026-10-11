@@ -705,7 +705,7 @@ public class MultiSelect : Control, IFrameTickable
             Cursor = CursorType.Hand;
         }
 
-        private int ItemHeight => Math.Max(1, _owner.Tokens.ControlHeight);
+        private int ItemHeight => Math.Max(1, ThemeManager.Current.ControlHeight);
         private int VisibleHeight => Math.Min(_owner._items.Count, _owner.MaxVisibleItems) * ItemHeight;
         private int MaxScroll => Math.Max(0, _owner._items.Count * ItemHeight - VisibleHeight);
 
@@ -770,7 +770,7 @@ public class MultiSelect : Control, IFrameTickable
 
         protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
         {
-            var tokens = _owner.Tokens;
+            var tokens = ThemeManager.Current;
             var w = contentArea.Width;
             var itemHeight = ItemHeight;
             var padding = tokens.SpacingSm + 2;

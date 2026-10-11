@@ -61,10 +61,10 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
     private float _stackOpacity = 1f;
 
     /// <summary>Enter duration — the §7 dialog/drawer/toast tempo, read live from the active theme.</summary>
-    private float OpenMs => Tokens.MotionExpressiveMs;
+    private float OpenMs => ThemeTokens.MotionExpressiveMs;
 
     /// <summary>Exit duration — the §7 60% rule against <see cref="OpenMs"/>, with an accelerating (ease-in) curve.</summary>
-    private float CloseMs => Tokens.MotionExpressiveMs * Tokens.MotionExitFactor;
+    private float CloseMs => ThemeTokens.MotionExpressiveMs * ThemeTokens.MotionExitFactor;
 
     private float Eased => OverlayMotion.Ease(_animProgress, !_leaving);
 

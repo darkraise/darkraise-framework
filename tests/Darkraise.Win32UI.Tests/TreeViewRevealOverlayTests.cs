@@ -12,9 +12,9 @@ public class TreeViewRevealOverlayTests
 
     public TreeViewRevealOverlayTests() => ThemeManager.Initialize();
 
-    private static float OpenMs => ThemeManager.Current.MotionOpenMs;
+    private static float OpenMs => ThemeTokens.MotionOpenMs;
 
-    private static float CloseMs => ThemeManager.Current.MotionOpenMs * ThemeManager.Current.MotionExitFactor;
+    private static float CloseMs => ThemeTokens.MotionOpenMs * ThemeTokens.MotionExitFactor;
 
     [Fact]
     public void Hover_ResolvesTheRowDrawnUnderThePointer()

@@ -32,7 +32,12 @@ public readonly record struct FocusRing(
         // what ships is a 1px overlap rather than an abutment: measured from the control bounds the ring
         // occupies [0,1] and the halo [-2,1], and the translucent halo tints the ring's outermost pixel.
         // That holds for every radius shape; revisit Offset only if the half-width inset rule changes.
-        new(tokens.Primary.Base.WithAlpha((byte)(255 * tokens.FocusHaloAlpha)), tokens.FocusHaloWidth, 2f, tokens.BorderFocus);
+        new(
+            tokens.Primary.Base.WithAlpha((byte)(255 * ThemeTokens.FocusHaloAlpha)),
+            ThemeTokens.FocusHaloWidth,
+            2f,
+            tokens.BorderFocus
+        );
 
     /// <summary>
     /// The same two-part <see cref="Default"/> recipe, but in <paramref name="set"/>'s
@@ -42,7 +47,7 @@ public readonly record struct FocusRing(
     /// semantic verb button rings in its own ColorSet this way.
     /// </summary>
     public static FocusRing ForColorSet(ThemeTokens tokens, ColorSet set) =>
-        new(set.Base.WithAlpha((byte)(255 * tokens.FocusHaloAlpha)), tokens.FocusHaloWidth, 2f, set.Base);
+        new(set.Base.WithAlpha((byte)(255 * ThemeTokens.FocusHaloAlpha)), ThemeTokens.FocusHaloWidth, 2f, set.Base);
 
     /// <summary>
     /// The §6 keyboard-only halo WITHOUT the flush inner ring — the text-input recipe (text-input
@@ -51,5 +56,5 @@ public readonly record struct FocusRing(
     /// halo turns destructive while the field is invalid.
     /// </summary>
     public static FocusRing Halo(ThemeTokens tokens, ColorSet? set = null) =>
-        new((set ?? tokens.Primary).Base.WithAlpha((byte)(255 * tokens.FocusHaloAlpha)), tokens.FocusHaloWidth, 2f);
+        new((set ?? tokens.Primary).Base.WithAlpha((byte)(255 * ThemeTokens.FocusHaloAlpha)), ThemeTokens.FocusHaloWidth, 2f);
 }

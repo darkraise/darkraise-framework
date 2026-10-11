@@ -336,7 +336,7 @@ public class CarouselTests
         Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(overlay, octx, 100, 50);
 
         // One rounded scrim plate (the arrows' rest tint) is painted behind the row, before the dots.
-        var scrim = octx.Rects.Single(r => r.Op == "FillRoundedRect" && r.Color == t.ScrimMediaRest);
+        var scrim = octx.Rects.Single(r => r.Op == "FillRoundedRect" && r.Color == ThemeTokens.ScrimMediaRest);
         var dots = octx.Rects.Where(r => r.Op == "FillRoundedRect" && r.H == 6).ToList();
         Assert.Equal(3, dots.Count);
         Assert.All(dots, d => Assert.True(d.Sequence > scrim.Sequence, "a dot painted before the scrim plate"));
@@ -353,7 +353,7 @@ public class CarouselTests
         var below = ArrangedCarousel(DotPlacement.Below);
         var bctx = new RecordingDrawingContext();
         Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(below, bctx, 100, 50);
-        Assert.DoesNotContain(bctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == t.ScrimMediaRest);
+        Assert.DoesNotContain(bctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == ThemeTokens.ScrimMediaRest);
         Assert.DoesNotContain(bctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == onScrimGlyph);
     }
 

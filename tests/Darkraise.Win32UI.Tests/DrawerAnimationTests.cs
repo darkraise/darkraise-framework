@@ -934,7 +934,7 @@ public class DrawerAnimationTests
         // The scrim alpha is the direct read-out of shown-ness, and unlike the panel position it
         // stays sensitive above 1 (the slide transform is skipped once progress settles) — so this is
         // what actually catches an unclamped drag overshooting fully-open.
-        var backdrop = ThemeManager.Current.ScrimModalBackdrop;
+        var backdrop = ThemeTokens.ScrimModalBackdrop;
         var painted = ctx.Rects.First(r => r.Op == "FillRoundedRect" && r.W == 800f && r.Color.R == 0 && r.Color.B == 0);
         Assert.Equal(backdrop.A, painted.Color.A);
     }

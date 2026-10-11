@@ -19,7 +19,7 @@ public class LabelMonoTests
         label.OnPaintContent(ctx, new Rectangle(0, 0, 200, 20));
 
         var recorded = Assert.Single(ctx.Texts);
-        Assert.Equal(ThemeManager.Current.FontFamilyMono, recorded.FontFamily);
+        Assert.Equal(ThemeTokens.FontFamilyMono, recorded.FontFamily);
     }
 
     [Fact]

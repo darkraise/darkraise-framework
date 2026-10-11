@@ -1071,7 +1071,7 @@ public class WindowDialog : Window, IFrameTickable
 
     // Whole-run length: PulseCount bounces at the §7 "expressive" tempo. Token-derived, so reduced
     // motion collapses it to 0 (MotionExpressiveMs is 0 then) and the in-window pulse is skipped.
-    private float PulseDurationMs => Tokens.MotionExpressiveMs * PulseCount;
+    private float PulseDurationMs => ThemeTokens.MotionExpressiveMs * PulseCount;
 
     /// <summary>
     /// Draw the user's eye to this dialog when they interact with its blocked (disabled) owner: a short

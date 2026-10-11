@@ -809,7 +809,7 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         float target = initialPair > 0f ? initialA / initialPair * pairTotal : a.Size;
 
         var scheduler = (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler;
-        if (Tokens.MotionStateMs <= 0f || scheduler is null)
+        if (ThemeTokens.MotionStateMs <= 0f || scheduler is null)
         {
             ApplyResize(handleIndex, target);
             PerformLayout();
@@ -846,7 +846,7 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
             return;
         }
         _resetElapsed += deltaMs;
-        float duration = Tokens.MotionStateMs;
+        float duration = ThemeTokens.MotionStateMs;
         float progress = duration <= 0f ? 1f : System.Math.Clamp(_resetElapsed / duration, 0f, 1f);
         ApplyResize(_resetHandle, _resetFrom + (_resetTo - _resetFrom) * Graphics.Easing.Movement(progress));
         PerformLayout();

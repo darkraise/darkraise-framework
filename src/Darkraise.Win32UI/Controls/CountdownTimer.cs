@@ -52,7 +52,7 @@ public class CountdownTimer : Control, IFrameTickable
                 : $"{span.Minutes:D2}:{span.Seconds:D2}";
         ctx.DrawText(
             text,
-            Tokens.FontFamilyMono,
+            ThemeTokens.FontFamilyMono,
             Tokens.FontSizeXl,
             fontStyle: 1,
             Tokens.Foreground,
@@ -71,7 +71,7 @@ public class CountdownTimer : Control, IFrameTickable
         // (FontFamilyMono, FontSizeXl, bold); the widest format is HH:MM:SS.
         var (tw, th) = Renderer.MeasureText(
             "00:00:00",
-            Tokens.FontFamilyMono,
+            ThemeTokens.FontFamilyMono,
             Tokens.FontSizeXl,
             fontWeight: Tokens.FontWeightBold
         );

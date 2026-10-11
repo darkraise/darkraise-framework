@@ -470,7 +470,7 @@ public class NumberInputInteractionTests
         var strokes = ctx.Rects.Where(r => r.Op == "StrokePath").ToList();
         Assert.Equal(2, strokes.Count); // both chevrons still draw
 
-        var expectedDimAlpha = (byte)(255 * ThemeManager.Current.DisabledOpacity);
+        var expectedDimAlpha = (byte)(255 * ThemeTokens.DisabledOpacity);
         Assert.Contains(strokes, r => r.Color.A == expectedDimAlpha);
         Assert.Contains(strokes, r => r.Color.A == 255); // the live (decrement) chevron stays full alpha
     }
@@ -511,8 +511,8 @@ public class NumberInputInteractionTests
         var t = ThemeManager.Current;
         var ring = ni.CurrentBoxStyle.FocusRing;
         Assert.NotNull(ring);
-        Assert.Equal(t.Destructive.Base.WithAlpha((byte)(255 * t.FocusHaloAlpha)), ring!.Value.Color);
-        Assert.Equal(t.FocusHaloWidth, ring.Value.Width);
+        Assert.Equal(t.Destructive.Base.WithAlpha((byte)(255 * ThemeTokens.FocusHaloAlpha)), ring!.Value.Color);
+        Assert.Equal(ThemeTokens.FocusHaloWidth, ring.Value.Width);
     }
 
     [Fact]

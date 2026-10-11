@@ -335,7 +335,7 @@ public class Badge : ContainerControl
             Background = bg.A > 0 ? bg : null,
             BorderColor = border,
             BorderWidth = border.HasValue ? 1f : 0f,
-            Radius = new CornerRadius(Tokens.RadiusPill),
+            Radius = new CornerRadius(ThemeTokens.RadiusPill),
         };
     }
 

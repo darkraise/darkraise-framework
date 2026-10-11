@@ -42,7 +42,7 @@ public class ListBoxInvalidBusyTests
         Assert.Equal(t.Destructive.Base, lb.CurrentBoxStyle.BorderColor); // error outranks the focus border
         var ring = lb.CurrentBoxStyle.FocusRing;
         Assert.NotNull(ring);
-        Assert.Equal(t.Destructive.Base.WithAlpha((byte)(255 * t.FocusHaloAlpha)), ring!.Value.Color);
+        Assert.Equal(t.Destructive.Base.WithAlpha((byte)(255 * ThemeTokens.FocusHaloAlpha)), ring!.Value.Color);
     }
 
     [Fact]

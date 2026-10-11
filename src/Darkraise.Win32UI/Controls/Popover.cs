@@ -78,10 +78,10 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
     protected virtual bool AnimateTransitions => true;
 
     /// <summary>Enter animation duration — §7 popover/menu/tooltip tempo.</summary>
-    protected virtual float OpenDurationMs => Tokens.MotionOpenMs;
+    protected virtual float OpenDurationMs => ThemeTokens.MotionOpenMs;
 
     /// <summary>Exit animation duration — the §7 60% rule against <see cref="OpenDurationMs"/>.</summary>
-    protected virtual float CloseDurationMs => Tokens.MotionOpenMs * Tokens.MotionExitFactor;
+    protected virtual float CloseDurationMs => ThemeTokens.MotionOpenMs * ThemeTokens.MotionExitFactor;
 
     internal float OpenDurationMsForTest => OpenDurationMs;
 

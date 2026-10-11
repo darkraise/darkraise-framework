@@ -33,7 +33,7 @@ public class DisabledDimTests
         var ctx = new RecordingDrawingContext();
         VisualTreeRenderer.Render(marker, ctx, 40, 20);
 
-        Assert.Contains(ctx.OpacityPushes, o => MathF.Abs(o - ThemeManager.Current.DisabledOpacity) < 0.001f);
+        Assert.Contains(ctx.OpacityPushes, o => MathF.Abs(o - ThemeTokens.DisabledOpacity) < 0.001f);
     }
 
     [Fact]
@@ -70,8 +70,8 @@ public class DisabledDimTests
         var ctx = new RecordingDrawingContext();
         VisualTreeRenderer.Render(marker, ctx, 40, 20);
 
-        Assert.Contains(ctx.OpacityPushes, o => MathF.Abs(o - ThemeManager.Current.ReadOnlyOpacity) < 0.001f);
-        Assert.DoesNotContain(ctx.OpacityPushes, o => MathF.Abs(o - ThemeManager.Current.DisabledOpacity) < 0.001f);
+        Assert.Contains(ctx.OpacityPushes, o => MathF.Abs(o - ThemeTokens.ReadOnlyOpacity) < 0.001f);
+        Assert.DoesNotContain(ctx.OpacityPushes, o => MathF.Abs(o - ThemeTokens.DisabledOpacity) < 0.001f);
     }
 
     [Fact]
@@ -91,9 +91,9 @@ public class DisabledDimTests
         var ctx = new RecordingDrawingContext();
         VisualTreeRenderer.Render(marker, ctx, 40, 20);
 
-        Assert.Contains(ctx.OpacityPushes, o => MathF.Abs(o - ThemeManager.Current.DisabledOpacity) < 0.001f);
-        Assert.DoesNotContain(ctx.OpacityPushes, o => MathF.Abs(o - ThemeManager.Current.ReadOnlyOpacity) < 0.001f);
-        var stacked = ThemeManager.Current.DisabledOpacity * ThemeManager.Current.ReadOnlyOpacity;
+        Assert.Contains(ctx.OpacityPushes, o => MathF.Abs(o - ThemeTokens.DisabledOpacity) < 0.001f);
+        Assert.DoesNotContain(ctx.OpacityPushes, o => MathF.Abs(o - ThemeTokens.ReadOnlyOpacity) < 0.001f);
+        var stacked = ThemeTokens.DisabledOpacity * ThemeTokens.ReadOnlyOpacity;
         Assert.DoesNotContain(ctx.OpacityPushes, o => MathF.Abs(o - stacked) < 0.001f);
     }
 
@@ -145,7 +145,7 @@ public class DisabledDimTests
 
         Assert.Equal(ThemeManager.Current.Primary.Base, enabledFill.Color);
         Assert.Equal(enabledFill.Color, disabledFill.Color); // same variant color, no gray swap
-        Assert.Contains(disabledCtx.OpacityPushes, o => MathF.Abs(o - ThemeManager.Current.DisabledOpacity) < 0.001f);
+        Assert.Contains(disabledCtx.OpacityPushes, o => MathF.Abs(o - ThemeTokens.DisabledOpacity) < 0.001f);
     }
 
     [Fact]
@@ -167,7 +167,7 @@ public class DisabledDimTests
 
         var track = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect");
         Assert.Equal(ThemeManager.Current.Primary.Base, track.Color);
-        Assert.Contains(ctx.OpacityPushes, o => MathF.Abs(o - ThemeManager.Current.DisabledOpacity) < 0.001f);
+        Assert.Contains(ctx.OpacityPushes, o => MathF.Abs(o - ThemeTokens.DisabledOpacity) < 0.001f);
     }
 
     [Fact]
@@ -191,8 +191,8 @@ public class DisabledDimTests
         var ctx = new RecordingDrawingContext();
         VisualTreeRenderer.Render(cb, ctx, 160, 24);
 
-        Assert.Contains(ctx.OpacityPushes, o => MathF.Abs(o - ThemeManager.Current.ReadOnlyOpacity) < 0.001f);
-        Assert.DoesNotContain(ctx.OpacityPushes, o => MathF.Abs(o - ThemeManager.Current.DisabledOpacity) < 0.001f);
+        Assert.Contains(ctx.OpacityPushes, o => MathF.Abs(o - ThemeTokens.ReadOnlyOpacity) < 0.001f);
+        Assert.DoesNotContain(ctx.OpacityPushes, o => MathF.Abs(o - ThemeTokens.DisabledOpacity) < 0.001f);
     }
 
     [Fact]
@@ -225,6 +225,6 @@ public class DisabledDimTests
 
         var fill = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect");
         Assert.Equal(ThemeManager.Current.Primary.Base, fill.Color); // rest color, not Primary.Hover
-        Assert.Contains(ctx.OpacityPushes, o => MathF.Abs(o - ThemeManager.Current.DisabledOpacity) < 0.001f);
+        Assert.Contains(ctx.OpacityPushes, o => MathF.Abs(o - ThemeTokens.DisabledOpacity) < 0.001f);
     }
 }

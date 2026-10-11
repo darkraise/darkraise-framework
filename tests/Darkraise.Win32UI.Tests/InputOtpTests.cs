@@ -199,9 +199,9 @@ public class InputOtpTests
         otp.IsFocusVisible = true;
 
         var ctx = RenderOtp(otp);
-        var haloColor = t.Primary.Base.WithAlpha((byte)(255 * t.FocusHaloAlpha));
+        var haloColor = t.Primary.Base.WithAlpha((byte)(255 * ThemeTokens.FocusHaloAlpha));
         var halo = Assert.Single(ctx.Rects, r => r.Color.Equals(haloColor));
-        Assert.Equal(t.FocusHaloWidth, halo.Thickness, 0.01f);
+        Assert.Equal(ThemeTokens.FocusHaloWidth, halo.Thickness, 0.01f);
         Assert.True(halo.W < 60f, $"halo must hug one slot, was {halo.W}px wide");
     }
 
@@ -213,7 +213,7 @@ public class InputOtpTests
         otp.IsFocused = true; // pointer focus: the active slot's accent border is the only feedback
 
         var ctx = RenderOtp(otp);
-        var haloColor = t.Primary.Base.WithAlpha((byte)(255 * t.FocusHaloAlpha));
+        var haloColor = t.Primary.Base.WithAlpha((byte)(255 * ThemeTokens.FocusHaloAlpha));
         Assert.DoesNotContain(ctx.Rects, r => r.Color.Equals(haloColor));
     }
 }

@@ -373,9 +373,9 @@ public class ToggleSwitchTests
         Assert.Equal(24f, inner.H, 1f);
 
         // §6 halo: FocusHaloWidth stroke at FocusHaloAlpha, outside the track bounds (offset 2/side).
-        var haloColor = t.Primary.Base.WithAlpha((byte)(255 * t.FocusHaloAlpha));
+        var haloColor = t.Primary.Base.WithAlpha((byte)(255 * ThemeTokens.FocusHaloAlpha));
         var halo = Assert.Single(rects, r => r.Op == "DrawRoundedRect" && r.Color.Equals(haloColor));
-        Assert.Equal(t.FocusHaloWidth, halo.Thickness, 0.01f);
+        Assert.Equal(ThemeTokens.FocusHaloWidth, halo.Thickness, 0.01f);
         Assert.Equal(48f, halo.W, 1f);
         Assert.Equal(28f, halo.H, 1f);
     }
@@ -477,7 +477,7 @@ public class ToggleSwitchTests
         // §6 halo: FocusHaloWidth stroke at FocusHaloAlpha, outside the track bounds (offset 2/side) —
         // fixed regardless of Size, since the halo geometry comes from FocusRing.Default(Tokens), not
         // the track ramp.
-        var haloColor = t.Primary.Base.WithAlpha((byte)(255 * t.FocusHaloAlpha));
+        var haloColor = t.Primary.Base.WithAlpha((byte)(255 * ThemeTokens.FocusHaloAlpha));
         var halo = Assert.Single(rects, r => r.Op == "DrawRoundedRect" && r.Color.Equals(haloColor));
         Assert.Equal(trackWidth + 4, halo.W, 1f);
         Assert.Equal(trackHeight + 4, halo.H, 1f);
@@ -753,7 +753,7 @@ public class ToggleSwitchTests
         var expectedAccent = ColorHelper.EnsureContrast(t.Primary.Base, t.SurfaceSunken, 3.0);
         Assert.Equal(expectedAccent, Assert.Single(ctx.Rects, r => r.Op == "DrawRoundedRect").Color);
         Assert.Equal(expectedAccent, Assert.Single(ctx.Rects, r => r.Op == "FillEllipse").Color);
-        Assert.Contains(ctx.OpacityPushes, o => Math.Abs(o - t.DisabledOpacity) < 0.001f);
+        Assert.Contains(ctx.OpacityPushes, o => Math.Abs(o - ThemeTokens.DisabledOpacity) < 0.001f);
     }
 
     // ── T-5.4 contrast gate: the Outlined ON stroke/thumb color (whichever of Base/Hover/Pressed is

@@ -172,7 +172,7 @@ public class ModalDialogTests
 
         dialog.IsOpen = true;
         var fx = (IFrameTickable)dialog;
-        fx.OnFrameTick(ThemeManager.Current.MotionExpressiveMs / 2f); // partway through the open fade
+        fx.OnFrameTick(ThemeTokens.MotionExpressiveMs / 2f); // partway through the open fade
         Assert.True(dialog.Opacity < 0.999f);
 
         using var scope = new MotionSettingsScope(false); // OS animations turned off mid-flight

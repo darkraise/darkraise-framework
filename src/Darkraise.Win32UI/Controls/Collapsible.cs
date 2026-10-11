@@ -17,7 +17,8 @@ public class Collapsible : Panel, IFrameTickable
     /// <summary>Tween duration for the current direction — §7 open tempo, or its 60%-rule close
     /// counterpart while <see cref="_animTarget"/> is 0. Read live (never snapshotted) so a theme/density
     /// change mid-flight is honoured on the very next tick.</summary>
-    private float AnimDurationMs => _animTarget > 0f ? Tokens.MotionOpenMs : Tokens.MotionOpenMs * Tokens.MotionExitFactor;
+    private float AnimDurationMs =>
+        _animTarget > 0f ? ThemeTokens.MotionOpenMs : ThemeTokens.MotionOpenMs * ThemeTokens.MotionExitFactor;
 
     internal float AnimDurationMsForTest => AnimDurationMs;
 

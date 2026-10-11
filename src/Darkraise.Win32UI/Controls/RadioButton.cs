@@ -3,6 +3,7 @@ namespace Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 public class RadioButton : Control, IFrameTickable
 {
@@ -372,13 +373,13 @@ public class RadioButton : Control, IFrameTickable
     }
 
     // selection.md:114-117 — 150ms Entrance forward (deselected -> selected), 90ms
-    // (MotionStateMs * MotionExitFactor) Exit reverse. Tokens.MotionStateMs already clamps to 0
+    // (MotionStateMs * MotionExitFactor) Exit reverse. ThemeTokens.MotionStateMs already clamps to 0
     // under reduced motion, so a duration <= 0 here settles on the very next tick for free.
     private void TickAnimation(float deltaMs)
     {
         double target = SelectTarget;
         bool forward = target >= 1.0;
-        float duration = forward ? Tokens.MotionStateMs : Tokens.MotionStateMs * Tokens.MotionExitFactor;
+        float duration = forward ? ThemeTokens.MotionStateMs : ThemeTokens.MotionStateMs * ThemeTokens.MotionExitFactor;
 
         _selectElapsedMs += deltaMs;
         float raw = duration <= 0f ? 1f : MathF.Min(1f, _selectElapsedMs / duration);

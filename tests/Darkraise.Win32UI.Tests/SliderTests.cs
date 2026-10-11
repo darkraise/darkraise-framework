@@ -422,9 +422,9 @@ public class SliderTests
         var inner = Assert.Single(ctx.Rects, r => r.Thickness > 0f && r.Color.Equals(t.BorderFocus));
         Assert.True(inner.W < 30f, $"ring must hug the 16px thumb, was {inner.W}px wide");
 
-        var haloColor = t.Primary.Base.WithAlpha((byte)(255 * t.FocusHaloAlpha));
+        var haloColor = t.Primary.Base.WithAlpha((byte)(255 * ThemeTokens.FocusHaloAlpha));
         var halo = Assert.Single(ctx.Rects, r => r.Thickness > 0f && r.Color.Equals(haloColor));
-        Assert.Equal(t.FocusHaloWidth, halo.Thickness, 0.01f);
+        Assert.Equal(ThemeTokens.FocusHaloWidth, halo.Thickness, 0.01f);
         Assert.True(halo.W < 40f, $"halo must hug the thumb, was {halo.W}px wide");
 
         // No box-wide treatment: nothing focus-colored spans the 240px row.

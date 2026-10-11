@@ -278,7 +278,7 @@ public sealed class OverviewView : ViewBase<OverviewViewModel>
         bool cron = run.Trigger.Contains('*');
         c.Context.DrawText(
             run.Trigger,
-            cron ? c.Tokens.FontFamilyMono : c.Tokens.FontFamily,
+            cron ? ThemeTokens.FontFamilyMono : c.Tokens.FontFamily,
             c.Tokens.FontSizeSmall,
             0,
             cron ? c.Tokens.ForegroundMuted : c.Tokens.Foreground,
@@ -361,7 +361,7 @@ public sealed class OverviewView : ViewBase<OverviewViewModel>
     {
         c.Context.DrawText(
             text,
-            c.Tokens.FontFamilyMono,
+            ThemeTokens.FontFamilyMono,
             c.Tokens.FontSizeSmall,
             0,
             color,

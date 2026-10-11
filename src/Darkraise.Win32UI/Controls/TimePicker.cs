@@ -403,8 +403,8 @@ public class TimePicker : Panel
         {
             ring = error
                 ? new FocusRing(
-                    Tokens.Destructive.Base.WithAlpha((byte)(255 * Tokens.FocusHaloAlpha)),
-                    Tokens.FocusHaloWidth,
+                    Tokens.Destructive.Base.WithAlpha((byte)(255 * ThemeTokens.FocusHaloAlpha)),
+                    ThemeTokens.FocusHaloWidth,
                     2f,
                     Tokens.Destructive.Base
                 )

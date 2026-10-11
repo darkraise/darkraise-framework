@@ -142,7 +142,7 @@ public class Label : Control
 
     protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
 
-    private string ResolvedFontFamily => Mono ? Tokens.FontFamilyMono : Tokens.FontFamily;
+    private string ResolvedFontFamily => Mono ? ThemeTokens.FontFamilyMono : Tokens.FontFamily;
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {

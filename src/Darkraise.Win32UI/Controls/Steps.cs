@@ -73,20 +73,20 @@ public class Steps : Control
             if (isCompleted)
             {
                 // Done: solid Primary disc; the number is replaced by a check glyph.
-                ctx.FillRoundedRect(cx, cy, circleSize, circleSize, Tokens.RadiusPill, Tokens.Primary.Base);
+                ctx.FillRoundedRect(cx, cy, circleSize, circleSize, ThemeTokens.RadiusPill, Tokens.Primary.Base);
                 DrawCheck(ctx, cx + circleSize / 2f, cy + circleSize / 2f, Tokens.Primary.Foreground);
             }
             else if (isActive)
             {
                 // Current: SurfaceRaised fill + 1px Primary border + Primary number (the §2 marker).
-                ctx.FillRoundedRect(cx, cy, circleSize, circleSize, Tokens.RadiusPill, Tokens.SurfaceRaised);
-                ctx.DrawRoundedRect(cx, cy, circleSize, circleSize, Tokens.RadiusPill, Tokens.Primary.Base, 1f);
+                ctx.FillRoundedRect(cx, cy, circleSize, circleSize, ThemeTokens.RadiusPill, Tokens.SurfaceRaised);
+                ctx.DrawRoundedRect(cx, cy, circleSize, circleSize, ThemeTokens.RadiusPill, Tokens.Primary.Base, 1f);
                 DrawNumber(ctx, i, cx, cy, circleSize, Tokens.Primary.Base, fontStyle: 1);
             }
             else
             {
                 // Todo: transparent fill (border stroke only) + muted number.
-                ctx.DrawRoundedRect(cx, cy, circleSize, circleSize, Tokens.RadiusPill, Tokens.Border, 1f);
+                ctx.DrawRoundedRect(cx, cy, circleSize, circleSize, ThemeTokens.RadiusPill, Tokens.Border, 1f);
                 DrawNumber(ctx, i, cx, cy, circleSize, Tokens.ForegroundMuted, fontStyle: 0);
             }
 

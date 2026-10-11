@@ -177,7 +177,7 @@ public class DialogBusyTests
         Assert.Null(close.CurrentBoxStyle.Background); // disabled: hover inert
         var ctx = new RecordingDrawingContext();
         close.OnPaintContent(ctx, new Darkraise.Win32UI.Layout.Rectangle(0, 0, 46, 32));
-        byte expected = (byte)(255 * t.DisabledOpacity);
+        byte expected = (byte)(255 * ThemeTokens.DisabledOpacity);
         Assert.All(ctx.Rects.Where(r => r.Op == "DrawLine"), r => Assert.Equal(expected, r.Color.A));
     }
 }
