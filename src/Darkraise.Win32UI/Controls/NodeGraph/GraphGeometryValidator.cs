@@ -250,7 +250,7 @@ internal static class GraphGeometryValidator
     }
 
     private static int ReportNodeOverlaps(
-        IReadOnlyList<GraphNode> nodes,
+        List<GraphNode> nodes,
         GraphSpatialIndex<int> index,
         Func<GraphNode, GraphRect> bounds,
         GraphGeometryIssueKind kind,
@@ -277,7 +277,7 @@ internal static class GraphGeometryValidator
     private static int ReportEdgeNodeIntersections(
         GraphEdge edge,
         RenderedEdgePath path,
-        IReadOnlyList<GraphNode> nodes,
+        List<GraphNode> nodes,
         GraphSpatialIndex<int> obstacleIndex,
         List<GraphGeometryIssue> issues
     )

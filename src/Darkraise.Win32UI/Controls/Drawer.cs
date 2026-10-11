@@ -46,7 +46,7 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect, IOverlayH
     // Gap between the close button and the content below it. The content is pushed
     // down by CloseHit + this gap when the close button is shown so the two never
     // overlap (a content child covering the button would also swallow its clicks).
-    private int CloseGap => Tokens.SpacingSm;
+    private static int CloseGap => Tokens.SpacingSm;
 
     public Drawer()
     {
@@ -623,14 +623,14 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect, IOverlayH
     /// <summary>The one geometry source for the grab handle — the painted pill. Both
     /// <see cref="OnPaintContent"/> and <see cref="GrabberBand"/> derive from it, so the visible
     /// affordance can never drift from what actually accepts the gesture.</summary>
-    private Rectangle GrabberRect(Rectangle sheet) =>
+    private static Rectangle GrabberRect(Rectangle sheet) =>
         new(sheet.X + (sheet.Width - GrabberW) / 2, sheet.Y + Tokens.SpacingSm, GrabberW, GrabberH);
 
     // A 4px-tall pill is far too small to grab, so the whole handle row drags (modals.md: "Don't
     // treat the handle row as dead space"): full sheet width, from the top edge down past the pill.
     // Floored at Pad — every content band starts at Pad, so the band contains the pill without ever
     // reaching into the header, body, or footer.
-    private Rectangle GrabberBand(Rectangle sheet)
+    private static Rectangle GrabberBand(Rectangle sheet)
     {
         var grabber = GrabberRect(sheet);
         return new Rectangle(sheet.X, sheet.Y, sheet.Width, System.Math.Max(grabber.Bottom - sheet.Y, Pad));

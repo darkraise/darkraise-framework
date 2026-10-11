@@ -30,8 +30,8 @@ public class Banner : Panel
 
     // feedback.md Banner anatomy: "16px variant icon, SpacingSm gap, single-line message" and
     // "message text ..., SpacingMd gap, optional inline action".
-    private int IconTextGap => Tokens.SpacingSm;
-    private int ActionGap => Tokens.SpacingMd;
+    private static int IconTextGap => Tokens.SpacingSm;
+    private static int ActionGap => Tokens.SpacingMd;
     private const int ActionVMargin = 4;
     private const int DefaultWidth = 320;
 

@@ -502,7 +502,7 @@ public sealed class NumberInputStepper : Control, IFrameTickable
         DrawChevron(ctx, IconKind.ChevronDown, x, midY, w, h - halfH, icon, _hoverHalf == -1, enabled, _canDecrement);
     }
 
-    private void DrawChevron(
+    private static void DrawChevron(
         IDrawingContext ctx,
         IconKind kind,
         float x,

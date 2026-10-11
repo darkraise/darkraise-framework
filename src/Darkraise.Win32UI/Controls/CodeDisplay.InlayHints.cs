@@ -156,7 +156,7 @@ public partial class CodeDisplay
 
     // A toned chip is its family's base colour on a 14% wash of the same colour (the bracket-match strength), so the
     // state reads at a glance without a second hue; the default chip keeps the muted surface it always had.
-    private (Color Fill, Color Ink) InlayColors(InlayHintTone tone)
+    private static (Color Fill, Color Ink) InlayColors(InlayHintTone tone)
     {
         var set = tone switch
         {

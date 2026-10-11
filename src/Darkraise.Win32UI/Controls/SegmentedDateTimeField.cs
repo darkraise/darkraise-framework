@@ -756,7 +756,7 @@ internal sealed class SegmentedDateTimeField : Control, IFrameTickable
 
     // ── Layout / paint (one measurement API throughout — ThemeRenderer.MeasureText/DrawText) ──
 
-    private string SegmentDisplayText(Slot seg)
+    private static string SegmentDisplayText(Slot seg)
     {
         if (seg.Value is { } v)
             return seg.Kind == DateTimePartKind.AmPm

@@ -150,7 +150,7 @@ public class ButtonGroup : Panel
     /// contributes a border to that seam (§States: "the divider itself never recolors" — one seam
     /// carries one hairline, never a painted one stacked on a collapsed border).
     /// </summary>
-    private void PaintSeam(IDrawingContext ctx, Button left, Button right)
+    private static void PaintSeam(IDrawingContext ctx, Button left, Button right)
     {
         // BOTH sides must be seam-bearing (one hairline per seam), but the colour comes from the
         // RIGHT one: right.X IS the shared column, and the right segment paints second, so that

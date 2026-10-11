@@ -475,7 +475,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
     /// changed — for content that changes its own height while already open (e.g.
     /// <see cref="CascadeSelect"/>'s drill-in panel easing between level row counts). No-op with no
     /// live window: HWND-free unit tests drive the popover via <see cref="MarkOpenForTest"/>, which
-    /// never creates a real <see cref="Handle"/>, so this is safe to call unconditionally from a
+    /// never creates a real <see cref="Control.Handle"/>, so this is safe to call unconditionally from a
     /// content control's own per-frame tick.
     /// </summary>
     /// <summary>How many times a content owner has asked for a re-measure. Test-only: with no live

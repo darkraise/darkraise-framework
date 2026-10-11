@@ -330,7 +330,7 @@ public class Pagination : Control
         }
     }
 
-    private void DrawIconCentered(
+    private static void DrawIconCentered(
         IDrawingContext ctx,
         IconKind kind,
         float cellX,

@@ -40,8 +40,8 @@ public enum AxisEditor
 /// </summary>
 public class ThemeSettings : Panel
 {
-    private int FormPadding => Tokens.ContainerPadding;
-    private int RowGap => Tokens.StackGap;
+    private static int FormPadding => Tokens.ContainerPadding;
+    private static int RowGap => Tokens.StackGap;
 
     [ThemeExempt(
         "6px accent-swatch grid gap is web-parity (mirrors the web ThemeSwitcher swatch grid) and feeds the "
@@ -465,7 +465,7 @@ public class ThemeSettings : Panel
 
     // ── Row layout helpers ──
 
-    private Panel NewRow()
+    private static Panel NewRow()
     {
         return new Panel
         {
@@ -746,7 +746,7 @@ public class ThemeSettings : Panel
     /// The circular-swatch accent grid, wrapped to <paramref name="budget"/> pixels — or a single
     /// row when <paramref name="budget"/> is null (the standalone axis-editor shape).
     /// </summary>
-    private Panel CreateAccentGrid(int? budget, List<Action> syncs)
+    private static Panel CreateAccentGrid(int? budget, List<Action> syncs)
     {
         const int swatch = 24;
         const int gap = SwatchGridGap;

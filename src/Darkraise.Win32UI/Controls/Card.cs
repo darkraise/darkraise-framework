@@ -139,7 +139,7 @@ public class Card : Panel
     private int InsetHeaderHeight => SeatsInsetHeader ? Math.Max(HeaderTextHeight, SeatSize.Height) : HeaderTextHeight;
 
     /// <summary>Gap between an inset caption and the control seated after it.</summary>
-    private int InsetHeaderGap => Tokens.SpacingSm;
+    private static int InsetHeaderGap => Tokens.SpacingSm;
 
     private Size SeatSize => _headerContent!.Measure(new Size(int.MaxValue, int.MaxValue));
 
@@ -177,7 +177,7 @@ public class Card : Panel
         RequestHostLayout();
     }
 
-    private int HeaderTextHeight => (int)MathF.Ceiling(Tokens.FontSizeSm) + 4;
+    private static int HeaderTextHeight => (int)MathF.Ceiling(Tokens.FontSizeSm) + 4;
 
     /// <summary>
     /// Border colour variant. <see cref="SemanticVariant.Default"/> is the neutral theme border;

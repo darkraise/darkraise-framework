@@ -197,7 +197,7 @@ public class Avatar : Control
     // non-bitmap backend, an oversized surface, or a native upload failure) so the caller can fall
     // through to Initials/the icon rather than leaving the disc blank; the throw never escapes into the
     // message loop's paint handler, mirroring Image.OnPaintContent's own guard.
-    private bool PaintImage(IDrawingContext ctx, Rectangle contentArea, ImageSource source)
+    private static bool PaintImage(IDrawingContext ctx, Rectangle contentArea, ImageSource source)
     {
         var (dest, src) = ImageFit.Compute(
             ImageSizeMode.Fill,
@@ -337,7 +337,7 @@ public class Avatar : Control
             _ => ThemeManager.Current.Cell,
         };
 
-    private float FontSizeFor(AvatarSize s) =>
+    private static float FontSizeFor(AvatarSize s) =>
         s switch
         {
             AvatarSize.Sm => Tokens.FontSizeCaption,

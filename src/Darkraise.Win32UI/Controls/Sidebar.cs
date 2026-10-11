@@ -147,7 +147,7 @@ public class Sidebar : Panel, IFrameTickable
 
     /// <summary>
     /// Optional control rendered in the top strip — typically a
-    /// <see cref="BrandLogo"/> or app name. Sits to the left of the built-in
+    /// <c>BrandLogo</c> or app name. Sits to the left of the built-in
     /// collapse-toggle button.
     /// </summary>
     public Control? Header

@@ -231,7 +231,7 @@ public sealed class JavaScriptTokenizer : ISyntaxTokenizer
         }
     }
 
-    private TokenKind Classify(string text, bool afterDot, ref LexerCursor c)
+    private static TokenKind Classify(string text, bool afterDot, ref LexerCursor c)
     {
         if (_keywords.Contains(text))
             return TokenKind.Keyword;

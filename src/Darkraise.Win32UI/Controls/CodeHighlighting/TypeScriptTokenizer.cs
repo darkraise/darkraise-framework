@@ -241,13 +241,13 @@ public sealed class TypeScriptTokenizer : ISyntaxTokenizer
         }
     }
 
-    private bool ScanTemplate(ref LexerCursor c, List<CodeToken> output, ref TokenizerState state)
+    private static bool ScanTemplate(ref LexerCursor c, List<CodeToken> output, ref TokenizerState state)
     {
         int start = c.Pos;
         return !ScanTemplateBody(ref c, output, start, ref state);
     }
 
-    private bool ScanTemplateBody(ref LexerCursor c, List<CodeToken> output, int start, ref TokenizerState state)
+    private static bool ScanTemplateBody(ref LexerCursor c, List<CodeToken> output, int start, ref TokenizerState state)
     {
         while (!c.Eof)
         {
@@ -327,7 +327,7 @@ public sealed class TypeScriptTokenizer : ISyntaxTokenizer
         return true;
     }
 
-    private TokenKind ClassifyIdentifier(string text, bool prevWasDot, ref LexerCursor c)
+    private static TokenKind ClassifyIdentifier(string text, bool prevWasDot, ref LexerCursor c)
     {
         if (prevWasDot)
         {

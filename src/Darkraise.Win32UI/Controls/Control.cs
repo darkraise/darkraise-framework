@@ -961,7 +961,7 @@ public abstract partial class Control : IDisposable
         "PressIn => 0 is the spec-mandated instant press-in — design-system.md §6 states table: Pressed "
             + "'applied instantly (0ms in, 90ms out)'; 0 = no animation, not a duration choice"
     )]
-    private float ResolveTransitionDurationMs(StateChangeKind kind) =>
+    private static float ResolveTransitionDurationMs(StateChangeKind kind) =>
         kind switch
         {
             StateChangeKind.HoverIn => ThemeTokens.MotionMicroMs,
@@ -1465,7 +1465,7 @@ public abstract partial class Control : IDisposable
     /// Optional transform applied to this control's children when the visual tree
     /// is painted, and inverted during hit-testing so input still lands correctly.
     /// Null (the default) for every control except scaling containers such as
-    /// <see cref="LayoutPrimitives.Viewbox"/>.
+    /// <c>Viewbox</c>.
     /// </summary>
     internal virtual ChildRenderTransform? GetChildRenderTransform() => null;
 

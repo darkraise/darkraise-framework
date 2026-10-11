@@ -25,14 +25,14 @@ public class MenuPopupMotionTests
     public void EnterDuration_MatchesMotionOpenToken()
     {
         var popup = NewPopup([Leaf("A")]);
-        Assert.Equal(ThemeTokens.MotionOpenMs, popup.EnterDurationMsForTest);
+        Assert.Equal(ThemeTokens.MotionOpenMs, MenuPopup.EnterDurationMsForTest);
     }
 
     [Fact]
     public void ExitDuration_MatchesMotionOpenTimesExitFactor()
     {
         var popup = NewPopup([Leaf("A")]);
-        Assert.Equal(ThemeTokens.MotionOpenMs * ThemeTokens.MotionExitFactor, popup.ExitDurationMsForTest);
+        Assert.Equal(ThemeTokens.MotionOpenMs * ThemeTokens.MotionExitFactor, MenuPopup.ExitDurationMsForTest);
     }
 
     [Fact]

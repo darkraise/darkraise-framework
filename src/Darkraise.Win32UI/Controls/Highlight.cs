@@ -89,7 +89,7 @@ public class Highlight : Control
             DrawRun(ctx, after, Tokens.Foreground, x, contentArea);
     }
 
-    private void DrawRun(IDrawingContext ctx, string text, Color color, float x, Rectangle contentArea)
+    private static void DrawRun(IDrawingContext ctx, string text, Color color, float x, Rectangle contentArea)
     {
         float w = contentArea.X + contentArea.Width - x;
         if (w <= 0)

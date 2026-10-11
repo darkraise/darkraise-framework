@@ -60,6 +60,9 @@ public class Accordion : Panel
         return new Size(HasExplicitWidth ? AuthoredWidth : measured.Width, measured.Height);
     }
 
+    /// <param name="title">The text shown in the pane header.</param>
+    /// <param name="content">The control shown when the pane is open.</param>
+    /// <param name="startOpen">True to create the pane already expanded.</param>
     /// <param name="fill">When true this pane takes a share of whatever height is left after the
     /// content-sized panes and the collapsed headers, instead of being sized by its own content — the
     /// shape a sidebar needs, where one section is a tree that should reach the bottom. Several
@@ -90,7 +93,7 @@ public class Accordion : Panel
     /// <summary>Smallest a fully open filling pane is squeezed to: its header, plus one row of whatever it
     /// holds. Below that the pane is a header claiming to show something, so the overflow is better spent on
     /// the scroll the host already has.</summary>
-    private int FillFloorOpen => Tokens.Cell * 2;
+    private static int FillFloorOpen => Tokens.Cell * 2;
 
     /// <summary>
     /// Vertical stack, except that panes which asked to fill divide the leftover height between them in

@@ -111,7 +111,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     private const int IconSize = 16;
 
     // data.md TreeView row layout: "16px node icon -> SpacingSm gap -> Body (13px) label".
-    private int IconGap => Tokens.SpacingSm;
+    private static int IconGap => Tokens.SpacingSm;
 
     [ThemeExempt(
         "spec is silent on the label-to-trailing-decoration gap (data.md only right-aligns the count); 6 sits in "
@@ -591,7 +591,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         return node.IsLoading;
     }
 
-    private float SelectionRadius => Tokens.RadiusSm;
+    private static float SelectionRadius => Tokens.RadiusSm;
 
     // Current-node cue: by default a 1px BorderFocus rounded outline around the primary (current)
     // selected row, shown only while the tree has focus — other selected members (multi-select) show
@@ -753,7 +753,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     }
 
     // Draws decorations right-to-left; returns the left edge they consumed.
-    private int PaintDecorations(IDrawingContext ctx, TreeNode node, Layout.Rectangle content)
+    private static int PaintDecorations(IDrawingContext ctx, TreeNode node, Layout.Rectangle content)
     {
         int right = content.X + content.Width;
         for (int i = node.TrailingDecorations.Count - 1; i >= 0; i--)
@@ -765,7 +765,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     }
 
     // Draws one decoration whose RIGHT edge sits at rightEdge; returns its drawn width.
-    private int PaintDecoration(IDrawingContext ctx, TreeDecoration d, int rightEdge, Layout.Rectangle content)
+    private static int PaintDecoration(IDrawingContext ctx, TreeDecoration d, int rightEdge, Layout.Rectangle content)
     {
         float cy = content.Y + content.Height / 2f;
         switch (d.Kind)
@@ -847,7 +847,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     }
 
     // The drawn width of a decoration — identical to what PaintDecoration returns for each kind.
-    private int MeasureDecoration(IDrawingContext ctx, TreeDecoration d) =>
+    private static int MeasureDecoration(IDrawingContext ctx, TreeDecoration d) =>
         d.Kind switch
         {
             TreeDecorationKind.Badge => (int)ThemeRenderer.MeasureText(ctx, d.Text ?? "", Tokens.FontSizeSm).Width
@@ -869,7 +869,12 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
 
     // Paints this node's decorations into their reserved columns (right-aligned within each column);
     // returns the block's left edge for the label to clip to. Absent columns stay empty but reserved.
-    private int PaintAlignedDecorations(IDrawingContext ctx, TreeNode node, Layout.Rectangle content, IReadOnlyList<int> cols)
+    private static int PaintAlignedDecorations(
+        IDrawingContext ctx,
+        TreeNode node,
+        Layout.Rectangle content,
+        IReadOnlyList<int> cols
+    )
     {
         int blockLeft = TrailingBlockLeft(content, cols);
         int x = blockLeft;

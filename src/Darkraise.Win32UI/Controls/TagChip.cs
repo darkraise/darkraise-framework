@@ -347,7 +347,7 @@ internal sealed class TagChip : Control, IFrameTickable
         }
     }
 
-    private (float X, float Y, float Size) XGlyphRect(Rectangle area) =>
+    private static (float X, float Y, float Size) XGlyphRect(Rectangle area) =>
         (area.Right - Tokens.SpacingSm - GlyphSize, area.Y + (area.Height - GlyphSize) / 2f, GlyphSize);
 
     /// <summary>X hit-zone = a forgiving right-region strip in the chip's own bounds — the chip IS a

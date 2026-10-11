@@ -58,7 +58,7 @@ internal sealed class MenuItemsView : Control, IScrollable, IFrameTickable, IMen
     internal bool IsScrollAnimatingForTest => _scroller.IsAnimating;
     internal int HighlightedIndexForTest => _highlighted;
 
-    private int ItemHeight => System.Math.Max(1, Tokens.ControlHeight);
+    private static int ItemHeight => System.Math.Max(1, Tokens.ControlHeight);
 
     /// <summary>Full pixel height of every row plus the top/bottom breathing room.</summary>
     private int ContentHeight => VerticalPad * 2 + MenuRendering.ItemsHeight(_items);

@@ -838,7 +838,7 @@ internal static class UnifiedEdgeRouter
     }
 
     private static HashSet<string> AcceptedConflictIds(
-        IReadOnlyList<(EdgeRouteRequest Request, EdgeRoute Route)> chosen,
+        List<(EdgeRouteRequest Request, EdgeRoute Route)> chosen,
         ref int candidateCount
     )
     {
@@ -1019,7 +1019,7 @@ internal static class UnifiedEdgeRouter
         return comparison != 0 ? comparison : left.Port.Target.CompareTo(right.Port.Target);
     }
 
-    private static IReadOnlyList<string> PackPolylineRoutes(
+    private static List<string> PackPolylineRoutes(
         List<(EdgeRouteRequest Request, EdgeRoute Route)> chosen,
         CorridorMap map,
         IReadOnlyList<GraphRect> obstacles,
@@ -1139,7 +1139,7 @@ internal static class UnifiedEdgeRouter
     /// but accepted routes never retain the same interior segment. Stable edge ids allocate lanes
     /// around the shared centreline; only the authored endpoint itself remains shared.
     /// </summary>
-    private static IReadOnlyList<UnifiedRouteFailure> SeparateSharedInteriorRoutes(
+    private static List<UnifiedRouteFailure> SeparateSharedInteriorRoutes(
         List<(EdgeRouteRequest Request, EdgeRoute Route)> chosen,
         IReadOnlyList<GraphRect> obstacles,
         IReadOnlyList<GraphRect> grown,
@@ -1368,7 +1368,7 @@ internal static class UnifiedEdgeRouter
     private static bool IsLaneGeometryValid(
         int routeIndex,
         IReadOnlyList<GraphPoint> points,
-        IReadOnlyList<(EdgeRouteRequest Request, EdgeRoute Route)> chosen,
+        List<(EdgeRouteRequest Request, EdgeRoute Route)> chosen,
         GraphSpatialIndex<IndexedSegment> edgeIndex,
         IReadOnlyList<GraphRect> obstacles,
         IReadOnlyList<GraphRect> grown,
@@ -1438,7 +1438,7 @@ internal static class UnifiedEdgeRouter
         return RemoveConsecutiveDuplicates(shifted);
     }
 
-    private static IReadOnlyList<GraphPoint> RemoveConsecutiveDuplicates(IReadOnlyList<GraphPoint> points)
+    private static List<GraphPoint> RemoveConsecutiveDuplicates(IReadOnlyList<GraphPoint> points)
     {
         var distinct = new List<GraphPoint>(points.Count);
         foreach (var point in points)
@@ -1451,8 +1451,8 @@ internal static class UnifiedEdgeRouter
 
     private static void RetryRejectedRequests(
         List<(EdgeRouteRequest Request, EdgeRoute Route)> chosen,
-        IReadOnlyDictionary<string, (EdgeRouteRequest Request, EdgeRoute Route)> provisional,
-        IReadOnlyDictionary<string, int> stableOrder,
+        Dictionary<string, (EdgeRouteRequest Request, EdgeRoute Route)> provisional,
+        Dictionary<string, int> stableOrder,
         List<string> failures,
         CorridorMap map,
         IReadOnlyList<GraphRect> obstacles,
@@ -1716,7 +1716,7 @@ internal static class UnifiedEdgeRouter
                 : Port(request.SourceObstacle, side)
         );
 
-    private static IReadOnlyList<GraphPoint> SelfLoopPoints(
+    private static List<GraphPoint> SelfLoopPoints(
         EdgeRouteRequest request,
         EdgePortCandidate port,
         int slot,

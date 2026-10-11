@@ -16,7 +16,7 @@ public class ToolBar : ContainerControl
     // navigation.md ToolBar Anatomy: "item gap is SpacingXs (4) — the mandated minimum
     // separation between adjacent targets". Already the smallest gap on the axis, so no
     // Variant reads it differently — Ide's "tighter" look comes from thickness, not gap.
-    private int Spacing => Tokens.SpacingXs;
+    private static int Spacing => Tokens.SpacingXs;
     private const int SeparatorInset = 6;
     private const int DefaultMainExtent = 240;
 

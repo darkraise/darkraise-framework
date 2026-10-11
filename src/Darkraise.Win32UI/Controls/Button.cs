@@ -503,7 +503,7 @@ public class Button : Control, IFrameTickable
     /// grouped segment's divider (see <see cref="GetColors"/>). Null for variants with no border at
     /// rest (Primary/Destructive/Warning/Ghost); of those, the solid-fill three get a painted seam
     /// instead (see <see cref="GroupSeamColor"/>) and Ghost stays undivided.</summary>
-    private Color? RestBorder(ButtonVariant variant) =>
+    private static Color? RestBorder(ButtonVariant variant) =>
         variant switch
         {
             ButtonVariant.Outline => Tokens.Primary.Base.WithAlpha(153),
@@ -616,7 +616,7 @@ public class Button : Control, IFrameTickable
     /// render above its neighbors" — extended to hover/pressed too (mechanism decision 4) since an
     /// Outline segment's higher fill would otherwise clip against a neighbor's later paint pass at
     /// the shared -1px seam. Rides the SAME hover/press/focus transitions that already call
-    /// <see cref="InvalidateBoxStyle"/> above instead of adding a new invalidation path. A no-op for
+    /// <see cref="Control.InvalidateBoxStyle(bool, StateChangeKind)"/> above instead of adding a new invalidation path. A no-op for
     /// a standalone Button (<see cref="ButtonGroupPosition.None"/>), so it never touches
     /// <see cref="Control.PaintOnTop"/> outside a group.
     /// </summary>

@@ -61,7 +61,7 @@ public class SettingRow : Panel
     }
 
     [ThemeExempt("structural zero side insets; the only live metric is the SpacingMd top and bottom")]
-    private Padding RowPadding => new(0, Tokens.SpacingMd, 0, Tokens.SpacingMd);
+    private static Padding RowPadding => new(0, Tokens.SpacingMd, 0, Tokens.SpacingMd);
 
     [ThemeExempt("structural zero insets around the exempt DescriptionGap")]
     private static Margin DescriptionMargin => new(0, DescriptionGap, 0, 0);
@@ -120,7 +120,7 @@ public class SettingRow : Panel
             owner.Detach(control);
     }
 
-    private Control BuildInfo()
+    private StackPanel BuildInfo()
     {
         var title = View.Label(_title).FontSize(FontSize.Body).Build();
         title.FontWeight = TitleWeight;

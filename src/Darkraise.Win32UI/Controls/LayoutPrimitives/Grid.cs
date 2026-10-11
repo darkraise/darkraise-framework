@@ -229,7 +229,7 @@ public class Grid : Panel
     }
 
     [ThemeExempt("GridGap.None's 0 IS the enum's meaning (no gap); every other arm resolves a Tokens.Spacing* value")]
-    private int ResolveGap(GridGap g) =>
+    private static int ResolveGap(GridGap g) =>
         g switch
         {
             GridGap.None => 0,
@@ -255,5 +255,5 @@ public class Grid : Panel
         Invalidate();
     }
 
-    internal int ResolveGapForTest(GridGap g) => ResolveGap(g);
+    internal static int ResolveGapForTest(GridGap g) => ResolveGap(g);
 }

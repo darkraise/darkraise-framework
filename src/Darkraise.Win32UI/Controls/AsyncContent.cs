@@ -136,7 +136,7 @@ public sealed class AsyncContent : Panel
         };
     }
 
-    private static Control DefaultPlaceholder()
+    private static Panel DefaultPlaceholder()
     {
         var host = new Panel
         {
