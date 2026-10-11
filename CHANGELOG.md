@@ -91,7 +91,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     `TreeSelectionMode` and `DataGridSelectionMode` (also in `.draml` markup: `SelectionMode="One"`);
     `MouseWheelEventArgs` is `MouseWheelInput`; `IconKind.Pointer` is `PointerHand`; the layout primitive
     `Stack` is `StackPanel` (`View.Stack` and the markup element `<Stack>` keep their names).
-  - `IconKind` loses 14 deprecated alias members; use the member that draws the same icon: `ArrowDownAZ`,
+  - `IconKind` loses 14 deprecated alias members, which renumbers every later member (persist the name, not
+    the integer); use the member that draws the same icon: `ArrowDownAZ`,
     `ArrowDownZA`, `ArrowUpAZ`, `ArrowUpZA`, `Axis3d`, `FileAxis3d`, `Grid2x2`, `Grid2x2Check`, `Grid2x2Plus`,
     `Grid2x2X`, `Grid3x3`, `Move3d`, `Rotate3d`, `Scale3d` (dropped: `ArrowDownAz`, `ArrowDownZa`, `ArrowUpAz`,
     `ArrowUpZa`, `Axis3D`, `FileAxis3D`, `Grid2X2`, `Grid2X2Check`, `Grid2X2Plus`, `Grid2X2X`, `Grid3X3`,
@@ -135,7 +136,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   text set through a `ModalDialog` reference reaches the buttons. Their declared type is `string?`; they never
   return null, and a null assigned to them becomes the default text.
 - `DarkraiseApplication`, `ScriptBase` and `ContextMenu` implement `IDisposable` (`Dispose()` and a protected
-  virtual `Dispose(bool)`), releasing the cancellation source, triggers and popup they own.
+  virtual `Dispose(bool)`), releasing the cancellation source, triggers and popup they own; disposing a
+  running `ScriptBase` first stops the script and waits for it to end.
 - `ArrayBuilder` (internal) throws `ArgumentOutOfRangeException` instead of `IndexOutOfRangeException`.
 - `ScreenCapture` returns an empty image, and `ImageLoader.LoadFromFile` throws, when the native call that reads
   the pixels or the size fails, instead of returning an all-zero image.
@@ -199,7 +201,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - Win32UI reads machine-facing text culture-invariant: registry values through `RegistryHelper.GetValue<T>`,
-  numbers bound from `.draml` markup, script log file names, coordinates and OCR pattern prefixes.
+  numbers bound from `.draml` markup, script log file names and OCR pattern prefixes.
 - `RegistryHelper.GetValue<T>` no longer calls itself without end (a stack overflow on every call).
 - A window title, an input dialog's text and a dropped or copied file path are read at the length the system
   reports for the second read, instead of a string padded with NUL characters when that read fails or the text
