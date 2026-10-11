@@ -7,6 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ```bash
 tools/build.sh [project|solution]        # dotnet build; diagnostics printed once (MSBuild double-emits), errors never filtered
 tools/test.sh [--project core|win32ui|imaging|editor|all] [text] [--shard <namespace>] [--exclude-trait Name=Value] [-c Debug|Release] [--no-build] [--timeout <seconds>] [--trx <dir>] [--raw]  # each suite's own test executable (Microsoft Testing Platform), a timeout per process; default core,win32ui; imaging and editor run one namespace per process; failures once; leftover test processes killed; build server shut down
+tools/warnings.sh core|win32ui [--except] [path prefixes]  # distinct warnings under the strict analysis level, per rule, optionally only under (or outside) folder prefixes
 tools/bench-imaging.sh [row ids] [--force-gate]  # the engine's benchmark rows in Release; gated only on the reference machine
 tools/capture.sh <page label|index>...   # headless PNG of demo pages (--mode dark,light --preset glass); prints the file paths
 tools/app.sh demo|modder start|stop|log  # run the Win32UI demo or the modder with a recorded PID
