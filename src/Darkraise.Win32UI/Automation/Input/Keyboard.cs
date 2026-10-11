@@ -393,6 +393,7 @@ public static class Keyboard
             ["printscreen"] = KeyCode.PrintScreen,
             ["prtsc"] = KeyCode.PrintScreen,
             ["pause"] = KeyCode.Pause,
+            ["decimal"] = KeyCode.NumPadDecimal,
             ["f1"] = KeyCode.F1,
             ["f2"] = KeyCode.F2,
             ["f3"] = KeyCode.F3,

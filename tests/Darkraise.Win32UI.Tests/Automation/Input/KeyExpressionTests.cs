@@ -15,6 +15,7 @@ public class KeyExpressionTests
     [InlineData("Ctrl++", ModifierKeys.Ctrl, KeyCode.OemPlus)]
     [InlineData("Ctrl+", ModifierKeys.Ctrl, KeyCode.OemPlus)]
     [InlineData("+", ModifierKeys.None, KeyCode.OemPlus)]
+    [InlineData("Decimal", ModifierKeys.None, KeyCode.NumPadDecimal)]
     public void ParseCombo_ReadsModifiersAndKey(string keys, ModifierKeys modifiers, KeyCode key)
     {
         Assert.Equal(new KeyComboAction(modifiers, key), KeyExpression.ParseCombo(keys));

@@ -92,7 +92,7 @@ public enum KeyCode : ushort
     Add = 0x6B,
     Separator = 0x6C,
     Subtract = 0x6D,
-    Decimal = 0x6E,
+    NumPadDecimal = 0x6E,
     Divide = 0x6F,
     F1 = 0x70,
     F2 = 0x71,
