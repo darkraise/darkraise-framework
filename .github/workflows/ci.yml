@@ -35,16 +35,12 @@ jobs:
         shell: bash
         run: tools/test.sh --project core --no-build -c Release --exclude-trait Category=Timing --trx "$GITHUB_WORKSPACE/test-results/core"
 
-      - name: Win32UI tests
-        shell: bash
-        run: tools/test.sh --project win32ui --no-build -c Release --exclude-trait Category=Timing --trx "$GITHUB_WORKSPACE/test-results/win32ui"
-
       # SystemFontDependent goldens were pinned from a Windows-shipped font, whose outlines and hinting
       # differ between Windows builds, so hosted runners legitimately render other pixels; they run on the
-      # reference machine through tools/test.sh --project imaging.
-      - name: Imaging tests
+      # reference machine through tools/test.sh --project win32ui.
+      - name: Win32UI tests
         shell: bash
-        run: tools/test.sh --project imaging --no-build -c Release --exclude-trait Category=SystemFontDependent --trx "$GITHUB_WORKSPACE/test-results/imaging"
+        run: tools/test.sh --project win32ui --no-build -c Release --exclude-trait Category=Timing --exclude-trait Category=SystemFontDependent --trx "$GITHUB_WORKSPACE/test-results/win32ui"
 
       - name: Imaging editor tests
         shell: bash

@@ -43,7 +43,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          lfs: true # the imaging corpus shards read LFS fixtures
+          lfs: true # the imaging corpus tests (Category=Corpus) read LFS fixtures
           fetch-depth: 0 # the tolerance gate compares against origin/master
 
       - uses: actions/setup-dotnet@v4
@@ -86,14 +86,9 @@ jobs:
 
       - name: Win32UI tests
         shell: bash
-        run: tools/test.sh --project win32ui --no-build -c Release --exclude-trait Category=Timing --trx "$GITHUB_WORKSPACE/test-results/win32ui"
+        run: tools/test.sh --project win32ui --no-build -c Release --exclude-trait Category=Timing --exclude-trait Category=SystemFontDependent --trx "$GITHUB_WORKSPACE/test-results/win32ui"
 
-      # Darkraise.Imaging and Darkraise.Imaging.Editor ship as packages below, so both suites run first,
-      # one namespace shard per process (the corpus shards need gigabytes each).
-      - name: Imaging tests
-        shell: bash
-        run: tools/test.sh --project imaging --no-build -c Release --exclude-trait Category=SystemFontDependent --trx "$GITHUB_WORKSPACE/test-results/imaging"
-
+      # Darkraise.Imaging.Editor ships as a package below, so its suite runs first, one namespace shard per process.
       - name: Imaging editor tests
         shell: bash
         run: tools/test.sh --project editor --no-build -c Release --trx "$GITHUB_WORKSPACE/test-results/editor"
@@ -116,7 +111,6 @@ jobs:
         run: |
           $projects = @(
             'src/Darkraise/Darkraise.csproj',
-            'src/Darkraise.Imaging/Darkraise.Imaging.csproj',
             'src/Darkraise.Imaging.Editor/Darkraise.Imaging.Editor.csproj',
             'src/Darkraise.Win32UI/Darkraise.Win32UI.csproj',
             'src/Darkraise.Win32UI.Generators/Darkraise.Win32UI.Generators.csproj',

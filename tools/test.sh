@@ -4,17 +4,18 @@
 # build server shut down afterwards. A Windows tool: Git Bash on a developer machine and the Windows CI jobs.
 #
 #   tools/test.sh                                  core, then win32ui
-#   tools/test.sh --project all                    core, win32ui, imaging, editor (or a comma list of them)
+#   tools/test.sh --project all                    core, win32ui, editor (or a comma list of them)
 #   tools/test.sh --project win32ui NodeGraph      only tests whose fully qualified name contains NodeGraph
 #   tools/test.sh --exclude-trait Category=Timing  leave out the tests carrying that trait (repeatable)
-#   tools/test.sh --project imaging --shard Darkraise.Imaging.Tests.Color   one namespace (exact; repeatable)
+#   tools/test.sh --project editor --shard Darkraise.Imaging.Editor.Tests.Panels   one namespace (exact; repeatable)
 #   tools/test.sh -c Release --no-build            one configuration for every selected suite; skip the build
 #   tools/test.sh --timeout 3600                   budget per test process in seconds (default 1800)
 #   tools/test.sh --trx <dir>                      also write one TRX file per test process into <dir>
 #   tools/test.sh --raw                            also print the untouched test output
 #
-# core and win32ui run whole, in Debug, so Debug-only facts keep running. imaging and editor run in Release,
-# one process per namespace: the corpus namespaces need gigabytes each and never share a process.
+# core and win32ui run whole, in Debug, so Debug-only facts keep running; editor runs in Release, one process per
+# namespace. The imaging corpus tests (Category=Corpus) read Git LFS fixtures and fail on a checkout without them:
+# --exclude-trait Category=Corpus leaves them out.
 # Exit: 0 when every selected suite passed, 1 otherwise, 2 for bad arguments.
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -44,12 +45,12 @@ case "$CONFIG" in ""|Debug|Release) ;; *) bad_arguments "-c takes Debug or Relea
 for trait in ${EXCLUDES[@]+"${EXCLUDES[@]}"}; do
   [[ "$trait" =~ ^[^=]+=.+$ ]] || bad_arguments "--exclude-trait takes Name=Value, not '$trait'"
 done
-[ "$PROJECT" = all ] && PROJECT="core,win32ui,imaging,editor"
+[ "$PROJECT" = all ] && PROJECT="core,win32ui,editor"
 IFS=',' read -r -a SUITES <<<"$PROJECT"
 for suite in "${SUITES[@]}"; do
-  suite_info "$suite" || bad_arguments "unknown suite '$suite' (core, win32ui, imaging, editor or all)"
+  suite_info "$suite" || bad_arguments "unknown suite '$suite' (core, win32ui, editor or all)"
   if [ ${#SHARDS[@]} -gt 0 ] && [ "$SUITE_MODE" != sharded ]; then
-    bad_arguments "--shard applies to imaging and editor only, not to $suite"
+    bad_arguments "--shard applies to editor only, not to $suite"
   fi
 done
 
