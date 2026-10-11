@@ -138,14 +138,22 @@ public sealed class DramlSetter
     internal static DramlSetter BindableInt(Action<Control, int> set, Action<Control, Action<object?>>? subscribe = null)
     {
         var text = WholeNumber(set);
-        return new DramlSetter(text.ApplyText, (c, v) => set(c, v is int i ? i : Convert.ToInt32(v ?? 0)), subscribe);
+        return new DramlSetter(
+            text.ApplyText,
+            (c, v) => set(c, v is int i ? i : Convert.ToInt32(v ?? 0, System.Globalization.CultureInfo.InvariantCulture)),
+            subscribe
+        );
     }
 
     /// <summary>A double property that supports <c>{Bind ...}</c>.</summary>
     internal static DramlSetter BindableDouble(Action<Control, double> set, Action<Control, Action<object?>>? subscribe = null)
     {
         var text = Number(set);
-        return new DramlSetter(text.ApplyText, (c, v) => set(c, v is double d ? d : Convert.ToDouble(v ?? 0.0)), subscribe);
+        return new DramlSetter(
+            text.ApplyText,
+            (c, v) => set(c, v is double d ? d : Convert.ToDouble(v ?? 0.0, System.Globalization.CultureInfo.InvariantCulture)),
+            subscribe
+        );
     }
 
     /// <summary>A Color property that supports <c>{Bind ...}</c>. Literal text is a #RGB/#RRGGBB/#AARRGGBB hex.</summary>

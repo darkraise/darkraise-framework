@@ -104,7 +104,7 @@ internal sealed class FrameScheduler
             // one-shot animation jumps ~100ms (the delta clamp) and skips half
             // the tween.
             _lastTickMs = 0;
-            NativeMethods.timeBeginPeriod(1);
+            _ = NativeMethods.timeBeginPeriod(1);
             NativeMethods.SetTimer(_owner.Handle, (IntPtr)TimerId, FrameIntervalMs, IntPtr.Zero);
             _running = true;
         }
@@ -115,7 +115,7 @@ internal sealed class FrameScheduler
         if (_transitionControls.Count == 0 && _continuousControls.Count == 0 && _running)
         {
             NativeMethods.KillTimer(_owner.Handle, (IntPtr)TimerId);
-            NativeMethods.timeEndPeriod(1);
+            _ = NativeMethods.timeEndPeriod(1);
             _running = false;
         }
     }
@@ -131,7 +131,7 @@ internal sealed class FrameScheduler
         if (_running)
         {
             NativeMethods.KillTimer(_owner.Handle, (IntPtr)TimerId);
-            NativeMethods.timeEndPeriod(1);
+            _ = NativeMethods.timeEndPeriod(1);
             _running = false;
         }
         _transitionControls.Clear();

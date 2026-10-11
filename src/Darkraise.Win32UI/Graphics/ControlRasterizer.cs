@@ -104,7 +104,7 @@ internal static class ControlRasterizer
             NativeMethods.SelectObject(memDc, oldObj);
             NativeMethods.DeleteObject(dib);
             NativeMethods.DeleteDC(memDc);
-            NativeMethods.ReleaseDC(IntPtr.Zero, screenDc);
+            _ = NativeMethods.ReleaseDC(IntPtr.Zero, screenDc);
         }
 
         return (pixels, width, height);

@@ -57,7 +57,7 @@ internal static class ImageDecoder
         finally
         {
             if (src != IntPtr.Zero)
-                NativeMethods.GdipDisposeImage(src);
+                _ = NativeMethods.GdipDisposeImage(src);
         }
     }
 
@@ -93,7 +93,7 @@ internal static class ImageDecoder
             // Order matters: GDI+ can keep a reference to the stream for lazy decoding, so the image
             // must go first. Release runs on every path, success or failure, or the stream leaks.
             if (src != IntPtr.Zero)
-                NativeMethods.GdipDisposeImage(src);
+                _ = NativeMethods.GdipDisposeImage(src);
             Marshal.Release(stream);
         }
     }
@@ -133,7 +133,7 @@ internal static class ImageDecoder
             finally
             {
                 if (src != IntPtr.Zero)
-                    NativeMethods.GdipDisposeImage(src);
+                    _ = NativeMethods.GdipDisposeImage(src);
             }
         }
     }
@@ -167,8 +167,8 @@ internal static class ImageDecoder
                 return null;
             if (NativeMethods.GdipGetImageGraphicsContext(dst, out gfx) != 0 || gfx == IntPtr.Zero)
                 return null;
-            NativeMethods.GdipSetInterpolationMode(gfx, InterpolationHighQualityBicubic);
-            NativeMethods.GdipSetPixelOffsetMode(gfx, PixelOffsetModeHalf);
+            _ = NativeMethods.GdipSetInterpolationMode(gfx, InterpolationHighQualityBicubic);
+            _ = NativeMethods.GdipSetPixelOffsetMode(gfx, PixelOffsetModeHalf);
             if (NativeMethods.GdipDrawImageRectI(gfx, src, 0, 0, tw, th) != 0)
                 return null;
 
@@ -203,9 +203,9 @@ internal static class ImageDecoder
         finally
         {
             if (gfx != IntPtr.Zero)
-                NativeMethods.GdipDeleteGraphics(gfx);
+                _ = NativeMethods.GdipDeleteGraphics(gfx);
             if (dst != IntPtr.Zero)
-                NativeMethods.GdipDisposeImage(dst);
+                _ = NativeMethods.GdipDisposeImage(dst);
         }
     }
 }

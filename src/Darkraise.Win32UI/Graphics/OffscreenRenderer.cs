@@ -24,10 +24,8 @@ public sealed class OffscreenRenderer : IDisposable
 
     public OffscreenRenderer(int width, int height)
     {
-        if (width <= 0)
-            throw new ArgumentOutOfRangeException(nameof(width));
-        if (height <= 0)
-            throw new ArgumentOutOfRangeException(nameof(height));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
         Width = width;
         Height = height;
 
@@ -121,6 +119,6 @@ public sealed class OffscreenRenderer : IDisposable
         NativeMethods.SelectObject(_memDc, _oldObj);
         NativeMethods.DeleteObject(_dib);
         NativeMethods.DeleteDC(_memDc);
-        NativeMethods.ReleaseDC(IntPtr.Zero, _screenDc);
+        _ = NativeMethods.ReleaseDC(IntPtr.Zero, _screenDc);
     }
 }

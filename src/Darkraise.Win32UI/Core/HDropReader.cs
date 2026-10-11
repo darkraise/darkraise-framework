@@ -51,12 +51,13 @@ internal static class HDropReader
             // Returns the character count excluding the terminator, so the buffer needs one more.
             var length = NativeMethods.DragQueryFileW(hDrop, i, IntPtr.Zero, 0);
             var buffer = new char[length + 1];
+            uint copied;
             unsafe
             {
                 fixed (char* p = buffer)
-                    NativeMethods.DragQueryFileW(hDrop, i, (IntPtr)p, (uint)buffer.Length);
+                    copied = NativeMethods.DragQueryFileW(hDrop, i, (IntPtr)p, (uint)buffer.Length);
             }
-            files[i] = new string(buffer, 0, (int)length);
+            files[i] = new string(buffer, 0, (int)copied);
         }
         return files;
     }
