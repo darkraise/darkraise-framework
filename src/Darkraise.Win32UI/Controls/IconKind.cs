@@ -238,9 +238,6 @@ public enum IconKind
     /// <summary>Lucide: arrow-down-a-z</summary>
     ArrowDownAZ,
 
-    /// <summary>Lucide: arrow-down-az</summary>
-    ArrowDownAz,
-
     /// <summary>Lucide: arrow-down-circle</summary>
     ArrowDownCircle,
 
@@ -292,9 +289,6 @@ public enum IconKind
     /// <summary>Lucide: arrow-down-z-a</summary>
     ArrowDownZA,
 
-    /// <summary>Lucide: arrow-down-za</summary>
-    ArrowDownZa,
-
     /// <summary>Lucide: arrow-down</summary>
     ArrowDown,
 
@@ -342,9 +336,6 @@ public enum IconKind
 
     /// <summary>Lucide: arrow-up-a-z</summary>
     ArrowUpAZ,
-
-    /// <summary>Lucide: arrow-up-az</summary>
-    ArrowUpAz,
 
     /// <summary>Lucide: arrow-up-circle</summary>
     ArrowUpCircle,
@@ -397,9 +388,6 @@ public enum IconKind
     /// <summary>Lucide: arrow-up-z-a</summary>
     ArrowUpZA,
 
-    /// <summary>Lucide: arrow-up-za</summary>
-    ArrowUpZa,
-
     /// <summary>Lucide: arrow-up</summary>
     ArrowUp,
 
@@ -429,9 +417,6 @@ public enum IconKind
 
     /// <summary>Lucide: axe</summary>
     Axe,
-
-    /// <summary>Lucide: axis-3-d</summary>
-    Axis3D,
 
     /// <summary>Lucide: axis-3d</summary>
     Axis3d,
@@ -2025,9 +2010,6 @@ public enum IconKind
     /// <summary>Lucide: file-audio</summary>
     FileAudio,
 
-    /// <summary>Lucide: file-axis-3-d</summary>
-    FileAxis3D,
-
     /// <summary>Lucide: file-axis-3d</summary>
     FileAxis3d,
 
@@ -2653,18 +2635,6 @@ public enum IconKind
     /// <summary>Lucide: grape</summary>
     Grape,
 
-    /// <summary>Lucide: grid-2-x-2-check</summary>
-    Grid2X2Check,
-
-    /// <summary>Lucide: grid-2-x-2-plus</summary>
-    Grid2X2Plus,
-
-    /// <summary>Lucide: grid-2-x-2-x</summary>
-    Grid2X2X,
-
-    /// <summary>Lucide: grid-2-x-2</summary>
-    Grid2X2,
-
     /// <summary>Lucide: grid-2x2-check</summary>
     Grid2x2Check,
 
@@ -2676,9 +2646,6 @@ public enum IconKind
 
     /// <summary>Lucide: grid-2x2</summary>
     Grid2x2,
-
-    /// <summary>Lucide: grid-3-x-3</summary>
-    Grid3X3,
 
     /// <summary>Lucide: grid-3x2</summary>
     Grid3x2,
@@ -3628,9 +3595,6 @@ public enum IconKind
     /// <summary>Lucide: mouse</summary>
     Mouse,
 
-    /// <summary>Lucide: move-3-d</summary>
-    Move3D,
-
     /// <summary>Lucide: move-3d</summary>
     Move3d,
 
@@ -4112,7 +4076,7 @@ public enum IconKind
     PointerOff,
 
     /// <summary>Lucide: pointer</summary>
-    Pointer,
+    PointerHand,
 
     /// <summary>Lucide: popcorn</summary>
     Popcorn,
@@ -4320,9 +4284,6 @@ public enum IconKind
     /// <summary>Lucide: rose</summary>
     Rose,
 
-    /// <summary>Lucide: rotate-3-d</summary>
-    Rotate3D,
-
     /// <summary>Lucide: rotate-3d</summary>
     Rotate3d,
 
@@ -4401,9 +4362,6 @@ public enum IconKind
 
     /// <summary>Lucide: save</summary>
     Save,
-
-    /// <summary>Lucide: scale-3-d</summary>
-    Scale3D,
 
     /// <summary>Lucide: scale-3d</summary>
     Scale3d,
