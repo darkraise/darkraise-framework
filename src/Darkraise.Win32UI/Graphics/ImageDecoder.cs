@@ -5,7 +5,7 @@ using Darkraise.Win32UI.Core;
 
 /// <summary>
 /// Decodes an image FILE or an in-memory image BUFFER to premultiplied BGRA8 (top-down, tightly
-/// packed) for <see cref="Controls.ImageView"/>/<see cref="IDrawingContext.DrawImageData"/> — used
+/// packed) for <see cref="Controls.ImageView"/>/<see cref="IDrawingContext.DrawImageData(byte[], int, int, float, float, float, float, float)"/> — used
 /// for the file-dialog thumbnail preview and for images that arrive as bytes (embedded resource,
 /// download, clipboard). Raw GDI+ (<c>gdiplus.dll</c>) flat P/Invoke, so no System.Drawing / WIC
 /// dependency and it stays NativeAOT-compatible. Safe to call off the UI thread; returns null on any

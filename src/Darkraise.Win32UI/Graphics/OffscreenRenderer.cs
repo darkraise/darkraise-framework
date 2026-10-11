@@ -78,13 +78,13 @@ public sealed class OffscreenRenderer : IDisposable
 
     public int Height { get; }
 
-    /// <summary>GPU bitmaps uploaded by <see cref="IDrawingContext.DrawImageData"/> over this renderer's life.</summary>
+    /// <summary>GPU bitmaps uploaded by <see cref="IDrawingContext.DrawImageData(byte[], int, int, float, float, float, float, float)"/> over this renderer's life.</summary>
     public int ImageUploads => _ctx.ImageUploadsForTest;
 
     /// <summary>Pixel bytes currently held by the context's image cache.</summary>
     public long ImageCacheBytes => _ctx.ImageCacheBytesForTest;
 
-    /// <summary>Pixel bytes drawn through <see cref="IDrawingContext.DrawImageData"/> in the last render.</summary>
+    /// <summary>Pixel bytes drawn through <see cref="IDrawingContext.DrawImageData(byte[], int, int, float, float, float, float, float)"/> in the last render.</summary>
     public long ImageBytesDrawnLastRender { get; private set; }
 
     public double LastRenderMilliseconds { get; private set; }

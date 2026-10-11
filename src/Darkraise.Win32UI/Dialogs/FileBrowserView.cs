@@ -448,7 +448,7 @@ internal sealed class FileBrowserView : ContainerControl
 
     private static void CopyTextToClipboard(string text) => Automation.Input.Clipboard.Text = text;
 
-    private void DeleteSelection(IReadOnlyList<string> paths)
+    private void DeleteSelection(List<string> paths)
     {
         if (paths.Count == 0)
             return;
@@ -975,7 +975,7 @@ internal sealed class FileBrowserView : ContainerControl
     /// one entry — the caller is the sole place that decides "multi" applies, so N = 1 never reaches
     /// this method (the "N files selected" wording would read wrong at N = 1).
     /// </summary>
-    private void UpdatePreviewMulti(IReadOnlyList<FileEntry> files)
+    private void UpdatePreviewMulti(List<FileEntry> files)
     {
         if (_previewPane is null)
             return;

@@ -158,7 +158,7 @@ public interface IDrawingContext : IDisposable
 
     /// <summary>
     /// Draw an axis-aligned rectangle outline with a dash pattern. Default no-op for non-bitmap
-    /// backends (mirrors <see cref="DrawImageData"/>); the Direct2D backend resolves a cached native
+    /// backends (mirrors <see cref="DrawImageData(byte[], int, int, float, float, float, float, float)"/>); the Direct2D backend resolves a cached native
     /// stroke style for <paramref name="dash"/>.
     /// </summary>
     void DrawRectangle(float x, float y, float w, float h, Color color, float thickness, in DashStyle dash)
@@ -175,6 +175,15 @@ public interface IDrawingContext : IDisposable
     // ── Text ──
 
     /// <summary>Draw a string inside the specified layout rectangle.</summary>
+    /// <param name="text">The string to draw.</param>
+    /// <param name="fontFamily">The font family name.</param>
+    /// <param name="fontSize">The font size in device-independent pixels.</param>
+    /// <param name="fontStyle">The font style flags.</param>
+    /// <param name="color">The text color.</param>
+    /// <param name="x">Layout rectangle left.</param>
+    /// <param name="y">Layout rectangle top.</param>
+    /// <param name="w">Layout rectangle width.</param>
+    /// <param name="h">Layout rectangle height.</param>
     /// <param name="hAlign">Horizontal alignment: 0 = near, 1 = center, 2 = far.</param>
     /// <param name="vAlign">Vertical alignment: 0 = near, 1 = center, 2 = far.</param>
     /// <param name="wordWrap">When true, long strings wrap within the rectangle. Default false
@@ -200,6 +209,11 @@ public interface IDrawingContext : IDisposable
     );
 
     /// <summary>Measure the bounding box of <paramref name="text"/> without drawing it.</summary>
+    /// <param name="text">The string to measure.</param>
+    /// <param name="fontFamily">The font family name.</param>
+    /// <param name="fontSize">The font size in device-independent pixels.</param>
+    /// <param name="fontStyle">The font style flags.</param>
+    /// <param name="maxWidth">The maximum layout width.</param>
     /// <param name="wordWrap">When true, <paramref name="maxWidth"/> constrains the layout and the
     /// returned height grows with wrapped lines. Default false (single-line measurement).</param>
     (float Width, float Height) MeasureText(
@@ -285,7 +299,7 @@ public interface IDrawingContext : IDisposable
     /// ambient transform (D28) — exactly the operation darkfoto's CanvasControl uses to paint its
     /// cached viewport each frame (nearest-neighbor above 400% zoom for crisp pixels, linear at/below).
     /// The default implementation is a no-op so non-bitmap backends compile (mirrors
-    /// <see cref="DrawImageData"/>); the Direct2D backend blits via
+    /// <see cref="DrawImageData(byte[], int, int, float, float, float, float, float)"/>); the Direct2D backend blits via
     /// <c>ID2D1RenderTarget::DrawBitmap</c>.
     /// </summary>
     /// <param name="bitmap">The retained bitmap to sample from.</param>
@@ -325,6 +339,9 @@ public interface IDrawingContext : IDisposable
     void FillPath(IPathBuilder path, Color color);
 
     /// <summary>Stroke the path described by <paramref name="path"/>.</summary>
+    /// <param name="path">The path to stroke.</param>
+    /// <param name="color">The stroke color.</param>
+    /// <param name="thickness">The stroke thickness.</param>
     /// <param name="lineCap">0 = flat, 1 = square, 2 = round.</param>
     /// <param name="lineJoin">0 = miter, 1 = bevel, 2 = round.</param>
     void StrokePath(IPathBuilder path, Color color, float thickness = 1f, int lineCap = 0, int lineJoin = 0);

@@ -15,7 +15,7 @@ using Darkraise.Win32UI.Controls;
 /// — pair those modes with <see cref="BoxStyle.ClipContent"/> so the overflow does not paint over sibling
 /// controls. <see cref="ImageSizeMode.Fill"/> instead crops <c>Src</c> so <c>Dest</c> always matches the box
 /// exactly — drawing it therefore needs a source-sub-rectangle-capable draw call
-/// (<see cref="IDrawingContext.DrawRetainedBitmap"/>, not <see cref="IDrawingContext.DrawImageData"/>); see
+/// (<see cref="IDrawingContext.DrawRetainedBitmap"/>, not <see cref="IDrawingContext.DrawImageData(byte[], int, int, float, float, float, float, float)"/>); see
 /// <see cref="ImageSizeMode.Fill"/> for the derivable full-source equivalent.</para>
 ///
 /// <para>This is pure geometry — sampling quality is the independent <see cref="BitmapInterpolation"/> axis,

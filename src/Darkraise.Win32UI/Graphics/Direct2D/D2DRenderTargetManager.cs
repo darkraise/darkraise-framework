@@ -25,6 +25,7 @@ internal sealed class D2DRenderTargetManager : IDisposable
 
     private readonly Func<float>? _scaleSource;
 
+    /// <param name="hwnd">The window the render target draws into.</param>
     /// <param name="scaleSource">The owner's UI scale. Null keeps the HWND's own monitor DPI.</param>
     public D2DRenderTargetManager(IntPtr hwnd, Func<float>? scaleSource = null)
     {
