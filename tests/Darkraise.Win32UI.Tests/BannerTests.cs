@@ -105,7 +105,7 @@ public class BannerTests
             Banner.BannerRounded.Sm => tokens.RadiusSm,
             Banner.BannerRounded.Md => tokens.RadiusMd,
             Banner.BannerRounded.Lg => tokens.RadiusLg,
-            Banner.BannerRounded.Full => tokens.RadiusPill,
+            Banner.BannerRounded.Full => ThemeTokens.RadiusPill,
             _ => throw new ArgumentOutOfRangeException(nameof(rounded)),
         };
 
@@ -190,7 +190,7 @@ public class BannerTests
         var set = variant.Colors(tokens)!;
         var ctx = Render(new Banner { Text = "Heads up", Variant = variant });
         var stroke = Assert.Single(ctx.Rects, r => r.Op == "StrokePath");
-        Assert.Equal(tokens.SubtleForegroundFor(set), stroke.Color);
+        Assert.Equal(ThemeTokens.SubtleForegroundFor(set), stroke.Color);
     }
 
     [Fact]

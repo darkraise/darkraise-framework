@@ -273,7 +273,7 @@ public class AngleSliderTests
 
         Assert.Equal(3, strokeEllipses.Count); // ring track + focus ring + halo
         Assert.Contains(strokeEllipses, r => r.Color.Equals(ThemeManager.Current.BorderFocus));
-        Assert.Contains(strokeEllipses, r => MathF.Abs(r.Thickness - ThemeManager.Current.FocusHaloWidth) < 0.01f);
+        Assert.Contains(strokeEllipses, r => MathF.Abs(r.Thickness - ThemeTokens.FocusHaloWidth) < 0.01f);
     }
 
     [Fact]

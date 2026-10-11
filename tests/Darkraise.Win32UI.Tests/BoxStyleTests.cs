@@ -95,9 +95,9 @@ public class BoxStyleTests
     {
         var tokens = ThemeManager.Current;
         var ring = FocusRing.Default(tokens);
-        Assert.Equal(tokens.FocusHaloWidth, ring.Width);
+        Assert.Equal(ThemeTokens.FocusHaloWidth, ring.Width);
         Assert.Equal(2f, ring.Offset);
-        Assert.Equal((byte)(255 * tokens.FocusHaloAlpha), ring.Color.A);
+        Assert.Equal((byte)(255 * ThemeTokens.FocusHaloAlpha), ring.Color.A);
         Assert.Equal(tokens.Primary.Base.R, ring.Color.R);
         Assert.Equal(tokens.Primary.Base.G, ring.Color.G);
         Assert.Equal(tokens.Primary.Base.B, ring.Color.B);
@@ -120,8 +120,8 @@ public class BoxStyleTests
         var tokens = ThemeManager.Current;
         var ring = FocusRing.Halo(tokens);
         Assert.Null(ring.InnerColor);
-        Assert.Equal(tokens.FocusHaloWidth, ring.Width);
-        Assert.Equal(tokens.Primary.Base.WithAlpha((byte)(255 * tokens.FocusHaloAlpha)), ring.Color);
+        Assert.Equal(ThemeTokens.FocusHaloWidth, ring.Width);
+        Assert.Equal(tokens.Primary.Base.WithAlpha((byte)(255 * ThemeTokens.FocusHaloAlpha)), ring.Color);
     }
 
     [Fact]
@@ -129,7 +129,7 @@ public class BoxStyleTests
     {
         var tokens = ThemeManager.Current;
         var ring = FocusRing.Halo(tokens, tokens.Destructive);
-        Assert.Equal(tokens.Destructive.Base.WithAlpha((byte)(255 * tokens.FocusHaloAlpha)), ring.Color);
+        Assert.Equal(tokens.Destructive.Base.WithAlpha((byte)(255 * ThemeTokens.FocusHaloAlpha)), ring.Color);
     }
 
     // ── BoxStyle ──

@@ -714,7 +714,7 @@ internal sealed class SegmentedDateTimeField : Control, IFrameTickable
 
     private void StartHighlightFade(int previousActive)
     {
-        if (Tokens.MotionMicroMs <= 0f)
+        if (ThemeTokens.MotionMicroMs <= 0f)
         {
             _highlightFadeFromIndex = -1;
             return;
@@ -730,7 +730,7 @@ internal sealed class SegmentedDateTimeField : Control, IFrameTickable
         {
             if (_highlightFadeFromIndex < 0)
                 return 1f;
-            float dur = Tokens.MotionMicroMs;
+            float dur = ThemeTokens.MotionMicroMs;
             if (dur <= 0f)
                 return 1f;
             return Easing.Entrance(Math.Clamp(_highlightFadeElapsed / dur, 0f, 1f));
@@ -744,7 +744,7 @@ internal sealed class SegmentedDateTimeField : Control, IFrameTickable
             OwnerWindow?.FrameScheduler?.UnregisterContinuous(this);
             return;
         }
-        float dur = Tokens.MotionMicroMs;
+        float dur = ThemeTokens.MotionMicroMs;
         _highlightFadeElapsed += deltaMs;
         if (dur <= 0f || _highlightFadeElapsed >= dur)
         {

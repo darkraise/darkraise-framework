@@ -556,8 +556,8 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
     private void PaintHeaderFocusRing(IDrawingContext ctx, int x, int originY, int cw)
     {
         ctx.DrawRoundedRect(x + 2f, originY + 2f, cw - 4f, HeaderHeight - 4f, Tokens.RadiusSm, Tokens.BorderFocus, 1f);
-        var halo = Tokens.Primary.Base.WithAlpha((byte)(255 * Tokens.FocusHaloAlpha));
-        ctx.DrawRoundedRect(x, originY, cw, HeaderHeight, Tokens.RadiusSm + 2f, halo, Tokens.FocusHaloWidth);
+        var halo = Tokens.Primary.Base.WithAlpha((byte)(255 * ThemeTokens.FocusHaloAlpha));
+        ctx.DrawRoundedRect(x, originY, cw, HeaderHeight, Tokens.RadiusSm + 2f, halo, ThemeTokens.FocusHaloWidth);
     }
 
     private DataGridCellPaintContext BuildCellPaintContext(

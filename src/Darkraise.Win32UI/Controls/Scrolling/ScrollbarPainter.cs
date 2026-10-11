@@ -61,9 +61,9 @@ public sealed class ScrollbarPainter(bool horizontal = false, bool showButtons =
     // §6 hover fade — NOT a §7 overlay exit: it keeps an entrance-family curve in both directions
     // (see OverlayMotion.EaseOut), only the duration differs so a slower fade-out absorbs transient
     // pointer passes.
-    private static float FadeInMs => ThemeManager.Current.MotionMicroMs;
+    private static float FadeInMs => ThemeTokens.MotionMicroMs;
 
-    private static float FadeOutMs => ThemeManager.Current.HoverOutMs;
+    private static float FadeOutMs => ThemeTokens.HoverOutMs;
 
     public bool IsHovered { get; private set; }
     public bool IsDragging { get; private set; }

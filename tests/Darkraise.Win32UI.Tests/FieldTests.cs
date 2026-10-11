@@ -375,7 +375,7 @@ public class FieldTests
         );
         var label = Assert.Single(Paint(field), x => x.Text == "Label");
 
-        Assert.Equal(120f - ThemeManager.Current.FormLabelGap, label.W);
+        Assert.Equal(120f - ThemeTokens.FormLabelGap, label.W);
     }
 
     [Fact]
@@ -423,7 +423,8 @@ public class FieldTests
         // The label paints at FontWeightBold (fontStyle: 1 in OnPaintContent), so the auto-measure
         // must reserve the column at that same weight — not the narrower regular weight.
         int expected =
-            (int)MathF.Ceiling(ThemeRenderer.Instance.MeasureText("Name", t.FontSizeSm, t.FontWeightBold).Width) + t.FormLabelGap;
+            (int)MathF.Ceiling(ThemeRenderer.Instance.MeasureText("Name", t.FontSizeSm, t.FontWeightBold).Width)
+            + ThemeTokens.FormLabelGap;
 
         Assert.Equal(new Padding(expected, 0, 0, 0), field.Padding);
 
@@ -452,7 +453,7 @@ public class FieldTests
         // The reserved column (minus the FormLabelGap breathing room) must be at least as wide as
         // the label actually renders at (bold) — this fails against a normal-weight measure for a
         // sufficiently long label, and passes once the measure weight matches the paint weight.
-        float reservedForLabel = field.Padding.Left - t.FormLabelGap;
+        float reservedForLabel = field.Padding.Left - ThemeTokens.FormLabelGap;
         Assert.True(
             reservedForLabel >= boldWidth,
             $"reserved column ({reservedForLabel}px) must fit the bold-rendered label ({boldWidth}px)"
@@ -476,7 +477,7 @@ public class FieldTests
         var t = ThemeManager.Current;
         int expected =
             (int)MathF.Ceiling(ThemeRenderer.Instance.MeasureText("Shipping Address", t.FontSizeSm, t.FontWeightBold).Width)
-            + t.FormLabelGap;
+            + ThemeTokens.FormLabelGap;
 
         Assert.Equal(expected, field.Padding.Left);
         Assert.NotEqual(before, field.Padding.Left);

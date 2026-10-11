@@ -69,7 +69,7 @@ public class ColorPicker : Panel
 
     public ColorPicker()
     {
-        Layout = new StackLayout(Orientation.Vertical, Tokens.FormLabelGap) { Align = StackAlign.Stretch };
+        Layout = new StackLayout(Orientation.Vertical, ThemeTokens.FormLabelGap) { Align = StackAlign.Stretch };
     }
 
     /// <summary>

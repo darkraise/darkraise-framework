@@ -80,7 +80,7 @@ public class AlertSubtleRecipeTests
 
         var ctx = Render(alert);
         var stroke = Assert.Single(ctx.Rects, r => r.Op == "StrokePath");
-        Assert.Equal(tokens.SubtleForegroundFor(set), stroke.Color);
+        Assert.Equal(ThemeTokens.SubtleForegroundFor(set), stroke.Color);
     }
 
     [Fact]

@@ -3,6 +3,7 @@ namespace Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 public enum SystemCaptionButtonKind
 {
@@ -161,7 +162,7 @@ public sealed class SystemCaptionButton : Control
             fg = chrome.ResolveSystemButtonForeground(tokens, _windowActive);
 
         if (!_ncEnabled)
-            fg = fg.WithAlpha((byte)(fg.A * tokens.DisabledOpacity)); // §6: 45% dim, no recolor
+            fg = fg.WithAlpha((byte)(fg.A * ThemeTokens.DisabledOpacity)); // §6: 45% dim, no recolor
 
         DrawGlyph(ctx, contentArea, fg);
     }

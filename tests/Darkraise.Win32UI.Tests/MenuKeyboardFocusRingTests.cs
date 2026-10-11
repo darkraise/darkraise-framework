@@ -59,10 +59,7 @@ public class MenuKeyboardFocusRingTests
         Assert.Equal(4f, ring.Y);
         Assert.Equal(24f, ring.H);
         Assert.Equal(1f, ring.Thickness);
-        Assert.Contains(
-            ctx.Rects,
-            r => r.Op == "DrawRoundedRect" && r.X == 2f && r.Thickness == ThemeManager.Current.FocusHaloWidth
-        );
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.X == 2f && r.Thickness == ThemeTokens.FocusHaloWidth);
     }
 
     [Fact]

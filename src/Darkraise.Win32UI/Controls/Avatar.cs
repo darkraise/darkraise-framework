@@ -152,7 +152,7 @@ public class Avatar : Control
             BorderColor = border,
             BorderWidth = border.HasValue ? 1f : 0f,
             // Full circle.
-            Radius = new CornerRadius(Tokens.RadiusPill),
+            Radius = new CornerRadius(ThemeTokens.RadiusPill),
         };
     }
 
@@ -215,7 +215,7 @@ public class Avatar : Control
             contentArea.Y,
             contentArea.Width,
             contentArea.Height,
-            new CornerRadius(Tokens.RadiusPill)
+            new CornerRadius(ThemeTokens.RadiusPill)
         );
         try
         {

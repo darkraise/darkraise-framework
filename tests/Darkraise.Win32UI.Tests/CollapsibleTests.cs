@@ -234,7 +234,7 @@ public class CollapsibleTests
         pane.ArrangeOverride(new Rectangle(0, 0, 300, HeaderHeight + 100));
 
         var tokens = ThemeManager.Current;
-        float closeMs = tokens.MotionOpenMs * tokens.MotionExitFactor;
+        float closeMs = ThemeTokens.MotionOpenMs * ThemeTokens.MotionExitFactor;
 
         pane.IsOpen = false; // starts closed -> CanAnimate() now true (real window + FrameScheduler)
         var fx = (IFrameTickable)pane;
@@ -262,8 +262,8 @@ public class CollapsibleTests
         pane.ArrangeOverride(new Rectangle(0, 0, 300, HeaderHeight));
 
         var tokens = ThemeManager.Current;
-        float openMs = tokens.MotionOpenMs;
-        float closeMs = tokens.MotionOpenMs * tokens.MotionExitFactor;
+        float openMs = ThemeTokens.MotionOpenMs;
+        float closeMs = ThemeTokens.MotionOpenMs * ThemeTokens.MotionExitFactor;
         Assert.True(openMs > closeMs); // the two tempi must actually differ for this test to mean anything
 
         pane.IsOpen = true;
@@ -295,7 +295,7 @@ public class CollapsibleTests
 
         pane.IsOpen = true;
         var fx = (IFrameTickable)pane;
-        fx.OnFrameTick(ThemeManager.Current.MotionOpenMs / 2f); // partway through the open tween
+        fx.OnFrameTick(ThemeTokens.MotionOpenMs / 2f); // partway through the open tween
         Assert.True(pane.MeasureOverride(new Size(300, int.MaxValue)).Height < HeaderHeight + 100);
 
         using var scope = new MotionSettingsScope(false); // OS animations turned off mid-flight

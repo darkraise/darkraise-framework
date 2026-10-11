@@ -58,7 +58,7 @@ public class BoxTests
         var t = ThemeManager.Current;
         var box = new Box { Variant = Box.BoxSurfaceVariant.Accent, Bordered = true };
 
-        var expected = t.Primary.Base.WithAlpha((byte)(255 * t.FocusHaloAlpha));
+        var expected = t.Primary.Base.WithAlpha((byte)(255 * ThemeTokens.FocusHaloAlpha));
         Assert.Equal(expected, box.CurrentBoxStyle.BorderColor);
         Assert.Equal(1f, box.CurrentBoxStyle.BorderWidth);
     }

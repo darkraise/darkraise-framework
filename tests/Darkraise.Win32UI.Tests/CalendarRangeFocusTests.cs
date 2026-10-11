@@ -557,7 +557,7 @@ public class CalendarRangeFocusTests
 
         var ctx = Render(cal);
         var tokens = ThemeManager.Current;
-        var halo = tokens.Primary.Base.WithAlpha((byte)(255 * tokens.FocusHaloAlpha));
+        var halo = tokens.Primary.Base.WithAlpha((byte)(255 * ThemeTokens.FocusHaloAlpha));
         var (fx, fy) = FaceTopLeft(cal, new DateTime(2026, 3, 10));
 
         Assert.Contains(
@@ -569,7 +569,7 @@ public class CalendarRangeFocusTests
             r =>
                 r.Op == "DrawRoundedRect"
                 && r.Color == halo
-                && r.Thickness == tokens.FocusHaloWidth
+                && r.Thickness == ThemeTokens.FocusHaloWidth
                 && r.X == fx - 2f
                 && r.Y == fy - 2f
         );
@@ -586,7 +586,7 @@ public class CalendarRangeFocusTests
 
         var ctx = Render(cal);
         var tokens = ThemeManager.Current;
-        var halo = tokens.Primary.Base.WithAlpha((byte)(255 * tokens.FocusHaloAlpha));
+        var halo = tokens.Primary.Base.WithAlpha((byte)(255 * ThemeTokens.FocusHaloAlpha));
 
         Assert.DoesNotContain(ctx.Rects, r => r.Color == halo);
     }

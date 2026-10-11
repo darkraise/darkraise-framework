@@ -721,7 +721,7 @@ public class TagsInputTests
         t.GhostForTest.IsFocusVisible = true;
         var ring = t.CurrentBoxStyle.FocusRing;
         Assert.NotNull(ring);
-        Assert.Equal(tk.Primary.Base.WithAlpha((byte)(255 * tk.FocusHaloAlpha)), ring!.Value.Color);
-        Assert.Equal(tk.FocusHaloWidth, ring.Value.Width);
+        Assert.Equal(tk.Primary.Base.WithAlpha((byte)(255 * ThemeTokens.FocusHaloAlpha)), ring!.Value.Color);
+        Assert.Equal(ThemeTokens.FocusHaloWidth, ring.Value.Width);
     }
 }

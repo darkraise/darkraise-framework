@@ -964,12 +964,12 @@ public abstract partial class Control : IDisposable
     private float ResolveTransitionDurationMs(StateChangeKind kind) =>
         kind switch
         {
-            StateChangeKind.HoverIn => Tokens.MotionMicroMs,
-            StateChangeKind.HoverOut => Tokens.HoverOutMs,
+            StateChangeKind.HoverIn => ThemeTokens.MotionMicroMs,
+            StateChangeKind.HoverOut => ThemeTokens.HoverOutMs,
             StateChangeKind.PressIn => 0f,
-            StateChangeKind.PressOut => Tokens.MotionMicroMs,
-            StateChangeKind.Toggle => Tokens.MotionStateMs,
-            _ => Tokens.MotionStateMs,
+            StateChangeKind.PressOut => ThemeTokens.MotionMicroMs,
+            StateChangeKind.Toggle => ThemeTokens.MotionStateMs,
+            _ => ThemeTokens.MotionStateMs,
         };
 
     // ── HWND Lifecycle ──
@@ -1616,7 +1616,7 @@ public abstract partial class Control : IDisposable
         OwnerWindow?.PerformLayout();
     }
 
-    protected ThemeTokens Tokens => ThemeManager.Current;
+    protected static ThemeTokens Tokens => ThemeManager.Current;
     protected ThemeRenderer Renderer => ThemeRenderer.Instance;
 
     /// <summary>

@@ -542,13 +542,13 @@ public class CheckBox : Control, IFrameTickable
     }
 
     // selection.md:51-54 — 150ms Entrance forward (unchecked -> checked/indeterminate), 90ms
-    // (MotionStateMs * MotionExitFactor) Exit reverse. Tokens.MotionStateMs already clamps to 0
+    // (MotionStateMs * MotionExitFactor) Exit reverse. ThemeTokens.MotionStateMs already clamps to 0
     // under reduced motion, so a duration <= 0 here settles on the very next tick for free.
     private void TickAnimation(float deltaMs)
     {
         double target = CheckTarget;
         bool forward = target >= 1.0;
-        float duration = forward ? Tokens.MotionStateMs : Tokens.MotionStateMs * Tokens.MotionExitFactor;
+        float duration = forward ? ThemeTokens.MotionStateMs : ThemeTokens.MotionStateMs * ThemeTokens.MotionExitFactor;
 
         _checkElapsedMs += deltaMs;
         float raw = duration <= 0f ? 1f : MathF.Min(1f, _checkElapsedMs / duration);

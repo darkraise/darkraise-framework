@@ -26,7 +26,7 @@ public class MenuPopupMotionTests
     {
         var popup = NewPopup([Leaf("A")]);
         var tokens = ThemeManager.Current;
-        Assert.Equal(tokens.MotionOpenMs, popup.EnterDurationMsForTest);
+        Assert.Equal(ThemeTokens.MotionOpenMs, popup.EnterDurationMsForTest);
     }
 
     [Fact]
@@ -34,7 +34,7 @@ public class MenuPopupMotionTests
     {
         var popup = NewPopup([Leaf("A")]);
         var tokens = ThemeManager.Current;
-        Assert.Equal(tokens.MotionOpenMs * tokens.MotionExitFactor, popup.ExitDurationMsForTest);
+        Assert.Equal(ThemeTokens.MotionOpenMs * ThemeTokens.MotionExitFactor, popup.ExitDurationMsForTest);
     }
 
     [Fact]

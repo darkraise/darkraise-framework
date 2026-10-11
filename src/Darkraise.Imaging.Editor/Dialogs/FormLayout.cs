@@ -25,7 +25,7 @@ public static class FormLayout
             widest = Math.Max(widest, (int)MathF.Ceiling(measured.Width));
         }
         // An explicit LabelWidth adds no gap after the label (Field.ResolveLabelColumnWidth), so it is built in.
-        int width = widest + tokens.FormLabelGap;
+        int width = widest + ThemeTokens.FormLabelGap;
         foreach (var field in fields)
         {
             field.Orientation = Orientation.Horizontal;

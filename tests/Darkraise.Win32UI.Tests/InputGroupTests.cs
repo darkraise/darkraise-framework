@@ -79,8 +79,8 @@ public class InputGroupTests
         var t = ThemeManager.Current;
         var ring = g.CurrentBoxStyle.FocusRing;
         Assert.NotNull(ring);
-        Assert.Equal(t.Primary.Base.WithAlpha((byte)(255 * t.FocusHaloAlpha)), ring!.Value.Color);
-        Assert.Equal(t.FocusHaloWidth, ring.Value.Width);
+        Assert.Equal(t.Primary.Base.WithAlpha((byte)(255 * ThemeTokens.FocusHaloAlpha)), ring!.Value.Color);
+        Assert.Equal(ThemeTokens.FocusHaloWidth, ring.Value.Width);
         Assert.Null(ring.Value.InnerColor); // the shell border IS the 1px outline
 
         // The router's same-control reconcile flips IsFocusVisible WITHOUT focus events — the

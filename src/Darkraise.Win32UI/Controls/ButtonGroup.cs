@@ -3,6 +3,7 @@ namespace Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 /// <summary>
 /// This segment's position in a fused <see cref="ButtonGroup"/> row (Task 7.1, A-17) — drives
@@ -163,7 +164,7 @@ public class ButtonGroup : Panel
         // disabled segment's 45% dim has to be folded into the hairline by hand or it would pop out
         // of the dimmed pair at full strength.
         if (!left.Enabled || !right.Enabled)
-            color = color.WithAlpha((byte)(color.A * Tokens.DisabledOpacity));
+            color = color.WithAlpha((byte)(color.A * ThemeTokens.DisabledOpacity));
 
         // +0.5 centres a 1px stroke on the shared column so the hairline lands on the pixel grid
         // instead of straddling two columns.

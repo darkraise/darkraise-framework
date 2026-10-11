@@ -270,12 +270,12 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
     private float? _closeDurationMsOverride;
 
     /// <summary>
-    /// Enter animation duration. Defaults live to the §7 dialog tempo (<c>Tokens.MotionExpressiveMs</c>)
+    /// Enter animation duration. Defaults live to the §7 dialog tempo (<c>ThemeTokens.MotionExpressiveMs</c>)
     /// until a consumer sets it explicitly, which then wins.
     /// </summary>
     public System.TimeSpan OpenDuration
     {
-        get => System.TimeSpan.FromMilliseconds(_openDurationMsOverride ?? Tokens.MotionExpressiveMs);
+        get => System.TimeSpan.FromMilliseconds(_openDurationMsOverride ?? ThemeTokens.MotionExpressiveMs);
         set => _openDurationMsOverride = (float)value.TotalMilliseconds;
     }
 
@@ -285,7 +285,10 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
     /// </summary>
     public System.TimeSpan CloseDuration
     {
-        get => System.TimeSpan.FromMilliseconds(_closeDurationMsOverride ?? Tokens.MotionExpressiveMs * Tokens.MotionExitFactor);
+        get =>
+            System.TimeSpan.FromMilliseconds(
+                _closeDurationMsOverride ?? ThemeTokens.MotionExpressiveMs * ThemeTokens.MotionExitFactor
+            );
         set => _closeDurationMsOverride = (float)value.TotalMilliseconds;
     }
 
@@ -664,7 +667,7 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
     {
         // Painted at full strength; the node-level Opacity (driven by the open
         // progress) fades the whole dialog — backdrop included — as one unit.
-        var scrim = Tokens.ScrimModalBackdrop;
+        var scrim = ThemeTokens.ScrimModalBackdrop;
         if (BackdropBlur > 0)
             ctx.FillRoundedRectBackdropBlur(0, 0, Width, Height, Graphics.CornerRadius.Zero, BackdropBlur, scrim);
         else

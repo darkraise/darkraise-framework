@@ -449,7 +449,7 @@ public class CodeDisplayFindReplaceBarTests
     [Fact]
     public void ReducedMotion_SnapsInsteadOfAnimating()
     {
-        using var scope = new MotionSettingsScope(enabled: false); // Tokens.MotionOpenMs clamps to 0
+        using var scope = new MotionSettingsScope(enabled: false); // ThemeTokens.MotionOpenMs clamps to 0
         var cd = Editor("abc");
         cd.ShowFindBar();
         cd.TickFrameForTest(1f); // a single, tiny tick is enough when durations clamp to 0

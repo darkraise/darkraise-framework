@@ -93,9 +93,9 @@ internal static class VisualTreeRenderer
     {
         float opacity = node.Opacity * style.Opacity;
         if (!node.Enabled)
-            opacity *= ThemeManager.Current.DisabledOpacity;
+            opacity *= ThemeTokens.DisabledOpacity;
         else if (node.IsReadOnlyVisual)
-            opacity *= ThemeManager.Current.ReadOnlyOpacity;
+            opacity *= ThemeTokens.ReadOnlyOpacity;
         return opacity;
     }
 

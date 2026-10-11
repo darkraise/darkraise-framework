@@ -72,7 +72,7 @@ public class AccordionFillTests
         filler.OwnerWindow = WireWindow();
 
         filler.IsOpen = false;
-        Tick(filler, ThemeManager.Current.MotionOpenMs * ThemeManager.Current.MotionExitFactor / 2f);
+        Tick(filler, ThemeTokens.MotionOpenMs * ThemeTokens.MotionExitFactor / 2f);
         acc.PerformLayout();
 
         int gap = ThemeManager.Current.SpacingXs;
@@ -101,7 +101,7 @@ public class AccordionFillTests
         int gap = ThemeManager.Current.SpacingXs;
 
         b.IsOpen = false;
-        float step = ThemeManager.Current.MotionOpenMs * ThemeManager.Current.MotionExitFactor / 5f;
+        float step = ThemeTokens.MotionOpenMs * ThemeTokens.MotionExitFactor / 5f;
         for (int i = 0; i < 5; i++)
         {
             Tick(b, step);
@@ -125,7 +125,7 @@ public class AccordionFillTests
         filler.OwnerWindow = WireWindow();
 
         filler.IsOpen = false;
-        float step = ThemeManager.Current.MotionOpenMs * ThemeManager.Current.MotionExitFactor / 4f;
+        float step = ThemeTokens.MotionOpenMs * ThemeTokens.MotionExitFactor / 4f;
         for (int i = 0; i < 3; i++)
         {
             Tick(filler, step);

@@ -347,7 +347,7 @@ internal sealed class CurveEditorControl : Control
         PaintPoints(ctx, contentArea, points);
     }
 
-    private void PaintGrid(IDrawingContext ctx, Rectangle area)
+    private static void PaintGrid(IDrawingContext ctx, Rectangle area)
     {
         for (int i = 1; i < 4; i++)
         {
@@ -358,10 +358,10 @@ internal sealed class CurveEditorControl : Control
         }
     }
 
-    private void PaintIdentityDiagonal(IDrawingContext ctx, Rectangle area) =>
+    private static void PaintIdentityDiagonal(IDrawingContext ctx, Rectangle area) =>
         ctx.DrawLine(area.X, area.Bottom, area.Right, area.Y, Tokens.Border);
 
-    private void PaintSpline(IDrawingContext ctx, Rectangle area, IReadOnlyList<(CurvePointId Id, PointD Position)> points)
+    private static void PaintSpline(IDrawingContext ctx, Rectangle area, IReadOnlyList<(CurvePointId Id, PointD Position)> points)
     {
         if (points.Count < 2 || area.Width < 2)
             return;

@@ -286,13 +286,13 @@ public class ThemeTokenTests
     {
         ThemeManager.Initialize(theme);
         var t = ThemeManager.Current;
-        Assert.Equal(0.45f, t.DisabledOpacity);
-        Assert.Equal(0.72f, t.ReadOnlyOpacity);
-        Assert.Equal(0.25f, t.FocusHaloAlpha);
-        Assert.Equal(3f, t.FocusHaloWidth);
-        Assert.Equal("Cascadia Mono", t.FontFamilyMono);
-        Assert.Equal(6, t.FormLabelGap);
-        Assert.Equal(9999, t.RadiusPill);
+        Assert.Equal(0.45f, ThemeTokens.DisabledOpacity);
+        Assert.Equal(0.72f, ThemeTokens.ReadOnlyOpacity);
+        Assert.Equal(0.25f, ThemeTokens.FocusHaloAlpha);
+        Assert.Equal(3f, ThemeTokens.FocusHaloWidth);
+        Assert.Equal("Cascadia Mono", ThemeTokens.FontFamilyMono);
+        Assert.Equal(6, ThemeTokens.FormLabelGap);
+        Assert.Equal(9999, ThemeTokens.RadiusPill);
     }
 
     [Theory]
@@ -305,10 +305,10 @@ public class ThemeTokenTests
         // to the literals they replaced.
         ThemeManager.Initialize(theme);
         var t = ThemeManager.Current;
-        Assert.Equal(new Color(0, 0, 0, 100), t.ScrimOwnerDim);
-        Assert.Equal(new Color(0, 0, 0, 110), t.ScrimModalBackdrop);
-        Assert.Equal(new Color(0, 0, 0, 120), t.ScrimMediaHover);
-        Assert.Equal(new Color(0, 0, 0, 70), t.ScrimMediaRest);
+        Assert.Equal(new Color(0, 0, 0, 100), ThemeTokens.ScrimOwnerDim);
+        Assert.Equal(new Color(0, 0, 0, 110), ThemeTokens.ScrimModalBackdrop);
+        Assert.Equal(new Color(0, 0, 0, 120), ThemeTokens.ScrimMediaHover);
+        Assert.Equal(new Color(0, 0, 0, 70), ThemeTokens.ScrimMediaRest);
     }
 
     [Fact]
@@ -317,7 +317,7 @@ public class ThemeTokenTests
         // RadiusTokens.Pill is the single written 9999; ThemeTokens.RadiusPill re-exposes it and
         // the Pill axis' Button radius resolves from the same constant.
         ThemeManager.Initialize();
-        Assert.Equal(RadiusTokens.Pill, ThemeManager.Current.RadiusPill);
+        Assert.Equal(RadiusTokens.Pill, ThemeTokens.RadiusPill);
         Assert.Equal(RadiusTokens.Pill, RadiusTokens.Get(Radius.Pill).Button);
     }
 
@@ -328,13 +328,13 @@ public class ThemeTokenTests
     {
         ThemeManager.Initialize(theme);
         var t = ThemeManager.Current;
-        Assert.Equal(90f, t.MotionMicroMs);
-        Assert.Equal(150f, t.MotionStateMs);
-        Assert.Equal(180f, t.MotionOpenMs);
-        Assert.Equal(240f, t.MotionExpressiveMs);
-        Assert.Equal(320f, t.MotionLargeMs);
-        Assert.Equal(140f, t.HoverOutMs);
-        Assert.Equal(0.6f, t.MotionExitFactor);
+        Assert.Equal(90f, ThemeTokens.MotionMicroMs);
+        Assert.Equal(150f, ThemeTokens.MotionStateMs);
+        Assert.Equal(180f, ThemeTokens.MotionOpenMs);
+        Assert.Equal(240f, ThemeTokens.MotionExpressiveMs);
+        Assert.Equal(320f, ThemeTokens.MotionLargeMs);
+        Assert.Equal(140f, ThemeTokens.HoverOutMs);
+        Assert.Equal(0.6f, ThemeTokens.MotionExitFactor);
     }
 
     [Theory]
@@ -345,14 +345,14 @@ public class ThemeTokenTests
         using var scope = new MotionSettingsScope(false);
         ThemeManager.Initialize(theme);
         var t = ThemeManager.Current;
-        Assert.Equal(0f, t.MotionMicroMs);
-        Assert.Equal(0f, t.MotionStateMs);
-        Assert.Equal(0f, t.MotionOpenMs);
-        Assert.Equal(0f, t.MotionExpressiveMs);
-        Assert.Equal(0f, t.MotionLargeMs);
-        Assert.Equal(0f, t.HoverOutMs);
+        Assert.Equal(0f, ThemeTokens.MotionMicroMs);
+        Assert.Equal(0f, ThemeTokens.MotionStateMs);
+        Assert.Equal(0f, ThemeTokens.MotionOpenMs);
+        Assert.Equal(0f, ThemeTokens.MotionExpressiveMs);
+        Assert.Equal(0f, ThemeTokens.MotionLargeMs);
+        Assert.Equal(0f, ThemeTokens.HoverOutMs);
         // MotionExitFactor is a ratio, not a duration — it stays 0.6 (0ms * 0.6 = 0ms is still correct).
-        Assert.Equal(0.6f, t.MotionExitFactor);
+        Assert.Equal(0.6f, ThemeTokens.MotionExitFactor);
     }
 
     [Fact]

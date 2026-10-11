@@ -1199,7 +1199,7 @@ internal static class ContainerDemos
                 DotGrowSnippet,
                 new Label
                 {
-                    // The grow is a fixed 90ms micro fade (Tokens.MotionMicroMs) — independent of
+                    // The grow is a fixed 90ms micro fade (ThemeTokens.MotionMicroMs) — independent of
                     // TransitionDuration below — so a slower slide gives the eye time to catch the
                     // dot's own transition without also slowing the grow itself.
                     Text =

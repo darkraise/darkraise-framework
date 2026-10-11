@@ -538,7 +538,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             // SelectionVariant recolours the shared 14% recipe (T-2.6); Default/Custom resolve no
             // ColorSet and fall back to the constant SelectionFill, keeping the neutral look intact.
             var fill = SelectionVariant.Colors(Tokens) is { } variantSet
-                ? Tokens.SelectionFillFor(variantSet)
+                ? ThemeTokens.SelectionFillFor(variantSet)
                 : Tokens.SelectionFill;
             ctx.FillRoundedRect(contentArea.X, nodeY, w - reserve, itemHeight, SelectionRadius, fill);
         }
@@ -1360,7 +1360,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         if (animate && anchor >= 0 && CanReveal())
         {
             int count = nowExpanded ? _flatNodes.Count - before : departed.Count;
-            float duration = nowExpanded ? Tokens.MotionOpenMs : Tokens.MotionOpenMs * Tokens.MotionExitFactor;
+            float duration = nowExpanded ? ThemeTokens.MotionOpenMs : ThemeTokens.MotionOpenMs * ThemeTokens.MotionExitFactor;
             _reveal.Start(nowExpanded, anchor, count, departed, duration);
             if (_reveal.IsLive)
             {

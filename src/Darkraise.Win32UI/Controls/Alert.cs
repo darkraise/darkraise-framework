@@ -87,7 +87,7 @@ public class Alert : Panel
         if (_variant.FixedGlyph() is { } icon && _variant.Colors(Tokens) is { } set)
         {
             float iconY = contentArea.Y + (TitleRowHeight - IconSize) / 2f;
-            IconPainter.Stroke(ctx, icon, contentArea.X, iconY, IconSize, Tokens.SubtleForegroundFor(set));
+            IconPainter.Stroke(ctx, icon, contentArea.X, iconY, IconSize, ThemeTokens.SubtleForegroundFor(set));
             float reserve = IconSize + Tokens.SpacingMd;
             textX += reserve;
             textW -= reserve;

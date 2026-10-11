@@ -717,10 +717,10 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     /// <summary>Monospace font family (default <see cref="ThemeTokens.FontFamilyMono"/>).</summary>
     public string FontFamily
     {
-        get => _fontFamily ?? Tokens.FontFamilyMono;
+        get => _fontFamily ?? ThemeTokens.FontFamilyMono;
         set
         {
-            value = string.IsNullOrWhiteSpace(value) ? Tokens.FontFamilyMono : value;
+            value = string.IsNullOrWhiteSpace(value) ? ThemeTokens.FontFamilyMono : value;
             if (_fontFamily == value)
                 return;
             _fontFamily = value;
@@ -1055,8 +1055,8 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     // immediately to whatever popup is mid-flight.
     private bool TickPopupMotions(float deltaMs)
     {
-        float enterMs = Tokens.MotionStateMs;
-        float exitMs = enterMs * Tokens.MotionExitFactor;
+        float enterMs = ThemeTokens.MotionStateMs;
+        float exitMs = enterMs * ThemeTokens.MotionExitFactor;
 
         if (_completionMotion.Tick(deltaMs, enterMs, exitMs))
             _completionItems = [];
@@ -1074,10 +1074,10 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
         if (_diffPeekMotion.Tick(deltaMs, enterMs, exitMs))
             _peekLine = -1;
 
-        // code.md:132 — the find bar Slides 180ms in / ~110ms out (Tokens.MotionOpenMs / MotionExitFactor),
+        // code.md:132 — the find bar Slides 180ms in / ~110ms out (ThemeTokens.MotionOpenMs / MotionExitFactor),
         // NOT the shared 150ms/90ms enterMs/exitMs the six popups above use.
-        float barEnterMs = Tokens.MotionOpenMs;
-        float barExitMs = barEnterMs * Tokens.MotionExitFactor;
+        float barEnterMs = ThemeTokens.MotionOpenMs;
+        float barExitMs = barEnterMs * ThemeTokens.MotionExitFactor;
         if (_findBarMotion.Tick(deltaMs, barEnterMs, barExitMs) && _findBar is not null)
             _findBar.Visible = false;
 

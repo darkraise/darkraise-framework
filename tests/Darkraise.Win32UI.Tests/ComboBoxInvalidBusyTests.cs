@@ -63,7 +63,7 @@ public class ComboBoxInvalidBusyTests
 
         var ring = cb.CurrentBoxStyle.FocusRing;
         Assert.NotNull(ring);
-        Assert.Equal(t.Destructive.Base.WithAlpha((byte)(255 * t.FocusHaloAlpha)), ring!.Value.Color);
+        Assert.Equal(t.Destructive.Base.WithAlpha((byte)(255 * ThemeTokens.FocusHaloAlpha)), ring!.Value.Color);
     }
 
     [Fact]
@@ -183,8 +183,8 @@ public class ComboBoxInvalidBusyTests
         // D8: the SAME opacity layer as disabled, but at the lighter ReadOnlyOpacity constant — calmer
         // than the full-opacity enabled ink (border + chevron both paint through this one push), yet
         // distinctly stronger than DisabledOpacity's fade.
-        Assert.Contains(ctx.OpacityPushes, o => MathF.Abs(o - t.ReadOnlyOpacity) < 0.001f);
-        Assert.DoesNotContain(ctx.OpacityPushes, o => MathF.Abs(o - t.DisabledOpacity) < 0.001f);
+        Assert.Contains(ctx.OpacityPushes, o => MathF.Abs(o - ThemeTokens.ReadOnlyOpacity) < 0.001f);
+        Assert.DoesNotContain(ctx.OpacityPushes, o => MathF.Abs(o - ThemeTokens.DisabledOpacity) < 0.001f);
     }
 
     [Fact]

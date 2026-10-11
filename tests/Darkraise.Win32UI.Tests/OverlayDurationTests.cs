@@ -6,7 +6,7 @@ using Darkraise.Win32UI.Theming;
 
 /// <summary>
 /// Task 5.2a (M-29): the §7 overlay duration table. Every surface here resolves its enter/exit
-/// durations from the live motion tokens (<c>Tokens.MotionOpenMs</c>/<c>MotionExpressiveMs</c>/
+/// durations from the live motion tokens (<c>ThemeTokens.MotionOpenMs</c>/<c>MotionExpressiveMs</c>/
 /// <c>MotionLargeMs</c> × <c>MotionExitFactor</c>) rather than a hardcoded literal, and reads them
 /// at animation time rather than snapshotting at construction — every assertion below re-reads
 /// <see cref="ThemeManager.Current"/> live so a token change would be reflected immediately.
@@ -24,14 +24,14 @@ public class OverlayDurationTests
     public void Popover_OpenDuration_MatchesMotionOpenToken()
     {
         var popover = new Popover();
-        Assert.Equal(Tokens.MotionOpenMs, popover.OpenDurationMsForTest);
+        Assert.Equal(ThemeTokens.MotionOpenMs, popover.OpenDurationMsForTest);
     }
 
     [Fact]
     public void Popover_CloseDuration_MatchesMotionOpenTimesExitFactor()
     {
         var popover = new Popover();
-        Assert.Equal(Tokens.MotionOpenMs * Tokens.MotionExitFactor, popover.CloseDurationMsForTest);
+        Assert.Equal(ThemeTokens.MotionOpenMs * ThemeTokens.MotionExitFactor, popover.CloseDurationMsForTest);
     }
 
     // ── HoverCard: inherits Popover's durations verbatim (its overrides are gone) ──
@@ -51,14 +51,14 @@ public class OverlayDurationTests
     public void ModalDialog_OpenDuration_DefaultsToMotionExpressiveToken()
     {
         var dialog = new ModalDialog();
-        Assert.Equal(Tokens.MotionExpressiveMs, dialog.OpenDuration.TotalMilliseconds);
+        Assert.Equal(ThemeTokens.MotionExpressiveMs, dialog.OpenDuration.TotalMilliseconds);
     }
 
     [Fact]
     public void ModalDialog_CloseDuration_DefaultsToMotionExpressiveTimesExitFactor()
     {
         var dialog = new ModalDialog();
-        Assert.Equal(Tokens.MotionExpressiveMs * Tokens.MotionExitFactor, dialog.CloseDuration.TotalMilliseconds);
+        Assert.Equal(ThemeTokens.MotionExpressiveMs * ThemeTokens.MotionExitFactor, dialog.CloseDuration.TotalMilliseconds);
     }
 
     [Fact]
@@ -69,7 +69,7 @@ public class OverlayDurationTests
         Assert.Equal(999, dialog.OpenDuration.TotalMilliseconds);
 
         dialog.ResetOpenDurationForTest();
-        Assert.Equal(Tokens.MotionExpressiveMs, dialog.OpenDuration.TotalMilliseconds);
+        Assert.Equal(ThemeTokens.MotionExpressiveMs, dialog.OpenDuration.TotalMilliseconds);
     }
 
     [Fact]
@@ -80,7 +80,7 @@ public class OverlayDurationTests
         Assert.Equal(999, dialog.CloseDuration.TotalMilliseconds);
 
         dialog.ResetCloseDurationForTest();
-        Assert.Equal(Tokens.MotionExpressiveMs * Tokens.MotionExitFactor, dialog.CloseDuration.TotalMilliseconds);
+        Assert.Equal(ThemeTokens.MotionExpressiveMs * ThemeTokens.MotionExitFactor, dialog.CloseDuration.TotalMilliseconds);
     }
 
     // ── Drawer / Sheet ──
@@ -89,14 +89,14 @@ public class OverlayDurationTests
     public void Drawer_OpenDuration_DefaultsToMotionExpressiveToken()
     {
         var drawer = new Drawer();
-        Assert.Equal(Tokens.MotionExpressiveMs, drawer.OpenDuration.TotalMilliseconds);
+        Assert.Equal(ThemeTokens.MotionExpressiveMs, drawer.OpenDuration.TotalMilliseconds);
     }
 
     [Fact]
     public void Drawer_CloseDuration_DefaultsToMotionExpressiveTimesExitFactor()
     {
         var drawer = new Drawer();
-        Assert.Equal(Tokens.MotionExpressiveMs * Tokens.MotionExitFactor, drawer.CloseDuration.TotalMilliseconds);
+        Assert.Equal(ThemeTokens.MotionExpressiveMs * ThemeTokens.MotionExitFactor, drawer.CloseDuration.TotalMilliseconds);
     }
 
     [Fact]
@@ -107,7 +107,7 @@ public class OverlayDurationTests
         Assert.Equal(999, drawer.OpenDuration.TotalMilliseconds);
 
         drawer.ResetOpenDurationForTest();
-        Assert.Equal(Tokens.MotionExpressiveMs, drawer.OpenDuration.TotalMilliseconds);
+        Assert.Equal(ThemeTokens.MotionExpressiveMs, drawer.OpenDuration.TotalMilliseconds);
     }
 
     [Fact]
@@ -116,11 +116,11 @@ public class OverlayDurationTests
         var drawer = new Drawer();
         var sheet = new Sheet();
 
-        Assert.Equal(Tokens.MotionExpressiveMs, drawer.OpenDuration.TotalMilliseconds);
-        Assert.Equal(Tokens.MotionExpressiveMs * Tokens.MotionExitFactor, drawer.CloseDuration.TotalMilliseconds);
+        Assert.Equal(ThemeTokens.MotionExpressiveMs, drawer.OpenDuration.TotalMilliseconds);
+        Assert.Equal(ThemeTokens.MotionExpressiveMs * ThemeTokens.MotionExitFactor, drawer.CloseDuration.TotalMilliseconds);
 
-        Assert.Equal(Tokens.MotionLargeMs, sheet.OpenDuration.TotalMilliseconds);
-        Assert.Equal(Tokens.MotionLargeMs * Tokens.MotionExitFactor, sheet.CloseDuration.TotalMilliseconds);
+        Assert.Equal(ThemeTokens.MotionLargeMs, sheet.OpenDuration.TotalMilliseconds);
+        Assert.Equal(ThemeTokens.MotionLargeMs * ThemeTokens.MotionExitFactor, sheet.CloseDuration.TotalMilliseconds);
     }
 
     [Fact]
@@ -131,7 +131,7 @@ public class OverlayDurationTests
         Assert.Equal(999, sheet.OpenDuration.TotalMilliseconds);
 
         sheet.ResetOpenDurationForTest();
-        Assert.Equal(Tokens.MotionLargeMs, sheet.OpenDuration.TotalMilliseconds);
+        Assert.Equal(ThemeTokens.MotionLargeMs, sheet.OpenDuration.TotalMilliseconds);
     }
 
     // ── Toast ──
@@ -144,8 +144,8 @@ public class OverlayDurationTests
     {
         var toast = Toast.Show(NewWindow(), "message", duration: System.TimeSpan.Zero);
         Assert.NotNull(toast);
-        Assert.Equal(Tokens.MotionExpressiveMs, toast!.OpenMsForTest);
-        Assert.Equal(Tokens.MotionExpressiveMs * Tokens.MotionExitFactor, toast.CloseMsForTest);
+        Assert.Equal(ThemeTokens.MotionExpressiveMs, toast!.OpenMsForTest);
+        Assert.Equal(ThemeTokens.MotionExpressiveMs * ThemeTokens.MotionExitFactor, toast.CloseMsForTest);
     }
 
     // Under reduced motion OpenMs/CloseMs clamp to 0, and a scheduler tick can legitimately carry
@@ -189,8 +189,8 @@ public class OverlayDurationTests
     public void NotificationBanner_Durations_MatchMotionOpenTokenAndExitFactor()
     {
         var banner = NotificationBanner.NewForTest();
-        Assert.Equal(Tokens.MotionOpenMs, banner.OpenMsForTest);
-        Assert.Equal(Tokens.MotionOpenMs * Tokens.MotionExitFactor, banner.CloseMsForTest);
+        Assert.Equal(ThemeTokens.MotionOpenMs, banner.OpenMsForTest);
+        Assert.Equal(ThemeTokens.MotionOpenMs * ThemeTokens.MotionExitFactor, banner.CloseMsForTest);
     }
 
     private static Darkraise.Win32UI.Controls.Window NewWindow() => new() { Width = 800, Height = 600 };

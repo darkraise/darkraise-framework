@@ -176,7 +176,7 @@ public class Banner : Panel
             BannerRounded.Sm => Tokens.RadiusSm,
             BannerRounded.Md => Tokens.RadiusMd,
             BannerRounded.Lg => Tokens.RadiusLg,
-            BannerRounded.Full => Tokens.RadiusPill,
+            BannerRounded.Full => ThemeTokens.RadiusPill,
             _ => Tokens.RadiusLg,
         };
 
@@ -230,7 +230,7 @@ public class Banner : Panel
 
         if (icon is { } kind)
         {
-            var iconColor = _variant.Colors(Tokens) is { } set ? Tokens.SubtleForegroundFor(set) : Tokens.ForegroundMuted;
+            var iconColor = _variant.Colors(Tokens) is { } set ? ThemeTokens.SubtleForegroundFor(set) : Tokens.ForegroundMuted;
             float iconY = contentArea.Y + (contentArea.Height - IconGlyph) / 2f;
             IconPainter.Stroke(ctx, kind, groupX, iconY, IconGlyph, iconColor);
         }

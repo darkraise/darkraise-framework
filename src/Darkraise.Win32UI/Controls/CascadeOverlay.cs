@@ -370,7 +370,7 @@ internal sealed class CascadeOverlay : ContainerControl, IFrameTickable
 
     void IFrameTickable.OnFrameTick(float deltaMs)
     {
-        float dur = Tokens.MotionStateMs;
+        float dur = ThemeTokens.MotionStateMs;
         _progress = dur <= 0f ? 1f : System.MathF.Min(1f, _progress + deltaMs / dur);
         _headerProgress = _progress; // one registration drives both the level slide and the header cross-fade
         ApplyFramePositions();

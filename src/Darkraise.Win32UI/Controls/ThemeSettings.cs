@@ -512,7 +512,7 @@ public class ThemeSettings : Panel
         {
             var col = new Panel
             {
-                Layout = new StackLayout(Orientation.Vertical, Tokens.FormLabelGap) { Align = StackAlign.Stretch },
+                Layout = new StackLayout(Orientation.Vertical, ThemeTokens.FormLabelGap) { Align = StackAlign.Stretch },
                 Surface = SurfaceLevel.None,
             };
             col.Add(NewInlineLabel(label));
@@ -672,7 +672,7 @@ public class ThemeSettings : Panel
             // Stacked: label on top, then a full-width [slider | value] row.
             var col = new Panel
             {
-                Layout = new StackLayout(Orientation.Vertical, Tokens.FormLabelGap) { Align = StackAlign.Stretch },
+                Layout = new StackLayout(Orientation.Vertical, ThemeTokens.FormLabelGap) { Align = StackAlign.Stretch },
                 Surface = SurfaceLevel.None,
             };
             col.Add(NewInlineLabel(label));

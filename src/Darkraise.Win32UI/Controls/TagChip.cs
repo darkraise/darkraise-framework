@@ -90,7 +90,7 @@ internal sealed class TagChip : Control, IFrameTickable
     private void BeginEnter()
     {
         var scheduler = OwnerWindow?.FrameScheduler;
-        if (scheduler is null || Tokens.MotionStateMs <= 0f)
+        if (scheduler is null || ThemeTokens.MotionStateMs <= 0f)
         {
             Opacity = 1f;
             return;
@@ -109,7 +109,7 @@ internal sealed class TagChip : Control, IFrameTickable
     {
         _motion = Motion.None; // cancel any in-flight enter/pulse — exit wins
         var scheduler = OwnerWindow?.FrameScheduler;
-        float duration = Tokens.MotionStateMs * Tokens.MotionExitFactor;
+        float duration = ThemeTokens.MotionStateMs * ThemeTokens.MotionExitFactor;
         if (scheduler is null || duration <= 0f)
         {
             onSettled();
@@ -139,7 +139,7 @@ internal sealed class TagChip : Control, IFrameTickable
         _motion = Motion.Pulsing;
         InvalidateBoxStyle(animate: false);
         // Unlike BeginEnter/BeginExit's headless shortcut, register whenever a scheduler exists even
-        // under reduced motion (Tokens.MotionStateMs <= 0) — TickPulse then settles on the very first
+        // under reduced motion (ThemeTokens.MotionStateMs <= 0) — TickPulse then settles on the very first
         // real tick "for free" (CheckBox's precedent), rather than skipping the flash outright.
         if (OwnerWindow?.FrameScheduler is { } scheduler)
         {
@@ -175,7 +175,7 @@ internal sealed class TagChip : Control, IFrameTickable
     private void TickEnter(float deltaMs)
     {
         _elapsedMs += deltaMs;
-        float duration = Tokens.MotionStateMs;
+        float duration = ThemeTokens.MotionStateMs;
         float raw = duration <= 0f ? 1f : MathF.Min(1f, _elapsedMs / duration);
         Opacity = Easing.Entrance(raw);
         if (raw >= 1f)
@@ -188,7 +188,7 @@ internal sealed class TagChip : Control, IFrameTickable
     private void TickExit(float deltaMs)
     {
         _elapsedMs += deltaMs;
-        float duration = Tokens.MotionStateMs * Tokens.MotionExitFactor;
+        float duration = ThemeTokens.MotionStateMs * ThemeTokens.MotionExitFactor;
         float raw = duration <= 0f ? 1f : MathF.Min(1f, _elapsedMs / duration);
         Opacity = 1f - Easing.Exit(raw);
         if (raw >= 1f)
@@ -204,7 +204,7 @@ internal sealed class TagChip : Control, IFrameTickable
     private void TickPulse(float deltaMs)
     {
         _elapsedMs += deltaMs;
-        if (_elapsedMs < Tokens.MotionStateMs)
+        if (_elapsedMs < ThemeTokens.MotionStateMs)
             return;
         _pulseActive = false;
         InvalidateBoxStyle(animate: false);

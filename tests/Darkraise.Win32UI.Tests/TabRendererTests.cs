@@ -525,7 +525,7 @@ public class TabRendererTests
             MakeRc(TwoTabs(), TwoBounds(), activeIndex: 0, hoverIndex: -1, focusIndex: 1)
         );
 
-        var halo = tokens.Primary.Base.WithAlpha((byte)(255 * tokens.FocusHaloAlpha));
+        var halo = tokens.Primary.Base.WithAlpha((byte)(255 * ThemeTokens.FocusHaloAlpha));
         Assert.Contains(ctx.Rects, r => r.Color.Equals(tokens.BorderFocus) && r.Thickness == 1f);
         Assert.Contains(ctx.Rects, r => r.Color.Equals(halo) && r.Thickness == 3f);
     }
@@ -540,7 +540,7 @@ public class TabRendererTests
             MakeRc(TwoTabs(), TwoBounds(), activeIndex: 0, hoverIndex: -1, focusIndex: 1)
         );
 
-        var halo = tokens.Primary.Base.WithAlpha((byte)(255 * tokens.FocusHaloAlpha));
+        var halo = tokens.Primary.Base.WithAlpha((byte)(255 * ThemeTokens.FocusHaloAlpha));
         Assert.Contains(ctx.Rects, r => r.Op == "DrawRectangle" && r.Color.Equals(tokens.BorderFocus) && r.Thickness == 1f);
         Assert.Contains(ctx.Rects, r => r.Op == "DrawRectangle" && r.Color.Equals(halo) && r.Thickness == 3f);
     }
@@ -555,7 +555,7 @@ public class TabRendererTests
             MakeRc(TwoTabs(), TwoBounds(), activeIndex: 0, hoverIndex: -1, focusIndex: 1)
         );
 
-        var halo = tokens.Primary.Base.WithAlpha((byte)(255 * tokens.FocusHaloAlpha));
+        var halo = tokens.Primary.Base.WithAlpha((byte)(255 * ThemeTokens.FocusHaloAlpha));
         Assert.Contains(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Color.Equals(tokens.BorderFocus) && r.Thickness == 1f);
         Assert.Contains(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Color.Equals(halo) && r.Thickness == 3f);
     }

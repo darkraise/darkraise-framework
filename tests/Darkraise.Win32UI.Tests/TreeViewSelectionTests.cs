@@ -358,7 +358,7 @@ public class TreeViewSelectionTests
         var ctx = Render(tree);
 
         var tokens = ThemeManager.Current;
-        var expected = tokens.SelectionFillFor(variant.Colors(tokens)!);
+        var expected = ThemeTokens.SelectionFillFor(variant.Colors(tokens)!);
         Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == expected);
     }
 
@@ -410,7 +410,7 @@ public class TreeViewSelectionTests
         var expected = variant.Colors(tokens)!.Base;
         var fill = Assert.Single(
             ctx.Rects,
-            r => r.Op == "FillRoundedRect" && r.Color == tokens.SelectionFillFor(variant.Colors(tokens)!)
+            r => r.Op == "FillRoundedRect" && r.Color == ThemeTokens.SelectionFillFor(variant.Colors(tokens)!)
         );
         var bar = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == expected);
         Assert.True(bar.W < fill.W, "the indicator bar must be much narrower than the full-width pill");

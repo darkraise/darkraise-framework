@@ -802,8 +802,8 @@ public class Calendar : Control, IFrameTickable
     private void PaintFocusRingOnFace(IDrawingContext ctx, ThemeTokens tokens, float x, float y, float size)
     {
         ctx.DrawRoundedRect(x, y, size, size, tokens.RadiusSm, tokens.BorderFocus, 1f);
-        var halo = tokens.Primary.Base.WithAlpha((byte)(255 * tokens.FocusHaloAlpha));
-        ctx.DrawRoundedRect(x - 2f, y - 2f, size + 4f, size + 4f, tokens.RadiusSm + 2f, halo, tokens.FocusHaloWidth);
+        var halo = tokens.Primary.Base.WithAlpha((byte)(255 * ThemeTokens.FocusHaloAlpha));
+        ctx.DrawRoundedRect(x - 2f, y - 2f, size + 4f, size + 4f, tokens.RadiusSm + 2f, halo, ThemeTokens.FocusHaloWidth);
     }
 
     private static Color Dim45(Color c) => c.WithAlpha((byte)(c.A * 0.45f));
@@ -1679,7 +1679,7 @@ public class Calendar : Control, IFrameTickable
 
     private void StartSelectionFade()
     {
-        if (Tokens.MotionMicroMs <= 0f)
+        if (ThemeTokens.MotionMicroMs <= 0f)
             return; // reduced motion snaps
         var scheduler = OwnerWindow?.FrameScheduler;
         if (scheduler is null)
@@ -1695,7 +1695,7 @@ public class Calendar : Control, IFrameTickable
         {
             if (!_selectionFadeActive)
                 return 1f;
-            float dur = Tokens.MotionMicroMs;
+            float dur = ThemeTokens.MotionMicroMs;
             return dur <= 0f ? 1f : Easing.Entrance(Math.Clamp(_selectionFadeElapsed / dur, 0f, 1f));
         }
     }
@@ -1714,7 +1714,7 @@ public class Calendar : Control, IFrameTickable
             return;
         }
         _selectionFadeElapsed += deltaMs;
-        float dur = Tokens.MotionMicroMs;
+        float dur = ThemeTokens.MotionMicroMs;
         if (dur <= 0f || _selectionFadeElapsed >= dur)
         {
             _selectionFadeActive = false;

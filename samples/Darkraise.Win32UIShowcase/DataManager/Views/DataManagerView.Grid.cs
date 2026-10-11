@@ -265,7 +265,7 @@ public sealed partial class DataManagerView
         var user = (User)c.RowItem;
         c.Context.DrawText(
             user.Email,
-            c.Tokens.FontFamilyMono,
+            ThemeTokens.FontFamilyMono,
             c.Tokens.FontSizeSmall,
             0,
             c.Tokens.ForegroundMuted,
@@ -298,7 +298,7 @@ public sealed partial class DataManagerView
         float chipX = c.Bounds.X + c.Padding;
         float chipY = c.Bounds.Y + (c.Bounds.Height - chipH) / 2f;
 
-        c.Context.FillRoundedRect(chipX, chipY, chipW, chipH, c.Tokens.RadiusPill, bg);
+        c.Context.FillRoundedRect(chipX, chipY, chipW, chipH, ThemeTokens.RadiusPill, bg);
         c.Context.DrawText(
             label,
             c.Tokens.FontFamily,

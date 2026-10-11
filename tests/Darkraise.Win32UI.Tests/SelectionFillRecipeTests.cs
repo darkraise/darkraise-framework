@@ -240,6 +240,6 @@ public class SelectionFillRecipeTests
     public void SelectionFillFor_Primary_EqualsSelectionFillToken()
     {
         var tokens = ThemeManager.Current;
-        Assert.Equal(tokens.SelectionFill, tokens.SelectionFillFor(tokens.Primary));
+        Assert.Equal(tokens.SelectionFill, ThemeTokens.SelectionFillFor(tokens.Primary));
     }
 }

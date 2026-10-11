@@ -21,7 +21,7 @@ public class KbdTests
         VisualTreeRenderer.Render(kbd, ctx, size.Width, size.Height);
 
         var text = Assert.Single(ctx.Texts);
-        Assert.Equal(ThemeManager.Current.FontFamilyMono, text.FontFamily);
+        Assert.Equal(ThemeTokens.FontFamilyMono, text.FontFamily);
     }
 
     [Fact]

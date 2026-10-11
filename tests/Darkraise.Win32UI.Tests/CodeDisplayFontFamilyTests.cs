@@ -17,7 +17,7 @@ public class CodeDisplayFontFamilyTests
     public void FontFamily_Default_IsFontFamilyMonoToken()
     {
         var cd = new CodeDisplay();
-        Assert.Equal(ThemeManager.Current.FontFamilyMono, cd.FontFamily);
+        Assert.Equal(ThemeTokens.FontFamilyMono, cd.FontFamily);
     }
 
     [Fact]
@@ -25,6 +25,6 @@ public class CodeDisplayFontFamilyTests
     {
         var cd = new CodeDisplay { FontFamily = "Custom Mono" };
         cd.FontFamily = "   ";
-        Assert.Equal(ThemeManager.Current.FontFamilyMono, cd.FontFamily);
+        Assert.Equal(ThemeTokens.FontFamilyMono, cd.FontFamily);
     }
 }

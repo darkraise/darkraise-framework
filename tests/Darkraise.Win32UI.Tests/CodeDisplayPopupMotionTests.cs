@@ -44,9 +44,9 @@ public class CodeDisplayPopupMotionTests
         return ctx;
     }
 
-    private static float EnterMs(CodeDisplay _) => ThemeManager.Current.MotionStateMs;
+    private static float EnterMs(CodeDisplay _) => ThemeTokens.MotionStateMs;
 
-    private static float ExitMs(CodeDisplay _) => ThemeManager.Current.MotionStateMs * ThemeManager.Current.MotionExitFactor;
+    private static float ExitMs(CodeDisplay _) => ThemeTokens.MotionStateMs * ThemeTokens.MotionExitFactor;
 
     // ── Completion ──
 

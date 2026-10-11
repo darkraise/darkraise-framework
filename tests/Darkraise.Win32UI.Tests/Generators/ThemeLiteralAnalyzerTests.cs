@@ -297,7 +297,7 @@ public class ThemeLiteralAnalyzerTests
                 public void Paint()
                 {
                     var fontFamily = ThemeManager.Current.FontFamily;
-                    var openDelay = System.TimeSpan.FromMilliseconds(ThemeManager.Current.MotionOpenMs);
+                    var openDelay = System.TimeSpan.FromMilliseconds(ThemeTokens.MotionOpenMs);
                 }
             }
             """;
