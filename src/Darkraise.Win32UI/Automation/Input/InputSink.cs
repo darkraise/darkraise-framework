@@ -17,7 +17,7 @@ internal class InputSink
     internal static InputSink Current { get; set; } = new();
 
     public virtual void SendInput(INPUT[] inputs) =>
-        NativeMethods.SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
+        _ = NativeMethods.SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
 
     public virtual void SetCursorPos(int x, int y) => NativeMethods.SetCursorPos(x, y);
 

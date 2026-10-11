@@ -276,8 +276,8 @@ public static class Clipboard
                 // First call: get the required buffer length (return value is char count, excl. null).
                 var needed = NativeMethods.DragQueryFileW(hDrop, i, null, 0);
                 var buf = new char[needed + 1];
-                NativeMethods.DragQueryFileW(hDrop, i, buf, (uint)buf.Length);
-                files[i] = new string(buf, 0, (int)needed);
+                var copied = NativeMethods.DragQueryFileW(hDrop, i, buf, (uint)buf.Length);
+                files[i] = new string(buf, 0, (int)copied);
             }
             return files;
         }

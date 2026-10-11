@@ -18,8 +18,8 @@ public readonly partial struct WindowHandle
             if (len <= 0)
                 return "";
             var buf = new char[len + 1];
-            NativeMethods.GetWindowTextW(_handle, buf, buf.Length);
-            return new string(buf, 0, len);
+            var copied = NativeMethods.GetWindowTextW(_handle, buf, buf.Length);
+            return new string(buf, 0, copied);
         }
     }
 
@@ -43,7 +43,7 @@ public readonly partial struct WindowHandle
         {
             try
             {
-                NativeMethods.GetWindowThreadProcessId(_handle, out var pid);
+                _ = NativeMethods.GetWindowThreadProcessId(_handle, out var pid);
                 if (pid == 0)
                     return "";
                 using var proc = SysDiagnostics.Process.GetProcessById((int)pid);
@@ -61,7 +61,7 @@ public readonly partial struct WindowHandle
     {
         get
         {
-            NativeMethods.GetWindowThreadProcessId(_handle, out var pid);
+            _ = NativeMethods.GetWindowThreadProcessId(_handle, out var pid);
             if (pid == 0)
                 return "";
             var hProc = NativeMethods.OpenProcess(NativeConstants.PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
@@ -85,7 +85,7 @@ public readonly partial struct WindowHandle
     {
         get
         {
-            NativeMethods.GetWindowThreadProcessId(_handle, out var pid);
+            _ = NativeMethods.GetWindowThreadProcessId(_handle, out var pid);
             return pid;
         }
     }
@@ -104,7 +104,7 @@ public readonly partial struct WindowHandle
         {
             if (IsNull)
                 return false;
-            NativeMethods.GetWindowThreadProcessId(_handle, out var pid);
+            _ = NativeMethods.GetWindowThreadProcessId(_handle, out var pid);
             if (pid == 0)
                 return false;
 

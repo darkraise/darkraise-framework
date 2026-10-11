@@ -289,8 +289,8 @@ internal static class InputDialogHelper
                         if (len > 0)
                         {
                             var buf = new char[len + 1];
-                            GetWindowTextW(editHwnd, buf, buf.Length);
-                            _resultValue = new string(buf, 0, len);
+                            var copied = GetWindowTextW(editHwnd, buf, buf.Length);
+                            _resultValue = new string(buf, 0, copied);
                         }
                         else
                         {

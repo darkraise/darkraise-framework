@@ -24,7 +24,7 @@ public static class ScreenCapture
         }
         finally
         {
-            NativeMethods.ReleaseDC(0, hdcScreen);
+            _ = NativeMethods.ReleaseDC(0, hdcScreen);
         }
     }
 
@@ -79,7 +79,7 @@ public static class ScreenCapture
         }
         finally
         {
-            NativeMethods.ReleaseDC(0, hdc);
+            _ = NativeMethods.ReleaseDC(0, hdc);
         }
     }
 
@@ -113,7 +113,7 @@ public static class ScreenCapture
         }
         finally
         {
-            NativeMethods.ReleaseDC(window.Handle, hdc);
+            _ = NativeMethods.ReleaseDC(window.Handle, hdc);
         }
     }
 
@@ -127,7 +127,7 @@ public static class ScreenCapture
         var hdcMem = NativeMethods.CreateCompatibleDC(hdc);
         if (hdcMem == 0)
         {
-            NativeMethods.ReleaseDC(0, hdc);
+            _ = NativeMethods.ReleaseDC(0, hdc);
             return ImageData.Empty;
         }
 
@@ -135,7 +135,7 @@ public static class ScreenCapture
         if (hBitmap == 0)
         {
             NativeMethods.DeleteDC(hdcMem);
-            NativeMethods.ReleaseDC(0, hdc);
+            _ = NativeMethods.ReleaseDC(0, hdc);
             return ImageData.Empty;
         }
 
@@ -163,6 +163,7 @@ public static class ScreenCapture
 
             var pixels = new uint[rect.Width * rect.Height];
             var pixelHandle = GCHandle.Alloc(pixels, GCHandleType.Pinned);
+            var copiedLines = 0;
             try
             {
                 // Create a sub-bitmap DC for the region
@@ -182,7 +183,7 @@ public static class ScreenCapture
                         rect.Top,
                         NativeConstants.SRCCOPY
                     );
-                    NativeMethods.GetDIBits(
+                    copiedLines = NativeMethods.GetDIBits(
                         hdcSub,
                         hSubBmp,
                         0,
@@ -205,6 +206,9 @@ public static class ScreenCapture
             }
 
             // Convert from BGRA to 0xAARRGGBB
+            if (copiedLines == 0)
+                return ImageData.Empty;
+
             ConvertBgraToArgb(pixels);
             return new ImageData(pixels, rect.Width, rect.Height);
         }
@@ -213,7 +217,7 @@ public static class ScreenCapture
             NativeMethods.SelectObject(hdcMem, hOld);
             NativeMethods.DeleteObject(hBitmap);
             NativeMethods.DeleteDC(hdcMem);
-            NativeMethods.ReleaseDC(0, hdc);
+            _ = NativeMethods.ReleaseDC(0, hdc);
         }
     }
 
@@ -253,9 +257,10 @@ public static class ScreenCapture
 
             var pixels = new uint[width * height];
             var handle = GCHandle.Alloc(pixels, GCHandleType.Pinned);
+            var copiedLines = 0;
             try
             {
-                NativeMethods.GetDIBits(
+                copiedLines = NativeMethods.GetDIBits(
                     hdcMem,
                     hBitmap,
                     0,
@@ -269,6 +274,9 @@ public static class ScreenCapture
             {
                 handle.Free();
             }
+
+            if (copiedLines == 0)
+                return ImageData.Empty;
 
             ConvertBgraToArgb(pixels);
             return new ImageData(pixels, width, height);
