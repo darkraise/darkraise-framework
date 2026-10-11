@@ -166,8 +166,8 @@ internal static class OrganicBodyCompactor
     private static GraphPoint RestPosition(
         OrganicBodyPlacementInput input,
         Dictionary<int, GraphPoint> positions,
-        IReadOnlyList<int> incident,
-        IReadOnlyList<bool> bidirectional,
+        List<int> incident,
+        bool[] bidirectional,
         int body
     )
     {
@@ -426,7 +426,7 @@ internal static class OrganicBodyCompactor
 
     private static bool RotationFailsAt(
         OrganicBodyPlacementInput input,
-        IReadOnlyDictionary<int, GraphPoint> positions,
+        Dictionary<int, GraphPoint> positions,
         IReadOnlyDictionary<int, OrganicBodyEdge> byId,
         int body
     )
@@ -891,13 +891,13 @@ internal static class OrganicBodyCompactor
 
     private static int HalfPlane(double x, double y) => y > 0d || (y == 0d && x >= 0d) ? 0 : 1;
 
-    private static bool CyclicEqual(IReadOnlyList<int> expected, IReadOnlyList<int> actual)
+    private static bool CyclicEqual(IReadOnlyList<int> expected, int[] actual)
     {
-        for (int start = 0; start < actual.Count; start++)
+        for (int start = 0; start < actual.Length; start++)
         {
             bool equal = true;
             for (int index = 0; index < expected.Count; index++)
-                equal &= expected[index] == actual[(start + index) % actual.Count];
+                equal &= expected[index] == actual[(start + index) % actual.Length];
             if (equal)
                 return true;
         }
@@ -1074,7 +1074,7 @@ internal static class OrganicBodyCompactor
 
         public int BoundsTests { get; private set; }
 
-        public IReadOnlyList<int> Query(GraphRect bounds)
+        public List<int> Query(GraphRect bounds)
         {
             var result = new List<int>();
             Query(_root, bounds, result);

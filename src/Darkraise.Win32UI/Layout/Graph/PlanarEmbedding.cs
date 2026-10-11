@@ -192,7 +192,7 @@ internal static class PlanarEmbedding
                     );
         }
 
-        public static IReadOnlyDictionary<int, IReadOnlyList<int>>? TryEmbed(int nodeCount, IReadOnlyList<PlanarEdge> edges)
+        public static StableDictionary<int, IReadOnlyList<int>>? TryEmbed(int nodeCount, IReadOnlyList<PlanarEdge> edges)
         {
             if (nodeCount > 2 && edges.Count > (3L * nodeCount) - 6)
                 return null;
@@ -201,7 +201,7 @@ internal static class PlanarEmbedding
             return state.Run();
         }
 
-        private IReadOnlyDictionary<int, IReadOnlyList<int>>? Run()
+        private StableDictionary<int, IReadOnlyList<int>>? Run()
         {
             for (int root = 0; root < _nodeCount; root++)
             {

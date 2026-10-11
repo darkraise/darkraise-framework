@@ -389,9 +389,9 @@ internal static class OrganicDecomposer
 
     private static FanSpan[] InferSpans(
         IReadOnlyList<LayoutNode> anchors,
-        IReadOnlyList<List<int>> outgoing,
-        IReadOnlyList<IReadOnlyList<int>> spokesOf,
-        IReadOnlyList<OrganicLayoutHint> hints
+        List<int>[] outgoing,
+        List<int>[] spokesOf,
+        OrganicLayoutHint[] hints
     )
     {
         var spans = new FanSpan[anchors.Count];
@@ -435,7 +435,7 @@ internal static class OrganicDecomposer
         IReadOnlyList<IReadOnlyList<int>> spokesOf,
         IReadOnlyList<int> spokeHubs,
         IReadOnlyList<List<int>> loops,
-        IReadOnlyList<int> publicBodyOfAnchor,
+        int[] publicBodyOfAnchor,
         int publicBodyCount
     )
     {
@@ -492,7 +492,7 @@ internal static class OrganicDecomposer
     /// A placement flow must own complete public bodies, so join those flows before body expansion.
     /// Components retain their earliest legacy flow and body first-occurrence order.
     /// </summary>
-    private static IReadOnlyList<OrganicFlowGroup> MergeFlowsByPublicBody(IReadOnlyList<List<int>> rawFlowBodies)
+    private static List<OrganicFlowGroup> MergeFlowsByPublicBody(List<List<int>> rawFlowBodies)
     {
         var parent = Enumerable.Range(0, rawFlowBodies.Count).ToArray();
 
@@ -551,18 +551,18 @@ internal static class OrganicDecomposer
 
     private static (int[] OwnerOf, IReadOnlyList<int> Sources) FindOwners(
         IReadOnlyList<int> nodes,
-        IReadOnlyList<List<int>> outgoing,
-        IReadOnlyList<List<int>> incoming,
-        IReadOnlyList<int> rank
+        List<int>[] outgoing,
+        List<int>[] incoming,
+        int[] rank
     )
     {
         const int Unseen = -1;
         const int Shared = -2;
-        var active = new bool[outgoing.Count];
+        var active = new bool[outgoing.Length];
         foreach (int node in nodes)
             active[node] = true;
-        var ownerOf = Enumerable.Repeat(Unseen, outgoing.Count).ToArray();
-        var inDegree = new int[outgoing.Count];
+        var ownerOf = Enumerable.Repeat(Unseen, outgoing.Length).ToArray();
+        var inDegree = new int[outgoing.Length];
         var ready = new SortedSet<(int Rank, int Node)>();
         var sources = new List<int>();
         foreach (int node in nodes)

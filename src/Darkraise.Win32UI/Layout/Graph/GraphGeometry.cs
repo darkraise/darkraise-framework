@@ -286,7 +286,7 @@ internal static class GraphGeometry
             ?? throw new InvalidOperationException("A Proper contact has no finite non-endpoint display representative.");
     }
 
-    private static IReadOnlyList<float> RepresentableNeighbourhood(float value)
+    private static List<float> RepresentableNeighbourhood(float value)
     {
         // Two steps are a proof-derived constant bound, not a routing search limit: even when
         // value is float.MaxValue (or -float.MaxValue), three finite values remain on each axis.

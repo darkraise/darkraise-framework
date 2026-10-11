@@ -315,7 +315,7 @@ internal static class OrganicIslandPacker
 
     private static OrganicIslandPackingItem[] OrderForPacking(
         IReadOnlyList<OrganicIslandPackingItem> islands,
-        IReadOnlyDictionary<int, int> layers,
+        Dictionary<int, int> layers,
         PackingOrder order
     ) =>
         islands
@@ -349,14 +349,14 @@ internal static class OrganicIslandPacker
         return byStableId != 0 ? byStableId : left.Id.CompareTo(right.Id);
     }
 
-    private static IReadOnlyDictionary<int, GraphPoint> PackLegacy(
-        IReadOnlyList<OrganicIslandPackingItem> islands,
+    private static Dictionary<int, GraphPoint> PackLegacy(
+        OrganicIslandPackingItem[] islands,
         float gapX,
         float gapY,
         OrganicIslandPackingMode mode
     )
     {
-        var boxes = new Dictionary<int, GraphRect>(islands.Count);
+        var boxes = new Dictionary<int, GraphRect>(islands.Length);
         float cursor = 0f;
         foreach (var island in islands)
         {
@@ -373,9 +373,9 @@ internal static class OrganicIslandPacker
 
     private static PackingAttempt PackAtWidth(
         IReadOnlyList<OrganicIslandPackingItem> all,
-        IReadOnlyList<OrganicIslandPackingItem> top,
+        OrganicIslandPackingItem[] top,
         IReadOnlyList<OrganicIslandPackingItem> normal,
-        IReadOnlyDictionary<int, int> layers,
+        Dictionary<int, int> layers,
         IReadOnlyList<OrganicIslandPackingPrecedence> precedence,
         float gapX,
         float gapY,
@@ -416,8 +416,8 @@ internal static class OrganicIslandPacker
             ribbonRowHeight = MathF.Max(ribbonRowHeight, island.Bounds.Height);
         }
 
-        float ribbonBottom = top.Count == 0 ? 0f : Add(cursorY, ribbonRowHeight);
-        float contentTop = top.Count == 0 ? 0f : Add(ribbonBottom, 2f * gapY);
+        float ribbonBottom = top.Length == 0 ? 0f : Add(cursorY, ribbonRowHeight);
+        float contentTop = top.Length == 0 ? 0f : Add(ribbonBottom, 2f * gapY);
         float nextY = contentTop;
         long rowComparisons = 0;
         long partitionProbes = 0;
@@ -531,7 +531,7 @@ internal static class OrganicIslandPacker
     }
 
     private static List<Row>? PartitionRows(
-        IReadOnlyList<OrganicIslandPackingItem> islands,
+        OrganicIslandPackingItem[] islands,
         float gapX,
         float gapY,
         float targetWidth,
@@ -542,7 +542,7 @@ internal static class OrganicIslandPacker
         // The first stable item is fixed in row zero, eliminating complementary duplicates.
         // MaxPartitionItems makes the 2^(C-1) search a compile-time constant (at most 512
         // probes per layer/width), while larger layers stay on the O(C log C) row set path.
-        int assignmentCount = 1 << Math.Max(0, islands.Count - 1);
+        int assignmentCount = 1 << Math.Max(0, islands.Length - 1);
         int bestAssignment = -1;
         double bestScore = double.PositiveInfinity;
         double occupiedArea = islands.Sum(item => (double)item.Bounds.Width * item.Bounds.Height);
@@ -556,7 +556,7 @@ internal static class OrganicIslandPacker
             int count0 = 0;
             int count1 = 0;
             bool valid = true;
-            for (int index = 0; index < islands.Count; index++)
+            for (int index = 0; index < islands.Length; index++)
             {
                 var island = islands[index];
                 bool secondRow = index > 0 && (assignment & (1 << (index - 1))) != 0;
@@ -596,7 +596,7 @@ internal static class OrganicIslandPacker
 
         var first = new Row(0);
         var second = new Row(1);
-        for (int index = 0; index < islands.Count; index++)
+        for (int index = 0; index < islands.Length; index++)
         {
             bool secondRow = index > 0 && (bestAssignment & (1 << (index - 1))) != 0;
             AddToRow(secondRow ? second : first, islands[index], gapX);
@@ -611,7 +611,7 @@ internal static class OrganicIslandPacker
         row.Items.Add(island);
     }
 
-    private static IReadOnlyDictionary<int, int> PrecedenceLayers(
+    private static Dictionary<int, int> PrecedenceLayers(
         IReadOnlyList<OrganicIslandPackingItem> islands,
         IReadOnlyList<OrganicIslandPackingPrecedence> precedence
     )
@@ -671,9 +671,9 @@ internal static class OrganicIslandPacker
     private static bool RepositoryOrdered(GraphRect before, GraphRect after) =>
         after.Y > before.Y || (after.Y == before.Y && after.X > before.X);
 
-    private static IReadOnlyDictionary<int, GraphPoint> ToTranslations(
+    private static Dictionary<int, GraphPoint> ToTranslations(
         IReadOnlyList<OrganicIslandPackingItem> islands,
-        IReadOnlyDictionary<int, GraphRect> boxes
+        Dictionary<int, GraphRect> boxes
     )
     {
         var translations = new Dictionary<int, GraphPoint>(islands.Count);

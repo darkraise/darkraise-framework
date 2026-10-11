@@ -69,6 +69,11 @@ public static class LayoutOrderRepair
         return false;
     }
 
+    /// <param name="positions">The positions to repair, keyed by node id.</param>
+    /// <param name="constraints">The order constraints to satisfy.</param>
+    /// <param name="rank">The node ids in rank order.</param>
+    /// <param name="unit">The spacing unit.</param>
+    /// <param name="repaired">The number of nodes moved.</param>
     /// <param name="rowStep">When given, a violator goes to the row below <c>before</c> — its top plus
     /// this much — instead of beside it, so a card of the same size does not land on top of it.</param>
     internal static bool Apply(

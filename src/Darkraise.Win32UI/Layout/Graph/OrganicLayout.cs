@@ -1240,7 +1240,7 @@ public sealed class OrganicLayout : IGraphLayout
     /// the finished drawing owes.</summary>
     private static bool IsRotationOnly(string failure) => failure.StartsWith("rotation at body ", StringComparison.Ordinal);
 
-    private static IReadOnlyList<LayoutRigidGroup> CreateRigidGroups(OrganicDecomposition decomposition, LayoutGraph graph)
+    private static LayoutRigidGroup[] CreateRigidGroups(OrganicDecomposition decomposition, LayoutGraph graph)
     {
         var islandOfBody = decomposition
             .Islands.SelectMany(island => island.Bodies.Select(body => (Body: body, Island: island.Id)))
@@ -1324,21 +1324,18 @@ public sealed class OrganicLayout : IGraphLayout
         return new LayoutGraph(nodes, edges, constraints);
     }
 
-    private static IReadOnlyList<LayoutRigidGroup> ConsumerRigidGroupOrder(
-        LayoutGraph graph,
-        IReadOnlyList<LayoutRigidGroup> groups
-    ) =>
+    private static LayoutRigidGroup[] ConsumerRigidGroupOrder(LayoutGraph graph, IReadOnlyList<LayoutRigidGroup> groups) =>
         groups
             .Select(group => group with { NodeIds = group.NodeIds.OrderBy(graph.IndexOf).ToArray() })
             .OrderBy(group => group.NodeIds.Min(id => graph.IndexOf(graph.AnchorOf(id))))
             .ThenBy(group => group.BodyId)
             .ToArray();
 
-    private static IReadOnlyDictionary<string, LayoutEdgeRoutingMetadata> CreateEdgeRoutingMetadata(
+    private static SortedDictionary<string, LayoutEdgeRoutingMetadata> CreateEdgeRoutingMetadata(
         LayoutGraph graph,
         OrganicDecomposition decomposition,
-        IReadOnlyDictionary<int, PlanarEmbeddingResult> embeddingByIsland,
-        IReadOnlyDictionary<string, GraphPoint> positions
+        Dictionary<int, PlanarEmbeddingResult> embeddingByIsland,
+        Dictionary<string, GraphPoint> positions
     )
     {
         var metadata = new SortedDictionary<string, LayoutEdgeRoutingMetadata>(StringComparer.Ordinal);
@@ -1947,7 +1944,7 @@ public sealed class OrganicLayout : IGraphLayout
         Finite(metrics.EdgeLength);
     }
 
-    private static void EnsureFiniteResultGeometry(LayoutGraph graph, IReadOnlyDictionary<string, GraphPoint> positions)
+    private static void EnsureFiniteResultGeometry(LayoutGraph graph, Dictionary<string, GraphPoint> positions)
     {
         foreach (var anchor in graph.Anchors)
         {
