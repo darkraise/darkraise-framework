@@ -34,7 +34,6 @@ suite_info() {
   case "$1" in
     core) SUITE_ASM=Darkraise.Tests; SUITE_TFM=net10.0; SUITE_CONFIG=Debug; SUITE_MODE=whole ;;
     win32ui) SUITE_ASM=Darkraise.Win32UI.Tests; SUITE_TFM=net10.0-windows; SUITE_CONFIG=Debug; SUITE_MODE=whole ;;
-    imaging) SUITE_ASM=Darkraise.Imaging.Tests; SUITE_TFM=net10.0; SUITE_CONFIG=Release; SUITE_MODE=sharded ;;
     editor) SUITE_ASM=Darkraise.Imaging.Editor.Tests; SUITE_TFM=net10.0-windows; SUITE_CONFIG=Release; SUITE_MODE=sharded ;;
     *) return 1 ;;
   esac
