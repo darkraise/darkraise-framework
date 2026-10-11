@@ -285,7 +285,6 @@ public class ThemeTokenTests
     public void SystemConstants_AreFixedAcrossThemes(AppTheme theme)
     {
         ThemeManager.Initialize(theme);
-        var t = ThemeManager.Current;
         Assert.Equal(0.45f, ThemeTokens.DisabledOpacity);
         Assert.Equal(0.72f, ThemeTokens.ReadOnlyOpacity);
         Assert.Equal(0.25f, ThemeTokens.FocusHaloAlpha);
@@ -304,7 +303,6 @@ public class ThemeTokenTests
         // modal-backdrop (110), and the media pair (120/70) are distinct roles, byte-identical
         // to the literals they replaced.
         ThemeManager.Initialize(theme);
-        var t = ThemeManager.Current;
         Assert.Equal(new Color(0, 0, 0, 100), ThemeTokens.ScrimOwnerDim);
         Assert.Equal(new Color(0, 0, 0, 110), ThemeTokens.ScrimModalBackdrop);
         Assert.Equal(new Color(0, 0, 0, 120), ThemeTokens.ScrimMediaHover);
@@ -327,7 +325,6 @@ public class ThemeTokenTests
     public void MotionDurations_AreFixedAcrossThemes(AppTheme theme)
     {
         ThemeManager.Initialize(theme);
-        var t = ThemeManager.Current;
         Assert.Equal(90f, ThemeTokens.MotionMicroMs);
         Assert.Equal(150f, ThemeTokens.MotionStateMs);
         Assert.Equal(180f, ThemeTokens.MotionOpenMs);
@@ -344,7 +341,6 @@ public class ThemeTokenTests
     {
         using var scope = new MotionSettingsScope(false);
         ThemeManager.Initialize(theme);
-        var t = ThemeManager.Current;
         Assert.Equal(0f, ThemeTokens.MotionMicroMs);
         Assert.Equal(0f, ThemeTokens.MotionStateMs);
         Assert.Equal(0f, ThemeTokens.MotionOpenMs);

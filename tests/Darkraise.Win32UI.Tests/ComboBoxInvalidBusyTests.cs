@@ -171,7 +171,6 @@ public class ComboBoxInvalidBusyTests
     [Fact]
     public void IsReadOnly_DimsThroughReadOnlyOpacity_NotDisabledOpacity()
     {
-        var t = ThemeManager.Current;
         var cb = Make();
         cb.SelectedIndex = 0;
         cb.IsReadOnly = true;
