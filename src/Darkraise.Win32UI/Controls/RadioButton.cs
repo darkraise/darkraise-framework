@@ -397,7 +397,7 @@ public class RadioButton : Control, IFrameTickable
 
     void IFrameTickable.OnFrameTick(float deltaMs) => TickAnimation(deltaMs);
 
-    internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
+    internal override IntPtr HandleMessage(uint msg, nint wParam, IntPtr lParam)
     {
         if (msg == NativeConstants.WM_TIMER && (int)wParam == SelectAnimTimerId)
         {

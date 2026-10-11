@@ -512,7 +512,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
 
     // ── Message routing ──
 
-    internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
+    internal override IntPtr HandleMessage(uint msg, nint wParam, IntPtr lParam)
     {
         // Logically closed already (CloseAll's bookkeeping/capture/router-pop ran synchronously) —
         // only paint + the animation timer keep running on this window while the Pop exit finishes.

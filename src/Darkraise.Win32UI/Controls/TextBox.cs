@@ -145,7 +145,7 @@ public class TextBox : Control, IFrameTickable
             : router.HandleSystemKeyUp(vk);
     }
 
-    private static IntPtr EditSubclassProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)
+    private static IntPtr EditSubclassProc(IntPtr hWnd, uint msg, nint wParam, IntPtr lParam)
     {
         if (msg is NativeConstants.WM_MOUSEWHEEL or NativeConstants.WM_MOUSEHWHEEL)
         {

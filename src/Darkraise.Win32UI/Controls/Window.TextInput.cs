@@ -65,7 +65,7 @@ public partial class Window
         }
     }
 
-    private bool TryHandleNativeText(uint message, IntPtr wParam, IntPtr lParam, out IntPtr result)
+    private bool TryHandleNativeText(uint message, nint wParam, IntPtr lParam, out IntPtr result)
     {
         result = IntPtr.Zero;
         if (message is 0x8 or 0x51 or 0x2)
@@ -119,7 +119,7 @@ public partial class Window
                 ReadComposition(host, target, (uint)lParam.ToInt64());
                 return true;
             case 0x281:
-                result = NativeMethods.DefWindowProcW(Handle, message, wParam, (IntPtr)(lParam.ToInt64() & ~0x80000000L));
+                result = NativeMethods.DefWindowProcW(Handle, message, wParam, (nint)(lParam.ToInt64() & ~0x80000000L));
                 return true;
         }
         return false;

@@ -169,7 +169,7 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
 
     // ── Message routing ──
 
-    internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
+    internal override IntPtr HandleMessage(uint msg, nint wParam, IntPtr lParam)
     {
         return msg switch
         {
