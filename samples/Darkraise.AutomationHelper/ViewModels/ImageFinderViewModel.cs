@@ -279,7 +279,7 @@ public class ImageFinderViewModel : DarkraiseScreen
         {
             var subRect = SearchConfig.GetSubRect();
             var tolerance = SearchConfig.Tolerance;
-            var flags = SearchConfig.CaptureOptions;
+            var flags = SearchConfig.CaptureFlags;
 
             ImageMatch? match = null;
 
@@ -364,7 +364,7 @@ public class ImageFinderViewModel : DarkraiseScreen
 
         var tolerancePart = SearchConfig.Tolerance > 0 ? $", tolerance: {SearchConfig.Tolerance}" : "";
         var flagsPart =
-            SearchConfig.CaptureOptions != CaptureOptions.Default ? $", flags: CaptureOptions.{SearchConfig.CaptureOptions}" : "";
+            SearchConfig.CaptureFlags != CaptureOptions.Default ? $", flags: CaptureOptions.{SearchConfig.CaptureFlags}" : "";
         var subRectPart = SearchConfig.UseSubRect
             ? $", subRect: AutoRect.FromXYWH({SearchConfig.SubRectLeft}, {SearchConfig.SubRectTop}, {SearchConfig.SubRectWidth}, {SearchConfig.SubRectHeight})"
             : "";
