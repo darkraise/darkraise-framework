@@ -71,11 +71,11 @@ public class TokenGalleryCoverageTests
     {
         // Matches properties, expression-bodied members, and methods returning a colour type:
         //   public Color SurfaceBase { get; init; }
-        //   public Color ScrimOwnerDim => new(0, 0, 0, 100);
+        //   public static Color ScrimOwnerDim => new(0, 0, 0, 100);
         //   public ColorSet Primary { get; init; }
         //   public Color[] ChartColors { get; init; }
         //   public Color AccentBorderFor(ColorSet variant) => ...
-        var member = new Regex(@"^\s*public\s+(?:Color(?:Set)?(?:\[\])?)\s+(\w+)", RegexOptions.Multiline);
+        var member = new Regex(@"^\s*public\s+(?:static\s+)?(?:Color(?:Set)?(?:\[\])?)\s+(\w+)", RegexOptions.Multiline);
         return member.Matches(themeTokensSource).Select(m => m.Groups[1].Value).Distinct().ToList();
     }
 

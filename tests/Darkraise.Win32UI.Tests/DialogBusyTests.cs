@@ -168,7 +168,6 @@ public class DialogBusyTests
     [Fact]
     public void SystemCaptionButton_NcDisabled_NoHoverFill_DimsGlyph()
     {
-        var t = ThemeManager.Current;
         var close = new SystemCaptionButton(SystemCaptionButtonKind.Close) { NcHovered = true };
         Assert.NotNull(close.CurrentBoxStyle.Background); // enabled hover paints the destructive wash
 

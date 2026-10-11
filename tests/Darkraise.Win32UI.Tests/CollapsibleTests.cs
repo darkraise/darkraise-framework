@@ -233,7 +233,6 @@ public class CollapsibleTests
         pane.OwnerWindow = WireWindow();
         pane.ArrangeOverride(new Rectangle(0, 0, 300, HeaderHeight + 100));
 
-        var tokens = ThemeManager.Current;
         float closeMs = ThemeTokens.MotionOpenMs * ThemeTokens.MotionExitFactor;
 
         pane.IsOpen = false; // starts closed -> CanAnimate() now true (real window + FrameScheduler)
@@ -261,7 +260,6 @@ public class CollapsibleTests
         pane.OwnerWindow = WireWindow();
         pane.ArrangeOverride(new Rectangle(0, 0, 300, HeaderHeight));
 
-        var tokens = ThemeManager.Current;
         float openMs = ThemeTokens.MotionOpenMs;
         float closeMs = ThemeTokens.MotionOpenMs * ThemeTokens.MotionExitFactor;
         Assert.True(openMs > closeMs); // the two tempi must actually differ for this test to mean anything
