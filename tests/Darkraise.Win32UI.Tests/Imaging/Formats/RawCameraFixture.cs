@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO;
 using Darkraise.Imaging.Formats.Raw;
+using Darkraise.Imaging.Testing;
 
 namespace Darkraise.Imaging.Tests.Formats;
 
@@ -10,13 +11,7 @@ namespace Darkraise.Imaging.Tests.Formats;
 /// </summary>
 internal static class RawCameraFixture
 {
-    internal static string FixturePath()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "assets")))
-            dir = dir.Parent;
-        return Path.Combine(dir!.FullName, "assets", "verification", "raw-fixtures", "sony-ilce6400.camera.txt");
-    }
+    internal static string FixturePath() => VerificationAssets.Path("raw-fixtures/sony-ilce6400.camera.txt");
 
     internal static RawCameraColor Read(string path)
     {

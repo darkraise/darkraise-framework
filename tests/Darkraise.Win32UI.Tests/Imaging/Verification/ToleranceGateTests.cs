@@ -11,7 +11,7 @@ public sealed class ToleranceGateTests
 {
     private const string BaseRef = "origin/master";
 
-    private const string TolerancesPath = "tests/Darkraise.Win32UI.Tests/assets/verification/tolerances.json";
+    private const string TolerancesPath = "tests/assets/verification/tolerances.json";
 
     [Fact]
     public void NoToleranceIsLoosenedWithoutANewDecision()

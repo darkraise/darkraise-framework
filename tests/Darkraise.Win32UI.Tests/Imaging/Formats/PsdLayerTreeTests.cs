@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging.Formats.Psd;
+using Darkraise.Imaging.Testing;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats;
@@ -7,15 +8,7 @@ namespace Darkraise.Imaging.Tests.Formats;
 // Expected structure comes from an independent decode of the file, not from this parser.
 public sealed class PsdLayerTreeTests
 {
-    private static string CorpusDir()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "assets")))
-        {
-            dir = dir.Parent;
-        }
-        return Path.Combine(dir!.FullName, "assets/verification/corpus/psd");
-    }
+    private static string CorpusDir() => VerificationAssets.Path("corpus/psd");
 
     private static ImmutableArray<PsdNode> Tree(string name) =>
         PsdLayerTree.Build(PsdReader.ReadStructure(File.ReadAllBytes(Path.Combine(CorpusDir(), name))).Layers);

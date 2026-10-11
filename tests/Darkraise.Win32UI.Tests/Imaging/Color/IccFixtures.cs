@@ -1,10 +1,10 @@
-using System.IO;
+using Darkraise.Imaging.Testing;
 
 namespace Darkraise.Imaging.Tests.Color;
 
 /// <summary>
 /// The committed ICC profiles under <c>assets/verification/icc</c>, generated once by LittleCMS
-/// (see that folder's README). Located by walking up to <c>assets</c>, as the corpus helpers do.
+/// (see that folder's README).
 /// </summary>
 internal static class IccFixtures
 {
@@ -37,13 +37,7 @@ internal static class IccFixtures
         "bad-colorspace.icc",
     ];
 
-    internal static string Directory()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !System.IO.Directory.Exists(System.IO.Path.Combine(dir.FullName, "assets")))
-            dir = dir.Parent;
-        return System.IO.Path.Combine(dir!.FullName, "assets", "verification", "icc");
-    }
+    internal static string Directory() => VerificationAssets.Path("icc");
 
     internal static string Path(string name) => System.IO.Path.Combine(Directory(), name);
 

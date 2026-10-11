@@ -3,12 +3,12 @@
 
 # Imaging test assets, adopted from darkfoto (spec D-IM8): binary fixtures are never EOL-normalized,
 # and the photographic corpus lives in Git LFS except the small malformed set and READMEs.
-tests/Darkraise.Win32UI.Tests/assets/verification/icc/*.icc -text
-tests/Darkraise.Win32UI.Tests/assets/verification/golden/**/*.png -text
-tests/Darkraise.Win32UI.Tests/assets/verification/corpus/** filter=lfs diff=lfs merge=lfs -text
-tests/Darkraise.Win32UI.Tests/assets/verification/corpus/malformed/** !filter !diff !merge text
-tests/Darkraise.Win32UI.Tests/assets/verification/corpus/malformed/*.dfp -text
-tests/Darkraise.Win32UI.Tests/assets/verification/corpus/malformed/*.dcp -text
-tests/Darkraise.Win32UI.Tests/assets/verification/corpus/dfp-premove/README.md !filter !diff !merge text
-tests/Darkraise.Win32UI.Tests/assets/verification/corpus/dcp/README.md !filter !diff !merge text
-tests/Darkraise.Win32UI.Tests/assets/verification/raw-fixtures/** -text
+tests/assets/verification/icc/*.icc -text
+tests/assets/verification/golden/**/*.png -text
+tests/assets/verification/corpus/** filter=lfs diff=lfs merge=lfs -text
+tests/assets/verification/corpus/malformed/** !filter !diff !merge text
+tests/assets/verification/corpus/malformed/*.dfp -text
+tests/assets/verification/corpus/malformed/*.dcp -text
+tests/assets/verification/corpus/dfp-premove/README.md !filter !diff !merge text
+tests/assets/verification/corpus/dcp/README.md !filter !diff !merge text
+tests/assets/verification/raw-fixtures/** -text
