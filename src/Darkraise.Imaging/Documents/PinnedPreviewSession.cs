@@ -12,7 +12,7 @@ namespace Darkraise.Imaging.Documents;
 /// choreography below — republish the baseline before committing, announce on cancel, and never
 /// retain before a publish, which takes the chain's own reference — are the part of this seam that is
 /// easiest to get wrong, and every way of getting it wrong is silent. A second session that copied them
-/// is how one of them goes missing.
+/// is how one of them goes missing.</para>
 /// </summary>
 internal abstract class PinnedPreviewSession : IInteractiveSession
 {

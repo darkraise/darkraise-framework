@@ -92,7 +92,7 @@ internal sealed class LevelPixels : IDisposable
         }
     }
 
-    /// <summary>A BGRA pixel to unit floats, exactly as <see cref="CompiledDevelopPlan.ProcessRow"/>
+    /// <summary>A BGRA pixel to unit floats, exactly as <see cref="CompiledDevelopPlan.ProcessRow(ReadOnlySpan{byte}, Span{byte})"/>
     /// reads it.</summary>
     internal static void Unpack(ReadOnlySpan<byte> pixel, bool is16, out float r, out float g, out float b)
     {

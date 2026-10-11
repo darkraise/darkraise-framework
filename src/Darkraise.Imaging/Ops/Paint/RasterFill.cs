@@ -92,6 +92,11 @@ internal static class RasterFill
     /// Whether the 8-bit quantize applies the ±0.5-LSB hash dither. Off for a solid fill, where it would
     /// only speckle a flat colour; the gradient asks for it.
     /// </param>
+    /// <param name="ctx">The command context the fill records into.</param>
+    /// <param name="layer">The raster layer being filled.</param>
+    /// <param name="opacity">The fill opacity, 0 to 1.</param>
+    /// <param name="source">What each covered pixel is filled with.</param>
+    /// <param name="composite">How the fill combines with the existing pixels.</param>
     internal static FillResult? Apply(
         CommandContext ctx,
         RasterLayer layer,

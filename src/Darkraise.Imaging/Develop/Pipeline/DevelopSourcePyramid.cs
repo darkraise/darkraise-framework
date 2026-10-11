@@ -11,7 +11,7 @@ namespace Darkraise.Imaging.Develop;
 /// parameter or plan, so a slider drag that republishes parameters on every frame cannot touch this
 /// cache. That is the entire point -- rebuilding it on a parameter change would restore the
 /// full-resolution recomposite cost <see cref="ICompositeProvider.TryRenderLevelTile"/> exists to
-/// avoid. Levels above 0 are cached; level 0 reads <paramref name="source"/> directly, since it is
+/// avoid. Levels above 0 are cached; level 0 reads <c>source</c> directly, since it is
 /// already-materialized storage rather than anything this type computes.</para>
 /// </summary>
 internal sealed class DevelopSourcePyramid : IEvictionHandler, IDisposable, IDevelopLevelSource

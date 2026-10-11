@@ -23,6 +23,16 @@ namespace Darkraise.Imaging.Formats.Dcp;
 /// </remarks>
 /// <param name="Illuminant1">An EXIF light-source code; Adobe uses 17 (Standard A) and 21 (D65).</param>
 /// <param name="ToneCurve">Empty when the profile carries no ProfileToneCurve tag.</param>
+/// <param name="ProfileName">The profile's ProfileName tag.</param>
+/// <param name="UniqueCameraModel">The camera the profile is for.</param>
+/// <param name="Illuminant2">The second illuminant's EXIF light-source code, 0 for a single-illuminant profile.</param>
+/// <param name="ColorMatrix1">The XYZ-to-camera matrix under the first illuminant, row major.</param>
+/// <param name="ColorMatrix2">The XYZ-to-camera matrix under the second illuminant; null for a single-illuminant profile.</param>
+/// <param name="ForwardMatrix1">The camera-to-XYZ forward matrix under the first illuminant, when present.</param>
+/// <param name="ForwardMatrix2">The camera-to-XYZ forward matrix under the second illuminant, when present.</param>
+/// <param name="HueSatMap1">The HueSatMap table under the first illuminant, when present.</param>
+/// <param name="HueSatMap2">The HueSatMap table under the second illuminant, when present.</param>
+/// <param name="LookTable">The LookTable, when present.</param>
 public sealed record DcpProfile(
     string ProfileName,
     string UniqueCameraModel,

@@ -25,6 +25,9 @@ namespace Darkraise.Imaging.Formats.Dcp;
 /// needs: a hash can only be answered by hashing candidates, and this rules out almost all of them
 /// without opening any -- exactly, since two files of different lengths cannot share a hash.
 /// </param>
+/// <param name="ProfileName">The profile's ProfileName tag.</param>
+/// <param name="UniqueCameraModel">The profile's UniqueCameraModel tag.</param>
+/// <param name="Path">The file the profile was read from.</param>
 public sealed record CameraProfileInfo(
     string ContentHash,
     string ProfileName,

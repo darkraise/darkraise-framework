@@ -35,4 +35,6 @@ namespace Darkraise.Imaging.Formats.Raw;
 /// <c>RawFileSource</c> and so <c>DevelopState</c>, and anything that starts comparing those inherits
 /// the surprise. Value semantics would mean writing <c>Equals</c> and <c>GetHashCode</c> by hand.
 /// </remarks>
+/// <param name="Make">The camera make as the raw file names it.</param>
+/// <param name="Model">The camera model as the raw file names it.</param>
 public readonly record struct RawCameraColor(float[] CamMul, float[] PreMul, float[] RgbCam, string Make, string Model);

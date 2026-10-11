@@ -11,7 +11,7 @@ namespace Darkraise.Imaging.Documents.Commands;
 /// </summary>
 /// <remarks>
 /// The surface is adopted, not copied. The revision built here AddRefs every tile, so the producer of
-/// <paramref name="source"/> still owns its own transient reference and must release it exactly once
+/// <c>source</c> still owns its own transient reference and must release it exactly once
 /// after this command completes — see the ownership contract on PlacedSourceResult.
 /// </remarks>
 public sealed class PlaceLayerCommand : DocumentCommand

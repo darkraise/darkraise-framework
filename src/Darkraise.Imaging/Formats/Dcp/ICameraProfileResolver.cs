@@ -15,6 +15,7 @@ namespace Darkraise.Imaging.Formats.Dcp;
 /// The profile file's length. Persisted beside the hash and handed back to <see cref="ICameraProfileResolver.Resolve"/>
 /// on reopen, where it rules out all but a handful of candidates without reading any of them.
 /// </param>
+/// <param name="Profile">The resolved profile.</param>
 public sealed record CameraProfileSelection(DcpProfile Profile, string ContentSha256, long ByteLength);
 
 /// <summary>
@@ -41,5 +42,7 @@ public interface ICameraProfileResolver
     /// rather than one candidate at a time (Task 9): with no camera to order by, there is no
     /// try-the-likely-one-first sequence a parallel search could disturb.
     /// </param>
+    /// <param name="contentSha256">The hash of the profile file's bytes.</param>
+    /// <param name="model">The camera model, ordering the search like <paramref name="make"/>.</param>
     CameraProfileSelection? Resolve(string contentSha256, long? byteLength, string? make, string? model);
 }
