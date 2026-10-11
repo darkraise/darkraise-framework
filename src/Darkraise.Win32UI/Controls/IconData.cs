@@ -213,7 +213,6 @@ internal static class IconData
                 "M3 16l 4 4 4-4 M7 20V4 M17 10V4h-2 M15 10h4 M15,14 L19,14 A0,0 0 0 1 19,14 L19,20 A0,0 0 0 1 19,20 L15,20 A0,0"
                     + " 0 0 1 15,20 L15,14 A0,0 0 0 1 15,14 Z",
             IconKind.ArrowDownAZ => "M3 16l 4 4 4-4 M7 20V4 M20 8h-5 M15 10V6.5a2.5 2.5 0 0 1 5 0V10 M15 14h5l-5 6h5",
-            IconKind.ArrowDownAz => "M3 16l 4 4 4-4 M7 20V4 M20 8h-5 M15 10V6.5a2.5 2.5 0 0 1 5 0V10 M15 14h5l-5 6h5",
             IconKind.ArrowDownCircle => "M12,2 A10,10 0 0 1 12,22 A10,10 0 0 1 12,2 M12 8v8 M8 12l 4 4 4-4",
             IconKind.ArrowDownFromLine => "M19 3H5 M12 21V7 M6 15l 6 6 6-6",
             IconKind.ArrowDownLeftFromCircle => "M2 12a10 10 0 1 1 10 10 M2 22l 10-10 M8 22H2v-6",
@@ -235,7 +234,6 @@ internal static class IconData
             IconKind.ArrowDownUp => "M3 16l 4 4 4-4 M7 20V4 M21 8l-4-4-4 4 M17 4v16",
             IconKind.ArrowDownWideNarrow => "M3 16l 4 4 4-4 M7 20V4 M11 4h10 M11 8h7 M11 12h4",
             IconKind.ArrowDownZA => "M3 16l 4 4 4-4 M7 4v16 M15 4h5l-5 6h5 M15 20v-3.5a2.5 2.5 0 0 1 5 0V20 M20 18h-5",
-            IconKind.ArrowDownZa => "M3 16l 4 4 4-4 M7 4v16 M15 4h5l-5 6h5 M15 20v-3.5a2.5 2.5 0 0 1 5 0V20 M20 18h-5",
             IconKind.ArrowDown => "M12 5v14 M19 12l-7 7-7-7",
             IconKind.ArrowLeftCircle => "M12,2 A10,10 0 0 1 12,22 A10,10 0 0 1 12,2 M12 8l-4 4 4 4 M16 12H8",
             IconKind.ArrowLeftFromLine => "M9 6l-6 6 6 6 M3 12h14 M21 19V5",
@@ -258,7 +256,6 @@ internal static class IconData
                 "M3 8l 4-4 4 4 M7 4v16 M17 10V4h-2 M15 10h4 M15,14 L19,14 A0,0 0 0 1 19,14 L19,20 A0,0 0 0 1 19,20 L15,20 A0,0"
                     + " 0 0 1 15,20 L15,14 A0,0 0 0 1 15,14 Z",
             IconKind.ArrowUpAZ => "M3 8l 4-4 4 4 M7 4v16 M20 8h-5 M15 10V6.5a2.5 2.5 0 0 1 5 0V10 M15 14h5l-5 6h5",
-            IconKind.ArrowUpAz => "M3 8l 4-4 4 4 M7 4v16 M20 8h-5 M15 10V6.5a2.5 2.5 0 0 1 5 0V10 M15 14h5l-5 6h5",
             IconKind.ArrowUpCircle => "M12,2 A10,10 0 0 1 12,22 A10,10 0 0 1 12,2 M16 12l-4-4-4 4 M12 16V8",
             IconKind.ArrowUpDown => "M21 16l-4 4-4-4 M17 20V4 M3 8l 4-4 4 4 M7 4v16",
             IconKind.ArrowUpFromDot => "M5 9l 7-7 7 7 M12 16V2 M12,20 A1,1 0 0 1 12,22 A1,1 0 0 1 12,20",
@@ -279,7 +276,6 @@ internal static class IconData
             IconKind.ArrowUpToLine => "M5 3h14 M18 13l-6-6-6 6 M12 7v14",
             IconKind.ArrowUpWideNarrow => "M3 8l 4-4 4 4 M7 4v16 M11 12h10 M11 16h7 M11 20h4",
             IconKind.ArrowUpZA => "M3 8l 4-4 4 4 M7 4v16 M15 4h5l-5 6h5 M15 20v-3.5a2.5 2.5 0 0 1 5 0V20 M20 18h-5",
-            IconKind.ArrowUpZa => "M3 8l 4-4 4 4 M7 4v16 M15 4h5l-5 6h5 M15 20v-3.5a2.5 2.5 0 0 1 5 0V20 M20 18h-5",
             IconKind.ArrowUp => "M5 12l 7-7 7 7 M12 19V5",
             IconKind.ArrowsUpFromLine => "M4 6l 3-3 3 3 M7 17V3 M14 6l 3-3 3 3 M17 17V3 M4 21h16",
             IconKind.AsteriskSquare =>
@@ -299,7 +295,6 @@ internal static class IconData
             IconKind.Axe => "M14 12l-8.381 8.38a1 1 0 0 1-3.001-3L11 9 M15 15.5a.5.5 0 0 0 .5.5A6.5 6.5 0 0 0 22 9.5a.5.5 0 0"
                 + " 0-.5-.5h-1.672a2 2 0 0 1-1.414-.586l-5.062-5.062a1.205 1.205 0 0 0-1.704 0L9.352 5.648a1.205 1.205 0 0 0 0"
                 + " 1.704l5.062 5.062A2 2 0 0 1 15 13.828z",
-            IconKind.Axis3D => "M13.5 10.5 15 9 M4 4v15a1 1 0 0 0 1 1h15 M4.293 19.707 6 18 M9 15l 1.5-1.5",
             IconKind.Axis3d => "M13.5 10.5 15 9 M4 4v15a1 1 0 0 0 1 1h15 M4.293 19.707 6 18 M9 15l 1.5-1.5",
             IconKind.Baby =>
                 "M10 16c.5.3 1.2.5 2 .5s1.5-.2 2-.5 M15 12h.01 M19.38 6.813A9 9 0 0 1 20.8 10.2a2 2 0 0 1 0 3.6 9 9 0 0 1-17.6"
@@ -1587,9 +1582,6 @@ internal static class IconData
             IconKind.FileAudio =>
                 "M4 6.835V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.706.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2h-.343 M14"
                     + " 2v5a1 1 0 0 0 1 1h5 M2 19a2 2 0 0 1 4 0v1a2 2 0 0 1-4 0v-4a6 6 0 0 1 12 0v4a2 2 0 0 1-4 0v-1a2 2 0 0 1 4 0",
-            IconKind.FileAxis3D =>
-                "M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"
-                    + " M14 2v5a1 1 0 0 0 1 1h5 M8 18l 4-4 M8 10v8h8",
             IconKind.FileAxis3d =>
                 "M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"
                     + " M14 2v5a1 1 0 0 0 1 1h5 M8 18l 4-4 M8 10v8h8",
@@ -2203,14 +2195,6 @@ internal static class IconData
                     + " 13.91,8.85 A3,3 0 0 1 13.91,2.8499999999999996 M18.15,7.09 A3,3 0 0 1 18.15,13.09 A3,3 0 0 1 18.15,7.09"
                     + " M6.56,10.2 A3,3 0 0 1 6.56,16.2 A3,3 0 0 1 6.56,10.2 M10.8,14.440000000000001 A3,3 0 0 1 10.8,20.44 A3,3 0 0"
                     + " 1 10.8,14.440000000000001 M5,16 A3,3 0 0 1 5,22 A3,3 0 0 1 5,16",
-            IconKind.Grid2X2Check =>
-                "M12 3v17a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1H3 M16 19l 2 2 4-4",
-            IconKind.Grid2X2Plus =>
-                "M12 3v17a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1H3 M16 19h6 M19 22v-6",
-            IconKind.Grid2X2X =>
-                "M12 3v17a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1H3 M16 16l 5 5 M16 21l 5-5",
-            IconKind.Grid2X2 =>
-                "M12 3v18 M3 12h18 M5,3 L19,3 A2,2 0 0 1 21,5 L21,19 A2,2 0 0 1 19,21 L5,21 A2,2 0 0 1 3,19 L3,5 A2,2 0 0 1 5,3 Z",
             IconKind.Grid2x2Check =>
                 "M12 3v17a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1H3 M16 19l 2 2 4-4",
             IconKind.Grid2x2Plus =>
@@ -2219,9 +2203,6 @@ internal static class IconData
                 "M12 3v17a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1H3 M16 16l 5 5 M16 21l 5-5",
             IconKind.Grid2x2 =>
                 "M12 3v18 M3 12h18 M5,3 L19,3 A2,2 0 0 1 21,5 L21,19 A2,2 0 0 1 19,21 L5,21 A2,2 0 0 1 3,19 L3,5 A2,2 0 0 1 5,3 Z",
-            IconKind.Grid3X3 =>
-                "M5,3 L19,3 A2,2 0 0 1 21,5 L21,19 A2,2 0 0 1 19,21 L5,21 A2,2 0 0 1 3,19 L3,5 A2,2 0 0 1 5,3 Z M3 9h18 M3"
-                    + " 15h18 M9 3v18 M15 3v18",
             IconKind.Grid3x2 =>
                 "M15 3v18 M3 12h18 M9 3v18 M5,3 L19,3 A2,2 0 0 1 21,5 L21,19 A2,2 0 0 1 19,21 L5,21 A2,2 0 0 1 3,19 L3,5 A2,2 0 0 1 5,3 Z",
             IconKind.Grid3x3 =>
@@ -3049,7 +3030,6 @@ internal static class IconData
                 "M12 7.318V10 M19 10v5a7 7 0 0 1-14 0V9c0-3.527 2.608-6.515 6-7 M17,2 A2,2 0 0 1 17,6 A2,2 0 0 1 17,2",
             IconKind.Mouse =>
                 "M12,2 L12,2 A7,7 0 0 1 19,9 L19,15 A7,7 0 0 1 12,22 L12,22 A7,7 0 0 1 5,15 L5,9 A7,7 0 0 1 12,2 Z M12 6v4",
-            IconKind.Move3D => "M5 3v16h16 M5 19l 6-6 M2 6l 3-3 3 3 M18 16l 3 3-3 3",
             IconKind.Move3d => "M5 3v16h16 M5 19l 6-6 M2 6l 3-3 3 3 M18 16l 3 3-3 3",
             IconKind.MoveDiagonal2 => "M19 13v6h-6 M5 11V5h6 M5 5l 14 14",
             IconKind.MoveDiagonal => "M11 19H5v-6 M13 5h6v6 M19 5 5 19",
@@ -3467,7 +3447,7 @@ internal static class IconData
                 "M10 4.5V4a2 2 0 0 0-2.41-1.957 M13.9 8.4a2 2 0 0 0-1.26-1.295 M21.7 16.2A8 8 0 0 0 22 14v-3a2 2 0 1 0-4 0v-1a2"
                     + " 2 0 0 0-3.63-1.158 M7 15l-1.8-1.8a2 2 0 0 0-2.79 2.86L6 19.7a7.74 7.74 0 0 0 6 2.3h2a8 8 0 0 0 5.657-2.343 M6"
                     + " 6v8 M2 2l 20 20",
-            IconKind.Pointer =>
+            IconKind.PointerHand =>
                 "M22 14a8 8 0 0 1-8 8 M18 11v-1a2 2 0 0 0-2-2a2 2 0 0 0-2 2 M14 10V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1 M10 9.5V4a2"
                     + " 2 0 0 0-2-2a2 2 0 0 0-2 2v10 M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0"
                     + " 0 1 2.83-2.82L7 15",
@@ -3678,10 +3658,6 @@ internal static class IconData
                 "M17 10h-1a4 4 0 1 1 4-4v.534 M17 6h1a4 4 0 0 1 1.42 7.74l-2.29.87a6 6 0 0 1-5.339-10.68l2.069-1.31 M4.5"
                     + " 17c2.8-.5 4.4 0 5.5.8s1.8 2.2 2.3 3.7c-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 M9.77 12C4 15 2 22 2 22 M17,6"
                     + " A2,2 0 0 1 17,10 A2,2 0 0 1 17,6",
-            IconKind.Rotate3D =>
-                "M16.466 7.5C15.643 4.237 13.952 2 12 2 9.239 2 7 6.477 7 12s2.239 10 5 10c.342 0 .677-.069 1-.2 M15.194"
-                    + " 13.707l 3.814 1.86-1.86 3.814 M19 15.57c-1.804.885-4.274 1.43-7 1.43-5.523 0-10-2.239-10-5s4.477-5 10-5c4.838"
-                    + " 0 8.873 1.718 9.8 4",
             IconKind.Rotate3d =>
                 "M16.466 7.5C15.643 4.237 13.952 2 12 2 9.239 2 7 6.477 7 12s2.239 10 5 10c.342 0 .677-.069 1-.2 M15.194"
                     + " 13.707l 3.814 1.86-1.86 3.814 M19 15.57c-1.804.885-4.274 1.43-7 1.43-5.523 0-10-2.239-10-5s4.477-5 10-5c4.838"
@@ -3748,8 +3724,6 @@ internal static class IconData
             IconKind.Save =>
                 "M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M17 21v-7a1"
                     + " 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7 M7 3v4a1 1 0 0 0 1 1h7",
-            IconKind.Scale3D =>
-                "M5 7v11a1 1 0 0 0 1 1h11 M5.293 18.707 11 13 M19,17 A2,2 0 0 1 19,21 A2,2 0 0 1 19,17 M5,3 A2,2 0 0 1 5,7 A2,2 0 0 1 5,3",
             IconKind.Scale3d =>
                 "M5 7v11a1 1 0 0 0 1 1h11 M5.293 18.707 11 13 M19,17 A2,2 0 0 1 19,21 A2,2 0 0 1 19,17 M5,3 A2,2 0 0 1 5,7 A2,2 0 0 1 5,3",
             IconKind.Scale =>
