@@ -48,7 +48,7 @@ public abstract partial class ScriptBase : DarkraisePropertyChangedBase
     protected WindowHandle Hwnd { get; set; }
     protected InterruptionToken Token => _interruptionTokenSource.Token;
 
-    /// <summary>True until the first run has started.</summary>
+    /// <summary>True until the first run has completed.</summary>
     protected bool IsFirstRun { get; set; } = true;
     protected string ResolutionKey { get; set; } = string.Empty;
 

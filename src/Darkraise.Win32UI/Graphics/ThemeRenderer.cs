@@ -145,7 +145,7 @@ public static class ThemeRenderer
     // read as a heavy rule next to the Border hairline every other surface uses. Matching the rest of
     // the framework was chosen over the contrast floor: a divider is decorative, and the inconsistency
     // was the more visible defect.
-    /// <summary>Draws a one-pixel divider in the theme's border colour, snapped to a pixel centre.</summary>
+    /// <summary>Draws a one-pixel divider in the theme's border colour; a horizontal or vertical one is snapped to a pixel centre.</summary>
     public static void DrawDivider(IDrawingContext ctx, float x1, float y1, float x2, float y2)
     {
         var color = Tokens.Border;
