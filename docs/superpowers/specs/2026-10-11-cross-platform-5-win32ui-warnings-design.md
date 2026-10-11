@@ -299,3 +299,32 @@ non-private `CA1822`) and that all new names are free. Every finding was folded 
   renamed members in the rename phase (n18); the count is a Debug build (n19). Kept as approved by the owner:
   `KeyCode.NumPadDecimal` (n14 notes that its neighbours `Multiply`, `Add`, `Subtract`, `Divide` carry no `NumPad`
   prefix; `NumPad0`-`NumPad9` do) and `FileWatchChange` beside `FileWatchChangeType` (n15).
+
+## 12. Amendments while planning (2026-10-11)
+
+Found by a dry run of the rename commands on `391e2635` while the plan
+(`docs/superpowers/plans/2026-10-11-cross-platform-5-win32ui-warnings.md`) was written. None changes a ruling of §1.
+
+- **More `Renderer` members go with `ThemeRenderer.Instance` (§4).** `ThemeRenderer` is also the type of five public
+  paint-context properties (`TreeViewItemContext.Renderer`, `TabStripRenderContext.Renderer`,
+  `TabMeasureContext.Renderer`, `DataGridHeaderPaintContext.Renderer`, `DataGridCellPaintContext.Renderer`) and of
+  the `renderer` parameter of the public `TabGlyphLayout.PaintHeaderContent`. A static class cannot be a property's or a
+  parameter's type, so they are deleted too, and
+  `c.Renderer.DrawText(...)` in a cell or row template becomes `ThemeRenderer.DrawText(...)`. The modder's uses
+  (`TranslationTabView.Grid.cs`, `AssetTreeView.cs`, `BenchTree.cs`) join register row 86.
+- **The static cascade, measured (§4, §6).** `CA1822` goes from 59 to 115 sites once `Control.Tokens` is static and
+  `Control.Renderer` is gone. 23 further non-private members become static, among them the protected
+  `Control.ResolveColor`, `ResolveColorSet` and `ResolveFontSize` and the colour overload of
+  `ListBoxItemContext.DrawIcon` and `TreeViewItemContext.DrawIcon`; 95 private helpers stay for lane A. The lane
+  estimates become A 195, B 73, C 110 (378 in all), re-counted at the end of the rename phase as §6 says.
+- **Strict consumers follow the cascade.** `Darkraise.Imaging.Editor` gets `CA1822` errors on its own control helpers
+  (`CurveEditorControl`), and darkfoto can; the rename phase fixes them with `static`.
+- **`MSG.wParam` and `lParam` are declared `nint` in the rename phase (§3.3, §6.2):** Controls, Core and Dialogs all
+  cast that field, so it is a declaration another folder reads.
+- **`RegistryHelper.GetValue<T>` recurses without end today** (its inner call binds to the generic overload again; a
+  stack overflow on every call, no caller anywhere). The culture test of §8 item 6 cannot run without the fix, so
+  lane B makes it, as a latent-bug fix under ruling 2.
+- **The DramlDemo page test of §8 item 6 exists already:** `tests/Darkraise.Win32UI.Tests/Draml/DramlDemoPagesParseTests.cs`.
+- **Lanes run as the plugin's parallel waves (§6.3):** three waves of three tasks; each task's worktree is detached at
+  the wave's base commit (which answers the concern about the remote default branch), and each wave merges before
+  the next starts, instead of three long-lived lane branches merged at the end.
