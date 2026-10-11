@@ -104,7 +104,7 @@ internal static class DramlDemos
                 // <Gauge Level="7" Tint="#3B82F6" />
                 """,
                 MutedNote(
-                    "Setters are typed lambdas (Int, Double, Bool, String, Enum<T>, Color) — no reflection over "
+                    "Setters are typed lambdas (WholeNumber, Number, Bool, Text, Enum<T>, Color) — no reflection over "
                         + "control types, so consumer elements stay NativeAOT-trim-safe too."
                 )
             )
