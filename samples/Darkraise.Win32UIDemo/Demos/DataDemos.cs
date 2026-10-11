@@ -168,7 +168,7 @@ internal static class DataDemos
                     : c.Tokens.Surface2;
                 var fg = activeOnly ? c.Tokens.Primary.Foreground : c.Tokens.Foreground;
                 c.Context.FillRoundedRect(bx, by, w, h, 6, bg);
-                c.Renderer.DrawText(
+                ThemeRenderer.DrawText(
                     c.Context,
                     "Active only",
                     fg,
@@ -206,7 +206,7 @@ internal static class DataDemos
                 paint: c =>
                 {
                     var r = (RichRow)c.RowItem;
-                    c.Renderer.DrawText(
+                    ThemeRenderer.DrawText(
                         c.Context,
                         r.Name,
                         c.Tokens.Foreground,
@@ -237,7 +237,7 @@ internal static class DataDemos
                     int y = c.Bounds.Y + (c.Bounds.Height - h) / 2;
                     int w = c.Bounds.Width - c.Padding * 2;
                     c.Context.FillRoundedRect(c.Bounds.X + c.Padding, y, w, h, 11, set.Base);
-                    c.Renderer.DrawText(
+                    ThemeRenderer.DrawText(
                         c.Context,
                         r.Status,
                         set.Foreground,
@@ -292,7 +292,7 @@ internal static class DataDemos
                     var bg = hot ? c.Tokens.Destructive.Base : c.Tokens.Surface2;
                     var fg = hot ? c.Tokens.Destructive.Foreground : c.Tokens.Foreground;
                     c.Context.FillRoundedRect(x, y, w, h, 6, bg);
-                    c.Renderer.DrawText(
+                    ThemeRenderer.DrawText(
                         c.Context,
                         "Remove",
                         fg,
@@ -1503,7 +1503,7 @@ internal static class DataDemos
                     var r = (RichRow)c.RowItem;
                     var set = StatusColors(c.Tokens, r.Status);
                     c.Context.FillRoundedRect(c.Bounds.X + c.Padding, /* ... */, set.Base);
-                    c.Renderer.DrawText(c.Context, r.Status, set.Foreground, /* ... */);
+                    ThemeRenderer.DrawText(c.Context, r.Status, set.Foreground, /* ... */);
                 }));
                 grid.Columns.Add(DataGridColumn.Custom<RichRow>("", sortable: false,
                     paint: c => { /* draw a Remove pill, highlight via c.MousePosition */ },
@@ -2021,7 +2021,7 @@ internal static class DataDemos
             int percent = pct;
             step.PaintContent = (ctx, c) =>
             {
-                c.Renderer.DrawText(
+                ThemeRenderer.DrawText(
                     ctx,
                     c.Node.Text,
                     c.Tokens.Foreground,
@@ -2050,7 +2050,7 @@ internal static class DataDemos
                 """
                 node.PaintContent = (ctx, c) =>
                 {
-                    c.Renderer.DrawText(ctx, c.Node.Text, c.Tokens.Foreground, c.Bounds.X, c.Bounds.Y,
+                    ThemeRenderer.DrawText(ctx, c.Node.Text, c.Tokens.Foreground, c.Bounds.X, c.Bounds.Y,
                                         c.Bounds.Width - 64, c.Bounds.Height, c.Tokens.FontSizeMd,
                                         c.Tokens.FontWeightNormal, 0, 1);
                     int bx = c.Bounds.X + c.Bounds.Width - 56, by = c.Bounds.Y + c.Bounds.Height / 2 - 3;
@@ -2066,7 +2066,7 @@ internal static class DataDemos
         var templated = new TreeView { Width = 320, Height = 200 };
         templated.ItemTemplate = (ctx, c) =>
         {
-            c.Renderer.DrawText(
+            ThemeRenderer.DrawText(
                 ctx,
                 c.Node.Text,
                 c.Tokens.Foreground,
@@ -2080,7 +2080,7 @@ internal static class DataDemos
                 1
             );
             if (c.Node.Tag is string secondary)
-                c.Renderer.DrawText(
+                ThemeRenderer.DrawText(
                     ctx,
                     secondary,
                     c.Tokens.ForegroundMuted,
@@ -2114,9 +2114,9 @@ internal static class DataDemos
                 """
                 tree.ItemTemplate = (ctx, c) =>
                 {
-                    c.Renderer.DrawText(ctx, c.Node.Text, c.Tokens.Foreground, /* left */ ...);
+                    ThemeRenderer.DrawText(ctx, c.Node.Text, c.Tokens.Foreground, /* left */ ...);
                     if (c.Node.Tag is string secondary)
-                        c.Renderer.DrawText(ctx, secondary, c.Tokens.ForegroundMuted, /* right, hAlign 2 */ ...);
+                        ThemeRenderer.DrawText(ctx, secondary, c.Tokens.ForegroundMuted, /* right, hAlign 2 */ ...);
                 };
                 """,
                 templated

@@ -717,7 +717,7 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
             // right. Centred independently they only agree when the font's line box happens to be
             // symmetric about its ink, which it is not: a UI font's ascent runs well past its descent,
             // so the visible text sat a little above a geometrically centred glyph.
-            float titleLineH = Renderer
+            float titleLineH = ThemeRenderer
                 .MeasureText(Title.Length > 0 ? Title : "X", Tokens.FontSizeLg, Tokens.FontWeightBold)
                 .Height;
             float lineH = System.MathF.Max(titleLineH, TitleIconSize);
@@ -751,7 +751,7 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
                     vAlign: 1
                 );
                 titleX +=
-                    (int)System.MathF.Ceiling(Renderer.MeasureText(Title, Tokens.FontSizeLg, Tokens.FontWeightBold).Width)
+                    (int)System.MathF.Ceiling(ThemeRenderer.MeasureText(Title, Tokens.FontSizeLg, Tokens.FontWeightBold).Width)
                     + TitleIconGap;
             }
             if (!string.IsNullOrEmpty(Subtitle))
@@ -884,11 +884,11 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
         float titleTextW =
             !ShowHeaderRow || string.IsNullOrEmpty(Title)
                 ? 0f
-                : Renderer.MeasureText(Title, Tokens.FontSizeLg, Tokens.FontWeightBold).Width;
+                : ThemeRenderer.MeasureText(Title, Tokens.FontSizeLg, Tokens.FontWeightBold).Width;
         float subtitleTextW =
             !ShowHeaderRow || string.IsNullOrEmpty(Subtitle)
                 ? 0f
-                : Renderer.MeasureText(Subtitle, Tokens.FontSizeLg).Width + TitleIconGap;
+                : ThemeRenderer.MeasureText(Subtitle, Tokens.FontSizeLg).Width + TitleIconGap;
         int titleW =
             (ShowHeaderRow && (TitleIcon is not null || TitlePainter is not null) ? TitleIconSize + TitleIconGap : 0)
             + (int)System.MathF.Ceiling(titleTextW + subtitleTextW)

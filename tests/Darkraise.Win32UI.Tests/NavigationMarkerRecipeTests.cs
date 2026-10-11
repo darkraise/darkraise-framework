@@ -245,7 +245,6 @@ public class NavigationMarkerRecipeTests
             CloseHoverIndex = -1,
             HasKeyboardFocus = false,
             Tokens = ThemeManager.Current,
-            Renderer = ThemeRenderer.Instance,
         };
 
     private static Rectangle[] TwoLeftBounds() => new[] { new Rectangle(0, 0, 160, 32), new Rectangle(0, 32, 160, 32) };

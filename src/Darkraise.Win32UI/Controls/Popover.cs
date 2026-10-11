@@ -313,7 +313,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
         if (Text is not null)
         {
             int pad = Tokens.SpacingMd;
-            Renderer.DrawText(
+            ThemeRenderer.DrawText(
                 ctx,
                 Text,
                 Tokens.Foreground,
@@ -1085,7 +1085,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
             // Use DirectWrite to measure the actual glyph advance. The earlier
             // `Text.Length * 7` heuristic clipped CJK, italic, and most non-Latin
             // text; it also over-padded narrow Latin strings.
-            var (textW, textH) = Renderer.MeasureText(Text, Tokens.FontSizeSm);
+            var (textW, textH) = ThemeRenderer.MeasureText(Text, Tokens.FontSizeSm);
             int w = (int)MathF.Ceiling(textW) + textPad;
             int h = (int)MathF.Ceiling(textH) + textPad;
             return (Math.Max(w, 60), Math.Max(h, 28));

@@ -220,7 +220,6 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
             vb,
             horizontalPad,
             tokens: rc.Tokens,
-            renderer: rc.Renderer,
             textColor: textColor,
             iconColor: textColor,
             closeColor: closeHovered ? rc.Tokens.Foreground : rc.Tokens.ForegroundMuted,

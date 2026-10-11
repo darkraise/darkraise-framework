@@ -361,9 +361,9 @@ public class SliderTests
         // Expression matches HorizontalRulerReserve's own formula for ShowTicks=false/ShowTickLabels=
         // true exactly: strip = TickLabelGap (SpacingXs) + the label's line height; reserve =
         // ceil(2 × strip). The line height itself is TickLabelLineHeight(null)'s own ctx-less
-        // expansion — Renderer.MeasureText("0", FontSizeSm) — which resolves to
+        // expansion — ThemeRenderer.MeasureText("0", FontSizeSm) — which resolves to
         // DWriteTextMeasurer.Instance.MeasureText("0", FontFamily, FontSizeSm, style: 0).Height (style
-        // 0 because Renderer.MeasureText's fontWeight defaults to 0, and 0 >= 600 is false).
+        // 0 because ThemeRenderer.MeasureText's fontWeight defaults to 0, and 0 >= 600 is false).
         var lineHeight = Darkraise
             .Win32UI.Graphics.Direct2D.DWriteTextMeasurer.Instance.MeasureText("0", t.FontFamily, t.FontSizeSm, 0)
             .Height;

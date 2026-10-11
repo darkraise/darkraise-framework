@@ -183,12 +183,12 @@ public class Label : Control
         // instead under-counts lines whenever the offered width exceeds the
         // explicit width, leaving the rendered text taller than its reserved box.
         float maxWidth = Wrap ? Math.Max(HasExplicitWidth ? AuthoredWidth : available.Width, 1) : 10000f;
-        // Pass the real FontWeight — Renderer.MeasureText derives bold from a
+        // Pass the real FontWeight — ThemeRenderer.MeasureText derives bold from a
         // weight (>=600), so handing it the 0/1 style flag would always measure
         // as regular and clip the wider bold glyphs on the trailing edge. The
         // family must match the draw for the same reason: measuring a mono label
         // with the proportional UI font under-measures the wider mono glyphs.
-        var (tw, th) = Renderer.MeasureText(Text, ResolvedFontFamily, fontSize, FontWeight, maxWidth, wordWrap: Wrap);
+        var (tw, th) = ThemeRenderer.MeasureText(Text, ResolvedFontFamily, fontSize, FontWeight, maxWidth, wordWrap: Wrap);
 
         return new Size(
             HasExplicitWidth ? AuthoredWidth : Math.Min((int)Math.Ceiling(tw) + 2, available.Width),

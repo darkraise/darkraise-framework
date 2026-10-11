@@ -38,7 +38,7 @@ Code style is the repo default: file-scoped namespaces, primary constructors whe
 `Control` is the base for everything. The members you interact with most:
 
 - `Tokens` — the live `ThemeTokens`; the only legal source of colors, sizes, radii, and font metrics.
-- `Renderer` — `ThemeRenderer` helpers (`DrawText`, `MeasureText`, icon painting).
+- `ThemeRenderer` — static helpers, called by type name (`DrawText`, `MeasureText`, icon painting).
 - `UsesBoxModel = true` + `ComputeBoxStyle()` — declare the control's fill/border/radius/shadow/focus ring as a
   `BoxStyle`; the framework paints it and animates changes between states through the `TransitionEngine`.
 - `OnPaintContent(IDrawingContext ctx, Rectangle contentArea)` — paint what the box model does not cover (glyphs,
@@ -110,7 +110,7 @@ must either propagate one or snap to the final state instead of latching an "ani
 **Explicit sizes beat stretching parents.** Check `HasExplicitWidth`/`HasExplicitHeight` in `MeasureOverride` and
 return the explicit value; otherwise a consumer's `Width = 200` is ignored inside a filling container.
 
-**Use one text-measurement API per control.** `Renderer.MeasureText`/`DrawText` treat bold via a weight threshold
+**Use one text-measurement API per control.** `ThemeRenderer.MeasureText`/`DrawText` treat bold via a weight threshold
 (>= 600); `IDrawingContext.MeasureText` uses a style flag. Mixing the two on the same string clips the tail of bold
 text. Cache measurements keyed on the text to avoid per-frame COM allocations (see `Button.OnPaintContent`).
 
@@ -216,13 +216,13 @@ public class Chip : Control
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
         var color = Enabled ? Tokens.Foreground : Tokens.ForegroundSubtle;
-        Renderer.DrawText(ctx, Text, color, contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height,
+        ThemeRenderer.DrawText(ctx, Text, color, contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height,
             Tokens.FontSizeSm, Tokens.FontWeightNormal, hAlign: 1, vAlign: 1);
     }
 
     public override Size MeasureOverride(Size available)
     {
-        var textW = (int)Renderer.MeasureText(Text, Tokens.FontSizeSm).Width;
+        var textW = (int)ThemeRenderer.MeasureText(Text, Tokens.FontSizeSm).Width;
         var w = HasExplicitWidth ? Width : textW + Tokens.SpacingMd * 2;
         return new Size(w, HasExplicitHeight ? Height : Tokens.CellSm);
     }

@@ -142,7 +142,7 @@ public class DividerHairlineTests
     private static RecordingDrawingContext DrawHorizontal(float y)
     {
         var ctx = new RecordingDrawingContext();
-        ThemeRenderer.Instance.DrawDivider(ctx, 0, y, 100, y);
+        ThemeRenderer.DrawDivider(ctx, 0, y, 100, y);
         return ctx;
     }
 
@@ -160,7 +160,7 @@ public class DividerHairlineTests
     public void VerticalDivider_SnapsConstantAxisOnly()
     {
         var ctx = new RecordingDrawingContext();
-        ThemeRenderer.Instance.DrawDivider(ctx, 20, 5, 20, 50);
+        ThemeRenderer.DrawDivider(ctx, 20, 5, 20, 50);
 
         var line = Assert.Single(ctx.Rects, r => r.Op == "DrawLine");
         Assert.Equal(20.5f, line.X, 3); // constant axis snapped
@@ -172,7 +172,7 @@ public class DividerHairlineTests
     public void Divider_AlwaysStrokesBorder()
     {
         var ctx = new RecordingDrawingContext();
-        ThemeRenderer.Instance.DrawDivider(ctx, 0, 10, 100, 10);
+        ThemeRenderer.DrawDivider(ctx, 0, 10, 100, 10);
 
         Assert.Equal(ThemeManager.Current.Border, Assert.Single(ctx.Rects, r => r.Op == "DrawLine").Color);
     }

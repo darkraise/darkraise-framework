@@ -110,7 +110,7 @@ public class Kbd : Control
         // Measure with the same monospace family and bold weight used in
         // OnPaintContent; the proportional UI font would under-measure the
         // wider monospace glyphs and clip the keycap text.
-        var (tw, th) = Renderer.MeasureText(Text, ThemeTokens.FontFamilyMono, fontSize, fontWeight: Tokens.FontWeightBold);
+        var (tw, th) = ThemeRenderer.MeasureText(Text, ThemeTokens.FontFamilyMono, fontSize, fontWeight: Tokens.FontWeightBold);
         return new Layout.Size(
             HasExplicitWidth ? AuthoredWidth : (int)System.Math.Ceiling(tw) + padX * 2,
             HasExplicitHeight ? AuthoredHeight : (int)System.Math.Ceiling(th) + padY * 2

@@ -479,7 +479,7 @@ internal sealed class CascadeOverlay : ContainerControl, IFrameTickable
         IconPainter.Stroke(ctx, IconKind.ChevronLeft, contentArea.X + tokens.SpacingSm, cy, chevronSize, tokens.ForegroundMuted);
 
         float textX = contentArea.X + tokens.SpacingSm * 2 + chevronSize;
-        Renderer.DrawText(
+        ThemeRenderer.DrawText(
             ctx,
             label,
             tokens.ForegroundMuted,

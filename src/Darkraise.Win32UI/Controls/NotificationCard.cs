@@ -199,10 +199,12 @@ public class NotificationCard : ContainerControl
         {
             float th = string.IsNullOrEmpty(_title)
                 ? 0
-                : Renderer.MeasureText(_title, Tokens.FontSizeMd, Tokens.FontWeightBold, contentW, wordWrap: true).Height;
+                : ThemeRenderer.MeasureText(_title, Tokens.FontSizeMd, Tokens.FontWeightBold, contentW, wordWrap: true).Height;
             float mh = string.IsNullOrEmpty(_message)
                 ? 0
-                : Renderer.MeasureText(_message, Tokens.FontSizeSm, Tokens.FontWeightNormal, contentW, wordWrap: true).Height;
+                : ThemeRenderer
+                    .MeasureText(_message, Tokens.FontSizeSm, Tokens.FontWeightNormal, contentW, wordWrap: true)
+                    .Height;
             float gap = th > 0 && mh > 0 ? 3 : 0;
             bodyH = (int)MathF.Ceiling(th + gap + mh);
         }
@@ -259,7 +261,7 @@ public class NotificationCard : ContainerControl
             if (!string.IsNullOrEmpty(_message))
             {
                 float remaining = contentArea.Bottom - PadV - ty;
-                Renderer.DrawText(
+                ThemeRenderer.DrawText(
                     ctx,
                     _message,
                     string.IsNullOrEmpty(_title) ? Tokens.Foreground : Tokens.ForegroundMuted,
@@ -328,7 +330,7 @@ public class NotificationCard : ContainerControl
                 float line = TextLineHeight(_message, Tokens.FontSizeSm, Tokens.FontWeightNormal);
                 float block = string.IsNullOrEmpty(_message)
                     ? line
-                    : Renderer
+                    : ThemeRenderer
                         .MeasureText(_message, Tokens.FontSizeSm, Tokens.FontWeightNormal, ContentWidthFor(Width), wordWrap: true)
                         .Height;
                 // The message is vertically centred in its box (padded PadV top and bottom), so its
@@ -345,7 +347,7 @@ public class NotificationCard : ContainerControl
     // One line's height for header alignment, measured off the paint pass via DirectWrite (so paint and
     // hit-test agree). Empty text still yields the font's line box so a bare card centres sanely.
     private float TextLineHeight(string text, float fontSize, int fontWeight) =>
-        Renderer
+        ThemeRenderer
             .MeasureText(string.IsNullOrEmpty(text) ? "A" : text, fontSize, fontWeight, ContentWidthFor(Width), wordWrap: false)
             .Height;
 

@@ -204,7 +204,7 @@ public class Stat : Control
     }
 
     /// <summary>Max text width across Label/Value/Trend/Caption at their painted fonts/weights (mirrors
-    /// Label.MeasureOverride's own Renderer.MeasureText + ceil-plus-2 fudge) plus the row's own padding.</summary>
+    /// Label.MeasureOverride's own ThemeRenderer.MeasureText + ceil-plus-2 fudge) plus the row's own padding.</summary>
     private int ContentWidth()
     {
         int max = 0;
@@ -224,7 +224,7 @@ public class Stat : Control
 
     private int MeasureLine(string text, float fontSize, int fontWeight)
     {
-        var (tw, _) = Renderer.MeasureText(text, fontSize, fontWeight, maxWidth: 10000f);
+        var (tw, _) = ThemeRenderer.MeasureText(text, fontSize, fontWeight, maxWidth: 10000f);
         return (int)System.Math.Ceiling(tw) + 2;
     }
 }

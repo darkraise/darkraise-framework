@@ -498,7 +498,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                 bool centered = col.EffectiveHeaderAlignment == DataGridColumnAlignment.Center;
                 int leftReserve = centered ? sortReserve : 0;
 
-                Renderer.DrawText(
+                ThemeRenderer.DrawText(
                     ctx,
                     // Rendered as authored — data.md:75 headers are sentence case; an ALL-CAPS
                     // transform here forced a casing the spec bans (D-6's casing half).
@@ -542,12 +542,12 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                 PaintHeaderFocusRing(ctx, x, originY, cw);
 
             if (c < Columns.Count - 1)
-                Renderer.DrawDivider(ctx, x + cw, originY, x + cw, originY + HeaderHeight);
+                ThemeRenderer.DrawDivider(ctx, x + cw, originY, x + cw, originY + HeaderHeight);
 
             x += cw;
         }
 
-        Renderer.DrawDivider(ctx, originX, originY + HeaderHeight, originX + totalWidth, originY + HeaderHeight);
+        ThemeRenderer.DrawDivider(ctx, originX, originY + HeaderHeight, originX + totalWidth, originY + HeaderHeight);
     }
 
     // §6 focus-visible ring (1px BorderFocus + Primary halo) scoped to the keyboard-focused header
@@ -587,7 +587,6 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             Enabled = Enabled,
             Editable = CanEditColumn(Columns[col]),
             Tokens = Tokens,
-            Renderer = Renderer,
             MousePosition = mouse,
         };
     }
@@ -614,7 +613,6 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             IsHovered = hovered,
             Enabled = Enabled,
             Tokens = Tokens,
-            Renderer = Renderer,
             MousePosition = mouse,
         };
     }
@@ -744,7 +742,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                     // Normal foreground on the muted selection tint (Primary.Foreground was for the
                     // old solid-accent fill and would be unreadable on the lighter tint).
                     var textColor = Tokens.Foreground;
-                    Renderer.DrawText(
+                    ThemeRenderer.DrawText(
                         ctx,
                         text,
                         textColor,
@@ -761,7 +759,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                 }
 
                 if (c < Columns.Count - 1)
-                    Renderer.DrawDivider(ctx, x + cw, rowY, x + cw, rowY + RowHeight);
+                    ThemeRenderer.DrawDivider(ctx, x + cw, rowY, x + cw, rowY + RowHeight);
 
                 x += cw;
             }
@@ -781,7 +779,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             {
                 int cw = colWidths[c];
                 if (c < Columns.Count - 1)
-                    Renderer.DrawDivider(ctx, ex + cw, extTop, ex + cw, extBottom);
+                    ThemeRenderer.DrawDivider(ctx, ex + cw, extTop, ex + cw, extBottom);
                 ex += cw;
             }
         }

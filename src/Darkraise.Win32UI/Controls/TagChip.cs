@@ -250,7 +250,7 @@ internal sealed class TagChip : Control, IFrameTickable
         get
         {
             if (_maxLabelWidthCache < 0f)
-                _maxLabelWidthCache = Renderer.MeasureText(new string('n', MaxLabelChars), Tokens.FontSizeSm).Width;
+                _maxLabelWidthCache = ThemeRenderer.MeasureText(new string('n', MaxLabelChars), Tokens.FontSizeSm).Width;
             return _maxLabelWidthCache;
         }
     }
@@ -261,7 +261,7 @@ internal sealed class TagChip : Control, IFrameTickable
 
     public override Size MeasureOverride(Size available)
     {
-        float labelWidth = MathF.Min(Renderer.MeasureText(Label, Tokens.FontSizeSm).Width, MaxLabelTextWidth);
+        float labelWidth = MathF.Min(ThemeRenderer.MeasureText(Label, Tokens.FontSizeSm).Width, MaxLabelTextWidth);
         float w = LeadingInset + labelWidth + Tokens.SpacingXs + GlyphSize + Tokens.SpacingSm;
         return new Size((int)MathF.Ceiling(w), Tokens.CellSm);
     }
@@ -324,7 +324,7 @@ internal sealed class TagChip : Control, IFrameTickable
             0f,
             MathF.Min(MaxLabelTextWidth, area.Width - leading - Tokens.SpacingXs - GlyphSize - Tokens.SpacingSm)
         );
-        Renderer.DrawText(
+        ThemeRenderer.DrawText(
             ctx,
             Label,
             Tokens.Foreground,

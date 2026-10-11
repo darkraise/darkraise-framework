@@ -1617,7 +1617,6 @@ public abstract partial class Control : IDisposable
     }
 
     protected static ThemeTokens Tokens => ThemeManager.Current;
-    protected ThemeRenderer Renderer => ThemeRenderer.Instance;
 
     /// <summary>
     /// True when an ancestor overlay is currently playing its enter transition. A control whose

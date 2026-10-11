@@ -331,7 +331,7 @@ public class WindowTitleBar : ContainerControl
         // Title text is painted in OnPaintContent — its space is reserved here.
         if (TitleVisible && !string.IsNullOrEmpty(_title))
         {
-            int titleW = (int)Renderer.MeasureText(_title, Tokens.FontSizeMd).Width;
+            int titleW = (int)ThemeRenderer.MeasureText(_title, Tokens.FontSizeMd).Width;
             leftEdge += Tokens.SpacingMd + titleW + Tokens.SpacingMd;
         }
 

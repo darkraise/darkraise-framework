@@ -202,7 +202,7 @@ public class StatusBarItem : Control
         if (_icon is not null)
             width += GlyphSize + (_text.Length > 0 ? Tokens.SpacingXs : 0);
         if (_text.Length > 0)
-            width += Renderer.MeasureText(_text, Tokens.FontSizeSm).Width;
+            width += ThemeRenderer.MeasureText(_text, Tokens.FontSizeSm).Width;
         int height = available.Height > 0 && available.Height < int.MaxValue / 2 ? available.Height : Tokens.CellSm;
         return new Size(
             HasExplicitWidth ? AuthoredWidth : (int)MathF.Ceiling(width),
@@ -220,7 +220,7 @@ public class StatusBarItem : Control
             x += GlyphSize + Tokens.SpacingXs;
         }
         if (_text.Length > 0)
-            Renderer.DrawText(
+            ThemeRenderer.DrawText(
                 ctx,
                 _text,
                 fg,

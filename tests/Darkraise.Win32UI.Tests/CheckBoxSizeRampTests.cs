@@ -109,7 +109,7 @@ public class CheckBoxSizeRampTests
 
         var cb = new CheckBox { Text = "Remember me", Size = size };
         var measuredWidth = cb.MeasureOverride(new Size(400, 400)).Width;
-        var expectedTextWidth = (int)ThemeRenderer.Instance.MeasureText("Remember me", expectedFontSize).Width;
+        var expectedTextWidth = (int)ThemeRenderer.MeasureText("Remember me", expectedFontSize).Width;
         Assert.Equal(cb.IndicatorSize + cb.IndicatorGap + expectedTextWidth, measuredWidth);
 
         Arrange(cb);

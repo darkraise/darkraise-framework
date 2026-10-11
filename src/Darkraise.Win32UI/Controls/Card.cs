@@ -257,7 +257,7 @@ public class Card : Panel
 
     /// <summary>The caption's own width, measured with the same font the legend paints it in.</summary>
     private int LegendTextWidth() =>
-        HasHeader ? (int)MathF.Ceiling(Renderer.MeasureText(_header, Tokens.FontSizeSm, Tokens.FontWeightBold).Width) : 0;
+        HasHeader ? (int)MathF.Ceiling(ThemeRenderer.MeasureText(_header, Tokens.FontSizeSm, Tokens.FontWeightBold).Width) : 0;
 
     protected override BoxStyle ComputeBoxStyle()
     {

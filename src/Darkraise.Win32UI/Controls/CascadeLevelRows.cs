@@ -194,7 +194,7 @@ internal sealed class CascadeLevelRows : Control, IScrollable, IFrameTickable
 
         if (_isEmpty)
         {
-            Renderer.DrawText(
+            ThemeRenderer.DrawText(
                 ctx,
                 "No options at this level",
                 tokens.ForegroundSubtle,
@@ -238,7 +238,7 @@ internal sealed class CascadeLevelRows : Control, IScrollable, IFrameTickable
             float checkReserve = showCheck ? CheckGlyphSize + tokens.SpacingSm : 0f;
             var labelColor = isOnPath ? tokens.Primary.Base : tokens.Foreground;
 
-            Renderer.DrawText(
+            ThemeRenderer.DrawText(
                 ctx,
                 node.Text,
                 labelColor,

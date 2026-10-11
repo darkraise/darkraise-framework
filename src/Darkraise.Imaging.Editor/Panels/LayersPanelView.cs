@@ -844,7 +844,7 @@ public static class LayersPanelView
             float nameX = layerRect.X + glyphSize + gap;
             if (hasMask)
                 nameX += glyphSize + gap;
-            itemCtx.Renderer.DrawText(
+            ThemeRenderer.DrawText(
                 ctx,
                 row.Name,
                 itemCtx.Node.Foreground ?? tokens.Foreground,

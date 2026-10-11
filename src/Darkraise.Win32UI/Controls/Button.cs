@@ -645,12 +645,14 @@ public class Button : Control, IFrameTickable
             // Stacked: the two boxes no longer share a row, so width is the wider of them and height
             // grows by the icon plus the gap. Height is computed rather than taken from SizeMetrics,
             // which describes a single-row button.
-            var stackedText = Renderer.MeasureText(Text, labelFontSize, Tokens.FontWeightBold);
+            var stackedText = ThemeRenderer.MeasureText(Text, labelFontSize, Tokens.FontWeightBold);
             int stackedW = (int)MathF.Ceiling(Math.Max(stackedText.Width, IconSize)) + (padX * 2);
             int stackedH = (int)MathF.Ceiling(IconSize + Tokens.SpacingSm + stackedText.Height) + (Tokens.SpacingSm * 2);
             return new Size(HasExplicitWidth ? AuthoredWidth : stackedW, HasExplicitHeight ? AuthoredHeight : stackedH);
         }
-        var textW = string.IsNullOrEmpty(Text) ? 0 : (int)Renderer.MeasureText(Text, labelFontSize, Tokens.FontWeightBold).Width;
+        var textW = string.IsNullOrEmpty(Text)
+            ? 0
+            : (int)ThemeRenderer.MeasureText(Text, labelFontSize, Tokens.FontWeightBold).Width;
         int iconW = HasIcon ? (int)MathF.Ceiling(IconSize) : 0;
         int gap = HasIcon && !string.IsNullOrEmpty(Text) ? Tokens.SpacingSm : 0;
         int contentW = textW + iconW + gap + padX * 2;

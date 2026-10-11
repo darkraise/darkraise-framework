@@ -328,7 +328,7 @@ public class CircularProgressBar : Control, IFrameTickable
     {
         float boxW = dia;
         float boxH = LabelFontSize * 1.6f;
-        Renderer.DrawText(
+        ThemeRenderer.DrawText(
             ctx,
             text,
             Tokens.Foreground,

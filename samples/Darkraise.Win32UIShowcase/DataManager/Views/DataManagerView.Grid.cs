@@ -291,7 +291,7 @@ public sealed partial class DataManagerView
                 : (c.Tokens.Surface3, c.Tokens.Foreground);
         var label = DataManagerSeed.RoleLabel(user.Role);
 
-        var (tw, _) = c.Renderer.MeasureText(c.Context, label, c.Tokens.FontSizeSmall);
+        var (tw, _) = ThemeRenderer.MeasureText(c.Context, label, c.Tokens.FontSizeSmall);
         float padH = c.Tokens.SpacingSm;
         float chipH = c.Tokens.CellSm - c.Tokens.SpacingXs;
         float chipW = tw + padH * 2;

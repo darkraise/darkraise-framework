@@ -504,7 +504,7 @@ public class ToggleSwitchTests
     {
         var toggle = new ToggleSwitch { Size = size, Label = "Notifications" };
         var measured = toggle.MeasureOverride(new Size(400, 400));
-        var labelW = (int)ThemeRenderer.Instance.MeasureText("Notifications", ThemeManager.Current.FontSizeMd).Width;
+        var labelW = (int)ThemeRenderer.MeasureText("Notifications", ThemeManager.Current.FontSizeMd).Width;
         Assert.Equal(trackWidth + ThemeManager.Current.SpacingSm + labelW, measured.Width);
     }
 
@@ -521,7 +521,7 @@ public class ToggleSwitchTests
             ThemeManager.SetDensity(Density.Spacious);
             var toggle = new ToggleSwitch { Label = "Notifications" };
             var measured = toggle.MeasureOverride(new Size(400, 400));
-            var labelW = (int)ThemeRenderer.Instance.MeasureText("Notifications", ThemeManager.Current.FontSizeMd).Width;
+            var labelW = (int)ThemeRenderer.MeasureText("Notifications", ThemeManager.Current.FontSizeMd).Width;
             Assert.NotEqual(8, ThemeManager.Current.SpacingSm); // sanity: density actually moved the token
             Assert.Equal(toggle.TrackWidth + ThemeManager.Current.SpacingSm + labelW, measured.Width);
         }

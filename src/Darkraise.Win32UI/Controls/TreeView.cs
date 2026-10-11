@@ -21,9 +21,6 @@ public record struct TreeViewItemContext
 
     public ThemeTokens Tokens { get; init; }
 
-    /// <summary>Themed text rendering. Equivalent to the global <c>ThemeRenderer.Instance</c>.</summary>
-    public ThemeRenderer Renderer { get; init; }
-
     /// <summary>Pointer position relative to <see cref="Bounds"/>, or null when not over this row.</summary>
     public (int X, int Y)? MousePosition { get; init; }
 
@@ -550,7 +547,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             {
                 // Snapped to a pixel centre for the same reason every other hairline is: a 1px
                 // stroke on an integer axis straddles two pixel columns at half coverage each and
-                // reads as a soft 2px rail. It cannot go through Renderer.DrawDivider, which owns
+                // reads as a soft 2px rail. It cannot go through ThemeRenderer.DrawDivider, which owns
                 // its colour, because the selected branch's guide is highlighted.
                 float gx = ThemeRenderer.SnapToPixelCentre(contentArea.X + IndentFor(d) + ArrowAreaSize / 2);
                 bool active =
@@ -698,7 +695,6 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             IsFocused = IsFocused,
             Enabled = Enabled,
             Tokens = Tokens,
-            Renderer = Renderer,
             MousePosition = isHovered ? (_mouseX - bounds.X, _mouseY - bounds.Y) : null,
         };
 
@@ -739,7 +735,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         bool hasTrailing = trailingLeft < content.X + content.Width;
         int labelW = Math.Max(0, trailingLeft - cx - (hasTrailing ? DecorationGap : 0));
         var textColor = node.Foreground ?? Tokens.Foreground;
-        Renderer.DrawText(
+        ThemeRenderer.DrawText(
             ctx,
             node.Text,
             textColor,
@@ -777,13 +773,13 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             case TreeDecorationKind.Badge:
             {
                 string text = d.Text ?? "";
-                int w = (int)Renderer.MeasureText(ctx, text, Tokens.FontSizeSm).Width + BadgePadH * 2;
+                int w = (int)ThemeRenderer.MeasureText(ctx, text, Tokens.FontSizeSm).Width + BadgePadH * 2;
                 int h = Math.Min(content.Height - 6, 18);
                 int x = rightEdge - w;
                 int y = content.Y + (content.Height - h) / 2;
                 var set = d.Variant.Colors(Tokens);
                 ctx.FillRoundedRect(x, y, w, h, h / 2f, set?.Base ?? Tokens.Surface3);
-                Renderer.DrawText(
+                ThemeRenderer.DrawText(
                     ctx,
                     text,
                     set?.Foreground ?? Tokens.Foreground,
@@ -808,9 +804,9 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             default: // Text
             {
                 string text = d.Text ?? "";
-                int w = (int)Renderer.MeasureText(ctx, text, Tokens.FontSizeSm).Width;
+                int w = (int)ThemeRenderer.MeasureText(ctx, text, Tokens.FontSizeSm).Width;
                 int x = rightEdge - w;
-                Renderer.DrawText(
+                ThemeRenderer.DrawText(
                     ctx,
                     text,
                     d.Color ?? Tokens.ForegroundMuted,
@@ -854,9 +850,10 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     private int MeasureDecoration(IDrawingContext ctx, TreeDecoration d) =>
         d.Kind switch
         {
-            TreeDecorationKind.Badge => (int)Renderer.MeasureText(ctx, d.Text ?? "", Tokens.FontSizeSm).Width + BadgePadH * 2,
+            TreeDecorationKind.Badge => (int)ThemeRenderer.MeasureText(ctx, d.Text ?? "", Tokens.FontSizeSm).Width
+                + BadgePadH * 2,
             TreeDecorationKind.Glyph => IconSize,
-            _ => (int)Renderer.MeasureText(ctx, d.Text ?? "", Tokens.FontSizeSm).Width,
+            _ => (int)ThemeRenderer.MeasureText(ctx, d.Text ?? "", Tokens.FontSizeSm).Width,
         };
 
     // Left edge of the reserved trailing block — the same x for every row (the block is right-anchored

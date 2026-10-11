@@ -387,7 +387,7 @@ public class ToggleSwitch : Control, IFrameTickable
         {
             var labelX = ox + TrackWidth + Tokens.SpacingSm;
             var labelColor = Tokens.Foreground;
-            Renderer.DrawText(
+            ThemeRenderer.DrawText(
                 ctx,
                 Label,
                 labelColor,
@@ -409,7 +409,7 @@ public class ToggleSwitch : Control, IFrameTickable
         if (string.IsNullOrEmpty(Label))
             return new Size(HasExplicitWidth ? AuthoredWidth : TrackWidth, h);
 
-        var labelW = (int)Renderer.MeasureText(Label, Tokens.FontSizeMd).Width;
+        var labelW = (int)ThemeRenderer.MeasureText(Label, Tokens.FontSizeMd).Width;
         return new Size(HasExplicitWidth ? AuthoredWidth : TrackWidth + Tokens.SpacingSm + labelW, h);
     }
 

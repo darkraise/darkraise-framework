@@ -913,7 +913,7 @@ public class TextBox : Control, IFrameTickable
         // Placeholder
         if (string.IsNullOrEmpty(_text) && !_editHasFocus && !string.IsNullOrEmpty(Placeholder))
         {
-            Renderer.DrawText(
+            ThemeRenderer.DrawText(
                 ctx,
                 Placeholder,
                 Tokens.ForegroundSubtle,
@@ -1417,7 +1417,7 @@ public class TextBox : Control, IFrameTickable
         // DWrite's HitTestPoint resolves the click in a single layout pass —
         // replacing the prior O(N²) per-character substring measurement loop.
         string display = IsPassword ? new string(PasswordChar, _text.Length) : _text;
-        return Renderer.HitTestPoint(display, clickX, 0f, Tokens.FontSizeMd);
+        return ThemeRenderer.HitTestPoint(display, clickX, 0f, Tokens.FontSizeMd);
     }
 
     public override Size MeasureOverride(Size available)

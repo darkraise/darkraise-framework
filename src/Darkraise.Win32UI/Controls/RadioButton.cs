@@ -177,7 +177,7 @@ public class RadioButton : Control, IFrameTickable
         {
             var fg = Tokens.Foreground;
             float textX = contentArea.X + IndicatorSize + IndicatorGap;
-            Renderer.DrawText(
+            ThemeRenderer.DrawText(
                 ctx,
                 _text,
                 fg,
@@ -299,7 +299,7 @@ public class RadioButton : Control, IFrameTickable
     public override Size MeasureOverride(Size available)
     {
         float fontSize = SizeMetrics().FontSize;
-        int textWidth = string.IsNullOrEmpty(_text) ? 0 : (int)Renderer.MeasureText(_text, fontSize).Width;
+        int textWidth = string.IsNullOrEmpty(_text) ? 0 : (int)ThemeRenderer.MeasureText(_text, fontSize).Width;
         int contentWidth = IndicatorSize + (textWidth > 0 ? IndicatorGap + textWidth : 0);
         int w = HasExplicitWidth ? AuthoredWidth : contentWidth + Margin.Left + Margin.Right;
         int textHeight = (int)(fontSize + 4);

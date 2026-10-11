@@ -497,7 +497,7 @@ public class TagsInput : Panel
 
     private int GhostMinWidth()
     {
-        float chars = Renderer.MeasureText(new string('n', 8), Tokens.FontSizeMd).Width;
+        float chars = ThemeRenderer.MeasureText(new string('n', 8), Tokens.FontSizeMd).Width;
         return (int)MathF.Ceiling(chars) + _ghost.InnerTextPadding * 2;
     }
 }

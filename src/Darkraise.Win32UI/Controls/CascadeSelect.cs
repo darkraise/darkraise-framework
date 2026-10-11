@@ -126,8 +126,8 @@ public class CascadeSelect : Control, IFrameTickable
             float x = textX;
             if (!string.IsNullOrEmpty(prefix))
             {
-                float pw = Renderer.MeasureText(prefix, Tokens.FontSizeMd).Width;
-                Renderer.DrawText(
+                float pw = ThemeRenderer.MeasureText(prefix, Tokens.FontSizeMd).Width;
+                ThemeRenderer.DrawText(
                     ctx,
                     prefix,
                     Tokens.ForegroundMuted,
@@ -142,7 +142,7 @@ public class CascadeSelect : Control, IFrameTickable
                 );
                 x += pw;
             }
-            Renderer.DrawText(
+            ThemeRenderer.DrawText(
                 ctx,
                 leaf,
                 Tokens.Foreground,
@@ -158,7 +158,7 @@ public class CascadeSelect : Control, IFrameTickable
         }
         else if (!string.IsNullOrEmpty(Placeholder))
         {
-            Renderer.DrawText(
+            ThemeRenderer.DrawText(
                 ctx,
                 Placeholder,
                 Tokens.ForegroundSubtle,
@@ -177,7 +177,7 @@ public class CascadeSelect : Control, IFrameTickable
     /// <summary>
     /// Own minimal middle-truncation (BreadcrumbBar is visual precedent only, not shared code): the
     /// leaf always survives; ancestors elide from the front first. Measures with the same
-    /// <see cref="ThemeRenderer.MeasureText(string,float?,int,float,bool)"/> API used to draw.
+    /// <see cref="Darkraise.Win32UI.Graphics.ThemeRenderer.MeasureText(string, float?, int, float, bool, bool)"/> API used to draw.
     /// </summary>
     private (string Prefix, string Leaf) ComputeDisplaySegments(float availableWidth)
     {
@@ -207,11 +207,11 @@ public class CascadeSelect : Control, IFrameTickable
         return (minimalPrefix, TruncateTail(leaf, remainingWidth));
     }
 
-    private float MeasureWidth(string s) => Renderer.MeasureText(s, Tokens.FontSizeMd).Width;
+    private static float MeasureWidth(string s) => ThemeRenderer.MeasureText(s, Tokens.FontSizeMd).Width;
 
-    private bool FitsWidth(string s, float w) => MeasureWidth(s) <= w;
+    private static bool FitsWidth(string s, float w) => MeasureWidth(s) <= w;
 
-    private string TruncateTail(string s, float w)
+    private static string TruncateTail(string s, float w)
     {
         if (FitsWidth(s, w))
             return s;

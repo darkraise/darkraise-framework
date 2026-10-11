@@ -423,7 +423,7 @@ public class FieldTests
         // The label paints at FontWeightBold (fontStyle: 1 in OnPaintContent), so the auto-measure
         // must reserve the column at that same weight — not the narrower regular weight.
         int expected =
-            (int)MathF.Ceiling(ThemeRenderer.Instance.MeasureText("Name", t.FontSizeSm, t.FontWeightBold).Width)
+            (int)MathF.Ceiling(ThemeRenderer.MeasureText("Name", t.FontSizeSm, t.FontWeightBold).Width)
             + ThemeTokens.FormLabelGap;
 
         Assert.Equal(new Padding(expected, 0, 0, 0), field.Padding);
@@ -444,8 +444,8 @@ public class FieldTests
         var field = Hosted(new Field { Orientation = Orientation.Horizontal, Label = longLabel });
         var t = ThemeManager.Current;
 
-        float boldWidth = ThemeRenderer.Instance.MeasureText(longLabel, t.FontSizeSm, t.FontWeightBold).Width;
-        float normalWidth = ThemeRenderer.Instance.MeasureText(longLabel, t.FontSizeSm).Width;
+        float boldWidth = ThemeRenderer.MeasureText(longLabel, t.FontSizeSm, t.FontWeightBold).Width;
+        float normalWidth = ThemeRenderer.MeasureText(longLabel, t.FontSizeSm).Width;
         // Sanity: bold must actually measure wider than normal for this label, otherwise the
         // assertion below would pass trivially regardless of which weight was used to measure.
         Assert.True(boldWidth > normalWidth, "test label must be wide enough for bold/normal widths to differ");
@@ -476,7 +476,7 @@ public class FieldTests
 
         var t = ThemeManager.Current;
         int expected =
-            (int)MathF.Ceiling(ThemeRenderer.Instance.MeasureText("Shipping Address", t.FontSizeSm, t.FontWeightBold).Width)
+            (int)MathF.Ceiling(ThemeRenderer.MeasureText("Shipping Address", t.FontSizeSm, t.FontWeightBold).Width)
             + ThemeTokens.FormLabelGap;
 
         Assert.Equal(expected, field.Padding.Left);

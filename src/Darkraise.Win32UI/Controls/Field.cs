@@ -342,7 +342,7 @@ public class Field : Panel
         if (LabelWidth > 0)
             return LabelWidth;
         var labelText = Required ? Label + " *" : Label;
-        float measured = ThemeRenderer.Instance.MeasureText(labelText, Tokens.FontSizeSm, Tokens.FontWeightBold).Width;
+        float measured = ThemeRenderer.MeasureText(labelText, Tokens.FontSizeSm, Tokens.FontWeightBold).Width;
         return (int)MathF.Ceiling(measured) + ThemeTokens.FormLabelGap;
     }
 

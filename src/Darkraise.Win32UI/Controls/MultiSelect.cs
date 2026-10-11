@@ -256,7 +256,7 @@ public class MultiSelect : Control, IFrameTickable
         {
             if (!string.IsNullOrEmpty(Placeholder))
             {
-                Renderer.DrawText(
+                ThemeRenderer.DrawText(
                     ctx,
                     Placeholder,
                     Tokens.ForegroundSubtle,
@@ -292,7 +292,7 @@ public class MultiSelect : Control, IFrameTickable
             if (idx >= _items.Count)
                 continue;
             var text = _items[idx];
-            var textSize = Renderer.MeasureText(text, tagFontSize);
+            var textSize = ThemeRenderer.MeasureText(text, tagFontSize);
             float tagW = tagPadLeft + textSize.Width + tagPadRight + removeW + tagPadRight;
 
             // Check if this tag fits; if not, draw overflow badge
@@ -300,12 +300,12 @@ public class MultiSelect : Control, IFrameTickable
             if (remaining > 1)
             {
                 var overflowText = $"+{(int)remaining - 1}";
-                float overflowW = tagPadLeft + Renderer.MeasureText(overflowText, tagFontSize).Width + tagPadLeft;
+                float overflowW = tagPadLeft + ThemeRenderer.MeasureText(overflowText, tagFontSize).Width + tagPadLeft;
                 if (curX + tagW + tagGap + overflowW > areaRight)
                 {
                     // Draw overflow badge
                     ctx.FillRoundedRect(curX, tagY, overflowW, tagH, tagRadius, Tokens.Surface3);
-                    Renderer.DrawText(
+                    ThemeRenderer.DrawText(
                         ctx,
                         overflowText,
                         Tokens.ForegroundMuted,
@@ -324,9 +324,9 @@ public class MultiSelect : Control, IFrameTickable
             else if (curX + tagW > areaRight)
             {
                 var overflowText = $"+{(int)remaining}";
-                float overflowW = tagPadLeft + Renderer.MeasureText(overflowText, tagFontSize).Width + tagPadLeft;
+                float overflowW = tagPadLeft + ThemeRenderer.MeasureText(overflowText, tagFontSize).Width + tagPadLeft;
                 ctx.FillRoundedRect(curX, tagY, overflowW, tagH, tagRadius, Tokens.Surface3);
-                Renderer.DrawText(
+                ThemeRenderer.DrawText(
                     ctx,
                     overflowText,
                     Tokens.ForegroundMuted,
@@ -365,7 +365,7 @@ public class MultiSelect : Control, IFrameTickable
             }
 
             // Tag text
-            Renderer.DrawText(
+            ThemeRenderer.DrawText(
                 ctx,
                 text,
                 Tokens.Foreground,
@@ -860,7 +860,7 @@ public class MultiSelect : Control, IFrameTickable
 
                 // Text
                 float textX = checkX + checkSize + tokens.SpacingSm;
-                ThemeRenderer.Instance.DrawText(
+                ThemeRenderer.DrawText(
                     ctx,
                     items[i],
                     tokens.Foreground,

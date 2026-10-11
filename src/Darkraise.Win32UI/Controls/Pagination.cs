@@ -293,7 +293,7 @@ public class Pagination : Control
             }
             else if (cell.Kind == CellKind.Ellipsis)
             {
-                Renderer.DrawText(ctx, "\u2026", Tokens.ForegroundMuted, x, y, size, size, fontSize, hAlign: 1, vAlign: 1);
+                ThemeRenderer.DrawText(ctx, "\u2026", Tokens.ForegroundMuted, x, y, size, size, fontSize, hAlign: 1, vAlign: 1);
             }
             else
             {
@@ -310,7 +310,19 @@ public class Pagination : Control
                     textColor = Tokens.Foreground;
 
                 var weight = isCurrentPage ? Tokens.FontWeightBold : Tokens.FontWeightNormal;
-                Renderer.DrawText(ctx, cell.Page.ToString(), textColor, x, y, size, size, fontSize, weight, hAlign: 1, vAlign: 1);
+                ThemeRenderer.DrawText(
+                    ctx,
+                    cell.Page.ToString(),
+                    textColor,
+                    x,
+                    y,
+                    size,
+                    size,
+                    fontSize,
+                    weight,
+                    hAlign: 1,
+                    vAlign: 1
+                );
             }
 
             x += size + gap;

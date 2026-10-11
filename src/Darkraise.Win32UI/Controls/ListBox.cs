@@ -541,7 +541,7 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
             }
             else
             {
-                Renderer.DrawText(
+                ThemeRenderer.DrawText(
                     ctx,
                     _items[i],
                     Tokens.Foreground,

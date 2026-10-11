@@ -18,7 +18,6 @@ public readonly struct TabStripRenderContext
     public int CloseHoverIndex { get; init; }
     public bool HasKeyboardFocus { get; init; }
     public ThemeTokens Tokens { get; init; }
-    public ThemeRenderer Renderer { get; init; }
 
     /// <summary>The owning TabControl's resolved host surface, for host-relative state steps
     /// (§3.1/§6). Defaults to <see cref="SurfaceLevel.None"/> — the page rung.</summary>

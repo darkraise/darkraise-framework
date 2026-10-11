@@ -192,7 +192,7 @@ public class Banner : Panel
     private float MeasuredTextWidth() =>
         string.IsNullOrEmpty(Text)
             ? 0f
-            : System.MathF.Ceiling(Renderer.MeasureText(Text, Tokens.FontSizeSm, fontWeight: Tokens.FontWeightNormal).Width);
+            : System.MathF.Ceiling(ThemeRenderer.MeasureText(Text, Tokens.FontSizeSm, fontWeight: Tokens.FontWeightNormal).Width);
 
     // §3.4 subtle fill: variant Base @14% (α36), a single translucent BoxStyle.Background painted
     // straight source-over Surface1 by the renderer — algebraically Color.Lerp(Surface1, variant.Base,

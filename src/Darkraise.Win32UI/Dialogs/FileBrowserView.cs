@@ -1155,7 +1155,7 @@ internal sealed class FileBrowserView : ContainerControl
             if (parts.Count > 0)
             {
                 var meta = string.Join("    ", parts);
-                metaW = Renderer.MeasureText(meta, t.FontSizeSm, 400).Width;
+                metaW = ThemeRenderer.MeasureText(meta, t.FontSizeSm, 400).Width;
                 ctx.DrawText(
                     meta,
                     t.FontFamily,

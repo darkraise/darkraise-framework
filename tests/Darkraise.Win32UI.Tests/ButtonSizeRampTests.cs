@@ -45,7 +45,7 @@ public class ButtonSizeRampTests
 
         int ExpectedWidth(int padX, float fontSize) =>
             Math.Max(
-                (int)ThemeRenderer.Instance.MeasureText("Continue", fontSize, tokens.FontWeightBold).Width + padX * 2,
+                (int)ThemeRenderer.MeasureText("Continue", fontSize, tokens.FontWeightBold).Width + padX * 2,
                 tokens.Cell * 2
             );
 
@@ -89,7 +89,7 @@ public class ButtonSizeRampTests
         // label plus the 16px icon, 8px gap, and 8px padding still measures under 2 x Cell.
         var tokens = ThemeManager.Current;
         int rawContentW =
-            (int)ThemeRenderer.Instance.MeasureText("Go", tokens.FontSizeSmall, tokens.FontWeightBold).Width
+            (int)ThemeRenderer.MeasureText("Go", tokens.FontSizeSmall, tokens.FontWeightBold).Width
             + 16 // IconSize
             + tokens.SpacingSm
             + tokens.ButtonPaddingXSm * 2;
