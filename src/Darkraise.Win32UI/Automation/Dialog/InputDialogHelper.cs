@@ -100,7 +100,7 @@ internal static class InputDialogHelper
     [DllImport("user32.dll")]
     static extern nint GetSystemMetrics(int nIndex);
 
-    [DllImport("kernel32.dll")]
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     static extern nint GetModuleHandleW(string? lpModuleName);
 
     [DllImport("user32.dll")]

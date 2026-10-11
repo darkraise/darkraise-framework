@@ -23,8 +23,7 @@ internal struct ArrayBuilder_<T> : IDisposable
         {
             if (value != _cap)
             {
-                if (value < _len)
-                    throw new ArgumentOutOfRangeException();
+                ArgumentOutOfRangeException.ThrowIfLessThan(value, _len);
 
                 var byteCount = (nuint)(value * sizeof(T));
                 _p = (T*)NativeMemory.Realloc(_p, byteCount);
@@ -38,8 +37,7 @@ internal struct ArrayBuilder_<T> : IDisposable
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get
         {
-            if ((uint)i >= (uint)_len)
-                _ThrowBadIndex();
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)i, (uint)_len, nameof(i));
             return ref _p[i];
         }
     }
@@ -125,9 +123,6 @@ internal struct ArrayBuilder_<T> : IDisposable
     {
         Capacity = Math.Max(_cap * 2, s_minCap);
     }
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void _ThrowBadIndex() => throw new IndexOutOfRangeException();
 
     public unsafe T[] ToArray()
     {

@@ -93,9 +93,6 @@ internal static class WinApi
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     internal static extern bool DrawEdge(IntPtr hdc, ref WINRECT qrc, uint edge, uint grfFlags);
 
-    [DllImport("user32.dll", EntryPoint = "FindWindowExW")]
-    internal static extern nint FindWindowEx(nint hWndParent, nint hWndChildAfter, string? lpszClass, string? lpszWindow);
-
     [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW")]
     internal static extern nint SendMessageTimeout(
         nint hWnd,
@@ -174,7 +171,7 @@ internal static class WinApi
     internal enum TFFlags : uint
     {
         TOP = 0x00000000,
-        LEFT = 0x00000000,
+        LEFT = TOP,
         CENTER = 0x00000001,
         RIGHT = 0x00000002,
         VCENTER = 0x00000004,

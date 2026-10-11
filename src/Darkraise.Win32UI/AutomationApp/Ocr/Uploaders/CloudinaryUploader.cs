@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -49,6 +50,11 @@ public class CloudinaryUploader(string apiKey, string apiSecret, string apiUrl, 
         return url;
     }
 
+    [SuppressMessage(
+        "Security",
+        "CA5350",
+        Justification = "Cloudinary's upload API signs requests with SHA-1 unless the account is configured otherwise; the algorithm is the remote service's."
+    )]
     private static string GenerateSignature(string requestParams)
     {
         var hash = SHA1.HashData(Encoding.UTF8.GetBytes(requestParams));
