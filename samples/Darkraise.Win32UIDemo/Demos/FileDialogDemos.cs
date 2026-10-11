@@ -59,7 +59,7 @@ internal static class FileDialogDemos
 
     private static Control BuildPage()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
         var result = new Label { Text = "Result: —" };
         var overlayToggle = new ToggleSwitch { IsOn = false };
 

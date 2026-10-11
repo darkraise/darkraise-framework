@@ -49,7 +49,7 @@ internal static class WindowDialogDemos
 
     private static Control BuildPage()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
         var result = new Label { Text = "Result: —" };
 
         Button Trigger(string text, System.Func<WindowDialog> create)
@@ -345,7 +345,7 @@ internal static class WindowDialogDemos
                 Buttons = DialogButtons.OK,
                 Size = DialogSize.Large,
             };
-            var body = new LPC.Stack { Gap = LPC.StackGap.Sm };
+            var body = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
             body.Add(
                 new Label
                 {
@@ -386,7 +386,7 @@ internal static class WindowDialogDemos
                 Variant = SemanticVariant.Accent,
                 Buttons = DialogButtons.OK,
             };
-            var body = new LPC.Stack { Gap = LPC.StackGap.Sm };
+            var body = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
             body.Add(
                 new Label { Text = "I block the main window. Open another dialog from here — it blocks me in turn.", Wrap = true }
             );
@@ -408,7 +408,7 @@ internal static class WindowDialogDemos
 
     private static WindowDialog BuildCustomDialog()
     {
-        var body = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var body = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         body.Add(new Label { Text = "Custom content with your own controls:", Wrap = true });
         body.Add(new TextBox { Placeholder = "Type something" });
         return new WindowDialog

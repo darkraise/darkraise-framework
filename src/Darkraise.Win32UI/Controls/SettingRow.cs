@@ -126,7 +126,7 @@ public class SettingRow : Panel
         title.FontWeight = TitleWeight;
         var description = View.Label(_description).FontSize(FontSize.Small).Muted().Wrap().Build();
         description.Margin = DescriptionMargin;
-        var stack = new Stack { Gap = StackGap.None };
+        var stack = new StackPanel { Gap = StackGap.None };
         stack.Add(title);
         stack.Add(description);
         return stack;

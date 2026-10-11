@@ -79,11 +79,11 @@ internal static class PlaygroundPage
         editor.TextChanged += Render;
         Render(editor.Text);
 
-        var editorPane = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var editorPane = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         editorPane.Add(new Label { Text = "Markup", FontSizeKind = FontSize.Sm });
         editorPane.Add(editor);
 
-        var previewPane = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var previewPane = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         previewPane.Add(new Label { Text = "Preview", FontSizeKind = FontSize.Sm });
         previewPane.Add(host);
 

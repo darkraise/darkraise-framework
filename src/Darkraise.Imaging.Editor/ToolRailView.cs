@@ -91,7 +91,7 @@ public static class ToolRailView
     {
         ArgumentNullException.ThrowIfNull(tools);
 
-        var root = new Stack { Width = RailWidthPx, Gap = StackGap.Xs };
+        var root = new StackPanel { Width = RailWidthPx, Gap = StackGap.Xs };
         var slots = new Dictionary<string, Control>();
         var buttons = new Dictionary<string, RailButton>();
         var tooltips = new Dictionary<string, Tooltip>();

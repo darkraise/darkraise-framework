@@ -36,7 +36,7 @@ public static class PropertiesPanelView
     /// <summary>
     /// Test seam mirroring <see cref="ColorPanelView"/>'s private tree walk, generalized to return every
     /// match rather than one by name: an adjustment form nests each control inside a label/control
-    /// <see cref="Stack"/>, so a flat <c>host.Children</c> index cannot reach a slider directly.
+    /// <see cref="StackPanel"/>, so a flat <c>host.Children</c> index cannot reach a slider directly.
     /// </summary>
     internal static IEnumerable<PanelSlider> SlidersForTest(Panel host) => Descendants<PanelSlider>(host);
 
@@ -69,8 +69,8 @@ public static class PropertiesPanelView
     {
         private readonly Panel _host;
         private readonly PropertiesPanelViewModel _model;
-        private readonly Stack _root;
-        private readonly Stack _formHost;
+        private readonly StackPanel _root;
+        private readonly StackPanel _formHost;
         private readonly Label _status;
         private readonly PropertyChangedEventHandler _onModelChanged;
         private readonly List<Action> _fieldHandlers = [];
@@ -95,8 +95,8 @@ public static class PropertiesPanelView
                 TextColor = ThemeColor.Destructive,
                 FontSizeKind = FontSize.Sm,
             };
-            _formHost = new Stack { Gap = StackGap.Md };
-            _root = new Stack { Gap = StackGap.Md };
+            _formHost = new StackPanel { Gap = StackGap.Md };
+            _root = new StackPanel { Gap = StackGap.Md };
             _root.Add(_status);
             _root.Add(_formHost);
 
@@ -510,7 +510,7 @@ public static class PropertiesPanelView
         /// <see cref="RefreshValues"/>'s own remarks describe for sliders, avoided here by construction
         /// rather than by an <see cref="_isRefreshing"/> check.
         /// </summary>
-        private Stack BuildCurve(CurveField field)
+        private StackPanel BuildCurve(CurveField field)
         {
             var control = new CurveEditorControl
             {
@@ -664,9 +664,9 @@ public static class PropertiesPanelView
             _fieldHandlers.Clear();
         }
 
-        private static Stack LabeledField(string label, Control control)
+        private static StackPanel LabeledField(string label, Control control)
         {
-            var group = new Stack { Gap = StackGap.Xs };
+            var group = new StackPanel { Gap = StackGap.Xs };
             group.Add(
                 new Label
                 {
@@ -681,14 +681,14 @@ public static class PropertiesPanelView
     }
 
     /// <summary>
-    /// A plain vertical <see cref="Stack"/> that also paints the tonal histogram as its own background
+    /// A plain vertical <see cref="StackPanel"/> that also paints the tonal histogram as its own background
     /// (task 11). The framework's box-model paint pipeline runs background -> border -> OnPaintContent
     /// -> children -> foreground for every control, so overriding <see cref="OnPaintContent"/> here
     /// paints the histogram BEFORE the Levels sliders <c>Attachment.Rebuild</c> adds as this stack's own
     /// children — putting it literally behind them without turning the histogram into a control of its
     /// own or introducing any overlay/z-order machinery.
     /// </summary>
-    private sealed class HistogramBackdropStack : Stack
+    private sealed class HistogramBackdropStack : StackPanel
     {
         private HistogramData? _histogram;
         private bool _isPreviewQuality;

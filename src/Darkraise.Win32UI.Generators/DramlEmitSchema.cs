@@ -45,7 +45,7 @@ internal static class DramlEmitSchema
     public static readonly IReadOnlyDictionary<string, ElementSpec> Elements = new Dictionary<string, ElementSpec>
     {
         // ── Containers ──
-        ["Stack"] = new($"{LP}.Stack", true, StackAttrs()),
+        ["Stack"] = new($"{LP}.StackPanel", true, StackAttrs()),
         ["Inline"] = new($"{LP}.Inline", true, StackAttrs()),
         ["Panel"] = new($"{C}.Panel", true, new Dictionary<string, AttrSpec>()),
         ["Center"] = new($"{LP}.Center", true, new Dictionary<string, AttrSpec>()),

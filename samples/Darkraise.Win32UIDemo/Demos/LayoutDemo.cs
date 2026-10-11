@@ -191,7 +191,7 @@ internal static class LayoutDemo
         actions.Add(apply);
         actions.Add(metrics);
 
-        var rows = new LPC.Stack { Gap = LPC.StackGap.Xs };
+        var rows = new LPC.StackPanel { Gap = LPC.StackGap.Xs };
         rows.Add(choosers);
         rows.Add(actions);
 

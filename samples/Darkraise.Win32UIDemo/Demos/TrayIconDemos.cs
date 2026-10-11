@@ -106,7 +106,7 @@ internal static class TrayIconDemos
     private static Control BuildPage()
     {
         _status = new Label { Text = "Last event: —" };
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         Button Action(string text, ButtonVariant variant, Action<TrayIcon> onClick)
         {

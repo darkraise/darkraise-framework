@@ -4,7 +4,7 @@ using Darkraise.Win32UI.Layout;
 
 /// <summary>
 /// Single-child container that centers its content on both axes. Implemented
-/// as a <see cref="Stack"/> with <see cref="StackJustify.Center"/> and
+/// as a <see cref="StackPanel"/> with <see cref="StackJustify.Center"/> and
 /// <see cref="StackAlign.Center"/> — using the existing layout machinery
 /// avoids duplicating measure/arrange code.
 /// </summary>

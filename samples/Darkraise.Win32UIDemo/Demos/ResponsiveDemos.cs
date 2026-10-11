@@ -92,7 +92,7 @@ internal static class ResponsiveDemos
     /// <summary>An example that fills the content column, captioned with its live width.</summary>
     private static Control Live(Control content)
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         stack.Add(new WidthReadout());
         stack.Add(content);
         return stack;
@@ -110,7 +110,7 @@ internal static class ResponsiveDemos
 
     private static Control BuildSections()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Xl };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Xl };
 
         stack.Add(
             Section(
@@ -222,7 +222,7 @@ internal static class ResponsiveDemos
         split.AddPanel(ProofPane("left pane"), 35);
         split.AddPanel(ProofPane("right pane"), 65);
 
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         stack.Add(new Label { Text = "Drag the divider — the two grids reflow independently.", Wrap = true });
         stack.Add(split);
         return stack;
@@ -273,7 +273,7 @@ internal static class ResponsiveDemos
     /// </summary>
     private static Control BuildContainment()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         stack.Add(
             new Label
             {

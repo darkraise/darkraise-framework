@@ -11,7 +11,7 @@ public sealed class FormLayoutTests
     [Fact]
     public void EveryFieldGoesLabelLeftWithOneColumn()
     {
-        var body = new Stack();
+        var body = new StackPanel();
         var a = new Field { Label = "Width", Input = new NumberInput() };
         var b = new Field { Label = "Resolution (PPI)", Input = new NumberInput() };
         body.Add(a);
@@ -31,8 +31,8 @@ public sealed class FormLayoutTests
     [Fact]
     public void NestedFieldsAreFoundToo()
     {
-        var body = new Stack();
-        var inner = new Stack();
+        var body = new StackPanel();
+        var inner = new StackPanel();
         var field = new Field { Label = "Depth", Input = new ComboBox() };
         inner.Add(field);
         body.Add(inner);

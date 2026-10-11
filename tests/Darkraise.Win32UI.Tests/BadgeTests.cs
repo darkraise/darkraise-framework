@@ -837,7 +837,7 @@ public class BadgeTests
         var badge = DotBadge(BodyAFill);
         var inline = new LPC.Inline();
         inline.Add(badge);
-        var content = new LPC.Stack();
+        var content = new LPC.StackPanel();
         content.Add(inline);
 
         var dialog = new ModalDialog { Title = "Confirm" };
@@ -885,7 +885,7 @@ public class BadgeTests
         var badge = DotBadge(BodyAFill);
         var inline = new LPC.Inline();
         inline.Add(badge);
-        var content = new LPC.Stack();
+        var content = new LPC.StackPanel();
         content.Add(inline);
 
         var dialog = new ModalDialog { Title = "Confirm" };

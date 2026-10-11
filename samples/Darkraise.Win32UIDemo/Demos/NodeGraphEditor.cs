@@ -111,7 +111,7 @@ internal static class NodeGraphEditor
 
     private static Control BuildPalette(Func<string, GraphPoint, GraphNode> addNode, Func<GraphPoint> centre)
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Xs };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Xs };
         stack.Add(new Label { Text = "Add node", FontWeight = 600 });
 
         foreach (var (type, label) in PaletteTypes)
@@ -414,7 +414,7 @@ internal static class NodeGraphEditor
         nodeConfig.Add(new Label { Text = "Name", FontSizeKind = FontSize.Sm });
         nodeConfig.Add(placement);
 
-        var rows = new LPC.Stack { Gap = LPC.StackGap.Xs };
+        var rows = new LPC.StackPanel { Gap = LPC.StackGap.Xs };
         rows.Add(row);
         rows.Add(tools);
         rows.Add(config);
@@ -550,7 +550,7 @@ internal static class NodeGraphEditor
         };
 
         var dialog = new ModalDialog { Title = "Graph JSON", TitleIcon = IconKind.Code };
-        var content = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var content = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         content.Add(new Label { Text = "Edit the document and apply it, or copy it elsewhere.", TextColor = ThemeColor.Muted });
         content.Add(editor);
         dialog.Content = content;
@@ -657,8 +657,8 @@ internal static class NodeGraphEditor
             TextColor = ThemeColor.Muted,
             Wrap = true,
         };
-        private readonly LPC.Stack _nodeFields = new() { Gap = LPC.StackGap.Xs };
-        private readonly LPC.Stack _edgeFields = new() { Gap = LPC.StackGap.Xs };
+        private readonly LPC.StackPanel _nodeFields = new() { Gap = LPC.StackGap.Xs };
+        private readonly LPC.StackPanel _edgeFields = new() { Gap = LPC.StackGap.Xs };
         private readonly Label _heading = new() { Text = "Inspector", FontWeight = 600 };
 
         // Refresh writes the model's values into the controls, which raises their change events.
@@ -790,7 +790,7 @@ internal static class NodeGraphEditor
             deleteEdge.Click += () => WriteEdge(edge => _graph.Edges.Remove(edge));
             _edgeFields.Add(deleteEdge);
 
-            var stack = new LPC.Stack { Gap = LPC.StackGap.Sm };
+            var stack = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
             stack.Add(_heading);
             stack.Add(_empty);
             stack.Add(_nodeFields);

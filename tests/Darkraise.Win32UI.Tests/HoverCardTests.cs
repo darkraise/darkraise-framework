@@ -18,7 +18,7 @@ public class HoverCardTests
     public void TriggerLabelInVerticalStack_StretchesFullWidth()
     {
         var label = new Label { Text = "@octocat" };
-        var stack = new Stack { IsVisualNode = true };
+        var stack = new StackPanel { IsVisualNode = true };
         stack.Add(label);
         stack.ArrangeOverride(new Rectangle(0, 0, 600, 200));
 

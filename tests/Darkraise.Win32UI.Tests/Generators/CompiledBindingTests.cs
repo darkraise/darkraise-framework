@@ -2,19 +2,19 @@ namespace Darkraise.Win32UI.Tests.Generators;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Theming;
-using Stack = Darkraise.Win32UI.Controls.LayoutPrimitives.Stack;
+using StackPanel = Darkraise.Win32UI.Controls.LayoutPrimitives.StackPanel;
 
 [Collection("ThemeManager")]
 public class CompiledBindingTests
 {
     public CompiledBindingTests() => ThemeManager.Initialize();
 
-    private static (CompiledLoginViewModel Vm, Stack Root) Arrange()
+    private static (CompiledLoginViewModel Vm, StackPanel Root) Arrange()
     {
         var vm = new CompiledLoginViewModel { UserName = "alice" };
         var view = new CompiledLoginView();
         view.Initialize(vm);
-        return (vm, (Stack)view.Root);
+        return (vm, (StackPanel)view.Root);
     }
 
     [Fact]
@@ -55,7 +55,7 @@ public class CompiledBindingTests
         var vm = new CompiledLoginViewModel { UserName = "alice", CanSignIn = false };
         var view = new CompiledLoginView();
         view.Initialize(vm);
-        var root = (Stack)view.Root;
+        var root = (StackPanel)view.Root;
 
         Assert.False(((Button)root.Children[3]).Enabled);
     }

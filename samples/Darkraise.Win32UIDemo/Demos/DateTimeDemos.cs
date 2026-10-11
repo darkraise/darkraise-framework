@@ -42,7 +42,7 @@ internal static class DateTimeDemos
         // DateInput was rebuilt on the masked segment engine (Phase 7.5a, DR-22): free text
         // (Text/Placeholder/IsReadOnly) is gone — segments are the only way in, and the
         // placeholder is always the culture's own pattern letters (dd/mm/yyyy), never prose.
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -165,7 +165,7 @@ internal static class DateTimeDemos
         // longer subclasses TextBox, so Text/IsReadOnly are gone — typing still works, through the
         // engine's segments. Alt+Down/F4 open the dropdown from the keyboard (bare Up/Down step the
         // active segment instead); Esc/Enter/click-away all restore focus to the field (DR-24).
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -268,7 +268,7 @@ internal static class DateTimeDemos
         // field — they're dropped from this demo; IsoDate/ShortDate stay fully numeric and unaffected.
         // Click the calendar glyph (or press Alt+Down / F4) to open the popover; Alt+Down/F4
         // additionally move focus into the grid for arrow-key browsing (Enter commits and closes).
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -454,7 +454,7 @@ internal static class DateTimeDemos
 
     private static Control BuildCalendar()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -711,7 +711,7 @@ internal static class DateTimeDemos
 
     private static Control LabeledRow(string label, Control control)
     {
-        var row = new LPC.Stack { Gap = LPC.StackGap.Xs };
+        var row = new LPC.StackPanel { Gap = LPC.StackGap.Xs };
         row.Add(
             new Label
             {

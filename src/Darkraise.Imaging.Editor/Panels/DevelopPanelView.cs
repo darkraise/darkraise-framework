@@ -519,7 +519,7 @@ public static class DevelopPanelView
         private readonly Panel _host;
         private readonly DevelopPanelViewModel _model;
         private readonly DevelopPresetsViewModel _presets;
-        private readonly Stack _root;
+        private readonly StackPanel _root;
         private readonly ListBox _presetList;
         private readonly Label _presetNotice;
         private readonly PropertyChangedEventHandler _onModelChanged;
@@ -556,7 +556,7 @@ public static class DevelopPanelView
             _readModifiers = readModifiers;
             _model = model;
             _presets = presets;
-            _root = new Stack { Gap = StackGap.Md };
+            _root = new StackPanel { Gap = StackGap.Md };
 
             // Above every section, per decision D48: a preset is a choice about the whole look, so it
             // belongs before the individual parameters it moves. Built here rather than as a Sections[]
@@ -579,7 +579,7 @@ public static class DevelopPanelView
             // every section open, and a person working on tone has no use for HSL on screen.
             foreach (var section in Sections)
             {
-                var body = new Stack { Gap = StackGap.Sm };
+                var body = new StackPanel { Gap = StackGap.Sm };
                 if (section.Caption == WhiteBalanceCaption && _model.ShowsCameraProfiles)
                 {
                     // Above the mode dropdown, per the brief: a profile replaces the camera's own
@@ -980,9 +980,9 @@ public static class DevelopPanelView
             return combo;
         }
 
-        private Stack BuildCropControls()
+        private StackPanel BuildCropControls()
         {
-            var controls = new Stack { Gap = StackGap.Sm };
+            var controls = new StackPanel { Gap = StackGap.Sm };
             controls.Add(CropCheck("Crop Mode", m => m.CropMode, (m, v) => m.CropMode = v));
             var aspectCombo = new ComboBox { Name = "Aspect", Placeholder = "Aspect" };
             foreach (var aspect in Enum.GetValues<CropAspect>())

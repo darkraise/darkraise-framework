@@ -57,7 +57,7 @@ internal static class PanelLayoutDemos
 
     private static Control BuildGridPanel()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(Section("Sizing modes — Pixel / Star / Auto", BuildGridSizingModes()));
         stack.Add(Section("Star weights — 1 / 2 / 1 distribution", BuildGridStarWeights()));
@@ -160,7 +160,7 @@ internal static class PanelLayoutDemos
 
     private static Control BuildDockPanel()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -336,7 +336,7 @@ internal static class PanelLayoutDemos
 
     private static Control BuildWrapPanel()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg, Align = StackAlign.Start };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg, Align = StackAlign.Start };
 
         stack.Add(Section("Horizontal — wraps to the next row", BuildWrapHorizontal(8, 8)));
         stack.Add(Section("Vertical — wraps to the next column", BuildWrapVertical()));
@@ -416,7 +416,7 @@ internal static class PanelLayoutDemos
 
     private static Control BuildUniformGrid()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg, Align = StackAlign.Start };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg, Align = StackAlign.Start };
 
         stack.Add(Section("Fixed 3 columns — rows derived from count", BuildUniformFixedColumns()));
         stack.Add(Section("Fixed 2 rows — columns derived from count", BuildUniformFixedRows()));

@@ -83,7 +83,7 @@ internal static class MediaDemos
 
     private static Control BuildQrCode()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
         const string url = "https://darkraise.dev";
 
         var shapes = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Center };
@@ -349,13 +349,13 @@ internal static class MediaDemos
 
     private static Control BuildSignaturePad()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         var pad = new SignaturePad { Width = 480, Height = 160 };
         var clear = new Button { Text = "Clear", Variant = ButtonVariant.Outline };
         clear.Click += pad.Clear;
 
-        var withClear = new LPC.Stack { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
+        var withClear = new LPC.StackPanel { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
         withClear.Add(pad);
         withClear.Add(clear);
         stack.Add(
@@ -486,7 +486,7 @@ internal static class MediaDemos
 
     private static Control SignatureLabelled(string label, Control pad)
     {
-        var col = new LPC.Stack { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
+        var col = new LPC.StackPanel { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
         col.Add(new Label { Text = label, TextColor = ThemeColor.Muted });
         col.Add(pad);
         return col;
@@ -507,7 +507,7 @@ internal static class MediaDemos
         AddSwatch("Red", new Color(220, 38, 38));
         AddSwatch("Green", new Color(22, 163, 74));
 
-        var col = new LPC.Stack { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
+        var col = new LPC.StackPanel { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
         col.Add(pad);
         col.Add(row);
         return col;
@@ -527,7 +527,7 @@ internal static class MediaDemos
         AddWidth("Medium", 3f);
         AddWidth("Thick", 6f);
 
-        var col = new LPC.Stack { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
+        var col = new LPC.StackPanel { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
         col.Add(pad);
         col.Add(row);
         return col;
@@ -564,7 +564,7 @@ internal static class MediaDemos
         row.Add(undo);
         row.Add(clear);
 
-        var col = new LPC.Stack { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
+        var col = new LPC.StackPanel { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
         col.Add(pad);
         col.Add(row);
         col.Add(result);
@@ -607,7 +607,7 @@ internal static class MediaDemos
 
     private static Control BuildTimer()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         var countdown = new CountdownTimer { Initial = System.TimeSpan.FromMinutes(2), CountingDown = true };
         countdown.Start();
@@ -674,7 +674,7 @@ internal static class MediaDemos
         controls.Add(pause);
         controls.Add(reset);
 
-        var controllableCol = new LPC.Stack { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
+        var controllableCol = new LPC.StackPanel { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
         controllableCol.Add(controllable);
         controllableCol.Add(controls);
         stack.Add(
@@ -715,7 +715,7 @@ internal static class MediaDemos
 
     private static Control TimerLabelled(string label, Control timer)
     {
-        var col = new LPC.Stack { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
+        var col = new LPC.StackPanel { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
         col.Add(timer);
         col.Add(new Label { Text = label, TextColor = ThemeColor.Muted });
         return col;
@@ -723,7 +723,7 @@ internal static class MediaDemos
 
     private static Control BuildIcon()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         // Searchable, wrapping grid over the whole Lucide catalogue (~1,900 glyphs),
         // each cell labelled with the IconKind name. See the IconBrowser control below.
@@ -965,7 +965,7 @@ internal static class MediaDemos
 
     private static Control BuildImageView()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         var disks = MakeDisksImage(200, 150);
 
@@ -1017,7 +1017,7 @@ internal static class MediaDemos
         zoomControls.Add(zoomOut);
         zoomControls.Add(resetView);
         zoomControls.Add(zoomState);
-        var zoomCol = new LPC.Stack { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
+        var zoomCol = new LPC.StackPanel { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
         zoomCol.Add(zoomable);
         zoomCol.Add(zoomControls);
 
@@ -1197,7 +1197,7 @@ internal static class MediaDemos
             SizeMode = mode,
         };
         view.SetImage(disks, 200, 150);
-        var col = new LPC.Stack { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
+        var col = new LPC.StackPanel { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
         col.Add(view);
         col.Add(new Label { Text = label, TextColor = ThemeColor.Muted });
         return col;
@@ -1328,7 +1328,7 @@ internal static class MediaDemos
         togglesRow.Add(Row(new Label { Text = "Alpha only" }, alphaToggle));
         togglesRow.Add(Row(new Label { Text = "Checkerboard" }, checkerToggle));
 
-        var col = new LPC.Stack { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
+        var col = new LPC.StackPanel { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
         col.Add(view);
         col.Add(caption);
         col.Add(loadError);
@@ -1354,7 +1354,7 @@ internal static class MediaDemos
 
     private static Control ImageLabelled(string label, Control view)
     {
-        var col = new LPC.Stack { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
+        var col = new LPC.StackPanel { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
         col.Add(new Label { Text = label, TextColor = ThemeColor.Muted });
         col.Add(view);
         return col;
@@ -1519,7 +1519,7 @@ internal static class MediaDemos
 
         private static Control Cell(IconKind kind)
         {
-            var cell = new LPC.Stack
+            var cell = new LPC.StackPanel
             {
                 Width = CellW,
                 Height = CellH,
@@ -1599,7 +1599,7 @@ internal static class MediaDemos
 
     private static Control BuildImage()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
         stack.Add(FileSourceSection());
         stack.Add(ResourceSourceSection());
         stack.Add(ClipboardSourceSection());
@@ -1685,7 +1685,7 @@ internal static class MediaDemos
                 : "No image on the clipboard — copy one (e.g. a screenshot) and try again.";
         };
 
-        var col = new LPC.Stack { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
+        var col = new LPC.StackPanel { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
         col.Add(
             new Border
             {
@@ -1731,7 +1731,7 @@ internal static class MediaDemos
                 : "Couldn't load that URL (offline, blocked, or not an image) — LoadUrlAsync never throws for this.";
         };
 
-        var col = new LPC.Stack { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
+        var col = new LPC.StackPanel { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
         col.Add(
             new Border
             {
@@ -1794,7 +1794,7 @@ internal static class MediaDemos
             Background = ThemeManager.Current.Surface2,
             Child = new Image { Source = _demoImage, SizeMode = mode },
         };
-        var col = new LPC.Stack { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
+        var col = new LPC.StackPanel { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
         col.Add(bordered);
         col.Add(new Label { Text = label, TextColor = ThemeColor.Muted });
         return col;
@@ -2035,7 +2035,7 @@ internal static class MediaDemos
 
     private static Control BuildAnimate()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         // media-motion Animate: the cycle is fixed per preset — Spin/Ping/Bounce 1000ms,
         // Pulse 2000ms — and Duration defaults to the active preset's cycle, so none of
@@ -2169,7 +2169,7 @@ internal static class MediaDemos
     {
         var animate = new Animate { Type = type, Child = child };
 
-        var col = new LPC.Stack { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
+        var col = new LPC.StackPanel { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
         col.Add(animate);
         col.Add(new Label { Text = label, TextColor = ThemeColor.Muted });
         return col;
@@ -2204,7 +2204,7 @@ internal static class MediaDemos
         var toggle = new Button { Text = "Toggle", Variant = ButtonVariant.Outline };
         toggle.Click += () => transition.Show = !transition.Show;
 
-        var col = new LPC.Stack { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
+        var col = new LPC.StackPanel { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
         col.Add(transition);
         col.Add(new Label { Text = label, FontWeight = 600 });
         col.Add(toggle);
@@ -2255,7 +2255,7 @@ internal static class MediaDemos
         nav.Add(prev);
         nav.Add(next);
 
-        var col = new LPC.Stack { Gap = LPC.StackGap.Md, Align = StackAlign.Start };
+        var col = new LPC.StackPanel { Gap = LPC.StackGap.Md, Align = StackAlign.Start };
         col.Add(host);
         col.Add(nav);
         return col;
@@ -2263,7 +2263,7 @@ internal static class MediaDemos
 
     private static Control BuildTransition()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         var singles = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Start };
         singles.Add(TransitionShowcase("Fade", TransitionType.Fade, TransitionDirection.Up));

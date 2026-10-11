@@ -9,7 +9,7 @@ using Darkraise.Win32UI.Controls.Tabs;
 using Darkraise.Win32UI.Draml;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
-using Stack = Darkraise.Win32UI.Controls.LayoutPrimitives.Stack;
+using StackPanel = Darkraise.Win32UI.Controls.LayoutPrimitives.StackPanel;
 
 [Collection("ThemeManager")]
 public class DramlTests
@@ -81,7 +81,7 @@ public class DramlTests
             """
         );
 
-        var stack = Assert.IsType<Stack>(view.Root);
+        var stack = Assert.IsType<StackPanel>(view.Root);
         Assert.Equal(2, stack.Children.Count);
         var inline = Assert.IsType<Inline>(stack.Children[1]);
         Assert.Equal(2, inline.Children.Count);
@@ -420,7 +420,7 @@ public class DramlTests
             vm
         );
 
-        var stack = Assert.IsType<Stack>(view.Root);
+        var stack = Assert.IsType<StackPanel>(view.Root);
         Assert.Equal(42.5, Assert.IsType<NumberInput>(stack.Children[0]).Value);
         Assert.Equal("body text", Assert.IsType<Textarea>(stack.Children[1]).Text);
     }
@@ -479,7 +479,7 @@ public class DramlTests
             """
         );
 
-        var stack = Assert.IsType<Stack>(view.Root);
+        var stack = Assert.IsType<StackPanel>(view.Root);
         var alert = Assert.IsType<Alert>(stack.Children[0]);
         Assert.Equal(SemanticVariant.Warning, alert.Variant);
         Assert.Equal("Heads up", alert.Title);
@@ -595,7 +595,7 @@ public class DramlTests
         var vm = new ListViewModel();
         var view = DramlView.Parse(RepeaterMarkup, vm);
 
-        var stack = Assert.IsType<Stack>(view.Root);
+        var stack = Assert.IsType<StackPanel>(view.Root);
         Assert.Equal(2, stack.Children.Count);
         Assert.Equal("a.txt", Assert.IsType<Label>(stack.Children[0]).Text);
         Assert.Equal("b.txt", Assert.IsType<Label>(stack.Children[1]).Text);
@@ -614,7 +614,7 @@ public class DramlTests
     {
         var vm = new ListViewModel();
         var view = DramlView.Parse(RepeaterMarkup, vm);
-        var stack = Assert.IsType<Stack>(view.Root);
+        var stack = Assert.IsType<StackPanel>(view.Root);
 
         vm.Files.Add(new FileItem("c.txt"));
         Assert.Equal(3, stack.Children.Count);
@@ -630,7 +630,7 @@ public class DramlTests
     {
         var vm = new ListViewModel();
         var view = DramlView.Parse(RepeaterMarkup, vm);
-        var stack = Assert.IsType<Stack>(view.Root);
+        var stack = Assert.IsType<StackPanel>(view.Root);
 
         vm.Files = [new FileItem("only.txt")];
         Assert.Single(stack.Children);
@@ -654,7 +654,7 @@ public class DramlTests
             vm
         );
 
-        var stack = Assert.IsType<Stack>(view.Root);
+        var stack = Assert.IsType<StackPanel>(view.Root);
         Assert.Equal("red", Assert.IsType<Badge>(stack.Children[0]).Text);
         Assert.Equal("green", Assert.IsType<Badge>(stack.Children[1]).Text);
     }

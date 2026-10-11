@@ -53,7 +53,7 @@ internal static class ModalDemos
 
     private static Control BuildDialog()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -290,7 +290,7 @@ internal static class ModalDemos
 
     private static Control BuildAlert()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -600,7 +600,7 @@ internal static class ModalDemos
 
     private static Control BuildDrawer()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -700,7 +700,7 @@ internal static class ModalDemos
             Section(
                 "With content",
                 """
-                var content = new LPC.Stack { Gap = LPC.StackGap.Md };
+                var content = new LPC.StackPanel { Gap = LPC.StackGap.Md };
                 content.Add(new Label
                 {
                     Text = "Filters",
@@ -762,7 +762,7 @@ internal static class ModalDemos
 
     private static Control BuildSheet()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -802,7 +802,7 @@ internal static class ModalDemos
             Section(
                 "With content",
                 """
-                var content = new LPC.Stack { Gap = LPC.StackGap.Md };
+                var content = new LPC.StackPanel { Gap = LPC.StackGap.Md };
                 content.Add(new Label
                 {
                     Text = "Share",
@@ -881,7 +881,7 @@ internal static class ModalDemos
     {
         bool horizontal = side is Drawer.DrawerSide.Left or Drawer.DrawerSide.Right;
         int textWidth = horizontal ? extent - 40 : 480;
-        var content = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var content = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         content.Add(
             new Label
             {
@@ -909,7 +909,7 @@ internal static class ModalDemos
 
     private static Drawer BuildFilterDrawer()
     {
-        var content = new LPC.Stack { Gap = LPC.StackGap.Md };
+        var content = new LPC.StackPanel { Gap = LPC.StackGap.Md };
         content.Add(
             new Label
             {
@@ -957,7 +957,7 @@ internal static class ModalDemos
             FontWeight = 600,
             FontSizeKind = FontSize.Lg,
         };
-        var form = new LPC.Stack { Gap = LPC.StackGap.Md };
+        var form = new LPC.StackPanel { Gap = LPC.StackGap.Md };
         form.Add(
             new Field
             {
@@ -993,7 +993,7 @@ internal static class ModalDemos
             FontWeight = 600,
             FontSizeKind = FontSize.Lg,
         };
-        var form = new LPC.Stack { Gap = LPC.StackGap.Md };
+        var form = new LPC.StackPanel { Gap = LPC.StackGap.Md };
         for (int i = 1; i <= 16; i++)
         {
             form.Add(
@@ -1018,7 +1018,7 @@ internal static class ModalDemos
             FontWeight = 600,
             FontSizeKind = FontSize.Lg,
         };
-        var body = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var body = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         body.Add(
             new Label
             {
@@ -1044,7 +1044,7 @@ internal static class ModalDemos
             FontWeight = 600,
             FontSizeKind = FontSize.Lg,
         };
-        var body = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var body = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         body.Add(
             new Label
             {
@@ -1061,7 +1061,7 @@ internal static class ModalDemos
 
     private static Sheet BuildDragToDismissSheet()
     {
-        var content = new LPC.Stack { Gap = LPC.StackGap.Md };
+        var content = new LPC.StackPanel { Gap = LPC.StackGap.Md };
         content.Add(
             new Label
             {
@@ -1095,7 +1095,7 @@ internal static class ModalDemos
 
     private static Sheet BuildShareSheet()
     {
-        var content = new LPC.Stack { Gap = LPC.StackGap.Md };
+        var content = new LPC.StackPanel { Gap = LPC.StackGap.Md };
         content.Add(
             new Label
             {
@@ -1188,7 +1188,7 @@ internal static class ModalDemos
                 Color = ThemeColor.Primary,
             }
         );
-        var text = new LPC.Stack { Gap = LPC.StackGap.Xs, Width = 380 };
+        var text = new LPC.StackPanel { Gap = LPC.StackGap.Xs, Width = 380 };
         text.Add(new Label { Text = title, FontWeight = 600 });
         text.Add(
             new Label
@@ -1219,7 +1219,7 @@ internal static class ModalDemos
             Variant = variant,
             TitleIcon = titleIcon,
         };
-        var content = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var content = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         content.Add(
             new Label
             {
@@ -1262,7 +1262,7 @@ internal static class ModalDemos
             Variant = variant,
             TitleIcon = icon,
         };
-        var content = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var content = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         content.Add(
             new Label
             {
@@ -1296,7 +1296,7 @@ internal static class ModalDemos
             Variant = SemanticVariant.Accent,
             TitleIcon = IconKind.Gift,
         };
-        var body = new LPC.Stack { Gap = LPC.StackGap.Md };
+        var body = new LPC.StackPanel { Gap = LPC.StackGap.Md };
         body.Add(
             new Label
             {
@@ -1319,7 +1319,7 @@ internal static class ModalDemos
     private static Control BuildFormDialog()
     {
         var dialog = new ModalDialog { Title = "Edit profile", TitleIcon = IconKind.UserCog };
-        var form = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var form = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         form.Add(
             new Label
             {
@@ -1365,7 +1365,7 @@ internal static class ModalDemos
         const string para =
             "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation.";
         var dialog = new ModalDialog { Title = "Terms of service", TitleIcon = IconKind.FileText };
-        var inner = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var inner = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         for (int i = 1; i <= 12; i++)
             inner.Add(
                 new Label
@@ -1392,7 +1392,7 @@ internal static class ModalDemos
             ShowCloseButton = false,
             TitleIcon = IconKind.ShieldAlert,
         };
-        var content = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var content = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         content.Add(
             new Label
             {

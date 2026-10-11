@@ -90,7 +90,7 @@ public class DruiGeneratorTests
             extraSource: TestVmSource
         );
         Assert.Empty(diagnostics);
-        Assert.Contains("new Darkraise.Win32UI.Controls.LayoutPrimitives.Stack()", generated);
+        Assert.Contains("new Darkraise.Win32UI.Controls.LayoutPrimitives.StackPanel()", generated);
         Assert.Contains("Gap = Darkraise.Win32UI.Controls.LayoutPrimitives.StackGap.Md", generated);
         Assert.Contains("FontSizeKind = Darkraise.Win32UI.Theming.FontSize.Lg", generated);
         Assert.Contains("FontWeight = 700", generated); // Bold="true" transform

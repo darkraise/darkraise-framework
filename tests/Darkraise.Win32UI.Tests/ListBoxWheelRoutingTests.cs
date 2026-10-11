@@ -66,7 +66,7 @@ public class ListBoxWheelRoutingTests
         };
         list.Items.AddRange(["Profile", "Account", "Appearance", "Notifications", "Privacy", "Security", "Advanced"]);
 
-        var stack = new LP.Stack { Gap = LP.StackGap.Lg };
+        var stack = new LP.StackPanel { Gap = LP.StackGap.Lg };
         stack.Add(list);
         stack.Add(new Panel { Height = 800 }); // filler so the page itself overflows, like a long demo page
         var box = new LP.Box();
@@ -103,16 +103,16 @@ public class ListBoxWheelRoutingTests
         var header = new LP.Inline { Gap = LP.StackGap.Sm };
         header.Add(new Label { Text = "Custom item height + scroll" });
         header.Add(new Button { Width = 30, Height = 26 });
-        var section = new LP.Stack { Gap = LP.StackGap.Sm };
+        var section = new LP.StackPanel { Gap = LP.StackGap.Sm };
         section.Add(header);
         section.Add(list);
 
         // Page body: filler above pushes the list below the fold so the page must scroll.
-        var bodyStack = new LP.Stack { Gap = LP.StackGap.Lg };
+        var bodyStack = new LP.StackPanel { Gap = LP.StackGap.Lg };
         bodyStack.Add(new Panel { Height = 800 });
         bodyStack.Add(section);
         bodyStack.Add(new Panel { Height = 400 });
-        var content = new LP.Stack { Gap = LP.StackGap.Md };
+        var content = new LP.StackPanel { Gap = LP.StackGap.Md };
         content.Add(new Label { Text = "ListBox" });
         content.Add(new Divider());
         content.Add(bodyStack);
@@ -165,7 +165,7 @@ public class ListBoxWheelRoutingTests
         for (int i = 0; i < 30; i++)
             list.Items.Add($"Item {i}");
 
-        var stack = new LP.Stack { Gap = LP.StackGap.Lg };
+        var stack = new LP.StackPanel { Gap = LP.StackGap.Lg };
         stack.Add(new Panel { Height = 400 }); // content above the list
         stack.Add(list);
         stack.Add(new Panel { Height = 400 }); // content below — page overflows both ways
