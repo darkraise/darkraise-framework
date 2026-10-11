@@ -73,9 +73,9 @@ internal static class FeedbackDemos
 
     private static Control BuildAlert()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
-        var variants = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var variants = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         foreach (var (label, variant) in Variants)
             variants.Add(
                 new Alert
@@ -153,7 +153,7 @@ internal static class FeedbackDemos
                 "In context",
                 """
                 var card = new Card { Width = 540 };
-                var body = new LPC.Stack { Gap = LPC.StackGap.Sm };
+                var body = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
                 body.Add(new Label
                 {
                     Text = "Billing",
@@ -193,7 +193,7 @@ internal static class FeedbackDemos
     private static Control BuildAlertCard()
     {
         var card = new Card { Width = 540 };
-        var body = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var body = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         body.Add(
             new Label
             {
@@ -217,9 +217,9 @@ internal static class FeedbackDemos
 
     private static Control BuildBanner()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
-        var variants = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var variants = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         foreach (var (label, variant) in Variants)
             variants.Add(
                 new Banner
@@ -247,7 +247,7 @@ internal static class FeedbackDemos
             )
         );
 
-        var dismissibles = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var dismissibles = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         dismissibles.Add(
             new Banner
             {
@@ -289,7 +289,7 @@ internal static class FeedbackDemos
             )
         );
 
-        var icons = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var icons = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         foreach (var (text, variant, icon) in IconBanners)
             icons.Add(
                 new Banner
@@ -316,7 +316,7 @@ internal static class FeedbackDemos
             )
         );
 
-        var actions = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var actions = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         actions.Add(
             new Banner
             {
@@ -366,7 +366,7 @@ internal static class FeedbackDemos
             )
         );
 
-        var rounded = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var rounded = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         rounded.Add(
             new Banner
             {
@@ -426,7 +426,7 @@ internal static class FeedbackDemos
 
     private static Control BuildToast()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         var triggers = new List<Control>();
         foreach (var (label, variant) in Variants)
@@ -708,7 +708,7 @@ internal static class FeedbackDemos
 
     private static Control BuildNotificationBanner()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         var triggers = new List<Control>();
         foreach (var (label, variant) in Variants)
@@ -740,7 +740,7 @@ internal static class FeedbackDemos
         var bAlignRich = new Button { Text = "Rich content", Variant = ButtonVariant.Secondary };
         bAlignRich.Click += () =>
         {
-            var col = new LPC.Stack { Gap = LPC.StackGap.Sm };
+            var col = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
             col.Add(new Label { Text = "Deployment finished", FontWeight = 600 });
             col.Add(new Label { Text = "v2.4.1 is live on production.", TextColor = ThemeColor.Muted });
             col.Add(
@@ -816,7 +816,7 @@ internal static class FeedbackDemos
         var richBtn = new Button { Text = "Rich content", Variant = ButtonVariant.Primary };
         richBtn.Click += () =>
         {
-            var col = new LPC.Stack { Gap = LPC.StackGap.Sm };
+            var col = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
             col.Add(new Label { Text = "Deployment finished", FontWeight = 600 });
             col.Add(new Label { Text = "v2.4.1 is live on production.", TextColor = ThemeColor.Muted });
             var view = new Button
@@ -832,7 +832,7 @@ internal static class FeedbackDemos
             Section(
                 "Rich content",
                 """
-                var col = new Stack(...); col.Add(new Label{...}); col.Add(new Button{ Text = "View build" });
+                var col = new StackPanel(...); col.Add(new Label{...}); col.Add(new Button{ Text = "View build" });
                 NotificationBanner.Show(col, SemanticVariant.Success); // any Control as the body
                 """,
                 WrapRow(richBtn)
@@ -940,7 +940,7 @@ internal static class FeedbackDemos
 
     private static Control BuildHighlight()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -1002,7 +1002,7 @@ internal static class FeedbackDemos
             )
         );
 
-        var results = new LPC.Stack { Gap = LPC.StackGap.Xs };
+        var results = new LPC.StackPanel { Gap = LPC.StackGap.Xs };
         string[] rows = ["darkraise-framework", "darkraise-web-template", "darkraise-automation-helper"];
         foreach (var row in rows)
             results.Add(
@@ -1034,9 +1034,9 @@ internal static class FeedbackDemos
 
     private static Control BuildMarquee()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
-        var speeds = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var speeds = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         (string Label, float Speed)[] speedSet = [("Slow (20 px/s)", 20f), ("Default (40 px/s)", 40f), ("Fast (90 px/s)", 90f)];
         foreach (var (label, speed) in speedSet)
         {
@@ -1083,7 +1083,7 @@ internal static class FeedbackDemos
             )
         );
 
-        var widths = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var widths = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         foreach (var w in new[] { 240, 360, 520 })
             widths.Add(
                 new Marquee

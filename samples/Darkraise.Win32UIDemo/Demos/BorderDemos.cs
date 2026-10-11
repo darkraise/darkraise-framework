@@ -88,7 +88,7 @@ internal static class BorderDemos
     {
         var accent = ThemeManager.Current.Primary.Base;
         var destructive = ThemeManager.Current.Destructive.Base;
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(

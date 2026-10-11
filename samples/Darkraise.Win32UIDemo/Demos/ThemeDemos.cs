@@ -50,7 +50,7 @@ internal static class ThemeDemos
 
     private static Control BuildTheme()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -98,7 +98,7 @@ internal static class ThemeDemos
 
     private static Control BuildThemeSettings()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -251,7 +251,7 @@ internal static class ThemeDemos
         form.Add(FieldFor("Accent", source.CreateAxisEditor(ThemeAxis.Accent)));
         form.Add(FieldFor("Accent title bar", source.CreateAxisEditor(ThemeAxis.AccentTitleBar)));
 
-        var wrap = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var wrap = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
         wrap.Add(hosted);
         wrap.Add(form);
         return wrap;
@@ -266,7 +266,7 @@ internal static class ThemeDemos
 
     private static Control BuildThemeSwitcher()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -301,7 +301,7 @@ internal static class ThemeDemos
 
     private static Control BuildThemeModeToggle()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         // Exercises the View.ThemeModeToggle(...) fluent factory (the code sample below shows it).
         static ThemeModeToggle RecipeToggle()

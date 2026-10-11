@@ -47,7 +47,7 @@ internal static class DramlDemos
 
     private static Control BuildDraml()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -167,7 +167,7 @@ internal static class DramlDemos
         Render();
 
         // Stacked (editor above preview) so neither clips behind the inspector DockPane.
-        var page = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var page = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         page.Add(editor);
         page.Add(renderButton);
         page.Add(status);

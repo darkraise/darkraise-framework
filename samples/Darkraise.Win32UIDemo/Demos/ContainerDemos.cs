@@ -75,7 +75,7 @@ internal static class ContainerDemos
 
     private static Control BuildCard()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
         stack.Add(
             Section(
                 "Basic",
@@ -204,7 +204,7 @@ internal static class ContainerDemos
         variantsRow2.Add(VariantCard(SemanticVariant.Destructive, "Destructive"));
         variantsRow2.Add(CustomCard("Custom · Teal", AccentColor.GetBaseColor(AccentPreset.Teal)));
         variantsRow2.Add(CustomCard("Custom · #E11D9B", new Color(0xE1, 0x1D, 0x9B)));
-        var variants = new LPC.Stack { Gap = LPC.StackGap.Md };
+        var variants = new LPC.StackPanel { Gap = LPC.StackGap.Md };
         variants.Add(variantsRow1);
         variants.Add(variantsRow2);
         stack.Add(
@@ -409,7 +409,7 @@ internal static class ContainerDemos
 
     private static Control BuildCollapsible()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -483,7 +483,7 @@ internal static class ContainerDemos
             Section(
                 "Rich content",
                 """
-                var body = new LPC.Stack { Gap = LPC.StackGap.Sm, Width = 480 };
+                var body = new LPC.StackPanel { Gap = LPC.StackGap.Sm, Width = 480 };
                 body.Add(new Label
                 {
                     Text = "A pane can host any control tree:",
@@ -546,7 +546,7 @@ internal static class ContainerDemos
 
     private static Collapsible RichCollapsible()
     {
-        var body = new LPC.Stack { Gap = LPC.StackGap.Sm, Width = 480 };
+        var body = new LPC.StackPanel { Gap = LPC.StackGap.Sm, Width = 480 };
         body.Add(
             new Label
             {
@@ -581,7 +581,7 @@ internal static class ContainerDemos
 
     private static Control BuildAccordionDemo()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
         stack.Add(
             Section(
                 "Single expansion — opening a pane closes the others",
@@ -806,7 +806,7 @@ internal static class ContainerDemos
 
     private static Control BuildSteps()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
         string[] labels = ["Account", "Profile", "Plan", "Done"];
 
         stack.Add(
@@ -971,7 +971,7 @@ internal static class ContainerDemos
 
     private static Control BuildResizable()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             new Label
@@ -1149,7 +1149,7 @@ internal static class ContainerDemos
 
     private static Control BuildCarousel()
     {
-        var page = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var page = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         var c = new Carousel { Width = 520, Height = 180 };
         c.Add(CarouselSlide("Slide 1", SurfaceLevel.Surface2));
@@ -1166,7 +1166,7 @@ internal static class ContainerDemos
         controls.Add(prev);
         controls.Add(next);
 
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Md, Align = StackAlign.Start };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Md, Align = StackAlign.Start };
         stack.Add(c);
         stack.Add(controls);
         page.Add(
@@ -1264,7 +1264,7 @@ internal static class ContainerDemos
         c.Add(MediaSlide(AccentColor.GetBaseColor(AccentPreset.Rose)));
         c.ActiveIndex = 0;
 
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
         stack.Add(
             new Label
             {
@@ -1352,7 +1352,7 @@ internal static class ContainerDemos
         controls.Add(prev);
         controls.Add(next);
 
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Md, Align = StackAlign.Start };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Md, Align = StackAlign.Start };
         stack.Add(c);
         stack.Add(controls);
         return stack;
@@ -1382,9 +1382,9 @@ internal static class ContainerDemos
 
     private static Control BuildDivider()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
-        var horiz = new LPC.Stack { Gap = LPC.StackGap.Sm, Width = 360 };
+        var horiz = new LPC.StackPanel { Gap = LPC.StackGap.Sm, Width = 360 };
         horiz.Add(new Label { Text = "Above the divider" });
         horiz.Add(new Divider());
         horiz.Add(new Label { Text = "Below the divider" });
@@ -1392,7 +1392,7 @@ internal static class ContainerDemos
             Section(
                 "Horizontal",
                 """
-                var horiz = new LPC.Stack { Gap = LPC.StackGap.Sm, Width = 360 };
+                var horiz = new LPC.StackPanel { Gap = LPC.StackGap.Sm, Width = 360 };
                 horiz.Add(new Label { Text = "Above the divider" });
                 horiz.Add(new Divider());
                 horiz.Add(new Label { Text = "Below the divider" });
@@ -1463,7 +1463,7 @@ internal static class ContainerDemos
 
     private static Control BuildPanel()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -1653,7 +1653,7 @@ internal static class ContainerDemos
 
     private static Control BuildScrollViewer()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -1678,7 +1678,7 @@ internal static class ContainerDemos
                 "Scroll inside a Card",
                 """
                 var card = new Card { Width = 420, Height = 220 };
-                var inner = new LPC.Stack { Gap = LPC.StackGap.Sm, Width = 360 };
+                var inner = new LPC.StackPanel { Gap = LPC.StackGap.Sm, Width = 360 };
                 for (int i = 1; i <= 20; i++)
                     inner.Add(new Label
                     {
@@ -1763,7 +1763,7 @@ internal static class ContainerDemos
         sv.Add(OverflowBlock());
         card.Add(sv);
 
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         stack.Add(
             new Label
             {
@@ -1818,7 +1818,7 @@ internal static class ContainerDemos
     private static Card CardScroller()
     {
         var card = new Card { Width = 420, Height = 220 };
-        var inner = new LPC.Stack { Gap = LPC.StackGap.Sm, Width = 360 };
+        var inner = new LPC.StackPanel { Gap = LPC.StackGap.Sm, Width = 360 };
         for (int i = 1; i <= 20; i++)
             inner.Add(
                 new Label

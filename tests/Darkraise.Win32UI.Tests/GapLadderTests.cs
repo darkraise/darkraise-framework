@@ -39,14 +39,14 @@ public class GapLadderTests
     [InlineData(StackGap.Xl, 24)]
     public void Stack_Gap_ResolvesToSpacingTokenLadder(StackGap gap, int expected)
     {
-        var stack = new Stack { Gap = gap };
+        var stack = new StackPanel { Gap = gap };
         Assert.Equal(expected, ((StackLayout)stack.Layout!).Spacing);
     }
 
     [Fact]
     public void Stack_Gap_Density_ResolvesStackGapToken()
     {
-        var stack = new Stack { Gap = StackGap.Density };
+        var stack = new StackPanel { Gap = StackGap.Density };
         Assert.Equal(ThemeManager.Current.StackGap, ((StackLayout)stack.Layout!).Spacing);
     }
 
@@ -70,12 +70,12 @@ public class GapLadderTests
         Assert.Equal(ThemeManager.Current.StackGap, grid.ResolveGapForTest(Grid.GridGap.Density));
     }
 
-    // ── Defaults (spec: Stack Density/12, Inline Sm/8, Grid Md/12) ──
+    // ── Defaults (spec: StackPanel Density/12, Inline Sm/8, Grid Md/12) ──
 
     [Fact]
     public void Stack_DefaultGap_IsDensity_ResolvesTwelve()
     {
-        var stack = new Stack();
+        var stack = new StackPanel();
         Assert.Equal(ThemeManager.Current.StackGap, ((StackLayout)stack.Layout!).Spacing);
         Assert.Equal(12, ((StackLayout)stack.Layout!).Spacing);
     }
@@ -103,7 +103,7 @@ public class GapLadderTests
     [Fact]
     public void Stack_OnThemeChanged_ReResolvesBuiltLayoutGap()
     {
-        var stack = new Stack { Gap = StackGap.Md };
+        var stack = new StackPanel { Gap = StackGap.Md };
         try
         {
             ThemeManager.SetDensity(Density.Spacious);

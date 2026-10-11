@@ -9,9 +9,9 @@ public class ContainerControlOrderTests
 {
     public ContainerControlOrderTests() => ThemeManager.Initialize();
 
-    private static (Stack Parent, Label A, Label B, Label C) Three()
+    private static (StackPanel Parent, Label A, Label B, Label C) Three()
     {
-        var parent = new Stack { IsVisualNode = true };
+        var parent = new StackPanel { IsVisualNode = true };
         var a = new Label { Text = "a" };
         var b = new Label { Text = "b" };
         var c = new Label { Text = "c" };

@@ -46,7 +46,7 @@ internal static class SelectionDemos
 
     private static Control BuildCheckBox()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -216,7 +216,7 @@ internal static class SelectionDemos
             )
         );
 
-        var group = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var group = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         group.Add(new CheckBox { Text = "Email", IsChecked = true });
         group.Add(new CheckBox { Text = "SMS" });
         group.Add(new CheckBox { Text = "Push notifications", IsChecked = true });
@@ -224,7 +224,7 @@ internal static class SelectionDemos
             Section(
                 "Option group",
                 """
-                var group = new Stack { Gap = StackGap.Sm };
+                var group = new StackPanel { Gap = StackGap.Sm };
                 group.Add(new CheckBox { Text = "Email", IsChecked = true });
                 group.Add(new CheckBox { Text = "SMS" });
                 group.Add(new CheckBox { Text = "Push notifications", IsChecked = true });
@@ -275,7 +275,7 @@ internal static class SelectionDemos
 
     private static Control BuildRadioButton()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -303,7 +303,7 @@ internal static class SelectionDemos
             )
         );
 
-        var grouped = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var grouped = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         grouped.Add(
             new RadioButton
             {
@@ -389,7 +389,7 @@ internal static class SelectionDemos
 
     private static Control BuildRadioGroup()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         var density = new RadioGroup();
         density.AddOption("Comfortable", "comfortable");
@@ -456,7 +456,7 @@ internal static class SelectionDemos
 
     private static Control BuildComboBox()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         var placeholder = new ComboBox { Width = 220, Placeholder = "Select a fruit" };
         placeholder.Items.AddRange(["Apples", "Bananas", "Cherries", "Dates"]);
@@ -691,7 +691,7 @@ internal static class SelectionDemos
     // A small muted caption above a control, used to label each swatch in a side-by-side comparison row.
     private static Control Labeled(string label, Control content)
     {
-        var s = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var s = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         s.Add(new Label { Text = label, TextColor = ThemeColor.Muted });
         s.Add(content);
         return s;
@@ -699,7 +699,7 @@ internal static class SelectionDemos
 
     private static Control BuildMultiSelect()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         var empty = new MultiSelect { Width = 320, Placeholder = "Select colors" };
         empty.Items.AddRange(["Red", "Green", "Blue", "Yellow"]);
@@ -830,7 +830,7 @@ internal static class SelectionDemos
 
     private static Control BuildListBox()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         var single = new ListBox { Width = 240, Height = 160 };
         single.Items.AddRange(["Apples", "Bananas", "Cherries", "Dates", "Elderberries"]);
@@ -1113,7 +1113,7 @@ internal static class SelectionDemos
 
     private static Control BuildSegmented()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         var filled = new SegmentedControl { Width = 320, Variant = SegmentedVariant.Filled };
         filled.Items.Add("Day");
@@ -1440,7 +1440,7 @@ internal static class SelectionDemos
 
     private static Control BuildCascade()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         var region = BuildRegionCityDistrict();
         stack.Add(

@@ -586,7 +586,7 @@ internal static class DataDemos
         controls.Add(slider);
         controls.Add(reset);
 
-        var area = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var area = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         area.Add(label);
         area.Add(controls);
         area.Add(grid);
@@ -962,7 +962,7 @@ internal static class DataDemos
 
     private static Control Labeled(string label, Control content)
     {
-        var s = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var s = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         s.Add(new Label { Text = label, TextColor = ThemeColor.Muted });
         s.Add(content);
         return s;
@@ -970,7 +970,7 @@ internal static class DataDemos
 
     private static Control BuildDataGrid()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         var full = new DataGrid { Width = 560, Height = 220 };
         full.Columns.Add(
@@ -1245,7 +1245,7 @@ internal static class DataDemos
         busyGrid.IsBusy = true;
         var busyToggle = new ToggleSwitch { Label = "Busy", IsOn = true };
         busyToggle.IsOnChanged += on => busyGrid.IsBusy = on;
-        var busyArea = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var busyArea = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         busyArea.Add(busyToggle);
         busyArea.Add(busyGrid);
         stack.Add(
@@ -1347,7 +1347,7 @@ internal static class DataDemos
         var editable = EditableGrid();
         editable.CellContextMenu = EditableCellMenu;
 
-        var editArea = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var editArea = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         editArea.Add(
             new Label
             {
@@ -1416,7 +1416,7 @@ internal static class DataDemos
         );
         numberGrid.ItemsSource = EditableRows();
 
-        var numberArea = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var numberArea = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         numberArea.Add(
             new Label
             {
@@ -1447,7 +1447,7 @@ internal static class DataDemos
 
         var locked = EditableGrid();
         locked.IsReadOnly = true;
-        var lockedArea = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var lockedArea = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         lockedArea.Add(
             new Label
             {
@@ -1471,7 +1471,7 @@ internal static class DataDemos
         var perColumn = EditableGrid();
         perColumn.Columns[1].IsReadOnly = true; // Age
         perColumn.Columns[3].IsReadOnly = true; // Role
-        var perColumnArea = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var perColumnArea = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         perColumnArea.Add(
             new Label
             {
@@ -1670,7 +1670,7 @@ internal static class DataDemos
         var toggleable = EditableGrid();
         var readOnlyToggle = new ToggleSwitch { Label = "Read-only", IsOn = false };
         readOnlyToggle.IsOnChanged += on => toggleable.IsReadOnly = on;
-        var toggleArea = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var toggleArea = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         toggleArea.Add(readOnlyToggle);
         toggleArea.Add(toggleable);
         stack.Add(
@@ -1792,7 +1792,7 @@ internal static class DataDemos
 
     private static Control BuildTreeView()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
         var tokens = ThemeManager.Current;
 
         // ── VSCode-style Explorer: file icons, git-status colours + letter badges, hover actions,
@@ -2207,7 +2207,7 @@ internal static class DataDemos
         var styleRow = new LPC.Inline { Gap = LPC.StackGap.Md };
         foreach (var style in new[] { TreeSelectionStyle.Outlined, TreeSelectionStyle.Filled, TreeSelectionStyle.LeftIndicator })
         {
-            var col = new LPC.Stack { Gap = LPC.StackGap.Xs };
+            var col = new LPC.StackPanel { Gap = LPC.StackGap.Xs };
             col.Add(
                 new Label
                 {
@@ -2257,7 +2257,7 @@ internal static class DataDemos
             }
         )
         {
-            var col = new LPC.Stack { Gap = LPC.StackGap.Xs };
+            var col = new LPC.StackPanel { Gap = LPC.StackGap.Xs };
             col.Add(
                 new Label
                 {
@@ -2803,7 +2803,7 @@ internal static class DataDemos
 
     private static Control BuildChart()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
         string[] months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun"];
         double[] revenue = [42, 38, 55, 48, 62, 75];
         double[] costs = [28, 25, 31, 30, 36, 41];
@@ -3047,7 +3047,7 @@ internal static class DataDemos
         );
         var chartBusyToggle = new ToggleSwitch { Label = "Busy", IsOn = true };
         chartBusyToggle.IsOnChanged += on => busyChart.IsBusy = on;
-        var chartBusyArea = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var chartBusyArea = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         chartBusyArea.Add(chartBusyToggle);
         chartBusyArea.Add(busyChart);
         stack.Add(

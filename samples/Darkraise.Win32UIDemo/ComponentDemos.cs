@@ -67,7 +67,7 @@ internal static class ComponentDemos
     {
         // Stack + Box + Inline use the framework default spacing tokens
         // (Tokens.StackGap / ContainerPadding) for consistent page padding and gap.
-        var content = new LPC.Stack { Gap = LPC.StackGap.Density };
+        var content = new LPC.StackPanel { Gap = LPC.StackGap.Density };
         content.Add(
             new Label
             {
@@ -85,7 +85,7 @@ internal static class ComponentDemos
             }
         );
         content.Add(new Divider());
-        var bodyStack = new LPC.Stack { Gap = LPC.StackGap.Density };
+        var bodyStack = new LPC.StackPanel { Gap = LPC.StackGap.Density };
         foreach (var c in body)
             bodyStack.Add(c);
         content.Add(bodyStack);
@@ -121,7 +121,7 @@ internal static class ComponentDemos
     // items, used to group variants / sizes / states within one component page.
     internal static Control Section(string heading, params Control[] items)
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         stack.Add(
             new Label
             {
@@ -152,7 +152,7 @@ internal static class ComponentDemos
         );
         header.Add(CodeButton(code));
 
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         stack.Add(header);
         foreach (var c in items)
             stack.Add(c);

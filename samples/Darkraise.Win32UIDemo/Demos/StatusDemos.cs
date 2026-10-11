@@ -72,7 +72,7 @@ internal static class StatusDemos
 
     private static Control BuildStatusBar()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -183,7 +183,7 @@ internal static class StatusDemos
 
     private static Control BuildBadge()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -593,7 +593,7 @@ internal static class StatusDemos
     {
         var surface = new Panel { Surface = SurfaceLevel.Surface1, Height = 170 };
 
-        var body = new LPC.Stack { Gap = LPC.StackGap.Md };
+        var body = new LPC.StackPanel { Gap = LPC.StackGap.Md };
         body.Add(new Label { Text = "Header badges", TextColor = ThemeColor.Muted });
         body.Add(BuildBadgeOverBadgeRow());
 
@@ -635,7 +635,7 @@ internal static class StatusDemos
 
     private static Control BuildTightOverlayDemo()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         stack.Add(new Label { Text = "Unreserved — pill sits on top of the next avatar", TextColor = ThemeColor.Muted });
         stack.Add(BuildTightOverlayRow(reserve: false));
         stack.Add(new Label { Text = "ReserveOverlaySpace — row spaces around the pill", TextColor = ThemeColor.Muted });
@@ -645,7 +645,7 @@ internal static class StatusDemos
 
     private static Control BuildKbd()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -745,7 +745,7 @@ internal static class StatusDemos
 
     private static Control BuildSpinner()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -806,7 +806,7 @@ internal static class StatusDemos
                     Variant = Spinner.SpinnerVariant.Primary,
                     Size = Spinner.SpinnerSize.Lg,
                 });
-                var text = new LPC.Stack { Gap = LPC.StackGap.Xs };
+                var text = new LPC.StackPanel { Gap = LPC.StackGap.Xs };
                 text.Add(new Label { Text = "Syncing workspace", FontWeight = 600 });
                 text.Add(new Label
                 {
@@ -829,7 +829,7 @@ internal static class StatusDemos
         var card = new Card { Width = 320 };
         var row = new LPC.Inline { Gap = LPC.StackGap.Md, Align = StackAlign.Center };
         row.Add(new Spinner { Variant = Spinner.SpinnerVariant.Primary, Size = Spinner.SpinnerSize.Lg });
-        var text = new LPC.Stack { Gap = LPC.StackGap.Xs };
+        var text = new LPC.StackPanel { Gap = LPC.StackGap.Xs };
         text.Add(new Label { Text = "Syncing workspace", FontWeight = 600 });
         text.Add(new Label { Text = "This may take a few moments.", TextColor = ThemeColor.Muted });
         row.Add(text);
@@ -839,7 +839,7 @@ internal static class StatusDemos
 
     private static Control BuildSkeleton()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -912,7 +912,7 @@ internal static class StatusDemos
                     Align = StackAlign.Center,
                 };
                 header.Add(new Skeleton { Width = 48, Height = 48, CornerRadius = 9999 });
-                var headerText = new LPC.Stack { Gap = LPC.StackGap.Sm };
+                var headerText = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
                 headerText.Add(new Skeleton { Width = 160, Height = 14 });
                 headerText.Add(new Skeleton { Width = 100, Height = 12 });
                 header.Add(headerText);
@@ -940,7 +940,7 @@ internal static class StatusDemos
                 CornerRadius = 9999,
             }
         );
-        var headerText = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var headerText = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         headerText.Add(new Skeleton { Width = 160, Height = 14 });
         headerText.Add(new Skeleton { Width = 100, Height = 12 });
         header.Add(headerText);
@@ -963,7 +963,7 @@ internal static class StatusDemos
 
     private static Control BuildStat()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -1141,7 +1141,7 @@ internal static class StatusDemos
 
     private static Control BuildAvatar()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -1295,7 +1295,7 @@ internal static class StatusDemos
             Section(
                 "In context",
                 """
-                var col = new LPC.Stack { Gap = LPC.StackGap.Xs };
+                var col = new LPC.StackPanel { Gap = LPC.StackGap.Xs };
                 col.Add(new Label { Text = "Ada Byron", FontWeight = 600 });
                 col.Add(new Label { Text = "ada@example.com", TextColor = ThemeColor.Muted });
 
@@ -1351,7 +1351,7 @@ internal static class StatusDemos
 
     private static Control BuildAvatarMeta()
     {
-        var col = new LPC.Stack { Gap = LPC.StackGap.Xs };
+        var col = new LPC.StackPanel { Gap = LPC.StackGap.Xs };
         col.Add(new Label { Text = "Ada Byron", FontWeight = 600 });
         col.Add(new Label { Text = "ada@example.com", TextColor = ThemeColor.Muted });
         return col;
@@ -1359,7 +1359,7 @@ internal static class StatusDemos
 
     private static Control BuildCircularProgressBar()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         var percents = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Center };
         percents.Add(new CircularProgressBar { Value = 25 });
@@ -1432,7 +1432,7 @@ internal static class StatusDemos
 
     private static Control BuildProgressBar()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -1549,7 +1549,7 @@ internal static class StatusDemos
 
     private static Control BuildNotificationBell()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -1599,7 +1599,7 @@ internal static class StatusDemos
 
     private static Control OverlayCell(Badge.BadgePosition position)
     {
-        var col = new LPC.Stack { Gap = LPC.StackGap.Xs, Align = StackAlign.Center };
+        var col = new LPC.StackPanel { Gap = LPC.StackGap.Xs, Align = StackAlign.Center };
         col.Add(
             new Badge
             {
@@ -1615,7 +1615,7 @@ internal static class StatusDemos
 
     private static Control BellCell(string label, Control bell)
     {
-        var col = new LPC.Stack { Gap = LPC.StackGap.Xs, Align = StackAlign.Center };
+        var col = new LPC.StackPanel { Gap = LPC.StackGap.Xs, Align = StackAlign.Center };
         col.Add(bell);
         col.Add(new Label { Text = label, TextColor = ThemeColor.Muted });
         return col;

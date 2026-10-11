@@ -37,7 +37,7 @@ internal static class NavigationDemos
 
     private static Control BuildSidebar()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -173,7 +173,7 @@ internal static class NavigationDemos
 
     private static Control BuildTabs()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -445,7 +445,7 @@ internal static class NavigationDemos
 
     private static Control MakeTabHeightTabs()
     {
-        var col = new LPC.Stack { Gap = LPC.StackGap.Md };
+        var col = new LPC.StackPanel { Gap = LPC.StackGap.Md };
         col.Add(new Label { Text = "TabHeight = 56 (taller rows)", TextColor = ThemeColor.Muted });
         col.Add(MakeHeightTabs(56));
         col.Add(new Label { Text = "TabHeight = 12 (clamped up so the label still fits)", TextColor = ThemeColor.Muted });
@@ -625,7 +625,7 @@ internal static class NavigationDemos
 
     private static Control BuildToolBar()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -829,7 +829,7 @@ internal static class NavigationDemos
 
     private static Control MakeVariantShowcase()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
 
         var flat = new ToolBar { Width = 520, Variant = ToolBarVariant.Flat };
         flat.AddIconButton(IconKind.Bold);
@@ -861,7 +861,7 @@ internal static class NavigationDemos
 
     private static Control BuildAppBar()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -906,7 +906,7 @@ internal static class NavigationDemos
 
     private static Control BuildPagination()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(

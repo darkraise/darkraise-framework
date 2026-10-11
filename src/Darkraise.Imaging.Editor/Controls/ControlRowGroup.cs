@@ -7,7 +7,7 @@ using Darkraise.Win32UI.Theming;
 namespace Darkraise.Imaging.Editor.Controls;
 
 /// <summary>Rows that share one label column, so their controls start at one x (v0.32, D72).</summary>
-internal sealed class ControlRowGroup : Stack
+internal sealed class ControlRowGroup : StackPanel
 {
     private readonly List<ControlRow> _rows = [];
     private readonly int _maxLabelWidth;

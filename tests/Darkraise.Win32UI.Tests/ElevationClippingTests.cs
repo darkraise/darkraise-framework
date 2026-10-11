@@ -23,7 +23,7 @@ public class ElevationClippingTests
     [Fact]
     public void LayoutPrimitives_DoNotClipChildren()
     {
-        Assert.False(new Darkraise.Win32UI.Controls.LayoutPrimitives.Stack().CurrentBoxStyle.ClipChildren);
+        Assert.False(new Darkraise.Win32UI.Controls.LayoutPrimitives.StackPanel().CurrentBoxStyle.ClipChildren);
         Assert.False(new Darkraise.Win32UI.Controls.LayoutPrimitives.Box().CurrentBoxStyle.ClipChildren);
     }
 

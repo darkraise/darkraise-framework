@@ -45,7 +45,7 @@ internal static class TokenGalleryDemos
 
     private static Control Build()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
         stack.Add(BuildSurfaces());
         stack.Add(BuildForeground());
         stack.Add(BuildBorders());

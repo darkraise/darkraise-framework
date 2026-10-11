@@ -52,7 +52,7 @@ internal static class RangeDemos
 
     private static Control BuildSlider()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -547,7 +547,7 @@ internal static class RangeDemos
 
     private static Control LabeledSlider(string caption, Slider slider)
     {
-        var col = new LPC.Stack { Gap = LPC.StackGap.Xs, Align = StackAlign.Start };
+        var col = new LPC.StackPanel { Gap = LPC.StackGap.Xs, Align = StackAlign.Start };
         col.Add(new Label { Text = caption, TextColor = ThemeColor.Muted });
         col.Add(slider);
         return col;
@@ -580,7 +580,7 @@ internal static class RangeDemos
 
     private static Control BuildAngleSlider()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         var model = new AngleSliderModel { Angle = 45 };
         var slider = new AngleSlider { Width = 120, Height = 120 }.Bind(model, m => m.Angle);
@@ -593,7 +593,7 @@ internal static class RangeDemos
         };
         valueLabel.Bind(model, m => m.Angle, v => valueLabel.Text = $"{v:0}°");
 
-        var bound = new LPC.Stack { Gap = LPC.StackGap.Md, Align = StackAlign.Start };
+        var bound = new LPC.StackPanel { Gap = LPC.StackGap.Md, Align = StackAlign.Start };
         bound.Add(slider);
         bound.Add(valueLabel);
         bound.Add(
@@ -730,7 +730,7 @@ internal static class RangeDemos
 
     private static Control FixedAngle(string caption, float degrees)
     {
-        var col = new LPC.Stack { Gap = LPC.StackGap.Xs, Align = StackAlign.Center };
+        var col = new LPC.StackPanel { Gap = LPC.StackGap.Xs, Align = StackAlign.Center };
         col.Add(
             new AngleSlider
             {
@@ -745,7 +745,7 @@ internal static class RangeDemos
 
     private static Control BuildRatingGroup()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -897,7 +897,7 @@ internal static class RangeDemos
 
     private static Control LabeledRating(string caption, RatingGroup rating)
     {
-        var col = new LPC.Stack { Gap = LPC.StackGap.Xs, Align = StackAlign.Start };
+        var col = new LPC.StackPanel { Gap = LPC.StackGap.Xs, Align = StackAlign.Start };
         col.Add(new Label { Text = caption, TextColor = ThemeColor.Muted });
         col.Add(rating);
         return col;
@@ -921,7 +921,7 @@ internal static class RangeDemos
 
     private static Control BuildColorPicker()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(

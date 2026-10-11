@@ -30,7 +30,7 @@ internal static class KeyboardDemos
 
     private static Control BuildKeyboardWalk()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
         stack.Add(BuildIntro());
         stack.Add(BuildActivation());
         stack.Add(BuildRovingGroups());
@@ -102,7 +102,7 @@ internal static class KeyboardDemos
         row.Add(toggleSwitch);
         row.Add(checkBox);
 
-        var col = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var col = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         col.Add(row);
         col.Add(status);
 
@@ -152,7 +152,7 @@ internal static class KeyboardDemos
             group.Add(b);
         }
 
-        var col = new LPC.Stack { Gap = LPC.StackGap.Md };
+        var col = new LPC.StackPanel { Gap = LPC.StackGap.Md };
         col.Add(Labelled("RadioGroup (Up/Down)", radio));
         col.Add(Labelled("SegmentedControl (Left/Right)", segmented));
         col.Add(Labelled("ButtonGroup (Left/Right move focus; Space/Enter activates)", group));
@@ -192,7 +192,7 @@ internal static class KeyboardDemos
         var rating = new RatingGroup { Max = 5, Value = 3 };
         rating.ValueChanged += v => ratingValue.Text = $"Rating: {v:0}";
 
-        var col = new LPC.Stack { Gap = LPC.StackGap.Md };
+        var col = new LPC.StackPanel { Gap = LPC.StackGap.Md };
         col.Add(Labelled("Slider", slider));
         col.Add(sliderValue);
         col.Add(Labelled("RatingGroup", rating));
@@ -233,7 +233,7 @@ internal static class KeyboardDemos
 
         var region = BuildContextRegion(status);
 
-        var col = new LPC.Stack { Gap = LPC.StackGap.Md };
+        var col = new LPC.StackPanel { Gap = LPC.StackGap.Md };
         col.Add(Labelled("Menu — Alt/F10, then Left/Right and Down", menubar));
         col.Add(Labelled("DropdownMenu — Enter opens; arrows/type-ahead navigate", dropdownButton));
         col.Add(Labelled("ContextMenu — focus it and press Shift+F10, or right-click", region));
@@ -465,7 +465,7 @@ internal static class KeyboardDemos
 
     private static Control BuildTextFieldTabOut()
     {
-        var col = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var col = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         col.Add(new Button { Text = "Before (Tab into the fields)", Variant = ButtonVariant.Outline });
         col.Add(new TextBox { Width = 360, Placeholder = "Single-line — Tab exits to the textarea" });
         col.Add(
@@ -539,7 +539,7 @@ internal static class KeyboardDemos
             Placement = PopoverPlacement.Bottom,
         };
 
-        var body = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var body = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         body.Add(
             new Label
             {
@@ -565,7 +565,7 @@ internal static class KeyboardDemos
 
     private static Control Labelled(string caption, Control control)
     {
-        var col = new LPC.Stack { Gap = LPC.StackGap.Xs, Align = StackAlign.Start };
+        var col = new LPC.StackPanel { Gap = LPC.StackGap.Xs, Align = StackAlign.Start };
         col.Add(new Label { Text = caption, TextColor = ThemeColor.Muted });
         col.Add(control);
         return col;

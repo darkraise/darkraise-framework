@@ -44,7 +44,7 @@ internal static class TextInputDemos
 
     private static Control BuildTextBox()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -565,7 +565,7 @@ internal static class TextInputDemos
 
     private static Control BuildTextarea()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -858,7 +858,7 @@ internal static class TextInputDemos
         var status = new Label { Text = "Enter inserts a newline; Ctrl+Enter submits." };
         box.Submitted += () => status.Text = $"Submitted {box.Text.Length} character(s).";
 
-        var column = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var column = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         column.Add(box);
         column.Add(status);
         return column;
@@ -866,7 +866,7 @@ internal static class TextInputDemos
 
     private static Control BuildInputGroup()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
         stack.Add(Section("Chat composer", ChatComposerCode, BuildChatComposer()));
         stack.Add(Section("Comment box", CommentBoxCode, BuildCommentBox()));
 
@@ -985,7 +985,7 @@ internal static class TextInputDemos
         footer.Add(left); // last child fills the remaining (left) space
         composer.Footer = footer;
 
-        var column = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var column = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         column.Add(composer);
         column.Add(sent);
         return column;
@@ -1048,7 +1048,7 @@ internal static class TextInputDemos
 
     private static Control BuildNumberInput()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -1285,7 +1285,7 @@ internal static class TextInputDemos
 
     private static Control BuildPasswordInput()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -1421,7 +1421,7 @@ internal static class TextInputDemos
 
     private static Control BuildTagsInput()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -1554,7 +1554,7 @@ internal static class TextInputDemos
         controlsRow.Add(status);
         controlsRow.Add(removeLast);
 
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         stack.Add(tags);
         stack.Add(controlsRow);
         return stack;
@@ -1567,7 +1567,7 @@ internal static class TextInputDemos
         tags.AddTag("design");
 
         var status = new Label { TextColor = ThemeColor.Muted, Text = "\"ok\" is under 3 characters — kept as an invalid chip." };
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         stack.Add(tags);
         stack.Add(status);
         return stack;
@@ -1575,7 +1575,7 @@ internal static class TextInputDemos
 
     private static Control BuildInputOtp()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -1676,7 +1676,7 @@ internal static class TextInputDemos
 
     private static Control BuildField()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -2074,7 +2074,7 @@ internal static class TextInputDemos
 
     private static Control LabelOver(string caption, Control control)
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Xs };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Xs };
         stack.Add(
             new Label
             {
@@ -2089,7 +2089,7 @@ internal static class TextInputDemos
 
     private static Control FieldRow(params Control[] items)
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Md };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Md };
         foreach (var item in items)
             stack.Add(item);
         return stack;

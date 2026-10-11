@@ -421,7 +421,7 @@ internal static class CodeEditorDemos
         var optOutFind = new TextBox { Placeholder = "Find (Ctrl+F focuses this)", Width = 220 };
         optOutFind.TextChanged += t => optOutEditor.Find(t);
         optOutEditor.FindRequested += () => optOutFind.Focus();
-        var optOutRow = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var optOutRow = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         optOutRow.Add(optOutFind);
         optOutRow.Add(optOutEditor);
 
@@ -576,7 +576,7 @@ internal static class CodeEditorDemos
 
     private static Control OptionGroup(string label, Control control)
     {
-        var col = new LPC.Stack { Gap = LPC.StackGap.Xs };
+        var col = new LPC.StackPanel { Gap = LPC.StackGap.Xs };
         col.Add(
             new Label
             {

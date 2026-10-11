@@ -129,7 +129,7 @@ public static class ColorPanelView
     {
         private readonly Panel _host;
         private readonly ColorPanelViewModel _model;
-        private readonly Stack _root;
+        private readonly StackPanel _root;
 
         private readonly ColorSquareControl _square;
         private readonly HueStripControl _strip;
@@ -249,7 +249,7 @@ public static class ColorPanelView
                 recentsRow.Add(swatch);
             }
 
-            _root = new Stack { Gap = StackGap.Sm };
+            _root = new StackPanel { Gap = StackGap.Sm };
             _root.Add(wellsRow);
             _root.Add(pickerRow);
             _root.Add(alphaRow);

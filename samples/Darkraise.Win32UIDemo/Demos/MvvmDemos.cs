@@ -27,7 +27,7 @@ internal static class MvvmDemos
 
     private static Control BuildMvvm()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(

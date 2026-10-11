@@ -4,7 +4,7 @@ using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.LayoutPrimitives;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
-using Stack = Darkraise.Win32UI.Controls.LayoutPrimitives.Stack;
+using StackPanel = Darkraise.Win32UI.Controls.LayoutPrimitives.StackPanel;
 
 /// <summary>
 /// Table of draml elements: name → control factory + typed attribute setters. Hand-written
@@ -128,7 +128,7 @@ public static partial class DramlRegistry
     private static void RegisterBuiltins()
     {
         // ── Containers ──
-        RegisterElement("Stack", () => new Stack(), StackSetters(), allowsChildren: true);
+        RegisterElement("Stack", () => new StackPanel(), StackSetters(), allowsChildren: true);
         RegisterElement("Inline", () => new Inline(), StackSetters(), allowsChildren: true);
         RegisterElement("Panel", () => new Panel(), None(), allowsChildren: true);
         RegisterElement("Center", () => new Center(), None(), allowsChildren: true);
@@ -615,9 +615,9 @@ public static partial class DramlRegistry
     private static Dictionary<string, DramlSetter> StackSetters() =>
         new()
         {
-            ["Gap"] = DramlSetter.Enum<StackGap>((c, v) => ((Stack)c).Gap = v),
-            ["Align"] = DramlSetter.Enum<StackAlign>((c, v) => ((Stack)c).Align = v),
-            ["Justify"] = DramlSetter.Enum<StackJustify>((c, v) => ((Stack)c).Justify = v),
+            ["Gap"] = DramlSetter.Enum<StackGap>((c, v) => ((StackPanel)c).Gap = v),
+            ["Align"] = DramlSetter.Enum<StackAlign>((c, v) => ((StackPanel)c).Align = v),
+            ["Justify"] = DramlSetter.Enum<StackJustify>((c, v) => ((StackPanel)c).Justify = v),
         };
 
     private static Dictionary<string, DramlSetter> None() => [];

@@ -196,7 +196,7 @@ internal static class NodeGraphDemos
         priority.Items.AddRange(PriorityOptions);
         priority.SelectedIndex = 1;
 
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         stack.Add(title);
         stack.Add(nameBox);
         stack.Add(assignee);

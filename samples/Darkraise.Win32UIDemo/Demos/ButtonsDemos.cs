@@ -40,7 +40,7 @@ internal static class ButtonsDemos
 
     private static Control BuildButton()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -354,7 +354,7 @@ internal static class ButtonsDemos
 
     private static Control SizesRows()
     {
-        var rows = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var rows = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         rows.Add(
             WrapRow(
                 new Button
@@ -495,7 +495,7 @@ internal static class ButtonsDemos
         // variants" and a hand-mixed selected-page fill are both A-31 banned patterns, so neither
         // survives here (Phase 7.1). Where selection semantics were being faked, see
         // SegmentedControl instead — it keeps a real selected-fill state; ButtonGroup never does.
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         var actions = new ButtonGroup();
         actions.Add(new Button { Text = "Copy", Variant = ButtonVariant.Secondary });
@@ -824,7 +824,7 @@ internal static class ButtonsDemos
 
     private static Control BuildToggle()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -1003,7 +1003,7 @@ internal static class ButtonsDemos
 
     private static Control BuildToggleSwitch()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -1150,7 +1150,7 @@ internal static class ButtonsDemos
     private static Control SettingsRow(string title, string subtitle, bool on, bool enabled = true)
     {
         var row = new LPC.Inline { Gap = LPC.StackGap.Md, Justify = StackJustify.Between };
-        var text = new LPC.Stack { Gap = LPC.StackGap.Xs };
+        var text = new LPC.StackPanel { Gap = LPC.StackGap.Xs };
         text.Add(new Label { Text = title, FontWeight = 500 });
         text.Add(new Label { Text = subtitle, TextColor = ThemeColor.Muted });
         row.Add(text);
@@ -1160,7 +1160,7 @@ internal static class ButtonsDemos
 
     private static Control BuildSwap()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         static Swap VariantSwap(SwapVariant v) =>
             new()
@@ -1406,7 +1406,7 @@ internal static class ButtonsDemos
             }
         )
         {
-            var col = new LPC.Stack { Gap = LPC.StackGap.Xs, Align = StackAlign.Center };
+            var col = new LPC.StackPanel { Gap = LPC.StackGap.Xs, Align = StackAlign.Center };
             col.Add(
                 new Swap
                 {

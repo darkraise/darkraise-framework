@@ -99,7 +99,7 @@ public sealed class DevelopPanelViewPresetsTests : IDisposable
         var (host, _, _, _, attachment) = Attach();
         using var handle = attachment;
 
-        var column = Assert.IsType<Stack>(Assert.Single(host.Children));
+        var column = Assert.IsType<StackPanel>(Assert.Single(host.Children));
         int list = IndexOfChild(column, c => c is ListBox);
         int whiteBalance = IndexOfChild(column, c => c is Collapsible { Title: "White Balance" });
 

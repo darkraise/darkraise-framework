@@ -4,7 +4,7 @@ using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>
-/// Gap scale shared by <see cref="Stack"/> and <see cref="Inline"/>. Matches
+/// Gap scale shared by <see cref="StackPanel"/> and <see cref="Inline"/>. Matches
 /// the web template's gap enum: a static spacing ladder plus a special
 /// <see cref="Density"/> value that defers to the framework default spacing
 /// token <c>Tokens.StackGap</c>.
@@ -25,13 +25,13 @@ public enum StackGap
 /// <see cref="Orientation.Vertical"/> mode and exposes the same Gap / Align
 /// / Justify / Wrap props as the web template's <c>&lt;Stack&gt;</c>.
 /// </summary>
-public class Stack : Panel
+public class StackPanel : Panel
 {
     private StackGap _gap = StackGap.Density;
     private StackAlign _align = StackAlign.Stretch;
     private StackJustify _justify = StackJustify.Start;
 
-    public Stack()
+    public StackPanel()
     {
         Layout = BuildLayout();
     }

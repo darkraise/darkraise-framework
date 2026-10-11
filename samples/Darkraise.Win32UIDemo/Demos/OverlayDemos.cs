@@ -83,7 +83,7 @@ internal static class OverlayDemos
 
     private static Control BuildTooltip()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -288,14 +288,14 @@ internal static class OverlayDemos
 
     private static Control BuildHoverCard()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
                 "Plain text",
                 """
                 var label = new Label { Text = "@octocat", TextColor = ThemeColor.Primary };
-                var profile = new LPC.Stack { Gap = LPC.StackGap.Xs };
+                var profile = new LPC.StackPanel { Gap = LPC.StackGap.Xs };
                 profile.Add(new Avatar { Initials = "OC", Size = Avatar.AvatarSize.Lg });
                 profile.Add(new Label { Text = "The Octocat", FontWeight = 600 });
                 profile.Add(new Label { Text = "GitHub mascot", TextColor = ThemeColor.Muted });
@@ -314,7 +314,7 @@ internal static class OverlayDemos
                     Text = "Hover for details",
                     TextColor = ThemeColor.Primary,
                 };
-                var card = new LPC.Stack { Gap = LPC.StackGap.Sm, Width = 240 };
+                var card = new LPC.StackPanel { Gap = LPC.StackGap.Sm, Width = 240 };
                 card.Add(
                     new Label
                     {
@@ -373,7 +373,7 @@ internal static class OverlayDemos
                 "Crossable gap (close grace)",
                 """
                 var label = new Label { Text = "Hover for actions", TextColor = ThemeColor.Primary };
-                var card = new LPC.Stack { Gap = LPC.StackGap.Sm, Width = 240 };
+                var card = new LPC.StackPanel { Gap = LPC.StackGap.Sm, Width = 240 };
                 card.Add(new Label { Text = "The Octocat", FontWeight = 600 });
                 card.Add(new Label { Text = "GitHub mascot", TextColor = ThemeColor.Muted });
                 var actions = new LPC.Inline { Gap = LPC.StackGap.Sm };
@@ -415,7 +415,7 @@ internal static class OverlayDemos
 
     private static Control BuildHoverProfile()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Xs };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Xs };
         stack.Add(new Avatar { Initials = "OC", Size = Avatar.AvatarSize.Lg });
         stack.Add(new Label { Text = "The Octocat", FontWeight = 600 });
         stack.Add(new Label { Text = "GitHub mascot", TextColor = ThemeColor.Muted });
@@ -424,7 +424,7 @@ internal static class OverlayDemos
 
     private static Control BuildHoverDetailCard()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Sm, Width = 240 };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Sm, Width = 240 };
         stack.Add(
             new Label
             {
@@ -452,7 +452,7 @@ internal static class OverlayDemos
     // without the card vanishing first — the whole point of a HoverCard with actions in it.
     private static Control BuildHoverActionsCard()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Sm, Width = 240 };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Sm, Width = 240 };
         stack.Add(new Label { Text = "The Octocat", FontWeight = 600 });
         stack.Add(new Label { Text = "GitHub mascot", TextColor = ThemeColor.Muted });
         var actions = new LPC.Inline { Gap = LPC.StackGap.Sm };
@@ -480,7 +480,7 @@ internal static class OverlayDemos
 
     private static Control BuildPopover()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -601,7 +601,7 @@ internal static class OverlayDemos
                     Text = "Edit profile",
                     Variant = ButtonVariant.Primary,
                 };
-                var content = new LPC.Stack { Gap = LPC.StackGap.Sm, Width = 240 };
+                var content = new LPC.StackPanel { Gap = LPC.StackGap.Sm, Width = 240 };
                 content.Add(new Label { Text = "Dimensions", FontWeight = 600 });
                 content.Add(
                     new Label
@@ -633,7 +633,7 @@ internal static class OverlayDemos
                 // A popup is WS_EX_NOACTIVATE, so its keystrokes are delivered to the OWNER window
                 // and dispatched from InputRouter.FocusedControl. Clicking a focusable child hands
                 // the router that child, so hosted editors get keys like any embedded control.
-                var content = new LPC.Stack { Gap = LPC.StackGap.Sm, Width = 320 };
+                var content = new LPC.StackPanel { Gap = LPC.StackGap.Sm, Width = 320 };
                 content.Add(new TextBox { Width = 300, Placeholder = "Tab cycles inside the popover" });
                 content.Add(
                     new CodeDisplay
@@ -674,7 +674,7 @@ internal static class OverlayDemos
 
     private static Control AttachRichPopover(Control target)
     {
-        var content = new LPC.Stack { Gap = LPC.StackGap.Sm, Width = 240 };
+        var content = new LPC.StackPanel { Gap = LPC.StackGap.Sm, Width = 240 };
         content.Add(new Label { Text = "Dimensions", FontWeight = 600 });
         content.Add(
             new Label
@@ -701,7 +701,7 @@ internal static class OverlayDemos
 
     private static Control AttachKeyboardPopover(Control target)
     {
-        var content = new LPC.Stack { Gap = LPC.StackGap.Sm, Width = 320 };
+        var content = new LPC.StackPanel { Gap = LPC.StackGap.Sm, Width = 320 };
         content.Add(
             new Label
             {
@@ -739,7 +739,7 @@ internal static class OverlayDemos
 
     private static Control BuildDropdownMenu()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -848,7 +848,7 @@ internal static class OverlayDemos
 
     private static Control BuildContextMenu()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(
@@ -1102,7 +1102,7 @@ internal static class OverlayDemos
 
     private static Control BuildMenu()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
         stack.Add(
             Section(
                 "Menubar",
@@ -1428,7 +1428,7 @@ internal static class OverlayDemos
 
     private static Control BuildLargeListDropdownMenu()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
         stack.Add(
             Section(

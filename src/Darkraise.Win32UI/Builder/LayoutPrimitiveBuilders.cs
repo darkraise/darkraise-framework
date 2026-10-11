@@ -65,11 +65,11 @@ public class BoxBuilder : ViewBuilder<Box, BoxBuilder>
     }
 }
 
-/// <summary>Fluent builder for the vertical <see cref="Stack"/> primitive.</summary>
-public class StackPrimitiveBuilder : ViewBuilder<Stack, StackPrimitiveBuilder>
+/// <summary>Fluent builder for the vertical <see cref="StackPanel"/> primitive.</summary>
+public class StackPrimitiveBuilder : ViewBuilder<StackPanel, StackPrimitiveBuilder>
 {
     public StackPrimitiveBuilder(params Control[] children)
-        : base(new Stack())
+        : base(new StackPanel())
     {
         foreach (var c in children)
             Control.Add(c);

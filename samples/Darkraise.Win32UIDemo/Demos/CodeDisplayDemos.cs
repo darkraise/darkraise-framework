@@ -28,7 +28,7 @@ internal static class CodeDisplayDemos
 
     private static Control Build()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
         stack.Add(Section("Languages", Languages()));
         stack.Add(Section("Options", Options()));
         stack.Add(Section("Long file — vertical + horizontal scrolling (fixed 260px viewport)", LongFile()));
@@ -127,7 +127,7 @@ internal static class CodeDisplayDemos
 
     private static Control Languages()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Md };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Md };
         stack.Add(Sample(CodeLanguage.CSharp, "C#", CSharpSample));
         stack.Add(Sample(CodeLanguage.JavaScript, "JavaScript", JsSample));
         stack.Add(Sample(CodeLanguage.TypeScript, "TypeScript", TsSample));
@@ -162,7 +162,7 @@ internal static class CodeDisplayDemos
 
     private static Control Options()
     {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Md };
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Md };
 
         stack.Add(
             Labelled(
@@ -274,7 +274,7 @@ internal static class CodeDisplayDemos
             .Build();
         cd.SyntaxThemeName = names[0];
 
-        var col = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var col = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         col.Add(picker);
         col.Add(cd);
         return col;
@@ -304,7 +304,7 @@ internal static class CodeDisplayDemos
 
     private static Control Labelled(string title, Control body)
     {
-        var col = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        var col = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         col.Add(
             new Label
             {

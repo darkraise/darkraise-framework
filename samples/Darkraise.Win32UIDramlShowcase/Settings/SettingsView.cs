@@ -98,7 +98,7 @@ public sealed class SettingsView : ViewBase<SettingsViewModel>, ITitleBarProvide
 
         WireThemeTiles(body.Find<Grid>("themeTiles"), vm);
         WireAccentRow(body.Find<AccentSwatchRow>("accentRow"), vm);
-        BuildShortcuts(body.Find<Stack>("shortcutsHost"), vm);
+        BuildShortcuts(body.Find<StackPanel>("shortcutsHost"), vm);
 
         var dangerCard = body.Find<Card>("dangerCard");
         dangerCard.BorderVariant = SemanticVariant.Destructive;
@@ -166,7 +166,7 @@ public sealed class SettingsView : ViewBase<SettingsViewModel>, ITitleBarProvide
         swatches.Bind(vm, x => x.CustomAccent, c => swatches.CustomColor = c);
     }
 
-    private static void BuildShortcuts(Stack host, SettingsViewModel vm)
+    private static void BuildShortcuts(StackPanel host, SettingsViewModel vm)
     {
         string? currentGroup = null;
         bool first = true;
