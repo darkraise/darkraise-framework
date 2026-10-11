@@ -7,7 +7,7 @@ using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Viewports;
-using Darkraise.Imaging.Windows;
+using Darkraise.Win32UI.Imaging;
 
 namespace Darkraise.Imaging.Benchmarks.Rows;
 
@@ -95,7 +95,7 @@ public sealed class TransformPreviewBenchRow : BenchRow
         ViewportView? viewport = null;
         try
         {
-            engine = global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions());
+            engine = BenchEngines.Create(new EngineOptions());
             var doc = engine.Documents.OpenAsync(path).GetAwaiter().GetResult().Document;
             var targetId = doc.CurrentRevision.Root.Children[0].Id;
 

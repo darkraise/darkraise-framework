@@ -19,5 +19,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Darkraise.Tests" />
+    <InternalsVisibleTo Include="Darkraise.Win32UI" />
+    <InternalsVisibleTo Include="Darkraise.Win32UI.Tests" />
+    <InternalsVisibleTo Include="Darkraise.Imaging.Testing" />
   </ItemGroup>
 </Project>

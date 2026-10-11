@@ -2,7 +2,7 @@ using System.Diagnostics;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Primitives;
-using Darkraise.Imaging.Windows;
+using Darkraise.Win32UI.Imaging;
 
 namespace Darkraise.Imaging.Benchmarks.Rows;
 
@@ -51,7 +51,7 @@ public sealed class OpenJpeg24BenchRow : BenchRow
         EngineRuntime? engine = null;
         try
         {
-            engine = global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions());
+            engine = BenchEngines.Create(new EngineOptions());
             var samples = new double[_coldRuns];
             for (int i = 0; i < _coldRuns; i++)
             {

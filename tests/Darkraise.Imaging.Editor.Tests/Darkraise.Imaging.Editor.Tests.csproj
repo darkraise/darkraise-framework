@@ -24,7 +24,7 @@
   <ItemGroup>
     <!-- The minimal host's one picture, shared with the imaging tests rather than copied. -->
     <None
-      Include="../Darkraise.Imaging.Tests/assets/verification/golden/blend-modes/inputs/source.png"
+      Include="../Darkraise.Win32UI.Tests/assets/verification/golden/blend-modes/inputs/source.png"
       Link="fixtures/source.png"
       CopyToOutputDirectory="PreserveNewest"
     />

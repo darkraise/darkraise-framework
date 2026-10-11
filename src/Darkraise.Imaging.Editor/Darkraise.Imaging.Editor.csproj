@@ -18,7 +18,7 @@
     <InternalsVisibleTo Include="Darkraise.Imaging.Editor.Tests" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../Darkraise.Imaging/Darkraise.Imaging.csproj" />
+    <ProjectReference Include="../Darkraise/Darkraise.csproj" />
     <ProjectReference Include="../Darkraise.Win32UI/Darkraise.Win32UI.csproj" />
   </ItemGroup>
 </Project>

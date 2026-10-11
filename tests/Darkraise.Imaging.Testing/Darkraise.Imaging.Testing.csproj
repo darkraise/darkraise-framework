@@ -12,11 +12,6 @@
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
   <ItemGroup>
-    <AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatform">
-      <_Parameter1>windows</_Parameter1>
-    </AssemblyAttribute>
-  </ItemGroup>
-  <ItemGroup>
-    <ProjectReference Include="../../src/Darkraise.Imaging/Darkraise.Imaging.csproj" />
+    <ProjectReference Include="../../src/Darkraise/Darkraise.csproj" />
   </ItemGroup>
 </Project>

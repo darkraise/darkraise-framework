@@ -68,7 +68,7 @@ public sealed class StrokePreviewBenchRow : BenchRow
         ViewportView? viewport = null;
         try
         {
-            engine = global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions());
+            engine = BenchEngines.Create(new EngineOptions());
             var doc = engine
                 .Documents.CreateAsync(
                     new SizeI(_width, _height),

@@ -35,7 +35,7 @@ public sealed class ExportEstimateBenchRow : BenchRow
         string? path = null;
         try
         {
-            engine = global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions());
+            engine = BenchEngines.Create(new EngineOptions());
             var doc = ReferenceDocumentFactory.CreateAsync(_kind, engine).GetAwaiter().GetResult();
 
             var svc = engine.Export;
