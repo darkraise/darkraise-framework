@@ -29,7 +29,7 @@ jobs:
         run: >-
           dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll
           --no-ansi --filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus"
-          --report-trx --results-directory test-results/core
+          --minimum-expected-tests 4000 --report-trx --results-directory test-results/core
 
       - name: Upload test results
         if: failure()
