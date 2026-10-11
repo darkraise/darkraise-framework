@@ -41,6 +41,7 @@ namespace Darkraise.Imaging.Tests.Develop;
 /// (its own doc: "ONE type serves both"), so the unclipped value scale applies to both tables here,
 /// regardless of which side of exposure each runs on in the real pipeline.</para>
 /// </summary>
+[Corpus]
 public sealed class DevelopTableOracleTests
 {
     // The corpus profile is 120 KB; read and parse it once for the whole class rather than once per

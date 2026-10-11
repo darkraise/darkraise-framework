@@ -17,6 +17,7 @@ namespace Darkraise.Imaging.Tests.Formats;
 // The develop section's own round trip (Task 9): DevelopState -> manifest -> DevelopState. The container
 // seam itself is DfpRoundTripTests'; what these own is that the develop stack survives a save and open at
 // all, and that the base-edit warning keeps its meaning across that boundary.
+[Corpus]
 public sealed class DfpDevelopRoundTripTests
 {
     private static DevelopParameters Sample =>

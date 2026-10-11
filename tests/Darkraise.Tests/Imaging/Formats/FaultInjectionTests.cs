@@ -26,6 +26,7 @@ public sealed class FaultInjectionTests
     [Fact]
     public async Task SaveAsync_OnFileInUseDestination_ThrowsTyped_LeavesOriginalIntact()
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "a Unix rename ignores the advisory lock on its destination");
         await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
             new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
         );
@@ -66,6 +67,7 @@ public sealed class FaultInjectionTests
     [Fact]
     public async Task ExportAsync_OnReadOnlyDestination_ThrowsTyped_LeavesOriginalIntact()
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "a Unix rename replaces a read-only destination");
         var (_, revision) = TestDocs.TwoLayerRgb8(px: 64);
         try
         {
@@ -106,6 +108,7 @@ public sealed class FaultInjectionTests
     [Fact]
     public async Task ExportAsync_OnFileInUseDestination_ThrowsTyped_LeavesOriginalIntact()
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "a Unix rename ignores the advisory lock on its destination");
         var (_, revision) = TestDocs.TwoLayerRgb8(px: 64);
         var svc = new ExportService(TestEngines.Codecs, new ColorEngine(), TestEngines.Text);
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.png");
@@ -168,7 +171,7 @@ public sealed class FaultInjectionTests
             new Dictionary<string, string?>
             {
                 // Scoped to THIS engine: unscoped, any parallel save consumed the injection.
-                ["DARKRAISE_IMAGING_FAULT"] = $"save.temp-write@{engine.SessionId}=112:1",
+                ["DARKRAISE_IMAGING_FAULT"] = $"save.temp-write@{engine.SessionId}={IoErrors.DiskFullError}:1",
             }
         );
         try

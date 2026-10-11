@@ -271,7 +271,7 @@ public sealed class FlattenedSaveTests
             new Dictionary<string, string?>
             {
                 // Scoped to THIS engine: unscoped, any parallel save consumed the injection.
-                ["DARKRAISE_IMAGING_FAULT"] = $"save.temp-write@{engine.SessionId}=112:1",
+                ["DARKRAISE_IMAGING_FAULT"] = $"save.temp-write@{engine.SessionId}={IoErrors.DiskFullError}:1",
             }
         );
         try

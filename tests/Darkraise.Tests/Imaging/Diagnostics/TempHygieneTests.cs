@@ -421,6 +421,7 @@ public sealed class TempHygieneTests : IDisposable
     [Fact]
     public async Task LiveEngineScratchFile_SurvivesHoweverStaleItLooks()
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Unix unlinks an open file, so an exclusive handle cannot keep it");
         await using var runtime = global::Darkraise.Imaging.Testing.TestEngines.Create(
             new EngineOptions
             {

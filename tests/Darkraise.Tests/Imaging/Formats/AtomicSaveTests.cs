@@ -77,6 +77,7 @@ public sealed class AtomicSaveTests
     [Fact]
     public async Task Save_OnReadOnlyDestination_ThrowsTyped_LeavesOriginalIntact()
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "a Unix rename replaces a read-only destination");
         await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
             new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
         );
@@ -125,7 +126,7 @@ public sealed class AtomicSaveTests
             new Dictionary<string, string?>
             {
                 // Scoped to THIS engine: unscoped, any parallel save consumed the injection.
-                ["DARKRAISE_IMAGING_FAULT"] = $"save.temp-write@{engine.SessionId}=112:1",
+                ["DARKRAISE_IMAGING_FAULT"] = $"save.temp-write@{engine.SessionId}={IoErrors.DiskFullError}:1",
             }
         );
         try

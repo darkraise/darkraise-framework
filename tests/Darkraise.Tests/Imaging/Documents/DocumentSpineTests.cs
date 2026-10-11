@@ -161,11 +161,11 @@ public sealed class DocumentSpineTests
         // a non-ImagingException must surface on await, not hang:
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             doc.ExecuteAsync(new ThrowingCommand(), ct: TestContext.Current.CancellationToken)
-                .WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken)
+                .WaitAsync(HangGuard.Timeout, TestContext.Current.CancellationToken)
         );
         // gate must have been released — a follow-up command still works:
         var ok = await doc.ExecuteAsync(new FillTileCommand(new TileIndex(0, 0), 1), ct: TestContext.Current.CancellationToken)
-            .WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            .WaitAsync(HangGuard.Timeout, TestContext.Current.CancellationToken);
         Assert.True(ok.Succeeded);
     }
 
@@ -183,7 +183,7 @@ public sealed class DocumentSpineTests
         );
         doc.Changed += (_, _) => throw new InvalidOperationException("handler boom");
         var r = await doc.ExecuteAsync(new FillTileCommand(new TileIndex(0, 0), 1), ct: TestContext.Current.CancellationToken)
-            .WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            .WaitAsync(HangGuard.Timeout, TestContext.Current.CancellationToken);
         Assert.True(r.Succeeded); // handler throw swallowed, command still succeeds
         Assert.Equal(1, doc.CurrentRevision.Id.Value);
     }
@@ -208,15 +208,15 @@ public sealed class DocumentSpineTests
             new GatedCommand(started, release, new TileIndex(0, 0)),
             ct: TestContext.Current.CancellationToken
         );
-        Assert.True(started.Wait(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken)); // command holds the write gate
+        Assert.True(started.Wait(HangGuard.Timeout, TestContext.Current.CancellationToken)); // command holds the write gate
 
         // Close must drain: it acquires the write gate, so it cannot finish while the command holds it.
         var closeTask = engine.Documents.CloseAsync(doc.Id);
 
         release.Set(); // command completes → releases the gate → Close's drain proceeds
 
-        var result = await task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        var result = await task.WaitAsync(HangGuard.Timeout, TestContext.Current.CancellationToken);
         Assert.True(result.Succeeded); // pre-fix: gate disposed under us → ObjectDisposedException
-        await closeTask.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        await closeTask.WaitAsync(HangGuard.Timeout, TestContext.Current.CancellationToken);
     }
 }

@@ -6,6 +6,7 @@ namespace Darkraise.Imaging.Tests.Verification;
 
 // darkfoto keeps its own copies of a few assets these tests also read (spec §3.4). Both repositories
 // record the same hashes, so a regeneration on one side fails here until the other side follows.
+[Corpus]
 public sealed class SharedAssetsTests
 {
     [Fact]

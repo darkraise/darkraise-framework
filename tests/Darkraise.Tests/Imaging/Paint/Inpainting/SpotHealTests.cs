@@ -290,6 +290,7 @@ public sealed class SpotHealTests
     }
 
     [Fact]
+    [Trait("Category", "Timing")]
     public async Task AHugeBrushDraggedFarOffTheCanvasRasterizesOnlyTheCanvas()
     {
         await using var engine = NewEngine();

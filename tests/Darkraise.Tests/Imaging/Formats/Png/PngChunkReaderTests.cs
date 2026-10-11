@@ -276,6 +276,7 @@ public sealed class PngChunkReaderTests
     }
 
     [Fact]
+    [Trait("Category", "Timing")]
     public void Read_RepeatedOversizedIccChunks_AreInflatedOnlyOnce()
     {
         byte[] bomb = PngFixture.Iccp(new byte[PngChunkReader.MaxMetadataBytes + 1]);
@@ -290,6 +291,7 @@ public sealed class PngChunkReaderTests
     }
 
     [Fact]
+    [Trait("Category", "Timing")]
     public void Read_RepeatedOversizedXmpChunks_AreInflatedOnlyOnce()
     {
         byte[] bomb = PngFixture.ItxtXmp(new byte[PngChunkReader.MaxMetadataBytes + 1], compressed: true);

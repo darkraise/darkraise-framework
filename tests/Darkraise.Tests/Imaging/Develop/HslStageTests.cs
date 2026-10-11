@@ -5,6 +5,7 @@ using Xunit;
 
 namespace Darkraise.Imaging.Tests.Develop;
 
+[Corpus]
 public sealed class HslStageTests
 {
     private const float Eps = 2e-3f;
