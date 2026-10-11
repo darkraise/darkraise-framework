@@ -27,7 +27,7 @@ public class ImageSearchConfig : DarkraisePropertyChangedBase
         }
     }
 
-    public CaptureOptions CaptureOptions
+    public CaptureOptions CaptureFlags
     {
         get => _captureFlags;
         set
