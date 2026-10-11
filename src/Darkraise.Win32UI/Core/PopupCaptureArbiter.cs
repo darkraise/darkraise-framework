@@ -50,6 +50,7 @@ internal sealed class PopupCaptureArbiter
     /// popover resuming from its leave animation re-registers) and ignores a null handle, which is
     /// what the HWND-free test seams carry.
     /// </summary>
+    /// <param name="handle">The popup's window handle.</param>
     /// <param name="popup">
     /// The popup itself, when the caller has one, so app deactivation can dismiss it. Optional: the
     /// HWND-free test seams register a handle alone.

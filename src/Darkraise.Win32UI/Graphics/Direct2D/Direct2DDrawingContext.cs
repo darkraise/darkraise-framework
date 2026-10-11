@@ -1316,7 +1316,7 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
     // Re-render a smaller bitmap into an existing (larger) render target with
     // bilinear filtering. The target's own bitmap pointer (already held by the
     // caller) reflects the new content after EndDraw — no extra GetBitmap ref.
-    private unsafe bool UpsampleStep(ID2D1BitmapRenderTarget rt, IntPtr src, uint srcW, uint srcH, uint dstW, uint dstH)
+    private static unsafe bool UpsampleStep(ID2D1BitmapRenderTarget rt, IntPtr src, uint srcW, uint srcH, uint dstW, uint dstH)
     {
         var s = new D2D1_RECT_F(0, 0, srcW, srcH);
         var d = new D2D1_RECT_F(0, 0, dstW, dstH);
@@ -1559,7 +1559,7 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
 
     internal int ImageUploadsForTest { get; private set; }
 
-    /// <summary>Pixel bytes handed to <see cref="DrawImageData"/> since the last <see cref="BeginFrame"/>.</summary>
+    /// <summary>Pixel bytes handed to <see cref="DrawImageData(byte[], int, int, float, float, float, float, float)"/> since the last <see cref="BeginFrame"/>.</summary>
     internal long ImageBytesDrawnThisFrame { get; private set; }
 
     /// <summary>

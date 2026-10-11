@@ -32,7 +32,7 @@ using AutomationClipboard = Darkraise.Win32UI.Automation.Input.Clipboard;
 ///
 /// <para><b>Drawing.</b> Always draw through
 /// <see cref="IDrawingContext.DrawRetainedBitmap"/> with the bitmap from <see cref="GetBitmap"/> —
-/// never through <see cref="IDrawingContext.DrawImageData"/>, whose one-entry reference-keyed cache
+/// never through <see cref="IDrawingContext.DrawImageData(byte[], int, int, float, float, float, float, float)"/>, whose one-entry reference-keyed cache
 /// re-uploads every image every frame as soon as two images are alive.</para>
 /// </summary>
 public sealed class ImageSource : IDisposable

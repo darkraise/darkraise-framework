@@ -6,7 +6,7 @@ using System.Buffers.Binary;
 /// Converts a packed CF_DIB — a <c>BITMAPINFOHEADER</c> followed by optional channel masks, an
 /// optional palette and the pixel rows, with NO <c>BITMAPFILEHEADER</c> — into the framework's
 /// canonical image buffer: top-down, tightly packed (stride = width * 4), PREMULTIPLIED BGRA8, the
-/// same shape <see cref="ImageDecoder"/> produces and <see cref="IDrawingContext.DrawImageData"/>
+/// same shape <see cref="ImageDecoder"/> produces and <see cref="IDrawingContext.DrawImageData(byte[], int, int, float, float, float, float, float)"/>
 /// consumes. Clipboard bitmaps arrive in this shape, and GDI+ cannot decode them because it expects a
 /// container format. Anything unsupported returns null rather than being guessed at.
 /// </summary>

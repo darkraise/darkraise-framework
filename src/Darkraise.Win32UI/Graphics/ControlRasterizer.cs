@@ -6,7 +6,7 @@ using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics.Direct2D;
 
 /// <summary>
-/// Renders a control to premultiplied BGRA at <paramref name="size"/>×<paramref name="size"/> on a
+/// Renders a control to premultiplied BGRA at <c>size</c>×<c>size</c> on a
 /// transparent background, using a software D2D DC render target (the same offscreen path as
 /// <see cref="Controls.Window.CaptureClient"/>). Requires <c>ThemeManager</c> initialized. Returns null
 /// on any failure (including a host without Direct2D).

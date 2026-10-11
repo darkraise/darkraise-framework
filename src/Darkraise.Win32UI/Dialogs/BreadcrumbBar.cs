@@ -62,7 +62,7 @@ internal sealed class BreadcrumbBar : Control
 
     private readonly record struct Item(int SegIndex, float X, float Width); // SegIndex -1 = ellipsis
 
-    private float FontSize => Tokens.FontSizeSm;
+    private static float FontSize => Tokens.FontSizeSm;
 
     private float ChipWidth(int segIndex)
     {
@@ -71,9 +71,9 @@ internal sealed class BreadcrumbBar : Control
         return Pad + icon + ThemeRenderer.MeasureText(label, FontSize).Width + Pad;
     }
 
-    private float SeparatorWidth() => SepGap + ThemeRenderer.MeasureText("›", FontSize).Width + SepGap;
+    private static float SeparatorWidth() => SepGap + ThemeRenderer.MeasureText("›", FontSize).Width + SepGap;
 
-    private float EllipsisWidth() => Pad + ThemeRenderer.MeasureText("…", FontSize).Width + Pad;
+    private static float EllipsisWidth() => Pad + ThemeRenderer.MeasureText("…", FontSize).Width + Pad;
 
     // Positioned chips for the given bar width — the single source both paint and hit-test walk, and
     // the ONE place EditAffordanceWidth is ever subtracted.
