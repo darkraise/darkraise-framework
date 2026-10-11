@@ -1,6 +1,6 @@
 namespace Darkraise.Win32UI.AutomationApp.Collections;
 
-public abstract class ResolutionBasedCollection<T> : IResolutionBasedCollection<T>
+public abstract class ResolutionMap<T> : IResolutionMap<T>
 {
     private readonly Dictionary<string, T> _dict = [];
 

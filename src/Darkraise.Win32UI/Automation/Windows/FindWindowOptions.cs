@@ -4,7 +4,7 @@ namespace Darkraise.Win32UI.Automation.Windows;
 /// Flags for window finding operations.
 /// </summary>
 [Flags]
-public enum FindWindowFlags
+public enum FindWindowOptions
 {
     None = 0,
 

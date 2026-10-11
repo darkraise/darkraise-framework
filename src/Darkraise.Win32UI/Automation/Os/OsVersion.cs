@@ -26,25 +26,25 @@ public static class OsVersion
     public static bool MinWin10 => IsWindows && _version.Build >= 10240;
 
     /// <summary>Windows 10 1607 (build 14393) or later.</summary>
-    public static bool MinWin10_1607 => IsWindows && _version.Build >= 14393;
+    public static bool MinWin10V1607 => IsWindows && _version.Build >= 14393;
 
     /// <summary>Windows 10 1809 (build 17763) or later.</summary>
-    public static bool MinWin10_1809 => IsWindows && _version.Build >= 17763;
+    public static bool MinWin10V1809 => IsWindows && _version.Build >= 17763;
 
     /// <summary>Windows 10 1903 (build 18362) or later.</summary>
-    public static bool MinWin10_1903 => IsWindows && _version.Build >= 18362;
+    public static bool MinWin10V1903 => IsWindows && _version.Build >= 18362;
 
     /// <summary>Windows 11 (build 22000) or later.</summary>
     public static bool MinWin11 => IsWindows && _version.Build >= 22000;
 
     /// <summary>Windows 11 22H2 (build 22621) or later.</summary>
-    public static bool MinWin11_22H2 => IsWindows && _version.Build >= 22621;
+    public static bool MinWin11V22H2 => IsWindows && _version.Build >= 22621;
 
     /// <summary>Windows 11 23H2 (build 22631) or later.</summary>
-    public static bool MinWin11_23H2 => IsWindows && _version.Build >= 22631;
+    public static bool MinWin11V23H2 => IsWindows && _version.Build >= 22631;
 
     /// <summary>Windows 11 24H2 (build 26100) or later.</summary>
-    public static bool MinWin11_24H2 => IsWindows && _version.Build >= 26100;
+    public static bool MinWin11V24H2 => IsWindows && _version.Build >= 26100;
 
     /// <summary>True if the current process is running as ARM64.</summary>
     public static bool IsArm64Process => RuntimeInformation.ProcessArchitecture == Architecture.Arm64;

@@ -105,7 +105,7 @@ internal static class FileBrowserLogic
     /// support existed.
     ///
     /// Deliberately does not call Darkraise.Win32UI.Automation.Windows.WildcardMatcher, even though Win32UI ships
-    /// one and DRY would normally point there. Its FindWindowFlags parameter defaults to None, so the
+    /// one and DRY would normally point there. Its FindWindowOptions parameter defaults to None, so the
     /// enum itself is not actually a blocker — WildcardMatcher.IsMatch(name, query) is callable without
     /// ever naming the enum. What blocks reuse is that its public entry point unconditionally treats a
     /// pattern starting with "**r " as a full Regex, with no flag to turn that off (see

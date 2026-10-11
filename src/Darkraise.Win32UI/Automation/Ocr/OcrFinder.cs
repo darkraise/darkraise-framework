@@ -18,7 +18,7 @@ public static class OcrFinder
         AutoRect? subRect = null,
         double scale = 0,
         int skip = 0,
-        CaptureFlags captureFlags = CaptureFlags.Default,
+        CaptureOptions captureFlags = CaptureOptions.Default,
         CancellationToken cancellationToken = default
     )
     {
@@ -57,7 +57,7 @@ public static class OcrFinder
         IOcrEngine engine,
         AutoRect? subRect = null,
         double scale = 2.0,
-        CaptureFlags captureFlags = CaptureFlags.Default
+        CaptureOptions captureFlags = CaptureOptions.Default
     )
     {
         var screenshot = ScreenCapture.CaptureWindow(window, subRect, captureFlags);
@@ -93,7 +93,7 @@ public static class OcrFinder
         double timeoutSeconds = 0,
         AutoRect? subRect = null,
         double scale = 0,
-        CaptureFlags captureFlags = CaptureFlags.Default,
+        CaptureOptions captureFlags = CaptureOptions.Default,
         CancellationToken cancellationToken = default
     )
     {
@@ -141,7 +141,7 @@ public static class OcrFinder
         IOcrEngine engine,
         AutoRect? subRect = null,
         double scale = 0,
-        CaptureFlags captureFlags = CaptureFlags.Default,
+        CaptureOptions captureFlags = CaptureOptions.Default,
         CancellationToken cancellationToken = default
     )
     {

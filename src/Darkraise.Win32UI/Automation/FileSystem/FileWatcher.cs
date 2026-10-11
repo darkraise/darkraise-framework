@@ -6,10 +6,10 @@ namespace Darkraise.Win32UI.Automation.FileSystem;
 public sealed class FileWatcher : IDisposable
 {
     readonly FileSystemWatcher _watcher;
-    readonly Action<FileWatchEventArgs> _onChange;
+    readonly Action<FileWatchChange> _onChange;
     bool _disposed;
 
-    FileWatcher(FileSystemWatcher watcher, Action<FileWatchEventArgs> onChange)
+    FileWatcher(FileSystemWatcher watcher, Action<FileWatchChange> onChange)
     {
         _watcher = watcher;
         _onChange = onChange;
@@ -21,7 +21,7 @@ public sealed class FileWatcher : IDisposable
     /// <param name="path">Full path to the file or directory to watch.</param>
     /// <param name="onChange">Callback invoked on each file system change.</param>
     /// <returns>A <see cref="FileWatcher"/> that must be disposed to stop watching.</returns>
-    public static FileWatcher Watch(string path, Action<FileWatchEventArgs> onChange) => Watch(path, "*", onChange);
+    public static FileWatcher Watch(string path, Action<FileWatchChange> onChange) => Watch(path, "*", onChange);
 
     /// <summary>
     /// Watches a directory for changes matching a filter pattern.
@@ -30,7 +30,7 @@ public sealed class FileWatcher : IDisposable
     /// <param name="filter">File name filter (e.g., "*.txt").</param>
     /// <param name="onChange">Callback invoked on each file system change.</param>
     /// <returns>A <see cref="FileWatcher"/> that must be disposed to stop watching.</returns>
-    public static FileWatcher Watch(string path, string filter, Action<FileWatchEventArgs> onChange)
+    public static FileWatcher Watch(string path, string filter, Action<FileWatchChange> onChange)
     {
         ArgumentNullException.ThrowIfNull(path);
         ArgumentNullException.ThrowIfNull(onChange);
@@ -99,7 +99,7 @@ public sealed class FileWatcher : IDisposable
     void Raise(string fullPath, string? name, FileWatchChangeType changeType)
     {
         if (!_disposed)
-            _onChange(new FileWatchEventArgs(fullPath, name ?? "", changeType));
+            _onChange(new FileWatchChange(fullPath, name ?? "", changeType));
     }
 }
 
@@ -107,7 +107,7 @@ public sealed class FileWatcher : IDisposable
 /// <param name="FullPath">Full path of the changed file.</param>
 /// <param name="Name">Name of the changed file.</param>
 /// <param name="ChangeType">Type of change that occurred.</param>
-public record FileWatchEventArgs(string FullPath, string Name, FileWatchChangeType ChangeType);
+public record FileWatchChange(string FullPath, string Name, FileWatchChangeType ChangeType);
 
 /// <summary>Type of file system change.</summary>
 public enum FileWatchChangeType

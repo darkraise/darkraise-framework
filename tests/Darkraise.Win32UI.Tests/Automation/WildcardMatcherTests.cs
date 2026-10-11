@@ -39,22 +39,22 @@ public class WildcardMatcherTests
     [Fact]
     public void CaseSensitive()
     {
-        Assert.False(WildcardMatcher.IsMatch("Hello", "hello", FindWindowFlags.CaseSensitive));
-        Assert.True(WildcardMatcher.IsMatch("Hello", "Hello", FindWindowFlags.CaseSensitive));
+        Assert.False(WildcardMatcher.IsMatch("Hello", "hello", FindWindowOptions.CaseSensitive));
+        Assert.True(WildcardMatcher.IsMatch("Hello", "Hello", FindWindowOptions.CaseSensitive));
     }
 
     [Fact]
     public void ExactMatch()
     {
-        Assert.True(WildcardMatcher.IsMatch("Hello", "Hello", FindWindowFlags.Exact));
-        Assert.False(WildcardMatcher.IsMatch("Hello World", "Hello*", FindWindowFlags.Exact));
+        Assert.True(WildcardMatcher.IsMatch("Hello", "Hello", FindWindowOptions.Exact));
+        Assert.False(WildcardMatcher.IsMatch("Hello World", "Hello*", FindWindowOptions.Exact));
     }
 
     [Fact]
     public void RegexFlag()
     {
-        Assert.True(WildcardMatcher.IsMatch("Hello 123", "Hello \\d+", FindWindowFlags.Regex));
-        Assert.False(WildcardMatcher.IsMatch("Hello abc", "Hello \\d+", FindWindowFlags.Regex));
+        Assert.True(WildcardMatcher.IsMatch("Hello 123", "Hello \\d+", FindWindowOptions.Regex));
+        Assert.False(WildcardMatcher.IsMatch("Hello abc", "Hello \\d+", FindWindowOptions.Regex));
     }
 
     [Fact]

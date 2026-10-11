@@ -50,7 +50,7 @@ public static class ImageFinder
         ImageData image,
         AutoRect? subRect = null,
         int tolerance = 0,
-        CaptureFlags flags = CaptureFlags.Default,
+        CaptureOptions flags = CaptureOptions.Default,
         CancellationToken cancellationToken = default
     )
     {
@@ -105,7 +105,7 @@ public static class ImageFinder
         ImageData image,
         AutoRect? subRect = null,
         int tolerance = 0,
-        CaptureFlags flags = CaptureFlags.Default,
+        CaptureOptions flags = CaptureOptions.Default,
         CancellationToken cancellationToken = default
     )
     {
@@ -191,7 +191,7 @@ public static class ImageFinder
         ImageData image,
         AutoRect? subRect = null,
         int tolerance = 0,
-        CaptureFlags flags = CaptureFlags.Default,
+        CaptureOptions flags = CaptureOptions.Default,
         CancellationToken cancellationToken = default
     )
     {

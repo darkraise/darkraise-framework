@@ -220,7 +220,7 @@ public abstract partial class ScriptBase : DarkraisePropertyChangedBase
                         Pause();
                         break;
                     case ScriptStatus.Paused:
-                        Resume();
+                        ResumeScript();
                         break;
                     case ScriptStatus.Standby:
                     case ScriptStatus.Stopped:
@@ -236,7 +236,7 @@ public abstract partial class ScriptBase : DarkraisePropertyChangedBase
             () =>
             {
                 if (IsRunning)
-                    Stop();
+                    StopScript();
             }
         );
 
@@ -246,7 +246,7 @@ public abstract partial class ScriptBase : DarkraisePropertyChangedBase
             () =>
             {
                 if (Status != ScriptStatus.Stopping)
-                    Exit(ScriptExitCode.Manual);
+                    ExitScript(ScriptExitCode.Manual);
             }
         );
 
@@ -295,7 +295,7 @@ public abstract partial class ScriptBase : DarkraisePropertyChangedBase
         OnStopping?.Invoke(this, runResult.StopReason);
 
         if (_interruptionTokenSource.IsPaused)
-            Resume();
+            ResumeScript();
 
         if (Options.NotifyOnFinish && runResult.StopReason != StopReason.Cancelled && _notifiers != null)
         {

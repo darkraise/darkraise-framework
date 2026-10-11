@@ -6,7 +6,7 @@ namespace Darkraise.AutomationHelper.Models;
 public class ImageSearchConfig : DarkraisePropertyChangedBase
 {
     int _tolerance;
-    CaptureFlags _captureFlags = CaptureFlags.Default;
+    CaptureOptions _captureFlags = CaptureOptions.Default;
     bool _useSubRect;
     int _subRectLeft;
     int _subRectTop;
@@ -27,7 +27,7 @@ public class ImageSearchConfig : DarkraisePropertyChangedBase
         }
     }
 
-    public CaptureFlags CaptureFlags
+    public CaptureOptions CaptureOptions
     {
         get => _captureFlags;
         set

@@ -19,7 +19,7 @@ public class ImageFinderViewModel : DarkraiseScreen
     readonly CaptureService _captureService = new();
 
     public static ImageAction[] ImageActions { get; } = (ImageAction[])Enum.GetValues(typeof(ImageAction));
-    public static CaptureFlags[] CaptureFlagValues { get; } = (CaptureFlags[])Enum.GetValues(typeof(CaptureFlags));
+    public static CaptureOptions[] CaptureFlagValues { get; } = (CaptureOptions[])Enum.GetValues(typeof(CaptureOptions));
 
     CapturedTemplate? _template;
     BitmapSource? _templatePreview;
@@ -279,7 +279,7 @@ public class ImageFinderViewModel : DarkraiseScreen
         {
             var subRect = SearchConfig.GetSubRect();
             var tolerance = SearchConfig.Tolerance;
-            var flags = SearchConfig.CaptureFlags;
+            var flags = SearchConfig.CaptureOptions;
 
             ImageMatch? match = null;
 
@@ -364,7 +364,7 @@ public class ImageFinderViewModel : DarkraiseScreen
 
         var tolerancePart = SearchConfig.Tolerance > 0 ? $", tolerance: {SearchConfig.Tolerance}" : "";
         var flagsPart =
-            SearchConfig.CaptureFlags != CaptureFlags.Default ? $", flags: CaptureFlags.{SearchConfig.CaptureFlags}" : "";
+            SearchConfig.CaptureOptions != CaptureOptions.Default ? $", flags: CaptureOptions.{SearchConfig.CaptureOptions}" : "";
         var subRectPart = SearchConfig.UseSubRect
             ? $", subRect: AutoRect.FromXYWH({SearchConfig.SubRectLeft}, {SearchConfig.SubRectTop}, {SearchConfig.SubRectWidth}, {SearchConfig.SubRectHeight})"
             : "";

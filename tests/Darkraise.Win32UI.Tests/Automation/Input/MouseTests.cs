@@ -82,7 +82,7 @@ public class MouseInputTests
     public void ClickEx_X1_UsesTheXButtonData()
     {
         using var sink = new RecordingInputSink();
-        Mouse.ClickEx(MouseButton.X1, 5, 6);
+        Mouse.ClickWith(MouseButton.X1, 5, 6);
         Assert.Equal(new[] { "cursor 5,6", "x1 down", "x1 up" }, sink.Events);
     }
 

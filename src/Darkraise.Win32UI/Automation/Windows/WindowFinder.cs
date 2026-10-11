@@ -10,14 +10,14 @@ public sealed class WindowFinder
     readonly string? _name;
     readonly string? _className;
     readonly string? _programName;
-    readonly FindWindowFlags _flags;
+    readonly FindWindowOptions _flags;
     readonly Func<WindowHandle, bool>? _also;
 
     public WindowFinder(
         string? name = null,
         string? className = null,
         string? programName = null,
-        FindWindowFlags flags = FindWindowFlags.None,
+        FindWindowOptions flags = FindWindowOptions.None,
         Func<WindowHandle, bool>? also = null
     )
     {
@@ -94,7 +94,7 @@ public sealed class WindowFinder
 
     bool Matches(WindowHandle w)
     {
-        if ((_flags & FindWindowFlags.HiddenToo) == 0 && !w.IsVisible)
+        if ((_flags & FindWindowOptions.HiddenToo) == 0 && !w.IsVisible)
             return false;
 
         if (_name is not null && !WildcardMatcher.IsMatch(w.Name, _name, _flags))

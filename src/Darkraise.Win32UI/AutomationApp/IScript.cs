@@ -14,9 +14,9 @@ public interface IScript
     event EventHandler<StopReason>? OnStopping;
     event EventHandler<ScriptStatus>? OnStatusChanged;
 
-    void Exit(ScriptExitCode exitCode);
+    void ExitScript(ScriptExitCode exitCode);
     Task Pause();
-    void Resume();
+    void ResumeScript();
     void Start(ScriptOptions? options = null);
-    void Stop();
+    void StopScript();
 }
