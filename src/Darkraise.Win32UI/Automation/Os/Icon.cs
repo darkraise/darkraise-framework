@@ -43,7 +43,7 @@ public sealed class Icon : IDisposable
 
         var large = new nint[1];
         var small = new nint[1];
-        NativeMethods.ExtractIconExW(filePath, index, large, small, 1);
+        _ = NativeMethods.ExtractIconExW(filePath, index, large, small, 1);
 
         nint hIcon;
         nint unused;

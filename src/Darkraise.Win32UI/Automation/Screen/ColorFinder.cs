@@ -26,7 +26,7 @@ public static class ColorFinder
         }
         finally
         {
-            NativeMethods.ReleaseDC(0, hdc);
+            _ = NativeMethods.ReleaseDC(0, hdc);
         }
     }
 

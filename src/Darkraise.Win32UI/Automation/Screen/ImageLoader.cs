@@ -17,7 +17,7 @@ public static class ImageLoader
             if (_gdipToken != 0)
                 return;
             var input = new GdiplusStartupInput { GdiplusVersion = 1 };
-            GdiplusStartup(out _gdipToken, ref input, IntPtr.Zero);
+            _ = GdiplusStartup(out _gdipToken, ref input, IntPtr.Zero);
         }
     }
 
@@ -35,8 +35,12 @@ public static class ImageLoader
 
         try
         {
-            GdipGetImageWidth(bitmap, out var width);
-            GdipGetImageHeight(bitmap, out var height);
+            var widthStatus = GdipGetImageWidth(bitmap, out var width);
+            var heightStatus = GdipGetImageHeight(bitmap, out var height);
+            if (widthStatus != 0 || heightStatus != 0)
+                throw new InvalidOperationException(
+                    $"Failed to read image size: {filePath} (status {(widthStatus != 0 ? widthStatus : heightStatus)})"
+                );
 
             var rect = new GdipRect
             {
@@ -65,12 +69,12 @@ public static class ImageLoader
             }
             finally
             {
-                GdipBitmapUnlockBits(bitmap, ref bitmapData);
+                _ = GdipBitmapUnlockBits(bitmap, ref bitmapData);
             }
         }
         finally
         {
-            GdipDisposeImage(bitmap);
+            _ = GdipDisposeImage(bitmap);
         }
     }
 

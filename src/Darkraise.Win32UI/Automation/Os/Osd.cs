@@ -255,7 +255,7 @@ public sealed class Osd : IDisposable
         // Fill background with semi-transparent black
         var bgBrush = NativeMethods.CreateSolidBrush(0x00302020);
         var rc = new RECT(0, 0, width, height);
-        NativeMethods.FillRect(memDc, ref rc, bgBrush);
+        _ = NativeMethods.FillRect(memDc, ref rc, bgBrush);
         NativeMethods.DeleteObject(bgBrush);
 
         // Draw text
@@ -276,9 +276,9 @@ public sealed class Osd : IDisposable
             "Segoe UI"
         );
         var oldFont = NativeMethods.SelectObject(memDc, font);
-        NativeMethods.SetBkMode(memDc, NativeMethods.TRANSPARENT);
-        NativeMethods.SetTextColor(memDc, 0x00FFFFFF); // white
-        NativeMethods.DrawTextW(
+        _ = NativeMethods.SetBkMode(memDc, NativeMethods.TRANSPARENT);
+        _ = NativeMethods.SetTextColor(memDc, 0x00FFFFFF); // white
+        _ = NativeMethods.DrawTextW(
             memDc,
             text,
             -1,
@@ -316,7 +316,7 @@ public sealed class Osd : IDisposable
         NativeMethods.SelectObject(memDc, oldBmp);
         NativeMethods.DeleteObject(hBitmap);
         NativeMethods.DeleteDC(memDc);
-        NativeMethods.ReleaseDC(0, screenDc);
+        _ = NativeMethods.ReleaseDC(0, screenDc);
     }
 
     static void RenderRect(nint hwnd, int width, int height, uint color)
@@ -329,10 +329,10 @@ public sealed class Osd : IDisposable
         // Draw frame
         var brush = NativeMethods.CreateSolidBrush(color);
         var rc = new RECT(0, 0, width, height);
-        NativeMethods.FrameRect(memDc, ref rc, brush);
+        _ = NativeMethods.FrameRect(memDc, ref rc, brush);
         // Inner frame for thickness
         var rc2 = new RECT(1, 1, width - 1, height - 1);
-        NativeMethods.FrameRect(memDc, ref rc2, brush);
+        _ = NativeMethods.FrameRect(memDc, ref rc2, brush);
         NativeMethods.DeleteObject(brush);
 
         // Update layered window
@@ -361,6 +361,6 @@ public sealed class Osd : IDisposable
         NativeMethods.SelectObject(memDc, oldBmp);
         NativeMethods.DeleteObject(hBitmap);
         NativeMethods.DeleteDC(memDc);
-        NativeMethods.ReleaseDC(0, screenDc);
+        _ = NativeMethods.ReleaseDC(0, screenDc);
     }
 }

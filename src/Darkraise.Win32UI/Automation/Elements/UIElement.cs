@@ -176,7 +176,7 @@ public sealed class UIElement : IDisposable
         [RequiresDynamicCode(ComAotMessage)]
         get
         {
-            NativeMethods.WindowFromAccessibleObject(_acc, out var hwnd);
+            _ = NativeMethods.WindowFromAccessibleObject(_acc, out var hwnd);
             return new WindowHandle(hwnd);
         }
     }

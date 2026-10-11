@@ -284,7 +284,7 @@ public sealed class OsdRect : IDisposable
 
         // Fill with color key (becomes transparent)
         var bgBrush = NativeMethods.CreateSolidBrush(ColorKey);
-        NativeMethods.FillRect(memDc, ref clientRect, bgBrush);
+        _ = NativeMethods.FillRect(memDc, ref clientRect, bgBrush);
         NativeMethods.DeleteObject(bgBrush);
 
         // Get window position for coordinate conversion
@@ -318,13 +318,13 @@ public sealed class OsdRect : IDisposable
         // Blit to window
         var hdc = NativeMethods.GetDC(hWnd);
         NativeMethods.BitBlt(hdc, 0, 0, clientRect.Width, clientRect.Height, memDc, 0, 0, NativeConstants.SRCCOPY);
-        NativeMethods.ReleaseDC(hWnd, hdc);
+        _ = NativeMethods.ReleaseDC(hWnd, hdc);
 
         // Cleanup
         NativeMethods.SelectObject(memDc, oldBmp);
         NativeMethods.DeleteObject(hBitmap);
         NativeMethods.DeleteDC(memDc);
-        NativeMethods.ReleaseDC(0, screenDc);
+        _ = NativeMethods.ReleaseDC(0, screenDc);
 
         NativeMethods.EndPaint(hWnd, ref ps);
     }
@@ -341,7 +341,7 @@ public sealed class OsdRect : IDisposable
 
         // Background
         var labelBg = NativeMethods.CreateSolidBrush(_borderColor);
-        NativeMethods.FillRect(hdc, ref labelRect, labelBg);
+        _ = NativeMethods.FillRect(hdc, ref labelRect, labelBg);
         NativeMethods.DeleteObject(labelBg);
 
         // Text
@@ -362,9 +362,9 @@ public sealed class OsdRect : IDisposable
             "Segoe UI"
         );
         var oldFont = NativeMethods.SelectObject(hdc, font);
-        NativeMethods.SetBkMode(hdc, NativeMethods.TRANSPARENT);
-        NativeMethods.SetTextColor(hdc, 0x00FFFFFF); // white
-        NativeMethods.DrawTextW(
+        _ = NativeMethods.SetBkMode(hdc, NativeMethods.TRANSPARENT);
+        _ = NativeMethods.SetTextColor(hdc, 0x00FFFFFF); // white
+        _ = NativeMethods.DrawTextW(
             hdc,
             label,
             -1,
