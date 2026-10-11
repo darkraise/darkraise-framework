@@ -1013,11 +1013,7 @@ public class Chart : Control, IFrameTickable
     // Shared by the legend click above and the keyboard Space (D-5).
     private void ToggleLegendEntry(int legend)
     {
-        if (_hidden.Contains(legend))
-        {
-            _hidden.Remove(legend);
-        }
-        else
+        if (!_hidden.Remove(legend))
         {
             // Keep at least one entry visible — count visible entries by their
             // ORIGINAL indices (unnamed series leave gaps in the index space).

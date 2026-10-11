@@ -1,5 +1,6 @@
 ﻿namespace Darkraise.Win32UI.Controls;
 
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Darkraise.Win32UI.Controls.CodeActions;
@@ -207,7 +208,7 @@ public partial class CodeDisplay
                 // the space reserved for it. Monospace keeps the bold advance identical, so the
                 // number stays on the same right edge.
                 ctx.DrawText(
-                    (line + 1).ToString(),
+                    (line + 1).ToString(CultureInfo.CurrentCulture),
                     FontFamily,
                     _fontSize,
                     FontStyleBits(active ? 1 : 0),

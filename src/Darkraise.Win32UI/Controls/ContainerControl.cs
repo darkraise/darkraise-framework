@@ -84,7 +84,7 @@ public partial class ContainerControl : Control
                     var brush = NativeMethods.CreateSolidBrush((uint)bg.ToColorRef());
                     NativeMethods.FillRect(hdc, in childRect, brush);
                     NativeMethods.DeleteObject(brush);
-                    NativeMethods.ReleaseDC(child.Handle, hdc);
+                    _ = NativeMethods.ReleaseDC(child.Handle, hdc);
                 }
             }
         }

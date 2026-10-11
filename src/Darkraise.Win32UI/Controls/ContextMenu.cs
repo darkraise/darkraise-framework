@@ -2,7 +2,7 @@ namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Core;
 
-public class ContextMenu
+public class ContextMenu : IDisposable
 {
     private MenuPopup? _popup;
 
@@ -141,6 +141,23 @@ public class ContextMenu
     {
         _popup?.CloseAll();
         _popup = null;
+    }
+
+    /// <summary>Closes the menu and releases its popup.</summary>
+    public void Dispose()
+    {
+        Dispose(true);
+        GC.SuppressFinalize(this);
+    }
+
+    /// <summary>Releases the popup when <paramref name="disposing"/> is true.</summary>
+    protected virtual void Dispose(bool disposing)
+    {
+        if (!disposing)
+            return;
+        var popup = _popup;
+        Close();
+        popup?.Dispose();
     }
 
     internal MenuPopup? PopupForTest => _popup;

@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Controls;
 
+using System.Globalization;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -139,7 +140,7 @@ public class Steps : Control
 
     private void DrawNumber(IDrawingContext ctx, int index, int cx, int cy, int circleSize, Color color, int fontStyle) =>
         ctx.DrawText(
-            (index + 1).ToString(),
+            (index + 1).ToString(CultureInfo.CurrentCulture),
             Tokens.FontFamily,
             Tokens.FontSizeSm,
             fontStyle,

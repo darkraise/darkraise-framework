@@ -897,9 +897,7 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
             case 0x20: // VK_SPACE
                 if (SelectionMode == ListSelectionMode.Multiple && _selectedIndex >= 0)
                 {
-                    if (_selectedIndices.Contains(_selectedIndex))
-                        _selectedIndices.Remove(_selectedIndex);
-                    else
+                    if (!_selectedIndices.Remove(_selectedIndex))
                         _selectedIndices.Add(_selectedIndex);
                     Invalidate();
                     SelectionChanged?.Invoke(_selectedIndex);

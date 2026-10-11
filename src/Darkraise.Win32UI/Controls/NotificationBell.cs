@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Controls;
 
+using System.Globalization;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -63,7 +64,7 @@ public class NotificationBell : Control
 
         if (UnreadCount > 0)
         {
-            string txt = UnreadCount > 99 ? "99+" : UnreadCount.ToString();
+            string txt = UnreadCount > 99 ? "99+" : UnreadCount.ToString(CultureInfo.CurrentCulture);
             // Badge at top-right
             int badgeSize = txt.Length > 1 ? 18 : 14;
             int bx = cx + 6;

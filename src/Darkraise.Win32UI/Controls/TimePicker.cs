@@ -2,6 +2,7 @@ namespace Darkraise.Win32UI.Controls;
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
@@ -207,7 +208,7 @@ public class TimePicker : Panel
 
         _hourList = NewColumn();
         for (int h = 0; h < 24; h++)
-            _hourList.Items.Add(h.ToString("D2"));
+            _hourList.Items.Add(h.ToString("D2", CultureInfo.CurrentCulture));
         _hourList.SelectionChanged += i =>
         {
             if (!_syncingList && i >= 0)
@@ -336,7 +337,7 @@ public class TimePicker : Panel
         _minuteValues.AddRange(built);
         _minuteList!.Items.Clear();
         foreach (var m in built)
-            _minuteList.Items.Add(m.ToString("D2"));
+            _minuteList.Items.Add(m.ToString("D2", CultureInfo.CurrentCulture));
     }
 
     internal static List<int> MinuteValues(int step)

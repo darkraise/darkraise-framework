@@ -1,5 +1,6 @@
 ﻿namespace Darkraise.Win32UI.Controls;
 
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Darkraise.Win32UI.Controls.CodeActions;
@@ -866,7 +867,7 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     {
         if (!_showLineNumbers)
             return 0;
-        int digits = Math.Max(2, _document.LineCount.ToString().Length);
+        int digits = Math.Max(2, _document.LineCount.ToString(CultureInfo.CurrentCulture).Length);
         return (int)Math.Ceiling(digits * _charWidth) + GutterLeftPad + GutterRightPad;
     }
 

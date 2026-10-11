@@ -80,12 +80,12 @@ public sealed class IndentSymbolProvider : IDocumentSymbolProvider
     private static bool IsCommentLine(string line)
     {
         string s = line.TrimStart();
-        return s.StartsWith("//")
-            || s.StartsWith("/*")
+        return s.StartsWith("//", StringComparison.Ordinal)
+            || s.StartsWith("/*", StringComparison.Ordinal)
             || s.StartsWith('*')
             || s.StartsWith('#')
-            || s.StartsWith("--")
-            || s.StartsWith("<!--");
+            || s.StartsWith("--", StringComparison.Ordinal)
+            || s.StartsWith("<!--", StringComparison.Ordinal);
     }
 
     // For an Allman brace line ("{" on its own line), the declaration is the line above at the same indent.
