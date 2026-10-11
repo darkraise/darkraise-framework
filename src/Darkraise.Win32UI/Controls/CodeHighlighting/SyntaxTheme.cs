@@ -28,6 +28,8 @@ public sealed class SyntaxTheme
     public Color Builtin { get; init; }
     public Color Variable { get; init; }
     public Color Number { get; init; }
+
+    /// <summary>String and character literals.</summary>
     public Color StringLiteral { get; init; }
     public Color Comment { get; init; }
     public Color Operator { get; init; }

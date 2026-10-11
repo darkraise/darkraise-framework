@@ -14,9 +14,14 @@ public interface IScript
     event EventHandler<StopReason>? OnStopping;
     event EventHandler<ScriptStatus>? OnStatusChanged;
 
+    /// <summary>Stops the script if it runs, releases its triggers and raises <see cref="OnExited"/>.</summary>
     void ExitScript(ScriptExitCode exitCode);
     Task Pause();
+
+    /// <summary>Resumes a paused script.</summary>
     void ResumeScript();
     void Start(ScriptOptions? options = null);
+
+    /// <summary>Asks the running script to stop.</summary>
     void StopScript();
 }

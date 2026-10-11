@@ -26,9 +26,11 @@ public sealed class DramlSetter
         SubscribeChanged = subscribeChanged;
     }
 
+    /// <summary>An integer attribute.</summary>
     public static DramlSetter WholeNumber(Action<Control, int> set) =>
         new((c, v) => set(c, int.TryParse(v, out var i) ? i : throw new FormatException($"expected an integer, got '{v}'")));
 
+    /// <summary>A number attribute, read culture-invariant.</summary>
     public static DramlSetter Number(Action<Control, double> set) =>
         new(
             (c, v) =>
@@ -43,6 +45,7 @@ public sealed class DramlSetter
     public static DramlSetter Bool(Action<Control, bool> set) =>
         new((c, v) => set(c, bool.TryParse(v, out var b) ? b : throw new FormatException($"expected true/false, got '{v}'")));
 
+    /// <summary>A text attribute, passed through as written.</summary>
     public static DramlSetter Text(Action<Control, string> set) => new((c, v) => set(c, v));
 
     public static DramlSetter Enum<TEnum>(Action<Control, TEnum> set)

@@ -2,6 +2,7 @@ using Darkraise.Win32UI.AutomationApp.Images;
 
 namespace Darkraise.Win32UI.AutomationApp.Collections;
 
+/// <summary>Image definitions looked up by key and, optionally, by resolution.</summary>
 public interface IImageMap : IResolutionMap<ImageDefinition>
 {
     void Add(string imageFile, int diff = 10);

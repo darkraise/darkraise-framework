@@ -49,8 +49,8 @@ internal struct MSG
 {
     public IntPtr hwnd;
     public uint message;
-    public IntPtr wParam;
-    public IntPtr lParam;
+    public nint wParam;
+    public nint lParam;
     public uint time;
     public POINT pt;
 }

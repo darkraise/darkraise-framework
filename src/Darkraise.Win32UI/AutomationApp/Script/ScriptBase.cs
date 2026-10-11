@@ -27,6 +27,8 @@ public abstract partial class ScriptBase : DarkraisePropertyChangedBase
     private Task<ScriptRunResult>? _innerTask;
 
     private readonly InterruptionTokenSource _interruptionTokenSource = new();
+
+    /// <summary>The options of the current run.</summary>
     protected ScriptOptions Options { get; set; } = new();
 
     private readonly DebounceDispatcher _debouncer = new(50);
@@ -45,6 +47,8 @@ public abstract partial class ScriptBase : DarkraisePropertyChangedBase
 
     protected WindowHandle Hwnd { get; set; }
     protected InterruptionToken Token => _interruptionTokenSource.Token;
+
+    /// <summary>True until the first run has started.</summary>
     protected bool IsFirstRun { get; set; } = true;
     protected string ResolutionKey { get; set; } = string.Empty;
 

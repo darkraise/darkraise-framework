@@ -92,6 +92,8 @@ public enum KeyCode : ushort
     Add = 0x6B,
     Separator = 0x6C,
     Subtract = 0x6D,
+
+    /// <summary>The decimal key of the numeric keypad.</summary>
     NumPadDecimal = 0x6E,
     Divide = 0x6F,
     F1 = 0x70,

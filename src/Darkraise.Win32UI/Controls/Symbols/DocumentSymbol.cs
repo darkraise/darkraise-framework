@@ -16,6 +16,8 @@ public enum SymbolKind
     Property,
     Field,
     Variable,
+
+    /// <summary>An object literal or object-valued entry.</summary>
     ObjectLiteral,
 }
 

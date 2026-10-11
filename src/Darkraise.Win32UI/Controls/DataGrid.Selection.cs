@@ -6,6 +6,7 @@ using Darkraise.Win32UI.Graphics;
 /// <summary>Whether the grid allows one selected unit at a time or several.</summary>
 public enum DataGridSelectionMode
 {
+    /// <summary>One unit selected at a time.</summary>
     One,
     Multiple,
 }

@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.AutomationApp.Collections;
 
+/// <summary>Values looked up by key and, optionally, by resolution and full-screen state.</summary>
 public interface IResolutionMap<T>
 {
     T this[string key] { get; }
