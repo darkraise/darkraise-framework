@@ -995,7 +995,7 @@ public class WindowDialog : Window, IFrameTickable
         _tcs?.TrySetResult(result);
     }
 
-    internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
+    internal override IntPtr HandleMessage(uint msg, nint wParam, IntPtr lParam)
     {
         if (msg == NativeConstants.WM_KEYDOWN && !IsBusy) // busy suspends both keyboard close paths
         {

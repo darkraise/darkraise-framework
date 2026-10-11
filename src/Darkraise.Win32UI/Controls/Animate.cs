@@ -257,7 +257,7 @@ public class Animate : ContainerControl, IFrameTickable, IVisualEffect
 
     // ── HWND mode timer ──
 
-    internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
+    internal override IntPtr HandleMessage(uint msg, nint wParam, IntPtr lParam)
     {
         if (msg == NativeConstants.WM_TIMER && (int)wParam == AnimTimerId)
         {

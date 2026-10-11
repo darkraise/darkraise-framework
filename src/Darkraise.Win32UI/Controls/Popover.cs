@@ -1245,7 +1245,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
         }
     }
 
-    internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
+    internal override IntPtr HandleMessage(uint msg, nint wParam, IntPtr lParam)
     {
         // While the leave animation finishes the popup is logically closed and
         // non-interactive — only paint + the animation timer keep running.

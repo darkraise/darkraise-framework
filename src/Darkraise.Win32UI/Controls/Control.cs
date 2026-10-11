@@ -1167,19 +1167,19 @@ public abstract partial class Control : IDisposable
         return IntPtr.Zero;
     }
 
-    private IntPtr HandleKeyDown(IntPtr wParam, IntPtr lParam)
+    private IntPtr HandleKeyDown(nint wParam, IntPtr lParam)
     {
         OnKeyDown((int)wParam);
         return IntPtr.Zero;
     }
 
-    private IntPtr HandleKeyUp(IntPtr wParam, IntPtr lParam)
+    private IntPtr HandleKeyUp(nint wParam, IntPtr lParam)
     {
         OnKeyUp((int)wParam);
         return IntPtr.Zero;
     }
 
-    private IntPtr HandleCharMsg(IntPtr wParam)
+    private IntPtr HandleCharMsg(nint wParam)
     {
         OnChar((char)(int)wParam);
         return IntPtr.Zero;

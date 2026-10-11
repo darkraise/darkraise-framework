@@ -1261,7 +1261,7 @@ public partial class Window : ContainerControl
             ctx.DrawRectangle(0.5f, 0.5f, contentArea.Width - 1f, contentArea.Height - 1f, color, _chrome.BorderThickness);
     }
 
-    internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
+    internal override IntPtr HandleMessage(uint msg, nint wParam, IntPtr lParam)
     {
         if (TryHandleNativeText(msg, wParam, lParam, out var nativeTextResult))
             return nativeTextResult;
@@ -1840,7 +1840,7 @@ public partial class Window : ContainerControl
         _trackingMouse = true;
     }
 
-    private void HandleNcMouseMove(IntPtr wParam)
+    private void HandleNcMouseMove(nint wParam)
     {
         if (_titleBar is null)
             return;
@@ -1977,7 +1977,7 @@ public partial class Window : ContainerControl
             NativeMethods.SetCursor(handle);
     }
 
-    private IntPtr HandleNcLButtonDown(IntPtr wParam, IntPtr lParam)
+    private IntPtr HandleNcLButtonDown(nint wParam, IntPtr lParam)
     {
         InputRouter?.DisarmAlt();
         if (_titleBar is null)
@@ -1993,7 +1993,7 @@ public partial class Window : ContainerControl
         return NativeMethods.DefWindowProcW(Handle, NativeConstants.WM_NCLBUTTONDOWN, wParam, lParam);
     }
 
-    private IntPtr HandleNcLButtonUp(IntPtr wParam)
+    private IntPtr HandleNcLButtonUp(nint wParam)
     {
         if (_titleBar is null)
             return (IntPtr)0;
