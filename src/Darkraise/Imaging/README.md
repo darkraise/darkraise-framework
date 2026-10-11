@@ -2,7 +2,7 @@
 
 The tiled, layered image engine darkfoto is built on, moved into the framework
 (spec `docs/superpowers/specs/2026-10-05-imaging-engine-design.md`). It references only .NET and
-calls only Windows system libraries (WIC, DirectWrite, ole32, shlwapi); raw and WebP
+has no native import and runs on every OS (JPEG, TIFF, GIF and text come from the Windows backends in `Darkraise.Win32UI.Imaging`); raw and WebP
 decoding reach it through `IRawDecoder` and `IImageCodecPlugin`, supplied by the host.
 
 ## Namespaces
@@ -25,15 +25,15 @@ decoding reach it through `IRawDecoder` and `IImageCodecPlugin`, supplied by the
 | `Darkraise.Imaging.Adjustments` | `Darkfoto.Engine.Adjustments` | adjustment layers and their parameters |
 | `Darkraise.Imaging.Effects` | `Darkfoto.Engine.Effects` | layer effects |
 | `Darkraise.Imaging.Develop` | `Darkfoto.Engine.Develop` | the raw develop pipeline, camera profiles, presets |
-| `Darkraise.Imaging.Formats` | `Darkfoto.Engine.Formats` | `.dfp`, PSD, WIC codecs, DCP, export, `IRawDecoder`, `IImageCodecPlugin` |
+| `Darkraise.Imaging.Formats` | `Darkfoto.Engine.Formats` | `.dfp`, PSD, managed PNG and BMP, the codec backend seam, DCP, export, `IRawDecoder`, `IImageCodecPlugin` |
 | `Darkraise.Imaging.Ops` | `Darkfoto.Engine.Ops` | painting, healing, inpainting |
 | `Darkraise.Imaging.Selections` | `Darkfoto.Engine.Selections` | selections and their commands |
-| `Darkraise.Imaging.Text` | `Darkfoto.Engine.Text` | text layers (DirectWrite) |
+| `Darkraise.Imaging.Text` | `Darkfoto.Engine.Text` | text layers and the text backend seam |
 | `Darkraise.Imaging.Vector` | `Darkfoto.Engine.Vector` | shapes and their rasterizer |
 | `Darkraise.Imaging.Transforms` | `Darkfoto.Engine.Transforms` | free transform, crop, rotate, resize |
 | `Darkraise.Imaging.Viewports` | `Darkfoto.Engine.Viewports` | render director and viewport rendering |
 | `Darkraise.Imaging.Recovery` | `Darkfoto.Engine.Recovery` | autosave, crash recovery, storage hygiene |
-| `Darkraise.Imaging.Interop` | `Darkfoto.Engine.Interop` | DirectWrite interop |
+| `Darkraise.Win32UI.Imaging` | `Darkfoto.Engine.Interop` and the Windows backends | WIC codecs, DirectWrite text and interop (in `Darkraise.Win32UI`) |
 
 Every string the engine writes that names an application derives from one application name (editor spec
 D-ED6, D-ED10): the recovery root (`%LOCALAPPDATA%\<name>\recovery`, overridable by `<NAME>_RECOVERY_ROOT`),

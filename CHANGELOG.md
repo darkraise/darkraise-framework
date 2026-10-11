@@ -9,11 +9,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Ubuntu and macOS CI for the core: `Darkraise.Tests` runs on both on every branch build, and publishing waits
   for it.
-- `Darkraise.Imaging`: a tiled, layered image engine (documents, layers and history, compositing and
-  blend modes, colour management with a managed ICC reader, raw develop, `.dfp`, PSD and WIC formats,
-  text and shapes), moved from darkfoto. Windows only, NativeAOT compatible, references only .NET; raw
+- `Darkraise.Imaging.*` (in `Darkraise`): a tiled, layered image engine (documents, layers and history, compositing and
+  blend modes, colour management with a managed ICC reader, raw develop, `.dfp`, PSD, managed PNG and BMP,
+  text and shapes), moved from darkfoto. cross-platform, NativeAOT compatible, references only .NET; raw
   and WebP decoders plug in through `IRawDecoder` and `IImageCodecPlugin`.
-- `Darkraise.Imaging.Testing`: image comparison, tolerance tables and asset registers for imaging tests
+  JPEG, TIFF and GIF come from an `IImageCodecBackend` and text from an `ITextBackend` and `IFontCatalog`,
+  which a host sets on `EngineOptions`; `Darkraise.Win32UI` supplies the Windows ones (WIC, DirectWrite)
+  through `EngineOptions.UseWindowsImaging()`. An engine without a text backend loads and saves documents
+  with text layers unchanged and draws the text transparent.
+- `Darkraise.Imaging.Testing`: image comparison, tolerance tables, asset registers and a deterministic fake text backend for imaging tests, portable (`net10.0`)
   (not packed).
 - `Darkraise.Imaging.Editor`: an embeddable image editor over `Darkraise.Imaging` (canvas, rulers, tool rail
   and tools, options bar, the Layers, History, Properties, Color, Adjustments and Develop panels, free
@@ -81,11 +85,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- `Darkraise` (core) builds with `TreatWarningsAsErrors` and `AnalysisLevel=latest-recommended`, as
-  `Darkraise.Imaging` does. Five rules that would force a public rename or move are off for core
+- `Darkraise` (core) builds with `TreatWarningsAsErrors` and `AnalysisLevel=latest-recommended`, the engine
+  included. Five rules that would force a public rename or move are off for core
   (`src/Darkraise/.editorconfig`), and `CA1822` checks only non-public members.
 - `Darkraise.Win32UI` builds with `TreatWarningsAsErrors` and `AnalysisLevel=latest-recommended`, with no rule
   turned off and one suppression (`CA5350` on Cloudinary's SHA-1 request signature).
+- **Breaking:** `Darkraise.Imaging` is no longer a project or a package: its code is part of `Darkraise`, under the
+  same `Darkraise.Imaging.*` namespaces, and its Windows half is in `Darkraise.Win32UI`.
+  - Replace a `ProjectReference` or `PackageReference` to `Darkraise.Imaging` with one to `Darkraise`; a host
+    that wants JPEG, TIFF and GIF or text also references `Darkraise.Win32UI` (`net10.0-windows`) and creates its
+    engine with `EngineOptions.UseWindowsImaging()` (`using Darkraise.Win32UI.Imaging;`). Without it an engine
+    has no system codecs and no text backend.
+  - `Darkraise.Imaging.Windows.WindowsImaging` is `Darkraise.Win32UI.Imaging.WindowsImaging`; `WicFactory`,
+    `WicDecoder`, `WicEncoder` and the DirectWrite types are in `Darkraise.Win32UI.Imaging` too.
+  - `ExportService` comes from `EngineRuntime.Export`; `TextParametricContent`'s constructor takes the text
+    backend; `DecodedImage`, `MetadataBlocks`, `ChromaSubsampling`, `TiffCompression` and `PixelDepthOption` moved
+    from `Darkraise.Imaging.Formats.Wic` to `Darkraise.Imaging.Formats`.
+  - `Darkraise.Imaging.Benchmarks` and its runner target `net10.0-windows`; `Darkraise.Imaging.Testing`'s
+    `TestEngines.Create` no longer registers the Windows backends: a Windows test host calls
+    `TestEngines.Use(WindowsImaging.Codecs, WindowsImaging.Text, WindowsImaging.Fonts)` once.
 - **Breaking:** `Darkraise.Win32UI` public names changed so that every naming rule passes.
   - `Darkraise.Win32UI.Controls`: `Single` is `One` in `ListSelectionMode`, `CalendarSelectionMode`,
     `TreeSelectionMode` and `DataGridSelectionMode` (also in `.draml` markup: `SelectionMode="One"`);

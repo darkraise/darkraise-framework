@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```bash
 tools/build.sh [project|solution]        # dotnet build; diagnostics printed once (MSBuild double-emits), errors never filtered
-tools/test.sh [--project core|win32ui|imaging|editor|all] [text] [--shard <namespace>] [--exclude-trait Name=Value] [-c Debug|Release] [--no-build] [--timeout <seconds>] [--trx <dir>] [--raw]  # each suite's own test executable (Microsoft Testing Platform), a timeout per process; default core,win32ui; imaging and editor run one namespace per process; failures once; leftover test processes killed; build server shut down
+tools/test.sh [--project core|win32ui|editor|all] [text] [--shard <namespace>] [--exclude-trait Name=Value] [-c Debug|Release] [--no-build] [--timeout <seconds>] [--trx <dir>] [--raw]  # each suite's own test executable (Microsoft Testing Platform), a timeout per process; default core,win32ui; the editor runs one namespace per process, and core runs the engine's tests too (about 14 minutes in Debug: use a filter text while iterating, and `--exclude-trait Category=Corpus` where the LFS corpus is not checked out); failures once; leftover test processes killed; build server shut down
 tools/warnings.sh core|win32ui [--except] [path prefixes]  # distinct warnings under the strict analysis level, per rule, optionally only under (or outside) folder prefixes
 tools/bench-imaging.sh [row ids] [--force-gate]  # the engine's benchmark rows in Release; gated only on the reference machine
 tools/capture.sh <page label|index>...   # headless PNG of demo pages (--mode dark,light --preset glass); prints the file paths
@@ -48,8 +48,9 @@ branch is checked out, and the bug it fixed comes back.
 - **Trust the test run, not the build summary.** The printed error list can omit CS1061-class errors, and MSBuild double-emits every diagnostic (raw counts are 2x). `tools/build.sh` deduplicates and never filters.
 - Kill a running demo before rebuilding it: it locks the output DLL, the copy fails silently and the stale binary keeps running.
 - After any `dotnet build`/`test`, run `dotnet build-server shutdown` (the scripts do).
-- Suite size is ~19,600 tests across four suites (core 2,155, Win32UI 11,972, imaging 3,476 in 32 shards, editor 2,015 in 11 shards); run `--project all` in the background with a timeout, and a namespace filter while iterating.
-- **All four suites are Microsoft Testing Platform executables** (xUnit v3): `tools/test.sh` runs `tests/<Suite>/bin/<Configuration>/<tfm>/<Suite>.exe`, and there is no `testhost`. xUnit's VSTest-syntax `--filter` cannot be combined with any other filter option (`--filter-namespace`, `--filter-trait`, `--filter-not-trait`): put everything into the one expression, or use only the simple options.
+- Suite size is ~19,600 tests across three suites (core 5,390 including 3,235 engine tests, Win32UI 12,218, editor 2,015 in 11 shards); run `--project all` in the background with a timeout, and a namespace filter while iterating.
+- **All three suites are Microsoft Testing Platform executables** (xUnit v3): `tools/test.sh` runs `tests/<Suite>/bin/<Configuration>/<tfm>/<Suite>.exe`, and there is no `testhost`. xUnit's VSTest-syntax `--filter` cannot be combined with any other filter option (`--filter-namespace`, `--filter-trait`, `--filter-not-trait`): put everything into the one expression, or use only the simple options.
+- **Test traits:** `Category=Corpus` marks the classes that read the Git LFS corpus (`tests/assets/verification/corpus`), `Category=SystemFontDependent` the goldens pinned from a Windows font, `Category=Timing` the wall-clock gates; the portable CI jobs exclude Timing and Corpus. Test assets live in `tests/assets/verification` and are reached only through `VerificationAssets.Path`.
 
 ## Win32UI Contracts (the recurring bug classes)
 
@@ -67,7 +68,7 @@ branch is checked out, and the bug it fixed comes back.
 ## Key Design Principles
 
 1. **Zero Dependencies in Core** - `Darkraise` uses only .NET BCL. Third-party dependencies go in separate projects.
-1a. **Darkraise.Imaging is Windows-only and references only .NET** - WIC, DirectWrite and other Windows system DLLs are allowed; third-party native libraries are not (raw and WebP decoders are host plug-ins). Its suite runs with `tools/test.sh --project imaging`. `Darkraise.Imaging.Editor`, the embeddable editor, references only .NET, `Darkraise`, `Darkraise.Win32UI` and `Darkraise.Imaging`, and grants internals only to `Darkraise.Imaging.Editor.Testing` and its tests, whose drivers are how a host's tests reach its seams; its suite runs with `tools/test.sh --project editor`.
+1a. **The image engine is in core and is cross-platform; its Windows half is in Win32UI** - `src/Darkraise/Imaging` (namespaces `Darkraise.Imaging.*`) references only .NET and has no native import (`CorePortabilityTests`); JPEG/TIFF/GIF (WIC) and text (DirectWrite) are backends behind `IImageCodecBackend`, `ITextBackend` and `IFontCatalog`, implemented in `src/Darkraise.Win32UI/Imaging` and selected with `EngineOptions.UseWindowsImaging()`; without them text layers load and save unchanged and draw transparent. Raw and WebP decoders are host plug-ins; third-party native libraries are not allowed. The engine's portable tests run in `Darkraise.Tests` on three operating systems, its Windows tests in `Darkraise.Win32UI.Tests`. `Darkraise.Imaging.Editor`, the embeddable editor, references only .NET, `Darkraise` and `Darkraise.Win32UI`, and grants internals only to `Darkraise.Imaging.Editor.Testing` and its tests, whose drivers are how a host's tests reach its seams; its suite runs with `tools/test.sh --project editor`.
 2. **Core DI First** - Use `ServiceContainer` (`IServiceRegistry`, `IServiceResolver`). MS DI only for external frameworks (ASP.NET Core).
 3. **Target Framework** - .NET 10 (`net10.0`), WPF projects use `net10.0-windows`; source generators target `netstandard2.0` (Roslyn requirement)
 4. **Modern C#** - Primary constructors, file-scoped namespaces, collection expressions
@@ -123,7 +124,7 @@ branch is checked out, and the bug it fixed comes back.
 - **`Nullable enable`** in all `.csproj` files; **`ImplicitUsings enable`** and **`LangVersion latest`** in all except a few outliers (the source generator omits `ImplicitUsings`; `Darkraise.Tests` and `Darkraise.Win32UI.Tests` omit `LangVersion`)
 - **File-scoped namespaces** throughout (no block-scoped namespaces)
 - **`AllowUnsafeBlocks`** only in projects doing native/Direct2D/COM interop: `Darkraise`, `Darkraise.Win32UI`, and the `Win32UIDemo` / `AutomationHelper` samples
-- **`TreatWarningsAsErrors` and `AnalysisLevel=latest-recommended`** in `Darkraise`, `Darkraise.Win32UI`, the imaging projects and the Imaging editor; count what a change adds with `tools/warnings.sh core|win32ui`.
+- **`TreatWarningsAsErrors` and `AnalysisLevel=latest-recommended`** in `Darkraise` (engine included), `Darkraise.Win32UI` and the Imaging editor; count what a change adds with `tools/warnings.sh core|win32ui`.
 
 ## Project Architecture
 
@@ -152,6 +153,7 @@ Modular .NET 10 framework. Zero third-party dependencies in core library, which 
 - **Mvvm/** - Shared, UI-framework-agnostic MVVM layer consumed by both WpfEx and Win32UI: `DarkraiseScreen` (lifecycle + `Resolve<T>`/`Logger`/`Dialog`/`IsBusy`), `IScreen`, `IConductor`, `OneActiveConductor`, `IApplicationContext`, `IUIDispatcher`, `RelayCommand`. Attributes: `[RootViewModel]`, `[ViewModel]`.
 - **Modules/** - `IRegistrationModule` for self-contained, composable DI registration units.
 - **Dialogs/** - UI-agnostic dialog abstraction (`IDialogService`, `DialogSettings`, dialog enums) shared by the WpfEx/Win32UI implementations.
+- **Imaging/** - the image engine (namespaces `Darkraise.Imaging.*`): documents, layers, history, compositing, colour, raw develop, `.dfp`/PSD/PNG/BMP formats, text, the backend seams (`IImageCodecBackend`, `ITextBackend`, `IFontCatalog`) and recovery.
 - Common utilities: `ActionResult<T>`, `OperationResult`, `PaginationData`, `PaginationParams`, `PaginationResult<T>`, `DebounceDispatcher`, `PauseToken`/`PauseTokenSource`, `InterruptionToken`/`InterruptionTokenSource`, `DarkraisePropertyChangedBase`, `IBuilder<T>`, `Reporter`, `ProgressStatus`, `Constants` (shared `JsonSerializerOptions`)
 
 ### Win32UI Framework (`Darkraise.Win32UI`)
@@ -172,6 +174,7 @@ Pure Win32/Direct2D desktop UI framework — zero WPF/WinForms dependencies, Nat
 - **Registration/** - `Win32UIRegistration.AddWin32UI()`
 - **Generators** (`Darkraise.Win32UI.Generators`) - Source generator project: `DruiGenerator` (`IIncrementalGenerator`) compiles `.drui` XML markup into Win32UI control trees (schema in `DruiSchema.xsd`)
 - **Diagnostics/** - `CrashDump` (local minidumps: a self-dump runs a helper copy of the executable, which answers `CrashDump.HelperSwitch` through `TryRunHelper` first thing in `Main`; `TryWriteFor` dumps another process), `DumpKind`.
+- **Imaging/** - the engine's Windows backends (WIC codecs, DirectWrite text and fonts): `WindowsImaging`, `UseWindowsImaging()`, namespace `Darkraise.Win32UI.Imaging`.
 - **Automation/** - Low-level Windows automation primitives (zero deps):
   - `Elements/` - `UIElement`, `UIElementFinder`, `ElementRole`, `ElementState`
   - `Windows/` - `WindowHandle` (Find, properties, actions), `WindowFinder`, `ChildWindowFinder`, `WildcardMatcher`
@@ -211,9 +214,10 @@ Pure Win32/Direct2D desktop UI framework — zero WPF/WinForms dependencies, Nat
 
 ### Tests & Samples
 
-- **Darkraise.Tests** - xUnit tests for the portable core (`net10.0`): DI, HTML/XPath, Jobs, Mailing, Net/Http, Telegram, Settings, SpaceRanger, and `CorePortabilityTests`; CI runs it on Windows, Ubuntu and macOS
-- **Darkraise.Win32UI.Tests** - xUnit tests for Win32UI (controls, layout, theming, the `CodeDisplay` editor), Automation, CrashDump and the source generators (`net10.0-windows`)
+- **Darkraise.Tests** - xUnit tests for the portable core (`net10.0`): DI, HTML/XPath, Jobs, Mailing, Net/Http, Telegram, Settings, SpaceRanger, the engine's portable tests (`Imaging/`, against a fake text backend) and `CorePortabilityTests`; CI runs it on Windows, Ubuntu and macOS
+- **Darkraise.Win32UI.Tests** - xUnit tests for Win32UI (controls, layout, theming, the `CodeDisplay` editor), Automation, CrashDump, the source generators and the engine's Windows tests (WIC, DirectWrite, system codecs, benchmarks) (`net10.0-windows`)
 - **Darkraise.Imaging.Benchmarks** - the engine's benchmark harness and nineteen rows with their targets (`targets/imaging-benchmarks.json`), moved from darkfoto; `Darkraise.Imaging.Benchmarks.Runner` (`imaging-bench`) runs them through `tools/bench-imaging.sh`. darkfoto's `dfverify bench` measures them alongside its own rows.
+- **Darkraise.Imaging.Testing** - the engine's test support (`net10.0`, core only): image comparison, tolerance tables, asset registers, `VerificationAssets`, `TestEngines` (portable, with `FakeTextBackend`; a Windows test host registers the Windows backends with `TestEngines.Use`) and shared fixtures. Not packed.
 - **Darkraise.ThemeDemo** - WPF theming and UI component showcase (fonts, colors, typography, buttons, text input, selection, lists, containers, range, menus, icons, animation, dialogs, misc)
 - **Darkraise.Win32UIDemo** - Win32UI framework demo app (inputs, theming, shell navigation)
 - **Darkraise.AutomationHelper** - Automation companion tool (Window Finder, Element Inspector, Screen Capture, Color Picker, Input Recorder)
