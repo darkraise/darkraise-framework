@@ -26,6 +26,7 @@ public abstract partial class ScriptBase : DarkraisePropertyChangedBase, IDispos
 
     private readonly TriggerManager _triggers = new();
     private Task<ScriptRunResult>? _innerTask;
+    private bool _disposed;
 
     private readonly InterruptionTokenSource _interruptionTokenSource = new();
 
@@ -39,7 +40,7 @@ public abstract partial class ScriptBase : DarkraisePropertyChangedBase, IDispos
 
     #endregion
 
-    /// <summary>Releases the script's triggers and its interruption token source.</summary>
+    /// <summary>Stops a running script, waits for it to end, then releases its triggers and interruption token source.</summary>
     public void Dispose()
     {
         Dispose(true);
@@ -49,8 +50,21 @@ public abstract partial class ScriptBase : DarkraisePropertyChangedBase, IDispos
     /// <summary>Releases what the script owns when <paramref name="disposing"/> is true.</summary>
     protected virtual void Dispose(bool disposing)
     {
-        if (!disposing)
+        if (!disposing || _disposed)
             return;
+        _disposed = true;
+
+        if (IsRunning)
+            StopScript();
+        try
+        {
+            _innerTask?.Wait();
+        }
+        catch (AggregateException)
+        {
+            // A task cancelled before it ever ran rethrows on Wait; its continuation already reports that outcome.
+        }
+
         _triggers.Dispose();
         _interruptionTokenSource.Dispose();
     }
