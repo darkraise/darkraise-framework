@@ -84,6 +84,61 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Darkraise` (core) builds with `TreatWarningsAsErrors` and `AnalysisLevel=latest-recommended`, as
   `Darkraise.Imaging` does. Five rules that would force a public rename or move are off for core
   (`src/Darkraise/.editorconfig`), and `CA1822` checks only non-public members.
+- `Darkraise.Win32UI` builds with `TreatWarningsAsErrors` and `AnalysisLevel=latest-recommended`, with no rule
+  turned off and one suppression (`CA5350` on Cloudinary's SHA-1 request signature).
+- **Breaking:** `Darkraise.Win32UI` public names changed so that every naming rule passes.
+  - `Darkraise.Win32UI.Controls`: `Single` is `One` in `ListSelectionMode`, `CalendarSelectionMode`,
+    `TreeSelectionMode` and `DataGridSelectionMode` (also in `.draml` markup: `SelectionMode="One"`);
+    `MouseWheelEventArgs` is `MouseWheelInput`; `IconKind.Pointer` is `PointerHand`; the layout primitive
+    `Stack` is `StackPanel` (`View.Stack` and the markup element `<Stack>` keep their names).
+  - `IconKind` loses 14 deprecated alias members; use the member that draws the same icon: `ArrowDownAZ`,
+    `ArrowDownZA`, `ArrowUpAZ`, `ArrowUpZA`, `Axis3d`, `FileAxis3d`, `Grid2x2`, `Grid2x2Check`, `Grid2x2Plus`,
+    `Grid2x2X`, `Grid3x3`, `Move3d`, `Rotate3d`, `Scale3d` (dropped: `ArrowDownAz`, `ArrowDownZa`, `ArrowUpAz`,
+    `ArrowUpZa`, `Axis3D`, `FileAxis3D`, `Grid2X2`, `Grid2X2Check`, `Grid2X2Plus`, `Grid2X2X`, `Grid3X3`,
+    `Move3D`, `Rotate3D`, `Scale3D`).
+  - `Darkraise.Win32UI.Controls.CodeHighlighting`, `.Symbols` and `Darkraise.Win32UI.Theming`:
+    `TokenKind.String`, `SyntaxTheme.String` and `SyntaxTokens.String` are `StringLiteral`; `SymbolKind.Object`
+    is `ObjectLiteral`; `LexerCursor.Pos`, `TokenizerState.Context` and `TokenizerState.Data` are properties.
+  - `Darkraise.Win32UI.Draml`: `DramlSetter.Int`, `Double` and `String` are `WholeNumber`, `Number` and `Text`.
+  - `Darkraise.Win32UI.Automation`: `CaptureFlags`, `AutotextFlags` and `FindWindowFlags` are `CaptureOptions`,
+    `AutotextOptions` and `FindWindowOptions`; `WindowTriggerEvent.ActiveNew` and `VisibleNew` are
+    `ActiveCreated` and `VisibleCreated`; `Mouse.ClickEx` is `ClickWith`; `FileWatchEventArgs` and
+    `WinEventArgs` are `FileWatchChange` and `WinEventInfo`; `AutotextPostfix.Char` is `Character`;
+    `KeyCode.Decimal` is `NumPadDecimal` (the key name `"Decimal"` still parses); `OsVersion.MinWin10_1607`,
+    `MinWin10_1809`, `MinWin10_1903`, `MinWin11_22H2`, `MinWin11_23H2` and `MinWin11_24H2` are `MinWin10V1607`,
+    `MinWin10V1809`, `MinWin10V1903`, `MinWin11V22H2`, `MinWin11V23H2` and `MinWin11V24H2`.
+  - `Darkraise.Win32UI.AutomationApp`: `IImagesCollection`, `IResolutionBasedCollection<T>` and
+    `ResolutionBasedCollection<T>` are `IImageMap`, `IResolutionMap<T>` and `ResolutionMap<T>`; `IScript.Exit`,
+    `Resume` and `Stop` are `ExitScript`, `ResumeScript` and `StopScript`; the `ResolutionKeys` constants start
+    with `R` instead of an underscore (`R1920x1080`); the protected fields `ApplicationScriptBase.Initialized`,
+    `ScriptBase.Options`, `ScriptBase.IsFirstRun` and `AutomationApplicationBase.DefaultEngine` are properties.
+  - `PaintEventArgs`, `TreeDragEventArgs`, `TreeNodeRenameEventArgs`, `TabClosingEventArgs`,
+    `WindowClosingEventArgs`, `DialogClosingEventArgs` and `TriggerEventArgs` derive from `System.EventArgs`.
+  - Override parameters take the names their base declares (a caller passing them by name changes): `area` is
+    `contentArea` in the `OnPaintContent` and `OnPaintForeground` overrides of `AppBar`, `ColorSwatchButton`,
+    `DockPane`, `Image`, `ImageView`, `InputGroup`, `NotificationCard`, `NumberInputStepper`, `StatusBarItem`,
+    `SystemCaptionButton`, `Textarea`, `Window`, `WindowDialog` and `WindowTitleBar`; `mx` and `my` are `x` and
+    `y` in `NumberInputStepper.OnMouseMove`, `OnMouseDown` and `OnMouseUp`.
+  - `ThemeRenderer` is a static class: call `ThemeRenderer.DrawText(...)`. `ThemeRenderer.Instance`, the
+    protected `Control.Renderer` and the `Renderer` property of `TreeViewItemContext`, `TabStripRenderContext`,
+    `TabMeasureContext`, `DataGridHeaderPaintContext` and `DataGridCellPaintContext` are removed, and
+    `TabGlyphLayout.PaintHeaderContent` no longer takes a `renderer` argument.
+  - Members that read no instance state are static, so they are reached through the type: `Control.Tokens`,
+    and on `ThemeTokens` `SelectionFillFor`, `SubtleForegroundFor`, `DisabledOpacity`, `ReadOnlyOpacity`,
+    `FocusHaloAlpha`, `FocusHaloWidth`, `FormLabelGap`, `ScrimOwnerDim`, `ScrimModalBackdrop`,
+    `ScrimMediaHover`, `ScrimMediaRest`, `MotionMicroMs`, `MotionStateMs`, `MotionOpenMs`,
+    `MotionExpressiveMs`, `MotionLargeMs`, `HoverOutMs`, `MotionExitFactor`, `RadiusPill` and `FontFamilyMono`
+    (`ThemeTokens.MotionMicroMs`). Also static: `ListBoxItemContext.DrawIcon` and `TreeViewItemContext.DrawIcon`
+    (the overload with a colour), `Control.ResolveColor`, `Control.ResolveColorSet` and
+    `Control.ResolveFontSize`.
+- `AlertDialog.ConfirmText` and `CancelText` override `ModalDialog`'s properties instead of hiding them, so a
+  text set through a `ModalDialog` reference reaches the buttons. Their declared type is `string?`; they never
+  return null, and a null assigned to them becomes the default text.
+- `DarkraiseApplication`, `ScriptBase` and `ContextMenu` implement `IDisposable` (`Dispose()` and a protected
+  virtual `Dispose(bool)`), releasing the cancellation source, triggers and popup they own.
+- `ArrayBuilder` (internal) throws `ArgumentOutOfRangeException` instead of `IndexOutOfRangeException`.
+- `ScreenCapture` returns an empty image, and `ImageLoader.LoadFromFile` throws, when the native call that reads
+  the pixels or the size fails, instead of returning an all-zero image.
 - `OpfReader` (reached through the EPUB readers) throws `EpubParseException` instead of `System.Exception` for
   an unsupported EPUB version; the message gains the "EPUB parsing error: " prefix, and code catching
   `Exception` still catches it.
@@ -143,6 +198,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Win32UI reads machine-facing text culture-invariant: registry values through `RegistryHelper.GetValue<T>`,
+  numbers bound from `.draml` markup, script log file names, coordinates and OCR pattern prefixes.
+- `RegistryHelper.GetValue<T>` no longer calls itself without end (a stack overflow on every call).
+- A window title, an input dialog's text and a dropped or copied file path are read at the length the system
+  reports for the second read, instead of a string padded with NUL characters when that read fails or the text
+  shrank.
+- `GetModuleHandleW` is declared with Unicode marshaling in the automation interop; the unused
+  `WinApi.FindWindowEx` declaration is removed.
 - EPUB archive paths, media types and entity names are compared and lower-cased culture-invariant.
 - The EPUB readers return empty collections, instead of null, when an optional parent element (OPF metadata,
   manifest or spine, NCX head, nav body, container root files) is missing. A nav document without a body no
