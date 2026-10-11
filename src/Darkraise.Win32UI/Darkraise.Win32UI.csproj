@@ -12,6 +12,8 @@
     <PackageTags>win32;direct2d;directwrite;desktop;ui;gui;controls;mvvm;theming;dark-mode;nativeaot;windows;data-grid;code-editor;automation</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Darkraise\Darkraise.csproj" />
