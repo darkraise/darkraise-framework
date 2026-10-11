@@ -5,7 +5,7 @@ namespace Darkraise.Win32UI.Automation.Types;
 /// </summary>
 public readonly record struct AutoPoint(int X, int Y)
 {
-    public static readonly AutoPoint Empty = default;
+    public static readonly AutoPoint Empty;
 
     public bool IsEmpty => X == 0 && Y == 0;
 

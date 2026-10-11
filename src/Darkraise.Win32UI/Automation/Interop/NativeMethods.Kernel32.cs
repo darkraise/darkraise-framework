@@ -25,7 +25,7 @@ internal static partial class NativeMethods
     [DllImport("kernel32.dll")]
     internal static extern ulong GetTickCount64();
 
-    [DllImport("kernel32.dll", SetLastError = true)]
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     internal static extern nint GetModuleHandleW(string? lpModuleName);
 
     // Global memory for clipboard

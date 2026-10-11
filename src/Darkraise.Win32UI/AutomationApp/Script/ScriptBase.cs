@@ -12,7 +12,7 @@ using Darkraise.Win32UI.AutomationApp.Script;
 
 namespace Darkraise.Win32UI.AutomationApp;
 
-public abstract partial class ScriptBase : DarkraisePropertyChangedBase
+public abstract partial class ScriptBase : DarkraisePropertyChangedBase, IDisposable
 {
     #region Abstract Members
 
@@ -38,6 +38,22 @@ public abstract partial class ScriptBase : DarkraisePropertyChangedBase
     private string _statusText = string.Empty;
 
     #endregion
+
+    /// <summary>Releases the script's triggers and its interruption token source.</summary>
+    public void Dispose()
+    {
+        Dispose(true);
+        GC.SuppressFinalize(this);
+    }
+
+    /// <summary>Releases what the script owns when <paramref name="disposing"/> is true.</summary>
+    protected virtual void Dispose(bool disposing)
+    {
+        if (!disposing)
+            return;
+        _triggers.Dispose();
+        _interruptionTokenSource.Dispose();
+    }
 
     #region Protected Fields
 

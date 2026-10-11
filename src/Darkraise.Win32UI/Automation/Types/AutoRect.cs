@@ -5,7 +5,7 @@ namespace Darkraise.Win32UI.Automation.Types;
 /// </summary>
 public readonly record struct AutoRect(int Left, int Top, int Right, int Bottom)
 {
-    public static readonly AutoRect Empty = default;
+    public static readonly AutoRect Empty;
 
     public int Width => Right - Left;
     public int Height => Bottom - Top;
