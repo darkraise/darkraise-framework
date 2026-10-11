@@ -210,13 +210,13 @@ public class StatusBarItem : Control
         );
     }
 
-    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle area)
+    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
         var fg = ForegroundColor();
-        float x = area.X + Tokens.SpacingSm;
+        float x = contentArea.X + Tokens.SpacingSm;
         if (_icon is { } icon)
         {
-            IconPainter.Stroke(ctx, icon, x, area.Y + (area.Height - GlyphSize) / 2f, GlyphSize, fg);
+            IconPainter.Stroke(ctx, icon, x, contentArea.Y + (contentArea.Height - GlyphSize) / 2f, GlyphSize, fg);
             x += GlyphSize + Tokens.SpacingXs;
         }
         if (_text.Length > 0)
@@ -225,9 +225,9 @@ public class StatusBarItem : Control
                 _text,
                 fg,
                 x,
-                area.Y,
-                area.X + area.Width - x,
-                area.Height,
+                contentArea.Y,
+                contentArea.X + contentArea.Width - x,
+                contentArea.Height,
                 fontSize: Tokens.FontSizeSm,
                 vAlign: 1
             );

@@ -309,17 +309,17 @@ public sealed class ColorSwatchButton : Control
         };
     }
 
-    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle area)
+    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
         if (!ShowCheckerboard)
             return;
         // Clip to the swatch's rounded shape, lay the checkerboard, then the translucent colour on top.
         float r = Radius ?? Tokens.RadiusMd;
-        ctx.SetClipRoundedRect(area.X, area.Y, area.Width, area.Height, new CornerRadius(r));
+        ctx.SetClipRoundedRect(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height, new CornerRadius(r));
         try
         {
-            ColorCheckerboard.Draw(ctx, area, Tokens);
-            ctx.FillRectangle(area.X, area.Y, area.Width, area.Height, _color);
+            ColorCheckerboard.Draw(ctx, contentArea, Tokens);
+            ctx.FillRectangle(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height, _color);
         }
         finally
         {

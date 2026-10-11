@@ -27,7 +27,7 @@ public abstract partial class ScriptBase : DarkraisePropertyChangedBase
     private Task<ScriptRunResult>? _innerTask;
 
     private readonly InterruptionTokenSource _interruptionTokenSource = new();
-    protected ScriptOptions Options = new();
+    protected ScriptOptions Options { get; set; } = new();
 
     private readonly DebounceDispatcher _debouncer = new(50);
     private ScriptLogger? _logger;
@@ -45,7 +45,7 @@ public abstract partial class ScriptBase : DarkraisePropertyChangedBase
 
     protected WindowHandle Hwnd { get; set; }
     protected InterruptionToken Token => _interruptionTokenSource.Token;
-    protected bool IsFirstRun = true;
+    protected bool IsFirstRun { get; set; } = true;
     protected string ResolutionKey { get; set; } = string.Empty;
 
     #endregion

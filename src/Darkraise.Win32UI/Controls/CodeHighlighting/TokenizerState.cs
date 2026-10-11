@@ -15,10 +15,10 @@ namespace Darkraise.Win32UI.Controls.CodeHighlighting;
 public struct TokenizerState : IEquatable<TokenizerState>
 {
     /// <summary>Tokenizer-defined context selector (0 = neutral / top level).</summary>
-    public int Context;
+    public int Context { get; set; }
 
     /// <summary>Tokenizer-defined auxiliary datum (e.g. a string delimiter char or nesting depth).</summary>
-    public int Data;
+    public int Data { get; set; }
 
     public readonly bool Equals(TokenizerState other) => Context == other.Context && Data == other.Data;
 

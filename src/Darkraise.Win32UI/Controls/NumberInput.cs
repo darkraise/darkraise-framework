@@ -469,12 +469,12 @@ public sealed class NumberInputStepper : Control, IFrameTickable
     // returning available.Height here would inflate the parent's measured height to the page size.
     public override Size MeasureOverride(Size available) => new(HasExplicitWidth ? AuthoredWidth : 28, Tokens.ControlHeight);
 
-    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle area)
+    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
-        float x = area.X,
-            y = area.Y,
-            w = area.Width,
-            h = area.Height;
+        float x = contentArea.X,
+            y = contentArea.Y,
+            w = contentArea.Width,
+            h = contentArea.Height;
         float halfH = h / 2f;
         float midY = y + halfH;
         bool enabled = Enabled;
@@ -525,10 +525,10 @@ public sealed class NumberInputStepper : Control, IFrameTickable
         IconPainter.Stroke(ctx, kind, x + (w - icon) / 2f, y + (h - icon) / 2f, icon, color);
     }
 
-    protected internal override void OnMouseMove(int mx, int my)
+    protected internal override void OnMouseMove(int x, int y)
     {
-        base.OnMouseMove(mx, my);
-        int half = my < Height / 2 ? 1 : -1;
+        base.OnMouseMove(x, y);
+        int half = y < Height / 2 ? 1 : -1;
         if (half != _hoverHalf)
         {
             _hoverHalf = half;
@@ -551,13 +551,13 @@ public sealed class NumberInputStepper : Control, IFrameTickable
         EndRepeat();
     }
 
-    protected internal override void OnMouseDown(MouseButton button, int mx, int my)
+    protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
-        base.OnMouseDown(button, mx, my);
+        base.OnMouseDown(button, x, y);
         if (button != MouseButton.Left || !Enabled)
             return;
         Pressed?.Invoke(); // clicking anywhere in the stepper column focuses the field
-        int half = my < Height / 2 ? 1 : -1;
+        int half = y < Height / 2 ? 1 : -1;
         if (half == 1 && _canIncrement)
         {
             IncrementClicked?.Invoke();
@@ -570,9 +570,9 @@ public sealed class NumberInputStepper : Control, IFrameTickable
         }
     }
 
-    protected internal override void OnMouseUp(MouseButton button, int mx, int my)
+    protected internal override void OnMouseUp(MouseButton button, int x, int y)
     {
-        base.OnMouseUp(button, mx, my);
+        base.OnMouseUp(button, x, y);
         EndRepeat();
     }
 

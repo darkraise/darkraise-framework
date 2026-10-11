@@ -24,7 +24,7 @@ public sealed class TriggerOptions
 /// <summary>
 /// Event arguments for trigger events.
 /// </summary>
-public sealed class TriggerEventArgs
+public sealed class TriggerEventArgs : EventArgs
 {
     /// <summary>The trigger that fired.</summary>
     public required string TriggerName { get; init; }

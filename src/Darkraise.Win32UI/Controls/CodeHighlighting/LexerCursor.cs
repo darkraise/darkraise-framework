@@ -12,7 +12,7 @@ public struct LexerCursor(string line)
     public string Line { get; } = line;
 
     /// <summary>Current offset into <see cref="Line"/>.</summary>
-    public int Pos = 0;
+    public int Pos { get; set; }
 
     /// <summary>Number of characters in the line.</summary>
     public readonly int Length => Line.Length;

@@ -1214,7 +1214,7 @@ public partial class Window : ContainerControl
         e.Context.FillRectangle(0, 0, e.ClipBounds.Width, e.ClipBounds.Height, _chrome.ResolveBackground(Tokens));
     }
 
-    protected internal override void OnPaintForeground(IDrawingContext ctx, Layout.Rectangle area)
+    protected internal override void OnPaintForeground(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
         // While disabled (blocked by a modal WindowDialog over us), dim the whole window
         // with a scrim so it visibly reads as inactive and the modal stands out. Painted
@@ -1229,14 +1229,14 @@ public partial class Window : ContainerControl
                 ctx.FillRoundedRectBackdropBlur(
                     0,
                     0,
-                    area.Width,
-                    area.Height,
+                    contentArea.Width,
+                    contentArea.Height,
                     Graphics.CornerRadius.Zero,
                     DisabledBackdropBlurAmount,
                     Tokens.ScrimOwnerDim
                 );
             else
-                ctx.FillRectangle(0, 0, area.Width, area.Height, Tokens.ScrimOwnerDim);
+                ctx.FillRectangle(0, 0, contentArea.Width, contentArea.Height, Tokens.ScrimOwnerDim);
         }
 
         // Optional painted client-area border, opt-in via WindowChrome.BorderThickness
@@ -1251,14 +1251,14 @@ public partial class Window : ContainerControl
             ctx.DrawRoundedRect(
                 0.5f,
                 0.5f,
-                area.Width - 1f,
-                area.Height - 1f,
+                contentArea.Width - 1f,
+                contentArea.Height - 1f,
                 _chrome.CornerRadius,
                 color,
                 _chrome.BorderThickness
             );
         else
-            ctx.DrawRectangle(0.5f, 0.5f, area.Width - 1f, area.Height - 1f, color, _chrome.BorderThickness);
+            ctx.DrawRectangle(0.5f, 0.5f, contentArea.Width - 1f, contentArea.Height - 1f, color, _chrome.BorderThickness);
     }
 
     internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
