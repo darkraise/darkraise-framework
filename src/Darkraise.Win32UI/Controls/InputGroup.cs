@@ -160,15 +160,15 @@ public class InputGroup : ContainerControl
         }
     }
 
-    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle area)
+    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
         if (_footer is null || !ShowFooterDivider)
             return;
-        // `area` is already the border-inset content box (the renderer's ComputeContentArea), so the
-        // band/divider geometry must NOT subtract the border again — area.X already equals Border.
-        int band = FooterBandHeight(area.Width);
-        float y = area.Bottom - band; // top edge of the footer band
-        Renderer.DrawDivider(ctx, area.X + Pad, y, area.Right - Pad, y);
+        // `contentArea` is already the border-inset content box (the renderer's ComputeContentArea), so the
+        // band/divider geometry must NOT subtract the border again — contentArea.X already equals Border.
+        int band = FooterBandHeight(contentArea.Width);
+        float y = contentArea.Bottom - band; // top edge of the footer band
+        Renderer.DrawDivider(ctx, contentArea.X + Pad, y, contentArea.Right - Pad, y);
     }
 
     protected internal override void OnMouseDown(MouseButton button, int x, int y)

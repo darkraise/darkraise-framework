@@ -423,14 +423,14 @@ public class ImageView : Control
         _dragging = false;
     }
 
-    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle area)
+    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
         if (ShowCheckerboard)
         {
             if (ResolveBackdrop() is { } solid)
-                ctx.FillRectangle(area.X, area.Y, area.Width, area.Height, solid);
+                ctx.FillRectangle(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height, solid);
             else
-                DrawCheckerboard(ctx, area);
+                DrawCheckerboard(ctx, contentArea);
         }
 
         if (_pixels is null || _imgW <= 0 || _imgH <= 0)
@@ -441,10 +441,10 @@ public class ImageView : Control
             _sizeMode,
             _imgW,
             _imgH,
-            area.X,
-            area.Y,
-            area.Width,
-            area.Height,
+            contentArea.X,
+            contentArea.Y,
+            contentArea.Width,
+            contentArea.Height,
             _zoom,
             _panX,
             _panY,

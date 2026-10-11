@@ -419,9 +419,9 @@ public class DockPane : Panel, IFrameTickable
         return Horizontal ? new Size(extent, cross) : new Size(cross, extent);
     }
 
-    protected internal override void OnPaintForeground(IDrawingContext ctx, Rectangle area)
+    protected internal override void OnPaintForeground(IDrawingContext ctx, Rectangle contentArea)
     {
-        base.OnPaintForeground(ctx, area);
+        base.OnPaintForeground(ctx, contentArea);
         // 1px divider on the INNER edge (facing the content): left for a Right pane, top for a Bottom pane.
         if (Horizontal)
             ctx.DrawLine(0.5f, 0, 0.5f, Height, Tokens.Border, 1f);

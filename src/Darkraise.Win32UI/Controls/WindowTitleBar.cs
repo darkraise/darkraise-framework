@@ -222,7 +222,7 @@ public class WindowTitleBar : ContainerControl
         };
     }
 
-    protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle area)
+    protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
         if (!TitleVisible || string.IsNullOrEmpty(_title))
             return;
@@ -231,9 +231,9 @@ public class WindowTitleBar : ContainerControl
 
         // Title starts after the icon's RIGHT edge (the icon itself is inset by SpacingMd) with a
         // comfortable gap; with no icon it falls back to the same left inset.
-        float iconRight = _icon is null ? area.X : area.X + Tokens.SpacingMd + _icon.Width;
+        float iconRight = _icon is null ? contentArea.X : contentArea.X + Tokens.SpacingMd + _icon.Width;
         float left = iconRight + Tokens.SpacingMd;
-        float right = area.Right - ReservedRightWidth();
+        float right = contentArea.Right - ReservedRightWidth();
         float width = MathF.Max(0, right - left - Tokens.SpacingSm);
 
         // Bold by intent, not a >= 600 threshold check — must stay equal to the weight this
@@ -247,9 +247,9 @@ public class WindowTitleBar : ContainerControl
             titleStyle,
             fg,
             left,
-            area.Y,
+            contentArea.Y,
             width,
-            area.Height,
+            contentArea.Height,
             hAlign: 0,
             vAlign: 1,
             trim: true

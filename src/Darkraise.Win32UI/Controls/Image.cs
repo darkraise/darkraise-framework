@@ -231,12 +231,12 @@ public class Image : Control
     protected override BoxStyle ComputeBoxStyle() =>
         new() { ClipContent = _sizeMode is ImageSizeMode.FitWidth or ImageSizeMode.FitHeight or ImageSizeMode.None };
 
-    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle area)
+    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
         if (_source is null)
             return;
 
-        var (dest, src) = ImageFit.Compute(_sizeMode, _source.Width, _source.Height, area.Width, area.Height);
+        var (dest, src) = ImageFit.Compute(_sizeMode, _source.Width, _source.Height, contentArea.Width, contentArea.Height);
         if (dest.Width <= 0 || dest.Height <= 0)
             return;
 
@@ -256,8 +256,8 @@ public class Image : Control
         // ImageFit returns box-local coordinates; offset by the content box's own origin before drawing.
         ctx.DrawRetainedBitmap(
             bitmap,
-            dest.X + area.X,
-            dest.Y + area.Y,
+            dest.X + contentArea.X,
+            dest.Y + contentArea.Y,
             dest.Width,
             dest.Height,
             src.X,

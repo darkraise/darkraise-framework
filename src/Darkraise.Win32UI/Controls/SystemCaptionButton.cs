@@ -148,7 +148,7 @@ public sealed class SystemCaptionButton : Control
         };
     }
 
-    protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle area)
+    protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
         var window = OwnerWindow ?? FindOwnerWindow();
         var chrome = window?.Chrome ?? new WindowChrome();
@@ -163,7 +163,7 @@ public sealed class SystemCaptionButton : Control
         if (!_ncEnabled)
             fg = fg.WithAlpha((byte)(fg.A * tokens.DisabledOpacity)); // §6: 45% dim, no recolor
 
-        DrawGlyph(ctx, area, fg);
+        DrawGlyph(ctx, contentArea, fg);
     }
 
     private void DrawGlyph(IDrawingContext ctx, Layout.Rectangle area, Color color)

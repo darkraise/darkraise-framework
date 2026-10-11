@@ -1129,17 +1129,17 @@ public class WindowDialog : Window, IFrameTickable
         InvalidateVisual();
     }
 
-    protected internal override void OnPaintForeground(IDrawingContext ctx, Rectangle area)
+    protected internal override void OnPaintForeground(IDrawingContext ctx, Rectangle contentArea)
     {
-        base.OnPaintForeground(ctx, area);
+        base.OnPaintForeground(ctx, contentArea);
         if (!_pulsing || AttentionPulse <= 0f)
             return;
         var accent = (Variant.Colors(Tokens)?.Base ?? Tokens.Primary.Base).WithAlpha((byte)(AttentionPulse * PulsePeakAlpha));
         ctx.DrawRoundedRect(
             PulseRingInset,
             PulseRingInset,
-            area.Width - PulseRingInset * 2f,
-            area.Height - PulseRingInset * 2f,
+            contentArea.Width - PulseRingInset * 2f,
+            contentArea.Height - PulseRingInset * 2f,
             Chrome.CornerRadius,
             accent,
             PulseRingThickness

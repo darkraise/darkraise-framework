@@ -119,7 +119,7 @@ public class AppBar : ContainerControl
     // Title/Subtitle do NOT affect child placement (Leading is left, Trailing is right, Center is
     // bar-centered), so their setters are paint-only and the reserved text span is computed in
     // ArrangeChildren.
-    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle area)
+    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
         if (string.IsNullOrEmpty(_title) && string.IsNullOrEmpty(_subtitle))
             return;
@@ -141,9 +141,9 @@ public class AppBar : ContainerControl
                     titleStyle,
                     Tokens.Foreground,
                     _textLeft,
-                    area.Y,
+                    contentArea.Y,
                     availW,
-                    area.Height,
+                    contentArea.Height,
                     hAlign: 0,
                     vAlign: 1
                 );
@@ -152,7 +152,7 @@ public class AppBar : ContainerControl
         {
             const int titleH = 18;
             const int subH = 16;
-            float top = area.Y + (area.Height - (titleH + subH)) / 2f;
+            float top = contentArea.Y + (contentArea.Height - (titleH + subH)) / 2f;
             if (!string.IsNullOrEmpty(_title))
                 ctx.DrawText(
                     _title,

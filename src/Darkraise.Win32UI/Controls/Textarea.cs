@@ -321,11 +321,11 @@ public class Textarea : TextBox, IScrollable
 
     // ── Rendering ──
 
-    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle area)
+    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
         var fontSize = Tokens.FontSizeMd;
         float lineH = LineHeight;
-        var (tx, ty, tw, th) = TextRegion(area);
+        var (tx, ty, tw, th) = TextRegion(contentArea);
 
         // Placeholder — top-left, multi-line.
         if (string.IsNullOrEmpty(Text) && !IsFocused && !string.IsNullOrEmpty(Placeholder))
@@ -344,8 +344,8 @@ public class Textarea : TextBox, IScrollable
                 vAlign: 0,
                 wordWrap: true
             );
-            PaintCounter(ctx, area);
-            PaintResizeGrip(ctx, area);
+            PaintCounter(ctx, contentArea);
+            PaintResizeGrip(ctx, contentArea);
             return;
         }
 
@@ -354,8 +354,8 @@ public class Textarea : TextBox, IScrollable
         {
             // Pre-handle fallback: wrap the raw value so something sensible shows before the EDIT exists.
             ctx.DrawText(Text, Tokens.FontFamily, fontSize, 0, Tokens.Foreground, tx, ty, tw, th, 0, 0, wordWrap: true);
-            PaintCounter(ctx, area);
-            PaintResizeGrip(ctx, area);
+            PaintCounter(ctx, contentArea);
+            PaintResizeGrip(ctx, contentArea);
             return;
         }
 
@@ -408,9 +408,9 @@ public class Textarea : TextBox, IScrollable
         if (IsFocused && !hasSel && (OwnerWindow?.CaretBlinkVisible ?? true))
             PaintCaret(ctx, edit, caretChar, first, tx, ty, th, lineH, fontSize);
 
-        PaintScrollbar(ctx, area, lineCount, lineH);
-        PaintCounter(ctx, area);
-        PaintResizeGrip(ctx, area);
+        PaintScrollbar(ctx, contentArea, lineCount, lineH);
+        PaintCounter(ctx, contentArea);
+        PaintResizeGrip(ctx, contentArea);
     }
 
     /// <summary>

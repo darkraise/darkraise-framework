@@ -220,23 +220,23 @@ public class NotificationCard : ContainerControl
         _content.ArrangeOverride(new Rectangle(ContentLeft, PadV, contentW, Math.Max(0, Height - 2 * PadV)));
     }
 
-    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle area)
+    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
         var (accent, icon) = NotificationVisuals.Resolve(_variant, Tokens);
-        var geo = HeaderGeometry(area);
+        var geo = HeaderGeometry(contentArea);
 
         // Variant icon, placed on the shared header row (see HeaderOffsets): centred on the title's or
         // message's first line, or top-aligned at PadV beside rich content. The icon (plus the opt-in
         // VariantBorder) is the sole semantic carrier — no left accent stripe (feedback.md's "Set
         // rationalization": the stripe predates the §2 spine removal and is retired here).
-        DrawIcon(ctx, icon, accent, area.X + Tokens.SpacingLg, geo.IconY);
+        DrawIcon(ctx, icon, accent, contentArea.X + Tokens.SpacingLg, geo.IconY);
 
         // Built-in title/message body (skipped when rich Content is hosted).
         if (Mode != HeaderMode.RichContent)
         {
-            float tx = area.X + ContentLeft;
+            float tx = contentArea.X + ContentLeft;
             float tw = ContentWidthFor(Width);
-            float ty = area.Y + PadV;
+            float ty = contentArea.Y + PadV;
             if (!string.IsNullOrEmpty(_title))
             {
                 var ts = ctx.MeasureText(_title, Tokens.FontFamily, Tokens.FontSizeMd, 1, tw, wordWrap: true);
@@ -258,7 +258,7 @@ public class NotificationCard : ContainerControl
             }
             if (!string.IsNullOrEmpty(_message))
             {
-                float remaining = area.Bottom - PadV - ty;
+                float remaining = contentArea.Bottom - PadV - ty;
                 Renderer.DrawText(
                     ctx,
                     _message,
