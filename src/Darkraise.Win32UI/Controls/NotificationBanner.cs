@@ -246,7 +246,7 @@ public class NotificationBanner : ContainerControl, IScaleVolatileSurface
             VisualTreeRenderer.Render(this, _d2dContext, w, h);
 
             int hr = rt.EndDraw(out _, out _);
-            if (_d2dManager.CheckDeviceLost(hr))
+            if (D2DRenderTargetManager.CheckDeviceLost(hr))
             {
                 _d2dContext.Dispose();
                 _d2dManager.Recreate();

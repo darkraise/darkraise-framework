@@ -178,7 +178,7 @@ public class TextareaTests
         var ta = new Textarea();
         var ctx = new RecordingDrawingContext();
 
-        ta.PaintLineSelection(
+        Textarea.PaintLineSelection(
             ctx,
             "Hello World",
             lineStart: 0,
@@ -206,7 +206,7 @@ public class TextareaTests
         var ta = new Textarea();
         var ctx = new RecordingDrawingContext();
 
-        ta.PaintLineSelection(
+        Textarea.PaintLineSelection(
             ctx,
             "Hello World",
             lineStart: 0,

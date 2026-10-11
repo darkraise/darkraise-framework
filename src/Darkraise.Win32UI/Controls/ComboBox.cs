@@ -240,11 +240,11 @@ public class ComboBox : Control, IFrameTickable
             _isBusy = value;
             if (value)
             {
-                _busySpinner.Start(this);
+                BusySpinner.Start(this);
             }
             else
             {
-                _busySpinner.Stop(this);
+                BusySpinner.Stop(this);
                 // Stop() drops this control's ONE continuous registration — re-arm it when the
                 // chevron tween still has frames left, or it would freeze mid-rotation.
                 if (_chevron.IsAnimating)
@@ -586,12 +586,12 @@ public class ComboBox : Control, IFrameTickable
         // Visual-node controls have no HWND to trigger registration earlier — lazily register the
         // first time OwnerWindow/FrameScheduler become available (Button's busy hook).
         if (_isBusy)
-            _busySpinner.Start(this);
+            BusySpinner.Start(this);
     }
 
     protected override void OnDisposing()
     {
-        _busySpinner.Stop(this);
+        BusySpinner.Stop(this);
         base.OnDisposing();
     }
 

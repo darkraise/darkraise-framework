@@ -159,10 +159,10 @@ public class GraphConnectModeResolutionTests
         var node = graph.Nodes["a"]!;
 
         // The node spans (100,100)-(200,200); the band is the default eight units inside the edge.
-        Assert.True(graph.InPerimeterBandForTests(node, new GraphPoint(196f, 150f)));
-        Assert.True(graph.InPerimeterBandForTests(node, new GraphPoint(150f, 104f)));
-        Assert.False(graph.InPerimeterBandForTests(node, new GraphPoint(150f, 150f)));
-        Assert.False(graph.InPerimeterBandForTests(node, new GraphPoint(180f, 150f)));
+        Assert.True(NodeGraph.InPerimeterBandForTests(node, new GraphPoint(196f, 150f)));
+        Assert.True(NodeGraph.InPerimeterBandForTests(node, new GraphPoint(150f, 104f)));
+        Assert.False(NodeGraph.InPerimeterBandForTests(node, new GraphPoint(150f, 150f)));
+        Assert.False(NodeGraph.InPerimeterBandForTests(node, new GraphPoint(180f, 150f)));
     }
 
     [Fact]
@@ -171,7 +171,7 @@ public class GraphConnectModeResolutionTests
         var graph = GraphWith(GraphConnectMode.PerimeterHover, 100f, 100f);
         var node = graph.Nodes["a"]!;
 
-        Assert.False(graph.InPerimeterBandForTests(node, new GraphPoint(210f, 150f)));
+        Assert.False(NodeGraph.InPerimeterBandForTests(node, new GraphPoint(210f, 150f)));
     }
 
     [Fact]

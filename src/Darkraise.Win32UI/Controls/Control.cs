@@ -1638,7 +1638,7 @@ public abstract partial class Control : IDisposable
 
     // ── Theme helpers ──
 
-    protected Color ResolveColor(ThemeColor tc) =>
+    protected static Color ResolveColor(ThemeColor tc) =>
         tc switch
         {
             ThemeColor.Primary => Tokens.Primary.Base,
@@ -1653,7 +1653,7 @@ public abstract partial class Control : IDisposable
     /// <summary>The full rest/hover/pressed/on-color ladder for the semantic ThemeColors that have one
     /// (Primary/Destructive/Success/Warning). Null for Default/Muted/Subtle — those are single foreground
     /// tokens with no chrome ladder, so a colour-tinted chrome falls back to its neutral rendering.</summary>
-    protected ColorSet? ResolveColorSet(ThemeColor tc) =>
+    protected static ColorSet? ResolveColorSet(ThemeColor tc) =>
         tc switch
         {
             ThemeColor.Primary => Tokens.Primary,
@@ -1663,7 +1663,7 @@ public abstract partial class Control : IDisposable
             _ => null,
         };
 
-    protected float ResolveFontSize(FontSize fs) =>
+    protected static float ResolveFontSize(FontSize fs) =>
         fs switch
         {
             FontSize.Sm => Tokens.FontSizeSm,

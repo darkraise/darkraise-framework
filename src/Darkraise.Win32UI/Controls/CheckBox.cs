@@ -193,11 +193,11 @@ public class CheckBox : Control, IFrameTickable
                 // settle it; check-state changes while busy snap too (OnCheckStateChanged).
                 StopAnimation();
                 _checkT = CheckTarget;
-                _busySpinner.Start(this);
+                BusySpinner.Start(this);
             }
             else
             {
-                _busySpinner.Stop(this);
+                BusySpinner.Stop(this);
             }
             Invalidate();
         }
@@ -491,7 +491,7 @@ public class CheckBox : Control, IFrameTickable
         // Visual-node controls have no HWND to trigger registration earlier — lazily register the
         // first time OwnerWindow/FrameScheduler become available (Button's busy hook).
         if (_isBusy)
-            _busySpinner.Start(this);
+            BusySpinner.Start(this);
     }
 
     private void OnCheckStateChanged()
@@ -589,7 +589,7 @@ public class CheckBox : Control, IFrameTickable
 
     protected override void OnDisposing()
     {
-        _busySpinner.Stop(this);
+        BusySpinner.Stop(this);
         StopAnimation();
         base.OnDisposing();
     }

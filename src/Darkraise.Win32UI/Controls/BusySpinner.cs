@@ -30,7 +30,7 @@ internal sealed class BusySpinner
     /// The registration is tracked on <paramref name="owner"/> rather than here because it is the
     /// owner, not this driver, that the scheduler holds and that detach releases.
     /// </summary>
-    public void Start(Control owner)
+    public static void Start(Control owner)
     {
         if (owner.TickScheduler is null && owner.IsVisualNode && owner.OwnerWindow?.FrameScheduler is { } scheduler)
         {
@@ -40,7 +40,7 @@ internal sealed class BusySpinner
     }
 
     /// <summary>Unregister from the scheduler. A no-op when never started.</summary>
-    public void Stop(Control owner)
+    public static void Stop(Control owner)
     {
         if (owner.TickScheduler is not null)
         {

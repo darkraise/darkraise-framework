@@ -1450,7 +1450,7 @@ public partial class Window : ContainerControl
                     // the active segment — date-time.md's TimePicker/DatePicker keyboard tables).
                     // Alt-held arrow keys arrive here, never as WM_KEYDOWN, so forward a synthetic key
                     // code to the focused control's OnKeyDown chain rather than the raw VK_DOWN.
-                    if (vk == VirtualKeys.Down && _inputRouter.BubbleKeyDown(_inputRouter.FocusedControl, VirtualKeys.AltDown))
+                    if (vk == VirtualKeys.Down && InputRouter.BubbleKeyDown(_inputRouter.FocusedControl, VirtualKeys.AltDown))
                         return IntPtr.Zero;
                     if (DispatchSystemChord(vk, InputState.IsKeyDown(0x11), shift, AltContext(lParam)))
                         return IntPtr.Zero;
@@ -2074,7 +2074,7 @@ public partial class Window : ContainerControl
     /// window's own children — and the arbiter self-guards, so the message arriving at each
     /// top-level window in turn dismisses nothing twice.
     /// </summary>
-    internal void NotifyAppActivationChanged(bool active) => PopupCaptureArbiter.Shared.NotifyAppActivationChanged(active);
+    internal static void NotifyAppActivationChanged(bool active) => PopupCaptureArbiter.Shared.NotifyAppActivationChanged(active);
 
     /// <summary>
     /// <c>WM_CAPTURECHANGED</c>. <paramref name="lostTo"/> names the window that TOOK the capture.
@@ -2288,7 +2288,7 @@ public partial class Window : ContainerControl
             VisualTreeRenderer.Render(this, _d2dContext, w, h);
 
             int hr = rt.EndDraw(out _, out _);
-            if (_d2dManager.CheckDeviceLost(hr))
+            if (D2DRenderTargetManager.CheckDeviceLost(hr))
             {
                 _d2dContext.Dispose();
                 _d2dManager.Recreate();

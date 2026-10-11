@@ -47,7 +47,7 @@ public record struct ListBoxItemContext
     ) => DrawIcon(ctx, kind, x, y, size, Foreground, strokeWidth);
 
     /// <summary>Draw an icon at the given position with explicit color.</summary>
-    public void DrawIcon(
+    public static void DrawIcon(
         IDrawingContext ctx,
         IconKind kind,
         float x,

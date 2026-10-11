@@ -260,7 +260,7 @@ internal sealed class GraphNodeHost : ContainerControl
 
         if (Node.Connectable && showHandles && centreMode)
         {
-            var centre = graph.NodeCentre(Node);
+            var centre = NodeGraph.NodeCentre(Node);
             float ringRadius = graph.CenterGripRadiusFor(Node) * _zoom;
             float cx = (centre.X - Node.X) * _zoom;
             float cy = (centre.Y - Node.Y) * _zoom;

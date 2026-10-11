@@ -1138,7 +1138,7 @@ internal sealed class FileBrowserView : ContainerControl
         }
         // Selected rows paint the translucent SelectionFill tint, not a solid on-color fill, so
         // icon/name/meta keep their rest-state colors regardless of ictx.IsSelected.
-        ictx.DrawIcon(ctx, icon, b.X + pad, iconY, iconSize, iconColor, 1.8f);
+        ListBoxItemContext.DrawIcon(ctx, icon, b.X + pad, iconY, iconSize, iconColor, 1.8f);
 
         var nameColor = ictx.Foreground;
         var metaColor = t.ForegroundMuted;

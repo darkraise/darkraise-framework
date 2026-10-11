@@ -90,7 +90,7 @@ internal sealed class TabOverflowController
     /// Indices of tabs scrolled out of the visible along-axis range. Caller passes the strip's
     /// along-axis start/size — X/Width for a Top strip, Y/Height for a Left strip (isVertical).
     /// </summary>
-    public IReadOnlyList<int> GetHiddenTabIndices(
+    public static IReadOnlyList<int> GetHiddenTabIndices(
         IReadOnlyList<Rectangle> tabBounds,
         int stripAlongStart,
         int stripAlongSize,
@@ -113,7 +113,7 @@ internal sealed class TabOverflowController
     }
 
     // Retained X-axis overload for existing callers/tests that predate the along-axis API.
-    public IReadOnlyList<int> GetHiddenTabIndices(IReadOnlyList<Rectangle> tabBounds, int stripLeft, int stripWidth) =>
+    public static IReadOnlyList<int> GetHiddenTabIndices(IReadOnlyList<Rectangle> tabBounds, int stripLeft, int stripWidth) =>
         GetHiddenTabIndices(tabBounds, stripLeft, stripWidth, isVertical: false);
 
     public bool CanScrollBack => _scrollOffset > 0;
@@ -251,12 +251,12 @@ internal sealed class TabOverflowController
         DrawDownChevron(ctx, rect.X + rect.Width / 2, rect.Y + rect.Height / 2, tokens.Foreground);
     }
 
-    public Rectangle GetMenuChevronRect(Rectangle stripBounds, TabPosition position) =>
+    public static Rectangle GetMenuChevronRect(Rectangle stripBounds, TabPosition position) =>
         position == TabPosition.Top
             ? new Rectangle(stripBounds.X + stripBounds.Width - ChevronSize, stripBounds.Y, ChevronSize, stripBounds.Height)
             : new Rectangle(stripBounds.X, stripBounds.Y + stripBounds.Height - ChevronSize, stripBounds.Width, ChevronSize);
 
-    public bool IsMenuChevronHit(int x, int y, Rectangle stripBounds, TabPosition position)
+    public static bool IsMenuChevronHit(int x, int y, Rectangle stripBounds, TabPosition position)
     {
         var r = GetMenuChevronRect(stripBounds, position);
         return x >= r.X && x < r.X + r.Width && y >= r.Y && y < r.Y + r.Height;

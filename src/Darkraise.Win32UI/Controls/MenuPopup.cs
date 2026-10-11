@@ -475,7 +475,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
             OnPaint(paintArgs);
 
             int hr = rt.EndDraw(out _, out _);
-            if (_d2dManager.CheckDeviceLost(hr))
+            if (D2DRenderTargetManager.CheckDeviceLost(hr))
             {
                 _d2dContext.Dispose();
                 _d2dManager.Recreate();

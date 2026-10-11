@@ -990,7 +990,7 @@ public partial class TabControl : ContainerControl, IScrollable
     private IReadOnlyList<int> GetHiddenTabIndices(Rectangle stripBounds)
     {
         bool isVertical = Position == TabPosition.Left;
-        return _overflow.GetHiddenTabIndices(
+        return TabOverflowController.GetHiddenTabIndices(
             _lastLayout.TabBounds,
             isVertical ? stripBounds.Y : stripBounds.X,
             isVertical ? stripBounds.Height : stripBounds.Width,
@@ -1015,7 +1015,7 @@ public partial class TabControl : ContainerControl, IScrollable
         if (OverflowMenuInvokedForTests is not null)
             return;
 
-        var chevronRect = _overflow.GetMenuChevronRect(stripBounds, Position);
+        var chevronRect = TabOverflowController.GetMenuChevronRect(stripBounds, Position);
 
         // Chevron top-left in window-client coords (walk up to the owning Window).
         int ax = chevronRect.X;

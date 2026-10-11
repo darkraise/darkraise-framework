@@ -163,7 +163,7 @@ public class AdornedInput : Panel
     )]
     private void ApplyAffixInset()
     {
-        int inset = _input.InnerTextPadding;
+        int inset = TextBox.InnerTextPadding;
         Padding = new Padding(_prefix is null ? 0 : inset, 0, _suffix is null || _suffixFillsEdge ? 0 : inset, 0);
     }
 

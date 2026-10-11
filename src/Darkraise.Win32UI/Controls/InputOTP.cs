@@ -117,9 +117,9 @@ public class InputOTP : Control, IFrameTickable
                 return;
             _isBusy = value;
             if (value)
-                _busySpinner.Start(this);
+                BusySpinner.Start(this);
             else
-                _busySpinner.Stop(this);
+                BusySpinner.Stop(this);
             Invalidate();
             RequestHostLayout(); // the status row below the slots changes the measured height
         }
@@ -201,7 +201,7 @@ public class InputOTP : Control, IFrameTickable
 
     protected override void OnDisposing()
     {
-        _busySpinner.Stop(this);
+        BusySpinner.Stop(this);
         OwnerWindow?.UnregisterCaretBlinker(this);
         base.OnDisposing();
     }
@@ -212,7 +212,7 @@ public class InputOTP : Control, IFrameTickable
         // Visual-node controls have no HWND to trigger registration earlier — lazily register the
         // first time OwnerWindow/FrameScheduler become available (Button's busy hook).
         if (_isBusy)
-            _busySpinner.Start(this);
+            BusySpinner.Start(this);
     }
 
     void IFrameTickable.OnFrameTick(float deltaMs)

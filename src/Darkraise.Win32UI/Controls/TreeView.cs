@@ -40,7 +40,7 @@ public record struct TreeViewItemContext
         DrawIcon(ctx, kind, x, y, size, color, strokeWidth);
     }
 
-    public void DrawIcon(
+    public static void DrawIcon(
         IDrawingContext ctx,
         IconKind kind,
         float x,

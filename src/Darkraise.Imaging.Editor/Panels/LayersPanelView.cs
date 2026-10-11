@@ -768,7 +768,7 @@ public static class LayersPanelView
             else
             {
                 var kind = row.Info.IsGroup ? IconKind.Folder : IconKind.Image;
-                itemCtx.DrawIcon(ctx, kind, layerRect.X, layerRect.Y, layerRect.Width, tokens.ForegroundMuted);
+                TreeViewItemContext.DrawIcon(ctx, kind, layerRect.X, layerRect.Y, layerRect.Width, tokens.ForegroundMuted);
             }
 
             if (hasMask)
@@ -789,14 +789,28 @@ public static class LayersPanelView
                 }
                 else
                 {
-                    itemCtx.DrawIcon(ctx, IconKind.Image, maskRect.X, maskRect.Y, maskRect.Width, tokens.ForegroundMuted);
+                    TreeViewItemContext.DrawIcon(
+                        ctx,
+                        IconKind.Image,
+                        maskRect.X,
+                        maskRect.Y,
+                        maskRect.Width,
+                        tokens.ForegroundMuted
+                    );
                 }
 
                 if (!row.Info.MaskEnabled)
                 {
                     // The ONLY signal a disabled mask gets: MaskSampling.TileCache.Coverage8 returns 255
                     // while disabled, so the thumbnail alone renders identically to a reveal-all mask.
-                    itemCtx.DrawIcon(ctx, IconKind.Ban, maskRect.X, maskRect.Y, maskRect.Width, tokens.Destructive.Base);
+                    TreeViewItemContext.DrawIcon(
+                        ctx,
+                        IconKind.Ban,
+                        maskRect.X,
+                        maskRect.Y,
+                        maskRect.Width,
+                        tokens.Destructive.Base
+                    );
                 }
             }
 
@@ -809,7 +823,7 @@ public static class LayersPanelView
             // Drawn into the rectangle, then the SAME rectangle is handed to the tree as the eye's hit
             // zone. One computation, two uses: a click cannot land where the eye is not, and moving
             // the eye moves its target with it.
-            itemCtx.DrawIcon(
+            TreeViewItemContext.DrawIcon(
                 ctx,
                 row.IsVisible ? IconKind.Eye : IconKind.EyeOff,
                 eye.X,
@@ -823,7 +837,7 @@ public static class LayersPanelView
             if (row.Info.Locks != LayerLocks.None)
             {
                 trailingRight -= glyphSize + gap;
-                itemCtx.DrawIcon(ctx, IconKind.Lock, trailingRight, glyphY, glyphSize, tokens.ForegroundMuted);
+                TreeViewItemContext.DrawIcon(ctx, IconKind.Lock, trailingRight, glyphY, glyphSize, tokens.ForegroundMuted);
             }
 
             // FR-UI-05's effect badge. LayerRowInfo.HasEffects has been computed for every row since
@@ -834,7 +848,7 @@ public static class LayersPanelView
             if (row.Info.HasEffects)
             {
                 trailingRight -= glyphSize + gap;
-                itemCtx.DrawIcon(ctx, IconKind.Sparkles, trailingRight, glyphY, glyphSize, tokens.ForegroundMuted);
+                TreeViewItemContext.DrawIcon(ctx, IconKind.Sparkles, trailingRight, glyphY, glyphSize, tokens.ForegroundMuted);
                 _tree.RecordEffectBadgeRect(id, new Rectangle((int)trailingRight, (int)glyphY, GlyphSize, GlyphSize));
             }
 

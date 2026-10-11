@@ -2,7 +2,7 @@ namespace Darkraise.Win32UI.Controls;
 
 public partial class NodeGraph
 {
-    internal bool InPerimeterBandForTests(GraphNode node, GraphPoint p) => InPerimeterBand(node, p);
+    internal static bool InPerimeterBandForTests(GraphNode node, GraphPoint p) => InPerimeterBand(node, p);
 
     internal GraphHandle? PerimeterBandGripAtForTests(GraphNode node, float screenX, float screenY) =>
         PerimeterBandGripAt(node, screenX, screenY);
@@ -14,7 +14,7 @@ public partial class NodeGraph
     /// nearly all of them, and an accepted approximation on concave art shapes where "N units inside
     /// the outline" has no single meaning anyway.
     /// </summary>
-    internal bool InPerimeterBand(GraphNode node, GraphPoint p)
+    internal static bool InPerimeterBand(GraphNode node, GraphPoint p)
     {
         float w = node.EffectiveWidth;
         float h = node.EffectiveHeight;
