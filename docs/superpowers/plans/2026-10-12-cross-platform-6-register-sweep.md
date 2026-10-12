@@ -12,6 +12,8 @@
 
 **Execution:** subagent — `claude --model sonnet --effort high` — the plan runs parallel waves (spec §7), which only the subagent controller can do; no task is heavy.
 
+**Plan review:** 2026-10-12 — dr-superpowers:judge-opus — executability 14 / coherence 17 / coverage 17 / assumptions 16 (round 2)
+
 **Parallelism:** waves — 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8-9 | 10 | 11-12 | 13 | 14-16 | 17-19 | 20-22 | 23-25 | 26 | 27 | 28
 
 **Integration check:** `bash tools/build.sh && bash tools/test.sh --project core,win32ui --exclude-trait Category=Corpus`
@@ -34,7 +36,7 @@
   - `WTEST <text>`: the same as `CTEST` for `tests/Darkraise.Win32UI.Tests/bin/Debug/net10.0-windows/Darkraise.Win32UI.Tests.exe`.
   - Lane B (Tasks 19 and 23) also builds and runs the benchmark runner exactly as its steps say.
   - Task 10 runs alone in its wave (its subject is `tools/test.sh`), so it may run `tools/test.sh` from its worktree.
-- **How lane tests stay apart:** each lane builds in its own worktree without build servers, and every temporary file or directory a new test creates has a fresh GUID in its name. A test that fails because a machine-wide resource is busy (the clipboard, a global hotkey, the foreground window) is run once more alone; if it passes alone, the report notes a concurrent-run collision and the task continues. A lane worktree may lack the Git LFS corpus, so no lane runs a `Category=Corpus` class.
+- **How lane tests stay apart:** each lane builds in its own worktree without build servers, and every temporary file or directory a new test creates has a fresh GUID in its name. A test that fails because a machine-wide resource is busy (the clipboard, a global hotkey, the foreground window) is run once more alone; if it passes alone, the report notes a concurrent-run collision and the task continues. A lane worktree may lack the Git LFS corpus, so no lane runs a `Category=Corpus` class. Until Task 22 (row 78) lands, a `Formats` test that fails in a lane's run may be the known fault-channel race (`FaultChannelIsolationTests` arms an unscoped `save.temp-write` fault): rerun the failing test once; if it passes, the report notes the race and the task continues (spec §7).
 - **Tests never create a real popup or window HWND**; use the existing `*ForTest` seams. Theme tests carry `[Collection("ThemeManager")]`.
 - **TDD:** every step that says "red first" runs the new test before the fix and pastes the failing line into the task report. A test that pins existing behaviour is checked red by the mutation its task names, applied, run and reverted, with both outputs in the report.
 - **Suppressions:** Tasks 3 and 7 add `NoWarn $(NoWarn);CA1707;CA1861` to their project, exactly as `Darkraise.Imaging.Editor.Tests.csproj` has it. No task adds any other `[SuppressMessage]`, `#pragma warning disable`, `NoWarn` entry or `.editorconfig` line.
@@ -78,7 +80,7 @@
 - `ExportService.EstimateSizeAsync` caches per revision and settings (`ExportService.cs:85`), so each timed estimate run in Task 19 uses a fresh engine and document.
 - `UiThreadWatchdog.Start` and `Stop` are called only by `UiThreadWatchdogTests` (`rg`, 2026-10-12), so the timeout change needs no collection.
 - darkfoto lists every bench row by id in `DfverifyCommandTests.BenchRows_IncludeEveryShippedRowId` and requires the lists to match both targets files in `BenchRows_CoverEveryTargetInBothFiles` (`DF/tests/Darkfoto.App.Tests/DfverifyCommandTests.cs:33-95`).
-- Benchmark targets set in Tasks 19 and 23 are measured on `DEV-WINDOWS` while other lanes may be building. They gate only on the reference machine (`targets/imaging-benchmarks.json` `reference`), so their headroom follows `open.jpeg24`'s ratio, measured value times 3.6.
+- Benchmark targets set in Tasks 19 and 23 gate only on the reference machine (`targets/imaging-benchmarks.json` `reference`). Spec §4.3 gives them `open.jpeg24`'s headroom: its target over its measured median. No fixed ratio is recorded (`docs/superpowers/notes/2026-10-08-imaging-4-3-checkpoint.md` shows medians of 288 and 325 ms against 1000, ratios 3.5 and 3.1), so each task measures `open.jpeg24` in the same run as its own rows and computes R = 1000 / that median. The run shares the machine with other lanes, and measuring both in one run puts the same load on both, so R absorbs it. `open.jpeg24` writes its own synthetic JPEG to the temp folder (`OpenJpeg24BenchRow.cs`), so a worktree without the LFS corpus can run it.
 - unverified — Task 18 verifies it: each of the six compositing paths creates a text layout after the document is built (none is served from a cache filled by `AddLayerCommand`).
 
 ## Task index
@@ -147,7 +149,8 @@ git switch master && git switch -c feat/cross-platform-6-sweep
 ```bash
 cd /c/Repositories/Personal/darkraise-framework
 rm -rf tests/Darkraise.Tests/bin/Debug/net10.0-windows tests/Darkraise.Tests/bin/Release/net10.0-windows
-find tests -path '*/bin/*' -type d -name bin | head   # expected: prints nothing
+test ! -e tests/Darkraise.Tests/bin/Debug/net10.0-windows && test ! -e tests/Darkraise.Tests/bin/Release/net10.0-windows && echo gone   # expected: gone
+find tests -path '*/bin/*' -type d -name bin | head   # expected: prints nothing (no nested bin folders)
 ```
 
 - [ ] **Step 5: No commit** — nothing tracked changed. Report the baseline lines.
@@ -157,7 +160,7 @@ find tests -path '*/bin/*' -type d -name bin | head   # expected: prints nothing
 ### Task 2: Darkraise.Tests: indexers, dispose and sealing
 
 **Files:**
-- Modify: the `tests/Darkraise.Tests/**` files the inventory lists for `CA1826`, `CA1816`, `CA1859` and `CA1852` (40 sites)
+- Modify: the `tests/Darkraise.Tests/**` files the inventory lists for `CA1826`, `CA1816`, `CA1859` and `CA1852` (41 sites)
 
 **Interfaces:**
 - Consumes: none
@@ -192,7 +195,7 @@ timeout 900 dotnet build tests/Darkraise.Tests/Darkraise.Tests.csproj --no-incre
 dotnet build-server shutdown
 ```
 
-Expected: `0`. Then `TEST core`. Expected: `core: passed` with the C1 total.
+Expected: `0`. Then `TEST core`. Expected: `core: passed` (this total leaves out the corpus classes, so it is not compared with C1; Task 7 compares the totals).
 
 - [ ] **Step 4: Format and commit**
 
@@ -252,7 +255,7 @@ Then `rg -n "VerificationHooksCollection\b" tests/Darkraise.Tests` and replace e
     <NoWarn>$(NoWarn);CA1707;CA1861</NoWarn>
 ```
 
-- [ ] **Step 4: Build and test** — `timeout 900 dotnet build tests/Darkraise.Tests/Darkraise.Tests.csproj --no-incremental -nologo -v q 2>&1 | grep -E ": (error|warning) " | sed -E 's/ \[[^]]*\]$//' | awk '!s[$0]++'; dotnet build-server shutdown`. Expected: prints nothing. Then `TEST core`. Expected: `core: passed`, same total as C1.
+- [ ] **Step 4: Build and test** — `timeout 900 dotnet build tests/Darkraise.Tests/Darkraise.Tests.csproj --no-incremental -nologo -v q 2>&1 | grep -E ": (error|warning) " | sed -E 's/ \[[^]]*\]$//' | awk '!s[$0]++'; dotnet build-server shutdown`. Expected: prints nothing. Then `TEST core`. Expected: `core: passed` (not compared with C1: `TEST` leaves out the corpus classes).
 
 - [ ] **Step 5: Format and commit**
 
@@ -267,7 +270,7 @@ git commit -m "build(tests): make Darkraise.Tests build strict"
 ### Task 4: Darkraise.Win32UI.Tests: culture and string rules
 
 **Files:**
-- Modify: the `tests/Darkraise.Win32UI.Tests/**` files the inventory lists for `CA1305`, `CA1310`, `CA1304`, `CA1311`, `CA1865`, `CA1866` and `CA1845` (65 sites)
+- Modify: the `tests/Darkraise.Win32UI.Tests/**` files the inventory lists for `CA1305`, `CA1310`, `CA1304`, `CA1311`, `CA1865`, `CA1866` and `CA1845` (63 sites)
 
 **Interfaces:**
 - Consumes: none
@@ -279,7 +282,7 @@ git commit -m "build(tests): make Darkraise.Tests build strict"
 **Implementer:** dr-superpowers:impl-sonnet-medium
 **Evaluation:** files 2 - spec 1 - coupling 0 - risk 1 = 4
 
-- [ ] **Step 1: List the sites** — `rg '^tests/Darkraise\.Win32UI\.Tests/.*warning (CA1305|CA1310|CA1304|CA1311|CA1865|CA1866|CA1845)' docs/superpowers/notes/2026-10-12-cross-platform-6-test-warning-inventory.txt`. Expected: 64 lines.
+- [ ] **Step 1: List the sites** — `rg '^tests/Darkraise\.Win32UI\.Tests/.*warning (CA1305|CA1310|CA1304|CA1311|CA1865|CA1866|CA1845)' docs/superpowers/notes/2026-10-12-cross-platform-6-test-warning-inventory.txt`. Expected: 63 lines (`CA1305` 53, `CA1310` 4, `CA1845` 2, `CA1304`, `CA1311`, `CA1865` and `CA1866` 1 each).
 
 - [ ] **Step 2: Apply the culture rule at each site.** Text a test compares with a literal, builds a key from, or parses is machine text. It gets `CultureInfo.InvariantCulture`, `StringComparison.Ordinal`, or `ToUpperInvariant()`/`ToLowerInvariant()` (`CA1304`/`CA1311`). Text a test shows a person, or a test whose subject is the current culture, gets `CultureInfo.CurrentCulture`. Recipes:
   - `CA1305` (`IFormatProvider`): `x.ToString()` becomes `x.ToString(CultureInfo.InvariantCulture)`; `string.Format(fmt, ...)` becomes `string.Format(CultureInfo.InvariantCulture, fmt, ...)`. An interpolated string passed where a `string` is expected becomes `string.Create(CultureInfo.InvariantCulture, $"...")`. `int.Parse(s)` becomes `int.Parse(s, CultureInfo.InvariantCulture)`. A `StringBuilder.Append($"...")` becomes `.Append(CultureInfo.InvariantCulture, $"...")`.
@@ -296,7 +299,7 @@ timeout 900 dotnet build tests/Darkraise.Win32UI.Tests/Darkraise.Win32UI.Tests.c
 dotnet build-server shutdown
 ```
 
-Expected: `0`. Then `TEST win32ui`. Expected: `win32ui: passed`, same total as C1.
+Expected: `0`. Then `TEST win32ui`. Expected: `win32ui: passed` (not compared with C1: `TEST` leaves out the corpus classes).
 
 - [ ] **Step 4: Format and commit** — `git status --short | awk '{print $NF}' | grep '\.cs$' | xargs -r csharpier format`, `git add tests/Darkraise.Win32UI.Tests`, `git commit -m "test(win32ui): name the culture in test strings"`.
 
@@ -667,6 +670,8 @@ In `DirectWriteTextBackendTests.cs`:
 This guard has no test: a COM reference count is not observable from a test (spec §11 item 7).
 
 - [ ] **Step 6: Run the tests** — `WBUILD`, `WTEST Imaging.Windows`, then `WTEST Imaging.Text`. Expected: `failed: 0` both.
+
+- [ ] **Step 6a: Check the second dispose by mutation.** In `WindowsImageCodecs.Dispose`, delete the two lines `if (_disposed)` / `return;`, then `WBUILD` and `WTEST Dispose_Twice_DoesNotThrow`. If it fails (the second `FinalRelease` throws or crashes the run), the test guards the flag: paste the red output. If it passes, `ComObject.FinalRelease` tolerates a second call, so no test can see whether the factory was reached twice: say so in the report, and the flag ships as a guard like Step 5's (spec §11 item 7). Restore the two lines and rerun `WTEST Imaging.Windows` to `failed: 0`.
 
 - [ ] **Step 7: Format and commit** — csharpier (ignore-path form); `git add src/Darkraise.Win32UI/Imaging tests/Darkraise.Win32UI.Tests/Imaging/Windows`; `git commit -m "fix(imaging): refuse WIC and DirectWrite after dispose"`.
 
@@ -1051,7 +1056,11 @@ In `WindowsImagingTests.cs`:
 
 - [ ] **Step 2: Run them** — `WBUILD`, `WTEST Imaging.Windows`. Expected: `failed: 0`. These pin existing behaviour.
 
-- [ ] **Step 3: Check by mutation.** In `DirectWriteTextLayout.ResolveTransform`, make the first line `return null;`. `WTEST ATranslation_MovesTheInk` fails. Revert. In `WindowsImaging.UseWindowsImaging`, change `Text = options.Text ?? Text` to `Text = Text`. `WTEST UseWindowsImaging_KeepsAHostsTextBackend` fails. Revert, and rerun `WTEST Imaging.Windows` to `failed: 0`. Paste the outputs into the report.
+- [ ] **Step 3: Check by mutation.** In `DirectWriteTextLayout.ResolveTransform`, make the first line `return null;`. `WTEST ATranslation_MovesTheInk` fails. Revert. In `WindowsImaging.UseWindowsImaging`, change `Text = options.Text ?? Text` to `Text = Text`. `WTEST UseWindowsImaging_KeepsAHostsTextBackend` fails. Revert. Then the other two, each run with `WBUILD` first and reverted after:
+  - In `DirectWriteTextLayout.ClusterBoundaries`, change the `return [0];` under `if (count == 0)` to `return [];`. `WTEST ClusterBoundaries_OfEmptyText` fails. If it passes, DirectWrite reported a cluster for empty text and the loop builds the result: mutate `var bounds = new int[count + 1];` to `new int[count]` instead (the trailing boundary is lost), and say which branch the test reaches in the report.
+  - In `WindowsImageCodecs.ReadBlocks`, change `if (format is not (FileFormat.Jpeg or FileFormat.Tiff))` to `if (format is not FileFormat.Tiff)`. `WTEST Decode_AJpegCarryingExif` fails on `Blocks.Exif`. Revert. In `ExtractCarrier`, change `if (!decoder.ReadFrameMetadata<bool>(file, WicMetadata.HasAnyBlocks))` to `if (decoder.ReadFrameMetadata<bool>(file, WicMetadata.HasAnyBlocks))`. The same test fails on `MetadataCarrier`. Revert.
+
+  Rerun `WTEST Imaging.Windows` to `failed: 0`. Paste every output into the report.
 
 - [ ] **Step 4: Format and commit** — csharpier (ignore-path form); `git add tests/Darkraise.Win32UI.Tests/Imaging/Windows`; `git commit -m "test(imaging): cover DirectWrite and WIC backend gaps"`.
 
@@ -1296,8 +1305,13 @@ In `StartInnerTask`, make the first statement inside the `Task.Run` lambda (befo
             return;
         _disposed = true;
 
+        // Not StopScript: it returns early after _disposed is set.
         if (IsRunning)
-            StopScript();
+        {
+            if (_interruptionTokenSource.IsPaused)
+                ResumeScript();
+            _interruptionTokenSource.Cancel();
+        }
         WaitForBody();
 
         _triggers.Dispose();
@@ -1546,7 +1560,7 @@ In the rest of the method, the reference uses the tight source: `TileSurface.Cre
 
 - [ ] **Step 3: Run them** — `CBUILD`, `CTEST TileRasterSinkOrientationTests`, `WBUILD`, `WTEST SystemCodecOpenTests`. Expected: `failed: 0` both.
 
-- [ ] **Step 4: Check by mutation.** In `src/Darkraise/Imaging/Formats/Ingest/TileRasterSink.WriteRows`, the band copy reads `pixels.Slice(row * stride, _stride)`; change it to `pixels.Slice(row * _stride, _stride)`. `CTEST TileRasterSinkOrientationTests` then fails on the padded rows. Revert and rerun. Paste both outputs into the report. The task commits no change to `TileRasterSink.cs`.
+- [ ] **Step 4: Check by mutation.** In `src/Darkraise/Imaging/Formats/Ingest/TileRasterSink.WriteRows`, the band copy reads `pixels.Slice(row * stride, _stride)`; change it to `pixels.Slice(row * _stride, _stride)`. `CTEST TileRasterSinkOrientationTests` then fails on the padded rows. Revert and rerun. Then, in `DocumentManager.DecodeToSurfaceAsync` (`src/Darkraise/Imaging/Formats/DocumentManager.Open.cs`), change `throw new CodecUnavailableException($"No decoder is available for {probe.Format} in this build.");` to `throw new FileFormatException($"No decoder is available for {probe.Format} in this build.");`. `WBUILD` and `WTEST SystemCodecOpenTests`: both refusal tests fail, because `Assert.ThrowsAsync` demands the exact type. Revert, `WBUILD`, and rerun to `failed: 0`. Paste both outputs into the report. The task commits no change to `TileRasterSink.cs`.
 
 - [ ] **Step 5: Format and commit** — csharpier (ignore-path form); `git add tests/Darkraise.Tests/Imaging/Formats/TileRasterSinkOrientationTests.cs tests/Darkraise.Win32UI.Tests/Imaging/Formats/SystemCodecOpenTests.cs`; `git commit -m "test(imaging): cover padded and wide oriented ingest"`.
 
@@ -1631,7 +1645,7 @@ with its `coverResource.MimeType = ...;` line deleted. `Format.Constants.Default
 
 - [ ] **Step 6: Format and commit** — csharpier (ignore-path form); `git add src/Darkraise/Text/Epub`; `git commit -m "fix(epub): require the members of EpubFile"`.
 
-`Href`'s constructor keeps its `string?` parameter (spec §11 item 10); the task changes nothing there.
+The internal `Href` class (`src/Darkraise/Text/Epub/Misc/Href.cs`, not `EpubFile.Href`) keeps its constructor's `string?` parameter (spec §11 item 10); the task changes nothing in that file.
 
 ---
 
@@ -2033,10 +2047,10 @@ public sealed class ExportEstimateLatencyBenchRow : BenchRow
 
 ```bash
 timeout 1200 dotnet build tests/Darkraise.Imaging.Benchmarks.Runner/Darkraise.Imaging.Benchmarks.Runner.csproj -c Release --disable-build-servers -v q -nologo
-timeout 1800 tests/Darkraise.Imaging.Benchmarks.Runner/bin/Release/net10.0-windows/imaging-bench.exe bench export.estimate.ms
+timeout 1800 tests/Darkraise.Imaging.Benchmarks.Runner/bin/Release/net10.0-windows/imaging-bench.exe bench export.estimate.ms open.jpeg24
 ```
 
-Read the row's measured median M (ms). Set the JSON target to M × 3.6 rounded up to the next 50, which is `open.jpeg24`'s headroom ratio, and paste the run's output into the report. Rerun `WTEST BenchmarkHarness` (expected `failed: 0`).
+Read the medians: M for `export.estimate.ms` and J for `open.jpeg24` (ms). Compute R = 1000 / J, `open.jpeg24`'s headroom ratio (its target is 1000). Set the JSON target to M × R rounded up to the next 50. Paste the run's output, J, R and the target into the report. Rerun `WTEST BenchmarkHarness` (expected `failed: 0`).
 
 - [ ] **Step 7: Format and commit** — csharpier (ignore-path form); `git add tests/Darkraise.Imaging.Benchmarks tests/Darkraise.Win32UI.Tests/Imaging/Benchmarks`; `git commit -m "feat(bench): time the export size estimate"`.
 
@@ -2180,7 +2194,14 @@ Add `using System.Runtime.InteropServices;`. `TextStyle` is a record, so `with` 
 
 - [ ] **Step 2: Run them** — `CBUILD`, `CTEST FakeTextBackendTests`. Expected: `failed: 0`. If a metric differs only in the last floating-point digit, compare with `Assert.Equal(expected, actual, precision: 9)` per component, and paste the difference into the report.
 
-- [ ] **Step 3: Check by mutation.** In `tests/Darkraise.Imaging.Testing/FakeTextBackend.cs`, change `WriteWide`'s `* 257` to `* 256`: the 16-bit test fails. Change `if (x > 0 && x + advance > wrapAt)` to `if (false)`: the wrap test fails. Revert both and rerun. Paste the outputs. The task commits no change to `FakeTextBackend.cs`.
+- [ ] **Step 3: Check by mutation.** In `tests/Darkraise.Imaging.Testing/FakeTextBackend.cs`, make one change at a time, run `CBUILD` and `CTEST FakeTextBackendTests` after each, and revert it before the next. The project sets `TreatWarningsAsErrors`, so each mutated condition stays non-constant (an `if (false)` would raise CS0162 and fail the build):
+  - `WriteWide`'s `* 257` becomes `* 256`: the 16-bit test fails.
+  - `if (x > 0 && x + advance > wrapAt)` becomes `if (x < 0 && x + advance > wrapAt)`: the wrap test fails.
+  - The line-break test `if (element is "\r\n" or "\n" or "\r")` becomes `if (element.Length < 0)`: both rows of `ALineBreak_StartsTheNextLine` fail.
+  - In `HitTestTextRange`, add `break;` after `rects.Add(new RectD(x0, line.Y, x1 - x0, _lineHeight));`: `HitTestTextRange_GivesOneRectPerLine` fails.
+  - In `Cover`, `Matrix3x2D.Scale(scale, scale) * _content.Transform` becomes `Matrix3x2D.Scale(scale, scale)`: `AContentTransform_MapsTheBoxes` fails.
+
+  Rerun to `failed: 0` at the end. Paste the outputs. The task commits no change to `FakeTextBackend.cs`.
 
 - [ ] **Step 4: Format and commit** — csharpier (ignore-path form); `git add tests/Darkraise.Tests/Imaging/Text/FakeTextBackendTests.cs`; `git commit -m "test(imaging): cover the fake text backend's rules"`.
 
@@ -2423,7 +2444,7 @@ public sealed class ExportPng24BenchRow : BenchRow
 
 - [ ] **Step 5: Run the tests** — `WBUILD`, `WTEST BenchmarkHarness`. Expected: `failed: 0`.
 
-- [ ] **Step 6: Measure and set the targets** — the Task 19 Step 6 build, then `timeout 3600 tests/Darkraise.Imaging.Benchmarks.Runner/bin/Release/net10.0-windows/imaging-bench.exe bench open.png24 export.png24`. Set each target to its median × 3.6, rounded up to the next 50. Paste the output, then rerun `WTEST BenchmarkHarness` (expected `failed: 0`).
+- [ ] **Step 6: Measure and set the targets** — the Task 19 Step 6 build, then `timeout 3600 tests/Darkraise.Imaging.Benchmarks.Runner/bin/Release/net10.0-windows/imaging-bench.exe bench open.png24 export.png24 open.jpeg24`. Compute R = 1000 / the `open.jpeg24` median (its headroom ratio; its target is 1000) and set each new row's target to its median × R, rounded up to the next 50. Paste the output, R and both targets, then rerun `WTEST BenchmarkHarness` (expected `failed: 0`).
 
 - [ ] **Step 7: Format and commit** — csharpier (ignore-path form); `git add tests/Darkraise.Imaging.Benchmarks tests/Darkraise.Win32UI.Tests/Imaging/Benchmarks`; `git commit -m "feat(bench): gate PNG open and export time"`.
 
@@ -2588,12 +2609,15 @@ public class FormatReaderFallbackTests
     }
 ```
 
-`TestCulture.RunUnderGerman` sets the negative sign to `~`, so a culture-sensitive `ToString()` would write `~1`. If `FileDiff` is in another namespace, add the using the compiler names.
+`TestCulture.RunUnderGerman` (`tests/Darkraise.Tests/TestCulture.cs`) clones `de-DE` and sets its negative sign to `~`, so a culture-sensitive `ToString()` would write `~1`. The spec names `tr-TR`, whose negative sign is `-`, so it could not catch the regression; the helper the project already uses can. If `FileDiff` is in another namespace, add the using the compiler names.
 
 - [ ] **Step 4: Run them** — `CBUILD`, `CTEST FormatReaderFallbackTests`, `CTEST HtmlCollectionConcurrencyTests`, `CTEST ModComparatorTests`. Expected: `failed: 0`.
 
 - [ ] **Step 5: Check by mutation**, reverting each change and pasting each red output:
-  - In `NcxReader.Read`, delete the `?? []` after the `Meta` expression: `NcxReader_WithoutAHead_HasNoMeta` fails.
+  - In `NcxReader.Read`, change the `?? []` after the `Meta` expression to `?? null!`: `NcxReader_WithoutAHead_HasNoMeta` fails. (Deleting `?? []` does not build: the members are non-nullable, and CS8601 is an error under `TreatWarningsAsErrors`.)
+  - In `NavReader.Read`, change the `?? []` that ends the `Navs =` expression to `?? null!`: `NavReader_WithoutABody_HasNoNavs` fails.
+  - In `OcfReader.Read`, change the `?? []` that ends the `RootFiles =` expression to `?? null!`: `OcfReader_WithoutRootfiles_HasNoRootFiles` fails.
+  - In `HtmlAttributeCollection.Add(string name, string value)`, remove the `_lock.Enter()`/`Exit()` pair, keeping the body: `AttributeCollection_...` fails or throws. A race may not show on one run: run it up to five times and paste the first red.
   - In `HtmlNodeCollection.Add`, remove the `_lock.Enter()`/`Exit()` pair, keeping the body: `NodeCollection_...` fails or throws.
   - In `ModComparator.CompareModuleInfo`, drop `CultureInfo.InvariantCulture` from the two `NoNormalResources` `ToString` calls: the culture test fails.
 
@@ -2727,10 +2751,13 @@ Write the `Breaking:` bullet among the existing Breaking bullets, at the end of 
 
 - [ ] **Step 2: Look at the demo's Image page** — `bash tools/capture.sh --mode dark,light "Image"`. Open both PNGs with the Read tool and confirm the image area shows the orange `#EA580C` tile in both modes. If the page label differs, list the labels with `bash tools/capture.sh --help` and use the one holding `MediaDemos`' image section.
 
-- [ ] **Step 3: Write the acceptance note** — `docs/superpowers/notes/2026-10-12-cross-platform-6-acceptance.md`, with the build line, the three suite totals against C1, the orphan check, the capture paths and what they show, and the benchmark targets set in Tasks 19 and 23.
+- [ ] **Step 2a: Run the benchmark and darkfoto checks (spec §8 item 4)** — `bash tools/bench-imaging.sh export.estimate.ms open.png24 export.png24`. Expected: three rows, each with a nonzero median. Then (darkfoto's `global.json` selects the Microsoft Testing Platform runner, so options follow `--`) `cd /c/Repositories/Personal/darkfoto && timeout 1800 dotnet test --project tests/Darkfoto.App.Tests -- --filter-class "*DfverifyCommandTests" --filter-class "*SpikeRowTests"; dotnet build-server shutdown; cd /c/Repositories/Personal/darkraise-framework`. Expected: every test passes.
+
+- [ ] **Step 3: Write the acceptance note** — `docs/superpowers/notes/2026-10-12-cross-platform-6-acceptance.md`, with the build line, the three suite totals against C1, the orphan check, the capture paths and what they show, the Step 2a outputs, and the benchmark targets set in Tasks 19 and 23.
 
 - [ ] **Step 4: Update the register** with `bash C:/Users/Darkraise/.claude-alt2/plugins/cache/darkraise/dr-superpowers/1.34.1/scripts/register set docs/superpowers/registers/2026-10-09-cross-platform.md <id> <state> --note "<note>"`:
   - Rows 14, 15, 17, 31, 32, 33, 36, 39, 40, 43, 45, 46, 49, 52, 53, 54, 57, 58, 65, 66, 67, 68, 69, 70, 71, 77, 78, 80, 81, 82, 83, 89, 90, 99, 100 and 101 become `done`, each note naming its commit.
+  - Row 36 also gets `--acceptance "the export.estimate.ms row reports a nonzero latency that moves when export cost moves (spec 6 §4.3)"` in the same `register set` call.
   - Row 13 becomes `done` with the note "stale output under the old net10.0-windows folder; deleted, no project copies bin".
   - Row 79 becomes `done` with "ParallelismCap.cs is deleted".
   - Row 51 stays `open` with the note "walk and grey16 fixed in <commit>; Difference still ignores EXIF, XMP and orientation (WIC's DecodeToSink returns no metadata)".
