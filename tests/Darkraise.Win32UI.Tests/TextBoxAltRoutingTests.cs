@@ -31,7 +31,7 @@ public class TextBoxAltRoutingTests
         var (window, router) = Wire();
 
         Assert.True(TextBox.RouteSystemKey(window, NativeConstants.WM_SYSKEYDOWN, Alt, (IntPtr)0x20380001));
-        Assert.True(TextBox.RouteSystemKey(window, NativeConstants.WM_KEYUP, Alt, (IntPtr)0xC0380001L));
+        Assert.True(TextBox.RouteSystemKey(window, NativeConstants.WM_KEYUP, Alt, unchecked((IntPtr)0xC0380001L)));
 
         Assert.True(router.IsMenuBarActive);
     }
@@ -42,7 +42,7 @@ public class TextBoxAltRoutingTests
         var (window, router) = Wire();
         TextBox.RouteSystemKey(window, NativeConstants.WM_SYSKEYDOWN, Alt, (IntPtr)0x20380001);
 
-        Assert.True(TextBox.RouteSystemKey(window, NativeConstants.WM_SYSKEYUP, Alt, (IntPtr)0xC0380001L));
+        Assert.True(TextBox.RouteSystemKey(window, NativeConstants.WM_SYSKEYUP, Alt, unchecked((IntPtr)0xC0380001L)));
 
         Assert.True(router.IsMenuBarActive);
     }
@@ -56,7 +56,7 @@ public class TextBoxAltRoutingTests
         Assert.False(TextBox.RouteSystemKey(window, NativeConstants.WM_SYSKEYDOWN, KeyF, (IntPtr)0x20210001));
 
         Assert.False(router.IsAltArmedForTest);
-        Assert.False(TextBox.RouteSystemKey(window, NativeConstants.WM_KEYUP, Alt, (IntPtr)0xC0380001L));
+        Assert.False(TextBox.RouteSystemKey(window, NativeConstants.WM_KEYUP, Alt, unchecked((IntPtr)0xC0380001L)));
         Assert.False(router.IsMenuBarActive);
     }
 

@@ -35,7 +35,7 @@ public class WindowAltWiringTests
     {
         var (window, router) = Wire();
 
-        var result = window.HandleMessageForTest(NativeConstants.WM_SYSKEYDOWN, VkMenu, (IntPtr)AltDown);
+        var result = window.HandleMessageForTest(NativeConstants.WM_SYSKEYDOWN, VkMenu, (nint)AltDown);
 
         Assert.Equal(IntPtr.Zero, result);
         Assert.True(router.IsAltArmedForTest);
@@ -46,9 +46,9 @@ public class WindowAltWiringTests
     public void SysKeyUp_EntersMenuBar()
     {
         var (window, router) = Wire();
-        window.HandleMessageForTest(NativeConstants.WM_SYSKEYDOWN, VkMenu, (IntPtr)AltDown);
+        window.HandleMessageForTest(NativeConstants.WM_SYSKEYDOWN, VkMenu, (nint)AltDown);
 
-        var result = window.HandleMessageForTest(NativeConstants.WM_SYSKEYUP, VkMenu, (IntPtr)AltUp);
+        var result = window.HandleMessageForTest(NativeConstants.WM_SYSKEYUP, VkMenu, unchecked((nint)AltUp));
 
         Assert.Equal(IntPtr.Zero, result);
         Assert.True(router.IsMenuBarActive);
@@ -58,9 +58,9 @@ public class WindowAltWiringTests
     public void PlainKeyUp_AlsoEntersMenuBar()
     {
         var (window, router) = Wire();
-        window.HandleMessageForTest(NativeConstants.WM_SYSKEYDOWN, VkMenu, (IntPtr)AltDown);
+        window.HandleMessageForTest(NativeConstants.WM_SYSKEYDOWN, VkMenu, (nint)AltDown);
 
-        var result = window.HandleMessageForTest(NativeConstants.WM_KEYUP, VkMenu, (IntPtr)AltUp);
+        var result = window.HandleMessageForTest(NativeConstants.WM_KEYUP, VkMenu, unchecked((nint)AltUp));
 
         Assert.Equal(IntPtr.Zero, result);
         Assert.True(router.IsMenuBarActive);
@@ -71,7 +71,7 @@ public class WindowAltWiringTests
     {
         var (window, router) = Wire();
 
-        window.HandleMessageForTest(NativeConstants.WM_SYSKEYUP, VkMenu, (IntPtr)AltUp);
+        window.HandleMessageForTest(NativeConstants.WM_SYSKEYUP, VkMenu, unchecked((nint)AltUp));
 
         Assert.False(router.IsMenuBarActive);
     }
@@ -80,12 +80,12 @@ public class WindowAltWiringTests
     public void Deactivation_DisarmsAPendingAlt()
     {
         var (window, router) = Wire();
-        window.HandleMessageForTest(NativeConstants.WM_SYSKEYDOWN, VkMenu, (IntPtr)AltDown);
+        window.HandleMessageForTest(NativeConstants.WM_SYSKEYDOWN, VkMenu, (nint)AltDown);
 
         window.HandleMessageForTest(NativeConstants.WM_ACTIVATE, (IntPtr)NativeConstants.WA_INACTIVE, IntPtr.Zero);
 
         Assert.False(router.IsAltArmedForTest);
-        window.HandleMessageForTest(NativeConstants.WM_SYSKEYUP, VkMenu, (IntPtr)AltUp);
+        window.HandleMessageForTest(NativeConstants.WM_SYSKEYUP, VkMenu, unchecked((nint)AltUp));
         Assert.False(router.IsMenuBarActive);
     }
 
@@ -93,9 +93,9 @@ public class WindowAltWiringTests
     public void RepeatedSysKeyDown_IsIgnoredButStaysConsumed()
     {
         var (window, router) = Wire();
-        window.HandleMessageForTest(NativeConstants.WM_SYSKEYDOWN, VkMenu, (IntPtr)AltDown);
+        window.HandleMessageForTest(NativeConstants.WM_SYSKEYDOWN, VkMenu, (nint)AltDown);
 
-        var result = window.HandleMessageForTest(NativeConstants.WM_SYSKEYDOWN, VkMenu, (IntPtr)0x60380001L);
+        var result = window.HandleMessageForTest(NativeConstants.WM_SYSKEYDOWN, VkMenu, (nint)0x60380001L);
 
         Assert.Equal(IntPtr.Zero, result);
         Assert.True(router.IsAltArmedForTest);

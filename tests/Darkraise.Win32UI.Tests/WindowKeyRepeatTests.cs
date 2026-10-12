@@ -12,7 +12,7 @@ public class WindowKeyRepeatTests
     [InlineData(0x60380001L, true)] // Alt auto-repeat
     [InlineData(0xC0380001L, true)] // release: bits 30 and 31
     public void IsKeyRepeat_ReadsThePreviousKeyStateBit(long lParam, bool expected) =>
-        Assert.Equal(expected, Window.IsKeyRepeat((IntPtr)lParam));
+        Assert.Equal(expected, Window.IsKeyRepeat((nint)lParam));
 
     [Fact]
     public void SysKeyUp_IsTheWin32Value() => Assert.Equal(0x0105u, NativeConstants.WM_SYSKEYUP);

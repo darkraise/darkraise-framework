@@ -205,7 +205,7 @@ public class ListBoxWheelRoutingTests
         // Left as a non-visual-node (HWND-mode) control: the wheel arrives through
         // Control.HandleMessage, not the Window's retained routing. Before the fix this
         // bubbled straight to a parent ScrollViewer without the list ever scrolling.
-        var wParam = (IntPtr)((long)(-NativeConstants.WHEEL_DELTA) << 16); // HIWORD = delta, LOWORD = 0
+        var wParam = (nint)((long)(-NativeConstants.WHEEL_DELTA) << 16); // HIWORD = delta, LOWORD = 0
         var handled = list.HandleMessage(NativeConstants.WM_MOUSEWHEEL, wParam, IntPtr.Zero);
 
         Assert.Equal(IntPtr.Zero, handled); // consumed by the list, not bubbled
