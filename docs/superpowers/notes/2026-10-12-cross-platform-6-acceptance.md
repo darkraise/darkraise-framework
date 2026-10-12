@@ -30,7 +30,11 @@ The editor total is the sum of its 11 per-shard totals: 329 + 5 + 226 + 39 + 21 
 - `C:\Repositories\Personal\darkraise-framework\.superpowers\run\capture-20261012-213552\default_dark_054_Image.png`
 - `C:\Repositories\Personal\darkraise-framework\.superpowers\run\capture-20261012-213552\default_light_054_Image.png`
 
-Neither PNG shows the orange `#EA580C` tile. In dark mode the File and Clipboard areas are empty outlined boxes and the Embedded resource box is a flat dark grey rounded square. In light mode the File and Clipboard boxes are empty and the Embedded resource box is a near-black rounded square. The asset `samples/Darkraise.Win32UIDemo/Assets/solid.png` itself holds a 2x2 RGB image whose pixels are all `ea580c`, so the tile is not showing the decoded image in the captured frame. This is an open concern, not accepted as a pass.
+Neither PNG shows the orange `#EA580C` tile. In dark mode the File and Clipboard areas are empty outlined boxes and the Embedded resource box is a flat dark grey rounded square. In light mode the File and Clipboard boxes are empty and the Embedded resource box is a near-black rounded square. The asset `samples/Darkraise.Win32UIDemo/Assets/solid.png` itself holds a 2x2 RGB image whose pixels are all `ea580c`, so the tile is not showing the decoded image in the captured frame.
+
+The same page captured at master c735f22e (old malformed asset) in a temporary worktree is identical: all three boxes are blank, including the File box, which decodes a generated PNG synchronously. The headless capture renders through a CPU DC render target, and Image.OnRender swallows the GetBitmap failure, so this tooling draws no Image bitmaps whatever the asset holds (register row 111). The asset's validity rests on PngWicParityTests (64/0, solid.png decodes to all ea580c). Spec 6 §8 item 6 is not met by this run; it stays open for the owner to look at the Image page in the live demo.
+
+Register rows 107 to 110 were added beyond the brief's four new rows by controller ruling; they record deferred findings the ledger reserved for this task.
 
 ## Benchmarks (non-reference hardware, informational)
 
