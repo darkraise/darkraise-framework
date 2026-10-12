@@ -47,7 +47,9 @@ for trait in ${EXCLUDES[@]+"${EXCLUDES[@]}"}; do
 done
 [ "$PROJECT" = all ] && PROJECT="core,win32ui,editor"
 IFS=',' read -r -a SUITES <<<"$PROJECT"
+[ ${#SUITES[@]} -gt 0 ] || bad_arguments "no suite selected: --project takes core, win32ui, editor, all or a comma list"
 for suite in "${SUITES[@]}"; do
+  [ -n "$suite" ] || bad_arguments "an empty suite name in --project '$PROJECT'"
   suite_info "$suite" || bad_arguments "unknown suite '$suite' (core, win32ui, editor or all)"
   if [ ${#SHARDS[@]} -gt 0 ] && [ "$SUITE_MODE" != sharded ]; then
     bad_arguments "--shard applies to editor only, not to $suite"
@@ -62,7 +64,7 @@ SIMPLE=(); EXPRESSION=""
 if [ -n "$TEXT" ]; then
   EXPRESSION="FullyQualifiedName~$(escape_filter "$TEXT")"
   for trait in ${EXCLUDES[@]+"${EXCLUDES[@]}"}; do
-    EXPRESSION+="&${trait%%=*}!=$(escape_filter "${trait#*=}")"
+    EXPRESSION+="&$(escape_filter "${trait%%=*}")!=$(escape_filter "${trait#*=}")"
   done
 else
   for trait in ${EXCLUDES[@]+"${EXCLUDES[@]}"}; do SIMPLE+=(--filter-not-trait "$trait"); done
@@ -152,7 +154,10 @@ run_sharded() {
   fi
 
   if [ ${#SHARDS[@]} -gt 0 ]; then
+    local -A seen=()
     for ns in "${SHARDS[@]}"; do
+      [ -n "${seen[$ns]:-}" ] && continue
+      seen[$ns]=1
       if [ -n "${count[$ns]:-}" ]; then selected+=("$ns"); else no_tests "$suite $ns" || rc=1; fi
     done
   else
@@ -172,16 +177,29 @@ run_sharded() {
   return $rc
 }
 
-START=$(date +%s)
-OVERALL=0
 IMAGES=""
+for suite in "${SUITES[@]}"; do
+  suite_info "$suite"
+  IMAGES+="${IMAGES:+|}${SUITE_ASM//./\.}"
+done
+
+# Runs on every exit, an interrupt included: bash runs it once the command in flight returns.
+cleanup() {
+  trap - EXIT
+  kill_spawned_since "^($IMAGES)\.exe\$" "$START"
+  build_server_shutdown
+}
+START=$(date +%s)
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+
+OVERALL=0
 [ -n "$TRX_DIR" ] && { mkdir -p "$TRX_DIR"; TRX_DIR=$(winpath "$(cd "$TRX_DIR" && pwd)"); }
 
 for suite in "${SUITES[@]}"; do
   suite_info "$suite"
   config=${CONFIG:-$SUITE_CONFIG}
   exe="$ROOT/tests/$SUITE_ASM/bin/$config/$SUITE_TFM/$SUITE_ASM.exe"
-  IMAGES+="${IMAGES:+|}${SUITE_ASM//./\\.}"
   LOG="$RUN_DIR/test-$suite-$(date +%Y%m%d-%H%M%S).log"
   echo "=== $suite: $SUITE_ASM ($config, $SUITE_MODE, timeout ${TIMEOUT}s per process, log: $(winpath "$LOG"))"
 
@@ -198,7 +216,5 @@ for suite in "${SUITES[@]}"; do
   if [ $? -eq 0 ]; then echo "$suite: passed"; else echo "$suite: FAILED"; OVERALL=1; fi
 done
 
-kill_spawned_since "^($IMAGES)\\.exe\$" "$START"
-build_server_shutdown
 echo "exit $OVERALL"
 exit $OVERALL
