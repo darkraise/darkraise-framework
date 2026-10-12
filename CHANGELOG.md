@@ -87,6 +87,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   reads several targets files, so a host measures the engine's rows beside its own.
 - `PkgPackOptions.Include`: an optional filter `PkgBuilder.BuildAsync` asks with each file's full path; a
   file it rejects is left out of the archive and of the progress total.
+- `DataTemplateBinder.RegisterAppShellAot<TShell>()` binds an `AppShellViewModel` subclass to the framework's
+  `AppShellView` in a NativeAOT application. `RunAot` does this for a root shell by itself and registers
+  `ShellContentPage`, and `DataTemplateBinder.CreateViewWithInstance` uses a view's `RegisterAot` factory when it has
+  one, so the pages and dialogs of an AOT application are created without reflection.
 
 ### Changed
 
@@ -227,6 +231,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   first save can lose it. `DiskFullException`'s free-byte figure is read from the path's root: it reads 0 for a
   UNC destination, and for a folder mounted as a volume, or on Linux and macOS a separately mounted filesystem
   such as `/home` or `/Volumes/<disk>`, it reports the root filesystem's free space instead.
+- **Breaking:** the `CaptureOptions` parameter of `ScreenCapture.CaptureWindow` and of the window overloads of
+  `ImageFinder.Find`, `FindAll` and `Wait` is named `options` (was `flags`), and that of `OcrFinder.Find`,
+  `Recognize`, `Wait` and `FindAll` is named `captureOptions` (was `captureFlags`). Only a call that names the
+  argument changes.
+- `DarkraiseApplication` disposes itself when `Run` or `RunAot` returns, and when a second instance hands its
+  arguments to the first. A later `Dispose` is harmless; an override of `Dispose(bool)` must tolerate a second call.
+- The JPEG, TIFF and GIF `CodecDescriptor`s take `CanDecode` and `CanEncode` from the registered
+  `IImageCodecBackend` (`DecodeFormats`, `EncodeFormats`); an engine without one lists them as neither. A Windows
+  host using `UseWindowsImaging()` sees no change.
+- `TriggerManager.Stop` called from an action running on the manager's own message thread
+  (`TriggerOptions.UseThreadPool = false`) returns at once instead of waiting 5 s for itself.
 
 ### Removed
 
@@ -288,6 +303,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   document holds stored EXIF or XMP, under any metadata policy, as a TIFF export already did; a document reopened from a `.dfp` exported the
   source's rotation over pixels that were already turned upright. The `eXIf` block of a PNG source is stored
   on the document, but WIC does not accept its TIFF-header form, so a JPEG export does not carry it.
+- A script's logger is not recreated after the script's teardown, so a body that outlives the teardown wait no longer
+  holds a log file open until the process exits.
+- `Image` and `Avatar` draw their picture in offscreen captures (`Window.CaptureClient`, `ControlRasterizer`),
+  which refuse retained bitmaps; the picture was missing there.
 
 ### Darkraise.Win32UI — 1.0 polish
 
