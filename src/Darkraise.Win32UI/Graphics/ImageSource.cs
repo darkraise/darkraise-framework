@@ -33,7 +33,8 @@ using AutomationClipboard = Darkraise.Win32UI.Automation.Input.Clipboard;
 /// <para><b>Drawing.</b> Always draw through
 /// <see cref="IDrawingContext.DrawRetainedBitmap"/> with the bitmap from <see cref="GetBitmap"/> —
 /// never through <see cref="IDrawingContext.DrawImageData(byte[], int, int, float, float, float, float, float)"/>, whose one-entry reference-keyed cache
-/// re-uploads every image every frame as soon as two images are alive.</para>
+/// re-uploads every image every frame as soon as two images are alive. The exception is a context that refuses
+/// retained bitmaps (the offscreen captures), where <c>Image</c> and <c>Avatar</c> draw one frame's upload.</para>
 /// </summary>
 public sealed class ImageSource : IDisposable
 {
@@ -233,6 +234,54 @@ public sealed class ImageSource : IDisposable
         }
 
         return _bitmap;
+    }
+
+    /// <summary>
+    /// Draws the source rectangle into the destination for this frame only, from the decoded pixels. For a context
+    /// that refuses retained bitmaps (<see cref="IDrawingContext.CreateRetainedBitmap"/> throws
+    /// <see cref="NotSupportedException"/>), such as the offscreen capture paths.
+    /// </summary>
+    internal void DrawUnretained(
+        IDrawingContext context,
+        float dx,
+        float dy,
+        float dw,
+        float dh,
+        float sx,
+        float sy,
+        float sw,
+        float sh,
+        BitmapInterpolation interpolation
+    )
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(context);
+        if (_shadow is not { } shadow || sw <= 0 || sh <= 0)
+            return;
+
+        // DrawImageData has no source rectangle: scale the whole image so the source rectangle lands on the
+        // destination, and clip to the destination.
+        float scaleX = dw / sw;
+        float scaleY = dh / sh;
+        uint state = context.SaveState();
+        try
+        {
+            context.SetClip(dx, dy, dw, dh);
+            context.DrawImageData(
+                shadow,
+                Width,
+                Height,
+                dx - sx * scaleX,
+                dy - sy * scaleY,
+                Width * scaleX,
+                Height * scaleY,
+                interpolation
+            );
+        }
+        finally
+        {
+            context.RestoreState(state);
+        }
     }
 
     private void OnContentLost()

@@ -233,6 +233,29 @@ public class Avatar : Control
                 BitmapInterpolation.Linear
             );
         }
+        catch (NotSupportedException)
+        {
+            // The offscreen capture contexts refuse retained bitmaps by design; draw this frame from the CPU pixels.
+            try
+            {
+                source.DrawUnretained(
+                    ctx,
+                    dest.X + contentArea.X,
+                    dest.Y + contentArea.Y,
+                    dest.Width,
+                    dest.Height,
+                    src.X,
+                    src.Y,
+                    src.Width,
+                    src.Height,
+                    BitmapInterpolation.Linear
+                );
+            }
+            catch
+            {
+                return false;
+            }
+        }
         catch
         {
             return false;

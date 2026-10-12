@@ -245,6 +245,30 @@ public class Image : Control
         {
             bitmap = _source.GetBitmap(ctx);
         }
+        catch (NotSupportedException)
+        {
+            // The offscreen capture contexts refuse retained bitmaps by design; draw this frame from the CPU pixels.
+            try
+            {
+                _source.DrawUnretained(
+                    ctx,
+                    dest.X + contentArea.X,
+                    dest.Y + contentArea.Y,
+                    dest.Width,
+                    dest.Height,
+                    src.X,
+                    src.Y,
+                    src.Width,
+                    src.Height,
+                    Interpolation
+                );
+            }
+            catch
+            {
+                // Same guard as below: a throw must not escape into the paint handler.
+            }
+            return;
+        }
         catch
         {
             // GetBitmap can throw (a non-bitmap backend, a surface over the device's max bitmap size, or a
