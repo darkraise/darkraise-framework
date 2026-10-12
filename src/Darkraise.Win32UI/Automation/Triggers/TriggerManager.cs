@@ -153,10 +153,15 @@ public sealed class TriggerManager : IDisposable
         var tid = _messageThreadId;
         if (tid != 0)
             NativeMethods.PostThreadMessageW(tid, NativeConstants.WM_QUIT, 0, 0);
-        _messageThread?.Join(5000);
+        // An action on the message thread (UseThreadPool = false) that stops its own manager cannot wait for that
+        // thread: the loop ends, and uninstalls its hooks, once the action returns.
+        if (_messageThread is { } thread && thread != Thread.CurrentThread)
+            thread.Join(5000);
         _messageThread = null;
         _messageThreadId = 0;
     }
+
+    internal void EnqueueForTest(Action action) => _actionQueue.Enqueue(action);
 
     void MessageLoop()
     {
