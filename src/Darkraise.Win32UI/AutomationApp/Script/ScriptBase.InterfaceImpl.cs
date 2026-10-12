@@ -86,6 +86,8 @@ public partial class ScriptBase : IScript
     /// <inheritdoc />
     public void StopScript()
     {
+        if (_disposed)
+            return;
         if (_interruptionTokenSource.IsPaused)
             ResumeScript();
         _interruptionTokenSource.Cancel();
@@ -107,12 +109,7 @@ public partial class ScriptBase : IScript
     /// <inheritdoc />
     public void ExitScript(ScriptExitCode exitCode)
     {
-        if (IsRunning)
-            StopScript();
-        _innerTask?.Wait();
-        _triggers.Stop();
-        _triggers.Dispose();
-        Logger.Dispose();
+        Teardown();
         OnExited?.Invoke(this, exitCode);
     }
 

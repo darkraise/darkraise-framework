@@ -12,24 +12,49 @@ public class ScriptBaseDisposeTests
         private readonly string _name = $"DisposeTest-{Guid.NewGuid():N}";
 
         public ManualResetEventSlim BodyEntered { get; } = new();
+        public ManualResetEventSlim Go { get; } = new();
+        public ManualResetEventSlim Released { get; } = new();
+        public ManualResetEventSlim BodyReturned { get; } = new();
         public Exception? BodyFailure { get; private set; }
+
+        // What the body does once it starts: wait for cancellation (the default), dispose the script from inside
+        // its own body, or ignore cancellation until Released is set.
+        public string Mode { get; init; } = "wait";
 
         protected override string GetScriptName() => _name;
 
         protected override Resolution[] SupportedResolutions => [];
+
+        public void TouchLogger() => Logger.Info("touched");
 
         protected override void InnerRun()
         {
             BodyEntered.Set();
             try
             {
-                while (!Token.IsCancellationRequested)
-                    Wait(20);
+                switch (Mode)
+                {
+                    case "self-dispose":
+                        Go.Wait(Patience);
+                        Dispose();
+                        break;
+                    case "ignore":
+                        Released.Wait(Patience);
+                        break;
+                    default:
+                        while (!Token.IsCancellationRequested)
+                            Wait(20);
+                        break;
+                }
             }
             catch (Exception ex)
             {
                 BodyFailure = ex;
                 throw;
+            }
+            finally
+            {
+                BodyReturned.Set();
             }
         }
     }
@@ -37,7 +62,7 @@ public class ScriptBaseDisposeTests
     [Fact]
     public void Dispose_WhileTheScriptIsRunning_StopsItAndDoesNotBreakItsBody()
     {
-        var script = new WaitingScript();
+        using var script = new WaitingScript();
         using var stopped = new ManualResetEventSlim();
         StopReason? reason = null;
         script.OnStopped += (_, r) =>
@@ -60,7 +85,7 @@ public class ScriptBaseDisposeTests
     [Fact]
     public void Dispose_Twice_DoesNotThrow()
     {
-        var script = new WaitingScript();
+        using var script = new WaitingScript();
         script.Start();
         Assert.True(script.BodyEntered.Wait(Patience));
 
@@ -73,10 +98,90 @@ public class ScriptBaseDisposeTests
     [Fact]
     public void Dispose_OnAScriptThatNeverStarted_DoesNotThrow()
     {
-        var script = new WaitingScript();
+        using var script = new WaitingScript();
 
         var exception = Record.Exception(script.Dispose);
 
         Assert.Null(exception);
+    }
+
+    [Fact]
+    public void ExitScript_AfterDispose_DoesNotThrow_AndStillReportsTheExit()
+    {
+        using var script = new WaitingScript();
+        ScriptExitCode? exited = null;
+        script.OnExited += (_, code) => exited = code;
+        script.Dispose();
+
+        var exception = Record.Exception(() => script.ExitScript(ScriptExitCode.Manual));
+
+        Assert.Null(exception);
+        Assert.Equal(ScriptExitCode.Manual, exited);
+    }
+
+    // Cancelling as the status turns Running stops the token before Task.Run starts the body, so the inner task is
+    // cancelled without ever running.
+    [Fact]
+    public void ExitScript_WhenTheTaskWasCancelledBeforeItRan_DoesNotThrow()
+    {
+        using var script = new WaitingScript();
+        script.OnStatusChanged += (_, status) =>
+        {
+            if (status == ScriptStatus.Running)
+                script.StopScript();
+        };
+        script.Start();
+
+        var exception = Record.Exception(() => script.ExitScript(ScriptExitCode.Manual));
+
+        Assert.Null(exception);
+        Assert.False(script.BodyEntered.IsSet);
+    }
+
+    [Fact]
+    public void Dispose_FromTheScriptsOwnBody_Returns()
+    {
+        using var script = new WaitingScript { Mode = "self-dispose" };
+        script.Start();
+        Assert.True(script.BodyEntered.Wait(Patience));
+
+        script.Go.Set();
+
+        Assert.True(script.BodyReturned.Wait(Patience), "the body's own Dispose waited on the body");
+    }
+
+    [Fact]
+    public void Dispose_WhenTheBodyIgnoresCancellation_ReturnsAfterTheBound()
+    {
+        var script = new WaitingScript { Mode = "ignore" };
+        try
+        {
+            script.Start();
+            Assert.True(script.BodyEntered.Wait(Patience));
+
+            var disposing = new Thread(script.Dispose) { IsBackground = true };
+            disposing.Start();
+
+            Assert.True(
+                disposing.Join(ScriptBase.TeardownWait + TimeSpan.FromSeconds(10)),
+                "Dispose waited for a body that ignores cancellation"
+            );
+        }
+        finally
+        {
+            script.Released.Set();
+            script.Dispose();
+        }
+    }
+
+    [Fact]
+    public void Dispose_ReleasesTheLogger()
+    {
+        using var script = new WaitingScript();
+        script.TouchLogger();
+
+        script.Dispose();
+
+        Assert.False(script.HasLoggerForTest);
     }
 }
