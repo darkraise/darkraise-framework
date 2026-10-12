@@ -12,7 +12,11 @@ public class ResizableGapStyleTests : IDisposable
     public ResizableGapStyleTests() => ThemeManager.Initialize();
 
     // Several tests below switch theme, and ThemeManager is process-wide static state.
-    public void Dispose() => ThemeManager.Initialize();
+    public void Dispose()
+    {
+        ThemeManager.Initialize();
+        GC.SuppressFinalize(this);
+    }
 
     private static Resizable TwoPane(ResizeHandleStyle style) =>
         new()

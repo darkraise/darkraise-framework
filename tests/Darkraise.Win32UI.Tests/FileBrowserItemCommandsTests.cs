@@ -28,6 +28,7 @@ public class FileBrowserItemCommandsTests : IDisposable
             view.Dispose();
         foreach (var dir in _tempDirs)
             Directory.Delete(dir, recursive: true);
+        GC.SuppressFinalize(this);
     }
 
     private FileBrowserView OpenArrangedView(out string dir, params string[] fileNames)

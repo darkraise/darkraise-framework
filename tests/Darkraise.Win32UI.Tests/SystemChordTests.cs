@@ -20,7 +20,11 @@ public class SystemChordTests : IDisposable
 
     public SystemChordTests() => ThemeManager.Initialize();
 
-    public void Dispose() => Window.AppPreviewKeyDown = null;
+    public void Dispose()
+    {
+        Window.AppPreviewKeyDown = null;
+        GC.SuppressFinalize(this);
+    }
 
     [Fact]
     public void AltLetter_IsOfferedToTheAppHook_AsAnAltChord()

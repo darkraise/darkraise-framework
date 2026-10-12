@@ -55,7 +55,7 @@ public class RouteSegmentIndexTests
         }
     }
 
-    private static IReadOnlyList<GraphPoint> RandomPolyline(Random random)
+    private static GraphPoint[] RandomPolyline(Random random)
     {
         int count = 2 + random.Next(5);
         var points = new GraphPoint[count];

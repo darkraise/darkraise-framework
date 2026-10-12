@@ -15,6 +15,7 @@ public class PrintTests : IDisposable
     {
         Print.ResetOutput();
         _writer.Dispose();
+        GC.SuppressFinalize(this);
     }
 
     [Fact]

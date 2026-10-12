@@ -13,12 +13,14 @@ public class NavigationHostTests
 
     private sealed class PageScreen : Darkraise.Mvvm.DarkraiseScreen { }
 
-    private sealed class PageScreenView : ViewBase<PageScreen>
+    private sealed class PageScreenView : ViewBase<PageScreen>, IDisposable
     {
         public static int Cleanups;
         private readonly Panel _root = new();
 
         protected override Control BuildView(PageScreen vm) => _root;
+
+        public void Dispose() => _root.Dispose();
 
         internal override void OnCleanup() => Cleanups++;
     }
@@ -28,11 +30,13 @@ public class NavigationHostTests
     // it back on a cache hit) is directly observable.
     private sealed class ThemedPageScreen : Darkraise.Mvvm.DarkraiseScreen { }
 
-    private sealed class ThemedPageScreenView : ViewBase<ThemedPageScreen>
+    private sealed class ThemedPageScreenView : ViewBase<ThemedPageScreen>, IDisposable
     {
         private readonly Panel _root = new() { Surface = SurfaceLevel.Overlay };
 
         protected override Control BuildView(ThemedPageScreen vm) => _root;
+
+        public void Dispose() => _root.Dispose();
     }
 
     private static OneActiveConductor<Darkraise.Mvvm.DarkraiseScreen> NewConductor()

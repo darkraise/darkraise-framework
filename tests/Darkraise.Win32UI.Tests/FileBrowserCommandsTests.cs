@@ -26,6 +26,7 @@ public class FileBrowserCommandsTests : IDisposable
         {
             // a locked temp file must not fail the run
         }
+        GC.SuppressFinalize(this);
     }
 
     private string File_(string name, string content = "x")

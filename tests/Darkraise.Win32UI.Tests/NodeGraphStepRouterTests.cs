@@ -7,7 +7,7 @@ public class NodeGraphStepRouterTests
     private static EdgeRouteContext LeftToRight(float sx, float sy, float tx, float ty, float radius = 5f) =>
         new(new GraphPoint(sx, sy), HandleSide.Right, new GraphPoint(tx, ty), HandleSide.Left, 0.25f, radius, 20f);
 
-    private static IReadOnlyList<GraphPoint> Corners(EdgePath path) => path.Segments.Select(s => s.To).ToList();
+    private static List<GraphPoint> Corners(EdgePath path) => path.Segments.Select(s => s.To).ToList();
 
     [Fact]
     public void Step_StartsAtSourceAndEndsAtTarget()

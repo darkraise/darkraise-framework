@@ -16,7 +16,11 @@ public class UiThreadWatchdogTests : IDisposable
 
     private readonly ConcurrentQueue<UiThreadStall> _stalls = new();
 
-    public void Dispose() => UiThreadWatchdog.Stop();
+    public void Dispose()
+    {
+        UiThreadWatchdog.Stop();
+        GC.SuppressFinalize(this);
+    }
 
     private void StartWatching() => UiThreadWatchdog.Start(Threshold, _stalls.Enqueue, Poll);
 

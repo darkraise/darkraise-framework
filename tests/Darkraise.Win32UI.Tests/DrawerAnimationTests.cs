@@ -1140,7 +1140,7 @@ public class DrawerAnimationTests
         ((Darkraise.Win32UI.Graphics.IFrameTickable)sheet).OnFrameTick(1f);
         Assert.Equal(120f, PaintedSheetTop(Render(sheet)), 1); // one 1ms tick settles it
 
-        motion.Set(true);
+        MotionSettingsScope.Set(true);
         var animated = OpenSheet();
         animated.SetAnimProgressForTests(0.2f);
         ((Darkraise.Win32UI.Graphics.IFrameTickable)animated).OnFrameTick(1f);

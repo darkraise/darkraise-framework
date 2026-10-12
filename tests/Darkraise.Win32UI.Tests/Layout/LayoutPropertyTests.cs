@@ -17,7 +17,7 @@ public class LayoutPropertyTests(ITestOutputHelper output)
     // which is what the assertion caught. Refusing is the honest answer for this shape.
     private static readonly int[] AppliedClusteredSeeds = [1, 2, 3, 4, 5, 6, 7, 8, 11, 13, 21];
 
-    private static readonly IReadOnlyDictionary<(string Style, int Seed), string> OrganicRefusals = new Dictionary<
+    private static readonly Dictionary<(string Style, int Seed), string> OrganicRefusals = new Dictionary<
         (string Style, int Seed),
         string
     >

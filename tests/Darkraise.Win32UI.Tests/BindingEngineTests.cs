@@ -5,7 +5,7 @@ using Darkraise.Win32UI.Binding;
 
 public class BindingEngineTests
 {
-    private class TestViewModel : INotifyPropertyChanged
+    private sealed class TestViewModel : INotifyPropertyChanged
     {
         public event PropertyChangedEventHandler? PropertyChanged;
 

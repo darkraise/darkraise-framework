@@ -16,7 +16,7 @@ public class ThemeLiteralAnalyzerTests
 {
     private static readonly IReadOnlyList<MetadataReference> References = BuildReferences();
 
-    private static IReadOnlyList<MetadataReference> BuildReferences()
+    private static List<MetadataReference> BuildReferences()
     {
         var references = new List<MetadataReference>
         {

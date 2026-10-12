@@ -20,7 +20,11 @@ public class AppPreviewKeyDownTests : IDisposable
     public AppPreviewKeyDownTests() => ThemeManager.Initialize();
 
     // Process-wide static state: a leaked handler would claim keys in every later test.
-    public void Dispose() => Window.AppPreviewKeyDown = null;
+    public void Dispose()
+    {
+        Window.AppPreviewKeyDown = null;
+        GC.SuppressFinalize(this);
+    }
 
     private static readonly KeyChord Chord = new(0x50, Ctrl: true, Shift: true, Alt: false);
 

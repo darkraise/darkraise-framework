@@ -9,10 +9,10 @@ public class OrganicSimulationTests
 
     private static int[] Rank(int n) => Enumerable.Range(0, n).ToArray();
 
-    private static IReadOnlyList<IReadOnlyList<int>> SpokesOf(IReadOnlyList<int> hubOf)
+    private static List<int>[] SpokesOf(int[] hubOf)
     {
-        var spokes = Enumerable.Range(0, hubOf.Count).Select(_ => new List<int>()).ToArray();
-        for (int node = 0; node < hubOf.Count; node++)
+        var spokes = Enumerable.Range(0, hubOf.Length).Select(_ => new List<int>()).ToArray();
+        for (int node = 0; node < hubOf.Length; node++)
             if (hubOf[node] >= 0)
                 spokes[hubOf[node]].Add(node);
         return spokes;
