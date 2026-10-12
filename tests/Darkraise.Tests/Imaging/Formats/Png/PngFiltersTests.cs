@@ -17,6 +17,7 @@ public sealed class PngFiltersTests
     [InlineData(4, 6, 0, 6)] // p = 10: above (4 away) beats left (6 away)
     [InlineData(2, 2, 0, 2)] // a tie goes to the left byte
     [InlineData(255, 0, 0, 255)]
+    [InlineData(12, 6, 10, 6)] // p = 8: above and upper-left both 2 away, nearer than left; the byte above wins
     public void Paeth_PicksTheNeighbourNearestTheGradient(byte a, byte b, byte c, byte expected) =>
         Assert.Equal(expected, PngFilters.Paeth(a, b, c));
 
@@ -64,6 +65,16 @@ public sealed class PngFiltersTests
         Assert.Equal(row, residual);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void Unfilter_ANonPositiveUnit_IsRefused(int unit) =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => PngFilters.Unfilter(1, new byte[4], new byte[4], unit));
+
+    [Fact]
+    public void Unfilter_APreviousRowShorterThanTheRow_IsRefused() =>
+        Assert.Throws<ArgumentException>(() => PngFilters.Unfilter(2, new byte[4], new byte[3], 1));
+
     public static TheoryData<int, int, int> TypesAndUnits()
     {
         var data = new TheoryData<int, int, int>();
@@ -73,6 +84,7 @@ public sealed class PngFiltersTests
             {
                 data.Add(type, unit, 24);
                 data.Add(type, unit, 1); // a row shorter than one pixel
+                data.Add(type, unit, 0); // an empty row
             }
         }
         return data;
