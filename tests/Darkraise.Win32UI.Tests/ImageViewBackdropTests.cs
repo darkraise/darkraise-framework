@@ -30,7 +30,7 @@ public class ImageViewBackdropTests
         view.SetImage(pixels, 2, 1);
         var context = new RecordingDrawingContext();
         VisualTreeRenderer.Render(view, context, view.Width, view.Height);
-        var fill = Assert.Single(context.Rects.Where(rect => rect.Op == "FillRectangle"));
+        var fill = Assert.Single(context.Rects, rect => rect.Op == "FillRectangle");
         Assert.Equal(new Color(r, g, b), fill.Color);
         Assert.Equal(64f, fill.W);
         Assert.Equal(48f, fill.H);
@@ -51,7 +51,7 @@ public class ImageViewBackdropTests
         view.ShowCheckerboard = false;
         context = new RecordingDrawingContext();
         VisualTreeRenderer.Render(view, context, view.Width, view.Height);
-        Assert.Empty(context.Rects.Where(rect => rect.Op == "FillRectangle"));
+        Assert.DoesNotContain(context.Rects, rect => rect.Op == "FillRectangle");
         Assert.Single(context.Images);
     }
 }

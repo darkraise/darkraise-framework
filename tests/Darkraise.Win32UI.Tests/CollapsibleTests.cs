@@ -524,7 +524,7 @@ public class CollapsibleTests
         // Three panes, so two gaps, so two lines.
         var lines = Render(ruled).Rects.Where(r => r.Op == "DrawLine").ToList();
         Assert.Equal(2, lines.Count);
-        Assert.Empty(Render(plain).Rects.Where(r => r.Op == "DrawLine"));
+        Assert.DoesNotContain(Render(plain).Rects, r => r.Op == "DrawLine");
 
         // Each one sits in a gap, above the pane it separates and below the previous pane's bottom.
         for (var i = 0; i < 2; i++)

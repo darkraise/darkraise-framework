@@ -10,7 +10,7 @@ namespace Darkraise.Win32UI.Tests.Automation.Input;
 // InputSink.Current is process-wide: anything else injecting input while a recorder is installed would be
 // recorded, or would reach the real desktop mid-test.
 [CollectionDefinition("InputSink", DisableParallelization = true)]
-public sealed class InputSinkCollection;
+public sealed class InputSinkCollectionDefinition;
 
 /// <summary>
 /// Replaces <see cref="InputSink.Current"/> and records every event as text, for example <c>"Control down"</c>,

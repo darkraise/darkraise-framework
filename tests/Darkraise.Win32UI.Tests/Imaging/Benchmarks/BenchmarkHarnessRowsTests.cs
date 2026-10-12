@@ -11,7 +11,7 @@ namespace Darkraise.Imaging.Tests.Benchmarks;
 // hard-coded sample. Every row exposes a test-only diagnostic property that stays null unless the genuine
 // engine call it names actually ran, so a no-op Measure() stub fails the Assert.NotNull below before its
 // value is ever inspected.
-[Collection(BenchmarkRowsCollection.Name)]
+[Collection(BenchmarkRowsCollectionDefinition.Name)]
 public sealed class BenchmarkHarnessRowsTests
 {
     // Every row's Gated flag pinned in one place, so a flip anywhere in imaging-benchmarks.json fails a test

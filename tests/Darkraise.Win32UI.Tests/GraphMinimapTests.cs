@@ -229,7 +229,8 @@ public class GraphMinimapTests
         var map = graph.MinimapForTests!;
         var context = Paint(map);
         var outline = Assert.Single(
-            context.Rects.Where(rect => rect.Op == "DrawRectangle" && rect.Color == ThemeManager.Current.Primary.Base)
+            context.Rects,
+            rect => rect.Op == "DrawRectangle" && rect.Color == ThemeManager.Current.Primary.Base
         );
         Assert.InRange(outline.X, 1f, map.Width - 1f);
         Assert.InRange(outline.Y, 1f, map.Height - 1f);

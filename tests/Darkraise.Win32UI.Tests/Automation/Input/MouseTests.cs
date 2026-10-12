@@ -9,7 +9,7 @@ using Darkraise.Win32UI.Tests.Automation.Support;
 namespace Darkraise.Win32UI.Tests.Automation.Input;
 
 [CollectionDefinition("RealMouse", DisableParallelization = true)]
-public sealed class RealMouseCollection;
+public sealed class RealMouseCollectionDefinition;
 
 public class MouseButtonFlagsTests
 {

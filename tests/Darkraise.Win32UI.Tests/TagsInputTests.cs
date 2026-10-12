@@ -403,7 +403,7 @@ public class TagsInputTests
         var ctx = new RecordingDrawingContext();
         chip.PaintContentForTest(ctx, new Rectangle(0, 0, 80, 24));
 
-        Assert.True(ctx.Rects.Any(r => r.Op == "StrokePath")); // circle-alert + X glyphs are stroked paths
+        Assert.Contains(ctx.Rects, r => r.Op == "StrokePath"); // circle-alert + X glyphs are stroked paths
     }
 
     // Router-driven: calling chip.OnMouseDown/OnMouseUp directly (the old shape of this test) is a

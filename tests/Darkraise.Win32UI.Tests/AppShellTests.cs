@@ -63,7 +63,7 @@ public class AppShellTests
         var (shell, _) = Build();
         await shell.NavigateAsync("home");
         await shell.NavigateAsync("about");
-        Assert.Single(shell.Sidebar.AllItems.Where(i => i.IsActive));
+        Assert.Single(shell.Sidebar.AllItems, i => i.IsActive);
     }
 
     [Fact]

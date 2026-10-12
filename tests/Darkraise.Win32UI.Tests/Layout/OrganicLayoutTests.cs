@@ -339,7 +339,7 @@ public class OrganicLayoutTests
         Assert.Equal(result.Positions.OrderBy(pair => pair.Key), repeated.Positions.OrderBy(pair => pair.Key));
         Assert.True(HierarchicalLayoutTests.Holds(graph, result.Positions));
         Assert.Contains(result.RigidGroups, group => targets.All(group.NodeIds.Contains));
-        Assert.NotEmpty(result.EdgeRouting.Values.Where(metadata => metadata.IsResidual));
+        Assert.Contains(result.EdgeRouting.Values, metadata => metadata.IsResidual);
         Assert.All(
             result.EdgeRouting.Values.Where(metadata => !metadata.IsSelfLoop),
             metadata => Assert.True(metadata.IsPlanarAccepted ^ metadata.IsResidual)

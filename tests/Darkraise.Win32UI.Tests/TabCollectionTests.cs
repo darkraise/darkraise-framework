@@ -14,7 +14,7 @@ public class TabCollectionTests
         var tab = new TabItem("A");
         coll.Add(tab);
 
-        Assert.Equal(1, coll.Count);
+        Assert.Single(coll);
         Assert.Same(tab, added);
         Assert.Same(tab, coll[0]);
     }
@@ -38,7 +38,7 @@ public class TabCollectionTests
 
         coll.RemoveAt(0);
 
-        Assert.Equal(1, coll.Count);
+        Assert.Single(coll);
         Assert.Same(a, removed);
         Assert.Equal(0, removedIndex);
         Assert.Same(b, coll[0]);

@@ -40,7 +40,7 @@ public class GraphSpatialIndexTests
     }
 
     [Fact]
-    public void QueryFallsBackToAScanWhenTheAreaWouldOutcostTheIndex()
+    public async Task QueryFallsBackToAScanWhenTheAreaWouldOutcostTheIndex()
     {
         // Production mutation caught: a grid walk spends one lookup per cell the rectangle covers,
         // so a rectangle far larger than the indexed extent visits astronomically more cells than
@@ -52,12 +52,12 @@ public class GraphSpatialIndexTests
 
         var query = Task.Run(() => index.Query(new GraphRect(-1e9f, -1e9f, 2e9f, 2e9f)));
 
-        Assert.True(query.Wait(TimeSpan.FromSeconds(5)), "the query walked the grid instead of scanning");
-        Assert.Equal(["far", "first", "second"], query.Result);
+        Assert.True(await FinishesInTime(query), "the query walked the grid instead of scanning");
+        Assert.Equal(["far", "first", "second"], await query);
     }
 
     [Fact]
-    public void SparseQueryFallsBackToAScanWhenTheAreaWouldOutcostTheIndex()
+    public async Task SparseQueryFallsBackToAScanWhenTheAreaWouldOutcostTheIndex()
     {
         // Same hazard on the sparse path, which pads its cell range and so covers even more cells.
         var index = new GraphSpatialIndex<string>(128f);
@@ -65,8 +65,8 @@ public class GraphSpatialIndexTests
 
         var query = Task.Run(() => index.QuerySparse(new GraphRect(-1e9f, -1e9f, 2e9f, 2e9f)));
 
-        Assert.True(query.Wait(TimeSpan.FromSeconds(5)), "the query walked the grid instead of scanning");
-        Assert.Equal(["only"], query.Result);
+        Assert.True(await FinishesInTime(query), "the query walked the grid instead of scanning");
+        Assert.Equal(["only"], await query);
     }
 
     [Fact]
@@ -89,5 +89,11 @@ public class GraphSpatialIndexTests
             )
         );
         Assert.Equal(["above"], index.QuerySparse(below));
+    }
+
+    private static async Task<bool> FinishesInTime(Task task)
+    {
+        var timeout = Task.Delay(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        return await Task.WhenAny(task, timeout) == task;
     }
 }

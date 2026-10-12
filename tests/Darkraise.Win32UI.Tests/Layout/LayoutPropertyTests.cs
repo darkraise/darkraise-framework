@@ -7,7 +7,7 @@ using Darkraise.Win32UI.Layout.Graph;
 /// <summary>Runs alone: the timing gate below measures wall-clock, and a class that shares the
 /// CPU with the rest of the suite measures the suite, not the layout.</summary>
 [CollectionDefinition("LayoutTiming", DisableParallelization = true)]
-public class LayoutTimingCollection;
+public class LayoutTimingCollectionDefinition;
 
 [Collection("LayoutTiming")]
 public class LayoutPropertyTests(ITestOutputHelper output)

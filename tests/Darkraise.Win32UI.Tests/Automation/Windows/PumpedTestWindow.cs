@@ -7,7 +7,7 @@ namespace Darkraise.Win32UI.Tests.Automation.Windows;
 /// exist beside the parallel suite.
 /// </summary>
 [CollectionDefinition(Name, DisableParallelization = true)]
-public sealed class AutomationWindowsCollection
+public sealed class AutomationWindowsCollectionDefinition
 {
     public const string Name = "AutomationWindows";
 }

@@ -92,7 +92,7 @@ public sealed class ShapedTextTests
                 context.FillRectangle(60, 60, 4, 4, new Color(255, 0, 0));
             }
         );
-        Assert.True(Enumerable.Range(4, 44).Any(x => Enumerable.Range(4, 30).Any(y => surface.At(x, y).A != 0)));
+        Assert.Contains(Enumerable.Range(4, 44), x => Enumerable.Range(4, 30).Any(y => surface.At(x, y).A != 0));
         Assert.Equal((B: (byte)0, G: (byte)0, R: (byte)255, A: (byte)255), surface.At(65, 65));
         Assert.True(surface.IsTransparent(61, 61));
     }
