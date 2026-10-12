@@ -3,8 +3,11 @@
 # running the same apps from an IDE.
 param([switch]$Kill)
 $names = 'testhost|dotnet|Darkraise\.Win32UIDemo|DarkraiseModder|VBCSCompiler|MSBuild|Darkraise\.(Imaging\.Editor\.|Win32UI\.)?Tests\.exe'
+# pwsh installed as a dotnet tool runs as dotnet.exe with this repository's path on its command line: skip this
+# script's own process and the one that launched it.
+$self = @($PID, (Get-CimInstance Win32_Process -Filter "ProcessId=$PID").ParentProcessId)
 $procs = Get-CimInstance Win32_Process |
-  Where-Object { $_.Name -match $names -and $_.CommandLine -like '*darkraise*' } |
+  Where-Object { $_.Name -match $names -and $_.CommandLine -like '*darkraise*' -and $_.ProcessId -notin $self } |
   Sort-Object CreationDate
 if (-not $procs) { Write-Host 'no darkraise processes'; exit 0 }
 foreach ($p in $procs) {
