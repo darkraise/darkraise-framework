@@ -2,6 +2,7 @@ using Darkraise.DependencyInjection;
 using Darkraise.Win32UI.Application;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Theming;
+using Darkraise.Win32UIDramlDemo.ViewModels;
 
 namespace Darkraise.Win32UIDramlDemo;
 
@@ -14,10 +15,14 @@ public class App : DarkraiseApplication
         config.Theme = AppTheme.Dark;
         config.Surface = SurfacePalette.Neutral;
         config.PersistTheme = true;
-        config.Assemblies = [typeof(App).Assembly];
+        config.UseReflectionBootstrap = false;
+        config.RootViewModelFactory = resolver => resolver.GetRequiredService<ShellViewModel>();
     }
 
-    protected override void ConfigureServices(IServiceRegistry services) { }
+    protected override void ConfigureServices(IServiceRegistry services)
+    {
+        services.AddSingleton(_ => new ShellViewModel());
+    }
 
     protected override void OnStarted(Window rootWindow) { }
 }

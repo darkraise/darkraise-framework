@@ -45,7 +45,7 @@ public static class ShowcaseWindows
             MinWidth = min.Width,
             MinHeight = min.Height,
         };
-        var (root, view) = DataTemplateBinder.CreateViewWithInstance(vm);
+        var (root, view) = DataTemplateBinder.CreateRegisteredViewWithInstance(vm);
 
         // Mirror ApplicationBootstrapper.ShowRootView: a view opts into custom chrome by
         // implementing ITitleBarProvider — chrome first so the title bar reads active colors.
