@@ -35,6 +35,8 @@ public abstract partial class ScriptBase : DarkraisePropertyChangedBase, IDispos
 
     internal bool HasLoggerForTest => _logger is not null;
 
+    internal int BodyThreadIdForTest => _bodyThreadId;
+
     private readonly InterruptionTokenSource _interruptionTokenSource = new();
 
     /// <summary>The options of the current run.</summary>
@@ -42,6 +44,7 @@ public abstract partial class ScriptBase : DarkraisePropertyChangedBase, IDispos
 
     private readonly DebounceDispatcher _debouncer = new(50);
     private ScriptLogger? _logger;
+    private bool _loggerReleased;
     private IEnumerable<IScriptNotifier>? _notifiers;
     private string _statusText = string.Empty;
 
@@ -80,6 +83,7 @@ public abstract partial class ScriptBase : DarkraisePropertyChangedBase, IDispos
 
         _triggers.Dispose();
         _interruptionTokenSource.Dispose();
+        _loggerReleased = true;
         _logger?.Dispose();
         _logger = null;
     }
@@ -106,7 +110,12 @@ public abstract partial class ScriptBase : DarkraisePropertyChangedBase, IDispos
 
     protected ScriptLogger Logger
     {
-        get { return _logger ??= new ScriptLogger(GetScriptName()); }
+        // After teardown has released the logger, a body that outlived TeardownWait, or the stop continuation, may
+        // still log; a new real logger would hold a file handle nothing releases.
+        get
+        {
+            return _loggerReleased ? ScriptLogger.CreateSilent(GetScriptName()) : (_logger ??= new ScriptLogger(GetScriptName()));
+        }
     }
 
     protected WindowHandle Hwnd { get; set; }
@@ -249,6 +258,10 @@ public abstract partial class ScriptBase : DarkraisePropertyChangedBase, IDispos
                     var message = $"Unexpected Exception while executing script [{GetScriptName()}].";
                     Logger.Error(ex, message);
                     return new ScriptRunResult { StopReason = StopReason.Failed, Details = $"{message}\r\n{ex.Message}" };
+                }
+                finally
+                {
+                    _bodyThreadId = -1;
                 }
             },
             _interruptionTokenSource.CancellationToken
