@@ -85,6 +85,8 @@ internal sealed class RecordingDrawingContext : IDrawingContext
         return bitmap;
     }
 
+    public bool CanDrawRetainedBitmap(RetainedBitmap bitmap) => RetainedBitmapFactory is not null;
+
     public List<RecordedRect> Rects { get; } = [];
     public List<RecordedRect> Clips { get; } = [];
     public List<RecordedRect> RoundedClips { get; } = [];

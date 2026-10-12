@@ -219,24 +219,34 @@ public class Avatar : Control
         );
         try
         {
-            var bitmap = source.GetBitmap(ctx);
-            ctx.DrawRetainedBitmap(
-                bitmap,
-                dest.X + contentArea.X,
-                dest.Y + contentArea.Y,
-                dest.Width,
-                dest.Height,
-                src.X,
-                src.Y,
-                src.Width,
-                src.Height,
-                BitmapInterpolation.Linear
-            );
-        }
-        catch (NotSupportedException)
-        {
-            // The offscreen capture contexts refuse retained bitmaps by design; draw this frame from the CPU pixels.
+            RetainedBitmap? bitmap = null;
             try
+            {
+                bitmap = source.GetBitmap(ctx);
+            }
+            catch (NotSupportedException)
+            {
+                // The offscreen capture contexts refuse retained bitmaps by design.
+            }
+
+            // A source already resident on a live window hands back its cached bitmap, which an offscreen
+            // capture context cannot draw; both cases draw this frame from the CPU pixels.
+            if (bitmap is not null && ctx.CanDrawRetainedBitmap(bitmap))
+            {
+                ctx.DrawRetainedBitmap(
+                    bitmap,
+                    dest.X + contentArea.X,
+                    dest.Y + contentArea.Y,
+                    dest.Width,
+                    dest.Height,
+                    src.X,
+                    src.Y,
+                    src.Width,
+                    src.Height,
+                    BitmapInterpolation.Linear
+                );
+            }
+            else
             {
                 source.DrawUnretained(
                     ctx,
@@ -250,10 +260,6 @@ public class Avatar : Control
                     src.Height,
                     BitmapInterpolation.Linear
                 );
-            }
-            catch
-            {
-                return false;
             }
         }
         catch

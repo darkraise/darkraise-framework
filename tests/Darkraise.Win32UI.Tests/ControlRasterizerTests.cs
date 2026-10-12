@@ -66,4 +66,56 @@ public class ControlRasterizerTests
         Assert.NotNull(px);
         DesktopWindowHarness.AssertPixel(px!, 32, 16, 16, b: 50, g: 100, r: 200);
     }
+
+    [Fact]
+    public void Render_AnImageWhoseSourceIsAlreadyResidentOnALiveContext_StillDrawsItsPixels()
+    {
+        using var source = SolidSource(200, 100, 50);
+        var live = new D2DRenderTargetManager(IntPtr.Zero);
+        D2DOffscreenHarness.Render(16, ctx => source.GetBitmap(ctx), renderTargetManager: live);
+
+        byte[]? px = DesktopWindowHarness.RenderControl<Image>(
+            32,
+            image =>
+            {
+                image.Source = source;
+                image.SizeMode = ImageSizeMode.Fill;
+            }
+        );
+
+        Assert.NotNull(px);
+        DesktopWindowHarness.AssertPixel(px!, 32, 16, 16, b: 50, g: 100, r: 200);
+    }
+
+    [Fact]
+    public void Render_AnAvatarWhoseSourceIsAlreadyResidentOnALiveContext_StillDrawsItsPixels()
+    {
+        using var source = SolidSource(200, 100, 50);
+        var live = new D2DRenderTargetManager(IntPtr.Zero);
+        D2DOffscreenHarness.Render(16, ctx => source.GetBitmap(ctx), renderTargetManager: live);
+
+        byte[]? px = DesktopWindowHarness.RenderControl<Avatar>(
+            32,
+            avatar =>
+            {
+                avatar.Source = source;
+                avatar.Size = Avatar.AvatarSize.Md;
+            }
+        );
+
+        Assert.NotNull(px);
+        DesktopWindowHarness.AssertPixel(px!, 32, 16, 16, b: 50, g: 100, r: 200);
+    }
+
+    private static ImageSource SolidSource(byte r, byte g, byte b)
+    {
+        var rgb = new byte[16 * 16 * 3];
+        for (int i = 0; i < rgb.Length; i += 3)
+        {
+            rgb[i] = r;
+            rgb[i + 1] = g;
+            rgb[i + 2] = b;
+        }
+        return ImageSource.FromBytes(PngEncoder.EncodeRgb(rgb, 16, 16))!;
+    }
 }
