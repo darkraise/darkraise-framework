@@ -1,5 +1,7 @@
 using Darkraise.Games.SpaceRanger.Enums;
+using Darkraise.Games.SpaceRanger.Models;
 using Darkraise.Games.SpaceRanger.Readers;
+using Darkraise.Games.SpaceRanger.ServiceModels;
 using Darkraise.Games.SpaceRanger.Services;
 
 namespace Darkraise.Tests.Games.SpaceRanger;
@@ -53,5 +55,22 @@ public sealed class ModComparatorTests
             started.ElapsedMilliseconds < 2000,
             $"took {started.ElapsedMilliseconds}ms — the per-key lookup is still linear"
         );
+    }
+
+    [Fact]
+    public void CompareModuleInfo_UnderAnotherCulture_WritesNoNormalResourcesInvariantly()
+    {
+        FileDiff? diff = null;
+
+        TestCulture.RunUnderGerman(() =>
+            diff = new ModComparator(null!).CompareModuleInfo(
+                new ModuleInfo("ModuleInfo.txt") { NoNormalResources = -1 },
+                new ModuleInfo("ModuleInfo.txt") { NoNormalResources = -2 }
+            )
+        );
+
+        var item = Assert.Single(diff!.DiffItems, i => i.Key == ModuleInfo.KeyNoNormalResources);
+        Assert.Equal("-1", item.NewValue);
+        Assert.Equal("-2", item.OldValue);
     }
 }
