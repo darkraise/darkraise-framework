@@ -24,6 +24,7 @@ public sealed class BenchmarkHarnessRowsTests
         ["open.jpeg24"] = true,
         ["history.jump50"] = true,
         ["export.estimate"] = true,
+        ["export.estimate.ms"] = true,
         ["panzoom.frame"] = true,
         ["transform.preview"] = false,
         ["transform.preview.actual"] = false,
@@ -47,6 +48,19 @@ public sealed class BenchmarkHarnessRowsTests
     };
 
     private static BenchmarkTargets ShippedTargets() => BenchmarkTargets.Load(ImagingBenchmarks.TargetsPath);
+
+    [Fact]
+    public void ExportEstimateLatency_TimesARealEstimate()
+    {
+        var row = new ExportEstimateLatencyBenchRow(width: 64, height: 48, runs: 1);
+
+        var sample = row.Measure();
+
+        Assert.Equal(1, sample.Samples);
+        Assert.True(sample.Value > 0.0);
+        Assert.NotNull(row.LastEstimateBytes);
+        Assert.True(row.LastEstimateBytes!.Value > 0);
+    }
 
     [Fact]
     public void EveryRowsGatedFlagIsPinned()

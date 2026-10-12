@@ -16,6 +16,7 @@ public static class ImagingBenchmarks
             new OpenJpeg24BenchRow(),
             new HistoryJump50BenchRow(),
             new ExportEstimateBenchRow(),
+            new ExportEstimateLatencyBenchRow(),
             new PanZoomFrameBenchRow(),
             new TransformPreviewBenchRow(),
             new TransformPreviewBenchRow(TransformPreviewVariant.ActualAffine),

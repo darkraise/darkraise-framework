@@ -6,6 +6,7 @@
     { "id": "open.jpeg24", "target": 1000, "unit": "ms", "gated": true },
     { "id": "history.jump50", "target": 500, "unit": "ms", "gated": true },
     { "id": "export.estimate", "target": 0.10, "unit": "fraction", "gated": true },
+    { "id": "export.estimate.ms", "target": 3050, "unit": "ms", "gated": true },
     { "id": "panzoom.frame", "target": 16.67, "unit": "ms", "gated": true },
     { "id": "transform.preview", "target": 16.67, "unit": "ms", "gated": false },
     { "id": "transform.preview.actual", "target": 16.67, "unit": "ms", "gated": false },
