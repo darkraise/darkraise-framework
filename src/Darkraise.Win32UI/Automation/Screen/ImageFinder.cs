@@ -50,12 +50,12 @@ public static class ImageFinder
         ImageData image,
         AutoRect? subRect = null,
         int tolerance = 0,
-        CaptureOptions flags = CaptureOptions.Default,
+        CaptureOptions options = CaptureOptions.Default,
         CancellationToken cancellationToken = default
     )
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var screenshot = ScreenCapture.CaptureWindow(window, subRect, flags);
+        var screenshot = ScreenCapture.CaptureWindow(window, subRect, options);
         var pos = FindInPixels(screenshot, image, tolerance, cancellationToken);
         if (pos is null)
             return null;
@@ -105,12 +105,12 @@ public static class ImageFinder
         ImageData image,
         AutoRect? subRect = null,
         int tolerance = 0,
-        CaptureOptions flags = CaptureOptions.Default,
+        CaptureOptions options = CaptureOptions.Default,
         CancellationToken cancellationToken = default
     )
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var screenshot = ScreenCapture.CaptureWindow(window, subRect, flags);
+        var screenshot = ScreenCapture.CaptureWindow(window, subRect, options);
         var positions = FindAllInPixels(screenshot, image, tolerance, cancellationToken);
         var clientScreen = window.ClientRectInScreen;
         var offsetX = subRect?.Left ?? 0;
@@ -191,13 +191,13 @@ public static class ImageFinder
         ImageData image,
         AutoRect? subRect = null,
         int tolerance = 0,
-        CaptureOptions flags = CaptureOptions.Default,
+        CaptureOptions options = CaptureOptions.Default,
         CancellationToken cancellationToken = default
     )
     {
         var result = AutomationWait.WaitFor<ImageMatch>(
             timeoutSeconds,
-            () => Find(window, image, subRect, tolerance, flags, cancellationToken),
+            () => Find(window, image, subRect, tolerance, options, cancellationToken),
             cancellationToken
         );
         return result ?? throw new TimeoutException($"Image not found within {timeoutSeconds}s");
