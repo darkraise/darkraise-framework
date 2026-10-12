@@ -16,11 +16,14 @@ internal static class PngEncoder
         if (format != TileFormat.Bgra8 && format != TileFormat.Bgra16)
             throw new ArgumentException($"PNG encodes Bgra8 or Bgra16, not {format}.", nameof(format));
         if (size.Width <= 0 || size.Height <= 0)
-            throw new FileFormatException($"Invalid encode dimensions {size.Width}x{size.Height}.");
+            throw new ArgumentOutOfRangeException(nameof(size), size, "A PNG holds at least one pixel.");
         int bpp = format.BytesPerPixel;
         long needed = (long)size.Width * size.Height * bpp;
         if (pixels.Length < needed)
-            throw new FileFormatException($"Pixel buffer too small for {size.Width}x{size.Height}: {pixels.Length} < {needed}.");
+            throw new ArgumentException(
+                $"Pixel buffer too small for {size.Width}x{size.Height}: {pixels.Length} < {needed}.",
+                nameof(pixels)
+            );
 
         bool wide = format == TileFormat.Bgra16;
         int rowBytes = checked(size.Width * bpp);
