@@ -1560,7 +1560,7 @@ public sealed class HtmlCollectionExtensionsWhereTests
         var captured = new List<int>();
         var elements = new[] { HtmlFixture.El("a"), HtmlFixture.El("b"), HtmlFixture.El("c") };
 
-        elements
+        _ = elements
             .Where(
                 (_, i) =>
                 {

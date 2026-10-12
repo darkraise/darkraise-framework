@@ -64,7 +64,7 @@ public sealed class HaiStreamWriterTests
                 for (int i = 0; i < 4; i++)
                 {
                     Assert.True(round!.TryReadFrame(i, out var written));
-                    Assert.True(source.TryReadFrame(edit.Order[i], out var expected));
+                    Assert.True(source!.TryReadFrame(edit.Order[i], out var expected));
                     Assert.Equal(expected!.Indices, written!.Indices);
                 }
         }

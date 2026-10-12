@@ -69,7 +69,7 @@ public sealed class ScriptDecomposeTests
     public void ATifBecomesATifWithABareCondition()
     {
         var derived = Derive(WithBranch("Tif", "a>0"));
-        var branch = Assert.Single(derived.Objects.Where(o => o.Type == "Tif"));
+        var branch = Assert.Single(derived.Objects, o => o.Type == "Tif");
 
         Assert.Equal("a>0", ScriptPayload.JoinedText(branch.Payload, "Code"));
     }
@@ -100,7 +100,7 @@ public sealed class ScriptDecomposeTests
         source.Links.Add(new ScriptLink { Begin = root.Id, End = source.Objects.First(o => o.Type == "TState").Id });
 
         var derived = Derive(source);
-        var state = Assert.Single(derived.Objects.Where(o => o.Type == "TState"));
+        var state = Assert.Single(derived.Objects, o => o.Type == "TState");
 
         Assert.Contains(derived.Links, l => l.End == state.Id && derived.FindById(l.Begin)?.Type == "Top");
     }

@@ -5,12 +5,14 @@ using Darkraise.Games.SpaceRanger.Res.Formats.Qmm;
 namespace Darkraise.Tests.Games.SpaceRanger.Quests;
 
 /// <summary>Builds <c>.qmm</c> bytes field by field, for inputs no fixture has.</summary>
-internal sealed class QuestBytes
+internal sealed class QuestBytes : IDisposable
 {
     private readonly MemoryStream _stream = new();
     private readonly BinaryWriter _w;
 
     public QuestBytes() => _w = new BinaryWriter(_stream);
+
+    public void Dispose() => _w.Dispose();
 
     public QuestBytes U32(uint v)
     {

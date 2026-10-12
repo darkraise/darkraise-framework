@@ -68,7 +68,7 @@ public sealed class ModScannerTests : IDisposable
         Assert.True(result.IsSuccess);
         // Only the mod with moduleinfo.txt should be found
         Assert.Single(result.Data!);
-        Assert.Equal("Valid", result.Data[0].ModuleInfo!.Name);
+        Assert.Equal("Valid", result.Data![0].ModuleInfo!.Name);
     }
 
     [Fact]

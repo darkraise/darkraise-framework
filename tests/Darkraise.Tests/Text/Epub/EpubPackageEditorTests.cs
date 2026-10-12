@@ -54,7 +54,7 @@ public sealed class EpubPackageEditorTests : IDisposable
 
         await using var outputStream = File.OpenRead(_output);
         using var outputArchive = new ZipArchive(outputStream, ZipArchiveMode.Read, leaveOpen: false);
-        Assert.Single(outputArchive.Entries.Where(entry => !string.IsNullOrEmpty(entry.Name)));
+        Assert.Single(outputArchive.Entries, entry => !string.IsNullOrEmpty(entry.Name));
         Assert.Equal("book.epub", Assert.Single(outputArchive.Entries).FullName);
         Assert.Equal("fr", Assert.Single((await _probe.ProbeAsync(_output, CancellationToken.None)).Metadata.Languages));
         Assert.Equal(sourceHash, await HashAsync(source));

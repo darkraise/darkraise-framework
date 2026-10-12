@@ -19,7 +19,7 @@ public sealed class ScriptDeriverTests
     }
 
     private static ScriptObject Only(ScriptSourceDocument document, string type) =>
-        Assert.Single(document.Objects.Where(o => o.Type == type));
+        Assert.Single(document.Objects, o => o.Type == type);
 
     [Fact]
     public void RecoversAStarAndItsPlanet()

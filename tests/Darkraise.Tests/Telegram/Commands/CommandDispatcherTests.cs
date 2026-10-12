@@ -160,7 +160,7 @@ public class CommandDispatcherTests
     public async Task HandleError_ReturnsCompletedTask()
     {
         var dispatcher = new CommandDispatcher();
-        await dispatcher.HandleErrorAsync(null!, new Exception("test"), CancellationToken.None);
+        await dispatcher.HandleErrorAsync(null!, new InvalidOperationException("test"), CancellationToken.None);
         // Should not throw
     }
 
