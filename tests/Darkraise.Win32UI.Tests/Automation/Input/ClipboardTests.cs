@@ -123,17 +123,31 @@ public class ClipboardTests
         // This exercises the retry loop in TryOpenClipboard -- before the fix, a single contended
         // OpenClipboard failed immediately and the write silently no-opped without ever retrying.
         using var contenderReady = new ManualResetEventSlim(false);
+        string holder = "nobody seen";
         var contender = new Thread(() =>
         {
-            if (!RawOpenClipboard(0))
-                return;
+            // Another clipboard user can hold the clipboard for a moment; wait for it as a contending process
+            // would, then hold it ourselves.
+            long deadline = Environment.TickCount64 + 2000;
+            while (!RawOpenClipboard(0))
+            {
+                if (Environment.TickCount64 > deadline)
+                {
+                    holder = DescribeClipboardHolder();
+                    return;
+                }
+                Thread.Sleep(5);
+            }
             contenderReady.Set();
             Thread.Sleep(15); // well under the ~40ms retry budget (5 attempts, 10ms apart)
             RawCloseClipboard();
         });
         contender.Start();
 
-        Assert.True(contenderReady.Wait(TimeSpan.FromSeconds(2)), "contender thread never acquired the clipboard");
+        Assert.True(
+            contenderReady.Wait(TimeSpan.FromSeconds(5)),
+            $"contender thread never acquired the clipboard (held by {holder})"
+        );
 
         var value = "contended write " + Guid.NewGuid();
         Clipboard.Text = value;
@@ -147,4 +161,28 @@ public class ClipboardTests
 
     [DllImport("user32.dll", EntryPoint = "CloseClipboard", SetLastError = true)]
     private static extern bool RawCloseClipboard();
+
+    [DllImport("user32.dll")]
+    private static extern nint GetOpenClipboardWindow();
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(nint hWnd, out uint processId);
+
+    private static string DescribeClipboardHolder()
+    {
+        nint window = GetOpenClipboardWindow();
+        if (window == 0)
+            return "an owner with no window (OpenClipboard(NULL)), process unknown";
+        _ = GetWindowThreadProcessId(window, out uint pid);
+        string name;
+        try
+        {
+            name = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName;
+        }
+        catch (ArgumentException)
+        {
+            name = "exited";
+        }
+        return pid == (uint)Environment.ProcessId ? $"this test process ({name}, {pid})" : $"{name} ({pid})";
+    }
 }
