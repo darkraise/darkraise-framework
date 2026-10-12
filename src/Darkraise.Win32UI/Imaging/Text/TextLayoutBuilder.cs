@@ -68,7 +68,15 @@ internal sealed class TextLayoutBuilder
                 out var layout
             );
             Marshal.ThrowExceptionForHR(lhr);
-            ApplyRunOverrides(layout, content, ppi);
+            try
+            {
+                ApplyRunOverrides(layout, content, ppi);
+            }
+            catch
+            {
+                ((ComObject)(object)layout).FinalRelease();
+                throw;
+            }
             return layout;
         }
         finally

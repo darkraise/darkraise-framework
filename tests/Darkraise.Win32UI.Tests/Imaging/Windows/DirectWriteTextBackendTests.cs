@@ -86,4 +86,21 @@ public sealed class DirectWriteTextBackendTests
         Assert.Equal(1, layout.HitTestPoint(caret.X + 0.01f, caret.Y + (caret.Height / 2)));
         Assert.NotEmpty(layout.HitTestTextRange(0, 2));
     }
+
+    [Fact]
+    public void AfterDispose_EveryMember_IsRefused()
+    {
+        var layout = new DirectWriteTextBackend().CreateLayout(Point(), TextParametricContent.DefaultPpi);
+        layout.Dispose();
+        var region = new RectI(0, 0, 8, 8);
+
+        Assert.Throws<ObjectDisposedException>(() => layout.Metrics);
+        Assert.Throws<ObjectDisposedException>(() => layout.ClusterBoundaries());
+        Assert.Throws<ObjectDisposedException>(() => layout.HitTestPoint(1, 1));
+        Assert.Throws<ObjectDisposedException>(() => layout.HitTestTextPosition(0));
+        Assert.Throws<ObjectDisposedException>(() => layout.HitTestTextRange(0, 1));
+        Assert.Throws<ObjectDisposedException>(() =>
+            layout.RasterizeToBuffer(region, 1.0, new byte[8 * 8 * 4], TileFormat.Bgra8, CancellationToken.None)
+        );
+    }
 }
