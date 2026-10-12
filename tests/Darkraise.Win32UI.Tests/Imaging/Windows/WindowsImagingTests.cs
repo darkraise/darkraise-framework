@@ -57,4 +57,17 @@ public sealed class WindowsImagingTests
         Assert.Same(WindowsImaging.Fonts, windows.Fonts);
         Assert.NotEmpty(await windows.Fonts!.GetFamiliesAsync(TestContext.Current.CancellationToken));
     }
+
+    [Fact]
+    public void UseWindowsImaging_KeepsAHostsTextBackend()
+    {
+        var own = new DirectWriteTextBackend();
+
+        Assert.Same(
+            own,
+            new EngineOptions { Text = own }
+                .UseWindowsImaging()
+                .Text
+        );
+    }
 }
