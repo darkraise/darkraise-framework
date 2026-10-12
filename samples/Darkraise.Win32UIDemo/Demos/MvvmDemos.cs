@@ -184,15 +184,10 @@ internal static class MvvmDemos
         return stack;
     }
 
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage(
-        "Trimming",
-        "IL2026",
-        Justification = "DemoFormView ships in this assembly and is registered by the bootstrapper's startup scan."
-    )]
     private static Control HostDemoForm()
     {
         var vm = new DemoFormViewModel();
-        var form = DataTemplateBinder.CreateViewForModel(vm)!;
+        var form = DataTemplateBinder.CreateRegisteredViewForModel(vm);
         _ = vm.ActivateAsync();
 
         var box = new LPC.Box { Bordered = true };

@@ -1,8 +1,10 @@
 using Darkraise.DependencyInjection;
 using Darkraise.Win32UI.Application;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Mvvm;
 using Darkraise.Win32UI.Theming;
 using Darkraise.Win32UIDemo.ViewModels;
+using Darkraise.Win32UIDemo.Views;
 
 namespace Darkraise.Win32UIDemo;
 
@@ -20,12 +22,17 @@ public class App : DarkraiseApplication
         // DRUI_ZOOM_LEVEL=<n>: a capture of a zoomed page that leaves the developer's saved level alone.
         if (int.TryParse(Environment.GetEnvironmentVariable("DRUI_ZOOM_LEVEL"), out int zoomLevel))
             config.StartupZoomLevel = zoomLevel;
-        config.Assemblies = [typeof(App).Assembly];
+        config.UseReflectionBootstrap = false;
+        config.RootViewModelFactory = resolver => resolver.GetRequiredService<ShellViewModel>();
+        DataTemplateBinder.RegisterAot<DemoFormViewModel, DemoFormView>();
         if (Environment.GetEnvironmentVariable("DRUI_CAPTURE_DIR") is not null)
             config.RootWindowShowMode = WindowShowMode.Hidden;
     }
 
-    protected override void ConfigureServices(IServiceRegistry services) { }
+    protected override void ConfigureServices(IServiceRegistry services)
+    {
+        services.AddSingleton(_ => new ShellViewModel());
+    }
 
     protected override void OnStarted(Window rootWindow)
     {
