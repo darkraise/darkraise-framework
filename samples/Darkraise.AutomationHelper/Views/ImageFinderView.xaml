@@ -188,7 +188,7 @@
             <TextBlock Text="Capture Flags" FontWeight="Bold" Margin="0,0,0,6" />
             <ComboBox
               ItemsSource="{Binding CaptureFlagValues}"
-              SelectedItem="{Binding SearchConfig.CaptureFlags}"
+              SelectedItem="{Binding SearchConfig.CaptureOptions}"
               Style="{StaticResource MaterialDesignOutlinedComboBox}"
               Margin="0,0,0,16"
               ToolTip="How to capture the window pixels"
