@@ -283,13 +283,16 @@ public static class DibV5
             throw new MalformedFileException($"DIB {nameA} and {nameB} masks overlap.");
     }
 
-    private static void ValidateEncodeSize(ReadOnlySpan<byte> pixels, SizeI size)
+    private static void ValidateEncodeSize(ReadOnlySpan<byte> pixelsBgra8, SizeI size)
     {
         if (size.Width <= 0 || size.Height <= 0)
-            throw new FileFormatException($"Invalid encode dimensions {size.Width}x{size.Height}.");
+            throw new ArgumentOutOfRangeException(nameof(size), size, "A DIB holds at least one pixel.");
         long needed = (long)size.Width * size.Height * 4;
-        if (pixels.Length < needed)
-            throw new FileFormatException($"Pixel buffer too small for {size.Width}x{size.Height}: {pixels.Length} < {needed}.");
+        if (pixelsBgra8.Length < needed)
+            throw new ArgumentException(
+                $"Pixel buffer too small for {size.Width}x{size.Height}: {pixelsBgra8.Length} < {needed}.",
+                nameof(pixelsBgra8)
+            );
     }
 
     private static int RowStride(int width, int bytesPerPixel) => ((width * bytesPerPixel + 3) / 4) * 4;

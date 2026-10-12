@@ -117,9 +117,11 @@ public sealed class PngEncoderTests
     [InlineData(4, 0)]
     [InlineData(-1, 4)]
     public void Encode_AnEmptySize_IsRefused(int width, int height) =>
-        Assert.Throws<FileFormatException>(() => PngEncoder.Encode(new byte[64], new SizeI(width, height), TileFormat.Bgra8));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            PngEncoder.Encode(new byte[64], new SizeI(width, height), TileFormat.Bgra8)
+        );
 
     [Fact]
     public void Encode_ABufferShorterThanTheImage_IsRefused() =>
-        Assert.Throws<FileFormatException>(() => PngEncoder.Encode(new byte[(4 * 4 * 4) - 1], new SizeI(4, 4), TileFormat.Bgra8));
+        Assert.Throws<ArgumentException>(() => PngEncoder.Encode(new byte[(4 * 4 * 4) - 1], new SizeI(4, 4), TileFormat.Bgra8));
 }
