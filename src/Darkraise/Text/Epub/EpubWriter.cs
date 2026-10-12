@@ -148,9 +148,9 @@ public class EpubWriter
             AbsolutePath = filename,
             Href = filename,
             ContentType = type,
+            MimeType = ContentType.ContentTypeToMimeType[type],
             Content = content,
         };
-        file.MimeType = ContentType.ContentTypeToMimeType[file.ContentType];
 
         switch (type)
         {
@@ -253,10 +253,10 @@ public class EpubWriter
         {
             AbsolutePath = fileId + ".html",
             Href = fileId + ".html",
-            TextContent = html,
             ContentType = EpubContentType.Xhtml11,
+            MimeType = ContentType.ContentTypeToMimeType[EpubContentType.Xhtml11],
+            Content = Format.Constants.DefaultEncoding.GetBytes(html),
         };
-        file.MimeType = ContentType.ContentTypeToMimeType[file.ContentType];
         resources.Html.Add(file);
 
         var manifestItem = new OpfManifestItem
@@ -386,9 +386,9 @@ public class EpubWriter
             AbsolutePath = filename,
             Href = filename,
             ContentType = type,
+            MimeType = ContentType.ContentTypeToMimeType[type],
             Content = data,
         };
-        coverResource.MimeType = ContentType.ContentTypeToMimeType[coverResource.ContentType];
         resources.Images.Add(coverResource);
 
         var coverItem = new OpfManifestItem
