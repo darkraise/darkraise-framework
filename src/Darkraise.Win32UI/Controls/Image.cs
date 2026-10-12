@@ -240,12 +240,28 @@ public class Image : Control
         if (dest.Width <= 0 || dest.Height <= 0)
             return;
 
-        RetainedBitmap bitmap;
+        RetainedBitmap? bitmap;
         try
         {
             bitmap = _source.GetBitmap(ctx);
+            // A source already resident on a live window still hands back its cached bitmap here, which an
+            // offscreen capture context cannot draw.
+            if (!ctx.CanDrawRetainedBitmap(bitmap))
+                bitmap = null;
         }
         catch (NotSupportedException)
+        {
+            bitmap = null;
+        }
+        catch
+        {
+            // GetBitmap can throw (a non-bitmap backend, a surface over the device's max bitmap size, or a
+            // native upload failure). A throw here would escape into the message loop's paint handler, so
+            // swallow it and skip this frame's draw rather than tearing down the whole paint.
+            return;
+        }
+
+        if (bitmap is null)
         {
             // The offscreen capture contexts refuse retained bitmaps by design; draw this frame from the CPU pixels.
             try
@@ -265,15 +281,8 @@ public class Image : Control
             }
             catch
             {
-                // Same guard as below: a throw must not escape into the paint handler.
+                // Same guard as above: a throw must not escape into the paint handler.
             }
-            return;
-        }
-        catch
-        {
-            // GetBitmap can throw (a non-bitmap backend, a surface over the device's max bitmap size, or a
-            // native upload failure). A throw here would escape into the message loop's paint handler, so
-            // swallow it and skip this frame's draw rather than tearing down the whole paint.
             return;
         }
 
