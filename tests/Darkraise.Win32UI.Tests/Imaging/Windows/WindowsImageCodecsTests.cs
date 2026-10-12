@@ -97,4 +97,23 @@ public sealed class WindowsImageCodecsTests
         codecs.Dispose();
         codecs.Dispose();
     }
+
+    [Fact]
+    public void Decode_AJpegCarryingExif_ReturnsItsBlocksAndACarrier()
+    {
+        using var codecs = new WindowsImageCodecs();
+        using var factory = new WicFactory();
+        byte[] jpeg = new WicEncoder(factory).EncodeWithExifTags(
+            SyntheticImage.Bgra8(Size.Width, Size.Height, seed: 3),
+            Size,
+            TileFormat.Bgra8,
+            Darkraise.Win32UI.Imaging.Wic.ContainerFormatJpeg,
+            [(274, 1), (0x0213, 2)]
+        );
+
+        var result = codecs.Decode(jpeg, FileFormat.Jpeg, new MemoryRasterSink(), CancellationToken.None);
+
+        Assert.NotNull(result.Blocks.Exif);
+        Assert.False(result.MetadataCarrier.IsEmpty);
+    }
 }
