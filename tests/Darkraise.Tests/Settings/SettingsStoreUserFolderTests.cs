@@ -167,5 +167,6 @@ public sealed class SettingsStoreUserFolderTests : IDisposable
             logger.Entries,
             e => e.Level == LogLevel.Warning && e.Message.Contains(BaseFile, StringComparison.Ordinal)
         );
+        Assert.DoesNotContain(logger.Entries, e => e.Level == LogLevel.Information);
     }
 }

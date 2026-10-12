@@ -145,15 +145,14 @@ public sealed class SettingsStore
                 return;
             }
 
-            if (!string.Equals(source, _resolvedPath, StringComparison.Ordinal))
-            {
-                _logger?.Information($"Settings carried over from {source}; saves go to {_resolvedPath}.");
-            }
-
             try
             {
                 var text = File.ReadAllText(source, Encoding.UTF8);
                 _document = JsonNode.Parse(text) as JsonObject ?? new JsonObject();
+                if (!string.Equals(source, _resolvedPath, StringComparison.Ordinal))
+                {
+                    _logger?.Information($"Settings carried over from {source}; saves go to {_resolvedPath}.");
+                }
             }
             catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
             {
