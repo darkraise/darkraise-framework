@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Text;
 using Darkraise.Win32UI.Generators;
 using Microsoft.CodeAnalysis;
@@ -132,7 +133,7 @@ public class DruiGeneratorTests
         Assert.Empty(generated);
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("DRUI002", diagnostic.Id);
-        Assert.Contains("Carousel", diagnostic.GetMessage());
+        Assert.Contains("Carousel", diagnostic.GetMessage(CultureInfo.InvariantCulture));
         Assert.Equal(2, diagnostic.Location.GetLineSpan().StartLinePosition.Line);
     }
 
@@ -144,7 +145,7 @@ public class DruiGeneratorTests
         Assert.Empty(generated);
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("DRUI003", diagnostic.Id);
-        Assert.Contains("ViewModel", diagnostic.GetMessage());
+        Assert.Contains("ViewModel", diagnostic.GetMessage(CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -443,8 +444,8 @@ public class DruiGeneratorTests
         Assert.Empty(generated);
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("DRUI010", diagnostic.Id);
-        Assert.Contains("Text", diagnostic.GetMessage());
-        Assert.Contains("Segment", diagnostic.GetMessage());
+        Assert.Contains("Text", diagnostic.GetMessage(CultureInfo.InvariantCulture));
+        Assert.Contains("Segment", diagnostic.GetMessage(CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -460,8 +461,8 @@ public class DruiGeneratorTests
         Assert.Empty(generated);
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("DRUI010", diagnostic.Id);
-        Assert.Contains("Header", diagnostic.GetMessage());
-        Assert.Contains("Tab", diagnostic.GetMessage());
+        Assert.Contains("Header", diagnostic.GetMessage(CultureInfo.InvariantCulture));
+        Assert.Contains("Tab", diagnostic.GetMessage(CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -476,8 +477,8 @@ public class DruiGeneratorTests
         Assert.Empty(generated);
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("DRUI007", diagnostic.Id);
-        Assert.Contains("Nope", diagnostic.GetMessage());
-        Assert.Contains("TestVm", diagnostic.GetMessage());
+        Assert.Contains("Nope", diagnostic.GetMessage(CultureInfo.InvariantCulture));
+        Assert.Contains("TestVm", diagnostic.GetMessage(CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -493,8 +494,8 @@ public class DruiGeneratorTests
         Assert.Empty(generated);
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("DRUI010", diagnostic.Id);
-        Assert.Contains("Placeholder", diagnostic.GetMessage());
-        Assert.Contains("TextBox", diagnostic.GetMessage());
+        Assert.Contains("Placeholder", diagnostic.GetMessage(CultureInfo.InvariantCulture));
+        Assert.Contains("TextBox", diagnostic.GetMessage(CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -510,8 +511,8 @@ public class DruiGeneratorTests
         Assert.Empty(generated);
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("DRUI010", diagnostic.Id);
-        Assert.Contains("Text", diagnostic.GetMessage());
-        Assert.Contains("Label", diagnostic.GetMessage());
+        Assert.Contains("Text", diagnostic.GetMessage(CultureInfo.InvariantCulture));
+        Assert.Contains("Label", diagnostic.GetMessage(CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -526,7 +527,7 @@ public class DruiGeneratorTests
         Assert.Empty(generated);
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("DRUI008", diagnostic.Id);
-        Assert.Contains("Token", diagnostic.GetMessage());
+        Assert.Contains("Token", diagnostic.GetMessage(CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -540,7 +541,7 @@ public class DruiGeneratorTests
         Assert.Empty(generated);
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("DRUI008", diagnostic.Id);
-        Assert.Contains("ItemsSource", diagnostic.GetMessage());
+        Assert.Contains("ItemsSource", diagnostic.GetMessage(CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -560,7 +561,7 @@ public class DruiGeneratorTests
         Assert.Empty(generated);
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("DRUI008", diagnostic.Id);
-        Assert.Contains("ItemTemplate", diagnostic.GetMessage());
+        Assert.Contains("ItemTemplate", diagnostic.GetMessage(CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -574,7 +575,7 @@ public class DruiGeneratorTests
         Assert.Empty(generated);
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("DRUI008", diagnostic.Id);
-        Assert.Contains("DataGrid", diagnostic.GetMessage());
+        Assert.Contains("DataGrid", diagnostic.GetMessage(CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -588,7 +589,7 @@ public class DruiGeneratorTests
         Assert.Empty(generated);
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("DRUI008", diagnostic.Id);
-        Assert.Contains("ImageView", diagnostic.GetMessage());
+        Assert.Contains("ImageView", diagnostic.GetMessage(CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -608,7 +609,7 @@ public class DruiGeneratorTests
         Assert.Empty(generated);
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("DRUI008", diagnostic.Id);
-        Assert.Contains("Token", diagnostic.GetMessage());
+        Assert.Contains("Token", diagnostic.GetMessage(CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -622,7 +623,7 @@ public class DruiGeneratorTests
         Assert.Empty(generated);
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("DRUI008", diagnostic.Id);
-        Assert.Contains("Token", diagnostic.GetMessage());
+        Assert.Contains("Token", diagnostic.GetMessage(CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -716,8 +717,8 @@ public class DruiGeneratorTests
         Assert.Empty(generated);
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("DRUI011", diagnostic.Id);
-        Assert.Contains("CommandParameter", diagnostic.GetMessage());
-        Assert.Contains("Command", diagnostic.GetMessage());
+        Assert.Contains("CommandParameter", diagnostic.GetMessage(CultureInfo.InvariantCulture));
+        Assert.Contains("Command", diagnostic.GetMessage(CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -731,8 +732,8 @@ public class DruiGeneratorTests
         Assert.Empty(generated);
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("DRUI007", diagnostic.Id);
-        Assert.Contains("DoThing", diagnostic.GetMessage());
-        Assert.Contains("TestVm", diagnostic.GetMessage());
+        Assert.Contains("DoThing", diagnostic.GetMessage(CultureInfo.InvariantCulture));
+        Assert.Contains("TestVm", diagnostic.GetMessage(CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -747,8 +748,8 @@ public class DruiGeneratorTests
         Assert.Empty(generated);
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("DRUI014", diagnostic.Id);
-        Assert.Contains("DoThing", diagnostic.GetMessage());
-        Assert.Contains("does not implement", diagnostic.GetMessage());
+        Assert.Contains("DoThing", diagnostic.GetMessage(CultureInfo.InvariantCulture));
+        Assert.Contains("does not implement", diagnostic.GetMessage(CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -768,8 +769,8 @@ public class DruiGeneratorTests
         Assert.Empty(generated);
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("DRUI007", diagnostic.Id);
-        Assert.Contains("Nope", diagnostic.GetMessage());
-        Assert.Contains("TestVm", diagnostic.GetMessage());
+        Assert.Contains("Nope", diagnostic.GetMessage(CultureInfo.InvariantCulture));
+        Assert.Contains("TestVm", diagnostic.GetMessage(CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -873,7 +874,7 @@ public class DruiGeneratorTests
         Assert.Empty(generated);
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("DRUI013", diagnostic.Id);
-        Assert.Contains("Tab", diagnostic.GetMessage());
+        Assert.Contains("Tab", diagnostic.GetMessage(CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -903,8 +904,8 @@ public class DruiGeneratorTests
         Assert.Empty(generated);
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("DRUI005", diagnostic.Id); // the group owns the size — a per-disc one could never survive
-        Assert.Contains("Size", diagnostic.GetMessage());
-        Assert.Contains("Avatar", diagnostic.GetMessage());
+        Assert.Contains("Size", diagnostic.GetMessage(CultureInfo.InvariantCulture));
+        Assert.Contains("Avatar", diagnostic.GetMessage(CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -920,8 +921,8 @@ public class DruiGeneratorTests
         Assert.Empty(generated);
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("DRUI010", diagnostic.Id);
-        Assert.Contains("Initials", diagnostic.GetMessage());
-        Assert.Contains("Avatar", diagnostic.GetMessage());
+        Assert.Contains("Initials", diagnostic.GetMessage(CultureInfo.InvariantCulture));
+        Assert.Contains("Avatar", diagnostic.GetMessage(CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -935,7 +936,7 @@ public class DruiGeneratorTests
         Assert.Empty(generated);
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("DRUI002", diagnostic.Id);
-        Assert.Contains("Label", diagnostic.GetMessage());
+        Assert.Contains("Label", diagnostic.GetMessage(CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -947,8 +948,8 @@ public class DruiGeneratorTests
         Assert.Empty(generated);
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("DRUI005", diagnostic.Id);
-        Assert.Contains("Nonsense", diagnostic.GetMessage());
-        Assert.Contains("Label", diagnostic.GetMessage());
+        Assert.Contains("Nonsense", diagnostic.GetMessage(CultureInfo.InvariantCulture));
+        Assert.Contains("Label", diagnostic.GetMessage(CultureInfo.InvariantCulture));
 
         var elementColumn = markup.IndexOf("<Label", StringComparison.Ordinal);
         var attributeColumn = markup.IndexOf("Nonsense", StringComparison.Ordinal);
@@ -969,6 +970,6 @@ public class DruiGeneratorTests
         Assert.Empty(generated);
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("DRUI009", diagnostic.Id);
-        Assert.Contains("Width", diagnostic.GetMessage());
+        Assert.Contains("Width", diagnostic.GetMessage(CultureInfo.InvariantCulture));
     }
 }

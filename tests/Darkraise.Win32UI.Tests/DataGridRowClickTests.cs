@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Tests;
 
+using System.Globalization;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Theming;
 
@@ -27,7 +28,7 @@ public class DataGridRowClickTests
             {
                 Header = "Rank",
                 Flex = 1,
-                ValueGetter = o => ((Row)o).Rank.ToString(),
+                ValueGetter = o => ((Row)o).Rank.ToString(CultureInfo.InvariantCulture),
                 SortKey = o => ((Row)o).Rank,
             }
         );

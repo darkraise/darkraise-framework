@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Tests;
 
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
@@ -48,7 +49,7 @@ public class TreeViewVirtualizationTests
         return ctx;
     }
 
-    private static int NodeIndex(string label) => int.Parse(label["Node ".Length..]);
+    private static int NodeIndex(string label) => int.Parse(label["Node ".Length..], CultureInfo.InvariantCulture);
 
     [Fact]
     public void LargeTree_PaintsOnlyTheVisibleWindow()
@@ -56,7 +57,11 @@ public class TreeViewVirtualizationTests
         var tree = FlatTree(1000, out _);
         var ctx = Render(tree);
 
-        var painted = ctx.Texts.Where(t => t.Text.StartsWith("Node ")).Select(t => NodeIndex(t.Text)).OrderBy(i => i).ToList();
+        var painted = ctx
+            .Texts.Where(t => t.Text.StartsWith("Node ", StringComparison.Ordinal))
+            .Select(t => NodeIndex(t.Text))
+            .OrderBy(i => i)
+            .ToList();
 
         // Painting is windowed: the rows drawn are exactly the declared visible range, not all 1000.
         var expected = Enumerable.Range(tree.FirstVisibleIndex, tree.LastVisibleIndex - tree.FirstVisibleIndex + 1);

@@ -241,8 +241,7 @@ public class NodeGraphApplyLayoutTests
                     LayerSpacing = 160f,
                     NodeSpacing = 80f,
                     MinimumGap = 96f,
-                    HintOf = id =>
-                        id.StartsWith("h", StringComparison.Ordinal) ? OrganicLayoutHint.FanFull : OrganicLayoutHint.Residual,
+                    HintOf = id => id.StartsWith('h') ? OrganicLayoutHint.FanFull : OrganicLayoutHint.Residual,
                 },
             }
         );

@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Tests;
 
+using System.Globalization;
 using System.Linq;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
@@ -1553,7 +1554,7 @@ public class SliderTests
             Step = 50,
             Height = 300,
             ShowTickLabels = true,
-            ValueFormat = v => v == 50 ? "WIDE-INTERIOR-LABEL" : v.ToString("0"),
+            ValueFormat = v => v == 50 ? "WIDE-INTERIOR-LABEL" : v.ToString("0", CultureInfo.InvariantCulture),
         };
 
         // Step defaults to 1 here — 101 reachable steps exceeds TickFractions' 60-tick cap, so

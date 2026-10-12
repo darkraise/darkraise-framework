@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Tests;
 
+using System.Globalization;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Theming;
 
@@ -82,7 +83,7 @@ public class AsyncContentTests : IDisposable
                 loadThread = Environment.CurrentManagedThreadId;
                 return 42;
             },
-            build: value => new Label { Text = value.ToString() }
+            build: value => new Label { Text = value.ToString(CultureInfo.InvariantCulture) }
         );
 
         Assert.True(Settle(host));
