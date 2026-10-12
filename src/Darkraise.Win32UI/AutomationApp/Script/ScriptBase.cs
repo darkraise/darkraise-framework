@@ -28,6 +28,13 @@ public abstract partial class ScriptBase : DarkraisePropertyChangedBase, IDispos
     private Task<ScriptRunResult>? _innerTask;
     private bool _disposed;
 
+    /// <summary>How long Dispose and ExitScript wait for a body that ignores cancellation before releasing what the script owns.</summary>
+    internal static readonly TimeSpan TeardownWait = TimeSpan.FromSeconds(5);
+
+    private int _bodyThreadId = -1;
+
+    internal bool HasLoggerForTest => _logger is not null;
+
     private readonly InterruptionTokenSource _interruptionTokenSource = new();
 
     /// <summary>The options of the current run.</summary>
@@ -50,23 +57,49 @@ public abstract partial class ScriptBase : DarkraisePropertyChangedBase, IDispos
     /// <summary>Releases what the script owns when <paramref name="disposing"/> is true.</summary>
     protected virtual void Dispose(bool disposing)
     {
-        if (!disposing || _disposed)
+        if (disposing)
+            Teardown();
+    }
+
+    // Stops a running body, waits for it unless this is the body's own thread, then releases the triggers, the
+    // interruption token source and the logger. Runs once; later calls return at once.
+    private void Teardown()
+    {
+        if (_disposed)
             return;
         _disposed = true;
 
+        // Not StopScript: it returns early after _disposed is set.
         if (IsRunning)
-            StopScript();
-        try
         {
-            _innerTask?.Wait();
+            if (_interruptionTokenSource.IsPaused)
+                ResumeScript();
+            _interruptionTokenSource.Cancel();
         }
-        catch (AggregateException)
-        {
-            // A task cancelled before it ever ran rethrows on Wait; its continuation already reports that outcome.
-        }
+        WaitForBody();
 
         _triggers.Dispose();
         _interruptionTokenSource.Dispose();
+        _logger?.Dispose();
+        _logger = null;
+    }
+
+    private void WaitForBody()
+    {
+        var task = _innerTask;
+        if (task is null || task.IsCompleted || Environment.CurrentManagedThreadId == _bodyThreadId)
+            return;
+        try
+        {
+            if (!task.Wait(TeardownWait))
+                Logger.Warn(
+                    $"The script did not stop within {TeardownWait.TotalSeconds:0} s of cancellation; releasing it anyway."
+                );
+        }
+        catch (AggregateException)
+        {
+            // A body that faulted or was cancelled has already reported that through its continuation.
+        }
     }
 
     #region Protected Fields
@@ -183,6 +216,7 @@ public abstract partial class ScriptBase : DarkraisePropertyChangedBase, IDispos
         _innerTask = Task.Run(
             () =>
             {
+                _bodyThreadId = Environment.CurrentManagedThreadId;
                 try
                 {
                     if (Options.LoopType == LoopType.Infinity)
