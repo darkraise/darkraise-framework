@@ -331,3 +331,21 @@ against the code before amending.
 Not taken: the review's doubt about the attribute name. The deleted file
 (`git show b31e7fda^:tests/Darkraise.Win32UI.Tests/Imaging/ParallelismCap.cs`) uses `Xunit.v3`'s
 `[assembly: Parallelization(MaxThreads = 16)]`; the reviewer could not run git.
+
+## 14. Amendments while planning (2026-10-13)
+
+1. **Owner ruling 3 amended.** The Win32UI Showcase opens `DashboardShellViewModel`, an `AppShellViewModel` that is not
+   the root, in a second window with no view of its own, so a non-root shell needs a binding under AOT. The owner
+   chose a public `DataTemplateBinder.RegisterAppShellAot<TShell>()` beside the implicit root binding (option "Both").
+   §3 item 4's "no new public API", §1 ruling 3's "non-root unsupported" and §12's first bullet are superseded; §7's
+   Added entry names the new method.
+2. **Row 107's test** calls `Logger` after `Dispose` directly instead of from a body that outlives the 5 s wait: both
+   reach the same getter after `Teardown`, and the direct form needs no wait.
+3. **Row 112's tile-store item closes without a change:** `TileBufferPool.Dispose` is empty and `TileStore` is not
+   `IDisposable`, so the export tests leak nothing.
+4. **Row 108's one-off Ctrl+X timing** is replaced by the code evidence (`TriggerOptions.UseThreadPool` defaults to
+   true, so `ScriptBase`'s actions run on the pool).
+5. **Row 111's approach** is the second of §6 item 2's two: the capture contexts keep refusing retained bitmaps (their
+   `renderTargetManager: null` is deliberate), and `Image` and `Avatar` draw the source's CPU pixels for that frame.
+6. **Order:** Tasks 7 (demo capture), 11 (demo capture) and 12 (real clipboard, full suite runs) cannot share a wave
+   with a task that runs the demo or the Win32UI suite, so the plan runs nine waves instead of §10's two.
