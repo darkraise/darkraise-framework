@@ -111,6 +111,14 @@ public sealed class SettingsStore
         }
     }
 
+    private const string FileName = "settings.json";
+
+    /// <summary>Test seam: replaces the <c>ApplicationData</c> lookup, read at the first load. Empty means none.</summary>
+    internal string? UserDataRootForTest { get; set; }
+
+    /// <summary>Test seam: replaces <see cref="AppContext.BaseDirectory"/>, read at the first load.</summary>
+    internal string? BaseDirectoryForTest { get; set; }
+
     private void EnsureLoaded()
     {
         if (_document is not null)
@@ -126,24 +134,58 @@ public sealed class SettingsStore
             }
 
             _json ??= BuildJsonOptions(_options.TypeInfoResolver);
-            _resolvedPath = _options.FilePath ?? Path.Combine(AppContext.BaseDirectory, "settings.json");
-            if (!File.Exists(_resolvedPath))
+            (_resolvedPath, var carryOver) = ResolvePaths();
+            var source =
+                File.Exists(_resolvedPath) ? _resolvedPath
+                : carryOver is not null && File.Exists(carryOver) ? carryOver
+                : null;
+            if (source is null)
             {
                 _document = new JsonObject();
                 return;
             }
 
+            if (!string.Equals(source, _resolvedPath, StringComparison.Ordinal))
+            {
+                _logger?.Information($"Settings carried over from {source}; saves go to {_resolvedPath}.");
+            }
+
             try
             {
-                var text = File.ReadAllText(_resolvedPath, Encoding.UTF8);
+                var text = File.ReadAllText(source, Encoding.UTF8);
                 _document = JsonNode.Parse(text) as JsonObject ?? new JsonObject();
             }
             catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
             {
-                _logger?.Warning($"Settings file unreadable ({_resolvedPath}); using defaults.", ex);
+                _logger?.Warning($"Settings file unreadable ({source}); using defaults.", ex);
                 _document = new JsonObject();
             }
         }
+    }
+
+    // The file to read and write, and on the per-user route the old file beside the executable that a first load
+    // reads while the per-user file does not exist yet.
+    private (string Path, string? CarryOver) ResolvePaths()
+    {
+        if (_options.FilePath is { } explicitPath)
+        {
+            return (explicitPath, null);
+        }
+
+        var besideExecutable = Path.Combine(BaseDirectoryForTest ?? AppContext.BaseDirectory, FileName);
+        if (_options.UserFolderName is not { } folder)
+        {
+            return (besideExecutable, null);
+        }
+
+        var root = UserDataRootForTest ?? Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        if (root.Length == 0)
+        {
+            _logger?.Warning($"No per-user data folder on this system; settings stay at {besideExecutable}.");
+            return (besideExecutable, null);
+        }
+
+        return (Path.Combine(root, folder, FileName), besideExecutable);
     }
 
     private T Materialize<T>(string key, JsonTypeInfo<T> typeInfo)
