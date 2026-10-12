@@ -186,7 +186,7 @@ public sealed class HtmlParserTests
         var html = $"<html><body><{tagName}></body></html>";
 
         var doc = HtmlParser.Parse(html);
-        var element = doc.GetElementsByTagName(tagName).FirstOrDefault();
+        var element = (doc.GetElementsByTagName(tagName).Count > 0 ? doc.GetElementsByTagName(tagName)[0] : null);
 
         Assert.NotNull(element);
         Assert.True(element!.IsVoidElement);
@@ -671,7 +671,7 @@ public sealed class HtmlParserTests
 
         // Parser must not throw and must produce a usable document.
         Assert.NotNull(doc.Body);
-        var p = doc.GetElementsByTagName("p").FirstOrDefault();
+        var p = (doc.GetElementsByTagName("p").Count > 0 ? doc.GetElementsByTagName("p")[0] : null);
         Assert.NotNull(p);
         Assert.Equal("Missing close tags", p!.InnerText);
     }
@@ -685,7 +685,7 @@ public sealed class HtmlParserTests
 
         Assert.NotNull(doc);
         Assert.NotNull(doc.Body);
-        var h1 = doc.GetElementsByTagName("h1").FirstOrDefault();
+        var h1 = (doc.GetElementsByTagName("h1").Count > 0 ? doc.GetElementsByTagName("h1")[0] : null);
         Assert.NotNull(h1);
     }
 
@@ -711,7 +711,7 @@ public sealed class HtmlParserTests
         var doc = HtmlParser.Parse(html, new HtmlParserOptions { FixNestedTags = true });
 
         Assert.NotNull(doc);
-        var p = doc.GetElementsByTagName("p").FirstOrDefault();
+        var p = (doc.GetElementsByTagName("p").Count > 0 ? doc.GetElementsByTagName("p")[0] : null);
         Assert.NotNull(p);
         Assert.Equal("Hello", p!.InnerText);
     }
@@ -941,7 +941,7 @@ public sealed class HtmlParserTests
         const string fragment = "<p>Hello <strong>world</strong></p>";
 
         var doc = HtmlParser.ParseFragment(fragment);
-        var p = doc.GetElementsByTagName("p").FirstOrDefault();
+        var p = (doc.GetElementsByTagName("p").Count > 0 ? doc.GetElementsByTagName("p")[0] : null);
 
         Assert.NotNull(p);
         Assert.Equal("Hello world", p!.InnerText);
@@ -984,7 +984,7 @@ public sealed class HtmlParserTests
         var doc = HtmlParser.ParseFragment(fragment, context: null);
 
         Assert.NotNull(doc);
-        var span = doc.GetElementsByTagName("span").FirstOrDefault();
+        var span = (doc.GetElementsByTagName("span").Count > 0 ? doc.GetElementsByTagName("span")[0] : null);
         Assert.NotNull(span);
     }
 
@@ -994,7 +994,7 @@ public sealed class HtmlParserTests
         const string fragment = "<div class='outer'><div class='inner'>content</div></div>";
 
         var doc = HtmlParser.ParseFragment(fragment);
-        var outer = doc.GetElementsByClassName("outer").FirstOrDefault();
+        var outer = (doc.GetElementsByClassName("outer").Count > 0 ? doc.GetElementsByClassName("outer")[0] : null);
         var inner = outer?.FirstElementChild;
 
         Assert.NotNull(outer);
@@ -1008,7 +1008,7 @@ public sealed class HtmlParserTests
         const string fragment = "<p>Rock &amp; Roll &lt;3</p>";
 
         var doc = HtmlParser.ParseFragment(fragment);
-        var p = doc.GetElementsByTagName("p").FirstOrDefault();
+        var p = (doc.GetElementsByTagName("p").Count > 0 ? doc.GetElementsByTagName("p")[0] : null);
 
         Assert.NotNull(p);
         Assert.Equal("Rock & Roll <3", p!.InnerText);
@@ -1025,7 +1025,7 @@ public sealed class HtmlParserTests
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes(html));
 
         var doc = HtmlParser.Parse(stream);
-        var h1 = doc.GetElementsByTagName("h1").FirstOrDefault();
+        var h1 = (doc.GetElementsByTagName("h1").Count > 0 ? doc.GetElementsByTagName("h1")[0] : null);
 
         Assert.NotNull(h1);
         Assert.Equal("Stream Test", h1!.InnerText);
@@ -1056,7 +1056,7 @@ public sealed class HtmlParserTests
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes(html));
 
         var doc = await HtmlParser.ParseAsync(stream);
-        var p = doc.GetElementsByTagName("p").FirstOrDefault();
+        var p = (doc.GetElementsByTagName("p").Count > 0 ? doc.GetElementsByTagName("p")[0] : null);
 
         Assert.NotNull(p);
         Assert.Equal("async", p!.InnerText);
@@ -1078,7 +1078,7 @@ public sealed class HtmlParserTests
         const string html = "<html><body><div><p>text</p></div></body></html>";
 
         var doc = HtmlParser.Parse(html);
-        var p = doc.GetElementsByTagName("p").First();
+        var p = doc.GetElementsByTagName("p")[0];
 
         Assert.NotNull(p.ParentNode);
         Assert.Equal("div", ((HtmlElement)p.ParentNode!).LocalName);
@@ -1117,7 +1117,7 @@ public sealed class HtmlParserTests
         const string html = "<html><body><div><p>text</p></div></body></html>";
 
         var doc = HtmlParser.Parse(html);
-        var p = doc.GetElementsByTagName("p").First();
+        var p = doc.GetElementsByTagName("p")[0];
         var ancestors = p.Ancestors().ToList();
 
         Assert.Contains(ancestors, a => a is HtmlElement e && e.LocalName == "div");
@@ -1217,7 +1217,7 @@ public sealed class HtmlParserTests
         const string html = "<html><body><section>text</section></body></html>";
 
         var doc = HtmlParser.Parse(html);
-        var section = doc.GetElementsByTagName("section").First();
+        var section = doc.GetElementsByTagName("section")[0];
 
         Assert.Equal("SECTION", section.TagName);
         Assert.Equal("section", section.LocalName);

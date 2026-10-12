@@ -29,14 +29,22 @@ public class DisposableGreeter : IGreeter, IDisposable
 
     public string Greet() => "Hi";
 
-    public void Dispose() => Disposed = true;
+    public void Dispose()
+    {
+        Disposed = true;
+        GC.SuppressFinalize(this);
+    }
 }
 
 public class ServiceContainerKeyedTests : IDisposable
 {
     private readonly ServiceContainer _container = new();
 
-    public void Dispose() => _container.Dispose();
+    public void Dispose()
+    {
+        _container.Dispose();
+        GC.SuppressFinalize(this);
+    }
 
     #region Registration
 

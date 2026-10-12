@@ -19,6 +19,7 @@ public class JsonConfigFileProviderTests : IDisposable
         {
             Directory.Delete(_directory, recursive: true);
         }
+        GC.SuppressFinalize(this);
     }
 
     private string TempPath(string fileName) => Path.Combine(_directory, fileName);

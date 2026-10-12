@@ -85,7 +85,7 @@ public sealed class HtmlNodeExtensionsAncestorsTests
         // The instance method HtmlNode.Ancestors() returns all ancestor nodes.
         // Calling via explicit static extension invocation targets the filtered overload.
         var doc = HtmlParser.Parse("<html><body><p>text</p></body></html>");
-        var p = doc.GetElementsByTagName("p").First();
+        var p = doc.GetElementsByTagName("p")[0];
 
         var ancestors = HtmlNodeExtensions.Ancestors(p).ToList();
 
@@ -251,7 +251,7 @@ public sealed class HtmlNodeExtensionsDescendantsTests
     public void Descendants_ReturnsAllDescendantsInDocumentOrder()
     {
         var doc = HtmlParser.Parse("<div><p><span>a</span></p><em>b</em></div>");
-        var div = doc.GetElementsByTagName("div").First();
+        var div = doc.GetElementsByTagName("div")[0];
 
         var descendants = div.Descendants().ToList();
 
@@ -336,7 +336,7 @@ public sealed class HtmlNodeExtensionsDescendantsTests
     public void DescendantElements_TagName_FiltersCorrectly()
     {
         var doc = HtmlParser.Parse("<div><span>a</span><p><span>b</span></p></div>");
-        var div = doc.GetElementsByTagName("div").First();
+        var div = doc.GetElementsByTagName("div")[0];
 
         var spans = div.DescendantElements("span").ToList();
 
@@ -348,7 +348,7 @@ public sealed class HtmlNodeExtensionsDescendantsTests
     public void DescendantElements_TagName_IsCaseInsensitive()
     {
         var doc = HtmlParser.Parse("<div><SPAN>text</SPAN></div>");
-        var div = doc.GetElementsByTagName("div").First();
+        var div = doc.GetElementsByTagName("div")[0];
 
         var result = div.DescendantElements("span").ToList();
 
@@ -865,7 +865,7 @@ public sealed class HtmlElementExtensionsHtmlTextTests
     public void Html_Getter_ReturnsInnerHtml()
     {
         var doc = HtmlParser.Parse("<div><span>hello</span></div>");
-        var div = doc.GetElementsByTagName("div").First();
+        var div = doc.GetElementsByTagName("div")[0];
 
         var html = div.Html();
 
@@ -877,7 +877,7 @@ public sealed class HtmlElementExtensionsHtmlTextTests
     public void Html_Setter_ReplacesAllChildren()
     {
         var doc = HtmlParser.Parse("<div><p>old</p></div>");
-        var div = doc.GetElementsByTagName("div").First();
+        var div = doc.GetElementsByTagName("div")[0];
 
         div.Html("<span>new</span>");
 
@@ -922,7 +922,7 @@ public sealed class HtmlElementExtensionsHtmlTextTests
     public void Text_Getter_ReturnsInnerText()
     {
         var doc = HtmlParser.Parse("<p>hello world</p>");
-        var p = doc.GetElementsByTagName("p").First();
+        var p = doc.GetElementsByTagName("p")[0];
 
         Assert.Equal("hello world", p.Text());
     }
@@ -931,7 +931,7 @@ public sealed class HtmlElementExtensionsHtmlTextTests
     public void Text_Setter_ReplacesChildrenWithSingleTextNode()
     {
         var doc = HtmlParser.Parse("<div><span>old</span></div>");
-        var div = doc.GetElementsByTagName("div").First();
+        var div = doc.GetElementsByTagName("div")[0];
 
         div.Text("new text");
 

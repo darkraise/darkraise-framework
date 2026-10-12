@@ -4,9 +4,9 @@ namespace Darkraise.Tests.Mvvm;
 
 public class OneActiveConductorTests
 {
-    private class TestConductor : OneActiveConductor<TestItem> { }
+    private sealed class TestConductor : OneActiveConductor<TestItem> { }
 
-    private class TestItem : DarkraiseScreen
+    private sealed class TestItem : DarkraiseScreen
     {
         public bool WasActivated { get; private set; }
         public bool WasDeactivated { get; private set; }

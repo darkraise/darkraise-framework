@@ -26,6 +26,7 @@ public class JobServerCancellationTests : IDisposable
             }
             catch { }
         }
+        GC.SuppressFinalize(this);
     }
 
     [Fact]
