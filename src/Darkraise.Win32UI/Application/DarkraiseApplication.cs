@@ -68,7 +68,9 @@ public abstract class DarkraiseApplication : IDisposable
     /// <summary>
     /// Starts an application that has supplied an explicit root factory and explicit
     /// <c>DataTemplateBinder.RegisterAot</c> mappings. This avoids the assembly scanning that
-    /// <see cref="Run()"/> retains for convention-based applications.
+    /// <see cref="Run()"/> retains for convention-based applications. A root <c>AppShellViewModel</c> binds to the
+    /// framework's <c>AppShellView</c> by itself; register any other shell with
+    /// <c>DataTemplateBinder.RegisterAppShellAot</c>.
     /// </summary>
     public void RunAot() => RunAot([]);
 

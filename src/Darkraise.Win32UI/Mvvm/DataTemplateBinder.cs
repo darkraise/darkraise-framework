@@ -80,6 +80,30 @@ public static class DataTemplateBinder
     }
 
     /// <summary>
+    /// Binds an <see cref="AppShellViewModel"/> subclass to the framework's <see cref="AppShellView"/> for a NativeAOT
+    /// application. <see cref="RegisterAot{TViewModel,TView}"/> cannot express this, because <see cref="AppShellView"/>
+    /// is a view of the base class. <c>RunAot</c> binds the root shell itself; call this for a shell that is not the root.
+    /// </summary>
+    public static void RegisterAppShellAot<TShell>()
+        where TShell : AppShellViewModel => RegisterAppShellAot(typeof(TShell));
+
+    internal static void RegisterAppShellAot(Type shellType)
+    {
+        _bindings[shellType] = typeof(AppShellView);
+        _aotFactories[shellType] = viewModel =>
+        {
+            var view = new AppShellView();
+            view.Initialize((AppShellViewModel)viewModel);
+            return (view.Root, view);
+        };
+    }
+
+    internal static bool HasAotFactory(Type viewModelType) => _aotFactories.ContainsKey(viewModelType);
+
+    internal static void SetAotFactoryForTest(Type viewModelType, Func<DarkraiseScreen, (Control Root, object View)> factory) =>
+        _aotFactories[viewModelType] = factory;
+
+    /// <summary>
     /// Non-generic registration for runtime-discovered bindings (e.g. AppShellViewModel subclasses).
     /// The view-type annotation preserves what <see cref="CreateViewWithInstance"/> reflects on, so
     /// framework views passed as <c>typeof(...)</c> literals survive NativeAOT trimming.
@@ -153,6 +177,11 @@ public static class DataTemplateBinder
     public static (Control? Root, object? View) CreateViewWithInstance(DarkraiseScreen viewModel)
     {
         ArgumentNullException.ThrowIfNull(viewModel);
+
+        // A view registered for NativeAOT is created by its factory on every path, so the pages and dialogs of an
+        // AOT application never reach the reflection below.
+        if (_aotFactories.TryGetValue(viewModel.GetType(), out var aotFactory))
+            return aotFactory(viewModel);
 
         var vmType = viewModel.GetType();
         var viewType = GetViewType(vmType) ?? ViewLocator.ResolveViewType(vmType);
