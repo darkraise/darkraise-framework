@@ -14,6 +14,16 @@ public sealed class WindowsImageCodecs : IImageCodecBackend, IDisposable
     private static readonly HashSet<FileFormat> Encodes = [FileFormat.Jpeg, FileFormat.Tiff];
 
     private readonly Lazy<WicFactory> _factory = new(() => new WicFactory(), LazyThreadSafetyMode.ExecutionAndPublication);
+    private bool _disposed;
+
+    private WicFactory Factory
+    {
+        get
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            return _factory.Value;
+        }
+    }
 
     /// <inheritdoc />
     public IReadOnlySet<FileFormat> DecodeFormats => Decodes;
@@ -27,7 +37,7 @@ public sealed class WindowsImageCodecs : IImageCodecBackend, IDisposable
         ArgumentNullException.ThrowIfNull(sink);
         if (!Decodes.Contains(format))
             throw new CodecUnavailableException($"Windows Imaging Component is not used to decode {format}.");
-        var decoder = new WicDecoder(_factory.Value);
+        var decoder = new WicDecoder(Factory);
         int frames = decoder.DecodeToSink(file, sink, ct, out byte[]? icc);
         return new SystemDecodeResult(frames, icc, ReadBlocks(decoder, file, format), ExtractCarrier(decoder, file, format));
     }
@@ -40,7 +50,7 @@ public sealed class WindowsImageCodecs : IImageCodecBackend, IDisposable
         ChromaSubsampling subsampling,
         MetadataCarry metadata
     ) =>
-        new WicEncoder(_factory.Value).EncodeJpeg(
+        new WicEncoder(Factory).EncodeJpeg(
             pixels,
             size,
             quality,
@@ -58,7 +68,7 @@ public sealed class WindowsImageCodecs : IImageCodecBackend, IDisposable
         TiffCompression compression,
         MetadataCarry metadata
     ) =>
-        new WicEncoder(_factory.Value).EncodeTiff(
+        new WicEncoder(Factory).EncodeTiff(
             pixels,
             size,
             format,
@@ -73,9 +83,10 @@ public sealed class WindowsImageCodecs : IImageCodecBackend, IDisposable
     /// <inheritdoc />
     public bool IsHeifDecoderInstalled()
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         try
         {
-            return TryCreateDecoder(_factory.Value, WicNative.ContainerFormatHeif);
+            return TryCreateDecoder(Factory, WicNative.ContainerFormatHeif);
         }
         catch (Exception ex) when (ex is COMException or InvalidOperationException)
         {
@@ -83,9 +94,12 @@ public sealed class WindowsImageCodecs : IImageCodecBackend, IDisposable
         }
     }
 
-    /// <summary>Releases the imaging factory if any call created it.</summary>
+    /// <summary>Releases the imaging factory if any call created it; later calls throw <see cref="ObjectDisposedException"/>.</summary>
     public void Dispose()
     {
+        if (_disposed)
+            return;
+        _disposed = true;
         if (_factory.IsValueCreated)
             _factory.Value.Dispose();
     }
@@ -123,7 +137,7 @@ public sealed class WindowsImageCodecs : IImageCodecBackend, IDisposable
         {
             if (!decoder.ReadFrameMetadata<bool>(file, WicMetadata.HasAnyBlocks))
                 return default;
-            return new WicEncoder(_factory.Value).ExtractMetadataCarrier(file, container);
+            return new WicEncoder(Factory).ExtractMetadataCarrier(file, container);
         }
         catch (FileFormatException)
         {

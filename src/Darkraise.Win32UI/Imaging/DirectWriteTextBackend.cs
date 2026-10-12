@@ -48,6 +48,7 @@ internal sealed class DirectWriteTextLayout : ITextLayout
     {
         get
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
             Marshal.ThrowExceptionForHR(_layout.GetMetrics(out var m));
             return new RectD(m.Left, m.Top, m.Width, m.Height);
         }
@@ -55,6 +56,7 @@ internal sealed class DirectWriteTextLayout : ITextLayout
 
     public unsafe ImmutableArray<int> ClusterBoundaries()
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         _layout.GetClusterMetrics(null, 0, out uint count); // probe: sets count, returns insufficient-buffer
         if (count == 0)
             return [0];
@@ -74,12 +76,14 @@ internal sealed class DirectWriteTextLayout : ITextLayout
 
     public int HitTestPoint(float x, float y)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         Marshal.ThrowExceptionForHR(_layout.HitTestPoint(x, y, out int trailing, out _, out var hit));
         return (int)hit.TextPosition + (trailing != 0 ? (int)hit.Length : 0);
     }
 
     public TextCaretMetrics HitTestTextPosition(int position)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         Marshal.ThrowExceptionForHR(_layout.HitTestTextPosition((uint)position, 0, out float x, out float y, out var m));
         return new TextCaretMetrics(x, y, m.Height);
     }
@@ -88,6 +92,7 @@ internal sealed class DirectWriteTextLayout : ITextLayout
     // right-sized buffer.
     public unsafe ImmutableArray<RectD> HitTestTextRange(int start, int length)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         _layout.HitTestTextRange((uint)start, (uint)length, 0f, 0f, null, 0, out uint actual);
         if (actual == 0)
             return ImmutableArray<RectD>.Empty;
@@ -105,12 +110,14 @@ internal sealed class DirectWriteTextLayout : ITextLayout
 
     public void Rasterize(in ContentRasterRequest request)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         request.Ct.ThrowIfCancellationRequested();
         Draw().RenderInto(_factory, _content.Style.Color, ResolveTransform(request.Scale), request);
     }
 
     public void RasterizeToBuffer(RectI region, double scale, Span<byte> dest, TileFormat format, CancellationToken ct)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         ct.ThrowIfCancellationRequested();
         if (region.IsEmpty)
             return;
