@@ -30,10 +30,13 @@ public sealed class PngRowConverterTests
 
     [Theory]
     [InlineData(0, 1, false)]
+    [InlineData(0, 2, false)]
+    [InlineData(0, 4, false)]
     [InlineData(0, 8, false)]
     [InlineData(0, 16, true)]
     [InlineData(2, 8, false)]
     [InlineData(2, 16, true)]
+    [InlineData(3, 4, false)]
     [InlineData(3, 8, false)]
     [InlineData(4, 8, false)]
     [InlineData(4, 16, true)]
@@ -147,4 +150,30 @@ public sealed class PngRowConverterTests
     [Fact]
     public void Rgba16_SwapsToBgra_LittleEndian() =>
         Assert.Equal(new byte[] { 3, 0, 2, 0, 1, 0, 4, 0 }, Convert(6, 16, 1, [0, 1, 0, 2, 0, 3, 0, 4]));
+
+    [Fact]
+    public void Gray2_AKeyMatchIsTransparentBlack() =>
+        Assert.Equal(
+            new byte[] { 0, 0, 0, 255, 85, 85, 85, 255, 0, 0, 0, 0, 255, 255, 255, 255 },
+            Convert(0, 2, 4, [0b00_01_10_11], transparency: [0, 2])
+        );
+
+    [Fact]
+    public void Palette4_UnpacksFourBitIndices() =>
+        Assert.Equal(
+            new byte[] { 60, 50, 40, 255, 90, 80, 70, 255, 30, 20, 10, 255 },
+            Convert(3, 4, 3, [0x12, 0x00], palette: [10, 20, 30, 40, 50, 60, 70, 80, 90])
+        );
+
+    [Fact]
+    public void Convert_ARowShorterThanTheWidth_IsRefused() =>
+        Assert.Throws<ArgumentException>(() => Convert(2, 8, 2, [1, 2, 3]));
+
+    [Fact]
+    public void Convert_ADestinationShorterThanTheWidth_IsRefused()
+    {
+        var converter = new PngRowConverter(new PngHeader(2, 1, 8, PngColorType.Rgb, Interlaced: false), null, null);
+
+        Assert.Throws<ArgumentException>(() => converter.Convert(new byte[6], 2, new byte[7]));
+    }
 }

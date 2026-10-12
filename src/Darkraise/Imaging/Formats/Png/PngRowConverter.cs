@@ -39,6 +39,15 @@ internal sealed class PngRowConverter
 
     public void Convert(ReadOnlySpan<byte> row, int width, Span<byte> destination)
     {
+        int needed = _header.RowBytes(width);
+        if (row.Length < needed)
+            throw new ArgumentException($"The row has {row.Length} bytes; {width} pixels need {needed}.", nameof(row));
+        long written = (long)width * OutputFormat.BytesPerPixel;
+        if (destination.Length < written)
+            throw new ArgumentException(
+                $"The destination has {destination.Length} bytes; {width} pixels need {written}.",
+                nameof(destination)
+            );
         int depth = _header.BitDepth;
         switch (_header.ColorType)
         {
