@@ -237,8 +237,8 @@ public sealed class OpenAsyncTests
         var codecs = new CodecRegistry();
 
         var gif = Single(codecs, FileFormat.Gif);
-        Assert.True(gif.CanDecode);
-        Assert.False(gif.CanEncode); // animated GIF write is Stage 9
+        Assert.False(gif.CanDecode); // GIF comes only from a system codec backend, and this registry has none
+        Assert.False(gif.CanEncode);
         Assert.Contains(".gif", gif.Extensions);
 
         var png = Single(codecs, FileFormat.Png);
@@ -263,8 +263,7 @@ public sealed class OpenAsyncTests
         Assert.Equal(CodecSource.BuiltIn, psd.Source);
         Assert.Contains(".psd", psd.Extensions);
 
-        foreach (var fmt in new[] { FileFormat.Jpeg, FileFormat.Tiff, FileFormat.Bmp })
-            Assert.True(Single(codecs, fmt).CanDecode);
+        Assert.True(Single(codecs, FileFormat.Bmp).CanDecode);
 
         static CodecDescriptor Single(CodecRegistry r, FileFormat f)
         {
