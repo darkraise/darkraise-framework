@@ -180,13 +180,13 @@ run_sharded() {
 IMAGES=""
 for suite in "${SUITES[@]}"; do
   suite_info "$suite"
-  IMAGES+="${IMAGES:+|}${SUITE_ASM//./\.}"
+  IMAGES+="${IMAGES:+|}${SUITE_ASM//./\\.}"
 done
 
 # Runs on every exit, an interrupt included: bash runs it once the command in flight returns.
 cleanup() {
   trap - EXIT
-  kill_spawned_since "^($IMAGES)\.exe\$" "$START"
+  kill_spawned_since "^($IMAGES)\\.exe\$" "$START"
   build_server_shutdown
 }
 START=$(date +%s)
