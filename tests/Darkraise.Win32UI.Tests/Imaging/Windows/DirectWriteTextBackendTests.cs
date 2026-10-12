@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Rendering;
@@ -29,10 +30,12 @@ public sealed class DirectWriteTextBackendTests
             Anchor = new PointD(8, 8),
         };
 
+    // TestEngines.Text is DirectWrite in this project, so both sides render with DirectWrite: the test checks that
+    // TextParametricContent passes region, scale and format to its backend unchanged, not that two renderers agree.
     [Theory]
     [InlineData(1.0)]
     [InlineData(0.5)]
-    public void RasterizeToBuffer_MatchesTextParametricContent(double scale)
+    public void TextParametricContent_ForwardsToItsBackendUnchanged(double scale)
     {
         var region = new RectI(0, 0, 256, 128);
         var expected = new byte[region.Width * region.Height * 4];
@@ -102,5 +105,55 @@ public sealed class DirectWriteTextBackendTests
         Assert.Throws<ObjectDisposedException>(() =>
             layout.RasterizeToBuffer(region, 1.0, new byte[8 * 8 * 4], TileFormat.Bgra8, CancellationToken.None)
         );
+    }
+
+    [Fact]
+    public void ATranslation_MovesTheInk()
+    {
+        var region = new RectI(0, 0, 256, 128);
+        var plain = new byte[region.Width * region.Height * 4];
+        var moved = new byte[plain.Length];
+        using (var layout = new DirectWriteTextBackend().CreateLayout(Point(), TextParametricContent.DefaultPpi))
+            layout.RasterizeToBuffer(region, 1.0, plain, TileFormat.Bgra8, CancellationToken.None);
+        using (
+            var layout = new DirectWriteTextBackend().CreateLayout(
+                Point() with
+                {
+                    Transform = Matrix3x2D.Translation(100, 0),
+                },
+                TextParametricContent.DefaultPpi
+            )
+        )
+            layout.RasterizeToBuffer(region, 1.0, moved, TileFormat.Bgra8, CancellationToken.None);
+
+        Assert.True(InkInColumns(plain, region.Width, 0, 100) > 0);
+        Assert.Equal(0, InkInColumns(moved, region.Width, 0, 100));
+        Assert.True(InkInColumns(moved, region.Width, 100, region.Width) > 0);
+    }
+
+    [Fact]
+    public void ClusterBoundaries_OfEmptyText_IsTheSingleBoundaryZero()
+    {
+        using var layout = new DirectWriteTextBackend().CreateLayout(
+            Point() with
+            {
+                Text = "",
+            },
+            TextParametricContent.DefaultPpi
+        );
+
+        Assert.Equal(ImmutableArray.Create(0), layout.ClusterBoundaries());
+    }
+
+    private static int InkInColumns(byte[] pixels, int width, int from, int to)
+    {
+        int ink = 0;
+        for (int i = 3; i < pixels.Length; i += 4)
+        {
+            int x = (i / 4) % width;
+            if (x >= from && x < to && pixels[i] != 0)
+                ink++;
+        }
+        return ink;
     }
 }
