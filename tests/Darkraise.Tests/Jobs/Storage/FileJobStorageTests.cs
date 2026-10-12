@@ -25,6 +25,7 @@ public class FileJobStorageTests : IDisposable
             }
             catch { }
         }
+        GC.SuppressFinalize(this);
     }
 
     private static JobRecord CreateJob(string? id = null, JobState state = JobState.Enqueued)

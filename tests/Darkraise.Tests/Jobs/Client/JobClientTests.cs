@@ -55,6 +55,7 @@ public class JobClientTests : IDisposable
             }
             catch { }
         }
+        GC.SuppressFinalize(this);
     }
 
     [Fact]

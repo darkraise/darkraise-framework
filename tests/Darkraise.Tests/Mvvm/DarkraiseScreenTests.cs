@@ -4,7 +4,7 @@ namespace Darkraise.Tests.Mvvm;
 
 public class DarkraiseScreenTests
 {
-    private class TestScreen : DarkraiseScreen
+    private sealed class TestScreen : DarkraiseScreen
     {
         public bool InitCalled { get; set; }
         public bool ActivateCalled { get; set; }

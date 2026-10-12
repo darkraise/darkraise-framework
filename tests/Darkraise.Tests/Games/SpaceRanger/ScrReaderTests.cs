@@ -267,7 +267,7 @@ public class ScrReaderTests
         if (files.Count == 0)
             return; // xunit 2.9.3 has no dynamic Assert.Skip; degrade to a pass.
 
-        var path = files.First();
+        var path = files[0];
         var script = ScrReader.Read(File.ReadAllBytes(path));
         var span = script.CodeSpans.First(s => s.Kind == "TurnCode");
 
@@ -284,7 +284,7 @@ public class ScrReaderTests
         if (files.Count == 0)
             return; // xunit 2.9.3 has no dynamic Assert.Skip; degrade to a pass.
 
-        var path = files.First();
+        var path = files[0];
         var script = ScrReader.Read(File.ReadAllBytes(path));
         var initSpan = script.CodeSpans.First(s => s.Kind == "InitCode");
         var dialogBefore = script.GetCode(script.CodeSpans.First(s => s.Kind == "DialogBeginCode"));
@@ -303,7 +303,7 @@ public class ScrReaderTests
         if (files.Count == 0)
             return; // xunit 2.9.3 has no dynamic Assert.Skip; degrade to a pass.
 
-        var script = ScrReader.Read(File.ReadAllBytes(files.First()));
+        var script = ScrReader.Read(File.ReadAllBytes(files[0]));
         var initSpan = script.CodeSpans.First(s => s.Kind == "InitCode");
         var turnSpanBeforeWrite = script.CodeSpans.First(s => s.Kind == "TurnCode");
 
@@ -323,7 +323,7 @@ public class ScrReaderTests
         if (files.Count == 0)
             return; // xunit 2.9.3 has no dynamic Assert.Skip; degrade to a pass.
 
-        var script = ScrReader.Read(File.ReadAllBytes(files.First()));
+        var script = ScrReader.Read(File.ReadAllBytes(files[0]));
         var span = script.CodeSpans.First(s => s.Kind == "TurnCode");
 
         // A NUL is 0x0000 in UTF-16LE: it would terminate the spliced widestr early and desynchronise
@@ -338,7 +338,7 @@ public class ScrReaderTests
         if (files.Count == 0)
             return; // xunit 2.9.3 has no dynamic Assert.Skip; degrade to a pass.
 
-        var path = files.First();
+        var path = files[0];
         var original = File.ReadAllBytes(path);
         var script = ScrReader.Read(original);
         var span = script.CodeSpans.First(s => s.Kind == "TurnCode");

@@ -25,6 +25,7 @@ public class MaintenanceTaskTests : IDisposable
             }
             catch { }
         }
+        GC.SuppressFinalize(this);
     }
 
     [Fact]

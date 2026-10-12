@@ -44,6 +44,7 @@ public class JobsRegistrationTests : IDisposable
             }
             catch { }
         }
+        GC.SuppressFinalize(this);
     }
 
     [Fact]

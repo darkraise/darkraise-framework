@@ -33,7 +33,7 @@ public class ScriptSchemaCorpusTests(ITestOutputHelper output)
     /// foreign file from counting as a reader failure.</summary>
     private const uint ScriptSourceMagic = 0x22334455u;
 
-    private static IReadOnlyList<string> Roots()
+    private static List<string> Roots()
     {
         var roots = new List<string>();
 
@@ -63,7 +63,7 @@ public class ScriptSchemaCorpusTests(ITestOutputHelper output)
             && BinaryPrimitives.ReadUInt32LittleEndian(head) == ScriptSourceMagic;
     }
 
-    private static IReadOnlyList<(string File, ScriptSourceDocument Document)> Documents()
+    private static List<(string File, ScriptSourceDocument Document)> Documents()
     {
         var documents = new List<(string File, ScriptSourceDocument Document)>();
         foreach (string root in Roots())
@@ -85,7 +85,7 @@ public class ScriptSchemaCorpusTests(ITestOutputHelper output)
         return documents;
     }
 
-    private static IReadOnlyList<Payload> Payloads()
+    private static List<Payload> Payloads()
     {
         var payloads = new List<Payload>();
         foreach ((string file, var document) in Documents())

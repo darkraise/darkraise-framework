@@ -139,6 +139,7 @@ public class JobExecutorTests : IDisposable
             }
             catch { }
         }
+        GC.SuppressFinalize(this);
     }
 
     [Fact]
