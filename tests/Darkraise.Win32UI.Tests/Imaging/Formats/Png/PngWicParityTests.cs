@@ -7,16 +7,12 @@ using Xunit;
 namespace Darkraise.Imaging.Tests.Formats.Png;
 
 // The managed PNG codec against WIC, which decoded every PNG before it: the same files give the same pixels,
-// depth and ICC profile. Two differences are intended and asserted here as rules: a plain 16-bit greyscale
-// image stays 16-bit (WIC reduced it to 8), and a file WIC decoded leniently despite corrupt image data is
-// refused. Windows only, since WIC is the oracle.
+// depth and ICC profile. One difference is intended and asserted here as a rule: a plain 16-bit greyscale
+// image stays 16-bit (WIC reduced it to 8). Windows only, since WIC is the oracle.
 public sealed class PngWicParityTests
 {
     private const int W = 23;
     private const int H = 19;
-
-    // A 2x2 RGB image whose rows are twelve bytes long instead of six; the managed decoder refuses it.
-    private const string MalformedAsset = "samples/Darkraise.Win32UIDemo/Assets/solid.png";
 
     private static readonly string[] SkippedDirectories =
     [
@@ -114,8 +110,19 @@ public sealed class PngWicParityTests
 
         if (colorType == 0 && depth == 16)
         {
-            Assert.Equal(TileFormat.Bgra16, Managed(file).Sink.Format);
-            Assert.Equal(TileFormat.Bgra8, Wic(file).Sink.Format);
+            var managed = Managed(file).Sink;
+            var wic = Wic(file).Sink;
+            Assert.Equal(TileFormat.Bgra16, managed.Format);
+            Assert.Equal(TileFormat.Bgra8, wic.Format);
+            for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++)
+            {
+                int sample = samples[(y * W) + x];
+                Assert.Equal(new[] { (ushort)sample, (ushort)sample, (ushort)sample, (ushort)0xFFFF }, managed.Pixel16At(x, y));
+                // WIC's reduction to 8 bits rounds or truncates; either is within one step of the rounded value.
+                int narrowed = ((sample * 255) + 32767) / 65535;
+                Assert.InRange(wic.Pixel8At(x, y)[2], narrowed - 1, narrowed + 1);
+            }
             return;
         }
         Assert.Null(Difference(file));
@@ -169,24 +176,16 @@ public sealed class PngWicParityTests
         string root = RepositoryRoot();
         var differences = new List<string>();
         int compared = 0;
-        bool sawMalformedAsset = false;
         foreach (string path in PngFiles(root))
         {
             string name = Path.GetRelativePath(root, path).Replace('\\', '/');
             byte[] file = File.ReadAllBytes(path);
-            if (name == MalformedAsset)
-            {
-                sawMalformedAsset = true;
-                Assert.Throws<MalformedFileException>(() => Managed(file));
-                continue;
-            }
             compared++;
             if (Difference(file) is { } difference)
                 differences.Add($"{name}: {difference}");
         }
 
         Assert.Empty(differences);
-        Assert.True(sawMalformedAsset, $"{MalformedAsset} is gone: drop its special case");
         Assert.True(compared >= 50, $"only {compared} PNG files were found under {root}");
     }
 
