@@ -268,3 +268,51 @@ it is investigated.
 - The modder rows; a modder-repo session.
 - Rows awaiting an owner ruling (19, 61, 87, 88, 97).
 - Behaviour changes to the JPEG/TIFF `CanEncode` descriptors.
+
+## 11. Amendments while planning (2026-10-12)
+
+Reading the code for the plan corrected these points; where an amendment and an earlier section disagree, the
+amendment holds.
+
+1. **§3 item 2, the count.** The test projects' own files hold **178 warnings in 73 files**: 49 in
+   `Darkraise.Tests` (19 files) and 129 in `Darkraise.Win32UI.Tests` (54 files: `CA1305` 53, `CA2020` 18,
+   `CA1816` 13, `CA1859` 10, `CA1711` 8, `CS8778` 7, then single digits). The earlier 268 counted 90 warnings
+   in the sample projects that `Darkraise.Win32UI.Tests` references, raised only because the measuring build
+   set `AnalysisLevel` globally; the samples stay at their own level. The inventory note now lists the 178.
+2. **§3 items 5 and 6, row 91.** `bash tools/build.sh` (no argument: the whole solution; `tools/build.sh
+   solution` is not a valid call) reports 22 distinct warnings. The 7 in the test projects are wave 1's. The
+   other 15 are `IL2026`/`IL3050` in four samples that set `PublishAot` but bootstrap through reflection
+   (`DarkraiseApplication.Run()`, `DataTemplateBinder.CreateViewWithInstance`). Moving them to `RunAot` with
+   registered views is its own change, so it becomes a new register row, and row 91 stays open for it. Wave
+   1 is done when the build reports exactly those 15.
+3. **§3, `CA1711`.** The rule fires on xUnit `[CollectionDefinition]` marker classes named `*Collection`. They
+   are renamed to `*CollectionDefinition`. The collection name strings stay the same, so the classes that use
+   them do not change. The two `#pragma warning disable CA1711` blocks go.
+4. **§4.1 row 40.** The demo's `solid.png` stores its image data compressed (`78 DA`), while Win32UI's
+   `PngEncoder` writes only stored blocks (`78 01`). The encoder did not write the file, so lane A1 skips that
+   check and only replaces the file.
+5. **§4.1 row 43.** On .NET 10.0.12, `ZLibStream` returns whatever it inflated from a truncated stream without
+   throwing, and it ignores a missing Adler-32 trailer. Both were measured on 2026-10-12. `Inflate` keeps its
+   output only when the stream's final four bytes are the Adler-32 of that output. Bytes after the end of the
+   stream therefore refuse the metadata, which replaces "trailing input is allowed".
+6. **§4.1 row 51.** Its third part stays open: `Difference` ignores EXIF, XMP and orientation. WIC's
+   `DecodeToSink` returns no metadata to compare against.
+7. **§4.2 row 33.** Nothing can observe the `TextLayoutBuilder` release in a test without a COM reference
+   count, so it ships as a guard without a test. Row 33's acceptance ("a test or a guard") allows that.
+8. **§4.2 row 32, checked item by item on 2026-10-12.**
+   - Already covered: the non-buffer `Rasterize` (`TextRenderTests`), paragraph text (`TextRenderTests`) and the Type tool drag (`TypeToolControllerTests`).
+   - Added: a translation through DirectWrite, empty-text `ClusterBoundaries`, the runtime's text backend reached by `Document.Composite`, the clipboard, a `.dfp` save, a recovery snapshot, a clone stroke and the magic wand, the oriented sink with a padded stride and with `Bgra16`, TIFF and GIF opens refused without a backend, a host's text backend kept by `UseWindowsImaging()`, and an EXIF-carrying JPEG decode.
+   - Dropped: a GIF export refusal cannot be expressed, since GIF has no encode options.
+   - Renamed: `RasterizeToBuffer_MatchesTextParametricContent` checks that `TextParametricContent` forwards to its backend unchanged, and it gets a name that says so rather than a replacement.
+9. **§4.3.** `DfverifyCommandTests` lists every row by id, so darkfoto must add the new rows. darkfoto builds
+   against the framework's main checkout, not a lane worktree, so that change runs in wave 3 after lane B
+   merges. The new rows measure a synthetic 6000x4000 gradient PNG: the reference 24 MP canvas is white and
+   encodes to almost nothing.
+10. **§4.6 row 67.** `Href`'s parameter stays `string?`. Its callers pass OPF and NCX values that a malformed
+    book can leave null, and the constructor rejects null itself. Only `EpubFile`'s members become `required`.
+    `EpubWriter`'s three initialisers set `Content` and `MimeType` directly.
+11. **§4.6 row 70** moves to wave 3. Its files (`Games/SpaceRanger/...`, `Net/...`, `Settings/...`) are
+    comment-only edits.
+12. **§7, the order.** Wave 1 is seven serial tasks in the framework checkout. Wave 2 is eighteen tasks in six
+    sub-waves of three, each sub-wave taking one task from three different lanes. Wave 3 is the darkfoto
+    rows, the documentation, then the acceptance run.
