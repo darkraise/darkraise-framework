@@ -160,7 +160,7 @@ public class OpfMetadataDate
         public static readonly XName Event = Constants.OpfNamespace + "event";
     }
 
-    // Always set by OpfReader.Read.
+    // Always set by OpfReader.Read and EpubWriter.
     public string Text { get; internal set; } = null!;
 
     /// <summary>
@@ -178,7 +178,7 @@ public class OpfMetadataCreator
         public static readonly XName AlternateScript = Constants.OpfNamespace + "alternate-script";
     }
 
-    // Always set by OpfReader.Read.
+    // Always set by OpfReader.Read and EpubWriter.
     public string Text { get; internal set; } = null!;
     public string? Role { get; internal set; }
     public string? FileAs { get; internal set; }
@@ -196,7 +196,7 @@ public class OpfMetadataIdentifier
     public string? Id { get; internal set; }
     public string? Scheme { get; internal set; }
 
-    // Always set by OpfReader.Read.
+    // Always set by OpfReader.Read and EpubWriter.
     public string Text { get; internal set; } = null!;
 }
 
