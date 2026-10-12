@@ -20,3 +20,4 @@
 - 2026-10-11 `docs/superpowers/plans/2026-10-10-cross-platform-3-xunit-v3.md` — merged into `master` at 51667a2b
 - 2026-10-11 `docs/superpowers/plans/2026-10-11-cross-platform-5-win32ui-warnings.md` — merged into `master` at 10b8e074 (framework repository) and `main` at 0ae589ba (darkfoto repository)
 - 2026-10-12 `docs/superpowers/plans/2026-10-11-cross-platform-4c-the-move.md` — merged into `master` at c710114f (framework repository) and `main` at 7b032675 (darkfoto repository)
+- 2026-10-12 `docs/superpowers/plans/2026-10-12-cross-platform-6-register-sweep.md` — merged into `master` at 0eed817a (framework repository; darkfoto's `feat/cross-platform-6-sweep` at 65c3be8e is not merged)
