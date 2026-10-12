@@ -32,6 +32,18 @@ public class AotShellBindingTests
 
     private sealed class UnmappedPageViewModel : DarkraiseScreen { }
 
+    private sealed class ReboundPageViewModel : DarkraiseScreen { }
+
+    private sealed class ReboundAotView : ViewBase<ReboundPageViewModel>
+    {
+        protected override Control BuildView(ReboundPageViewModel vm) => new Panel();
+    }
+
+    private sealed class ReboundLaterView : ViewBase<ReboundPageViewModel>
+    {
+        protected override Control BuildView(ReboundPageViewModel vm) => new Panel();
+    }
+
     [Fact]
     public void BindAotShell_BindsARootShellToAppShellView()
     {
@@ -83,5 +95,17 @@ public class AotShellBindingTests
 
         Assert.Same(root, created.Root);
         Assert.Same(view, created.View);
+    }
+
+    [Fact]
+    public void Register_AfterRegisterAot_MakesTheLaterViewWin()
+    {
+        DataTemplateBinder.RegisterAot<ReboundPageViewModel, ReboundAotView>();
+        DataTemplateBinder.Register<ReboundPageViewModel, ReboundLaterView>();
+
+        var created = DataTemplateBinder.CreateViewWithInstance(new ReboundPageViewModel());
+
+        Assert.Equal(DataTemplateBinder.GetViewType(typeof(ReboundPageViewModel)), created.View?.GetType());
+        Assert.IsType<ReboundLaterView>(created.View);
     }
 }
