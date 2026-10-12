@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `SettingsOptions.UserFolderName` and `ApplicationConfiguration.SettingsUserFolderName`: opt in to a per-user
+  settings file, `ApplicationData/<name>/settings.json`, which starts from an existing `settings.json` beside the
+  executable and leaves that file unchanged. The default stays beside the executable.
 - Ubuntu and macOS CI for the core: `Darkraise.Tests` runs on both on every branch build, and publishing waits
   for it.
 - `Darkraise.Imaging.*` (in `Darkraise`): a tiled, layered image engine (documents, layers and history, compositing and

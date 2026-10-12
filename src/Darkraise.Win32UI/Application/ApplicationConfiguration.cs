@@ -44,8 +44,16 @@ public class ApplicationConfiguration
     /// app pins a test run to 100% or asks for a zoomed capture. Null starts at the saved level, or 0.</summary>
     public int? StartupZoomLevel { get; set; }
 
-    /// <summary>Optional settings file path. Null = next to the executable (AppContext.BaseDirectory/settings.json).</summary>
+    /// <summary>Optional settings file path, which wins over <see cref="SettingsUserFolderName"/>. Null = the per-user file
+    /// when <see cref="SettingsUserFolderName"/> is set, otherwise next to the executable
+    /// (AppContext.BaseDirectory/settings.json).</summary>
     public string? SettingsFilePath { get; set; }
+
+    /// <summary>Opts in to a per-user settings file, <c>ApplicationData/&lt;name&gt;/settings.json</c>
+    /// (<see cref="Darkraise.Settings.SettingsOptions.UserFolderName"/>): while it does not exist, the settings file
+    /// next to the executable is loaded as its starting point and left unchanged. Null keeps the file next to the
+    /// executable.</summary>
+    public string? SettingsUserFolderName { get; set; }
 
     /// <summary>When the application exits in response to windows closing.</summary>
     public ShutdownMode ShutdownMode { get; set; } = ShutdownMode.OnLastWindowClose;

@@ -31,6 +31,8 @@ public static class SettingsBootstrap
             {
                 if (config.SettingsFilePath is not null)
                     o.FilePath = config.SettingsFilePath;
+                if (config.SettingsUserFolderName is not null)
+                    o.UserFolderName = config.SettingsUserFolderName;
                 o.Marshal = MessageLoop.Invoke;
                 o.TypeInfoResolver = Combine(resolvers, null);
             });
@@ -40,6 +42,8 @@ public static class SettingsBootstrap
             var options = container.GetRequiredService<SettingsOptions>();
             if (config.SettingsFilePath is not null)
                 options.FilePath = config.SettingsFilePath;
+            if (config.SettingsUserFolderName is not null)
+                options.UserFolderName = config.SettingsUserFolderName;
             options.Marshal ??= MessageLoop.Invoke;
             options.TypeInfoResolver = Combine(resolvers, options.TypeInfoResolver);
         }
