@@ -80,7 +80,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   its window forward and receives them in `OnArgumentsForwarded`, never before `OnStarted` has returned.
   `Run(string[])`, `RunAot(string[])` and `Arguments` carry the command line.
 - `Darkraise.Imaging.Benchmarks` (not packed): the engine's benchmark harness and its nineteen rows with
-  their targets, moved from darkfoto, and `tools/bench-imaging.sh` to run them. `BenchmarkTargets.Load`
+  their targets, moved from darkfoto (three more rows are added below), and `tools/bench-imaging.sh` to run them. `BenchmarkTargets.Load`
   reads several targets files, so a host measures the engine's rows beside its own.
 - `PkgPackOptions.Include`: an optional filter `PkgBuilder.BuildAsync` asks with each file's full path; a
   file it rejects is left out of the archive and of the progress total.
@@ -164,8 +164,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `ScriptBase.ExitScript` and `Dispose` share one teardown: after `Dispose`, `ExitScript` only raises `OnExited`;
   a body that ignores cancellation is waited for five seconds, a script disposed from its own body does not wait on
   itself, and the logger is released.
-- A PNG's `iCCP` profile or `iTXt` XMP packet whose zlib stream is cut short or lacks its checksum is dropped
-  instead of kept in part.
+- A PNG's `iCCP` profile or `iTXt` XMP packet whose zlib stream is cut short, lacks its checksum or has bytes after its end is
+  dropped instead of kept in part.
 - `Darkraise` (core) builds with `TreatWarningsAsErrors` and `AnalysisLevel=latest-recommended`, the engine
   included. Five rules that would force a public rename or move are off for core
   (`src/Darkraise/.editorconfig`), and `CA1822` checks only non-public members.
@@ -176,7 +176,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   return null, and a null assigned to them becomes the default text.
 - `DarkraiseApplication`, `ScriptBase` and `ContextMenu` implement `IDisposable` (`Dispose()` and a protected
   virtual `Dispose(bool)`), releasing the cancellation source, triggers and popup they own; disposing a
-  running `ScriptBase` first stops the script and waits for it to end.
+  running `ScriptBase` first stops the script and waits up to five seconds for it to end.
 - `ArrayBuilder` (internal) throws `ArgumentOutOfRangeException` instead of `IndexOutOfRangeException`.
 - `ScreenCapture` returns an empty image, and `ImageLoader.LoadFromFile` throws, when the native call that reads
   the pixels or the size fails, instead of returning an all-zero image.
