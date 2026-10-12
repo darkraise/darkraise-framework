@@ -1,7 +1,7 @@
 # Cross-platform restructuring programme
 
 **Source:** owner, 2026-10-08, framework session: the cross-platform overview agreed in chat, recorded in docs/superpowers/notes/2026-10-08-cross-platform-overview.md (items below quote its Specs, Open and Audit sections).
-**Covers:** docs/superpowers/specs/2026-10-09-cross-platform-1-platform-split-design.md, docs/superpowers/specs/2026-10-09-cross-platform-4-portable-imaging-design.md, docs/superpowers/specs/2026-10-10-cross-platform-2-core-warnings-design.md, docs/superpowers/specs/2026-10-10-cross-platform-3-xunit-v3-design.md, docs/superpowers/specs/2026-10-11-cross-platform-5-win32ui-warnings-design.md
+**Covers:** docs/superpowers/specs/2026-10-09-cross-platform-1-platform-split-design.md, docs/superpowers/specs/2026-10-09-cross-platform-4-portable-imaging-design.md, docs/superpowers/specs/2026-10-10-cross-platform-2-core-warnings-design.md, docs/superpowers/specs/2026-10-10-cross-platform-3-xunit-v3-design.md, docs/superpowers/specs/2026-10-11-cross-platform-5-win32ui-warnings-design.md, docs/superpowers/specs/2026-10-12-cross-platform-6-register-sweep-design.md
 
 | # | Item | Assigned | Acceptance | State | Note |
 |---|---|---|---|---|---|
