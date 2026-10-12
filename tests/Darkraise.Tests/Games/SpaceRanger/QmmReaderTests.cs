@@ -10,12 +10,14 @@ namespace Darkraise.Tests.Games.SpaceRanger;
 
 public sealed class QmmReaderTests
 {
-    private sealed class Writer
+    private sealed class Writer : IDisposable
     {
         private readonly MemoryStream _stream = new();
         private readonly BinaryWriter _w;
 
         public Writer() => _w = new BinaryWriter(_stream, Encoding.Unicode, leaveOpen: true);
+
+        public void Dispose() => _w.Dispose();
 
         public Writer U32(uint v)
         {
@@ -66,7 +68,7 @@ public sealed class QmmReaderTests
     /// keeps, laid out as TGE writes version 6 and 7.</summary>
     internal static byte[] BuildQuest(uint header, string? success = "Победа!")
     {
-        var w = new Writer().U32(header);
+        using var w = new Writer().U32(header);
         if (header != 0x423A35D6u)
             w.I32(1).I32(0).Str(null);
         w.U8(1).U8(0).U8(64).U8(1).U8(4);

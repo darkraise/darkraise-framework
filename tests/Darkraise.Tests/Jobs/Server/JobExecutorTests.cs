@@ -36,7 +36,7 @@ public class SlowJob : IJob
 /// <summary>Cooperatively cancels and returns without rethrowing.</summary>
 public class CancellationObservingJob : IJob
 {
-    public static bool ReturnedNormally;
+    public static bool ReturnedNormally { get; set; }
 
     public async Task ExecuteAsync(JobContext context, CancellationToken cancellationToken = default)
     {
@@ -82,7 +82,7 @@ public class TypedExecutorJob : IJob<ExecutorTestArgs>
 
 public class SlowTypedJob : IJob<ExecutorTestArgs>
 {
-    public static bool ObservedCancellation;
+    public static bool ObservedCancellation { get; set; }
 
     public Task ExecuteAsync(JobContext context, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
