@@ -123,7 +123,7 @@ branch is checked out, and the bug it fixed comes back.
 ### Project Configuration
 - **`Nullable enable`** in all `.csproj` files; **`ImplicitUsings enable`** and **`LangVersion latest`** in all except a few outliers (the source generator omits `ImplicitUsings`; `Darkraise.Tests` and `Darkraise.Win32UI.Tests` omit `LangVersion`)
 - **File-scoped namespaces** throughout (no block-scoped namespaces)
-- **`AllowUnsafeBlocks`** only in projects doing native/Direct2D/COM interop: `Darkraise`, `Darkraise.Win32UI`, and the `Win32UIDemo` / `AutomationHelper` samples
+- **`AllowUnsafeBlocks`** only in projects with pointer code or native/Direct2D/COM interop: `Darkraise` (pointer kernels only; core has no native import), `Darkraise.Win32UI`, `Darkraise.Imaging.Editor`, and the samples and test projects that need it
 - **`TreatWarningsAsErrors` and `AnalysisLevel=latest-recommended`** in `Darkraise` (engine included), `Darkraise.Win32UI` and the Imaging editor; count what a change adds with `tools/warnings.sh core|win32ui`.
 
 ## Project Architecture
