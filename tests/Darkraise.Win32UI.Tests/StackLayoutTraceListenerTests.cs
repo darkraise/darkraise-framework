@@ -8,7 +8,7 @@ namespace Darkraise.Win32UI.Tests;
 // own serially-executed collection guarantees nothing else runs during the swap window, while still
 // letting it run in parallel with every other (unrelated) collection in the assembly.
 [CollectionDefinition("TraceListeners", DisableParallelization = true)]
-public class TraceListenersCollection;
+public class TraceListenersCollectionDefinition;
 
 [Collection("TraceListeners")]
 public class StackLayoutTraceListenerTests

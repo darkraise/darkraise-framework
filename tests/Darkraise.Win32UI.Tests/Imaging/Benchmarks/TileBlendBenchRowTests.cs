@@ -3,7 +3,7 @@ using Xunit;
 
 namespace Darkraise.Imaging.Tests.Benchmarks;
 
-[Collection(BenchmarkRowsCollection.Name)]
+[Collection(BenchmarkRowsCollectionDefinition.Name)]
 public sealed class TileBlendBenchRowTests
 {
     [Fact]

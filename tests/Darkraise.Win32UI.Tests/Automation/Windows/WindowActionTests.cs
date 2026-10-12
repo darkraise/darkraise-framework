@@ -4,7 +4,7 @@ using Darkraise.Win32UI.Automation.Windows;
 
 namespace Darkraise.Win32UI.Tests.Automation.Windows;
 
-[Collection(AutomationWindowsCollection.Name)]
+[Collection(AutomationWindowsCollectionDefinition.Name)]
 public sealed class WindowActionTests : IDisposable
 {
     readonly string _prefix = "DrWindowActionTest-" + Guid.NewGuid().ToString("N");

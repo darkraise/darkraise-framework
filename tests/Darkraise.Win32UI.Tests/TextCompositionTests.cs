@@ -12,7 +12,7 @@ public sealed class TextCompositionTests
         host.Update("に", 1);
         host.Commit("日本😀");
         host.Reset();
-        Assert.Equal("日本😀", Assert.Single(events.Where(item => !item.IsComposing)).Text);
+        Assert.Equal("日本😀", Assert.Single(events, item => !item.IsComposing).Text);
         Assert.Null(events[^1].OriginatingKeyId);
     }
 

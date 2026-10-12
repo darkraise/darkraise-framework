@@ -7,7 +7,7 @@ using Darkraise.Win32UI.Controls.CodeHighlighting;
 // every other test (and the user's own clipboard). This collection is marked non-parallel so nothing else
 // in the assembly runs while the smoke below holds the clipboard.
 [CollectionDefinition("RealClipboard", DisableParallelization = true)]
-public class RealClipboardCollection;
+public class RealClipboardCollectionDefinition;
 
 /// <summary>
 /// One live smoke that the low-level <see cref="CodeClipboard"/> helper round-trips through the REAL

@@ -70,7 +70,7 @@ public class TokenizerInvariantTests
     [Theory(Timeout = 15000)]
     [MemberData(nameof(Corpus), DisableDiscoveryEnumeration = true)]
     public async Task Tokenization_HoldsInvariants(CodeLanguage lang, string code) =>
-        await Task.Run(() => Tok.AssertInvariants(lang, code));
+        await Task.Run(() => Tok.AssertInvariants(lang, code), TestContext.Current.CancellationToken);
 
     [Fact]
     public void EveryLanguage_HasARegisteredTokenizer()

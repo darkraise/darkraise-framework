@@ -4,7 +4,7 @@ using Darkraise.Win32UI.Tests.Automation.Support;
 
 namespace Darkraise.Win32UI.Tests.Automation.Windows;
 
-[Collection(AutomationWindowsCollection.Name)]
+[Collection(AutomationWindowsCollectionDefinition.Name)]
 public sealed class WindowFinderTests : IDisposable
 {
     readonly string _prefix = "DrWindowFinderTest-" + Guid.NewGuid().ToString("N");

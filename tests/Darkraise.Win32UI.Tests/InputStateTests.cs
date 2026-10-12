@@ -11,7 +11,7 @@ namespace Darkraise.Win32UI.Tests;
 /// "nothing is held" pin.
 /// </summary>
 [CollectionDefinition("LiveInputState", DisableParallelization = true)]
-public class LiveInputStateCollection;
+public class LiveInputStateCollectionDefinition;
 
 /// <summary>
 /// The chokepoint every control reads held-key state through, and the proof that it actually reaches

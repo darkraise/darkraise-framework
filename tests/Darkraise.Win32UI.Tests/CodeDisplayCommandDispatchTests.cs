@@ -372,7 +372,7 @@ public class CodeDisplayCommandDispatchTests
     [Fact]
     public void EveryImplementedCommand_IsWatchedHere()
     {
-        Assert.Empty(CodeDisplay.ImplementedCommands.Where(c => !Expectations.ContainsKey(c)));
+        Assert.All(CodeDisplay.ImplementedCommands, c => Assert.True(Expectations.ContainsKey(c)));
     }
 
     /// <summary>Every command the enum names now has a body. Stated so the list cannot drift into
