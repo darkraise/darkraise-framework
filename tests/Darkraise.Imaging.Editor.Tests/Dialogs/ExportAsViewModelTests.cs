@@ -248,7 +248,7 @@ public sealed class ExportAsViewModelTests
         Assert.Equal(80, webp.Quality);
     }
 
-    // WicEncoder maps 1-100 linearly onto 0.01-1.0 (Formats/Wic/WicEncoder.cs), so 0 is out of range.
+    // WicEncoder maps 1-100 linearly onto 0.01-1.0 (src/Darkraise.Win32UI/Imaging/Wic/WicEncoder.cs), so 0 is out of range.
     [Theory]
     [InlineData(0, 1)]
     [InlineData(-5, 1)]

@@ -203,11 +203,11 @@ namespace Darkraise.Imaging.Documents
         }
 
         // THE hardened decode: a probed path in, decoded tiles out. WebP decodes through a registered
-        // codec plug-in, PSD, PNG and BMP through this build's own readers and JPEG/TIFF/GIF through the host's
-        // system codecs, but all of them run the same declared-dimension check
-        // before allocating (NFR-10) and report a failure as a FileFormatException rather than a
-        // codec-specific error. Open and Place share it precisely so a second, unhardened probing path cannot
-        // appear beside it — the failure the ClipboardCodec CF_HDROP comment also guards.
+        // codec plug-in, PSD, PNG and BMP through this build's own readers and JPEG/TIFF/GIF through the
+        // host's system codecs, but all of them run the same declared-dimension check before allocating
+        // (NFR-10) and report a failure as a FileFormatException rather than a codec-specific error. Open
+        // and Place share it precisely so a second, unhardened probing path cannot appear beside it — the
+        // failure the ClipboardCodec CF_HDROP comment also guards.
         //
         // Ownership travels with the result: the returned TileDeltaSet carries the writer's fresh tile
         // references and the caller must adopt or release them, never discard them.

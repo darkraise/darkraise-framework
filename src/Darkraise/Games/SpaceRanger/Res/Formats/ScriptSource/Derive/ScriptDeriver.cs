@@ -191,8 +191,8 @@ public static class ScriptDeriver
         /// <summary>
         /// <c>name:type:value</c> per element, joined by <c>;</c>. Every corpus element is unnamed and
         /// holds an integer, so neither separator can occur in the parts; a name or value that did
-        /// contain one would come back split, which is why <c>ScriptCompiler.DecodeArrayElements</c>'s inverse is pinned by a
-        /// round-trip test rather than trusted.
+        /// contain one would come back split, which is why <c>ScriptCompiler.Compilation.DecodeArrayElements</c>'s
+        /// inverse is pinned by a round-trip test rather than trusted.
         /// </summary>
         private static string Encode(IReadOnlyList<ScrArrayElement> elements) =>
             string.Join(";", elements.Select(e => e.Name + ":" + (int)e.Type + ":" + e.Value));

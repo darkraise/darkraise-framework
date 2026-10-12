@@ -3,7 +3,7 @@ namespace Darkraise.Imaging.Tests;
 // A bound that separates "wedged" from "merely slow". It is NOT a timing assertion: no test here claims work
 // finishes within it, only that work finishes at all.
 //
-// The suite runs up to 16 collections in parallel (ParallelismCap) on a 6-core box, so a 5-second deadline
+// The suite runs under xUnit's default parallelism, one collection per core, so on a 6-core box a 5-second deadline
 // was measuring scheduler luck rather than engine behaviour. All three members of the ledgered flake family —
 // ThrowingUpdateHandler_DoesNotWedgeSession, Schedule_PinsRevisionForRenderLifetime_SurvivesConcurrentPublish
 // and InteractiveJob_PreemptsSlicedBackgroundJob — failed intermittently just past their own 5-second marks
