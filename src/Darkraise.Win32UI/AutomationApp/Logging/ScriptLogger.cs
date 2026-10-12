@@ -5,7 +5,7 @@ namespace Darkraise.Win32UI.AutomationApp.Logging;
 public class ScriptLogger : IDisposable
 {
     private readonly ISimpleLogger _logger;
-    private readonly ScriptFileSink _fileSink;
+    private readonly ScriptFileSink? _fileSink;
     private readonly string _scriptName;
 
     public ScriptLogger(string scriptName, ISimpleLogger? logger = null)
@@ -23,6 +23,15 @@ public class ScriptLogger : IDisposable
             _logger = new SimpleLogger(scriptName).AddSink(_fileSink);
         }
     }
+
+    private ScriptLogger(ISimpleLogger logger, string scriptName)
+    {
+        _scriptName = scriptName;
+        _logger = logger;
+    }
+
+    // Writes nothing and opens no file: what a script logs after its teardown has released the real logger.
+    internal static ScriptLogger CreateSilent(string scriptName) => new(new SimpleLogger(scriptName), scriptName);
 
     public void Debug(string message) => _logger.Debug($"[{_scriptName}] {message}");
 
@@ -42,7 +51,7 @@ public class ScriptLogger : IDisposable
 
     public void Dispose()
     {
-        _fileSink.Dispose();
+        _fileSink?.Dispose();
         GC.SuppressFinalize(this);
     }
 }
