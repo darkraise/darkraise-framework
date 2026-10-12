@@ -46,7 +46,10 @@ public sealed class FaultChannelIsolationTests
         );
 
         VerificationHooks.ResetForTests(
-            new Dictionary<string, string?> { ["DARKRAISE_IMAGING_FAULT"] = $"save.temp-write={IoErrors.DiskFullError}:1" }
+            new Dictionary<string, string?>
+            {
+                ["DARKRAISE_IMAGING_FAULT"] = $"save.temp-write@{engine.SessionId}={IoErrors.DiskFullError}:1",
+            }
         );
         try
         {

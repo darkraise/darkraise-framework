@@ -101,10 +101,19 @@ public class TimerTests
     public async Task After_FiresOnlyOnce()
     {
         int count = 0;
-        using var timer = Timer.After(50, () => Interlocked.Increment(ref count));
+        var fired = new TaskCompletionSource();
+        using var timer = Timer.After(
+            50,
+            () =>
+            {
+                Interlocked.Increment(ref count);
+                fired.TrySetResult();
+            }
+        );
 
+        Assert.Same(fired.Task, await Task.WhenAny(fired.Task, Task.Delay(TimeSpan.FromSeconds(30))));
         await Task.Delay(300);
-        Assert.Equal(1, count);
+        Assert.Equal(1, Volatile.Read(ref count));
     }
 
     [Fact]
