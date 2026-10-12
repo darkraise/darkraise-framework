@@ -21,8 +21,9 @@ public sealed class SettingsOptions
 
     /// <summary>
     /// Optional source-generated metadata resolver, required for NativeAOT / trimmed apps where
-    /// reflection-based serialization is disabled. Supply a <see cref="System.Text.Json.Serialization.JsonSerializerContext"/> covering
-    /// every section type (e.g. <c>JsonTypeInfoResolver.Combine(MyContext.Default, OtherContext.Default)</c>).
+    /// reflection-based serialization is disabled. Supply a
+    /// <see cref="System.Text.Json.Serialization.JsonSerializerContext"/> covering every section type
+    /// (e.g. <c>JsonTypeInfoResolver.Combine(MyContext.Default, OtherContext.Default)</c>).
     /// When null and reflection is enabled (normal desktop apps), the store falls back to reflection. The
     /// Win32UI bootstrap always supplies a context for the theme section when <c>PersistTheme</c> is on.
     /// </summary>

@@ -397,8 +397,9 @@ internal sealed class CompiledDevelopPlan
 
     /// <summary>
     /// Steps 1-3: the source pixel into linear ProPhoto, through white balance, exposure and the
-    /// LookTable. The v0.35 spatial stage runs between this and <see cref="Back(ref float, ref float, ref float)"/> (D104), on values
-    /// that are still scene-linear and unclamped.
+    /// LookTable. The v0.35 spatial stage runs between this and
+    /// <see cref="Back(ref float, ref float, ref float)"/> (D104), on values that are still scene-linear and
+    /// unclamped.
     /// </summary>
     internal void Front(ref float r, ref float g, ref float b)
     {
@@ -522,8 +523,8 @@ internal sealed class CompiledDevelopPlan
         db += (1 - db) * lift;
     }
 
-    /// <summary>Test-only: <see cref="Transform(ref float, ref float, ref float)"/> for one pixel, exposing the working-space value
-    /// immediately before <see cref="EncodeToDisplay"/> instead of only the final encoded result.
+    /// <summary>Test-only: <see cref="Transform(ref float, ref float, ref float)"/> for one pixel, exposing the
+    /// working-space value immediately before <see cref="EncodeToDisplay"/> instead of only the final encoded result.
     /// See the six-parameter <see cref="Transform(ref float, ref float, ref float, out float, out
     /// float, out float)"/> overload's doc comment for why this is a method rather than a field.</summary>
     internal (float R, float G, float B) TransformBeforeEncodeForTests(float r, float g, float b)

@@ -10,8 +10,8 @@ namespace Darkraise.Imaging.Text;
 
 // On-canvas text editing (doc 07 §On-canvas editing). A live gesture that edits one text unit through
 // typed operations, previews by publishing the command its commit will run (the compositor draws text
-// layers), and folds into exactly one undo entry at commit. Caret motion is grapheme-cluster aware via the DirectWrite
-// cluster map (NFR-16); Up/Down and hit-testing go through the text backend's hit-test surface.
+// layers), and folds into exactly one undo entry at commit. Caret motion is grapheme-cluster aware via the text
+// backend's cluster map (NFR-16); Up/Down and hit-testing go through the text backend's hit-test surface.
 
 [SuppressMessage(
     "Naming",
@@ -480,7 +480,7 @@ internal sealed class TextEditSession : PinnedPreviewSession, ITextEditSession
 
     // Generic IInteractiveSession bridge: a bare point moves the caret, a string parameter inserts. Unlike
     // IInteractiveSession.Update's "non-blocking; UI-thread safe" contract comment, this is NOT a mailbox
-    // post — it runs a synchronous DirectWrite relayout under Gate on the calling thread (see Refresh),
+    // post — it runs a synchronous relayout through the text backend under Gate on the calling thread (see Refresh),
     // once per call. That is fine at keyboard/pointer input rates, but callers must not assume a µs-scale
     // enqueue here. The typed methods above are the primary API; this bridge exists only for callers that
     // drive sessions uniformly through the interface.

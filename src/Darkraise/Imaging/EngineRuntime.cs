@@ -159,7 +159,9 @@ public sealed class EngineRuntime : IAsyncDisposable
         }
     }
 
-    /// <summary>The runtime's export pipeline: PNG through the engine, JPEG and TIFF through <see cref="SystemCodecs"/>.</summary>
+    /// <summary>
+    /// The runtime's export pipeline: PNG through the engine, JPEG and TIFF through <see cref="SystemCodecs"/>.
+    /// </summary>
     public Formats.Export.ExportService Export
     {
         get

@@ -6,8 +6,9 @@ namespace Darkraise.Win32UI.Tests;
 /// <summary>
 /// Pins the demo token gallery (samples/.../TokenGalleryDemos.cs) to the colour tokens declared in
 /// ThemeTokens.cs: every public colour-typed member must have a live specimen on the gallery page,
-/// which claims to show "every design-system.md §3 colour token". Darkraise.Win32UI.Tests references only
-/// src/, so this is a FILE-CONTENT scan (the retired LiteralBaselineTests idiom) — the token list is
+/// which claims to show "every design-system.md §3 colour token". Darkraise.Win32UI.Tests references src/,
+/// tests/Darkraise.Imaging.Testing, tests/Darkraise.Imaging.Benchmarks and three samples, not the demo
+/// project, so this is a FILE-CONTENT scan (the retired LiteralBaselineTests idiom) — the token list is
 /// parsed from ThemeTokens.cs source, no reflection, and each name is asserted present in the
 /// gallery source. Adding a colour token without a gallery specimen fails here.
 /// </summary>

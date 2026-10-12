@@ -11,7 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   for it.
 - `Darkraise.Imaging.*` (in `Darkraise`): a tiled, layered image engine (documents, layers and history, compositing and
   blend modes, colour management with a managed ICC reader, raw develop, `.dfp`, PSD, managed PNG and BMP,
-  text and shapes), moved from darkfoto. cross-platform, NativeAOT compatible, references only .NET; raw
+  text and shapes), moved from darkfoto. Cross-platform, NativeAOT compatible, references only .NET; raw
   and WebP decoders plug in through `IRawDecoder` and `IImageCodecPlugin`.
   JPEG, TIFF and GIF come from an `IImageCodecBackend` and text from an `ITextBackend` and `IFontCatalog`,
   which a host sets on `EngineOptions`; `Darkraise.Win32UI` supplies the Windows ones (WIC, DirectWrite)
@@ -26,7 +26,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   shows an `ImageEditorWorkspace`. Windows only, NativeAOT compatible.
 - `Darkraise.Imaging.Editor.Testing`: drivers over the editor's internal seams, shared fakes and a test theme,
   for a host's own tests (not packed).
-- `tools/test-imaging.sh --project editor` runs the editor's suite shard by shard.
+- `tools/test.sh --project editor` runs the editor's suite shard by shard.
+- Benchmark rows `export.estimate.ms` (the size estimate's latency), `open.png24` and `export.png24` (a 24 MP PNG
+  through the engine's own codec), gated on the reference machine.
 - `Darkraise.Imaging` codec plug-ins can own a format of their own: `FileFormat.Plugin`,
   `IImageCodecPlugin.FormatId` and `IImageCodecPlugin.Probe(header, extension)` (default interface members,
   so an existing plug-in compiles unchanged), `ProbeResult.PluginId` and `CodecDescriptor.PluginId`. The
@@ -85,11 +87,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- `Darkraise` (core) builds with `TreatWarningsAsErrors` and `AnalysisLevel=latest-recommended`, the engine
-  included. Five rules that would force a public rename or move are off for core
-  (`src/Darkraise/.editorconfig`), and `CA1822` checks only non-public members.
-- `Darkraise.Win32UI` builds with `TreatWarningsAsErrors` and `AnalysisLevel=latest-recommended`, with no rule
-  turned off and one suppression (`CA5350` on Cloudinary's SHA-1 request signature).
 - **Breaking:** `Darkraise.Imaging` is no longer a project or a package: its code is part of `Darkraise`, under the
   same `Darkraise.Imaging.*` namespaces, and its Windows half is in `Darkraise.Win32UI`.
   - Replace a `ProjectReference` or `PackageReference` to `Darkraise.Imaging` with one to `Darkraise`; a host
@@ -150,6 +147,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     (`ThemeTokens.MotionMicroMs`). Also static: `ListBoxItemContext.DrawIcon` and `TreeViewItemContext.DrawIcon`
     (the overload with a colour), `Control.ResolveColor`, `Control.ResolveColorSet` and
     `Control.ResolveFontSize`.
+- **Breaking:** Windows automation and crash dumps moved from `Darkraise` to `Darkraise.Win32UI`, with new
+  namespaces: `Darkraise.Automation[.*]` → `Darkraise.Win32UI.Automation[.*]`, `Darkraise.AutomationApp[.*]` →
+  `Darkraise.Win32UI.AutomationApp[.*]`, `Darkraise.Diagnostics` → `Darkraise.Win32UI.Diagnostics`. A consumer of
+  these types now references `Darkraise.Win32UI`. `Darkraise.Win32UI` targets `net10.0-windows`, so a project
+  that used Automation from a plain `net10.0` project must retarget to `net10.0-windows` (or stay on the 1.x
+  packages). `Darkraise` is portable: it builds and its tests pass on Windows, Linux and macOS. Every package
+  moves to 2.0.0.
+- **Breaking:** `EpubFile.AbsolutePath`, `Href`, `MimeType` and `Content` are `required`: an `EpubTextFile` or
+  `EpubByteFile` built outside the library sets all four in its initializer.
+- `DibV5.Encode` and `DibV5.EncodeLegacyDib` throw `ArgumentOutOfRangeException` for an empty size and
+  `ArgumentException` for a buffer shorter than the image, instead of `FileFormatException`; the engine's PNG encoder
+  does the same.
+- The BMP `CodecDescriptor` reports `CanEncode` false: nothing in the engine writes a BMP.
+- `WindowsImageCodecs` and the DirectWrite text layouts throw `ObjectDisposedException` when used after `Dispose`.
+- `ScriptBase.ExitScript` and `Dispose` share one teardown: after `Dispose`, `ExitScript` only raises `OnExited`;
+  a body that ignores cancellation is waited for five seconds, a script disposed from its own body does not wait on
+  itself, and the logger is released.
+- A PNG's `iCCP` profile or `iTXt` XMP packet whose zlib stream is cut short or lacks its checksum is dropped
+  instead of kept in part.
+- `Darkraise` (core) builds with `TreatWarningsAsErrors` and `AnalysisLevel=latest-recommended`, the engine
+  included. Five rules that would force a public rename or move are off for core
+  (`src/Darkraise/.editorconfig`), and `CA1822` checks only non-public members.
+- `Darkraise.Win32UI` builds with `TreatWarningsAsErrors` and `AnalysisLevel=latest-recommended`, with no rule
+  turned off and one suppression (`CA5350` on Cloudinary's SHA-1 request signature).
 - `AlertDialog.ConfirmText` and `CancelText` override `ModalDialog`'s properties instead of hiding them, so a
   text set through a `ModalDialog` reference reaches the buttons. Their declared type is `string?`; they never
   return null, and a null assigned to them becomes the default text.
@@ -167,7 +188,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `EpubChapter.RelativePath`, `EpubChapter.HashLocation`, `EpubChapter.Title`, `EpubChapter.Parent`,
   `EpubChapter.Previous`, `EpubChapter.Next`, `EpubArchive.FindEntry`, `ZipArchiveExt.TryGetEntryImproved`,
   `EpubWriter.AddChapter` parameter `fileId`, and the members of the format models.
-- `Darkraise.Text.Ini` and `Darkraise.Text.Structured`: lookups that can miss and members that can be absent
+- `Darkraise.Text.Ini` (and `.Core`) and `Darkraise.Text.Structured` (and `.Models`, `.Builders`): lookups that can miss and members that can be absent
   are now annotated nullable. `Block.Children` is now an empty list instead of null.
 - HTML node, child and attribute collections guard their state with `System.Threading.Lock` instead of a
   `ReaderWriterLockSlim` each, so an element no longer holds two undisposed reader-writer locks; concurrent
@@ -176,13 +197,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   ciphertext still decrypts.
 - `ServiceContainer` reports the full type name as `ObjectDisposedException.ObjectName`, and `SpanWriter`'s
   `ArgumentOutOfRangeException.ParamName` is now `value` (was `_position`).
-- **Breaking:** Windows automation and crash dumps moved from `Darkraise` to `Darkraise.Win32UI`, with new
-  namespaces: `Darkraise.Automation[.*]` → `Darkraise.Win32UI.Automation[.*]`, `Darkraise.AutomationApp[.*]` →
-  `Darkraise.Win32UI.AutomationApp[.*]`, `Darkraise.Diagnostics` → `Darkraise.Win32UI.Diagnostics`. A consumer of
-  these types now references `Darkraise.Win32UI`. `Darkraise.Win32UI` targets `net10.0-windows`, so a project
-  that used Automation from a plain `net10.0` project must retarget to `net10.0-windows` (or stay on the 1.x
-  packages). `Darkraise` is portable: it builds and its tests pass on Windows, Linux and macOS. Every package
-  moves to 2.0.0.
 - `JobRetryAttribute.RetryBaseDelaySeconds` now defaults to `0`, meaning "no preference", rather
   than `30`. The property was previously never read, so no behaviour depended on the old
   default; keeping it would have made every `[JobRetry(n)]` job start overriding a configured
@@ -267,8 +281,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Darkraise.Imaging`: an ICC profile whose tone curve evaluates to a non-finite value is malformed (the
   document opens as sRGB) instead of producing NaN pixels; `ImagingProcess.Configure` updates the name and the
   verification hooks under one lock.
-- `Darkraise.Imaging`: a JPEG export with `MetadataPolicy.Preserve` stamps EXIF orientation 1 whenever the
-  document holds stored EXIF, as a TIFF export already did; a document reopened from a `.dfp` exported the
+- `Darkraise.Imaging`: a JPEG export stamps EXIF orientation 1 whenever it carries a metadata carrier or the
+  document holds stored EXIF or XMP, under any metadata policy, as a TIFF export already did; a document reopened from a `.dfp` exported the
   source's rotation over pixels that were already turned upright. The `eXIf` block of a PNG source is stored
   on the document, but WIC does not accept its TIFF-header form, so a JPEG export does not carry it.
 

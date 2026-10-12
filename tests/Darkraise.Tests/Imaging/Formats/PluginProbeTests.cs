@@ -249,9 +249,10 @@ public sealed class PluginProbeTests
         Assert.All(rows, d => Assert.True(d.CanDecode));
     }
 
-    // DocumentManager.Open.cs's two FileFormat switches (ExtractMetadata, ExtractBlocks) feed only the WIC
-    // arm of DecodeToSurfaceAsync. A plug-in decode returns from the plug-in arm first, with no metadata
-    // blocks at all, so neither switch can ever be handed FileFormat.Plugin and neither needs an arm for it.
+    // DocumentManager.Open.cs fills HardenedDecode.MetadataBlocks and Blocks (from SystemDecodeResult.MetadataCarrier
+    // and Blocks, or PngDecodeResult.Blocks) only on the system-codec and built-in arms of DecodeToSurfaceAsync.
+    // A plug-in decode returns from the plug-in arm first with both left default, so neither member can ever
+    // describe a FileFormat.Plugin file.
     [Fact]
     public async Task APluginDecode_TakesThePluginArm_AndCarriesNoSourceMetadata()
     {

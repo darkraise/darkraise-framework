@@ -73,11 +73,11 @@ public sealed class ExportService
     }
 
     // Real encode to an exact byte count (FR-FILE-17): Encode() always fully materializes the encoded
-    // bytes (every encoder returns the complete byte[]), so the estimate and a real export share the identical code path and are
-    // byte-identical by construction — no separate "counting stream" abstraction exists to build one
-    // against. Concurrent identical requests coalesce onto one Task via the cache below; a 300 ms UI-side
-    // debounce is the dialog's concern to own (the engine has no timer facility), so this cache is the
-    // whole of what this stage provides — see the task report for the full rationale.
+    // bytes (every encoder returns the complete byte[]), so the estimate and a real export share the
+    // identical code path and are byte-identical by construction — no separate "counting stream" abstraction
+    // exists to build one against. Concurrent identical requests coalesce onto one Task via the cache below;
+    // a 300 ms UI-side debounce is the dialog's concern to own (the engine has no timer facility), so this
+    // cache is the whole of what this stage provides — see the task report for the full rationale.
     public Task<long> EstimateSizeAsync(DocumentRevision revision, ExportSettings settings, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(revision);
