@@ -15,6 +15,6 @@ public sealed class ImagingBenchmarksTests
             targets.RowIds.Order(StringComparer.Ordinal),
             ImagingBenchmarks.Rows().Select(r => r.Id).Order(StringComparer.Ordinal)
         );
-        Assert.Equal(20, ImagingBenchmarks.Rows().Count);
+        Assert.Equal(22, ImagingBenchmarks.Rows().Count);
     }
 }

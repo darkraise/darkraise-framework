@@ -25,6 +25,8 @@ public sealed class BenchmarkHarnessRowsTests
         ["history.jump50"] = true,
         ["export.estimate"] = true,
         ["export.estimate.ms"] = true,
+        ["open.png24"] = true,
+        ["export.png24"] = true,
         ["panzoom.frame"] = true,
         ["transform.preview"] = false,
         ["transform.preview.actual"] = false,
@@ -60,6 +62,29 @@ public sealed class BenchmarkHarnessRowsTests
         Assert.True(sample.Value > 0.0);
         Assert.NotNull(row.LastEstimateBytes);
         Assert.True(row.LastEstimateBytes!.Value > 0);
+    }
+
+    [Fact]
+    public void OpenPng24_OpensARealPng()
+    {
+        var row = new OpenPng24BenchRow(width: 64, height: 48, coldRuns: 1);
+
+        var sample = row.Measure();
+
+        Assert.Equal(1, sample.Samples);
+        Assert.Equal(new SizeI(64, 48), row.LastOpenedCanvasSize);
+    }
+
+    [Fact]
+    public void ExportPng24_WritesARealPng()
+    {
+        var row = new ExportPng24BenchRow(width: 64, height: 48, runs: 1);
+
+        var sample = row.Measure();
+
+        Assert.Equal(1, sample.Samples);
+        Assert.NotNull(row.LastExportBytes);
+        Assert.True(row.LastExportBytes!.Value > 0);
     }
 
     [Fact]
