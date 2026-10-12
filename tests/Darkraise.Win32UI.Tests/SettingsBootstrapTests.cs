@@ -81,4 +81,33 @@ public sealed class SettingsBootstrapTests
 
         Assert.Equal(path, container.GetRequiredService<SettingsOptions>().FilePath);
     }
+
+    [Fact]
+    public void EnsureStore_PassesTheUserFolderNameToANewStore()
+    {
+        var container = new ServiceContainer();
+
+        SettingsBootstrap.EnsureStore(
+            container,
+            new ApplicationConfiguration { SettingsUserFolderName = "DrSettingsProbe" },
+            ZoomStateJsonContext.Default
+        );
+
+        Assert.Equal("DrSettingsProbe", container.GetRequiredService<SettingsOptions>().UserFolderName);
+    }
+
+    [Fact]
+    public void EnsureStore_PassesTheUserFolderNameToARegisteredStore()
+    {
+        var container = new ServiceContainer();
+        container.AddSettings();
+
+        SettingsBootstrap.EnsureStore(
+            container,
+            new ApplicationConfiguration { SettingsUserFolderName = "DrSettingsProbe" },
+            ZoomStateJsonContext.Default
+        );
+
+        Assert.Equal("DrSettingsProbe", container.GetRequiredService<SettingsOptions>().UserFolderName);
+    }
 }
