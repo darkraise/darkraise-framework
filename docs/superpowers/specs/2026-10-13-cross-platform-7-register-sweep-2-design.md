@@ -54,18 +54,32 @@ named `DarkraiseApplicationTeardownTests.cs` and `AotShellBindingTests.cs`.
    The public `Dispose()` summary changes from "Releases the cancellation source of the debounced settings save" to
    say that a run disposes the application when it ends.
 2. **Testing row 88.** Tests never pump a message loop, so the teardown moves into one internal method that a test can
-   call without `MessageLoop.Run()`. The implementer confirms the method creates no HWND (it calls
-   `D2DFactoryManager.Shutdown`, `StopForwardListener` and `Container.Dispose`; each must be safe when its start-up
-   counterpart never ran) and pins with a subclass that counts `Dispose(bool)` calls: exactly one per teardown.
-3. **Row 88 — `ContextMenu` needs no change.** `ContextMenu.Close()` already runs `MenuPopup.CloseAll()`, whose
-   `Teardown` disposes the popup's Direct2D context and manager; only a menu still open at exit was never disposed,
-   and the window teardown closes it. The row's Note records this.
+   call without `MessageLoop.Run()`. The local `instanceGuard` becomes its parameter. `Container` is `null!` until
+   `RunCore` assigns it, so the method null-guards `Container.Dispose()`; `D2DFactoryManager.Shutdown` and
+   `StopForwardListener` are already safe when never started. `Dispose(bool)` has no re-entry guard, so two tests
+   pin the two facts separately with a subclass that counts `Dispose(bool)` calls: one teardown makes exactly one
+   call, and a further `Dispose()` after it releases nothing twice (no exception, `_settingsSaveCts` stays null).
+   Consumers are unaffected: darkfoto's `DarkfotoApplication` and the GuiVerify sample override only `OnExit`, the
+   modder overrides neither, and all return straight after `RunAot` (read 2026-10-13).
+3. **Row 88 — `ContextMenu`.** `ContextMenu.Close()` runs `MenuPopup.CloseAll()`, whose `Teardown` disposes the
+   popup's Direct2D context and manager, so a closed menu leaks nothing. Whether a menu still open at exit is closed
+   by the window's teardown is not yet verified (no `CloseAll` call in `Window.cs`): the task traces how an open
+   popup is dismissed at exit (light dismiss on deactivation, `WM_DESTROY` of its owner) and records the answer in
+   the row's Note. If nothing closes it, the leak is one popup per process exit and is recorded, not fixed.
 4. **Row 106 — framework.** `ApplicationBootstrapper.ConfigureAot` registers `ShellContentPage` → `ShellContentPageView`
    through `DataTemplateBinder.RegisterAot`. `ShowRootViewAot` binds the root view model to `AppShellView` when it is
-   an `AppShellViewModel` and `DataTemplateBinder.GetViewType` finds no view for its type, using an internal AOT-safe
-   factory (`new AppShellView()` plus `Initialize`, the same shape `RegisterAot` builds), because the public
-   `RegisterAot<MyShell, AppShellView>` cannot satisfy `TView : ViewBase<TViewModel>`. The `RunAot` and
-   `RootViewModelFactory` doc comments state that a root app shell binds itself and a non-root one is not supported.
+   an `AppShellViewModel` and the AOT factory table (`_aotFactories`, the table `CreateRegisteredViewWithInstance`
+   reads) has no entry for its type, using an internal AOT-safe factory (`new AppShellView()` plus `Initialize`, the
+   same shape `RegisterAot` builds), because the public `RegisterAot<MyShell, AppShellView>` cannot satisfy
+   `TView : ViewBase<TViewModel>`. The `RunAot` and `RootViewModelFactory` doc comments state that a root app shell
+   binds itself and a non-root one is not supported.
+4a. **Row 106 — pages and dialogs use the AOT factories too.** `NavigationHost.ResolveView` and `DialogService` create
+   every page and dialog view through the reflective `DataTemplateBinder.CreateViewWithInstance`, which never reads
+   `_aotFactories`, so registering views with `RegisterAot` alone does not make a navigating sample AOT-safe; the 13
+   warnings are suppressed at `NavigationHost` and would not show it. `CreateViewWithInstance` therefore tries
+   `_aotFactories` first and falls back to the reflective path only when no AOT factory is registered. The change is
+   inside `DataTemplateBinder.cs`; `NavigationHost` and `DialogService` are not edited. A test pins that a view
+   registered with `RegisterAot` is created by its factory through `CreateViewWithInstance`.
 5. **Row 106 — samples.** The four samples call `RunAot`, set `config.UseReflectionBootstrap = false` and
    `config.RootViewModelFactory`, register every view model in `ConfigureServices` with a factory or an explicit type,
    and register every view with `DataTemplateBinder.RegisterAot`. A `.drui`-generated view is registered the same way
@@ -99,19 +113,31 @@ named `DarkraiseApplicationTeardownTests.cs` and `AotShellBindingTests.cs`.
    that outlives `TeardownWait` and the `ProcessStop` continuation both reach this getter. `_bodyThreadId` is reset to
    `-1` in a `finally` inside the body's `Task.Run` delegate, so a later `Dispose` from a reused thread-pool thread is
    not mistaken for the body's own thread. Whether the silent logger is a `ScriptLogger` mode or a separate instance is
-   the implementer's choice; it must not open a file.
-3. **Row 108 — no self-join.** `TriggerManager.Stop` posts `WM_QUIT` as now but skips `_messageThread.Join(5000)` when
-   the caller is the message thread itself (`Thread.CurrentThread == _messageThread`); the loop exits when the hotkey
-   callback returns. This fixes the Ctrl+X path (`ScriptBase.SetupTriggers` → `ExitScript` → `Teardown` →
-   `_triggers.Dispose()`) and any other callback that stops its own trigger manager.
+   the implementer's choice; it must not open a file, and it is never assigned to `_logger`, so `HasLoggerForTest`
+   keeps meaning "a real logger exists".
+3. **Row 108 — no self-join, corrected premise.** The row's premise does not hold for `ScriptBase`: it builds
+   `new TriggerManager()`, whose `TriggerOptions.UseThreadPool` defaults to `true`, and `ExecuteAction` then runs
+   every hotkey action on the thread pool, so Ctrl+X's `ExitScript` → `Teardown` → `_triggers.Dispose()` → `Stop`
+   joins a loop that exits within one 10 ms sleep. The self-join is real for a manager built with
+   `UseThreadPool = false`, whose actions run on the message thread: `Stop` from an action would wait the full 5 s.
+   `TriggerManager.Stop` posts `WM_QUIT` as now but skips `_messageThread.Join(5000)` when the caller is the message
+   thread itself (`Thread.CurrentThread == _messageThread`); the loop exits when the action returns and its `finally`
+   uninstalls the hooks as before. The task also times Ctrl+X's real path once (an `ExitScript` from a pool thread)
+   and records the result in the row's Note; the row's Item is corrected to name `UseThreadPool = false`.
 4. **Row 109 — the clipboard flake.** dr-superpowers:systematic-debugging first, on
    `ClipboardTests.SetText_UnderTransientContention_RetriesAndSucceeds` ("contender thread never acquired the
    clipboard" in full parallel Win32UI runs). The fix goes where the root cause is: the test's contender handshake, the
    test's isolation from other clipboard tests (a non-parallel collection), or `Clipboard`'s retry. If the cause is
    outside the code (another process holding the clipboard), the task records the evidence and stops for a ruling.
-5. **Testing.** Row 107: a test whose body outlives a shortened teardown wait, then logs; it asserts no logger was
-   recreated (`HasLoggerForTest` stays false). Row 108: a test that stops a trigger manager from inside its own
-   callback and asserts `Stop` returns well under the 5 s join. Both are seen red before the fix. Every test that
+5. **Testing.** Row 107: `TeardownWait` is `internal static readonly` and stays so (a mutable static would leak
+   between parallel tests), so the test waits the full 5 s as `ScriptBaseDisposeTests`'
+   `Dispose_WhenTheBodyIgnoresCancellation_ReturnsAfterTheBound` already does: its body outlives the wait, then logs,
+   and the test asserts `HasLoggerForTest` stays false. Row 108: a new internal seam
+   `TriggerManager.EnqueueForTest(Action)` puts an action on `_actionQueue`, which the message loop drains, so no hook
+   or synthesized input is needed (a manager with no triggers installs no hooks). The test builds a manager with
+   `UseThreadPool = false`, calls `RunAsync`, enqueues an action that calls `Stop` and records its elapsed time, and
+   asserts it returned in under 1 s. It lives in `tests/Darkraise.Win32UI.Tests/Automation/Triggers/` (a new folder)
+   in a collection with `DisableParallelization = true`. Both tests are seen red before the fix. Every test that
    installs a hook wraps the script or manager in `using` (row 90's lesson). Row 109: 10 consecutive full parallel
    `tools/test.sh --project win32ui` runs with the test green.
 
@@ -121,8 +147,7 @@ named `DarkraiseApplicationTeardownTests.cs` and `AotShellBindingTests.cs`.
 
 **Owns:** `src/Darkraise/Imaging/Formats/CodecRegistry.cs`, `tests/Darkraise.Tests/Imaging/Formats/**`,
 `tests/Darkraise.Win32UI.Tests/Imaging/Formats/**`, `tests/Darkraise.Imaging.Testing/PngFixture*.cs`,
-`tools/orphans.ps1`, and one new file per test project for the parallelism attribute
-(`tests/Darkraise.Tests/Parallelism.cs`, `tests/Darkraise.Win32UI.Tests/Parallelism.cs`) if item 4 keeps it.
+`tools/orphans.ps1`. Item 4's attribute files belong to wave 1b, not to lane C.
 
 1. **Row 105 — descriptors follow the backend.** `BuildDescriptors` takes the registry's `IImageCodecBackend?`: the
    JPEG, TIFF and GIF rows get `CanDecode = backend?.DecodeFormats.Contains(format) ?? false` and
@@ -132,17 +157,24 @@ named `DarkraiseApplicationTeardownTests.cs` and `AotShellBindingTests.cs`.
    decodes and encodes JPEG and TIFF and decodes GIF; no backend). `OpenAsyncTests` (which asserts `gif.CanDecode` on
    the portable host) and any other assertion on these rows are updated to the new truth. With the Windows backends
    registered nothing changes for darkfoto, the editor or the modder.
-2. **Row 110 — the fault test.** In `FaultChannelIsolationTests`: `ADocumentSave_DoesNotConsume_AnArmedRecoveryFault`
-   arms `recovery.temp-write@<its store's document Guid, "N" format>` instead of an unscoped fault, so a parallel test's
-   recovery writer cannot consume it. `ARecoverySnapshot_DoesNotConsume_AnArmedDocumentSaveFault` gives its
-   `RecoveryStore` a document Guid whose scope string equals the save fault's scope, so a recovery writer moved back
-   onto the save channel would match the scope, consume the fault, and fail the test. If `engine.SessionId` and the
-   store's `"N"` scope cannot be made equal, the implementer arms the save fault with the store's scope string and
-   records why. Both changes are seen red against a deliberate mutation (the recovery writer on the save channel).
+2. **Row 110 — the fault tests, scoped to the other writer.** The two writers' scopes can never be equal:
+   `engine.SessionId` is a 12-character prefix of a Guid (`EngineRuntime`), `RecoveryStore`'s scope is its document
+   Guid in full `"N"` form, and `VerificationHooks.FaultPoint` matches scope by ordinal equality; only one fault is
+   armed at a time. Every arm in `FaultChannelIsolationTests` is therefore scoped, and each cross-channel check is
+   scoped to the identity of the writer that must *not* consume it, so that writer would match if it moved channels:
+   - **Recovery must not take a save fault:** arm `save.temp-write@<store scope>`; `RecoveryStore.WriteSnapshot` must
+     not throw. Red if the recovery writer moves onto the save channel.
+   - **Save must not take a recovery fault:** arm `recovery.temp-write@<engine.SessionId>`; `SaveAsync` must succeed.
+     Red if the document save moves onto the recovery channel.
+   - **Positive controls,** so neither arm above is dead: `save.temp-write@<engine.SessionId>` makes `SaveAsync`
+     throw `DiskFullException`, and `recovery.temp-write@<store scope>` makes `WriteSnapshot` throw it.
+   Scoped arms cannot be consumed by another test's writers, which ends row 78's race class in this file. The two
+   cross-channel tests are seen red against the deliberate mutation each guards (the writer moved channels).
 3. **Row 112 — the leftovers.** `PsdReaderTests` imports `Darkraise.Imaging.Testing` with a `using` and drops the
    qualified name. `ExportServiceTests` and `ExportServiceJpegTests` dispose the `TileStore` (and with it its pool)
-   they create. The `TheoryData` wrappers duplicated in `PngDecoderTests` and `PngWicParityTests` move into
-   `PngFixture` once. The core suite's 18th skipped test is identified and the row's Note says which and why; a stale
+   they create. The `TheoryData` wrappers duplicated in `PngDecoderTests` and `PngWicParityTests` are replaced by
+   one set of tuple enumerables on `PngFixture` (for example `IEnumerable<(int, int, bool)>`), which xUnit v3's
+   `MemberData` accepts; `Darkraise.Imaging.Testing` references no xUnit package and gets none. The core suite's 18th skipped test is identified and the row's Note says which and why; a stale
    skip is reported in the Note, not unskipped here, because its file may lie outside this lane. `tools/orphans.ps1` excludes its own process and its parent PowerShell host.
    `VerificationAssets.s_root` is closed without a change: two threads racing on it compute the same path.
 4. **Row 98 — the thread cap, measured.** The deleted `ParallelismCap.cs` set `[assembly: Parallelization(MaxThreads = 16)]`
@@ -154,25 +186,36 @@ named `DarkraiseApplicationTeardownTests.cs` and `AotShellBindingTests.cs`.
    a timeout. A suite gets the attribute only
    where its mean is at least 10% faster; its comment records the four timings, the machine's logical processor count
    and the one-paragraph history (value chosen for wall clock, not for flakes). Where it is not faster, no file is
-   added and the row's Note records the timings.
+   added and the row's Note records the timings. The attribute is xUnit v3's `Xunit.v3.ParallelizationAttribute`
+   (`[assembly: Parallelization(MaxThreads = 16)]`, as the deleted file had it; xUnit 4 made
+   `CollectionBehavior.MaxParallelThreads` obsolete). An attribute in `Darkraise.Tests` also reaches the Ubuntu and
+   macOS CI runners, whose 3 to 4 cores row 93 already watches for load-sensitive waits; if core keeps the cap, row
+   93's Note gains that as one more thing to watch on the first hosted run.
 
 ## 6. Lane D — capture rendering
 
 **Row 111.**
 
 **Owns:** `src/Darkraise.Win32UI/Graphics/ControlRasterizer.cs`, `src/Darkraise.Win32UI/Graphics/ImageSource.cs`,
-`src/Darkraise.Win32UI/Controls/Image.cs`, `src/Darkraise.Win32UI/Controls/Avatar.cs`, the capture code in
+`src/Darkraise.Win32UI/Controls/Image.cs`, `src/Darkraise.Win32UI/Controls/Avatar.cs`,
+`src/Darkraise.Win32UI/Graphics/Direct2D/Direct2DDrawingContext.cs`, `src/Darkraise.Win32UI/Graphics/Direct2D/D2DRenderTargetManager.cs`,
+`src/Darkraise.Win32UI/Graphics/RetainedBitmap.cs`, the capture code in
 `src/Darkraise.Win32UI/Controls/Window.cs` (the members `CaptureClient` reaches; no other part of that file), and their
 tests at the root of `tests/Darkraise.Win32UI.Tests/`: `ControlRasterizerTests.cs`, `ImageControlTests.cs`,
 `ImageSourceTests.cs`, `AvatarTests.cs`.
 
 1. **Debugging first.** dr-superpowers:systematic-debugging on `tools/capture.sh --mode dark,light "Image"`: the File,
-   Clipboard and Embedded resource boxes come out blank or flat. The row's lead: the headless `CaptureClient` renders
-   through a CPU DC render target, and `Image.OnRender` swallows the `ImageSource.GetBitmap` failure. The task records
+   Clipboard and Embedded resource boxes come out blank or flat. The lead, from the spec review: `Window`'s capture
+   and `ControlRasterizer` create a `Direct2DDrawingContext` with `renderTargetManager: null`, on which
+   `CreateRetainedBitmap` throws `NotSupportedException` and `CanDrawRetainedBitmap` is false, and
+   `Image.OnPaintContent` (like `Avatar.PaintImage`) swallows the `ImageSource.GetBitmap` failure. The task records
    the exception `GetBitmap` throws there before changing anything.
-2. **The fix.** The capture path draws retained bitmaps; the live HWND path is unchanged. Where the fix lands (the
-   capture's render target, or `ImageSource`'s residency for that target) follows the root cause. `Image.OnRender` and
-   `Avatar` keep swallowing a `GetBitmap` failure in live paint, where a throw would tear down the paint.
+2. **The fix.** The capture path draws retained bitmaps' pixels; the live HWND path is unchanged. Two places are in
+   lane D: give the capture context a render-target manager (`Direct2DDrawingContext`, `D2DRenderTargetManager`,
+   `RetainedBitmap`), or, when `CanDrawRetainedBitmap` is false, have `Image` and `Avatar` draw the source's CPU
+   pixels through the context's existing image-data path. The root cause decides, and the task report says which and
+   why. `Image.OnPaintContent` and `Avatar.PaintImage` keep swallowing a `GetBitmap` failure in live paint, where a
+   throw would tear down the paint.
 3. **Testing.** A test that fails before the fix where one can run without an HWND (for example, rasterizing an `Image`
    with a loaded source through `ControlRasterizer` and asserting non-background pixels in its content box). The
    existing Image and Avatar tests stay green.
@@ -209,6 +252,11 @@ The register rows are set as §9 says.
 - Rows 87, 88, 105, 106, 107, 108, 109, 110, 111, 112: `done` with the commit and evidence in the Note.
 - Row 98: `done` with the measured timings and the outcome (the NEEDS CI parts already moved to row 93).
 - A row 109 or 111 whose root cause lies outside the framework stays `open` with the evidence and the owner's ruling.
+- Row 108's Item is corrected to the `UseThreadPool = false` premise (§4 item 3).
+- Row 93's Note gains the core thread cap if wave 1b keeps it (§5 item 4).
+- New row: darkfoto's `src/Darkfoto.App/Shell/DarkfotoApplication.cs` line 17 comment names
+  `CodecRegistry.BuildDescriptors`' `CanDecode: true`, which row 105 makes backend-dependent; a darkfoto change, not
+  made here.
 
 ## 10. Order and lanes
 
@@ -260,3 +308,26 @@ processes and kill them by PID.
 - Row 137 (`ApplicationSettings<T>` default path), which gets its own spec.
 - Row 76 (test simplification), which runs after this sweep with dr-superpowers:test-simplifier.
 - The modder rows (12, 26, 28, 63, 86).
+
+## 13. Amendments after the Fable review (2026-10-13)
+
+A read-only review of `57f9df75` against the code found two false premises and seven gaps; each was re-checked
+against the code before amending.
+
+1. Row 108 (§4 items 3, 5): `ScriptBase`'s trigger actions run on the thread pool, so its Ctrl+X never self-joins;
+   the fix stays for `UseThreadPool = false` managers, tested through a new `EnqueueForTest` seam.
+2. Row 110 (§5 item 2): the two writers' scopes cannot be equal; every arm is now scoped to the writer that must not
+   consume it, with positive controls.
+3. Row 112 (§5 item 3): `PngFixture` exposes tuple enumerables, since the testing project has no xUnit reference.
+4. Row 111 (§6): lane D owns the Direct2D context, render-target manager and retained bitmap, where the capture's
+   manager-less context refuses retained bitmaps; method names corrected.
+5. Row 88 (§3 items 2, 3): the teardown seam null-guards `Container`, takes the guard as a parameter, and is pinned by
+   two tests; the open-menu-at-exit claim is now a check, not a fact.
+6. Row 107 (§4 items 2, 5): the silent logger is never stored in `_logger`; the test waits the real 5 s.
+7. Row 106 (§3 items 4, 4a): the shell binding checks the AOT factory table, and `CreateViewWithInstance` tries the
+   AOT factories first, so navigated pages and dialogs are AOT-safe too.
+8. Row 98 (§5 item 4): the attribute files belong to wave 1b only; CI inherits a core cap and row 93 watches it.
+
+Not taken: the review's doubt about the attribute name. The deleted file
+(`git show b31e7fda^:tests/Darkraise.Win32UI.Tests/Imaging/ParallelismCap.cs`) uses `Xunit.v3`'s
+`[assembly: Parallelization(MaxThreads = 16)]`; the reviewer could not run git.
