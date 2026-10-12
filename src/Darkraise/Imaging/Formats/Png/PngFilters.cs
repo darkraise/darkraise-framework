@@ -8,6 +8,12 @@ internal static class PngFilters
 
     public static void Unfilter(byte type, Span<byte> row, ReadOnlySpan<byte> previous, int unit)
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(unit);
+        if (previous.Length < row.Length)
+            throw new ArgumentException(
+                $"The row above has {previous.Length} bytes, fewer than the row's {row.Length}.",
+                nameof(previous)
+            );
         int head = Math.Min(unit, row.Length);
         switch (type)
         {
