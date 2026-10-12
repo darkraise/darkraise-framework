@@ -17,6 +17,8 @@ public static class ImagingBenchmarks
             new HistoryJump50BenchRow(),
             new ExportEstimateBenchRow(),
             new ExportEstimateLatencyBenchRow(),
+            new OpenPng24BenchRow(),
+            new ExportPng24BenchRow(),
             new PanZoomFrameBenchRow(),
             new TransformPreviewBenchRow(),
             new TransformPreviewBenchRow(TransformPreviewVariant.ActualAffine),
