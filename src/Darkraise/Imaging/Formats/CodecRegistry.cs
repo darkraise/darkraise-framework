@@ -28,8 +28,9 @@ public sealed class CodecRegistry
 {
     private const int HeaderBytes = 16;
 
-    // Fixed-prefix container signatures (wincodec containers + the .dfp ZIP local header). WebP is matched
-    // separately because its identity is a FourCC at offset 8 inside the RIFF envelope, not a leading prefix.
+    // Fixed-prefix signatures: the built-in PNG, BMP and PSD codecs, WIC's JPEG, GIF and TIFF, and the .dfp ZIP local
+    // header. WebP is matched separately because its identity is a FourCC at offset 8 inside the RIFF envelope, not a
+    // leading prefix.
     private static readonly (FileFormat Format, byte[] Magic, CodecSource Source)[] Signatures =
     [
         (FileFormat.Png, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], CodecSource.BuiltIn),
@@ -334,7 +335,7 @@ public sealed class CodecRegistry
             new(FileFormat.Jpeg, [".jpg", ".jpeg"], true, true, CodecSource.WicInbox),
             new(FileFormat.Png, [".png"], true, true, CodecSource.BuiltIn),
             new(FileFormat.Tiff, [".tif", ".tiff"], true, true, CodecSource.WicInbox),
-            new(FileFormat.Bmp, [".bmp"], true, true, CodecSource.BuiltIn),
+            new(FileFormat.Bmp, [".bmp"], true, false, CodecSource.BuiltIn), // decode only: nothing in the engine writes a BMP
             new(FileFormat.Gif, [".gif"], true, false, CodecSource.WicInbox), // animated GIF write is Stage 9
             // Decode only — nothing in this build writes a PSD. Advertising the extension claims every
             // .psd, including the colour modes the decoder refuses; a named refusal a user can act on
