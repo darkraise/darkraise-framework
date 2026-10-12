@@ -36,7 +36,7 @@ public static class DataTemplateBinder
 
                 var vmType = FindViewModelTypeArgument(type);
                 if (vmType is not null)
-                    _bindings[vmType] = type;
+                    BindView(vmType, type);
             }
         }
     }
@@ -58,7 +58,7 @@ public static class DataTemplateBinder
         where TViewModel : DarkraiseScreen
         where TView : ViewBase<TViewModel>
     {
-        _bindings[typeof(TViewModel)] = typeof(TView);
+        BindView(typeof(TViewModel), typeof(TView));
     }
 
     /// <summary>
@@ -120,7 +120,15 @@ public static class DataTemplateBinder
     {
         ArgumentNullException.ThrowIfNull(viewModelType);
         ArgumentNullException.ThrowIfNull(viewType);
+        BindView(viewModelType, viewType);
+    }
+
+    // The last registration wins, so a reflection binding must also retire an earlier compile-time factory:
+    // CreateViewWithInstance consults the factories first and would otherwise keep building the older view.
+    private static void BindView(Type viewModelType, Type viewType)
+    {
         _bindings[viewModelType] = viewType;
+        _aotFactories.Remove(viewModelType);
     }
 
     /// <summary>
