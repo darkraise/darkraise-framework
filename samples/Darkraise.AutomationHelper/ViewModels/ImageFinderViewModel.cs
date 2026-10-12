@@ -279,13 +279,13 @@ public class ImageFinderViewModel : DarkraiseScreen
         {
             var subRect = SearchConfig.GetSubRect();
             var tolerance = SearchConfig.Tolerance;
-            var flags = SearchConfig.CaptureFlags;
+            var options = SearchConfig.CaptureOptions;
 
             ImageMatch? match = null;
 
             if (_useWindow && _targetWindow.IsAlive)
             {
-                match = ImageFinder.Find(_targetWindow, _template.ImageData, subRect, tolerance, flags);
+                match = ImageFinder.Find(_targetWindow, _template.ImageData, subRect, tolerance, options);
             }
             else
             {
@@ -363,8 +363,10 @@ public class ImageFinderViewModel : DarkraiseScreen
         sb.AppendLine();
 
         var tolerancePart = SearchConfig.Tolerance > 0 ? $", tolerance: {SearchConfig.Tolerance}" : "";
-        var flagsPart =
-            SearchConfig.CaptureFlags != CaptureOptions.Default ? $", flags: CaptureOptions.{SearchConfig.CaptureFlags}" : "";
+        var optionsPart =
+            SearchConfig.CaptureOptions != CaptureOptions.Default
+                ? $", options: CaptureOptions.{SearchConfig.CaptureOptions}"
+                : "";
         var subRectPart = SearchConfig.UseSubRect
             ? $", subRect: AutoRect.FromXYWH({SearchConfig.SubRectLeft}, {SearchConfig.SubRectTop}, {SearchConfig.SubRectWidth}, {SearchConfig.SubRectHeight})"
             : "";
@@ -375,38 +377,38 @@ public class ImageFinderViewModel : DarkraiseScreen
             switch (_selectedAction)
             {
                 case ImageAction.Find:
-                    sb.AppendLine($"var match = ImageFinder.Find(wnd, template{subRectPart}{tolerancePart}{flagsPart});");
+                    sb.AppendLine($"var match = ImageFinder.Find(wnd, template{subRectPart}{tolerancePart}{optionsPart});");
                     break;
                 case ImageAction.MouseClick:
-                    sb.AppendLine($"var match = ImageFinder.Find(wnd, template{subRectPart}{tolerancePart}{flagsPart});");
+                    sb.AppendLine($"var match = ImageFinder.Find(wnd, template{subRectPart}{tolerancePart}{optionsPart});");
                     sb.AppendLine("match?.MouseClick();");
                     break;
                 case ImageAction.MouseMove:
-                    sb.AppendLine($"var match = ImageFinder.Find(wnd, template{subRectPart}{tolerancePart}{flagsPart});");
+                    sb.AppendLine($"var match = ImageFinder.Find(wnd, template{subRectPart}{tolerancePart}{optionsPart});");
                     sb.AppendLine("match?.MouseMove();");
                     break;
                 case ImageAction.MouseRightClick:
-                    sb.AppendLine($"var match = ImageFinder.Find(wnd, template{subRectPart}{tolerancePart}{flagsPart});");
+                    sb.AppendLine($"var match = ImageFinder.Find(wnd, template{subRectPart}{tolerancePart}{optionsPart});");
                     sb.AppendLine("match?.MouseRightClick();");
                     break;
                 case ImageAction.FindAll:
-                    sb.AppendLine($"var matches = ImageFinder.FindAll(wnd, template{subRectPart}{tolerancePart}{flagsPart});");
+                    sb.AppendLine($"var matches = ImageFinder.FindAll(wnd, template{subRectPart}{tolerancePart}{optionsPart});");
                     break;
                 case ImageAction.Wait:
                     sb.AppendLine(
-                        $"var match = ImageFinder.Wait({timeoutPart}, wnd, template{subRectPart}{tolerancePart}{flagsPart});"
+                        $"var match = ImageFinder.Wait({timeoutPart}, wnd, template{subRectPart}{tolerancePart}{optionsPart});"
                     );
                     break;
                 case ImageAction.WaitDisappear:
                     sb.AppendLine(
-                        $"ImageFinder.WaitDisappear({timeoutPart}, wnd, template{subRectPart}{tolerancePart}{flagsPart});"
+                        $"ImageFinder.WaitDisappear({timeoutPart}, wnd, template{subRectPart}{tolerancePart}{optionsPart});"
                     );
                     break;
             }
         }
         else
         {
-            // Full-screen overloads — subRect/flags not supported on area overload
+            // Full-screen overloads — subRect/options not supported on area overload
             var areaTolerancePart = SearchConfig.Tolerance > 0 ? $", {SearchConfig.Tolerance}" : "";
             switch (_selectedAction)
             {
