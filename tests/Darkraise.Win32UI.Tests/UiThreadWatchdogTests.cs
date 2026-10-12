@@ -9,6 +9,7 @@ using Darkraise.Win32UI.Core;
 /// The pump is simulated by driving BeginDispatch/EndDispatch directly — the tests are about the detector,
 /// not about Win32.
 /// </summary>
+[Collection("MessageLoop")]
 public class UiThreadWatchdogTests : IDisposable
 {
     private static readonly TimeSpan Threshold = TimeSpan.FromMilliseconds(120);
