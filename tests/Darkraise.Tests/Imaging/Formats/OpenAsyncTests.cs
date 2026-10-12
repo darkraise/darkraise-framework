@@ -180,20 +180,25 @@ public sealed class OpenAsyncTests
 
     public static IEnumerable<object[]> SignatureCases()
     {
-        yield return [FileFormat.Png, new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }];
-        yield return [FileFormat.Jpeg, new byte[] { 0xFF, 0xD8, 0xFF, 0xE0 }];
-        yield return [FileFormat.Gif, "GIF89a"u8.ToArray()];
-        yield return [FileFormat.Bmp, "BM\0\0\0\0"u8.ToArray()];
-        yield return [FileFormat.Tiff, new byte[] { 0x49, 0x49, 0x2A, 0x00 }]; // little-endian
-        yield return [FileFormat.Tiff, new byte[] { 0x4D, 0x4D, 0x00, 0x2A }]; // big-endian
-        yield return [FileFormat.Psd, "8BPS\0\0"u8.ToArray()];
-        yield return [FileFormat.Dfp, new byte[] { 0x50, 0x4B, 0x03, 0x04 }]; // ZIP local header
-        yield return [FileFormat.WebP, new byte[] { 0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50 }];
+        yield return [FileFormat.Png, CodecSource.BuiltIn, new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }];
+        yield return [FileFormat.Jpeg, CodecSource.WicInbox, new byte[] { 0xFF, 0xD8, 0xFF, 0xE0 }];
+        yield return [FileFormat.Gif, CodecSource.WicInbox, "GIF89a"u8.ToArray()];
+        yield return [FileFormat.Bmp, CodecSource.BuiltIn, "BM\0\0\0\0"u8.ToArray()];
+        yield return [FileFormat.Tiff, CodecSource.WicInbox, new byte[] { 0x49, 0x49, 0x2A, 0x00 }]; // little-endian
+        yield return [FileFormat.Tiff, CodecSource.WicInbox, new byte[] { 0x4D, 0x4D, 0x00, 0x2A }]; // big-endian
+        yield return [FileFormat.Psd, CodecSource.BuiltIn, "8BPS\0\0"u8.ToArray()];
+        yield return [FileFormat.Dfp, CodecSource.BuiltIn, new byte[] { 0x50, 0x4B, 0x03, 0x04 }]; // ZIP local header
+        yield return
+        [
+            FileFormat.WebP,
+            CodecSource.Plugin,
+            new byte[] { 0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50 },
+        ];
     }
 
     [Theory]
     [MemberData(nameof(SignatureCases))]
-    public async Task ProbeAsync_IdentifiesFormatBySignature(FileFormat expected, byte[] magic)
+    public async Task ProbeAsync_IdentifiesFormatAndSourceBySignature(FileFormat expected, CodecSource source, byte[] magic)
     {
         var codecs = new CodecRegistry();
         string path = await WriteTempAsync(".bin", magic);
@@ -201,6 +206,7 @@ public sealed class OpenAsyncTests
         {
             var probe = await codecs.ProbeAsync(path, Ct);
             Assert.Equal(expected, probe.Format);
+            Assert.Equal(source, probe.Source);
         }
         finally
         {
@@ -241,6 +247,7 @@ public sealed class OpenAsyncTests
 
         var bmp = Single(codecs, FileFormat.Bmp);
         Assert.True(bmp.CanDecode);
+        Assert.False(bmp.CanEncode); // nothing in the engine writes a BMP
         Assert.Equal(CodecSource.BuiltIn, bmp.Source);
 
         var jpeg = Single(codecs, FileFormat.Jpeg);
