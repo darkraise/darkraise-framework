@@ -56,7 +56,7 @@ public sealed class CodecRegistry
     {
         ArgumentNullException.ThrowIfNull(plugins);
         var list = plugins.ToImmutableArray();
-        var builtIn = BuildDescriptors();
+        var builtIn = BuildDescriptors(systemCodecs);
         Validate(list, builtIn);
         _plugins = list;
         _systemCodecs = systemCodecs;
@@ -329,17 +329,32 @@ public sealed class CodecRegistry
         return riff && reader.ReadBytes(4).SequenceEqual("WEBP"u8);
     }
 
-    private static ImmutableArray<CodecDescriptor> BuildDescriptors() =>
+    private static ImmutableArray<CodecDescriptor> BuildDescriptors(IImageCodecBackend? systemCodecs = null) =>
         [
             new(FileFormat.Dfp, [".dfp"], true, true, CodecSource.BuiltIn),
-            new(FileFormat.Jpeg, [".jpg", ".jpeg"], true, true, CodecSource.WicInbox),
+            SystemRow(FileFormat.Jpeg, [".jpg", ".jpeg"], systemCodecs),
             new(FileFormat.Png, [".png"], true, true, CodecSource.BuiltIn),
-            new(FileFormat.Tiff, [".tif", ".tiff"], true, true, CodecSource.WicInbox),
+            SystemRow(FileFormat.Tiff, [".tif", ".tiff"], systemCodecs),
             new(FileFormat.Bmp, [".bmp"], true, false, CodecSource.BuiltIn), // decode only: nothing in the engine writes a BMP
-            new(FileFormat.Gif, [".gif"], true, false, CodecSource.WicInbox), // animated GIF write is Stage 9
+            SystemRow(FileFormat.Gif, [".gif"], systemCodecs), // animated GIF write is Stage 9
             // Decode only — nothing in this build writes a PSD. Advertising the extension claims every
             // .psd, including the colour modes the decoder refuses; a named refusal a user can act on
             // beats a drop the shell silently ignores.
             new(FileFormat.Psd, [".psd"], true, false, CodecSource.BuiltIn),
         ];
+
+    // JPEG, TIFF and GIF decode and encode only through the host's system codec backend, so a host without one
+    // lists them as neither. The probe still recognises their bytes, so opening one is refused by name.
+    private static CodecDescriptor SystemRow(
+        FileFormat format,
+        ImmutableArray<string> extensions,
+        IImageCodecBackend? systemCodecs
+    ) =>
+        new(
+            format,
+            extensions,
+            systemCodecs?.DecodeFormats.Contains(format) ?? false,
+            systemCodecs?.EncodeFormats.Contains(format) ?? false,
+            CodecSource.WicInbox
+        );
 }
