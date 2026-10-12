@@ -17,7 +17,7 @@ public class MotionSettingsTests
         using var scope = new MotionSettingsScope(true);
         Assert.True(MotionSettings.AnimationsEnabled);
 
-        scope.Set(false);
+        MotionSettingsScope.Set(false);
         Assert.False(MotionSettings.AnimationsEnabled);
     }
 
@@ -69,7 +69,7 @@ public class MotionSettingsTests
         using var scope = new MotionSettingsScope(true);
         Assert.Equal(250f, MotionSettings.Clamp(250f));
 
-        scope.Set(false);
+        MotionSettingsScope.Set(false);
         Assert.Equal(0f, MotionSettings.Clamp(250f));
     }
 }

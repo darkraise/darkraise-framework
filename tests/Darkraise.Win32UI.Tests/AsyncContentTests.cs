@@ -26,7 +26,11 @@ public class AsyncContentTests : IDisposable
         };
     }
 
-    public void Dispose() => AsyncContent.MarshalForTest = null;
+    public void Dispose()
+    {
+        AsyncContent.MarshalForTest = null;
+        GC.SuppressFinalize(this);
+    }
 
     /// <summary>Runs every callback queued so far.</summary>
     private void Drain()

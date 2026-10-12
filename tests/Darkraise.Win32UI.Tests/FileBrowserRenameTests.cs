@@ -26,6 +26,7 @@ public class FileBrowserRenameTests : IDisposable
             view.Dispose();
         foreach (var dir in _tempDirs)
             Directory.Delete(dir, recursive: true);
+        GC.SuppressFinalize(this);
     }
 
     private FileBrowserView OpenArrangedViewWithOneFile(out string dir)

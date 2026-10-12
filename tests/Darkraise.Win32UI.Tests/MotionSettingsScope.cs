@@ -40,7 +40,7 @@ internal sealed class MotionSettingsScope : IDisposable
 
     /// <summary>Set the seam and immediately drop the cache so the change takes effect on the very
     /// next read (the ergonomic default every test but one wants).</summary>
-    public void Set(bool enabled)
+    public static void Set(bool enabled)
     {
         MotionSettings.AnimationsEnabledForTests = enabled;
         MotionSettings.InvalidateCacheForTests();

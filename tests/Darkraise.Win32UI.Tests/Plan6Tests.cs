@@ -30,7 +30,7 @@ public class Plan6Tests
 
     private sealed class FakePathBuilder : Darkraise.Win32UI.Graphics.IPathBuilder
     {
-        public IntPtr NativeHandle => IntPtr.Zero;
+        public static IntPtr NativeHandle => IntPtr.Zero;
 
         public void MoveTo(float x, float y) { }
 

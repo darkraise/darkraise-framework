@@ -690,10 +690,10 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
     private static float Distance(GraphPoint left, GraphPoint right) =>
         MathF.Sqrt(((left.X - right.X) * (left.X - right.X)) + ((left.Y - right.Y) * (left.Y - right.Y)));
 
-    private static float StandardDeviation(IReadOnlyList<float> values)
+    private static float StandardDeviation(float[] values)
     {
         float mean = values.Average();
-        return MathF.Sqrt(values.Sum(value => (value - mean) * (value - mean)) / values.Count);
+        return MathF.Sqrt(values.Sum(value => (value - mean) * (value - mean)) / values.Length);
     }
 
     private static float Angle(GraphPoint origin, GraphPoint point) => MathF.Atan2(point.Y - origin.Y, point.X - origin.X);

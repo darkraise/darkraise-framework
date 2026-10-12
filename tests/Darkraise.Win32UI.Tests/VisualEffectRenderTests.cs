@@ -142,7 +142,7 @@ public class VisualEffectRenderTests
         Assert.Equal(128f, card.H, 1);
     }
 
-    private (
+    private static (
         RecordingDrawingContext.RecordedRect Card,
         RecordingDrawingContext.RecordedRect Content,
         RecordingDrawingContext.RecordedRect Footer

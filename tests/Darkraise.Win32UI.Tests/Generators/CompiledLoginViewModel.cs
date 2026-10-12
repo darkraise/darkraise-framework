@@ -7,7 +7,7 @@ public sealed class CompiledLoginViewModel : DarkraiseScreen
     private string _userName = "";
     private bool _remember;
 
-    public object? Received;
+    public object? Received { get; set; }
 
     public string UserName
     {

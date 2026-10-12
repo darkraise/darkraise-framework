@@ -190,15 +190,15 @@ public class PlanarGridSeedTests
         Assert.All(first.ProtectedFaces, face => AssertRealPositiveCycle(face, first.Positions, edges));
     }
 
-    private static IReadOnlyList<(int First, int Second, SegmentIntersectionKind Kind)> InvalidIntersections(
+    private static List<(int First, int Second, SegmentIntersectionKind Kind)> InvalidIntersections(
         IReadOnlyDictionary<int, GraphPoint> positions,
-        IReadOnlyList<PlanarEdge> edges
+        PlanarEdge[] edges
     )
     {
         var invalid = new List<(int First, int Second, SegmentIntersectionKind Kind)>();
-        for (int first = 0; first < edges.Count; first++)
+        for (int first = 0; first < edges.Length; first++)
         {
-            for (int second = first + 1; second < edges.Count; second++)
+            for (int second = first + 1; second < edges.Length; second++)
             {
                 var a = edges[first];
                 var b = edges[second];
