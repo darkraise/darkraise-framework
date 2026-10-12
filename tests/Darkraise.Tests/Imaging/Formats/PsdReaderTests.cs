@@ -3,6 +3,7 @@ using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Psd;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Testing;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats;
@@ -13,8 +14,7 @@ namespace Darkraise.Imaging.Tests.Formats;
 [Corpus]
 public sealed class PsdReaderTests
 {
-    private static byte[] Corpus() =>
-        File.ReadAllBytes(Testing.VerificationAssets.Path("corpus/psd/layered-adjustment-rgb8.psd"));
+    private static byte[] Corpus() => File.ReadAllBytes(VerificationAssets.Path("corpus/psd/layered-adjustment-rgb8.psd"));
 
     [Fact]
     public void ReadStructure_ReportsTheHeader()
@@ -45,7 +45,7 @@ public sealed class PsdReaderTests
         // would hide an offset bug entirely.
         var layer = PsdReader.ReadStructure(Corpus()).Layers[0];
 
-        Assert.Equal(new RectI(91, 62, 785 - 91, 372 - 62), layer.Bounds);
+        Assert.Equal(new Darkraise.Imaging.Primitives.RectI(91, 62, 785 - 91, 372 - 62), layer.Bounds);
         Assert.False(layer.IsZeroArea);
         Assert.False(layer.HasUserMask);
         Assert.Equal(BlendMode.Normal, layer.Blend);
