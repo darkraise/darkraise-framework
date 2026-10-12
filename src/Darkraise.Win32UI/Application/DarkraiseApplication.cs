@@ -30,7 +30,10 @@ public abstract class DarkraiseApplication : IDisposable
     private CancellationTokenSource? _forwardListenerCts;
     private Task? _forwardListener;
 
-    /// <summary>Releases the cancellation source of the debounced settings save.</summary>
+    /// <summary>
+    /// Releases what the application owns. <see cref="Run()"/> and <see cref="RunAot()"/> call it when the run ends,
+    /// so a later call is harmless; an override of <see cref="Dispose(bool)"/> must tolerate a second call.
+    /// </summary>
     public void Dispose()
     {
         Dispose(true);
@@ -128,6 +131,7 @@ public abstract class DarkraiseApplication : IDisposable
                 UnwireExceptionHandling();
                 Container.Dispose();
                 MessageLoop.NotifyPumpAbandoned(); // no pump will run — stop blocking marshalers waiting for one
+                Dispose();
                 return; // another instance is already running
             }
 
@@ -216,26 +220,34 @@ public abstract class DarkraiseApplication : IDisposable
         }
         finally
         {
-            // Persistence teardown — framework-controlled (NOT in the overridable OnExit, which a
-            // subclass could override without calling base).
-            if (_settingsStore is not null)
-            {
-                ThemeManager.TokensChanged -= OnThemeChanged;
-                _detachZoomPersistence?.Invoke();
-                _settingsSaveCts?.Cancel();
-                _settingsStore.Save();
-            }
-
-            // Cleanup
-            OnExit();
-            UnwireExceptionHandling();
-            Container.Dispose();
-
+            ReleaseApplication(instanceGuard);
             D2DFactoryManager.Shutdown();
-            // Before the guard is released, so a new primary never finds a pipe a dying one still owns.
-            StopForwardListener();
-            instanceGuard?.Dispose();
         }
+    }
+
+    // Everything the application owns, released in teardown order. The process-wide Direct2D shutdown stays in
+    // RunCore, after this, so a test can run it without releasing factories other tests are drawing with.
+    internal void ReleaseApplication(SingleInstanceGuard? instanceGuard)
+    {
+        // Persistence teardown — framework-controlled (NOT in the overridable OnExit, which a
+        // subclass could override without calling base).
+        if (_settingsStore is not null)
+        {
+            ThemeManager.TokensChanged -= OnThemeChanged;
+            _detachZoomPersistence?.Invoke();
+            _settingsSaveCts?.Cancel();
+            _settingsStore.Save();
+        }
+
+        OnExit();
+        UnwireExceptionHandling();
+        // Null until RunCore has created it.
+        Container?.Dispose();
+
+        // Before the guard is released, so a new primary never finds a pipe a dying one still owns.
+        StopForwardListener();
+        instanceGuard?.Dispose();
+        Dispose();
     }
 
     private void OnThemeChanged()
