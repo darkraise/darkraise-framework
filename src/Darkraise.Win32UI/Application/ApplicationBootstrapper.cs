@@ -48,6 +48,9 @@ internal class ApplicationBootstrapper
         _rootViewModelFactory =
             config.RootViewModelFactory
             ?? throw new InvalidOperationException("NativeAOT bootstrap requires ApplicationConfiguration.RootViewModelFactory.");
+
+        // The shell's content pages are a framework view no application registers itself.
+        DataTemplateBinder.RegisterAot<ShellContentPage, ShellContentPageView>();
     }
 
     [RequiresUnreferencedCode("Scans assembly types via reflection.")]
@@ -91,7 +94,16 @@ internal class ApplicationBootstrapper
         var rootVm =
             _rootViewModelFactory?.Invoke(_container)
             ?? throw new InvalidOperationException("NativeAOT bootstrap did not produce a root ViewModel.");
+        BindAotShell(rootVm);
         return ShowRootViewCore(rootVm, () => DataTemplateBinder.CreateRegisteredViewWithInstance(rootVm));
+    }
+
+    // A root AppShellViewModel subclass shows the framework's AppShellView unless the application registered its
+    // own view for it.
+    internal static void BindAotShell(DarkraiseScreen rootVm)
+    {
+        if (rootVm is AppShellViewModel && !DataTemplateBinder.HasAotFactory(rootVm.GetType()))
+            DataTemplateBinder.RegisterAppShellAot(rootVm.GetType());
     }
 
     private Window ShowRootViewCore(DarkraiseScreen rootVm, Func<(Control? Root, object? View)> createRootView)

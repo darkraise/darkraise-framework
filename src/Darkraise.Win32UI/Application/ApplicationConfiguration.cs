@@ -100,7 +100,9 @@ public class ApplicationConfiguration
 
     /// <summary>
     /// Produces the application root when <see cref="UseReflectionBootstrap"/> is false. The factory
-    /// keeps constructor injection explicit and avoids reflecting over <c>[RootViewModel]</c>.
+    /// keeps constructor injection explicit and avoids reflecting over <c>[RootViewModel]</c>. A root
+    /// <c>AppShellViewModel</c> binds to the framework's <c>AppShellView</c> by itself; register any other shell with
+    /// <c>DataTemplateBinder.RegisterAppShellAot</c>.
     /// </summary>
     public Func<IServiceResolver, DarkraiseScreen>? RootViewModelFactory { get; set; }
 
