@@ -77,24 +77,8 @@ public sealed class PngWicParityTests
         return null;
     }
 
-    public static TheoryData<int, int, bool> EveryTypeDepthAndInterlace()
-    {
-        var data = new TheoryData<int, int, bool>();
-        foreach (var (colorType, depth, interlaced) in PngFixture.EveryTypeDepthAndInterlace())
-            data.Add(colorType, depth, interlaced);
-        return data;
-    }
-
-    public static TheoryData<int, int, bool, string> TransparencyVariants()
-    {
-        var data = new TheoryData<int, int, bool, string>();
-        foreach (var (colorType, depth, interlaced, kind) in PngFixture.TransparencyVariants())
-            data.Add(colorType, depth, interlaced, kind);
-        return data;
-    }
-
     [Theory]
-    [MemberData(nameof(EveryTypeDepthAndInterlace))]
+    [MemberData(nameof(PngFixture.EveryTypeDepthAndInterlace), MemberType = typeof(PngFixture))]
     public void EveryColourTypeAndDepth_DecodesAsWicDecodesIt(int colorType, int depth, bool interlaced)
     {
         int[] samples = PngFixture.Samples(W, H, depth, colorType);
@@ -129,7 +113,7 @@ public sealed class PngWicParityTests
     }
 
     [Theory]
-    [MemberData(nameof(TransparencyVariants))]
+    [MemberData(nameof(PngFixture.TransparencyVariants), MemberType = typeof(PngFixture))]
     public void Transparency_DecodesAsWicDecodesIt(int colorType, int depth, bool interlaced, string kind)
     {
         int[] samples = PngFixture.Samples(W, H, depth, colorType);
