@@ -153,9 +153,9 @@ public class AsyncContentTests : IDisposable
     {
         var gate = new ManualResetEventSlim(false);
         var host = AsyncContent.For(
-            load: ct =>
+            load: _ =>
             {
-                gate.Wait(TimeSpan.FromSeconds(5), ct);
+                gate.Wait(TimeSpan.FromSeconds(5), CancellationToken.None);
                 return 1;
             },
             build: _ => new Label { Text = "too late" }
