@@ -103,17 +103,18 @@ public sealed class RenderDirectorTests
     /// <para><b>Why it is 120 s and not 30.</b> At 30 s,
     /// <see cref="RequestFullFrame_ProducesAFrame_WithoutADocumentChange"/> failed two full-suite runs
     /// out of three (2026-08-27) on its SETUP wait — the registration render's first two frames — while
-    /// passing 7/7 in isolation in about 49 s of wall clock. xUnit's default parallelism (one collection per
-    /// core) ran 16 collections at once on that six-logical-processor box, and
-    /// <c>CompositeSamplerParallelTests</c> holds every core for eight minutes of each run, so a render worker
-    /// can genuinely wait tens of seconds to be scheduled. The <c>Task.Delay(10)</c> below is itself queued on
-    /// the same saturated pool.
+    /// passing 7/7 in isolation in about 49 s of wall clock. That run pinned collection parallelism at 16 on a
+    /// six-logical-processor box (the pin has since been removed; xUnit's default is one collection per core),
+    /// and <c>CompositeSamplerParallelTests</c> holds every core for eight minutes of each run, so a render
+    /// worker can genuinely wait tens of seconds to be scheduled. The <c>Task.Delay(10)</c> below is itself
+    /// queued on the same saturated pool.
     ///
     /// <para>Fixed here rather than by lowering suite parallelism, which is the precedent the suite's earlier
     /// flake family took: those were charged deadlines and ordering defects in the tests themselves, and a
-    /// measured differential against <c>--max-threads 3</c> showed no signal. The same holds now — 16 threads measured FASTER
-    /// (7 m 46 s against 10 m 05 s at <c>--max-threads 6</c>) and a third 16-thread run passed, so the
-    /// cap is not the fault and lowering it would trade wall clock for an unproven gain.</para>
+    /// measured differential against <c>--max-threads 3</c> showed no signal. The same holds now — 16
+    /// threads measured FASTER (7 m 46 s against 10 m 05 s at <c>--max-threads 6</c>) and a third 16-thread
+    /// run passed, so the parallelism level is not the fault and lowering it would trade wall clock for an
+    /// unproven gain.</para>
     ///
     /// <para>Costs nothing when the machine is healthy: the loop returns the moment the condition
     /// holds.</para>
