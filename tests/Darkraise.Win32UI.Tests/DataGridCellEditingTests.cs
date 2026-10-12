@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Tests;
 
+using System.Globalization;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
@@ -106,7 +107,7 @@ public class DataGridCellEditingTests
             {
                 Header = "Age",
                 Flex = 1,
-                ValueGetter = o => ((Person)o!).Age.ToString("0"),
+                ValueGetter = o => ((Person)o!).Age.ToString("0", CultureInfo.InvariantCulture),
             }
         ); // a non-editable column, to test skip-on-Tab
         grid.ItemsSource = people;

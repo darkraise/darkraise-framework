@@ -57,7 +57,9 @@ public class BindingLifecycleTests
     [Fact]
     public void BindingEngine_InvalidExpression_Throws()
     {
-        Assert.Throws<ArgumentException>(() => BindingEngine.GetPropertyInfo<TestViewModel, string>(vm => vm.Name.ToUpper()));
+        Assert.Throws<ArgumentException>(() =>
+            BindingEngine.GetPropertyInfo<TestViewModel, string>(vm => vm.Name.ToUpperInvariant())
+        );
     }
 
     // ── Initial sync ──

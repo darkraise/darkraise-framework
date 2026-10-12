@@ -81,7 +81,7 @@ public class Wave1bHostStepSweepTests
         var ctx = RenderSeg(seg, SurfaceLevel.Base);
         var expected = t.HoverStepFor(SurfaceLevel.Base, SurfaceLevel.Surface1);
         Assert.Equal(t.Surface2, expected);
-        Assert.Contains(ctx.Rects, r => r.Op.StartsWith("FillRounded") && r.Color.Equals(expected));
+        Assert.Contains(ctx.Rects, r => r.Op.StartsWith("FillRounded", StringComparison.Ordinal) && r.Color.Equals(expected));
     }
 
     [Fact]
@@ -98,7 +98,10 @@ public class Wave1bHostStepSweepTests
         var ctx = RenderSeg(seg, SurfaceLevel.Surface2);
         var expected = t.HoverStepFor(SurfaceLevel.Surface2);
         Assert.Equal(t.Surface3, expected);
-        Assert.Contains(ctx.Rects, r => (r.Op.StartsWith("FillRounded") || r.Op == "FillRectangle") && r.Color.Equals(expected));
+        Assert.Contains(
+            ctx.Rects,
+            r => (r.Op.StartsWith("FillRounded", StringComparison.Ordinal) || r.Op == "FillRectangle") && r.Color.Equals(expected)
+        );
     }
 
     // ── Pagination (cells rest transparent on the host) ──

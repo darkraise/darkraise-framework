@@ -71,6 +71,6 @@ public class DramlEmitSchemaParityTests
     private static string ReplaceLastDot(string typeName)
     {
         var index = typeName.LastIndexOf('.');
-        return index < 0 ? typeName : typeName.Substring(0, index) + "+" + typeName.Substring(index + 1);
+        return index < 0 ? typeName : string.Concat(typeName.AsSpan(0, index), "+", typeName.AsSpan(index + 1));
     }
 }

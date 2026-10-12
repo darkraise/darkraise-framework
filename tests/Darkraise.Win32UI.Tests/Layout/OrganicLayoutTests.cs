@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Tests;
 
+using System.Globalization;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout.Graph;
 
@@ -447,14 +448,17 @@ public class OrganicLayoutTests
             .Select(
                 (size, id) =>
                     new LayoutNode(
-                        id.ToString(),
+                        id.ToString(CultureInfo.InvariantCulture),
                         new GraphSize(size.Width, size.Height),
                         Clearance: new GraphRect(0f, 0f, size.Width, size.Height),
                         OrderTieBreak: id
                     )
             )
             .ToArray();
-        LayoutEdge[] edges = Enumerable.Range(1, 6).Select(id => new LayoutEdge("0", id.ToString()) { Id = $"l{id}" }).ToArray();
+        LayoutEdge[] edges = Enumerable
+            .Range(1, 6)
+            .Select(id => new LayoutEdge("0", id.ToString(CultureInfo.InvariantCulture)) { Id = $"l{id}" })
+            .ToArray();
         var constraints = new[]
         {
             new LayoutOrderConstraint("2", "1"),

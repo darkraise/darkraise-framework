@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using Darkraise.Win32UI.Generators;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -88,9 +89,9 @@ public class ThemeLiteralAnalyzerTests
 
         var diagnostics = await RunAnalyzerAsync(source, "Controls/SampleControl.cs");
 
-        Assert.Contains(diagnostics, d => d.GetMessage().Contains("color"));
-        Assert.Contains(diagnostics, d => d.GetMessage().Contains("font-family"));
-        Assert.Contains(diagnostics, d => d.GetMessage().Contains("duration"));
+        Assert.Contains(diagnostics, d => d.GetMessage(CultureInfo.InvariantCulture).Contains("color"));
+        Assert.Contains(diagnostics, d => d.GetMessage(CultureInfo.InvariantCulture).Contains("font-family"));
+        Assert.Contains(diagnostics, d => d.GetMessage(CultureInfo.InvariantCulture).Contains("duration"));
         Assert.True(diagnostics.All(d => d.Severity == DiagnosticSeverity.Warning), "DRUI020 must report at Warning, not Error.");
     }
 
@@ -122,8 +123,8 @@ public class ThemeLiteralAnalyzerTests
         var diagnostics = await RunAnalyzerAsync(source, "Controls/SampleControl.cs");
 
         Assert.Equal(2, diagnostics.Length);
-        Assert.Contains(diagnostics, d => d.GetMessage().Contains("size"));
-        Assert.Contains(diagnostics, d => d.GetMessage().Contains("duration"));
+        Assert.Contains(diagnostics, d => d.GetMessage(CultureInfo.InvariantCulture).Contains("size"));
+        Assert.Contains(diagnostics, d => d.GetMessage(CultureInfo.InvariantCulture).Contains("duration"));
     }
 
     [Fact]
@@ -203,9 +204,9 @@ public class ThemeLiteralAnalyzerTests
 
         var diagnostics = await RunAnalyzerAsync(source, "Controls/SampleControl.cs");
 
-        Assert.Equal(2, diagnostics.Count(d => d.GetMessage().Contains("padding/gap")));
-        Assert.Equal(4, diagnostics.Count(d => d.GetMessage().Contains("radius")));
-        Assert.Single(diagnostics, d => d.GetMessage().Contains("color"));
+        Assert.Equal(2, diagnostics.Count(d => d.GetMessage(CultureInfo.InvariantCulture).Contains("padding/gap")));
+        Assert.Equal(4, diagnostics.Count(d => d.GetMessage(CultureInfo.InvariantCulture).Contains("radius")));
+        Assert.Single(diagnostics, d => d.GetMessage(CultureInfo.InvariantCulture).Contains("color"));
     }
 
     [Fact]
@@ -238,7 +239,7 @@ public class ThemeLiteralAnalyzerTests
         var diagnostics = await RunAnalyzerAsync(source, "Controls/SampleControl.cs");
 
         Assert.Equal(3, diagnostics.Length);
-        Assert.All(diagnostics, d => Assert.Contains("font-size", d.GetMessage()));
+        Assert.All(diagnostics, d => Assert.Contains("font-size", d.GetMessage(CultureInfo.InvariantCulture)));
     }
 
     /// <summary>
@@ -279,7 +280,7 @@ public class ThemeLiteralAnalyzerTests
         var diagnostics = await RunAnalyzerAsync(source, "Controls/SampleControl.cs");
 
         Assert.Equal(3, diagnostics.Length);
-        Assert.All(diagnostics, d => Assert.Contains("size", d.GetMessage()));
+        Assert.All(diagnostics, d => Assert.Contains("size", d.GetMessage(CultureInfo.InvariantCulture)));
     }
 
     [Fact]

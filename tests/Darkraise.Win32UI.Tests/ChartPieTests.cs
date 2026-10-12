@@ -148,7 +148,7 @@ public class ChartPieTests
         chart.ShowLegend = true;
         chart.ShowLegendValues = true;
         var ctx = ChartRenderTests.Render(chart, 300, 220);
-        Assert.Contains(ctx.Texts, t => t.Text.StartsWith("A") && t.Text.Contains("50"));
+        Assert.Contains(ctx.Texts, t => t.Text.StartsWith('A') && t.Text.Contains("50"));
         Assert.DoesNotContain(ctx.Texts, t => t.Text == "A");
     }
 
