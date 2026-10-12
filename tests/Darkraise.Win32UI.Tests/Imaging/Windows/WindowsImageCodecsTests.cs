@@ -61,4 +61,40 @@ public sealed class WindowsImageCodecsTests
             codecs.Decode([], FileFormat.Png, new MemoryRasterSink(), CancellationToken.None)
         );
     }
+
+    [Fact]
+    public void AfterDispose_EveryCall_IsRefused()
+    {
+        var codecs = new WindowsImageCodecs();
+        byte[] pixels = SyntheticImage.Bgra8(Size.Width, Size.Height, seed: 3);
+        byte[] jpeg = codecs.EncodeJpeg(pixels, Size, 90, ChromaSubsampling.Y444, MetadataCarry.None);
+        codecs.Dispose();
+
+        Assert.Throws<ObjectDisposedException>(() =>
+            codecs.Decode(jpeg, FileFormat.Jpeg, new MemoryRasterSink(), CancellationToken.None)
+        );
+        Assert.Throws<ObjectDisposedException>(() =>
+            codecs.EncodeJpeg(pixels, Size, 90, ChromaSubsampling.Y444, MetadataCarry.None)
+        );
+        Assert.Throws<ObjectDisposedException>(() =>
+            codecs.EncodeTiff(pixels, Size, TileFormat.Bgra8, TiffCompression.None, MetadataCarry.None)
+        );
+        Assert.Throws<ObjectDisposedException>(() => codecs.IsHeifDecoderInstalled());
+    }
+
+    [Fact]
+    public void Dispose_Twice_DoesNotThrow()
+    {
+        var codecs = new WindowsImageCodecs();
+        _ = codecs.EncodeJpeg(
+            SyntheticImage.Bgra8(Size.Width, Size.Height, seed: 3),
+            Size,
+            90,
+            ChromaSubsampling.Y444,
+            MetadataCarry.None
+        );
+
+        codecs.Dispose();
+        codecs.Dispose();
+    }
 }
