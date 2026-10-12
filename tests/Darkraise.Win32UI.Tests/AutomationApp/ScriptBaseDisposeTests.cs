@@ -184,4 +184,34 @@ public class ScriptBaseDisposeTests
 
         Assert.False(script.HasLoggerForTest);
     }
+
+    [Fact]
+    public void Logger_AfterTeardown_IsNotRecreated()
+    {
+        using var script = new WaitingScript();
+        script.Dispose();
+
+        script.TouchLogger();
+
+        Assert.False(script.HasLoggerForTest);
+    }
+
+    [Fact]
+    public void BodyThreadId_IsResetWhenTheBodyEnds()
+    {
+        var script = new WaitingScript();
+        try
+        {
+            script.Start();
+            Assert.True(script.BodyEntered.Wait(Patience));
+
+            script.Dispose();
+
+            Assert.Equal(-1, script.BodyThreadIdForTest);
+        }
+        finally
+        {
+            script.Dispose();
+        }
+    }
 }
