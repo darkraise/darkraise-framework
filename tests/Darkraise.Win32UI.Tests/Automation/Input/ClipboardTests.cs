@@ -156,6 +156,31 @@ public class ClipboardTests
         Assert.Equal(value, Clipboard.Text);
     }
 
+    [Fact]
+    public void ProcessNameOrExited_ForAProcessThatExitedAfterItWasOpened_ReturnsExited()
+    {
+        var startInfo = new System.Diagnostics.ProcessStartInfo("ping", "-n 30 127.0.0.1")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+        };
+        using var child = System.Diagnostics.Process.Start(startInfo)!;
+        try
+        {
+            using var opened = System.Diagnostics.Process.GetProcessById(child.Id);
+            child.Kill();
+            child.WaitForExit();
+
+            Assert.Equal("exited", ProcessNameOrExited(opened));
+        }
+        finally
+        {
+            if (!child.HasExited)
+                child.Kill();
+        }
+    }
+
     [DllImport("user32.dll", EntryPoint = "OpenClipboard", SetLastError = true)]
     private static extern bool RawOpenClipboard(nint hWndNewOwner);
 
@@ -174,15 +199,32 @@ public class ClipboardTests
         if (window == 0)
             return "an owner with no window (OpenClipboard(NULL)), process unknown";
         _ = GetWindowThreadProcessId(window, out uint pid);
-        string name;
+        string name = DescribeProcess((int)pid);
+        return pid == (uint)Environment.ProcessId ? $"this test process ({name}, {pid})" : $"{name} ({pid})";
+    }
+
+    private static string DescribeProcess(int pid)
+    {
         try
         {
-            name = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName;
+            using var process = System.Diagnostics.Process.GetProcessById(pid);
+            return ProcessNameOrExited(process);
         }
         catch (ArgumentException)
         {
-            name = "exited";
+            return "exited";
         }
-        return pid == (uint)Environment.ProcessId ? $"this test process ({name}, {pid})" : $"{name} ({pid})";
+    }
+
+    private static string ProcessNameOrExited(System.Diagnostics.Process process)
+    {
+        try
+        {
+            return process.ProcessName;
+        }
+        catch (InvalidOperationException)
+        {
+            return "exited";
+        }
     }
 }
