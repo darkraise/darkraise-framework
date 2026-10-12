@@ -22,7 +22,7 @@ public class PopupRenderTargetResizeTests
 {
     public PopupRenderTargetResizeTests() => ThemeManager.Initialize();
 
-    private static IntPtr Pack(int low, int high) => (IntPtr)(((long)high << 16) | ((long)low & 0xFFFF));
+    private static IntPtr Pack(int low, int high) => (nint)(((long)high << 16) | ((long)low & 0xFFFF));
 
     private static void SendSize(Control control, int width, int height) =>
         control.HandleMessage(NativeConstants.WM_SIZE, IntPtr.Zero, Pack(width, height));

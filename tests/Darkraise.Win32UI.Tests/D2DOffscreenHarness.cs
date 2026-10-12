@@ -108,7 +108,7 @@ internal static class D2DOffscreenHarness
             NativeMethods.SelectObject(memDc, oldObj);
             NativeMethods.DeleteObject(dib);
             NativeMethods.DeleteDC(memDc);
-            NativeMethods.ReleaseDC(IntPtr.Zero, screenDc);
+            _ = NativeMethods.ReleaseDC(IntPtr.Zero, screenDc);
         }
     }
 
@@ -214,7 +214,7 @@ internal static class D2DOffscreenHarness
             NativeMethods.SelectObject(memDc, oldObj);
             NativeMethods.DeleteObject(dib);
             NativeMethods.DeleteDC(memDc);
-            NativeMethods.ReleaseDC(IntPtr.Zero, screenDc);
+            _ = NativeMethods.ReleaseDC(IntPtr.Zero, screenDc);
         }
     }
 }

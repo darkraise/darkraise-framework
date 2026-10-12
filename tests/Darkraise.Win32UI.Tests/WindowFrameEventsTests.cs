@@ -15,7 +15,7 @@ public class WindowFrameEventsTests
 {
     public WindowFrameEventsTests() => ThemeManager.Initialize();
 
-    private static IntPtr Pack(int low, int high) => (IntPtr)(((long)high << 16) | ((long)low & 0xFFFF));
+    private static IntPtr Pack(int low, int high) => (nint)(((long)high << 16) | ((long)low & 0xFFFF));
 
     private static void SendMove(Window window, int x, int y) =>
         window.HandleMessage(NativeConstants.WM_MOVE, IntPtr.Zero, Pack(x, y));

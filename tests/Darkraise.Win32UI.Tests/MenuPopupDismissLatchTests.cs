@@ -160,7 +160,7 @@ public class MenuPopupDismissLatchTests
         // observable without a real window. This pins only the harmless-when-idle half; the leak
         // itself is MANUAL-VERIFY.
         var popup = NewRootPopup(owner: null, out var dismissals);
-        popup.HandleMessage(NativeConstants.WM_SIZE, IntPtr.Zero, (IntPtr)((256L << 16) | 320L));
+        popup.HandleMessage(NativeConstants.WM_SIZE, IntPtr.Zero, (nint)((256L << 16) | 320L));
 
         popup.Dispose();
 
