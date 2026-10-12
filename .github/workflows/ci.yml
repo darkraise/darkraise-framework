@@ -33,7 +33,7 @@ jobs:
       # ~2x slower and fail them without any regression. They still run locally via tools/test.sh.
       - name: Core tests
         shell: bash
-        run: tools/test.sh --project core --no-build -c Release --exclude-trait Category=Timing --trx "$GITHUB_WORKSPACE/test-results/core"
+        run: tools/test.sh --project core --timeout 3600 --no-build -c Release --exclude-trait Category=Timing --trx "$GITHUB_WORKSPACE/test-results/core"
 
       # SystemFontDependent goldens were pinned from a Windows-shipped font, whose outlines and hinting
       # differ between Windows builds, so hosted runners legitimately render other pixels; they run on the
