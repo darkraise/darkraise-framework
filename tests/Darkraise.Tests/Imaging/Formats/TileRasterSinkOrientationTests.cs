@@ -15,29 +15,44 @@ public sealed class TileRasterSinkOrientationTests
     private const int Height = 520;
 
     [Theory]
-    [InlineData(1, true)]
-    [InlineData(3, true)]
-    [InlineData(6, true)]
-    [InlineData(8, false)]
-    public async Task Sink_BakesOrientation_LikeWriteBandOriented(int orientation, bool wholeImage)
+    [InlineData(1, true, false, false)]
+    [InlineData(3, true, false, false)]
+    [InlineData(6, true, false, false)]
+    [InlineData(8, false, false, false)]
+    [InlineData(6, true, false, true)]
+    [InlineData(8, false, false, true)]
+    [InlineData(6, true, true, false)]
+    [InlineData(8, false, true, true)]
+    public async Task Sink_BakesOrientation_LikeWriteBandOriented(int orientation, bool wholeImage, bool wide, bool padded)
     {
         await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
             new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
         );
-        byte[] source = Pattern();
-        int stride = Width * 4;
+        var format = wide ? TileFormat.Bgra16 : TileFormat.Bgra8;
+        int tight = Width * format.BytesPerPixel;
+        byte[] source = Pattern(tight);
+        int stride = padded ? tight + 16 : tight;
+        byte[] fed = source;
+        if (padded)
+        {
+            // Not zero: zero padding baked into an uncovered tile column would look like the fill.
+            fed = new byte[stride * Height];
+            Array.Fill(fed, (byte)0xCD);
+            for (int row = 0; row < Height; row++)
+                source.AsSpan(row * tight, tight).CopyTo(fed.AsSpan(row * stride, tight));
+        }
 
         DecodedImage viaSink;
         TileDeltaSet sinkDelta;
         using (var sink = new TileRasterSink(engine.Store))
         {
-            sink.Begin(new SizeI(Width, Height), TileFormat.Bgra8, orientation);
+            sink.Begin(new SizeI(Width, Height), format, orientation);
             // Whole image in one call: two aligned bands take the fast path, then the last 8 rows.
             // Uneven chunks: the sink must regroup them into 256-row bands before baking.
             int y = 0;
             foreach (int rows in wholeImage ? new[] { Height } : new[] { 100, 300, 120 })
             {
-                sink.WriteRows(y, rows, source.AsSpan(y * stride, rows * stride), stride);
+                sink.WriteRows(y, rows, fed.AsSpan(y * stride, rows * stride), stride);
                 y += rows;
             }
             viaSink = sink.Complete(out sinkDelta);
@@ -45,18 +60,18 @@ public sealed class TileRasterSinkOrientationTests
 
         var (transpose, flipX, flipY) = SurfaceIngest.OrientationTransform(orientation);
         var destSize = transpose ? new SizeI(Height, Width) : new SizeI(Width, Height);
-        var expected = TileSurface.CreateUniform(destSize, TileFormat.Bgra8, 0ul, engine.Store);
+        var expected = TileSurface.CreateUniform(destSize, format, 0ul, engine.Store);
         using var writer = new SurfaceWriter(expected, engine.Store);
         for (int band = 0; band < Height; band += TileFormat.TileSize)
         {
             int rows = Math.Min(TileFormat.TileSize, Height - band);
             SurfaceIngest.WriteBandOriented(
                 writer,
-                source.AsSpan(band * stride, rows * stride),
+                source.AsSpan(band * tight, rows * tight),
                 band,
                 rows,
-                stride,
-                TileFormat.Bgra8,
+                tight,
+                format,
                 destSize,
                 transpose,
                 flipX,
@@ -86,18 +101,10 @@ public sealed class TileRasterSinkOrientationTests
         }
     }
 
-    private static byte[] Pattern()
+    private static byte[] Pattern(int tight)
     {
-        var bytes = new byte[Width * Height * 4];
-        for (int y = 0; y < Height; y++)
-        for (int x = 0; x < Width; x++)
-        {
-            int o = ((y * Width) + x) * 4;
-            bytes[o] = (byte)x;
-            bytes[o + 1] = (byte)y;
-            bytes[o + 2] = (byte)(x ^ y);
-            bytes[o + 3] = 255;
-        }
+        var bytes = new byte[tight * Height];
+        new Random(tight).NextBytes(bytes);
         return bytes;
     }
 }
