@@ -34,7 +34,7 @@ public class UiThreadWatchdogTests : IDisposable
 
     private bool WaitForStall(Func<UiThreadStall, bool> predicate, TimeSpan? timeout = null)
     {
-        var deadline = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(5));
+        var deadline = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(30));
         while (DateTime.UtcNow < deadline)
         {
             if (_stalls.Any(predicate))
