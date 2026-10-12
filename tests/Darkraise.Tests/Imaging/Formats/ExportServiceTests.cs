@@ -77,7 +77,15 @@ public sealed class ExportServiceTests
             PngDecoder.Decode(await File.ReadAllBytesAsync(path, ct), sink, ct);
             Assert.Equal(new SizeI(64, 64), sink.Size);
             Assert.Equal(depth == PixelDepthOption.Bpc16 ? TileFormat.Bgra16 : TileFormat.Bgra8, sink.Format);
-            Assert.Contains(sink.Pixels, b => b != 0);
+            // The whole 64 px document lies inside layer B's one painted tile, so every pixel is the same.
+            int bpp = sink.Format.BytesPerPixel;
+            byte[] first = sink.Pixels[..bpp];
+            for (int i = 0; i < sink.Pixels.Length; i += bpp)
+                Assert.True(sink.Pixels.AsSpan(i, bpp).SequenceEqual(first), $"pixel {i / bpp} differs from pixel 0");
+            if (depth == PixelDepthOption.Bpc16)
+                Assert.Equal((ushort)0x7F7F, sink.Pixel16At(0, 0)[3]);
+            else
+                Assert.Equal(0x7F, sink.Pixel8At(0, 0)[3]);
         }
         finally
         {
