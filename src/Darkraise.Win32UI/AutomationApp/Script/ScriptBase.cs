@@ -47,7 +47,7 @@ public abstract partial class ScriptBase : DarkraisePropertyChangedBase, IDispos
 
     #endregion
 
-    /// <summary>Stops a running script, waits for it to end, then releases its triggers and interruption token source.</summary>
+    /// <summary>Stops a running script, waits up to <see cref="TeardownWait"/> for it to end, then releases its triggers, interruption token source and logger.</summary>
     public void Dispose()
     {
         Dispose(true);
