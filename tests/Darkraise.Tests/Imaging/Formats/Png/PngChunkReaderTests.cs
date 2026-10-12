@@ -266,6 +266,43 @@ public sealed class PngChunkReaderTests
         Assert.Null(PngChunkReader.Read(Rgba(PngFixture.Chunk("iCCP", [(byte)'n', 0, 0]), Idat())).IccProfile);
     }
 
+    private static byte[] Noise(int length, int seed)
+    {
+        var bytes = new byte[length];
+        new Random(seed).NextBytes(bytes);
+        return bytes;
+    }
+
+    // ZLibStream returns what it inflated from a stream cut short without an error; the metadata must not be kept.
+    [Fact]
+    public void Read_AnIccChunkCutShort_IsNoProfile()
+    {
+        byte[] stream = PngFixture.Zlib(Noise(4000, 42));
+
+        Assert.Null(
+            PngChunkReader
+                .Read(Rgba(PngFixture.Chunk("iCCP", [(byte)'n', 0, 0, .. stream[..(stream.Length / 2)]]), Idat()))
+                .IccProfile
+        );
+    }
+
+    [Fact]
+    public void Read_AnIccChunkMissingItsChecksum_IsNoProfile()
+    {
+        byte[] stream = PngFixture.Zlib(Noise(4000, 42));
+
+        Assert.Null(PngChunkReader.Read(Rgba(PngFixture.Chunk("iCCP", [(byte)'n', 0, 0, .. stream[..^4]]), Idat())).IccProfile);
+    }
+
+    [Fact]
+    public void Read_AnXmpChunkCutShort_IsNoPacket()
+    {
+        byte[] stream = PngFixture.Zlib(Noise(4000, 7));
+        byte[] chunk = PngFixture.Chunk("iTXt", [.. "XML:com.adobe.xmp"u8, 0, 1, 0, 0, 0, .. stream[..(stream.Length / 2)]]);
+
+        Assert.Null(PngChunkReader.Read(Rgba(chunk, Idat())).Xmp);
+    }
+
     [Fact]
     public void Read_AProfileThatInflatesPastTheCap_IsNoProfile()
     {

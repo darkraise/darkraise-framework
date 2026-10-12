@@ -259,11 +259,29 @@ internal static class PngChunkReader
                     return null;
                 output.Write(buffer, 0, read);
             }
-            return output.Length == 0 ? null : output.ToArray();
+            byte[] inflated = output.ToArray();
+            return inflated.Length == 0 || !EndsWithAdler32Of(compressed, inflated) ? null : inflated;
         }
         catch (InvalidDataException)
         {
             return null;
         }
+    }
+
+    // A zlib stream ends with the Adler-32 of what it inflates to. ZLibStream hands back the output of a stream cut
+    // short without an error, so the checksum is what tells a whole profile or packet from part of one.
+    private static bool EndsWithAdler32Of(ReadOnlySpan<byte> compressed, ReadOnlySpan<byte> inflated)
+    {
+        const uint Modulus = 65521;
+        if (compressed.Length < 6)
+            return false;
+        uint a = 1,
+            b = 0;
+        foreach (byte value in inflated)
+        {
+            a = (a + value) % Modulus;
+            b = (b + a) % Modulus;
+        }
+        return BinaryPrimitives.ReadUInt32BigEndian(compressed[^4..]) == ((b << 16) | a);
     }
 }
