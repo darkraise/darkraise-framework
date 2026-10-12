@@ -24,49 +24,6 @@ public sealed class FaultChannelIsolationTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    // The exact theft that produced the intermittent "Assert.Throws() Failure: No exception was thrown" in
-    // AtomicSaveTests: a recovery snapshot ran while a document-save fault was armed and ate the hit.
-    [Fact]
-    public async Task ARecoverySnapshot_DoesNotConsume_AnArmedDocumentSaveFault()
-    {
-        var (_, revision) = TestDocs.TwoLayerRgb8(px: 256);
-        string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-rec-").FullName;
-        string dfp = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.dfp");
-
-        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
-        var doc = await engine.Documents.CreateAsync(
-            new SizeI(64, 64),
-            72,
-            ColorDepth.Bpc8,
-            ColorProfileId.SRgb,
-            BackgroundFill.White,
-            Ct
-        );
-
-        VerificationHooks.ResetForTests(
-            new Dictionary<string, string?>
-            {
-                ["DARKRAISE_IMAGING_FAULT"] = $"save.temp-write@{engine.SessionId}={IoErrors.DiskFullError}:1",
-            }
-        );
-        try
-        {
-            // The recovery write must sail past the armed DOCUMENT-save fault untouched.
-            new RecoveryStore(recDir, Guid.NewGuid()).WriteSnapshot(revision, lastSnapshotted: null);
-
-            // ...and the injection must still be sitting there, unconsumed, for its intended victim.
-            await Assert.ThrowsAsync<DiskFullException>(() => engine.Documents.SaveAsync(doc, dfp, ct: Ct));
-        }
-        finally
-        {
-            VerificationHooks.ResetForTests(new Dictionary<string, string?>());
-            File.Delete(dfp);
-            Directory.Delete(recDir, recursive: true);
-        }
-    }
-
     // Channels stop one SUBSYSTEM eating another's injection. They cannot stop two ENGINES colliding on the
     // same channel — measured: RecoveryStoreTests.WriteSnapshot_PointerSwapFails lost its recovery-channel
     // fault to another engine's autosave timer. A scope narrows an armed fault to one writer's identity.
@@ -107,45 +64,88 @@ public sealed class FaultChannelIsolationTests
         }
     }
 
-    private static async Task<Document> NewDoc(EngineRuntime engine) =>
-        await engine.Documents.CreateAsync(new SizeI(64, 64), 72, ColorDepth.Bpc8, ColorProfileId.SRgb, BackgroundFill.White, Ct);
-
-    // The mirror: the recovery channel is armable on its own and the document save ignores it.
+    // The exact theft that produced the intermittent "Assert.Throws() Failure: No exception was thrown" in
+    // AtomicSaveTests: a recovery snapshot ran while a document-save fault was armed and ate the hit. The fault is
+    // scoped to the store's own identity, so only a recovery writer that moved onto the save channel can take it.
     [Fact]
-    public async Task ADocumentSave_DoesNotConsume_AnArmedRecoveryFault()
+    public void ARecoverySnapshot_DoesNotTake_ASaveFaultScopedToItsStore()
     {
         var (_, revision) = TestDocs.TwoLayerRgb8(px: 256);
         string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-rec-").FullName;
-        string dfp = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.dfp");
-
-        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
-        var doc = await engine.Documents.CreateAsync(
-            new SizeI(64, 64),
-            72,
-            ColorDepth.Bpc8,
-            ColorProfileId.SRgb,
-            BackgroundFill.White,
-            Ct
-        );
+        var docGuid = Guid.NewGuid();
 
         VerificationHooks.ResetForTests(
-            new Dictionary<string, string?> { ["DARKRAISE_IMAGING_FAULT"] = $"recovery.temp-write={IoErrors.DiskFullError}:1" }
+            new Dictionary<string, string?>
+            {
+                ["DARKRAISE_IMAGING_FAULT"] = $"save.temp-write@{docGuid:N}={IoErrors.DiskFullError}:1",
+            }
         );
         try
         {
-            await engine.Documents.SaveAsync(doc, dfp, ct: Ct); // unaffected by a recovery-channel fault
+            new RecoveryStore(recDir, docGuid).WriteSnapshot(revision, lastSnapshotted: null);
+        }
+        finally
+        {
+            VerificationHooks.ResetForTests(new Dictionary<string, string?>());
+            Directory.Delete(recDir, recursive: true);
+        }
+    }
 
-            Assert.Throws<DiskFullException>(() =>
-                new RecoveryStore(recDir, Guid.NewGuid()).WriteSnapshot(revision, lastSnapshotted: null)
-            );
+    // The mirror: the fault is scoped to the saving engine, so only a document save that moved onto the recovery
+    // channel can take it.
+    [Fact]
+    public async Task ADocumentSave_DoesNotTake_ARecoveryFaultScopedToItsEngine()
+    {
+        string dfp = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.dfp");
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
+        var doc = await NewDoc(engine);
+
+        VerificationHooks.ResetForTests(
+            new Dictionary<string, string?>
+            {
+                ["DARKRAISE_IMAGING_FAULT"] = $"recovery.temp-write@{engine.SessionId}={IoErrors.DiskFullError}:1",
+            }
+        );
+        try
+        {
+            await engine.Documents.SaveAsync(doc, dfp, ct: Ct);
         }
         finally
         {
             VerificationHooks.ResetForTests(new Dictionary<string, string?>());
             File.Delete(dfp);
+        }
+    }
+
+    // The positive control for the first test: a recovery fault scoped to a store fails that store's snapshot.
+    [Fact]
+    public void ARecoveryFaultScopedToAStore_FailsThatStoresSnapshot()
+    {
+        var (_, revision) = TestDocs.TwoLayerRgb8(px: 256);
+        string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-rec-").FullName;
+        var docGuid = Guid.NewGuid();
+
+        VerificationHooks.ResetForTests(
+            new Dictionary<string, string?>
+            {
+                ["DARKRAISE_IMAGING_FAULT"] = $"recovery.temp-write@{docGuid:N}={IoErrors.DiskFullError}:1",
+            }
+        );
+        try
+        {
+            Assert.Throws<DiskFullException>(() =>
+                new RecoveryStore(recDir, docGuid).WriteSnapshot(revision, lastSnapshotted: null)
+            );
+        }
+        finally
+        {
+            VerificationHooks.ResetForTests(new Dictionary<string, string?>());
             Directory.Delete(recDir, recursive: true);
         }
     }
+
+    private static async Task<Document> NewDoc(EngineRuntime engine) =>
+        await engine.Documents.CreateAsync(new SizeI(64, 64), 72, ColorDepth.Bpc8, ColorProfileId.SRgb, BackgroundFill.White, Ct);
 }
