@@ -8,10 +8,8 @@ namespace Darkraise.Imaging.Benchmarks.Rows;
 
 // FR-FILE-17: pre-flight PNG size estimate vs. the real export it estimates.
 //
-// DISCLOSED GAP: EstimateSizeAsync and ExportAsync share the identical private Encode() path
-// (ExportService.cs:61-67), so estimate == actual ALWAYS -- delta is 0.0 by construction. This row is
-// therefore a REGRESSION GUARD that the estimate stays exact, NOT an accuracy measurement of an
-// independent pre-flight estimator (no such estimator exists this stage).
+// EstimateSizeAsync and ExportAsync share ExportService's Encode, so the estimate equals the export and the delta is
+// 0 by construction: this row guards that the estimate stays exact. export.estimate.ms measures what it costs.
 public sealed class ExportEstimateBenchRow : BenchRow
 {
     private readonly ReferenceDocumentKind _kind;
