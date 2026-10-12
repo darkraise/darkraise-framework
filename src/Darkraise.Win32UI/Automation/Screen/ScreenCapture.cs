@@ -43,17 +43,17 @@ public static class ScreenCapture
     /// </summary>
     /// <param name="window">Window to capture.</param>
     /// <param name="rect">Optional sub-region within client area. Null = entire client.</param>
-    /// <param name="flags">Capture method.</param>
+    /// <param name="options">Capture method.</param>
     public static ImageData CaptureWindow(
         WindowHandle window,
         AutoRect? rect = null,
-        CaptureOptions flags = CaptureOptions.Default
+        CaptureOptions options = CaptureOptions.Default
     )
     {
         var clientRect = window.ClientRect;
         var captureRect = rect ?? clientRect;
 
-        return flags switch
+        return options switch
         {
             CaptureOptions.PrintWindow => CaptureViaPrintWindow(window, captureRect),
             CaptureOptions.WindowDC => CaptureViaWindowDC(window, captureRect),

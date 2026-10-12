@@ -18,12 +18,12 @@ public static class OcrFinder
         AutoRect? subRect = null,
         double scale = 0,
         int skip = 0,
-        CaptureOptions captureFlags = CaptureOptions.Default,
+        CaptureOptions captureOptions = CaptureOptions.Default,
         CancellationToken cancellationToken = default
     )
     {
         var words = CaptureAndRecognize(
-            () => ScreenCapture.CaptureWindow(window, subRect, captureFlags),
+            () => ScreenCapture.CaptureWindow(window, subRect, captureOptions),
             engine,
             scale,
             cancellationToken
@@ -57,10 +57,10 @@ public static class OcrFinder
         IOcrEngine engine,
         AutoRect? subRect = null,
         double scale = 2.0,
-        CaptureOptions captureFlags = CaptureOptions.Default
+        CaptureOptions captureOptions = CaptureOptions.Default
     )
     {
-        var screenshot = ScreenCapture.CaptureWindow(window, subRect, captureFlags);
+        var screenshot = ScreenCapture.CaptureWindow(window, subRect, captureOptions);
         var pngData = ImageEncoder.EncodePng(screenshot);
         var words = engine.Recognize(pngData, scale);
         return OcrResult.FromWords(words, GetWindowCaptureOrigin(window, subRect));
@@ -83,7 +83,7 @@ public static class OcrFinder
     /// <param name="timeoutSeconds">Timeout in seconds. 0 = use default.</param>
     /// <param name="subRect">Optional sub-rectangle within the window.</param>
     /// <param name="scale">OCR scale factor.</param>
-    /// <param name="captureFlags">Screen capture flags.</param>
+    /// <param name="captureOptions">Screen capture method.</param>
     /// <param name="cancellationToken">Ends the wait early with an <see cref="OperationCanceledException"/>.</param>
     /// <returns>The OCR result if found, or null if timed out.</returns>
     public static OcrResult? Wait(
@@ -93,7 +93,7 @@ public static class OcrFinder
         double timeoutSeconds = 0,
         AutoRect? subRect = null,
         double scale = 0,
-        CaptureOptions captureFlags = CaptureOptions.Default,
+        CaptureOptions captureOptions = CaptureOptions.Default,
         CancellationToken cancellationToken = default
     )
     {
@@ -106,7 +106,7 @@ public static class OcrFinder
                     engine,
                     subRect,
                     scale,
-                    captureFlags: captureFlags,
+                    captureOptions: captureOptions,
                     cancellationToken: cancellationToken
                 ),
             cancellationToken
@@ -141,12 +141,12 @@ public static class OcrFinder
         IOcrEngine engine,
         AutoRect? subRect = null,
         double scale = 0,
-        CaptureOptions captureFlags = CaptureOptions.Default,
+        CaptureOptions captureOptions = CaptureOptions.Default,
         CancellationToken cancellationToken = default
     )
     {
         var words = CaptureAndRecognize(
-            () => ScreenCapture.CaptureWindow(window, subRect, captureFlags),
+            () => ScreenCapture.CaptureWindow(window, subRect, captureOptions),
             engine,
             scale,
             cancellationToken
