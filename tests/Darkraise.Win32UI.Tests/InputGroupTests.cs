@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Tests;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 using Xunit;
@@ -109,5 +110,52 @@ public class InputGroupTests
         g.Input.SetTextForTest("a\nb\nc\nd");
         int tallH = g.MeasureOverride(new Size(400, 10000)).Height;
         Assert.True(tallH > shortH);
+    }
+
+    private sealed class KeyProbe : ContainerControl
+    {
+        public readonly List<int> Keys = [];
+
+        protected internal override bool OnKeyDown(int keyCode)
+        {
+            Keys.Add(keyCode);
+            return true;
+        }
+    }
+
+    [Fact]
+    public void CtrlEnter_WithNoSubmitSubscriber_ReachesTheHost()
+    {
+        var window = new Window { Width = 800, Height = 600 };
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+        var host = new KeyProbe { OwnerWindow = window, IsVisualNode = true };
+        window.Add(host);
+        var group = new InputGroup();
+        host.Add(group);
+        router.SetFocus(group.Input);
+
+        Assert.True(group.Input.HandleEnterKeyDown(shift: false, ctrl: true));
+
+        Assert.Equal(new[] { 0x0D }, host.Keys);
+    }
+
+    [Fact]
+    public void CtrlEnter_WithASubmitSubscriber_RaisesSubmittedOnly()
+    {
+        var window = new Window { Width = 800, Height = 600 };
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+        var host = new KeyProbe { OwnerWindow = window, IsVisualNode = true };
+        window.Add(host);
+        var group = new InputGroup();
+        host.Add(group);
+        int submits = 0;
+        group.Submitted += () => submits++;
+        router.SetFocus(group.Input);
+
+        Assert.True(group.Input.HandleEnterKeyDown(shift: false, ctrl: true));
+
+        Assert.Equal(1, submits);
     }
 }
