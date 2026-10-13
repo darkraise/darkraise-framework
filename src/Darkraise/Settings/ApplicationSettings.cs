@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 
@@ -14,6 +15,10 @@ namespace Darkraise.Settings;
 /// vends the same <see cref="IApplicationSettings{T}"/> contract through a source-generated
 /// <c>JsonTypeInfoResolver</c>. Because <see cref="SettingsStore"/> implements that interface AOT-safely, the
 /// interface deliberately carries no trim/AOT attributes; the reflection here is suppressed locally instead.
+/// <para>
+/// A settings file that fails to parse is copied to <c>{path}.corrupt-{UTC yyyyMMdd-HHmmss}</c> before defaults are used,
+/// so the next save cannot destroy the only copy. A failed copy is ignored silently.
+/// </para>
 /// </remarks>
 /// <typeparam name="TSettings">The settings type.</typeparam>
 [SuppressMessage(
@@ -146,10 +151,11 @@ public class ApplicationSettings<TSettings> : IApplicationSettings<TSettings>
     {
         if (File.Exists(_filePath))
         {
-            return Read(_filePath);
+            return Read(_filePath, keepCorruptCopy: true);
         }
 
-        var settings = _oldFilePath is not null && File.Exists(_oldFilePath) ? Read(_oldFilePath) : new TSettings();
+        var settings =
+            _oldFilePath is not null && File.Exists(_oldFilePath) ? Read(_oldFilePath, keepCorruptCopy: false) : new TSettings();
         SaveInternal(settings);
         return settings;
     }
@@ -167,7 +173,7 @@ public class ApplicationSettings<TSettings> : IApplicationSettings<TSettings>
         Justification = "Reflection-based System.Text.Json requires runtime code generation. The shared IApplicationSettings interface "
             + "stays attribute-free for the AOT-safe SettingsStore.SectionView<T> path; AOT consumers must use SettingsStore."
     )]
-    private static TSettings Read(string path)
+    private static TSettings Read(string path, bool keepCorruptCopy)
     {
         try
         {
@@ -176,8 +182,33 @@ public class ApplicationSettings<TSettings> : IApplicationSettings<TSettings>
         }
         catch (JsonException)
         {
+            if (keepCorruptCopy)
+            {
+                KeepCorruptCopy(path);
+            }
+
             // If deserialization fails, return default settings
             return new TSettings();
+        }
+    }
+
+    // The next save replaces this file, so the copy is all that keeps the user's settings. The copy fails only when the
+    // folder is not writable or the disk is full, and then that save fails too and the original survives, or when a
+    // copy from the same second already exists.
+    private static void KeepCorruptCopy(string path)
+    {
+        var stamp = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+        try
+        {
+            File.Copy(path, $"{path}.corrupt-{stamp}", overwrite: false);
+        }
+        catch (IOException)
+        {
+            // Best effort, as above.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Same.
         }
     }
 
