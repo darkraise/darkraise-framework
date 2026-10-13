@@ -96,6 +96,15 @@ public class ImageFinderCancellationTests
         using var cancel = new TimedCancellation(200);
         Cancellation.AssertPrompt(() => ImageFinder.WaitDisappear(10, SmallArea, Transparent(), cancellationToken: cancel.Token));
     }
+
+    [Fact]
+    public void WaitDisappearInWindow_Cancelled_ThrowsPromptly()
+    {
+        using var cancel = new TimedCancellation(200);
+        Cancellation.AssertPrompt(() =>
+            ImageFinder.WaitDisappear(10, WindowHandle.Desktop, Transparent(), SmallArea, cancellationToken: cancel.Token)
+        );
+    }
 }
 
 public class OcrFinderCancellationTests

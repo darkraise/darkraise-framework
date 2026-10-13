@@ -222,6 +222,26 @@ public static class ImageFinder
     }
 
     /// <summary>
+    /// Waits for an image to disappear from a window.
+    /// </summary>
+    public static bool WaitDisappear(
+        double timeoutSeconds,
+        WindowHandle window,
+        ImageData image,
+        AutoRect? subRect = null,
+        int tolerance = 0,
+        CaptureOptions options = CaptureOptions.Default,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return AutomationWait.WaitFor(
+            timeoutSeconds,
+            () => Find(window, image, subRect, tolerance, options, cancellationToken) is null,
+            cancellationToken
+        );
+    }
+
+    /// <summary>
     /// Pixel-by-pixel template matching — returns first match.
     /// </summary>
     internal static AutoPoint? FindInPixels(

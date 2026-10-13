@@ -91,6 +91,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `AppShellView` in a NativeAOT application. `RunAot` does this for a root shell by itself and registers
   `ShellContentPage`, and `DataTemplateBinder.CreateViewWithInstance` uses a view's `RegisterAot` factory when it has
   one, so the pages and dialogs of an AOT application are created without reflection.
+- `ImageFinder.WaitDisappear(timeoutSeconds, WindowHandle, ImageData, ...)`: waits for an image to leave a
+  window's client area, matching the window overload of `Wait`. The Automation Helper's generated
+  WaitDisappear snippet for a target window now compiles.
 
 ### Changed
 
