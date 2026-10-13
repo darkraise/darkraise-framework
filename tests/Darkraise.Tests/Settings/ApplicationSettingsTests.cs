@@ -1,4 +1,5 @@
 #pragma warning disable CS0618 // ApplicationSettings<T> is obsolete; these tests pin its behaviour until it is removed.
+using System.Reflection;
 using System.Text;
 using Darkraise.Settings;
 
@@ -150,5 +151,27 @@ public sealed class ApplicationSettingsTests : IDisposable
         var copy = Assert.Single(Directory.GetFiles(_base, FileName + ".corrupt-*"));
         Assert.Equal(corrupt, File.ReadAllBytes(copy));
         Assert.Contains("\"fresh\"", File.ReadAllText(path), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheClassAndItsRegistration_AreObsolete_PointingAtSettingsStore()
+    {
+        var members = new List<MemberInfo> { typeof(ApplicationSettings<>) };
+        members.AddRange(
+            typeof(ApplicationSettingsRegistration)
+                .GetMethods(BindingFlags.Public | BindingFlags.Static)
+                .Where(m => m.Name == nameof(ApplicationSettingsRegistration.AddApplicationSettings))
+        );
+
+        Assert.Equal(5, members.Count);
+        Assert.All(
+            members,
+            m =>
+                Assert.Contains(
+                    "AddSettingsSection<T>()",
+                    m.GetCustomAttribute<ObsoleteAttribute>()?.Message ?? "",
+                    StringComparison.Ordinal
+                )
+        );
     }
 }

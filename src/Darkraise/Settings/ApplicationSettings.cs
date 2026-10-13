@@ -21,6 +21,7 @@ namespace Darkraise.Settings;
 /// </para>
 /// </remarks>
 /// <typeparam name="TSettings">The settings type.</typeparam>
+[Obsolete(ApplicationSettingsRegistration.ObsoleteMessage)]
 [SuppressMessage(
     "Design",
     "CA1001:Types that own disposable fields should be disposable",
