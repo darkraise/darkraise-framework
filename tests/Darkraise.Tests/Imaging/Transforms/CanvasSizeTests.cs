@@ -138,7 +138,7 @@ public sealed class CanvasSizeTests
     public async Task CanvasSize_AnchorTopLeft_GrowsRightDown_LayersKeepAbsolutePositions()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
         var doc = DocFromRevision(
             rt,
             Rev(
@@ -164,7 +164,7 @@ public sealed class CanvasSizeTests
     public async Task CanvasSize_OverLimit_ThrowsDocumentLimit_BeforeMutation()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
         var doc = DocFromRevision(
             rt,
             Rev(new SizeI(64, 64), ColorDepth.Bpc8, Raster(1, Uniform(rt, new SizeI(64, 64), ColorDepth.Bpc8), new PointI(0, 0)))
@@ -188,7 +188,7 @@ public sealed class CanvasSizeTests
     public async Task CanvasSize_AnchorCenter_Grow_OffsetsShiftByHalfDelta()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
         var doc = DocFromRevision(
             rt,
             Rev(
@@ -216,7 +216,7 @@ public sealed class CanvasSizeTests
     public async Task CanvasSize_Shrink_CropsWithoutResampling_LayerSurfaceRetained()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
         var doc = DocFromRevision(
             rt,
             Rev(
@@ -248,7 +248,7 @@ public sealed class CanvasSizeTests
     public async Task CanvasSize_Grow_SelectionSurvivesAtShiftedPosition()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
 
         var selMask = PaintedFilled(rt, new SizeI(100, 100), 10, 10, 50, 50);
         var selection = new DocumentSelection(SelectionState.FromMask(selMask, 1), null, null);
@@ -282,7 +282,7 @@ public sealed class CanvasSizeTests
     public async Task CanvasSize_Shrink_ClipsSelectionAway_AutoDeselectsWithWarning()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
 
         // Selected rect sits entirely in the band a TopLeft-anchored shrink crops away.
         var selMask = PaintedFilled(rt, new SizeI(100, 100), 80, 80, 100, 100);
@@ -314,7 +314,7 @@ public sealed class CanvasSizeTests
     public async Task CanvasSize_Grow_RemapsAlphaChannelAtShiftedPosition()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
 
         var channelMask = PaintedFilled(rt, new SizeI(100, 100), 0, 0, 20, 20);
         var channels = ImmutableArray.Create(new AlphaChannel(new ChannelId(1), "Spot", channelMask));
@@ -351,7 +351,7 @@ public sealed class CanvasSizeTests
     public async Task CanvasSize_ExtensionColor_FillsOnlyOpaqueBottomLayer()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
 
         var bottomColor = PackBgra8(200, 100, 50, 255);
         var bottom = Raster(1, Uniform(rt, new SizeI(64, 64), ColorDepth.Bpc8, bottomColor), new PointI(0, 0));
@@ -386,7 +386,7 @@ public sealed class CanvasSizeTests
     public async Task CanvasSize_ExtensionColor_NoOpaqueBottomLayer_LeavesEveryLayerUntouched()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
 
         // Bottom layer does not cover the full canvas, so it doesn't qualify as "opaque bottom".
         var doc = DocFromRevision(
@@ -412,7 +412,7 @@ public sealed class CanvasSizeTests
     public async Task RevealAll_UnionOfNegativeOffsetLayer_GrowsCanvasAndNormalizesOffsets()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
 
         var background = Raster(1, Uniform(rt, new SizeI(50, 50), ColorDepth.Bpc8), new PointI(0, 0));
         var overhanging = Raster(2, Uniform(rt, new SizeI(30, 30), ColorDepth.Bpc8), new PointI(-10, -10));
@@ -439,7 +439,7 @@ public sealed class CanvasSizeTests
     public async Task RevealAll_ContentAlreadyInside_IsNoOp()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
         var doc = DocFromRevision(
             rt,
             Rev(new SizeI(50, 50), ColorDepth.Bpc8, Raster(1, Uniform(rt, new SizeI(50, 50), ColorDepth.Bpc8), new PointI(0, 0)))
@@ -458,7 +458,7 @@ public sealed class CanvasSizeTests
     public async Task CanvasSizeThenClose_BalancesPool()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
 
         var bottomColor = PackBgra8(10, 20, 30, 255);
         var doc = DocFromRevision(
@@ -488,7 +488,7 @@ public sealed class CanvasSizeTests
     public async Task CanvasSize_RectangularGrow_BottomRight_DiscriminatesAxes()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
 
         var backgroundColor = PackBgra8(40, 60, 80, 255);
         var markColor = PackBgra8(210, 180, 140, 255);
@@ -531,7 +531,7 @@ public sealed class CanvasSizeTests
     public async Task CanvasSize_RectangularShrink_BottomRight_DiscriminatesAxes()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
 
         var backgroundColor = PackBgra8(90, 110, 130, 255);
         var markColor = PackBgra8(5, 250, 15, 255);
@@ -575,7 +575,7 @@ public sealed class CanvasSizeTests
     public async Task CanvasSize_Grow_ShiftsGuidesByPerAxisDelta()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
 
         var root = GroupLayer
             .NewRoot(new SizeI(100, 80))
@@ -612,7 +612,7 @@ public sealed class CanvasSizeTests
     public async Task CanvasSize_Grow_ShiftsLayerMaskOffsetByPerAxisDelta()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
 
         var mask = new LayerMask(
             PaintedFilled(rt, new SizeI(40, 40), 5, 5, 35, 35),
@@ -651,7 +651,7 @@ public sealed class CanvasSizeTests
     public async Task CanvasSize_MixedGrowShrink_TopLeft_ExtensionColor_FillsOnlyXBand()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
 
         var bottomColor = PackBgra8(200, 100, 50, 255);
         var bottom = Raster(1, Uniform(rt, new SizeI(100, 80), ColorDepth.Bpc8, bottomColor), new PointI(0, 0));
@@ -691,7 +691,7 @@ public sealed class CanvasSizeTests
     public async Task CanvasSize_ExtensionColor_16Bit_FillsExactExpandedChannels()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
 
         ulong bottomColor16 = PackBgra16(1000, 2000, 3000, 65535);
         var bottom = Raster(1, Uniform(rt, new SizeI(64, 64), ColorDepth.Bpc16, bottomColor16), new PointI(0, 0));

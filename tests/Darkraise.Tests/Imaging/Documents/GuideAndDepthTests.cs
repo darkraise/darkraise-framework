@@ -7,11 +7,20 @@ using Xunit;
 
 namespace Darkraise.Imaging.Tests.Documents;
 
-public sealed class GuideAndDepthTests
+public sealed class GuideAndDepthTests : IAsyncDisposable
 {
-    private static async Task<Document> Doc(ColorDepth d, CancellationToken ct)
+    private readonly List<EngineRuntime> _engines = [];
+
+    public async ValueTask DisposeAsync()
+    {
+        foreach (var engine in _engines)
+            await engine.DisposeAsync();
+    }
+
+    private async Task<Document> Doc(ColorDepth d, CancellationToken ct)
     {
         var e = global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        _engines.Add(e);
         return await e.Documents.CreateAsync(new SizeI(300, 200), 72, d, ColorProfileId.SRgb, BackgroundFill.White, ct);
     }
 

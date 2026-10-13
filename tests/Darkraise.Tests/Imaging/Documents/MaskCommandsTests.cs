@@ -10,11 +10,20 @@ using Xunit;
 
 namespace Darkraise.Imaging.Tests.Documents;
 
-public sealed class MaskCommandsTests
+public sealed class MaskCommandsTests : IAsyncDisposable
 {
-    private static async Task<(Document, LayerId)> Doc(CancellationToken ct, int size = 64)
+    private readonly List<EngineRuntime> _engines = [];
+
+    public async ValueTask DisposeAsync()
+    {
+        foreach (var engine in _engines)
+            await engine.DisposeAsync();
+    }
+
+    private async Task<(Document, LayerId)> Doc(CancellationToken ct, int size = 64)
     {
         var e = global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        _engines.Add(e);
         var doc = await e.Documents.CreateAsync(
             new SizeI(size, size),
             72,
