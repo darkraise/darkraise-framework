@@ -263,3 +263,109 @@ Files count shapes, not instances. Every task leaves `tools/test.sh --project ed
 
 - README rewritten per spec §6.4 (complete text in the plan). Register rows 2 to 5 to `verify` or `done` per their
   acceptance cells; rows 6 and 7 stay open. Spec §12's seven acceptance items run here.
+
+## Addendum, 2026-10-13 second session (plan draft: header and Tasks 1 and 2 written)
+
+The plan file `docs/superpowers/plans/2026-10-13-editor-features.md` holds the full header (Global Constraints,
+Contracts, Assumptions with nine added decisions, Task index) and Tasks 1 and 2 complete. Tasks 3 to 15 are still to
+write, in the same form. Everything below was settled while reading source; it corrects or sharpens the sections above.
+
+### Corrections to this note
+
+- `rg` and `fd` are not installed in Git Bash here: plan commands use
+  `grep -rnw "ShowDevelop\|ShowsDevelop" src tests samples --include=*.cs` (`-w` skips `ShowDevelopActions`).
+- `ShortcutTable.Defaults` has no chord for `Fill` or `ToggleRulers`. Task 9 asserts on ToolBrush, ToggleGuides,
+  ToggleGrid, Preferences, NewLayer, FreeTransform and SelectAll.
+- `ShortcutResolver.Resolve` is also called by darkfoto's `SettingsCompatibilityTests`; the optional parameter keeps
+  it compiling.
+- Task 5's new `PanelRegionTests` fact needs a settings store, so Task 10 renames `FakeEditorSettingsStore` in three
+  files: `EditorTestHost.cs`, `ImageEditorSessionTests.cs`, `PanelRegionTests.cs`. New tests pass a lambda or a method
+  taking `IEditorSettingsStore` (method-group contravariance), never the store's type name.
+- The test project is `TreatWarningsAsErrors` with `latest-recommended` too: no parameterless `.Any()` on a
+  collection (CA1860), `StringComparison.Ordinal` on string asserts, `TestContext.Current.CancellationToken` for
+  delays, static helpers, sealed classes.
+- The demo cannot reach editor internals (only the testing library and the tests are granted).
+- The modder's `ImageEditorMenus` reads the editor's menus by position (`Items[5]` View, `Items[6]` Panels,
+  `Skip(1).Take(4)`). Removing Filter breaks it silently; Task 15 extends register row 7's note to say so.
+- darkfoto is still on `fix/codec-comment`, one commit ahead of `main` (checked 2026-10-13). darkfoto formats with
+  its own `.csharpierrc.json`; `build/verify-format.ps1` exists.
+- `EditorDocument.View` is a `CanvasViewState` with `DocumentToScreen(PointD)`; rows expose `LayerRowModel.Id`;
+  `SizeI` is a record struct; the fixture is 256 x 256 RGBA.
+- Task 14 scores `files 1 - spec 0 - coupling 1 - risk 1 = 3` once its code is complete; Task 11
+  `files 0 - spec 1 - coupling 1 - risk 0 = 2`.
+- Register: rows 2 (Tasks 5, 7, 8, 14, 15), 3 (Tasks 2, 10, 15), 4 (Tasks 1 to 9, 11) and 5 (Tasks 1, 3, 4) get
+  `**Items:**` lines; run `register set <id> planned --assigned <plan>` for rows 2 to 5 when the plan is complete.
+- Changelog: Task 15 replaces the Unreleased bullet about `EditorSessionOptions.ShowDevelop` (CHANGELOG.md lines 70
+  to 71) and adds Added and Changed entries; `### Changed` is at line 107.
+- The codex gate printed `usable=false reason=plugin-not-enabled` again (2026-10-13): no Executor lines.
+
+### Per-task design settled this session
+
+- **Task 3.** `ToolSelection() : this(EditorFeatures.All)`; `ToolSelection(features)` sets `Features`,
+  `Groups = ToolManager.GroupsFor(features)` (`ImmutableArray<ToolGroup>`) and fills `_lastUsedInGroup` from
+  `Groups`; `Select` throws `InvalidOperationException` naming the tool before its early return, and its group loop
+  walks `Groups`. `ToolManager`: `Rail = _selection.Groups`; the controller loop becomes
+  `foreach (var id in Enum.GetValues<ToolId>().Where(_selection.IsEnabled))`; `OptionsFor` uses `TryGetValue`;
+  `Attach` and `Detach` touch the two bracket commands only when
+  `EditorFeatureMap.IsEnabled(CommandId.BrushLarger, _selection.Features)`. Session:
+  `ToolSelection = new ToolSelection(options.Features);` in the constructor before `Load`. Tests in
+  `ToolSelectionTests` (None gives V, C, H, Z; Pencil alone is B's primary and `LastUsedIn("B")`; a disabled Select
+  throws; a disabled tool keeps its options; a manager over `Eraser` has rail V, C, E, H, Z, binds ToolEraser and
+  the brackets, not ToolBrush; None binds no bracket) and a new `BaselineSessionTests.cs` (None workspace: four rail
+  slots, `TryHandleKey("B")` false).
+- **Task 4.** Dispatcher: `if (isEnabled is not null && !isEnabled(id)) return;` first in `Register`. Workspace:
+  keep the forward-declared `quickMaskToggle`, build the toggle inside `if (features.HasFlag(EditorFeatures.QuickMask))`
+  and point every later reader at `quickMaskToggle?.IsOn ?? false`, `ToolRailView.Build(tools, quickMaskToggle)` and a
+  nullable field `_quickMask`. `inpaints` is nullable (readers: `Changed`, the Fill dialog's
+  `inpaints?.StartFillAsync`, the Fill predicate, `HealSpot`, `_inpaints`), and `allowContentAware` also needs the
+  ContentAwareFill flag. `freeTransform` is null when `!EditorFeatureMap.AnyTransform(features)` (nine readers, listed
+  above; `BeginTransform` returns when null). The adjustment coordinator and the font port are conditional. Tests:
+  `FeatureGatingTests` (per-flag theory with two hosts per flag using `ToolsOf`, `RegisteredCommandsOf` and
+  `CommandsOf`; shared-pieces theory; a host's Preferences registration ignored without the flag and Save bindable
+  with None; None with a document open: `QuickMask` throws, `Rail.QuickMaskButton` is null, `IsTransformLive` false,
+  `EndLiveTransform` and `ReleaseDocumentAsync` complete) and one dispatcher fact.
+- **Task 5.** As above; `Build` ends with `UpdatePaneVisibility(region)`; the workspace passes
+  `[.. panelIds.Where(id => EditorFeatureMap.IsPanelEnabled(id, features))]` with Develop first; inert attachments
+  are `new Attachment(() => { })`. A workspace theory over LayersPanel, HistoryPanel, ColorPanel and AdjustmentLayers
+  checks group membership and that the host panel has or has no children after a document opens.
+- **Task 6.** The `AutoSelect` getter is `AutoSelectFixed || _autoSelect`; `ToolSelection(features)` replaces
+  `_options[ToolId.Move]`; the bar nulls `shownOptions` for a fixed Move strip; the workspace passes
+  `features.HasFlag(LayersPanel) ? incoming.Surface.Thumbnails : null`. Tests read rows through
+  `workspace.LayersModelForTest!.Rows`, press at `document.View.DocumentToScreen(new PointD(128, 128))` and await
+  `((MoveToolController)workspace.Tools.Active).LastOperation`.
+- **Task 7.** `bool showsRulers = features.HasFlag(Rulers)` gates both ruler assignments; `GuideOverlay? guides`;
+  `OnRulerDrag` starts `if (guides is null || canvas.Workspace is not { } workspace) return;`. Snap test: seed all
+  three visible; `workspace.Tools.Context.Snap!(new PointD(101, 101))` is (100, 100) with `Grid` and unchanged with
+  None.
+- **Task 8.** `Bound` returns `EditorMenuItem?`; `Menu(text, params EditorMenuItem?[])` returns null when `Tidy`
+  leaves no row; the result is `[edit, image, layer, select, view, panels]` without nulls. Tests: a tidy theory over
+  None, All and each flag; None gives Edit, Image, View; Distort and Perspective sit at Free Transform +1 and +2 in
+  Edit; Preferences only with its flag; From Selection needs LayerMasks and a selection flag; `Without(flag)` binds
+  none of `CommandsOf(flag)`.
+- **Task 9.** The filter line comes first in both `Resolve` loops; `ShortcutManager` stores `_isEnabled` before
+  `Reload`. Tests run on `new ShortcutManager(new CommandDispatcher(), () => false, overrides, isEnabled: …)` without
+  an engine, plus one workspace fact (a seeded override `"ToolBrush": "Ctrl+Shift+B"` stays in the settings and its
+  chord is not handled).
+- **Task 10.** As above; the `ForWindow` test asserts members and `IsModalOpen()` false only (an open `ModalDialog`
+  needs the framework's internal input router).
+- **Task 11.** Draw a new crop rect instead of dragging a handle: press C, mouse down at
+  `View.DocumentToScreen((64, 64))`, move and up at `((192, 160))`, `Canvas.HandleKeyDown(0x0D)`, await
+  `CropToolController.LastOperation`, poll `Surface.CanvasSize`, Undo, paste a path, `FlattenToRgba8Async`.
+- **Task 12.** Step 1 stops unless `git log --oneline main..fix/codec-comment` is empty; then cut
+  `feat/editor-features` from `main`. The rewritten test is `DistortAndPerspective_FollowFreeTransformInEdit`. Verify
+  with the build filter and the `app-sequence.sh` loop from `plans/2026-10-08-imaging-4-1-moves.md`, then
+  `pwsh build/verify-format.ps1`.
+- **Task 13.** `_settleMs` from `DRUI_CAPTURE_SETTLE_MS` (default 240) replaces the literal in `RunCell`;
+  `--settle` goes on capture.sh's existing Options comment line so `-h` still prints lines 2 to 11. Verify with
+  `tools/capture.sh --settle 500 Zoom`.
+- **Task 14.** `ImageEditorDemos.Entries()` yields three `Entry` values (icon `IconKind.Brush`) whose page is
+  `Page(name, description, Section("Session", HostCode, new EditorFrame(initial)))`. `EditorFrame`, a
+  `LayoutPrimitives.StackPanel`, holds a `WrapPanel` of `CheckBox`es (six shorthand groups plus 33 flags, membership
+  and "carries" written out, a `_syncing` guard), a `Menu` refreshed on `AvailabilityChanged`, and
+  `workspace.CreateView()` with `Height = 560`; a generation counter drops a stale asynchronous open; teardown
+  unhooks `PreviewKeyDown`, sets `workspace.ActiveDocument = null`, disposes the workspace and session, then closes
+  the registry's documents. The engine is a static created once. If the capture's canvas is blank at
+  `--settle 6000` while the chrome is drawn, report it as a `Window.CaptureClient` limit; do not weaken the check.
+- **Task 15.** README: new intro, `## A minimal host` (spec section 6.4), `## The baseline`, `## Features` (spec 3.4
+  tables), `## Menus` (spec 5.4 table), a breaking-change note, then the existing Namespaces table and the unchanged
+  later sections. Final gates are spec section 12's seven items; the core and Win32UI suites run in the background.
