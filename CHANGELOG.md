@@ -94,6 +94,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `ImageFinder.WaitDisappear(timeoutSeconds, WindowHandle, ImageData, ...)`: waits for an image to leave a
   window's client area, matching the window overload of `Wait`. The Automation Helper's generated
   WaitDisappear snippet for a target window now compiles.
+- `Darkraise.Win32UI`: `ListBox.TypeAhead` (off by default; `ListBoxBuilder.TypeAhead()`, markup `TypeAhead`):
+  typing jumps to the next row whose text starts with what was typed. A multi-select `ListBox` selects every
+  row on Ctrl+A.
+- `Darkraise.Win32UI` file dialogs: keyboard shortcuts for the row menu's verbs with the list focused (F2
+  rename, Delete, Ctrl+X, Ctrl+C, Ctrl+V), Backspace for up one level, Ctrl+F for search, Ctrl+A in a
+  multi-select picker and prefix jump by typing.
 
 ### Changed
 
@@ -264,6 +270,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `Darkraise.Win32UI` file dialogs: renaming an entry to a different capitalisation of its own name is one
+  move instead of two through a temporary name, so a failure can no longer leave the entry under that name.
 - Win32UI reads machine-facing text culture-invariant: registry values through `RegistryHelper.GetValue<T>`,
   numbers bound from `.draml` markup, script log file names and OCR pattern prefixes.
 - `RegistryHelper.GetValue<T>` no longer calls itself without end (a stack overflow on every call).
