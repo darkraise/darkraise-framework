@@ -30,21 +30,15 @@ internal static class FileBrowserCommands
         if (string.Equals(target, path, StringComparison.Ordinal))
             return FileOpResult.Ok([path]); // identical — nothing to do
 
-        // A pure case change ("readme.txt" -> "README.txt") differs from path only under
-        // case-insensitive comparison. File.Move/Directory.Move silently no-op for this on Windows —
-        // the OS treats the two paths as the same entry and skips the rename without erroring or
-        // updating the stored casing — so it is routed through a temporary name to force a real
-        // two-step rename instead.
+        // A pure case change ("readme.txt" -> "README.txt") names the entry itself, so it is exempt
+        // from the collision check; the move below then renames it in one step, as any other name.
         bool caseOnlyChange = string.Equals(target, path, StringComparison.OrdinalIgnoreCase);
         if (!caseOnlyChange && (File.Exists(target) || Directory.Exists(target)))
             return FileOpResult.Fail($"\"{newName}\" already exists.", []);
 
         try
         {
-            bool isDir = Directory.Exists(path);
-            if (caseOnlyChange)
-                RenameCaseOnly(path, target, directory, isDir);
-            else if (isDir)
+            if (Directory.Exists(path))
                 Directory.Move(path, target);
             else
                 File.Move(path, target);
@@ -53,38 +47,6 @@ internal static class FileBrowserCommands
         catch (Exception ex)
         {
             return FileOpResult.Fail(ex.Message, []);
-        }
-    }
-
-    private static void RenameCaseOnly(string path, string target, string directory, bool isDir)
-    {
-        var temp = Path.Combine(directory, $"{Guid.NewGuid():N}.tmp");
-        if (isDir)
-            Directory.Move(path, temp);
-        else
-            File.Move(path, temp);
-
-        try
-        {
-            if (isDir)
-                Directory.Move(temp, target);
-            else
-                File.Move(temp, target);
-        }
-        catch
-        {
-            // Best effort: put it back under its original name rather than leaving it stranded
-            // under a temporary GUID name the user never asked for. A restore failure here must not
-            // replace the exception below — it's still the real cause the caller needs to see.
-            try
-            {
-                if (isDir)
-                    Directory.Move(temp, path);
-                else
-                    File.Move(temp, path);
-            }
-            catch { }
-            throw;
         }
     }
 
