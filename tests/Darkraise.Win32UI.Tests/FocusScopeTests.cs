@@ -361,13 +361,14 @@ public class FocusScopeTests
         var dialog = new ModalDialog { Dismissible = true };
         dialog.OwnerWindow = window;
         dialog.IsVisualNode = true;
-        dialog.Content = new Button { Text = "In dialog" };
+        var contentButton = new Button { Text = "In dialog" };
+        dialog.Content = contentButton;
         dialog.ArrangeOverride(new Rectangle(0, 0, 800, 600));
 
-        dialog.IsOpen = true; // pushes the focus scope, focuses the dialog itself (element 0)
-        Assert.Equal(dialog, router.FocusedControl);
+        dialog.IsOpen = true; // pushes the focus scope, focuses the first body control
+        Assert.Equal(contentButton, router.FocusedControl);
 
-        // Cycle Tab across the whole scope (dialog -> content button -> wraps to dialog) — the
+        // Cycle Tab across the whole scope (content button -> close × -> dialog -> wraps) — the
         // background button, outside the scope, must never be reached.
         for (int i = 0; i < 4; i++)
         {
@@ -388,15 +389,15 @@ public class FocusScopeTests
         dialog.ArrangeOverride(new Rectangle(0, 0, 800, 600));
 
         dialog.IsOpen = true;
-        Assert.Equal(dialog, router.FocusedControl); // initial focus -> the dialog (element 0)
+        Assert.Equal(contentButton, router.FocusedControl); // initial focus -> the first body control
+
+        router.HandleTabKey(ctrl: false, shift: true); // back to the dialog itself (element 0)
+        Assert.Equal(dialog, router.FocusedControl);
 
         router.HandleTabKey(ctrl: false, shift: true); // shift+tab from the first item wraps
 
-        // The close × (kept the LAST child by layout, MS-30) is the wrap target; another
-        // Shift+Tab reaches the content.
+        // The close × (kept the LAST child by layout, MS-30) is the wrap target.
         Assert.Equal(dialog.CloseButtonForTest, router.FocusedControl);
-        router.HandleTabKey(ctrl: false, shift: true);
-        Assert.Equal(contentButton, router.FocusedControl);
     }
 
     [Fact]
@@ -439,11 +440,12 @@ public class FocusScopeTests
         var inner = new ModalDialog { Dismissible = true };
         inner.OwnerWindow = window;
         inner.IsVisualNode = true;
-        inner.Content = new Button { Text = "Confirm" };
+        var confirmButton = new Button { Text = "Confirm" };
+        inner.Content = confirmButton;
         inner.ArrangeOverride(new Rectangle(0, 0, 800, 600));
         inner.IsOpen = true; // nested confirmation opened from within the outer dialog
 
-        Assert.Equal(inner, router.FocusedControl); // the nested (top) dialog wins
+        Assert.Equal(confirmButton, router.FocusedControl); // the nested (top) dialog's body wins
 
         inner.IsOpen = false; // closing the nested dialog...
 

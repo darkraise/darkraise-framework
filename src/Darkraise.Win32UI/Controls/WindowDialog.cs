@@ -292,6 +292,7 @@ public class WindowDialog : Window, IFrameTickable
 
     private bool _isBusy;
     private Button? _defaultButton;
+    private Button? _cancelButton;
 
     /// <summary>
     /// modals.md WindowDialog Busy row: the default (Enter) preset button swaps to a 16px spinner
@@ -364,6 +365,9 @@ public class WindowDialog : Window, IFrameTickable
         // footer's horizontal inset, so the line reaches the frame while the buttons stay inset like the
         // body.
         var dock = (DockLayout)_root.Layout!;
+        // A preset built before Footer was assigned is gone; its buttons must not stay nominated.
+        if (Footer is not null)
+            _defaultButton = _cancelButton = null;
         var footer = Footer ?? BuildPresetFooter();
         _footerBand = null;
         if (footer is not null)
@@ -465,6 +469,7 @@ public class WindowDialog : Window, IFrameTickable
     private Panel? BuildPresetFooter()
     {
         _defaultButton = null;
+        _cancelButton = null;
         if (Buttons is not { } preset)
             return null;
 
@@ -492,6 +497,25 @@ public class WindowDialog : Window, IFrameTickable
         return row; // spacing/padding come from the footer band in BuildContent
     }
 
+    /// <summary>modals.md: initial focus on the safest button — Cancel where present, else the
+    /// default. A nominated footer button wins over a preset's own.</summary>
+    internal Button? InitialFocusTarget()
+    {
+        Button?[] candidates = [CancelButton, _cancelButton, DefaultButton, _defaultButton];
+        foreach (var candidate in candidates)
+            if (candidate is { Enabled: true, Visible: true })
+                return candidate;
+        return null;
+    }
+
+    /// <summary>Focuses <see cref="InitialFocusTarget"/> with the ring shown, so it is visible which
+    /// button Enter activates.</summary>
+    internal void PlaceInitialFocus()
+    {
+        if (InitialFocusTarget() is { } target)
+            SetFocus(target, focusVisible: true);
+    }
+
     private Button MakeButton(string text, DialogResult result, ButtonVariant variant)
     {
         var button = new Button
@@ -507,6 +531,8 @@ public class WindowDialog : Window, IFrameTickable
             _defaultButton = button; // the Enter-default carries the busy spinner (modals.md Busy row)
             button.IsBusy = _isBusy; // content rebuilds must not drop an in-flight busy state
         }
+        if (result == DialogResult.Cancel)
+            _cancelButton = button;
         return button;
     }
 
@@ -801,6 +827,7 @@ public class WindowDialog : Window, IFrameTickable
             MinHeight = size.Height;
         }
         Show(); // base Window.Show() — creates the owned HWND, FrameScheduler, D2D, input router
+        PlaceInitialFocus(); // before any onShown callback, so a consumer's own focus call wins
         if (!_themeHooked)
         {
             ThemeManager.TokensChanged += OnDialogTokensChanged;
