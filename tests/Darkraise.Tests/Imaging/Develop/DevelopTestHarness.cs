@@ -968,13 +968,15 @@ internal sealed class DevelopTestHarness : IDisposable
         // history anchors -- so the harness must not skip it.
         CloseDocumentAsync().GetAwaiter().GetResult();
         foreach (var document in _reopened)
-            document.CloseAsync().GetAwaiter().GetResult();
+            Engine.Documents.CloseAsync(document.Id).GetAwaiter().GetResult();
         _reopened.Clear();
         _provider?.Dispose();
         _compositor.Dispose();
         foreach (string path in _tempFiles)
             File.Delete(path);
         _tempFiles.Clear();
+        // A live engine keeps its session lock, and every later engine's hygiene sweep pays a retried probe on it.
+        _engine?.DisposeAsync().AsTask().GetAwaiter().GetResult();
     }
 
     private static DocumentRevision CreateRevision(TileStore store, int width, int height, bool patch)

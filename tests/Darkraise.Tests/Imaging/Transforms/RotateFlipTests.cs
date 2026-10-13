@@ -195,7 +195,7 @@ public sealed class RotateFlipTests
         var ct = TestContext.Current.CancellationToken;
         foreach (var depth in new[] { ColorDepth.Bpc8, ColorDepth.Bpc16 })
         {
-            var rt = NewRuntime();
+            await using var rt = NewRuntime();
             var doc = DocFromRevision(
                 rt,
                 Rev(new SizeI(300, 200), depth, Raster(1, Noise(rt, 300, 200, depth, 0xC0FFEEu), new PointI(0, 0)))
@@ -221,7 +221,7 @@ public sealed class RotateFlipTests
         var ct = TestContext.Current.CancellationToken;
         foreach (var depth in new[] { ColorDepth.Bpc8, ColorDepth.Bpc16 })
         {
-            var rt = NewRuntime();
+            await using var rt = NewRuntime();
             var doc = DocFromRevision(
                 rt,
                 Rev(new SizeI(300, 200), depth, Raster(1, Noise(rt, 300, 200, depth, 7u), new PointI(0, 0)))
@@ -240,7 +240,7 @@ public sealed class RotateFlipTests
     public async Task RotateCanvasCcw90_UndoesCw90()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
         var doc = DocFromRevision(
             rt,
             Rev(new SizeI(300, 200), ColorDepth.Bpc8, Raster(1, Noise(rt, 300, 200, ColorDepth.Bpc8, 3u), new PointI(0, 0)))
@@ -261,7 +261,7 @@ public sealed class RotateFlipTests
         var ct = TestContext.Current.CancellationToken;
         foreach (var axis in new[] { FlipAxis.Horizontal, FlipAxis.Vertical })
         {
-            var rt = NewRuntime();
+            await using var rt = NewRuntime();
             var doc = DocFromRevision(
                 rt,
                 Rev(new SizeI(300, 200), ColorDepth.Bpc8, Raster(1, Noise(rt, 300, 200, ColorDepth.Bpc8, 42u), new PointI(0, 0)))
@@ -282,7 +282,7 @@ public sealed class RotateFlipTests
     public async Task FlipLayer_AffectsOnlyTargetLayer()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
         var doc = DocFromRevision(
             rt,
             Rev(
@@ -314,7 +314,7 @@ public sealed class RotateFlipTests
     public async Task RotateCanvas90_NonAligned_MapsMarkedPixelExactly()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
         const int w = 300,
             h = 200,
             mx = 10,
@@ -342,7 +342,7 @@ public sealed class RotateFlipTests
     public async Task RotateCanvas90_RemapsLayerOffsets()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
         var doc = DocFromRevision(
             rt,
             Rev(
@@ -370,7 +370,7 @@ public sealed class RotateFlipTests
     public async Task RotateCanvas90_RotatesActiveSelection()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
         // Left strip x∈[0,40), full height, on a 200×100 canvas.
         var selMask = PaintedFilled(rt, new SizeI(200, 100), 0, 0, 40, 100);
         var selection = new DocumentSelection(SelectionState.FromMask(selMask, 1), null, null);
@@ -401,7 +401,7 @@ public sealed class RotateFlipTests
     public async Task RotateCanvas90_RemapsGuidesWithAxisSwap()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
         var guides = ImmutableArray.Create(
             new Guide(new GuideId(1), GuideOrientation.Vertical, 50), // x = 50
             new Guide(new GuideId(2), GuideOrientation.Horizontal, 30) // y = 30
@@ -434,7 +434,7 @@ public sealed class RotateFlipTests
     public async Task RotateCanvas90_TransformsMaskAndAlphaChannel()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
         var mask = new LayerMask(
             PaintedFilled(rt, new SizeI(10, 20), 0, 0, 10, 20),
             255,
@@ -473,7 +473,7 @@ public sealed class RotateFlipTests
     public async Task RotateCanvasArbitrary_ExpandsCanvasToRotatedBounds()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
         var doc = DocFromRevision(
             rt,
             Rev(new SizeI(200, 100), ColorDepth.Bpc8, Raster(1, Noise(rt, 200, 100, ColorDepth.Bpc8, 9u), new PointI(0, 0)))
@@ -491,7 +491,7 @@ public sealed class RotateFlipTests
     public async Task RotateCanvasArbitrary_OverLimit_FailsTypedBeforeMutating()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
         // 15000×10000 rotated 45° → ~17678² ≈ 312 MP, over the 200 MP total-pixel cap.
         var doc = DocFromRevision(
             rt,
@@ -513,7 +513,7 @@ public sealed class RotateFlipTests
     public async Task RotateCanvasArbitrary_DropsGuidesWithWarning()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
         var guides = ImmutableArray.Create(new Guide(new GuideId(1), GuideOrientation.Vertical, 50));
         var root = GroupLayer
             .NewRoot(new SizeI(200, 100))
@@ -537,7 +537,7 @@ public sealed class RotateFlipTests
     public async Task RotateLayer90_AboutContentCenter_OtherLayerUntouched()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
         var doc = DocFromRevision(
             rt,
             Rev(
@@ -569,7 +569,7 @@ public sealed class RotateFlipTests
     public async Task RotateLayer_EmptyTargets_FailsTyped()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
         var doc = DocFromRevision(
             rt,
             Rev(new SizeI(64, 64), ColorDepth.Bpc8, Raster(1, Uniform(rt, new SizeI(64, 64), ColorDepth.Bpc8), new PointI(0, 0)))
@@ -586,7 +586,7 @@ public sealed class RotateFlipTests
     public async Task RotateFlipThenClose_BalancesPool()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
         var doc = DocFromRevision(
             rt,
             Rev(new SizeI(300, 200), ColorDepth.Bpc8, Raster(1, Noise(rt, 300, 200, ColorDepth.Bpc8, 99u), new PointI(0, 0)))

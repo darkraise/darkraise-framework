@@ -530,6 +530,7 @@ public sealed class WandTests
     {
         var ct = TestContext.Current.CancellationToken;
         var doc = await TestDoc.CreateAsync(64, 64);
+        await using var engine = doc.Runtime;
         var layer = doc.CurrentRevision.Root.Children[0].Id;
         var before = doc.CurrentRevision;
 

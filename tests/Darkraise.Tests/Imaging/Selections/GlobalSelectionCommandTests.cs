@@ -86,6 +86,7 @@ public sealed class GlobalSelectionCommandTests
     public async Task SelectAll_ThenInvert_ThenDeselect_Reselect_RoundTrips()
     {
         var doc = await TestDoc.CreateAsync(256, 256);
+        await using var engine = doc.Runtime;
         await doc.ExecuteAsync(new SelectAllCommand(), null, TestContext.Current.CancellationToken);
         Assert.True(doc.CurrentRevision.Selection.Active.IsActive);
 
@@ -103,6 +104,7 @@ public sealed class GlobalSelectionCommandTests
     public async Task Reselect_WithNothingStored_FailsTyped()
     {
         var doc = await TestDoc.CreateAsync(64, 64);
+        await using var engine = doc.Runtime;
         var r = await doc.ExecuteAsync(new ReselectCommand(), null, TestContext.Current.CancellationToken);
         Assert.False(r.Succeeded);
         Assert.Equal(nameof(InvalidSelectionOperationException), r.Failure!.Code);
@@ -112,6 +114,7 @@ public sealed class GlobalSelectionCommandTests
     public async Task Deselect_WithNothingActive_IsTrueNoOp()
     {
         var doc = await TestDoc.CreateAsync(64, 64);
+        await using var engine = doc.Runtime;
         var before = doc.CurrentRevision;
         var r = await doc.ExecuteAsync(new DeselectCommand(), null, TestContext.Current.CancellationToken);
         Assert.True(r.Succeeded);

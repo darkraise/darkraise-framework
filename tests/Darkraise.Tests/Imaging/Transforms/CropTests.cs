@@ -127,7 +127,7 @@ public sealed class CropTests
     public async Task CropZeroAngle_NonDestructive_TouchesNoSurface_AndRevealAllRestoresByReference()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
         var original = Uniform(rt, new SizeI(100, 100), ColorDepth.Bpc8, PackBgra8(10, 20, 30, 255));
         var doc = DocFromRevision(rt, Rev(new SizeI(100, 100), ColorDepth.Bpc8, Raster(1, original, new PointI(0, 0))));
         long residentBefore = rt.Store.Pool.ResidentBytes;
@@ -157,7 +157,7 @@ public sealed class CropTests
     public async Task CropDeletePixelsOutside_TrimsSurface_AndRevealAllIsNoOp()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
         var doc = DocFromRevision(
             rt,
             Rev(
@@ -193,7 +193,7 @@ public sealed class CropTests
     public async Task CropStraighten_ToLargestInscribedRect_FillsCanvasWithNoWedges()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
         const int w = 300,
             h = 200;
         const double degrees = 12;
@@ -248,7 +248,7 @@ public sealed class CropTests
     public async Task CropStraighten_RotatesContentAboutCropRectCenter()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
         const int size = 200;
         var background = PackBgra8(10, 10, 10, 255);
         var marker = PackBgra8(250, 10, 10, 255);
@@ -301,7 +301,7 @@ public sealed class CropTests
     public async Task CropShrink_ClipsSelectionAway_AutoDeselectsWithWarning()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
         // Selected rect sits entirely in the band the crop below removes (x,y in [0,20)).
         var selMask = PaintedFilled(rt, new SizeI(100, 100), 0, 0, 20, 20);
         var selection = new DocumentSelection(SelectionState.FromMask(selMask, 1), null, null);
@@ -332,7 +332,7 @@ public sealed class CropTests
     public async Task CropShrink_ShiftsGuidesByCropOrigin()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
         var root = GroupLayer
             .NewRoot(new SizeI(100, 80))
             .WithChildren(
@@ -368,7 +368,7 @@ public sealed class CropTests
     public async Task CropRect_OutsideCanvas_ThrowsTypedFailure_BeforeMutation()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
         var doc = DocFromRevision(
             rt,
             Rev(new SizeI(50, 50), ColorDepth.Bpc8, Raster(1, Uniform(rt, new SizeI(50, 50), ColorDepth.Bpc8), new PointI(0, 0)))
@@ -390,7 +390,7 @@ public sealed class CropTests
     public async Task CropRect_ZeroSizeAfterSnap_ThrowsTypedFailure()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
         var doc = DocFromRevision(
             rt,
             Rev(new SizeI(50, 50), ColorDepth.Bpc8, Raster(1, Uniform(rt, new SizeI(50, 50), ColorDepth.Bpc8), new PointI(0, 0)))
@@ -412,7 +412,7 @@ public sealed class CropTests
     public async Task Crop16Bit_Smoke_PreservesPixelsAndOffset()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
         ulong color16 = PackBgra16(1000, 2000, 3000, 65535);
         var doc = DocFromRevision(
             rt,
@@ -443,7 +443,7 @@ public sealed class CropTests
     public async Task CropStraightenAndTrimThenClose_BalancesPool()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
         var doc = DocFromRevision(
             rt,
             Rev(

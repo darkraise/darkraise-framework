@@ -9,8 +9,16 @@ using Xunit;
 
 namespace Darkraise.Imaging.Tests.Documents;
 
-public sealed class GroupCommandsTests
+public sealed class GroupCommandsTests : IAsyncDisposable
 {
+    private readonly List<EngineRuntime> _engines = [];
+
+    public async ValueTask DisposeAsync()
+    {
+        foreach (var engine in _engines)
+            await engine.DisposeAsync();
+    }
+
     private static RasterLayer NewRaster(LayerId id) =>
         new(
             new LayerCommon(id, "L", true, 1f, 1f, BlendMode.Normal, LayerLocks.None, false, null, LayerEffectStack.Empty, 0),
@@ -18,9 +26,10 @@ public sealed class GroupCommandsTests
             new PointI(0, 0)
         );
 
-    private static async Task<(Document doc, LayerId a, LayerId b)> TwoLayerDoc()
+    private async Task<(Document doc, LayerId a, LayerId b)> TwoLayerDoc()
     {
         var e = global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        _engines.Add(e);
         var doc = await e.Documents.CreateAsync(
             new SizeI(128, 128),
             72,
@@ -39,9 +48,10 @@ public sealed class GroupCommandsTests
         return (doc, a, b);
     }
 
-    private static async Task<(Document doc, LayerId x, LayerId y, LayerId z)> ThreeLayerDoc()
+    private async Task<(Document doc, LayerId x, LayerId y, LayerId z)> ThreeLayerDoc()
     {
         var e = global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        _engines.Add(e);
         var doc = await e.Documents.CreateAsync(
             new SizeI(128, 128),
             72,

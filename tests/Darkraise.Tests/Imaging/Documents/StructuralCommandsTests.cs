@@ -10,11 +10,20 @@ using Xunit;
 
 namespace Darkraise.Imaging.Tests.Documents;
 
-public sealed class StructuralCommandsTests
+public sealed class StructuralCommandsTests : IAsyncDisposable
 {
-    private static async Task<Document> Doc()
+    private readonly List<EngineRuntime> _engines = [];
+
+    public async ValueTask DisposeAsync()
+    {
+        foreach (var engine in _engines)
+            await engine.DisposeAsync();
+    }
+
+    private async Task<Document> Doc()
     {
         var e = global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        _engines.Add(e);
         return await e.Documents.CreateAsync(
             new SizeI(256, 256),
             72,

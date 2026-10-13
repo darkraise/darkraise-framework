@@ -401,6 +401,7 @@ public sealed class ModifyOpsTests
     public async Task Modify_NoActiveSelection_FailsTyped()
     {
         var doc = await ModifyTestDoc.CreateAsync(64, 64);
+        await using var engine = doc.Runtime;
         var r = await doc.ExecuteAsync(
             new ModifySelectionCommand(new ExpandModification(5)),
             null,

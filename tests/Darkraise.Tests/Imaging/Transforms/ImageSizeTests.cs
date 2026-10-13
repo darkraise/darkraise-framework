@@ -152,7 +152,7 @@ public sealed class ImageSizeTests
     {
         var ct = TestContext.Current.CancellationToken;
         var assets = VerificationAssets.Locate();
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
 
         var src = CorpusImage(name);
         var surface = GoldenSurfaces.FromPixelBuffer(src, ColorDepth.Bpc8, rt.Store);
@@ -185,7 +185,7 @@ public sealed class ImageSizeTests
     public async Task SetPpi_ChangesMetadataOnly_NoPixelsTouched()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
         var doc = await rt.Documents.CreateAsync(
             new SizeI(128, 128),
             72,
@@ -214,7 +214,7 @@ public sealed class ImageSizeTests
     public async Task SetPpi_InvalidValue_FailsTyped()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
         var doc = await rt.Documents.CreateAsync(
             new SizeI(64, 64),
             72,
@@ -239,7 +239,7 @@ public sealed class ImageSizeTests
     public async Task MultiLayerResize_ScalesOffsetsAndMask()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
 
         var full = Raster(1, Uniform(rt, new SizeI(256, 256), ColorDepth.Bpc8), new PointI(0, 0));
         var mask = new LayerMask(
@@ -278,7 +278,7 @@ public sealed class ImageSizeTests
     public async Task Resize16Bit_Smoke()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
 
         var surface = GoldenSurfaces.FromPixelBuffer(Gradient(), ColorDepth.Bpc16, rt.Store);
         var doc = DocFromRevision(rt, Rev(new SizeI(256, 256), ColorDepth.Bpc16, Raster(1, surface, new PointI(0, 0))));
@@ -298,7 +298,7 @@ public sealed class ImageSizeTests
     public async Task Upscale2x_Bicubic_GrowsContentBounds()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
 
         var back = Raster(1, Uniform(rt, new SizeI(100, 100), ColorDepth.Bpc8), new PointI(0, 0));
         var patch = Raster(2, Uniform(rt, new SizeI(40, 40), ColorDepth.Bpc8), new PointI(10, 10));
@@ -319,7 +319,7 @@ public sealed class ImageSizeTests
     public async Task Resize_OverLimit_FailsTypedBeforeMutating()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
         var doc = DocFromRevision(
             rt,
             Rev(new SizeI(64, 64), ColorDepth.Bpc8, Raster(1, Uniform(rt, new SizeI(64, 64), ColorDepth.Bpc8), new PointI(0, 0)))
@@ -341,7 +341,7 @@ public sealed class ImageSizeTests
     public async Task Resize_ScalesActiveSelection()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
 
         // Select the top-left 128x128 quadrant of a 256x256 canvas.
         var selMask = PaintedFilled(rt, new SizeI(256, 256), 0, 0, 128, 128);
@@ -373,7 +373,7 @@ public sealed class ImageSizeTests
     public async Task Resize_EmptyActiveSelection_AutoDeselectsWithWarning()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
 
         // An active-but-all-zero selection resolves empty after scaling → auto-deselect (doc 04).
         var emptyMask = MaskSurface.CreateUniform(new SizeI(256, 256), 0);
@@ -400,7 +400,7 @@ public sealed class ImageSizeTests
     public async Task Resize_ScalesGuidesPerAxis()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
 
         var guides = ImmutableArray.Create(
             new Guide(new GuideId(1), GuideOrientation.Vertical, 100), // x-coordinate
@@ -433,7 +433,7 @@ public sealed class ImageSizeTests
     public async Task ResizeThenClose_BalancesPool()
     {
         var ct = TestContext.Current.CancellationToken;
-        var rt = NewRuntime();
+        await using var rt = NewRuntime();
 
         var surface = GoldenSurfaces.FromPixelBuffer(Checkerboard(), ColorDepth.Bpc8, rt.Store);
         var doc = DocFromRevision(rt, Rev(new SizeI(256, 256), ColorDepth.Bpc8, Raster(1, surface, new PointI(0, 0))));
