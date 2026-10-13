@@ -161,6 +161,26 @@ public class DialogKeyScopeTests
         Assert.Empty(window.Keys);
     }
 
+    [Theory]
+    [InlineData(VkReturn)]
+    [InlineData(VkEscape)]
+    public void InsideADetachedRootWithAScopeOpen_TheKeyEndsAtThatRoot(int key)
+    {
+        var (window, router) = Wire();
+        var (scope, _) = OpenScope(window, router);
+        var root = new KeyProbe();
+        var inner = new KeyProbe();
+        root.Add(inner);
+        router.SetFocus(inner);
+
+        Assert.False(router.HandleKeyDown(key));
+
+        Assert.Equal(new[] { key }, inner.Keys);
+        Assert.Equal(new[] { key }, root.Keys);
+        Assert.Empty(scope.Keys);
+        Assert.Empty(window.Keys);
+    }
+
     [Fact]
     public void AControlThatClaimsEnter_StopsTheBubble()
     {
