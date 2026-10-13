@@ -135,4 +135,20 @@ public sealed class ApplicationSettingsTests : IDisposable
         Assert.Empty(Directory.GetFiles(_work, "*.corrupt-*"));
         Assert.Empty(Directory.GetFiles(_base, "*.corrupt-*"));
     }
+
+    [Fact]
+    public void UnparsableFile_IsCopiedAside_AndTheCopySurvivesASave()
+    {
+        var path = Path.Combine(_base, FileName);
+        var corrupt = WriteJson(path, """{"name": "half""");
+
+        var settings = new ApplicationSettings<Prefs>(null, _base, _work);
+        Assert.Equal("", settings.Settings.Name);
+        settings.Settings.Name = "fresh";
+        settings.Save();
+
+        var copy = Assert.Single(Directory.GetFiles(_base, FileName + ".corrupt-*"));
+        Assert.Equal(corrupt, File.ReadAllBytes(copy));
+        Assert.Contains("\"fresh\"", File.ReadAllText(path), StringComparison.Ordinal);
+    }
 }
