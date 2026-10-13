@@ -6,9 +6,8 @@ using Darkraise.Win32UI.Core;
 
 /// <summary>
 /// Runs a <see cref="WindowDialog"/> as a blocking modal: <see cref="Run"/> shows it and pumps a nested
-/// message loop until it closes. The dialog owns modality and its own Enter/Esc handling; content that
-/// holds keyboard focus in a native EDIT (a text box) carries Enter and Esc through its own
-/// <see cref="TextBox.Submitted"/> / <see cref="TextBox.Cancelled"/> events.
+/// message loop until it closes. The dialog owns modality and its own Enter/Esc handling, which the
+/// focused control is offered first; a text box forwards the Enter and Esc it does not handle.
 /// </summary>
 internal static class DialogModalHost
 {
