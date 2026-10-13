@@ -100,9 +100,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Darkraise.Win32UI` file dialogs: keyboard shortcuts for the row menu's verbs with the list focused (F2
   rename, Delete, Ctrl+X, Ctrl+C, Ctrl+V), Backspace for up one level, Ctrl+F for search, Ctrl+A in a
   multi-select picker and prefix jump by typing.
+- `WindowDialog.CancelButton`: the safe-exit button of a custom footer, clicked by an Escape nothing else claims.
+  `TextBox.SubmitConsumesEnter` (default true) and `NumberInput.SubmitConsumesEnter` (default false): whether a
+  wired `Submitted` keeps Enter or commits and lets it reach the enclosing dialog's default action.
 
 ### Changed
 
+- Dialog Enter and Escape routing. The focused control now gets both keys before the dialog does:
+  - On a `WindowDialog`, Enter on a focused button activates that button and Escape closes an open dropdown first.
+    `Window.PreviewKeyDown` and `Window.AppPreviewKeyDown` are offered both keys on a `WindowDialog`, as on any
+    window, and can swallow them: an application hook that claims a bare Enter or Escape now also claims it on the
+    themed dialogs.
+  - A preset `WindowDialog` opens with focus, and the focus ring, on Cancel where it has one, so a reflexive
+    Enter cancels an OK/Cancel or Yes/No/Cancel dialog instead of committing it.
+  - `WindowDialog.DefaultButton` and `ModalDialog.DefaultButton` are clicked by an Enter nothing else claims.
+  - Enter typed in a text field with no `Submitted` handler, and Escape typed in one with no `Cancelled` handler,
+    reach the enclosing dialog. Enter in a `NumberInput` commits the value and then reaches it.
+  - A `ModalDialog` opens on the first focusable control in its body, else on its default button.
+  - An Enter or Escape nothing claims no longer leaves an open modal, drawer or popover.
+  - `Collapsible` no longer toggles when Enter or Space is pressed on a control inside its body.
 - **Breaking:** `Darkraise.Imaging` is no longer a project or a package: its code is part of `Darkraise`, under the
   same `Darkraise.Imaging.*` namespaces, and its Windows half is in `Darkraise.Win32UI`.
   - Replace a `ProjectReference` or `PackageReference` to `Darkraise.Imaging` with one to `Darkraise`; a host

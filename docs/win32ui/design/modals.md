@@ -74,8 +74,11 @@ paragraphs; put the decision-relevant fact first. Buttons name the result: "Save
 
 ### Keyboard & accessibility
 Tab/Shift+Tab cycle within the dialog only (focus trap). Initial focus: first focusable control in the body, else the
-default footer button. Enter activates the default action (the visually primary button); Esc closes when
-`Dismissible`. Closing returns focus to the trigger. Title `Foreground` on `SurfaceRaised` and button labels must hold
+default footer button. The focused control gets Enter first; an Enter it does not claim activates `DefaultButton`
+(the visually primary button, set by every preset footer and nominated by hand on a custom one). A text field
+passes on an Enter it does not handle; one that wires `Submitted` keeps it unless `SubmitConsumesEnter` is false.
+Esc closes when `Dismissible`. Neither key leaves the dialog. Closing returns focus to the trigger. Title
+`Foreground` on `SurfaceRaised` and button labels must hold
 ≥ 4.5:1; the hairline footer separator is decorative and exempt.
 
 ### Do / Don't
@@ -389,8 +392,11 @@ presets; when presets are unavoidable, pair Yes/No with a question-form message.
 repeated bold heading in the body.
 
 ### Keyboard & accessibility
-Enter activates the default (visually primary) button; Esc triggers Cancel/No/close (maps to `DialogResult.Cancel`).
-Tab cycles the dialog's controls; initial focus on the safest button (Cancel where present, else the default). Focus
+The focused control gets Enter and Esc first, so Enter activates the focused button and Esc closes an open dropdown
+before it closes the dialog. An Enter nothing claims activates the default (visually primary) button, or a custom
+footer's `DefaultButton`; an Esc nothing claims triggers Cancel/No/close (maps to `DialogResult.Cancel`), or clicks a
+custom footer's `CancelButton`. Tab cycles the dialog's controls; initial focus on the safest button (Cancel where
+present, else the default), shown with the focus ring, so a reflexive Enter cancels an OK/Cancel dialog. Focus
 returns to the owner's previously focused control on close. Stacked dialogs: only the topmost accepts input; closing
 returns control to the one below. Alt+F4 equals the close button.
 
@@ -458,8 +464,8 @@ When the caller passes no title, each method defaults to the semantic word ("Inf
 an `AlertDialog` with a named verb button. `Prompt`'s message is the field's question, sentence case, no trailing colon.
 
 ### Keyboard & accessibility
-Inherited from the hosted dialog: Enter activates the default button (in the file pickers, Enter confirms from
-the list and the file-name box, not from anywhere in the window), Esc cancels, Tab traps within the modal, focus
+Inherited from the hosted dialog: Enter activates the focused button, else the default one (in the file pickers,
+Enter confirms from the list and the file-name box, not from anywhere in the window), Esc cancels, Tab traps within the modal, focus
 returns to the owner on close (§10). Because the API is synchronous it must be called on the UI thread; it presents the
 modal on the active window and returns the result inline.
 
