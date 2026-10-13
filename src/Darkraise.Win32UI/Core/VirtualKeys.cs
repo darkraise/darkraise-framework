@@ -24,6 +24,7 @@ internal static class VirtualKeys
     public const int Down = 0x28;
     public const int Delete = 0x2E;
     public const int Apps = 0x5D; // VK_APPS — the context-menu / Menu key
+    public const int F2 = 0x71;
     public const int F3 = 0x72;
     public const int F4 = 0x73;
     public const int F10 = 0x79;

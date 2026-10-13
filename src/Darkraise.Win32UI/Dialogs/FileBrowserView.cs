@@ -211,6 +211,7 @@ internal sealed class FileBrowserView : ContainerControl
             SelectionMode = _multiSelect ? ListSelectionMode.Multiple : ListSelectionMode.One,
         };
         _list.Margin = new Margin(0, 4, 12, 4);
+        _list.TypeAhead = true;
         _list.ItemTemplate = DrawEntry;
         _list.ItemActivated += Activate;
         _list.SelectionChanged += OnSelect;
@@ -351,6 +352,65 @@ internal sealed class FileBrowserView : ContainerControl
     }
 
     private void UpdateEmptyOverlay() => _emptyOverlay.Visible = _listingEmpty && !IsCreatingFolder;
+
+    // ── Keyboard shortcuts ──
+
+    protected internal override bool OnKeyDown(int keyCode) =>
+        base.OnKeyDown(keyCode) || HandleShortcut(keyCode, InputState.IsKeyDown(0x11)); // VK_CONTROL
+
+    /// <summary>
+    /// The context menus' verbs on their usual keys, plus Backspace (up one level) and Ctrl+F (search).
+    /// Reached only by a key no focused control claimed: a text field keeps OS focus in its native
+    /// EDIT, so Delete or Ctrl+C typed there never arrives. The row verbs also need the list itself
+    /// focused, or they would act on its selection from the nav rail or a footer button.
+    /// </summary>
+    internal bool HandleShortcut(int keyCode, bool ctrl)
+    {
+        if (IsCreatingFolder || IsRenaming || _editingPath)
+            return false;
+
+        switch (keyCode)
+        {
+            case VirtualKeys.Back when !ctrl && _currentDir is not null:
+                NavigateUp();
+                return true;
+            case 0x46 when ctrl: // F
+                _searchBox.Focus();
+                return true;
+        }
+
+        if (!_list.IsFocused || _currentDir is null)
+            return false;
+
+        if (keyCode == 0x56 && ctrl) // V
+        {
+            if (ResolvePasteSources().Length == 0)
+                return false;
+            PasteFromClipboard();
+            return true;
+        }
+
+        var selection = SelectedEntryPaths();
+        if (selection.Count == 0)
+            return false;
+
+        switch (keyCode)
+        {
+            case VirtualKeys.F2 when !ctrl && _list.SelectedIndices.Count == 1:
+                BeginRename(_list.SelectedIndices.First());
+                return IsRenaming;
+            case VirtualKeys.Delete when !ctrl:
+                DeleteSelection(selection);
+                return true;
+            case 0x58 when ctrl: // X
+                CutSelection(selection);
+                return true;
+            case 0x43 when ctrl: // C
+                CopySelection(selection);
+                return true;
+        }
+        return false;
+    }
 
     // ── Item context menu / file operations ──
 
