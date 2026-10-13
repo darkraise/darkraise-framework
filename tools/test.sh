@@ -11,6 +11,7 @@
 #   tools/test.sh -c Release --no-build            one configuration for every selected suite; skip the build
 #   tools/test.sh --timeout 3600                   budget per test process in seconds (default 1800)
 #   tools/test.sh --trx <dir>                      also write one TRX file per test process into <dir>
+#   tools/test.sh --junit <dir>                    also write one JUnit XML file per test process into <dir>
 #   tools/test.sh --raw                            also print the untouched test output
 #
 # core and win32ui run whole, in Debug, so Debug-only facts keep running; editor runs in Release, one process per
@@ -20,7 +21,7 @@
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-TIMEOUT=1800; TEXT=""; NOBUILD=""; RAW=""; PROJECT="core,win32ui"; CONFIG=""; TRX_DIR=""
+TIMEOUT=1800; TEXT=""; NOBUILD=""; RAW=""; PROJECT="core,win32ui"; CONFIG=""; TRX_DIR=""; JUNIT_DIR=""
 SHARDS=(); EXCLUDES=()
 bad_arguments() { echo "$1" >&2; exit 2; }
 needs_value() { [ $# -ge 2 ] || bad_arguments "$1 needs a value"; }
@@ -32,9 +33,10 @@ while [ $# -gt 0 ]; do
     --exclude-trait) needs_value "$@"; EXCLUDES+=("$2"); shift 2 ;;
     -c) needs_value "$@"; CONFIG="$2"; shift 2 ;;
     --trx) needs_value "$@"; TRX_DIR="$2"; shift 2 ;;
+    --junit) needs_value "$@"; JUNIT_DIR="$2"; shift 2 ;;
     --no-build) NOBUILD=1; shift ;;
     --raw) RAW=1; shift ;;
-    -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
     -*) bad_arguments "unknown option '$1'" ;;
     *) [ -z "$TEXT" ] || bad_arguments "one filter text at most: '$TEXT' and '$1'"; TEXT="$1"; shift ;;
   esac
@@ -101,7 +103,10 @@ field() { printf '%s\n' "$2" | sed -nE "s/^[[:space:]]+$1: ([0-9]+).*/\\1/p" | t
 run_process() {
   local label=$1 trx=$2 exe=$3 out rc total failed succeeded skipped; shift 3
   local args=(--no-ansi "$@")
-  [ -n "$TRX_DIR" ] && args+=(--report-trx --report-trx-filename "$trx" --results-directory "$TRX_DIR")
+  # The JUnit report takes a bare file name and lands in --results-directory; TRX takes a full path.
+  [ -n "$TRX_DIR" ] && args+=(--report-trx --report-trx-filename "$TRX_DIR/$trx")
+  [ -n "$JUNIT_DIR" ] && args+=(--report-xunit-junit --report-xunit-junit-filename "${trx%.trx}.xml")
+  [ -n "$JUNIT_DIR$TRX_DIR" ] && args+=(--results-directory "${JUNIT_DIR:-$TRX_DIR}")
   out=$(timeout "$TIMEOUT" "$exe" "${args[@]}" 2>&1); rc=$?
   printf '%s\n' "$out" >>"$LOG"
   [ -n "$RAW" ] && printf '%s\n' "$out"
@@ -195,6 +200,7 @@ trap 'exit 130' INT TERM
 
 OVERALL=0
 [ -n "$TRX_DIR" ] && { mkdir -p "$TRX_DIR"; TRX_DIR=$(winpath "$(cd "$TRX_DIR" && pwd)"); }
+[ -n "$JUNIT_DIR" ] && { mkdir -p "$JUNIT_DIR"; JUNIT_DIR=$(winpath "$(cd "$JUNIT_DIR" && pwd)"); }
 
 for suite in "${SUITES[@]}"; do
   suite_info "$suite"
