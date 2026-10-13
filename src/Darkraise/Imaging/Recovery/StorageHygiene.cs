@@ -28,11 +28,13 @@ internal sealed class StorageHygiene(string recoveryRoot, string scratchRoot, Re
 
     public event Action<StorageHealthChangedEventArgs>? StorageHealthChanged;
 
-    public void Sweep()
+    // Cancellation stops the sweep between directories or files: every deletion is decided per item, so a
+    // partial sweep leaves nothing half-done, and the cap check returns before acting on a partial total.
+    public void Sweep(CancellationToken ct = default)
     {
-        SweepDeadSessionStores();
-        SweepOrphanScratchFiles();
-        EnforceGlobalCap();
+        SweepDeadSessionStores(ct);
+        SweepOrphanScratchFiles(ct);
+        EnforceGlobalCap(ct);
     }
 
     // doc 11 §Hygiene & caps (Task 21): dead-chunk ratio over half, or an unbounded chunk count, means
@@ -91,13 +93,15 @@ internal sealed class StorageHygiene(string recoveryRoot, string scratchRoot, Re
             );
     }
 
-    private void SweepDeadSessionStores()
+    private void SweepDeadSessionStores(CancellationToken ct)
     {
         if (!Directory.Exists(recoveryRoot))
             return;
         DateTime nowUtc = DateTime.UtcNow;
         foreach (var sessionDir in SafeDirectories(recoveryRoot))
         {
+            if (ct.IsCancellationRequested)
+                return;
             if (!SessionLock.IsDead(Path.Combine(sessionDir, "session.lock")))
                 continue; // live session: never touched, whole directory skipped
 
@@ -157,13 +161,15 @@ internal sealed class StorageHygiene(string recoveryRoot, string scratchRoot, Re
         TryDeleteDirectory(sessionDir); // nothing left but loose files (e.g. a stale session.lock)
     }
 
-    private void SweepOrphanScratchFiles()
+    private void SweepOrphanScratchFiles(CancellationToken ct)
     {
         if (!Directory.Exists(scratchRoot))
             return;
         DateTime nowUtc = DateTime.UtcNow;
         foreach (var file in SafeFiles(scratchRoot, _scratchPrefix + "*" + ScratchSuffix))
         {
+            if (ct.IsCancellationRequested)
+                return;
             string name = Path.GetFileName(file);
             int idLength = name.Length - _scratchPrefix.Length - ScratchSuffix.Length;
             if (idLength <= 0)
@@ -202,7 +208,7 @@ internal sealed class StorageHygiene(string recoveryRoot, string scratchRoot, Re
     // moment, mid-AtomicFile.Replace on — a concurrent content-read there is a real sharing-violation
     // race against the session's own writer, not a hypothetical one. A live store is never a deletion
     // candidate regardless, so its Clean/Dirty state is never needed.
-    private void EnforceGlobalCap()
+    private void EnforceGlobalCap(CancellationToken ct)
     {
         if (!Directory.Exists(recoveryRoot))
             return;
@@ -211,6 +217,8 @@ internal sealed class StorageHygiene(string recoveryRoot, string scratchRoot, Re
         var candidates = new List<StoreEntry>();
         foreach (var sessionDir in SafeDirectories(recoveryRoot))
         {
+            if (ct.IsCancellationRequested)
+                return;
             bool dead = SessionLock.IsDead(Path.Combine(sessionDir, "session.lock"));
             foreach (var docDir in SafeDirectories(sessionDir))
             {
@@ -249,6 +257,8 @@ internal sealed class StorageHygiene(string recoveryRoot, string scratchRoot, Re
         candidates.Sort((a, b) => a.LastSnapshotUtc.CompareTo(b.LastSnapshotUtc));
         foreach (var candidate in candidates)
         {
+            if (ct.IsCancellationRequested)
+                return;
             if (total <= options.MaxRecoveryStoreBytes)
                 break;
             TryDeleteDirectory(candidate.DocDir);
