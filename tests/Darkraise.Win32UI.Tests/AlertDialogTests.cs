@@ -483,6 +483,38 @@ public class AlertDialogTests
         Assert.Same(dialog.ConfirmInput, router.FocusedControl);
     }
 
+    [Fact]
+    public void Enter_NeverConfirms_BecauseNoDefaultButtonIsNominated()
+    {
+        var dialog = new AlertDialog { Message = "m", ConfirmText = "Delete" };
+        var (_, router) = Arrange(dialog);
+        bool confirmed = false;
+        dialog.Confirmed += () => confirmed = true;
+        dialog.IsOpen = true;
+        router.SetFocus(null);
+
+        router.HandleKeyDown(0x0D);
+
+        Assert.Null(dialog.DefaultButton);
+        Assert.False(confirmed);
+        Assert.True(dialog.IsOpen);
+    }
+
+    [Fact]
+    public void Enter_OnTheInitiallyFocusedCancel_ClosesWithoutConfirming()
+    {
+        var dialog = new AlertDialog { Message = "m", ConfirmText = "Delete" };
+        var (_, router) = Arrange(dialog);
+        bool confirmed = false;
+        dialog.Confirmed += () => confirmed = true;
+        dialog.IsOpen = true;
+
+        router.HandleKeyDown(0x0D);
+
+        Assert.False(confirmed);
+        Assert.False(dialog.IsOpen);
+    }
+
     // ── (e) Confirmed fires on verb click/Enter then closes; Cancel/Esc close without Confirmed ──
 
     [Fact]
