@@ -362,6 +362,7 @@ public class ActivationSynthesisTests
     public void Collapsible_Space_ArmsOnDown_FiresOnUp_TogglesOpen()
     {
         var pane = new Collapsible { IsOpen = false };
+        pane.IsFocused = true;
 
         pane.OnKeyDown(VkSpace);
         Assert.False(pane.IsOpen);
@@ -375,6 +376,7 @@ public class ActivationSynthesisTests
     public void Collapsible_Enter_TogglesImmediately()
     {
         var pane = new Collapsible { IsOpen = false };
+        pane.IsFocused = true;
         pane.OnKeyDown(VkReturn);
         Assert.True(pane.IsOpen);
     }
@@ -465,6 +467,7 @@ public class ActivationSynthesisTests
         Assert.True(pane.Focusable);
         Assert.False(pane.IsOpen);
 
+        pane.IsFocused = true;
         pane.OnKeyDown(VkSpace);
         Assert.False(pane.IsOpen); // armed, not yet fired
         pane.OnKeyUp(VkSpace);
