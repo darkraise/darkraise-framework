@@ -41,6 +41,17 @@ internal static class TokenGalleryDemos
                     Build()
                 )
         );
+        yield return new Entry(
+            "Token Steps",
+            IconKind.Layers,
+            () =>
+                Page(
+                    "Token Steps",
+                    "The hover and press fill a control takes on each host surface, resolved from the active tokens as "
+                        + "it paints. A press is a held state, so this page is where the step is looked at in a capture.",
+                    BuildStateSteps()
+                )
+        );
     }
 
     private static Control Build()
@@ -72,6 +83,25 @@ internal static class TokenGalleryDemos
             new TokenRow("Surface2", t => t.Surface2, Specimen.Fill, "Step 2 — hover on raised"),
             new TokenRow("Surface3", t => t.Surface3, Specimen.Fill, "Step 3 — overlay hover, pressed"),
             Note("Hover must land at least one visible step above its host — on SurfaceOverlay hosts that means Surface3.")
+        );
+
+    // ── §3.1 State steps — hover and press per host ───────────────────────────
+
+    private static Control BuildStateSteps() =>
+        Section(
+            "§3.1 Hover and press per host",
+            new StepRow("Base", SurfaceLevel.Base, t => t.SurfaceBase, captions: true),
+            new StepRow("Header", SurfaceLevel.Header, t => t.SurfaceHeader),
+            new StepRow("Sunken", SurfaceLevel.Sunken, t => t.SurfaceSunken),
+            new StepRow("Sidebar", SurfaceLevel.Sidebar, t => t.SurfaceSidebar),
+            new StepRow("Raised", SurfaceLevel.Raised, t => t.SurfaceRaised),
+            new StepRow("Overlay", SurfaceLevel.Overlay, t => t.SurfaceOverlay),
+            new StepRow("Surface2", SurfaceLevel.Surface2, t => t.Surface2),
+            new StepRow("Surface3", SurfaceLevel.Surface3, t => t.Surface3),
+            Note(
+                "HoverStepFor and PressStepFor painted as borderless fills on their host, the way a ghost control paints them. "
+                    + "Each ratio is the contrast of a step against the one before it; a step below 1.04:1 does not read as a step."
+            )
         );
 
     // ── §3.2 Foreground ───────────────────────────────────────────────────────
@@ -464,6 +494,136 @@ internal static class TokenGalleryDemos
                 1,
                 1
             );
+        }
+    }
+
+    /// <summary>One host surface with the hover and press fills a control resting on it takes.</summary>
+    private sealed class StepRow : Control
+    {
+        private const int CellW = 94;
+        private const int PlateH = 30;
+        private const int Inset = 3;
+        private const int NameCol = 96;
+        private const int RatioGap = 10;
+        private const int RatioW = 84;
+
+        private static readonly string[] Captions = ["host", "hover", "press", "hover : host", "press : hover"];
+
+        private readonly string _name;
+        private readonly SurfaceLevel _host;
+        private readonly Func<ThemeTokens, Color> _hostFill;
+        private readonly bool _captions;
+
+        public StepRow(string name, SurfaceLevel host, Func<ThemeTokens, Color> hostFill, bool captions = false)
+        {
+            _name = name;
+            _host = host;
+            _hostFill = hostFill;
+            _captions = captions;
+            Width = NameCol + (3 * CellW) + RatioGap + (2 * RatioW);
+            Height = captions ? 52 : 34;
+        }
+
+        private static float ColumnX(Rect area, int index) =>
+            index < 3 ? area.X + NameCol + (index * CellW) : area.X + NameCol + (3 * CellW) + RatioGap + ((index - 3) * RatioW);
+
+        private static double Contrast(Color a, Color b)
+        {
+            double la = ColorHelper.GetLuminance(a);
+            double lb = ColorHelper.GetLuminance(b);
+            return (Math.Max(la, lb) + 0.05) / (Math.Min(la, lb) + 0.05);
+        }
+
+        protected override void OnPaintContent(IDrawingContext ctx, Rect area)
+        {
+            var t = Tokens;
+            var host = _hostFill(t);
+            var hover = t.HoverStepFor(_host);
+            var press = t.PressStepFor(_host);
+            float y = area.Y + area.Height - PlateH - 2;
+            float r = MathF.Min(t.RadiusSm, PlateH / 2f);
+
+            if (_captions)
+            {
+                for (int i = 0; i < Captions.Length; i++)
+                {
+                    ctx.DrawText(
+                        Captions[i],
+                        t.FontFamily,
+                        t.FontSizeCaption,
+                        0,
+                        t.ForegroundMuted,
+                        ColumnX(area, i),
+                        area.Y,
+                        i < 3 ? CellW : RatioW,
+                        16,
+                        1,
+                        1
+                    );
+                }
+            }
+
+            ctx.DrawText(
+                _name,
+                ThemeTokens.FontFamilyMono,
+                t.FontSizeSm,
+                0,
+                t.Foreground,
+                area.X,
+                y,
+                NameCol - 6,
+                PlateH,
+                0,
+                1,
+                false,
+                true
+            );
+
+            float plateX = area.X + NameCol;
+            ctx.FillRoundedRect(plateX, y, 3 * CellW, PlateH, r, host);
+            ctx.DrawRoundedRect(plateX + 0.5f, y + 0.5f, (3 * CellW) - 1, PlateH - 1, r, t.Border);
+
+            void Cell(int index, Color? fill, Color value)
+            {
+                float x = ColumnX(area, index);
+                if (fill is { } f)
+                    ctx.FillRoundedRect(x + Inset, y + Inset, CellW - (2 * Inset), PlateH - (2 * Inset), r, f);
+                ctx.DrawText(
+                    Hex(value),
+                    ThemeTokens.FontFamilyMono,
+                    t.FontSizeCaption,
+                    0,
+                    t.Foreground,
+                    x,
+                    y,
+                    CellW,
+                    PlateH,
+                    1,
+                    1
+                );
+            }
+
+            Cell(0, null, host);
+            Cell(1, hover, hover);
+            Cell(2, press, press);
+
+            void Ratio(int index, double ratio) =>
+                ctx.DrawText(
+                    $"{ratio:0.00}:1",
+                    ThemeTokens.FontFamilyMono,
+                    t.FontSizeCaption,
+                    0,
+                    t.ForegroundMuted,
+                    ColumnX(area, index),
+                    y,
+                    RatioW,
+                    PlateH,
+                    1,
+                    1
+                );
+
+            Ratio(3, Contrast(host, hover));
+            Ratio(4, Contrast(hover, press));
         }
     }
 
