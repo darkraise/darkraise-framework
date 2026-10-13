@@ -1,5 +1,6 @@
 using Darkraise.Win32UI.Automation.Screen;
 using Darkraise.Win32UI.Automation.Types;
+using Darkraise.Win32UI.Automation.Windows;
 
 namespace Darkraise.Win32UI.Tests.Automation;
 
@@ -139,5 +140,14 @@ public class ImageFinderTests
         var result = ImageFinder.FindInPixels(screenshot, template, 0);
         Assert.NotNull(result);
         Assert.Equal(new AutoPoint(0, 0), result.Value);
+    }
+
+    [Fact]
+    public void WaitDisappear_InWindow_TemplateThatCannotFit_ReturnsTrue()
+    {
+        var subRect = AutoRect.FromXYWH(0, 0, 16, 16);
+        var template = new ImageData(new uint[32 * 32], 32, 32);
+
+        Assert.True(ImageFinder.WaitDisappear(1, WindowHandle.Desktop, template, subRect: subRect));
     }
 }
