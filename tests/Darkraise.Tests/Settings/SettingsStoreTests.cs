@@ -88,6 +88,7 @@ public sealed class SettingsStoreTests : IDisposable
     [Fact]
     public void Save_WhileAReaderHoldsTheFile_LandsOnceItIsReleased()
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "an open reader refuses a write only on Windows");
         var path = PathFor("settings.json");
         var store = new SettingsStore(new SettingsOptions { FilePath = path });
         store.Section<Prefs>().Settings.Name = "before";
