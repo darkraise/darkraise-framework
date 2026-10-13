@@ -373,9 +373,9 @@ container: one Body 13 `ForegroundMuted` line plus the action that fills it: "No
 ### Keyboard & accessibility
 Up/Down move focus (single: selection follows focus; multi: focus moves, Space toggles). Shift+Up/Down and
 Shift+Click extend a range; Ctrl+Click toggles one; Ctrl+A selects all (multi). Home/End, PageUp/PageDown scroll by
-page; type-ahead jumps by prefix. Deleting a selected row moves selection to its neighbor. Selected rows must keep
-≥ 4.5:1 text contrast over `SelectionFill` — `Foreground` on the token palette passes; the checkbox variant adds
-the redundant non-color cue for multi-selection.
+page; type-ahead jumps by prefix where the list opts in (`TypeAhead`, off by default). Deleting a selected row moves
+selection to its neighbor. Selected rows must keep ≥ 4.5:1 text contrast over `SelectionFill` — `Foreground` on the
+token palette passes; the checkbox variant adds the redundant non-color cue for multi-selection.
 
 ### Do / Don't
 - **Do** use checkbox rows when the audience won't know Ctrl+click. **Don't** ship plain multi-select to consumers.
