@@ -102,7 +102,7 @@ public class CheckBoxHoverTests
     [Fact]
     public void Unchecked_OnSurface2Host_PressedFill_IsBorderHover()
     {
-        // Top-of-ladder press (design-system.md:171-172): on a Surface2 host the hover is already
+        // Top-of-ladder press (design-system.md §3.6): on a Surface2 host the hover is already
         // Surface3, so the press step is BorderHover used as a fill.
         var t = ThemeManager.Current;
         var cb = Hosted(SurfaceLevel.Surface2, new CheckBox());

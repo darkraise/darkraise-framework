@@ -187,7 +187,10 @@ the literal: `DisabledOpacity` **0.45** (the disabled dim on content, fills, and
 `FocusHaloAlpha` **0.25** / `FocusHaloWidth` **3px**. The neutral hover / press treatment is likewise a fixed *rule*,
 not a per-control value: **hover = one visible surface step up** from the host surface, **press = one further step**
 (the §3.1 overlay-hover rule decides the step on overlay hosts). At the top of the ladder — hover already at
-`Surface3` — the further press step is **`BorderHover` used as a fill**, the named top-of-ladder rule.
+`Surface3` — the further press step is **`BorderHover` used as a fill**, the named top-of-ladder rule. Where a palette
+authors `BorderHover` too close to `Surface3` to read as a step (under 1.04:1, as 11 of the 12 built-in light palettes
+do), the step is instead `Surface3` moved once more by the `Surface2`→`Surface3` difference. A `Surface3` host hovers to
+that first step above the ladder and presses one such difference further, so hover and press never share a fill.
 
 **Which axis a token rides.** The model varies along four axes, and a theme author knows what a switch touches by which
 axis a token sits on:

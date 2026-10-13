@@ -285,16 +285,19 @@ public class SwapTests
     }
 
     [Fact]
-    public void Filled_Press_CapsAtBorderHover()
+    public void Filled_Press_IsAStepPastItsHover()
     {
-        // Filled rests at Surface3 — the top of the ladder — so hover and press both resolve to
-        // BorderHover-as-fill (design-system.md:171-172's cap).
+        // Filled rests at Surface3 — the top of the ladder — so hover is BorderHover-as-fill and
+        // press one ladder step past it (design-system.md §3.6).
         var s = new Swap { Variant = SwapVariant.Filled };
 
         s.IsHovered = true;
+        var hover = s.CurrentBoxStyle.Background;
         s.IsPressed = true;
 
-        Assert.Equal(ThemeManager.Current.BorderHover, s.CurrentBoxStyle.Background);
+        Assert.Equal(ThemeManager.Current.BorderHover, hover);
+        Assert.Equal(ThemeManager.Current.PressStepFor(SurfaceLevel.Base, SurfaceLevel.Surface3), s.CurrentBoxStyle.Background);
+        Assert.NotEqual(hover, s.CurrentBoxStyle.Background);
     }
 
     [Fact]

@@ -249,7 +249,7 @@ public class HostAwareStateFillTests
     [Fact]
     public void ToggleSwitch_OnOverlayHost_PressedTrack_IsBorderHover()
     {
-        // Top-of-ladder rule (design-system.md:171-172): hover already at Surface3, press steps
+        // Top-of-ladder rule (design-system.md §3.6): hover already at Surface3, press steps
         // to BorderHover used as a fill.
         var toggle = new ToggleSwitch();
         var host = Host(SurfaceLevel.Overlay, toggle);

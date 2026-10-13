@@ -270,6 +270,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `Darkraise.Win32UI`: a control on an overlay surface shows a pressed fill again in light mode. Eleven of the
+  twelve built-in light palettes author `BorderHover` equal to `Surface3`, so the press fill matched the hover
+  fill; where `BorderHover` is not a visible step past `Surface3` the press now continues the surface ladder by
+  its last step. A control resting on `Surface3` (the filled `Swap`) likewise presses one step past its hover,
+  in every palette and mode. `BorderHover` itself and dark overlay presses are unchanged.
 - `Darkraise.Win32UI` file dialogs: renaming an entry to a different capitalisation of its own name is one
   move instead of two through a temporary name, so a failure can no longer leave the entry under that name.
 - Win32UI reads machine-facing text culture-invariant: registry values through `RegistryHelper.GetValue<T>`,
