@@ -31,7 +31,6 @@ public class InputGroup : ContainerControl
         _input.FocusLost += OnInputFocusLost;
         _input.FocusVisibleChanged += () => InvalidateBoxStyle(animate: false);
         _input.TextChanged += t => TextChanged?.Invoke(t);
-        _input.Submitted += () => Submitted?.Invoke();
     }
 
     /// <summary>The inner text field — the "context" footer controls read and act on.</summary>
@@ -80,7 +79,11 @@ public class InputGroup : ContainerControl
     }
 
     public event Action<string>? TextChanged;
-    public event Action? Submitted;
+    public event Action? Submitted
+    {
+        add => _input.Submitted += value;
+        remove => _input.Submitted -= value;
+    }
 
     public void Focus() => _input.Focus();
 
