@@ -22,3 +22,5 @@
 - 2026-10-12 `docs/superpowers/plans/2026-10-11-cross-platform-4c-the-move.md` — merged into `master` at c710114f (framework repository) and `main` at 7b032675 (darkfoto repository)
 - 2026-10-12 `docs/superpowers/plans/2026-10-12-cross-platform-6-register-sweep.md` — merged into `master` at 0eed817a (framework repository; darkfoto's `feat/cross-platform-6-sweep` at 65c3be8e is not merged)
 - 2026-10-12 `docs/superpowers/plans/2026-10-12-settings-user-folder.md` — merged into `master` at 937208b1
+- 2026-10-13 `docs/superpowers/plans/2026-10-13-cross-platform-7-register-sweep-2.md` — merged into `master` at 4cffa8a7
+- 2026-10-13 `docs/superpowers/plans/2026-10-13-application-settings-default-path.md` — merged into `master` at 3fff1051
