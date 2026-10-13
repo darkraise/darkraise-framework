@@ -263,8 +263,10 @@ public class DialogVetoTests
     {
         var dialog = new WindowDialog { Buttons = DialogButtons.OKCancel };
         dialog.Closing += a => a.Cancel = true;
+        var router = new InputRouter(dialog);
+        dialog.SetInputRouterForTest(router);
 
-        dialog.HandleMessage(NativeConstants.WM_KEYDOWN, (IntPtr)0x1B, IntPtr.Zero);
+        Assert.False(router.HandleKeyDown(0x1B));
 
         Assert.Equal(DialogResult.None, dialog.Result);
     }
@@ -274,8 +276,10 @@ public class DialogVetoTests
     {
         var dialog = new WindowDialog { Buttons = DialogButtons.OKCancel };
         dialog.Closing += a => a.Cancel = true;
+        var router = new InputRouter(dialog);
+        dialog.SetInputRouterForTest(router);
 
-        dialog.HandleMessage(NativeConstants.WM_KEYDOWN, (IntPtr)0x0D, IntPtr.Zero);
+        Assert.False(router.HandleKeyDown(0x0D));
 
         Assert.Equal(DialogResult.None, dialog.Result);
     }
