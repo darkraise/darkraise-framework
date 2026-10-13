@@ -69,4 +69,12 @@ public sealed class CanvasFocusTests
 
         Assert.Equal((0, 1), (first, second));
     }
+
+    [Fact]
+    public void AFieldConsumesItsEnter()
+    {
+        var field = new ValueField(ValueFormat.Pixels) { Value = 48 };
+
+        Assert.True(field.SubmitConsumesEnter);
+    }
 }

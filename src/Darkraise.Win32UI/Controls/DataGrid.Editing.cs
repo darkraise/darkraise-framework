@@ -458,6 +458,7 @@ public partial class DataGrid
             Value = _editSeed is double d ? d : 0d, // ApplyValue clamps an out-of-bounds seed on open
             CharacterFilter = column.EditorCharacterFilter ?? NumericEditFilter(column.Decimals > 0),
             HostSurfaceOverride = SurfaceLevel.Base,
+            SubmitConsumesEnter = true,
         };
         _editNumber.Submitted += OnInlineEditorSubmitted; // Enter (the control's own commit runs first)
         _editNumber.Cancelled += OnInlineEditorCancelled; // Esc (after the control restores its snapshot)
