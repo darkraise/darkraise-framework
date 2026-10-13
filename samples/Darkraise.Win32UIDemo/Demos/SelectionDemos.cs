@@ -874,6 +874,31 @@ internal static class SelectionDemos
             )
         );
 
+        var typeAhead = new ListBox
+        {
+            Width = 240,
+            Height = 160,
+            TypeAhead = true,
+        };
+        typeAhead.Items.AddRange(["Apricot", "Banana", "Blackberry", "Blueberry", "Cherry", "Cranberry", "Date", "Fig"]);
+        typeAhead.SelectedIndex = 0;
+        stack.Add(
+            Section(
+                "Type-ahead (focus the list, then type \"bl\" or press B repeatedly)",
+                """
+                var list = new ListBox
+                {
+                    Width = 240,
+                    Height = 160,
+                    TypeAhead = true,
+                };
+                list.Items.AddRange(["Apricot", "Banana", "Blackberry", "Blueberry", "Cherry", "Cranberry", "Date", "Fig"]);
+                list.SelectedIndex = 0;
+                """,
+                typeAhead
+            )
+        );
+
         var borderless = new ListBox
         {
             Width = 240,

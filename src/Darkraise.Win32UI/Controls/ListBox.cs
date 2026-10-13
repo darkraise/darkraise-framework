@@ -89,6 +89,7 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
 
     private readonly List<string> _items = [];
     private readonly HashSet<int> _selectedIndices = [];
+    private readonly MenuTypeAhead _typeAhead = new();
 
     // The Shift-range anchor for Multiple mode — the last index targeted by a plain or Ctrl click
     // (mirrors TreeView.Selection's _anchor). -1 means "no anchor yet", so a Shift-click with nothing
@@ -119,6 +120,13 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
 
     public List<string> Items => _items;
     public HashSet<int> SelectedIndices => _selectedIndices;
+
+    /// <summary>
+    /// Typing jumps to the next row whose text starts with what was typed, a repeated letter cycling
+    /// through its rows. Off by default: a list whose rows host their own controls, or whose text is
+    /// not what the row shows, has nothing sensible to match against.
+    /// </summary>
+    public bool TypeAhead { get; set; }
 
     /// <summary>
     /// Call after mutating <see cref="Items"/>, the way <see cref="TreeView.RefreshNodes"/> is called
@@ -855,7 +863,9 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
 
     // ── Keyboard interaction ──
 
-    protected internal override bool OnKeyDown(int keyCode)
+    protected internal override bool OnKeyDown(int keyCode) => OnKeyDown(keyCode, ControlIsDown());
+
+    internal bool OnKeyDown(int keyCode, bool ctrl)
     {
         base.OnKeyDown(keyCode);
 
@@ -864,6 +874,10 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
 
         switch (keyCode)
         {
+            case 0x41 when ctrl && SelectionMode == ListSelectionMode.Multiple && _items.Count > 0: // Ctrl+A
+                SelectAll();
+                return true;
+
             case 0x0D: // VK_RETURN — activate the selected item
                 if (_selectedIndex >= 0 && _selectedIndex < _items.Count)
                 {
@@ -906,6 +920,30 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
                 return false;
         }
         return false;
+    }
+
+    protected internal override void OnChar(char c)
+    {
+        base.OnChar(c);
+
+        // Space is the multi-select toggle (OnKeyDown), so it never starts or extends a prefix there.
+        if (!TypeAhead || _isBusy || char.IsControl(c) || (c == ' ' && SelectionMode == ListSelectionMode.Multiple))
+            return;
+
+        int index = _typeAhead.Append(c, _items.Count, _selectedIndex, i => _items[i], static _ => true);
+        if (index < 0)
+            return;
+        SelectFromClick(index, ctrl: false, shift: false);
+        EnsureVisible(index);
+    }
+
+    private void SelectAll()
+    {
+        _selectedIndices.Clear();
+        for (int i = 0; i < _items.Count; i++)
+            _selectedIndices.Add(i);
+        Invalidate();
+        SelectionChanged?.Invoke(_selectedIndex);
     }
 
     private void MoveSelectionTo(int index)

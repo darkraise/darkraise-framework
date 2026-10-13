@@ -60,7 +60,7 @@ public class DramlTierBG1Tests
         var view = DramlView.Parse(
             """
             <View>
-              <ListBox SelectionMode="Multiple" ShowBorder="false" SelectedIndex="1">
+              <ListBox SelectionMode="Multiple" ShowBorder="false" TypeAhead="true" SelectedIndex="1">
                 <Item Text="One" />
                 <Item Text="Two" />
                 <Item Text="Three" />
@@ -73,6 +73,7 @@ public class DramlTierBG1Tests
         Assert.Equal(["One", "Two", "Three"], list.Items);
         Assert.Equal(ListSelectionMode.Multiple, list.SelectionMode);
         Assert.False(list.ShowBorder);
+        Assert.True(list.TypeAhead);
         Assert.Equal(1, list.SelectedIndex);
     }
 

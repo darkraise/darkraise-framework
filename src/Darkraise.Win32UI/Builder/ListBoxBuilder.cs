@@ -31,6 +31,13 @@ public class ListBoxBuilder : ViewBuilder<ListBox, ListBoxBuilder>
         return this;
     }
 
+    /// <summary>Lets typing jump to the next row whose text starts with what was typed.</summary>
+    public ListBoxBuilder TypeAhead(bool enabled = true)
+    {
+        Control.TypeAhead = enabled;
+        return this;
+    }
+
     /// <summary>Sets the item row height in pixels.</summary>
     public ListBoxBuilder ItemHeight(int height)
     {

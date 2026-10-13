@@ -41,6 +41,7 @@ public static partial class DramlRegistry
                     (c, push) => ((ListBox)c).SelectionChanged += i => push(i)
                 ),
                 ["ShowBorder"] = DramlSetter.Bool((c, v) => ((ListBox)c).ShowBorder = v),
+                ["TypeAhead"] = DramlSetter.Bool((c, v) => ((ListBox)c).TypeAhead = v),
                 ["ActivateOnClick"] = DramlSetter.Bool((c, v) => ((ListBox)c).ActivateOnClick = v),
                 ["ItemHeight"] = DramlSetter.WholeNumber((c, v) => ((ListBox)c).ItemHeight = v),
                 ["HasError"] = DramlSetter.BindableBool((c, v) => ((ListBox)c).HasError = v),
