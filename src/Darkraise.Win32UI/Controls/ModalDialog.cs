@@ -231,12 +231,17 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
     private int HeaderHeight => ShowHeaderRow ? HeaderH : 0;
 
     /// <summary>
-    /// The control <see cref="Core.InputRouter.PushFocusScope"/> focuses when this dialog opens, or
-    /// null (default) to keep the existing first-focusable-in-document-order behavior.
-    /// <see cref="AlertDialog"/> overrides this to return its Cancel button (or the type-to-confirm
-    /// input) — modals.md: "Initial focus lands on Cancel, so a reflexive Enter is safe."
+    /// The control <see cref="Core.InputRouter.PushFocusScope"/> focuses when this dialog opens —
+    /// modals.md: the first focusable control in the body, else the default footer button. Null
+    /// leaves focus on the dialog itself. <see cref="AlertDialog"/> overrides this to return its
+    /// Cancel button (or the type-to-confirm input).
     /// </summary>
-    protected virtual Control? GetInitialFocus() => null;
+    protected virtual Control? GetInitialFocus()
+    {
+        if (Content is { } body && Core.FocusManager.GetNextFocusable(body, null, false) is { } first)
+            return first;
+        return DefaultButton is { Enabled: true, Visible: true } defaultButton ? defaultButton : null;
+    }
 
     /// <summary>
     /// Whether Esc closes this dialog. Default gates on <see cref="Dismissible"/> and suspends
