@@ -565,8 +565,11 @@ folder names untruncated up to 160px, then middle-truncate. Search placeholder: 
 entries: "PNG images (*.png)". Error copy states the remedy, per §9.
 
 ### Keyboard & accessibility
-Arrow keys move row focus; Enter opens folders / accepts files; Backspace goes up one level; F2 renames (save/folder
-modes); Ctrl+A selects all (multi-open); typing performs prefix jump in the list; Ctrl+F focuses search. Tab order:
+Arrow keys move row focus; Enter opens folders / accepts files; Backspace goes up one level; Ctrl+A selects all
+(multi-open); typing performs prefix jump in the list; Ctrl+F focuses search. With the list focused, the row menu's
+verbs have their usual keys in every mode: F2 renames the one selected row, Delete deletes the selection (after the
+same confirmation), Ctrl+X and Ctrl+C cut and copy it, and Ctrl+V pastes into the listed folder. A key typed in a
+text field (search, file name, an inline editor) stays that field's own. Tab order:
 toolbar → nav rail → list → preview → footer. Esc cancels the whole dialog. Focus is never lost on navigation: entering
 a folder focuses its first row; an emptied selection moves focus to the nearest row. Row text at 13px `Foreground` on
 `SelectionFill` must hold ≥ 4.5:1 (the 14% recipe does).
