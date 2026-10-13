@@ -477,7 +477,7 @@ internal sealed partial class InputRouter
             return true;
         }
 
-        return BubbleKeyDown(FocusedControl, keyCode);
+        return keyCode == VirtualKeys.Return ? HandleEnter(FocusedControl) : BubbleKeyDown(FocusedControl, keyCode);
     }
 
     private static bool IsMenuNavigationKey(int keyCode) =>
@@ -535,7 +535,38 @@ internal sealed partial class InputRouter
             return true;
         }
 
-        return BubbleKeyDown(bubbleStart, VkEscape);
+        return BubbleDialogKey(bubbleStart, VkEscape);
+    }
+
+    /// <summary>
+    /// The single crossing point for VK_RETURN — reached from <see cref="HandleKeyDown"/> and from a
+    /// native-EDIT host's forwarded Enter (<c>TextBox.HandleEnterKey</c>), which skips
+    /// <see cref="HandleKeyDown"/> because OS keyboard focus sits on its EDIT.
+    /// </summary>
+    internal bool HandleEnter(Control? bubbleStart)
+    {
+        _lastInputWasKeyboard = true;
+        return BubbleDialogKey(bubbleStart, VirtualKeys.Return);
+    }
+
+    /// <summary>
+    /// <see cref="BubbleKeyDown"/> for the two keys a dialog acts on. It stops at the topmost focus
+    /// scope, so a key nothing claims cannot act on what lies behind an open modal, and it starts at
+    /// that scope when nothing inside it holds focus.
+    /// </summary>
+    private bool BubbleDialogKey(Control? start, int keyCode)
+    {
+        var scope = CurrentFocusScope;
+        if (start is null || (!ReferenceEquals(scope, _window) && !IsWithinScope(start, scope)))
+            start = scope;
+        for (var c = start; c is not null; c = c.Parent)
+        {
+            if (c.OnKeyDown(keyCode))
+                return true;
+            if (ReferenceEquals(c, scope))
+                return false;
+        }
+        return false;
     }
 
     /// <summary>
