@@ -56,6 +56,7 @@ public sealed class EngineRuntime : IAsyncDisposable
     public Text.IFontCatalog? Fonts { get; }
 
     private readonly Timer _hygieneTimer;
+    private readonly CancellationTokenSource _hygieneCancellation = new();
     private int _disposed;
 
     private EngineRuntime(EngineOptions options)
@@ -110,24 +111,25 @@ public sealed class EngineRuntime : IAsyncDisposable
     {
         try
         {
-            Workers.Enqueue(EngineJob.FromAction(JobLane.Background, _ => RunHygieneSweep()));
+            var ct = _hygieneCancellation.Token;
+            Workers.Enqueue(EngineJob.FromAction(JobLane.Background, _ => RunHygieneSweep(ct)), ct);
         }
         catch (ObjectDisposedException)
         {
-            // engine is mid-teardown (Workers already disposed): nothing left to sweep for
+            // engine is mid-teardown (Workers or the cancellation source already disposed): nothing left to sweep for
         }
     }
 
     // Swallows everything: hygiene is best-effort housekeeping (doc 11 §Hygiene & caps), never a reason to
     // fail engine startup or a periodic tick — the hard-failure path for a genuinely full/failing disk is
     // ScratchStorageException, raised later from the first real write that actually hits it.
-    private void RunHygieneSweep()
+    private void RunHygieneSweep(CancellationToken ct)
     {
         try
         {
             // Gated so this engine's own sweep and its own relaunch scan never probe session locks
             // concurrently; CheckLowDisk touches no locks, so it stays outside the gate.
-            Recovery.RunSweepUnderProbeGate(Hygiene.Sweep);
+            Recovery.RunSweepUnderProbeGate(() => Hygiene.Sweep(ct));
             Hygiene.CheckLowDisk();
         }
         catch (Exception) { }
@@ -135,7 +137,7 @@ public sealed class EngineRuntime : IAsyncDisposable
 
     // Test seam: drives one hygiene pass synchronously and inline instead of waiting on the background
     // queue and the real 30-minute timer.
-    internal void RunHygieneSweepForTests() => RunHygieneSweep();
+    internal void RunHygieneSweepForTests() => RunHygieneSweep(CancellationToken.None);
 
     // Guards the lazy creation of the clipboard codec and the export service.
     private readonly Lock _gate = new();
@@ -198,11 +200,14 @@ public sealed class EngineRuntime : IAsyncDisposable
         // SemaphoreSlim it already disposed and the second pass throws ObjectDisposedException.
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
             return;
+        // A running sweep can probe live session locks for seconds, and Workers.Dispose below would wait on it.
+        _hygieneCancellation.Cancel();
         await Documents.CloseAllAsync().ConfigureAwait(false);
         _hygieneTimer.Dispose();
         Recovery.Shutdown(); // stop the autosave timer before Workers below: it enqueues onto the pool
         Color.Dispose();
         Workers.Dispose();
+        _hygieneCancellation.Dispose();
         Accelerator?.Dispose();
         Scratch.Dispose();
         Store.Pool.Dispose();

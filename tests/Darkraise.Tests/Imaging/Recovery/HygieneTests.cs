@@ -375,4 +375,43 @@ public sealed class HygieneTests
             Directory.Delete(recDir, true);
         }
     }
+
+    // Every live session costs the sweep a retried probe, so a hundred of them keep one sweep busy for seconds.
+    // Disposing the engine must stop that sweep rather than wait out WorkerPool's join timeout behind it.
+    [Fact]
+    [Trait("Category", "Timing")]
+    public async Task DisposeAsync_DuringASlowStartupSweep_ReturnsPromptly()
+    {
+        string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-hyg-").FullName;
+        var held = new List<SessionLock>();
+        try
+        {
+            for (int i = 0; i < 100; i++)
+            {
+                string sessionDir = Directory.CreateDirectory(Path.Combine(recDir, $"live{i:D3}")).FullName;
+                held.Add(SessionLock.Acquire(Path.Combine(sessionDir, "session.lock")));
+            }
+            var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+                new EngineOptions
+                {
+                    WorkerThreads = 1,
+                    Gpu = GpuMode.Off,
+                    Recovery = new RecoveryOptions { RecoveryDirectory = recDir },
+                }
+            );
+            await Task.Delay(300, TestContext.Current.CancellationToken); // the startup sweep is now probing live locks
+
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            await e.DisposeAsync();
+            watch.Stop();
+
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"DisposeAsync took {watch.Elapsed.TotalMilliseconds:F0} ms");
+        }
+        finally
+        {
+            foreach (var sessionLock in held)
+                sessionLock.Dispose();
+            Directory.Delete(recDir, true);
+        }
+    }
 }
