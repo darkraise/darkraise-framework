@@ -328,7 +328,54 @@ internal static class WindowDialogDemos
             )
         );
 
+        stack.Add(
+            Section(
+                "Default and cancel buttons (a custom footer nominates the button Enter clicks and the one Esc clicks)",
+                """
+                var save = new Button { Text = "Save", Variant = ButtonVariant.Primary };
+                var discard = new Button { Text = "Discard", Variant = ButtonVariant.Secondary };
+                var footer = new LPC.Inline { Gap = LPC.StackGap.Sm, Justify = StackJustify.End };
+                footer.Add(discard);
+                footer.Add(save);
+                var dialog = new WindowDialog
+                {
+                    Title = "Rename project",
+                    Content = new TextBox { Text = "Untitled", Width = 320 },
+                    Buttons = null,
+                    Footer = footer,
+                    DefaultButton = save,
+                    CancelButton = discard,
+                };
+                save.Click += () => dialog.RequestClose(DialogResult.OK);
+                discard.Click += () => dialog.RequestClose(DialogResult.Cancel);
+                dialog.Show(owner);
+                """,
+                Row(Trigger("Custom footer with default and cancel", BuildDefaultCancelDialog))
+            )
+        );
+
         return stack;
+    }
+
+    private static WindowDialog BuildDefaultCancelDialog()
+    {
+        var save = new Button { Text = "Save", Variant = ButtonVariant.Primary };
+        var discard = new Button { Text = "Discard", Variant = ButtonVariant.Secondary };
+        var footer = new LPC.Inline { Gap = LPC.StackGap.Sm, Justify = StackJustify.End };
+        footer.Add(discard);
+        footer.Add(save);
+        var dialog = new WindowDialog
+        {
+            Title = "Rename project",
+            Content = new TextBox { Text = "Untitled", Width = 320 },
+            Buttons = null,
+            Footer = footer,
+            DefaultButton = save,
+            CancelButton = discard,
+        };
+        save.Click += () => dialog.RequestClose(DialogResult.OK);
+        discard.Click += () => dialog.RequestClose(DialogResult.Cancel);
+        return dialog;
     }
 
     private static Button TitleBarContentTrigger()

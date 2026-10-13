@@ -223,6 +223,30 @@ internal static class ModalDemos
 
         stack.Add(
             Section(
+                "Default action (Enter in either field saves; a number field commits its value first)",
+                """
+                var dialog = new ModalDialog { Title = "Resize canvas", TitleIcon = IconKind.Scaling };
+                var form = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
+                form.Add(new Field { Label = "Name", Input = new TextBox { Placeholder = "Canvas", Width = 320 } });
+                form.Add(new Field { Label = "Width", Input = new NumberInput { Value = 1920, Min = 1, Width = 160 } });
+                dialog.Content = form;
+                var cancel = new Button { Text = "Cancel", Variant = ButtonVariant.Outline };
+                var save = new Button { Text = "Save", Variant = ButtonVariant.Primary };
+                cancel.Click += () => dialog.IsOpen = false;
+                save.Click += () => dialog.IsOpen = false;
+                var footer = new LPC.Inline { Gap = LPC.StackGap.Sm, Justify = StackJustify.End };
+                footer.Add(cancel);
+                footer.Add(save);
+                dialog.Footer = footer;
+                dialog.DefaultButton = save;
+                dialog.IsOpen = true;
+                """,
+                Row(BuildModalDemo("Form with a default button", BuildDefaultActionDialog))
+            )
+        );
+
+        stack.Add(
+            Section(
                 "In context",
                 """
                 var card = new Card { Width = 360 };
@@ -1313,6 +1337,42 @@ internal static class ModalDemos
         );
         dialog.Content = body;
         dialog.Footer = DialogFooter(dialog, ("Later", ButtonVariant.Outline), ("Got it", ButtonVariant.Primary));
+        return dialog;
+    }
+
+    private static Control BuildDefaultActionDialog()
+    {
+        var dialog = new ModalDialog { Title = "Resize canvas", TitleIcon = IconKind.Scaling };
+        var form = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
+        form.Add(
+            new Field
+            {
+                Label = "Name",
+                Input = new TextBox { Placeholder = "Canvas", Width = 320 },
+            }
+        );
+        form.Add(
+            new Field
+            {
+                Label = "Width",
+                Input = new NumberInput
+                {
+                    Value = 1920,
+                    Min = 1,
+                    Width = 160,
+                },
+            }
+        );
+        dialog.Content = form;
+        var cancel = new Button { Text = "Cancel", Variant = ButtonVariant.Outline };
+        var save = new Button { Text = "Save", Variant = ButtonVariant.Primary };
+        cancel.Click += () => dialog.IsOpen = false;
+        save.Click += () => dialog.IsOpen = false;
+        var footer = new LPC.Inline { Gap = LPC.StackGap.Sm, Justify = StackJustify.End };
+        footer.Add(cancel);
+        footer.Add(save);
+        dialog.Footer = footer;
+        dialog.DefaultButton = save;
         return dialog;
     }
 
