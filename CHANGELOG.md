@@ -245,6 +245,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   host using `UseWindowsImaging()` sees no change.
 - `TriggerManager.Stop` called from an action running on the manager's own message thread
   (`TriggerOptions.UseThreadPool = false`) returns at once instead of waiting 5 s for itself.
+- `ApplicationSettings<T>` with no file path keeps `{AppName}.config` beside the executable
+  (`AppContext.BaseDirectory`) instead of the current working directory. While that file does not exist, an existing
+  `{AppName}.config` in the working directory is read as the starting settings and never changed; pass
+  `filePath: $"{AppDomain.CurrentDomain.FriendlyName}.config"` to keep the old location. A file that fails to parse is
+  copied to `{path}.corrupt-<UTC timestamp>` before defaults replace it.
+
+### Deprecated
+
+- `ApplicationSettings<T>` and `AddApplicationSettings`: use `AddSettings()` and `AddSettingsSection<T>()`
+  (`SettingsStore`), which default beside the executable, support a per-user folder and are NativeAOT safe. The file
+  format differs (one sectioned `settings.json`), so moving an existing file is a manual step.
 
 ### Removed
 

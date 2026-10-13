@@ -8,13 +8,18 @@ namespace Darkraise.Settings;
 /// </summary>
 public static class ApplicationSettingsRegistration
 {
+    internal const string ObsoleteMessage =
+        "ApplicationSettings<T> is superseded by SettingsStore: register AddSettings() and AddSettingsSection<T>(), which "
+        + "default beside the executable, support a per-user folder and are NativeAOT safe. The file format differs (one "
+        + "sectioned settings.json), so moving an existing file is a manual step.";
+
     /// <summary>
     /// Registers application settings as a singleton service.
     /// </summary>
     /// <typeparam name="TSettings">The settings type. Must have a parameterless constructor.</typeparam>
     /// <param name="registry">The service registry.</param>
     /// <param name="filePath">
-    /// Optional file path for the settings file. Defaults to "{AppName}.config".
+    /// Optional file path for the settings file. Defaults to <c>{AppName}.config</c> beside the executable (<c>AppContext.BaseDirectory</c>).
     /// </param>
     /// <returns>The registry for chaining.</returns>
     /// <remarks>
@@ -26,6 +31,7 @@ public static class ApplicationSettingsRegistration
     ///   <item><typeparamref name="TSettings"/> - The settings object directly</item>
     /// </list>
     /// </remarks>
+    [Obsolete(ObsoleteMessage)]
     public static IServiceRegistry AddApplicationSettings<TSettings>(this IServiceRegistry registry, string? filePath = null)
         where TSettings : class, new()
     {
@@ -48,13 +54,14 @@ public static class ApplicationSettingsRegistration
     /// <typeparam name="TSettings">The settings type.</typeparam>
     /// <param name="registry">The service registry.</param>
     /// <param name="filePath">
-    /// Optional file path for the settings file. Defaults to "{AppName}.config".
+    /// Optional file path for the settings file. Defaults to <c>{AppName}.config</c> beside the executable (<c>AppContext.BaseDirectory</c>).
     /// </param>
     /// <returns>The registry for chaining.</returns>
     /// <remarks>
     /// Uses reflection to invoke the <typeparamref name="TAppSettings"/> constructor when
     /// <paramref name="filePath"/> is non-null. Use the factory overload for NativeAOT compatibility.
     /// </remarks>
+    [Obsolete(ObsoleteMessage)]
     [RequiresUnreferencedCode(
         "Use the factory overload AddApplicationSettings<TAppSettings, TSettings>(registry, factory, filePath) for NativeAOT compatibility"
     )]
@@ -90,9 +97,10 @@ public static class ApplicationSettingsRegistration
     /// Factory delegate that receives the optional file path and returns the settings instance.
     /// </param>
     /// <param name="filePath">
-    /// Optional file path for the settings file. Defaults to "{AppName}.config".
+    /// Optional file path for the settings file. Defaults to <c>{AppName}.config</c> beside the executable (<c>AppContext.BaseDirectory</c>).
     /// </param>
     /// <returns>The registry for chaining.</returns>
+    [Obsolete(ObsoleteMessage)]
     public static IServiceRegistry AddApplicationSettings<TAppSettings, TSettings>(
         this IServiceRegistry registry,
         Func<string?, TAppSettings> factory,
@@ -119,6 +127,7 @@ public static class ApplicationSettingsRegistration
     /// <param name="registry">The service registry.</param>
     /// <param name="factory">Factory function to create the settings instance.</param>
     /// <returns>The registry for chaining.</returns>
+    [Obsolete(ObsoleteMessage)]
     public static IServiceRegistry AddApplicationSettings<TSettings>(
         this IServiceRegistry registry,
         Func<ApplicationSettings<TSettings>> factory

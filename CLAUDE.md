@@ -147,7 +147,7 @@ Modular .NET 10 framework. Zero third-party dependencies in core library, which 
 - **Net/** - Proxy rotation (`IProxyProvider`, `ProxyService`, built-in providers). Route tracing (`RouteTracer`). Ping watching (`PingWatcher`). DNS (`DnsHelper`). **Http/**: REST client (`IRestClient`, `RestClient`, `RestRequestBuilder` with fluent API), Auth (`Bearer/Basic/ApiKey`), Middleware, Retry (`RetryPolicy`, `BackoffStrategy`).
 - **Telegram/** - Bot API client (zero deps, uses `IRestClient`): `ITelegramBotClient`, `TelegramBotClient`. Models, Keyboards (`InlineKeyboardBuilder`), Polling (`UpdatePoller`), Commands (`CommandDispatcher`, `ICommandHandler`). DI: `AddTelegramBot()`.
 - **Git/** - `GitRepository`, `GitCommand`/`GitCommandExtensions`, `GitWorkingDirectory` (scan/clone).
-- **Settings/** - `IApplicationSettings<T>`, `ApplicationSettings<T>` (JSON persistence). DI: `AddApplicationSettings<T>()`.
+- **Settings/** - `SettingsStore` (one sectioned `settings.json`, AOT-safe), `IApplicationSettings<T>`. DI: `AddSettings()`, `AddSettingsSection<T>()`. `ApplicationSettings<T>` / `AddApplicationSettings<T>()` are obsolete.
 - **Jobs/** - Background job system: `IJob`, `IJobClient` (`EnqueueAsync`/`ScheduleAsync`/`AddRecurringAsync`/`ContinueWithAsync`), `IJobServer`, `IJobMonitor`. Cron: `CronExpression`. Storage: `IJobStorage`, `FileJobStorage`. Builder: `AddJobs()`.
 - **Games/SpaceRanger/** - Mod management (scan, compare, export), DAT file encryption/decryption. DI: `AddSpaceRanger()`.
 - **Mvvm/** - Shared, UI-framework-agnostic MVVM layer consumed by both WpfEx and Win32UI: `DarkraiseScreen` (lifecycle + `Resolve<T>`/`Logger`/`Dialog`/`IsBusy`), `IScreen`, `IConductor`, `OneActiveConductor`, `IApplicationContext`, `IUIDispatcher`, `RelayCommand`. Attributes: `[RootViewModel]`, `[ViewModel]`.
@@ -390,7 +390,8 @@ container.AddTelegramCommand<StartCommand>();
 ### Application Settings
 
 ```csharp
-container.AddApplicationSettings<MySettings>();  // or with custom path
+container.AddSettings(o => o.UserFolderName = "MyApp");  // omit for settings.json beside the executable
+container.AddSettingsSection<MySettings>();
 var settings = container.GetRequiredService<IApplicationSettings<MySettings>>();
 settings.Settings.ApiKey = "new-key";
 settings.Save();
