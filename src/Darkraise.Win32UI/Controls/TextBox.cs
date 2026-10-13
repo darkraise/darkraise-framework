@@ -77,9 +77,11 @@ public class TextBox : Control, IFrameTickable
     private bool _pendingBackspaceCharSwallow;
 
     /// <summary>
-    /// Set when the WM_KEYDOWN branch handled Enter, so the WM_CHAR that TranslateMessage queued for
-    /// the same keystroke is dropped instead of reaching the EDIT, which would beep. Cleared by the
-    /// character it swallows and by the next WM_KEYDOWN, so it never eats a later keystroke.
+    /// Armed before the Enter handlers run, because a nested message loop inside them dispatches the
+    /// queued WM_CHAR first, and cleared again when Enter turns out unhandled. The WM_CHAR that
+    /// TranslateMessage queued for the same keystroke is dropped instead of reaching the EDIT, which
+    /// would beep. Cleared by the character it swallows and by the next WM_KEYDOWN, so it never eats
+    /// a later keystroke.
     /// </summary>
     private bool _pendingEnterCharSwallow;
 
@@ -588,6 +590,7 @@ public class TextBox : Control, IFrameTickable
         if (!EnterSubmits(IsMultiline, SubmitOnEnter, shift, ctrl))
             return false;
 
+        _pendingEnterCharSwallow = true;
         bool submitted = false;
         bool gestureEnded = false;
         if (Submitted is { } submit)
@@ -601,8 +604,10 @@ public class TextBox : Control, IFrameTickable
             gestureEnded = IsDisposed || !ReferenceEquals(router?.FocusedControl, focusedBefore);
         }
         bool forwarded = (!submitted || (!SubmitConsumesEnter && !gestureEnded)) && HandleEnterKey();
-        _pendingEnterCharSwallow = submitted || forwarded;
-        return _pendingEnterCharSwallow;
+        bool handled = submitted || forwarded;
+        if (!handled)
+            _pendingEnterCharSwallow = false;
+        return handled;
     }
 
     /// <summary>Reads and clears the pending Enter-character swallow.</summary>

@@ -21,9 +21,11 @@ public class TextBoxEnterForwardingTests
     {
         public bool ShouldHandle = true;
         public readonly List<int> Keys = [];
+        public Action? DuringKey;
 
         protected internal override bool OnKeyDown(int keyCode)
         {
+            DuringKey?.Invoke();
             Keys.Add(keyCode);
             return ShouldHandle;
         }
@@ -174,6 +176,7 @@ public class TextBoxEnterForwardingTests
         var area = Focused(router, host, new Textarea());
 
         Assert.False(area.HandleEnterKeyDown(shift: false, ctrl: false));
+        Assert.False(area.TakePendingEnterCharSwallow());
         Assert.Empty(host.Keys);
 
         Assert.True(area.HandleEnterKeyDown(shift: false, ctrl: true));
@@ -189,6 +192,20 @@ public class TextBoxEnterForwardingTests
 
         Assert.True(box.SwallowsEnterChar(shift: false, ctrl: false));
         Assert.False(box.SwallowsEnterChar(shift: false, ctrl: false));
+    }
+
+    [Fact]
+    public void TheCharacterSwallow_IsArmedWhileTheForwardRuns()
+    {
+        var (router, host) = Host();
+        var box = Focused(router, host, new TextBox());
+        bool armed = false;
+        host.DuringKey = () => armed = box.TakePendingEnterCharSwallow();
+
+        Assert.True(box.HandleEnterKeyDown(shift: false, ctrl: false));
+
+        Assert.True(armed);
+        Assert.False(box.TakePendingEnterCharSwallow());
     }
 
     [Fact]
