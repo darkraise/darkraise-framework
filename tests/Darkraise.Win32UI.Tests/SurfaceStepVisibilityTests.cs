@@ -132,50 +132,52 @@ public class SurfaceStepVisibilityTests
                 $"{mode}/{palette}: hover on {level} is {hover:F3}:1 — below the {floor:F3}:1 sanctioned floor (§3.1 'one visible step')"
             );
 
-            // Press must stay distinguishable from hover, or §6's two states collapse into one.
-            // Exception: the top-of-ladder press step is BorderHover-as-fill (§171-172), and 11 of
-            // the 12 palettes AUTHOR light BorderHover to the same scale step as Surface3 (e.g.
-            // Slate sets both to 203,213,225 — ThemeManager.cs:559/563). On those, an overlay-hosted
-            // press is invisible. PRE-EXISTING and out of Wave 0's scope: Button hardcoded exactly
-            // this Surface3/BorderHover pair before the seam, so the seam preserves the behavior
-            // rather than causing it, and the fix is a palette-token decision, not a rung decision.
-            // Pinned by Light_TopOfLadderPress_CollidesWithHover_KnownPaletteDefect below — fix the
-            // palette and that test fails, telling you to drop this exception.
-            bool knownTopOfLadderCollision =
-                mode == AppTheme.Light && t.BorderHover == t.Surface3 && t.PressStepFor(level) == t.BorderHover;
-            if (knownTopOfLadderCollision)
-                continue;
-
+            // Press must be a step of its own past hover, or §6's two states collapse into one.
             double press = Contrast(t.HoverStepFor(level), t.PressStepFor(level));
-            Assert.True(press > 1.0, $"{mode}/{palette}: press on {level} equals its hover fill — no press feedback (§6)");
+            Assert.True(
+                press >= floor,
+                $"{mode}/{palette}: press on {level} is {press:F3}:1 from its hover fill — below the {floor:F3}:1 floor (§6)"
+            );
         }
     }
 
     /// <summary>
-    /// Characterization, NOT approval: 11 of the 12 built-in palettes author light-mode
-    /// <c>BorderHover</c> to the same value as <c>Surface3</c>, which collapses §171-172's
-    /// top-of-ladder press step (BorderHover-as-fill) into the <c>Surface3</c> hover — an
-    /// overlay-hosted control shows no press feedback in light mode. Pre-existing (Button hardcoded
-    /// the same pair before Task 8.3's seam) and reported rather than fixed in Wave 0: correcting it
-    /// means moving a palette token, which is a design decision with its own blast radius, and the
-    /// suite already treats border/surface collisions as bugs elsewhere (SurfaceLadderInvariantTests
-    /// records a previously-fixed "Border == Surface3 dark" collision of exactly this class).
-    /// When the palette is fixed, this test fails — delete it and drop the matching exception in
-    /// <see cref="AssertSteps"/>.
+    /// A <c>Surface3</c> host, or a control resting on a <c>Surface3</c> fill, has no ladder token
+    /// left above it, yet still owes a visible hover and a distinct press.
     /// </summary>
-    [Fact]
-    public void Light_TopOfLadderPress_CollidesWithHover_KnownPaletteDefect()
+    [Theory]
+    [MemberData(nameof(AllPalettes))]
+    public void Surface3Host_HoverAndPress_AreStepsOfTheirOwn(SurfacePalette palette)
     {
-        var colliding = new List<SurfacePalette>();
-        foreach (var palette in BuiltInPalettes)
+        double floor = SanctionedFloor();
+        foreach (var mode in new[] { AppTheme.Dark, AppTheme.Light })
         {
-            ThemeManager.Initialize(AppTheme.Light, surface: palette);
-            if (ThemeManager.Current.BorderHover == ThemeManager.Current.Surface3)
-                colliding.Add(palette);
-        }
+            ThemeManager.Initialize(mode, surface: palette);
+            var t = ThemeManager.Current;
+            var hoverFill = t.HoverStepFor(SurfaceLevel.Surface3);
+            var pressFill = t.PressStepFor(SurfaceLevel.Surface3);
 
-        Assert.Equal(11, colliding.Count);
-        Assert.DoesNotContain(SurfacePalette.Neutral, colliding); // the one palette that authors them apart
+            double hover = Contrast(t.Surface3, hoverFill);
+            double press = Contrast(hoverFill, pressFill);
+            Assert.True(hover >= floor, $"{mode}/{palette}: hover on Surface3 is {hover:F3}:1 — below the {floor:F3}:1 floor");
+            Assert.True(press >= floor, $"{mode}/{palette}: press on Surface3 is {press:F3}:1 from its hover fill");
+            Assert.Equal(hoverFill, t.HoverStepFor(SurfaceLevel.Base, restFill: SurfaceLevel.Surface3));
+            Assert.Equal(pressFill, t.PressStepFor(SurfaceLevel.Base, restFill: SurfaceLevel.Surface3));
+        }
+    }
+
+    /// <summary>
+    /// Where <c>BorderHover</c> already reads as a step past <c>Surface3</c>, it stays the
+    /// top-of-ladder press fill: every dark palette, so the dark overlay press is what it always was.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(AllPalettes))]
+    public void Dark_OverlayPress_IsStillBorderHover(SurfacePalette palette)
+    {
+        ThemeManager.Initialize(AppTheme.Dark, surface: palette);
+        var t = ThemeManager.Current;
+
+        Assert.Equal(t.BorderHover, t.PressStepFor(SurfaceLevel.Overlay));
     }
 
     /// <summary>

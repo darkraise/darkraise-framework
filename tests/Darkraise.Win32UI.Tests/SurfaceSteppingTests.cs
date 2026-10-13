@@ -8,7 +8,7 @@ using Xunit;
 /// <summary>
 /// Task 8.3 Wave 0 (S1): the §3.1/§6 ladder encoded by <see cref="SurfaceStepping"/> — hover is
 /// one visible step above the host surface, press one further, and the top-of-ladder press is
-/// BorderHover used as a fill (design-system.md:171-172).
+/// BorderHover used as a fill (design-system.md §3.6).
 /// </summary>
 [Collection("ThemeManager")]
 public class SurfaceSteppingTests
@@ -48,17 +48,17 @@ public class SurfaceSteppingTests
     [InlineData(SurfaceLevel.Surface2)]
     public void OverlayFamilyHost_HoverS3_PressBorderHover(SurfaceLevel host)
     {
-        // §3.1's overlay-hover rule + the :171 top-of-ladder press rule. Surface2 rides the same
+        // §3.1's overlay-hover rule + §3.6's top-of-ladder press rule. Surface2 rides the same
         // rung: it is itself a host in places like the DataGrid header, where a Surface2 wash vanishes.
         Assert.Equal(T.Surface3, T.HoverStepFor(host));
         Assert.Equal(T.BorderHover, T.PressStepFor(host));
     }
 
     [Fact]
-    public void Surface3Host_CapsAtBorderHover()
+    public void Surface3Host_HoversToBorderHover_AndPressesOneStepPastIt()
     {
         Assert.Equal(T.BorderHover, T.HoverStepFor(SurfaceLevel.Surface3));
-        Assert.Equal(T.BorderHover, T.PressStepFor(SurfaceLevel.Surface3));
+        Assert.NotEqual(T.BorderHover, T.PressStepFor(SurfaceLevel.Surface3));
     }
 
     [Fact]

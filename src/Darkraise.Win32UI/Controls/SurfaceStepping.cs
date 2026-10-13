@@ -6,7 +6,8 @@ using Darkraise.Win32UI.Theming;
 /// <summary>
 /// The §3.1/§6 host-relative state-step ladder: hover = one visible surface step above the host
 /// surface, press = one further step, and at the top of the ladder (hover already at
-/// <c>Surface3</c>) the press step is <c>BorderHover</c> used as a fill (design-system.md:171-172).
+/// <c>Surface3</c>) the press step is <c>BorderHover</c> used as a fill wherever it reads as a step
+/// past <c>Surface3</c>, else the ladder's own last step applied once more (design-system.md §3.6).
 /// Controls resolve their host via <see cref="Control.HostSurface"/> and take the steps from
 /// here instead of hardcoding one host's recipe.
 /// </summary>
@@ -75,7 +76,35 @@ public static class SurfaceStepping
             <= 1 => tokens.Surface1,
             2 => tokens.Surface2,
             3 => tokens.Surface3,
-            // Above the ladder: BorderHover as a fill — capped, the ladder has nothing higher.
-            _ => tokens.BorderHover,
+            4 => FirstStepAboveLadder(tokens),
+            _ => OneLadderStepPast(tokens, FirstStepAboveLadder(tokens)),
         };
+
+    // A step that does not clear this is not a step: the weakest one §3.1 sanctions anywhere in the
+    // built-in family measures 1.0416:1 (SurfaceStepVisibilityTests.SanctionedFloor).
+    private const double MinStepContrast = 1.04;
+
+    // Above the ladder the fill is BorderHover, but only where it reads as a step: 11 of the 12
+    // built-in light palettes author it to the same value as Surface3, which left an overlay-hosted
+    // press identical to its hover. There the ladder is continued by its own last step instead.
+    private static Color FirstStepAboveLadder(ThemeTokens tokens)
+    {
+        double contrast = ColorHelper.GetContrastRatio(
+            ColorHelper.GetLuminance(tokens.Surface3),
+            ColorHelper.GetLuminance(tokens.BorderHover)
+        );
+        return contrast >= MinStepContrast ? tokens.BorderHover : OneLadderStepPast(tokens, tokens.Surface3);
+    }
+
+    // The Surface2-to-Surface3 difference applied once more: darker in light mode, lighter in dark,
+    // by a step the palette itself already uses.
+    private static Color OneLadderStepPast(ThemeTokens tokens, Color from) =>
+        new(
+            StepChannel(from.R, tokens.Surface2.R, tokens.Surface3.R),
+            StepChannel(from.G, tokens.Surface2.G, tokens.Surface3.G),
+            StepChannel(from.B, tokens.Surface2.B, tokens.Surface3.B)
+        );
+
+    private static byte StepChannel(byte from, byte surface2, byte surface3) =>
+        (byte)Math.Clamp(from + (surface3 - surface2), 0, 255);
 }
