@@ -587,8 +587,8 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
         }
     }
 
-    /// <summary>The footer's primary button. Carries the busy spinner, and is the Enter target once
-    /// the dialog key-routing work lands.</summary>
+    /// <summary>The footer's primary button. An Enter that no focused control claims clicks it, and
+    /// it carries the busy spinner.</summary>
     public Button? DefaultButton { get; set; }
 
     /// <summary>Close unconditionally with <paramref name="result"/>, without raising
@@ -930,6 +930,19 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
         if (keyCode == 0x1B && CanEscapeClose()) // VK_ESCAPE
         {
             RequestClose(DialogResult.Cancel);
+            return true;
+        }
+        // Button.OnClick guards only its own busy flag, so a disabled or hidden default must be
+        // refused here: AlertDialog-style validation disables the button it would otherwise fire.
+        if (
+            keyCode == 0x0D // VK_RETURN
+            && IsOpen
+            && !_closePending
+            && !IsBusy
+            && DefaultButton is { Enabled: true, Visible: true } defaultButton
+        )
+        {
+            defaultButton.OnClick();
             return true;
         }
         return false;
