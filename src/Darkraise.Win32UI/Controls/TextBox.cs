@@ -23,6 +23,10 @@ public class TextBox : Control, IFrameTickable
     private const int VkControl = 0x11;
     private const int VkShift = 0x10;
 
+    /// <summary>Ctrl+Enter's WM_CHAR payload: TranslateMessage maps Enter with Ctrl held to a line
+    /// feed, not a carriage return.</summary>
+    private const int VkLineFeed = 0x0A;
+
     /// <summary>Ctrl+V's WM_CHAR payload — TranslateMessage maps the V key with Ctrl held to the ASCII
     /// SYN control code instead of 'v', which is how the EDIT's own default WM_CHAR handler recognizes
     /// a paste request (there is no separate WM_KEYDOWN-level signal for it).</summary>
@@ -71,6 +75,13 @@ public class TextBox : Control, IFrameTickable
     /// it and this never fires for any consumer besides one that just consumed Backspace itself.
     /// </summary>
     private bool _pendingBackspaceCharSwallow;
+
+    /// <summary>
+    /// Set when the WM_KEYDOWN branch handled Enter, so the WM_CHAR that TranslateMessage queued for
+    /// the same keystroke is dropped instead of reaching the EDIT, which would beep. Cleared by the
+    /// character it swallows and by the next WM_KEYDOWN, so it never eats a later keystroke.
+    /// </summary>
+    private bool _pendingEnterCharSwallow;
 
     /// <summary>
     /// Optional hook consulted by the WM_PASTE and Ctrl+V (WM_CHAR 0x16) branches of
@@ -170,17 +181,12 @@ public class TextBox : Control, IFrameTickable
         else if (msg == NativeConstants.WM_KEYDOWN && _editInstances.TryGetValue(hWnd, out var owner))
         {
             (owner.OwnerWindow ?? owner.FindOwnerWindow())?.InputRouter?.DisarmAlt();
+            owner._pendingEnterCharSwallow = false;
             int vk = (int)wParam;
             if (vk == VkReturn)
             {
-                bool shift = InputState.IsKeyDown(VkShift);
-                bool ctrl = InputState.IsKeyDown(VkControl);
-                if (EnterSubmits(owner.IsMultiline, owner.SubmitOnEnter, shift, ctrl) && owner.Submitted is { } submit)
-                {
-                    owner.SyncAndInvalidate();
-                    submit();
+                if (owner.HandleEnterKeyDown(InputState.IsKeyDown(VkShift), InputState.IsKeyDown(VkControl)))
                     return IntPtr.Zero;
-                }
             }
             else if (vk == VkEscape && owner.HandleEscapeKey())
             {
@@ -217,10 +223,12 @@ public class TextBox : Control, IFrameTickable
             int ch = (int)wParam;
             if (ch == VkReturn)
             {
-                bool shift = InputState.IsKeyDown(VkShift);
-                bool ctrl = InputState.IsKeyDown(VkControl);
-                if (EnterSubmits(charOwner.IsMultiline, charOwner.SubmitOnEnter, shift, ctrl) && charOwner.Submitted is not null)
+                if (charOwner.SwallowsEnterChar(InputState.IsKeyDown(VkShift), InputState.IsKeyDown(VkControl)))
                     return IntPtr.Zero;
+            }
+            else if (ch == VkLineFeed && charOwner.TakePendingEnterCharSwallow())
+            {
+                return IntPtr.Zero;
             }
             else if (ch == VkEscape && charOwner.Cancelled is not null)
             {
@@ -558,6 +566,56 @@ public class TextBox : Control, IFrameTickable
 
     /// <summary>Test seam: invoke <see cref="FocusLost"/> without a live window, for hosts that commit on blur.</summary>
     internal void RaiseFocusLostForTest() => FocusLost?.Invoke();
+
+    /// <summary>
+    /// Whether a wired <see cref="Submitted"/> consumes Enter (the default) or commits and lets the
+    /// key continue to the enclosing dialog's default action. Set false on a field whose handler
+    /// only commits its own value.
+    /// </summary>
+    public bool SubmitConsumesEnter { get; set; } = true;
+
+    /// <summary>Forwards Enter to the owner window's <see cref="InputRouter.HandleEnter"/>, starting
+    /// at this control, the way <see cref="HandleEscapeKey"/> forwards Escape.</summary>
+    internal bool HandleEnterKey() => (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.HandleEnter(this) == true;
+
+    /// <summary>
+    /// VK_RETURN branch of <see cref="EditSubclassProc"/>, extracted like <see cref="HandleEscapeKey"/>
+    /// so it runs without a live EDIT. Returns whether the key was handled; false leaves it to the
+    /// EDIT, which inserts a newline in a multi-line field.
+    /// </summary>
+    internal bool HandleEnterKeyDown(bool shift, bool ctrl)
+    {
+        if (!EnterSubmits(IsMultiline, SubmitOnEnter, shift, ctrl))
+            return false;
+
+        bool submitted = false;
+        bool gestureEnded = false;
+        if (Submitted is { } submit)
+        {
+            var router = (OwnerWindow ?? FindOwnerWindow())?.InputRouter;
+            var focusedBefore = router?.FocusedControl;
+            SyncAndInvalidate();
+            submit();
+            submitted = true;
+            // A handler that disposed this box or moved focus has finished the gesture.
+            gestureEnded = IsDisposed || !ReferenceEquals(router?.FocusedControl, focusedBefore);
+        }
+        bool forwarded = (!submitted || (!SubmitConsumesEnter && !gestureEnded)) && HandleEnterKey();
+        _pendingEnterCharSwallow = submitted || forwarded;
+        return _pendingEnterCharSwallow;
+    }
+
+    /// <summary>Reads and clears the pending Enter-character swallow.</summary>
+    internal bool TakePendingEnterCharSwallow()
+    {
+        bool pending = _pendingEnterCharSwallow;
+        _pendingEnterCharSwallow = false;
+        return pending;
+    }
+
+    /// <summary>Whether the WM_CHAR carriage return paired with an Enter key-down is dropped.</summary>
+    internal bool SwallowsEnterChar(bool shift, bool ctrl) =>
+        TakePendingEnterCharSwallow() || (EnterSubmits(IsMultiline, SubmitOnEnter, shift, ctrl) && Submitted is not null);
 
     /// <summary>
     /// VK_ESCAPE branch of <see cref="EditSubclassProc"/>, extracted so this is exercisable without

@@ -101,6 +101,7 @@ public class DataGridNumberEditTests
         Assert.Null(grid.InlineEditorForTest); // no plain-TextBox path for Number
         Assert.True(grid.EditorHostForTest is { IsOpen: true });
         Assert.Same(editor, grid.EditorHostForTest!.Editor); // composite branch — the host renders it
+        Assert.True(editor!.SubmitConsumesEnter); // the grid's handler ends the edit: Enter stops there
     }
 
     [Fact]

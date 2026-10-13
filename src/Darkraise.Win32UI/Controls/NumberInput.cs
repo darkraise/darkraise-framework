@@ -30,7 +30,9 @@ public class NumberInput : Panel, IScrollable
         var dock = new DockLayout();
         Layout = dock;
 
-        _input = new TextBox { Flat = true }; // the wrapper owns the border; the field is chromeless
+        // The wrapper owns the border; the field is chromeless. Its Submitted wiring below only
+        // commits the value, so Enter continues to the enclosing dialog's default action.
+        _input = new TextBox { Flat = true, SubmitConsumesEnter = false };
 
         // Add the stepper first so the Right dock claims its 28px before the field fills the rest.
         _stepper = new NumberInputStepper { Width = StepperWidth };
@@ -184,6 +186,17 @@ public class NumberInput : Panel, IScrollable
         if (Parse is { } parse)
             return parse(text);
         return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : null;
+    }
+
+    /// <summary>
+    /// Whether Enter stops at this field once its value is committed. False by default: the commit is
+    /// the field's own bookkeeping, so Enter goes on to the enclosing dialog's default action. Set
+    /// true when a <see cref="Submitted"/> handler is the whole action.
+    /// </summary>
+    public bool SubmitConsumesEnter
+    {
+        get => _input.SubmitConsumesEnter;
+        set => _input.SubmitConsumesEnter = value;
     }
 
     /// <summary>Raised when the user presses Enter in the field (forwarded from the inner text box).</summary>
