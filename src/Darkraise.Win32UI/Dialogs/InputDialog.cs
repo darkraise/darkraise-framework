@@ -26,8 +26,8 @@ internal static class InputDialog
             Buttons = DialogButtons.OKCancel,
         };
 
-        // The text box holds OS focus in its native EDIT, so Enter and Esc typed there never reach the
-        // dialog's own key handling. RequestClose keeps Closing, Dismissible and IsBusy in force.
+        // Wired here so both keys close the dialog in one step with a known result. RequestClose
+        // keeps Closing, Dismissible and IsBusy in force.
         input.Submitted += () => dialog.RequestClose(DialogResult.OK);
         input.Cancelled += () => dialog.RequestClose(DialogResult.Cancel);
         return new Parts(dialog, input);

@@ -1062,8 +1062,8 @@ internal sealed class FileBrowserView : ContainerControl
     private Panel BuildNameRow(string? defaultName)
     {
         _nameBox = new TextBox { Placeholder = "File name", Text = defaultName ?? "" };
-        // The name box holds OS focus in its native EDIT, so a WindowDialog host never sees Enter or Esc
-        // typed here; the box's own events carry them.
+        // Enter here confirms the typed name and Esc cancels the picker; the hosting dialog nominates
+        // no default button, so neither key is left to it.
         _nameBox.Submitted += Confirm;
         _nameBox.Cancelled += () => Cancelled?.Invoke();
 
