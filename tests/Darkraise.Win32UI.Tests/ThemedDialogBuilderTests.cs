@@ -11,10 +11,9 @@ public class ThemedDialogBuilderTests
 {
     public ThemedDialogBuilderTests() => ThemeManager.Initialize();
 
-    // The premise the prompt's wiring rests on: Esc typed into a focused text box bubbles through the
-    // control tree and never reaches WindowDialog's own key handling, so a bare dialog stays open.
+    // Escape a focused text box does not claim bubbles to the dialog, which closes with Cancel.
     [Fact]
-    public void ABareWindowDialog_IgnoresEnterAndEscapeFromAFocusedTextBox()
+    public void ABareWindowDialog_ClosesWithCancelOnEscapeFromAFocusedTextBox()
     {
         var box = new TextBox();
         var dialog = new WindowDialog
@@ -26,12 +25,10 @@ public class ThemedDialogBuilderTests
         var router = new InputRouter(dialog);
         dialog.SetInputRouterForTest(router);
         router.SetFocus(box, focusVisible: true);
-        bool closed = false;
-        dialog.Closed += _ => closed = true;
 
-        box.RaiseSubmittedForTest(); // records the absence of a route: with no subscriber, Enter reaches nothing
-        Assert.False(box.HandleEscapeKey()); // bubbles the control tree, never reaches the dialog
-        Assert.False(closed);
+        Assert.True(box.HandleEscapeKey());
+
+        Assert.Equal(DialogResult.Cancel, dialog.Result);
     }
 
     [Theory]

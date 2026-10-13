@@ -280,10 +280,15 @@ public class WindowDialog : Window, IFrameTickable
         }
     }
 
-    /// <summary>The primary button of a caller-supplied <see cref="Footer"/>. It carries the busy
-    /// spinner that a preset's own default button gets for free. Its Enter semantics are added by the
-    /// dialog key-routing work; here it is the spinner target only.</summary>
+    /// <summary>The primary button of a caller-supplied <see cref="Footer"/>. An Enter that no focused
+    /// control claims clicks it, and it carries the busy spinner that a preset's own default button
+    /// gets for free.</summary>
     public Button? DefaultButton { get; set; }
+
+    /// <summary>The safe-exit button of a caller-supplied <see cref="Footer"/>. An Escape that no
+    /// focused control or open overlay claims clicks it when the dialog is <see cref="Dismissible"/>;
+    /// without one, Escape asks to close with <see cref="DialogResult.Cancel"/>.</summary>
+    public Button? CancelButton { get; set; }
 
     private bool _isBusy;
     private Button? _defaultButton;
@@ -995,26 +1000,47 @@ public class WindowDialog : Window, IFrameTickable
         _tcs?.TrySetResult(result);
     }
 
-    internal override IntPtr HandleMessage(uint msg, nint wParam, IntPtr lParam)
+    /// <summary>
+    /// The dialog's own Enter and Escape. The router reaches this only after the focused control and
+    /// any open overlay declined the key, so a focused Cancel button keeps its Enter and an open
+    /// dropdown keeps its Escape.
+    /// </summary>
+    protected internal override bool OnKeyDown(int keyCode)
     {
-        if (msg == NativeConstants.WM_KEYDOWN && !IsBusy) // busy suspends both keyboard close paths
+        if (base.OnKeyDown(keyCode))
+            return true;
+        // A Submitted handler can close the dialog and still forward its Enter; the posted WM_CLOSE
+        // has not arrived yet, so a pending close must not click the default button a second time.
+        if (IsBusy || _closed || _closePending)
+            return false;
+
+        if (keyCode == VirtualKeys.Return)
         {
-            int vk = (int)wParam;
-            // These arms still pre-empt the focused control — the dialog key-routing work removes
-            // that — but a close they trigger must ask like every other one, or a Closing handler
-            // would gate the buttons and the X while Escape discarded silently.
-            if (vk == 0x1B && Dismissible) // VK_ESCAPE
+            // Button.OnClick guards only its own busy flag: the Enabled and Visible checks that make
+            // a disabled button unclickable live in focus traversal and the pointer path.
+            if (DefaultButton is { Enabled: true, Visible: true } defaultButton)
             {
-                RequestClose(CancelResult);
-                return IntPtr.Zero;
+                defaultButton.OnClick();
+                return true;
             }
-            if (vk == 0x0D && DefaultResult != DialogResult.None) // VK_RETURN
-            {
-                RequestClose(DefaultResult);
-                return IntPtr.Zero;
-            }
+            return DefaultResult != DialogResult.None && RequestClose(DefaultResult);
         }
 
+        if (keyCode == VirtualKeys.Escape && Dismissible)
+        {
+            if (CancelButton is { Enabled: true, Visible: true } cancelButton)
+            {
+                cancelButton.OnClick();
+                return true;
+            }
+            return RequestClose(CancelResult);
+        }
+
+        return false;
+    }
+
+    internal override IntPtr HandleMessage(uint msg, nint wParam, IntPtr lParam)
+    {
         if (msg == NativeConstants.WM_CLOSE)
         {
             // Block Alt+F4/X on a non-dismissible dialog, and every X-path while busy (the close

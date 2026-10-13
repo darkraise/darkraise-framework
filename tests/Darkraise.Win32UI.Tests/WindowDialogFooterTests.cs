@@ -1,6 +1,7 @@
 using System.Linq;
 using Darkraise.Dialogs;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -250,8 +251,10 @@ public class WindowDialogFooterTests
     public void ACustomFooterMakesButtonsInertForKeys()
     {
         var dialog = new WindowDialog { Buttons = DialogButtons.OKCancel, Footer = new Panel() };
+        var router = new InputRouter(dialog);
+        dialog.SetInputRouterForTest(router);
 
-        dialog.HandleMessage(Darkraise.Win32UI.Core.NativeConstants.WM_KEYDOWN, (System.IntPtr)0x0D, System.IntPtr.Zero);
+        router.HandleKeyDown(0x0D);
 
         // Footer already wins visually; it must win for the keys too, or Enter closes past the
         // custom row with a result none of its buttons chose.
@@ -262,8 +265,10 @@ public class WindowDialogFooterTests
     public void EscapeMapsToCancelOnEveryPreset()
     {
         var dialog = new WindowDialog { Buttons = DialogButtons.OK };
+        var router = new InputRouter(dialog);
+        dialog.SetInputRouterForTest(router);
 
-        dialog.HandleMessage(Darkraise.Win32UI.Core.NativeConstants.WM_KEYDOWN, (System.IntPtr)0x1B, System.IntPtr.Zero);
+        router.HandleKeyDown(0x1B);
 
         // modals.md: "Esc triggers Cancel/No/close (maps to DialogResult.Cancel)".
         Assert.Equal(DialogResult.Cancel, dialog.Result);
