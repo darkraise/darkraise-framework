@@ -369,3 +369,140 @@ write, in the same form. Everything below was settled while reading source; it c
 - **Task 15.** README: new intro, `## A minimal host` (spec section 6.4), `## The baseline`, `## Features` (spec 3.4
   tables), `## Menus` (spec 5.4 table), a breaking-change note, then the existing Namespaces table and the unchanged
   later sections. Final gates are spec section 12's seven items; the core and Win32UI suites run in the background.
+
+## Addendum 2, 2026-10-13 third session (plan draft: Tasks 1 to 9 written)
+
+Tasks 3 to 9 are now in the plan in full. Tasks 10 to 15 remain. Every fact below was read from source this
+session (framework `bce9c675`, darkfoto `d2d8b339`, modder `5a0efe91`); write the tasks from it and do not re-read
+the files. The plan ends with a DRAFT comment: replace it with Tasks 10 to 15.
+
+### Small things Tasks 3 to 9 settled (check them in the self-review)
+
+- `ToolManager.OptionsFor` returns null for a tool the features leave out. The `[ToolId.Move]` line leaves the
+  `_options` initializer in Task 6 and is set in `ToolSelection(features)`.
+- Task 5 uses `new FakeEditorSettingsStore()` twice in `PanelRegionTests.cs` (the Assumptions bullet says "one use":
+  reword it to "uses"). Task 10 renames them.
+- Task 4 Step 5 is a build-only check for missed readers; Task 7 Step 2 fails at run time, not at build time.
+- Codex gate, 2026-10-13: `usable=false reason=plugin-not-enabled source=probe`. No Executor lines.
+- Tasks 3 to 9 were written from a full read of `ImageEditorWorkspace.cs`; their replaced snippets are quoted
+  from it, but none of their code has been compiled. The plan review should check the snippets against the file.
+
+### Task 10 (hosting helpers), verified
+
+- `EditorHost.cs` usings today: `Darkraise.Imaging.Develop`, `Darkraise.Win32UI.Controls`. `ForWindow` adds
+  `Darkraise.Win32UI.Core` (`MessageLoop.BeginInvoke(Action)`) and `Darkraise.Win32UI.Dialogs` (`ThemedDialogs`,
+  `FileDialogs`). Body: `Settings = settings`, `ReportError = message => ThemedDialogs.Error(message)`,
+  `ReportWarning = message => ThemedDialogs.Warning(message)`, `PickExportPath = (suggestedName, filter, ct) =>
+  FileDialogs.SaveFileAsync(window, filter, initialDir: null, defaultName: suggestedName, cancellationToken: ct)`,
+  `DialogHost = () => window`, `PerformLayout = window.PerformLayout`, `FocusedControl = () => window.FocusedControl`,
+  `IsModalOpen = () => window.Children.OfType<ModalDialog>().Any(d => d.IsOpen)`, `Post = MessageLoop.BeginInvoke`;
+  both arguments null-checked.
+- `ClipboardService.cs` already has `using Darkraise.Imaging;` and `using Darkraise.Imaging.Editor.Ports;`.
+  `ClipboardInterop(Func<IntPtr> ownerWindow)` and `ClipboardCodecAdapter(EngineRuntime engine)` are primary
+  constructors that touch nothing, so `Create(engine, () => IntPtr.Zero)` is safe in a test.
+- `FakeEditorSettingsStore` (25 lines, `Testing/Fakes`) is the body to move. Users to rename: `EditorTestHost.cs`
+  (constructor parameter type and the `Settings` property), `ImageEditorSessionTests.cs` (`BareHost`),
+  `PanelRegionTests.cs` (two, from Task 5). `EditorTestHost` keeps `using …Testing.Fakes` for its other fakes.
+- Tests (`HostingHelpersTests.cs`): `using var window = new Window();` creates no handle; assert `Settings`,
+  `DialogHost()` same, the delegates not null, `FocusedControl()` null, `IsModalOpen()` false. Never call
+  `ReportError`, `ReportWarning`, `PickExportPath`, `Post` or `PerformLayout` (a dialog or a handle). Store test:
+  defaults, `Update`, one `Changed`. `ClipboardService.Create` test over `TestEngines.Create(new EngineOptions {
+  WorkerThreads = 2, Gpu = GpuMode.Off })`, plus the two null arguments.
+
+### Task 11 (baseline journey), verified
+
+- `CropToolController.PointerDown`: with no handle hit and `HasGesture` false it sets `DrawNew`; `LastOperation` is
+  a property set by the commit Enter starts; `CanvasControl.HandleKeyDown(int)` is internal and returns bool (0x0D).
+  `FlattenedImage(SizeI Size, byte[] Rgba)` is in `Darkraise.Imaging.Formats.Export`; `IExportPort
+  .FlattenToRgba8Async(CancellationToken ct = default)`.
+- Test, added to `BaselineSessionTests.cs`: None host; `Rail.Slots.Count` 4, `Panels.Pane.Visible` false, both
+  rulers invisible, `EditorMenus.Build(workspace, _ => null)` texts Edit, Image, View; open the fixture (canvas
+  256 x 256); `TryHandleKey("C")`, await `Shortcuts.LastInvocation`; mouse down at `View.DocumentToScreen((64,
+  64))`, move and up at `((192, 160))` (round to int); `Assert.True(Canvas.HandleKeyDown(0x0D))`; await
+  `LastOperation`; poll until `Surface.CanvasSize != new SizeI(256, 256)`, assert both sides smaller; Undo, poll
+  back to 256 x 256; set `ClipboardTransport.Paths`, Paste, poll `LayersModelForTest.Rows.Count == 2`;
+  `FlattenToRgba8Async(ct)` size 256 x 256 and `Rgba.Length == 256 * 256 * 4`; `Assert.Empty(h.Errors)`. It is a
+  test-only task: it passes on first run or the implementer reports.
+
+### Task 12 (darkfoto), verified
+
+- darkfoto is on `fix/codec-comment`, clean, `git log --oneline main..fix/codec-comment` prints `d2d8b339`; there
+  is no `feat/editor-features` branch there. Solution `darkfoto.sln`; `.csharpierrc.json` and
+  `build/verify-format.ps1` exist.
+- `src/Darkfoto.App/Shell/ShellWindowBuilder.cs`: `new EditorSessionOptions { Clipboard = shell.Clipboard,
+  DevelopPresets = shell.DevelopPresets, }` (the only construction site in darkfoto): add `Features =
+  EditorFeatures.All,`. It exposes `QuickMask => Workspace.QuickMask` and `ColorPanelAttachment`, both fine with All.
+- `src/Darkfoto.App/Shell/MenuBarBuilder.cs`: `new EditorMenuSource(dispatcher, context.ShortcutText,
+  context.IsChecked, context.CommandLabel)` becomes `(dispatcher, context.ShortcutText, EditorFeatures.All,
+  context.IsChecked, context.CommandLabel)`; its class summary says "Edit, Image, Layer, Select, Filter and View".
+- `tests/Darkfoto.App.Tests/Shell/MenuBarTests.cs`: `TopLevelMenus_AreTheNineDocTwelveNames_InOrder` lists
+  File, Edit, Image, Layer, Select, Filter, View, Window, Help (rename to Eight, drop Filter); delete
+  `FilterMenu_FirstRow_IsPresentButUnbound`. `Menu_FirstRow_BindsTheExpectedCommand` and the Quick Mask test stay.
+- `tests/Darkfoto.App.Tests/Shell/ShellWindowBuilderTests.cs`: `DistortAndPerspective_SitAboveTheRotateRowsInLayerTransform`
+  uses `BuildShellWithOneRow(window, shell, MaskTestRow(hasMask: false, isRaster: true))` and
+  `built.Menu.Items.Single(i => i.Text == "Layer").Children.Single(c => c.Text == "Transform")`. Rewrite as
+  `DistortAndPerspective_FollowFreeTransformInEdit`: in Edit's children texts, Distort is at Free Transform + 1 and
+  Perspective at + 2, Distort is enabled, and Layer ▸ Transform holds neither. `Build_NoEnabledMenuRow_…` and
+  `Build_EveryRowTheLateRegistrarsOwn_…` need no change.
+- `docs/shortcuts.md`: the two bullets `Layer ▸ Transform ▸ Distort` and `Layer ▸ Transform ▸ Perspective`.
+- Build and suite commands: `plans/2026-10-08-imaging-4-1-moves.md` line 31 (build filter) and lines 36 to 49 (the
+  `app-sequence.sh` loop and its two known flakes). Copy them into the task.
+
+### Task 13 (capture settle), verified
+
+- `CaptureHarness.RunCell` has `ScheduleAfter(240, () => {…})` (the only 240); the constructor reads its other
+  `DRUI_CAPTURE_*` variables. `tools/capture.sh`: variables on the line `PRESETS="default"; MODES="dark"; …`, the
+  `case`, the Options comment on line 10, and the environment prefix `DRUI_CAPTURE_PAGES="$PAGE_CSV"
+  DRUI_RADIUS="$RADIUS" \`. Page labels are joined with commas, so a label must hold none.
+
+### Task 14 (demo), verified
+
+- `samples/Darkraise.Win32UIDemo/ComponentDemos.cs` is in the sample's root (not `Demos/`): `Entry(Name, Icon,
+  Build, Category = "Components")`, private `InCategory`, `Page`, both `Section` overloads. Add
+  `.. InCategory("Imaging", ImageEditorDemos.Entries()),`. Demo files use `using static
+  Darkraise.Win32UIDemo.ComponentDemos;` and `using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;`.
+- The demo project has `PublishAot` and `AllowUnsafeBlocks`; the editor is `IsAotCompatible`. Add
+  `<ProjectReference Include="..\..\src\Darkraise.Imaging.Editor\Darkraise.Imaging.Editor.csproj" />`.
+- APIs: `LPC.WrapPanel` (`HSpacing`, `VSpacing`), `LPC.StackPanel` (`Gap`), `CheckBox` (`Text`, `IsChecked`,
+  `event Action<bool> CheckedChanged`), `Menu.Items` is a `List<MenuItem>` with no change notice (build a new
+  `Menu` per session, `Invalidate()` after `EditorMenus.Refresh`), `Window.MainWindow` (static),
+  `event Func<KeyChord, bool>? PreviewKeyDown`, `Control.Handle`, `Control.Dispose()`, `protected virtual void
+  OnDisposing()`.
+- Engine: `ImagingProcess.Configure(name)` is idempotent; `EngineRuntime.Create(new EngineOptions { Recovery = new
+  RecoveryOptions { Enabled = false } }.UseWindowsImaging())` (`Darkraise.Win32UI.Imaging`);
+  `new EngineDocumentOpenPort(engine, MessageLoop.BeginInvoke)`; `OpenAsync(path, null, ct)` returns
+  `OpenedDocument(Surface, Warnings)`; `new EditorDocument(surface, "Sample", post: MessageLoop.BeginInvoke)`;
+  `DocumentRegistry.Add` activates, `CloseAsync(doc)` disposes it; `new AddEmptyLayerCommand("Layer 1")`
+  (`Darkraise.Imaging.Documents.Commands`); `new DevelopPresetStore(root)` over a folder that need not exist.
+- `EditorFrame : LPC.StackPanel`: a `FlagRow(Name, Value, Group, Carries)` table of the 33 flags written out (groups
+  Layers, Painting, Selections, Retouching, Transform, GuidesAndGrid; carries: the five layer flags and
+  AdjustmentLayers carry LayersPanel, QuickMask carries Brush, ContentAwareFill carries Fill, Guides carries
+  Rulers); `_selected` is a set of single flags, initial set is every row with `initial.HasFlag(row.Value)`;
+  checking adds the row and what it carries, unchecking removes it and every row that carries it; a group box is
+  checked when all its rows are; `_syncing` guards programmatic `IsChecked`. One `InMemoryEditorSettingsStore` per
+  frame. `Start()` builds the session (`EditorHost.ForWindow`, `ClipboardService.Create(engine, () =>
+  window.Handle)`, presets only with Develop), registry, workspace, menu and `CreateView()` with `Height = 560`,
+  hooks `ActiveChanged`, `AvailabilityChanged` and `PreviewKeyDown`, then `_ = OpenSampleAsync(generation)` (no
+  async void; a stale generation disposes the document). `Stop()` in the order the first Addendum gives;
+  `OnDisposing` calls it.
+- Sample picture: a 640 x 420 24-bit bottom-up BMP (14-byte file header, 40-byte info header, rows padded to four
+  bytes, BGR), gradient with a disc, written to `%TEMP%/darkraise-win32ui-demo/sample.bmp`.
+- Verify: `tools/app.sh demo stop`, `tools/build.sh` for the demo, then the `--settle 3000` capture of the three
+  labels in dark and light, and open the six PNGs against spec section 12 item 5.
+
+### Task 15 (README, changelog, register), verified
+
+- README today: intro, `## Namespaces` table, `## A minimal host`, `## Several workspaces, Develop and menus` (its
+  "Hiding Develop" and "Menus" bullets are the ones to replace; the menus bullet names Filter), `## The open
+  documents`, `## A host's own file formats`, `## Flattened pixels…`, `## Recovery off`.
+- CHANGELOG Unreleased: the bullet "`EditorSessionOptions.ShowDevelop` (default true) with optional
+  `DevelopPresets`, and `ImageEditorWorkspace.ShowsDevelop`." and the `EditorMenus` bullet under Added;
+  `### Changed` follows.
+- Register tool: `register set FILE ID STATE [--note TEXT] [--assigned TEXT] [--acceptance TEXT]`. Rows 2 to 5 have
+  acceptance cells already; row 7's note gains the `ImageEditorMenus` reads-by-position warning.
+
+### Still to do after Task 15 is written
+
+Remove the DRAFT comment; `plan-lint` to 0 errors; self-review (one round); set register rows 2 to 5 to planned;
+codex gate, then the plan review (`judge-opus`, since codex is off); record the Plan review line; ask the owner to
+accept the nine added decisions; handoff.
