@@ -1,4 +1,5 @@
 ﻿using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -13,6 +14,11 @@ public class CollapsibleTests
     // Task 4.4 (CL-12): Accordion panes use Tokens.CellLg (40), not Collapsible's default Tokens.Cell
     // (32) — containers.md: "Pane header: height CellLg (40) for the default reading-oriented accordion."
     private const int AccordionHeaderHeight = 40;
+
+    private sealed class FocusProbe : Control
+    {
+        public FocusProbe() => Focusable = true;
+    }
 
     private sealed class TestControl(int desiredWidth, int desiredHeight) : Control
     {
@@ -629,5 +635,37 @@ public class CollapsibleTests
         acc.PerformLayout();
 
         Assert.Equal(60, first.ArrangedBounds.Height);
+    }
+
+    [Theory]
+    [InlineData(0x0D)]
+    [InlineData(0x20)]
+    public void AKeyFromAFocusedBodyControl_DoesNotActivateThePane(int key)
+    {
+        var body = new FocusProbe();
+        var pane = new Collapsible
+        {
+            IsVisualNode = true,
+            IsOpen = true,
+            Content = body,
+        };
+        var router = new InputRouter(new Window());
+        router.SetFocus(body);
+
+        Assert.False(router.HandleKeyDown(key));
+
+        Assert.True(pane.IsOpen);
+    }
+
+    [Fact]
+    public void Enter_OnTheFocusedPane_StillTogglesIt()
+    {
+        var pane = new Collapsible { IsVisualNode = true, IsOpen = true };
+        var router = new InputRouter(new Window());
+        router.SetFocus(pane);
+
+        Assert.True(router.HandleKeyDown(0x0D));
+
+        Assert.False(pane.IsOpen);
     }
 }

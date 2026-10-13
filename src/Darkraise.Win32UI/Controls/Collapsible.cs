@@ -488,6 +488,10 @@ public class Collapsible : Panel, IFrameTickable
 
     protected internal override bool OnKeyDown(int keyCode)
     {
+        // A key bubbling up from the body belongs to the control that held focus; only the pane's
+        // own focus activates the header.
+        if (!IsFocused)
+            return false;
         if (keyCode is VkReturn or VkSpace)
             // Keyboard activation always targets the header — pre-arm the same gate OnClick checks,
             // mirroring ToggleSwitch's _pressInSwitch fix (there is no keyboard equivalent of "outside
