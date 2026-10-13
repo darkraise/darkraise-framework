@@ -94,7 +94,7 @@ The arm's own comment says the key-routing work removes it.
   is set. `RequestClose(result)` refuses while busy, closed, or with a close already pending.
   `CancelButton` does not exist.
 - `ModalDialog.DefaultButton` exists and a preset footer sets it. `GetInitialFocus()` returns null,
-  which means the first focusable in child order. `AlertDialog` overrides it (Cancel, or the
+  and the dialog, which is focusable, then takes focus itself. `AlertDialog` overrides it (Cancel, or the
   type-to-confirm input) and overrides `CanEscapeClose`.
 - A control with `CapturesNativeInput` receives every key through `Window.TryDispatchNativeKey`
   before any of this. That is true today and stays true.
