@@ -78,8 +78,7 @@ default footer button. The focused control gets Enter first; an Enter it does no
 (the visually primary button, set by every preset footer and nominated by hand on a custom one). A text field
 passes on an Enter it does not handle; one that wires `Submitted` keeps it unless `SubmitConsumesEnter` is false.
 Esc closes when `Dismissible`. Neither key leaves the dialog. Closing returns focus to the trigger. Title
-`Foreground` on `SurfaceRaised` and button labels must hold
-≥ 4.5:1; the hairline footer separator is decorative and exempt.
+`Foreground` on `SurfaceRaised` and button labels must hold ≥ 4.5:1; the hairline footer separator is decorative and exempt.
 
 ### Do / Don't
 - **Do** keep one primary action per dialog. **Don't** offer two solid accent buttons side by side.
@@ -465,8 +464,8 @@ an `AlertDialog` with a named verb button. `Prompt`'s message is the field's que
 
 ### Keyboard & accessibility
 Inherited from the hosted dialog: Enter activates the focused button, else the default one (in the file pickers,
-Enter confirms from the list and the file-name box, not from anywhere in the window), Esc cancels, Tab traps within the modal, focus
-returns to the owner on close (§10). Because the API is synchronous it must be called on the UI thread; it presents the
+Enter confirms from the list and the file-name box, not from anywhere in the window), Esc cancels, Tab traps
+within the modal, focus returns to the owner on close (§10). Because the API is synchronous it must be called on the UI thread; it presents the
 modal on the active window and returns the result inline.
 
 ### Do / Don't

@@ -118,6 +118,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     reach the enclosing dialog. Enter in a `NumberInput` commits the value and then reaches it.
   - A `ModalDialog` opens on the first focusable control in its body, else on its default button.
   - An Enter or Escape nothing claims no longer leaves an open modal, drawer or popover.
+    With nothing focused, Enter and Escape now reach any `Window.OnKeyDown`.
   - `Collapsible` no longer toggles when Enter or Space is pressed on a control inside its body.
 - **Breaking:** `Darkraise.Imaging` is no longer a project or a package: its code is part of `Darkraise`, under the
   same `Darkraise.Imaging.*` namespaces, and its Windows half is in `Darkraise.Win32UI`.

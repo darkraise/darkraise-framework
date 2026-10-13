@@ -137,7 +137,7 @@ internal bool HandleEnter(Control? bubbleStart)
 private bool BubbleDialogKey(Control? start, int keyCode)
 {
     var scope = CurrentFocusScope;
-    if (start is null || (scope != _window && !IsWithin(start, scope)))
+    if (start is null || (scope != _window && !IsWithin(start, scope) && IsWithinScope(start, _window)))
         start = scope;
     for (var c = start; c is not null; c = c.Parent)
     {
