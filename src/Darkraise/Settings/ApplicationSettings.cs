@@ -25,6 +25,7 @@ public class ApplicationSettings<TSettings> : IApplicationSettings<TSettings>
     where TSettings : new()
 {
     private readonly string _filePath;
+    private readonly string? _oldFilePath;
     private readonly TSettings _settings;
     private readonly SemaphoreSlim _asyncLock = new(1, 1);
 
@@ -42,10 +43,28 @@ public class ApplicationSettings<TSettings> : IApplicationSettings<TSettings>
     /// <summary>
     /// Creates a new ApplicationSettings instance.
     /// </summary>
-    /// <param name="filePath">The path to the settings file. Defaults to {AppName}.config</param>
+    /// <param name="filePath">
+    /// The path to the settings file. Defaults to <c>{AppName}.config</c> beside the executable
+    /// (<see cref="AppContext.BaseDirectory"/>); while that file does not exist, a <c>{AppName}.config</c> in the current
+    /// working directory is read as the starting settings and never changed. A relative path resolves against the
+    /// working directory.
+    /// </param>
     public ApplicationSettings(string? filePath = null)
+        : this(filePath, AppContext.BaseDirectory, Directory.GetCurrentDirectory()) { }
+
+    internal ApplicationSettings(string? filePath, string baseDirectory, string workingDirectory)
     {
-        _filePath = filePath ?? $"{AppDomain.CurrentDomain.FriendlyName}.config";
+        if (filePath is not null)
+        {
+            _filePath = filePath;
+        }
+        else
+        {
+            var fileName = $"{AppDomain.CurrentDomain.FriendlyName}.config";
+            _filePath = Path.Combine(baseDirectory, fileName);
+            _oldFilePath = Path.Combine(workingDirectory, fileName);
+        }
+
         _settings = Load();
     }
 
@@ -121,6 +140,20 @@ public class ApplicationSettings<TSettings> : IApplicationSettings<TSettings>
         }
     }
 
+    // Until the file beside the executable exists, the file the old default wrote in the working directory is the
+    // starting point. It is only read: the first write goes to _filePath, so the carry-over happens once.
+    private TSettings Load()
+    {
+        if (File.Exists(_filePath))
+        {
+            return Read(_filePath);
+        }
+
+        var settings = _oldFilePath is not null && File.Exists(_oldFilePath) ? Read(_oldFilePath) : new TSettings();
+        SaveInternal(settings);
+        return settings;
+    }
+
     [UnconditionalSuppressMessage(
         "Trimming",
         "IL2026:RequiresUnreferencedCode",
@@ -134,18 +167,11 @@ public class ApplicationSettings<TSettings> : IApplicationSettings<TSettings>
         Justification = "Reflection-based System.Text.Json requires runtime code generation. The shared IApplicationSettings interface "
             + "stays attribute-free for the AOT-safe SettingsStore.SectionView<T> path; AOT consumers must use SettingsStore."
     )]
-    private TSettings Load()
+    private static TSettings Read(string path)
     {
-        if (!File.Exists(_filePath))
-        {
-            var settings = new TSettings();
-            SaveInternal(settings);
-            return settings;
-        }
-
         try
         {
-            var content = File.ReadAllText(_filePath, Encoding.UTF8);
+            var content = File.ReadAllText(path, Encoding.UTF8);
             return JsonSerializer.Deserialize<TSettings>(content, JsonOptions) ?? new TSettings();
         }
         catch (JsonException)
