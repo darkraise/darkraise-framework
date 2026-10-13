@@ -557,7 +557,7 @@ internal sealed partial class InputRouter
     private bool BubbleDialogKey(Control? start, int keyCode)
     {
         var scope = CurrentFocusScope;
-        if (start is null || (!ReferenceEquals(scope, _window) && !IsWithinScope(start, scope)))
+        if (start is null || (!ReferenceEquals(scope, _window) && !IsWithinScope(start, scope) && IsWithinScope(start, _window)))
             start = scope;
         for (var c = start; c is not null; c = c.Parent)
         {
