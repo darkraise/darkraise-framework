@@ -1,7 +1,7 @@
 # Win32UI NodeGraph Spec 3 — Diagramming
 
 **Date:** 2026-08-25
-**Status:** Awaiting owner review
+**Status:** Implemented and merged to master through plans `2026-08-25-win32ui-nodegraph-spec3a-shapes-edges.md` and `2026-08-25-win32ui-nodegraph-spec3b-interaction-annotations.md` (status line corrected 2026-10-13; it previously read "Awaiting owner review")
 **Scope:** Shape nodes (basic, UML structural, BPMN), edge styles / markers / waypoints, perimeter-attached edges, marquee-by-default interaction with alternative pans, snap and alignment guides, auto-pan, z-order, annotation gestures, inline label editing. Builds on Spec 1 (canvas core) and Spec 2 (chrome, edge enrichment, resizing).
 
 ## 1. Purpose

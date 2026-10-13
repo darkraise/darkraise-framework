@@ -1,7 +1,7 @@
 # Win32UI Responsive Layout — Container Queries
 
 **Date:** 2026-08-27
-**Status:** Design approved in chat on 2026-08-27; written specification awaiting owner review
+**Status:** Implemented and merged to master through plan `2026-08-27-win32ui-responsive-layout.md` (status line corrected 2026-10-13; it previously read "awaiting owner review")
 **Scope:** `Darkraise.Win32UI.Controls.Control`, `ContainerControl`, `Panel`, the `Controls/LayoutPrimitives/*` containers, `ScrollViewer`, `AppShell`, `Window`, and the corresponding `Builder/*` classes. Adds a new `Darkraise.Win32UI.Layout.Responsive` namespace and a new demo page in `samples/Darkraise.Win32UIDemo`. Markup (`.drui` / `.draml`) support is explicitly out of scope and deferred to a follow-up specification.
 
 ## 1. Purpose

@@ -1,7 +1,8 @@
 # Win32UI Stress layout — points first, boxes last
 
 **Date:** 2026-08-30
-**Status:** Draft for owner review. Nothing implemented.
+**Status:** Implemented and merged to master through plan `2026-08-30-win32ui-stress-layout.md` (`StressLayout` in
+`Darkraise.Win32UI.Layout.Graph`; status line corrected 2026-10-13, it previously read "Nothing implemented").
 **Scope:** A new `IGraphLayout` in `Darkraise.Win32UI.Layout.Graph`, offered by the modder as a
 fifth tidy style. It does not modify Organic, Hierarchical, Tree or Force.
 
