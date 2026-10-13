@@ -1208,8 +1208,2051 @@ git add src/Darkraise.Imaging.Editor/EditorHost.cs src/Darkraise.Imaging.Editor/
 git commit -m "feat(editor)!: replace ShowDevelop with Features"
 ```
 
-<!-- DRAFT, 2026-10-13: Tasks 1 and 2 are written in full. Tasks 3 to 15 are not written yet; their design is in
-docs/superpowers/notes/2026-10-13-editor-features-plan-inputs.md (the task breakdown plus its Addendum section).
-Remove this comment when Task 15 is written. The plan has not been linted, self-reviewed or plan-reviewed, and
-register rows 2 to 5 have not been set to planned. -->
+### Task 3: Tool selection and tool manager follow the features
+
+**Files:**
+- Modify: `src/Darkraise.Imaging.Editor/Tools/ToolSelection.cs`
+- Modify: `src/Darkraise.Imaging.Editor/Tools/ToolManager.cs`
+- Modify: `src/Darkraise.Imaging.Editor/ImageEditorSession.cs`
+- Modify: `tests/Darkraise.Imaging.Editor.Tests/Tools/ToolSelectionTests.cs`
+- Create: `tests/Darkraise.Imaging.Editor.Tests/BaselineSessionTests.cs`
+
+**Interfaces:**
+- Consumes: `EditorFeatures`, `EditorFeatureMap`, `EditorSessionOptions.Features`, the `EditorTestHost` signature, `FeatureExpectations.BaselineTools` (Contracts).
+- Produces: `ToolSelection(EditorFeatures)`, `ToolSelection.Groups`, `ToolSelection.IsEnabled`, `ToolSelection.Features`, `ToolManager.GroupsFor`, `BaselineSessionTests.cs` (Contracts).
+
+**Items:** 4, 5
+
+**Implementer:** dr-superpowers:impl-sonnet-medium
+**Evaluation:** files 1 - spec 0 - coupling 1 - risk 2 = 4
+
+- [ ] **Step 1: Write the failing tests**
+
+In `tests/Darkraise.Imaging.Editor.Tests/Tools/ToolSelectionTests.cs`, add these five tests directly above the `DisposedManager` helper (the method marked `[MethodImpl(MethodImplOptions.NoInlining)]` that returns a `WeakReference`):
+
+```csharp
+    [Fact]
+    public void WithNoFeatures_TheGroupsAreTheBaselineFour()
+    {
+        var selection = new ToolSelection(EditorFeatures.None);
+
+        Assert.Equal(["V", "C", "H", "Z"], selection.Groups.Select(g => g.Key));
+        Assert.All(selection.Groups, g => Assert.Equal(g.Primary, Assert.Single(g.Variants)));
+        Assert.True(selection.IsEnabled(ToolId.Crop));
+        Assert.False(selection.IsEnabled(ToolId.Brush));
+    }
+
+    [Fact]
+    public void AGroupsPrimary_IsItsFirstEnabledVariant()
+    {
+        var selection = new ToolSelection(EditorFeatures.Pencil);
+
+        var brushGroup = selection.Groups.Single(g => g.Key == "B");
+        Assert.Equal(ToolId.Pencil, brushGroup.Primary);
+        Assert.Equal(ToolId.Pencil, Assert.Single(brushGroup.Variants));
+        Assert.Equal(ToolId.Pencil, selection.LastUsedIn("B"));
+        Assert.Null(selection.LastUsedIn("E"));
+    }
+
+    [Fact]
+    public void SelectingADisabledTool_IsRefused_AndItsOptionsAreKept()
+    {
+        var selection = new ToolSelection(EditorFeatures.None);
+
+        var ex = Assert.Throws<InvalidOperationException>(() => selection.Select(ToolId.Brush));
+
+        Assert.Contains("Brush", ex.Message, StringComparison.Ordinal);
+        Assert.Equal(ToolId.Move, selection.Selected);
+        Assert.IsType<BrushOptionsViewModel>(selection.OptionsFor(ToolId.Brush));
+    }
+
+    [Fact]
+    public void AManagerBuildsOnlyTheEnabledTools()
+    {
+        var dispatcher = new CommandDispatcher();
+        var manager = new ToolManager(
+            dispatcher,
+            ToolContextTests.EmptyContext(),
+            selection: new ToolSelection(EditorFeatures.Eraser)
+        );
+        manager.Attach();
+
+        Assert.Equal(["V", "C", "E", "H", "Z"], manager.Rail.Select(g => g.Key));
+        Assert.True(dispatcher.IsRegistered(CommandId.ToolEraser));
+        Assert.True(dispatcher.IsRegistered(CommandId.BrushLarger));
+        Assert.True(dispatcher.IsRegistered(CommandId.BrushSmaller));
+        Assert.False(dispatcher.IsRegistered(CommandId.ToolBrush));
+        Assert.Null(manager.OptionsFor(ToolId.Brush));
+        Assert.NotNull(manager.OptionsFor(ToolId.Eraser));
+        Assert.Throws<InvalidOperationException>(() => manager.Select(ToolId.Brush));
+
+        manager.Dispose();
+
+        Assert.False(dispatcher.IsRegistered(CommandId.BrushLarger));
+        Assert.False(dispatcher.IsRegistered(CommandId.ToolEraser));
+    }
+
+    [Fact]
+    public void AManagerWithNoBrushTool_BindsNoBracketCommand()
+    {
+        var dispatcher = new CommandDispatcher();
+        var manager = new ToolManager(
+            dispatcher,
+            ToolContextTests.EmptyContext(),
+            selection: new ToolSelection(EditorFeatures.None)
+        );
+        manager.Attach();
+
+        Assert.Equal(4, manager.Rail.Count);
+        Assert.True(dispatcher.IsRegistered(CommandId.ToolMove));
+        Assert.False(dispatcher.IsRegistered(CommandId.BrushLarger));
+        Assert.False(dispatcher.IsRegistered(CommandId.BrushSmaller));
+    }
+```
+
+Create `tests/Darkraise.Imaging.Editor.Tests/BaselineSessionTests.cs`:
+
+```csharp
+using Darkraise.Imaging.Editor.Tools;
+using Darkraise.Win32UI.Controls;
+using Xunit;
+
+namespace Darkraise.Imaging.Editor.Tests;
+
+/// <summary>Spec §2: what a session with no features has.</summary>
+public sealed class BaselineSessionTests
+{
+    [Fact]
+    public async Task WithNoFeatures_TheRailHasTheFourBaselineTools()
+    {
+        await using var h = new EditorTestHost(features: EditorFeatures.None);
+        var workspace = h.AddWorkspace();
+
+        Assert.Equal(FeatureExpectations.BaselineTools, workspace.Tools.Rail.SelectMany(g => g.Variants));
+        Assert.Equal(4, workspace.Rail.Slots.Count);
+        Assert.False(workspace.TryHandleKey(KeyChord.Parse("B")));
+        Assert.Equal(ToolId.Move, workspace.Tools.Active.Id);
+
+        Assert.True(workspace.TryHandleKey(KeyChord.Parse("C")));
+        await workspace.Shortcuts.LastInvocation!;
+        Assert.Equal(ToolId.Crop, workspace.Tools.Active.Id);
+    }
+}
+```
+
+- [ ] **Step 2: Run the tests to verify they fail**
+
+Run: `tools/test.sh --project editor ToolSelectionTests`
+Expected: a build failure, `'ToolSelection' does not contain a constructor that takes 1 arguments`.
+
+- [ ] **Step 3: Give the selection its feature set**
+
+In `src/Darkraise.Imaging.Editor/Tools/ToolSelection.cs`:
+
+- Add `using System.Collections.Immutable;` as the first line, followed by an empty line, above `namespace Darkraise.Imaging.Editor.Tools;`.
+- Replace the parameterless constructor (the four lines from `public ToolSelection()` to its closing brace) with:
+
+```csharp
+    /// <summary>A selection with every tool.</summary>
+    public ToolSelection()
+        : this(EditorFeatures.All) { }
+
+    /// <summary>
+    /// A selection over the tools <paramref name="features"/> enables. Every tool keeps its options, enabled or
+    /// not, so a disabled tool's saved options are loaded and persisted untouched.
+    /// </summary>
+    public ToolSelection(EditorFeatures features)
+    {
+        Features = features;
+        Groups = ToolManager.GroupsFor(features);
+        foreach (var group in Groups)
+            _lastUsedInGroup[group.Key] = group.Primary;
+    }
+
+    /// <summary>The rail's groups for this feature set: enabled variants only, and no group without one.</summary>
+    public ImmutableArray<ToolGroup> Groups { get; }
+
+    internal EditorFeatures Features { get; }
+
+    /// <summary>Whether this feature set has <paramref name="id"/>.</summary>
+    public bool IsEnabled(ToolId id) => EditorFeatureMap.IsEnabled(id, Features);
+```
+
+- Replace the summary line above `LastUsedIn` with `/// <summary>The variant the rail group <paramref name="groupKey"/> was last left on, or null for a key with no enabled tool.</summary>`.
+- Replace the whole `Select` method with:
+
+```csharp
+    public void Select(ToolId id)
+    {
+        if (!IsEnabled(id))
+            throw new InvalidOperationException($"The tool '{id}' is not enabled in this session's EditorFeatures.");
+        if (Selected == id)
+            return;
+        Selected = id;
+        foreach (var group in Groups)
+            if (group.Variants.Contains(id))
+                _lastUsedInGroup[group.Key] = id;
+        SelectedChanged?.Invoke(this, EventArgs.Empty);
+    }
+```
+
+- [ ] **Step 4: Build the manager from the selection's groups**
+
+In `src/Darkraise.Imaging.Editor/Tools/ToolManager.cs`:
+
+- In the constructor, replace `Rail = RailGroups;` with `Rail = _selection.Groups;`.
+- In the constructor, replace `foreach (var id in Enum.GetValues<ToolId>())` with `foreach (var id in Enum.GetValues<ToolId>().Where(_selection.IsEnabled))`.
+- In `Attach`, replace the line that starts `var commandIds = Rail.Select(g => g.Command).Append(` with:
+
+```csharp
+        var commandIds = Rail.Select(g => g.Command);
+        if (BindsBrushSize)
+            commandIds = commandIds.Append(CommandId.BrushLarger).Append(CommandId.BrushSmaller);
+```
+
+- In `Attach`, replace the two lines `_dispatcher.Register(CommandId.BrushLarger, () => StepActiveBrush(+1));` and `_dispatcher.Register(CommandId.BrushSmaller, () => StepActiveBrush(-1));` with:
+
+```csharp
+        if (BindsBrushSize)
+        {
+            _dispatcher.Register(CommandId.BrushLarger, () => StepActiveBrush(+1));
+            _dispatcher.Register(CommandId.BrushSmaller, () => StepActiveBrush(-1));
+        }
+```
+
+- In `Detach`, replace the two lines `_dispatcher.Unregister(CommandId.BrushLarger);` and `_dispatcher.Unregister(CommandId.BrushSmaller);` with:
+
+```csharp
+        if (BindsBrushSize)
+        {
+            _dispatcher.Unregister(CommandId.BrushLarger);
+            _dispatcher.Unregister(CommandId.BrushSmaller);
+        }
+```
+
+- Add this member directly above the `StepActiveBrush` method:
+
+```csharp
+    // The bracket keys resize a brush-like tool, so they are bound only when this feature set has one.
+    private bool BindsBrushSize => EditorFeatureMap.IsEnabled(CommandId.BrushLarger, _selection.Features);
+```
+
+- Replace the `OptionsFor` member (its two-line summary and its one-line body) with:
+
+```csharp
+    /// <summary>
+    /// The options strip for a tool that need not be active. Null for a tool with no options and for a tool this
+    /// manager's features leave out.
+    /// </summary>
+    public ToolOptionsViewModel? OptionsFor(ToolId id) => _tools.TryGetValue(id, out var tool) ? tool.Options : null;
+```
+
+- Add this method directly below the `RailGroups` field (the line `internal static readonly ImmutableArray<ToolGroup> RailGroups = BuildRail();`):
+
+```csharp
+    /// <summary>
+    /// <see cref="RailGroups"/> with only the variants <paramref name="features"/> enables. A group with none is
+    /// dropped, and a group's primary is its first enabled variant.
+    /// </summary>
+    internal static ImmutableArray<ToolGroup> GroupsFor(EditorFeatures features)
+    {
+        var groups = ImmutableArray.CreateBuilder<ToolGroup>(RailGroups.Length);
+        foreach (var group in RailGroups)
+        {
+            ImmutableArray<ToolId> variants = [.. group.Variants.Where(id => EditorFeatureMap.IsEnabled(id, features))];
+            if (variants.Length > 0)
+                groups.Add(group with { Primary = variants[0], Variants = variants });
+        }
+        return groups.ToImmutable();
+    }
+```
+
+In `src/Darkraise.Imaging.Editor/ImageEditorSession.cs`:
+
+- Replace `public ToolSelection ToolSelection { get; } = new();` with `public ToolSelection ToolSelection { get; }`.
+- In the constructor, add `ToolSelection = new ToolSelection(options.Features);` as a new line directly below `Features = options.Features;`.
+
+- [ ] **Step 5: Run the tests to verify they pass**
+
+Run: `csharpier format src/Darkraise.Imaging.Editor/Tools/ToolSelection.cs src/Darkraise.Imaging.Editor/Tools/ToolManager.cs src/Darkraise.Imaging.Editor/ImageEditorSession.cs tests/Darkraise.Imaging.Editor.Tests/Tools/ToolSelectionTests.cs tests/Darkraise.Imaging.Editor.Tests/BaselineSessionTests.cs`
+Run: `tools/test.sh --project editor ToolSelectionTests`, then `tools/test.sh --project editor BaselineSessionTests`, then `tools/test.sh --project editor ToolManager`
+Expected: each run passes with no failed test.
+Then run the whole editor suite (Global Constraints). Expected: no failed test.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add src/Darkraise.Imaging.Editor/Tools/ToolSelection.cs src/Darkraise.Imaging.Editor/Tools/ToolManager.cs src/Darkraise.Imaging.Editor/ImageEditorSession.cs tests/Darkraise.Imaging.Editor.Tests/Tools/ToolSelectionTests.cs tests/Darkraise.Imaging.Editor.Tests/BaselineSessionTests.cs
+git commit -m "feat(editor): filter the tool rail by features"
+```
+
+### Task 4: Commands gated at the dispatcher; optional parts
+
+**Files:**
+- Modify: `src/Darkraise.Imaging.Editor/Input/CommandDispatcher.cs`
+- Modify: `src/Darkraise.Imaging.Editor/ImageEditorWorkspace.cs`
+- Modify: `tests/Darkraise.Imaging.Editor.Tests/Input/CommandDispatcherTests.cs`
+- Create: `tests/Darkraise.Imaging.Editor.Tests/FeatureGatingTests.cs`
+
+**Interfaces:**
+- Consumes: `EditorFeatureMap`, `FeatureExpectations`, the `EditorTestHost` signature, `ToolManager.Rail` filtered by Task 3 (Contracts).
+- Produces: the `CommandDispatcher` filter, `ImageEditorWorkspace.QuickMask` throwing without its flag, `FeatureGatingTests.cs` (Contracts).
+
+**Items:** 4, 5
+
+**Implementer:** dr-superpowers:impl-sonnet-high
+**Evaluation:** files 1 - spec 0 - coupling 2 - risk 2 = 5
+
+Every edit to `ImageEditorWorkspace.cs` in this task is inside the constructor unless a bullet says otherwise. The constructor has a local `features` (from Task 2). Each bullet names the exact text to replace; keep every comment that stands above the replaced text.
+
+- [ ] **Step 1: Write the failing tests**
+
+In `tests/Darkraise.Imaging.Editor.Tests/Input/CommandDispatcherTests.cs`, add this test as the last member of the class:
+
+```csharp
+    [Fact]
+    public void Register_IgnoresAnIdTheFilterRefuses()
+    {
+        var d = new CommandDispatcher(isEnabled: id => id != CommandId.Save);
+
+        d.Register(CommandId.Save, () => Task.CompletedTask);
+        d.Register(CommandId.Save, () => Task.CompletedTask);
+        d.Register(CommandId.Open, () => Task.CompletedTask);
+
+        Assert.False(d.IsRegistered(CommandId.Save));
+        Assert.False(d.CanExecute(CommandId.Save));
+        Assert.False(d.Unregister(CommandId.Save));
+        Assert.True(d.IsRegistered(CommandId.Open));
+    }
+```
+
+Create `tests/Darkraise.Imaging.Editor.Tests/FeatureGatingTests.cs`:
+
+```csharp
+using Darkraise.Imaging.Editor.Input;
+using Darkraise.Imaging.Editor.Tools;
+using Xunit;
+
+namespace Darkraise.Imaging.Editor.Tests;
+
+/// <summary>Spec §4: what a disabled flag owns is not built, per flag and at each shared piece's boundary.</summary>
+public sealed class FeatureGatingTests
+{
+    public static TheoryData<EditorFeatures> EveryFlag() => FeatureExpectations.EveryFlag();
+
+    public static TheoryData<CommandId, EditorFeatures, EditorFeatures> SharedPieces() => FeatureExpectations.SharedPieces();
+
+    private static ToolId[] RailTools(ImageEditorWorkspace workspace) => [.. workspace.Tools.Rail.SelectMany(g => g.Variants)];
+
+    [Theory]
+    [MemberData(nameof(EveryFlag))]
+    public async Task AFlagBuildsItsToolsAndCommands_AndItsAbsenceLeavesThemOut(EditorFeatures flag)
+    {
+        await using (var on = new EditorTestHost(features: flag))
+        {
+            var workspace = on.AddWorkspace();
+            var rail = RailTools(workspace);
+            foreach (var tool in FeatureExpectations.ToolsOf(flag))
+                Assert.Contains(tool, rail);
+            foreach (var command in FeatureExpectations.RegisteredCommandsOf(flag))
+                Assert.True(workspace.Commands.IsRegistered(command), $"{command} is not registered with only {flag}");
+        }
+
+        await using var off = new EditorTestHost(features: FeatureExpectations.Without(flag));
+        var without = off.AddWorkspace();
+        var railWithout = RailTools(without);
+        foreach (var tool in FeatureExpectations.ToolsOf(flag))
+            Assert.DoesNotContain(tool, railWithout);
+        foreach (var command in FeatureExpectations.CommandsOf(flag))
+            Assert.False(without.Commands.IsRegistered(command), $"{command} is registered without {flag}");
+    }
+
+    [Theory]
+    [MemberData(nameof(SharedPieces))]
+    public async Task ASharedCommand_IsRegisteredWithTheLeastThatEnablesIt_AndNotWithEverythingElse(
+        CommandId command,
+        EditorFeatures on,
+        EditorFeatures off
+    )
+    {
+        await using (var enabled = new EditorTestHost(features: on))
+            Assert.True(enabled.AddWorkspace().Commands.IsRegistered(command), $"{command} is not registered with {on}");
+
+        await using var disabled = new EditorTestHost(features: off);
+        Assert.False(disabled.AddWorkspace().Commands.IsRegistered(command), $"{command} is registered with {off}");
+    }
+
+    [Fact]
+    public async Task AHostsOwnCommand_BindsUnlessItsFlagIsOff()
+    {
+        await using var baseline = new EditorTestHost(features: EditorFeatures.None);
+        var plain = baseline.AddWorkspace();
+        plain.Commands.Register(CommandId.Preferences, () => Task.CompletedTask);
+        plain.Commands.Register(CommandId.Save, () => Task.CompletedTask);
+
+        Assert.False(plain.Commands.IsRegistered(CommandId.Preferences));
+        Assert.True(plain.Commands.IsRegistered(CommandId.Save));
+
+        await using var withPreferences = new EditorTestHost(features: EditorFeatures.Preferences);
+        var workspace = withPreferences.AddWorkspace();
+        workspace.Commands.Register(CommandId.Preferences, () => Task.CompletedTask);
+
+        Assert.True(workspace.Commands.IsRegistered(CommandId.Preferences));
+    }
+
+    [Fact]
+    public async Task WithNoFeatures_TheOptionalPartsAreAbsent_AndTheirAccessorsAreSafe()
+    {
+        await using var h = new EditorTestHost(features: EditorFeatures.None);
+        var workspace = h.AddWorkspace();
+        var document = await h.OpenAsync(MinimalHostTests.Fixture());
+
+        var ex = Assert.Throws<InvalidOperationException>(() => workspace.QuickMask);
+        Assert.Contains("QuickMask", ex.Message, StringComparison.Ordinal);
+        Assert.Null(workspace.Rail.QuickMaskButton);
+        Assert.False(workspace.IsChecked(CommandId.ToolQuickMask));
+        Assert.False(workspace.IsTransformLive);
+        workspace.EndLiveTransform();
+        await workspace.ReleaseDocumentAsync(document);
+        Assert.Empty(h.Errors);
+    }
+
+    [Fact]
+    public async Task WithQuickMask_TheToggleAndItsRailButtonExist()
+    {
+        await using var h = new EditorTestHost(features: EditorFeatures.QuickMask);
+        var workspace = h.AddWorkspace();
+
+        Assert.NotNull(workspace.QuickMask);
+        Assert.NotNull(workspace.Rail.QuickMaskButton);
+    }
+}
+```
+
+- [ ] **Step 2: Run the tests to verify they fail**
+
+Run: `tools/test.sh --project editor CommandDispatcherTests`
+Expected: a build failure naming `isEnabled` (`The best overload for 'CommandDispatcher' does not have a parameter named 'isEnabled'`).
+
+- [ ] **Step 3: Add the filter to the dispatcher**
+
+In `src/Darkraise.Imaging.Editor/Input/CommandDispatcher.cs`, replace the class declaration line
+
+```csharp
+public sealed class CommandDispatcher(Action<CommandId, Exception>? onError = null, Action<CommandId>? onUnavailable = null)
+```
+
+with
+
+```csharp
+/// <param name="onError">Told when a handler faults. Null discards the fault.</param>
+/// <param name="onUnavailable">Told when a registered command is invoked while it cannot run. Null ignores it.</param>
+/// <param name="isEnabled">
+/// Which ids this dispatcher accepts. <see cref="Register"/> ignores an id it refuses, so every registrar and the
+/// host are filtered in one place. Null accepts every id.
+/// </param>
+public sealed class CommandDispatcher(
+    Action<CommandId, Exception>? onError = null,
+    Action<CommandId>? onUnavailable = null,
+    Func<CommandId, bool>? isEnabled = null
+)
+```
+
+and replace the whole `Register` method with
+
+```csharp
+    /// <summary>Binds <paramref name="id"/>. An id the dispatcher's filter refuses is ignored and stays unregistered.</summary>
+    public void Register(CommandId id, Func<Task> handler, Func<bool>? canExecute = null)
+    {
+        if (isEnabled is not null && !isEnabled(id))
+            return;
+        if (!_commands.TryAdd(id, (handler, canExecute)))
+            throw new InvalidOperationException($"Command '{id}' is already registered.");
+    }
+```
+
+- [ ] **Step 4: Build the workspace's optional parts only when a flag needs them**
+
+In `src/Darkraise.Imaging.Editor/ImageEditorWorkspace.cs`:
+
+**Fields and members (outside the constructor).**
+
+- Replace `private readonly FreeTransformController _freeTransform;` with `private readonly FreeTransformController? _freeTransform;`.
+- Replace `private readonly InpaintRunner _inpaints;` with `private readonly InpaintRunner? _inpaints;` and add `private readonly QuickMaskToggle? _quickMask;` on the line below it.
+- Replace `public QuickMaskToggle QuickMask { get; }` with:
+
+```csharp
+    /// <summary>
+    /// FR-SEL-08's toggle. A workspace without <see cref="EditorFeatures.QuickMask"/> has none and refuses the read.
+    /// </summary>
+    public QuickMaskToggle QuickMask =>
+        _quickMask
+        ?? throw new InvalidOperationException(
+            "This workspace has no Quick Mask (EditorSessionOptions.Features lacks EditorFeatures.QuickMask)."
+        );
+```
+
+- Replace `public bool IsTransformLive => _freeTransform.IsActive;` with `public bool IsTransformLive => _freeTransform?.IsActive ?? false;`.
+- Replace `public void EndLiveTransform() => _freeTransform.Deactivate();` with `public void EndLiveTransform() => _freeTransform?.Deactivate();`.
+- In `ReleaseDocumentAsync`, replace `return _inpaints.CancelAndWaitAsync(document.Surface.Id);` with `return _inpaints?.CancelAndWaitAsync(document.Surface.Id) ?? Task.CompletedTask;`.
+
+**The dispatcher.** Replace
+
+```csharp
+            var commands = new CommandDispatcher(
+                (id, ex) => host.ReportError($"Couldn't finish {id}: {ex.Message}"),
+                id => reportUnavailable?.Invoke(id)
+            );
+```
+
+with
+
+```csharp
+            var commands = new CommandDispatcher(
+                (id, ex) => host.ReportError($"Couldn't finish {id}: {ex.Message}"),
+                id => reportUnavailable?.Invoke(id),
+                id => EditorFeatureMap.IsEnabled(id, features)
+            );
+```
+
+**The adjustment coordinator.** Replace
+
+```csharp
+            var adjustmentCoordinator = new AdjustmentCoordinator(
+                new ActiveDocumentEditPort(() => documents.Active?.Surface.Edit),
+                () => layersModel?.SelectedIds is [var onlySelectedForAdjustment] ? onlySelectedForAdjustment : (LayerId?)null,
+                id => layersModel?.Select(id, additive: false)
+            );
+            adjustmentCoordinator.Register(commands);
+```
+
+with
+
+```csharp
+            if (features.HasFlag(EditorFeatures.AdjustmentLayers))
+            {
+                var adjustmentCoordinator = new AdjustmentCoordinator(
+                    new ActiveDocumentEditPort(() => documents.Active?.Surface.Edit),
+                    () =>
+                        layersModel?.SelectedIds is [var onlySelectedForAdjustment] ? onlySelectedForAdjustment : (LayerId?)null,
+                    id => layersModel?.Select(id, additive: false)
+                );
+                adjustmentCoordinator.Register(commands);
+            }
+```
+
+**The inpaint runner.**
+
+- Replace
+
+```csharp
+            var inpaints = new InpaintRunner(operations, message => postToUi(() => editorStatus.Message = message));
+            inpaints.Changed += RefreshAvailability;
+```
+
+with
+
+```csharp
+            InpaintRunner? inpaints = EditorFeatureMap.NeedsInpaint(features)
+                ? new InpaintRunner(operations, message => postToUi(() => editorStatus.Message = message))
+                : null;
+            if (inpaints is not null)
+                inpaints.Changed += RefreshAvailability;
+```
+
+- Replace `bool allowContentAware = !(developSessions?.IsDeveloping(workspace) ?? false);` with
+
+```csharp
+                bool allowContentAware =
+                    features.HasFlag(EditorFeatures.ContentAwareFill) && !(developSessions?.IsDeveloping(workspace) ?? false);
+```
+
+- Replace `_ = inpaints.StartFillAsync(workspace, choice.BuildContentAwareRequest(target));` with `_ = inpaints?.StartFillAsync(workspace, choice.BuildContentAwareRequest(target));`.
+- Replace `&& !(documents.Active is { } active && inpaints.IsRunning(active.Surface.Id))` with `&& !(documents.Active is { } active && (inpaints?.IsRunning(active.Surface.Id) ?? false))`.
+- In the `ToolContext` arguments, replace
+
+```csharp
+                    request =>
+                        documents.Active is { } workspace ? inpaints.HealAsync(workspace, request) : Task.FromResult(false),
+```
+
+with
+
+```csharp
+                    request =>
+                        documents.Active is { } workspace && inpaints is not null
+                            ? inpaints.HealAsync(workspace, request)
+                            : Task.FromResult(false),
+```
+
+**Quick Mask.**
+
+- Replace
+
+```csharp
+            var quickMask = new QuickMaskToggle(
+                () => documents.Active?.Surface.Selection,
+                () => host.Settings.Current.ToolOptions.QuickMask,
+                () => tools.AnyStrokeInFlight,
+                message => postToUi(() => editorStatus.Message = message),
+                () => developSessions?.IsDeveloping(documents.Active) != true && !(liveTransform?.IsActive ?? false)
+            );
+            quickMaskToggle = quickMask;
+            commands.Register(CommandId.ToolQuickMask, quickMask.ToggleAsync, () => quickMask.CanToggle);
+```
+
+with
+
+```csharp
+            if (features.HasFlag(EditorFeatures.QuickMask))
+            {
+                var quickMask = new QuickMaskToggle(
+                    () => documents.Active?.Surface.Selection,
+                    () => host.Settings.Current.ToolOptions.QuickMask,
+                    () => tools.AnyStrokeInFlight,
+                    message => postToUi(() => editorStatus.Message = message),
+                    () => developSessions?.IsDeveloping(documents.Active) != true && !(liveTransform?.IsActive ?? false)
+                );
+                quickMaskToggle = quickMask;
+                commands.Register(CommandId.ToolQuickMask, quickMask.ToggleAsync, () => quickMask.CanToggle);
+            }
+```
+
+- Replace both occurrences of `isQuickMask: () => quickMask.IsOn` (one in the `SelectionCommandRegistrar` arguments, one in the `ClipboardCommandRegistrar` arguments) with `isQuickMask: () => quickMaskToggle?.IsOn ?? false`.
+- Replace `if (!quickMask.IsOn || QuickMaskToggle.Allows(id))` with `if (!(quickMaskToggle?.IsOn ?? false) || QuickMaskToggle.Allows(id))`.
+- Replace `var rail = ToolRailView.Build(tools, quickMask);` with `var rail = ToolRailView.Build(tools, quickMaskToggle);`.
+- Replace `CommandId.ToolQuickMask => quickMask.IsOn,` with `CommandId.ToolQuickMask => quickMaskToggle?.IsOn ?? false,`.
+- Replace `QuickMask = quickMask;` with `_quickMask = quickMaskToggle;`.
+
+**Free Transform.**
+
+- Replace everything from `var freeTransform = new FreeTransformController(` to the closing `};` of the `freeTransform.Ended += () =>` statement with (the comment that stands above the `Ended` subscription moves with it, above the `if`):
+
+```csharp
+            FreeTransformController? freeTransform = EditorFeatureMap.AnyTransform(features)
+                ? new FreeTransformController(
+                    () => documents.Active?.Surface.Transform,
+                    () => layersModel?.SelectedIds is [var onlyLayer] ? onlyLayer : (LayerId?)null,
+                    () => documents.Active?.Surface.Selection,
+                    message => postToUi(() => editorStatus.Message = message)
+                )
+                : null;
+
+            liveTransform = freeTransform;
+
+            // The menu is refreshed on both edges because Save, Export As and Copy Merged grey while a
+            // transform is live, and a row's enabled flag is a snapshot, not a live read.
+            if (freeTransform is not null)
+                freeTransform.Ended += () =>
+                {
+                    canvas.ActiveGesture = null;
+                    canvas.Invalidate();
+                    canvas.RefreshCursor();
+                    RefreshAvailability();
+                };
+```
+
+- In `BeginTransform`, add these two lines as the first statements of the method body:
+
+```csharp
+                if (freeTransform is null)
+                    return;
+```
+
+- In `ReasonUnavailable`, replace `freeTransform.IsActive ? "while transforming"` with `freeTransform is { IsActive: true } ? "while transforming"`.
+- Replace `canvas.ViewChanged += (_, _) => freeTransform.SetViewScale(canvas.Workspace?.View.Scale ?? 1.0);` with `canvas.ViewChanged += (_, _) => freeTransform?.SetViewScale(canvas.Workspace?.View.Scale ?? 1.0);`.
+- In the `SelectionCommandRegistrar` arguments, replace `freeTransform.CanStartPerspective,` with `() => freeTransform?.CanStartPerspective() ?? false,`.
+- In the `ClipboardCommandRegistrar` arguments, replace `() => freeTransform.IsActive,` with `() => freeTransform?.IsActive ?? false,`.
+- In `ShowActiveDocument`, replace `if (freeTransform.IsActive)` with `if (freeTransform is { IsActive: true })`.
+
+**The font catalogue.** In the `ToolOptionsBarView.Build` arguments, replace `new EngineFontCatalogPort(session.Engine.Fonts),` with `features.HasFlag(EditorFeatures.Text) ? new EngineFontCatalogPort(session.Engine.Fonts) : null,`.
+
+- [ ] **Step 5: Check no reader was missed**
+
+Run: `tools/build.sh src/Darkraise.Imaging.Editor/Darkraise.Imaging.Editor.csproj`
+Expected: no error. A `CS0103` naming `quickMask`, or a `CS8602` on `freeTransform` or `inpaints`, is a reader this step missed: point it at `quickMaskToggle?.IsOn ?? false`, `freeTransform?.…` or `inpaints?.…` as the bullets above do, and build again.
+
+- [ ] **Step 6: Run the tests to verify they pass**
+
+Run: `csharpier format src/Darkraise.Imaging.Editor/Input/CommandDispatcher.cs src/Darkraise.Imaging.Editor/ImageEditorWorkspace.cs tests/Darkraise.Imaging.Editor.Tests/Input/CommandDispatcherTests.cs tests/Darkraise.Imaging.Editor.Tests/FeatureGatingTests.cs`
+Run: `tools/test.sh --project editor CommandDispatcherTests`, then `tools/test.sh --project editor FeatureGatingTests`
+Expected: each run passes with no failed test. If one row of the per-flag theory fails with `… is not registered with only <flag>`, a registrar is not registering that id for that feature set: stop and report the flag and the command; do not change `FeatureExpectations`.
+Then run the whole editor suite (Global Constraints). Expected: no failed test.
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add src/Darkraise.Imaging.Editor/Input/CommandDispatcher.cs src/Darkraise.Imaging.Editor/ImageEditorWorkspace.cs tests/Darkraise.Imaging.Editor.Tests/Input/CommandDispatcherTests.cs tests/Darkraise.Imaging.Editor.Tests/FeatureGatingTests.cs
+git commit -m "feat(editor): gate commands and parts by features"
+```
+
+### Task 5: Panel column
+
+**Files:**
+- Modify: `src/Darkraise.Imaging.Editor/PanelRegionView.cs`
+- Modify: `src/Darkraise.Imaging.Editor/PanelLayoutController.cs`
+- Modify: `src/Darkraise.Imaging.Editor/ImageEditorWorkspace.cs`
+- Modify: `tests/Darkraise.Imaging.Editor.Tests/PanelRegionTests.cs`
+- Modify: `tests/Darkraise.Imaging.Editor.Tests/FeatureGatingTests.cs`
+
+**Interfaces:**
+- Consumes: `EditorFeatureMap.IsPanelEnabled`, `FeatureExpectations.PanelsOf` and `Without`, `FeatureGatingTests.cs` (Contracts).
+- Produces: `PanelRegionView.Build(EditorFeatures features = EditorFeatures.All)`, `PanelRegionView.UpdatePaneVisibility(PanelRegion)` (Contracts).
+
+**Items:** 2, 4
+
+**Implementer:** dr-superpowers:impl-sonnet-medium
+**Evaluation:** files 1 - spec 0 - coupling 1 - risk 2 = 4
+
+- [ ] **Step 1: Write the failing tests**
+
+In `tests/Darkraise.Imaging.Editor.Tests/PanelRegionTests.cs`:
+
+- Add `using Darkraise.Imaging.Editor.Canvas;` and `using Darkraise.Imaging.Editor.Testing.Fakes;` below `using Darkraise.Imaging.Editor;`.
+- In `WithoutDevelop_TheRegionHoldsNoDevelopGroup`, replace `PanelRegionView.Build(includeDevelop: false)` with `PanelRegionView.Build(EditorFeatures.All & ~EditorFeatures.Develop)`.
+- Add these four tests as the last members of the class:
+
+```csharp
+    [Fact]
+    public void WithNoFeatures_TheColumnIsEmptyAndThePaneIsHidden()
+    {
+        var region = PanelRegionView.Build(EditorFeatures.None);
+
+        Assert.Empty(region.Groups.Children);
+        Assert.False(region.Pane.Visible);
+        Assert.Same(region.LayersHost, region.LayersGroup.Content);
+        Assert.Same(region.AdjustmentsHost, region.AdjustmentsGroup.Content);
+        Assert.True(region.LayersGroup.IsOpen);
+        Assert.False(region.AdjustmentsGroup.IsOpen);
+    }
+
+    [Fact]
+    public void OnlyEnabledPanelsJoinTheColumn_InDisplayOrder()
+    {
+        var region = PanelRegionView.Build(EditorFeatures.HistoryPanel | EditorFeatures.LayersPanel);
+
+        Assert.Equal(["Layers", "History"], region.Groups.Children.Cast<Collapsible>().Select(g => g.Title));
+        Assert.Same(region.LayersGroup, region.Groups.Children[0]);
+        Assert.Same(region.HistoryGroup, region.Groups.Children[1]);
+        Assert.DoesNotContain(region.Groups.Children, c => ReferenceEquals(c, region.ColorGroup));
+        Assert.True(region.Pane.Visible);
+    }
+
+    [Fact]
+    public void WithDevelopAlone_TheColumnShowsOnlyInTheDevelopView()
+    {
+        var region = PanelRegionView.Build(EditorFeatures.Develop);
+        var layout = new PanelLayoutController(new FakeEditorSettingsStore(), [PanelRegionView.DevelopPanelId]);
+
+        Assert.False(region.Pane.Visible);
+
+        layout.ApplyViewMode(region, DocumentViewMode.Develop);
+        Assert.True(region.DevelopGroup.Visible);
+        Assert.True(region.Pane.Visible);
+
+        layout.ApplyViewMode(region, DocumentViewMode.Layers);
+        Assert.False(region.Pane.Visible);
+    }
+
+    [Fact]
+    public void InTheDevelopView_HistoryAndColorStay_AndThePaneStaysVisible()
+    {
+        var region = PanelRegionView.Build(EditorFeatures.HistoryPanel | EditorFeatures.ColorPanel | EditorFeatures.LayersPanel);
+        var layout = new PanelLayoutController(
+            new FakeEditorSettingsStore(),
+            [PanelRegionView.LayersPanelId, PanelRegionView.HistoryPanelId, PanelRegionView.ColorPanelId]
+        );
+
+        layout.ApplyViewMode(region, DocumentViewMode.Develop);
+
+        Assert.False(region.LayersGroup.Visible);
+        Assert.True(region.HistoryGroup.Visible);
+        Assert.True(region.ColorGroup.Visible);
+        Assert.True(region.Pane.Visible);
+    }
+```
+
+In `tests/Darkraise.Imaging.Editor.Tests/FeatureGatingTests.cs`:
+
+- Add `using Darkraise.Win32UI.Controls;` below `using Darkraise.Imaging.Editor.Tools;`.
+- Add these members as the last members of the class:
+
+```csharp
+    public static TheoryData<EditorFeatures> PanelFlags() =>
+        [EditorFeatures.LayersPanel, EditorFeatures.HistoryPanel, EditorFeatures.ColorPanel, EditorFeatures.AdjustmentLayers];
+
+    private static (Collapsible Group, Panel Host) PanelOf(PanelRegion region, string panelId) =>
+        panelId switch
+        {
+            PanelRegionView.LayersPanelId => (region.LayersGroup, region.LayersHost),
+            PanelRegionView.HistoryPanelId => (region.HistoryGroup, region.HistoryHost),
+            PanelRegionView.ColorPanelId => (region.ColorGroup, region.ColorHost),
+            PanelRegionView.PropertiesPanelId => (region.PropertiesGroup, region.PropertiesHost),
+            PanelRegionView.AdjustmentsPanelId => (region.AdjustmentsGroup, region.AdjustmentsHost),
+            _ => throw new ArgumentOutOfRangeException(nameof(panelId), panelId, "Not a panel this theory covers."),
+        };
+
+    [Theory]
+    [MemberData(nameof(PanelFlags))]
+    public async Task APanelIsBuiltOnlyWithItsFlag(EditorFeatures flag)
+    {
+        await using (var on = new EditorTestHost(features: flag))
+        {
+            var workspace = on.AddWorkspace();
+            await on.OpenAsync(MinimalHostTests.Fixture());
+
+            Assert.True(workspace.Panels.Pane.Visible);
+            foreach (string panel in FeatureExpectations.PanelsOf(flag))
+            {
+                var (group, host) = PanelOf(workspace.Panels, panel);
+                Assert.Contains(workspace.Panels.Groups.Children, c => ReferenceEquals(c, group));
+                Assert.NotEmpty(host.Children);
+            }
+        }
+
+        await using var off = new EditorTestHost(features: FeatureExpectations.Without(flag));
+        var without = off.AddWorkspace();
+        await off.OpenAsync(MinimalHostTests.Fixture());
+
+        foreach (string panel in FeatureExpectations.PanelsOf(flag))
+        {
+            var (group, host) = PanelOf(without.Panels, panel);
+            Assert.DoesNotContain(without.Panels.Groups.Children, c => ReferenceEquals(c, group));
+            Assert.Empty(host.Children);
+        }
+    }
+
+    [Fact]
+    public async Task WithNoPanelFlag_TheColumnIsHidden_AndTheColorHandleIsInert()
+    {
+        await using var h = new EditorTestHost(features: EditorFeatures.Brush);
+        var workspace = h.AddWorkspace();
+        await h.OpenAsync(MinimalHostTests.Fixture());
+
+        Assert.False(workspace.Panels.Pane.Visible);
+        Assert.Empty(workspace.Panels.Groups.Children);
+        Assert.Empty(workspace.Panels.ColorHost.Children);
+        workspace.ColorPanelAttachment.Dispose();
+        workspace.ColorPanelAttachment.Dispose();
+    }
+```
+
+- [ ] **Step 2: Run the tests to verify they fail**
+
+Run: `tools/test.sh --project editor PanelRegionTests`
+Expected: a build failure, `cannot convert from 'Darkraise.Imaging.Editor.EditorFeatures' to 'bool'`.
+
+- [ ] **Step 3: Build the column from the features**
+
+In `src/Darkraise.Imaging.Editor/PanelRegionView.cs`, replace everything from the `/// <param name="includeDevelop">` line to the end of the file with:
+
+```csharp
+    /// <param name="features">
+    /// Which panels join the column (spec §5.2). A disabled panel's group and host are built too, so the record
+    /// stays whole, but the group never joins the column and never shows.
+    /// </param>
+    public static PanelRegion Build(EditorFeatures features = EditorFeatures.All)
+    {
+        var developHost = new Panel();
+        var layersHost = new Panel();
+        var historyHost = new Panel();
+        var colorHost = new Panel();
+        var propertiesHost = new Panel();
+        var adjustmentsHost = new Panel();
+
+        // Doc 12's layout shows Layers and History open at once; single expansion would collapse
+        // one whenever the other opened.
+        var groups = new Accordion { SingleExpansion = false };
+
+        // AddPane returns the accordion, not the Collapsible it wrapped the host in, and the Window
+        // menu's per-group toggles drive those directly, so an enabled group is read back as the child
+        // AddPane just appended.
+        Collapsible Group(string panelId, string title, Panel host, bool startOpen)
+        {
+            if (!EditorFeatureMap.IsPanelEnabled(panelId, features))
+                return new Collapsible
+                {
+                    HeaderSize = CollapsibleHeaderSize.Large,
+                    Title = title,
+                    Content = host,
+                    IsOpen = startOpen,
+                };
+            groups.AddPane(title, host, startOpen: startOpen);
+            return (Collapsible)groups.Children[groups.Children.Count - 1];
+        }
+
+        // Develop first, so that in Develop view — where it is the only group above History and Colour — it sits
+        // where Layers sits in the editor rather than under the panels it replaces.
+        var developGroup = Group(DevelopPanelId, "Develop", developHost, startOpen: true);
+        var layersGroup = Group(LayersPanelId, "Layers", layersHost, startOpen: true);
+        var historyGroup = Group(HistoryPanelId, "History", historyHost, startOpen: true);
+        var colorGroup = Group(ColorPanelId, "Color", colorHost, startOpen: true);
+        var propertiesGroup = Group(PropertiesPanelId, "Properties", propertiesHost, startOpen: true);
+        // Adjustments starts closed: it is a launcher rather than something a person watches, and
+        // five open groups in a 280 px pane would leave the Layers panel showing about two rows.
+        var adjustmentsGroup = Group(AdjustmentsPanelId, "Adjustments", adjustmentsHost, startOpen: false);
+
+        // Hidden until a Develop view shows it. StackLayout skips invisible children when it measures and
+        // arranges, so this genuinely takes the group out of the column rather than leaving an empty header
+        // behind. Visible, not IsOpen: collapsing would be persisted as the person's own choice by the
+        // shell's OpenChanged handler, and a view mode is not a layout preference.
+        developGroup.Visible = false;
+
+        var pane = new DockPane
+        {
+            Edge = DockEdge.Right,
+            Content = groups,
+            Extent = DefaultExtentPx,
+            MinExtent = MinExtentPx,
+            ShowResizeGrip = true,
+            ContentOverflow = ScrollOverflow.Vertical,
+        };
+
+        var region = new PanelRegion(
+            pane,
+            groups,
+            developHost,
+            layersHost,
+            historyHost,
+            colorHost,
+            propertiesHost,
+            adjustmentsHost,
+            developGroup,
+            layersGroup,
+            historyGroup,
+            colorGroup,
+            propertiesGroup,
+            adjustmentsGroup
+        );
+        UpdatePaneVisibility(region);
+        return region;
+    }
+
+    /// <summary>
+    /// Shows the pane only while a group in its column is visible, so a column with nothing to show takes no
+    /// layout space. Called after anything changes a group's visibility.
+    /// </summary>
+    public static void UpdatePaneVisibility(PanelRegion region)
+    {
+        ArgumentNullException.ThrowIfNull(region);
+        region.Pane.Visible = region.Groups.Children.Any(c => c.Visible);
+    }
+}
+```
+
+In `src/Darkraise.Imaging.Editor/PanelLayoutController.cs`, in `ApplyViewMode`, add `PanelRegionView.UpdatePaneVisibility(region);` as a new last statement, directly below `region.AdjustmentsGroup.Visible = !develop;`.
+
+- [ ] **Step 4: Attach each panel only with its flag**
+
+In `src/Darkraise.Imaging.Editor/ImageEditorWorkspace.cs`, inside the constructor (keep every comment that stands above the replaced text):
+
+- Replace `var panels = PanelRegionView.Build(includeDevelop: showDevelop);` with `var panels = PanelRegionView.Build(features);`.
+- Replace
+
+```csharp
+            var adjustmentsPanelAttachment = AdjustmentsPanelView.Attach(panels.AdjustmentsHost, commands);
+```
+
+with
+
+```csharp
+            IDisposable adjustmentsPanelAttachment = features.HasFlag(EditorFeatures.AdjustmentLayers)
+                ? AdjustmentsPanelView.Attach(panels.AdjustmentsHost, commands)
+                : new Attachment(() => { });
+```
+
+- Replace everything from `string[] editorPanels =` to the `);` that closes the `new PanelLayoutController(` call with:
+
+```csharp
+            string[] panelIds =
+            [
+                PanelRegionView.DevelopPanelId,
+                PanelRegionView.LayersPanelId,
+                PanelRegionView.HistoryPanelId,
+                PanelRegionView.ColorPanelId,
+                PanelRegionView.PropertiesPanelId,
+                PanelRegionView.AdjustmentsPanelId,
+            ];
+            var panelLayout = new PanelLayoutController(
+                host.Settings,
+                [.. panelIds.Where(id => EditorFeatureMap.IsPanelEnabled(id, features))]
+            );
+```
+
+- Replace `var colorPanelAttachment = ColorPanelView.Attach(panels.ColorHost, colorModel);` with:
+
+```csharp
+            IDisposable colorPanelAttachment = features.HasFlag(EditorFeatures.ColorPanel)
+                ? ColorPanelView.Attach(panels.ColorHost, colorModel)
+                : new Attachment(() => { });
+```
+
+- In `ShowActiveDocument`, replace
+
+```csharp
+                        layersViewAttachment = LayersPanelView.Attach(
+                            panels.LayersHost,
+                            layersModel,
+                            new LayerActions(id => _ = commands.InvokeAsync(id), commands.CanExecute)
+                        );
+```
+
+with
+
+```csharp
+                        if (features.HasFlag(EditorFeatures.LayersPanel))
+                            layersViewAttachment = LayersPanelView.Attach(
+                                panels.LayersHost,
+                                layersModel,
+                                new LayerActions(id => _ = commands.InvokeAsync(id), commands.CanExecute)
+                            );
+```
+
+- Replace `if (incoming is not null && !historyDetached)` with `if (incoming is not null && !historyDetached && features.HasFlag(EditorFeatures.HistoryPanel))`.
+- Replace `if (incoming is not null && !propertiesDetached)` with `if (incoming is not null && !propertiesDetached && features.HasFlag(EditorFeatures.AdjustmentLayers))`.
+
+- [ ] **Step 5: Run the tests to verify they pass**
+
+Run: `csharpier format src/Darkraise.Imaging.Editor/PanelRegionView.cs src/Darkraise.Imaging.Editor/PanelLayoutController.cs src/Darkraise.Imaging.Editor/ImageEditorWorkspace.cs tests/Darkraise.Imaging.Editor.Tests/PanelRegionTests.cs tests/Darkraise.Imaging.Editor.Tests/FeatureGatingTests.cs`
+Run: `tools/test.sh --project editor PanelRegionTests`, then `tools/test.sh --project editor FeatureGatingTests`, then `tools/test.sh --project editor HiddenDevelopTests`
+Expected: each run passes with no failed test.
+Then run the whole editor suite (Global Constraints). Expected: no failed test.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add src/Darkraise.Imaging.Editor/PanelRegionView.cs src/Darkraise.Imaging.Editor/PanelLayoutController.cs src/Darkraise.Imaging.Editor/ImageEditorWorkspace.cs tests/Darkraise.Imaging.Editor.Tests/PanelRegionTests.cs tests/Darkraise.Imaging.Editor.Tests/FeatureGatingTests.cs
+git commit -m "feat(editor): build the panel column from features"
+```
+
+### Task 6: Layers without the panel
+
+**Files:**
+- Modify: `src/Darkraise.Imaging.Editor/Tools/ToolOptionsViewModel.cs`
+- Modify: `src/Darkraise.Imaging.Editor/Tools/ToolSelection.cs`
+- Modify: `src/Darkraise.Imaging.Editor/ToolOptionsBarView.cs`
+- Modify: `src/Darkraise.Imaging.Editor/Panels/LayersPanelViewModel.cs`
+- Modify: `src/Darkraise.Imaging.Editor/ImageEditorWorkspace.cs`
+- Modify: `tests/Darkraise.Imaging.Editor.Tests/Tools/ToolSelectionTests.cs`
+- Create: `tests/Darkraise.Imaging.Editor.Tests/LayersWithoutPanelTests.cs`
+
+**Interfaces:**
+- Consumes: `ToolSelection(EditorFeatures)`, the `EditorTestHost` signature (Contracts).
+- Produces: `MoveOptionsViewModel.AutoSelectFixed`, `ImageEditorWorkspace.LayersModelForTest`, `LayersPanelViewModel.RendersThumbnails` (Contracts).
+
+**Items:** 4
+
+**Implementer:** dr-superpowers:impl-sonnet-medium
+**Evaluation:** files 1 - spec 0 - coupling 1 - risk 1 = 3
+
+- [ ] **Step 1: Write the failing tests**
+
+In `tests/Darkraise.Imaging.Editor.Tests/Tools/ToolSelectionTests.cs`, add this test directly above the `DisposedManager` helper:
+
+```csharp
+    [Fact]
+    public void WithoutTheLayersPanel_MoveAutoSelectIsFixedOn_AndIgnoresTheSavedOption()
+    {
+        var without = Assert.IsType<MoveOptionsViewModel>(new ToolSelection(EditorFeatures.None).OptionsFor(ToolId.Move));
+        var with = Assert.IsType<MoveOptionsViewModel>(new ToolSelection(EditorFeatures.LayersPanel).OptionsFor(ToolId.Move));
+
+        without.Load(new ToolOptionsSettings());
+
+        Assert.True(without.AutoSelectFixed);
+        Assert.True(without.AutoSelect);
+        Assert.False(with.AutoSelectFixed);
+        Assert.False(with.AutoSelect);
+    }
+```
+
+Create `tests/Darkraise.Imaging.Editor.Tests/LayersWithoutPanelTests.cs`:
+
+```csharp
+using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Input;
+using Darkraise.Imaging.Editor.Testing;
+using Darkraise.Imaging.Editor.Tools;
+using Darkraise.Imaging.Primitives;
+using Darkraise.Win32UI.Controls;
+using Xunit;
+
+namespace Darkraise.Imaging.Editor.Tests;
+
+/// <summary>Spec §4.1: a document has layers whether or not the Layers panel is shown.</summary>
+public sealed class LayersWithoutPanelTests
+{
+    private static async Task<LayerId> PasteFixtureAsync(EditorTestHost h, ImageEditorWorkspace workspace)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var model = workspace.LayersModelForTest!;
+        var before = model.Rows.Select(r => r.Id).ToHashSet();
+
+        h.ClipboardTransport.Paths = [MinimalHostTests.Fixture()];
+        await workspace.Commands.InvokeAsync(CommandId.Paste);
+        for (int i = 0; i < 200 && model.Rows.Count == before.Count; i++)
+            await Task.Delay(25, ct);
+
+        return Assert.Single(model.Rows.Select(r => r.Id), id => !before.Contains(id));
+    }
+
+    [Fact]
+    public async Task WithoutTheLayersPanel_TheTopLayerIsTheTargetOnOpen_AndNoThumbnailIsRendered()
+    {
+        await using var h = new EditorTestHost(features: EditorFeatures.None);
+        var workspace = h.AddWorkspace();
+        await h.OpenAsync(MinimalHostTests.Fixture());
+
+        var model = workspace.LayersModelForTest;
+
+        Assert.NotNull(model);
+        Assert.False(model.RendersThumbnails);
+        Assert.Equal(model.Rows[0].Id, workspace.Tools.Context.GetTargetLayer());
+        Assert.Empty(workspace.Panels.LayersHost.Children);
+    }
+
+    [Fact]
+    public async Task WithTheLayersPanel_TheViewModelRendersThumbnails()
+    {
+        await using var h = new EditorTestHost(features: EditorFeatures.LayersPanel);
+        var workspace = h.AddWorkspace();
+        await h.OpenAsync(MinimalHostTests.Fixture());
+
+        Assert.True(workspace.LayersModelForTest!.RendersThumbnails);
+    }
+
+    [Fact]
+    public async Task WithoutTheLayersPanel_APastedLayerBecomesTheTarget()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var h = new EditorTestHost(features: EditorFeatures.None);
+        var workspace = h.AddWorkspace();
+        await h.OpenAsync(MinimalHostTests.Fixture());
+
+        var pasted = await PasteFixtureAsync(h, workspace);
+        for (int i = 0; i < 200 && workspace.Tools.Context.GetTargetLayer() != pasted; i++)
+            await Task.Delay(25, ct);
+
+        Assert.Equal(pasted, workspace.Tools.Context.GetTargetLayer());
+        Assert.Empty(h.Errors);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AMovePressRetargetsToTheTopmostLayerUnderIt_OnlyWithoutTheLayersPanel(bool layersPanel)
+    {
+        await using var h = new EditorTestHost(features: layersPanel ? EditorFeatures.LayersPanel : EditorFeatures.None);
+        var workspace = h.AddWorkspace();
+        var document = await h.OpenAsync(MinimalHostTests.Fixture());
+        var bottom = workspace.LayersModelForTest!.Rows[0].Id;
+        var pasted = await PasteFixtureAsync(h, workspace);
+        workspace.Tools.Context.SelectLayer!(bottom);
+        Assert.Equal(bottom, workspace.Tools.Context.GetTargetLayer());
+
+        var at = document.View.DocumentToScreen(new PointD(128, 128));
+        int x = (int)Math.Round(at.X);
+        int y = (int)Math.Round(at.Y);
+        workspace.Canvas.HandleMouseDown(MouseButton.Left, x, y);
+        workspace.Canvas.HandleMouseUp(MouseButton.Left, x, y);
+        await Assert.IsType<MoveToolController>(workspace.Tools.Active).LastOperation;
+
+        Assert.Equal(layersPanel ? bottom : pasted, workspace.Tools.Context.GetTargetLayer());
+        h.Session.ToolSelection.Persist(h.Settings);
+        Assert.False(h.Settings.Current.ToolOptions.Move.AutoSelect);
+        Assert.Empty(h.Errors);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TheMoveStripOffersAutoSelect_OnlyWithTheLayersPanel(bool layersPanel)
+    {
+        await using var h = new EditorTestHost(features: layersPanel ? EditorFeatures.LayersPanel : EditorFeatures.None);
+        var workspace = h.AddWorkspace();
+        await h.OpenAsync(MinimalHostTests.Fixture());
+
+        var autoSelect = ToolOptionsBarViewDriver.ControlsForTest<CheckBox>(workspace.Options).Where(c => c.Text == "Auto-Select");
+
+        Assert.Equal(layersPanel, autoSelect.Any());
+    }
+}
+```
+
+- [ ] **Step 2: Run the tests to verify they fail**
+
+Run: `tools/test.sh --project editor LayersWithoutPanelTests`
+Expected: a build failure, `'MoveOptionsViewModel' does not contain a definition for 'AutoSelectFixed'`.
+
+- [ ] **Step 3: Fix Auto-Select on when there is no Layers panel**
+
+In `src/Darkraise.Imaging.Editor/Tools/ToolOptionsViewModel.cs`, replace the body of `MoveOptionsViewModel` (everything between its opening and closing braces) with:
+
+```csharp
+    private bool _autoSelect;
+
+    /// <summary>
+    /// True in a session without the Layers panel, where nothing else can change the target layer: the tool
+    /// always picks the topmost layer under the press, and the saved option is neither read nor written.
+    /// </summary>
+    public bool AutoSelectFixed { get; init; }
+
+    public bool AutoSelect
+    {
+        get => AutoSelectFixed || _autoSelect;
+        set => Set(ref _autoSelect, value);
+    }
+
+    public override void Load(ToolOptionsSettings settings)
+    {
+        if (!AutoSelectFixed)
+            AutoSelect = settings.Move.AutoSelect;
+    }
+
+    public override void Persist(IEditorSettingsStore prefs)
+    {
+        if (AutoSelectFixed)
+            return;
+        prefs.Update(s => s with { ToolOptions = s.ToolOptions with { Move = new MoveOptions(AutoSelect) } });
+    }
+```
+
+In `src/Darkraise.Imaging.Editor/Tools/ToolSelection.cs`:
+
+- Delete the line `[ToolId.Move] = new MoveOptionsViewModel(),` from the `_options` initializer.
+- In `ToolSelection(EditorFeatures features)`, add this line directly below `Features = features;`:
+
+```csharp
+        _options[ToolId.Move] = new MoveOptionsViewModel { AutoSelectFixed = !features.HasFlag(EditorFeatures.LayersPanel) };
+```
+
+In `src/Darkraise.Imaging.Editor/ToolOptionsBarView.cs`, in `Root.Rebuild`, add these lines directly below `var shownOptions = gestureOptions ?? _tools.Active.Options;`:
+
+```csharp
+            // A fixed Auto-Select has nothing to offer, so the Move tool gets no chip and no strip.
+            if (shownOptions is MoveOptionsViewModel { AutoSelectFixed: true })
+                shownOptions = null;
+```
+
+- [ ] **Step 4: Keep the layers view-model without its panel**
+
+In `src/Darkraise.Imaging.Editor/Panels/LayersPanelViewModel.cs`, add this member directly below the line `public int ThumbnailFailureCount => _thumbnails?.FailureCount ?? 0;`:
+
+```csharp
+
+    /// <summary>Whether this view-model renders layer thumbnails: false when it was built without a renderer.</summary>
+    internal bool RendersThumbnails => _thumbnails is not null;
+```
+
+In `src/Darkraise.Imaging.Editor/ImageEditorWorkspace.cs`:
+
+- Add the field `private readonly Func<LayersPanelViewModel?> _layersModel;` directly below `private readonly Func<EditorDocument?> _activeDocument;`.
+- In `ShowActiveDocument`, in the `new LayersPanelViewModel(` arguments, replace `incoming.Surface.Thumbnails,` with `features.HasFlag(EditorFeatures.LayersPanel) ? incoming.Surface.Thumbnails : null,`.
+- Near the end of the constructor, add `_layersModel = () => layersModel;` directly below `_activeDocument = () => shown;`.
+- Add this member directly below the `ActiveDocument` property:
+
+```csharp
+
+    /// <summary>The active document's layers view-model, which exists with or without the Layers panel.</summary>
+    internal LayersPanelViewModel? LayersModelForTest => _layersModel();
+```
+
+- [ ] **Step 5: Run the tests to verify they pass**
+
+Run: `csharpier format src/Darkraise.Imaging.Editor/Tools/ToolOptionsViewModel.cs src/Darkraise.Imaging.Editor/Tools/ToolSelection.cs src/Darkraise.Imaging.Editor/ToolOptionsBarView.cs src/Darkraise.Imaging.Editor/Panels/LayersPanelViewModel.cs src/Darkraise.Imaging.Editor/ImageEditorWorkspace.cs tests/Darkraise.Imaging.Editor.Tests/Tools/ToolSelectionTests.cs tests/Darkraise.Imaging.Editor.Tests/LayersWithoutPanelTests.cs`
+Run: `tools/test.sh --project editor LayersWithoutPanelTests`, then `tools/test.sh --project editor ToolSelectionTests`, then `tools/test.sh --project editor MoveToolControllerTests`
+Expected: each run passes with no failed test.
+
+This step verifies two assumptions the plan could not check: that the pasted fixture is the topmost layer and opaque at document point (128, 128), and that the canvas's mouse seam takes `View.DocumentToScreen` coordinates headless. If the `false` row of `AMovePressRetargetsToTheTopmostLayerUnderIt_OnlyWithoutTheLayersPanel` fails with the target still `bottom`, stop and report the two layer ids and the press coordinates. Do not change the assertion, the coordinates or the fixture.
+
+Then run the whole editor suite (Global Constraints). Expected: no failed test.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add src/Darkraise.Imaging.Editor/Tools/ToolOptionsViewModel.cs src/Darkraise.Imaging.Editor/Tools/ToolSelection.cs src/Darkraise.Imaging.Editor/ToolOptionsBarView.cs src/Darkraise.Imaging.Editor/Panels/LayersPanelViewModel.cs src/Darkraise.Imaging.Editor/ImageEditorWorkspace.cs tests/Darkraise.Imaging.Editor.Tests/Tools/ToolSelectionTests.cs tests/Darkraise.Imaging.Editor.Tests/LayersWithoutPanelTests.cs
+git commit -m "feat(editor): target layers without the Layers panel"
+```
+
+### Task 7: Rulers, guides, grid
+
+**Files:**
+- Modify: `src/Darkraise.Imaging.Editor/ImageEditorWorkspace.cs`
+- Create: `tests/Darkraise.Imaging.Editor.Tests/GuidesAndGridFeatureTests.cs`
+
+**Interfaces:**
+- Consumes: `EditorFeatures`, the `EditorTestHost` signature (Contracts).
+- Produces: nothing another task consumes.
+
+**Items:** 2, 4
+
+**Implementer:** dr-superpowers:impl-sonnet-medium
+**Evaluation:** files 1 - spec 0 - coupling 1 - risk 1 = 3
+
+- [ ] **Step 1: Write the failing tests**
+
+Create `tests/Darkraise.Imaging.Editor.Tests/GuidesAndGridFeatureTests.cs`:
+
+```csharp
+using Darkraise.Imaging.Primitives;
+using Xunit;
+
+namespace Darkraise.Imaging.Editor.Tests;
+
+/// <summary>Spec §4.2 and §5.3: a disabled ruler, guide or grid flag reads as off, whatever the settings hold.</summary>
+public sealed class GuidesAndGridFeatureTests
+{
+    private static void EverythingVisible(IEditorSettingsStore settings) =>
+        settings.Update(s =>
+            s with
+            {
+                View = s.View with { RulersVisible = true, GuidesVisible = true, GridVisible = true, SnapEnabled = true },
+            }
+        );
+
+    [Fact]
+    public async Task WithNoFeatures_RulersGuidesAndGridAreAbsent_WhateverTheSettingsHold()
+    {
+        await using var h = new EditorTestHost(EverythingVisible, EditorFeatures.None);
+        var workspace = h.AddWorkspace();
+        await h.OpenAsync(MinimalHostTests.Fixture());
+
+        Assert.False(workspace.RulerTop.Visible);
+        Assert.False(workspace.RulerLeft.Visible);
+        Assert.Null(workspace.Canvas.Guides);
+        Assert.Null(workspace.Canvas.Grid);
+
+        h.Settings.Update(s => s with { View = s.View with { RulersVisible = false } });
+        h.Settings.Update(s => s with { View = s.View with { RulersVisible = true } });
+
+        Assert.False(workspace.RulerTop.Visible);
+        Assert.False(workspace.RulerLeft.Visible);
+        Assert.True(h.Settings.Current.View.GuidesVisible);
+        Assert.True(h.Settings.Current.View.GridVisible);
+    }
+
+    [Theory]
+    [InlineData(EditorFeatures.Rulers, true, false, false)]
+    [InlineData(EditorFeatures.Guides, true, true, false)]
+    [InlineData(EditorFeatures.Grid, false, false, true)]
+    [InlineData(EditorFeatures.GuidesAndGrid, true, true, true)]
+    public async Task EachFlagBuildsItsOwnPart(EditorFeatures features, bool rulers, bool guides, bool grid)
+    {
+        await using var h = new EditorTestHost(EverythingVisible, features);
+        var workspace = h.AddWorkspace();
+        await h.OpenAsync(MinimalHostTests.Fixture());
+
+        Assert.Equal(rulers, workspace.RulerTop.Visible);
+        Assert.Equal(rulers, workspace.RulerLeft.Visible);
+        Assert.Equal(guides, workspace.Canvas.Guides is not null);
+        Assert.Equal(grid, workspace.Canvas.Grid is not null);
+    }
+
+    [Fact]
+    public async Task WithRulers_ASettingsWriteStillHidesAndShowsThem()
+    {
+        await using var h = new EditorTestHost(EverythingVisible, EditorFeatures.Rulers);
+        var workspace = h.AddWorkspace();
+
+        h.Settings.Update(s => s with { View = s.View with { RulersVisible = false } });
+        Assert.False(workspace.RulerTop.Visible);
+
+        h.Settings.Update(s => s with { View = s.View with { RulersVisible = true } });
+        Assert.True(workspace.RulerTop.Visible);
+        Assert.True(workspace.RulerLeft.Visible);
+    }
+
+    [Theory]
+    [InlineData(EditorFeatures.None, 101, 101)]
+    [InlineData(EditorFeatures.Grid, 100, 100)]
+    public async Task SnappingToTheGridNeedsTheGridFlag(EditorFeatures features, double x, double y)
+    {
+        await using var h = new EditorTestHost(EverythingVisible, features);
+        var workspace = h.AddWorkspace();
+        await h.OpenAsync(MinimalHostTests.Fixture());
+
+        var snapped = workspace.Tools.Context.Snap!(new PointD(101, 101));
+
+        Assert.Equal(new PointD(x, y), snapped);
+    }
+}
+```
+
+- [ ] **Step 2: Run the tests to verify they fail**
+
+Run: `tools/test.sh --project editor GuidesAndGridFeatureTests`
+Expected: the project builds and tests fail: `WithNoFeatures_RulersGuidesAndGridAreAbsent_WhateverTheSettingsHold` (the rulers are visible), the `Rulers`, `Guides` and `Grid` rows of `EachFlagBuildsItsOwnPart` (every part is still built), and the `None` row of `SnappingToTheGridNeedsTheGridFlag` (the point snaps to (100, 100)).
+
+- [ ] **Step 3: Gate the rulers, the guide overlay, the grid and their snapping**
+
+In `src/Darkraise.Imaging.Editor/ImageEditorWorkspace.cs`, inside the constructor (keep every comment that stands above the replaced text):
+
+- In the `new SnapContext(` arguments, replace `host.Settings.Current.View.GuidesVisible,` with `features.HasFlag(EditorFeatures.Guides) && host.Settings.Current.View.GuidesVisible,` and replace `host.Settings.Current.View.GridVisible` with `features.HasFlag(EditorFeatures.Grid) && host.Settings.Current.View.GridVisible`.
+- Replace the line `var guides = new GuideOverlay` with `GuideOverlay? guides = !features.HasFlag(EditorFeatures.Guides) ? null : new GuideOverlay`. The object initializer that follows it, and its closing `};`, stay as they are.
+- Replace the line `canvas.Grid = () =>` with these two lines (the lambda body that follows stays as it is):
+
+```csharp
+            if (features.HasFlag(EditorFeatures.Grid))
+                canvas.Grid = () =>
+```
+
+- In `OnRulerDrag`, replace `if (canvas.Workspace is not { } workspace)` with `if (guides is null || canvas.Workspace is not { } workspace)`.
+- Replace the two lines
+
+```csharp
+            rulerTop.GuideDrag = (phase, at) => OnRulerDrag(RulerOrientation.Horizontal, phase, at);
+            rulerLeft.GuideDrag = (phase, at) => OnRulerDrag(RulerOrientation.Vertical, phase, at);
+```
+
+with
+
+```csharp
+            if (guides is not null)
+            {
+                rulerTop.GuideDrag = (phase, at) => OnRulerDrag(RulerOrientation.Horizontal, phase, at);
+                rulerLeft.GuideDrag = (phase, at) => OnRulerDrag(RulerOrientation.Vertical, phase, at);
+            }
+```
+
+- Replace the whole `ApplyRulerVisibility` local function with:
+
+```csharp
+            bool showsRulers = features.HasFlag(EditorFeatures.Rulers);
+            void ApplyRulerVisibility(bool visible)
+            {
+                rulerTop.Visible = showsRulers && visible;
+                rulerLeft.Visible = showsRulers && visible;
+                host.PerformLayout();
+            }
+```
+
+- Replace `rulerTop.Visible = host.Settings.Current.View.RulersVisible;` with `rulerTop.Visible = showsRulers && host.Settings.Current.View.RulersVisible;`.
+
+- [ ] **Step 4: Run the tests to verify they pass**
+
+Run: `csharpier format src/Darkraise.Imaging.Editor/ImageEditorWorkspace.cs tests/Darkraise.Imaging.Editor.Tests/GuidesAndGridFeatureTests.cs`
+Run: `tools/test.sh --project editor GuidesAndGridFeatureTests`
+Expected: every test passes, none fails.
+
+This step verifies an assumption the plan could not check: that with the fixture fitted to the 800 × 600 test canvas the snap tolerance reaches from (101, 101) to the grid line at 100. If the `Grid` row of `SnappingToTheGridNeedsTheGridFlag` fails with the point unchanged, stop and report `workspace.Canvas.Workspace!.View.Scale`; do not change the assertion.
+
+Then run the whole editor suite (Global Constraints). Expected: no failed test.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add src/Darkraise.Imaging.Editor/ImageEditorWorkspace.cs tests/Darkraise.Imaging.Editor.Tests/GuidesAndGridFeatureTests.cs
+git commit -m "feat(editor): gate rulers, guides and grid by features"
+```
+
+### Task 8: Menus
+
+**Files:**
+- Modify: `src/Darkraise.Imaging.Editor/EditorMenus.cs`
+- Modify: `tests/Darkraise.Imaging.Editor.Tests/EditorMenusTests.cs`
+
+**Interfaces:**
+- Consumes: `EditorMenuSource` with `Features`, `EditorFeatureMap.IsEnabled(CommandId, EditorFeatures)`, `FeatureExpectations` (Contracts).
+- Produces: nothing another task consumes by name; Tasks 11, 12 and 14 rely on `EditorMenus.Build` returning only menus that have a row.
+
+**Items:** 2, 4
+
+**Implementer:** dr-superpowers:impl-sonnet-medium
+**Evaluation:** files 1 - spec 0 - coupling 1 - risk 2 = 4
+
+- [ ] **Step 1: Write the failing tests**
+
+In `tests/Darkraise.Imaging.Editor.Tests/EditorMenusTests.cs`:
+
+- Replace the test `TheEditorBuildsItsSixMenusAndThePanelsGroup_InOrder` with:
+
+```csharp
+    [Fact]
+    public void TheEditorBuildsItsFiveMenusAndThePanelsGroup_InOrder()
+    {
+        var menus = EditorMenus.Build(Source());
+
+        Assert.Equal(["Edit", "Image", "Layer", "Select", "View", EditorMenus.PanelsMenuText], menus.Select(m => m.Text));
+        Assert.All(menus, m => Assert.NotEmpty(m.Children));
+    }
+```
+
+- Add these members as the last members of the class:
+
+```csharp
+    private static readonly string[] Placeholders =
+    [
+        "Save Selection…",
+        "Load Selection…",
+        "Blur…",
+        "Sharpen…",
+        "Noise…",
+        "Distort…",
+    ];
+
+    public static TheoryData<EditorFeatures> EveryFlag() => FeatureExpectations.EveryFlag();
+
+    public static TheoryData<EditorFeatures> FeatureSets()
+    {
+        var data = new TheoryData<EditorFeatures> { EditorFeatures.None, EditorFeatures.All };
+        foreach (var flag in FeatureExpectations.Flags)
+            data.Add(flag);
+        return data;
+    }
+
+    private static void AssertTidy(EditorMenuItem menu, string path)
+    {
+        var rows = menu.Children;
+        Assert.False(rows.IsDefaultOrEmpty, $"{path} has no row");
+        Assert.False(rows[0].IsSeparator, $"{path} starts with a separator");
+        Assert.False(rows[^1].IsSeparator, $"{path} ends with a separator");
+        for (int i = 1; i < rows.Length; i++)
+            Assert.False(rows[i].IsSeparator && rows[i - 1].IsSeparator, $"{path} has two separators in a row");
+
+        foreach (var row in rows)
+        {
+            if (row.IsSeparator)
+                continue;
+            Assert.DoesNotContain(row.Text, Placeholders);
+            Assert.True(row.Command is not null || row.HasChildren, $"{path} ▸ {row.Text} has neither a command nor rows");
+            if (row.HasChildren)
+                AssertTidy(row, $"{path} ▸ {row.Text}");
+        }
+    }
+
+    private static IEnumerable<CommandId> BoundCommands(ImmutableArray<EditorMenuItem> rows)
+    {
+        foreach (var row in rows)
+        {
+            if (row.Command is { } id)
+                yield return id;
+            if (!row.HasChildren)
+                continue;
+            foreach (var child in BoundCommands(row.Children))
+                yield return child;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(FeatureSets))]
+    public void EveryMenuIsTidy_ForAnyFeatureSet(EditorFeatures features)
+    {
+        var menus = EditorMenus.Build(Source(features: features));
+
+        Assert.NotEmpty(menus);
+        Assert.All(menus, m => AssertTidy(m, m.Text));
+    }
+
+    [Theory]
+    [MemberData(nameof(EveryFlag))]
+    public void WithoutAFlag_NoRowBindsItsCommands(EditorFeatures flag)
+    {
+        var bound = BoundCommands(EditorMenus.Build(Source(features: FeatureExpectations.Without(flag)))).ToHashSet();
+
+        foreach (var command in FeatureExpectations.CommandsOf(flag))
+            Assert.DoesNotContain(command, bound);
+    }
+
+    [Fact]
+    public void WithNoFeatures_TheMenusAreEditImageAndView()
+    {
+        var menus = EditorMenus.Build(Source(features: EditorFeatures.None));
+
+        Assert.Equal(["Edit", "Image", "View"], menus.Select(m => m.Text));
+        Assert.Equal(["Undo", "Redo", "", "Cut", "Copy", "Copy Merged", "Paste"], menus[0].Children.Select(c => c.Text));
+        Assert.Equal(["Zoom In", "Zoom Out", "Fit on Screen", "Actual Pixels"], menus[2].Children.Select(c => c.Text));
+        Assert.All(BoundCommands(menus), id => Assert.Contains(id, FeatureExpectations.BaselineCommands));
+    }
+
+    [Fact]
+    public void DistortAndPerspective_FollowFreeTransformInEdit_AndLeaveLayerTransform()
+    {
+        var menus = EditorMenus.Build(Source());
+        var edit = menus.Single(m => m.Text == "Edit").Children.Select(c => c.Text).ToList();
+        var transform = menus.Single(m => m.Text == "Layer").Children.Single(c => c.Text == "Transform");
+
+        int free = edit.IndexOf("Free Transform");
+        Assert.True(free >= 0);
+        Assert.Equal("Distort", edit[free + 1]);
+        Assert.Equal("Perspective", edit[free + 2]);
+        Assert.Equal(
+            [
+                CommandId.RotateLayer90Cw,
+                CommandId.RotateLayer90Ccw,
+                CommandId.RotateLayer180,
+                CommandId.FlipLayerHorizontal,
+                CommandId.FlipLayerVertical,
+            ],
+            BoundCommands(transform.Children)
+        );
+    }
+
+    [Fact]
+    public void ThePreferencesRow_IsBuiltOnlyWithItsFlag()
+    {
+        var with = EditorMenus.Build(Source(features: EditorFeatures.Preferences));
+        var without = EditorMenus.Build(Source(features: FeatureExpectations.Without(EditorFeatures.Preferences)));
+
+        Assert.Equal(CommandId.Preferences, Find(with, "Edit", "Preferences…").Command);
+        Assert.DoesNotContain(CommandId.Preferences, BoundCommands(without));
+    }
+
+    [Fact]
+    public void FromSelection_NeedsLayerMasksAndASelectionFlag()
+    {
+        var masksOnly = EditorMenus.Build(Source(features: EditorFeatures.LayerMasks));
+        var both = EditorMenus.Build(Source(features: EditorFeatures.LayerMasks | EditorFeatures.Marquee));
+
+        Assert.DoesNotContain(CommandId.AddLayerMaskFromSelection, BoundCommands(masksOnly));
+        Assert.Contains(CommandId.AddLayerMaskRevealAll, BoundCommands(masksOnly));
+        Assert.Contains(CommandId.AddLayerMaskFromSelection, BoundCommands(both));
+        Assert.DoesNotContain(masksOnly, m => m.Text == "Select");
+        Assert.Contains(both, m => m.Text == "Select");
+    }
+```
+
+- [ ] **Step 2: Run the tests to verify they fail**
+
+Run: `tools/test.sh --project editor EditorMenusTests`
+Expected: the project builds and tests fail, among them `TheEditorBuildsItsFiveMenusAndThePanelsGroup_InOrder` (the list still holds `Filter`) and `WithNoFeatures_TheMenusAreEditImageAndView`.
+
+- [ ] **Step 3: Build only the rows the features enable**
+
+In `src/Darkraise.Imaging.Editor/EditorMenus.cs`:
+
+- Replace the class summary (the six `///` lines above `public static class EditorMenus`) with:
+
+```csharp
+/// <summary>
+/// The editor's menus (spec §3.5, D-MA4, D-MA11): Edit, Image, Layer, Select and View, and the Panels group, built
+/// from a workspace's commands and its features. A host splices them into its own bar beside its File, Window
+/// and Help, and refreshes them through <see cref="Refresh"/> whenever the workspace raises
+/// <see cref="ImageEditorWorkspace.AvailabilityChanged"/>.
+/// </summary>
+```
+
+- Replace the summary line above `PanelsMenuText` with `/// <summary>The text of the Panels group, the last menu <see cref="Build(EditorMenuSource)"/> returns when a panel is enabled.</summary>`.
+- Replace the whole `Build(EditorMenuSource source)` method, from its summary to its closing brace, with:
+
+```csharp
+    /// <summary>
+    /// The menus over <paramref name="source"/>: only the rows its features enable, and only the menus and
+    /// submenus that keep a row. No separator leads or ends a menu, and none follows another. A row bound to a
+    /// command nothing registered — a host command such as Edit ▸ Preferences… before the host registers it — is
+    /// present and disabled.
+    /// </summary>
+    public static ImmutableArray<EditorMenuItem> Build(EditorMenuSource source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+
+        EditorMenuItem? Bound(string text, CommandId command) =>
+            EditorFeatureMap.IsEnabled(command, source.Features)
+                ? new EditorMenuItem(
+                    source.CommandLabel?.Invoke(command) ?? text,
+                    command,
+                    source.ShortcutText(command),
+                    source.Commands.CanExecute(command),
+                    source.IsChecked?.Invoke(command) ?? false,
+                    IsSeparator: false,
+                    Children: []
+                )
+                : null;
+
+        static EditorMenuItem? Menu(string text, params EditorMenuItem?[] rows)
+        {
+            var children = Tidy(rows);
+            return children.IsEmpty ? null : new EditorMenuItem(text, null, null, true, false, false, children);
+        }
+
+        var separator = EditorMenuItem.Separator();
+
+        var edit = Menu(
+            "Edit",
+            Bound("Undo", CommandId.Undo),
+            Bound("Redo", CommandId.Redo),
+            separator,
+            Bound("Cut", CommandId.Cut),
+            Bound("Copy", CommandId.Copy),
+            Bound("Copy Merged", CommandId.CopyMerged),
+            Bound("Paste", CommandId.Paste),
+            separator,
+            Bound("Fill…", CommandId.Fill),
+            separator,
+            Bound("Free Transform", CommandId.FreeTransform),
+            Bound("Distort", CommandId.Distort),
+            Bound("Perspective", CommandId.Perspective),
+            separator,
+            Bound("Preferences…", CommandId.Preferences)
+        );
+
+        var image = Menu(
+            "Image",
+            Bound("Image Size…", CommandId.ImageSize),
+            Bound("Canvas Size…", CommandId.CanvasSize),
+            Bound("Crop", CommandId.Crop),
+            Bound("Develop", CommandId.EnterDevelop),
+            Bound("Edit in Editor", CommandId.CommitDevelop),
+            Bound("Reveal All", CommandId.RevealAll),
+            separator,
+            Bound("Rotate Canvas 90° CW", CommandId.RotateCanvas90Cw),
+            Bound("Rotate Canvas 90° CCW", CommandId.RotateCanvas90Ccw),
+            Bound("Rotate Canvas 180°", CommandId.RotateCanvas180),
+            Bound("Rotate Canvas Arbitrary…", CommandId.RotateCanvasArbitrary),
+            separator,
+            Bound("Flip Canvas Horizontal", CommandId.FlipCanvasHorizontal),
+            Bound("Flip Canvas Vertical", CommandId.FlipCanvasVertical)
+        );
+
+        var layer = Menu(
+            "Layer",
+            Bound("New Layer", CommandId.NewLayer),
+            Menu(
+                "New Adjustment Layer",
+                Bound("Curves", CommandId.NewAdjustmentCurves),
+                Bound("Levels", CommandId.NewAdjustmentLevels),
+                Bound("Hue/Saturation", CommandId.NewAdjustmentHueSaturation),
+                Bound("Brightness/Contrast", CommandId.NewAdjustmentBrightnessContrast),
+                Bound("Exposure", CommandId.NewAdjustmentExposure),
+                Bound("Vibrance", CommandId.NewAdjustmentVibrance),
+                Bound("Color Balance", CommandId.NewAdjustmentColorBalance),
+                Bound("Black & White", CommandId.NewAdjustmentBlackAndWhite),
+                Bound("Invert", CommandId.NewAdjustmentInvert)
+            ),
+            Bound("Duplicate Layer", CommandId.DuplicateLayer),
+            Bound("Delete Layer", CommandId.DeleteLayer),
+            separator,
+            Bound("Clip to Layer Below", CommandId.ClipToBelow),
+            separator,
+            Menu(
+                "Transform",
+                Bound("Rotate Layer 90° CW", CommandId.RotateLayer90Cw),
+                Bound("Rotate Layer 90° CCW", CommandId.RotateLayer90Ccw),
+                Bound("Rotate Layer 180°", CommandId.RotateLayer180),
+                separator,
+                Bound("Flip Layer Horizontal", CommandId.FlipLayerHorizontal),
+                Bound("Flip Layer Vertical", CommandId.FlipLayerVertical)
+            ),
+            separator,
+            Menu(
+                "Layer Mask",
+                Bound("Reveal All", CommandId.AddLayerMaskRevealAll),
+                Bound("Hide All", CommandId.AddLayerMaskHideAll),
+                Bound("From Selection", CommandId.AddLayerMaskFromSelection),
+                separator,
+                Bound("Delete", CommandId.DeleteLayerMask),
+                Bound("Apply", CommandId.ApplyLayerMask),
+                separator,
+                // The text given here is the one shown with no masked layer selected; the workspace's
+                // CommandLabel replaces it from the first selected row's mask state.
+                Bound("Enable Layer Mask", CommandId.ToggleLayerMaskEnabled),
+                Bound("Link", CommandId.ToggleLayerMaskLinked)
+            ),
+            separator,
+            Bound("Group Layers", CommandId.GroupLayers),
+            Bound("Ungroup Layers", CommandId.UngroupLayers),
+            Bound("Merge Down", CommandId.MergeDown),
+            Bound("Merge Visible", CommandId.MergeVisible),
+            Bound("Flatten Image", CommandId.Flatten),
+            separator,
+            Bound("Rasterize Layer", CommandId.Rasterize)
+        );
+
+        var select = Menu(
+            "Select",
+            Bound("All", CommandId.SelectAll),
+            Bound("Deselect", CommandId.Deselect),
+            Bound("Reselect", CommandId.ReselectLast),
+            Bound("Inverse", CommandId.InvertSelection),
+            separator,
+            Bound("Edit in Quick Mask Mode", CommandId.ToolQuickMask)
+        );
+
+        var view = Menu(
+            "View",
+            Bound("Zoom In", CommandId.ZoomIn),
+            Bound("Zoom Out", CommandId.ZoomOut),
+            Bound("Fit on Screen", CommandId.ZoomFit),
+            Bound("Actual Pixels", CommandId.ZoomActual),
+            separator,
+            Bound("Extras", CommandId.ToggleExtras),
+            Bound("Rulers", CommandId.ToggleRulers),
+            Bound("Guides", CommandId.ToggleGuides),
+            Bound("Grid", CommandId.ToggleGrid)
+        );
+
+        // D-MA11: the panel show/hide rows, a group of their own so each host places them where it keeps
+        // window rows. A row is checked only while its panel is on screen (the workspace's IsChecked).
+        var panels = Menu(
+            PanelsMenuText,
+            Bound("Layers", CommandId.TogglePanelLayers),
+            Bound("History", CommandId.TogglePanelHistory),
+            Bound("Color", CommandId.TogglePanelColor),
+            Bound("Properties", CommandId.TogglePanelProperties),
+            Bound("Adjustments", CommandId.TogglePanelAdjustments)
+        );
+
+        return Tidy([edit, image, layer, select, view, panels]);
+    }
+
+    /// <summary>Drops the rows a feature set leaves out, then every separator that leads, ends or follows another.</summary>
+    private static ImmutableArray<EditorMenuItem> Tidy(EditorMenuItem?[] rows)
+    {
+        var kept = ImmutableArray.CreateBuilder<EditorMenuItem>(rows.Length);
+        foreach (var row in rows)
+        {
+            if (row is null)
+                continue;
+            if (row.IsSeparator && (kept.Count == 0 || kept[^1].IsSeparator))
+                continue;
+            kept.Add(row);
+        }
+        if (kept.Count > 0 && kept[^1].IsSeparator)
+            kept.RemoveAt(kept.Count - 1);
+        return kept.ToImmutable();
+    }
+```
+
+- [ ] **Step 4: Run the tests to verify they pass**
+
+Run: `csharpier format src/Darkraise.Imaging.Editor/EditorMenus.cs tests/Darkraise.Imaging.Editor.Tests/EditorMenusTests.cs`
+Run: `grep -n "Future\|\"Filter\"" src/Darkraise.Imaging.Editor/EditorMenus.cs`
+Expected: no output.
+Run: `tools/test.sh --project editor EditorMenusTests`, then `tools/test.sh --project editor HiddenDevelopTests`
+Expected: each run passes with no failed test.
+Then run the whole editor suite (Global Constraints). Expected: no failed test.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add src/Darkraise.Imaging.Editor/EditorMenus.cs tests/Darkraise.Imaging.Editor.Tests/EditorMenusTests.cs
+git commit -m "feat(editor)!: build menus from features"
+```
+
+### Task 9: Shortcuts
+
+**Files:**
+- Modify: `src/Darkraise.Imaging.Editor/Input/ShortcutResolver.cs`
+- Modify: `src/Darkraise.Imaging.Editor/Input/ShortcutManager.cs`
+- Modify: `src/Darkraise.Imaging.Editor/ImageEditorWorkspace.cs`
+- Create: `tests/Darkraise.Imaging.Editor.Tests/Input/ShortcutFeatureTests.cs`
+- Modify: `tests/Darkraise.Imaging.Editor.Tests/BaselineSessionTests.cs`
+
+**Interfaces:**
+- Consumes: `EditorFeatureMap.IsEnabled(CommandId, EditorFeatures)`, `FeatureExpectations`, `BaselineSessionTests.cs` (Contracts).
+- Produces: `ShortcutResolver.Resolve(overrides, isEnabled)`, `ShortcutManager(…, isEnabled)` (Contracts).
+
+**Items:** 4
+
+**Implementer:** dr-superpowers:impl-sonnet-medium
+**Evaluation:** files 1 - spec 0 - coupling 1 - risk 1 = 3
+
+- [ ] **Step 1: Write the failing tests**
+
+Create `tests/Darkraise.Imaging.Editor.Tests/Input/ShortcutFeatureTests.cs`:
+
+```csharp
+using System.Collections.Immutable;
+using Darkraise.Imaging.Editor.Input;
+using Darkraise.Win32UI.Controls;
+using Xunit;
+
+namespace Darkraise.Imaging.Editor.Tests.Input;
+
+/// <summary>Spec §4 item 5: a disabled command's chord is not in the map, so its key is not handled.</summary>
+public sealed class ShortcutFeatureTests
+{
+    public static TheoryData<EditorFeatures> EveryFlag() => FeatureExpectations.EveryFlag();
+
+    // Every id bound and every scope live, so only the shortcut filter can stop a chord.
+    private static ShortcutManager ManagerFor(EditorFeatures features, ImmutableDictionary<string, string?>? overrides = null)
+    {
+        var dispatcher = new CommandDispatcher();
+        foreach (var command in Enum.GetValues<CommandId>())
+            dispatcher.Register(command, () => Task.CompletedTask);
+        return new ShortcutManager(
+            dispatcher,
+            () => false,
+            overrides,
+            activeScope: () => ShortcutScope.Canvas | ShortcutScope.Develop,
+            isEnabled: id => EditorFeatureMap.IsEnabled(id, features)
+        );
+    }
+
+    [Theory]
+    [MemberData(nameof(EveryFlag))]
+    public void AFlagsChordsAreHandledWithIt_AndNotWithoutIt(EditorFeatures flag)
+    {
+        var with = ManagerFor(flag);
+        var without = ManagerFor(FeatureExpectations.Without(flag));
+
+        foreach (var command in FeatureExpectations.CommandsOf(flag))
+        {
+            Assert.DoesNotContain(without.Effective, e => e.Binding.Command == command);
+            if (ShortcutResolver.DefaultChordFor(command) is not { } chord)
+                continue;
+            Assert.True(with.Process(chord), $"{command}'s chord is not handled with only {flag}");
+            Assert.False(without.Process(chord), $"{command}'s chord is handled without {flag}");
+        }
+        Assert.Equal(0, without.DispatchCount);
+    }
+
+    [Fact]
+    public void WithNoFeatures_OnlyBaselineCommandsHaveAChord()
+    {
+        var manager = ManagerFor(EditorFeatures.None);
+        var bound = manager.Effective.Select(e => e.Binding.Command).ToArray();
+
+        Assert.All(bound, id => Assert.Contains(id, FeatureExpectations.BaselineCommands));
+        Assert.Contains(CommandId.Undo, bound);
+        Assert.Contains(CommandId.ToolMove, bound);
+        Assert.False(manager.Process(KeyChord.Parse("B")));
+        Assert.True(manager.Process(KeyChord.Parse("Ctrl+Z")));
+    }
+
+    [Fact]
+    public void AnOverrideForADisabledCommand_ClaimsNoChord()
+    {
+        var overrides = ImmutableDictionary<string, string?>.Empty.Add(nameof(CommandId.ToolBrush), "Ctrl+Z");
+
+        var unfiltered = ShortcutResolver.Resolve(overrides);
+        var filtered = ShortcutResolver.Resolve(overrides, id => id != CommandId.ToolBrush);
+
+        Assert.DoesNotContain(unfiltered, e => e.Binding.Command == CommandId.Undo);
+        Assert.DoesNotContain(filtered, e => e.Binding.Command == CommandId.ToolBrush);
+        Assert.Equal(KeyChord.Parse("Ctrl+Z"), filtered.Single(e => e.Binding.Command == CommandId.Undo).Binding.Chord);
+    }
+
+    [Fact]
+    public void AReload_KeepsTheFilter()
+    {
+        var manager = ManagerFor(EditorFeatures.None);
+
+        manager.Reload(ImmutableDictionary<string, string?>.Empty.Add(nameof(CommandId.ToolBrush), "Ctrl+Shift+B"));
+
+        Assert.DoesNotContain(manager.Effective, e => e.Binding.Command == CommandId.ToolBrush);
+        Assert.False(manager.Process(KeyChord.Parse("Ctrl+Shift+B")));
+    }
+}
+```
+
+In `tests/Darkraise.Imaging.Editor.Tests/BaselineSessionTests.cs`:
+
+- Add `using Darkraise.Imaging.Editor.Input;` as the first `using` line.
+- Add these members as the last members of the class:
+
+```csharp
+    private static void BindTheBrushToCtrlShiftB(IEditorSettingsStore settings) =>
+        settings.Update(s => s with { Shortcuts = s.Shortcuts.SetItem(nameof(CommandId.ToolBrush), "Ctrl+Shift+B") });
+
+    [Fact]
+    public async Task WithNoFeatures_TheShortcutMapHoldsOnlyBaselineCommands()
+    {
+        await using var h = new EditorTestHost(features: EditorFeatures.None);
+        var workspace = h.AddWorkspace();
+        var bound = workspace.Shortcuts.Effective.Select(e => e.Binding.Command).ToArray();
+
+        CommandId[] disabled =
+        [
+            CommandId.ToolBrush,
+            CommandId.ToggleGuides,
+            CommandId.ToggleGrid,
+            CommandId.Preferences,
+            CommandId.NewLayer,
+            CommandId.FreeTransform,
+            CommandId.SelectAll,
+        ];
+        foreach (var command in disabled)
+            Assert.DoesNotContain(command, bound);
+        Assert.Contains(CommandId.Undo, bound);
+        Assert.Contains(CommandId.ToolMove, bound);
+        Assert.All(bound, id => Assert.Contains(id, FeatureExpectations.BaselineCommands));
+    }
+
+    [Fact]
+    public async Task ASavedOverrideForADisabledCommand_StaysInTheSettings_AndItsChordIsNotHandled()
+    {
+        await using var h = new EditorTestHost(BindTheBrushToCtrlShiftB, EditorFeatures.None);
+        var workspace = h.AddWorkspace();
+
+        Assert.False(workspace.TryHandleKey(KeyChord.Parse("Ctrl+Shift+B")));
+        Assert.DoesNotContain(workspace.Shortcuts.Effective, e => e.Binding.Command == CommandId.ToolBrush);
+
+        h.Session.Dispose();
+
+        Assert.Equal("Ctrl+Shift+B", h.Settings.Current.Shortcuts[nameof(CommandId.ToolBrush)]);
+    }
+```
+
+- [ ] **Step 2: Run the tests to verify they fail**
+
+Run: `tools/test.sh --project editor ShortcutFeatureTests`
+Expected: a build failure naming `isEnabled` (`The best overload for 'ShortcutManager' does not have a parameter named 'isEnabled'`).
+
+- [ ] **Step 3: Filter the resolver and the manager**
+
+In `src/Darkraise.Imaging.Editor/Input/ShortcutResolver.cs`:
+
+- Add these lines to the documentation of `Resolve`, directly below the closing `/// </param>` of `overrides`:
+
+```csharp
+    /// <param name="isEnabled">
+    /// Which commands may hold a chord. A refused command gets no entry and claims no chord, by default or by
+    /// override, so its key stays free. Null means every command.
+    /// </param>
+```
+
+- Replace the signature line `public static ImmutableArray<EffectiveShortcut> Resolve(ImmutableDictionary<string, string?>? overrides)` with:
+
+```csharp
+    public static ImmutableArray<EffectiveShortcut> Resolve(
+        ImmutableDictionary<string, string?>? overrides,
+        Func<CommandId, bool>? isEnabled = null
+    )
+```
+
+- In each of the two `foreach (var b in ShortcutTable.Defaults)` loops of `Resolve`, add these two lines as the first statements of the loop body:
+
+```csharp
+            if (isEnabled is not null && !isEnabled(b.Command))
+                continue;
+```
+
+In `src/Darkraise.Imaging.Editor/Input/ShortcutManager.cs`:
+
+- Add the field `private readonly Func<CommandId, bool>? _isEnabled;` directly below `private readonly Func<bool> _isModalOpen;`.
+- Add this line to the constructor's documentation, directly below the `isModalOpen` line: `/// <param name="isEnabled">Which commands may hold a chord (<see cref="ShortcutResolver.Resolve"/>). Null means every command.</param>`.
+- In the constructor's parameter list, replace `Func<bool>? isModalOpen = null` with:
+
+```csharp
+        Func<bool>? isModalOpen = null,
+        Func<CommandId, bool>? isEnabled = null
+```
+
+- In the constructor body, add `_isEnabled = isEnabled;` directly above `Reload(overrides);`.
+- In `Reload`, replace `ShortcutResolver.Resolve(overrides)` with `ShortcutResolver.Resolve(overrides, _isEnabled)`.
+
+In `src/Darkraise.Imaging.Editor/ImageEditorWorkspace.cs`, in the `new ShortcutManager(` arguments, replace the last argument `host.IsModalOpen` with:
+
+```csharp
+                host.IsModalOpen,
+                id => EditorFeatureMap.IsEnabled(id, features)
+```
+
+- [ ] **Step 4: Run the tests to verify they pass**
+
+Run: `csharpier format src/Darkraise.Imaging.Editor/Input/ShortcutResolver.cs src/Darkraise.Imaging.Editor/Input/ShortcutManager.cs src/Darkraise.Imaging.Editor/ImageEditorWorkspace.cs tests/Darkraise.Imaging.Editor.Tests/Input/ShortcutFeatureTests.cs tests/Darkraise.Imaging.Editor.Tests/BaselineSessionTests.cs`
+Run: `tools/test.sh --project editor ShortcutFeatureTests`, then `tools/test.sh --project editor BaselineSessionTests`, then `tools/test.sh --project editor Shortcut`
+Expected: each run passes with no failed test.
+Then run the whole editor suite (Global Constraints). Expected: no failed test.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add src/Darkraise.Imaging.Editor/Input/ShortcutResolver.cs src/Darkraise.Imaging.Editor/Input/ShortcutManager.cs src/Darkraise.Imaging.Editor/ImageEditorWorkspace.cs tests/Darkraise.Imaging.Editor.Tests/Input/ShortcutFeatureTests.cs tests/Darkraise.Imaging.Editor.Tests/BaselineSessionTests.cs
+git commit -m "feat(editor): leave disabled commands unbound"
+```
+
+<!-- DRAFT, 2026-10-13: Tasks 1 to 9 are written in full. Tasks 10 to 15 are not written yet; their design, with
+the source facts already verified for them, is in docs/superpowers/notes/2026-10-13-editor-features-plan-inputs.md
+(the section "Addendum 2"). Remove this comment when Task 15 is written. The plan has not been linted,
+self-reviewed or plan-reviewed, and register rows 2 to 5 have not been set to planned. -->
 
