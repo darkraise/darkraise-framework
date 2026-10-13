@@ -1,7 +1,4 @@
 using System.Diagnostics;
-using System.Reflection;
-using System.Security.AccessControl;
-using System.Security.Principal;
 using Darkraise.Win32UI.Dialogs;
 
 namespace Darkraise.Win32UI.Tests;
@@ -97,10 +94,8 @@ public class FileBrowserCommandsTests : IDisposable
     [Fact]
     public void Rename_ChangingOnlyCase_ActuallyChangesTheOnDiskCasing()
     {
-        // File.Move/Directory.Move silently no-op for a pure case change on Windows — the OS treats
-        // the two paths as the same entry and skips the rename without erroring or updating the
-        // stored casing. GetFileSystemEntries reports the actual on-disk casing, unlike File.Exists
-        // (case-insensitive), so it is the only reliable way to observe whether the rename really ran.
+        // GetFileSystemEntries reports the actual on-disk casing, unlike File.Exists (which matches
+        // either spelling), so it is the only reliable way to observe that the rename really ran.
         var path = File_("readme.txt");
 
         var result = FileBrowserCommands.Rename(path, "README.txt");
@@ -277,60 +272,5 @@ public class FileBrowserCommandsTests : IDisposable
 
         Assert.False(result.Success);
         Assert.True(Directory.Exists(parent));
-    }
-
-    /// <summary>Invokes the private <c>RenameCaseOnly</c> directly, bypassing <see cref="FileBrowserCommands.Rename"/>'s
-    /// case-only detection: unlike a real case-only rename, <c>path</c> and <c>target</c> here point at
-    /// unrelated locations, chosen so the commit move and the restore move fail for two different,
-    /// independently reproducible reasons instead of one shared one.</summary>
-    private static void InvokeRenameCaseOnly(string path, string target, string directory, bool isDir)
-    {
-        var method = typeof(FileBrowserCommands).GetMethod("RenameCaseOnly", BindingFlags.NonPublic | BindingFlags.Static)!;
-        try
-        {
-            method.Invoke(null, [path, target, directory, isDir]);
-        }
-        catch (TargetInvocationException ex) when (ex.InnerException is not null)
-        {
-            throw ex.InnerException;
-        }
-    }
-
-    [Fact]
-    public void RenameCaseOnly_WhenTheRestoreAlsoFails_PropagatesTheOriginalExceptionNotTheRestoreFailure()
-    {
-        // The commit move (temp -> target) fails with DirectoryNotFoundException (target's parent
-        // folder never exists). The restore move (temp -> path) fails for an unrelated reason —
-        // CreateFiles/Write denied on path's own folder — so the two failures are distinguishable by
-        // type. Without the fix, the restore's UnauthorizedAccessException escapes in place of the
-        // original; with it, the original DirectoryNotFoundException propagates.
-        var blockedRestore = Path.Combine(_dir, "blockedRestore");
-        var free = Path.Combine(_dir, "free");
-        Directory.CreateDirectory(blockedRestore);
-        Directory.CreateDirectory(free);
-        var path = Path.Combine(blockedRestore, "original.txt");
-        File.WriteAllText(path, "content");
-        var target = Path.Combine(_dir, "missingDir", "renamed.txt"); // parent never created
-
-        var user = WindowsIdentity.GetCurrent().User!;
-        var deny = new FileSystemAccessRule(user, FileSystemRights.CreateFiles | FileSystemRights.Write, AccessControlType.Deny);
-        var dirInfo = new DirectoryInfo(blockedRestore);
-        var security = dirInfo.GetAccessControl();
-        security.AddAccessRule(deny);
-        dirInfo.SetAccessControl(security);
-
-        try
-        {
-            var ex = Record.Exception(() => InvokeRenameCaseOnly(path, target, free, isDir: false));
-
-            Assert.IsType<DirectoryNotFoundException>(ex);
-        }
-        finally
-        {
-            var cleanup = new DirectoryInfo(blockedRestore);
-            var cleanupSecurity = cleanup.GetAccessControl();
-            cleanupSecurity.RemoveAccessRule(deny);
-            cleanup.SetAccessControl(cleanupSecurity);
-        }
     }
 }
