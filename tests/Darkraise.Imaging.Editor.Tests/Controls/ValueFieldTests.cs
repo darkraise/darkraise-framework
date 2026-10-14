@@ -136,4 +136,14 @@ public sealed class ValueFieldTests
 
         Assert.Equal(0, returned);
     }
+
+    [Fact]
+    public void AFieldIsDefaultWidthUnlessItFills()
+    {
+        var fixedWidth = new ValueField(ValueFormat.Plain);
+        Assert.True(fixedWidth.HasExplicitWidth);
+        Assert.Equal(ValueField.DefaultWidth, fixedWidth.Width);
+
+        Assert.False(new ValueField(ValueFormat.Plain, fill: true).HasExplicitWidth);
+    }
 }

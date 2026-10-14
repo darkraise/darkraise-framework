@@ -11,11 +11,13 @@ public sealed class ValueField : NumberInput
 {
     public const int DefaultWidth = 64;
 
-    public ValueField(ValueFormat format)
+    /// <param name="fill">Leaves <see cref="Control.Width"/> unset, so a dialog's field column sizes the field.</param>
+    public ValueField(ValueFormat format, bool fill = false)
     {
         ValueFormat = format;
         ShowStepper = false;
-        Width = DefaultWidth;
+        if (!fill)
+            Width = DefaultWidth;
         SubmitConsumesEnter = true;
         Parse = text => text.Trim() == _format.Format(Value) ? Value : _format.Parse(text);
         Submitted += ReturnFocus;
