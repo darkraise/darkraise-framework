@@ -334,7 +334,7 @@ public static partial class ExportAsDialog
         body.Add(resizeValueRow);
         body.Add(resizeFilterRow);
         body.Add(new Field { Label = "Metadata", Input = metadataCombo });
-        body.Add(new Field { Label = "Colour", Input = colorModeCombo });
+        body.Add(new Field { Label = "Color", Input = colorModeCombo });
         body.Add(new Field { Input = messageLabel });
         FormLayout.Apply(body);
         formBody = body;

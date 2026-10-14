@@ -10,7 +10,7 @@
     <IsAotCompatible>true</IsAotCompatible>
     <IsPackable>true</IsPackable>
     <Title>Darkraise Imaging Editor</Title>
-    <Description>An embeddable image editor over the Darkraise image engine: canvas, tools, options bar, layers, history, properties, colour, adjustments and raw develop panels, and the editing dialogs, hosted through an EditorHost. Windows only, NativeAOT compatible, no third-party dependencies.</Description>
+    <Description>An embeddable image editor over the Darkraise image engine: canvas, tools, options bar, layers, history, properties, color, adjustments and raw develop panels, and the editing dialogs, hosted through an EditorHost. Windows only, NativeAOT compatible, no third-party dependencies.</Description>
     <PackageTags>imaging;image-editor;layers;raw;win32;direct2d;nativeaot;windows</PackageTags>
   </PropertyGroup>
   <ItemGroup>

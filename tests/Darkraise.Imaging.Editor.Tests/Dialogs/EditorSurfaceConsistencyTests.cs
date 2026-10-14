@@ -1,5 +1,10 @@
+using System.Text.RegularExpressions;
 using Darkraise.Imaging.Editor.Controls;
 using Darkraise.Imaging.Editor.Dialogs;
+using Darkraise.Imaging.Editor.Input;
+using Darkraise.Imaging.Editor.Testing.Fakes;
+using Darkraise.Imaging.Editor.Tests.Tools;
+using Darkraise.Imaging.Editor.Tools;
 using Darkraise.Win32UI.Controls;
 using Xunit;
 
@@ -83,5 +88,80 @@ public sealed partial class EditorSurfaceConsistencyTests
         foreach (var child in container.Children)
         foreach (var found in Inputs(child, pair))
             yield return found;
+    }
+
+    [GeneratedRegex(@"\((?:%|px|pt|ppi|°|degrees?|rrggbb|in|cm)\)", RegexOptions.IgnoreCase)]
+    private static partial Regex BracketedUnit();
+
+    [Theory]
+    [MemberData(nameof(Dialogs))]
+    public void NoDialogStringSaysColourOrBracketsAUnit(string name)
+    {
+        using var window = new Window();
+        var dialog = DialogFixtures.Open(window, name);
+
+        AssertStrings(name, dialog);
+    }
+
+    [Fact]
+    public void NoStripStringSaysColourOrBracketsAUnit()
+    {
+        var manager = new ToolManager(new CommandDispatcher(), ToolContextTests.EmptyContext());
+        manager.Attach();
+        var bar = ToolOptionsBarView.Build(manager, fonts: new FakeFontCatalog("Arial"), editGradient: _ => { });
+
+        foreach (var id in Enum.GetValues<ToolId>())
+        {
+            manager.Select(id);
+            AssertStrings($"the {id} strip", bar.Root);
+        }
+    }
+
+    [Fact]
+    public async Task NoPanelStringSaysColourOrBracketsAUnit()
+    {
+        await using var host = new EditorTestHost();
+        var workspace = host.AddWorkspace();
+
+        AssertStrings("the panels", workspace.Panels.Groups);
+    }
+
+    private static void AssertStrings(string where, Control root)
+    {
+        foreach (var text in VisibleStrings(root))
+        {
+            Assert.DoesNotContain("colour", text, StringComparison.OrdinalIgnoreCase);
+            Assert.False(BracketedUnit().IsMatch(text), $"{where}: '{text}' carries its unit in brackets");
+        }
+    }
+
+    private static IEnumerable<string> VisibleStrings(Control root)
+    {
+        foreach (var control in DialogFixtures.Descendants(root).Prepend(root))
+        {
+            switch (control)
+            {
+                case Field field:
+                    yield return field.Label;
+                    break;
+                case Label label:
+                    yield return label.Text;
+                    break;
+                case CheckBox box:
+                    yield return box.Text;
+                    break;
+                case Button button:
+                    yield return button.Text;
+                    break;
+                case ComboBox combo:
+                    foreach (var item in combo.Items)
+                        yield return item;
+                    break;
+                case SegmentedControl segmented:
+                    foreach (var item in segmented.Items)
+                        yield return item;
+                    break;
+            }
+        }
     }
 }
