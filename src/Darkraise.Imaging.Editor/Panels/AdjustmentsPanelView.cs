@@ -35,24 +35,21 @@ public static class AdjustmentsPanelView
 
     /// <summary>The buttons in <see cref="AdjustmentDefaults.Tier1"/> order, for tests.</summary>
     internal static IReadOnlyList<Button> ButtonsForTest(Panel host) =>
-        host.Children.OfType<UniformGrid>().SelectMany(grid => grid.Children).OfType<Button>().ToArray();
+        host.Children.OfType<WrapPanel>().SelectMany(wrap => wrap.Children).OfType<Button>().ToArray();
 
     private sealed class Attachment : IDisposable
     {
         private readonly Panel _host;
-        private readonly UniformGrid _grid;
+        private readonly WrapPanel _grid;
         private bool _disposed;
 
         public Attachment(Panel host, CommandDispatcher dispatcher)
         {
             _host = host;
 
-            _grid = new UniformGrid
-            {
-                Columns = 3,
-                HSpacing = ThemeManager.Current.SpacingSm,
-                VSpacing = ThemeManager.Current.SpacingSm,
-            };
+            // Wrapped at their own widths rather than in fixed columns: "Brightness/Contrast" alone is wider than
+            // a third of the narrowest panel column.
+            _grid = new WrapPanel { HSpacing = ThemeManager.Current.SpacingSm, VSpacing = ThemeManager.Current.SpacingSm };
 
             foreach (var kind in AdjustmentDefaults.Tier1)
             {
@@ -61,7 +58,6 @@ public static class AdjustmentsPanelView
                 {
                     Name = kind.ToString(),
                     Text = AdjustmentDefaults.NameFor(kind),
-                    FullWidth = true,
                     Command = new RelayCommand(() => _ = dispatcher.InvokeAsync(commandId)),
                 };
                 _grid.Add(button);

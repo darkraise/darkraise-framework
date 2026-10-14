@@ -1,4 +1,6 @@
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 namespace Darkraise.Imaging.Editor;
 
@@ -68,6 +70,9 @@ public static class PanelRegionView
         // Doc 12's layout shows Layers and History open at once; single expansion would collapse
         // one whenever the other opened.
         var groups = new Accordion { SingleExpansion = false };
+        // Accordion zeroes its padding in its constructor, so the inset is set after it. It keeps every
+        // panel's first pixel off the column's resize grip, which is docked flush against the content.
+        groups.Padding = new Padding(ThemeManager.Current.SpacingSm, 0, 0, 0);
 
         // AddPane returns the accordion, not the Collapsible it wrapped the host in, and the Window
         // menu's per-group toggles drive those directly, so an enabled group is read back as the child
