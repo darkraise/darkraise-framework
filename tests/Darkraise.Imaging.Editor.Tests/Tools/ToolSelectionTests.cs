@@ -111,6 +111,84 @@ public sealed class ToolSelectionTests
         Assert.NotSame(a.OptionsFor(ToolId.Brush), b.OptionsFor(ToolId.Brush));
     }
 
+    [Fact]
+    public void WithNoFeatures_TheGroupsAreTheBaselineFour()
+    {
+        var selection = new ToolSelection(EditorFeatures.None);
+
+        Assert.Equal(["V", "C", "H", "Z"], selection.Groups.Select(g => g.Key));
+        Assert.All(selection.Groups, g => Assert.Equal(g.Primary, Assert.Single(g.Variants)));
+        Assert.True(selection.IsEnabled(ToolId.Crop));
+        Assert.False(selection.IsEnabled(ToolId.Brush));
+    }
+
+    [Fact]
+    public void AGroupsPrimary_IsItsFirstEnabledVariant()
+    {
+        var selection = new ToolSelection(EditorFeatures.Pencil);
+
+        var brushGroup = selection.Groups.Single(g => g.Key == "B");
+        Assert.Equal(ToolId.Pencil, brushGroup.Primary);
+        Assert.Equal(ToolId.Pencil, Assert.Single(brushGroup.Variants));
+        Assert.Equal(ToolId.Pencil, selection.LastUsedIn("B"));
+        Assert.Null(selection.LastUsedIn("E"));
+    }
+
+    [Fact]
+    public void SelectingADisabledTool_IsRefused_AndItsOptionsAreKept()
+    {
+        var selection = new ToolSelection(EditorFeatures.None);
+
+        var ex = Assert.Throws<InvalidOperationException>(() => selection.Select(ToolId.Brush));
+
+        Assert.Contains("Brush", ex.Message, StringComparison.Ordinal);
+        Assert.Equal(ToolId.Move, selection.Selected);
+        Assert.IsType<BrushOptionsViewModel>(selection.OptionsFor(ToolId.Brush));
+    }
+
+    [Fact]
+    public void AManagerBuildsOnlyTheEnabledTools()
+    {
+        var dispatcher = new CommandDispatcher();
+        var manager = new ToolManager(
+            dispatcher,
+            ToolContextTests.EmptyContext(),
+            selection: new ToolSelection(EditorFeatures.Eraser)
+        );
+        manager.Attach();
+
+        Assert.Equal(["V", "C", "E", "H", "Z"], manager.Rail.Select(g => g.Key));
+        Assert.True(dispatcher.IsRegistered(CommandId.ToolEraser));
+        Assert.True(dispatcher.IsRegistered(CommandId.BrushLarger));
+        Assert.True(dispatcher.IsRegistered(CommandId.BrushSmaller));
+        Assert.False(dispatcher.IsRegistered(CommandId.ToolBrush));
+        Assert.Null(manager.OptionsFor(ToolId.Brush));
+        Assert.NotNull(manager.OptionsFor(ToolId.Eraser));
+        Assert.Throws<InvalidOperationException>(() => manager.Select(ToolId.Brush));
+
+        manager.Dispose();
+
+        Assert.False(dispatcher.IsRegistered(CommandId.BrushLarger));
+        Assert.False(dispatcher.IsRegistered(CommandId.ToolEraser));
+    }
+
+    [Fact]
+    public void AManagerWithNoBrushTool_BindsNoBracketCommand()
+    {
+        var dispatcher = new CommandDispatcher();
+        var manager = new ToolManager(
+            dispatcher,
+            ToolContextTests.EmptyContext(),
+            selection: new ToolSelection(EditorFeatures.None)
+        );
+        manager.Attach();
+
+        Assert.Equal(4, manager.Rail.Count);
+        Assert.True(dispatcher.IsRegistered(CommandId.ToolMove));
+        Assert.False(dispatcher.IsRegistered(CommandId.BrushLarger));
+        Assert.False(dispatcher.IsRegistered(CommandId.BrushSmaller));
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference DisposedManager(ToolSelection selection)
     {
