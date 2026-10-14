@@ -21,7 +21,6 @@ public sealed class ToolSelection
         [ToolId.HealingBrush] = new CloneOptionsViewModel(ToolId.HealingBrush),
         [ToolId.SpotHeal] = new SpotHealOptionsViewModel(),
         [ToolId.Wand] = new WandOptionsViewModel(),
-        [ToolId.Move] = new MoveOptionsViewModel(),
         [ToolId.Type] = new TextOptionsViewModel(),
         [ToolId.Shapes] = new ShapeOptionsViewModel(),
         [ToolId.Gradient] = new GradientOptionsViewModel(),
@@ -42,6 +41,7 @@ public sealed class ToolSelection
     public ToolSelection(EditorFeatures features)
     {
         Features = features;
+        _options[ToolId.Move] = new MoveOptionsViewModel { AutoSelectFixed = !features.HasFlag(EditorFeatures.LayersPanel) };
         Groups = ToolManager.GroupsFor(features);
         foreach (var group in Groups)
             _lastUsedInGroup[group.Key] = group.Primary;

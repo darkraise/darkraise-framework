@@ -33,6 +33,7 @@ namespace Darkraise.Imaging.Editor;
 public sealed class ImageEditorWorkspace : IDisposable
 {
     private readonly Func<EditorDocument?> _activeDocument;
+    private readonly Func<LayersPanelViewModel?> _layersModel;
     private readonly Action<EditorDocument?> _showActiveDocument;
     private readonly Action _refreshAvailability;
     private readonly Func<CommandId, bool> _isChecked;
@@ -1469,7 +1470,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                         layersModel = new LayersPanelViewModel(
                             incoming.Surface.Layers,
                             incoming.Surface.Edit,
-                            incoming.Surface.Thumbnails,
+                            features.HasFlag(EditorFeatures.LayersPanel) ? incoming.Surface.Thumbnails : null,
                             scrub: incoming.Surface.LayerScrub
                         );
                         layersModel.PropertyChanged += OnLayerSelectionChanged;
@@ -1696,6 +1697,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             _freeTransform = freeTransform;
             _inpaints = inpaints;
             _activeDocument = () => shown;
+            _layersModel = () => layersModel;
             _showActiveDocument = ShowActiveDocument;
             _refreshAvailability = RefreshAvailability;
             _isChecked = IsChecked;
@@ -1895,6 +1897,9 @@ public sealed class ImageEditorWorkspace : IDisposable
         get => _activeDocument();
         set => _showActiveDocument(value);
     }
+
+    /// <summary>The active document's layers view-model, which exists with or without the Layers panel.</summary>
+    internal LayersPanelViewModel? LayersModelForTest => _layersModel();
 
     /// <summary>
     /// Raised wherever a command's availability, a mask row's label or a checkmark may have moved; a host

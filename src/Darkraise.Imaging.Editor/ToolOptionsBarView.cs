@@ -213,6 +213,9 @@ public static class ToolOptionsBarView
             // offering to change the very selection the transform is in the middle of moving.
             var gestureOptions = _gesture?.Options;
             var shownOptions = gestureOptions ?? _tools.Active.Options;
+            // A fixed Auto-Select has nothing to offer, so the Move tool gets no chip and no strip.
+            if (shownOptions is MoveOptionsViewModel { AutoSelectFixed: true })
+                shownOptions = null;
             bool showsModes = gestureOptions is null && IsSelectionTool(_tools.Active.Id);
 
             // The tool chip names whose options these are (v0.32, §3.2). A gesture's strip has no chip:
