@@ -18,14 +18,11 @@ public sealed class EditorMenusTests
         menus.Single(m => m.Text == menu).Children.Single(c => c.Text == item);
 
     [Fact]
-    public void TheEditorBuildsItsSixMenusAndThePanelsGroup_InOrder()
+    public void TheEditorBuildsItsFiveMenusAndThePanelsGroup_InOrder()
     {
         var menus = EditorMenus.Build(Source());
 
-        Assert.Equal(
-            ["Edit", "Image", "Layer", "Select", "Filter", "View", EditorMenus.PanelsMenuText],
-            menus.Select(m => m.Text)
-        );
+        Assert.Equal(["Edit", "Image", "Layer", "Select", "View", EditorMenus.PanelsMenuText], menus.Select(m => m.Text));
         Assert.All(menus, m => Assert.NotEmpty(m.Children));
     }
 
@@ -170,5 +167,135 @@ public sealed class EditorMenusTests
         Assert.True(Find(menus, EditorMenus.PanelsMenuText, "Layers").IsEnabled);
         Assert.Contains(menus.Single(m => m.Text == "Image").Children, c => c.Command == CommandId.EnterDevelop);
         Assert.DoesNotContain(plain.Single(m => m.Text == "Image").Children, c => c.Command == CommandId.EnterDevelop);
+    }
+
+    private static readonly string[] Placeholders =
+    [
+        "Save Selection…",
+        "Load Selection…",
+        "Blur…",
+        "Sharpen…",
+        "Noise…",
+        "Distort…",
+    ];
+
+    public static TheoryData<EditorFeatures> EveryFlag() => FeatureExpectations.EveryFlag();
+
+    public static TheoryData<EditorFeatures> FeatureSets()
+    {
+        var data = new TheoryData<EditorFeatures> { EditorFeatures.None, EditorFeatures.All };
+        foreach (var flag in FeatureExpectations.Flags)
+            data.Add(flag);
+        return data;
+    }
+
+    private static void AssertTidy(EditorMenuItem menu, string path)
+    {
+        var rows = menu.Children;
+        Assert.False(rows.IsDefaultOrEmpty, $"{path} has no row");
+        Assert.False(rows[0].IsSeparator, $"{path} starts with a separator");
+        Assert.False(rows[^1].IsSeparator, $"{path} ends with a separator");
+        for (int i = 1; i < rows.Length; i++)
+            Assert.False(rows[i].IsSeparator && rows[i - 1].IsSeparator, $"{path} has two separators in a row");
+
+        foreach (var row in rows)
+        {
+            if (row.IsSeparator)
+                continue;
+            Assert.DoesNotContain(row.Text, Placeholders);
+            Assert.True(row.Command is not null || row.HasChildren, $"{path} ▸ {row.Text} has neither a command nor rows");
+            if (row.HasChildren)
+                AssertTidy(row, $"{path} ▸ {row.Text}");
+        }
+    }
+
+    private static IEnumerable<CommandId> BoundCommands(ImmutableArray<EditorMenuItem> rows)
+    {
+        foreach (var row in rows)
+        {
+            if (row.Command is { } id)
+                yield return id;
+            if (!row.HasChildren)
+                continue;
+            foreach (var child in BoundCommands(row.Children))
+                yield return child;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(FeatureSets))]
+    public void EveryMenuIsTidy_ForAnyFeatureSet(EditorFeatures features)
+    {
+        var menus = EditorMenus.Build(Source(features: features));
+
+        Assert.NotEmpty(menus);
+        Assert.All(menus, m => AssertTidy(m, m.Text));
+    }
+
+    [Theory]
+    [MemberData(nameof(EveryFlag))]
+    public void WithoutAFlag_NoRowBindsItsCommands(EditorFeatures flag)
+    {
+        var bound = BoundCommands(EditorMenus.Build(Source(features: FeatureExpectations.Without(flag)))).ToHashSet();
+
+        foreach (var command in FeatureExpectations.CommandsOf(flag))
+            Assert.DoesNotContain(command, bound);
+    }
+
+    [Fact]
+    public void WithNoFeatures_TheMenusAreEditImageAndView()
+    {
+        var menus = EditorMenus.Build(Source(features: EditorFeatures.None));
+
+        Assert.Equal(["Edit", "Image", "View"], menus.Select(m => m.Text));
+        Assert.Equal(["Undo", "Redo", "", "Cut", "Copy", "Copy Merged", "Paste"], menus[0].Children.Select(c => c.Text));
+        Assert.Equal(["Zoom In", "Zoom Out", "Fit on Screen", "Actual Pixels"], menus[2].Children.Select(c => c.Text));
+        Assert.All(BoundCommands(menus), id => Assert.Contains(id, FeatureExpectations.BaselineCommands));
+    }
+
+    [Fact]
+    public void DistortAndPerspective_FollowFreeTransformInEdit_AndLeaveLayerTransform()
+    {
+        var menus = EditorMenus.Build(Source());
+        var edit = menus.Single(m => m.Text == "Edit").Children.Select(c => c.Text).ToList();
+        var transform = menus.Single(m => m.Text == "Layer").Children.Single(c => c.Text == "Transform");
+
+        int free = edit.IndexOf("Free Transform");
+        Assert.True(free >= 0);
+        Assert.Equal("Distort", edit[free + 1]);
+        Assert.Equal("Perspective", edit[free + 2]);
+        Assert.Equal(
+            [
+                CommandId.RotateLayer90Cw,
+                CommandId.RotateLayer90Ccw,
+                CommandId.RotateLayer180,
+                CommandId.FlipLayerHorizontal,
+                CommandId.FlipLayerVertical,
+            ],
+            BoundCommands(transform.Children)
+        );
+    }
+
+    [Fact]
+    public void ThePreferencesRow_IsBuiltOnlyWithItsFlag()
+    {
+        var with = EditorMenus.Build(Source(features: EditorFeatures.Preferences));
+        var without = EditorMenus.Build(Source(features: FeatureExpectations.Without(EditorFeatures.Preferences)));
+
+        Assert.Equal(CommandId.Preferences, Find(with, "Edit", "Preferences…").Command);
+        Assert.DoesNotContain(CommandId.Preferences, BoundCommands(without));
+    }
+
+    [Fact]
+    public void FromSelection_NeedsLayerMasksAndASelectionFlag()
+    {
+        var masksOnly = EditorMenus.Build(Source(features: EditorFeatures.LayerMasks));
+        var both = EditorMenus.Build(Source(features: EditorFeatures.LayerMasks | EditorFeatures.Marquee));
+
+        Assert.DoesNotContain(CommandId.AddLayerMaskFromSelection, BoundCommands(masksOnly));
+        Assert.Contains(CommandId.AddLayerMaskRevealAll, BoundCommands(masksOnly));
+        Assert.Contains(CommandId.AddLayerMaskFromSelection, BoundCommands(both));
+        Assert.DoesNotContain(masksOnly, m => m.Text == "Select");
+        Assert.Contains(both, m => m.Text == "Select");
     }
 }
