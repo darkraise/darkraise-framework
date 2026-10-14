@@ -81,6 +81,29 @@ public class ToolOptionsBarViewTests
     }
 
     [Fact]
+    public void AShapeColorSwitchedOffDisablesItsPicker()
+    {
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(manager);
+        manager.Select(ToolId.Shapes);
+        var shapes = (ShapeOptionsViewModel)manager.Active.Options!;
+        var pickers = ToolOptionsBarView.ControlsForTest<ColorPicker>(bar);
+        var (fill, stroke) = (pickers[0], pickers[1]);
+        Assert.Equal(!shapes.HasFill, fill.Disabled);
+        Assert.Equal(!shapes.HasStroke, stroke.Disabled);
+
+        CheckBoxNamed(bar, "Fill").IsChecked = false;
+        CheckBoxNamed(bar, "Stroke").IsChecked = true;
+        Assert.True(fill.Disabled);
+        Assert.False(stroke.Disabled);
+
+        shapes.HasFill = true;
+        shapes.HasStroke = false;
+        Assert.False(fill.Disabled);
+        Assert.True(stroke.Disabled);
+    }
+
+    [Fact]
     public void TheCornerRadiusShowsOnlyForARectangle()
     {
         var manager = NewAttachedManager();
