@@ -526,6 +526,9 @@ public sealed class ImageEditorWorkspace : IDisposable
             // named predicate rather than a bare .IsOpen at each call site.
             bool IsPanelShowing(Collapsible group) => panels.Pane.IsOpen && group.IsOpen;
 
+            bool IsPanelEnabledAndShowing(CommandId id, Collapsible group) =>
+                EditorFeatureMap.IsEnabled(id, features) && IsPanelShowing(group);
+
             // Show, rather than merely expand: opening the region is part of showing a panel that lives in
             // it. Without this a toggle clicked while the pane is closed expands a group nobody can see and
             // the row does visibly nothing — and the menu would be back to asserting a state the window does
@@ -817,6 +820,9 @@ public sealed class ImageEditorWorkspace : IDisposable
                     () => documents.Active?.Surface.Selection,
                     message => postToUi(() => editorStatus.Message = message)
                 )
+                {
+                    AllowQuadChords = features.HasFlag(EditorFeatures.DistortPerspective),
+                }
                 : null;
 
             liveTransform = freeTransform;
@@ -1665,11 +1671,11 @@ public sealed class ImageEditorWorkspace : IDisposable
             bool IsChecked(CommandId id) =>
                 id switch
                 {
-                    CommandId.TogglePanelLayers => IsPanelShowing(panels.LayersGroup),
-                    CommandId.TogglePanelHistory => IsPanelShowing(panels.HistoryGroup),
-                    CommandId.TogglePanelColor => IsPanelShowing(panels.ColorGroup),
-                    CommandId.TogglePanelProperties => IsPanelShowing(panels.PropertiesGroup),
-                    CommandId.TogglePanelAdjustments => IsPanelShowing(panels.AdjustmentsGroup),
+                    CommandId.TogglePanelLayers => IsPanelEnabledAndShowing(id, panels.LayersGroup),
+                    CommandId.TogglePanelHistory => IsPanelEnabledAndShowing(id, panels.HistoryGroup),
+                    CommandId.TogglePanelColor => IsPanelEnabledAndShowing(id, panels.ColorGroup),
+                    CommandId.TogglePanelProperties => IsPanelEnabledAndShowing(id, panels.PropertiesGroup),
+                    CommandId.TogglePanelAdjustments => IsPanelEnabledAndShowing(id, panels.AdjustmentsGroup),
                     CommandId.ToolQuickMask => quickMaskToggle?.IsOn ?? false,
                     _ => false,
                 };
