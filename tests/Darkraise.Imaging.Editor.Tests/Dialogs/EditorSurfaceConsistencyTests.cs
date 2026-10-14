@@ -123,16 +123,21 @@ public sealed partial class EditorSurfaceConsistencyTests
         await using var host = new EditorTestHost();
         var workspace = host.AddWorkspace();
 
-        AssertStrings("the panels", workspace.Panels.Groups);
+        int seen = AssertStrings("the panels", workspace.Panels.Groups);
+        Assert.True(seen > 0, "the panels: no visible string was found to check");
     }
 
-    private static void AssertStrings(string where, Control root)
+    private static int AssertStrings(string where, Control root)
     {
+        int seen = 0;
         foreach (var text in VisibleStrings(root))
         {
+            seen++;
             Assert.DoesNotContain("colour", text, StringComparison.OrdinalIgnoreCase);
             Assert.False(BracketedUnit().IsMatch(text), $"{where}: '{text}' carries its unit in brackets");
         }
+
+        return seen;
     }
 
     private static IEnumerable<string> VisibleStrings(Control root)
