@@ -3,6 +3,7 @@ using Darkraise.Imaging.Editor;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 using Xunit;
 
@@ -71,5 +72,21 @@ public sealed class AdjustmentsPanelViewTests
         var buttons = AdjustmentsPanelView.ButtonsForTest(host);
         foreach (var kind in AdjustmentDefaults.Tier1)
             Assert.Contains(buttons, b => b.Text == AdjustmentDefaults.NameFor(kind));
+    }
+
+    [Fact]
+    public void AtTheNarrowestColumnEveryButtonIsAsWideAsItsLabel()
+    {
+        var host = new Panel();
+        using var attachment = AdjustmentsPanelView.Attach(host, new CommandDispatcher());
+        var buttons = AdjustmentsPanelView.ButtonsForTest(host);
+        var wanted = buttons.ToDictionary(b => b, b => b.Measure(new Size(int.MaxValue, int.MaxValue)).Width);
+        var container = (ContainerControl)host.Children.Single();
+
+        container.Measure(new Size(PanelRegionView.MinExtentPx, int.MaxValue));
+        container.Layout!.Arrange(container.Children, new Rectangle(0, 0, PanelRegionView.MinExtentPx, 400), container.Padding);
+
+        foreach (var (button, width) in wanted)
+            Assert.True(button.Width >= width, $"'{button.Text}' is {button.Width} px wide and wants {width}");
     }
 }
