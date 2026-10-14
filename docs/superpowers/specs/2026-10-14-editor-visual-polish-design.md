@@ -103,6 +103,9 @@ Tests (Win32UI suite, paint recorded through `Slider.PaintContentForTest`, no wi
    surface colour.
 2. For a host below rung 1, the track colour is `SurfaceSunken`, unchanged.
 
+Amended 2026-10-14 (register row 13, owner approval): rule 2 is withdrawn. On a dark page `SurfaceSunken` measures
+1.05:1 against `Background`, so a mostly unfilled track vanished; every host now takes `Tokens.HoverStepFor(HostSurface)`.
+
 Demo check: the Slider page captured in both themes, and the Develop panel state of §1.
 
 The stale remarks in `ModalDialog` (the class comment that long content "should host a ScrollViewer, which fills
