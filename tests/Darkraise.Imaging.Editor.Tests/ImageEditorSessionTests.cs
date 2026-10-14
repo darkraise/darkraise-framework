@@ -98,7 +98,7 @@ public sealed class ImageEditorSessionTests
     private static EditorHost BareHost(Window window) =>
         new()
         {
-            Settings = new FakeEditorSettingsStore(),
+            Settings = new InMemoryEditorSettingsStore(),
             ReportError = _ => { },
             ReportWarning = _ => { },
             PickExportPath = (_, _, _) => Task.FromResult<string?>(null),

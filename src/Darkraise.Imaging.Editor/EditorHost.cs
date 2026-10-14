@@ -1,5 +1,7 @@
 using Darkraise.Imaging.Develop;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Dialogs;
 
 namespace Darkraise.Imaging.Editor;
 
@@ -37,6 +39,30 @@ public sealed record EditorHost
 
     /// <summary>The UI-thread marshaller.</summary>
     public required Action<Action> Post { get; init; }
+
+    /// <summary>
+    /// A host over a Win32UI window: errors and warnings open themed dialogs, Export As asks through the
+    /// framework's save dialog, and layout, focus, the modal test and the marshaller are the window's own. A
+    /// host that wants one member to differ replaces it with a <c>with</c> expression.
+    /// </summary>
+    public static EditorHost ForWindow(Window window, IEditorSettingsStore settings)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        ArgumentNullException.ThrowIfNull(settings);
+        return new EditorHost
+        {
+            Settings = settings,
+            ReportError = message => ThemedDialogs.Error(message),
+            ReportWarning = message => ThemedDialogs.Warning(message),
+            PickExportPath = (suggestedName, filter, ct) =>
+                FileDialogs.SaveFileAsync(window, filter, initialDir: null, defaultName: suggestedName, cancellationToken: ct),
+            DialogHost = () => window,
+            PerformLayout = window.PerformLayout,
+            FocusedControl = () => window.FocusedControl,
+            IsModalOpen = () => window.Children.OfType<ModalDialog>().Any(d => d.IsOpen),
+            Post = MessageLoop.BeginInvoke,
+        };
+    }
 }
 
 /// <summary>Services the host owns and the session uses (editor spec §10.4).</summary>

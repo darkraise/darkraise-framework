@@ -63,6 +63,17 @@ public sealed class ClipboardService
         _delay = delay ?? ((duration, ct) => Task.Delay(duration, ct));
     }
 
+    /// <summary>
+    /// A service over the Windows clipboard and <paramref name="engine"/>'s codecs. <paramref name="ownerWindow"/>
+    /// is read each time the clipboard is opened, so a host passes its window's handle as a lambda.
+    /// </summary>
+    public static ClipboardService Create(EngineRuntime engine, Func<IntPtr> ownerWindow)
+    {
+        ArgumentNullException.ThrowIfNull(engine);
+        ArgumentNullException.ThrowIfNull(ownerWindow);
+        return new ClipboardService(new ClipboardInterop(ownerWindow), new ClipboardCodecAdapter(engine));
+    }
+
     /// <summary>Whether the clipboard holds pixels this application can decode.</summary>
     public bool HasImage() => ImagePreference.Any(AvailableForProbe().Contains);
 
