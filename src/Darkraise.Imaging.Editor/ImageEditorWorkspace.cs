@@ -756,9 +756,9 @@ public sealed class ImageEditorWorkspace : IDisposable
                                 canvas.Workspace?.View.Scale ?? 1.0,
                                 documents.Active?.Surface.CanvasSize ?? default,
                                 documents.Active?.Surface.Guides ?? [],
-                                host.Settings.Current.View.GuidesVisible,
+                                features.HasFlag(EditorFeatures.Guides) && host.Settings.Current.View.GuidesVisible,
                                 host.Settings.Current.View.GridSpacingDocumentPx,
-                                host.Settings.Current.View.GridVisible
+                                features.HasFlag(EditorFeatures.Grid) && host.Settings.Current.View.GridVisible
                             )
                         ),
                     () => documents.Active?.Surface.Gradient,
@@ -1121,45 +1121,48 @@ public sealed class ImageEditorWorkspace : IDisposable
             // the band deletes it. Whichever way a drag ends it becomes exactly ONE document command, and so
             // exactly one undo step — a drag that committed per move would fill the history panel with a
             // hundred Move Guide rows and make Ctrl+Z nudge the line by a pixel.
-            var guides = new GuideOverlay
-            {
-                Source = () => canvas.Workspace?.Surface.Guides ?? [],
-                Visible = () => host.Settings.Current.View.GuidesVisible,
-                Invalidate = canvas.Invalidate,
-                Commit = async drop =>
+            GuideOverlay? guides = !features.HasFlag(EditorFeatures.Guides)
+                ? null
+                : new GuideOverlay
                 {
-                    if (canvas.Workspace?.Surface.Edit is not { } edit)
-                        return;
-                    DocumentCommand? command = drop.Action switch
+                    Source = () => canvas.Workspace?.Surface.Guides ?? [],
+                    Visible = () => host.Settings.Current.View.GuidesVisible,
+                    Invalidate = canvas.Invalidate,
+                    Commit = async drop =>
                     {
-                        GuideDropAction.Add => new AddGuideCommand(drop.Guide),
-                        GuideDropAction.Move => new MoveGuideCommand(drop.Guide.Id, drop.Guide.Position),
-                        GuideDropAction.Delete => new DeleteGuideCommand(drop.Guide.Id),
-                        _ => null,
-                    };
-                    if (command is null)
-                        return;
-                    await edit.ExecuteAsync(command).ConfigureAwait(true);
-                    // Nothing else would: a guide changes no pixel, so no frame arrives to repaint over.
-                    canvas.Invalidate();
-                },
-            };
+                        if (canvas.Workspace?.Surface.Edit is not { } edit)
+                            return;
+                        DocumentCommand? command = drop.Action switch
+                        {
+                            GuideDropAction.Add => new AddGuideCommand(drop.Guide),
+                            GuideDropAction.Move => new MoveGuideCommand(drop.Guide.Id, drop.Guide.Position),
+                            GuideDropAction.Delete => new DeleteGuideCommand(drop.Guide.Id),
+                            _ => null,
+                        };
+                        if (command is null)
+                            return;
+                        await edit.ExecuteAsync(command).ConfigureAwait(true);
+                        // Nothing else would: a guide changes no pixel, so no frame arrives to repaint over.
+                        canvas.Invalidate();
+                    },
+                };
             canvas.Guides = guides;
 
             // The grid reads the same persisted settings the Preferences dialog writes, pulled per paint,
             // so the menu row, the chord and the dialog cannot disagree about what is on or how coarse it is.
-            canvas.Grid = () =>
-            {
-                var view = host.Settings.Current.View;
-                return new CanvasGrid(view.GridVisible, view.GridSpacingDocumentPx, view.GridSubdivisions);
-            };
+            if (features.HasFlag(EditorFeatures.Grid))
+                canvas.Grid = () =>
+                {
+                    var view = host.Settings.Current.View;
+                    return new CanvasGrid(view.GridVisible, view.GridSpacingDocumentPx, view.GridSubdivisions);
+                };
 
             // A guide runs PERPENDICULAR to the band it came out of, so its position is a coordinate on that
             // band's cross axis — which is why the band reports the pointer and this resolves it, rather
             // than each ruler carrying a view transform for an axis it does not measure.
             void OnRulerDrag(RulerOrientation from, RulerDragPhase phase, PointD canvasPhysical)
             {
-                if (canvas.Workspace is not { } workspace)
+                if (guides is null || canvas.Workspace is not { } workspace)
                     return;
                 var orientation = from == RulerOrientation.Horizontal ? GuideOrientation.Horizontal : GuideOrientation.Vertical;
                 switch (phase)
@@ -1176,8 +1179,11 @@ public sealed class ImageEditorWorkspace : IDisposable
                 }
             }
 
-            rulerTop.GuideDrag = (phase, at) => OnRulerDrag(RulerOrientation.Horizontal, phase, at);
-            rulerLeft.GuideDrag = (phase, at) => OnRulerDrag(RulerOrientation.Vertical, phase, at);
+            if (guides is not null)
+            {
+                rulerTop.GuideDrag = (phase, at) => OnRulerDrag(RulerOrientation.Horizontal, phase, at);
+                rulerLeft.GuideDrag = (phase, at) => OnRulerDrag(RulerOrientation.Vertical, phase, at);
+            }
 
             // FR-UI-09's three view toggles, dead rows since v0.4. They write through the SAME persisted
             // settings the rulers and the canvas already read, rather than holding state of their own —
@@ -1188,10 +1194,11 @@ public sealed class ImageEditorWorkspace : IDisposable
             // own resize path from there.
             // Split from SetRulersVisible so the settings listener further down can apply the VISUAL half
             // without writing the setting back and re-entering PreferencesStore.Changed.
+            bool showsRulers = features.HasFlag(EditorFeatures.Rulers);
             void ApplyRulerVisibility(bool visible)
             {
-                rulerTop.Visible = visible;
-                rulerLeft.Visible = visible;
+                rulerTop.Visible = showsRulers && visible;
+                rulerLeft.Visible = showsRulers && visible;
                 host.PerformLayout();
             }
 
@@ -1228,7 +1235,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 }
             );
 
-            rulerTop.Visible = host.Settings.Current.View.RulersVisible;
+            rulerTop.Visible = showsRulers && host.Settings.Current.View.RulersVisible;
             rulerLeft.Visible = rulerTop.Visible;
 
             canvas.Visible = false;
