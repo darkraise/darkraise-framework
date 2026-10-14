@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests;
 
-/// <summary>Spec §3.4: a session with ShowDevelop false builds no Develop anywhere in its workspaces.</summary>
+/// <summary>Spec §3.4: a session without the Develop flag builds no Develop anywhere in its workspaces.</summary>
 public sealed class HiddenDevelopTests
 {
     private static readonly CommandId[] DevelopCommands =
@@ -19,13 +19,16 @@ public sealed class HiddenDevelopTests
         CommandId.ToggleDevelopCrop,
     ];
 
+    private static EditorFeatures Features(bool showDevelop) =>
+        showDevelop ? EditorFeatures.All : EditorFeatures.All & ~EditorFeatures.Develop;
+
     [Fact]
     public async Task WithDevelopHidden_TheWorkspaceBuildsNoDevelop()
     {
-        await using var h = new EditorTestHost(showDevelop: false);
+        await using var h = new EditorTestHost(features: Features(showDevelop: false));
         var workspace = h.AddWorkspace();
 
-        Assert.False(workspace.ShowsDevelop);
+        Assert.False(workspace.Features.HasFlag(EditorFeatures.Develop));
         foreach (var id in DevelopCommands)
             Assert.False(workspace.Commands.IsRegistered(id), $"{id} is registered");
         Assert.Throws<InvalidOperationException>(() => workspace.DevelopSessions);
@@ -39,7 +42,7 @@ public sealed class HiddenDevelopTests
         await using var h = new EditorTestHost();
         var workspace = h.AddWorkspace();
 
-        Assert.True(workspace.ShowsDevelop);
+        Assert.Equal(EditorFeatures.All, workspace.Features);
         foreach (var id in DevelopCommands)
             Assert.True(workspace.Commands.IsRegistered(id), $"{id} is not registered");
         Assert.Contains(workspace.Panels.Groups.Children, c => ReferenceEquals(c, workspace.Panels.DevelopGroup));
@@ -82,7 +85,7 @@ public sealed class HiddenDevelopTests
     [InlineData(true)]
     public async Task PastingACameraRawFile_SaysDevelopIsNotShown_OnlyWhenItIsHidden(bool showDevelop)
     {
-        await using var h = new EditorTestHost(showDevelop: showDevelop);
+        await using var h = new EditorTestHost(features: Features(showDevelop));
         var workspace = h.AddWorkspace();
         await h.OpenAsync(MinimalHostTests.Fixture());
         string raw = Path.Combine(h.TempPath, "camera.arw");
@@ -103,7 +106,7 @@ public sealed class HiddenDevelopTests
     [InlineData(true)]
     public async Task TheOptionsBarCarriesTheLayersDevelopSwitch_OnlyWhenDevelopIsShown(bool showDevelop)
     {
-        await using var h = new EditorTestHost(showDevelop: showDevelop);
+        await using var h = new EditorTestHost(features: Features(showDevelop));
         var workspace = h.AddWorkspace();
         await h.OpenAsync(MinimalHostTests.Fixture());
 
@@ -118,7 +121,7 @@ public sealed class HiddenDevelopTests
     public async Task WithDevelopHidden_UndoAndToolChordsStillWork()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var h = new EditorTestHost(showDevelop: false);
+        await using var h = new EditorTestHost(features: Features(showDevelop: false));
         var workspace = h.AddWorkspace();
         var document = await h.OpenAsync(MinimalHostTests.Fixture());
 

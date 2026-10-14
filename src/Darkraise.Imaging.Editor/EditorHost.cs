@@ -46,14 +46,14 @@ public sealed record EditorSessionOptions
     public required ClipboardService Clipboard { get; init; }
 
     /// <summary>
-    /// The develop preset folder, already seeded by the host. Required while <see cref="ShowDevelop"/> is true
-    /// (spec D-MA12); a host that hides Develop leaves it null.
+    /// The develop preset folder, already seeded by the host. Required when <see cref="Features"/> has
+    /// <see cref="EditorFeatures.Develop"/> (spec D-MA12); any other host leaves it null.
     /// </summary>
     public DevelopPresetStore? DevelopPresets { get; init; }
 
     /// <summary>
-    /// Whether the editor offers Develop: its panel, its Layers | Develop switch, its six commands and its menu
-    /// rows (spec §3.4). True unless the host turns it off.
+    /// What the editor offers beyond its baseline: one flag per tool, panel and capability. Nothing is on unless
+    /// the host asks for it, and the value is fixed for the session's lifetime.
     /// </summary>
-    public bool ShowDevelop { get; init; } = true;
+    public EditorFeatures Features { get; init; } = EditorFeatures.None;
 }
