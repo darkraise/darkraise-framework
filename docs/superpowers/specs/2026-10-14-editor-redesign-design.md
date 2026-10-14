@@ -622,3 +622,24 @@ cost (§6.5); the power switch through the `Adopt` slot (§6.5); `O` with `TextE
 composite thumbnail render (§6.2); default port bodies (§7.3); premultiplication around `ProcessRow` (§6.4);
 `ScrubFieldSize` (§4.1); `Controls/` in the literal-size scan (§4.2); `RecentCommands` and `CustomSurround`
 representation (§9).
+
+## 15. Errata from the plan (2026-10-15)
+
+The implementation plan (`docs/superpowers/plans/2026-10-15-editor-redesign.md`) deviates from this spec as follows; where they differ, the plan governs.
+
+- §11, §12: the "Task N" numbers here count the plan's original 24 tasks; the plan splits them into 91 (1 → 1-5, 2 → 6-8, 3 → 9-10, 4 → 11-13, 5 → 14-16, 6 → 17-20, 7 → 21-23, 8 → 24-27, 9 → 28-30, 10 → 31-38, 11 → 39-43, 12 → 44-48, 13 → 49-52, 14 → 53-55, 15 → 56-57, 16 → 58-63, 17 → 64-68, 18 → 69-72, 19 → 73-77, 20 → 78-80, 21 → 81-83, 22 → 84-86, 23 → 87-88, 24 → 89-91).
+- §4.2: the literal-size scan ignores a lone `0`, and the public `…Px` constants stay as `// metrics-exempt` aliases of their `EditorMetrics` members, because darkfoto reads `ToolRailView.RailWidthPx`.
+- §5.2: the options strip gains the undo binders it lacked; the "existing undo binders" did not cover every slider-and-field pair.
+- §5.3: `F` (`CycleScreenMode`) is bound in the table's tool scope, `ShortcutScope.Canvas | ShortcutScope.TextEditSuppressed`, the private `ShortcutTable.Tool` constant; there is no `ShortcutScope.Tool` member.
+- §5.3: the icon-strip flyout's theme refresh relies on `Popover.OnThemeChanged`, which already refreshes its own `Content`; the editor cannot call `ContainerControl.RefreshThemeTree`, which is internal to Win32UI.
+- §5.5: `CreateView()` gains a docked status line, exposed as `ImageEditorWorkspace.StatusLine` (`StatusLine(Panel Root, IDisposable Attachment)`, built by `StatusLineView.Build`), a public addition beyond §9's list.
+- §6.1: the frame-analysis timing test (`Category=Timing`) runs in Release only.
+- §6.2: the column's Histogram panel is hidden in the Develop view, where the Develop panel shows its own histogram; outside Develop it also gets an icon in icon-strip mode.
+- §6.3: Win32UI `TreeView` gains protected drag hooks (`IsDraggingNodes`, `DraggedNodes`, `PendingDrop`, `PointerPosition`, `RowBounds`, `PaintDropIndicator`) for the Layers drag feedback, additive and beyond §9's Win32UI list.
+- §6.4: Invert has a single `Default` preset; every other kind has `Default` plus three looks.
+- §6.5, §7.4: the clipping triangles are the Develop histogram's own corner triangles, lit in the overlay's red and blue, and they are the overlay switch; there is no separate triangle row.
+- §7.6: `CommandId.ContentAwareFill` is added (feature `ContentAwareFill`, no chord, no menu row); Content-Aware Fill had no command id, only a source inside the Fill dialog.
+- §7.7: the X and Y readout while moving is on the Move tool; Free Transform has no drag-to-move.
+- §7.7: the brush picker's tips are four round softness steps; the engine has no square or speckle tip (`BrushTypes.cs`).
+- §8.1: command search is a card in the canvas overlay layer, not a `Popover` window, and popup states (command search, brush picker, flyouts) are reviewed in the running demo, because a capture renders only the window's own tree (`Window.CaptureClient`).
+- §9: darkfoto's follow-up also docks the new panel icon strip (`ImageEditorWorkspace.IconStrip`) and updates its tests that pin the strip; its `DevelopUndoTests` and `DevelopHoverLifetimeTests` keep working through `DevelopPanelViewDriver.PresetListForTest`, now a compatibility list over the preset grid, and only its `DevelopPresetCheck` (GuiVerify, which finds the list by name and clicks it with real input) moves to the tiles.
