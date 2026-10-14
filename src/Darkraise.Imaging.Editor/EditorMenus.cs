@@ -29,9 +29,9 @@ public static class EditorMenus
             new EditorMenuSource(
                 workspace.Commands,
                 shortcutText,
+                workspace.Features,
                 workspace.IsChecked,
-                workspace.CommandLabel,
-                workspace.ShowsDevelop
+                workspace.CommandLabel
             )
         );
     }
@@ -81,7 +81,7 @@ public static class EditorMenus
             Bound("Preferences…", CommandId.Preferences)
         );
 
-        EditorMenuItem[] develop = source.ShowDevelop
+        EditorMenuItem[] develop = source.Features.HasFlag(EditorFeatures.Develop)
             ? [Bound("Develop", CommandId.EnterDevelop), Bound("Edit in Editor", CommandId.CommitDevelop)]
             : [];
 

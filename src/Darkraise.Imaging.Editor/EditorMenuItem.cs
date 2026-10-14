@@ -25,13 +25,13 @@ public sealed record EditorMenuItem(
 
 /// <summary>
 /// What <see cref="EditorMenus.Build(EditorMenuSource)"/> reads: availability from <see cref="Commands"/>, the
-/// chord text a host shows, checked state and live labels (both optional, so a test can build a menu without a
-/// workspace), and whether Develop's rows belong in the tree.
+/// chord text a host shows, the features that decide which rows exist, and checked state and live labels (both
+/// optional, so a test can build a menu without a workspace).
 /// </summary>
 public sealed record EditorMenuSource(
     CommandDispatcher Commands,
     Func<CommandId, string?> ShortcutText,
+    EditorFeatures Features,
     Func<CommandId, bool>? IsChecked = null,
-    Func<CommandId, string?>? CommandLabel = null,
-    bool ShowDevelop = true
+    Func<CommandId, string?>? CommandLabel = null
 );

@@ -61,7 +61,8 @@ public sealed class ImageEditorWorkspace : IDisposable
             var host = session.Host;
             var operations = session.Operations;
             var postToUi = host.Post;
-            bool showDevelop = session.ShowDevelop;
+            var features = session.Features;
+            bool showDevelop = features.HasFlag(EditorFeatures.Develop);
 
             var canvas = new CanvasControl();
             var editorStatus = new EditorStatus();
@@ -1759,8 +1760,8 @@ public sealed class ImageEditorWorkspace : IDisposable
     /// <summary>What a camera raw file pasted into a workspace that hides Develop reports (spec §3.4).</summary>
     public const string DevelopHiddenRawMessage = "Camera raw files need Develop, which this application does not show.";
 
-    /// <summary>Whether this workspace offers Develop (<see cref="EditorSessionOptions.ShowDevelop"/>).</summary>
-    public bool ShowsDevelop => _developSessions is not null;
+    /// <summary>What this workspace offers beyond the baseline: its session's features.</summary>
+    public EditorFeatures Features => Session.Features;
 
     /// <summary>The Develop commands. A workspace that hides Develop has none and refuses the read.</summary>
     public DevelopCommandRegistrar DevelopCommands => _developCommands ?? throw DevelopHidden();
@@ -1769,7 +1770,7 @@ public sealed class ImageEditorWorkspace : IDisposable
     public DevelopSessionCoordinator DevelopSessions => _developSessions ?? throw DevelopHidden();
 
     private static InvalidOperationException DevelopHidden() =>
-        new("This workspace does not show Develop (EditorSessionOptions.ShowDevelop is false).");
+        new("This workspace does not show Develop (EditorSessionOptions.Features lacks EditorFeatures.Develop).");
 
     public ShortcutManager Shortcuts { get; }
 

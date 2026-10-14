@@ -11,8 +11,8 @@ public sealed class EditorMenusTests
         CommandDispatcher? commands = null,
         Func<CommandId, bool>? isChecked = null,
         Func<CommandId, string?>? label = null,
-        bool showDevelop = true
-    ) => new(commands ?? new CommandDispatcher(), id => id == CommandId.Undo ? "Ctrl+Z" : null, isChecked, label, showDevelop);
+        EditorFeatures features = EditorFeatures.All
+    ) => new(commands ?? new CommandDispatcher(), id => id == CommandId.Undo ? "Ctrl+Z" : null, features, isChecked, label);
 
     private static EditorMenuItem Find(ImmutableArray<EditorMenuItem> menus, string menu, string item) =>
         menus.Single(m => m.Text == menu).Children.Single(c => c.Text == item);
@@ -89,7 +89,10 @@ public sealed class EditorMenusTests
     public void TheDevelopRows_AreLeftOut_WhenDevelopIsHidden()
     {
         var shown = EditorMenus.Build(Source()).Single(m => m.Text == "Image").Children;
-        var hidden = EditorMenus.Build(Source(showDevelop: false)).Single(m => m.Text == "Image").Children;
+        var hidden = EditorMenus
+            .Build(Source(features: EditorFeatures.All & ~EditorFeatures.Develop))
+            .Single(m => m.Text == "Image")
+            .Children;
 
         Assert.Contains(shown, c => c.Command == CommandId.EnterDevelop);
         Assert.Contains(shown, c => c.Command == CommandId.CommitDevelop);
@@ -153,7 +156,7 @@ public sealed class EditorMenusTests
     public async Task BuildingFromAWorkspace_ReadsItsPanelsAndItsDevelop()
     {
         await using var shown = new EditorTestHost();
-        await using var hidden = new EditorTestHost(showDevelop: false);
+        await using var hidden = new EditorTestHost(features: EditorFeatures.All & ~EditorFeatures.Develop);
         var withDevelop = shown.AddWorkspace();
         var withoutDevelop = hidden.AddWorkspace();
 
