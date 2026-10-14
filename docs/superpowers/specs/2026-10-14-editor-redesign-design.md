@@ -635,11 +635,13 @@ The implementation plan (`docs/superpowers/plans/2026-10-15-editor-redesign.md`)
 - §5.5: `CreateView()` gains a docked status line, exposed as `ImageEditorWorkspace.StatusLine` (`StatusLine(Panel Root, IDisposable Attachment)`, built by `StatusLineView.Build`), a public addition beyond §9's list.
 - §6.1: the frame-analysis timing test (`Category=Timing`) runs in Release only.
 - §6.2: the column's Histogram panel is hidden in the Develop view, where the Develop panel shows its own histogram; outside Develop it also gets an icon in icon-strip mode.
+- §5.4, §6.2: the Histogram also leads the Retouch and Develop built-in orders, and an order saved before it existed gains it at the top: a saved order's missing panels that lead the default order are prepended, any other missing panel is still appended.
 - §6.3: Win32UI `TreeView` gains protected drag hooks (`IsDraggingNodes`, `DraggedNodes`, `PendingDrop`, `PointerPosition`, `RowBounds`, `PaintDropIndicator`) for the Layers drag feedback, additive and beyond §9's Win32UI list.
 - §6.4: Invert has a single `Default` preset; every other kind has `Default` plus three looks.
 - §6.5, §7.4: the clipping triangles are the Develop histogram's own corner triangles, lit in the overlay's red and blue, and they are the overlay switch; there is no separate triangle row.
 - §7.6: `CommandId.ContentAwareFill` is added (feature `ContentAwareFill`, no chord, no menu row); Content-Aware Fill had no command id, only a source inside the Fill dialog.
 - §7.7: the X and Y readout while moving is on the Move tool; Free Transform has no drag-to-move.
 - §7.7: the brush picker's tips are four round softness steps; the engine has no square or speckle tip (`BrushTypes.cs`).
+- §7.1, §7.7: a right press outside the document rectangle opens the surround menu whatever the tool, Alt held or not; inside it, the brush right-button rules apply.
 - §8.1: command search is a card in the canvas overlay layer, not a `Popover` window, and popup states (command search, brush picker, flyouts) are reviewed in the running demo, because a capture renders only the window's own tree (`Window.CaptureClient`).
 - §9: darkfoto's follow-up also docks the new panel icon strip (`ImageEditorWorkspace.IconStrip`) and updates its tests that pin the strip; its `DevelopUndoTests` and `DevelopHoverLifetimeTests` keep working through `DevelopPanelViewDriver.PresetListForTest`, now a compatibility list over the preset grid, and only its `DevelopPresetCheck` (GuiVerify, which finds the list by name and clicks it with real input) moves to the tiles.
