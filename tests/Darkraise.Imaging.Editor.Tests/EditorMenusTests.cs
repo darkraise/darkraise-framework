@@ -169,6 +169,19 @@ public sealed class EditorMenusTests
         Assert.DoesNotContain(plain.Single(m => m.Text == "Image").Children, c => c.Command == CommandId.EnterDevelop);
     }
 
+    [Fact]
+    public async Task APanelTheFeaturesDisableIsNeverChecked()
+    {
+        await using var host = new EditorTestHost(features: EditorFeatures.None);
+        var workspace = host.AddWorkspace();
+
+        Assert.False(workspace.IsChecked(CommandId.TogglePanelLayers));
+        Assert.False(workspace.IsChecked(CommandId.TogglePanelHistory));
+        Assert.False(workspace.IsChecked(CommandId.TogglePanelColor));
+        Assert.False(workspace.IsChecked(CommandId.TogglePanelProperties));
+        Assert.False(workspace.IsChecked(CommandId.TogglePanelAdjustments));
+    }
+
     private static readonly string[] Placeholders =
     [
         "Save Selection…",

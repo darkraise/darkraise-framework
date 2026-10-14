@@ -38,6 +38,10 @@ public sealed class FreeTransformController(
     Action<string>? report = null
 ) : IToolController, IGestureOptionsSource
 {
+    /// <summary>Whether Ctrl and Ctrl+Alt+Shift on a corner distort and pull perspective. The Distort and
+    /// Perspective modes a menu command starts are not affected.</summary>
+    public bool AllowQuadChords { get; init; } = true;
+
     private const int VkReturn = 0x0D;
     private const int VkEscape = 0x1B;
 
@@ -135,7 +139,7 @@ public sealed class FreeTransformController(
     /// <summary>The canvas's pyramid level at the gesture's start, for the engine's warm-up.</summary>
     public void SetPreviewLevel(int level) => _previewLevel = level;
 
-    /// <summary>Whether <c>Layer ▸ Transform ▸ Distort</c> and <c>Perspective</c> can start now.</summary>
+    /// <summary>Whether <c>Edit ▸ Distort</c> and <c>Perspective</c> can start now.</summary>
     public bool CanStartPerspective() =>
         getTransform() is { } transform
         && getTargetLayer() is { } target
@@ -245,8 +249,10 @@ public sealed class FreeTransformController(
             return;
         var delta = new PointD(e.Document.X - _grabbedFrom.X, e.Document.Y - _grabbedFrom.Y);
         bool corner = TransformHandles.IsCorner(_grabbed);
-        bool perspective = corner && (_mode == TransformStartMode.Perspective || IsPerspectiveChord(e.Modifiers));
-        bool distort = corner && !perspective && (_mode == TransformStartMode.Distort || IsDistortChord(e.Modifiers));
+        bool perspective =
+            corner && (_mode == TransformStartMode.Perspective || (AllowQuadChords && IsPerspectiveChord(e.Modifiers)));
+        bool distort =
+            corner && !perspective && (_mode == TransformStartMode.Distort || (AllowQuadChords && IsDistortChord(e.Modifiers)));
         if ((perspective || distort) && !_supportsPerspective)
         {
             ExplainNoPerspective();

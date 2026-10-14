@@ -579,6 +579,25 @@ public sealed class FreeTransformControllerTests
     }
 
     [Fact]
+    public void WithQuadChordsOffACtrlCornerDragStaysAnOrdinaryTransform()
+    {
+        var port = new FakeTransformPort { SourceBounds = new RectD(0, 0, 100, 50) };
+        var controller = new FreeTransformController(() => port, () => new LayerId(1), () => new FakeSelectionPort(), null)
+        {
+            AllowQuadChords = false,
+        };
+        controller.Begin();
+
+        controller.PointerDown(At(100, 0, KeyModifiers.Ctrl));
+        controller.PointerMove(At(130, -20, KeyModifiers.Ctrl));
+
+        var handle = Assert.Single(port.Handles);
+        Assert.Empty(handle.Corners);
+        Assert.NotEmpty(handle.Matrices);
+        Assert.False(controller.IsQuadMode);
+    }
+
+    [Fact]
     public void AfterAnUpgradeEveryDragSendsCorners()
     {
         var (controller, port, _) = New(bounds: new RectD(0, 0, 100, 50));
