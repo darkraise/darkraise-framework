@@ -1,6 +1,8 @@
 namespace Darkraise.Imaging.Editor.Dialogs;
 
+using Darkraise.Imaging.Editor.Controls;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Controls.LayoutPrimitives;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -37,8 +39,57 @@ public static class RotateArbitraryDialog
             ShowCloseButton = true,
         };
 
-        var angleInput = new NumberInput { Value = 0 };
-        var angleField = new Field { Label = "Angle (degrees)", Input = angleInput };
+        var angleDial = new AngleSlider { Name = "angleDial", Compact = true };
+        var angleInput = new ValueField(ValueFormat.Degrees, fill: true)
+        {
+            Name = "angle",
+            ShowStepper = true,
+            Value = 0,
+        };
+        // The dial normalises to [0, 360) and the field does not, so each echo is guarded: a typed -45
+        // must stay -45 rather than come back from the dial as 315.
+        bool syncing = false;
+        angleDial.ValueChanged += degrees =>
+        {
+            if (syncing)
+                return;
+            syncing = true;
+            try
+            {
+                angleInput.Value = degrees;
+            }
+            finally
+            {
+                syncing = false;
+            }
+        };
+        angleInput.ValueChanged += value =>
+        {
+            if (syncing)
+                return;
+            syncing = true;
+            try
+            {
+                angleDial.ValueDegrees = (float)value;
+            }
+            finally
+            {
+                syncing = false;
+            }
+        };
+        // The field sits in a vertically centred column of its own: as a direct child of the row it would be
+        // stretched to the dial's height.
+        var fieldColumn = new Panel
+        {
+            Layout = new StackLayout(Orientation.Vertical, 0) { Justify = StackJustify.Center },
+            Padding = new Padding(ThemeManager.Current.SpacingSm, 0, 0, 0),
+        };
+        fieldColumn.Add(angleInput);
+        var angleRow = new DockPanel { LastChildFill = true };
+        angleRow.Add(angleDial);
+        angleRow.SetDock(angleDial, DockPosition.Left);
+        angleRow.Add(fieldColumn);
+        var angleField = new Field { Label = "Angle", Input = angleRow };
         FormLayout.Apply(angleField);
         dialog.Content = angleField;
 
