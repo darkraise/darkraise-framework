@@ -105,7 +105,8 @@ changes by `Step1` per `ScrubPixelsPerStep`, Shift ×10, Alt ÷10; cursor `SizeW
 arrows step by `Step1` (Shift ×10); wheel while focused, as `NumberInput`. Events: `ScrubStarted`, `ValueChanged`
 (each step), `ScrubCompleted(bool committed)`; Escape during a scrub restores the start value and raises
 `ScrubCompleted(false)`. States: hover border `BorderHover`; scrubbing border and fill one step stronger; disabled at
-the shared dim; `FocusRing.Default` only when `IsFocusVisible`. Height from `Size` (`Sm` 22, `Md` 26).
+the shared dim; `FocusRing.Default` only when `IsFocusVisible`. Height from a new `Size` property of a new enum
+`ScrubFieldSize` (`Sm` 22, `Md` 26; `NumberInput` itself has no size ramp and measures `Tokens.ControlHeight`).
 
 **`Slider.TrackStops`** (`IReadOnlyList<GradientStop>?`) and **`Slider.ShowOriginNotch`** (bool): with stops set the
 track is painted with `FillRoundedRectGradient` and no accent fill; the notch (1 × 10 px, `BorderHover`) marks
@@ -148,8 +149,9 @@ Contrast colours: guide cyan, the ants' black and white, the readout plate.
 **Square icon-only buttons** everywhere in the editor (R4).
 
 **Literal-size rule.** `EditorMetricsUsageTests` scans the editor's view sources — files under
-`src/Darkraise.Imaging.Editor` named `*View.cs`, `*Control.cs`, `*View.*.cs`, `*Dialog*.cs`, plus `EditorMenus.cs`,
-excluding `EditorMetrics.cs` — and fails on `Width =`, `Height =`, `MinWidth =`, `MinHeight =` followed by a numeric
+`src/Darkraise.Imaging.Editor` named `*View.cs`, `*Control.cs`, `*View.*.cs`, `*Dialog*.cs`, every file under
+`Controls/` (where `ControlRow` and `ControlRowGroup` keep label and field widths), plus `EditorMenus.cs`, excluding
+`EditorMetrics.cs` — and fails on `Width =`, `Height =`, `MinWidth =`, `MinHeight =` followed by a numeric
 literal, `const int <name>Px =`, and `new Margin(`/`new Padding(` with a numeric literal. A line may opt out with a
 trailing `// metrics-exempt: <reason>` comment (for geometry that is not a size, such as a curve plot's sampling
 grid).
@@ -224,6 +226,10 @@ under reduced motion. The mockup's 120/80/100 ms figures were illustrative.
   restores all panels; it is handled in `CanvasControl`'s own key handling, only while the canvas has keyboard focus,
   and has no shortcut-table row, so Tab keeps moving focus everywhere else and no "unavailable" notice fires. The
   command id still exists for the menu.
+- `InputRouter.HandleTabKey` hands Tab to the focused control only when its `WantsTabKey` is true, and then consumes
+  Shift+Tab too. Win32UI gains `Control.WantsShiftTabKey` (virtual, default `WantsTabKey`, so every existing control
+  behaves as today); `HandleTabKey` consults it for Shift+Tab. The canvas returns true for `WantsTabKey` and false for
+  `WantsShiftTabKey`: plain Tab toggles panels, and Shift+Tab still moves focus off the canvas. Win32UI test in task 6.
 - `PanelLayoutSettings.Order` is applied in `Build`, and `Visible` hides a panel; both were stored but unused.
 
 ### 5.4 Saved layouts
@@ -245,13 +251,13 @@ under reduced motion. The mockup's 120/80/100 ms figures were illustrative.
 
 ### 5.6 Canvas overlay layer and zoom capsule
 
-- The canvas part becomes `CanvasHostView`, a panel holding the `CanvasControl` and an overlay layer above it. The
-  overlay holds the floating chrome: zoom capsule, context bar (§7.6), progress capsule (§7.5). `CreateView()` uses it,
-  and the member through which docking hosts (darkfoto) take the canvas part returns it, so they get the overlay with
-  no change.
-- The overlay layer has no background and does not take hits itself; only its visible children do, so presses on
-  empty overlay area reach the canvas. The plan's first step for this task confirms that a non-hit-visible panel with
-  hit-visible children behaves this way in `HitTestEngine`, and otherwise adds that rule to the overlay control.
+- `ImageEditorWorkspace` gains `CanvasHost` (`CanvasHostView`, a panel holding the existing `CanvasControl` and an
+  overlay layer above it). The overlay holds the floating chrome: zoom capsule, context bar (§7.6), progress capsule
+  (§7.5). `CreateView()` docks `CanvasHost`. `ImageEditorWorkspace.Canvas` stays a `CanvasControl` and keeps its
+  identity, so hosts that dock `Canvas` directly (darkfoto's `ShellWindowBuilder`) keep building and working, without
+  the floating chrome until they dock `CanvasHost` instead (§9).
+- The overlay layer has no background and is not hit-visible itself; `HitTestEngine` already passes through such a
+  panel to its hit-visible children and then to lower siblings, so presses on empty overlay area reach the canvas.
 - Zoom capsule at the bottom right: zoom out, percentage, zoom in, Fit, 1:1, square buttons, on a translucent
   `SurfaceOverlay` plate. `EditorStatus.ZoomPercent` stays.
 
@@ -259,9 +265,16 @@ under reduced motion. The mockup's 120/80/100 ms figures were illustrative.
 
 ### 6.1 Frame analysis (editor, fed by the frame pump)
 
-- When the histogram panel or a clipping display is visible, `ViewportFramePump`'s engine-thread callback bins each
-  frame's `PixelsBgra` into a reusable 4 × 256 bin buffer before the lease is returned, and (when clipping display is
-  on) computes the clipping mask (§7.4). Results are posted to the UI thread with the frame.
+- Analysis runs only while the histogram panel or a clipping display is visible. `FrameAvailable` is raised on the
+  render lane inside the render job, once for a preview frame and once for the refine frame; the pool has three
+  buffers, so a lease cannot be held longer. The pump therefore analyses in its callback, outside its `_gate`, before
+  the lease is handed on: it skips `IsPreviewQuality` frames (except while the Alt clipping map is live), bins the
+  frame's `PixelsBgra` into a reusable 4 × 256 bin buffer and, when a clipping display is on, computes the clipping
+  mask (§7.4). Results travel with the frame to the UI thread; a frame the mailbox displaces takes its results with
+  it.
+- Budget: at most 2 ms for a 2-megapixel viewport on the reference machine (single pass, no allocation), held by a
+  `Category=Timing` test; if the budget cannot be met, the task moves analysis to a copy of the surviving frame on a
+  dedicated worker and says so in its report.
 - The panel histogram is therefore **of the visible view at view resolution**: it changes with pan and zoom, as the
   label says ("View"). The 8-bit frame is display-referred; clipping is measured on it.
 - No full-composite read happens on the UI thread. `HistogramService` stays as the Curves and Levels source.
@@ -273,6 +286,11 @@ under reduced motion. The mockup's 120/80/100 ms figures were illustrative.
 - Info row: size, bit depth, profile, colour under the cursor. Tabs (square icon buttons): Histogram; Navigator
   (document thumbnail with the view rectangle, draggable to pan); Info (colour under the cursor, selection size and
   position).
+- The Navigator's thumbnail is the whole document's composite, which no port offers today (layer thumbnails are per
+  layer). The engine gains `RenderCompositeThumbnailAsync(int maxSize, CancellationToken)` on the document surface
+  port, with a default interface body returning null (the test fakes need no change); it renders off the UI thread,
+  refreshes on document revision throttled to 500 ms and only while the Navigator tab is shown. Core tests: size,
+  aspect, cancellation.
 - New panel id `HistogramPanelId` and command `TogglePanelHistogram` (Window menu row); both follow the `LayersPanel`
   feature (R6), mapped in `EditorFeatureMap.IsEnabled` and `IsPanelEnabled`.
 
@@ -295,8 +313,9 @@ under reduced motion. The mockup's 120/80/100 ms figures were illustrative.
   existing command id.
 - **Presets (R9):** right-clicking or long-pressing a tile shows a row of preset thumbnails under the grid. A preset
   thumbnail is the active layer's thumbnail bitmap with that preset's adjustment applied on the CPU in the editor,
-  through the core adjustment kernels (the task's first step confirms they are callable on a bitmap; if not, it adds a
-  small core helper `AdjustmentPreview.Apply(bitmap, adjustment)` with core tests). Clicking adds the adjustment layer
+  through the public `CompiledAdjustment.Compile(AdjustmentParameters, PixelDepth)` and `ProcessRow`. Thumbnail
+  bitmaps are straight alpha and engine rows premultiplied, so each row is premultiplied before `ProcessRow` and
+  un-premultiplied after. Clicking adds the adjustment layer
   with that preset. No canvas hover preview. Presets: a built-in table of four per adjustment (Default plus three
   looks) in `AdjustmentDefaults`.
 - **Properties, Curves:** Composite, Red, Green, Blue buttons bound to `CurvesEditorState.ActiveChannel` (the Develop
@@ -308,15 +327,22 @@ under reduced motion. The mockup's 120/80/100 ms figures were illustrative.
 - Histogram (RGB, from §6.1) at the top with clipping triangles (§7.4); info row: size and bit depth (R10).
 - Presets: a three-column grid of thumbnails with the existing save, rename and delete actions. Thumbnails come from a
   new engine render (§7.3), requested only while the grid is visible.
-- Each section header has a power switch (square, 20 px) bound to the section disable of §7.2; switching is one undo
-  step.
+- Each section header has a power switch (square, 20 px) bound to the section disable of §7.2. Develop has no
+  parameter history; its only undo is the one-deep `Adopt`/`RestoreApplied` slot used by presets. A switch goes
+  through `Adopt`, so one Ctrl+Z restores the previous state, and it displaces a preset's pending restore, as applying
+  another preset does.
 - Sliders: `TrackStops` — Temperature blue → neutral → amber; Tint green → neutral → magenta; Vibrance and Saturation
   grey → colour ramp; tone sliders dark → light; `ShowOriginNotch` on bipolar sliders. Values read as plain text and
   turn into a field on click.
-- **Compare (R8):** the backslash toggle stays. Split and side by side use a cached "before" frame: the editor requests
-  one composite with `SetCompareAsync(Before)`, routes that frame to a second retained bitmap instead of presenting it,
-  and returns to `Off`. The cache is re-captured (debounced) after pan, zoom or a parameter change and is invalid until
-  then (the before side shows the last valid cache dimmed). Split draws the before frame left of a draggable divider
+- **Compare (R8):** the backslash toggle stays. Split and side by side use a cached "before" frame. Frames carry no
+  tag and `SetCompareAsync` returns when the session accepts the mode, not when pixels arrive, so capture is a state
+  machine in the canvas: (1) `SetComparing(true)` (`DevelopSessionCoordinator`) withholds slider changes; (2)
+  `SetCompareAsync(Before)`; (3) frames are routed to the before bitmap, not presented, until the first frame with
+  `!IsPreviewQuality` whose `DirtyRect` covers the viewport; (4) `SetCompareAsync(Off)` and `SetComparing(false)`;
+  (5) presenting resumes with the next exact full frame. Any pan, zoom or parameter change during a capture re-arms it
+  from step 2. Captures are debounced by 250 ms after the last change; until one completes, the before side shows the
+  last valid cache dimmed. Each capture costs one identity composite plus one full develop re-render; that is
+  accepted while a compare mode is on and costs nothing otherwise. Split draws the before frame left of a draggable divider
   with Before/After badges. Side by side lays the viewport out as two equal panes; the engine renders the right pane
   and the before frame is captured for the same pane size. The mode lives on `EditorDocument` (per document, not
   persisted).
@@ -349,7 +375,9 @@ under reduced motion. The mockup's 120/80/100 ms figures were illustrative.
 ### 7.3 Develop preset thumbnails (engine port, R9)
 
 - `IDocumentDevelopPort` gains `RenderThumbnailAsync(DevelopParameters parameters, int maxSize, CancellationToken)`
-  returning a small bitmap. The session keeps a downsampled source (built once per source revision); thumbnails are
+  returning a small bitmap, with a default interface body returning null (as `SetPreviewAsync` does), so
+  `FakeDevelopPort`, `RecordingDevelopPort` and `FaultingDevelopPort` keep compiling; the engine adapter
+  (`EngineAdapters`) implements it, and the fakes gain an override only where a test needs thumbnails. The session keeps a downsampled source (built once per source revision); thumbnails are
   cached by (parameters, source revision, maxSize). Rendered off the UI thread, cancelled when the grid hides.
 - Tests: core render over a synthetic raw, cache hit on repeat, cancellation.
 
@@ -363,7 +391,8 @@ under reduced motion. The mockup's 120/80/100 ms figures were illustrative.
 - **Editor:** computed in the pump callback (§6.1). The overlay is a second retained bitmap built from the flags on the
   UI thread (red where any channel clips high, blue where any clips low). The Alt-drag map replaces the frame blit with
   a bitmap that is black except clipped pixels, coloured by their high-clipping channels (white for all three).
-- **Display, Develop view only:** `O` (`ToggleClippingOverlay`, Develop scope; added to
+- **Display, Develop view only:** `O` (`ToggleClippingOverlay`, scope `Develop | TextEditSuppressed`, so typing an
+  "o" in a preset name or a value field does not toggle it; added to
   `ExactlyTheseChords_AreLiveInDevelop`) toggles the overlay. Holding Alt while dragging Whites, Blacks or Exposure
   shows the map. The histogram triangles light when clipping exists, act as overlay switches and show the clipped
   percentage of the view.
@@ -416,15 +445,20 @@ Healing, Content-Aware Fill) add a small illustration. Other buttons keep plain 
 
 - **Win32UI (additive):** `ScrubField` and builder; `Slider.TrackStops`, `ShowOriginNotch`; `Collapsible.HeaderSummary`,
   `HeaderSummaryContent`, `CollapsibleHeaderStyle.Caps`; `RichTooltip`.
+- **Win32UI (additive):** also `Control.WantsShiftTabKey` (default `WantsTabKey`; §5.3).
 - **Core (additive):** `DevelopParameters.DisabledSections` (omitted at default; old files unchanged on disk);
-  `ClippingLimits`, `ClippingStats`, `ClippingMask`; possibly `AdjustmentPreview` (§6.4).
-- **Editor ports:** `IDocumentDevelopPort.RenderThumbnailAsync`. Hosts that implement the port themselves (none known
-  outside this repo) must add it.
+  `ClippingLimits`, `ClippingStats`, `ClippingMask`; the composite thumbnail render behind the Navigator (§6.2).
+- **Editor ports:** `IDocumentDevelopPort.RenderThumbnailAsync` and the surface port's
+  `RenderCompositeThumbnailAsync`, both with default bodies, so other implementers keep compiling.
+- **Workspace:** `ImageEditorWorkspace.CanvasHost` (§5.6); `Canvas` unchanged.
 - **`EditorSettings`:** the positional constructor is unchanged. New members are `{ get; init; }` with defaults —
   `Layouts`, `ActiveLayout`, `LayerThumbnailSize`, `ShowContextBar`, `RecentCommands` — and nested records normalise
-  null as `PanelLayoutSettings` does, so source-generated JSON contexts round-trip them. `ViewSettings` gains the canvas
-  members of §7.1 the same way; `PanelLayoutSettings` gains `ActiveTabs`. Old settings files load with defaults
-  (`LenientEnumConverter` for the enums).
+  null as `PanelLayoutSettings` does, so source-generated JSON contexts round-trip them. `RecentCommands` is an
+  `ImmutableArray<string>` whose init accessor normalises a default (`IsDefault`) array to empty, the hazard the
+  settings records already document. `ViewSettings` gains the canvas members of §7.1 the same way, with
+  `CustomSurround` stored as separate R, G and B byte members, the file's existing colour convention;
+  `PanelLayoutSettings` gains `ActiveTabs`. Old settings files load with defaults (`LenientEnumConverter` for the
+  enums).
 - **`EditorStatus`:** `Hint`, `Modifiers`. **`EditorSessionOptions`:** `DrawOperationProgress`, `CommandTitles`.
   **`IToolController`:** `Readout` (default null), `HintFor(modifiers)` (default empty).
 - **Command ids and scopes:** `CommandSearch` (Global, `Ctrl+F`), `ApplyLayout1`–`4` (Global, `Alt+1`–`4`),
@@ -436,7 +470,8 @@ Healing, Content-Aware Fill) add a small illustration. Other buttons keep plain 
   `AdjustmentLayers`; clipping, section disable, compare, preset thumbnails → `Develop`.
 - **Consumers:** the modder needs no change (positional constructor and its feature subset unchanged). darkfoto, in a
   follow-up on its side: widen its settings section for the new members, show `Hint`, decide on
-  `DrawOperationProgress`, and take the canvas part as `CanvasHostView`.
+  `DrawOperationProgress`, and dock `workspace.CanvasHost` instead of `workspace.Canvas` to get the floating chrome
+  (its `Canvas` property and the identity test can keep pointing at the `CanvasControl`).
 
 ## 10. Testing
 
@@ -444,15 +479,15 @@ Healing, Content-Aware Fill) add a small illustration. Other buttons keep plain 
 - **Win32UI:** `ScrubField` display/editing states, drag threshold, step, Shift and Alt factors, click-to-edit, Escape
   revert, event order, fill geometry with `FillOrigin` and with null bounds, hidden TextBox not hit-visible;
   `Slider` gradient with stops and no accent fill, notch position; `Collapsible` summary only while collapsed and
-  layout on `HeaderSummaryContent`; `RichTooltip` layout.
+  layout on `HeaderSummaryContent`; `RichTooltip` layout; `WantsShiftTabKey` lets Shift+Tab traverse while Tab goes to the control.
 - **Core (portable, three operating systems):** `DisabledSections` byte-for-byte re-save of an existing file,
   round trip, plan omission, drift test; `ClippingStats` and `ClippingMask` at both limits per channel; develop
-  thumbnail render, cache and cancellation; `AdjustmentPreview` if added.
+  thumbnail render, cache and cancellation; composite thumbnail render size, aspect and cancellation.
 - **Editor:** rail grouping, corner marks, flyout; panel group rules (feature combinations, `ActiveTabs`), applied
   `Order` and `Visible`; icon strip, flyout reparenting and theme refresh, screen modes, Tab only with canvas focus;
   layouts save, apply, reset, chords; hints per tool and modifier; frame analysis bins and posting; histogram panel
   feature gating and `TogglePanelHistogram`; layer rows at three sizes, clip and link glyphs, thumbnail size changes;
-  adjustment preset thumbnails and apply; Curves channel binding; Develop power switch is one undo step; compare
+  adjustment preset thumbnails and apply; Curves channel binding; Develop power switch goes through `Adopt` and one Ctrl+Z restores it; compare
   cache capture, invalidation, split divider, side-by-side panes; surround menu and `ViewSettings` round trip; checker
   follows theme; pixel grid threshold; overlay layer passes presses to the canvas; readout text and placement;
   right-button rules (Alt heads-up, click picker, drag ignored); context bar placement and feature filtering; command
@@ -489,7 +524,7 @@ mockup boards, and captures the editor once under a non-Neutral surface palette.
 7. Saved layouts (§5.4).
 8. Canvas overlay layer, zoom capsule, surround, checkerboard, pixel grid (§5.6, §7.1).
 9. Core clipping types and frame analysis in the pump (§7.4 core, §6.1).
-10. Histogram, Navigator and Info panel (§6.2).
+10. Histogram, Navigator (with the engine composite thumbnail) and Info panel (§6.2).
 11. Layer rows, thumbnail sizes, drag feedback (§6.3).
 12. Adjustment tiles and Curves in Properties (§6.4).
 13. Adjustment presets with thumbnails (§6.4).
@@ -579,3 +614,11 @@ Fable review of `37faff7c`, 23 findings. Each was resolved in this revision:
 | 21 right-button ambiguity | Alt heads-up, click picker, drag ignored (§7.7) |
 | 22 invalidation and off-ramp buttons | `HeaderSummaryContent` layout rule; explicit sizes and `IconSize` (§4.1, §4.2) |
 | 23 thumbnail size cost | settings-driven field, re-render accepted, 64 for large (§6.3) |
+
+Round 2 at `84e4aa3a`: the resolutions above were verified against the code; twelve further findings were resolved in
+place: `CanvasHost` beside an unchanged `Canvas` (§5.6, §9); `WantsShiftTabKey` (§5.3); frame analysis on the
+callback outside the gate, preview frames skipped, 2 ms budget (§6.1); the before-frame capture state machine and its
+cost (§6.5); the power switch through the `Adopt` slot (§6.5); `O` with `TextEditSuppressed` (§7.4); the Navigator's
+composite thumbnail render (§6.2); default port bodies (§7.3); premultiplication around `ProcessRow` (§6.4);
+`ScrubFieldSize` (§4.1); `Controls/` in the literal-size scan (§4.2); `RecentCommands` and `CustomSurround`
+representation (§9).
