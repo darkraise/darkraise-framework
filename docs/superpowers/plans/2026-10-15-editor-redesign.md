@@ -12,6 +12,8 @@
 
 **Execution:** subagent — `claude --model sonnet --effort high` — the repository's standing rule is that plans execute subagent-driven (`/next-phase`), and the plan has engine and format tasks at risk 3.
 
+**Plan review:** 2026-10-15 — dr-superpowers:judge-opus — executability 16 / coherence 12 / coverage 17 / assumptions 16 (round 1)
+
 **Parallelism:** sequential — the spec's execution strategy: most tasks touch the same hubs (`ImageEditorWorkspace`, `EditorSettings` records, the Surfaces demo page, `CHANGELOG.md`, surface-consistency tests).
 
 ## Global Constraints
@@ -52,7 +54,7 @@ Paths: W = `src/Darkraise.Win32UI/`, E = `src/Darkraise.Imaging.Editor/`, I = `s
 
 **C7 — `EditorMetricsUsageTests`** (Task 6, `tests/Darkraise.Imaging.Editor.Tests/EditorMetricsUsageTests.cs`): scans the spec §4.2 file set; opt-out comment `// metrics-exempt: <reason>`. A lone `0` is not a size, and the public `…Px` constants (`ToolRailView.SlotSizePx`, `RailWidthPx` and the panel and ruler ones) stay as exempt aliases of their `EditorMetrics` members because hosts (darkfoto) read them. Tasks 7 to 91 keep it green.
 
-**C8 — Hints and the status line** (Tasks 12 and 13): Task 12: `EditorStatus.Hint` (string, raises the status's change notification), `EditorStatus.Modifiers` (`KeyModifiers`, the editor's existing modifier type used by `CanvasPointerEvent`); `IToolController.HintFor(KeyModifiers modifiers)` with a default interface body returning `""`. Task 13: E `StatusLineView.cs` with `public sealed record StatusLine(Panel Root, IDisposable Attachment)` and `public static class StatusLineView { public static StatusLine Build(EditorStatus status); }` (test seams `ChipsForTest`, `HintForTest`); `ImageEditorWorkspace.StatusLine` (`StatusLine`, built in the constructor); `CreateView()` docks `StatusLine.Root` with `Dock(StatusLine.Root, DockPosition.Bottom);` directly after `Dock(Options.Root, DockPosition.Top);`. Task 80 adds its progress cell to `StatusLine.Root`.
+**C8 — Hints and the status line** (Tasks 12 and 13): Task 12: `EditorStatus.Hint` (string, raises the status's change notification), `EditorStatus.Modifiers` (`Darkraise.Win32UI.Controls.KeyModifiers`, the Win32UI modifier enum `CanvasPointerEvent` already uses); `IToolController.HintFor(KeyModifiers modifiers)` with a default interface body returning `""`. Task 13: E `StatusLineView.cs` with `public sealed record StatusLine(Panel Root, IDisposable Attachment)` and `public static class StatusLineView { public static StatusLine Build(EditorStatus status); }` (test seams `ChipsForTest`, `HintForTest`); `ImageEditorWorkspace.StatusLine` (`StatusLine`, built in the constructor); `CreateView()` docks `StatusLine.Root` with `Dock(StatusLine.Root, DockPosition.Bottom);` directly after `Dock(Options.Root, DockPosition.Top);`. Task 80 adds its progress cell to `StatusLine.Root`.
 
 **C9 — Panel layout** (Tasks 14 and 15): Task 14: `PanelRegionView.HistogramPanelId = "histogram"` is reserved here and first used in Task 36; `PanelLayoutSettings.ActiveTabs` (`ImmutableDictionary<string, string>`, group id to tab id); the Layers/History group is keyed by `PanelRegionView.LayersPanelId`; `PanelRegion.LayersTabs` (`PanelTabGroup?`, an `init` member) and `public sealed class PanelTabGroup` (`Group`, `Tabs`, `ActiveTab`, `ShownTab`, `Select(string)`, `Restrict(string?)`; Task 17 adds `IsRestricted`). Task 15: `PanelLayoutController.Arrange(PanelRegion)`, `IsVisible(string)`, `SetActiveTab(string groupId, string tabId)`, and the private id map `GroupFor(PanelRegion, string)` that every new panel extends.
 
@@ -62,7 +64,7 @@ Paths: W = `src/Darkraise.Win32UI/`, E = `src/Darkraise.Imaging.Editor/`, I = `s
 
 **C12 — Canvas host and view settings** (Tasks 24 to 26): Task 24: E `Canvas/CanvasHostView.cs` `public sealed class CanvasHostView : Panel` with `CanvasControl Canvas`, `Panel Overlay` (no background, not hit-visible) and `CanvasLayout OverlayLayout` (the overlay's layout, through which each floating piece anchors), and `public sealed class ZoomCapsule : Panel`. Task 25: `ImageEditorWorkspace.CanvasHost`. Task 26: `ViewSettings` members `CanvasSurround Surround` (enum `CanvasSurround { FollowTheme, Black, DarkGrey, MediumGrey, LightGrey, Custom }`), `byte CustomSurroundR/G/B`, `CheckerSize CheckerSize` (enum `CheckerSize { Small, Medium, Large }` = 4/8/16 device px), `bool PixelGrid` (default true); `CanvasControl.ViewOptions` (`Func<ViewSettings>?`).
 
-**C13 — Clipping core and frame analysis** (Tasks 28 to 30): Task 28: I `Adjustments/ClippingLimits.cs` `public readonly record struct ClippingLimits(byte Shadow, byte Highlight) { public static ClippingLimits Default => new(0, 255); }`; I `Adjustments/ClippingStats.cs` `public readonly record struct ClippingStats(double ShadowR, double ShadowG, double ShadowB, double HighlightR, double HighlightG, double HighlightB)` with `public static ClippingStats From(ReadOnlySpan<int> r, ReadOnlySpan<int> g, ReadOnlySpan<int> b, long pixelCount, ClippingLimits limits)`; I `Adjustments/ClippingMask.cs` `public static class ClippingMask` with flag constants `HighR = 1, HighG = 2, HighB = 4, LowR = 8, LowG = 16, LowB = 32` and `public static void Compute(ReadOnlySpan<byte> bgra, int stride, int width, int height, ClippingLimits limits, Span<byte> flags)`. Task 29: E `Canvas/FrameAnalysis.cs` `public sealed class FrameAnalysisResult` with `int[] R, G, B, Luma` (`BinCount` = 256 each), `long PixelCount`, `byte[]? ClipFlags`, `int Width`, `int Height` (setters internal); flags enum `FrameAnalysisRequest { None = 0, Histogram = 1, ClipMask = 2, IncludePreviewFrames = 4 }`; `internal static class FrameAnalyzer`. Task 30: `ViewportFramePump.Analysis` (`FrameAnalysisRequest { get; set; }`), which delivers `FrameAnalysisResult?` with each presented frame; `CanvasControl.Analysis` (`public FrameAnalysisRequest { get; set; }`, the member every consumer sets the pump's request through, with `|=` and `&=` so requests from different panels add up), `CanvasControl.LatestAnalysis` (`FrameAnalysisResult?`) and `public event EventHandler? AnalysisUpdated`.
+**C13 — Clipping core and frame analysis** (Tasks 28 to 30): Task 28: I `Adjustments/ClippingLimits.cs` `public readonly record struct ClippingLimits(byte Shadow, byte Highlight) { public static ClippingLimits Default => new(0, 255); }`; I `Adjustments/ClippingStats.cs` `public readonly record struct ClippingStats(double ShadowR, double ShadowG, double ShadowB, double HighlightR, double HighlightG, double HighlightB)` with `public static ClippingStats From(ReadOnlySpan<int> r, ReadOnlySpan<int> g, ReadOnlySpan<int> b, long pixelCount, ClippingLimits limits)`; I `Adjustments/ClippingMask.cs` `public static class ClippingMask` with flag constants `HighR = 1, HighG = 2, HighB = 4, LowR = 8, LowG = 16, LowB = 32` and `public static void Compute(ReadOnlySpan<byte> bgra, int stride, int width, int height, ClippingLimits limits, Span<byte> flags)`. Task 29: E `Canvas/FrameAnalysis.cs` `public sealed class FrameAnalysisResult` with `int[] R, G, B, Luma` (`BinCount` = 256 each), `long PixelCount`, `byte[]? ClipFlags`, `int Width`, `int Height` (setters internal); flags enum `FrameAnalysisRequest { None = 0, Histogram = 1, ClipMask = 2, IncludePreviewFrames = 4 }`; `internal static class FrameAnalyzer`. Task 30: `ViewportFramePump.Analysis` (`FrameAnalysisRequest { get; set; }`), which delivers `FrameAnalysisResult?` with each presented frame; `public void CanvasControl.RequestAnalysis(object owner, FrameAnalysisRequest request)` (per-owner requests: each consumer passes itself as the owner, a new request replaces that owner's earlier one, `None` removes the owner, and the union of every owner's request drives the pump's `Analysis` and decides which measured frames are published; no consumer reads or edits another's bits), `CanvasControl.Analysis` (`public FrameAnalysisRequest { get; }`, read-only, that union), `CanvasControl.LatestAnalysis` (`FrameAnalysisResult?`) and `public event EventHandler? AnalysisUpdated`. Owners: the column histogram's `HistogramPanelAttachment` (Task 35), `DevelopSessionCoordinator` for the Develop histogram (Task 63), and the canvas's own clipping-display owner (Task 70).
 
 **C14 — Histogram panel** (Tasks 31 to 38): Task 31: `CompositeThumbnail.RenderCompositeThumbnailAsync(this Document, int, CancellationToken)` in the engine. Task 32: `IDocumentSurface.RenderCompositeThumbnailAsync(int maxSize, CancellationToken ct)` returning `Task<ThumbnailBitmap?>` with a default body returning null, implemented in the engine adapter. Task 33: `HistogramPainter.PaintRgb(ctx, rect, red, green, blue, luma, preview)`. Task 35: `HistogramPanelView.Attach` and `HistogramPanelAttachment`. Task 36: `PanelRegion.HistogramHost`, `PanelRegion.HistogramGroup`, and the histogram arms of `PanelLayoutController.GroupFor` and `PanelIconStrip.PanelIdOf`. Task 37: `CommandId.TogglePanelHistogram` (no chord, feature `LayersPanel`).
 
@@ -104,6 +106,8 @@ Paths: W = `src/Darkraise.Win32UI/`, E = `src/Darkraise.Imaging.Editor/`, I = `s
 - Free chords `Ctrl+F`, `Alt+1`..`Alt+4`, `F`, `O`: `rg` over `ShortcutTable.cs` defaults (2026-10-14).
 
 - The Execution line names `subagent` although only 21 of 91 tasks are heavy: the repository's standing rule (CLAUDE.md, "Plans are executed subagent-driven (`/next-phase`)") overrides the majority rule, and the five engine and format tasks at risk 2 and 3 want an independent review seat.
+
+- Coherence scored 12 (borderline) in review round 1 because of seams between the six drafted parts; all six Important findings (shared analysis bits, withheld-frame analysis, dock-order tests, right-press anchor, histogram order) were fixed in place and no Critical finding or score of 8 or below remained, so no second round ran (cap 3).
 
 ## Task index
 
@@ -10384,6 +10388,7 @@ and `CreateViewDocksEachPartWhereItBelongs` (the strip joins the view beside the
         Control[] expected =
         [
             workspace.Options.Root,
+            workspace.StatusLine.Root,
             workspace.Panels.Pane,
             workspace.IconStrip.Root,
             workspace.Rail.Root,
@@ -10404,6 +10409,7 @@ and `CreateViewDocksEachPartWhereItBelongs` (the strip joins the view beside the
         var dock = Assert.IsType<DockLayout>(workspace.CreateView().Layout);
 
         Assert.Equal(DockPosition.Top, dock.GetDockPosition(workspace.Options.Root));
+        Assert.Equal(DockPosition.Bottom, dock.GetDockPosition(workspace.StatusLine.Root));
         Assert.Equal(DockPosition.Right, dock.GetDockPosition(workspace.Panels.Pane));
         Assert.Equal(DockPosition.Right, dock.GetDockPosition(workspace.IconStrip.Root));
         Assert.Equal(DockPosition.Left, dock.GetDockPosition(workspace.Rail.Root));
@@ -12743,12 +12749,14 @@ Decisions recorded here:
 
 In `tests/Darkraise.Imaging.Editor.Tests/ImageEditorWorkspaceTests.cs` add `using Darkraise.Imaging.Editor.Canvas;`,
 then change both CreateView tests (spec §5.6: the view docks the host, not the bare canvas) and add the tests below.
-In `CreateViewComposesThePartsInDockOrder_Once` the last expected child becomes `workspace.CanvasHost`:
+In `CreateViewComposesThePartsInDockOrder_Once` the last expected child becomes `workspace.CanvasHost` (Task 13's
+`workspace.StatusLine.Root` stays directly after `workspace.Options.Root`):
 
 ```csharp
         Control[] expected =
         [
             workspace.Options.Root,
+            workspace.StatusLine.Root,
             workspace.Panels.Pane,
             workspace.IconStrip.Root,
             workspace.Rail.Root,
@@ -12758,7 +12766,7 @@ In `CreateViewComposesThePartsInDockOrder_Once` the last expected child becomes 
         ];
 ```
 
-In `CreateViewDocksEachPartWhereItBelongs` the last assertion becomes:
+In `CreateViewDocksEachPartWhereItBelongs` the last assertion becomes (the `StatusLine.Root` Bottom assertion stays):
 
 ```csharp
         Assert.Equal(DockPosition.Fill, dock.GetDockPosition(workspace.CanvasHost));
@@ -13259,8 +13267,9 @@ public enum CheckerSize
     public bool PixelGrid { get; init; } = true;
 ```
 
-`src/Darkraise.Imaging.Editor/Canvas/CanvasControl.cs` (if Tasks 6 to 8 already reworked the checkerboard to read tokens, this
-step replaces whatever Tasks 6 to 8 left in `PaintCheckerboard` and its constants with the code below):
+`src/Darkraise.Imaging.Editor/Canvas/CanvasControl.cs` (Tasks 6 to 8 leave the checkerboard as it is today: Task 6 only adds a
+`// metrics-exempt` comment to `CheckerSquarePhysicalPx`, and Task 8 keeps `CheckerLight` and `CheckerDark`; this step
+replaces `PaintCheckerboard` and those three constants with the code below):
 
 1. Add `using Darkraise.Win32UI.Theming;` to the usings.
 
@@ -14331,7 +14340,7 @@ public static class ClippingMask
 - [ ] **Step 4: Run the tests to verify they pass**
 Run: `tools/test.sh --project core ClippingTests`  Expected: PASS (every fact and all ten theory rows).
 Run: `tools/test.sh --project core CorePortability`  Expected: PASS (no native import was added).
-Run: `tools/warnings.sh core src/Darkraise/Imaging/Adjustments`  Expected: no new warning.
+Run: `tools/warnings.sh core Imaging/Adjustments/`  Expected: no new warning.
 
 - [ ] **Step 6: Format and commit**
 ```bash
@@ -14727,24 +14736,29 @@ Decisions recorded here:
 - Results are pooled, not allocated per frame: the pump rents one per measured frame and takes back the one a
   displaced frame carried; the canvas returns the result a newer one replaces (`ViewportFramePump.Recycle`). A
   receiver therefore copies what it keeps past the next `AnalysisUpdated` (the histogram panel copies the bins).
-- `CanvasControl.Analysis` (not named in C13; added here because the pump is private to the canvas and the panels
-  need to ask for a measure) forwards to the pump. Gaining a measure requests a full frame, so the first result does
-  not wait for the next edit; dropping every measure clears `LatestAnalysis`.
+- Requests are per owner: `CanvasControl.RequestAnalysis(object owner, FrameAnalysisRequest request)` records what one
+  consumer (the column histogram, the Develop histogram, the clipping display) wants, `None` removes that owner, and
+  the union of every owner's request drives the pump's `Analysis` and the publish filter. No consumer edits another's
+  bits, so two consumers that both want `Histogram` never cancel each other. The read-only `CanvasControl.Analysis`
+  returns that union. Gaining a measure in the union requests a full frame, so the first result does not wait for the
+  next edit; a union with no measure clears `LatestAnalysis`.
 - The two-argument pump constructor stays, so `ViewportFramePumpTests` keeps compiling unchanged.
 - Clipping limits are `ClippingLimits.Default` here; Tasks 69 to 72 owns any other limits.
 
 **Files:**
 - Modify: `src/Darkraise.Imaging.Editor/Canvas/ViewportFramePump.cs` (whole file below: `Analysis`, the
   three-argument constructor, `OnFrameAvailable`, `Analyse`, `Rent`, `Recycle`, `Drain`, `Dispose`)
-- Modify: `src/Darkraise.Imaging.Editor/Canvas/CanvasControl.cs` (new field `_analysis`, constant `MeasuredParts`,
-  members `Analysis`, `LatestAnalysis`, `AnalysisUpdated`; private `PublishAnalysis`, `ClearAnalysis`; both pump
+- Modify: `src/Darkraise.Imaging.Editor/Canvas/CanvasControl.cs` (new fields `_analysisRequests`, `_analysis`,
+  constant `MeasuredParts`, members `RequestAnalysis`, `Analysis`, `LatestAnalysis`, `AnalysisUpdated`; private
+  `PublishAnalysis`, `ClearAnalysis`; both pump
   constructions in `RespecViewport`; `ApplyFrame`'s signature and first statement; `Release`)
 - Test: `tests/Darkraise.Imaging.Editor.Tests/Canvas/FrameAnalysisDeliveryTests.cs`
 
 **Interfaces:**
 - Consumes: C13 (Task 29's `FrameAnalysisRequest`, `FrameAnalysisResult`, `FrameAnalyzer`; Task 28's `ClippingLimits`)
 - Produces: C13 (`ViewportFramePump.Analysis`, the result handed to the drain, `CanvasControl.LatestAnalysis`,
-  `CanvasControl.AnalysisUpdated`), plus `CanvasControl.Analysis` used by Tasks 35, 58 to 63 and 69 to 72
+  `CanvasControl.AnalysisUpdated`, `CanvasControl.RequestAnalysis` and the read-only union `CanvasControl.Analysis`),
+  used by Tasks 35, 38, 63 and 70
 
 **Items:** 6, 15
 
@@ -14958,6 +14972,8 @@ public sealed class FrameAnalysisDeliveryTests
 
     private static EditorDocument NewWorkspace(FakeDocumentSurface surface) => new(surface, "photo.jpg", post: action => action());
 
+    private static readonly object Owner = new();
+
     [Fact]
     public async Task AskingForAHistogram_RequestsAFullFrame()
     {
@@ -14965,11 +14981,62 @@ public sealed class FrameAnalysisDeliveryTests
         await using var workspace = NewWorkspace(rig.Surface);
         rig.Canvas.Workspace = workspace;
         int before = rig.Surface.Frames!.FullFrameCount;
+        var other = new object();
 
-        rig.Canvas.Analysis = FrameAnalysisRequest.Histogram;
-        rig.Canvas.Analysis = FrameAnalysisRequest.Histogram; // unchanged: no second request
+        rig.Canvas.RequestAnalysis(Owner, FrameAnalysisRequest.Histogram);
+        rig.Canvas.RequestAnalysis(Owner, FrameAnalysisRequest.Histogram); // unchanged: no second request
+        rig.Canvas.RequestAnalysis(other, FrameAnalysisRequest.Histogram); // the union gains nothing
 
         Assert.Equal(before + 1, rig.Surface.Frames.FullFrameCount);
+    }
+
+    [Fact]
+    public void RequestsFromDifferentOwners_AddUp_AndEachOwnerWithdrawsOnlyItsOwn()
+    {
+        using var rig = NewRig();
+        var first = new object();
+        var second = new object();
+
+        rig.Canvas.RequestAnalysis(first, FrameAnalysisRequest.Histogram);
+        rig.Canvas.RequestAnalysis(second, FrameAnalysisRequest.Histogram | FrameAnalysisRequest.ClipMask);
+        Assert.Equal(FrameAnalysisRequest.Histogram | FrameAnalysisRequest.ClipMask, rig.Canvas.Analysis);
+
+        rig.Canvas.RequestAnalysis(first, FrameAnalysisRequest.None);
+        Assert.Equal(FrameAnalysisRequest.Histogram | FrameAnalysisRequest.ClipMask, rig.Canvas.Analysis);
+
+        rig.Canvas.RequestAnalysis(second, FrameAnalysisRequest.Histogram);
+        Assert.Equal(FrameAnalysisRequest.Histogram, rig.Canvas.Analysis);
+
+        rig.Canvas.RequestAnalysis(second, FrameAnalysisRequest.None);
+        Assert.Equal(FrameAnalysisRequest.None, rig.Canvas.Analysis);
+    }
+
+    [Fact]
+    public void RemovingAnOwnerThatNeverAsked_ChangesNothing()
+    {
+        using var rig = NewRig();
+        rig.Canvas.RequestAnalysis(Owner, FrameAnalysisRequest.Histogram);
+
+        rig.Canvas.RequestAnalysis(new object(), FrameAnalysisRequest.None);
+
+        Assert.Equal(FrameAnalysisRequest.Histogram, rig.Canvas.Analysis);
+    }
+
+    [Fact]
+    public async Task WithdrawingOneOwner_KeepsTheLatestAnalysis_WhileAnotherStillMeasures()
+    {
+        using var rig = NewRig();
+        await using var workspace = NewWorkspace(rig.Surface);
+        rig.Canvas.Workspace = workspace;
+        var other = new object();
+        rig.Canvas.RequestAnalysis(Owner, FrameAnalysisRequest.Histogram);
+        rig.Canvas.RequestAnalysis(other, FrameAnalysisRequest.Histogram);
+        rig.Surface.Frames!.Emit(Frame(10));
+        rig.Posted.Dequeue()();
+
+        rig.Canvas.RequestAnalysis(Owner, FrameAnalysisRequest.None);
+
+        Assert.Equal(1, rig.Canvas.LatestAnalysis!.R[10]);
     }
 
     [Fact]
@@ -14978,7 +15045,7 @@ public sealed class FrameAnalysisDeliveryTests
         using var rig = NewRig();
         await using var workspace = NewWorkspace(rig.Surface);
         rig.Canvas.Workspace = workspace;
-        rig.Canvas.Analysis = FrameAnalysisRequest.Histogram;
+        rig.Canvas.RequestAnalysis(Owner, FrameAnalysisRequest.Histogram);
         int raised = 0;
         rig.Canvas.AnalysisUpdated += (_, _) => raised++;
 
@@ -14995,7 +15062,7 @@ public sealed class FrameAnalysisDeliveryTests
         using var rig = NewRig();
         await using var workspace = NewWorkspace(rig.Surface);
         rig.Canvas.Workspace = workspace;
-        rig.Canvas.Analysis = FrameAnalysisRequest.Histogram;
+        rig.Canvas.RequestAnalysis(Owner, FrameAnalysisRequest.Histogram);
         var frames = rig.Surface.Frames!;
 
         frames.Emit(Frame(10));
@@ -15018,13 +15085,13 @@ public sealed class FrameAnalysisDeliveryTests
         using var rig = NewRig();
         await using var workspace = NewWorkspace(rig.Surface);
         rig.Canvas.Workspace = workspace;
-        rig.Canvas.Analysis = FrameAnalysisRequest.Histogram;
+        rig.Canvas.RequestAnalysis(Owner, FrameAnalysisRequest.Histogram);
         rig.Surface.Frames!.Emit(Frame(10));
         rig.Posted.Dequeue()();
         int raised = 0;
         rig.Canvas.AnalysisUpdated += (_, _) => raised++;
 
-        rig.Canvas.Analysis = FrameAnalysisRequest.None;
+        rig.Canvas.RequestAnalysis(Owner, FrameAnalysisRequest.None);
 
         Assert.Null(rig.Canvas.LatestAnalysis);
         Assert.Equal(1, raised);
@@ -15036,10 +15103,10 @@ public sealed class FrameAnalysisDeliveryTests
         using var rig = NewRig();
         await using var workspace = NewWorkspace(rig.Surface);
         rig.Canvas.Workspace = workspace;
-        rig.Canvas.Analysis = FrameAnalysisRequest.Histogram;
+        rig.Canvas.RequestAnalysis(Owner, FrameAnalysisRequest.Histogram);
         rig.Surface.Frames!.Emit(Frame(10)); // measured on the "render lane" now
 
-        rig.Canvas.Analysis = FrameAnalysisRequest.None;
+        rig.Canvas.RequestAnalysis(Owner, FrameAnalysisRequest.None);
         rig.Posted.Dequeue()();
 
         Assert.Null(rig.Canvas.LatestAnalysis);
@@ -15051,7 +15118,7 @@ public sealed class FrameAnalysisDeliveryTests
         using var rig = NewRig();
         await using var workspace = NewWorkspace(rig.Surface);
         rig.Canvas.Workspace = workspace;
-        rig.Canvas.Analysis = FrameAnalysisRequest.Histogram;
+        rig.Canvas.RequestAnalysis(Owner, FrameAnalysisRequest.Histogram);
         rig.Surface.Frames!.Emit(Frame(10));
         rig.Posted.Dequeue()();
 
@@ -15064,7 +15131,7 @@ public sealed class FrameAnalysisDeliveryTests
     public async Task ARequestMadeBeforeTheWorkspace_ReachesThePumpItBuilds()
     {
         using var rig = NewRig();
-        rig.Canvas.Analysis = FrameAnalysisRequest.Histogram;
+        rig.Canvas.RequestAnalysis(Owner, FrameAnalysisRequest.Histogram);
         await using var workspace = NewWorkspace(rig.Surface);
 
         rig.Canvas.Workspace = workspace;
@@ -15079,8 +15146,8 @@ public sealed class FrameAnalysisDeliveryTests
 - [ ] **Step 2: Run it to verify it fails**
 Run: `tools/test.sh --project editor FrameAnalysisDelivery`
 Expected: FAIL — the test project does not compile: CS1593 (the three-parameter lambdas match no pump constructor),
-CS0117 for `Analysis`, `Recycle`, `ResultsCreatedForTest` on `ViewportFramePump`, and for `Analysis`,
-`LatestAnalysis`, `AnalysisUpdated` on `CanvasControl`.
+CS0117 for `Analysis`, `Recycle`, `ResultsCreatedForTest` on `ViewportFramePump`, and for `RequestAnalysis`,
+`Analysis`, `LatestAnalysis`, `AnalysisUpdated` on `CanvasControl`.
 
 - [ ] **Step 3: Implement**
 
@@ -15300,9 +15367,10 @@ internal sealed class ViewportFramePump : IDisposable
 
 In `src/Darkraise.Imaging.Editor/Canvas/CanvasControl.cs`:
 
-1. Beside `private ViewportFramePump? _pump;` add the field:
+1. Beside `private ViewportFramePump? _pump;` add the fields:
 
 ```csharp
+    private readonly Dictionary<object, FrameAnalysisRequest> _analysisRequests = new(ReferenceEqualityComparer.Instance);
     private FrameAnalysisRequest _analysis;
 ```
 
@@ -15312,25 +15380,38 @@ In `src/Darkraise.Imaging.Editor/Canvas/CanvasControl.cs`:
     private const FrameAnalysisRequest MeasuredParts = FrameAnalysisRequest.Histogram | FrameAnalysisRequest.ClipMask;
 
     /// <summary>
-    /// What the frame pump measures on each presented frame (spec §6.1). Gaining a measure asks for a full frame, so
-    /// the first result does not wait for the next edit; dropping every measure clears <see cref="LatestAnalysis"/>.
+    /// What the frame pump measures on each presented frame (spec §6.1): the union of every owner's
+    /// <see cref="RequestAnalysis"/>.
     /// </summary>
-    public FrameAnalysisRequest Analysis
+    public FrameAnalysisRequest Analysis => _analysis;
+
+    /// <summary>
+    /// Records what <paramref name="owner"/> wants measured, replacing its earlier request; <see cref="FrameAnalysisRequest.None"/>
+    /// removes the owner. Owners never touch each other's bits, so two panels that both want a histogram keep it until
+    /// both withdraw. Gaining a measure in the union asks for a full frame, so the first result does not wait for the
+    /// next edit; a union with no measure clears <see cref="LatestAnalysis"/>.
+    /// </summary>
+    public void RequestAnalysis(object owner, FrameAnalysisRequest request)
     {
-        get => _analysis;
-        set
-        {
-            if (_analysis == value)
-                return;
-            bool gained = (value & ~_analysis & MeasuredParts) != 0;
-            _analysis = value;
-            if (_pump is { } pump)
-                pump.Analysis = value;
-            if ((value & MeasuredParts) == 0)
-                ClearAnalysis();
-            if (gained)
-                _workspace?.Frames?.RequestFullFrame();
-        }
+        ArgumentNullException.ThrowIfNull(owner);
+        if (request == FrameAnalysisRequest.None)
+            _analysisRequests.Remove(owner);
+        else
+            _analysisRequests[owner] = request;
+
+        var union = FrameAnalysisRequest.None;
+        foreach (var each in _analysisRequests.Values)
+            union |= each;
+        if (_analysis == union)
+            return;
+        bool gained = (union & ~_analysis & MeasuredParts) != 0;
+        _analysis = union;
+        if (_pump is { } pump)
+            pump.Analysis = union;
+        if ((union & MeasuredParts) == 0)
+            ClearAnalysis();
+        if (gained)
+            _workspace?.Frames?.RequestFullFrame();
     }
 
     /// <summary>
@@ -15704,7 +15785,7 @@ public static class CompositeThumbnail
 Run: `tools/test.sh --project core CompositeThumbnailTests`  Expected: PASS.
 Run: `tools/test.sh --project core LayerThumbnailTests`  Expected: PASS (unchanged).
 Run: `tools/test.sh --project core CorePortability`  Expected: PASS.
-Run: `tools/warnings.sh core src/Darkraise/Imaging/Documents`  Expected: no new warning.
+Run: `tools/warnings.sh core Imaging/Documents/`  Expected: no new warning.
 
 - [ ] **Step 6: Format and commit**
 ```bash
@@ -16418,8 +16499,8 @@ Decisions recorded here:
 - Test: `tests/Darkraise.Imaging.Editor.Tests/Panels/HistogramPanelViewTests.cs`
 
 **Interfaces:**
-- Consumes: C5 (`EditorMetrics`), C13 (`FrameAnalysisResult`, `FrameAnalysisRequest`, `CanvasControl.Analysis`,
-  `LatestAnalysis`, `AnalysisUpdated` from Task 30), C14 (`IDocumentSurface.RenderCompositeThumbnailAsync` from
+- Consumes: C5 (`EditorMetrics`), C13 (`FrameAnalysisResult`, `FrameAnalysisRequest`, `CanvasControl.RequestAnalysis`,
+  the read-only `CanvasControl.Analysis`, `LatestAnalysis`, `AnalysisUpdated` from Task 30), C14 (`IDocumentSurface.RenderCompositeThumbnailAsync` from
   Task 32, `HistogramPainter.PaintRgb` from Task 33), C27 (Task 34's `CanvasControl.HoverDocumentPoint`,
   `HoverChanged`, `VisibleDocumentRect`, `CenterOn`)
 - Produces: `HistogramPanelView.Attach` and `HistogramPanelAttachment` (`IsShowing`, `Tab`, `Summary`,
@@ -16502,15 +16583,18 @@ public sealed class HistogramPanelViewTests
     }
 
     [Fact]
-    public async Task TheRequestLeavesOtherMeasuresAlone()
+    public async Task TheRequestLeavesOtherOwnersRequestsAlone()
     {
         await using var rig = new Rig(new SizeI(1600, 1200));
-        rig.Canvas.Analysis = FrameAnalysisRequest.ClipMask;
+        var other = new object();
+        rig.Canvas.RequestAnalysis(other, FrameAnalysisRequest.Histogram | FrameAnalysisRequest.ClipMask);
 
         rig.Attachment.IsShowing = true;
+        Assert.Equal(FrameAnalysisRequest.Histogram | FrameAnalysisRequest.ClipMask, rig.Canvas.Analysis);
         rig.Attachment.IsShowing = false;
 
-        Assert.Equal(FrameAnalysisRequest.ClipMask, rig.Canvas.Analysis);
+        // The other owner's Histogram bit survives this panel withdrawing its own.
+        Assert.Equal(FrameAnalysisRequest.Histogram | FrameAnalysisRequest.ClipMask, rig.Canvas.Analysis);
     }
 
     [Fact]
@@ -16921,7 +17005,7 @@ internal sealed class HistogramPanelAttachment : IDisposable
         _documents.ActiveChanged -= OnActiveChanged;
         if (_document is { } document)
             document.Surface.DirtyChanged -= OnDirtyChanged;
-        _canvas.Analysis &= ~FrameAnalysisRequest.Histogram;
+        _canvas.RequestAnalysis(this, FrameAnalysisRequest.None);
         _host.Remove(_root);
     }
 
@@ -16955,8 +17039,11 @@ internal sealed class HistogramPanelAttachment : IDisposable
     {
         if (_disposed)
             return;
-        var others = _canvas.Analysis & ~FrameAnalysisRequest.Histogram;
-        _canvas.Analysis = _showing && _tab == HistogramPanelTab.Histogram ? others | FrameAnalysisRequest.Histogram : others;
+        // This attachment is its own owner (C13), so the Develop histogram's and the clipping display's requests stay.
+        _canvas.RequestAnalysis(
+            this,
+            _showing && _tab == HistogramPanelTab.Histogram ? FrameAnalysisRequest.Histogram : FrameAnalysisRequest.None
+        );
     }
 
     private void OnAnalysisUpdated(object? sender, EventArgs e) => _plot.CopyFrom(_canvas.LatestAnalysis);
@@ -17252,29 +17339,44 @@ Decisions recorded here:
   record's positional constructor is unchanged for any host that builds one.
 - The group is hidden in Develop view (`ApplyViewMode`): the Develop panel carries its own histogram (spec §6.5),
   and two would show the same picture twice. The saved `Visible` hides it in either view, like every panel.
+- The Histogram leads every order, not only the default column: Task 21's Retouch and Develop built-ins gain
+  `HistogramPanelId` at their head here, and `PanelLayoutController.Resolve` prepends the ids a saved order is missing
+  that lead the default order (the default order's ids before the first one the saved order holds), so an order saved
+  before the Histogram shipped gains it at the top instead of the bottom. Any other missing id is still appended, and an
+  id the saved order holds stays where the person put it. This task also makes `HistogramPanelId` the head of the
+  workspace's default order (`panelIds`), which the rule keys on; left to Task 38, the Develop id would lead that order
+  in between and be prepended to the Retouch built-in.
 
 **Files:**
 - Modify: `src/Darkraise.Imaging.Editor/PanelRegionView.cs` (`PanelRegion` body: `HistogramHost`, `HistogramGroup`;
   `Build`: the host, the group, the record initializer)
-- Modify: `src/Darkraise.Imaging.Editor/PanelLayoutController.cs` (`GroupFor`, `ApplyViewMode`)
+- Modify: `src/Darkraise.Imaging.Editor/PanelLayoutController.cs` (`GroupFor`, `ApplyViewMode`, `Resolve` and the `Order`
+  doc comment)
+- Modify: `src/Darkraise.Imaging.Editor/SavedLayouts.cs` (`LayoutLibrary.BuiltIn`: the Retouch and Develop orders)
+- Modify: `src/Darkraise.Imaging.Editor/ImageEditorWorkspace.cs` (constructor: `panelIds`)
 - Modify: `src/Darkraise.Imaging.Editor/EditorFeatureMap.cs` (`IsPanelEnabled`)
 - Modify: `src/Darkraise.Imaging.Editor/PanelIconStripView.cs` (`PanelIdOf`)
-- Test: `tests/Darkraise.Imaging.Editor.Tests/PanelRegionTests.cs`, `tests/Darkraise.Imaging.Editor.Tests/PanelIconStripTests.cs`
+- Test: `tests/Darkraise.Imaging.Editor.Tests/PanelRegionTests.cs`, `tests/Darkraise.Imaging.Editor.Tests/PanelIconStripTests.cs`,
+  `tests/Darkraise.Imaging.Editor.Tests/SavedLayoutsTests.cs`, `tests/Darkraise.Imaging.Editor.Tests/LayoutCommandTests.cs`,
+  `tests/Darkraise.Imaging.Editor.Tests/LayoutMenuViewTests.cs`
 
 **Interfaces:**
 - Consumes: C9 (`PanelRegionView.HistogramPanelId`; Tasks 14 to 16's `Group` local function and `PanelRegion` body; Task 15's
   `PanelLayoutController.GroupFor`, `ApplyViewMode`, `IsVisible`; Task 17's `PanelIconStrip.PanelIdOf` and its
-  `IconFor`, which already maps `HistogramPanelId` to `IconKind.ChartColumn`)
-- Produces: `PanelRegion.HistogramHost`, `PanelRegion.HistogramGroup`, used by Task 38
+  `IconFor`, which already maps `HistogramPanelId` to `IconKind.ChartColumn`; Task 21's `LayoutLibrary.BuiltIn`)
+- Produces: `PanelRegion.HistogramHost`, `PanelRegion.HistogramGroup`, used by Task 38; the leading-id rule of
+  `PanelLayoutController.Resolve`
 
 **Items:** 6
 
 **Implementer:** dr-superpowers:impl-sonnet-medium
 **Evaluation:** files 1 - spec 0 - coupling 2 - risk 1 = 4
 
-(Files counts shapes: the group in `Build` with its feature gate and the id maps of the layout controller and the icon
-strip are the one recipe for putting a panel in the column, plus the test files. Risk 1: the column's group count and
-order change.)
+(Files counts shapes, three of them: the group in `Build` with its feature gate and the id maps of the layout controller
+and the icon strip are the one recipe for putting a panel in the column; the Histogram leading every order (the two
+built-in orders, `Resolve`'s leading-id rule and the head of the workspace's `panelIds`) is one decision; and the test files, whose edits to Tasks 15, 21, 22
+and 23 tests follow from the new leading group. Risk 1: the column's group count and order change, and how a saved
+order is read gains the leading-id rule; nothing persisted changes shape.)
 
 - [ ] **Step 1: Write the failing test**
 
@@ -17360,6 +17462,145 @@ In `tests/Darkraise.Imaging.Editor.Tests/PanelRegionTests.cs`:
 
 Add `using Darkraise.Win32UI.Controls;` if Tasks 14 to 16 has not already (for `CollapsibleHeaderStyle`).
 
+3. Deliberately update Task 15's order tests (the column gained a leading group, and `Resolve` prepends leading ids):
+   `EveryPanel` gains `PanelRegionView.HistogramPanelId,` as its first entry, ahead of `PanelRegionView.DevelopPanelId,`.
+   Replace `Arrange_PutsTheGroupsInTheSavedOrder_WithUnsavedPanelsAfter` with:
+
+```csharp
+    [Fact]
+    public void Arrange_PutsTheGroupsInTheSavedOrder_LeadingPanelsFirst_OthersAfter()
+    {
+        var region = PanelRegionView.Build();
+        var store = StoreWith(l =>
+            l with
+            {
+                Order = [PanelRegionView.ColorPanelId, PanelRegionView.AdjustmentsPanelId, PanelRegionView.LayersPanelId],
+            }
+        );
+
+        new PanelLayoutController(store, EveryPanel).Arrange(region);
+
+        // Histogram and Develop lead the default order ahead of Layers, the first id the saved order holds, so they
+        // are prepended; Properties is not, so it is appended.
+        Assert.Equal(
+            ["Histogram", "Develop", "Color", "Adjustments", "Layers", "Properties"],
+            region.Groups.Children.Cast<Collapsible>().Select(g => g.Title)
+        );
+    }
+```
+
+   In `Arrange_ReadsTheSavedOrderAgain_SoALaterWriteTakesEffect`, the later write and its assertions become:
+
+```csharp
+        store.Update(s =>
+            s with
+            {
+                PanelLayout = s.PanelLayout with { Order = [PanelRegionView.HistogramPanelId, PanelRegionView.PropertiesPanelId] },
+            }
+        );
+        layout.Arrange(region);
+
+        Assert.Equal(PanelRegionView.PropertiesPanelId, layout.Order[1]);
+        Assert.Same(region.PropertiesGroup, region.Groups.Children[1]);
+```
+
+4. Append the leading-id tests to the class:
+
+```csharp
+    [Fact]
+    public void ASavedOrderWithoutTheLeadingPanel_GainsItAtTheHead_AndOtherMissingPanelsAppend()
+    {
+        // Saved before the Histogram shipped: Adjustments is missing too, but it does not lead the default order.
+        var store = StoreWith(l =>
+            l with
+            {
+                Order =
+                [
+                    PanelRegionView.DevelopPanelId,
+                    PanelRegionView.ColorPanelId,
+                    PanelRegionView.LayersPanelId,
+                    PanelRegionView.HistoryPanelId,
+                    PanelRegionView.PropertiesPanelId,
+                ],
+            }
+        );
+
+        var layout = new PanelLayoutController(store, EveryPanel);
+
+        Assert.Equal<string>(
+            [
+                PanelRegionView.HistogramPanelId,
+                PanelRegionView.DevelopPanelId,
+                PanelRegionView.ColorPanelId,
+                PanelRegionView.LayersPanelId,
+                PanelRegionView.HistoryPanelId,
+                PanelRegionView.PropertiesPanelId,
+                PanelRegionView.AdjustmentsPanelId,
+            ],
+            layout.Order
+        );
+    }
+
+    [Fact]
+    public void ALeadingPanelTheSavedOrderHolds_StaysWhereThePersonPutIt()
+    {
+        var store = StoreWith(l =>
+            l with { Order = [PanelRegionView.LayersPanelId, PanelRegionView.HistogramPanelId, PanelRegionView.DevelopPanelId] }
+        );
+
+        var layout = new PanelLayoutController(store, EveryPanel);
+
+        Assert.Equal<string>(
+            [PanelRegionView.LayersPanelId, PanelRegionView.HistogramPanelId, PanelRegionView.DevelopPanelId],
+            layout.Order.Take(3)
+        );
+    }
+
+    [Fact]
+    public void AnEmptySavedOrder_IsTheDefaultOrder()
+    {
+        var layout = new PanelLayoutController(new InMemoryEditorSettingsStore(), EveryPanel);
+
+        Assert.Equal<string>(EveryPanel, layout.Order);
+    }
+```
+
+In `tests/Darkraise.Imaging.Editor.Tests/SavedLayoutsTests.cs`, deliberately update Task 21's two Retouch assertions
+(the built-ins now lead with the Histogram): in the built-ins test,
+`Assert.Equal(PanelRegionView.LayersPanelId, LayoutLibrary.BuiltIn(LayoutLibrary.Retouch).Panels.Order[0]);` becomes
+
+```csharp
+        Assert.Equal(PanelRegionView.HistogramPanelId, LayoutLibrary.BuiltIn(LayoutLibrary.Retouch).Panels.Order[0]);
+        Assert.Equal(PanelRegionView.LayersPanelId, LayoutLibrary.BuiltIn(LayoutLibrary.Retouch).Panels.Order[1]);
+```
+
+and in `Activating_WritesTheLayoutAsTheColumnsOwn_AndMakesItActive`,
+`Assert.Equal(PanelRegionView.LayersPanelId, store.Current.PanelLayout.Order[0]);` becomes
+
+```csharp
+        Assert.Equal(PanelRegionView.HistogramPanelId, store.Current.PanelLayout.Order[0]);
+        Assert.Equal(PanelRegionView.LayersPanelId, store.Current.PanelLayout.Order[1]);
+```
+
+Append to the same class:
+
+```csharp
+    [Theory]
+    [InlineData(LayoutLibrary.Retouch)]
+    [InlineData(LayoutLibrary.Develop)]
+    public void TheBuiltInOrders_LeadWithTheHistogram(string name) =>
+        Assert.Equal(PanelRegionView.HistogramPanelId, LayoutLibrary.BuiltIn(name).Panels.Order[0]);
+```
+
+In `tests/Darkraise.Imaging.Editor.Tests/LayoutCommandTests.cs` (`AltTwo_PutsRetouchOnTheLiveColumn`, Task 22) and
+`tests/Darkraise.Imaging.Editor.Tests/LayoutMenuViewTests.cs` (`PickingALayout_PutsItOnScreen`, Task 23), deliberately
+replace `Assert.Same(workspace.Panels.LayersGroup, workspace.Panels.Groups.Children[0]);` with:
+
+```csharp
+        Assert.Same(workspace.Panels.HistogramGroup, workspace.Panels.Groups.Children[0]);
+        Assert.Same(workspace.Panels.LayersGroup, workspace.Panels.Groups.Children[1]);
+```
+
 In `tests/Darkraise.Imaging.Editor.Tests/PanelIconStripTests.cs`, update Task 17's
 `TheStripHasOneSquareIconPerPanelOnScreen_AndOnePerTab` deliberately (the column gained a panel, and the strip must
 offer it): the expected ids start with `PanelRegionView.HistogramPanelId,` before `PanelRegionView.LayersPanelId,`,
@@ -17433,20 +17674,97 @@ Expected: FAIL — the test project does not compile: CS1061, `PanelRegion` has 
             PanelRegionView.LayersPanelId or PanelRegionView.HistogramPanelId => features.HasFlag(EditorFeatures.LayersPanel),
 ```
 
+3. Replace the `Order` property's doc comment with
+   `/// <summary>Saved order, filtered to panels that still ship, with missing panels that lead the default order prepended and other missing panels appended.</summary>`,
+   and replace `Resolve` with:
+
+```csharp
+    /// <summary>
+    /// The saved order made whole. A panel that no longer ships is dropped. A missing panel that leads the default order
+    /// (it comes before the first id the saved order holds) goes at the head, so a panel shipped to lead the column, as
+    /// the Histogram was (spec §6.2), leads an order saved before it existed; any other missing panel is appended.
+    /// </summary>
+    private ImmutableArray<string> Resolve(ImmutableArray<string> saved)
+    {
+        var kept = new List<string>(_defaultOrder.Length);
+        foreach (var id in saved)
+            if (_defaultOrder.Contains(id) && !kept.Contains(id))
+                kept.Add(id); // a panel that no longer ships must not resurrect
+
+        var builder = ImmutableArray.CreateBuilder<string>(_defaultOrder.Length);
+        for (int lead = 0; kept.Count > 0 && lead < _defaultOrder.Length && !kept.Contains(_defaultOrder[lead]); lead++)
+            builder.Add(_defaultOrder[lead]); // a panel shipped to lead the column must not land at its foot
+        builder.AddRange(kept);
+        foreach (var id in _defaultOrder)
+            if (!builder.Contains(id))
+                builder.Add(id); // a panel added since the file was written must not vanish
+        return builder.ToImmutable();
+    }
+```
+
+`src/Darkraise.Imaging.Editor/ImageEditorWorkspace.cs`, in the constructor's `panelIds`, put `PanelRegionView.HistogramPanelId,`
+first, ahead of `PanelRegionView.DevelopPanelId,`: the default order the leading-id rule reads starts with the Histogram,
+as the column does. (`EditorFeatureMap.IsPanelEnabled` above already drops it without the `LayersPanel` feature; Task 38
+attaches the view and its handlers.)
+
+`src/Darkraise.Imaging.Editor/SavedLayouts.cs`, in `LayoutLibrary.BuiltIn`, the Retouch and Develop orders lead with the
+Histogram (the Painting and Compact built-ins keep an empty order, which resolves to the default order Task 38 heads with
+it):
+
+```csharp
+            // Layer by layer: the histogram, then Layers and Properties first, the colours out of the way.
+            Retouch => new SavedLayout
+            {
+                Panels = new PanelLayoutSettings
+                {
+                    Order =
+                    [
+                        PanelRegionView.HistogramPanelId,
+                        PanelRegionView.LayersPanelId,
+                        PanelRegionView.PropertiesPanelId,
+                        PanelRegionView.AdjustmentsPanelId,
+                        PanelRegionView.ColorPanelId,
+                    ],
+                    Collapsed = ImmutableDictionary<string, bool>.Empty.Add(PanelRegionView.ColorPanelId, true),
+                },
+            },
+            // Raw work: the histogram and the Develop group first, the layer tools folded.
+            Develop => new SavedLayout
+            {
+                Panels = new PanelLayoutSettings
+                {
+                    Order =
+                    [
+                        PanelRegionView.HistogramPanelId,
+                        PanelRegionView.DevelopPanelId,
+                        PanelRegionView.LayersPanelId,
+                        PanelRegionView.ColorPanelId,
+                    ],
+                    Collapsed = ImmutableDictionary<string, bool>
+                        .Empty.Add(PanelRegionView.PropertiesPanelId, true)
+                        .Add(PanelRegionView.AdjustmentsPanelId, true),
+                },
+            },
+```
+
 A disabled group is built off the column by Tasks 14 to 16's `Group` (the `else` branch), so `HistogramGroup.Visible` set by
 `ApplyViewMode` never puts it on screen without the feature.
 
 - [ ] **Step 4: Run the tests to verify they pass**
 Run: `tools/test.sh --project editor PanelRegion`  Expected: PASS (`PanelRegionTests`, `PanelRegionInsetTests`).
 Run: `tools/test.sh --project editor PanelIconStripTests`  Expected: PASS.
+Run: `tools/test.sh --project editor SavedLayoutsTests`  Expected: PASS.
+Run: `tools/test.sh --project editor LayoutCommandTests`  Expected: PASS.
+Run: `tools/test.sh --project editor LayoutMenuViewTests`  Expected: PASS.
+Run: `tools/test.sh --project editor ImageEditorWorkspace`  Expected: PASS.
 Run: `tools/test.sh --project editor EditorFeatureMapTests`  Expected: PASS.
 Run: `tools/test.sh --project editor Develop`  Expected: PASS (the view-mode callers in `DevelopSessionCoordinator`).
 Run: `tools/test.sh --project editor HiddenDevelop`  Expected: PASS.
 
 - [ ] **Step 6: Format and commit**
 ```bash
-csharpier format src/Darkraise.Imaging.Editor/PanelRegionView.cs src/Darkraise.Imaging.Editor/PanelLayoutController.cs src/Darkraise.Imaging.Editor/EditorFeatureMap.cs src/Darkraise.Imaging.Editor/PanelIconStripView.cs tests/Darkraise.Imaging.Editor.Tests/PanelRegionTests.cs tests/Darkraise.Imaging.Editor.Tests/PanelIconStripTests.cs
-git add src/Darkraise.Imaging.Editor/PanelRegionView.cs src/Darkraise.Imaging.Editor/PanelLayoutController.cs src/Darkraise.Imaging.Editor/EditorFeatureMap.cs src/Darkraise.Imaging.Editor/PanelIconStripView.cs tests/Darkraise.Imaging.Editor.Tests/PanelRegionTests.cs tests/Darkraise.Imaging.Editor.Tests/PanelIconStripTests.cs
+csharpier format src/Darkraise.Imaging.Editor/PanelRegionView.cs src/Darkraise.Imaging.Editor/PanelLayoutController.cs src/Darkraise.Imaging.Editor/SavedLayouts.cs src/Darkraise.Imaging.Editor/ImageEditorWorkspace.cs src/Darkraise.Imaging.Editor/EditorFeatureMap.cs src/Darkraise.Imaging.Editor/PanelIconStripView.cs tests/Darkraise.Imaging.Editor.Tests/PanelRegionTests.cs tests/Darkraise.Imaging.Editor.Tests/PanelIconStripTests.cs tests/Darkraise.Imaging.Editor.Tests/SavedLayoutsTests.cs tests/Darkraise.Imaging.Editor.Tests/LayoutCommandTests.cs tests/Darkraise.Imaging.Editor.Tests/LayoutMenuViewTests.cs
+git add src/Darkraise.Imaging.Editor/PanelRegionView.cs src/Darkraise.Imaging.Editor/PanelLayoutController.cs src/Darkraise.Imaging.Editor/SavedLayouts.cs src/Darkraise.Imaging.Editor/ImageEditorWorkspace.cs src/Darkraise.Imaging.Editor/EditorFeatureMap.cs src/Darkraise.Imaging.Editor/PanelIconStripView.cs tests/Darkraise.Imaging.Editor.Tests/PanelRegionTests.cs tests/Darkraise.Imaging.Editor.Tests/PanelIconStripTests.cs tests/Darkraise.Imaging.Editor.Tests/SavedLayoutsTests.cs tests/Darkraise.Imaging.Editor.Tests/LayoutCommandTests.cs tests/Darkraise.Imaging.Editor.Tests/LayoutMenuViewTests.cs
 git commit -m "feat(editor): put the histogram group in the column"
 ```
 
@@ -17485,8 +17803,7 @@ the test file.)
 - [ ] **Step 1: Write the failing test**
 
 In `tests/Darkraise.Imaging.Editor.Tests/EditorMenusTests.cs`, replace `ThePanelsGroup_HoldsTheFivePanelToggles`
-deliberately (spec §6.2 adds the Histogram row; if an earlier task appended rows to this group, keep them after
-"Adjustments" in both lists):
+deliberately (spec §6.2 adds the Histogram row; no earlier task changes this group, so today's five rows follow it):
 
 ```csharp
     [Fact]
@@ -17590,13 +17907,13 @@ Decisions recorded here:
 
 **Files:**
 - Modify: `src/Darkraise.Imaging.Editor/ImageEditorWorkspace.cs` (constructor: the histogram attachment beside the
-  Adjustments one, `panelIds`, `SyncHistogramShowing`, the `TogglePanelHistogram` registration,
+  Adjustments one, `SyncHistogramShowing`, the `TogglePanelHistogram` registration,
   `OnHistogramGroupOpenChanged` and its detach, `OnPaneOpenChanged`, `IsChecked`; `_teardown`)
 - Modify: `tests/Darkraise.Imaging.Editor.Tests/FeatureExpectations.cs` (`CommandsOf`, `PanelsOf` for `LayersPanel`)
 - Test: `tests/Darkraise.Imaging.Editor.Tests/HistogramPanelWiringTests.cs`
 
 **Interfaces:**
-- Consumes: C3 (`Collapsible.HeaderSummary`), C13 (`CanvasControl.Analysis`), C14 (`CommandId.TogglePanelHistogram`
+- Consumes: C3 (`Collapsible.HeaderSummary`), C13 (the read-only union `CanvasControl.Analysis`), C14 (`CommandId.TogglePanelHistogram`
   from Task 37), Task 35's `HistogramPanelView.Attach` and `HistogramPanelAttachment`, Task 36's
   `PanelRegion.HistogramHost` and `HistogramGroup`
 - Produces: none
@@ -17774,7 +18091,7 @@ In `src/Darkraise.Imaging.Editor/ImageEditorWorkspace.cs`, in the constructor:
             undo.Push(histogramPanelAttachment.Dispose);
 ```
 
-2. In `panelIds`, put `PanelRegionView.HistogramPanelId,` first.
+2. `panelIds` already starts with `PanelRegionView.HistogramPanelId,` (Task 36); leave it.
 
 3. After the `TogglePanel` local function (and Task 15's `IsTabShowing`/`ToggleTab`) add:
 
@@ -18372,7 +18689,7 @@ with
 Run: `tools/test.sh --project win32ui TreeViewDragHooks`  Expected: PASS.
 Run: `tools/test.sh --project win32ui TreeView`  Expected: PASS (every `TreeView*Tests` class, `TreeViewDragDropTests`
 included).
-Run: `tools/warnings.sh win32ui src/Darkraise.Win32UI/Controls/TreeView`  Expected: no new warning.
+Run: `tools/warnings.sh win32ui Controls/TreeView`  Expected: no new warning.
 
 - [ ] **Step 6: Format and commit**
 ```bash
@@ -23121,7 +23438,7 @@ Expected: PASS, including the existing `TheKnownParameterMembers_AreExactlyThePr
 
 ```bash
 csharpier format src/Darkraise/Imaging/Develop/Model/DevelopSections.cs src/Darkraise/Imaging/Develop/Model/DevelopParameters.cs tests/Darkraise.Tests/Imaging/Develop/DevelopParametersTests.cs
-tools/warnings.sh core src/Darkraise/Imaging/Develop
+tools/warnings.sh core Imaging/Develop/
 git add src/Darkraise/Imaging/Develop/Model/DevelopSections.cs src/Darkraise/Imaging/Develop/Model/DevelopParameters.cs tests/Darkraise.Tests/Imaging/Develop/DevelopParametersTests.cs
 git commit -m "feat(imaging): model develop section switches"
 ```
@@ -23465,7 +23782,7 @@ Expected: PASS, including `DfpDevelopToneCurveRoundTripTests.AnUntouchedDocument
 
 ```bash
 csharpier format src/Darkraise/Imaging/Develop/Model/DevelopParameters.cs src/Darkraise/Imaging/Formats/Dfp/DfpDocumentSerializer.cs tests/Darkraise.Tests/Imaging/Develop/DevelopParametersTests.cs
-tools/warnings.sh core src/Darkraise/Imaging
+tools/warnings.sh core Imaging/
 git add src/Darkraise/Imaging/Develop/Model/DevelopParameters.cs src/Darkraise/Imaging/Formats/Dfp/DfpDocumentSerializer.cs tests/Darkraise.Tests/Imaging/Develop/DevelopParametersTests.cs
 git commit -m "feat(imaging): save develop section switches"
 ```
@@ -23892,7 +24209,7 @@ Expected: PASS, and `LayerThumbnailTests` unchanged. `CorePortabilityTests` stil
 
 ```bash
 csharpier format src/Darkraise/Imaging/Develop/Session/DevelopThumbnailRenderer.cs src/Darkraise/Imaging/Documents/LayerThumbnailRenderer.cs tests/Darkraise.Tests/Imaging/Develop/DevelopThumbnailRendererTests.cs
-tools/warnings.sh core src/Darkraise/Imaging
+tools/warnings.sh core Imaging/
 git add src/Darkraise/Imaging/Develop/Session/DevelopThumbnailRenderer.cs src/Darkraise/Imaging/Documents/LayerThumbnailRenderer.cs tests/Darkraise.Tests/Imaging/Develop/DevelopThumbnailRendererTests.cs
 git commit -m "feat(imaging): render develop preset thumbnails"
 ```
@@ -25837,7 +26154,7 @@ git commit -m "feat(editor): add the develop histogram view"
 - Test: `tests/Darkraise.Imaging.Editor.Tests/DevelopHistogramWiringTests.cs`
 
 **Interfaces:**
-- Consumes: C13 (`CanvasControl.LatestAnalysis`, `CanvasControl.AnalysisUpdated`, `FrameAnalysisRequest`, and Task 30's `CanvasControl.Analysis`), C26 (Task 62's `DevelopHistogramView`)
+- Consumes: C13 (`CanvasControl.LatestAnalysis`, `CanvasControl.AnalysisUpdated`, `FrameAnalysisRequest`, Task 30's `CanvasControl.RequestAnalysis` and the read-only union `CanvasControl.Analysis`), C26 (Task 62's `DevelopHistogramView`)
 - Produces: C26's placement: `DevelopSessionCoordinator._histogram`, first child of `DevelopHost`, used by Task 72
 
 **Items:** 11
@@ -25847,13 +26164,14 @@ git commit -m "feat(editor): add the develop histogram view"
 
 The coordinator already owns the canvas and builds the Develop panel, so it puts the histogram first in `DevelopHost` (above the panel's own column), keeps it fed from the canvas's latest analysis, and asks for analysis only while the panel is shown (spec §6.1: analysis runs only while a histogram is visible). Leaving Develop, switching documents or disposing goes through `DetachPanel`, which removes the histogram and drops its measure.
 
-The request is Task 30's `CanvasControl.Analysis` flags property: the coordinator sets the `Histogram` bit while the histogram is shown and clears only that bit when it goes, so the `ClipMask` bit Tasks 69 to 72 sets for the clipping display is left alone. In the Develop view the column's own Histogram panel (Tasks 31 to 38) is hidden with the editor's other groups, so the `Histogram` bit is Develop's alone while a session shows.
+The request goes through Task 30's per-owner `CanvasControl.RequestAnalysis`, with the coordinator as its owner: it asks for `Histogram` while the histogram is shown and removes its own request (`None`) when it goes. The column's Histogram panel (Tasks 35 and 38) keeps its own request through a Develop session (its group is hidden, but the canvas keeps measuring for it), and the clipping display (Task 70) has its own owner, so leaving Develop never withdraws a bit another owner still wants.
 
 - [ ] **Step 1: Write the failing test**
 
 Create `tests/Darkraise.Imaging.Editor.Tests/DevelopHistogramWiringTests.cs`:
 
 ```csharp
+using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Editor.Testing.Fakes;
@@ -25883,13 +26201,54 @@ public sealed class DevelopHistogramWiringTests
 
         Assert.DoesNotContain(host.Children, c => c is DevelopHistogramView);
     }
+
+    [Fact]
+    public async Task EnteringAndLeavingDevelop_WithTheColumnHistogramOpen_KeepsTheHistogramMeasured()
+    {
+        await using var h = new EditorTestHost();
+        var registry = new FakeEditorDocuments();
+        var workspace = h.AddWorkspace(registry);
+        await h.OpenAsync(MinimalHostTests.Fixture(), registry);
+        Assert.True(workspace.Panels.HistogramGroup.IsOpen);
+        Assert.True(workspace.Canvas.Analysis.HasFlag(FrameAnalysisRequest.Histogram));
+
+        await workspace.Commands.InvokeAsync(CommandId.EnterDevelop);
+        await workspace.DevelopSessions.DrainForTest();
+        Assert.True(workspace.Canvas.Analysis.HasFlag(FrameAnalysisRequest.Histogram));
+
+        await workspace.Commands.InvokeAsync(CommandId.ExitDevelop);
+        await workspace.DevelopSessions.DrainForTest();
+
+        // The Develop histogram withdrew its own request; the column histogram's is still there.
+        Assert.True(workspace.Canvas.Analysis.HasFlag(FrameAnalysisRequest.Histogram));
+    }
+
+    [Fact]
+    public async Task WithTheColumnHistogramCollapsed_LeavingDevelopStopsTheMeasure()
+    {
+        await using var h = new EditorTestHost();
+        var registry = new FakeEditorDocuments();
+        var workspace = h.AddWorkspace(registry);
+        await h.OpenAsync(MinimalHostTests.Fixture(), registry);
+        workspace.Panels.HistogramGroup.IsOpen = false;
+        Assert.False(workspace.Canvas.Analysis.HasFlag(FrameAnalysisRequest.Histogram));
+
+        await workspace.Commands.InvokeAsync(CommandId.EnterDevelop);
+        await workspace.DevelopSessions.DrainForTest();
+        Assert.True(workspace.Canvas.Analysis.HasFlag(FrameAnalysisRequest.Histogram));
+
+        await workspace.Commands.InvokeAsync(CommandId.ExitDevelop);
+        await workspace.DevelopSessions.DrainForTest();
+
+        Assert.False(workspace.Canvas.Analysis.HasFlag(FrameAnalysisRequest.Histogram));
+    }
 }
 ```
 
 - [ ] **Step 2: Run it to verify it fails**
 
 Run: `tools/test.sh --project editor DevelopHistogramWiringTests`
-Expected: FAIL — `Assert.IsType` finds the panel's column (`StackPanel`) as the host's first child, not a `DevelopHistogramView`.
+Expected: FAIL — `Assert.IsType` finds the panel's column (`StackPanel`) as the host's first child, not a `DevelopHistogramView`, and `WithTheColumnHistogramCollapsed_LeavingDevelopStopsTheMeasure` finds no `Histogram` bit inside Develop. (`EnteringAndLeavingDevelop_WithTheColumnHistogramOpen_KeepsTheHistogramMeasured` already passes; it guards the per-owner withdrawal this task adds.)
 
 - [ ] **Step 3: Implement**
 
@@ -25909,15 +26268,15 @@ In `ShowPanel`, immediately before `_view = DevelopPanelView.Attach(…)`:
         _histogram.ShowAnalysis(canvas.LatestAnalysis);
         region.DevelopHost.Add(_histogram);
         canvas.AnalysisUpdated += OnAnalysisUpdated;
-        canvas.Analysis |= FrameAnalysisRequest.Histogram;
+        canvas.RequestAnalysis(this, FrameAnalysisRequest.Histogram);
 ```
 
 In `DetachPanel`, immediately after `_view = null;`:
 
 ```csharp
         canvas.AnalysisUpdated -= OnAnalysisUpdated;
-        if (_histogram is not null)
-            canvas.Analysis &= ~FrameAnalysisRequest.Histogram;
+        // Removes only the coordinator's own request (C13): the column histogram and the clipping display keep theirs.
+        canvas.RequestAnalysis(this, FrameAnalysisRequest.None);
         if (_histogram is { } histogram)
         {
             region.DevelopHost.Remove(histogram);
@@ -26881,11 +27240,11 @@ presented, and every re-spec (pan, zoom, resize, fit) tells the capture the afte
 property yet; Task 66 does.
 
 **Files:**
-- Modify: `src/Darkraise.Imaging.Editor/Canvas/CanvasControl.cs` (new field `_compareCapture` and property `CompareCapture`; `ApplyFrame`; `RespecViewport`)
+- Modify: `src/Darkraise.Imaging.Editor/Canvas/CanvasControl.cs` (new field `_compareCapture` and property `CompareCapture`; `ApplyFrame`'s head, where Task 30's `PublishAnalysis(analysis);` moves below the withhold check; `RespecViewport`)
 - Test: `tests/Darkraise.Imaging.Editor.Tests/Canvas/CanvasCompareCaptureTests.cs` (new)
 
 **Interfaces:**
-- Consumes: `CompareCapture` (Task 64); C13 (`ApplyFrame` as Tasks 28 to 30 left it)
+- Consumes: `CompareCapture` (Task 64); C13 (`ApplyFrame` and `PublishAnalysis` as Task 30 left them, `ViewportFramePump.Recycle`, `CanvasControl.RequestAnalysis`, `LatestAnalysis`, `AnalysisUpdated`)
 - Produces: internal `CanvasControl.CompareCapture` for Tasks 66 and 67
 
 **Items:** 11
@@ -26893,8 +27252,11 @@ property yet; Task 66 does.
 **Implementer:** dr-superpowers:impl-sonnet-high
 **Evaluation:** files 1 - spec 1 - coupling 1 - risk 2 = 5
 
-`ApplyFrame` and `RespecViewport` are edited as Tasks 24 to 27 and 28 to 30 left them; the two insertions below are anchored on
-statements both tasks keep (`SyncAnts(payload.Selection);` and `_specView = workspace.View;`).
+`ApplyFrame` and `RespecViewport` are edited as Tasks 24 to 27 and 28 to 30 left them; the edits below are anchored on
+statements both tasks keep (Task 30's `PublishAnalysis(analysis);` and `SyncAnts(payload.Selection);` at the head of
+`ApplyFrame`, and `_specView = workspace.View;`). A withheld frame is never published: Task 30 publishes the analysis
+as `ApplyFrame`'s first statement, so this task moves that statement below the withhold check, and a withheld frame's
+analysis goes back to the pump's pool instead.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -26949,6 +27311,33 @@ public sealed class CanvasCompareCaptureTests
         // A presented frame is what the stale-but-instant pan offsets against; a withheld one leaves nothing to offset.
         Assert.Equal(new PointD(0, 0), withheld);
         Assert.Equal(new PointD(-10, 0), presented);
+    }
+
+    [Fact]
+    public async Task AWithheldFrame_LeavesTheLatestAnalysisUnchanged()
+    {
+        var surface = new FakeDocumentSurface();
+        using var canvas = NewCanvas();
+        await using var workspace = NewWorkspace(surface);
+        canvas.Workspace = workspace;
+        canvas.RequestAnalysis(this, FrameAnalysisRequest.Histogram | FrameAnalysisRequest.IncludePreviewFrames);
+        surface.Frames!.Emit(new FakeFramePayload([0, 0, 30, 255], 4, new RectI(0, 0, 1, 1)));
+        var presented = Assert.NotNull(canvas.LatestAnalysis);
+        int updates = 0;
+        canvas.AnalysisUpdated += (_, _) => updates++;
+        var port = new FakeDevelopPort();
+        using var capture = NewCapture(port, canvas);
+        canvas.CompareCapture = capture;
+        capture.Enabled = true;
+        await capture.DrainForTest();
+
+        // Measured on the render lane (preview frames are asked for), then withheld as the before picture.
+        surface.Frames.Emit(new FakeFramePayload([0, 0, 200, 255], 4, new RectI(0, 0, 1, 1), preview: true));
+
+        Assert.Same(presented, canvas.LatestAnalysis);
+        Assert.Equal(1, presented.R[30]);
+        Assert.Equal(0, presented.R[200]);
+        Assert.Equal(0, updates);
     }
 
     [Fact]
@@ -27091,14 +27480,33 @@ Add the property directly after `CompareBadge`:
     }
 ```
 
-In `ApplyFrame`, insert immediately after `SyncAnts(payload.Selection);` and ahead of everything below it,
-including the analysis Tasks 28 to 30 publishes for a presented frame:
+Replace the head of `ApplyFrame` as Task 30 left it, from its `// UI thread, via the pump.` comment through `SyncAnts(payload.Selection);`
+(Task 30's `PublishAnalysis(analysis);` statement and its comment, then the selection comment block and
+`SyncAnts`), with the following; everything after `SyncAnts(payload.Selection);` is unchanged and now follows the
+moved `PublishAnalysis(analysis);`:
 
 ```csharp
-        // A withheld frame is the before picture, or may be: it is neither uploaded nor analysed, and it does not
-        // promote _renderedView, since the bitmap still holds the after picture the pan offset is measured from.
+    // UI thread, via the pump.
+    private void ApplyFrame(IFramePayload payload, RectI dirty, FrameAnalysisResult? analysis)
+    {
+        // Before the bitmap branch below: the selection outline is independent of whether these pixels
+        // could be uploaded, and a frame that returns early for a superseded spec still carries the
+        // current selection. Syncing after those returns would leave the ants a frame behind whenever
+        // an upload was skipped.
+        SyncAnts(payload.Selection);
+
+        // A withheld frame is the before picture, or may be: it is neither uploaded nor published, and it does not
+        // promote _renderedView, since the bitmap still holds the after picture the pan offset is measured from. Its
+        // measurement describes the before picture, so it goes back to the pool rather than into LatestAnalysis.
         if (_compareCapture is { } capture && capture.Withhold(payload, _framePx, _specView))
+        {
+            if (analysis is not null)
+                _pump?.Recycle(analysis);
             return;
+        }
+
+        // A presented frame whose pixels cannot be uploaded below (no bitmap yet, a superseded spec) was still measured.
+        PublishAnalysis(analysis);
 ```
 
 In `RespecViewport`, insert immediately after `_specView = workspace.View;`:
@@ -27110,8 +27518,9 @@ In `RespecViewport`, insert immediately after `_specView = workspace.View;`:
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `tools/test.sh --project editor CanvasCompareCaptureTests`
-Expected: PASS (5 tests). Then `tools/test.sh --project editor Canvas` — PASS (`CanvasControlTests`,
-`CompareBadgeTests`, `CanvasToolRoutingTests`, `ViewportFramePumpTests` and the rest unchanged).
+Expected: PASS (6 tests). Then `tools/test.sh --project editor Canvas` — PASS (`CanvasControlTests`,
+`CompareBadgeTests`, `CanvasToolRoutingTests`, `ViewportFramePumpTests`, `FrameAnalysisDeliveryTests` and the rest
+unchanged: with no capture set, every frame is published as before).
 
 - [ ] **Step 5: Format and commit**
 
@@ -28714,11 +29123,11 @@ all three).
 
 **Files:**
 - Create: `src/Darkraise.Imaging.Editor/Canvas/ClippingDisplay.cs` (`ClippingDisplayMode`, `ClippingPixels`)
-- Modify: `src/Darkraise.Imaging.Editor/Canvas/CanvasControl.cs` (new members `ClippingDisplay`, `ClippingAnalysis`, `DrawFrameWithClipping`, `EnsureClippingBitmap`, `ReleaseClippingBitmap`, `OnClippingBitmapContentLost`; `PaintViewportContent`'s frame blit; `Release`; the statements where Tasks 28 to 30 hands the pump its `Analysis`)
+- Modify: `src/Darkraise.Imaging.Editor/Canvas/CanvasControl.cs` (new field `_clippingOwner` and members `ClippingDisplay`, `ClippingAnalysis`, `DrawFrameWithClipping`, `EnsureClippingBitmap`, `ReleaseClippingBitmap`, `OnClippingBitmapContentLost`; `PaintViewportContent`'s frame blit; `Release`)
 - Test: `tests/Darkraise.Imaging.Editor.Tests/Canvas/ClippingDisplayTests.cs` (new)
 
 **Interfaces:**
-- Consumes: C13 (`ClippingMask` flag constants, `FrameAnalysisResult`, `FrameAnalysisRequest`, `ViewportFramePump.Analysis`, `CanvasControl.LatestAnalysis`, and the pump assignments of Task 30's `CanvasControl.Analysis`); `PaintViewportContent` (Task 67)
+- Consumes: C13 (`ClippingMask` flag constants, `FrameAnalysisResult`, `FrameAnalysisRequest`, Task 30's `CanvasControl.RequestAnalysis`, the read-only union `CanvasControl.Analysis`, `CanvasControl.LatestAnalysis`); `PaintViewportContent` (Task 67)
 - Produces: internal `ClippingDisplayMode` and `CanvasControl.ClippingDisplay` for Task 72
 
 **Items:** 15
@@ -28726,12 +29135,12 @@ all three).
 **Implementer:** dr-superpowers:impl-sonnet-high
 **Evaluation:** files 1 - spec 1 - coupling 1 - risk 2 = 5
 
-C13 names the canvas member that sets the pump's request: Task 30's public `CanvasControl.Analysis`
-(`FrameAnalysisRequest`, backed by `_analysis`), which the histogram panel (Task 35) and the Develop histogram (Task 63)
-set with `|=` and `&=`. Its setter assigns `pump.Analysis = value`, and both pump constructions in `RespecViewport`
-carry `{ Analysis = _analysis }`. Step 3's item 4 therefore adds the clipping bits to whatever the pump already holds
-and re-adds them after each of those three assignments, so the clipping display never overwrites the request other
-panels made through `CanvasControl.Analysis`.
+C13 names the canvas member every consumer asks for analysis through: Task 30's per-owner
+`CanvasControl.RequestAnalysis(object owner, FrameAnalysisRequest request)`, whose union drives the pump's request and
+the filter that decides which measured frames reach `LatestAnalysis`. The clipping display is one more owner (a
+private `_clippingOwner` object on the canvas), so it never writes the pump's `Analysis` directly, never touches the
+histogram panels' requests, and its `ClipMask` bit alone is enough for a measured frame to be published. Gaining a
+measure in the union is what asks for a full frame (Task 30), so this task adds no full-frame request of its own.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -28741,6 +29150,7 @@ panels made through `CanvasControl.Analysis`.
 using Darkraise.Imaging.Adjustments;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Testing.Fakes;
+using Darkraise.Imaging.Primitives;
 using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests.Canvas;
@@ -28814,10 +29224,25 @@ public sealed class ClippingDisplayTests
         canvas.ClippingDisplay = mode;
 
         Assert.Equal(expected, canvas.ClippingAnalysis);
+        Assert.Equal(expected, canvas.Analysis); // the display's request is the whole union when nobody else asks
     }
 
     [Fact]
-    public async Task TurningTheMaskOn_AsksForAFullFrame_SoNoStaleFlagsAreDrawn()
+    public void TurningTheDisplayOff_WithdrawsOnlyItsOwnRequest()
+    {
+        using var canvas = new CanvasControl(post: _ => { });
+        var histogramPanel = new object();
+        canvas.RequestAnalysis(histogramPanel, FrameAnalysisRequest.Histogram);
+
+        canvas.ClippingDisplay = ClippingDisplayMode.Overlay;
+        Assert.Equal(FrameAnalysisRequest.Histogram | FrameAnalysisRequest.ClipMask, canvas.Analysis);
+        canvas.ClippingDisplay = ClippingDisplayMode.Off;
+
+        Assert.Equal(FrameAnalysisRequest.Histogram, canvas.Analysis);
+    }
+
+    [Fact]
+    public async Task GainingAMeasure_AsksForAFullFrame_SoNoStaleFlagsAreDrawn()
     {
         var surface = new FakeDocumentSurface();
         using var canvas = new CanvasControl(post: action => action()) { Width = 800, Height = 600 };
@@ -28825,14 +29250,31 @@ public sealed class ClippingDisplayTests
         canvas.Workspace = workspace;
         int before = surface.Frames!.FullFrameCount;
 
-        canvas.ClippingDisplay = ClippingDisplayMode.Stats;
-        Assert.Equal(before, surface.Frames.FullFrameCount);
+        canvas.ClippingDisplay = ClippingDisplayMode.Stats; // gains the histogram
+        Assert.Equal(before + 1, surface.Frames.FullFrameCount);
+
+        canvas.ClippingDisplay = ClippingDisplayMode.Overlay; // gains the clip mask
+        Assert.Equal(before + 2, surface.Frames.FullFrameCount);
+
+        canvas.ClippingDisplay = ClippingDisplayMode.Map; // gains only preview frames, no new measure
+        Assert.Equal(before + 2, surface.Frames.FullFrameCount);
+    }
+
+    [Fact]
+    public async Task TheOverlayAsTheOnlyRequest_StillPublishesClipResults()
+    {
+        var surface = new FakeDocumentSurface();
+        using var canvas = new CanvasControl(post: action => action()) { Width = 800, Height = 600 };
+        await using var workspace = new EditorDocument(surface, "photo.jpg", post: action => action());
+        canvas.Workspace = workspace;
 
         canvas.ClippingDisplay = ClippingDisplayMode.Overlay;
-        Assert.Equal(before + 1, surface.Frames.FullFrameCount);
+        surface.Frames!.Emit(new FakeFramePayload([128, 128, 255, 255, 0, 128, 128, 255], 8, new RectI(0, 0, 2, 1)));
 
-        canvas.ClippingDisplay = ClippingDisplayMode.Map;
-        Assert.Equal(before + 1, surface.Frames.FullFrameCount);
+        var analysis = Assert.NotNull(canvas.LatestAnalysis);
+        var flags = Assert.NotNull(analysis.ClipFlags);
+        Assert.Equal(ClippingMask.HighR, flags[0]);
+        Assert.Equal(ClippingMask.LowB, flags[1]);
     }
 }
 ```
@@ -28956,12 +29398,10 @@ and these members after `PaintBefore`:
         {
             if (_clippingDisplay == value)
                 return;
-            bool hadMask = (ClippingAnalysis & FrameAnalysisRequest.ClipMask) != 0;
             _clippingDisplay = value;
-            RefreshPumpAnalysis();
-            // The latest analysis was taken without a mask; a fresh frame brings flags for what is on screen now.
-            if (!hadMask && (ClippingAnalysis & FrameAnalysisRequest.ClipMask) != 0)
-                _workspace?.Frames?.RequestFullFrame();
+            // Its own owner (C13): Off removes the request, and the histogram panels' requests are never touched. A
+            // newly gained mask asks for a full frame inside RequestAnalysis, so no stale flags are drawn.
+            RequestAnalysis(_clippingOwner, ClippingAnalysis);
         }
     }
 
@@ -29096,46 +29536,21 @@ with `DrawFrameWithClipping(ctx, _bitmap, <x>, <y>, <width>, <height>, source, <
 `viewport.Width`, `viewport.Height`, and the `CrispAboveScale` interpolation choice). In `Release`, add
 `ReleaseClippingBitmap();` after `ReleaseBeforeBitmap();`.
 
-4. The pump's request. Add the field beside `_clipPixels`:
+4. The request's owner. Add the field beside `_clipPixels`:
 
 ```csharp
-    /// <summary>The bits this display added to the pump's request and nobody else had asked for.</summary>
-    private FrameAnalysisRequest _appliedClipping;
+    /// <summary>The clipping display's owner key in <see cref="RequestAnalysis"/>, distinct from every panel's.</summary>
+    private readonly object _clippingOwner = new();
 ```
 
-and the method the `ClippingDisplay` setter calls:
-
-```csharp
-    /// <summary>
-    /// Adds the clipping display's analysis to whatever the pump was already asked for, and takes back only the bits
-    /// this display added, so turning the overlay off never stops the histogram another panel asked for.
-    /// </summary>
-    private void RefreshPumpAnalysis()
-    {
-        if (_pump is not { } pump)
-            return;
-        var others = pump.Analysis & ~_appliedClipping;
-        pump.Analysis = others | ClippingAnalysis;
-        _appliedClipping = ClippingAnalysis & ~others;
-    }
-```
-
-Task 30 assigns the pump's request in three places: both `new ViewportFramePump(...) { Analysis = _analysis }` sites in
-`RespecViewport`, and `pump.Analysis = value;` in the `CanvasControl.Analysis` setter. Follow every one of those
-assignments with:
-
-```csharp
-        _appliedClipping = FrameAnalysisRequest.None;
-        RefreshPumpAnalysis();
-```
-
-since an assignment replaces the bits this display had added. In `Release`, add
-`_appliedClipping = FrameAnalysisRequest.None;` after `_pump = null;`.
+Nothing else touches the pump: Task 30's `RequestAnalysis` already hands the union to the pump (and both pump
+constructions in `RespecViewport` carry `{ Analysis = _analysis }`, the union), so the clipping bits survive a re-spec
+and a panel's request without any re-adding here.
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `tools/test.sh --project editor ClippingDisplayTests`
-Expected: PASS (8 tests). Then `tools/test.sh --project editor Canvas` — PASS; `ClippingDisplay` is Off unless set,
+Expected: PASS (10 tests). Then `tools/test.sh --project editor Canvas` — PASS; `ClippingDisplay` is Off unless set,
 so the frame blit and the pump request are as before.
 
 - [ ] **Step 5: Capture and look**
@@ -30893,6 +31308,10 @@ size, vertically for hardness, on a tinted disc with a hardness ring and a Size/
 writes both to the tool options with no undo entry. A right press without Alt asks for the brush picker on release if
 the pointer did not move past the click tolerance; a plain right drag does nothing. None of it reaches the tool.
 
+The rule between the two right-button owners: a right press outside the document rectangle opens the surround menu
+(Task 27) whatever the tool, Alt or not; inside it, the brush rules above apply. Task 27's surround arm therefore runs
+first, and this task's press handling sits after it.
+
 The painting tools are Brush, Pencil, Eraser, Clone, Healing Brush and Spot Healing — every tool whose options are a
 `BrushOptionsViewModel` (`CloneOptionsViewModel` and `SpotHealOptionsViewModel` derive from it). The click tolerance is a
 4 physical px constant, as `TypeToolController.DragThresholdPx` is: Win32UI's `SystemDragThreshold` is internal to that
@@ -30905,7 +31324,8 @@ assembly. Upward drags harden the tip and downward drags soften it; the Pencil, 
 - Test: `tests/Darkraise.Imaging.Editor.Tests/Canvas/BrushRightGestureTests.cs`
 
 **Interfaces:**
-- Consumes: C21 (`CanvasReadout` with Task 73's `ReadoutPlate` and `LengthUnits`), C5 (`EditorMetrics.GuideInk`)
+- Consumes: C21 (`CanvasReadout` with Task 73's `ReadoutPlate` and `LengthUnits`), C5 (`EditorMetrics.GuideInk`), Task 27's
+  `CanvasControl.SurroundMenu`, `IsOnSurround` and surround-menu arm and release blocks, Task 67's divider checks
 - Produces: `CanvasControl.BrushPickerRequested` (internal), consumed by Task 77
 
 **Items:** 22
@@ -31050,6 +31470,43 @@ public sealed class BrushRightGestureTests
         canvas.HandleMouseUp(MouseButton.Right, 160, 100);
 
         Assert.Equal(20, options.Size);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ARightClickOnTheSurround_OpensTheSurroundMenu_WhateverTheTool(bool alt)
+    {
+        var (canvas, tool, options) = Build(alt);
+        using var owner = canvas;
+        int menus = 0;
+        int pickers = 0;
+        canvas.SurroundMenu = () => menus++;
+        canvas.BrushPickerRequested += (_, _) => pickers++;
+        await using var document = new EditorDocument(
+            new FakeDocumentSurface { CanvasSize = new SizeI(400, 300) },
+            "photo.jpg",
+            post: action => action()
+        );
+        canvas.Workspace = document;
+        canvas.ApplyView(new CanvasViewState(1.0, new PointD(-200, -150)));
+        Assert.True(canvas.IsOnSurround(10, 10));
+
+        canvas.HandleMouseDown(MouseButton.Right, 10, 10);
+        canvas.HandleMouseUp(MouseButton.Right, 10, 10);
+
+        Assert.Equal(1, menus);
+        Assert.Equal(0, pickers);
+
+        // Inside the document rectangle the brush rules apply: a click asks for the picker, Alt starts the heads-up.
+        canvas.HandleMouseDown(MouseButton.Right, 400, 300);
+        canvas.HandleMouseUp(MouseButton.Right, 400, 300);
+
+        Assert.Equal(1, menus);
+        Assert.Equal(alt ? 0 : 1, pickers);
+        Assert.Equal(20, options.Size);
+        Assert.Equal(0, tool.Downs);
+        Assert.Equal(0, tool.Ups);
     }
 
     [Fact]
@@ -31304,7 +31761,12 @@ In `src/Darkraise.Imaging.Editor/Canvas/CanvasControl.cs`, add beside `_guideDra
     internal event Action<BrushOptionsViewModel, PointD>? BrushPickerRequested;
 ```
 
-In `HandleMouseDown`, insert directly after `TakeFocus();` (before `if (TryBeginGuideDrag(button, x, y))`):
+In `HandleMouseDown`, after Tasks 27 and 67 the method opens with `TakeFocus();`, then Task 67's
+`if (TryBeginDividerDrag(button, x)) return;`, then Task 27's surround-menu arm block (the
+`if (button == MouseButton.Right && SurroundMenu is not null && ActiveGesture is null && IsOnSurround(x, y))` block that
+sets `_surroundMenuArmed = true;` and returns), then `if (TryBeginGuideDrag(button, x, y))`. Insert the following
+directly after Task 27's surround-menu arm block and before `if (TryBeginGuideDrag(button, x, y))`, so a right press
+outside the document opens the surround menu whatever the tool, and only a press inside it reaches the brush rules:
 
 ```csharp
         if (
@@ -31335,7 +31797,9 @@ In `HandleMouseMove`, insert directly after Task 74's `_pointer = new PointD(x, 
         }
 ```
 
-In `HandleMouseUp`, insert directly after `SyncInput();` (before `if (_guideDragging && button == MouseButton.Left)`):
+In `HandleMouseUp`, the method opens with `SyncInput();`, then Task 67's `if (_dividerDragging && button == MouseButton.Left)`
+release block, then Task 27's `if (button == MouseButton.Right && _surroundMenuArmed)` release block. Insert directly
+after Task 27's release block and before `if (_guideDragging && button == MouseButton.Left)`:
 
 ```csharp
         if (button == MouseButton.Right && _brushRight.IsActive)
@@ -31382,7 +31846,8 @@ In `PaintViewportForeground`, insert directly after Task 74's readout block (the
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `tools/test.sh --project editor BrushRightGestureTests`
-Expected: PASS. Then `tools/test.sh --project editor Canvas`, `tools/test.sh --project editor BrushToolControllerTests`
+Expected: PASS. Then `tools/test.sh --project editor CanvasSurroundMenuTests` (Task 27's surround right-click is
+unchanged), `tools/test.sh --project editor Canvas`, `tools/test.sh --project editor BrushToolControllerTests`
 and `tools/test.sh --project editor EditorMetricsUsageTests` — PASS (left presses, middle-button and Space pans, guides
 and every other tool's right press behave as before).
 
@@ -32476,10 +32941,9 @@ git commit -m "feat(editor): draw background operation progress"
 C22: `EditorSessionOptions.DrawOperationProgress` (default true) lets a host draw its own progress. The session keeps
 it beside `Features`, and each workspace attaches Task 78's `OperationProgressOverlay` to `CanvasHost.Overlay` (C12)
 through `OperationProgressOverlay.AttachTo`, which adds nothing when the option is false (tested in Task 78).
-`AttachTo` places the piece with the overlay's `CanvasLayout` (left 0, top 0, right 0) and refuses any other layout;
-C12 does not name the overlay's layout manager, so this task relies on Tasks 24 to 27 having given `CanvasHostView.Overlay` a
-`CanvasLayout`, which the zoom capsule's bottom-right anchoring needs anyway. If Tasks 24 to 27 chose otherwise, the test
-below fails on the `InvalidOperationException` rather than drawing nothing silently.
+`AttachTo` places the piece with the overlay's `CanvasLayout` (left 0, top 0, right 0) and refuses any other layout.
+C12 names that layout: Task 24 gives `CanvasHostView.Overlay` a `CanvasLayout`, exposed as `CanvasHostView.OverlayLayout`,
+through which the zoom capsule already anchors bottom-right.
 
 - [ ] **Step 1: Write the failing test**
 
