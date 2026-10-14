@@ -6,14 +6,14 @@ using Darkraise.Win32UI.Controls;
 namespace Darkraise.Imaging.Editor;
 
 /// <summary>
-/// The editor's menus (spec §3.5, D-MA4, D-MA11): Edit, Image, Layer, Select, Filter and View, and the Panels
-/// group, built from a workspace's commands. A host splices them into its own bar beside its File, Window and
-/// Help, and refreshes them through <see cref="Refresh"/> whenever the workspace raises
+/// The editor's menus (spec §3.5, D-MA4, D-MA11): Edit, Image, Layer, Select and View, and the Panels group, built
+/// from a workspace's commands and its features. A host splices them into its own bar beside its File, Window
+/// and Help, and refreshes them through <see cref="Refresh"/> whenever the workspace raises
 /// <see cref="ImageEditorWorkspace.AvailabilityChanged"/>.
 /// </summary>
 public static class EditorMenus
 {
-    /// <summary>The text of the Panels group, the last menu <see cref="Build(EditorMenuSource)"/> returns.</summary>
+    /// <summary>The text of the Panels group, the last menu <see cref="Build(EditorMenuSource)"/> returns when a panel is enabled.</summary>
     public const string PanelsMenuText = "Panels";
 
     // The rows whose text follows live state (the first selected layer's mask). Refresh rewrites their text;
@@ -37,30 +37,33 @@ public static class EditorMenus
     }
 
     /// <summary>
-    /// The menus over <paramref name="source"/>. A row bound to a command nothing registered — a host command
-    /// such as Edit ▸ Preferences… before the host registers it — is present and disabled.
+    /// The menus over <paramref name="source"/>: only the rows its features enable, and only the menus and
+    /// submenus that keep a row. No separator leads or ends a menu, and none follows another. A row bound to a
+    /// command nothing registered — a host command such as Edit ▸ Preferences… before the host registers it — is
+    /// present and disabled.
     /// </summary>
     public static ImmutableArray<EditorMenuItem> Build(EditorMenuSource source)
     {
         ArgumentNullException.ThrowIfNull(source);
 
-        EditorMenuItem Bound(string text, CommandId command) =>
-            new(
-                source.CommandLabel?.Invoke(command) ?? text,
-                command,
-                source.ShortcutText(command),
-                source.Commands.CanExecute(command),
-                source.IsChecked?.Invoke(command) ?? false,
-                IsSeparator: false,
-                Children: []
-            );
+        EditorMenuItem? Bound(string text, CommandId command) =>
+            EditorFeatureMap.IsEnabled(command, source.Features)
+                ? new EditorMenuItem(
+                    source.CommandLabel?.Invoke(command) ?? text,
+                    command,
+                    source.ShortcutText(command),
+                    source.Commands.CanExecute(command),
+                    source.IsChecked?.Invoke(command) ?? false,
+                    IsSeparator: false,
+                    Children: []
+                )
+                : null;
 
-        // Present, correctly labelled, unbound and disabled: doc 12 keeps the menu structure stable across
-        // milestones, so a later feature shows its row rather than appearing in a later release.
-        static EditorMenuItem Future(string text) => new(text, null, null, false, false, false, Children: []);
-
-        static EditorMenuItem Menu(string text, params EditorMenuItem[] children) =>
-            new(text, null, null, true, false, false, [.. children]);
+        static EditorMenuItem? Menu(string text, params EditorMenuItem?[] rows)
+        {
+            var children = Tidy(rows);
+            return children.IsEmpty ? null : new EditorMenuItem(text, null, null, true, false, false, children);
+        }
 
         var separator = EditorMenuItem.Separator();
 
@@ -77,31 +80,28 @@ public static class EditorMenus
             Bound("Fill…", CommandId.Fill),
             separator,
             Bound("Free Transform", CommandId.FreeTransform),
+            Bound("Distort", CommandId.Distort),
+            Bound("Perspective", CommandId.Perspective),
             separator,
             Bound("Preferences…", CommandId.Preferences)
         );
 
-        EditorMenuItem[] develop = source.Features.HasFlag(EditorFeatures.Develop)
-            ? [Bound("Develop", CommandId.EnterDevelop), Bound("Edit in Editor", CommandId.CommitDevelop)]
-            : [];
-
         var image = Menu(
             "Image",
-            [
-                Bound("Image Size…", CommandId.ImageSize),
-                Bound("Canvas Size…", CommandId.CanvasSize),
-                Bound("Crop", CommandId.Crop),
-                .. develop,
-                Bound("Reveal All", CommandId.RevealAll),
-                separator,
-                Bound("Rotate Canvas 90° CW", CommandId.RotateCanvas90Cw),
-                Bound("Rotate Canvas 90° CCW", CommandId.RotateCanvas90Ccw),
-                Bound("Rotate Canvas 180°", CommandId.RotateCanvas180),
-                Bound("Rotate Canvas Arbitrary…", CommandId.RotateCanvasArbitrary),
-                separator,
-                Bound("Flip Canvas Horizontal", CommandId.FlipCanvasHorizontal),
-                Bound("Flip Canvas Vertical", CommandId.FlipCanvasVertical),
-            ]
+            Bound("Image Size…", CommandId.ImageSize),
+            Bound("Canvas Size…", CommandId.CanvasSize),
+            Bound("Crop", CommandId.Crop),
+            Bound("Develop", CommandId.EnterDevelop),
+            Bound("Edit in Editor", CommandId.CommitDevelop),
+            Bound("Reveal All", CommandId.RevealAll),
+            separator,
+            Bound("Rotate Canvas 90° CW", CommandId.RotateCanvas90Cw),
+            Bound("Rotate Canvas 90° CCW", CommandId.RotateCanvas90Ccw),
+            Bound("Rotate Canvas 180°", CommandId.RotateCanvas180),
+            Bound("Rotate Canvas Arbitrary…", CommandId.RotateCanvasArbitrary),
+            separator,
+            Bound("Flip Canvas Horizontal", CommandId.FlipCanvasHorizontal),
+            Bound("Flip Canvas Vertical", CommandId.FlipCanvasVertical)
         );
 
         var layer = Menu(
@@ -126,9 +126,6 @@ public static class EditorMenus
             separator,
             Menu(
                 "Transform",
-                Bound("Distort", CommandId.Distort),
-                Bound("Perspective", CommandId.Perspective),
-                separator,
                 Bound("Rotate Layer 90° CW", CommandId.RotateLayer90Cw),
                 Bound("Rotate Layer 90° CCW", CommandId.RotateLayer90Ccw),
                 Bound("Rotate Layer 180°", CommandId.RotateLayer180),
@@ -168,13 +165,8 @@ public static class EditorMenus
             Bound("Reselect", CommandId.ReselectLast),
             Bound("Inverse", CommandId.InvertSelection),
             separator,
-            Bound("Edit in Quick Mask Mode", CommandId.ToolQuickMask),
-            separator,
-            Future("Save Selection…"),
-            Future("Load Selection…")
+            Bound("Edit in Quick Mask Mode", CommandId.ToolQuickMask)
         );
-
-        var filter = Menu("Filter", Future("Blur…"), Future("Sharpen…"), Future("Noise…"), Future("Distort…"));
 
         var view = Menu(
             "View",
@@ -200,7 +192,24 @@ public static class EditorMenus
             Bound("Adjustments", CommandId.TogglePanelAdjustments)
         );
 
-        return [edit, image, layer, select, filter, view, panels];
+        return Tidy([edit, image, layer, select, view, panels]);
+    }
+
+    /// <summary>Drops the rows a feature set leaves out, then every separator that leads, ends or follows another.</summary>
+    private static ImmutableArray<EditorMenuItem> Tidy(EditorMenuItem?[] rows)
+    {
+        var kept = ImmutableArray.CreateBuilder<EditorMenuItem>(rows.Length);
+        foreach (var row in rows)
+        {
+            if (row is null)
+                continue;
+            if (row.IsSeparator && (kept.Count == 0 || kept[^1].IsSeparator))
+                continue;
+            kept.Add(row);
+        }
+        if (kept.Count > 0 && kept[^1].IsSeparator)
+            kept.RemoveAt(kept.Count - 1);
+        return kept.ToImmutable();
     }
 
     /// <summary>
