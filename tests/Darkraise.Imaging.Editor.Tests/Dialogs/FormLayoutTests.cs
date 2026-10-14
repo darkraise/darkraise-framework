@@ -50,4 +50,11 @@ public sealed class FormLayoutTests
         Assert.Contains(h, pair.Children);
         Assert.Contains(pair.Children, c => c is Label { Text: "×" });
     }
+
+    [Fact]
+    public void APairIsNamedSoItsFixedWidthsCanBeTold()
+    {
+        var pair = FormLayout.Pair(new NumberInput(), "×", new NumberInput());
+        Assert.Equal(FormLayout.PairName, pair.Name);
+    }
 }
