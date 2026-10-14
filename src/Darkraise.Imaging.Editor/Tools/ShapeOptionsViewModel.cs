@@ -14,10 +14,9 @@ namespace Darkraise.Imaging.Editor.Tools;
 /// <c>PaintSpec</c>; a strip that only carried a colour would have to smuggle it as fully transparent,
 /// which composites the same and reads differently in a saved file and in the layers panel.</para>
 ///
-/// <para>Corner radius is offered for every kind rather than hidden for ellipses and lines, and
-/// <see cref="ToContent"/> simply ignores it where it has no meaning — the same shape
-/// <see cref="BrushOptionsViewModel.SupportsHardness"/> uses, so a strip rebuild is never needed just
-/// because the kind changed.</para>
+/// <para>Corner radius is held for every kind, and <see cref="ToContent"/> simply ignores it where it has
+/// no meaning. The strip shows its control only while <see cref="SupportsCornerRadius"/> is true, hiding
+/// it on a kind change rather than rebuilding.</para>
 /// </summary>
 public sealed class ShapeOptionsViewModel : ToolOptionsViewModel
 {
