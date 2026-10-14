@@ -52,14 +52,6 @@ public sealed class NewDocumentDialogTests
         ((Action?)field!.GetValue(control))?.Invoke();
     }
 
-    /// <summary>The same trick as <see cref="RaiseClick"/>, for the hex box's Enter-key commit — there is
-    /// no live native EDIT control here to press Enter in.</summary>
-    private static void RaiseSubmitted(TextBox box)
-    {
-        var field = typeof(TextBox).GetField(nameof(TextBox.Submitted), BindingFlags.NonPublic | BindingFlags.Instance);
-        ((Action?)field!.GetValue(box))?.Invoke();
-    }
-
     [Fact]
     public async Task CancellingReturnsFalseAndLeavesTheViewModelUntouched()
     {
@@ -136,48 +128,42 @@ public sealed class NewDocumentDialogTests
     }
 
     [Fact]
-    public async Task ChoosingCustomBackgroundRevealsTheHexFieldAndCommitsTheColour()
+    public async Task ChoosingCustomBackgroundEnablesThePickerAndCommitsTheColour()
     {
         using var window = new Window();
         var vm = new NewDocumentViewModel(null, null);
         var dialog = OpenDialog(window, vm, out var shown);
-        var backgroundCombo = Find<ComboBox>(dialog, c => c.Name == "background");
+        var picker = Find<ColorPicker>(dialog, p => p.Name == "backgroundColor");
+        Assert.True(picker.Disabled);
 
-        backgroundCombo.SelectedIndex = 2; // Custom
-        var hex = Find<TextBox>(dialog, t => t.Name == "backgroundHex");
-        Assert.True(hex.Enabled);
+        Find<ComboBox>(dialog, c => c.Name == "background").SelectedIndex = 2; // Custom
+        Assert.False(picker.Disabled);
 
-        hex.Text = "3366cc";
-        RaiseSubmitted(hex);
+        picker.Value = new Color(0x33, 0x66, 0xcc);
 
         Assert.Equal(BackgroundFill.Color(NewDocumentDialog.ComposeBackgroundColor(0x33, 0x66, 0xcc)), vm.Background);
-
         RaiseClick(OkButton(dialog));
         Assert.True(await shown);
         Assert.Equal(BackgroundFillKind.Color, vm.CreateSpec().Background.Kind);
     }
 
     [Fact]
-    public async Task ARejectedHexCommitLeavesTheColourUnchangedAndRevertsTheBox()
+    public async Task TheCustomColourStartsWhiteAndThePickerShowsIt()
     {
         using var window = new Window();
         var vm = new NewDocumentViewModel(null, null);
         var dialog = OpenDialog(window, vm, out var shown);
+
         Find<ComboBox>(dialog, c => c.Name == "background").SelectedIndex = 2; // Custom
-        var hex = Find<TextBox>(dialog, t => t.Name == "backgroundHex");
 
-        hex.Text = "not-a-colour";
-        RaiseSubmitted(hex);
-
-        Assert.Equal(BackgroundFill.Color(0xFFFF_FFFF), vm.Background); // starting custom colour: white
-        Assert.Equal("#ffffff", hex.Text);
-
+        Assert.Equal(BackgroundFill.Color(0xFFFF_FFFF), vm.Background);
+        Assert.Equal(new Color(0xFF, 0xFF, 0xFF), Find<ColorPicker>(dialog, p => p.Name == "backgroundColor").Value);
         RaiseClick(CancelButton(dialog));
         Assert.False(await shown);
     }
 
     [Fact]
-    public async Task SwitchingBackToWhiteHidesTheHexFieldAndRestoresTheKind()
+    public async Task SwitchingBackToWhiteDisablesThePickerAndRestoresTheKind()
     {
         using var window = new Window();
         var vm = new NewDocumentViewModel(null, null);
@@ -187,9 +173,8 @@ public sealed class NewDocumentDialogTests
         backgroundCombo.SelectedIndex = 2; // Custom
         backgroundCombo.SelectedIndex = 0; // back to White
 
-        Assert.False(Find<TextBox>(dialog, t => t.Name == "backgroundHex").Enabled);
+        Assert.True(Find<ColorPicker>(dialog, p => p.Name == "backgroundColor").Disabled);
         Assert.Equal(BackgroundFill.White, vm.Background);
-
         RaiseClick(CancelButton(dialog));
         Assert.False(await shown);
     }
