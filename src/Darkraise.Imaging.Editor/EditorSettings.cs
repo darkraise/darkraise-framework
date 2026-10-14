@@ -28,3 +28,28 @@ public interface IEditorSettingsStore
     /// </summary>
     event EventHandler? Changed;
 }
+
+/// <summary>
+/// An <see cref="IEditorSettingsStore"/> held in memory, starting from every default: for a host with no
+/// settings file of its own, and for tests.
+/// </summary>
+public sealed class InMemoryEditorSettingsStore : IEditorSettingsStore
+{
+    public EditorSettings Current { get; private set; } =
+        new(
+            new ToolOptionsSettings(),
+            new ViewSettings(),
+            new PanelLayoutSettings(),
+            new ExportDefaultsSettings(),
+            ImmutableDictionary<string, string?>.Empty
+        );
+
+    public event EventHandler? Changed;
+
+    public void Update(Func<EditorSettings, EditorSettings> mutate)
+    {
+        ArgumentNullException.ThrowIfNull(mutate);
+        Current = mutate(Current);
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+}

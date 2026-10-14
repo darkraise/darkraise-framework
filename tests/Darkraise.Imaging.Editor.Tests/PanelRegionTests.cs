@@ -1,7 +1,6 @@
 using System.Linq;
 using Darkraise.Imaging.Editor;
 using Darkraise.Imaging.Editor.Canvas;
-using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
 using Xunit;
@@ -215,7 +214,7 @@ public sealed class PanelRegionTests
     public void WithDevelopAlone_TheColumnShowsOnlyInTheDevelopView()
     {
         var region = PanelRegionView.Build(EditorFeatures.Develop);
-        var layout = new PanelLayoutController(new FakeEditorSettingsStore(), [PanelRegionView.DevelopPanelId]);
+        var layout = new PanelLayoutController(new InMemoryEditorSettingsStore(), [PanelRegionView.DevelopPanelId]);
 
         Assert.False(region.Pane.Visible);
 
@@ -232,7 +231,7 @@ public sealed class PanelRegionTests
     {
         var region = PanelRegionView.Build(EditorFeatures.HistoryPanel | EditorFeatures.ColorPanel | EditorFeatures.LayersPanel);
         var layout = new PanelLayoutController(
-            new FakeEditorSettingsStore(),
+            new InMemoryEditorSettingsStore(),
             [PanelRegionView.LayersPanelId, PanelRegionView.HistoryPanelId, PanelRegionView.ColorPanelId]
         );
 
