@@ -17,10 +17,66 @@ using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests;
 
+using Color = Darkraise.Win32UI.Graphics.Color;
+using ColorRgba = Darkraise.Imaging.Primitives.ColorRgba;
+using ShapeKind = Darkraise.Imaging.Vector.ShapeKind;
+
 [Collection("ThemeManager")]
 public class ToolOptionsBarViewTests
 {
     public ToolOptionsBarViewTests() => ThemeInitializer.Initialize();
+
+    [Fact]
+    public void TheShapesStripDrivesItsOptionsAndFollowsThemBack()
+    {
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(manager);
+        manager.Select(ToolId.Shapes);
+        var shapes = Assert.IsType<ShapeOptionsViewModel>(manager.Active.Options);
+        var kind = Assert.Single(ToolOptionsBarView.ControlsForTest<SegmentedControl>(bar));
+        var strokeWidth = ToolOptionsBarView.ControlsForTest<ValueField>(bar)[0];
+
+        kind.SelectedIndex = 1;
+        CheckBoxNamed(bar, "Stroke").IsChecked = true;
+        strokeWidth.Value = 5;
+        ToolOptionsBarView.ControlsForTest<ColorPicker>(bar)[0].Value = new Color(10, 20, 30);
+
+        Assert.Equal(ShapeKind.Ellipse, shapes.Kind);
+        Assert.True(shapes.HasStroke);
+        Assert.Equal(5, shapes.StrokeWidth);
+        Assert.Equal(new ColorRgba(10, 20, 30, 255), shapes.Fill);
+
+        shapes.Kind = ShapeKind.Line;
+        shapes.HasFill = false;
+        shapes.StrokeWidth = 8;
+
+        Assert.Equal(2, kind.SelectedIndex);
+        Assert.False(CheckBoxNamed(bar, "Fill").IsChecked);
+        Assert.Equal(8, strokeWidth.Value);
+    }
+
+    [Fact]
+    public void TheCornerRadiusShowsOnlyForARectangle()
+    {
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(manager);
+        manager.Select(ToolId.Shapes);
+        var shapes = (ShapeOptionsViewModel)manager.Active.Options!;
+        var radiusGroup = ToolOptionsBarView.ControlsForTest<ValueField>(bar)[1].Parent!;
+        var radiusDivider = OptionsOf(bar).Children[^2];
+        Assert.True(radiusGroup.Visible);
+
+        shapes.Kind = ShapeKind.Line;
+        Assert.False(radiusGroup.Visible);
+        Assert.False(radiusDivider.Visible);
+
+        shapes.Kind = ShapeKind.Ellipse;
+        Assert.False(radiusGroup.Visible);
+
+        shapes.Kind = ShapeKind.Rectangle;
+        Assert.True(radiusGroup.Visible);
+        Assert.True(radiusDivider.Visible);
+    }
 
     private static ToolManager NewAttachedManager()
     {

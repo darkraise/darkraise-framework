@@ -18,6 +18,7 @@ using Darkraise.Win32UI.Theming;
 namespace Darkraise.Imaging.Editor;
 
 using Color = Darkraise.Win32UI.Graphics.Color;
+using ShapeKind = Darkraise.Imaging.Vector.ShapeKind;
 
 public sealed record ToolOptionsBar(Panel Root, IDisposable Attachment);
 
@@ -312,6 +313,7 @@ public static class ToolOptionsBarView
                 TransformOptionsViewModel transform => BuildTransformStrip(options, transform),
                 BucketOptionsViewModel bucket => BuildBucketStrip(options, bucket),
                 GradientOptionsViewModel gradient => BuildGradientStrip(options, gradient, _editGradient),
+                ShapeOptionsViewModel shapes => BuildShapesStrip(options, shapes),
                 _ => null,
             };
 
@@ -875,6 +877,134 @@ public static class ToolOptionsBarView
 
         bucket.PropertyChanged += OnChanged;
         return new Attachment(() => bucket.PropertyChanged -= OnChanged);
+    }
+
+    private static readonly ShapeKind[] ShapeKindOrder = [ShapeKind.Rectangle, ShapeKind.Ellipse, ShapeKind.Line];
+
+    /// <summary>
+    /// FR-TXT-07's options, bound the same two ways the brush sliders are. The corner radius shows only for a
+    /// rectangle, the one kind it changes, and its divider goes with it so Ellipse and Line do not end on one.
+    /// </summary>
+    private static Attachment BuildShapesStrip(Inline root, ShapeOptionsViewModel shapes)
+    {
+        var kind = new SegmentedControl { SizeVariant = FontSize.Sm };
+        foreach (var value in ShapeKindOrder)
+            kind.AddItem(value.ToString());
+        kind.SelectedIndex = Array.IndexOf(ShapeKindOrder, shapes.Kind);
+        kind.SelectionChanged += index =>
+        {
+            if (index >= 0 && index < ShapeKindOrder.Length)
+                shapes.Kind = ShapeKindOrder[index];
+        };
+        AddLabelled(root, "Shape", kind);
+        AddSeparator(root);
+
+        var (hasFill, fill) = AddSwitchedColor(
+            root,
+            "Fill",
+            shapes.HasFill,
+            shapes.Fill,
+            v => shapes.HasFill = v,
+            c => shapes.Fill = c
+        );
+        var (hasStroke, stroke) = AddSwitchedColor(
+            root,
+            "Stroke",
+            shapes.HasStroke,
+            shapes.Stroke,
+            v => shapes.HasStroke = v,
+            c => shapes.Stroke = c
+        );
+        var strokeWidth = AddNumber(
+            root,
+            "Stroke width",
+            shapes.StrokeWidth,
+            v => shapes.StrokeWidth = v,
+            new ValueFormat("px", 1),
+            ShapeOptionsViewModel.MinStrokeWidth,
+            ShapeOptionsViewModel.MaxStrokeWidth
+        );
+
+        var radiusDivider = NewSeparator();
+        root.Add(radiusDivider);
+        var radius = AddNumber(
+            root,
+            "Corner radius",
+            shapes.CornerRadius,
+            v => shapes.CornerRadius = v,
+            ValueFormat.Pixels,
+            0,
+            ShapeOptionsViewModel.MaxCornerRadius
+        );
+        var radiusGroup = radius.Parent!;
+        void ShowRadius()
+        {
+            radiusDivider.Visible = shapes.SupportsCornerRadius;
+            radiusGroup.Visible = shapes.SupportsCornerRadius;
+        }
+        ShowRadius();
+
+        void OnShapesPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            switch (e.PropertyName)
+            {
+                case nameof(ShapeOptionsViewModel.Kind):
+                    kind.SelectedIndex = Array.IndexOf(ShapeKindOrder, shapes.Kind);
+                    ShowRadius();
+                    break;
+                case nameof(ShapeOptionsViewModel.HasFill):
+                    hasFill.IsChecked = shapes.HasFill;
+                    break;
+                case nameof(ShapeOptionsViewModel.Fill):
+                    fill.Value = ToColor(shapes.Fill);
+                    break;
+                case nameof(ShapeOptionsViewModel.HasStroke):
+                    hasStroke.IsChecked = shapes.HasStroke;
+                    break;
+                case nameof(ShapeOptionsViewModel.Stroke):
+                    stroke.Value = ToColor(shapes.Stroke);
+                    break;
+                case nameof(ShapeOptionsViewModel.StrokeWidth):
+                    strokeWidth.Value = shapes.StrokeWidth;
+                    break;
+                case nameof(ShapeOptionsViewModel.CornerRadius):
+                    radius.Value = shapes.CornerRadius;
+                    break;
+            }
+        }
+
+        shapes.PropertyChanged += OnShapesPropertyChanged;
+        return new Attachment(() => shapes.PropertyChanged -= OnShapesPropertyChanged);
+    }
+
+    /// <summary>
+    /// A colour that can be switched off: the check box says whether it is used, the swatch beside it picks it.
+    /// "No fill" is a real answer a color alone cannot express (<see cref="ShapeOptionsViewModel"/>'s remarks).
+    /// </summary>
+    private static (CheckBox Toggle, ColorPicker Picker) AddSwitchedColor(
+        Inline root,
+        string label,
+        bool on,
+        ColorRgba initial,
+        Action<bool> onToggled,
+        Action<ColorRgba> onPicked
+    )
+    {
+        var toggle = new CheckBox { Text = label, IsChecked = on };
+        toggle.CheckedChanged += onToggled;
+        var picker = new ColorPicker
+        {
+            ShowTrigger = true,
+            ShowAlpha = true,
+            ShowHexInput = false,
+            Value = ToColor(initial),
+        };
+        picker.ValueChanged += c => onPicked(ToRgba(c));
+        var group = new Inline { Gap = StackGap.Sm, Name = "opt:" + label };
+        group.Add(toggle);
+        group.Add(picker);
+        root.Add(group);
+        return (toggle, picker);
     }
 
     private static readonly GradientShape[] ShapeOrder = [GradientShape.Linear, GradientShape.Radial];
