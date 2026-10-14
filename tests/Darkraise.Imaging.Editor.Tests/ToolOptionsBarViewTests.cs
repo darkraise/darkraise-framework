@@ -765,4 +765,39 @@ public class ToolOptionsBarViewTests
         var handler = (PropertyChangedEventHandler?)field!.GetValue(model);
         return handler?.GetInvocationList().Length ?? 0;
     }
+
+    // The band's width in the 1800 x 1300 Surfaces capture, from x 272 to x 1468.
+    private const int CapturedBandWidth = 1196;
+
+    [Theory]
+    [MemberData(nameof(EveryTool))]
+    public void EveryStripFitsBesideTheSwitcherAtTheCapturedWidth(ToolId id)
+    {
+        var manager = NewAttachedManager();
+        var docs = new FakeEditorDocuments();
+        docs.Add(new EditorDocument(new FakeDocumentSurface(), "a", post: a => a()));
+        var bar = ToolOptionsBarView.Build(
+            manager,
+            fonts: new FakeFontCatalog("Arial", "Consolas", "Segoe UI"),
+            editGradient: _ => { },
+            viewSwitch: new DocumentViewSwitch(docs, _ => { })
+        );
+        manager.Select(id);
+
+        var root = bar.Root;
+        root.Measure(new Size(CapturedBandWidth, root.Height));
+        root.Layout!.Arrange(root.Children, new Rectangle(0, 0, CapturedBandWidth, root.Height), root.Padding);
+        var options = (ContainerControl)StripOf(bar);
+        options.Layout!.Arrange(options.Children, new Rectangle(0, 0, options.Width, options.Height), options.Padding);
+        var switcher = root.Children.Single(c => c.Name == ToolOptionsBarView.ViewSwitcherGroupName);
+
+        foreach (var child in options.Children)
+        {
+            int right = options.X + child.X + child.Width;
+            Assert.True(
+                right <= switcher.X,
+                $"{id}: the {child.GetType().Name} '{child.Name}' ends at {right}, the switcher starts at {switcher.X}"
+            );
+        }
+    }
 }
