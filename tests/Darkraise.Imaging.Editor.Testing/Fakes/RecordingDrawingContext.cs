@@ -5,8 +5,8 @@ namespace Darkraise.Imaging.Editor.Testing.Fakes;
 using Color = Darkraise.Win32UI.Graphics.Color;
 
 /// <summary>
-/// An <see cref="IDrawingContext"/> that records every <see cref="FillRectangle"/> and <see cref="DrawText"/>
-/// call and otherwise draws nothing, mirroring <see cref="HeadlessDrawingContext"/>'s "no device in a unit
+/// An <see cref="IDrawingContext"/> that records every <see cref="FillRectangle"/>, <see cref="DrawRectangle(float, float, float, float, Color, float)"/>
+/// and <see cref="DrawText"/> call and otherwise draws nothing, mirroring <see cref="HeadlessDrawingContext"/>'s "no device in a unit
 /// test" reasoning. <see cref="HistogramPainter"/> is pure and only ever fills rectangles, and the compare
 /// badge only ever fills a rounded rect and draws its caption, so recording those two members is enough to
 /// assert what either painted without a real Direct2D/GDI+ backend.
@@ -17,7 +17,11 @@ public sealed class RecordingDrawingContext : IDrawingContext
 
     public sealed record Text(string Value, float X, float Y, float W, float H, Color Color);
 
+    public sealed record Outline(float X, float Y, float W, float H, Color Color, float Thickness);
+
     public List<Fill> Fills { get; } = [];
+
+    public List<Outline> Outlines { get; } = [];
 
     public List<Text> Texts { get; } = [];
 
@@ -38,7 +42,8 @@ public sealed class RecordingDrawingContext : IDrawingContext
 
     public void FillEllipse(float x, float y, float w, float h, Color color) { }
 
-    public void DrawRectangle(float x, float y, float w, float h, Color color, float thickness = 1f) { }
+    public void DrawRectangle(float x, float y, float w, float h, Color color, float thickness = 1f) =>
+        Outlines.Add(new Outline(x, y, w, h, color, thickness));
 
     public void DrawRoundedRect(float x, float y, float w, float h, float radius, Color color, float thickness = 1f) { }
 

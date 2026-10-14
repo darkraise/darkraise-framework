@@ -1067,6 +1067,7 @@ public static class ToolOptionsBarView
                     reverse.IsChecked = gradient.Reverse;
                     break;
                 case nameof(GradientOptionsViewModel.Dither):
+                    swatch?.Invalidate();
                     dither.IsChecked = gradient.Dither;
                     break;
                 case nameof(GradientOptionsViewModel.Authored):

@@ -52,7 +52,8 @@ internal sealed class GradientSwatchButton : Control
         int span = Math.Max(contentArea.Width - 1, 1);
         for (int i = 0; i < contentArea.Width; i++)
         {
-            var sample = GradientPreview.SampleAt(spec, (double)i / span);
+            double t = (double)i / span;
+            var sample = GradientPreview.SampleAt(spec, _gradient.Reverse ? 1 - t : t);
             ctx.FillRectangle(
                 contentArea.X + i,
                 contentArea.Y,
@@ -61,6 +62,11 @@ internal sealed class GradientSwatchButton : Control
                 new Color(sample.R, sample.G, sample.B, sample.A)
             );
         }
-        ctx.DrawRectangle(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height, Tokens.Border);
+        // The framework's focus ring belongs to the box-model path, which is internal to Win32UI, so keyboard focus
+        // is shown here as the ring's inner stroke.
+        if (IsFocusVisible)
+            ctx.DrawRectangle(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height, Tokens.BorderFocus, 2f);
+        else
+            ctx.DrawRectangle(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height, Tokens.Border);
     }
 }
