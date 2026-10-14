@@ -1,7 +1,9 @@
+using System.Reflection;
 using Darkraise.Imaging.Editor.Controls;
 using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Editor.Tools;
+using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
 using Xunit;
 
@@ -37,5 +39,37 @@ public sealed class GradientSwatchButtonTests
         };
 
         Assert.Equal((new Color(255, 0, 0), new Color(0, 0, 255)), Ends(new GradientSwatchButton(gradient)));
+    }
+
+    private static bool PressKey(Control control, string handler, int keyCode)
+    {
+        var method = typeof(Control).GetMethod(handler, BindingFlags.NonPublic | BindingFlags.Instance)!;
+        return method.Invoke(control, [keyCode]) is true;
+    }
+
+    [Fact]
+    public void EnterOpensTheEditorFromTheKeyboard()
+    {
+        var swatch = new GradientSwatchButton(new GradientOptionsViewModel());
+        int clicks = 0;
+        swatch.Click += () => clicks++;
+
+        Assert.True(PressKey(swatch, "OnKeyDown", 0x0D));
+
+        Assert.Equal(1, clicks);
+    }
+
+    [Fact]
+    public void SpaceOpensTheEditorWhenItIsReleased()
+    {
+        var swatch = new GradientSwatchButton(new GradientOptionsViewModel());
+        int clicks = 0;
+        swatch.Click += () => clicks++;
+
+        Assert.True(PressKey(swatch, "OnKeyDown", 0x20));
+        Assert.Equal(0, clicks);
+        PressKey(swatch, "OnKeyUp", 0x20);
+
+        Assert.Equal(1, clicks);
     }
 }

@@ -37,6 +37,9 @@ internal sealed class GradientSwatchButton : Control
         Cursor = CursorType.Hand;
     }
 
+    protected override bool ActivatesOnEnter => true;
+    protected override bool ActivatesOnSpace => true;
+
     // The framework declares OnPaintContent protected internal, which an override may only narrow to protected
     // across an assembly boundary (CS0507), so it forwards to an internal twin a test can drive.
     protected override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea) => PaintSwatch(ctx, contentArea);
