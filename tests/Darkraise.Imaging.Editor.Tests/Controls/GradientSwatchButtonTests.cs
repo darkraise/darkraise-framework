@@ -5,6 +5,7 @@ using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Editor.Tools;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests.Controls;
@@ -39,6 +40,38 @@ public sealed class GradientSwatchButtonTests
         };
 
         Assert.Equal((new Color(255, 0, 0), new Color(0, 0, 255)), Ends(new GradientSwatchButton(gradient)));
+    }
+
+    [Fact]
+    public void ReverseRunsTheGradientRightToLeft()
+    {
+        var gradient = new GradientOptionsViewModel
+        {
+            Authored = new GradientStopModel(new ColorRgba(255, 0, 0, 255), new ColorRgba(0, 0, 255, 255)),
+            Reverse = true,
+        };
+
+        Assert.Equal((new Color(0, 0, 255), new Color(255, 0, 0)), Ends(new GradientSwatchButton(gradient)));
+    }
+
+    private static RecordingDrawingContext.Outline OutlineOf(GradientSwatchButton swatch)
+    {
+        var ctx = new RecordingDrawingContext();
+        swatch.PaintSwatch(ctx, new Rectangle(0, 0, 72, 24));
+        return Assert.Single(ctx.Outlines);
+    }
+
+    [Fact]
+    public void KeyboardFocusDrawsTheFocusOutline()
+    {
+        var swatch = new GradientSwatchButton(new GradientOptionsViewModel());
+        Assert.Equal(ThemeManager.Current.Border, OutlineOf(swatch).Color);
+
+        typeof(Control).GetProperty(nameof(Control.IsFocusVisible))!.SetValue(swatch, true);
+
+        var focused = OutlineOf(swatch);
+        Assert.Equal(ThemeManager.Current.BorderFocus, focused.Color);
+        Assert.Equal(2f, focused.Thickness);
     }
 
     private static bool PressKey(Control control, string handler, int keyCode)
