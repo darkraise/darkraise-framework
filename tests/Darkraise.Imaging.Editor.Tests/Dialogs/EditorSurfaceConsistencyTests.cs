@@ -46,12 +46,14 @@ public sealed partial class EditorSurfaceConsistencyTests
 
     private static void AssertInputs(string where, ModalDialog dialog)
     {
-        foreach (var field in DialogFixtures.Descendants(dialog.Content!).OfType<Field>())
+        int checkedInputs = 0;
+        foreach (var field in DialogFixtures.Descendants(dialog.Content!).Prepend(dialog.Content!).OfType<Field>())
         {
             if (field.Input is null)
                 continue;
             foreach (var (input, inPair) in Inputs(field.Input, inPair: false))
             {
+                checkedInputs++;
                 if (input is NumberInput number)
                     Assert.True(
                         number is ValueField { ShowStepper: true },
@@ -64,6 +66,7 @@ public sealed partial class EditorSurfaceConsistencyTests
                     );
             }
         }
+        Assert.True(checkedInputs > 0, $"{where}: no input was found to check");
     }
 
     // Inputs are leaves: a NumberInput's own stepper and a ColorPicker's parts carry fixed widths of their own.
