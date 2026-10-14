@@ -22,6 +22,7 @@ internal sealed partial class CaptureHarness
     private readonly (string Name, AppTheme Mode)[] _modes;
     private readonly int[] _pageIndices;
     private readonly Radius? _radius;
+    private readonly string[] _states;
 
     // How long a page gets between navigation and its capture. A page that starts an engine and opens a
     // document needs more than the default, which only covers the 150 ms page transition.
@@ -41,6 +42,13 @@ internal sealed partial class CaptureHarness
             [.. shell.Pages.Select(p => p.Label)]
         );
         _radius = Enum.TryParse<Radius>(Environment.GetEnvironmentVariable("DRUI_RADIUS"), true, out var r) ? r : null;
+        _states =
+        [
+            .. (Environment.GetEnvironmentVariable("DRUI_CAPTURE_STATES") ?? "").Split(
+                ',',
+                StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
+            ),
+        ];
         _settleMs =
             int.TryParse(Environment.GetEnvironmentVariable("DRUI_CAPTURE_SETTLE_MS"), out int settle) && settle > 0
                 ? settle
@@ -98,23 +106,103 @@ internal sealed partial class CaptureHarness
             _settleMs,
             () =>
             {
-                ForceRepaint();
-                var pageName = Sanitize(_shell.Pages[page].Label);
-                var file = Path.Combine(_outDir, $"{presetName}_{modeName}_{page:D3}_{pageName}.png");
-                try
+                var label = _shell.Pages[page].Label;
+                var stem = $"{presetName}_{modeName}_{page:D3}_{Sanitize(label)}";
+                var prefix = $"{presetName}\t{modeName}\t{page:D3}";
+                if (FindStates(_window) is { } states)
                 {
-                    var center = CaptureToPng(file);
-                    _manifest.AppendLine(
-                        $"{presetName}\t{modeName}\t{page:D3}\t{_shell.Pages[page].Label}\t{Path.GetFileName(file)}\tcenter=#{center}"
+                    RunState(
+                        states,
+                        SelectStates(states.States),
+                        0,
+                        stem,
+                        prefix,
+                        label,
+                        () => RunCell(presetIdx, modeIdx, pageIdx + 1)
                     );
+                    return;
                 }
-                catch (Exception ex)
-                {
-                    _manifest.AppendLine($"{presetName}\t{modeName}\t{page:D3}\t{_shell.Pages[page].Label}\tERROR: {ex.Message}");
-                }
+                Capture(stem, prefix, label);
                 RunCell(presetIdx, modeIdx, pageIdx + 1);
             }
         );
+    }
+
+    private void Capture(string stem, string prefix, string label)
+    {
+        ForceRepaint();
+        var file = Path.Combine(_outDir, stem + ".png");
+        try
+        {
+            var center = CaptureToPng(file);
+            _manifest.AppendLine($"{prefix}\t{label}\t{Path.GetFileName(file)}\tcenter=#{center}");
+        }
+        catch (Exception ex)
+        {
+            _manifest.AppendLine($"{prefix}\t{label}\tERROR: {ex.Message}");
+        }
+    }
+
+    // One state at a time: enter it, wait for the page to say it is there, settle, capture, then the next. A
+    // state that fails or never finishes entering is recorded as an error and the walk moves on.
+    private void RunState(ICaptureStates page, string[] states, int index, string stem, string prefix, string label, Action done)
+    {
+        if (index >= states.Length)
+        {
+            done();
+            return;
+        }
+
+        string state = states[index];
+        string stateLabel = $"{label} [{state}]";
+        Task entering;
+        try
+        {
+            entering = page.EnterAsync(state).WaitAsync(StateTimeout);
+        }
+        catch (Exception ex)
+        {
+            entering = Task.FromException(ex);
+        }
+
+        entering.ContinueWith(
+            t =>
+                MessageLoop.BeginInvoke(() =>
+                {
+                    if (t.Exception is { } failure)
+                    {
+                        _manifest.AppendLine($"{prefix}\t{stateLabel}\tERROR: {failure.GetBaseException().Message}");
+                        RunState(page, states, index + 1, stem, prefix, label, done);
+                        return;
+                    }
+                    ForceRepaint();
+                    ScheduleAfter(
+                        _settleMs,
+                        () =>
+                        {
+                            Capture($"{stem}__{Sanitize(state)}", prefix, stateLabel);
+                            RunState(page, states, index + 1, stem, prefix, label, done);
+                        }
+                    );
+                }),
+            TaskScheduler.Default
+        );
+    }
+
+    private static readonly TimeSpan StateTimeout = TimeSpan.FromSeconds(15);
+
+    private string[] SelectStates(IReadOnlyList<string> all) =>
+        _states.Length == 0 ? [.. all] : [.. all.Where(s => _states.Contains(s, StringComparer.OrdinalIgnoreCase))];
+
+    private static ICaptureStates? FindStates(Control control)
+    {
+        if (control is ICaptureStates states)
+            return states;
+        if (control is ContainerControl container)
+            foreach (var child in container.Children)
+                if (FindStates(child) is { } found)
+                    return found;
+        return null;
     }
 
     private void Finish()

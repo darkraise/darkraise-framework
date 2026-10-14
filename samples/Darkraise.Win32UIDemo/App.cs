@@ -22,6 +22,16 @@ public class App : DarkraiseApplication
         // DRUI_ZOOM_LEVEL=<n>: a capture of a zoomed page that leaves the developer's saved level alone.
         if (int.TryParse(Environment.GetEnvironmentVariable("DRUI_ZOOM_LEVEL"), out int zoomLevel))
             config.StartupZoomLevel = zoomLevel;
+        // DRUI_WINDOW_SIZE=<w>x<h>: a capture large enough for a page that needs the room, such as the editor's.
+        if (
+            Environment.GetEnvironmentVariable("DRUI_WINDOW_SIZE")?.Split('x') is [var w, var h]
+            && int.TryParse(w, out int width)
+            && int.TryParse(h, out int height)
+        )
+        {
+            config.WindowWidth = width;
+            config.WindowHeight = height;
+        }
         config.UseReflectionBootstrap = false;
         config.RootViewModelFactory = resolver => resolver.GetRequiredService<ShellViewModel>();
         DataTemplateBinder.RegisterAot<DemoFormViewModel, DemoFormView>();
