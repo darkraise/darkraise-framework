@@ -12,6 +12,8 @@
 
 **Execution:** inline — `claude --model sonnet --effort high` — 2 of 15 tasks are heavy (Tasks 2 and 4) and are delegated; the rest are self-implemented
 
+**Plan review:** 2026-10-14 — dr-superpowers:judge-opus — executability 16 / coherence 18 / coverage 14 / assumptions 13 (round 1)
+
 **Parallelism:** sequential — nearly every flag's gating passes through the one constructor in `ImageEditorWorkspace.cs` (spec's Execution strategy line)
 
 ## Global Constraints
@@ -36,7 +38,9 @@
 
 - `EditorFeatures` — public `[Flags] enum : long` in `src/Darkraise.Imaging.Editor/EditorFeatures.cs`, namespace `Darkraise.Imaging.Editor`, members exactly as Task 1 Step 3 gives them. A flag is on when `features.HasFlag(flag)`. Produced by Task 1, consumed by every later task.
 - `EditorFeatureMap` — internal static class, produced by Task 1: `IsEnabled(ToolId, EditorFeatures) : bool`, `IsEnabled(CommandId, EditorFeatures) : bool`, `IsPanelEnabled(string panelId, EditorFeatures) : bool`, `AnySelection(EditorFeatures) : bool`, `AnyPainting(EditorFeatures) : bool`, `AnyBrush(EditorFeatures) : bool`, `AnyTransform(EditorFeatures) : bool`, `NeedsInpaint(EditorFeatures) : bool`. Consumed by Tasks 3, 4, 5, 8, 9.
-- `FeatureExpectations` — internal static test helper in `tests/Darkraise.Imaging.Editor.Tests/FeatureExpectations.cs`, produced by Task 1: `Flags : EditorFeatures[]` (33, bit order), `OwnBit(flag)`, `Without(flag)`, `WithoutAny(params flags)`, `EveryFlag() : TheoryData<EditorFeatures>`, `ToolsOf(flag) : ToolId[]`, `CommandsOf(flag) : CommandId[]`, `RegisteredCommandsOf(flag) : CommandId[]`, `PanelsOf(flag) : string[]`, `BaselineTools`, `BaselineCommands`, `SharedPieces() : TheoryData<CommandId, EditorFeatures, EditorFeatures>`. Consumed by Tasks 4, 5, 8, 9.
+- `FeatureExpectations` — internal static test helper in `tests/Darkraise.Imaging.Editor.Tests/FeatureExpectations.cs`, produced by Task 1: `Flags : EditorFeatures[]` (33, bit order), `OwnBit(flag)`, `Without(flag)`, `WithoutAny(params flags)`, `EveryFlag() : TheoryData<EditorFeatures>`, `ToolsOf(flag) : ToolId[]`, `CommandsOf(flag) : CommandId[]`, `RegisteredCommandsOf(flag) : CommandId[]`, `PanelsOf(flag) : string[]`, `BaselineTools`, `BaselineCommands`, `SharedPieces() : TheoryData<CommandId, EditorFeatures, EditorFeatures>`. Consumed by Tasks 3, 4, 5, 8, 9.
+- The workspace constructor's local `features` (`var features = session.Features;` in `ImageEditorWorkspace.cs`) — produced by Task 2, used by Tasks 4, 5, 6, 7 and 9.
+- `LayerActions(Action<CommandId> Invoke, Func<CommandId, bool> CanExecute, Func<CommandId, bool>? IsAvailable = null)` — produced by Task 5.
 - `EditorSessionOptions.Features { get; init; } = EditorFeatures.None`, `ImageEditorSession.Features`, `ImageEditorWorkspace.Features` — public, produced by Task 2. `ShowDevelop` and `ShowsDevelop` no longer exist after Task 2.
 - `EditorMenuSource(CommandDispatcher Commands, Func<CommandId, string?> ShortcutText, EditorFeatures Features, Func<CommandId, bool>? IsChecked = null, Func<CommandId, string?>? CommandLabel = null)` — produced by Task 2, consumed by Tasks 8 and 12.
 - `EditorTestHost(Action<…SettingsStore>? seedSettings = null, EditorFeatures features = EditorFeatures.All)` — produced by Task 2 (the store type is `FakeEditorSettingsStore` until Task 10 renames it to `InMemoryEditorSettingsStore`); a test passes a lambda or a method taking `IEditorSettingsStore`, never the store's type name.
@@ -93,6 +97,11 @@ Decisions this plan adds to the approved spec. The owner has not seen them yet a
 12. **darkfoto's documents follow the menu move.** Task 12 also corrects the three `Layer ▸ Transform ▸` comments in `DistortPerspectiveCheck.cs`, `docs/shortcuts.md` and `docs/design/08-transforms-geometry.md`.
 13. **Register rows 2 to 5 stay `planned` until the branch is finished.** Task 15 only extends row 7's note with the menu-order warning; finishing decides `done` or `verify` from the acceptance cells.
 14. **README order.** The README leads with the minimal host, the baseline, the flag tables and the menu table, then an upgrading note, and the namespace table moves below them.
+15. **The `ShowDevelop` gate reads C# files only.** Spec §12 item 6 searches all of `src`, but spec §8 asks the README, which is under `src`, to record the removed switch by name. Tasks 2 and 15 search `--include=*.cs`.
+16. **The Layers panel follows its sub-flags.** Its footer buttons and right-click rows run the view-model directly, so Task 5 adds `LayerActions.IsAvailable` and leaves out the mask, group, clip and adjustment entries whose flag is off (plan review, 2026-10-14).
+17. **darkfoto's merge is checked before Task 1.** Task 1 Step 1 stops the plan while `fix/codec-comment` is unmerged, so execution never halts half-way at Task 12.
+
+Plan review, round 1 (2026-10-14): assumptions scored 13, in the borderline band. Decision: accepted without a second round, because the five Important findings are fixed above and the five remaining unverified assumptions each name the step that verifies them and what to report.
 
 ## Task index
 
@@ -138,9 +147,10 @@ Decisions this plan adds to the approved spec. The owner has not seen them yet a
 cd C:/Repositories/Personal/darkraise-framework
 git rev-parse --abbrev-ref HEAD
 git status --short
+git -C C:/Repositories/Personal/darkfoto branch --no-merged main --list fix/codec-comment
 ```
 
-Expected: the first command prints `feat/editor-features` and the second prints nothing. If either differs, stop and report it.
+Expected: the first command prints `feat/editor-features` and the other two print nothing. If either of the first two differs, stop and report it. If the third prints `fix/codec-comment`, darkfoto's finished branch is not merged into its `main` yet, and Task 12 cannot cut its branch: stop before any work and report "darkfoto's fix/codec-comment is not merged into main; the owner merges it before this plan starts". Do not merge it.
 
 - [ ] **Step 2: Write the failing tests**
 
@@ -1360,7 +1370,7 @@ Expected: a build failure, `'ToolSelection' does not contain a constructor that 
 In `src/Darkraise.Imaging.Editor/Tools/ToolSelection.cs`:
 
 - Add `using System.Collections.Immutable;` as the first line, followed by an empty line, above `namespace Darkraise.Imaging.Editor.Tools;`.
-- Replace the parameterless constructor (the four lines from `public ToolSelection()` to its closing brace) with:
+- Replace the parameterless constructor (the five lines from `public ToolSelection()` to its closing brace) with:
 
 ```csharp
     /// <summary>A selection with every tool.</summary>
@@ -1901,13 +1911,15 @@ git commit -m "feat(editor): gate commands and parts by features"
 **Files:**
 - Modify: `src/Darkraise.Imaging.Editor/PanelRegionView.cs`
 - Modify: `src/Darkraise.Imaging.Editor/PanelLayoutController.cs`
+- Modify: `src/Darkraise.Imaging.Editor/Panels/LayersPanelView.cs`
 - Modify: `src/Darkraise.Imaging.Editor/ImageEditorWorkspace.cs`
 - Modify: `tests/Darkraise.Imaging.Editor.Tests/PanelRegionTests.cs`
 - Modify: `tests/Darkraise.Imaging.Editor.Tests/FeatureGatingTests.cs`
+- Modify: `tests/Darkraise.Imaging.Editor.Tests/Panels/LayersPanelStripTests.cs`
 
 **Interfaces:**
-- Consumes: `EditorFeatureMap.IsPanelEnabled`, `FeatureExpectations.PanelsOf` and `Without`, `FeatureGatingTests.cs` (Contracts).
-- Produces: `PanelRegionView.Build(EditorFeatures features = EditorFeatures.All)`, `PanelRegionView.UpdatePaneVisibility(PanelRegion)` (Contracts).
+- Consumes: `EditorFeatureMap.IsPanelEnabled` and `IsEnabled(CommandId, EditorFeatures)`, `FeatureExpectations.PanelsOf` and `Without`, `FeatureGatingTests.cs`, the workspace constructor's local `features` (Contracts).
+- Produces: `PanelRegionView.Build(EditorFeatures features = EditorFeatures.All)`, `PanelRegionView.UpdatePaneVisibility(PanelRegion)`, `LayerActions.IsAvailable` (Contracts).
 
 **Items:** 2, 4
 
@@ -2047,10 +2059,94 @@ In `tests/Darkraise.Imaging.Editor.Tests/FeatureGatingTests.cs`:
     }
 ```
 
+In `tests/Darkraise.Imaging.Editor.Tests/Panels/LayersPanelStripTests.cs`, add these members as the last members of the class. They pin the Layers panel's own buttons and right-click rows, which run the view-model directly and so never pass through the dispatcher's filter:
+
+```csharp
+    private static string[] ContextRows(Harness h)
+    {
+        var tree = h.Host.Children.OfType<LayersTreeView>().Single();
+        return [.. tree.NodeContextMenu!(tree.Nodes[0])!.Items.Select(i => i.IsSeparator ? "-" : i.Text)];
+    }
+
+    [Fact]
+    public void WithOnlyTheLayersPanelCommands_TheFooterAndTheContextMenuLeaveTheRestOut()
+    {
+        var available = new HashSet<CommandId> { CommandId.NewLayer, CommandId.DuplicateLayer, CommandId.DeleteLayer };
+        using var h = Build(new LayerActions(_ => { }, _ => true, available.Contains), Row(1u));
+
+        Assert.Equal(2, LayersPanelView.FooterButtonsForTest(h.Host).Count);
+        Assert.Equal(["New Layer", "Duplicate Layer", "-", "Rename…", "-", "Delete Layer"], ContextRows(h));
+    }
+
+    [Fact]
+    public void WithTheMaskCommands_TheirButtonAndRowsJoin_AndTheGroupRowsStayOut()
+    {
+        var available = new HashSet<CommandId>
+        {
+            CommandId.NewLayer,
+            CommandId.DuplicateLayer,
+            CommandId.DeleteLayer,
+            CommandId.AddLayerMaskRevealAll,
+            CommandId.ToggleLayerMaskEnabled,
+            CommandId.DeleteLayerMask,
+        };
+        using var h = Build(new LayerActions(_ => { }, _ => true, available.Contains), Row(1u));
+
+        Assert.Equal(3, LayersPanelView.FooterButtonsForTest(h.Host).Count);
+        Assert.Equal(
+            [
+                "New Layer",
+                "Duplicate Layer",
+                "-",
+                "Rename…",
+                "-",
+                "Add Layer Mask",
+                "Enable Layer Mask",
+                "Delete Layer Mask",
+                "-",
+                "Delete Layer",
+            ],
+            ContextRows(h)
+        );
+    }
+
+    [Fact]
+    public void WithTheGroupAndClipCommands_TheirRowsShareOneSeparatorBlock()
+    {
+        var available = new HashSet<CommandId>
+        {
+            CommandId.NewLayer,
+            CommandId.DuplicateLayer,
+            CommandId.DeleteLayer,
+            CommandId.GroupLayers,
+            CommandId.UngroupLayers,
+            CommandId.ClipToBelow,
+        };
+        using var h = Build(new LayerActions(_ => { }, _ => true, available.Contains), Row(1u));
+
+        Assert.Equal(3, LayersPanelView.FooterButtonsForTest(h.Host).Count);
+        Assert.Equal(
+            [
+                "New Layer",
+                "Duplicate Layer",
+                "-",
+                "Rename…",
+                "-",
+                "Group Layers",
+                "Ungroup Layers",
+                "Clip to Layer Below",
+                "-",
+                "Delete Layer",
+            ],
+            ContextRows(h)
+        );
+    }
+```
+
 - [ ] **Step 2: Run the tests to verify they fail**
 
 Run: `tools/test.sh --project editor PanelRegionTests`
-Expected: a build failure, `cannot convert from 'Darkraise.Imaging.Editor.EditorFeatures' to 'bool'`.
+Expected: a build failure whose errors include `cannot convert from 'Darkraise.Imaging.Editor.EditorFeatures' to 'bool'` and `'LayerActions' does not contain a constructor that takes 3 arguments`.
 
 - [ ] **Step 3: Build the column from the features**
 
@@ -2152,7 +2248,112 @@ In `src/Darkraise.Imaging.Editor/PanelRegionView.cs`, replace everything from th
 
 In `src/Darkraise.Imaging.Editor/PanelLayoutController.cs`, in `ApplyViewMode`, add `PanelRegionView.UpdatePaneVisibility(region);` as a new last statement, directly below `region.AdjustmentsGroup.Visible = !develop;`.
 
-- [ ] **Step 4: Attach each panel only with its flag**
+- [ ] **Step 4: Leave out the Layers panel's rows for commands the session lacks**
+
+The Layers panel's footer buttons run commands, and its right-click rows call the view-model directly, so neither is stopped by the dispatcher's filter. In `src/Darkraise.Imaging.Editor/Panels/LayersPanelView.cs`:
+
+- Replace the line `public sealed record LayerActions(Action<CommandId> Invoke, Func<CommandId, bool> CanExecute);` with (the summary above it stays):
+
+```csharp
+/// <param name="Invoke">Runs a command.</param>
+/// <param name="CanExecute">Whether a command can run now, which greys its button.</param>
+/// <param name="IsAvailable">
+/// Whether the session has a command at all. A footer button or a right-click row whose command it lacks is
+/// left out. Null means every command.
+/// </param>
+public sealed record LayerActions(
+    Action<CommandId> Invoke,
+    Func<CommandId, bool> CanExecute,
+    Func<CommandId, bool>? IsAvailable = null
+)
+{
+    internal bool Has(CommandId command) => IsAvailable?.Invoke(command) ?? true;
+}
+```
+
+- In the nested class `Attachment`, add the field `private readonly LayerActions? _actions;` directly below `private readonly LayersPanelViewModel _model;`, and in its constructor add `_actions = actions;` directly below `_model = model;`.
+- In `BuildFooter`, replace `Run(IconKind.SquareDashed, "Add Layer Mask", CommandId.AddLayerMaskRevealAll);` with:
+
+```csharp
+            if (actions.Has(CommandId.AddLayerMaskRevealAll))
+                Run(IconKind.SquareDashed, "Add Layer Mask", CommandId.AddLayerMaskRevealAll);
+```
+
+- In `BuildFooter`, add the line `if (AdjustmentItems.Any(i => actions.Has(i.Id)))` directly above the line `adjustment = Add(`, so the whole `adjustment = Add(…);` statement becomes its body.
+- In `BuildFooter`, replace `Run(IconKind.FolderPlus, "Group Layers", CommandId.GroupLayers);` with:
+
+```csharp
+            if (actions.Has(CommandId.GroupLayers))
+                Run(IconKind.FolderPlus, "Group Layers", CommandId.GroupLayers);
+```
+
+- In `BuildContextMenu`, replace everything from the line that starts `menu.Items.Add(Row("Group Layers",` up to and including the line `menu.Items.Add(MenuItem.Separator());` that stands directly above `var delete = Row(` with:
+
+```csharp
+            bool Has(CommandId command) => _actions?.Has(command) ?? true;
+
+            if (Has(CommandId.GroupLayers))
+            {
+                menu.Items.Add(
+                    Row("Group Layers", hasSelection, () => _ = _model.GroupSelectedAsync(CancellationToken.None))
+                );
+                // Ungroup names ONE group rather than acting on the selection, so it follows the clicked
+                // row: enabled only where that row is a group.
+                menu.Items.Add(
+                    Row(
+                        "Ungroup Layers",
+                        row?.Info.IsGroup == true,
+                        () =>
+                        {
+                            if (clicked is { } group)
+                                _ = _model.UngroupAsync(group, CancellationToken.None);
+                        }
+                    )
+                );
+            }
+            if (Has(CommandId.ClipToBelow))
+                menu.Items.Add(
+                    Row("Clip to Layer Below", hasSelection, () => _ = _model.ToggleClipToBelowAsync(CancellationToken.None))
+                );
+            if (Has(CommandId.GroupLayers) || Has(CommandId.ClipToBelow))
+                menu.Items.Add(MenuItem.Separator());
+            if (Has(CommandId.AddLayerMaskRevealAll))
+            {
+                // Deliberately shorter than the Layer menu's mask submenu: Apply, From Selection, Hide All
+                // and Link/Unlink stay on the menu bar only, so this stays a shortcut rather than a copy.
+                menu.Items.Add(
+                    Row(
+                        "Add Layer Mask",
+                        firstSelectedRow is { Info.HasMask: false },
+                        () => _ = _model.AddMaskAsync(new MaskInitialContent.RevealAll(), CancellationToken.None)
+                    )
+                );
+                menu.Items.Add(
+                    Row(
+                        // Mirrors ShellWindowBuilder.RefreshMaskMenuRows' own ternary exactly, including its
+                        // null default: no first-selected row reads the same as MaskEnabled == false, so an
+                        // empty selection shows "Enable Layer Mask" rather than flipping to "Disable" on null.
+                        firstSelectedRow is { Info.MaskEnabled: true }
+                            ? "Disable Layer Mask"
+                            : "Enable Layer Mask",
+                        firstSelectedRow is { Info.HasMask: true },
+                        () => _ = _model.ToggleMaskEnabledAsync(CancellationToken.None)
+                    )
+                );
+                menu.Items.Add(
+                    Row(
+                        "Delete Layer Mask",
+                        firstSelectedRow is { Info.HasMask: true },
+                        () => _ = _model.DeleteMaskAsync(CancellationToken.None)
+                    )
+                );
+                menu.Items.Add(MenuItem.Separator());
+            }
+```
+
+The separator above `Rename…`, the one below it, and the `Delete Layer` row stay as they are.
+
+- [ ] **Step 5: Attach each panel only with its flag**
 
 In `src/Darkraise.Imaging.Editor/ImageEditorWorkspace.cs`, inside the constructor (keep every comment that stands above the replaced text):
 
@@ -2214,24 +2415,28 @@ with
                             layersViewAttachment = LayersPanelView.Attach(
                                 panels.LayersHost,
                                 layersModel,
-                                new LayerActions(id => _ = commands.InvokeAsync(id), commands.CanExecute)
+                                new LayerActions(
+                                    id => _ = commands.InvokeAsync(id),
+                                    commands.CanExecute,
+                                    id => EditorFeatureMap.IsEnabled(id, features)
+                                )
                             );
 ```
 
 - Replace `if (incoming is not null && !historyDetached)` with `if (incoming is not null && !historyDetached && features.HasFlag(EditorFeatures.HistoryPanel))`.
 - Replace `if (incoming is not null && !propertiesDetached)` with `if (incoming is not null && !propertiesDetached && features.HasFlag(EditorFeatures.AdjustmentLayers))`.
 
-- [ ] **Step 5: Run the tests to verify they pass**
+- [ ] **Step 6: Run the tests to verify they pass**
 
-Run: `csharpier format src/Darkraise.Imaging.Editor/PanelRegionView.cs src/Darkraise.Imaging.Editor/PanelLayoutController.cs src/Darkraise.Imaging.Editor/ImageEditorWorkspace.cs tests/Darkraise.Imaging.Editor.Tests/PanelRegionTests.cs tests/Darkraise.Imaging.Editor.Tests/FeatureGatingTests.cs`
-Run: `tools/test.sh --project editor PanelRegionTests`, then `tools/test.sh --project editor FeatureGatingTests`, then `tools/test.sh --project editor HiddenDevelopTests`
+Run: `csharpier format src/Darkraise.Imaging.Editor/PanelRegionView.cs src/Darkraise.Imaging.Editor/PanelLayoutController.cs src/Darkraise.Imaging.Editor/Panels/LayersPanelView.cs src/Darkraise.Imaging.Editor/ImageEditorWorkspace.cs tests/Darkraise.Imaging.Editor.Tests/PanelRegionTests.cs tests/Darkraise.Imaging.Editor.Tests/FeatureGatingTests.cs tests/Darkraise.Imaging.Editor.Tests/Panels/LayersPanelStripTests.cs`
+Run: `tools/test.sh --project editor PanelRegionTests`, then `tools/test.sh --project editor FeatureGatingTests`, then `tools/test.sh --project editor HiddenDevelopTests`, then `tools/test.sh --project editor LayersPanel`
 Expected: each run passes with no failed test.
 Then run the whole editor suite (Global Constraints). Expected: no failed test.
 
-- [ ] **Step 6: Commit**
+- [ ] **Step 7: Commit**
 
 ```bash
-git add src/Darkraise.Imaging.Editor/PanelRegionView.cs src/Darkraise.Imaging.Editor/PanelLayoutController.cs src/Darkraise.Imaging.Editor/ImageEditorWorkspace.cs tests/Darkraise.Imaging.Editor.Tests/PanelRegionTests.cs tests/Darkraise.Imaging.Editor.Tests/FeatureGatingTests.cs
+git add src/Darkraise.Imaging.Editor/PanelRegionView.cs src/Darkraise.Imaging.Editor/PanelLayoutController.cs src/Darkraise.Imaging.Editor/Panels/LayersPanelView.cs src/Darkraise.Imaging.Editor/ImageEditorWorkspace.cs tests/Darkraise.Imaging.Editor.Tests/PanelRegionTests.cs tests/Darkraise.Imaging.Editor.Tests/FeatureGatingTests.cs tests/Darkraise.Imaging.Editor.Tests/Panels/LayersPanelStripTests.cs
 git commit -m "feat(editor): build the panel column from features"
 ```
 
@@ -3288,6 +3493,7 @@ Create `tests/Darkraise.Imaging.Editor.Tests/HostingHelpersTests.cs`. The tests 
 
 ```csharp
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
 using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests;
@@ -3308,8 +3514,10 @@ public sealed class HostingHelpersTests
         Assert.NotNull(host.ReportError);
         Assert.NotNull(host.ReportWarning);
         Assert.NotNull(host.PickExportPath);
-        Assert.NotNull(host.PerformLayout);
-        Assert.NotNull(host.Post);
+        Assert.Same(window, host.PerformLayout.Target);
+        Assert.Equal(nameof(Window.PerformLayout), host.PerformLayout.Method.Name);
+        Assert.Equal(typeof(MessageLoop), host.Post.Method.DeclaringType);
+        Assert.Equal(nameof(MessageLoop.BeginInvoke), host.Post.Method.Name);
         Assert.Null(host.FocusedControl());
         Assert.False(host.IsModalOpen());
     }
@@ -3627,7 +3835,7 @@ git checkout -b feat/editor-features
 In `tests/Darkfoto.App.Tests/Shell/MenuBarTests.cs`:
 
 - Rename the test `TopLevelMenus_AreTheNineDocTwelveNames_InOrder` to `TopLevelMenus_AreTheEightNames_InOrder`, and in its body replace `["File", "Edit", "Image", "Layer", "Select", "Filter", "View", "Window", "Help"],` with `["File", "Edit", "Image", "Layer", "Select", "View", "Window", "Help"],`.
-- Delete the whole test `FilterMenu_FirstRow_IsPresentButUnbound` (its `[Fact]` line, its seven lines, and the empty line below it).
+- Delete the whole test `FilterMenu_FirstRow_IsPresentButUnbound` (its `[Fact]` line, the six lines of the method, and the empty line below it).
 
 In `tests/Darkfoto.App.Tests/Shell/ShellWindowBuilderTests.cs`, replace the whole test `DistortAndPerspective_SitAboveTheRotateRowsInLayerTransform` (from its `[Fact]` line to its closing brace) with:
 
@@ -3724,12 +3932,12 @@ Run this as a background task (the build can outlast a foreground command's ten-
 
 ```bash
 cd C:/Repositories/Personal/darkfoto
-timeout 1500 dotnet build darkfoto.sln -c Release -v q -nologo 2>&1 | grep -E ": (error|warning) " | grep -vE "[\\/]src[\\/]Darkraise(\.Win32UI|\.WpfEx)?[\\/]" | awk '!s[$0]++'
+timeout 1500 dotnet build darkfoto.sln -c Release -v q -nologo 2>&1 | grep -E ": error " | awk '!s[$0]++'
 echo "build filter done"
 dotnet build-server shutdown
 ```
 
-Expected: nothing is printed above the line `build filter done`. An error that names a member this plan removed or changed (`ShowDevelop`, `ShowsDevelop`, `EditorMenuSource`, `FakeEditorSettingsStore`, `includeDevelop`) in a darkfoto file this task does not list is a reader the plan missed: stop and report the file, the line and the error; do not guess at a fix.
+Expected: no error line is printed above the line `build filter done` (the pipeline shows errors only; darkfoto's existing warnings are not this task's). An error that names a member this plan removed or changed (`ShowDevelop`, `ShowsDevelop`, `EditorMenuSource`, `FakeEditorSettingsStore`, `includeDevelop`) in a darkfoto file this task does not list is a reader the plan missed: stop and report the file, the line and the error; do not guess at a fix.
 
 - [ ] **Step 6: Run the App suite, one namespace per process**
 
