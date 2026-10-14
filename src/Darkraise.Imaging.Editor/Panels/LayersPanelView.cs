@@ -589,9 +589,9 @@ public static class LayersPanelView
             return (strip, opacity, opacityRow.Value!, blend);
         }
 
-        // Short on purpose: the panel column is about 270 px, and the blend mode beside them needs about
-        // 100 px to show a name rather than its first letters. "100%" fits a 52 px field.
-        private const int OpacitySliderWidth = 60;
+        // Short on purpose: the panel inset and the opacity row's gap take 16 px, and the slider gives them
+        // back so the blend list keeps about 100 px. "100%" fits a 52 px field.
+        private const int OpacitySliderWidth = 44;
         private const int OpacityFieldWidth = 52;
 
         private static readonly (string Label, CommandId Id)[] AdjustmentItems =
