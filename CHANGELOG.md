@@ -296,8 +296,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `{AppName}.config` in the working directory is read as the starting settings and never changed; pass
   `filePath: $"{AppDomain.CurrentDomain.FriendlyName}.config"` to keep the old location. A file that fails to parse is
   copied to `{path}.corrupt-<UTC timestamp>` before defaults replace it.
-- `Darkraise.Win32UI`: `Slider` paints its track one visible step above a raised, recessed or overlay host instead of in
-  `SurfaceSunken`, which matched a sidebar's own colour; on the page it is unchanged.
+- `Darkraise.Win32UI`: `Slider` paints its track one visible step above its host instead of in `SurfaceSunken`, which
+  matched a sidebar's own colour and nearly vanished on a dark page (1.05:1 against `Background`).
 - `Darkraise.Imaging.Editor` visual pass: every option strip names its tool and is empty in Develop, the strips
   fit beside the Layers|Develop switcher at 1,800 px, the four scrolling dialogs are as tall as their rows, colour
   fields are pickers that never open blank, Rotate Canvas pairs a dial with its number, dialog numbers carry their
@@ -317,6 +317,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `Darkraise.Win32UI`: a `ColorPicker` swatch the colour of its host is outlined in `ForegroundSubtle`, so a disabled
+  white swatch on a light dialog no longer disappears into the card.
+- `Darkraise.Imaging.Editor`: the gradient strip's swatch follows Reverse and shows keyboard focus; the Shapes strip
+  disables its Fill and Stroke pickers while their check boxes are off, as the dialogs do.
 - `Darkraise.Win32UI`: a `ModalDialog` measured before it had a size reordered its close button while the pass was
   enumerating its children, which threw "Collection was modified" when a `ColorPicker` was built during the first
   measure; the close button now stays last as children are added.
