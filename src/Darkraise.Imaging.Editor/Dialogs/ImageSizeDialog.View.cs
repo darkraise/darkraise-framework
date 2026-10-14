@@ -207,8 +207,9 @@ public static partial class ImageSizeDialog
         // hit-tested PAST the card, beneath a footer that is a later sibling and therefore wins the hit
         // test. Nine rows exceed the cap in the region the shell leaves this dialog at ordinary window
         // sizes, which put "Resample image" and the filter combo it governs out of reach of both mouse
-        // and keyboard. A scroll viewport fills the capped height instead of overflowing it.
-        var viewport = new ScrollViewer();
+        // and keyboard. A scroll viewport scrolls the capped height instead of overflowing it, and
+        // HugContent keeps it as short as its rows when they fit, rather than filling the window.
+        var viewport = new ScrollViewer { HugContent = true };
         viewport.Add(body);
         dialog.Content = viewport;
 

@@ -210,8 +210,9 @@ public static partial class NewDocumentDialog
         FormLayout.Apply(body);
         // Mirrors ImageSizeDialog's own fix for the same defect: ModalDialog caps its card height but
         // leaves ClipChildren false, so a body taller than the cap is arranged and hit-tested past the
-        // card, under the footer. Ten rows is enough to hit that at ordinary window sizes.
-        var viewport = new ScrollViewer();
+        // card, under the footer. Ten rows is enough to hit that at ordinary window sizes. HugContent
+        // keeps the card as short as its rows when they fit.
+        var viewport = new ScrollViewer { HugContent = true };
         viewport.Add(body);
         dialog.Content = viewport;
 
