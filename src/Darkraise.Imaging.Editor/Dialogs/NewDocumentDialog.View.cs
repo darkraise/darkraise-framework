@@ -111,7 +111,7 @@ public static partial class NewDocumentDialog
         var backgroundCombo = new ComboBox { Name = "background" };
         foreach (var (_, label) in BackgroundLabels)
             backgroundCombo.Items.Add(label);
-        var backgroundHex = new TextBox { Name = "backgroundHex", Width = 100 };
+        var backgroundColor = new ColorPicker { Name = "backgroundColor", Value = new Color(0xFF, 0xFF, 0xFF) };
 
         var messageLabel = new Label
         {
@@ -123,15 +123,15 @@ public static partial class NewDocumentDialog
         var cancelButton = new Button { Text = "Cancel" };
         var okButton = new Button { Text = "OK", Variant = ButtonVariant.Primary };
 
-        // The hex field only ever reflects vm.Background when its Kind is already Custom — while White
-        // or Transparent is selected, vm.Background.ColorBgra is meaningless (both are always 0) so the
-        // box is left showing whatever custom colour was last chosen instead of decoding that zero.
-        void SyncBackgroundHex()
+        // The picker only ever reflects vm.Background when its Kind is already Custom — while White or
+        // Transparent is selected, vm.Background.ColorBgra is meaningless (both are always 0), so the
+        // picker keeps the custom colour last chosen, disabled, instead of decoding that zero.
+        void SyncBackgroundColor()
         {
             bool custom = vm.Background.Kind == BackgroundFillKind.Color;
-            backgroundHex.Enabled = custom;
+            backgroundColor.Disabled = !custom;
             if (custom)
-                backgroundHex.Text = ColorMath.ToHex(DecomposeBackgroundColor(vm.Background.ColorBgra));
+                backgroundColor.Value = DecomposeBackgroundColor(vm.Background.ColorBgra);
         }
 
         void SyncFields()
@@ -147,7 +147,7 @@ public static partial class NewDocumentDialog
             depthCombo.SelectedIndex = Array.FindIndex(DepthLabels, x => x.Depth == vm.Depth);
             profileCombo.SelectedIndex = vm.Profiles.IndexOf(vm.Profile);
             backgroundCombo.SelectedIndex = Array.FindIndex(BackgroundLabels, x => x.Kind == vm.Background.Kind);
-            SyncBackgroundHex();
+            SyncBackgroundColor();
             // A preset is a one-shot action, not a persisted current choice — NewDocumentViewModel keeps
             // no "which preset" state, so nothing here would ever un-apply this snap-back correctly if it
             // tried to remember one instead.
@@ -187,15 +187,11 @@ public static partial class NewDocumentDialog
                     : BackgroundFill.Color(ComposeBackgroundColor(0xFF, 0xFF, 0xFF)),
             };
         };
-        void CommitBackgroundHex()
+        backgroundColor.ValueChanged += c =>
         {
-            if (ColorMath.NormalizeHex(backgroundHex.Text) is { } normalized && ColorMath.HexToColor(normalized) is { } color)
-                vm.Background = BackgroundFill.Color(ComposeBackgroundColor(color.R, color.G, color.B));
-            else
-                SyncBackgroundHex(); // rejected edit: revert the box rather than leave garbage showing
-        }
-        backgroundHex.Submitted += CommitBackgroundHex;
-        backgroundHex.FocusLost += CommitBackgroundHex;
+            if (vm.Background.Kind == BackgroundFillKind.Color)
+                vm.Background = BackgroundFill.Color(ComposeBackgroundColor(c.R, c.G, c.B));
+        };
 
         var body = new Panel { Layout = new StackLayout(Orientation.Vertical, ThemeManager.Current.SpacingMd) };
         body.Add(new Field { Label = "Preset", Input = presetCombo });
@@ -205,7 +201,7 @@ public static partial class NewDocumentDialog
         body.Add(new Field { Label = "Color profile", Input = profileCombo });
         body.Add(new Field { Input = loadIccButton });
         body.Add(new Field { Label = "Background", Input = backgroundCombo });
-        body.Add(new Field { Label = "Custom color", Input = backgroundHex });
+        body.Add(new Field { Label = "Custom color", Input = backgroundColor });
         body.Add(new Field { Input = messageLabel });
         FormLayout.Apply(body);
         // Mirrors ImageSizeDialog's own fix for the same defect: ModalDialog caps its card height but
@@ -240,8 +236,6 @@ public static partial class NewDocumentDialog
         {
             reg.Dispose();
             vm.PropertyChanged -= OnViewModelChanged;
-            backgroundHex.Submitted -= CommitBackgroundHex;
-            backgroundHex.FocusLost -= CommitBackgroundHex;
             host.Remove(dialog); // one-shot: drop the overlay from the host's tree, disposing its subtree.
             tcs.TrySetResult(captured);
         };
