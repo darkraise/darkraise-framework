@@ -3,6 +3,7 @@ using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.LayoutPrimitives;
+using Darkraise.Win32UI.Theming;
 using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests.Panels;
@@ -26,6 +27,25 @@ public sealed class DevelopPanelViewPresetsTests : IDisposable
     private readonly List<string> _reported = [];
 
     public DevelopPanelViewPresetsTests() => _store = new DevelopPresetStore(_root);
+
+    [Fact]
+    public void AnEmptyPresetListSaysSoAndTheListReturnsWithItsFirstRow()
+    {
+        var (host, _, _, presets, attachment) = Attach();
+        using var attached = attachment;
+        var list = DevelopPanelView.PresetListForTest(host);
+        var empty = DevelopPanelView.PresetEmptyForTest(host);
+
+        Assert.False(list.Visible);
+        Assert.True(empty.Visible);
+        Assert.Equal(DevelopPanelView.PresetEmptyText, empty.Text);
+        Assert.Equal(ThemeColor.Muted, empty.TextColor);
+
+        presets.SaveCurrentAs("Mine", DevelopPresetGroups.Tone);
+
+        Assert.True(list.Visible);
+        Assert.False(empty.Visible);
+    }
 
     public void Dispose()
     {

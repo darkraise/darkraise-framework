@@ -62,6 +62,8 @@ public static class DevelopPanelView
     private const string PresetsCaption = "Presets";
     private const string PresetListName = "PresetList";
     private const string PresetNoticeName = "PresetNotice";
+    private const string PresetEmptyName = "PresetEmpty";
+    internal const string PresetEmptyText = "No presets yet.";
 
     /// <summary>Tall enough to read as a list rather than a sliver on a profile with no presets in it:
     /// an unsized <see cref="ListBox"/> measures its own (possibly zero) rows.</summary>
@@ -446,6 +448,8 @@ public static class DevelopPanelView
     /// label is how "nothing to say" is rendered, so a test can assert on both states.</summary>
     internal static Label PresetNoticeForTest(Panel host) => Descendants<Label>(host).Single(l => l.Name == PresetNoticeName);
 
+    internal static Label PresetEmptyForTest(Panel host) => Descendants<Label>(host).Single(l => l.Name == PresetEmptyName);
+
     internal static ControlRow RowForTest(Panel host, string label) =>
         Descendants<ControlRow>(host).Single(r => r.Name == "row:" + label);
 
@@ -521,6 +525,7 @@ public static class DevelopPanelView
         private readonly DevelopPresetsViewModel _presets;
         private readonly StackPanel _root;
         private readonly ListBox _presetList;
+        private readonly Label _presetEmpty;
         private readonly Label _presetNotice;
         private readonly PropertyChangedEventHandler _onModelChanged;
         private readonly PropertyChangedEventHandler _onPresetsChanged;
@@ -564,6 +569,16 @@ public static class DevelopPanelView
             _root.Add(Caption(PresetsCaption));
             _presetList = BuildPresetList();
             _root.Add(_presetList);
+            // In place of the list while it has no rows: an empty list box reads as a blank panel rather
+            // than as nothing saved yet.
+            _presetEmpty = new Label
+            {
+                Name = PresetEmptyName,
+                Text = PresetEmptyText,
+                FontSizeKind = FontSize.Sm,
+                TextColor = ThemeColor.Muted,
+            };
+            _root.Add(_presetEmpty);
             _presetNotice = new Label
             {
                 Name = PresetNoticeName,
@@ -781,6 +796,9 @@ public static class DevelopPanelView
             foreach (var preset in _presets.Presets)
                 _presetList.Items.Add(preset.Name);
             _presetList.RefreshItems();
+            bool anyPreset = _presetList.Items.Count > 0;
+            _presetList.Visible = anyPreset;
+            _presetEmpty.Visible = !anyPreset;
 
             // Hidden rather than blank when there is nothing to say: an empty line still takes the
             // group's gap, which reads as a missing message rather than as no message.
