@@ -296,7 +296,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `{AppName}.config` in the working directory is read as the starting settings and never changed; pass
   `filePath: $"{AppDomain.CurrentDomain.FriendlyName}.config"` to keep the old location. A file that fails to parse is
   copied to `{path}.corrupt-<UTC timestamp>` before defaults replace it.
-- `Slider` paints its track one visible step above a raised, recessed or overlay host instead of in
+- `Darkraise.Win32UI`: `Slider` paints its track one visible step above a raised, recessed or overlay host instead of in
   `SurfaceSunken`, which matched a sidebar's own colour; on the page it is unchanged.
 - `Darkraise.Imaging.Editor` visual pass: every option strip names its tool and is empty in Develop, the strips
   fit beside the Layers|Develop switcher at 1,800 px, the four scrolling dialogs are as tall as their rows, colour
@@ -317,6 +317,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `Darkraise.Win32UI`: a `ModalDialog` measured before it had a size reordered its close button while the pass was
+  enumerating its children, which threw "Collection was modified" when a `ColorPicker` was built during the first
+  measure; the close button now stays last as children are added.
 - `Darkraise.Win32UI`: a control on an overlay surface shows a pressed fill again in light mode. Eleven of the
   twelve built-in light palettes author `BorderHover` equal to `Surface3`, so the press fill matched the hover
   fill; where `BorderHover` is not a visible step past `Surface3` the press now continues the surface ladder by
