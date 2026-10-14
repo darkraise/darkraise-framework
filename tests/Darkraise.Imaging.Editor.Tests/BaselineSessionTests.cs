@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Tools;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Win32UI.Controls;
 using Xunit;
 
@@ -63,5 +64,59 @@ public sealed class BaselineSessionTests
         h.Session.Dispose();
 
         Assert.Equal("Ctrl+Shift+B", h.Settings.Current.Shortcuts[nameof(CommandId.ToolBrush)]);
+    }
+
+    [Fact]
+    public async Task WithNoFeatures_ADocumentOpensCropsUndoesPastesAndFlattens()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var h = new EditorTestHost(features: EditorFeatures.None);
+        var workspace = h.AddWorkspace();
+
+        Assert.Equal(4, workspace.Rail.Slots.Count);
+        Assert.False(workspace.Panels.Pane.Visible);
+        Assert.False(workspace.RulerTop.Visible);
+        Assert.False(workspace.RulerLeft.Visible);
+        Assert.Equal(["Edit", "Image", "View"], EditorMenus.Build(workspace, _ => null).Select(m => m.Text));
+
+        var document = await h.OpenAsync(MinimalHostTests.Fixture());
+        var original = new SizeI(256, 256);
+        Assert.Equal(original, document.Surface.CanvasSize);
+
+        Assert.True(workspace.TryHandleKey(KeyChord.Parse("C")));
+        await workspace.Shortcuts.LastInvocation!;
+        var crop = Assert.IsType<CropToolController>(workspace.Tools.Active);
+        var from = document.View.DocumentToScreen(new PointD(64, 64));
+        var to = document.View.DocumentToScreen(new PointD(192, 160));
+        int toX = (int)Math.Round(to.X);
+        int toY = (int)Math.Round(to.Y);
+        workspace.Canvas.HandleMouseDown(MouseButton.Left, (int)Math.Round(from.X), (int)Math.Round(from.Y));
+        workspace.Canvas.HandleMouseMove(toX, toY);
+        workspace.Canvas.HandleMouseUp(MouseButton.Left, toX, toY);
+        Assert.True(workspace.Canvas.HandleKeyDown(0x0D));
+        await crop.LastOperation;
+        for (int i = 0; i < 200 && document.Surface.CanvasSize == original; i++)
+            await Task.Delay(25, ct);
+        var cropped = document.Surface.CanvasSize;
+        Assert.True(
+            cropped.Width < original.Width && cropped.Height < original.Height,
+            $"the crop left the canvas at {cropped.Width} x {cropped.Height}"
+        );
+
+        await workspace.Commands.InvokeAsync(CommandId.Undo);
+        for (int i = 0; i < 200 && document.Surface.CanvasSize != original; i++)
+            await Task.Delay(25, ct);
+        Assert.Equal(original, document.Surface.CanvasSize);
+
+        h.ClipboardTransport.Paths = [MinimalHostTests.Fixture()];
+        await workspace.Commands.InvokeAsync(CommandId.Paste);
+        for (int i = 0; i < 200 && workspace.LayersModelForTest!.Rows.Count < 2; i++)
+            await Task.Delay(25, ct);
+        Assert.Equal(2, workspace.LayersModelForTest!.Rows.Count);
+
+        var flattened = await document.Surface.Export.FlattenToRgba8Async(ct);
+        Assert.Equal(original, flattened.Size);
+        Assert.Equal(256 * 256 * 4, flattened.Rgba.Length);
+        Assert.Empty(h.Errors);
     }
 }
