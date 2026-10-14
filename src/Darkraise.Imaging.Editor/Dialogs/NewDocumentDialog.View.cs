@@ -77,23 +77,25 @@ public static partial class NewDocumentDialog
         var widthInput = new ValueField(ValueFormat.Plain)
         {
             Name = "width",
+            ShowStepper = true,
             Min = 1,
             Width = 96,
         };
         var heightInput = new ValueField(ValueFormat.Plain)
         {
             Name = "height",
+            ShowStepper = true,
             Min = 1,
             Width = 96,
         };
         var unitCombo = new ComboBox { Name = "unit", Width = 120 };
         foreach (var (_, label) in UnitLabels)
             unitCombo.Items.Add(label);
-        var ppiInput = new ValueField(new ValueFormat("PPI"))
+        var ppiInput = new ValueField(new ValueFormat("PPI"), fill: true)
         {
             Name = "ppi",
+            ShowStepper = true,
             Min = 1,
-            Width = 96,
         };
 
         var depthCombo = new ComboBox { Name = "depth" };

@@ -60,12 +60,14 @@ public static partial class ImageSizeDialog
         var pixelWidthInput = new ValueField(ValueFormat.Pixels)
         {
             Name = "widthPx",
+            ShowStepper = true,
             Min = 1,
             Width = 96,
         };
         var pixelHeightInput = new ValueField(ValueFormat.Pixels)
         {
             Name = "heightPx",
+            ShowStepper = true,
             Min = 1,
             Width = 96,
         };
@@ -85,20 +87,22 @@ public static partial class ImageSizeDialog
         var widthPhysicalInput = new ValueField(new ValueFormat("", 2))
         {
             Name = "widthPhysical",
+            ShowStepper = true,
             Min = 0.01,
-            Width = 80,
+            Width = 96,
         };
         var heightPhysicalInput = new ValueField(new ValueFormat("", 2))
         {
             Name = "heightPhysical",
+            ShowStepper = true,
             Min = 0.01,
-            Width = 80,
+            Width = 96,
         };
-        var ppiInput = new ValueField(new ValueFormat("PPI", 0))
+        var ppiInput = new ValueField(new ValueFormat("PPI", 0), fill: true)
         {
             Name = "ppi",
+            ShowStepper = true,
             Min = 1,
-            Width = 96,
         };
         var resampleCheckbox = new CheckBox { Text = "Resample image" };
 
