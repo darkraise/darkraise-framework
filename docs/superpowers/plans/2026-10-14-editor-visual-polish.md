@@ -12,6 +12,8 @@
 
 **Execution:** subagent — `claude --model sonnet --effort high` — the repository's CLAUDE.md runs plans subagent-driven (`/next-phase`); no task is heavy (Assumptions explains the majority-rule warning).
 
+**Plan review:** 2026-10-14 — dr-superpowers:judge-opus — executability 17 / coherence 17 / coverage 18 / assumptions 16 (round 1)
+
 **Parallelism:** sequential — the spec's execution strategy: the dialog tasks build on the `ValueField` change, and the strip tasks edit one file in turn.
 
 ## Global Constraints
@@ -44,6 +46,8 @@
 - **Rotate Canvas names:** `AngleSlider { Name = "angleDial" }` and `ValueField { Name = "angle" }` (Task 6, consumed by darkfoto in Task 15). The dialog's `Content` stays the `Field`; its `Input` becomes a `DockPanel`.
 - **`ToolOptionsBarView` private helper `NewSeparator()`** returning the vertical `Divider` (Task 7), used by Tasks 8 and 10. `OptionsStripName` and `ViewSwitcherGroupName` (existing internal constants) name the band's two children; the options strip is always the band's last child.
 - **`EditorSurfaceConsistencyTests`** (`tests/Darkraise.Imaging.Editor.Tests/Dialogs/EditorSurfaceConsistencyTests.cs`, `public sealed partial class`, `[Collection("ThemeManager")]`): created by Task 13 (spec §7 test 12), extended by Task 14 (test 11).
+- **`ToolOptionsBarView.AddSwitchedColor`** (Task 8): `private static (CheckBox Toggle, ColorPicker Picker) AddSwitchedColor(…)`, the check box and colour picker pair the Shapes strip uses for Fill and Stroke. Consumed by Task 10.
+- **`GradientSwatchButton`** (`src/Darkraise.Imaging.Editor/Controls/GradientSwatchButton.cs`, Task 9), constructed as `new GradientSwatchButton(GradientOptionsViewModel)`. Consumed by Task 10 (`MeasureStripHeight`'s probe).
 - **Strip constants** (Task 10, private in `ToolOptionsBarView`): `StripSliderWidth = 72`, `StripFieldWidth = 56`, `StripChoiceWidth = 92`, `StripGap = StackGap.Sm`, `GroupGap = StackGap.Xs`; `TransformFieldWidth = 84` unchanged.
 
 ## Assumptions (evidence)
@@ -62,6 +66,9 @@
 - The README keeps "colour" in its prose: it is documentation, not user-visible UI (spec §8 acceptance 5 limits the rule to user-visible strings under `src/Darkraise.Imaging.Editor`).
 - **D5 constants (owner has not seen them).** Measured 2026-10-14 in Release: the Type strip wants 1,248 px and Clone Stamp 1,191 against about 1,060 px of room. `StripFieldWidth = 56` is the narrowest field showing "24.0 pt"; a four-digit brush size ("5000 px", `BrushOptionsViewModel.MaxSize`) needs about 60 and scrolls inside 56. If Task 10's test still fails for a tool, the implementer stops and reports instead of cutting further.
 - **Execution line.** plan-lint warns that no task is heavy (highest total 4) yet the line names `subagent`: the repository CLAUDE.md's standing rule "Plans are executed subagent-driven (`/next-phase`)" outranks the majority rule. The external executor lane is off (`codex-gate lane=false reason=plugin-not-enabled`, 2026-10-14), so no task carries an Executor line.
+- **Transform field width.** Spec §5.1 (D5) asks for one value-box width across every strip builder; `TransformFieldWidth = 84` stays separate from `StripFieldWidth` because the transform fields must show "−180.00°", which 56 px scrolls. This is a deliberate exception to the spec's single-width wording, recorded here for the owner (plan review round 1, 2026-10-14).
+- darkfoto's `tests/Darkfoto.App.Tests/Shell/ToolOptionsBarViewTests.cs` and `DevelopCommandTests.cs` are expected to stay green: they read `Root.Children` and the switcher's `SegmentedControl`, and the switcher survives the options-only rebuild (plan review round 1 spot-check, 2026-10-14). Unverified by a run — Task 15 Step 1 runs them, and its edit rule covers a failure.
+- **Execution effort.** Every Implementer line is Sonnet at medium or low effort, while the Execution line's `--effort high` sets the controller session, which runs the reviews and rulings for the whole plan (writing-plans: a `subagent` plan's controller runs `claude --model sonnet --effort high`). The two are not meant to match.
 - darkfoto's `PreferencesDialog.Pages.cs:786` labels a field "Colour"; it is darkfoto's own dialog and out of scope (spec R4).
 
 ## Task index
@@ -105,8 +112,8 @@
 
 - [ ] **Step 1: Record the warnings baseline**
 
-Run: `tools/warnings.sh core` and `tools/warnings.sh win32ui`
-Put both outputs' per-rule totals in your task report: Task 16 compares against them.
+Run: `tools/warnings.sh core > .superpowers/sdd/2026-10-14-editor-visual-polish/warnings-baseline-core.txt` and `tools/warnings.sh win32ui > .superpowers/sdd/2026-10-14-editor-visual-polish/warnings-baseline-win32ui.txt`
+Leave both files untracked (do not `git add` them): Task 16 compares against them. Put both outputs' per-rule totals in your task report as well.
 
 - [ ] **Step 2: Confirm the cause (spec §4 step one)**
 
@@ -1301,7 +1308,7 @@ git commit -m "feat(editor): pair rotate angle with a dial"
 ### Task 7: Strip chip always and Develop-mode rebuild
 
 **Files:**
-- Modify: `src/Darkraise.Imaging.Editor/ToolOptionsBarView.cs:95-276` (class `Root`), `:1070-1071` (`AddSeparator`)
+- Modify: `src/Darkraise.Imaging.Editor/ToolOptionsBarView.cs:95-276` (class `Root`), `:1153-1154` (`AddSeparator`)
 - Test: `tests/Darkraise.Imaging.Editor.Tests/ToolOptionsBarViewTests.cs:33-45`, `:215`, `:402`, `:510`, `:513`
 
 **Interfaces:**
@@ -1441,7 +1448,7 @@ Below `private static Inline OptionsOf(ToolOptionsBar bar) => (Inline)bar.Root.C
 - [ ] **Step 2: Run them to verify they fail**
 
 Run: `tools/test.sh --project editor ToolOptionsBarViewTests`
-Expected: FAIL: the four rewritten tests (Hand has no chip), `EveryToolsStripStartsWithItsChip` for Eyedropper, Hand, Zoom and Shapes, `AFixedAutoSelectLeavesTheMoveToolItsChip`, and `DevelopModeEmptiesTheStripAndLayersModeRestoresIt`. `OnlyTheActiveDocumentsViewModeRebuildsTheStrip` passes today (nothing rebuilds on a view mode).
+Expected: FAIL: the four rewritten tests (Hand has no chip), `EveryToolsStripStartsWithItsChip` for Eyedropper, Hand and Zoom (Shapes already shows its chip, because it has a view model), `AFixedAutoSelectLeavesTheMoveToolItsChip`, and `DevelopModeEmptiesTheStripAndLayersModeRestoresIt`. `OnlyTheActiveDocumentsViewModeRebuildsTheStrip` is a regression guard for the new subscription and passes today (nothing rebuilds on a view mode); it is not expected to fail.
 
 - [ ] **Step 3: Implement**
 
@@ -1696,7 +1703,7 @@ git commit -m "feat(editor): always chip the strip; clear Develop"
 
 **Interfaces:**
 - Consumes: `NewSeparator()` (Task 7)
-- Produces: none
+- Produces: `AddSwitchedColor` (Contracts)
 
 **Items:** 6
 
@@ -1960,7 +1967,7 @@ git commit -m "feat(editor): add the Shapes options strip"
 
 **Interfaces:**
 - Consumes: none
-- Produces: none
+- Produces: `GradientSwatchButton` (Contracts)
 
 **Items:** 6
 
@@ -2136,14 +2143,32 @@ with:
 
 ```csharp
         GradientSwatchButton? swatch = null;
+        Tooltip? swatchTip = null;
         if (editGradient is not null)
         {
             swatch = new GradientSwatchButton(gradient);
             swatch.Click += () => editGradient(gradient);
-            // Kept alive by the swatch itself: setting Target subscribes the tip to its hover events.
-            _ = new Tooltip { Target = swatch, Text = "Edit gradient" };
+            swatchTip = new Tooltip { Target = swatch, Text = "Edit gradient" };
             AddLabelled(root, "Stops", swatch);
         }
+```
+
+At the end of the same method, replace:
+
+```csharp
+        return new Attachment(() => gradient.PropertyChanged -= OnChanged);
+```
+
+with:
+
+```csharp
+        return new Attachment(() =>
+        {
+            gradient.PropertyChanged -= OnChanged;
+            // Clearing Target unhooks the tip from the discarded swatch and closes it if it is open.
+            if (swatchTip is not null)
+                swatchTip.Target = null;
+        });
 ```
 
 In the same method's `OnChanged` switch, add a case:
@@ -2566,9 +2591,9 @@ In `tests/Darkraise.Imaging.Editor.Tests/Panels/DevelopPanelViewPresetsTests.cs`
 - [ ] **Step 2: Run them to verify they fail**
 
 Run: `tools/test.sh --project editor Panels`
-Expected: build FAILS (no `PresetEmptyForTest`, `PresetEmptyText`). That is this step's failing state; the Layers and Properties assertions are seen failing in Step 3a.
+Expected: build FAILS (no `PresetEmptyForTest`, `PresetEmptyText`). That is this step's failing state; the Layers and Properties assertions are seen failing in Step 2b.
 
-- [ ] **Step 3a: Implement the Develop empty state first, then see the other two fail**
+- [ ] **Step 2b: Implement the Develop empty state first, then see the other two fail**
 
 Make the `DevelopPanelView.cs` changes listed in Step 3 below, then run `tools/test.sh --project editor Panels`.
 Expected: `TheOpacityLabelKeepsTheStandardGapFromTheBlendList` FAILS (padding 0) and `WithNothingSelectedItSaysSoInMutedText` FAILS (default text colour); the presets test PASSES.
@@ -3269,7 +3294,7 @@ git commit -m "test(shell): follow the editor polish pass"
 - [ ] **Step 1: Build and count warnings**
 
 Run: `tools/build.sh` (the solution). Expected: success.
-Run: `tools/warnings.sh core` and `tools/warnings.sh win32ui`. Expected: no rule's count above Task 1's baseline (in its report). Report any rise.
+Run: `tools/warnings.sh core` and `tools/warnings.sh win32ui`. Expected: no rule's count above the baseline Task 1 saved in `.superpowers/sdd/2026-10-14-editor-visual-polish/warnings-baseline-core.txt` and `warnings-baseline-win32ui.txt`. If a baseline file is missing, stop and report it. Report any rise.
 
 - [ ] **Step 2: Run every suite**
 
