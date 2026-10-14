@@ -196,8 +196,8 @@ public static class ColorPanelView
                 Size = ButtonSize.Sm,
                 Command = new RelayCommand(_model.ResetToDefaults),
             };
-            _tooltips.Add(new Tooltip { Target = swapButton, Text = "Swap colours (X)" });
-            _tooltips.Add(new Tooltip { Target = resetButton, Text = "Default colours (D)" });
+            _tooltips.Add(new Tooltip { Target = swapButton, Text = "Swap colors (X)" });
+            _tooltips.Add(new Tooltip { Target = resetButton, Text = "Default colors (D)" });
             var wellsHost = new Panel { Width = 44, Height = 44 };
             wellsHost.Add(_bgSwatch);
             wellsHost.Add(_fgSwatch);

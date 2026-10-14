@@ -19,8 +19,8 @@ public static class FillDialog
 {
     private static readonly (FillSource Source, string Label)[] Sources =
     [
-        (FillSource.Foreground, "Foreground colour"),
-        (FillSource.Background, "Background colour"),
+        (FillSource.Foreground, "Foreground color"),
+        (FillSource.Background, "Background color"),
         (FillSource.Custom, "Black"),
         (FillSource.ContentAware, "Content-Aware"),
     ];

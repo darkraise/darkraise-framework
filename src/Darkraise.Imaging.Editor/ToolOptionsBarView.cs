@@ -466,7 +466,7 @@ public static class ToolOptionsBarView
             text.Color = ToRgba(c);
             returnFocus?.Invoke();
         };
-        AddLabelled(root, "Colour", color);
+        AddLabelled(root, "Color", color);
         AddSeparator(root);
 
         AddChoice(
