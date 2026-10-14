@@ -1,12 +1,25 @@
 // src/Darkraise.Imaging.Editor/Input/CommandDispatcher.cs
 namespace Darkraise.Imaging.Editor.Input;
 
-public sealed class CommandDispatcher(Action<CommandId, Exception>? onError = null, Action<CommandId>? onUnavailable = null)
+/// <param name="onError">Told when a handler faults. Null discards the fault.</param>
+/// <param name="onUnavailable">Told when a registered command is invoked while it cannot run. Null ignores it.</param>
+/// <param name="isEnabled">
+/// Which ids this dispatcher accepts. <see cref="Register"/> ignores an id it refuses, so every registrar and the
+/// host are filtered in one place. Null accepts every id.
+/// </param>
+public sealed class CommandDispatcher(
+    Action<CommandId, Exception>? onError = null,
+    Action<CommandId>? onUnavailable = null,
+    Func<CommandId, bool>? isEnabled = null
+)
 {
     private readonly Dictionary<CommandId, (Func<Task> Handler, Func<bool>? CanRun)> _commands = [];
 
+    /// <summary>Binds <paramref name="id"/>. An id the dispatcher's filter refuses is ignored and stays unregistered.</summary>
     public void Register(CommandId id, Func<Task> handler, Func<bool>? canExecute = null)
     {
+        if (isEnabled is not null && !isEnabled(id))
+            return;
         if (!_commands.TryAdd(id, (handler, canExecute)))
             throw new InvalidOperationException($"Command '{id}' is already registered.");
     }

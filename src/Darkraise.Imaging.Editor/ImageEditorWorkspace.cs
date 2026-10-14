@@ -38,8 +38,9 @@ public sealed class ImageEditorWorkspace : IDisposable
     private readonly Func<CommandId, bool> _isChecked;
     private readonly Func<CommandId, string?> _commandLabel;
     private readonly Func<bool> _isTextInputActive;
-    private readonly FreeTransformController _freeTransform;
-    private readonly InpaintRunner _inpaints;
+    private readonly FreeTransformController? _freeTransform;
+    private readonly InpaintRunner? _inpaints;
+    private readonly QuickMaskToggle? _quickMask;
     private readonly Action _teardown;
     private readonly DevelopCommandRegistrar? _developCommands;
     private readonly DevelopSessionCoordinator? _developSessions;
@@ -78,7 +79,8 @@ public sealed class ImageEditorWorkspace : IDisposable
             // failure in the host's window.
             var commands = new CommandDispatcher(
                 (id, ex) => host.ReportError($"Couldn't finish {id}: {ex.Message}"),
-                id => reportUnavailable?.Invoke(id)
+                id => reportUnavailable?.Invoke(id),
+                id => EditorFeatureMap.IsEnabled(id, features)
             );
 
             // The Image menu's commands and the two colour commands are this workspace's (spec §3.3, D-MA9):
@@ -360,12 +362,16 @@ public sealed class ImageEditorWorkspace : IDisposable
             // time, never a document captured at construction, which is exactly the failure v0.7a's aac09e9
             // fixed for saving (a coordinator holding a closed document's port). `layersModel` is read
             // through the closure for the same reason the Layer menu's own registrations above do.
-            var adjustmentCoordinator = new AdjustmentCoordinator(
-                new ActiveDocumentEditPort(() => documents.Active?.Surface.Edit),
-                () => layersModel?.SelectedIds is [var onlySelectedForAdjustment] ? onlySelectedForAdjustment : (LayerId?)null,
-                id => layersModel?.Select(id, additive: false)
-            );
-            adjustmentCoordinator.Register(commands);
+            if (features.HasFlag(EditorFeatures.AdjustmentLayers))
+            {
+                var adjustmentCoordinator = new AdjustmentCoordinator(
+                    new ActiveDocumentEditPort(() => documents.Active?.Surface.Edit),
+                    () =>
+                        layersModel?.SelectedIds is [var onlySelectedForAdjustment] ? onlySelectedForAdjustment : (LayerId?)null,
+                    id => layersModel?.Select(id, additive: false)
+                );
+                adjustmentCoordinator.Register(commands);
+            }
 
             // Layer ▸ Layer Mask (FR-DOC-10, spec §3.7). Grouped with the plain Layer registrations above
             // rather than beside AdjustmentCoordinator: unlike the nine adjustment ids, these five read and
@@ -651,8 +657,11 @@ public sealed class ImageEditorWorkspace : IDisposable
             // Content-aware fills and spot heals run in the background, one at a time per document, with
             // their progress in the status bar. A close waits for a document's running one to release its
             // pinned revision, and the Fill row greys while any is queued.
-            var inpaints = new InpaintRunner(operations, message => postToUi(() => editorStatus.Message = message));
-            inpaints.Changed += RefreshAvailability;
+            InpaintRunner? inpaints = EditorFeatureMap.NeedsInpaint(features)
+                ? new InpaintRunner(operations, message => postToUi(() => editorStatus.Message = message))
+                : null;
+            if (inpaints is not null)
+                inpaints.Changed += RefreshAvailability;
             bool lastSampleAllLayers = false;
 
             // Edit ▸ Fill… (FR-SEL-01). Needs a LAYER, not merely a document: the fill writes pixels, so
@@ -665,7 +674,8 @@ public sealed class ImageEditorWorkspace : IDisposable
                 if (layersModel?.SelectedIds is not [var target])
                     return;
 
-                bool allowContentAware = !(developSessions?.IsDeveloping(workspace) ?? false);
+                bool allowContentAware =
+                    features.HasFlag(EditorFeatures.ContentAwareFill) && !(developSessions?.IsDeveloping(workspace) ?? false);
                 var choice = await FillDialog
                     .AskAsync(host.DialogHost(), allowContentAware, lastSampleAllLayers, ct)
                     .ConfigureAwait(true);
@@ -675,7 +685,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 if (choice.IsContentAware)
                 {
                     lastSampleAllLayers = choice.SampleAllLayers;
-                    _ = inpaints.StartFillAsync(workspace, choice.BuildContentAwareRequest(target));
+                    _ = inpaints?.StartFillAsync(workspace, choice.BuildContentAwareRequest(target));
                     return;
                 }
 
@@ -695,7 +705,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                     HasActiveDocument()
                     && layersModel?.SelectedIds is [_]
                     && !(liveTransform?.IsActive ?? false)
-                    && !(documents.Active is { } active && inpaints.IsRunning(active.Surface.Id))
+                    && !(documents.Active is { } active && (inpaints?.IsRunning(active.Surface.Id) ?? false))
                     && !(quickMaskToggle?.IsOn ?? false)
             );
 
@@ -749,7 +759,9 @@ public sealed class ImageEditorWorkspace : IDisposable
                         ),
                     () => documents.Active?.Surface.Gradient,
                     request =>
-                        documents.Active is { } workspace ? inpaints.HealAsync(workspace, request) : Task.FromResult(false),
+                        documents.Active is { } workspace && inpaints is not null
+                            ? inpaints.HealAsync(workspace, request)
+                            : Task.FromResult(false),
                     () => layersModel?.SelectNextAddedLayers(),
                     IsQuickMask: () => quickMaskToggle?.IsOn ?? false
                 ),
@@ -771,15 +783,18 @@ public sealed class ImageEditorWorkspace : IDisposable
 
             // FR-SEL-08's Q (v0.34 D95): a mode of the active document rather than a rail tool, so the shell, not
             // ToolManager, owns its chord and its menu row.
-            var quickMask = new QuickMaskToggle(
-                () => documents.Active?.Surface.Selection,
-                () => host.Settings.Current.ToolOptions.QuickMask,
-                () => tools.AnyStrokeInFlight,
-                message => postToUi(() => editorStatus.Message = message),
-                () => developSessions?.IsDeveloping(documents.Active) != true && !(liveTransform?.IsActive ?? false)
-            );
-            quickMaskToggle = quickMask;
-            commands.Register(CommandId.ToolQuickMask, quickMask.ToggleAsync, () => quickMask.CanToggle);
+            if (features.HasFlag(EditorFeatures.QuickMask))
+            {
+                var quickMask = new QuickMaskToggle(
+                    () => documents.Active?.Surface.Selection,
+                    () => host.Settings.Current.ToolOptions.QuickMask,
+                    () => tools.AnyStrokeInFlight,
+                    message => postToUi(() => editorStatus.Message = message),
+                    () => developSessions?.IsDeveloping(documents.Active) != true && !(liveTransform?.IsActive ?? false)
+                );
+                quickMaskToggle = quickMask;
+                commands.Register(CommandId.ToolQuickMask, quickMask.ToggleAsync, () => quickMask.CanToggle);
+            }
 
             // The six ids below were bound in ShortcutTable and MenuBarBuilder from the moment the shell
             // was built, and registered by nothing — so Ctrl+A, Ctrl+D, Ctrl+Shift+I and Ctrl+H were dead
@@ -791,27 +806,32 @@ public sealed class ImageEditorWorkspace : IDisposable
             // tool, so it overrides whatever the rail has highlighted for as long as it is live and gives it
             // back on Enter or Escape. The canvas is told the zoom on the way in because the handle grab
             // radius is a SCREEN affordance, and at 800% a document-unit radius would be unhittable.
-            var freeTransform = new FreeTransformController(
-                () => documents.Active?.Surface.Transform,
-                () => layersModel?.SelectedIds is [var onlyLayer] ? onlyLayer : (LayerId?)null,
-                () => documents.Active?.Surface.Selection,
-                message => postToUi(() => editorStatus.Message = message)
-            );
+            FreeTransformController? freeTransform = EditorFeatureMap.AnyTransform(features)
+                ? new FreeTransformController(
+                    () => documents.Active?.Surface.Transform,
+                    () => layersModel?.SelectedIds is [var onlyLayer] ? onlyLayer : (LayerId?)null,
+                    () => documents.Active?.Surface.Selection,
+                    message => postToUi(() => editorStatus.Message = message)
+                )
+                : null;
 
             liveTransform = freeTransform;
 
             // The menu is refreshed on both edges because Save, Export As and Copy Merged grey while a
             // transform is live, and a row's enabled flag is a snapshot, not a live read.
-            freeTransform.Ended += () =>
-            {
-                canvas.ActiveGesture = null;
-                canvas.Invalidate();
-                canvas.RefreshCursor();
-                RefreshAvailability();
-            };
+            if (freeTransform is not null)
+                freeTransform.Ended += () =>
+                {
+                    canvas.ActiveGesture = null;
+                    canvas.Invalidate();
+                    canvas.RefreshCursor();
+                    RefreshAvailability();
+                };
 
             void BeginTransform(TransformStartMode mode)
             {
+                if (freeTransform is null)
+                    return;
                 double scale = canvas.Workspace?.View.Scale ?? 1.0;
                 freeTransform.SetViewScale(scale);
                 freeTransform.SetPreviewLevel(PyramidLevels.SelectLevel(scale));
@@ -825,7 +845,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             // comes from the few states that disable most commands; anything else reads "right now".
             // Develop's own commands are never unavailable BECAUSE of Develop, so they skip that reason.
             string? ReasonUnavailable(CommandId id) =>
-                freeTransform.IsActive ? "while transforming"
+                freeTransform is { IsActive: true } ? "while transforming"
                 : documents.Active is not { } active ? "with no picture open"
                 : developSessions?.IsDeveloping(active) == true && !IsDevelopCommand(id) ? "in Develop"
                 : layersModel is { SelectedIds.Count: 0 } ? "with no layer selected"
@@ -843,7 +863,7 @@ public sealed class ImageEditorWorkspace : IDisposable
 
             // A zoom made mid-transform changes how many document pixels the handles' 8 px grab radius
             // covers; read once at Begin, it went stale (v0.32, B21).
-            canvas.ViewChanged += (_, _) => freeTransform.SetViewScale(canvas.Workspace?.View.Scale ?? 1.0);
+            canvas.ViewChanged += (_, _) => freeTransform?.SetViewScale(canvas.Workspace?.View.Scale ?? 1.0);
 
             var selectionCommands = new SelectionCommandRegistrar(
                 commands,
@@ -853,8 +873,8 @@ public sealed class ImageEditorWorkspace : IDisposable
                 () => BeginTransform(TransformStartMode.Free),
                 () => BeginTransform(TransformStartMode.Distort),
                 () => BeginTransform(TransformStartMode.Perspective),
-                freeTransform.CanStartPerspective,
-                isQuickMask: () => quickMask.IsOn
+                () => freeTransform?.CanStartPerspective() ?? false,
+                isQuickMask: () => quickMaskToggle?.IsOn ?? false
             );
             selectionCommands.Attach();
             undo.Push(selectionCommands.Detach);
@@ -887,8 +907,8 @@ public sealed class ImageEditorWorkspace : IDisposable
                     operations,
                     needsDevelopMessage: showDevelop ? null : DevelopHiddenRawMessage
                 ),
-                () => freeTransform.IsActive,
-                isQuickMask: () => quickMask.IsOn
+                () => freeTransform?.IsActive ?? false,
+                isQuickMask: () => quickMaskToggle?.IsOn ?? false
             );
             clipboardCommands.Attach();
             undo.Push(clipboardCommands.Detach);
@@ -956,7 +976,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             // others are refused here, once, rather than in every controller.
             canvas.RefusePointerDown = id =>
             {
-                if (!quickMask.IsOn || QuickMaskToggle.Allows(id))
+                if (!(quickMaskToggle?.IsOn ?? false) || QuickMaskToggle.Allows(id))
                     return false;
                 editorStatus.Message = QuickMaskToggle.OtherToolRefused;
                 return true;
@@ -1001,7 +1021,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             var toolOptions = ToolOptionsBarView.Build(
                 tools,
                 freeTransform,
-                new EngineFontCatalogPort(session.Engine.Fonts),
+                features.HasFlag(EditorFeatures.Text) ? new EngineFontCatalogPort(session.Engine.Fonts) : null,
                 canvas.TakeFocus,
                 gradient => _ = ShowGradientEditorAsync(gradient),
                 // Spec §1.4's Layers|Develop switcher. It runs the same two ids Image ▸ Develop binds
@@ -1039,7 +1059,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             var zoomFeedAttachment = new Attachment(() => canvas.ViewChanged -= OnCanvasViewChanged);
             undo.Push(zoomFeedAttachment.Dispose);
 
-            var rail = ToolRailView.Build(tools, quickMask);
+            var rail = ToolRailView.Build(tools, quickMaskToggle);
             undo.Push(rail.Subscription.Dispose);
             rail.Root.Width = ToolRailView.RailWidthPx;
 
@@ -1385,7 +1405,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 // carried-forward handle-release debt, and v0.6's one-session-at-a-time move and transform
                 // are what turned it from wasted work into a refusal a person would see.
                 tools.CancelActiveGesture();
-                if (freeTransform.IsActive)
+                if (freeTransform is { IsActive: true })
                 {
                     freeTransform.Deactivate();
                     canvas.ActiveGesture = null;
@@ -1631,7 +1651,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                     CommandId.TogglePanelColor => IsPanelShowing(panels.ColorGroup),
                     CommandId.TogglePanelProperties => IsPanelShowing(panels.PropertiesGroup),
                     CommandId.TogglePanelAdjustments => IsPanelShowing(panels.AdjustmentsGroup),
-                    CommandId.ToolQuickMask => quickMask.IsOn,
+                    CommandId.ToolQuickMask => quickMaskToggle?.IsOn ?? false,
                     _ => false,
                 };
 
@@ -1656,7 +1676,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             Options = toolOptions;
             Panels = panels;
             Tools = tools;
-            QuickMask = quickMask;
+            _quickMask = quickMaskToggle;
             SelectionCommands = selectionCommands;
             ClipboardCommands = clipboardCommands;
             _developCommands = developCommands;
@@ -1751,7 +1771,14 @@ public sealed class ImageEditorWorkspace : IDisposable
 
     public ToolManager Tools { get; }
 
-    public QuickMaskToggle QuickMask { get; }
+    /// <summary>
+    /// FR-SEL-08's toggle. A workspace without <see cref="EditorFeatures.QuickMask"/> has none and refuses the read.
+    /// </summary>
+    public QuickMaskToggle QuickMask =>
+        _quickMask
+        ?? throw new InvalidOperationException(
+            "This workspace has no Quick Mask (EditorSessionOptions.Features lacks EditorFeatures.QuickMask)."
+        );
 
     public SelectionCommandRegistrar SelectionCommands { get; }
 
@@ -1887,10 +1914,10 @@ public sealed class ImageEditorWorkspace : IDisposable
     /// <summary>Stops the editor dispatching chords until the handle is disposed, so one can be captured.</summary>
     public IDisposable SuspendShortcuts() => Shortcuts.SuspendForCapture();
 
-    public bool IsTransformLive => _freeTransform.IsActive;
+    public bool IsTransformLive => _freeTransform?.IsActive ?? false;
 
     /// <summary>Cancels a live Free Transform, restoring the committed revision.</summary>
-    public void EndLiveTransform() => _freeTransform.Deactivate();
+    public void EndLiveTransform() => _freeTransform?.Deactivate();
 
     /// <summary>
     /// What a host awaits before closing a document: a running content-aware fill or spot heal releases its
@@ -1899,7 +1926,7 @@ public sealed class ImageEditorWorkspace : IDisposable
     public Task ReleaseDocumentAsync(EditorDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
-        return _inpaints.CancelAndWaitAsync(document.Surface.Id);
+        return _inpaints?.CancelAndWaitAsync(document.Surface.Id) ?? Task.CompletedTask;
     }
 
     /// <summary>

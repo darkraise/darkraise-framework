@@ -1,0 +1,98 @@
+using Darkraise.Imaging.Editor.Input;
+using Darkraise.Imaging.Editor.Tools;
+using Xunit;
+
+namespace Darkraise.Imaging.Editor.Tests;
+
+/// <summary>Spec §4: what a disabled flag owns is not built, per flag and at each shared piece's boundary.</summary>
+public sealed class FeatureGatingTests
+{
+    public static TheoryData<EditorFeatures> EveryFlag() => FeatureExpectations.EveryFlag();
+
+    public static TheoryData<CommandId, EditorFeatures, EditorFeatures> SharedPieces() => FeatureExpectations.SharedPieces();
+
+    private static ToolId[] RailTools(ImageEditorWorkspace workspace) => [.. workspace.Tools.Rail.SelectMany(g => g.Variants)];
+
+    [Theory]
+    [MemberData(nameof(EveryFlag))]
+    public async Task AFlagBuildsItsToolsAndCommands_AndItsAbsenceLeavesThemOut(EditorFeatures flag)
+    {
+        await using (var on = new EditorTestHost(features: flag))
+        {
+            var workspace = on.AddWorkspace();
+            var rail = RailTools(workspace);
+            foreach (var tool in FeatureExpectations.ToolsOf(flag))
+                Assert.Contains(tool, rail);
+            foreach (var command in FeatureExpectations.RegisteredCommandsOf(flag))
+                Assert.True(workspace.Commands.IsRegistered(command), $"{command} is not registered with only {flag}");
+        }
+
+        await using var off = new EditorTestHost(features: FeatureExpectations.Without(flag));
+        var without = off.AddWorkspace();
+        var railWithout = RailTools(without);
+        foreach (var tool in FeatureExpectations.ToolsOf(flag))
+            Assert.DoesNotContain(tool, railWithout);
+        foreach (var command in FeatureExpectations.CommandsOf(flag))
+            Assert.False(without.Commands.IsRegistered(command), $"{command} is registered without {flag}");
+    }
+
+    [Theory]
+    [MemberData(nameof(SharedPieces))]
+    public async Task ASharedCommand_IsRegisteredWithTheLeastThatEnablesIt_AndNotWithEverythingElse(
+        CommandId command,
+        EditorFeatures on,
+        EditorFeatures off
+    )
+    {
+        await using (var enabled = new EditorTestHost(features: on))
+            Assert.True(enabled.AddWorkspace().Commands.IsRegistered(command), $"{command} is not registered with {on}");
+
+        await using var disabled = new EditorTestHost(features: off);
+        Assert.False(disabled.AddWorkspace().Commands.IsRegistered(command), $"{command} is registered with {off}");
+    }
+
+    [Fact]
+    public async Task AHostsOwnCommand_BindsUnlessItsFlagIsOff()
+    {
+        await using var baseline = new EditorTestHost(features: EditorFeatures.None);
+        var plain = baseline.AddWorkspace();
+        plain.Commands.Register(CommandId.Preferences, () => Task.CompletedTask);
+        plain.Commands.Register(CommandId.Save, () => Task.CompletedTask);
+
+        Assert.False(plain.Commands.IsRegistered(CommandId.Preferences));
+        Assert.True(plain.Commands.IsRegistered(CommandId.Save));
+
+        await using var withPreferences = new EditorTestHost(features: EditorFeatures.Preferences);
+        var workspace = withPreferences.AddWorkspace();
+        workspace.Commands.Register(CommandId.Preferences, () => Task.CompletedTask);
+
+        Assert.True(workspace.Commands.IsRegistered(CommandId.Preferences));
+    }
+
+    [Fact]
+    public async Task WithNoFeatures_TheOptionalPartsAreAbsent_AndTheirAccessorsAreSafe()
+    {
+        await using var h = new EditorTestHost(features: EditorFeatures.None);
+        var workspace = h.AddWorkspace();
+        var document = await h.OpenAsync(MinimalHostTests.Fixture());
+
+        var ex = Assert.Throws<InvalidOperationException>(() => workspace.QuickMask);
+        Assert.Contains("QuickMask", ex.Message, StringComparison.Ordinal);
+        Assert.Null(workspace.Rail.QuickMaskButton);
+        Assert.False(workspace.IsChecked(CommandId.ToolQuickMask));
+        Assert.False(workspace.IsTransformLive);
+        workspace.EndLiveTransform();
+        await workspace.ReleaseDocumentAsync(document);
+        Assert.Empty(h.Errors);
+    }
+
+    [Fact]
+    public async Task WithQuickMask_TheToggleAndItsRailButtonExist()
+    {
+        await using var h = new EditorTestHost(features: EditorFeatures.QuickMask);
+        var workspace = h.AddWorkspace();
+
+        Assert.NotNull(workspace.QuickMask);
+        Assert.NotNull(workspace.Rail.QuickMaskButton);
+    }
+}
