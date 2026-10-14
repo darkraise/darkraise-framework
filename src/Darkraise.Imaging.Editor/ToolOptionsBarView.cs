@@ -269,7 +269,7 @@ public static class ToolOptionsBarView
             // The tool's own controls go into one child of this strip rather than straight into it, so
             // that the switcher can be pushed to the far end: Justify spreads CHILDREN, and with the
             // options loose in the band it would spread those apart instead.
-            var options = new OptionsStrip { Gap = StackGap.Lg, Name = OptionsStripName };
+            var options = new OptionsStrip { Gap = StripGap, Name = OptionsStripName };
             options.Padding = new Padding(Tokens.SpacingMd, 0, Tokens.SpacingMd, 0);
 
             // Develop has no tools: the band keeps the switcher, with Reset and Edit in Editor beside it, and
@@ -341,7 +341,7 @@ public static class ToolOptionsBarView
         /// </summary>
         private static int MeasureStripHeight()
         {
-            var probe = new Inline { Gap = StackGap.Lg };
+            var probe = new Inline { Gap = StripGap };
             probe.Add(BuildToolChip(ToolId.Brush));
             AddSeparator(probe);
             AddSlider(
@@ -1001,7 +1001,7 @@ public static class ToolOptionsBarView
             Value = ToColor(initial),
         };
         picker.ValueChanged += c => onPicked(ToRgba(c));
-        var group = new Inline { Gap = StackGap.Sm, Name = "opt:" + label };
+        var group = new Inline { Gap = GroupGap, Name = "opt:" + label };
         group.Add(toggle);
         group.Add(picker);
         root.Add(group);
@@ -1293,7 +1293,7 @@ public static class ToolOptionsBarView
         ValueFormat format,
         double? min = null,
         double? max = null,
-        int width = ValueField.DefaultWidth
+        int width = StripFieldWidth
     )
     {
         var input = new ValueField(format)
@@ -1311,7 +1311,7 @@ public static class ToolOptionsBarView
     /// <inheritdoc cref="AddNumber"/>
     private static ComboBox AddChoice(Inline root, string label, IReadOnlyList<string> items, int initial, Action<int> onChanged)
     {
-        var combo = new ComboBox { Width = 110 };
+        var combo = new ComboBox { Width = StripChoiceWidth };
         combo.Items.AddRange(items);
         combo.SelectedIndex = initial;
         combo.SelectionChanged += index =>
@@ -1326,7 +1326,15 @@ public static class ToolOptionsBarView
     internal const string ToolChipName = "toolChip";
 
     /// <summary>A slider in the strip is short: its value field carries the precision (v0.32, D72).</summary>
-    private const int StripSliderWidth = 110;
+    private const int StripSliderWidth = 72;
+
+    // The narrowest field that shows "24.0 pt" whole, and the narrowest combo that shows "Semibold". With the
+    // tighter gaps below they let the widest strips, Type and Clone Stamp, fit beside the switcher in a
+    // 1,196 px band; a narrower band still crops.
+    private const int StripFieldWidth = 56;
+    private const int StripChoiceWidth = 92;
+    private const StackGap StripGap = StackGap.Sm;
+    private const StackGap GroupGap = StackGap.Xs;
 
     private const int TransformFieldWidth = 84;
 
@@ -1347,7 +1355,7 @@ public static class ToolOptionsBarView
     /// <summary>The label to the LEFT of its control, on one row (v0.32, D72): the mockups' <c>.opt-group</c>.</summary>
     private static void AddLabelled(Inline root, string label, Control control)
     {
-        var group = new Inline { Gap = StackGap.Sm, Name = "opt:" + label };
+        var group = new Inline { Gap = GroupGap, Name = "opt:" + label };
         group.Add(
             new Label
             {
@@ -1382,6 +1390,7 @@ public static class ToolOptionsBarView
         slider.ValueChanged += onChanged;
         var field = new ValueField(format)
         {
+            Width = StripFieldWidth,
             Min = min,
             Max = max,
             Value = initial,
@@ -1389,7 +1398,7 @@ public static class ToolOptionsBarView
         // Both setters no-op on an unchanged value, so the echo stops on the second hop.
         slider.ValueChanged += v => field.Value = v;
         field.ValueChanged += v => slider.Value = v;
-        var group = new Inline { Gap = StackGap.Sm, Name = "opt:" + label };
+        var group = new Inline { Gap = GroupGap, Name = "opt:" + label };
         group.Add(
             new Label
             {
