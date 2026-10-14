@@ -9,6 +9,7 @@ using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.LayoutPrimitives;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 namespace Darkraise.Imaging.Editor.Panels;
 
@@ -578,6 +579,9 @@ public static class LayersPanelView
             // turns into a scrub-and-release: one history entry, the same as a keyboard nudge.
             var opacityRow = ControlRow.ForSlider("Opacity", opacity, ValueFormat.Percent);
             opacityRow.Value!.Width = OpacityFieldWidth;
+            // DockLayout puts no gap between docked children, so the row carries the strip's standard one
+            // between the blend list and its label.
+            opacityRow.Padding = new Padding(ThemeManager.Current.SpacingSm, 0, 0, 0);
             var strip = new DockPanel { LastChildFill = true };
             strip.Add(opacityRow);
             strip.SetDock(opacityRow, DockPosition.Right);

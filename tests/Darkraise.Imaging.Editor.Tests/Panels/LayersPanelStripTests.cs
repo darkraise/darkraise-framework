@@ -4,6 +4,7 @@ using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Theming;
 using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests.Panels;
@@ -29,6 +30,14 @@ namespace Darkraise.Imaging.Editor.Tests.Panels;
 /// </summary>
 public sealed class LayersPanelStripTests
 {
+    [Fact]
+    public void TheOpacityLabelKeepsTheStandardGapFromTheBlendList()
+    {
+        using var h = Build(Row(1u));
+
+        Assert.Equal(ThemeManager.Current.SpacingSm, LayersPanelView.OpacityRowForTest(h.Host).Padding.Left);
+    }
+
     private static LayerRowInfo Row(uint id, float opacity = 1f, BlendMode blend = BlendMode.Normal) =>
         new(new LayerId(id), new LayerId(0u), 0, $"layer {id}", true, opacity, blend, LayerLocks.None, false, false, 0, false);
 

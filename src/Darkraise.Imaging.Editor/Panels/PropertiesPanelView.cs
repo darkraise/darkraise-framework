@@ -354,7 +354,7 @@ public static class PropertiesPanelView
 
             if (_model.Kind is null)
             {
-                _formHost.Add(new Label { Text = "Select an adjustment layer to edit it." });
+                _formHost.Add(new Label { Text = "Select an adjustment layer to edit it.", TextColor = ThemeColor.Muted });
                 return;
             }
 

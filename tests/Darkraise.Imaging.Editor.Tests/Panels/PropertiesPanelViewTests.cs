@@ -24,11 +24,12 @@ public sealed class PropertiesPanelViewTests
     }
 
     [Fact]
-    public void WithNothingSelectedItSaysSo()
+    public void WithNothingSelectedItSaysSoInMutedText()
     {
         var (host, _) = Build();
 
-        Assert.Contains(PropertiesPanelView.LabelsForTest(host), l => l.Text.Contains("Select an adjustment layer"));
+        var message = Assert.Single(PropertiesPanelView.LabelsForTest(host), l => l.Text.Contains("Select an adjustment layer"));
+        Assert.Equal(ThemeColor.Muted, message.TextColor);
     }
 
     [Fact]
