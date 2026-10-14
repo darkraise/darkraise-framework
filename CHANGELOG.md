@@ -67,8 +67,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Darkraise.Imaging.Editor`: several workspaces per session, each over its own `IEditorDocuments`
   (`ImageEditorWorkspace(session, documents)`) with its own `Commands`, `Status` and `ShowExportDialogAsync`;
   `ImageEditorSession.ToolSelection` shares the selected tool and its options across them.
-- `Darkraise.Imaging.Editor`: `EditorSessionOptions.ShowDevelop` (default true) with optional `DevelopPresets`,
-  and `ImageEditorWorkspace.ShowsDevelop`.
+- `Darkraise.Imaging.Editor`: `EditorFeatures`, one flag per tool, panel and capability with group unions, set
+  through `EditorSessionOptions.Features` (default `None`) and read back from `ImageEditorSession.Features` and
+  `ImageEditorWorkspace.Features`. A session with no flag has the canvas, the Move, Crop, Hand and Zoom tools, undo,
+  the clipboard, the Image menu's size, rotate and flip commands, zoom and export. What a disabled flag owns is not
+  built, and the tool rail, panel column, rulers, menus and shortcuts follow. `DevelopPresets` is required only
+  with `EditorFeatures.Develop`.
+- `Darkraise.Imaging.Editor`: `EditorHost.ForWindow`, `ClipboardService.Create` and `InMemoryEditorSettingsStore`,
+  which together make a minimal host a dozen lines.
+- Win32UI Demo: three `Image Editor` pages (baseline, a subset, everything) with a checkbox per flag, and
+  `tools/capture.sh --settle <ms>` for a page that needs longer than 240 ms before it is captured.
 - `Darkraise.Imaging.Editor`: `EditorMenus`, `EditorMenuItem` and `EditorMenuSource`, the editor's own menus
   with a Panels group.
 - `Darkraise.Imaging`: `CodecSource.Plugin`.
@@ -106,6 +114,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Breaking:** `Darkraise.Imaging.Editor` features are opt-in. `EditorSessionOptions.ShowDevelop`,
+  `ImageEditorSession.ShowDevelop` and `ImageEditorWorkspace.ShowsDevelop` are gone: a host that showed everything
+  sets `Features = EditorFeatures.All`, and one that set `ShowDevelop = false` lists the flags it wants.
+  `EditorMenuSource` takes the features as its third argument. `EditorMenus.Build` returns only the menus and rows
+  the features enable, no Filter menu and no Save Selection… or Load Selection… row, and lists Distort and
+  Perspective in Edit after Free Transform. `PanelRegionView.Build` takes the features.
+  `ImageEditorWorkspace.QuickMask` throws without `EditorFeatures.QuickMask`. A workspace's `CommandDispatcher`
+  ignores a registration its features disable, so a host's `CommandId.Preferences` needs
+  `EditorFeatures.Preferences`. `FakeEditorSettingsStore` is `InMemoryEditorSettingsStore`, in the editor.
 - Dialog Enter and Escape routing. The focused control now gets both keys before the dialog does:
   - On a `WindowDialog`, Enter on a focused button activates that button and Escape closes an open dropdown first.
     `Window.PreviewKeyDown` and `Window.AppPreviewKeyDown` are offered both keys on a `WindowDialog`, as on any
