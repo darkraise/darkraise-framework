@@ -107,6 +107,7 @@ internal static class ImageEditorDemos
             EditorFeatures.All,
             "EditorFeatures.All"
         );
+        yield return ImageEditorSurfacesDemo.Entry();
     }
 
     private static Entry Editor(string name, string description, EditorFeatures initial, string featuresCode) =>
@@ -222,8 +223,7 @@ internal static class ImageEditorDemos
         private readonly InMemoryEditorSettingsStore _settings = new();
         private readonly HashSet<EditorFeatures> _selected = [];
         private readonly List<(CheckBox Box, Func<bool> IsOn)> _boxes = [];
-        private Running? _running;
-        private int _generation;
+        private EditorRun? _running;
         private bool _syncing;
 
         public EditorFrame(EditorFeatures initial)
@@ -299,79 +299,20 @@ internal static class ImageEditorDemos
 
         private void Start()
         {
-            var window = Window.MainWindow ?? throw new InvalidOperationException("The demo has no main window.");
             var features = _selected.Aggregate(EditorFeatures.None, (all, flag) => all | flag);
-            var engine = Engine();
-            var session = ImageEditorSession.Create(
-                engine,
-                EditorHost.ForWindow(window, _settings),
-                new EditorSessionOptions
-                {
-                    Clipboard = ClipboardService.Create(engine, () => window.Handle),
-                    DevelopPresets = features.HasFlag(EditorFeatures.Develop)
-                        ? new DevelopPresetStore(Path.Combine(ScratchFolder(), "Presets", "Develop"))
-                        : null,
-                    Features = features,
-                }
-            );
-            var documents = new DocumentRegistry();
-            var workspace = new ImageEditorWorkspace(session, documents);
-
-            string? ShortcutText(CommandId command)
-            {
-                foreach (var shortcut in workspace.Shortcuts.Effective)
-                    if (shortcut.Binding.Command == command)
-                        return KeyChordText.Format(shortcut.Binding.Chord);
-                return null;
-            }
-
-            // Menu.Items raises no change notice, so each session gets a menu of its own, refreshed in place.
-            var menu = new Menu();
-            foreach (var row in EditorMenus.Build(workspace, ShortcutText))
-                menu.Items.Add(EditorMenus.Project(row, workspace.Commands));
-            var view = workspace.CreateView();
-            view.Height = ViewHeight;
-            Add(menu);
-            Add(view);
-
-            EventHandler activeChanged = (_, _) => workspace.ActiveDocument = documents.Active;
-            EventHandler availabilityChanged = (_, _) =>
-            {
-                EditorMenus.Refresh(EditorMenus.Build(workspace, ShortcutText), menu.Items, workspace.Commands);
-                menu.Invalidate();
-            };
-            Func<KeyChord, bool> keyHook = workspace.TryHandleKey;
-            documents.ActiveChanged += activeChanged;
-            workspace.AvailabilityChanged += availabilityChanged;
-            window.PreviewKeyDown += keyHook;
-            _running = new Running(
-                window,
-                session,
-                documents,
-                workspace,
-                menu,
-                view,
-                keyHook,
-                activeChanged,
-                availabilityChanged
-            );
-            _ = OpenSampleAsync(++_generation, documents);
+            var run = new EditorRun(features, _settings, ViewHeight);
+            _running = run;
+            Add(run.Menu);
+            Add(run.View);
+            _ = ReportOpenFailureAsync(run);
         }
 
-        // The documents are closed last, with this frame's ActiveChanged handler already gone, so closing them
-        // cannot hand a document to the disposed workspace.
         private void Stop()
         {
-            _generation++;
             if (_running is not { } running)
                 return;
             _running = null;
-            running.Window.PreviewKeyDown -= running.KeyHook;
-            running.Workspace.AvailabilityChanged -= running.AvailabilityChanged;
-            running.Documents.ActiveChanged -= running.ActiveChanged;
-            running.Workspace.Dispose();
-            running.Session.Dispose();
-            _ = CloseAllAsync(running.Documents);
+            running.Dispose();
         }
 
         private void Restart()
@@ -386,24 +327,15 @@ internal static class ImageEditorDemos
             Start();
         }
 
-        // Started on the UI thread, whose synchronization context brings each continuation back to it. A session
-        // replaced while the picture was opening is recognised by its generation and gets no document.
-        private async Task OpenSampleAsync(int generation, DocumentRegistry documents)
+        private async Task ReportOpenFailureAsync(EditorRun run)
         {
             try
             {
-                var opened = await OpenPort().OpenAsync(SamplePath(), null, CancellationToken.None);
-                if (generation != _generation)
-                {
-                    await opened.Surface.CloseAsync();
-                    return;
-                }
-                documents.Add(new EditorDocument(opened.Surface, "Sample", post: MessageLoop.BeginInvoke));
-                await opened.Surface.Edit.ExecuteAsync(new AddEmptyLayerCommand("Layer 1"));
+                await run.Opened;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                if (generation == _generation)
+                if (_running == run)
                     Add(
                         new Label
                         {
@@ -415,28 +347,116 @@ internal static class ImageEditorDemos
             }
         }
 
-        private static async Task CloseAllAsync(DocumentRegistry documents)
-        {
-            foreach (var document in documents.Workspaces.ToArray())
-                await documents.CloseAsync(document);
-        }
-
         protected override void OnDisposing()
         {
             Stop();
             base.OnDisposing();
         }
+    }
 
-        private sealed record Running(
-            Window Window,
-            ImageEditorSession Session,
-            DocumentRegistry Documents,
-            ImageEditorWorkspace Workspace,
-            Menu Menu,
-            Control View,
-            Func<KeyChord, bool> KeyHook,
-            EventHandler ActiveChanged,
-            EventHandler AvailabilityChanged
-        );
+    /// <summary>
+    /// One running editor over the shared engine: a session with the given flags, its workspace, the editor's
+    /// menus and its view, with the sample picture opening into it. The caller adds <see cref="Menu"/> and
+    /// <see cref="View"/> to its tree; disposing unhooks and disposes everything this made.
+    /// </summary>
+    internal sealed class EditorRun : IDisposable
+    {
+        private readonly EventHandler _activeChanged;
+        private readonly EventHandler _availabilityChanged;
+        private readonly Func<KeyChord, bool> _keyHook;
+        private bool _disposed;
+
+        public EditorRun(EditorFeatures features, IEditorSettingsStore settings, int viewHeight)
+        {
+            Window = Window.MainWindow ?? throw new InvalidOperationException("The demo has no main window.");
+            var window = Window;
+            var engine = Engine();
+            Session = ImageEditorSession.Create(
+                engine,
+                EditorHost.ForWindow(window, settings),
+                new EditorSessionOptions
+                {
+                    Clipboard = ClipboardService.Create(engine, () => window.Handle),
+                    DevelopPresets = features.HasFlag(EditorFeatures.Develop)
+                        ? new DevelopPresetStore(Path.Combine(ScratchFolder(), "Presets", "Develop"))
+                        : null,
+                    Features = features,
+                }
+            );
+            Documents = new DocumentRegistry();
+            Workspace = new ImageEditorWorkspace(Session, Documents);
+            var workspace = Workspace;
+
+            string? ShortcutText(CommandId command)
+            {
+                foreach (var shortcut in workspace.Shortcuts.Effective)
+                    if (shortcut.Binding.Command == command)
+                        return KeyChordText.Format(shortcut.Binding.Chord);
+                return null;
+            }
+
+            // Menu.Items raises no change notice, so each session gets a menu of its own, refreshed in place.
+            Menu = new Menu();
+            foreach (var row in EditorMenus.Build(workspace, ShortcutText))
+                Menu.Items.Add(EditorMenus.Project(row, workspace.Commands));
+            View = workspace.CreateView();
+            View.Height = viewHeight;
+
+            _activeChanged = (_, _) => workspace.ActiveDocument = Documents.Active;
+            _availabilityChanged = (_, _) =>
+            {
+                EditorMenus.Refresh(EditorMenus.Build(workspace, ShortcutText), Menu.Items, workspace.Commands);
+                Menu.Invalidate();
+            };
+            _keyHook = workspace.TryHandleKey;
+            Documents.ActiveChanged += _activeChanged;
+            workspace.AvailabilityChanged += _availabilityChanged;
+            window.PreviewKeyDown += _keyHook;
+            Opened = OpenSampleAsync();
+        }
+
+        public Window Window { get; }
+        public ImageEditorSession Session { get; }
+        public DocumentRegistry Documents { get; }
+        public ImageEditorWorkspace Workspace { get; }
+        public Menu Menu { get; }
+        public Control View { get; }
+
+        /// <summary>Completes once the sample picture is the active document; cancelled if this run is disposed first.</summary>
+        public Task Opened { get; }
+
+        // Started on the UI thread, whose synchronization context brings each continuation back to it.
+        private async Task OpenSampleAsync()
+        {
+            var opened = await OpenPort().OpenAsync(SamplePath(), null, CancellationToken.None);
+            if (_disposed)
+            {
+                await opened.Surface.CloseAsync();
+                throw new OperationCanceledException();
+            }
+            Documents.Add(new EditorDocument(opened.Surface, "Sample", post: MessageLoop.BeginInvoke));
+            await opened.Surface.Edit.ExecuteAsync(new AddEmptyLayerCommand("Layer 1"));
+        }
+
+        // The documents are closed last, with the ActiveChanged handler already gone, so closing them cannot
+        // hand a document to the disposed workspace.
+        public void Dispose()
+        {
+            if (_disposed)
+                return;
+            _disposed = true;
+            Window.PreviewKeyDown -= _keyHook;
+            Workspace.AvailabilityChanged -= _availabilityChanged;
+            Documents.ActiveChanged -= _activeChanged;
+            Workspace.Dispose();
+            Session.Dispose();
+            _ = CloseAllAsync(Documents);
+        }
+
+        private static async Task CloseAllAsync(DocumentRegistry documents)
+        {
+            foreach (var document in documents.Workspaces.ToArray())
+                await documents.CloseAsync(document);
+        }
     }
 }
