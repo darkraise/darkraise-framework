@@ -410,7 +410,8 @@ public static class ToolOptionsBarView
                 {
                     text.FontFamily = families[index];
                     returnFocus?.Invoke();
-                }
+                },
+                width: FontChoiceWidth
             );
         }
 
@@ -1309,9 +1310,16 @@ public static class ToolOptionsBarView
     }
 
     /// <inheritdoc cref="AddNumber"/>
-    private static ComboBox AddChoice(Inline root, string label, IReadOnlyList<string> items, int initial, Action<int> onChanged)
+    private static ComboBox AddChoice(
+        Inline root,
+        string label,
+        IReadOnlyList<string> items,
+        int initial,
+        Action<int> onChanged,
+        int width = StripChoiceWidth
+    )
     {
-        var combo = new ComboBox { Width = StripChoiceWidth };
+        var combo = new ComboBox { Width = width };
         combo.Items.AddRange(items);
         combo.SelectedIndex = initial;
         combo.SelectionChanged += index =>
@@ -1333,6 +1341,9 @@ public static class ToolOptionsBarView
     // 1,196 px band; a narrower band still crops.
     private const int StripFieldWidth = 56;
     private const int StripChoiceWidth = 92;
+
+    // The narrowest combo that shows "Segoe UI" whole.
+    private const int FontChoiceWidth = 104;
     private const StackGap StripGap = StackGap.Sm;
     private const StackGap GroupGap = StackGap.Xs;
 
