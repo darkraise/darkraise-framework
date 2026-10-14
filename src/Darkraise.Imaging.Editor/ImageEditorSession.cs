@@ -26,6 +26,7 @@ public sealed class ImageEditorSession : IDisposable
         Clipboard = options.Clipboard;
         _developPresets = options.DevelopPresets;
         Features = options.Features;
+        ToolSelection = new ToolSelection(options.Features);
 
         // Loaded once, here, rather than by each workspace: a workspace built after a person changed an
         // option would otherwise reload the saved value over the live one (spec §3.3).
@@ -71,7 +72,7 @@ public sealed class ImageEditorSession : IDisposable
     public ColorPanelViewModel ColorModel { get; } = new();
 
     /// <summary>The selected tool, its options and the selection mode, shared by every workspace (spec §3.3).</summary>
-    public ToolSelection ToolSelection { get; } = new();
+    public ToolSelection ToolSelection { get; }
 
     public ClipboardService Clipboard { get; }
 
