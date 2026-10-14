@@ -111,6 +111,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `WindowDialog.CancelButton`: the safe-exit button of a custom footer, clicked by an Escape nothing else claims.
   `TextBox.SubmitConsumesEnter` (default true) and `NumberInput.SubmitConsumesEnter` (default false): whether a
   wired `Submitted` keeps Enter or commits and lets it reach the enclosing dialog's default action.
+- `Darkraise.Imaging.Editor`: `ValueField` takes a `fill` option that leaves its width to the layout, and
+  `FormLayout.PairName` names a paired row. The Shapes tool has an options strip (kind, fill, stroke, stroke width,
+  corner radius), and the Gradient strip shows the gradient itself as the button that opens the stop editor.
 
 ### Changed
 
@@ -293,6 +296,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `{AppName}.config` in the working directory is read as the starting settings and never changed; pass
   `filePath: $"{AppDomain.CurrentDomain.FriendlyName}.config"` to keep the old location. A file that fails to parse is
   copied to `{path}.corrupt-<UTC timestamp>` before defaults replace it.
+- `Slider` paints its track one visible step above a raised, recessed or overlay host instead of in
+  `SurfaceSunken`, which matched a sidebar's own colour; on the page it is unchanged.
+- `Darkraise.Imaging.Editor` visual pass: every option strip names its tool and is empty in Develop, the strips
+  fit beside the Layers|Develop switcher at 1,800 px, the four scrolling dialogs are as tall as their rows, colour
+  fields are pickers that never open blank, Rotate Canvas pairs a dial with its number, dialog numbers carry their
+  unit and spin buttons and fill their column, the Adjustments buttons wrap, the panel column is inset from its
+  grip, empty states are muted, and every label spells "Color".
 
 ### Deprecated
 
