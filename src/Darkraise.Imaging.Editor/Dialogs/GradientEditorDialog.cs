@@ -1,8 +1,10 @@
 namespace Darkraise.Imaging.Editor.Dialogs;
 
+using Darkraise.Imaging.Editor.Controls;
 using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -49,35 +51,47 @@ public static class GradientEditorDialog
 
         var strip = new GradientStopStrip { Model = working, Width = 380 };
 
-        var positionInput = new NumberInput
+        var positionInput = new ValueField(ValueFormat.Percent, fill: true)
         {
             Name = "position",
+            ShowStepper = true,
             Min = 0,
             Max = 100,
             Value = 0,
         };
-        var midpointInput = new NumberInput
+        var midpointInput = new ValueField(ValueFormat.Percent, fill: true)
         {
             Name = "midpoint",
+            ShowStepper = true,
             Min = 1,
             Max = 99,
             Value = 50,
         };
-        var colorHex = new TextBox { Name = "colorHex", Width = 100 };
-        var alphaInput = new NumberInput
+        var colorPicker = new ColorPicker { Name = "stopColor" };
+        var alphaInput = new ValueField(ValueFormat.Percent, fill: true)
         {
             Name = "alpha",
+            ShowStepper = true,
             Min = 0,
             Max = 100,
             Value = 100,
         };
 
+        // With the fields it applies rather than in the footer, whose buttons close the dialog.
+        var apply = new Button { Text = "Apply to stop" };
+        var applyRow = new Panel
+        {
+            Layout = new StackLayout(Orientation.Horizontal, ThemeManager.Current.SpacingSm) { Justify = StackJustify.End },
+        };
+        applyRow.Add(apply);
+
         var body = new Panel { Layout = new StackLayout(Orientation.Vertical, ThemeManager.Current.SpacingSm) };
         body.Add(strip);
-        body.Add(new Field { Label = "Position (%)", Input = positionInput });
-        body.Add(new Field { Label = "Midpoint (%)", Input = midpointInput });
-        body.Add(new Field { Label = "Colour (RRGGBB)", Input = colorHex });
-        body.Add(new Field { Label = "Opacity (%)", Input = alphaInput });
+        body.Add(new Field { Label = "Position", Input = positionInput });
+        body.Add(new Field { Label = "Midpoint", Input = midpointInput });
+        body.Add(new Field { Label = "Color", Input = colorPicker });
+        body.Add(new Field { Label = "Opacity", Input = alphaInput });
+        body.Add(applyRow);
         FormLayout.Apply(body);
         dialog.Content = body;
 
@@ -104,12 +118,14 @@ public static class GradientEditorDialog
                     {
                         positionInput.Value = stop.Position * 100;
                         midpointInput.Value = stop.Midpoint * 100;
-                        colorHex.Text = $"{stop.Value.R:X2}{stop.Value.G:X2}{stop.Value.B:X2}";
+                        colorPicker.Value = new Color(stop.Value.R, stop.Value.G, stop.Value.B);
                     }
             }
         }
 
         strip.SelectionChanged += SyncFields;
+        // A stop selected from the start, so every field opens filled rather than blank.
+        strip.Select(working.Colors.Stops[0].Id);
 
         void ApplyFields()
         {
@@ -125,8 +141,8 @@ public static class GradientEditorDialog
             {
                 working.Colors.Move(id, positionInput.Value / 100.0);
                 working.Colors.SetMidpoint(id, midpointInput.Value / 100.0);
-                if (TryParseHex(colorHex.Text, out var parsed))
-                    working.Colors.SetValue(id, parsed);
+                var picked = colorPicker.Value;
+                working.Colors.SetValue(id, new ColorRgba(picked.R, picked.G, picked.B, 255));
             }
             strip.Invalidate();
         }
@@ -139,7 +155,6 @@ public static class GradientEditorDialog
                 Align = StackAlign.Center,
             },
         };
-        var apply = new Button { Text = "Apply to stop" };
         var cancel = new Button { Text = "Cancel" };
         var ok = new Button { Text = "OK", Variant = ButtonVariant.Primary };
         apply.Click += ApplyFields;
@@ -149,7 +164,6 @@ public static class GradientEditorDialog
             captured = working;
             dialog.IsOpen = false;
         };
-        footer.Add(apply);
         footer.Add(cancel);
         footer.Add(ok);
         dialog.Footer = footer;
@@ -184,39 +198,6 @@ public static class GradientEditorDialog
         copy.Colors.Reset(source.Colors.Stops.Select(s => (s.Position, s.Value, s.Midpoint)));
         copy.Alphas.Reset(source.Alphas.Stops.Select(s => (s.Position, s.Value, s.Midpoint)));
         return copy;
-    }
-
-    internal static bool TryParseHex(string? text, out ColorRgba color)
-    {
-        color = default;
-        if (text is null)
-            return false;
-        string trimmed = text.Trim().TrimStart('#');
-        if (trimmed.Length != 6)
-            return false;
-        if (
-            !byte.TryParse(
-                trimmed.AsSpan(0, 2),
-                System.Globalization.NumberStyles.HexNumber,
-                System.Globalization.CultureInfo.InvariantCulture,
-                out byte r
-            )
-            || !byte.TryParse(
-                trimmed.AsSpan(2, 2),
-                System.Globalization.NumberStyles.HexNumber,
-                System.Globalization.CultureInfo.InvariantCulture,
-                out byte g
-            )
-            || !byte.TryParse(
-                trimmed.AsSpan(4, 2),
-                System.Globalization.NumberStyles.HexNumber,
-                System.Globalization.CultureInfo.InvariantCulture,
-                out byte b
-            )
-        )
-            return false;
-        color = new ColorRgba(r, g, b, 255);
-        return true;
     }
 
     /// <inheritdoc cref="RotateArbitraryDialog"/>
