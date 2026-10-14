@@ -229,3 +229,65 @@ All code was read at `c84404dc`; the plan was NOT written (budget). Write it dir
 16. Capture pass, acceptance, changelog. 0-1-0-0=1 sonnet-low. Surfaces capture (68 PNGs, open all), `tools/capture.sh
    --mode dark,light Slider` (RangeDemos page), `tools/warnings.sh core|win32ui`, `tools/test.sh --project all`
    backgrounded, "colour" grep, CHANGELOG [Unreleased], register row 6 to done or verify.
+
+## Session 3 (2026-10-14): additions found while drafting; the plan is still NOT written
+
+Code was re-read at `df8381c8`. Everything in Session 2 held; these are new or corrected.
+
+- **Missed darkfoto test (add to Task 15):** `tests/Darkfoto.App.Tests/Shell/ShellWindowBuilderTests.cs:1749-1751`
+  `RotateCanvasArbitrary_OkIssuesTheCommandWithTheTypedAngle` does `Assert.IsType<NumberInput>(content.Input)` on
+  the Rotate dialog's Field. After J4 the Input is a DockPanel: find the field with the file's own
+  `Descendants(ContainerControl)` helper (line 295): `.OfType<NumberInput>().Single(n => n.Name == "angle")`.
+- darkfoto `DocumentCommandTests.cs:491-499`: replace the hex lines with
+  `Find<ColorPicker>(content, p => p.Name == "extensionColor").Value = new Darkraise.Win32UI.Graphics.Color(0x10, 0x20, 0x30);`
+  (fully qualified: the file imports `Darkraise.Imaging.Color`); delete `RaiseSubmitted` (lines 129-139, no other caller).
+- darkfoto GuiVerify `CanvasSizeDialogCheck.cs`: `hex` is required at 399-403 and passed at 452 into
+  `SetFillExtension(ctx, fillBox, TextBox hex, fill)` (486-533). The picker names no children: add a
+  `FirstTextBox(Control)` walk; `DialogProbe.Find/Require` (Checks/DialogProbe.cs:172-198) only match by name.
+- **Task 3 test-12 helper must not descend into inputs:** NumberInput holds a stepper with `Width = 28`
+  (NumberInput.cs:38). Treat NumberInput, TextBox, ComboBox, ColorPicker, AngleSlider as leaves. Add to test 12:
+  any NumberInput under a dialog Field that is not a ValueField fails (spec §6 rule 2). Also switch the Export As
+  "Format" combo through every item and re-check, so the JPEG/WebP quality fields are covered.
+- `TextPromptDialog.ShowAsync(Window owner, TextPromptDialogViewModel vm)` (TextPromptDialog.cs:90); that it adds
+  the dialog as `window.Children[^1]` is unverified — test 12's Theory over every fixture verifies it.
+- **Task 1:** `SurfaceStepping` is a public class, `Rung` private; add `internal static bool IsAboveBaseRung(this
+  SurfaceLevel host) => Rung(host) >= 1;`. Slider rail paints at Slider.cs:492 and :541; the step-dot doc comment
+  is at :896-897. Win32UI `RecordingDrawingContext.Rects` op names: rail "FillRoundedRect", fill
+  "FillRoundedRectSides". `Panel.GetPaintedBackground()` maps each SurfaceLevel to its token (Panel.cs:113-131).
+  If `Assert.NotEqual(panel.GetPaintedBackground(), rail.Color)` fails for Raised or Overlay (their tokens may equal
+  a ladder step in some palette), report it rather than weaken the test. Step one uses
+  `DevelopPanelView.SlidersForTest(region.DevelopHost).First().HostSurface` (DevelopPanelView.cs:407).
+  Record the `tools/warnings.sh core|win32ui` baseline in Task 1's report, since Task 16 compares against it.
+- **Task 5:** GradientEditorDialog.cs usings sit inside the namespace; add `Darkraise.Imaging.Editor.Controls` and
+  `Darkraise.Win32UI.Graphics`. `TryParseHex` has no caller outside the dialog (grep of framework and darkfoto).
+- **Task 6:** add `using Darkraise.Win32UI.Controls.LayoutPrimitives;` (DockPanel, as ExportAsDialog.View.cs uses).
+  `AngleSlider.ValueDegrees` is float; the setter normalises and raises `ValueChanged` (AngleSlider.cs:52-56, 82).
+- **Task 7 shape:** keep `Rebuild()` for tool, gesture and tab changes; the ctor calls `Watch(Documents.Active)`
+  before `Rebuild()` and subscribes `Documents.ActiveChanged` to a new `OnDocumentsActiveChanged` (Watch, then
+  Rebuild). New `BuildOptions(EditorDocument?)` returns the OptionsStrip: empty in Develop; otherwise modes, options
+  switch, then `options.Insert(0, BuildToolChip(...))` and `Insert(1, NewSeparator())` when Count > 1, for a
+  non-gesture strip. `ContainerControl.Insert(int, Control)` exists (ContainerControl.cs:54). Develop test harness:
+  `docs.Add(doc)` BEFORE `Build(...)`. Line numbers of the four empty asserts confirmed: 44, 215, 402, 510.
+- **Task 8:** `ShapeKind` is in `Darkraise.Imaging.Vector` (add the using to ToolOptionsBarView.cs). Toggle a
+  separator before the corner-radius group together with the group's Visible, or a trailing divider shows for
+  Line and Ellipse. Tests need the `Color` alias and `Darkraise.Imaging.Primitives`, `Darkraise.Imaging.Vector`.
+- **Task 9:** `Control.OnPaintContent` is `protected internal virtual` (Control.cs:899): override as `protected`.
+  `Tokens` is `protected static` on Control (:1620). Testing `RecordingDrawingContext.Fills` records only
+  `FillRectangle`, so `Fills[0]`/`Fills[^1]` are the swatch's end columns. `GradientOptionsViewModel` has a
+  parameterless ctor; `BuildSpec(ColorRgba fg, ColorRgba bg)` (GradientOptionsViewModel.cs:67).
+- **Task 10:** `StackGap` is an enum (LayoutPrimitives/StackPanel.cs:12), so `private const StackGap StripGap =
+  StackGap.Sm; GroupGap = StackGap.Xs;` work. The AddSlider value field has no width today (64 by default): set
+  `StripFieldWidth` on it too. Test: `TheoryData<ToolId>` over `Enum.GetValues<ToolId>()` (20 values).
+- **Task 11:** `DockPaneResizeGrip` is internal to Win32UI: find it as `pane.Children.Single(c => c is not
+  ScrollViewer)`. `Accordion` sets `Padding = Padding.Zero` in its ctor (Accordion.cs:16), so set the inset after
+  construction. PanelRegionView.cs needs `Darkraise.Win32UI.Layout` and `Darkraise.Win32UI.Theming` usings.
+- **Task 12:** LayersPanelView.cs has no `Darkraise.Win32UI.Theming` using (add it for `ThemeManager`).
+  `ThemeColor` is an enum in `Darkraise.Win32UI.Theming`. Properties' message is at PropertiesPanelView.cs:357.
+  Develop presets: `_presetList` built at DevelopPanelView.cs:565, `RefreshPresets` at :778; the test adds a row with
+  `presets.SaveCurrentAs("Mine", DevelopPresetGroups.Tone)`.
+- **Task 14:** use a `[GeneratedRegex]` on a `partial` test class for the bracketed-unit pattern.
+- **Task 16:** the Slider demo page label is "Slider" (RangeDemos.cs:18). CHANGELOG [Unreleased] has `### Added`
+  (line 8) and `### Changed` (line 115). Register CLI: `register set FILE ID STATE [--note] [--assigned]
+  [--acceptance]`.
+- Adjacent defect, out of scope: `ExportAsDialogTests.DepthsReadAsPeopleSayThem` carries `[InlineData]` with no
+  `[Theory]`, so it never runs.
