@@ -42,6 +42,22 @@ public static class SurfaceStepping
     /// </summary>
     public static bool IsOverlayFamily(this SurfaceLevel host) => Rung(host) >= 2;
 
+    /// <summary>The colour <paramref name="level"/> paints, or null for <see cref="SurfaceLevel.None"/>, which paints its parent's.</summary>
+    internal static Color? FillOf(this ThemeTokens tokens, SurfaceLevel level) =>
+        level switch
+        {
+            SurfaceLevel.Background or SurfaceLevel.Base => tokens.SurfaceBase,
+            SurfaceLevel.Surface1 => tokens.Surface1,
+            SurfaceLevel.Surface2 => tokens.Surface2,
+            SurfaceLevel.Surface3 => tokens.Surface3,
+            SurfaceLevel.Raised => tokens.SurfaceRaised,
+            SurfaceLevel.Overlay => tokens.SurfaceOverlay,
+            SurfaceLevel.Sunken => tokens.SurfaceSunken,
+            SurfaceLevel.Sidebar => tokens.SurfaceSidebar,
+            SurfaceLevel.Header => tokens.SurfaceHeader,
+            _ => null,
+        };
+
     // §3.1's ladder collapsed to rungs. The mapping is structural (mode-independent) by design —
     // a level's rung must not depend on light/dark, or every consumer needs a mode check.
     //

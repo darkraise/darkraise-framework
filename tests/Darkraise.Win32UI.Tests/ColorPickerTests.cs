@@ -451,4 +451,39 @@ public class ColorPickerTests
         Assert.Equal(0x80, cp.Value.A);
         Assert.Equal("#3b82f680", cp.Hex);
     }
+
+    // ── Swatch outline against its host ──
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Swatch_ColoredLikeItsHost_TakesTheStrongerOutline(bool showAlpha)
+    {
+        ThemeManager.Initialize(AppTheme.Light);
+        var tokens = ThemeManager.Current;
+        var host = new Panel { Surface = SurfaceLevel.Overlay };
+        var cp = new ColorPicker
+        {
+            ShowAlpha = showAlpha,
+            Value = tokens.SurfaceOverlay,
+            Disabled = true,
+        };
+        host.Add(cp);
+        cp.EnsureBuiltForTests();
+
+        Assert.Equal(tokens.ForegroundSubtle, cp.SwatchForTests!.CurrentBoxStyle.BorderColor);
+    }
+
+    [Fact]
+    public void Swatch_ContrastingWithItsHost_KeepsTheBorder()
+    {
+        ThemeManager.Initialize(AppTheme.Light);
+        var tokens = ThemeManager.Current;
+        var host = new Panel { Surface = SurfaceLevel.Overlay };
+        var cp = new ColorPicker { Value = new Color(0xE1, 0x1D, 0x48) };
+        host.Add(cp);
+        cp.EnsureBuiltForTests();
+
+        Assert.Equal(tokens.Border, cp.SwatchForTests!.CurrentBoxStyle.BorderColor);
+    }
 }
