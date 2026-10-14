@@ -22,6 +22,7 @@
 - No test creates a window handle. Editor tests are headless through `EditorTestHost` (`tests/Darkraise.Imaging.Editor.Tests/EditorTestHost.cs`), whose `Post` runs the action synchronously.
 - Editor tests need no collection attribute (a module initializer sets the theme). The test project has implicit usings; every test file still writes `using Xunit;`. Test classes are `public sealed`.
 - Run editor tests with `tools/test.sh --project editor <filter text>` from `FW`; never raw `dotnet test`. A step that says "the whole editor suite" runs `tools/test.sh --project editor --timeout 1800` as a background task and waits for its completion notification; it must report no failed test.
+- A step that says "as a background task" starts the command in the background and waits for its completion notification. Never poll with a sleep loop, and never run two builds or suites at once.
 - `Darkraise.Imaging.Editor` and its test project have `TreatWarningsAsErrors` and `AnalysisLevel=latest-recommended`: an analyzer warning is a build error. Fix the code; never add a suppression.
 - Format every changed C# file with `csharpier format <files>` (the standalone tool, not `dotnet csharpier`) before committing.
 - Write no comment beyond the ones a step gives. Commit messages are conventional (`<type>(<scope>): <subject>`, subject 50 characters at most, imperative, no period) with no attribution lines.
@@ -50,6 +51,7 @@
 - `tests/Darkraise.Imaging.Editor.Tests/FeatureGatingTests.cs` — created by Task 4, extended by Task 5.
 - Capture option: environment variable `DRUI_CAPTURE_SETTLE_MS` and `tools/capture.sh --settle <ms>` — produced by Task 13, consumed by Task 14.
 - Demo page labels: `Image Editor: Baseline`, `Image Editor: Subset`, `Image Editor: Everything` — produced by Task 14, consumed by Task 15.
+- Commit subjects Task 15's gates read back: `feat(editor): add hosting helpers` (Task 10, the last commit that changes a C# file under `src`), `feat(app): follow the editor's feature flags` (Task 12, in darkfoto), `feat(demo): add image editor pages` (Task 14, the last commit under `samples`).
 
 ## Assumptions (evidence)
 
@@ -60,17 +62,20 @@ Read from source at framework `aabc29cc`, darkfoto `d2d8b339` and modder `5a0efe
 - `ToolManager.Attach` registers one command per rail group plus `BrushLarger` and `BrushSmaller`; `ToolRailView.Build` reads `tools.Rail` and takes a nullable `QuickMaskToggle`; `ToolOptionsBarView.Build` takes a nullable gesture and a nullable font catalogue (their signatures).
 - `PanelRegionView.Build()` is called with no argument by nine tests here and by darkfoto's `ShellTestHost` and `PanelLayoutControllerTests`, so the new parameter keeps a default. `PanelLayoutController.ApplyViewMode` is called only by `DevelopSessionCoordinator` (four call sites).
 - `ShortcutTable.Defaults` has no chord for `Fill` or `ToggleRulers`, so Task 9 asserts on `ToolBrush`, `ToggleGuides`, `ToggleGrid`, `Preferences` and `NewLayer`. `ShortcutResolver.Resolve` is called by `ShortcutManager.Reload` and by one darkfoto test, which the optional parameter leaves compiling.
-- `FakeEditorSettingsStore` is named only in `EditorTestHost.cs` and `ImageEditorSessionTests.cs` today (`grep -rn FakeEditorSettingsStore` over the three repositories); Task 5 adds one use in `PanelRegionTests.cs`, and Task 10 renames all three.
+- `FakeEditorSettingsStore` is named only in `EditorTestHost.cs` and `ImageEditorSessionTests.cs` today (`grep -rn FakeEditorSettingsStore` over the three repositories); Task 5 adds two uses in `PanelRegionTests.cs`, and Task 10 renames it in all three files.
 - `ThemedDialogs.Error(string message, string? title = null)` and `.Warning` have an optional parameter, so they need a lambda; `FileDialogs.SaveFileAsync(Window owner, string? filter, string? initialDir, string? defaultName, DialogPresentation, CancellationToken)`; `MessageLoop.BeginInvoke(Action)`; `Window.FocusedControl`, `Window.PerformLayout()`, `Window.MainWindow`, `Window.PreviewKeyDown` (`event Func<KeyChord, bool>?`); `ModalDialog.IsOpen` (their declarations).
 - The fixture `tests/assets/verification/golden/blend-modes/inputs/source.png` is a 256 × 256 RGBA PNG (`file`, 2026-10-13); `MinimalHostTests.Fixture()` returns its copied path.
 - The demo builds its pages through `ComponentDemos.Page(title, description, body…)` and `Section(heading, code, items…)`; `Entry(Name, Icon, Build, Category)`; a page's controls are disposed when the page is left (`ZoomDemos.ZoomPercentLabel.OnDisposing`). The capture harness waits a fixed 240 ms per page (`CaptureHarness.RunCell`).
-- darkfoto: `fix/codec-comment` is one commit ahead of `main` and not merged (`git log --oneline main..fix/codec-comment`, 2026-10-13). Task 12 Step 1 stops if that is still true. `build/verify-format.ps1` and `.csharpierrc.json` exist in darkfoto.
+- darkfoto: `fix/codec-comment` is one commit ahead of `main` and not merged, and darkfoto has no `feat/editor-features` branch (`git log --oneline main..fix/codec-comment` prints `d2d8b339`, 2026-10-14). Task 12 Step 1 stops if that is still true. `build/verify-format.ps1` and `.csharpierrc.json` exist in darkfoto. Its only readers of what this plan changes are `ShellWindowBuilder.cs` (the one `EditorSessionOptions`) and `MenuBarBuilder.cs` (the one `EditorMenuSource`); `MenuBarTests.cs` and `ShellWindowBuilderTests.cs` hold the only menu-structure assertions (`grep -rn` over `src` and `tests`, 2026-10-14). `Darkfoto.App.Tests` has fourteen test namespaces, the ones Task 12's loop names.
+- Read 2026-10-14 at framework `b1b5fb35`: `ContainerControl.Remove` disposes the removed control's tree, and `DisposeTree` disposes children before their parent, so a demo page's editor controls are already disposed when the frame's `OnDisposing` runs; `MessageLoop` installs `Win32UISynchronizationContext` on the UI thread (`MessageLoop.cs:77`); the engine's workers are background threads (`WorkerPool.cs:23`); the demo window is 1200 × 800 (`ApplicationConfiguration.WindowWidth`, `WindowHeight`) and reads `DRUI_ZOOM_LEVEL` (`App.cs`); a page's builder runs when the page is navigated to (`ShellViewModel.AddControlPage`), and a page's label is its entry's name; `Window.MainWindow` is the first window created (`Window.cs:52`).
+- A foreground shell command is limited to ten minutes, so darkfoto's build and format gate and every whole suite run as background tasks.
 - The modder's `ImageEditorMenus` reads the editor's menus by position (`Items[5]` is View, `Items[6]` is Panels). Removing Filter moves them, so register row 7's note is extended in Task 15; the modder change itself stays that row's.
 - unverified — Task 1 verifies it: the `long`-backed `[Flags]` enum compiles with no analyzer warning under `latest-recommended`. Task 1 Step 4 names what to do if it does not.
 - unverified — Task 6 verifies it: a file pasted over the fixture becomes the topmost layer and is opaque at document point (128, 128), and canvas mouse coordinates equal `EditorDocument.View.DocumentToScreen` coordinates headless. Task 6 Step 4 reports instead of weakening the test.
 - unverified — Task 7 verifies it: with the fixture fitted to an 800 × 600 canvas the snap tolerance (`8 / scale` document pixels) is at least 1, so (101, 101) snaps to the 20-pixel grid at (100, 100).
 - unverified — Task 11 verifies it: a crop drawn through the canvas's mouse seam and committed with Enter runs headless. Task 11 Step 2 reports instead of weakening the test.
 - unverified — Task 14 verifies it: `Window.CaptureClient` shows the editor's canvas pixels. Task 14 Step 6 names what to report if the canvas is blank.
+- unverified — Task 14 verifies it: the engine's BMP reader opens the 24-bit picture the demo writes, the page fits the demo window at zoom level −2, and a workspace and session dispose cleanly after their controls were disposed (leaving a page). Task 14 Steps 5 and 6 name what to do for each.
 
 Decisions this plan adds to the approved spec. The owner has not seen them yet and is asked to accept them before execution:
 
@@ -83,6 +88,11 @@ Decisions this plan adds to the approved spec. The owner has not seen them yet a
 7. **Demo picture.** A 24-bit BMP generated in code (a gradient with a drawn disc) is written under the system temporary directory and opened through `EngineDocumentOpenPort`, then one empty layer is added. The spec asked for a painted mark on the second layer; painting through the paint port from demo code was not worth the API surface.
 8. The per-flag "absent" check of spec §9 test 3 is split by layer: rail and dispatcher in Task 4, panel column in Task 5, menus in Task 8, chords in Task 9. The shortcut half runs on a `ShortcutManager` with the map's filter, without an engine, to keep the suite fast.
 9. `EditorHost.ForWindow`'s test asserts that every member is set and that `IsModalOpen` is false with no dialog; an open `ModalDialog` needs the framework's internal input router, which the editor's tests cannot reach.
+10. **Captures at a reduced zoom.** The three demo pages are captured with `DRUI_ZOOM_LEVEL=-2`, because the checkboxes, the menus and a 560-pixel editor do not fit the demo's 800-pixel window at full size.
+11. **The demo's rebuild on a checkbox change has no check.** The capture builds each page once and leaves it; nothing ticks a checkbox. Task 14's report says so.
+12. **darkfoto's documents follow the menu move.** Task 12 also corrects the three `Layer ▸ Transform ▸` comments in `DistortPerspectiveCheck.cs`, `docs/shortcuts.md` and `docs/design/08-transforms-geometry.md`.
+13. **Register rows 2 to 5 stay `planned` until the branch is finished.** Task 15 only extends row 7's note with the menu-order warning; finishing decides `done` or `verify` from the acceptance cells.
+14. **README order.** The README leads with the minimal host, the baseline, the flag tables and the menu table, then an upgrading note, and the namespace table moves below them.
 
 ## Task index
 
@@ -3251,8 +3261,1472 @@ git add src/Darkraise.Imaging.Editor/Input/ShortcutResolver.cs src/Darkraise.Ima
 git commit -m "feat(editor): leave disabled commands unbound"
 ```
 
-<!-- DRAFT, 2026-10-13: Tasks 1 to 9 are written in full. Tasks 10 to 15 are not written yet; their design, with
-the source facts already verified for them, is in docs/superpowers/notes/2026-10-13-editor-features-plan-inputs.md
-(the section "Addendum 2"). Remove this comment when Task 15 is written. The plan has not been linted,
-self-reviewed or plan-reviewed, and register rows 2 to 5 have not been set to planned. -->
+### Task 10: Hosting helpers and the settings store
+
+**Files:**
+- Modify: `src/Darkraise.Imaging.Editor/EditorHost.cs`
+- Modify: `src/Darkraise.Imaging.Editor/ClipboardService.cs`
+- Modify: `src/Darkraise.Imaging.Editor/EditorSettings.cs`
+- Delete: `tests/Darkraise.Imaging.Editor.Testing/Fakes/FakeEditorSettingsStore.cs`
+- Modify: `tests/Darkraise.Imaging.Editor.Tests/EditorTestHost.cs`
+- Modify: `tests/Darkraise.Imaging.Editor.Tests/ImageEditorSessionTests.cs`
+- Modify: `tests/Darkraise.Imaging.Editor.Tests/PanelRegionTests.cs`
+- Create: `tests/Darkraise.Imaging.Editor.Tests/HostingHelpersTests.cs`
+
+**Interfaces:**
+- Consumes: the `EditorTestHost` signature (Contracts).
+- Produces: `EditorHost.ForWindow`, `ClipboardService.Create`, `InMemoryEditorSettingsStore` (Contracts).
+
+**Items:** 3
+
+**Implementer:** dr-superpowers:impl-sonnet-low
+**Evaluation:** files 1 - spec 0 - coupling 0 - risk 1 = 2
+
+- [ ] **Step 1: Write the failing tests**
+
+Create `tests/Darkraise.Imaging.Editor.Tests/HostingHelpersTests.cs`. The tests never call `ReportError`, `ReportWarning`, `PickExportPath`, `Post` or `PerformLayout` on the host `ForWindow` returns: each opens a dialog or needs a window handle.
+
+```csharp
+using Darkraise.Win32UI.Controls;
+using Xunit;
+
+namespace Darkraise.Imaging.Editor.Tests;
+
+/// <summary>Spec §6: the helpers a host builds its session with.</summary>
+public sealed class HostingHelpersTests
+{
+    [Fact]
+    public void ForWindow_FillsEveryMemberFromTheWindow()
+    {
+        using var window = new Window();
+        var settings = new InMemoryEditorSettingsStore();
+
+        var host = EditorHost.ForWindow(window, settings);
+
+        Assert.Same(settings, host.Settings);
+        Assert.Same(window, host.DialogHost());
+        Assert.NotNull(host.ReportError);
+        Assert.NotNull(host.ReportWarning);
+        Assert.NotNull(host.PickExportPath);
+        Assert.NotNull(host.PerformLayout);
+        Assert.NotNull(host.Post);
+        Assert.Null(host.FocusedControl());
+        Assert.False(host.IsModalOpen());
+    }
+
+    [Fact]
+    public void ForWindow_LeavesEveryMemberReplaceable()
+    {
+        using var window = new Window();
+        var settings = new InMemoryEditorSettingsStore();
+        var errors = new List<string>();
+
+        var host = EditorHost.ForWindow(window, settings) with { ReportError = errors.Add };
+        host.ReportError("no disk");
+
+        Assert.Equal(["no disk"], errors);
+        Assert.Same(settings, host.Settings);
+    }
+
+    [Fact]
+    public void ForWindow_RefusesANullArgument()
+    {
+        using var window = new Window();
+
+        Assert.Throws<ArgumentNullException>(() => EditorHost.ForWindow(null!, new InMemoryEditorSettingsStore()));
+        Assert.Throws<ArgumentNullException>(() => EditorHost.ForWindow(window, null!));
+    }
+
+    [Fact]
+    public void TheInMemoryStore_StartsFromEveryDefault_AndRaisesChangedOncePerUpdate()
+    {
+        var store = new InMemoryEditorSettingsStore();
+        int changed = 0;
+        store.Changed += (_, _) => changed++;
+
+        Assert.True(store.Current.View.RulersVisible);
+        Assert.False(store.Current.View.GridVisible);
+        Assert.Empty(store.Current.Shortcuts);
+        Assert.Equal(0, changed);
+
+        store.Update(s => s with { View = s.View with { GridVisible = true } });
+
+        Assert.True(store.Current.View.GridVisible);
+        Assert.Equal(1, changed);
+    }
+
+    [Fact]
+    public async Task ClipboardCreate_BuildsAServiceOverTheEngine_AndRefusesANullArgument()
+    {
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
+
+        Assert.NotNull(ClipboardService.Create(engine, () => IntPtr.Zero));
+        Assert.Throws<ArgumentNullException>(() => ClipboardService.Create(null!, () => IntPtr.Zero));
+        Assert.Throws<ArgumentNullException>(() => ClipboardService.Create(engine, null!));
+    }
+}
+```
+
+- [ ] **Step 2: Run the tests to verify they fail**
+
+Run: `tools/test.sh --project editor HostingHelpersTests`
+Expected: a build failure naming `InMemoryEditorSettingsStore` (`The type or namespace name 'InMemoryEditorSettingsStore' could not be found`).
+
+- [ ] **Step 3: Write the three helpers**
+
+In `src/Darkraise.Imaging.Editor/EditorHost.cs`:
+
+- Add these two lines directly below `using Darkraise.Win32UI.Controls;`:
+
+```csharp
+using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Dialogs;
+```
+
+- In the `EditorHost` record, add this member as the last member, directly below `public required Action<Action> Post { get; init; }`:
+
+```csharp
+
+    /// <summary>
+    /// A host over a Win32UI window: errors and warnings open themed dialogs, Export As asks through the
+    /// framework's save dialog, and layout, focus, the modal test and the marshaller are the window's own. A
+    /// host that wants one member to differ replaces it with a <c>with</c> expression.
+    /// </summary>
+    public static EditorHost ForWindow(Window window, IEditorSettingsStore settings)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        ArgumentNullException.ThrowIfNull(settings);
+        return new EditorHost
+        {
+            Settings = settings,
+            ReportError = message => ThemedDialogs.Error(message),
+            ReportWarning = message => ThemedDialogs.Warning(message),
+            PickExportPath = (suggestedName, filter, ct) =>
+                FileDialogs.SaveFileAsync(window, filter, initialDir: null, defaultName: suggestedName, cancellationToken: ct),
+            DialogHost = () => window,
+            PerformLayout = window.PerformLayout,
+            FocusedControl = () => window.FocusedControl,
+            IsModalOpen = () => window.Children.OfType<ModalDialog>().Any(d => d.IsOpen),
+            Post = MessageLoop.BeginInvoke,
+        };
+    }
+```
+
+In `src/Darkraise.Imaging.Editor/ClipboardService.cs`, add this member directly below the closing brace of the constructor (above the line `/// <summary>Whether the clipboard holds pixels this application can decode.</summary>`), with one empty line above and below it:
+
+```csharp
+    /// <summary>
+    /// A service over the Windows clipboard and <paramref name="engine"/>'s codecs. <paramref name="ownerWindow"/>
+    /// is read each time the clipboard is opened, so a host passes its window's handle as a lambda.
+    /// </summary>
+    public static ClipboardService Create(EngineRuntime engine, Func<IntPtr> ownerWindow)
+    {
+        ArgumentNullException.ThrowIfNull(engine);
+        ArgumentNullException.ThrowIfNull(ownerWindow);
+        return new ClipboardService(new ClipboardInterop(ownerWindow), new ClipboardCodecAdapter(engine));
+    }
+```
+
+In `src/Darkraise.Imaging.Editor/EditorSettings.cs`, add this class at the end of the file, one empty line below the closing brace of `IEditorSettingsStore`:
+
+```csharp
+/// <summary>
+/// An <see cref="IEditorSettingsStore"/> held in memory, starting from every default: for a host with no
+/// settings file of its own, and for tests.
+/// </summary>
+public sealed class InMemoryEditorSettingsStore : IEditorSettingsStore
+{
+    public EditorSettings Current { get; private set; } =
+        new(
+            new ToolOptionsSettings(),
+            new ViewSettings(),
+            new PanelLayoutSettings(),
+            new ExportDefaultsSettings(),
+            ImmutableDictionary<string, string?>.Empty
+        );
+
+    public event EventHandler? Changed;
+
+    public void Update(Func<EditorSettings, EditorSettings> mutate)
+    {
+        ArgumentNullException.ThrowIfNull(mutate);
+        Current = mutate(Current);
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+}
+```
+
+- [ ] **Step 4: Move the tests to the one store and delete the fake**
+
+Run: `git rm tests/Darkraise.Imaging.Editor.Testing/Fakes/FakeEditorSettingsStore.cs`
+
+Then:
+
+- In `tests/Darkraise.Imaging.Editor.Tests/EditorTestHost.cs`, replace both occurrences of `FakeEditorSettingsStore` (the constructor's `seedSettings` parameter type and the `Settings` property type) with `InMemoryEditorSettingsStore`. The line `using Darkraise.Imaging.Editor.Testing.Fakes;` stays: the other fakes still come from it.
+- In `tests/Darkraise.Imaging.Editor.Tests/ImageEditorSessionTests.cs`, in `BareHost`, replace `Settings = new FakeEditorSettingsStore(),` with `Settings = new InMemoryEditorSettingsStore(),`. Its `using Darkraise.Imaging.Editor.Testing.Fakes;` stays.
+- In `tests/Darkraise.Imaging.Editor.Tests/PanelRegionTests.cs`, replace both occurrences of `new FakeEditorSettingsStore()` with `new InMemoryEditorSettingsStore()`, and delete the line `using Darkraise.Imaging.Editor.Testing.Fakes;`.
+
+Run: `grep -rn "FakeEditorSettingsStore" src tests samples`
+Expected: no output.
+
+- [ ] **Step 5: Run the tests to verify they pass**
+
+Run: `csharpier format src/Darkraise.Imaging.Editor/EditorHost.cs src/Darkraise.Imaging.Editor/ClipboardService.cs src/Darkraise.Imaging.Editor/EditorSettings.cs tests/Darkraise.Imaging.Editor.Tests/EditorTestHost.cs tests/Darkraise.Imaging.Editor.Tests/ImageEditorSessionTests.cs tests/Darkraise.Imaging.Editor.Tests/PanelRegionTests.cs tests/Darkraise.Imaging.Editor.Tests/HostingHelpersTests.cs`
+Run: `tools/test.sh --project editor HostingHelpersTests`, then `tools/test.sh --project editor PanelRegionTests`, then `tools/test.sh --project editor ImageEditorSessionTests`
+Expected: each run passes with no failed test.
+Then run the whole editor suite (Global Constraints). Expected: no failed test.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add src/Darkraise.Imaging.Editor/EditorHost.cs src/Darkraise.Imaging.Editor/ClipboardService.cs src/Darkraise.Imaging.Editor/EditorSettings.cs tests/Darkraise.Imaging.Editor.Tests/EditorTestHost.cs tests/Darkraise.Imaging.Editor.Tests/ImageEditorSessionTests.cs tests/Darkraise.Imaging.Editor.Tests/PanelRegionTests.cs tests/Darkraise.Imaging.Editor.Tests/HostingHelpersTests.cs
+git commit -m "feat(editor): add hosting helpers"
+```
+
+`git rm` in Step 4 already staged the deleted file.
+
+### Task 11: Baseline journey test
+
+**Files:**
+- Modify: `tests/Darkraise.Imaging.Editor.Tests/BaselineSessionTests.cs`
+
+**Interfaces:**
+- Consumes: `BaselineSessionTests.cs`, the `EditorTestHost` signature, `ImageEditorWorkspace.LayersModelForTest` (Contracts); `EditorMenus.Build` returning only menus that have a row (Task 8).
+- Produces: nothing another task consumes.
+
+**Items:** 4
+
+**Implementer:** dr-superpowers:impl-sonnet-low
+**Evaluation:** files 0 - spec 1 - coupling 1 - risk 0 = 2
+
+This task adds one test and changes no editor code: Tasks 1 to 10 built everything it exercises, so it passes on its first run. There is no failing-test step.
+
+- [ ] **Step 1: Write the test**
+
+In `tests/Darkraise.Imaging.Editor.Tests/BaselineSessionTests.cs`:
+
+- Add `using Darkraise.Imaging.Primitives;` directly below `using Darkraise.Imaging.Editor.Tools;`.
+- Add this test as the last member of the class:
+
+```csharp
+    [Fact]
+    public async Task WithNoFeatures_ADocumentOpensCropsUndoesPastesAndFlattens()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var h = new EditorTestHost(features: EditorFeatures.None);
+        var workspace = h.AddWorkspace();
+
+        Assert.Equal(4, workspace.Rail.Slots.Count);
+        Assert.False(workspace.Panels.Pane.Visible);
+        Assert.False(workspace.RulerTop.Visible);
+        Assert.False(workspace.RulerLeft.Visible);
+        Assert.Equal(["Edit", "Image", "View"], EditorMenus.Build(workspace, _ => null).Select(m => m.Text));
+
+        var document = await h.OpenAsync(MinimalHostTests.Fixture());
+        var original = new SizeI(256, 256);
+        Assert.Equal(original, document.Surface.CanvasSize);
+
+        Assert.True(workspace.TryHandleKey(KeyChord.Parse("C")));
+        await workspace.Shortcuts.LastInvocation!;
+        var crop = Assert.IsType<CropToolController>(workspace.Tools.Active);
+        var from = document.View.DocumentToScreen(new PointD(64, 64));
+        var to = document.View.DocumentToScreen(new PointD(192, 160));
+        int toX = (int)Math.Round(to.X);
+        int toY = (int)Math.Round(to.Y);
+        workspace.Canvas.HandleMouseDown(MouseButton.Left, (int)Math.Round(from.X), (int)Math.Round(from.Y));
+        workspace.Canvas.HandleMouseMove(toX, toY);
+        workspace.Canvas.HandleMouseUp(MouseButton.Left, toX, toY);
+        Assert.True(workspace.Canvas.HandleKeyDown(0x0D));
+        await crop.LastOperation;
+        for (int i = 0; i < 200 && document.Surface.CanvasSize == original; i++)
+            await Task.Delay(25, ct);
+        var cropped = document.Surface.CanvasSize;
+        Assert.True(
+            cropped.Width < original.Width && cropped.Height < original.Height,
+            $"the crop left the canvas at {cropped.Width} x {cropped.Height}"
+        );
+
+        await workspace.Commands.InvokeAsync(CommandId.Undo);
+        for (int i = 0; i < 200 && document.Surface.CanvasSize != original; i++)
+            await Task.Delay(25, ct);
+        Assert.Equal(original, document.Surface.CanvasSize);
+
+        h.ClipboardTransport.Paths = [MinimalHostTests.Fixture()];
+        await workspace.Commands.InvokeAsync(CommandId.Paste);
+        for (int i = 0; i < 200 && workspace.LayersModelForTest!.Rows.Count < 2; i++)
+            await Task.Delay(25, ct);
+        Assert.Equal(2, workspace.LayersModelForTest!.Rows.Count);
+
+        var flattened = await document.Surface.Export.FlattenToRgba8Async(ct);
+        Assert.Equal(original, flattened.Size);
+        Assert.Equal(256 * 256 * 4, flattened.Rgba.Length);
+        Assert.Empty(h.Errors);
+    }
+```
+
+- [ ] **Step 2: Run the test to verify it passes**
+
+Run: `csharpier format tests/Darkraise.Imaging.Editor.Tests/BaselineSessionTests.cs`
+Run: `tools/test.sh --project editor BaselineSessionTests`
+Expected: every `BaselineSessionTests` test passes, none fails.
+
+This step verifies an assumption the plan could not check: that a crop drawn through the canvas's mouse seam and committed with Enter (key code `0x0D`) runs headless. If the test fails at `Assert.True(workspace.Canvas.HandleKeyDown(0x0D))`, or with `the crop left the canvas at 256 x 256`, stop and report the failing line, the two screen points `from` and `to`, and `document.View.Scale`. Do not change the assertions, the coordinates or the fixture, and do not change editor code in this task.
+
+- [ ] **Step 3: Commit**
+
+```bash
+git add tests/Darkraise.Imaging.Editor.Tests/BaselineSessionTests.cs
+git commit -m "test(editor): walk the baseline session end to end"
+```
+
+### Task 12: darkfoto follows
+
+**Files:**
+- Modify: `C:/Repositories/Personal/darkfoto/src/Darkfoto.App/Shell/ShellWindowBuilder.cs`
+- Modify: `C:/Repositories/Personal/darkfoto/src/Darkfoto.App/Shell/MenuBarBuilder.cs`
+- Modify: `C:/Repositories/Personal/darkfoto/tests/Darkfoto.App.Tests/Shell/MenuBarTests.cs`
+- Modify: `C:/Repositories/Personal/darkfoto/tests/Darkfoto.App.Tests/Shell/ShellWindowBuilderTests.cs`
+- Modify: `C:/Repositories/Personal/darkfoto/tests/Darkfoto.GuiVerify/Checks/DistortPerspectiveCheck.cs`
+- Modify: `C:/Repositories/Personal/darkfoto/docs/shortcuts.md`
+- Modify: `C:/Repositories/Personal/darkfoto/docs/design/08-transforms-geometry.md`
+
+**Interfaces:**
+- Consumes: `EditorFeatures`, `EditorSessionOptions.Features`, the `EditorMenuSource` signature (Contracts); the menus Task 8 builds (no Filter menu; Distort and Perspective in Edit).
+- Produces: nothing another task consumes.
+
+**Implementer:** dr-superpowers:impl-sonnet-medium
+**Evaluation:** files 1 - spec 0 - coupling 1 - risk 2 = 4
+
+Every path and command in this task is relative to `DF` (`C:/Repositories/Personal/darkfoto`) unless it starts with a drive letter. darkfoto builds the framework from the checked-out source of `FW`, so `FW` must stay on `feat/editor-features` throughout. The framework already changed the menus and the options; this task is the consumer following it, so there is no failing-test step: the build in Step 5 is the first check.
+
+- [ ] **Step 1: Check both repositories and cut the branch**
+
+```bash
+git -C C:/Repositories/Personal/darkraise-framework rev-parse --abbrev-ref HEAD
+cd C:/Repositories/Personal/darkfoto
+git status --short
+git branch --no-merged main --list fix/codec-comment
+git branch --list feat/editor-features
+```
+
+Expected: the first command prints `feat/editor-features`, and the other three print nothing.
+
+If `git branch --no-merged main --list fix/codec-comment` prints `fix/codec-comment`, that branch is not merged into `main` yet. Stop and report "darkfoto's fix/codec-comment is not merged into main; the owner merges it before this task runs". Do not merge it, and do not cut the new branch from it. If any other line differs, stop and report it.
+
+Then:
+
+```bash
+git checkout main
+git checkout -b feat/editor-features
+```
+
+- [ ] **Step 2: Move the menu tests to the new structure**
+
+In `tests/Darkfoto.App.Tests/Shell/MenuBarTests.cs`:
+
+- Rename the test `TopLevelMenus_AreTheNineDocTwelveNames_InOrder` to `TopLevelMenus_AreTheEightNames_InOrder`, and in its body replace `["File", "Edit", "Image", "Layer", "Select", "Filter", "View", "Window", "Help"],` with `["File", "Edit", "Image", "Layer", "Select", "View", "Window", "Help"],`.
+- Delete the whole test `FilterMenu_FirstRow_IsPresentButUnbound` (its `[Fact]` line, its seven lines, and the empty line below it).
+
+In `tests/Darkfoto.App.Tests/Shell/ShellWindowBuilderTests.cs`, replace the whole test `DistortAndPerspective_SitAboveTheRotateRowsInLayerTransform` (from its `[Fact]` line to its closing brace) with:
+
+```csharp
+    [Fact]
+    public async Task DistortAndPerspective_FollowFreeTransformInEdit()
+    {
+        using var window = new Window();
+        await using var shell = ShellComposition.Create();
+        var built = BuildShellWithOneRow(
+            window,
+            shell,
+            MaskTestRow(hasMask: false, isRaster: true)
+        );
+
+        var edit = built.Menu.Items.Single(i => i.Text == "Edit");
+        var texts = edit.Children.Select(c => c.Text).ToList();
+        int free = texts.IndexOf("Free Transform");
+        Assert.True(free >= 0);
+        Assert.Equal("Distort", texts[free + 1]);
+        Assert.Equal("Perspective", texts[free + 2]);
+        Assert.True(edit.Children.Single(c => c.Text == "Distort").IsEnabled);
+
+        var transform = built
+            .Menu.Items.Single(i => i.Text == "Layer")
+            .Children.Single(c => c.Text == "Transform");
+        Assert.DoesNotContain(transform.Children, c => c.Text is "Distort" or "Perspective");
+    }
+```
+
+- [ ] **Step 3: Ask for every feature and pass the features to the menus**
+
+In `src/Darkfoto.App/Shell/ShellWindowBuilder.cs`, replace
+
+```csharp
+            new EditorSessionOptions
+            {
+                Clipboard = shell.Clipboard,
+                DevelopPresets = shell.DevelopPresets,
+            }
+```
+
+with
+
+```csharp
+            new EditorSessionOptions
+            {
+                Clipboard = shell.Clipboard,
+                DevelopPresets = shell.DevelopPresets,
+                Features = EditorFeatures.All,
+            }
+```
+
+In `src/Darkfoto.App/Shell/MenuBarBuilder.cs`:
+
+- In the class summary, replace `Edit, Image, Layer, Select, Filter and View are` with `Edit, Image, Layer, Select and View are`.
+- Replace
+
+```csharp
+            new EditorMenuSource(
+                dispatcher,
+                context.ShortcutText,
+                context.IsChecked,
+                context.CommandLabel
+            )
+```
+
+with
+
+```csharp
+            new EditorMenuSource(
+                dispatcher,
+                context.ShortcutText,
+                EditorFeatures.All,
+                context.IsChecked,
+                context.CommandLabel
+            )
+```
+
+- [ ] **Step 4: Say where Distort and Perspective are now**
+
+- In `tests/Darkfoto.GuiVerify/Checks/DistortPerspectiveCheck.cs`, replace each of the three occurrences of `Layer ▸ Transform ▸ ` (two in the class summary, one in a comment inside the check) with `Edit ▸ `. The check invokes the commands by id, so nothing else in it changes.
+- In `docs/shortcuts.md`, replace ``**`Layer ▸ Transform ▸ Distort`**`` with ``**`Edit ▸ Distort`**`` and ``**`Layer ▸ Transform ▸ Perspective`**`` with ``**`Edit ▸ Perspective`**``.
+- In `docs/design/08-transforms-geometry.md`, replace `` `Layer ▸ Transform ▸ Distort`/`Perspective` `` with `` `Edit ▸ Distort`/`Perspective` ``.
+
+Run: `grep -rn "Layer ▸ Transform ▸ Distort\|Layer ▸ Transform ▸ Perspective" src tests docs/shortcuts.md docs/design`
+Expected: no output.
+
+- [ ] **Step 5: Format and build**
+
+Run: `csharpier format src/Darkfoto.App/Shell/ShellWindowBuilder.cs src/Darkfoto.App/Shell/MenuBarBuilder.cs tests/Darkfoto.App.Tests/Shell/MenuBarTests.cs tests/Darkfoto.App.Tests/Shell/ShellWindowBuilderTests.cs tests/Darkfoto.GuiVerify/Checks/DistortPerspectiveCheck.cs` (from `DF`, so darkfoto's own `.csharpierrc.json` applies).
+
+Run this as a background task (the build can outlast a foreground command's ten-minute limit) and wait for its completion notification:
+
+```bash
+cd C:/Repositories/Personal/darkfoto
+timeout 1500 dotnet build darkfoto.sln -c Release -v q -nologo 2>&1 | grep -E ": (error|warning) " | grep -vE "[\\/]src[\\/]Darkraise(\.Win32UI|\.WpfEx)?[\\/]" | awk '!s[$0]++'
+echo "build filter done"
+dotnet build-server shutdown
+```
+
+Expected: nothing is printed above the line `build filter done`. An error that names a member this plan removed or changed (`ShowDevelop`, `ShowsDevelop`, `EditorMenuSource`, `FakeEditorSettingsStore`, `includeDevelop`) in a darkfoto file this task does not list is a reader the plan missed: stop and report the file, the line and the error; do not guess at a fix.
+
+- [ ] **Step 6: Run the App suite, one namespace per process**
+
+Save this file as `C:/Users/Darkraise/AppData/Local/Temp/editor-features/app-sequence.sh` with your file-writing tool (not a shell heredoc). It is a scratch file and is never committed.
+
+```bash
+#!/usr/bin/env bash
+# The App suite one namespace per process, free memory checked first.
+cd C:/Repositories/Personal/darkfoto
+EXE=tests/Darkfoto.App.Tests/bin/Release/net10.0-windows/Darkfoto.App.Tests.exe
+for ns in Darkfoto.App.Tests Darkfoto.App.Tests.{Develop,Diagnostics,Dialogs,Input,Ports,Preferences,Services,Shell,Spikes,Startup,Tools,Verification,Desktop}; do
+  free=$(pwsh -NoProfile -Command "[math]::Round((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory/1MB,2)")
+  if awk "BEGIN{exit !($free < 1.5)}"; then echo "STOP: only $free GB free before $ns"; exit 1; fi
+  echo "== $ns (free $free GB)"
+  timeout 1800 "$EXE" --filter-namespace "$ns" 2>&1 | grep -aE '^\s+(total|failed):|^failed '
+done
+```
+
+Run `bash C:/Users/Darkraise/AppData/Local/Temp/editor-features/app-sequence.sh` as a background task and wait for its completion notification; never a sleep loop.
+
+Expected: `failed: 0` for every one of the fourteen namespaces, and no `STOP:` line. Two flakes are known and are not caused by this plan: `Darkfoto.App.Tests.Desktop` inside the sequence when Windows refuses the foreground, and `BenchmarkHarnessDevelopRawProfileScrubRowTests` under load. Rerun either alone (`"$EXE" --filter-namespace Darkfoto.App.Tests.Desktop`, or `--filter-class` with the class's full name); only a failure that repeats alone is a finding. Any other failed test: stop and report its name and message.
+
+Then confirm nothing this task started is still running:
+
+```bash
+pwsh -NoProfile -Command "Get-Process Darkfoto.App.Tests -ErrorAction SilentlyContinue | Select-Object Id, StartTime"
+```
+
+Expected: no output.
+
+- [ ] **Step 7: Run darkfoto's format gate**
+
+Run as a background task, and wait for its completion notification: `cd C:/Repositories/Personal/darkfoto && timeout 1800 pwsh -NoProfile -File build/verify-format.ps1; echo "verify-format exit $?"`
+Expected: the last line is `verify-format exit 0`.
+
+- [ ] **Step 8: Commit**
+
+```bash
+cd C:/Repositories/Personal/darkfoto
+git add src/Darkfoto.App/Shell/ShellWindowBuilder.cs src/Darkfoto.App/Shell/MenuBarBuilder.cs tests/Darkfoto.App.Tests/Shell/MenuBarTests.cs tests/Darkfoto.App.Tests/Shell/ShellWindowBuilderTests.cs tests/Darkfoto.GuiVerify/Checks/DistortPerspectiveCheck.cs docs/shortcuts.md docs/design/08-transforms-geometry.md
+git commit -m "feat(app): follow the editor's feature flags"
+git status --short
+```
+
+Expected: `git status --short` prints nothing. The branch stays local: no push and no merge.
+
+### Task 13: Capture settle option
+
+**Files:**
+- Modify: `samples/Darkraise.Win32UIDemo/CaptureHarness.cs`
+- Modify: `tools/capture.sh`
+
+**Interfaces:**
+- Consumes: nothing.
+- Produces: the environment variable `DRUI_CAPTURE_SETTLE_MS` and `tools/capture.sh --settle <ms>` (Contracts).
+
+**Implementer:** dr-superpowers:impl-sonnet-low
+**Evaluation:** files 1 - spec 0 - coupling 0 - risk 0 = 1
+
+The capture harness has no test project; this task is checked by running the script. From here on the plan works in `FW` again.
+
+- [ ] **Step 1: Read the settle time from the environment**
+
+In `samples/Darkraise.Win32UIDemo/CaptureHarness.cs`:
+
+- Add this field directly below `private readonly Radius? _radius;`:
+
+```csharp
+
+    // How long a page gets between navigation and its capture. A page that starts an engine and opens a
+    // document needs more than the default, which only covers the 150 ms page transition.
+    private readonly int _settleMs;
+```
+
+- In the constructor, add this statement as the last statement, directly below the line that assigns `_radius`:
+
+```csharp
+        _settleMs =
+            int.TryParse(Environment.GetEnvironmentVariable("DRUI_CAPTURE_SETTLE_MS"), out int settle) && settle > 0
+                ? settle
+                : 240;
+```
+
+- In `RunCell`, replace
+
+```csharp
+        ScheduleAfter(
+            240,
+```
+
+with
+
+```csharp
+        ScheduleAfter(
+            _settleMs,
+```
+
+- [ ] **Step 2: Give the script the option**
+
+In `tools/capture.sh`:
+
+- Replace line 10
+
+```bash
+# Options: --preset default|glass|scifi[,..]  --mode dark|light[,..]  --radius <Radius>  --out DIR
+```
+
+with (still one line, so `-h`, which prints lines 2 to 11, keeps showing it)
+
+```bash
+# Options: --preset default|glass|scifi[,..]  --mode dark|light[,..]  --radius <Radius>  --out DIR  --settle <ms>
+```
+
+- Replace `PRESETS="default"; MODES="dark"; RADIUS=""; OUT=""; NOBUILD=""; PAGES=(); ALL=""` with `PRESETS="default"; MODES="dark"; RADIUS=""; OUT=""; NOBUILD=""; PAGES=(); ALL=""; SETTLE=""`.
+- Add this line to the `case`, directly below the `--out) OUT="$2"; shift 2 ;;` line:
+
+```bash
+    --settle) SETTLE="$2"; shift 2 ;;
+```
+
+- Replace `DRUI_CAPTURE_PAGES="$PAGE_CSV" DRUI_RADIUS="$RADIUS" \` with `DRUI_CAPTURE_PAGES="$PAGE_CSV" DRUI_RADIUS="$RADIUS" DRUI_CAPTURE_SETTLE_MS="$SETTLE" \`.
+
+- [ ] **Step 3: Check the option reaches the harness**
+
+Run, with a tool timeout of 600,000 ms (the first capture builds the demo):
+
+```bash
+tools/app.sh demo stop
+csharpier format samples/Darkraise.Win32UIDemo/CaptureHarness.cs
+tools/capture.sh -h
+tools/capture.sh Zoom
+s=$SECONDS; tools/capture.sh --no-build Zoom >/dev/null; a=$((SECONDS - s))
+s=$SECONDS; tools/capture.sh --no-build --settle 5000 Zoom >/dev/null; b=$((SECONDS - s))
+echo "default ${a}s, settle ${b}s"
+```
+
+Expected: `tools/capture.sh -h` prints the script's header comment, whose `# Options:` line ends in `--settle <ms>`; `tools/capture.sh Zoom` prints `captured 1 page(s):` and one PNG path; and the last line shows the second time at least 4 seconds above the first (the default settle is 240 ms). If `tools/capture.sh Zoom` prints `demo build failed`, the lines the script printed above it are the end of the build log: fix the edit in Step 1 that they name, and run the block again.
+
+- [ ] **Step 4: Commit**
+
+```bash
+git add samples/Darkraise.Win32UIDemo/CaptureHarness.cs tools/capture.sh
+git commit -m "feat(demo): add a capture settle option"
+```
+
+### Task 14: Demo pages and captures
+
+**Files:**
+- Modify: `samples/Darkraise.Win32UIDemo/Darkraise.Win32UIDemo.csproj`
+- Modify: `samples/Darkraise.Win32UIDemo/ComponentDemos.cs`
+- Create: `samples/Darkraise.Win32UIDemo/Demos/ImageEditorDemos.cs`
+
+**Interfaces:**
+- Consumes: `EditorFeatures`, `EditorSessionOptions.Features`, `EditorHost.ForWindow`, `ClipboardService.Create`, `InMemoryEditorSettingsStore`, `tools/capture.sh --settle <ms>` (Contracts); `EditorMenus.Build` returning only menus that have a row (Task 8).
+- Produces: the demo page labels `Image Editor: Baseline`, `Image Editor: Subset`, `Image Editor: Everything` (Contracts).
+
+**Items:** 2
+
+**Implementer:** dr-superpowers:impl-sonnet-medium
+**Evaluation:** files 1 - spec 0 - coupling 1 - risk 1 = 3
+
+The demo has no test project. This task is checked by building the demo, capturing the three pages in dark and light, and opening the six pictures (Steps 5 and 6). The demo sees only the editor's public surface.
+
+- [ ] **Step 1: Reference the editor and register the pages**
+
+In `samples/Darkraise.Win32UIDemo/Darkraise.Win32UIDemo.csproj`, add this line directly below `<ProjectReference Include="..\..\src\Darkraise.Win32UI\Darkraise.Win32UI.csproj" />`:
+
+```xml
+    <ProjectReference Include="..\..\src\Darkraise.Imaging.Editor\Darkraise.Imaging.Editor.csproj" />
+```
+
+In `samples/Darkraise.Win32UIDemo/ComponentDemos.cs`, in the `All` list, add this line directly below `.. ZoomDemos.Entries(),`:
+
+```csharp
+        .. InCategory("Imaging", ImageEditorDemos.Entries()),
+```
+
+- [ ] **Step 2: Write the pages**
+
+Create `samples/Darkraise.Win32UIDemo/Demos/ImageEditorDemos.cs`:
+
+```csharp
+namespace Darkraise.Win32UIDemo.Demos;
+
+using System.Buffers.Binary;
+using Darkraise.Imaging;
+using Darkraise.Imaging.Develop;
+using Darkraise.Imaging.Documents.Commands;
+using Darkraise.Imaging.Editor;
+using Darkraise.Imaging.Editor.Canvas;
+using Darkraise.Imaging.Editor.Input;
+using Darkraise.Imaging.Editor.Ports;
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Imaging;
+using Darkraise.Win32UI.Theming;
+using static Darkraise.Win32UIDemo.ComponentDemos;
+using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
+
+/// <summary>
+/// The embedded image editor at three feature sets. Each page builds a real session over one shared engine, so
+/// the rail, the panel column, the rulers and the menus on screen are the ones a host with those flags gets.
+/// </summary>
+internal static class ImageEditorDemos
+{
+    private const string ProcessName = "darkraise-win32ui-demo";
+
+    private static readonly string[] GroupNames =
+    [
+        "Layers",
+        "Painting",
+        "Selections",
+        "Retouching",
+        "Transform",
+        "GuidesAndGrid",
+    ];
+
+    // Group membership and what a flag carries are written out. Neither can be read back with HasFlag: the
+    // Selections union holds the Brush bit, which QuickMask carries, and Brush is not a selection flag.
+    private static readonly FlagRow[] Rows =
+    [
+        new("LayersPanel", EditorFeatures.LayersPanel, "Layers"),
+        new("LayerMasks", EditorFeatures.LayerMasks, "Layers", EditorFeatures.LayersPanel),
+        new("LayerGroups", EditorFeatures.LayerGroups, "Layers", EditorFeatures.LayersPanel),
+        new("LayerMerging", EditorFeatures.LayerMerging, "Layers", EditorFeatures.LayersPanel),
+        new("LayerClipping", EditorFeatures.LayerClipping, "Layers", EditorFeatures.LayersPanel),
+        new("LayerTransform", EditorFeatures.LayerTransform, "Layers", EditorFeatures.LayersPanel),
+        new("Brush", EditorFeatures.Brush, "Painting"),
+        new("Pencil", EditorFeatures.Pencil, "Painting"),
+        new("Eraser", EditorFeatures.Eraser, "Painting"),
+        new("PaintBucket", EditorFeatures.PaintBucket, "Painting"),
+        new("Gradient", EditorFeatures.Gradient, "Painting"),
+        new("Eyedropper", EditorFeatures.Eyedropper, "Painting"),
+        new("Fill", EditorFeatures.Fill, "Painting"),
+        new("ColorPanel", EditorFeatures.ColorPanel, "Painting"),
+        new("Marquee", EditorFeatures.Marquee, "Selections"),
+        new("Lasso", EditorFeatures.Lasso, "Selections"),
+        new("MagicWand", EditorFeatures.MagicWand, "Selections"),
+        new("QuickMask", EditorFeatures.QuickMask, "Selections", EditorFeatures.Brush),
+        new("CloneStamp", EditorFeatures.CloneStamp, "Retouching"),
+        new("SpotHealing", EditorFeatures.SpotHealing, "Retouching"),
+        new("HealingBrush", EditorFeatures.HealingBrush, "Retouching"),
+        new("ContentAwareFill", EditorFeatures.ContentAwareFill, "Retouching", EditorFeatures.Fill),
+        new("Text", EditorFeatures.Text),
+        new("Shapes", EditorFeatures.Shapes),
+        new("FreeTransform", EditorFeatures.FreeTransform, "Transform"),
+        new("DistortPerspective", EditorFeatures.DistortPerspective, "Transform"),
+        new("HistoryPanel", EditorFeatures.HistoryPanel),
+        new("Rulers", EditorFeatures.Rulers, "GuidesAndGrid"),
+        new("Guides", EditorFeatures.Guides, "GuidesAndGrid", EditorFeatures.Rulers),
+        new("Grid", EditorFeatures.Grid, "GuidesAndGrid"),
+        new("AdjustmentLayers", EditorFeatures.AdjustmentLayers, null, EditorFeatures.LayersPanel),
+        new("Develop", EditorFeatures.Develop),
+        new("Preferences", EditorFeatures.Preferences),
+    ];
+
+    private static EngineRuntime? _engine;
+    private static EngineDocumentOpenPort? _openPort;
+    private static string? _samplePath;
+
+    public static IEnumerable<Entry> Entries()
+    {
+        yield return Editor(
+            "Image Editor: Baseline",
+            "EditorFeatures.None: the canvas with the Move, Crop, Hand and Zoom tools, undo, the clipboard, the Image "
+                + "menu's size, rotate and flip commands, and zoom. Tick a flag to rebuild the session with it.",
+            EditorFeatures.None,
+            "EditorFeatures.None"
+        );
+        yield return Editor(
+            "Image Editor: Subset",
+            "A host that asks for a few single flags: layers, three painting tools with the Color panel, the marquee "
+                + "and the History panel. The rail, the panel column and the menus hold only what those flags own.",
+            EditorFeatures.LayersPanel
+                | EditorFeatures.Brush
+                | EditorFeatures.Eraser
+                | EditorFeatures.Eyedropper
+                | EditorFeatures.ColorPanel
+                | EditorFeatures.Marquee
+                | EditorFeatures.HistoryPanel,
+            "EditorFeatures.LayersPanel | EditorFeatures.Brush\n"
+                + "            | EditorFeatures.Eraser | EditorFeatures.Eyedropper\n"
+                + "            | EditorFeatures.ColorPanel | EditorFeatures.Marquee\n"
+                + "            | EditorFeatures.HistoryPanel"
+        );
+        yield return Editor(
+            "Image Editor: Everything",
+            "EditorFeatures.All: every tool, panel and capability, which is what a full image editor asks for.",
+            EditorFeatures.All,
+            "EditorFeatures.All"
+        );
+    }
+
+    private static Entry Editor(string name, string description, EditorFeatures initial, string featuresCode) =>
+        new(
+            name,
+            IconKind.Brush,
+            () =>
+                Page(
+                    name,
+                    description,
+                    Section(
+                        "Session",
+                        HostCode(featuresCode, initial.HasFlag(EditorFeatures.Develop)),
+                        new EditorFrame(initial)
+                    )
+                )
+        );
+
+    private static string HostCode(string features, bool develop) =>
+        "ImagingProcess.Configure(\"myapp\");\n"
+        + "var engine = EngineRuntime.Create(new EngineOptions().UseWindowsImaging());\n"
+        + "var session = ImageEditorSession.Create(\n"
+        + "    engine,\n"
+        + "    EditorHost.ForWindow(window, new InMemoryEditorSettingsStore()),\n"
+        + "    new EditorSessionOptions\n"
+        + "    {\n"
+        + "        Clipboard = ClipboardService.Create(engine, () => window.Handle),\n"
+        + (develop ? "        DevelopPresets = new DevelopPresetStore(presetFolder),\n" : "")
+        + "        Features = "
+        + features
+        + ",\n"
+        + "    }\n"
+        + ");\n"
+        + "var documents = new DocumentRegistry();\n"
+        + "var workspace = new ImageEditorWorkspace(session, documents);\n"
+        + "window.Add(workspace.CreateView());\n"
+        + "documents.ActiveChanged += (_, _) => workspace.ActiveDocument = documents.Active;\n"
+        + "window.PreviewKeyDown += workspace.TryHandleKey;";
+
+    // Created on the first visit to an editor page and kept until the demo exits: its workers are background
+    // threads and, with recovery off, it has nothing to flush.
+    private static EngineRuntime Engine()
+    {
+        if (_engine is not null)
+            return _engine;
+        ImagingProcess.Configure(ProcessName);
+        _engine = EngineRuntime.Create(
+            new EngineOptions { Recovery = new RecoveryOptions { Enabled = false } }.UseWindowsImaging()
+        );
+        return _engine;
+    }
+
+    private static EngineDocumentOpenPort OpenPort() =>
+        _openPort ??= new EngineDocumentOpenPort(Engine(), MessageLoop.BeginInvoke);
+
+    private static string ScratchFolder() => Path.Combine(Path.GetTempPath(), ProcessName);
+
+    // The repository keeps no image assets, so the sample picture is written once per run: a 24-bit bottom-up
+    // BMP, a gradient with a disc on it.
+    private static string SamplePath()
+    {
+        if (_samplePath is not null)
+            return _samplePath;
+
+        const int Width = 640;
+        const int Height = 420;
+        const int Header = 54;
+        int stride = (Width * 3 + 3) / 4 * 4;
+        byte[] file = new byte[Header + stride * Height];
+        file[0] = (byte)'B';
+        file[1] = (byte)'M';
+        BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(2), file.Length);
+        BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(10), Header);
+        BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(14), 40);
+        BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(18), Width);
+        BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(22), Height);
+        BinaryPrimitives.WriteInt16LittleEndian(file.AsSpan(26), 1);
+        BinaryPrimitives.WriteInt16LittleEndian(file.AsSpan(28), 24);
+        BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(34), stride * Height);
+        for (int y = 0; y < Height; y++)
+        {
+            int row = Header + (Height - 1 - y) * stride;
+            for (int x = 0; x < Width; x++)
+            {
+                int dx = x - 440;
+                int dy = y - 150;
+                bool disc = dx * dx + dy * dy < 90 * 90;
+                int p = row + x * 3;
+                file[p] = (byte)(disc ? 60 : 96 + 128 * y / Height);
+                file[p + 1] = (byte)(disc ? 200 : 64 + 128 * x / Width);
+                file[p + 2] = (byte)(disc ? 250 : 200 - 120 * x / Width);
+            }
+        }
+
+        Directory.CreateDirectory(ScratchFolder());
+        string path = Path.Combine(ScratchFolder(), "sample.bmp");
+        File.WriteAllBytes(path, file);
+        _samplePath = path;
+        return path;
+    }
+
+    private sealed record FlagRow(
+        string Name,
+        EditorFeatures Value,
+        string? Group = null,
+        EditorFeatures Carries = EditorFeatures.None
+    );
+
+    /// <summary>
+    /// One page's editor: the flag checkboxes, the editor's menus and its view. Changing a checkbox disposes the
+    /// workspace and session and builds new ones with the chosen flags; leaving the page disposes them.
+    /// </summary>
+    private sealed class EditorFrame : LPC.StackPanel
+    {
+        private const int ViewHeight = 560;
+
+        private readonly InMemoryEditorSettingsStore _settings = new();
+        private readonly HashSet<EditorFeatures> _selected = [];
+        private readonly List<(CheckBox Box, Func<bool> IsOn)> _boxes = [];
+        private Running? _running;
+        private int _generation;
+        private bool _syncing;
+
+        public EditorFrame(EditorFeatures initial)
+        {
+            Gap = LPC.StackGap.Sm;
+            foreach (var row in Rows)
+                if (initial.HasFlag(row.Value))
+                    _selected.Add(row.Value);
+
+            var groups = new LPC.WrapPanel { HSpacing = 16, VSpacing = 4 };
+            foreach (string group in GroupNames)
+                groups.Add(
+                    Box(
+                        group + " (group)",
+                        () => Rows.Where(r => r.Group == group).All(r => _selected.Contains(r.Value)),
+                        on =>
+                        {
+                            foreach (var row in Rows.Where(r => r.Group == group))
+                                Set(row, on);
+                        }
+                    )
+                );
+            var flags = new LPC.WrapPanel { HSpacing = 16, VSpacing = 4 };
+            foreach (var row in Rows)
+                flags.Add(Box(row.Name, () => _selected.Contains(row.Value), on => Set(row, on)));
+
+            Add(groups);
+            Add(flags);
+            SyncBoxes();
+            Start();
+        }
+
+        private CheckBox Box(string text, Func<bool> isOn, Action<bool> set)
+        {
+            var box = new CheckBox { Text = text };
+            box.CheckedChanged += on =>
+            {
+                if (_syncing)
+                    return;
+                set(on);
+                SyncBoxes();
+                Restart();
+            };
+            _boxes.Add((box, isOn));
+            return box;
+        }
+
+        // Turning a flag on turns on what it carries; turning one off turns off every flag that carries it,
+        // because their values hold its bit and would bring it straight back.
+        private void Set(FlagRow row, bool on)
+        {
+            if (on)
+            {
+                _selected.Add(row.Value);
+                if (row.Carries != EditorFeatures.None)
+                    _selected.Add(row.Carries);
+                return;
+            }
+
+            _selected.Remove(row.Value);
+            foreach (var other in Rows)
+                if (other.Carries == row.Value)
+                    _selected.Remove(other.Value);
+        }
+
+        private void SyncBoxes()
+        {
+            _syncing = true;
+            foreach (var (box, isOn) in _boxes)
+                box.IsChecked = isOn();
+            _syncing = false;
+        }
+
+        private void Start()
+        {
+            var window = Window.MainWindow ?? throw new InvalidOperationException("The demo has no main window.");
+            var features = _selected.Aggregate(EditorFeatures.None, (all, flag) => all | flag);
+            var engine = Engine();
+            var session = ImageEditorSession.Create(
+                engine,
+                EditorHost.ForWindow(window, _settings),
+                new EditorSessionOptions
+                {
+                    Clipboard = ClipboardService.Create(engine, () => window.Handle),
+                    DevelopPresets = features.HasFlag(EditorFeatures.Develop)
+                        ? new DevelopPresetStore(Path.Combine(ScratchFolder(), "Presets", "Develop"))
+                        : null,
+                    Features = features,
+                }
+            );
+            var documents = new DocumentRegistry();
+            var workspace = new ImageEditorWorkspace(session, documents);
+
+            string? ShortcutText(CommandId command)
+            {
+                foreach (var shortcut in workspace.Shortcuts.Effective)
+                    if (shortcut.Binding.Command == command)
+                        return KeyChordText.Format(shortcut.Binding.Chord);
+                return null;
+            }
+
+            // Menu.Items raises no change notice, so each session gets a menu of its own, refreshed in place.
+            var menu = new Menu();
+            foreach (var row in EditorMenus.Build(workspace, ShortcutText))
+                menu.Items.Add(EditorMenus.Project(row, workspace.Commands));
+            var view = workspace.CreateView();
+            view.Height = ViewHeight;
+            Add(menu);
+            Add(view);
+
+            EventHandler activeChanged = (_, _) => workspace.ActiveDocument = documents.Active;
+            EventHandler availabilityChanged = (_, _) =>
+            {
+                EditorMenus.Refresh(EditorMenus.Build(workspace, ShortcutText), menu.Items, workspace.Commands);
+                menu.Invalidate();
+            };
+            Func<KeyChord, bool> keyHook = workspace.TryHandleKey;
+            documents.ActiveChanged += activeChanged;
+            workspace.AvailabilityChanged += availabilityChanged;
+            window.PreviewKeyDown += keyHook;
+            _running = new Running(
+                window,
+                session,
+                documents,
+                workspace,
+                menu,
+                view,
+                keyHook,
+                activeChanged,
+                availabilityChanged
+            );
+            _ = OpenSampleAsync(++_generation, documents);
+        }
+
+        // The documents are closed last, with this frame's ActiveChanged handler already gone, so closing them
+        // cannot hand a document to the disposed workspace.
+        private void Stop()
+        {
+            _generation++;
+            if (_running is not { } running)
+                return;
+            _running = null;
+            running.Window.PreviewKeyDown -= running.KeyHook;
+            running.Workspace.AvailabilityChanged -= running.AvailabilityChanged;
+            running.Documents.ActiveChanged -= running.ActiveChanged;
+            running.Workspace.Dispose();
+            running.Session.Dispose();
+            _ = CloseAllAsync(running.Documents);
+        }
+
+        private void Restart()
+        {
+            var previous = _running;
+            Stop();
+            if (previous is not null)
+            {
+                Remove(previous.Menu);
+                Remove(previous.View);
+            }
+            Start();
+        }
+
+        // Started on the UI thread, whose synchronization context brings each continuation back to it. A session
+        // replaced while the picture was opening is recognised by its generation and gets no document.
+        private async Task OpenSampleAsync(int generation, DocumentRegistry documents)
+        {
+            try
+            {
+                var opened = await OpenPort().OpenAsync(SamplePath(), null, CancellationToken.None);
+                if (generation != _generation)
+                {
+                    await opened.Surface.CloseAsync();
+                    return;
+                }
+                documents.Add(new EditorDocument(opened.Surface, "Sample", post: MessageLoop.BeginInvoke));
+                await opened.Surface.Edit.ExecuteAsync(new AddEmptyLayerCommand("Layer 1"));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                if (generation == _generation)
+                    Add(
+                        new Label
+                        {
+                            Text = $"The sample picture did not open: {ex.Message}",
+                            TextColor = ThemeColor.Muted,
+                            Wrap = true,
+                        }
+                    );
+            }
+        }
+
+        private static async Task CloseAllAsync(DocumentRegistry documents)
+        {
+            foreach (var document in documents.Workspaces.ToArray())
+                await documents.CloseAsync(document);
+        }
+
+        protected override void OnDisposing()
+        {
+            Stop();
+            base.OnDisposing();
+        }
+
+        private sealed record Running(
+            Window Window,
+            ImageEditorSession Session,
+            DocumentRegistry Documents,
+            ImageEditorWorkspace Workspace,
+            Menu Menu,
+            Control View,
+            Func<KeyChord, bool> KeyHook,
+            EventHandler ActiveChanged,
+            EventHandler AvailabilityChanged
+        );
+    }
+}
+```
+
+- [ ] **Step 3: Build the demo**
+
+Run, with a tool timeout of 600,000 ms:
+
+```bash
+tools/app.sh demo stop
+csharpier format samples/Darkraise.Win32UIDemo/Demos/ImageEditorDemos.cs samples/Darkraise.Win32UIDemo/ComponentDemos.cs
+tools/build.sh samples/Darkraise.Win32UIDemo/Darkraise.Win32UIDemo.csproj
+```
+
+Expected: the build reports no error. If it reports `CS0104` (an ambiguous reference) for one name, qualify that one name with the namespace the message lists for the type this file means, and build again; change nothing else. Any other error: fix it only if it names a typo against the code above; otherwise stop and report the error text.
+
+- [ ] **Step 4: Check the pages are registered**
+
+Run: `grep -c "Image Editor: " samples/Darkraise.Win32UIDemo/Demos/ImageEditorDemos.cs`
+Expected: `3`.
+
+- [ ] **Step 5: Capture the three pages in dark and light**
+
+Run, with a tool timeout of 400,000 ms:
+
+```bash
+DRUI_ZOOM_LEVEL=-2 tools/capture.sh --no-build --settle 3000 --mode dark,light "Image Editor: Baseline" "Image Editor: Subset" "Image Editor: Everything"
+```
+
+`DRUI_ZOOM_LEVEL=-2` shrinks the page so the whole editor fits the demo's 1200 × 800 window; it is a level for this one run and is not saved.
+
+Expected: `captured 6 page(s):` and six PNG paths, with no `capture errors:` line.
+
+If it prints `no manifest written`, the demo ended before the walk finished, and the lines the script printed below that are the end of the run log. This run is also what checks the page's teardown on leaving it (each page is left for the next one). Stop and report the exception and its stack; do not wrap the teardown in a catch.
+
+- [ ] **Step 6: Open the six pictures and check them**
+
+Open each of the six PNGs with the file-reading tool and check it against this list. Dark and light must both pass.
+
+- **Baseline:** no checkbox is ticked; the menu row reads Edit, Image, View; the tool rail has exactly four slots (Move, Crop, Hand, Zoom) and no Quick Mask button; there is no panel column on the right and no ruler; the canvas shows the gradient with the disc.
+- **Subset:** seven flag checkboxes are ticked (LayersPanel, Brush, Eraser, Eyedropper, ColorPanel, Marquee, HistoryPanel) and no group checkbox; the menu row reads Edit, Image, Layer, Select, View, Panels; the rail has eight slots (the baseline four plus Marquee, Brush, Eraser and Eyedropper) and no Quick Mask button; the panel column shows Layers, History and Color, and Layers lists two layers; there is no ruler; the canvas shows the picture.
+- **Everything:** every checkbox is ticked; the menu row reads Edit, Image, Layer, Select, View, Panels; the rail has fifteen slots and the Quick Mask button; the panel column shows Layers, History, Color, Properties and Adjustments; both rulers are drawn; the canvas shows the picture.
+
+What to do when a picture differs:
+
+- The bottom of the editor is cut off: run Step 5 again with `DRUI_ZOOM_LEVEL=-3` and check those pictures instead.
+- The chrome is right and the canvas is empty: run Step 5 again with `--settle 6000`. If the canvas is still empty, stop and report it as a limit of `Window.CaptureClient` (the offscreen render does not show the canvas's frames), with the six paths. Do not change the list above.
+- Anything else differs (a slot, a panel, a menu, a ruler): stop and report which page, which mode, and what is on the picture.
+
+The capture builds each page once and leaves it; it does not tick a checkbox. Say in the task report that the rebuild on a checkbox change was not exercised.
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add samples/Darkraise.Win32UIDemo/Darkraise.Win32UIDemo.csproj samples/Darkraise.Win32UIDemo/ComponentDemos.cs samples/Darkraise.Win32UIDemo/Demos/ImageEditorDemos.cs
+git commit -m "feat(demo): add image editor pages"
+```
+
+### Task 15: README, changelog, register, final gates
+
+**Files:**
+- Modify: `src/Darkraise.Imaging.Editor/README.md`
+- Modify: `CHANGELOG.md`
+- Modify: `docs/superpowers/registers/2026-10-13-editor-consumer-options.md`
+
+**Interfaces:**
+- Consumes: every name in Contracts, as documentation; the demo page labels (Contracts).
+- Produces: nothing another task consumes.
+
+**Items:** 2, 3
+
+**Implementer:** dr-superpowers:impl-sonnet-low
+**Evaluation:** files 1 - spec 0 - coupling 1 - risk 0 = 2
+
+- [ ] **Step 1: Rewrite the top of the README**
+
+In `src/Darkraise.Imaging.Editor/README.md`, replace everything above the line `## The open documents` (the title, the introduction, `## Namespaces`, `## A minimal host` and `## Several workspaces, Develop and menus`) with the text below. The line `## The open documents` and everything after it stay exactly as they are.
+
+````markdown
+# Darkraise.Imaging.Editor
+
+An embeddable image editor over `Darkraise.Imaging`. A host creates an `ImageEditorSession`, shows an
+`ImageEditorWorkspace` and asks for the features it wants: the canvas with the Move, Crop, Hand and Zoom tools is
+always there, and every other tool, panel and capability is one `EditorFeatures` flag, off unless the host turns it
+on. The package references only .NET, `Darkraise` and `Darkraise.Win32UI`, and grants internals only to
+`Darkraise.Imaging.Editor.Testing` and its own tests. A host's tests reach the editor's internal seams through the
+testing library's drivers.
+
+## A minimal host
+
+```csharp
+ImagingProcess.Configure("myapp"); // recovery root, scratch files and test hooks follow this name
+var engine = EngineRuntime.Create(new EngineOptions().UseWindowsImaging());
+var session = ImageEditorSession.Create(
+    engine,
+    EditorHost.ForWindow(window, new InMemoryEditorSettingsStore()),
+    new EditorSessionOptions
+    {
+        Clipboard = ClipboardService.Create(engine, () => window.Handle),
+        Features = EditorFeatures.LayersPanel | EditorFeatures.Brush | EditorFeatures.Eraser | EditorFeatures.ColorPanel,
+    }
+);
+var documents = new DocumentRegistry(); // this workspace's documents and the active one
+var workspace = new ImageEditorWorkspace(session, documents);
+window.Add(workspace.CreateView());
+documents.ActiveChanged += (_, _) => workspace.ActiveDocument = documents.Active;
+window.PreviewKeyDown += workspace.TryHandleKey; // the editor never hooks a window itself
+```
+
+The host owns the window, the document list and the document lifecycle (New, Open, Save, Close); the editor owns
+the canvas, tools, panels and their commands. A session holds any number of workspaces; each takes its own
+document list.
+
+- **`EditorHost.ForWindow(window, settings)`** fills all nine members of `EditorHost` from a Win32UI window: errors
+  and warnings open themed dialogs, Export As asks through the framework's save dialog, and layout, focus, the
+  modal test and the UI-thread marshaller are the window's own. Replace any member with a `with` expression. A
+  host that builds the record by hand must set every member: all nine are required.
+- **`InMemoryEditorSettingsStore`** keeps the editor's settings for the life of the process. A host with a
+  settings file implements `IEditorSettingsStore` over it.
+- **`ClipboardService.Create(engine, ownerWindow)`** is Cut, Copy and Paste over the Windows clipboard. The public
+  constructor takes a host's own transport.
+- **`Features`** is fixed for the session's lifetime. A host that wants another set disposes the session and
+  creates one.
+- **`EngineOptions`** also takes the host's own codecs and the recovery switch (both below).
+
+darkfoto's `ShellWindowBuilder` is the full host: it asks for `EditorFeatures.All`, docks the workspace's parts
+individually instead of `CreateView()`, builds its menu from `EditorMenus.Build(workspace, shortcutText)`, registers
+its own commands on `workspace.Commands`, and mirrors `workspace.Status` in its status bar. The Win32UI Demo's
+three `Image Editor` pages show the baseline, a subset and everything, with a checkbox per flag.
+
+## The baseline
+
+A session whose `Features` is `EditorFeatures.None` has exactly this, and no flag removes any of it:
+
+- **Canvas:** the canvas, pan and zoom by gesture, Space for the temporary pan.
+- **Tools:** Move, Crop, Hand and Zoom, with their options strips and their rail chords (V, C, H, Z).
+- **History:** Undo, Redo, Step Backward and the alternate Redo chord.
+- **Clipboard:** Cut, Copy, Copy Merged and Paste, files included.
+- **Image:** Image Size…, Canvas Size…, Reveal All, the four canvas rotations and the two canvas flips.
+- **View:** Zoom In, Zoom Out, Fit on Screen, Actual Pixels.
+- **Export:** `ImageEditorWorkspace.ShowExportDialogAsync`, which a host reaches from its own File menu.
+- **Host commands:** every `CommandId` a host registers itself (File, Help and diagnostics ids) stays bindable.
+
+## Features
+
+`EditorSessionOptions.Features` is an `EditorFeatures` value: one flag per tool, panel and capability, and a flag
+is on when `features.HasFlag(flag)`. What a disabled flag owns is not built: no tool controller, no command, no
+panel, no menu row and no shortcut, so its key reaches the focused control and the host may bind it.
+
+| Flag | Tools | Commands | Panel and other chrome |
+|---|---|---|---|
+| `LayersPanel` | | `NewLayer`, `DuplicateLayer`, `DeleteLayer`, `TogglePanelLayers` | Layers panel; the Layer menu |
+| `LayerMasks` | | the seven `*LayerMask*` ids | Layer ▸ Layer Mask |
+| `LayerGroups` | | `GroupLayers`, `UngroupLayers` | |
+| `LayerMerging` | | `MergeDown`, `MergeVisible`, `Flatten`, `Rasterize` | |
+| `LayerClipping` | | `ClipToBelow` | |
+| `LayerTransform` | | the three `RotateLayer*` and two `FlipLayer*` ids | Layer ▸ Transform |
+| `Brush`, `Pencil`, `Eraser` | the tool of that name | | |
+| `PaintBucket`, `Gradient` | the tool of that name | | Gradient brings the gradient editor dialog |
+| `Eyedropper` | Eyedropper | | |
+| `Fill` | | `Fill` | the Fill dialog |
+| `ColorPanel` | | `TogglePanelColor` | Color panel |
+| `Marquee` | rectangular and elliptical marquee | | |
+| `Lasso` | lasso and polygonal lasso | | |
+| `MagicWand` | magic wand | | |
+| `QuickMask` | | `ToolQuickMask` | the rail's Quick Mask button |
+| `CloneStamp` | clone stamp | | |
+| `SpotHealing` | spot healing brush | | |
+| `HealingBrush` | healing brush | | |
+| `ContentAwareFill` | | | the Fill dialog's content-aware choice |
+| `Text` | type | | the font catalogue |
+| `Shapes` | shapes | | |
+| `FreeTransform` | | `FreeTransform` | |
+| `DistortPerspective` | | `Distort`, `Perspective` | |
+| `HistoryPanel` | | `TogglePanelHistory` | History panel |
+| `Rulers` | | `ToggleRulers` | both rulers |
+| `Guides` | | `ToggleGuides` | the guide overlay, guide drags, snapping to guides |
+| `Grid` | | `ToggleGrid` | the grid, snapping to the grid |
+| `AdjustmentLayers` | | the nine `NewAdjustment*` ids, `TogglePanelProperties`, `TogglePanelAdjustments` | Adjustments and Properties panels |
+| `Develop` | | the six Develop ids | Develop panel, the Layers and Develop view switch |
+| `Preferences` | | (the host registers `Preferences`) | Edit ▸ Preferences… and its chord |
+
+A flag that needs another carries its bit, so asking for it turns the other on and no combination is invalid:
+
+| Flag | Carries | Because |
+|---|---|---|
+| `LayerMasks`, `LayerGroups`, `LayerMerging`, `LayerClipping`, `LayerTransform`, `AdjustmentLayers` | `LayersPanel` | Each acts on rows a person selects in the Layers panel. |
+| `QuickMask` | `Brush` | Quick Mask is painted. |
+| `ContentAwareFill` | `Fill` | It is an option of the Fill dialog. |
+| `Guides` | `Rulers` | A guide is pulled out of a ruler. |
+
+Removing a flag another one carries turns that one off too: `EditorFeatures.All & ~EditorFeatures.LayersPanel`
+leaves the six flags that carry it off.
+
+Some pieces belong to several flags and have none of their own. "Any selection flag" means any of `Marquee`,
+`Lasso`, `MagicWand` and `QuickMask`:
+
+| Piece | Present with |
+|---|---|
+| `SelectAll`, `Deselect`, `ReselectLast`, `InvertSelection`, `ToggleExtras`, Image ▸ Crop, the Select menu | any selection flag |
+| Layer Mask ▸ From Selection | `LayerMasks` and any selection flag |
+| `SwapColors`, `ResetColors` | any flag of `Painting` |
+| `BrushSmaller`, `BrushLarger` | any of `Brush`, `Pencil`, `Eraser`, `CloneStamp`, `HealingBrush`, `SpotHealing` |
+| the panel column | any enabled panel |
+
+The group names are unions: `Layers`, `Painting`, `Selections`, `Retouching`, `Transform`, `GuidesAndGrid` and
+`All`.
+
+- **Develop** needs `EditorSessionOptions.DevelopPresets`; `ImageEditorSession.Create` refuses the flag without
+  it. Without the flag, a camera raw file pasted onto the canvas reports
+  `ImageEditorWorkspace.DevelopHiddenRawMessage`, and a host's own Open still meets `NeedsDevelopException` for a
+  raw file and reports it.
+- **Layers without the Layers panel.** A document has layers whether or not the panel is shown. Without
+  `LayersPanel` the target is the top layer on open and the newest layer after a paste, and the Move tool always
+  picks the topmost layer under the press.
+- **Chrome.** `Canvas`, `Rail`, `Options`, `Panels`, `RulerTop` and `RulerLeft` exist for every feature set, so
+  docking code never branches on features; a part with nothing to show is invisible and takes no space.
+  `workspace.QuickMask` throws without `EditorFeatures.QuickMask`.
+- **Settings.** Nothing new is saved. A disabled ruler, guide or grid flag reads as off whatever the settings
+  hold, and a saved shortcut for a disabled command stays in the settings untouched.
+
+## Menus
+
+`EditorMenus.Build(workspace, shortcutText)` returns the menus as `EditorMenuItem` trees: only the rows the
+features enable, and only the menus and submenus that keep a row. `EditorMenus.Project` makes the `Menu` controls
+and `EditorMenus.Refresh` re-reads enabled state, checks and the Layer Mask labels on every `AvailabilityChanged`.
+
+| Menu | Rows (flag in brackets; none means baseline) |
+|---|---|
+| Edit | Undo, Redo · Cut, Copy, Copy Merged, Paste · Fill… [`Fill`] · Free Transform [`FreeTransform`], Distort, Perspective [`DistortPerspective`] · Preferences… [`Preferences`] |
+| Image | Image Size…, Canvas Size…, Crop [any selection flag], Develop, Edit in Editor [`Develop`], Reveal All · the four rotations · the two flips |
+| Layer [`LayersPanel`] | New Layer, New Adjustment Layer ▸ [`AdjustmentLayers`], Duplicate Layer, Delete Layer · Clip to Layer Below [`LayerClipping`] · Transform ▸ [`LayerTransform`] · Layer Mask ▸ [`LayerMasks`] · Group Layers, Ungroup Layers [`LayerGroups`], Merge Down, Merge Visible, Flatten Image, Rasterize Layer [`LayerMerging`] |
+| Select [any selection flag] | All, Deselect, Reselect, Inverse · Edit in Quick Mask Mode [`QuickMask`] |
+| View | Zoom In, Zoom Out, Fit on Screen, Actual Pixels · Extras [any selection flag], Rulers [`Rulers`], Guides [`Guides`], Grid [`Grid`] |
+| Panels (`EditorMenus.PanelsMenuText`) | Layers [`LayersPanel`], History [`HistoryPanel`], Color [`ColorPanel`], Properties, Adjustments [`AdjustmentLayers`] |
+
+A baseline session gets Edit, Image and View. Edit ▸ Preferences… is built with the `Preferences` flag and is
+enabled once the host registers `CommandId.Preferences` on the workspace; without the flag that registration is
+ignored. A host finds a menu by its text, not by its position: a menu with no row is not returned.
+
+## Upgrading a host that used ShowDevelop
+
+Features are opt-in, which breaks a host written against the earlier options:
+
+- `EditorSessionOptions.ShowDevelop`, `ImageEditorSession.ShowDevelop` and `ImageEditorWorkspace.ShowsDevelop` are
+  gone. A host that showed everything sets `Features = EditorFeatures.All`; a host that set `ShowDevelop = false`
+  lists the flags it wants, or uses `EditorFeatures.All & ~EditorFeatures.Develop` to keep what it had.
+- `EditorMenuSource` takes the features as its third argument.
+- The menus no longer hold Filter, Select ▸ Save Selection… or Select ▸ Load Selection…, and Distort and
+  Perspective are in Edit after Free Transform, not in Layer ▸ Transform.
+- `FakeEditorSettingsStore` (testing library) is `InMemoryEditorSettingsStore` (editor).
+
+## Namespaces
+
+| Namespace | Was | Holds |
+|---|---|---|
+| `Darkraise.Imaging.Editor` | `Darkfoto.Editor` | `ImageEditorSession`, `ImageEditorWorkspace`, `EditorHost`, `EditorSessionOptions`, `EditorFeatures`, `IEditorDocuments`, `IEditorSettingsStore` and `EditorSettings`, `EditorStatus`, `OperationTracker`, `ClipboardService`, the command registrars, free transform, inpainting, the rail, options bar and panel region |
+| `Darkraise.Imaging.Editor.Canvas` | `Darkfoto.Editor.Canvas` | `EditorDocument` (was `DocumentWorkspace`), `CanvasControl`, rulers, guides, the zoom ladder |
+| `Darkraise.Imaging.Editor.Controls` | `Darkfoto.Editor.Controls` | `ValueField`, `ValueFormat`, `CanvasFocus` |
+| `Darkraise.Imaging.Editor.Develop` | `Darkfoto.Editor.Develop` | develop crop |
+| `Darkraise.Imaging.Editor.Dialogs` | `Darkfoto.Editor.Dialogs` | the editing dialogs and `FormLayout` |
+| `Darkraise.Imaging.Editor.Input` | `Darkfoto.Editor.Input` | `CommandId`, `CommandDispatcher`, `ShortcutTable`, `ShortcutResolver`, `ShortcutManager`, `KeyChordText` |
+| `Darkraise.Imaging.Editor.Mvvm` | `Darkfoto.Editor.Mvvm` | `ObservableObject` |
+| `Darkraise.Imaging.Editor.Panels` | `Darkfoto.Editor.Panels` | the panels and their view-models |
+| `Darkraise.Imaging.Editor.Ports` | `Darkfoto.Editor.Ports` | `IDocumentSurface`, its sub-ports and their engine adapters |
+| `Darkraise.Imaging.Editor.Tools` | `Darkfoto.Editor.Tools` | tool controllers, `ToolManager`, tool option view-models |
+
+## Several workspaces
+
+`new ImageEditorWorkspace(session, documents)` takes the documents that workspace shows; a tab-per-document host
+passes a one-document list per tab. Each workspace owns its dispatcher (`workspace.Commands`), shortcuts, status
+(`workspace.Status`), unavailable-command report and Export As (`workspace.ShowExportDialogAsync`); the host routes
+keys and menus to the active tab's workspace. The session keeps what is application-wide: the features, the
+selected tool, the tool options and selection mode (`session.ToolSelection`, loaded once when the session is
+created and saved when it is disposed), the colours, the clipboard and the operation tracker.
+
+````
+
+The replacement ends with one empty line above `## The open documents`.
+
+- [ ] **Step 2: Record the change in the changelog**
+
+In `CHANGELOG.md`, in the `## [Unreleased]` section:
+
+- Under `### Added`, replace the bullet
+
+```markdown
+- `Darkraise.Imaging.Editor`: `EditorSessionOptions.ShowDevelop` (default true) with optional `DevelopPresets`,
+  and `ImageEditorWorkspace.ShowsDevelop`.
+```
+
+with
+
+```markdown
+- `Darkraise.Imaging.Editor`: `EditorFeatures`, one flag per tool, panel and capability with group unions, set
+  through `EditorSessionOptions.Features` (default `None`) and read back from `ImageEditorSession.Features` and
+  `ImageEditorWorkspace.Features`. A session with no flag has the canvas, the Move, Crop, Hand and Zoom tools, undo,
+  the clipboard, the Image menu's size, rotate and flip commands, zoom and export. What a disabled flag owns is not
+  built, and the tool rail, panel column, rulers, menus and shortcuts follow. `DevelopPresets` is required only
+  with `EditorFeatures.Develop`.
+- `Darkraise.Imaging.Editor`: `EditorHost.ForWindow`, `ClipboardService.Create` and `InMemoryEditorSettingsStore`,
+  which together make a minimal host a dozen lines.
+- Win32UI Demo: three `Image Editor` pages (baseline, a subset, everything) with a checkbox per flag, and
+  `tools/capture.sh --settle <ms>` for a page that needs longer than 240 ms before it is captured.
+```
+
+- Under `### Changed`, add this bullet as the first bullet, directly above the bullet that starts `- Dialog Enter and Escape routing.`:
+
+```markdown
+- **Breaking:** `Darkraise.Imaging.Editor` features are opt-in. `EditorSessionOptions.ShowDevelop`,
+  `ImageEditorSession.ShowDevelop` and `ImageEditorWorkspace.ShowsDevelop` are gone: a host that showed everything
+  sets `Features = EditorFeatures.All`, and one that set `ShowDevelop = false` lists the flags it wants.
+  `EditorMenuSource` takes the features as its third argument. `EditorMenus.Build` returns only the menus and rows
+  the features enable, no Filter menu and no Save Selection… or Load Selection… row, and lists Distort and
+  Perspective in Edit after Free Transform. `PanelRegionView.Build` takes the features.
+  `ImageEditorWorkspace.QuickMask` throws without `EditorFeatures.QuickMask`. A workspace's `CommandDispatcher`
+  ignores a registration its features disable, so a host's `CommandId.Preferences` needs
+  `EditorFeatures.Preferences`. `FakeEditorSettingsStore` is `InMemoryEditorSettingsStore`, in the editor.
+```
+
+- [ ] **Step 3: Check the README's shape**
+
+Run: `grep -n "^## " src/Darkraise.Imaging.Editor/README.md`
+Expected, in this order: `## A minimal host`, `## The baseline`, `## Features`, `## Menus`, `## Upgrading a host that used ShowDevelop`, `## Namespaces`, `## Several workspaces`, `## The open documents`, `## A host's own file formats`, `## Flattened pixels, and a save that writes a flattened copy`, `## Recovery off`.
+
+Run: `grep -c "ShowDevelop = false\|Filter" src/Darkraise.Imaging.Editor/README.md`
+Expected: `2` (both in the upgrading section: one line names `ShowDevelop = false`, one names Filter).
+
+- [ ] **Step 4: Commit the documentation**
+
+```bash
+git add src/Darkraise.Imaging.Editor/README.md CHANGELOG.md
+git commit -m "docs(editor): describe opt-in features"
+```
+
+- [ ] **Step 5: Run the final gates**
+
+Run each gate in order. On the first one that does not meet its expectation, stop and report the gate, the command and its output; change nothing to make it pass.
+
+1. **Build.** Run `tools/build.sh` (the whole solution). Expected: no error. Then run `git diff --stat master...HEAD -- src/Darkraise src/Darkraise.Win32UI`. Expected: no output, which means the plan changed no file `tools/warnings.sh` counts; the editor and its tests treat every warning as an error, so the clean build is their warning check.
+2. **Editor suite.** Run the whole editor suite (Global Constraints). Expected: no failed test.
+3. **Core and Win32UI suites.** Run `tools/test.sh --project core --timeout 1800` as a background task and wait for its completion notification, then `tools/test.sh --project win32ui --timeout 3600` the same way; never both at once. Expected: no failed test in either. If core fails only in classes that read the Git LFS corpus because `tests/assets/verification/corpus` is not checked out here, run it again with `--exclude-trait Category=Corpus` and say so in the report.
+4. **darkfoto.** Run `git log -1 --format=%s -- "src/*.cs"`. Expected: `feat(editor): add hosting helpers`, Task 10's commit, which means no editor source changed after Task 12 built darkfoto and ran its App suite. Then run `git -C C:/Repositories/Personal/darkfoto log -1 --format=%s` and `git -C C:/Repositories/Personal/darkfoto status --short`. Expected: `feat(app): follow the editor's feature flags`, and nothing.
+5. **Captures.** Run `git log -1 --format=%s -- samples`. Expected: `feat(demo): add image editor pages`, which means the six pictures Task 14 opened are of the final demo.
+6. **The old switch is gone.** Run `grep -rnw "ShowDevelop\|ShowsDevelop" src tests samples --include=*.cs`, then `grep -rnw "ShowDevelop\|ShowsDevelop" C:/Repositories/Personal/darkfoto/src C:/Repositories/Personal/darkfoto/tests --include=*.cs`. Expected: no output from either.
+7. **README.** Step 3 above passed.
+
+Then confirm nothing this session started is still running:
+
+```bash
+dotnet build-server shutdown
+pwsh -NoProfile -File tools/orphans.ps1
+```
+
+Expected: `tools/orphans.ps1` lists no process this session started. Stop one that it does list with `pwsh -NoProfile -Command "Stop-Process -Id <pid> -Force"`, using the id it printed, and only if this session started it.
+
+- [ ] **Step 6: Warn the modder's session about the menu order**
+
+In `docs/superpowers/registers/2026-10-13-editor-consumer-options.md`, the row that starts `| 7 | Modder:` ends with `| open | - |`. Replace that ending with:
+
+```markdown
+| open | The modder's `ImageEditorMenus` reads the editor's menus by position (`Items[5]` is View, `Items[6]` is Panels, `Skip(1).Take(4)`). The Filter menu is gone and a menu with no row is not returned, so it must find each menu by its text. `EditorMenuSource` takes the features as its third argument, and a host's `CommandId.Preferences` binds only with `EditorFeatures.Preferences`. |
+```
+
+Leave rows 2 to 5 as they are: finishing the branch decides their state from their acceptance cells.
+
+```bash
+git add -f docs/superpowers/registers/2026-10-13-editor-consumer-options.md
+git commit -m "docs(register): note the modder's menu lookup"
+git status --short
+```
+
+Expected: `git status --short` prints nothing.
 
