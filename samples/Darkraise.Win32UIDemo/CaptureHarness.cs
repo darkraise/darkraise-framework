@@ -22,6 +22,10 @@ internal sealed partial class CaptureHarness
     private readonly (string Name, AppTheme Mode)[] _modes;
     private readonly int[] _pageIndices;
     private readonly Radius? _radius;
+
+    // How long a page gets between navigation and its capture. A page that starts an engine and opens a
+    // document needs more than the default, which only covers the 150 ms page transition.
+    private readonly int _settleMs;
     private readonly System.Text.StringBuilder _manifest = new();
 
     private CaptureHarness(Window window, ShellViewModel shell, string outDir)
@@ -37,6 +41,10 @@ internal sealed partial class CaptureHarness
             [.. shell.Pages.Select(p => p.Label)]
         );
         _radius = Enum.TryParse<Radius>(Environment.GetEnvironmentVariable("DRUI_RADIUS"), true, out var r) ? r : null;
+        _settleMs =
+            int.TryParse(Environment.GetEnvironmentVariable("DRUI_CAPTURE_SETTLE_MS"), out int settle) && settle > 0
+                ? settle
+                : 240;
     }
 
     /// <summary>Start the harness if DRUI_CAPTURE_DIR is set. Returns true if capture mode is active.</summary>
@@ -87,7 +95,7 @@ internal sealed partial class CaptureHarness
         // 150ms transition to settle, then capture and advance.
         ForceRepaint();
         ScheduleAfter(
-            240,
+            _settleMs,
             () =>
             {
                 ForceRepaint();
