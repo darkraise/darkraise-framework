@@ -42,12 +42,6 @@ public static class SurfaceStepping
     /// </summary>
     public static bool IsOverlayFamily(this SurfaceLevel host) => Rung(host) >= 2;
 
-    /// <summary>
-    /// True when <paramref name="host"/> sits at rung 1 or above (the raised, recessed and overlay levels), where a
-    /// recessed fill such as <c>SurfaceSunken</c> can land on the host's own colour.
-    /// </summary>
-    internal static bool IsAboveBaseRung(this SurfaceLevel host) => Rung(host) >= 1;
-
     // §3.1's ladder collapsed to rungs. The mapping is structural (mode-independent) by design —
     // a level's rung must not depend on light/dark, or every consumer needs a mode check.
     //

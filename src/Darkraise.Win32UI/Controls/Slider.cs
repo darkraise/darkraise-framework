@@ -479,10 +479,10 @@ public class Slider : Control
 
     internal void PaintContentForTest(IDrawingContext ctx, Layout.Rectangle contentArea) => OnPaintContent(ctx, contentArea);
 
-    // On the page the recessed rail reads as a groove. On a raised, recessed or overlay host it can be the host's
-    // own colour (a Sidebar and SurfaceSunken are near-identical in both modes), so there it takes the host's
-    // visible step instead, the same step an overlay hover fill takes.
-    private Color TrackColor => HostSurface.IsAboveBaseRung() ? Tokens.HoverStepFor(HostSurface) : Tokens.SurfaceSunken;
+    // The rail is the host's visible step, the same step an overlay hover fill takes. A recessed SurfaceSunken
+    // groove vanishes in dark mode: on the Neutral page it is 1.05:1 against Background, and on a Sidebar it is the
+    // host's own colour.
+    private Color TrackColor => Tokens.HoverStepFor(HostSurface);
 
     private void PaintTrackAndThumbHorizontal(IDrawingContext ctx, float ox, float oy, float w, float h)
     {

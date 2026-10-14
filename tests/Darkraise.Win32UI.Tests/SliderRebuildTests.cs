@@ -168,25 +168,25 @@ public class SliderRebuildTests
     // ── (c) DR-9 token pins ──
 
     [Fact]
-    public void Horizontal_Rail_UsesSurfaceSunken()
+    public void Horizontal_Rail_StepsOffThePage()
     {
         var slider = new Slider { Value = 50 };
         var ctx = new RecordingDrawingContext();
         slider.PaintContentForTest(ctx, new Rectangle(0, 0, 200, 32));
 
         var rail = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect");
-        Assert.Equal(ThemeManager.Current.SurfaceSunken, rail.Color);
+        Assert.Equal(ThemeManager.Current.HoverStepFor(SurfaceLevel.None), rail.Color);
     }
 
     [Fact]
-    public void Vertical_Rail_UsesSurfaceSunken()
+    public void Vertical_Rail_StepsOffThePage()
     {
         var slider = new Slider { Orientation = Orientation.Vertical, Value = 50 };
         var ctx = new RecordingDrawingContext();
         slider.PaintContentForTest(ctx, new Rectangle(0, 0, 32, 200));
 
         var rail = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect");
-        Assert.Equal(ThemeManager.Current.SurfaceSunken, rail.Color);
+        Assert.Equal(ThemeManager.Current.HoverStepFor(SurfaceLevel.None), rail.Color);
     }
 
     [Theory]
@@ -215,7 +215,7 @@ public class SliderRebuildTests
     [InlineData(SurfaceLevel.Background)]
     [InlineData(SurfaceLevel.Base)]
     [InlineData(SurfaceLevel.Header)]
-    public void Rail_OnThePageOrAHeader_KeepsSurfaceSunken(SurfaceLevel level)
+    public void Rail_OnThePageOrAHeader_StepsOffTheHost(SurfaceLevel level)
     {
         var panel = new Panel { Surface = level };
         var slider = new Slider { Value = 50 };
@@ -224,7 +224,8 @@ public class SliderRebuildTests
         slider.PaintContentForTest(ctx, new Rectangle(0, 0, 200, 32));
 
         var rail = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect");
-        Assert.Equal(ThemeManager.Current.SurfaceSunken, rail.Color);
+        Assert.Equal(ThemeManager.Current.HoverStepFor(level), rail.Color);
+        Assert.NotEqual(ThemeManager.Current.SurfaceSunken, rail.Color);
     }
 
     [Fact]
