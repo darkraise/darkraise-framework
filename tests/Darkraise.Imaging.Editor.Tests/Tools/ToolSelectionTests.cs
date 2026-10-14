@@ -189,6 +189,20 @@ public sealed class ToolSelectionTests
         Assert.False(dispatcher.IsRegistered(CommandId.BrushSmaller));
     }
 
+    [Fact]
+    public void WithoutTheLayersPanel_MoveAutoSelectIsFixedOn_AndIgnoresTheSavedOption()
+    {
+        var without = Assert.IsType<MoveOptionsViewModel>(new ToolSelection(EditorFeatures.None).OptionsFor(ToolId.Move));
+        var with = Assert.IsType<MoveOptionsViewModel>(new ToolSelection(EditorFeatures.LayersPanel).OptionsFor(ToolId.Move));
+
+        without.Load(new ToolOptionsSettings());
+
+        Assert.True(without.AutoSelectFixed);
+        Assert.True(without.AutoSelect);
+        Assert.False(with.AutoSelectFixed);
+        Assert.False(with.AutoSelect);
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference DisposedManager(ToolSelection selection)
     {

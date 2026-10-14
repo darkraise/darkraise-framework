@@ -158,6 +158,9 @@ public sealed class LayersPanelViewModel : ObservableObject, IDisposable
     /// </summary>
     public int ThumbnailFailureCount => _thumbnails?.FailureCount ?? 0;
 
+    /// <summary>Whether this view-model renders layer thumbnails: false when it was built without a renderer.</summary>
+    internal bool RendersThumbnails => _thumbnails is not null;
+
     public void Select(LayerId id, bool additive)
     {
         if (!additive)
