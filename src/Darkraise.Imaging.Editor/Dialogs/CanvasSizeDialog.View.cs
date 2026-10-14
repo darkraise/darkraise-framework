@@ -144,8 +144,8 @@ public static partial class CanvasSizeDialog
         FormLayout.Apply(body);
         // Mirrors ImageSizeDialog's and NewDocumentDialog's own fix for the same defect: ModalDialog caps
         // its card height but leaves ClipChildren false, so a body taller than the cap is arranged and
-        // hit-tested past the card, under the footer.
-        var viewport = new ScrollViewer();
+        // hit-tested past the card, under the footer. HugContent keeps the card as short as its rows.
+        var viewport = new ScrollViewer { HugContent = true };
         viewport.Add(body);
         dialog.Content = viewport;
 

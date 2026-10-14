@@ -328,8 +328,8 @@ public static partial class ExportAsDialog
         FormLayout.Apply(body);
         formBody = body;
         // A scroll viewport, like Image Size's: a tall options pane must never be arranged under the
-        // footer, which is the overlap the tour captured.
-        var viewport = new ScrollViewer();
+        // footer, which is the overlap the tour captured. HugContent keeps the card as short as its rows.
+        var viewport = new ScrollViewer { HugContent = true };
         viewport.Add(body);
         dialog.Content = viewport;
 
