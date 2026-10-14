@@ -70,6 +70,7 @@ public sealed class PanelLayoutController
         region.LayersGroup.Visible = !develop;
         region.PropertiesGroup.Visible = !develop;
         region.AdjustmentsGroup.Visible = !develop;
+        PanelRegionView.UpdatePaneVisibility(region);
     }
 
     private void Mutate(Func<PanelLayoutSettings, PanelLayoutSettings> change) =>

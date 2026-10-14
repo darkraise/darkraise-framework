@@ -224,4 +224,84 @@ public sealed class LayersPanelStripTests
         using var h = Build(Row(1u));
         Assert.Empty(LayersPanelView.FooterButtonsForTest(h.Host));
     }
+
+    private static string[] ContextRows(Harness h)
+    {
+        var tree = h.Host.Children.OfType<LayersTreeView>().Single();
+        return [.. tree.NodeContextMenu!(tree.Nodes[0])!.Items.Select(i => i.IsSeparator ? "-" : i.Text)];
+    }
+
+    [Fact]
+    public void WithOnlyTheLayersPanelCommands_TheFooterAndTheContextMenuLeaveTheRestOut()
+    {
+        var available = new HashSet<CommandId> { CommandId.NewLayer, CommandId.DuplicateLayer, CommandId.DeleteLayer };
+        using var h = Build(new LayerActions(_ => { }, _ => true, available.Contains), Row(1u));
+
+        Assert.Equal(2, LayersPanelView.FooterButtonsForTest(h.Host).Count);
+        Assert.Equal(["New Layer", "Duplicate Layer", "-", "Rename…", "-", "Delete Layer"], ContextRows(h));
+    }
+
+    [Fact]
+    public void WithTheMaskCommands_TheirButtonAndRowsJoin_AndTheGroupRowsStayOut()
+    {
+        var available = new HashSet<CommandId>
+        {
+            CommandId.NewLayer,
+            CommandId.DuplicateLayer,
+            CommandId.DeleteLayer,
+            CommandId.AddLayerMaskRevealAll,
+            CommandId.ToggleLayerMaskEnabled,
+            CommandId.DeleteLayerMask,
+        };
+        using var h = Build(new LayerActions(_ => { }, _ => true, available.Contains), Row(1u));
+
+        Assert.Equal(3, LayersPanelView.FooterButtonsForTest(h.Host).Count);
+        Assert.Equal(
+            [
+                "New Layer",
+                "Duplicate Layer",
+                "-",
+                "Rename…",
+                "-",
+                "Add Layer Mask",
+                "Enable Layer Mask",
+                "Delete Layer Mask",
+                "-",
+                "Delete Layer",
+            ],
+            ContextRows(h)
+        );
+    }
+
+    [Fact]
+    public void WithTheGroupAndClipCommands_TheirRowsShareOneSeparatorBlock()
+    {
+        var available = new HashSet<CommandId>
+        {
+            CommandId.NewLayer,
+            CommandId.DuplicateLayer,
+            CommandId.DeleteLayer,
+            CommandId.GroupLayers,
+            CommandId.UngroupLayers,
+            CommandId.ClipToBelow,
+        };
+        using var h = Build(new LayerActions(_ => { }, _ => true, available.Contains), Row(1u));
+
+        Assert.Equal(3, LayersPanelView.FooterButtonsForTest(h.Host).Count);
+        Assert.Equal(
+            [
+                "New Layer",
+                "Duplicate Layer",
+                "-",
+                "Rename…",
+                "-",
+                "Group Layers",
+                "Ungroup Layers",
+                "Clip to Layer Below",
+                "-",
+                "Delete Layer",
+            ],
+            ContextRows(h)
+        );
+    }
 }

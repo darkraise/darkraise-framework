@@ -52,11 +52,11 @@ public static class PanelRegionView
 
     public const int DefaultExtentPx = 280;
 
-    /// <param name="includeDevelop">
-    /// False for a session that hides Develop (spec §3.4): the Develop group is built, so the record stays
-    /// whole, but never joins the column and never shows.
+    /// <param name="features">
+    /// Which panels join the column (spec §5.2). A disabled panel's group and host are built too, so the record
+    /// stays whole, but the group never joins the column and never shows.
     /// </param>
-    public static PanelRegion Build(bool includeDevelop = true)
+    public static PanelRegion Build(EditorFeatures features = EditorFeatures.All)
     {
         var developHost = new Panel();
         var layersHost = new Panel();
@@ -68,44 +68,39 @@ public static class PanelRegionView
         // Doc 12's layout shows Layers and History open at once; single expansion would collapse
         // one whenever the other opened.
         var groups = new Accordion { SingleExpansion = false };
-        // First, so that in Develop view — where it is the only group above History and Colour — it sits
-        // where Layers sits in the editor rather than under the panels it replaces. Hidden until then:
-        // the Layers view is what the window opens in, and a group with no develop session behind it has
-        // nothing to show.
-        if (includeDevelop)
-            groups.AddPane("Develop", developHost, startOpen: true);
-        groups.AddPane("Layers", layersHost, startOpen: true);
-        groups.AddPane("History", historyHost, startOpen: true);
-        groups.AddPane("Color", colorHost, startOpen: true);
-        groups.AddPane("Properties", propertiesHost, startOpen: true);
-        // Adjustments starts closed: it is a launcher rather than something a person watches, and
-        // five open groups in a 280 px pane would leave the Layers panel showing about two rows.
-        groups.AddPane("Adjustments", adjustmentsHost, startOpen: false);
 
         // AddPane returns the accordion, not the Collapsible it wrapped the host in, and the Window
-        // menu's per-group toggles drive those directly: with every group in one DockPane, toggling
-        // a group can only mean opening and closing its Collapsible. Read back by index rather than
-        // rebuilt by hand so the AddPane calls above stay the single declaration of each group.
-        int first = includeDevelop ? 1 : 0;
-        var developGroup = includeDevelop
-            ? (Collapsible)groups.Children[0]
-            : new Collapsible
-            {
-                HeaderSize = CollapsibleHeaderSize.Large,
-                Title = "Develop",
-                Content = developHost,
-                IsOpen = true,
-            };
-        var layersGroup = (Collapsible)groups.Children[first];
-        var historyGroup = (Collapsible)groups.Children[first + 1];
-        var colorGroup = (Collapsible)groups.Children[first + 2];
-        var propertiesGroup = (Collapsible)groups.Children[first + 3];
-        var adjustmentsGroup = (Collapsible)groups.Children[first + 4];
+        // menu's per-group toggles drive those directly, so an enabled group is read back as the child
+        // AddPane just appended.
+        Collapsible Group(string panelId, string title, Panel host, bool startOpen)
+        {
+            if (!EditorFeatureMap.IsPanelEnabled(panelId, features))
+                return new Collapsible
+                {
+                    HeaderSize = CollapsibleHeaderSize.Large,
+                    Title = title,
+                    Content = host,
+                    IsOpen = startOpen,
+                };
+            groups.AddPane(title, host, startOpen: startOpen);
+            return (Collapsible)groups.Children[groups.Children.Count - 1];
+        }
 
-        // StackLayout skips invisible children when it measures and arranges, so this genuinely takes
-        // the group out of the column rather than leaving an empty header behind. Visible, not IsOpen:
-        // collapsing would be persisted as the person's own choice by the shell's OpenChanged handler,
-        // and a view mode is not a layout preference.
+        // Develop first, so that in Develop view — where it is the only group above History and Colour — it sits
+        // where Layers sits in the editor rather than under the panels it replaces.
+        var developGroup = Group(DevelopPanelId, "Develop", developHost, startOpen: true);
+        var layersGroup = Group(LayersPanelId, "Layers", layersHost, startOpen: true);
+        var historyGroup = Group(HistoryPanelId, "History", historyHost, startOpen: true);
+        var colorGroup = Group(ColorPanelId, "Color", colorHost, startOpen: true);
+        var propertiesGroup = Group(PropertiesPanelId, "Properties", propertiesHost, startOpen: true);
+        // Adjustments starts closed: it is a launcher rather than something a person watches, and
+        // five open groups in a 280 px pane would leave the Layers panel showing about two rows.
+        var adjustmentsGroup = Group(AdjustmentsPanelId, "Adjustments", adjustmentsHost, startOpen: false);
+
+        // Hidden until a Develop view shows it. StackLayout skips invisible children when it measures and
+        // arranges, so this genuinely takes the group out of the column rather than leaving an empty header
+        // behind. Visible, not IsOpen: collapsing would be persisted as the person's own choice by the
+        // shell's OpenChanged handler, and a view mode is not a layout preference.
         developGroup.Visible = false;
 
         var pane = new DockPane
@@ -118,7 +113,7 @@ public static class PanelRegionView
             ContentOverflow = ScrollOverflow.Vertical,
         };
 
-        return new PanelRegion(
+        var region = new PanelRegion(
             pane,
             groups,
             developHost,
@@ -134,5 +129,17 @@ public static class PanelRegionView
             propertiesGroup,
             adjustmentsGroup
         );
+        UpdatePaneVisibility(region);
+        return region;
+    }
+
+    /// <summary>
+    /// Shows the pane only while a group in its column is visible, so a column with nothing to show takes no
+    /// layout space. Called after anything changes a group's visibility.
+    /// </summary>
+    public static void UpdatePaneVisibility(PanelRegion region)
+    {
+        ArgumentNullException.ThrowIfNull(region);
+        region.Pane.Visible = region.Groups.Children.Any(c => c.Visible);
     }
 }
