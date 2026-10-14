@@ -296,7 +296,14 @@ public sealed class ColorSwatchButton : Control
     {
         // In dark mode Border ≈ SurfaceOverlay (Δ≤4), so an outline that must stay visible on the
         // popover needs BorderHover there; light mode Border already contrasts with the overlay.
-        var outline = IsNear(Tokens.Border, Tokens.SurfaceOverlay) ? Tokens.BorderHover : Tokens.Border;
+        // A swatch the colour of its host is only its outline, and a disabled picker dims it twice (the picker's
+        // 60% opacity over the swatch's own disabled paint), which washes even BorderHover into the host. That
+        // outline escalates to ForegroundSubtle, the hairline floor Divider's overlay stroke uses.
+        var hostFill = Tokens.FillOf(HostSurface) ?? Tokens.SurfaceBase;
+        var outline =
+            IsNear(_color, hostFill) ? Tokens.ForegroundSubtle
+            : IsNear(Tokens.Border, Tokens.SurfaceOverlay) ? Tokens.BorderHover
+            : Tokens.Border;
         return new()
         {
             // With the checkerboard on, the (translucent) colour is painted in OnPaintContent OVER the

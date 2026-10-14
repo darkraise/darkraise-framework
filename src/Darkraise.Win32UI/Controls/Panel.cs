@@ -115,20 +115,7 @@ public class Panel : ContainerControl
         if (BackgroundColor.HasValue)
             return BackgroundColor.Value;
 
-        return Surface switch
-        {
-            SurfaceLevel.Background => Tokens.SurfaceBase,
-            SurfaceLevel.Surface1 => Tokens.Surface1,
-            SurfaceLevel.Surface2 => Tokens.Surface2,
-            SurfaceLevel.Surface3 => Tokens.Surface3,
-            SurfaceLevel.Base => Tokens.SurfaceBase,
-            SurfaceLevel.Raised => Tokens.SurfaceRaised,
-            SurfaceLevel.Overlay => Tokens.SurfaceOverlay,
-            SurfaceLevel.Sunken => Tokens.SurfaceSunken,
-            SurfaceLevel.Sidebar => Tokens.SurfaceSidebar,
-            SurfaceLevel.Header => Tokens.SurfaceHeader,
-            _ => GetInheritedBackground(),
-        };
+        return Tokens.FillOf(Surface) ?? GetInheritedBackground();
     }
 
     // Per-edge border inset applied to measure/layout — only when an explicit per-edge BorderThickness
