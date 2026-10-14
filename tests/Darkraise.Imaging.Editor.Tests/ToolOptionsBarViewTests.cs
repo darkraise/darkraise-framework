@@ -30,18 +30,16 @@ public class ToolOptionsBarViewTests
     }
 
     [Fact]
-    public void TheBarIsEmptyForAToolWithNoOptions()
+    public void AToolWithNoOptionsShowsOnlyItsChip()
     {
         var manager = NewAttachedManager();
         var bar = ToolOptionsBarView.Build(manager);
-        // Populated first so the later emptiness is a rebuild's RESULT, not just the bar's starting
-        // state — Move (the manager's own starting tool) has no options either, so asserting Empty
-        // straight after Build would pass even against a bar that never rebuilds at all.
+        // Populated first so the chip-only strip is a rebuild's RESULT, not just the bar's starting state.
         manager.Select(ToolId.Brush);
 
         manager.Select(ToolId.Hand);
 
-        Assert.Empty(bar.Root.Children);
+        AssertChipOnly(bar);
     }
 
     [Fact]
@@ -212,7 +210,7 @@ public class ToolOptionsBarViewTests
         Assert.Equal(2, ToolOptionsBarView.ControlsForTest<NumberInput>(bar).Count);
 
         manager.Select(ToolId.Hand);
-        Assert.Empty(bar.Root.Children);
+        AssertChipOnly(bar);
     }
 
     [Fact]
@@ -399,7 +397,7 @@ public class ToolOptionsBarViewTests
         var gesture = NewGesture();
         var bar = ToolOptionsBarView.Build(manager, gesture);
         manager.Select(ToolId.Hand);
-        Assert.Empty(bar.Root.Children);
+        AssertChipOnly(bar);
 
         gesture.Begin();
 
@@ -507,10 +505,89 @@ public class ToolOptionsBarViewTests
         bar.Attachment.Dispose();
         gesture.Begin();
 
-        Assert.Empty(bar.Root.Children);
+        AssertChipOnly(bar);
     }
 
     private static Inline OptionsOf(ToolOptionsBar bar) => (Inline)bar.Root.Children[^1];
+
+    private static void AssertChipOnly(ToolOptionsBar bar) =>
+        Assert.Equal(ToolOptionsBarView.ToolChipName, Assert.Single(OptionsOf(bar).Children).Name);
+
+    private static Control StripOf(ToolOptionsBar bar) =>
+        bar.Root.Children.Single(c => c.Name == ToolOptionsBarView.OptionsStripName);
+
+    public static TheoryData<ToolId> EveryTool => new(Enum.GetValues<ToolId>());
+
+    [Theory]
+    [MemberData(nameof(EveryTool))]
+    public void EveryToolsStripStartsWithItsChip(ToolId id)
+    {
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(manager);
+
+        manager.Select(id);
+
+        Assert.Equal(ToolOptionsBarView.ToolChipName, OptionsOf(bar).Children[0].Name);
+    }
+
+    [Fact]
+    public void AFixedAutoSelectLeavesTheMoveToolItsChip()
+    {
+        var manager = new ToolManager(
+            new CommandDispatcher(),
+            ToolContextTests.EmptyContext(),
+            selection: new ToolSelection(EditorFeatures.None)
+        );
+        manager.Attach();
+        Assert.True(Assert.IsType<MoveOptionsViewModel>(manager.Active.Options).AutoSelectFixed);
+
+        var bar = ToolOptionsBarView.Build(manager);
+
+        AssertChipOnly(bar);
+    }
+
+    private static (ToolManager Manager, ToolOptionsBar Bar, FakeEditorDocuments Docs, EditorDocument Doc) WithADocument()
+    {
+        var manager = NewAttachedManager();
+        var docs = new FakeEditorDocuments();
+        var doc = new EditorDocument(new FakeDocumentSurface(), "a", post: a => a());
+        docs.Add(doc);
+        var bar = ToolOptionsBarView.Build(manager, viewSwitch: new DocumentViewSwitch(docs, _ => { }));
+        return (manager, bar, docs, doc);
+    }
+
+    [Fact]
+    public void DevelopModeEmptiesTheStripAndLayersModeRestoresIt()
+    {
+        var (manager, bar, _, doc) = WithADocument();
+        manager.Select(ToolId.Brush);
+
+        doc.ViewMode = DocumentViewMode.Develop;
+
+        Assert.Empty(((ContainerControl)StripOf(bar)).Children);
+        Assert.Contains(
+            ToolOptionsBarView.ControlsForTest<Button>(bar),
+            b => b.Text == ToolOptionsBarView.DevelopCommitText && b.Visible
+        );
+
+        doc.ViewMode = DocumentViewMode.Layers;
+
+        Assert.Equal(ToolOptionsBarView.ToolChipName, ((ContainerControl)StripOf(bar)).Children[0].Name);
+        Assert.Equal(3, ToolOptionsBarView.SliderCountForTest(bar));
+    }
+
+    [Fact]
+    public void OnlyTheActiveDocumentsViewModeRebuildsTheStrip()
+    {
+        var (manager, bar, docs, first) = WithADocument();
+        manager.Select(ToolId.Brush);
+        docs.Add(new EditorDocument(new FakeDocumentSurface(), "b", post: a => a()));
+        var strip = StripOf(bar);
+
+        first.ViewMode = DocumentViewMode.Develop;
+
+        Assert.Same(strip, StripOf(bar));
+    }
 
     [Fact]
     public void TheStripStartsWithTheToolsNameAndIsPaddedOffTheEdge()
