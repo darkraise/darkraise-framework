@@ -479,6 +479,11 @@ public class Slider : Control
 
     internal void PaintContentForTest(IDrawingContext ctx, Layout.Rectangle contentArea) => OnPaintContent(ctx, contentArea);
 
+    // On the page the recessed rail reads as a groove. On a raised, recessed or overlay host it can be the host's
+    // own colour (a Sidebar and SurfaceSunken are near-identical in both modes), so there it takes the host's
+    // visible step instead, the same step an overlay hover fill takes.
+    private Color TrackColor => HostSurface.IsAboveBaseRung() ? Tokens.HoverStepFor(HostSurface) : Tokens.SurfaceSunken;
+
     private void PaintTrackAndThumbHorizontal(IDrawingContext ctx, float ox, float oy, float w, float h)
     {
         // Track — centered vertically; pixel-snap the rail's Y so the 4px band doesn't straddle
@@ -489,7 +494,7 @@ public class Slider : Control
         var trackWidth = trackRight - trackLeft;
 
         var trackRadius = TrackHeight / 2f;
-        ctx.FillRoundedRect(trackLeft, trackY, trackWidth, TrackHeight, trackRadius, Tokens.SurfaceSunken);
+        ctx.FillRoundedRect(trackLeft, trackY, trackWidth, TrackHeight, trackRadius, TrackColor);
 
         var range = Max - Min;
         var fraction = range > 0 ? (float)((_value - Min) / range) : 0f;
@@ -538,7 +543,7 @@ public class Slider : Control
         var trackLength = trackBottom - trackTop;
 
         var trackRadius = TrackHeight / 2f;
-        ctx.FillRoundedRect(trackX, trackTop, TrackHeight, trackLength, trackRadius, Tokens.SurfaceSunken);
+        ctx.FillRoundedRect(trackX, trackTop, TrackHeight, trackLength, trackRadius, TrackColor);
 
         var range = Max - Min;
         var fraction = range > 0 ? (float)((_value - Min) / range) : 0f;
@@ -894,7 +899,7 @@ public class Slider : Control
 
     /// <summary>Colour for a step dot at <paramref name="tickFraction"/>: <c>Primary.Foreground</c>
     /// (legible against the accent-filled rail) while inside the filled origin..thumb segment,
-    /// <c>ForegroundMuted</c> (legible against <c>SurfaceSunken</c>) past it.</summary>
+    /// <c>ForegroundMuted</c> (legible against the track) past it.</summary>
     private static Color StepDotColor(float tickFraction, float valueFraction, float originFraction) =>
         tickFraction >= MathF.Min(originFraction, valueFraction) && tickFraction <= MathF.Max(originFraction, valueFraction)
             ? Tokens.Primary.Foreground

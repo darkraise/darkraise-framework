@@ -55,7 +55,8 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
 
     // Card sizes to its content, clamped to these bounds (and to the window minus
     // a margin). Long content should host a ScrollViewer, which fills the capped
-    // body height and scrolls.
+    // body height and scrolls. A ScrollViewer with HugContent set instead takes
+    // its content's height up to the cap, for a body that is usually short.
     private const int MinCardW = 280;
     private const int MaxCardW = 560;
     private int _outerMargin = 40;
@@ -873,8 +874,9 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
         int maxBodyH = System.Math.Max(maxH - headerH - BodyChromeHeight - footerReserve, 0);
 
         // Measure the body. A ScrollViewer fills the finite height we offer (and
-        // scrolls); natural content (Stack/Label/etc.) returns its own height, so
-        // the card ends up exactly as tall as the content up to maxH.
+        // scrolls), unless its HugContent is set, when it returns its content's
+        // height up to the offer; natural content (Stack/Label/etc.) returns its own
+        // height, so the card ends up exactly as tall as the content up to maxH.
         int contentW = 0,
             contentH = 0;
         if (Content is not null)
