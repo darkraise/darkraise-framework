@@ -62,12 +62,14 @@ public static partial class CanvasSizeDialog
         var widthInput = new ValueField(ValueFormat.Pixels)
         {
             Name = "width",
+            ShowStepper = true,
             Min = 1,
             Width = 96,
         };
         var heightInput = new ValueField(ValueFormat.Pixels)
         {
             Name = "height",
+            ShowStepper = true,
             Min = 1,
             Width = 96,
         };
