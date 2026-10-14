@@ -123,6 +123,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `ImageEditorWorkspace.QuickMask` throws without `EditorFeatures.QuickMask`. A workspace's `CommandDispatcher`
   ignores a registration its features disable, so a host's `CommandId.Preferences` needs
   `EditorFeatures.Preferences`. `FakeEditorSettingsStore` is `InMemoryEditorSettingsStore`, in the editor.
+  `CommandDispatcher`, `ShortcutManager`, `ShortcutResolver.Resolve` and `LayerActions` each gained an optional
+  parameter, which is source compatible but needs a rebuild of code compiled against an earlier package.
+  `ToolManager.OptionsFor` returns null for a tool the features disable.
 - Dialog Enter and Escape routing. The focused control now gets both keys before the dialog does:
   - On a `WindowDialog`, Enter on a focused button activates that button and Escape closes an open dropdown first.
     `Window.PreviewKeyDown` and `Window.AppPreviewKeyDown` are offered both keys on a `WindowDialog`, as on any

@@ -63,10 +63,10 @@ public enum CommandId
     Fill,
     FreeTransform,
 
-    /// <summary>Layer ▸ Transform ▸ Distort (FR-XFRM-06): corners move independently.</summary>
+    /// <summary>Edit ▸ Distort (FR-XFRM-06): corners move independently.</summary>
     Distort,
 
-    /// <summary>Layer ▸ Transform ▸ Perspective (FR-XFRM-06): a corner pulls its neighbour symmetrically.</summary>
+    /// <summary>Edit ▸ Perspective (FR-XFRM-06): a corner pulls its neighbour symmetrically.</summary>
     Perspective,
 
     // Image
