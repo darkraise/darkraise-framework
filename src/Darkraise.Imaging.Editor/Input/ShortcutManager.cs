@@ -8,6 +8,7 @@ public sealed class ShortcutManager
 {
     private readonly Action<CommandId>? _onUnavailable;
     private readonly Func<bool> _isModalOpen;
+    private readonly Func<CommandId, bool>? _isEnabled;
     private readonly CommandDispatcher _dispatcher;
     private readonly Func<bool> _isTextInputFocused;
     private readonly Func<ShortcutScope> _activeScope;
@@ -30,13 +31,15 @@ public sealed class ShortcutManager
     /// </param>
     /// <param name="onUnavailable">Told which registered command a chord named while it could not run. Null ignores it.</param>
     /// <param name="isModalOpen">Whether a modal dialog is open, which silences the unavailable notice. Null means never.</param>
+    /// <param name="isEnabled">Which commands may hold a chord (<see cref="ShortcutResolver.Resolve"/>). Null means every command.</param>
     public ShortcutManager(
         CommandDispatcher dispatcher,
         Func<bool> isTextInputFocused,
         ImmutableDictionary<string, string?>? overrides = null,
         Func<ShortcutScope>? activeScope = null,
         Action<CommandId>? onUnavailable = null,
-        Func<bool>? isModalOpen = null
+        Func<bool>? isModalOpen = null,
+        Func<CommandId, bool>? isEnabled = null
     )
     {
         _dispatcher = dispatcher;
@@ -44,6 +47,7 @@ public sealed class ShortcutManager
         _isModalOpen = isModalOpen ?? (() => false);
         _isTextInputFocused = isTextInputFocused;
         _activeScope = activeScope ?? (() => ShortcutScope.Canvas);
+        _isEnabled = isEnabled;
         Reload(overrides);
     }
 
@@ -62,7 +66,7 @@ public sealed class ShortcutManager
     {
         _index.Clear();
         _effective.Clear();
-        foreach (var e in ShortcutResolver.Resolve(overrides))
+        foreach (var e in ShortcutResolver.Resolve(overrides, _isEnabled))
         {
             _index[e.Binding.Chord] = e.Binding;
             _effective.Add(e);
