@@ -805,7 +805,22 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
 
     public override void PerformLayout()
     {
-        if (Width <= 0 || Height <= 0 || _reorderingCloseButton)
+        if (_reorderingCloseButton || _closeButton is null)
+            return;
+
+        // Keep the × the LAST child so Tab lands on the content first and the glyph paints above
+        // the header chrome. Detach, not Remove — Remove disposes the subtree. This runs before the
+        // size check so the list is final before any measure pass: an unsized dialog would otherwise
+        // be reordered mid-loop by a nested host layout and break the enumeration in MeasureOverride.
+        if (Children.Count > 0 && Children[^1] != _closeButton)
+        {
+            _reorderingCloseButton = true;
+            Detach(_closeButton);
+            Add(_closeButton);
+            _reorderingCloseButton = false;
+        }
+
+        if (Width <= 0 || Height <= 0)
             return;
         var card = CardRect(new Rectangle(0, 0, Width, Height));
 
@@ -820,15 +835,6 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
             Footer.ArrangeOverride(new Rectangle(card.X + Pad, card.Bottom - FooterH + 12, card.Width - Pad * 2, FooterH - 24));
         }
 
-        // Keep the × the LAST child so Tab lands on the content first and the glyph paints above
-        // the header chrome. Detach, not Remove — Remove disposes the subtree.
-        if (Children.Count > 0 && Children[^1] != _closeButton)
-        {
-            _reorderingCloseButton = true;
-            Detach(_closeButton);
-            Add(_closeButton);
-            _reorderingCloseButton = false;
-        }
         _closeButton.Visible = ShowHeaderRow && ShowCloseButton;
         _closeButton.IsVisualNode = true;
         var close = CloseRect(card);
