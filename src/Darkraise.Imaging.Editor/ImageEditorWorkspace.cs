@@ -1267,7 +1267,8 @@ public sealed class ImageEditorWorkspace : IDisposable
                 // Read lazily like every other getter here, because the document switch replaces it.
                 () => developSessions?.IsDeveloping(documents.Active) == true ? ShortcutScope.Develop : ShortcutScope.Canvas,
                 id => reportUnavailable?.Invoke(id),
-                host.IsModalOpen
+                host.IsModalOpen,
+                id => EditorFeatureMap.IsEnabled(id, features)
             );
 
             // A rebind takes effect NOW rather than at the next launch. The editor reports a conflict by
