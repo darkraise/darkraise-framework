@@ -16,7 +16,20 @@ namespace Darkraise.Imaging.Editor.Panels;
 /// What the Layers panel's footer buttons run (v0.32, D80): the shell's own commands, through the one
 /// dispatcher, so a footer button and its menu row cannot disagree about when the command is allowed.
 /// </summary>
-public sealed record LayerActions(Action<CommandId> Invoke, Func<CommandId, bool> CanExecute);
+/// <param name="Invoke">Runs a command.</param>
+/// <param name="CanExecute">Whether a command can run now, which greys its button.</param>
+/// <param name="IsAvailable">
+/// Whether the session has a command at all. A footer button or a right-click row whose command it lacks is
+/// left out. Null means every command.
+/// </param>
+public sealed record LayerActions(
+    Action<CommandId> Invoke,
+    Func<CommandId, bool> CanExecute,
+    Func<CommandId, bool>? IsAvailable = null
+)
+{
+    internal bool Has(CommandId command) => IsAvailable?.Invoke(command) ?? true;
+}
 
 /// <summary>
 /// Projects <see cref="LayersPanelViewModel"/> onto a framework <see cref="TreeView"/> (FR-UI-05). The
@@ -100,6 +113,7 @@ public static class LayersPanelView
 
         private readonly Panel _host;
         private readonly LayersPanelViewModel _model;
+        private readonly LayerActions? _actions;
         private readonly LayersTreeView _tree;
         private readonly Panel _strip;
         private readonly Control? _footer;
@@ -138,6 +152,7 @@ public static class LayersPanelView
         {
             _host = host;
             _model = model;
+            _actions = actions;
             _tree = new LayersTreeView
             {
                 SelectionMode = TreeSelectionMode.Extended,
@@ -469,53 +484,63 @@ public static class LayersPanelView
             // OnNodeRenamed, so this row and F2 reach RenameAsync by the identical route.
             menu.Items.Add(Row("Rename…", node is not null, () => _tree.BeginRename(node!)));
             menu.Items.Add(MenuItem.Separator());
-            menu.Items.Add(Row("Group Layers", hasSelection, () => _ = _model.GroupSelectedAsync(CancellationToken.None)));
-            // Ungroup names ONE group rather than acting on the selection, so it follows the clicked
-            // row: enabled only where that row is a group.
-            menu.Items.Add(
-                Row(
-                    "Ungroup Layers",
-                    row?.Info.IsGroup == true,
-                    () =>
-                    {
-                        if (clicked is { } group)
-                            _ = _model.UngroupAsync(group, CancellationToken.None);
-                    }
-                )
-            );
-            menu.Items.Add(
-                Row("Clip to Layer Below", hasSelection, () => _ = _model.ToggleClipToBelowAsync(CancellationToken.None))
-            );
-            menu.Items.Add(MenuItem.Separator());
-            // Deliberately shorter than the Layer menu's mask submenu: Apply, From Selection, Hide All
-            // and Link/Unlink stay on the menu bar only, so this stays a shortcut rather than a copy.
-            menu.Items.Add(
-                Row(
-                    "Add Layer Mask",
-                    firstSelectedRow is { Info.HasMask: false },
-                    () => _ = _model.AddMaskAsync(new MaskInitialContent.RevealAll(), CancellationToken.None)
-                )
-            );
-            menu.Items.Add(
-                Row(
-                    // Mirrors ShellWindowBuilder.RefreshMaskMenuRows' own ternary exactly, including its
-                    // null default: no first-selected row reads the same as MaskEnabled == false, so an
-                    // empty selection shows "Enable Layer Mask" rather than flipping to "Disable" on null.
-                    firstSelectedRow is { Info.MaskEnabled: true }
-                        ? "Disable Layer Mask"
-                        : "Enable Layer Mask",
-                    firstSelectedRow is { Info.HasMask: true },
-                    () => _ = _model.ToggleMaskEnabledAsync(CancellationToken.None)
-                )
-            );
-            menu.Items.Add(
-                Row(
-                    "Delete Layer Mask",
-                    firstSelectedRow is { Info.HasMask: true },
-                    () => _ = _model.DeleteMaskAsync(CancellationToken.None)
-                )
-            );
-            menu.Items.Add(MenuItem.Separator());
+            bool Has(CommandId command) => _actions?.Has(command) ?? true;
+
+            if (Has(CommandId.GroupLayers))
+            {
+                menu.Items.Add(Row("Group Layers", hasSelection, () => _ = _model.GroupSelectedAsync(CancellationToken.None)));
+                // Ungroup names ONE group rather than acting on the selection, so it follows the clicked
+                // row: enabled only where that row is a group.
+                menu.Items.Add(
+                    Row(
+                        "Ungroup Layers",
+                        row?.Info.IsGroup == true,
+                        () =>
+                        {
+                            if (clicked is { } group)
+                                _ = _model.UngroupAsync(group, CancellationToken.None);
+                        }
+                    )
+                );
+            }
+            if (Has(CommandId.ClipToBelow))
+                menu.Items.Add(
+                    Row("Clip to Layer Below", hasSelection, () => _ = _model.ToggleClipToBelowAsync(CancellationToken.None))
+                );
+            if (Has(CommandId.GroupLayers) || Has(CommandId.ClipToBelow))
+                menu.Items.Add(MenuItem.Separator());
+            if (Has(CommandId.AddLayerMaskRevealAll))
+            {
+                // Deliberately shorter than the Layer menu's mask submenu: Apply, From Selection, Hide All
+                // and Link/Unlink stay on the menu bar only, so this stays a shortcut rather than a copy.
+                menu.Items.Add(
+                    Row(
+                        "Add Layer Mask",
+                        firstSelectedRow is { Info.HasMask: false },
+                        () => _ = _model.AddMaskAsync(new MaskInitialContent.RevealAll(), CancellationToken.None)
+                    )
+                );
+                menu.Items.Add(
+                    Row(
+                        // Mirrors ShellWindowBuilder.RefreshMaskMenuRows' own ternary exactly, including its
+                        // null default: no first-selected row reads the same as MaskEnabled == false, so an
+                        // empty selection shows "Enable Layer Mask" rather than flipping to "Disable" on null.
+                        firstSelectedRow is { Info.MaskEnabled: true }
+                            ? "Disable Layer Mask"
+                            : "Enable Layer Mask",
+                        firstSelectedRow is { Info.HasMask: true },
+                        () => _ = _model.ToggleMaskEnabledAsync(CancellationToken.None)
+                    )
+                );
+                menu.Items.Add(
+                    Row(
+                        "Delete Layer Mask",
+                        firstSelectedRow is { Info.HasMask: true },
+                        () => _ = _model.DeleteMaskAsync(CancellationToken.None)
+                    )
+                );
+                menu.Items.Add(MenuItem.Separator());
+            }
             var delete = Row("Delete Layer", hasSelection, () => _ = _model.DeleteSelectedAsync(CancellationToken.None));
             delete.Variant = SemanticVariant.Destructive;
             menu.Items.Add(delete);
@@ -605,21 +630,24 @@ public static class LayersPanelView
                 Add(icon, tip, () => actions.Invoke(id), () => actions.CanExecute(id));
 
             Run(IconKind.Plus, "New Layer", CommandId.NewLayer);
-            Run(IconKind.SquareDashed, "Add Layer Mask", CommandId.AddLayerMaskRevealAll);
+            if (actions.Has(CommandId.AddLayerMaskRevealAll))
+                Run(IconKind.SquareDashed, "Add Layer Mask", CommandId.AddLayerMaskRevealAll);
             Button? adjustment = null;
-            adjustment = Add(
-                IconKind.SlidersHorizontal,
-                "New Adjustment Layer",
-                () =>
-                {
-                    var menu = new ContextMenu();
-                    foreach (var (label, id) in AdjustmentItems)
-                        menu.Items.Add(new MenuItem { Text = label, Command = new RelayCommand(() => actions.Invoke(id)) });
-                    menu.ShowAtControl(adjustment!);
-                },
-                () => AdjustmentItems.Any(i => actions.CanExecute(i.Id))
-            );
-            Run(IconKind.FolderPlus, "Group Layers", CommandId.GroupLayers);
+            if (AdjustmentItems.Any(i => actions.Has(i.Id)))
+                adjustment = Add(
+                    IconKind.SlidersHorizontal,
+                    "New Adjustment Layer",
+                    () =>
+                    {
+                        var menu = new ContextMenu();
+                        foreach (var (label, id) in AdjustmentItems)
+                            menu.Items.Add(new MenuItem { Text = label, Command = new RelayCommand(() => actions.Invoke(id)) });
+                        menu.ShowAtControl(adjustment!);
+                    },
+                    () => AdjustmentItems.Any(i => actions.CanExecute(i.Id))
+                );
+            if (actions.Has(CommandId.GroupLayers))
+                Run(IconKind.FolderPlus, "Group Layers", CommandId.GroupLayers);
             Run(IconKind.Trash2, "Delete Layer", CommandId.DeleteLayer);
             return footer;
         }

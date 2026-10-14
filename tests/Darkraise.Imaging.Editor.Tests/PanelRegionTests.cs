@@ -1,5 +1,7 @@
 using System.Linq;
 using Darkraise.Imaging.Editor;
+using Darkraise.Imaging.Editor.Canvas;
+using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
 using Xunit;
@@ -164,7 +166,7 @@ public sealed class PanelRegionTests
     [Fact]
     public void WithoutDevelop_TheRegionHoldsNoDevelopGroup()
     {
-        var region = PanelRegionView.Build(includeDevelop: false);
+        var region = PanelRegionView.Build(EditorFeatures.All & ~EditorFeatures.Develop);
 
         Assert.Equal(5, region.Groups.Children.Count);
         Assert.DoesNotContain(region.Groups.Children, c => ReferenceEquals(c, region.DevelopGroup));
@@ -182,5 +184,63 @@ public sealed class PanelRegionTests
         Assert.Equal(6, region.Groups.Children.Count);
         Assert.Same(region.DevelopGroup, region.Groups.Children[0]);
         Assert.Same(region.LayersGroup, region.Groups.Children[1]);
+    }
+
+    [Fact]
+    public void WithNoFeatures_TheColumnIsEmptyAndThePaneIsHidden()
+    {
+        var region = PanelRegionView.Build(EditorFeatures.None);
+
+        Assert.Empty(region.Groups.Children);
+        Assert.False(region.Pane.Visible);
+        Assert.Same(region.LayersHost, region.LayersGroup.Content);
+        Assert.Same(region.AdjustmentsHost, region.AdjustmentsGroup.Content);
+        Assert.True(region.LayersGroup.IsOpen);
+        Assert.False(region.AdjustmentsGroup.IsOpen);
+    }
+
+    [Fact]
+    public void OnlyEnabledPanelsJoinTheColumn_InDisplayOrder()
+    {
+        var region = PanelRegionView.Build(EditorFeatures.HistoryPanel | EditorFeatures.LayersPanel);
+
+        Assert.Equal(["Layers", "History"], region.Groups.Children.Cast<Collapsible>().Select(g => g.Title));
+        Assert.Same(region.LayersGroup, region.Groups.Children[0]);
+        Assert.Same(region.HistoryGroup, region.Groups.Children[1]);
+        Assert.DoesNotContain(region.Groups.Children, c => ReferenceEquals(c, region.ColorGroup));
+        Assert.True(region.Pane.Visible);
+    }
+
+    [Fact]
+    public void WithDevelopAlone_TheColumnShowsOnlyInTheDevelopView()
+    {
+        var region = PanelRegionView.Build(EditorFeatures.Develop);
+        var layout = new PanelLayoutController(new FakeEditorSettingsStore(), [PanelRegionView.DevelopPanelId]);
+
+        Assert.False(region.Pane.Visible);
+
+        layout.ApplyViewMode(region, DocumentViewMode.Develop);
+        Assert.True(region.DevelopGroup.Visible);
+        Assert.True(region.Pane.Visible);
+
+        layout.ApplyViewMode(region, DocumentViewMode.Layers);
+        Assert.False(region.Pane.Visible);
+    }
+
+    [Fact]
+    public void InTheDevelopView_HistoryAndColorStay_AndThePaneStaysVisible()
+    {
+        var region = PanelRegionView.Build(EditorFeatures.HistoryPanel | EditorFeatures.ColorPanel | EditorFeatures.LayersPanel);
+        var layout = new PanelLayoutController(
+            new FakeEditorSettingsStore(),
+            [PanelRegionView.LayersPanelId, PanelRegionView.HistoryPanelId, PanelRegionView.ColorPanelId]
+        );
+
+        layout.ApplyViewMode(region, DocumentViewMode.Develop);
+
+        Assert.False(region.LayersGroup.Visible);
+        Assert.True(region.HistoryGroup.Visible);
+        Assert.True(region.ColorGroup.Visible);
+        Assert.True(region.Pane.Visible);
     }
 }

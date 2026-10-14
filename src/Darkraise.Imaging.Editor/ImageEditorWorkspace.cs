@@ -469,13 +469,15 @@ public sealed class ImageEditorWorkspace : IDisposable
 
             // The host's menu reads this region's live state through IsChecked; the host docks and adds the
             // pane, in the layout order its builder explains.
-            var panels = PanelRegionView.Build(includeDevelop: showDevelop);
+            var panels = PanelRegionView.Build(features);
 
             // Not per-document, unlike Layers/History/Properties below: the panel only invokes command ids
             // (AdjustmentCoordinator.CommandFor), never touches the active document itself, so there is
             // nothing here that a document switch could leave stale. Built once and disposed with the
             // window, same as ColorPanelAttachment.
-            var adjustmentsPanelAttachment = AdjustmentsPanelView.Attach(panels.AdjustmentsHost, commands);
+            IDisposable adjustmentsPanelAttachment = features.HasFlag(EditorFeatures.AdjustmentLayers)
+                ? AdjustmentsPanelView.Attach(panels.AdjustmentsHost, commands)
+                : new Attachment(() => { });
             undo.Push(adjustmentsPanelAttachment.Dispose);
 
             // FR-UI-08. The persisted layout is applied BEFORE anything subscribes below, so restoring a
@@ -484,8 +486,9 @@ public sealed class ImageEditorWorkspace : IDisposable
             // Develop is a panel like any other here, even though only a Develop view ever shows it:
             // ApplyViewMode reads its saved collapse state on every entry, and a panel absent from this list is
             // a panel whose state nothing ever restores. A session that hides Develop has no such panel.
-            string[] editorPanels =
+            string[] panelIds =
             [
+                PanelRegionView.DevelopPanelId,
                 PanelRegionView.LayersPanelId,
                 PanelRegionView.HistoryPanelId,
                 PanelRegionView.ColorPanelId,
@@ -494,7 +497,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             ];
             var panelLayout = new PanelLayoutController(
                 host.Settings,
-                showDevelop ? [PanelRegionView.DevelopPanelId, .. editorPanels] : [.. editorPanels]
+                [.. panelIds.Where(id => EditorFeatureMap.IsPanelEnabled(id, features))]
             );
 
             // Widths are doubles and DockPane.Extent is an int — the type seam PanelLayoutController's own
@@ -966,7 +969,9 @@ public sealed class ImageEditorWorkspace : IDisposable
                 undo.Push(developCommands.Detach);
             }
 
-            var colorPanelAttachment = ColorPanelView.Attach(panels.ColorHost, colorModel);
+            IDisposable colorPanelAttachment = features.HasFlag(EditorFeatures.ColorPanel)
+                ? ColorPanelView.Attach(panels.ColorHost, colorModel)
+                : new Attachment(() => { });
             undo.Push(colorPanelAttachment.Dispose);
 
             canvas.ActiveTool = tools.Active;
@@ -1472,11 +1477,16 @@ public sealed class ImageEditorWorkspace : IDisposable
                         // ROWS changing, and a selection change alone raises nothing it listens to — so a
                         // selection made after the attach would be held by the model and shown by nothing.
                         layersModel.SelectTopLayerIfNoneSelected();
-                        layersViewAttachment = LayersPanelView.Attach(
-                            panels.LayersHost,
-                            layersModel,
-                            new LayerActions(id => _ = commands.InvokeAsync(id), commands.CanExecute)
-                        );
+                        if (features.HasFlag(EditorFeatures.LayersPanel))
+                            layersViewAttachment = LayersPanelView.Attach(
+                                panels.LayersHost,
+                                layersModel,
+                                new LayerActions(
+                                    id => _ = commands.InvokeAsync(id),
+                                    commands.CanExecute,
+                                    id => EditorFeatureMap.IsEnabled(id, features)
+                                )
+                            );
                     }
 
                     // The menu's third feeder. Four of the five Layer rows are enabled by the SELECTION,
@@ -1498,7 +1508,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                     historyModel?.Dispose();
                     historyViewAttachment = null;
                     historyModel = null;
-                    if (incoming is not null && !historyDetached)
+                    if (incoming is not null && !historyDetached && features.HasFlag(EditorFeatures.HistoryPanel))
                     {
                         historyModel = new HistoryPanelViewModel(incoming.Surface.History);
                         historyViewAttachment = HistoryPanelView.Attach(panels.HistoryHost, historyModel);
@@ -1515,7 +1525,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                     propertiesViewAttachment?.Dispose();
                     propertiesModel = null;
                     propertiesViewAttachment = null;
-                    if (incoming is not null && !propertiesDetached)
+                    if (incoming is not null && !propertiesDetached && features.HasFlag(EditorFeatures.AdjustmentLayers))
                     {
                         propertiesModel = new PropertiesPanelViewModel(incoming.Surface.Scrub, incoming.Surface.Histogram);
                         propertiesViewAttachment = PropertiesPanelView.Attach(panels.PropertiesHost, propertiesModel);

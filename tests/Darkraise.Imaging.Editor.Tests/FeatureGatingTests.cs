@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Tools;
+using Darkraise.Win32UI.Controls;
 using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests;
@@ -94,5 +95,63 @@ public sealed class FeatureGatingTests
 
         Assert.NotNull(workspace.QuickMask);
         Assert.NotNull(workspace.Rail.QuickMaskButton);
+    }
+
+    public static TheoryData<EditorFeatures> PanelFlags() =>
+        [EditorFeatures.LayersPanel, EditorFeatures.HistoryPanel, EditorFeatures.ColorPanel, EditorFeatures.AdjustmentLayers];
+
+    private static (Collapsible Group, Panel Host) PanelOf(PanelRegion region, string panelId) =>
+        panelId switch
+        {
+            PanelRegionView.LayersPanelId => (region.LayersGroup, region.LayersHost),
+            PanelRegionView.HistoryPanelId => (region.HistoryGroup, region.HistoryHost),
+            PanelRegionView.ColorPanelId => (region.ColorGroup, region.ColorHost),
+            PanelRegionView.PropertiesPanelId => (region.PropertiesGroup, region.PropertiesHost),
+            PanelRegionView.AdjustmentsPanelId => (region.AdjustmentsGroup, region.AdjustmentsHost),
+            _ => throw new ArgumentOutOfRangeException(nameof(panelId), panelId, "Not a panel this theory covers."),
+        };
+
+    [Theory]
+    [MemberData(nameof(PanelFlags))]
+    public async Task APanelIsBuiltOnlyWithItsFlag(EditorFeatures flag)
+    {
+        await using (var on = new EditorTestHost(features: flag))
+        {
+            var workspace = on.AddWorkspace();
+            await on.OpenAsync(MinimalHostTests.Fixture());
+
+            Assert.True(workspace.Panels.Pane.Visible);
+            foreach (string panel in FeatureExpectations.PanelsOf(flag))
+            {
+                var (group, host) = PanelOf(workspace.Panels, panel);
+                Assert.Contains(workspace.Panels.Groups.Children, c => ReferenceEquals(c, group));
+                Assert.NotEmpty(host.Children);
+            }
+        }
+
+        await using var off = new EditorTestHost(features: FeatureExpectations.Without(flag));
+        var without = off.AddWorkspace();
+        await off.OpenAsync(MinimalHostTests.Fixture());
+
+        foreach (string panel in FeatureExpectations.PanelsOf(flag))
+        {
+            var (group, host) = PanelOf(without.Panels, panel);
+            Assert.DoesNotContain(without.Panels.Groups.Children, c => ReferenceEquals(c, group));
+            Assert.Empty(host.Children);
+        }
+    }
+
+    [Fact]
+    public async Task WithNoPanelFlag_TheColumnIsHidden_AndTheColorHandleIsInert()
+    {
+        await using var h = new EditorTestHost(features: EditorFeatures.Brush);
+        var workspace = h.AddWorkspace();
+        await h.OpenAsync(MinimalHostTests.Fixture());
+
+        Assert.False(workspace.Panels.Pane.Visible);
+        Assert.Empty(workspace.Panels.Groups.Children);
+        Assert.Empty(workspace.Panels.ColorHost.Children);
+        workspace.ColorPanelAttachment.Dispose();
+        workspace.ColorPanelAttachment.Dispose();
     }
 }
