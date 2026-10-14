@@ -113,3 +113,119 @@ If the D5 test still fails for a tool, the implementer stops and reports rather 
 8. Panels: Adjustments wrap (D1), panel inset (D7), Layers gap (I6), empty states (I5).
 9. `ValueField` fill option, `FormLayout.PairName`, the dialog swaps, spelling and units, sweep tests 11–12 (§6).
 10. darkfoto edits, full capture pass at 1800×1300 dark+light and the Slider page, acceptance list, changelog.
+
+## Session 2 (2026-10-14): plan decisions — supersede the draft shape above; write the plan from these
+
+All code was read at `c84404dc`; the plan was NOT written (budget). Write it directly from this section.
+
+### Header decisions
+- Execution: `subagent — claude --model sonnet --effort high`, because repo CLAUDE.md says plans run subagent-driven
+  (/next-phase). No task is heavy (max total 4), so plan-lint warns on the majority rule: explain it in Assumptions.
+  Parallelism: sequential (spec). Codex gate `lane=false` (plugin-not-enabled): no Executor lines. Review cap 2.
+- Register: row 6 → `planned --assigned docs/superpowers/plans/2026-10-14-editor-visual-polish.md`; row 8 →
+  `deferred --note "spec section 9: out of scope of the visual polish pass"`. Tasks cite `**Items:** 6`.
+- Global constraints to state: editor test files that use the Win32UI colour declare
+  `using Color = Darkraise.Win32UI.Graphics.Color;` INSIDE the namespace (`Darkraise.Imaging.Color` is a namespace
+  and wins otherwise). CA1305 in tests. `csharpier format <files>`. Dialog tests open on `new Window()`, never shown.
+
+### Contracts (cross-task)
+- `ValueField(ValueFormat format, bool fill = false)`; `fill` leaves Width unset (Task 2 → 5, 6, 13).
+- `FormLayout.PairName = "form-pair"`, set as the Pair Inline's Name (Task 2 → 13).
+- `tests/Darkraise.Imaging.Editor.Tests/Dialogs/DialogFixtures.cs` (Task 3 → 6, 13, 14): internal static
+  `Names`, `ModalDialog Open(Window w, string name)`, `IEnumerable<Control> Descendants(Control root)`. Openers:
+  Image Size (`new ImageSizeViewModel(800, 600, 72)`, `new FakeLayerEditPort()`), Canvas Size
+  (`new CanvasSizeViewModel(800, 600)`), Export As (`new ExportAsViewModel(new FakeExportPort(), 1_000_000,
+  delay: (_, _) => Task.CompletedTask)`, pickPath returning null), New Document (`new NewDocumentViewModel(null, null)`),
+  Fill (`FillDialog.AskAsync(w, true, false, ct)`), Rotate Canvas (`RotateArbitraryDialog.AskAsync(w, ct)`), Gradient
+  Editor (`EditAsync(w, new GradientStopModel(red, blue), ct)`), Text Prompt (`TextPromptDialog.ShowAsync(w, new
+  TextPromptDialogViewModel("Save Preset", "Name", "", _ => null))`). Open returns
+  `Assert.IsAssignableFrom<ModalDialog>(w.Children[^1])` (three dialogs use a private ModalDialog subclass).
+- Picker names `extensionColor` (Canvas Size, consumed by darkfoto Task 15), `backgroundColor` (New Document),
+  `stopColor` (Gradient Editor). `GradientStopStrip.Select(GradientStopId id)` public.
+- `tests/.../Dialogs/EditorSurfaceConsistencyTests.cs`: created by Task 13 (test 12), extended by Task 14 (test 11).
+
+### Tasks (16, sequential); score = files-spec-coupling-risk → implementer
+1. Slider track on its host surface (D4) + ModalDialog remarks. 2-0-0-2=4 sonnet-medium. Step one: editor test
+   `Panels/DevelopPanelSurfaceTests` builds `PanelRegionView.Build()`, attaches Develop to `region.DevelopHost`
+   (pattern of `DevelopPanelCropSectionTests.Attach`), asserts the first `Slider` descendant's
+   `HostSurface == SurfaceLevel.Sidebar` (DockPane sets Surface = Sidebar); record the ruling in the ledger. Fix:
+   internal `SurfaceStepping.IsAboveBaseRung(this SurfaceLevel) => Rung(host) >= 1`; Slider.cs:492 and :541 use a
+   private `TrackColor => HostSurface.IsAboveBaseRung() ? Tokens.HoverStepFor(HostSurface) : Tokens.SurfaceSunken`;
+   Slider.cs:897 comment "against SurfaceSunken" → "against the track". Win32UI tests in `SliderRebuildTests`: Theory over
+   Surface1, Raised, Sunken, Sidebar, Overlay, Surface2, Surface3 with the slider inside `new Panel { Surface = level }`:
+   rail ("FillRoundedRect") ≠ `panel.GetPaintedBackground()` and == `HoverStepFor(level)`; Theory over Base, Background,
+   Header, None → `SurfaceSunken`. ModalDialog.cs:56-58 and :875 gain one sentence each naming `ScrollViewer.HugContent`.
+2. ValueField `fill` + `FormLayout.PairName`. 1-0-2-0=3 sonnet-medium. Tests in ValueFieldTests (fill →
+   `!HasExplicitWidth`; default → `Width == DefaultWidth`) and FormLayoutTests (Pair's Name).
+3. Dialog bodies hug (D2) + DialogFixtures. 1-0-2-1=4 sonnet-medium. `new ScrollViewer { HugContent = true }` in the
+   Image Size, Canvas Size, Export As and New Document views; rewrite their viewport comments. New `DialogBodyTests`
+   ([Collection("ThemeManager")]): the four have HugContent; Image Size `Content.Measure(new Size(440, 1000)).Height < 1000`.
+4. Canvas Size + New Document pickers (D3). 2-0-0-1=3 sonnet-medium. Canvas: `ColorPicker { Name = "extensionColor" }`;
+   SyncFields always sets Value from `vm.ExtensionColor` (VM default white) and `Disabled = !vm.FillExtension`;
+   ValueChanged writes `new ColorRgba(c.R, c.G, c.B, 255)`; delete CommitExtensionColorHex and its unsubscribes.
+   New Doc: `ColorPicker { Name = "backgroundColor", Value = white }`; Disabled unless kind is Color, Value from
+   DecomposeBackgroundColor when it is; ValueChanged commits only while kind is Color; delete CommitBackgroundHex; fix
+   DecomposeBackgroundColor's doc. Tests: rewrite the three NewDocumentDialogTests hex tests (custom enables and commits
+   #3366cc; Custom starts white; back to White disables), delete unused RaiseSubmitted; add a CanvasSizeDialogTests test
+   (0x102030 shown, disabled until `fillExtension` ticked, picker write reaches vm).
+5. Gradient Editor (D3, J3 part 2). 1-0-1-1=3 sonnet-medium. Strip: public `Select(GradientStopId id)` → private
+   `Select(id, alpha: false)` + Invalidate. Dialog: position, midpoint, alpha → `ValueField(ValueFormat.Percent, fill:
+   true) { ShowStepper = true }` (ranges 0-100, 1-99, 0-100); colour → `ColorPicker { Name = "stopColor" }`; labels
+   Position, Midpoint, Color, Opacity; ApplyFields reads the picker; delete TryParseHex (no other caller); "Apply to stop"
+   in a right-justified horizontal Panel after the fields, footer Cancel and OK only; after subscribing,
+   `strip.Select(working.Colors.Stops[0].Id)`. New `GradientEditorDialogTests` (red→blue: picker red, position 0;
+   footer Cancel/OK only; pick green, Apply, OK → stop 0 green).
+6. Rotate Canvas AngleSlider (J4). 1-0-1-1=3 sonnet-medium. `AngleSlider { Name = "angleDial", Compact = true }` docked
+   left in `DockPanel { LastChildFill = true }`, then a `Panel { Layout = new StackLayout(Orientation.Vertical, 0) {
+   Justify = StackJustify.Center }, Padding = (SpacingSm, 0, 0, 0) }` holding `ValueField(ValueFormat.Degrees, fill:
+   true) { Name = "angle", ShowStepper = true }`; label "Angle". Field → dial inside a try/finally guard so a typed −45
+   stays −45 (dial normalises to 315). New `RotateArbitraryDialogTests` (dial 90 → field 90; field −45 → dial 315,
+   field −45; OK returns −45).
+7. Strip: chip always (J1) + Develop rebuild (D8). 1-0-0-2=3 sonnet-medium. Root watches the active EditorDocument
+   (re-pointed in a new OnDocumentsActiveChanged, dropped in Detach); a ViewMode change calls `RebuildOptions()`, which
+   replaces only the child named OptionsStripName (never the switcher: its click sets ViewMode synchronously and Remove
+   disposes). `BuildOptions(workspace)` returns an empty strip in Develop; otherwise a chip for every rail tool (none for
+   a gesture), fixed Auto-Select → chip only, divider via `options.Insert(1, NewSeparator())` only when something
+   follows. Always add the strip; rewrite the band remarks. Tests: the four empty asserts (ToolOptionsBarViewTests ~44,
+   ~215, ~402, ~510) → chip-only helper; every ToolId starts with the chip; fixed Auto-Select via `new ToolManager(...,
+   selection: new ToolSelection(EditorFeatures.None))` → chip only; Develop → empty strip and visible Edit in Editor,
+   back to Layers → chip and 3 sliders (Brush); a second active document stops the first's ViewMode from rebuilding.
+   darkfoto's ToolOptionsBarViewTests and DevelopCommandTests were read: neither breaks.
+8. Strip: Shapes (D6). 1-0-0-0=1 sonnet-low. Arm before the default; SegmentedControl "Shape" over Rectangle, Ellipse,
+   Line; `AddSwitchedColor` helper (CheckBox + ColorPicker{ShowTrigger, ShowAlpha, ShowHexInput=false}) for Fill and
+   Stroke; "Stroke width" `new ValueFormat("px", 1)` within Min/MaxStrokeWidth; "Corner radius" Pixels up to
+   MaxCornerRadius, its group (`radius.Parent`) Visible only while SupportsCornerRadius. Rewrite the VM's "offered for
+   every kind" paragraph. Tests: two-way binding; radius hidden for Line.
+9. Strip: GradientSwatchButton (J3 part 1). 1-0-0-1=2 sonnet-low. New internal Control in `Controls/`: Name
+   "edit-gradient", Width 72, Height `ControlHeightSm`, paints 1-px columns of `GradientPreview.SampleAt(
+   gradient.BuildSpec(black, white), t)` plus a Border frame (protected override, CS0507), `PaintForTest`. Replaces
+   "Gradient..." (label stays "Stops"), tooltip "Edit gradient", Invalidate on Authored; add to MeasureStripHeight's
+   probe. Test with the Testing `RecordingDrawingContext.Fills`: ends black/white by default, red/blue when authored.
+10. Strip: compact sizing (D5). 1-0-0-1=2 sonnet-low. Strip gap Lg→Sm; label groups Sm→Xs; StripSliderWidth 72;
+   StripFieldWidth 56; StripChoiceWidth 92; TransformFieldWidth 84 stays. Test: bar with `FakeFontCatalog("Arial",
+   "Consolas", "Segoe UI")`, `editGradient: _ => { }`, a document; per ToolId arrange root at 1196 and the strip's own
+   layout; every strip child's `options.X + Bounds.Right <= switcher.X`. A failure is reported, not cut further. The
+   owner has not seen these constants: say so in the plan summary.
+11. Panels: Adjustments WrapPanel (D1) + inset (D7). 2-0-0-1=3 sonnet-medium. WrapPanel HSpacing/VSpacing SpacingSm,
+   no FullWidth, ButtonsForTest reads it; `groups.Padding = new Padding(SpacingSm, 0, 0, 0)`. Tests: buttons fit 220;
+   pane arranged at 280 → scroll.X ≥ grip.Right and visible groups X ≥ SpacingSm.
+12. Panels: Layers gap (I6) + empty states (I5). 2-0-0-1=3 sonnet-medium. `opacityRow.Padding = (SpacingSm, 0, 0, 0)`;
+   Properties label Muted (extend WithNothingSelectedItSaysSo); Develop muted "No presets yet." label named
+   "PresetEmpty", RefreshPresets toggles list and label. Tests in LayersPanelStripTests and DevelopPanelViewPresetsTests.
+13. Dialog number fields and widths (I2, I3, I4). 1-0-1-2=4 sonnet-medium. Fill opacity → ValueField(Percent, fill),
+   label "Opacity"; Image Size ppi fill, physical pair widths 80→96, pair steppers; New Doc ppi fill, pair steppers;
+   Canvas pair steppers; Export resize value ValueField (format Percent or Pixels set in SyncResize), JPEG/WebP quality
+   ValueField(Plain); Export preset row a DockPanel (buttons docked right, TextBox fills). Test 12 over DialogFixtures.
+14. Spelling and units sweep (I1, I2). 1-0-1-0=2 sonnet-low. Export "Color", Type strip "Color", Fill items
+   "Foreground color"/"Background color", ColorPanelView tooltips, csproj Description; README prose keeps "colour".
+   No test asserts the old strings. Test 11 over every strip, `EditorTestHost.AddWorkspace().Panels.Groups` and every
+   DialogFixtures dialog: no "colour" and no `\((?:%|px|pt|ppi|°|degrees?|rrggbb|in|cm)\)` (ignore case).
+15. darkfoto (branch feat/editor-features). 1-0-1-1=3 sonnet-medium. DocumentCommandTests ~497 sets the
+   `extensionColor` picker's Value; delete RaiseSubmitted if unused. GuiVerify CanvasSizeDialogCheck ~399 and
+   SetFillExtension ~485-533: Require<ColorPicker>("extensionColor"), `picker.Disabled == !fill`, type into its first
+   descendant TextBox, expect "#00ffff". Run `dotnet test --project tests/Darkfoto.App.Tests/Darkfoto.App.Tests.csproj`
+   then `dotnet build-server shutdown`; GuiVerify once in Release: `dotnet run -c Release --project
+   tests/Darkfoto.GuiVerify`; report failures. Commit in darkfoto.
+16. Capture pass, acceptance, changelog. 0-1-0-0=1 sonnet-low. Surfaces capture (68 PNGs, open all), `tools/capture.sh
+   --mode dark,light Slider` (RangeDemos page), `tools/warnings.sh core|win32ui`, `tools/test.sh --project all`
+   backgrounded, "colour" grep, CHANGELOG [Unreleased], register row 6 to done or verify.
