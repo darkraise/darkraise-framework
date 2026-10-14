@@ -96,7 +96,7 @@ public static class ToolOptionsBarView
     ///
     /// <para>
     /// Docked <see cref="Darkraise.Win32UI.Layout.DockPosition.Top"/>, this strip's height is exactly what
-    /// the canvas below loses. Left unpinned, switching to a tool with no options would empty it out and —
+    /// the canvas below loses. Left unpinned, entering Develop, which empties the options, would shrink it and —
     /// worse, for any tool the DOCUMENT's own auto-fit view is still following — the resize would refit the
     /// picture to the canvas's new bounds, changing its on-screen scale for a reason that has nothing to do
     /// with the picture. Pinning the height keeps this strip the constant band a real toolbar is: full or
@@ -136,6 +136,7 @@ public static class ToolOptionsBarView
         private Attachment? _optionsAttachment;
         private Attachment? _modeAttachment;
         private Attachment? _switcherAttachment;
+        private EditorDocument? _watched;
 
         public Root(
             ToolManager tools,
@@ -158,6 +159,7 @@ public static class ToolOptionsBarView
             // added LAST and so is the child that fills whatever the switcher left.
             LastChildFill = true;
             Height = MeasureStripHeight();
+            Watch(_viewSwitch?.Documents.Active);
             Rebuild();
             _tools.ActiveChanged += OnActiveChanged;
             if (_gesture is not null)
@@ -165,7 +167,7 @@ public static class ToolOptionsBarView
             // A tab switch changes WHICH workspace the switcher must follow, not just what it shows, so
             // the strip is rebuilt rather than re-read: the segment's subscription has to move with it.
             if (_viewSwitch is not null)
-                _viewSwitch.Documents.ActiveChanged += OnActiveChanged;
+                _viewSwitch.Documents.ActiveChanged += OnDocumentsActiveChanged;
         }
 
         public void Detach()
@@ -174,11 +176,9 @@ public static class ToolOptionsBarView
             if (_gesture is not null)
                 _gesture.OptionsChanged -= OnActiveChanged;
             if (_viewSwitch is not null)
-                _viewSwitch.Documents.ActiveChanged -= OnActiveChanged;
-            _optionsAttachment?.Dispose();
-            _optionsAttachment = null;
-            _modeAttachment?.Dispose();
-            _modeAttachment = null;
+                _viewSwitch.Documents.ActiveChanged -= OnDocumentsActiveChanged;
+            Watch(null);
+            DisposeOptionAttachments();
             _switcherAttachment?.Dispose();
             _switcherAttachment = null;
         }
@@ -191,40 +191,100 @@ public static class ToolOptionsBarView
 
         private void OnActiveChanged(object? sender, EventArgs e) => Rebuild();
 
+        private void OnDocumentsActiveChanged(object? sender, EventArgs e)
+        {
+            Watch(_viewSwitch?.Documents.Active);
+            Rebuild();
+        }
+
+        private void Watch(EditorDocument? document)
+        {
+            if (ReferenceEquals(_watched, document))
+                return;
+            if (_watched is not null)
+                _watched.PropertyChanged -= OnWatchedChanged;
+            _watched = document;
+            if (_watched is not null)
+                _watched.PropertyChanged += OnWatchedChanged;
+        }
+
+        // Only the options are rebuilt: the switcher's own click sets the view mode synchronously, and
+        // removing the switcher here would dispose the control whose handler is still running.
+        private void OnWatchedChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(EditorDocument.ViewMode))
+                RebuildOptions();
+        }
+
         private void Rebuild()
         {
-            _optionsAttachment?.Dispose();
-            _optionsAttachment = null;
-            _modeAttachment?.Dispose();
-            _modeAttachment = null;
+            DisposeOptionAttachments();
             _switcherAttachment?.Dispose();
             _switcherAttachment = null;
             foreach (var child in Children.ToArray())
                 Remove(child);
 
+            var workspace = _viewSwitch?.Documents.Active;
+
+            // FIRST, and before the options: DockLayout consumes space in child order, so the switcher
+            // has to claim its width before the filling child is handed the remainder. No document, no
+            // switcher — there is no view to switch, and an empty window says so better than a greyed
+            // control would, the same principle DevelopCommandRegistrar's predicate follows.
+            if (_viewSwitch is { } viewSwitch && workspace is not null)
+            {
+                // Its own container rather than the bare SegmentedControl: a Right dock is handed the
+                // band's FULL height, which would stretch a control designed at FontSize.Sm, whereas an
+                // Inline centres it. The padding is the gap to the options on its left, which
+                // DockLayout — unlike StackLayout — provides no spacing of its own for.
+                var group = new Inline { Name = ViewSwitcherGroupName, Padding = new Padding(Tokens.SpacingLg, 0, 0, 0) };
+                SetDock(group, DockPosition.Right);
+                Add(group);
+                _switcherAttachment = BuildViewSwitcher(group, workspace, viewSwitch.Invoke);
+            }
+
+            // Added last, so LastChildFill gives it the band minus the switcher.
+            Add(BuildOptions(workspace));
+        }
+
+        private void RebuildOptions()
+        {
+            DisposeOptionAttachments();
+            foreach (var child in Children.Where(c => c.Name == OptionsStripName).ToArray())
+                Remove(child);
+            // Still the last child, so LastChildFill still hands it the band minus the switcher.
+            Add(BuildOptions(_viewSwitch?.Documents.Active));
+        }
+
+        private void DisposeOptionAttachments()
+        {
+            _optionsAttachment?.Dispose();
+            _optionsAttachment = null;
+            _modeAttachment?.Dispose();
+            _modeAttachment = null;
+        }
+
+        private OptionsStrip BuildOptions(EditorDocument? workspace)
+        {
             // The tool's own controls go into one child of this strip rather than straight into it, so
             // that the switcher can be pushed to the far end: Justify spreads CHILDREN, and with the
             // options loose in the band it would spread those apart instead.
             var options = new OptionsStrip { Gap = StackGap.Lg, Name = OptionsStripName };
             options.Padding = new Padding(Tokens.SpacingMd, 0, Tokens.SpacingMd, 0);
 
+            // Develop has no tools: the band keeps the switcher, with Reset and Edit in Editor beside it, and
+            // nothing that would act on the layers the develop view hides.
+            if (workspace?.ViewMode == DocumentViewMode.Develop)
+                return options;
+
             // A live modal gesture owns the whole band, the mode buttons included: Ctrl+T overrides
             // whatever the rail has highlighted, and a combine mode left standing there would go on
             // offering to change the very selection the transform is in the middle of moving.
             var gestureOptions = _gesture?.Options;
             var shownOptions = gestureOptions ?? _tools.Active.Options;
-            // A fixed Auto-Select has nothing to offer, so the Move tool gets no chip and no strip.
+            // A fixed Auto-Select has nothing to offer, so the Move tool shows its chip alone.
             if (shownOptions is MoveOptionsViewModel { AutoSelectFixed: true })
                 shownOptions = null;
             bool showsModes = gestureOptions is null && IsSelectionTool(_tools.Active.Id);
-
-            // The tool chip names whose options these are (v0.32, §3.2). A gesture's strip has no chip:
-            // the gesture is not the rail tool, and naming the rail tool there would be wrong.
-            if (gestureOptions is null && (shownOptions is not null || showsModes))
-            {
-                options.Add(BuildToolChip(_tools.Active.Id));
-                AddSeparator(options);
-            }
 
             // The four boolean modes come FIRST and belong to every selection tool, so they are built
             // from ToolManager.SelectionModes rather than from the active tool's own options — a
@@ -255,29 +315,16 @@ public static class ToolOptionsBarView
                 _ => null,
             };
 
-            var workspace = _viewSwitch?.Documents.Active;
-
-            // FIRST, and before the options: DockLayout consumes space in child order, so the switcher
-            // has to claim its width before the filling child is handed the remainder. No document, no
-            // switcher — there is no view to switch, and an empty window says so better than a greyed
-            // control would, the same principle DevelopCommandRegistrar's predicate follows.
-            if (_viewSwitch is { } viewSwitch && workspace is not null)
+            // The tool chip names whose options these are (v0.32, §3.2), on every rail tool's strip, so the
+            // band is never blank while a tool is active. A gesture's strip has no chip: the gesture is not
+            // the rail tool, and naming the rail tool there would be wrong.
+            if (gestureOptions is null)
             {
-                // Its own container rather than the bare SegmentedControl: a Right dock is handed the
-                // band's FULL height, which would stretch a control designed at FontSize.Sm, whereas an
-                // Inline centres it. The padding is the gap to the options on its left, which
-                // DockLayout — unlike StackLayout — provides no spacing of its own for.
-                var group = new Inline { Name = ViewSwitcherGroupName, Padding = new Padding(Tokens.SpacingLg, 0, 0, 0) };
-                SetDock(group, DockPosition.Right);
-                Add(group);
-                _switcherAttachment = BuildViewSwitcher(group, workspace, viewSwitch.Invoke);
+                options.Insert(0, BuildToolChip(_tools.Active.Id));
+                if (options.Children.Count > 1)
+                    options.Insert(1, NewSeparator());
             }
-
-            // Added last, so LastChildFill gives it the band minus the switcher. Skipped entirely when
-            // it is empty AND there is no switcher, which is what keeps a tool with no options showing
-            // a genuinely empty band.
-            if (options.Children.Count > 0 || workspace is not null)
-                Add(options);
+            return options;
         }
 
         private static bool IsSelectionTool(ToolId id) =>
@@ -1150,8 +1197,9 @@ public static class ToolOptionsBarView
         return chip;
     }
 
-    private static void AddSeparator(Inline root) =>
-        root.Add(new Divider { Orientation = Orientation.Vertical, Height = SeparatorHeight });
+    private static void AddSeparator(Inline root) => root.Add(NewSeparator());
+
+    private static Divider NewSeparator() => new() { Orientation = Orientation.Vertical, Height = SeparatorHeight };
 
     /// <summary>The label to the LEFT of its control, on one row (v0.32, D72): the mockups' <c>.opt-group</c>.</summary>
     private static void AddLabelled(Inline root, string label, Control control)
