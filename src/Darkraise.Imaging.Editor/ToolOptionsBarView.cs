@@ -360,6 +360,7 @@ public static class ToolOptionsBarView
             AddCheckBox(probe, "Contiguous", false, _ => { });
             AddNumber(probe, "W", 1, _ => { }, ValueFormat.Plain);
             AddChoice(probe, "Ratio", ["Free"], 0, _ => { });
+            probe.Add(new GradientSwatchButton(new GradientOptionsViewModel()));
             // The available width fed in here is irrelevant to the result: AddSlider gives its Slider an
             // explicit Width, so Slider.MeasureOverride never consults it, and Label doesn't wrap. Passed
             // as int.MaxValue rather than some plausible-looking pixel count so nothing about this number
@@ -1019,11 +1020,14 @@ public static class ToolOptionsBarView
         Action<GradientOptionsViewModel>? editGradient
     )
     {
+        GradientSwatchButton? swatch = null;
+        Tooltip? swatchTip = null;
         if (editGradient is not null)
         {
-            var edit = new Button { Text = "Gradient..." };
-            edit.Click += () => editGradient(gradient);
-            AddLabelled(root, "Stops", edit);
+            swatch = new GradientSwatchButton(gradient);
+            swatch.Click += () => editGradient(gradient);
+            swatchTip = new Tooltip { Target = swatch, Text = "Edit gradient" };
+            AddLabelled(root, "Stops", swatch);
         }
 
         var shape = AddChoice(
@@ -1064,11 +1068,20 @@ public static class ToolOptionsBarView
                 case nameof(GradientOptionsViewModel.Dither):
                     dither.IsChecked = gradient.Dither;
                     break;
+                case nameof(GradientOptionsViewModel.Authored):
+                    swatch?.Invalidate();
+                    break;
             }
         }
 
         gradient.PropertyChanged += OnChanged;
-        return new Attachment(() => gradient.PropertyChanged -= OnChanged);
+        return new Attachment(() =>
+        {
+            gradient.PropertyChanged -= OnChanged;
+            // Clearing Target unhooks the tip from the discarded swatch and closes it if it is open.
+            if (swatchTip is not null)
+                swatchTip.Target = null;
+        });
     }
 
     private static readonly AspectPreset[] PresetOrder =

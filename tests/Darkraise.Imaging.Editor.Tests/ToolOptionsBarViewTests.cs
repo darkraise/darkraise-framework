@@ -26,6 +26,31 @@ public class ToolOptionsBarViewTests
 {
     public ToolOptionsBarViewTests() => ThemeInitializer.Initialize();
 
+    /// <summary>Raises <see cref="Control.Click"/> as a real click would; the field-like event can only be
+    /// raised from inside <see cref="Control"/>.</summary>
+    private static void RaiseClick(Control control)
+    {
+        var field = typeof(Control).GetField(nameof(Control.Click), BindingFlags.NonPublic | BindingFlags.Instance);
+        ((Action?)field!.GetValue(control))?.Invoke();
+    }
+
+    [Fact]
+    public void TheGradientsStopsSwatchOpensTheEditor()
+    {
+        var manager = NewAttachedManager();
+        GradientOptionsViewModel? opened = null;
+        var bar = ToolOptionsBarView.Build(manager, editGradient: g => opened = g);
+        manager.Select(ToolId.Gradient);
+
+        var swatch = Assert.Single(ToolOptionsBarView.ControlsForTest<GradientSwatchButton>(bar));
+        Assert.Equal("edit-gradient", swatch.Name);
+        Assert.DoesNotContain(ToolOptionsBarView.ControlsForTest<Button>(bar), b => b.Text == "Gradient...");
+
+        RaiseClick(swatch);
+
+        Assert.Same(manager.Active.Options, opened);
+    }
+
     [Fact]
     public void TheShapesStripDrivesItsOptionsAndFollowsThemBack()
     {
