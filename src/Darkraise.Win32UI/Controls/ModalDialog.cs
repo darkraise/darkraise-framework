@@ -798,9 +798,9 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
             ctx.RestoreState(cardState);
     }
 
-    // Guards the close-button reorder below: Add() triggers a recursive PerformLayout AFTER the
-    // outer pass already arranged Content (mutating its Width), and CardRect would re-measure
-    // that mutated width into a different card. The recursive call must be a no-op.
+    // Guards the close-button reorder below: Add() re-enters PerformLayout, and that nested call must be
+    // a no-op. The reorder runs before the size check so an unsized dialog never detaches and re-adds
+    // its own children while an outer measure is still enumerating them.
     private bool _reorderingCloseButton;
 
     public override void PerformLayout()
