@@ -28,6 +28,7 @@ namespace Darkraise.Imaging.Editor.Tests.Panels;
 /// <para><b>3. A selection change mid-drag.</b> The open gesture belongs to the layer it started on,
 /// so it must be committed before the strip is repointed.</para>
 /// </summary>
+[Collection("ThemeManager")]
 public sealed class LayersPanelStripTests
 {
     [Fact]
