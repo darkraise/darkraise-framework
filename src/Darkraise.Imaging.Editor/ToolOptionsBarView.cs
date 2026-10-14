@@ -1000,7 +1000,9 @@ public static class ToolOptionsBarView
             ShowAlpha = true,
             ShowHexInput = false,
             Value = ToColor(initial),
+            Disabled = !on,
         };
+        toggle.CheckedChanged += v => picker.Disabled = !v;
         picker.ValueChanged += c => onPicked(ToRgba(c));
         var group = new Inline { Gap = GroupGap, Name = "opt:" + label };
         group.Add(toggle);
@@ -1065,9 +1067,9 @@ public static class ToolOptionsBarView
                     break;
                 case nameof(GradientOptionsViewModel.Reverse):
                     reverse.IsChecked = gradient.Reverse;
+                    swatch?.Invalidate();
                     break;
                 case nameof(GradientOptionsViewModel.Dither):
-                    swatch?.Invalidate();
                     dither.IsChecked = gradient.Dither;
                     break;
                 case nameof(GradientOptionsViewModel.Authored):
