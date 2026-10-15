@@ -39,6 +39,11 @@ public sealed class MarqueeToolController(ToolId id, bool ellipse, SelectionMode
 
     public bool PaintsOverlay => _anchor is not null;
 
+    public CanvasReadout? Readout => _anchor is { } anchor ? ReadoutFor(RectFor(anchor, _current, _modifiers), _context) : null;
+
+    private static CanvasReadout ReadoutFor(RectD rect, ToolContext? context) =>
+        CanvasReadout.ForSize(rect.Width, rect.Height, LengthUnits.Of(context));
+
     public void Activate(ToolContext context) => _context = context;
 
     public void Deactivate()

@@ -136,6 +136,29 @@ public sealed class FreeTransformController(
 
     public bool PaintsOverlay => IsActive;
 
+    /// <summary>
+    /// The angle while the rotate band is held, the extents as percentages of the source while a handle
+    /// scales. Read from the options the drag has just written back, so the plate and the strip never
+    /// disagree. Nothing in the four-corner modes, whose frame no longer has one width or angle.
+    /// </summary>
+    public CanvasReadout? Readout
+    {
+        get
+        {
+            if (!IsActive || _options is not { } options || _quadMode || _grabbed is TransformHandleId.None)
+                return null;
+            if (_grabbed is TransformHandleId.Rotate)
+                return new CanvasReadout([("Angle", CanvasReadout.FormatDegrees(options.AngleDegrees))]);
+            return new CanvasReadout([
+                ("W", PercentOf(options.Width, _source.Width)),
+                ("H", PercentOf(options.Height, _source.Height)),
+            ]);
+        }
+    }
+
+    private static string PercentOf(double extent, double source) =>
+        CanvasReadout.FormatPercent(source != 0 ? extent / source * 100.0 : 100.0, decimals: 1);
+
     /// <summary>The canvas's pyramid level at the gesture's start, for the engine's warm-up.</summary>
     public void SetPreviewLevel(int level) => _previewLevel = level;
 

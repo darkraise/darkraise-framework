@@ -29,6 +29,10 @@ public sealed class ShapesToolController : IToolController
     private ToolContext? _context;
     private IShapeCreateHandle? _create;
     private IShapeEditHandle? _edit;
+    private PointD _createAnchor;
+
+    /// <summary>The create drag's width and height in document pixels, as the engine is about to draw them.</summary>
+    private SizeD? _createExtent;
 
     /// <summary>
     /// The last gesture's outstanding work, so a test can await what a pointer event started. Every
@@ -54,6 +58,11 @@ public sealed class ShapesToolController : IToolController
 
     /// <summary>Whether a create or edit session is open — the seam the on-screen check reads.</summary>
     public bool HasLiveGesture => _create is not null || _edit is not null;
+
+    public CanvasReadout? Readout =>
+        _create is not null && _createExtent is { } extent
+            ? CanvasReadout.ForSize(extent.Width, extent.Height, LengthUnits.Of(_context))
+            : null;
 
     public void Activate(ToolContext context) => _context = context;
 
@@ -90,6 +99,8 @@ public sealed class ShapesToolController : IToolController
             return;
 
         _create = port.BeginCreate(_options.ToDescriptor(), e.Document);
+        _createAnchor = e.Document;
+        _createExtent = null;
     }
 
     public void PointerMove(in CanvasPointerEvent e)
@@ -104,6 +115,17 @@ public sealed class ShapesToolController : IToolController
         // shape must follow from that moment rather than from whatever held at the press.
         bool constrain = (e.Modifiers & KeyModifiers.Shift) != 0;
         bool fromCentre = (e.Modifiers & KeyModifiers.Alt) != 0;
+        // The same rule the engine applies to the drag: Alt grows from the anchor as a centre, Shift squares it.
+        double width = Math.Abs(point.X - _createAnchor.X);
+        double height = Math.Abs(point.Y - _createAnchor.Y);
+        if (fromCentre)
+        {
+            width *= 2;
+            height *= 2;
+        }
+        if (constrain)
+            width = height = Math.Max(width, height);
+        _createExtent = new SizeD(width, height);
         Track(create.DragToAsync(point, constrain, fromCentre));
     }
 
