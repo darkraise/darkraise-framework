@@ -26,6 +26,9 @@ public static class EditorMetrics
     public const int ChipSize = 17;
     public const int TipPreview = 22;
     public const int StatusHeight = 22;
+    public const int ProgressLine = 2;
+    public const int ProgressBarWidth = 120;
+    public const int ProgressBarHeight = 4;
     public const int RulerThickness = 16;
     public const int IconStripWidth = 40;
     public const int FlyoutWidth = 280;
