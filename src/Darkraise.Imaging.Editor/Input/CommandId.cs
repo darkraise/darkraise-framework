@@ -204,4 +204,7 @@ public enum CommandId
     OpenLogFolder,
     ShowAbout,
     ToggleDevelopCrop,
+
+    /// <summary>Window ▸ Histogram (spec §6.2): shows and hides the Histogram, Navigator and Info panel. No chord.</summary>
+    TogglePanelHistogram,
 }
