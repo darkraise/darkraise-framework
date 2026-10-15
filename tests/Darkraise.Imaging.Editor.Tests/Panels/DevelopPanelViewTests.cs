@@ -720,6 +720,30 @@ public sealed class DevelopPanelViewTests
     }
 
     [Fact]
+    public void AValuePastTheEndOfASliderAlreadyAtItsBoundSnapsBack()
+    {
+        var (host, model) = AttachWith();
+        var slider = DevelopPanelView.SliderForTest(host, "Exposure");
+        var value = DevelopPanelView.RowForTest(host, "Exposure").Value!;
+
+        model.ExposureEv = slider.Max;
+        var textAtMax = value.Text;
+        value.Value = slider.Max + 100;
+        Assert.Equal(slider.Max, value.Value);
+        Assert.Equal(textAtMax, value.Text);
+        Assert.Equal(slider.Max, slider.Value);
+        Assert.Equal(slider.Max, model.ExposureEv);
+
+        model.ExposureEv = slider.Min;
+        var textAtMin = value.Text;
+        value.Value = slider.Min - 100;
+        Assert.Equal(slider.Min, value.Value);
+        Assert.Equal(textAtMin, value.Text);
+        Assert.Equal(slider.Min, slider.Value);
+        Assert.Equal(slider.Min, model.ExposureEv);
+    }
+
+    [Fact]
     public void ThePlainValueAndTheSliderMoveTogether()
     {
         var (host, model) = AttachWith();

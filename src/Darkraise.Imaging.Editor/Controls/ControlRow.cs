@@ -66,7 +66,8 @@ internal sealed class ControlRow : DockPanel
     /// <summary>
     /// A slider whose value reads as plain text and turns into a field on click (spec §6.5). The value is a
     /// <see cref="ScrubField"/> with no bounds, which paints no fill; the slider clamps, and the clamped
-    /// value is written back through the same two-way echo <see cref="ForSlider"/> uses.
+    /// value is written back through the same two-way echo <see cref="ForSlider"/> uses, or by the field's own
+    /// handler when the slider was already at the bound and so fires no echo.
     /// </summary>
     public static ControlRow ForSliderWithPlainValue(string label, Slider slider, ValueFormat format)
     {
@@ -86,7 +87,13 @@ internal sealed class ControlRow : DockPanel
         };
         // Both setters no-op on an unchanged value, so the echo between them stops on its second hop.
         slider.ValueChanged += v => value.Value = v;
-        value.ValueChanged += v => slider.Value = v;
+        value.ValueChanged += v =>
+        {
+            slider.Value = v;
+            // The field has no bounds; at a bound the slider's clamp changes nothing and fires no echo, so re-assert it.
+            if (value.Value != slider.Value)
+                value.Value = slider.Value;
+        };
         return new ControlRow(label, slider, value);
     }
 }
