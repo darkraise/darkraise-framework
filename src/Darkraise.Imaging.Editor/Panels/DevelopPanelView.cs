@@ -906,7 +906,15 @@ public static class DevelopPanelView
             return null;
         }
 
-        private void OnPresetsPropertyChanged(object? sender, PropertyChangedEventArgs e) => RefreshPresets();
+        // A Notice-only change must not touch the tiles: Apply sets the notice from inside a tile's own
+        // Click, and rebuilding there would drop the clicked tile's focus and re-render every thumbnail.
+        private void OnPresetsPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(DevelopPresetsViewModel.Presets))
+                RefreshPresets();
+            if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(DevelopPresetsViewModel.Notice))
+                RefreshNotice();
+        }
 
         private void RefreshPresets()
         {
@@ -926,12 +934,17 @@ public static class DevelopPanelView
             _presetGrid.Visible = anyPreset;
             _presetEmpty.Visible = !anyPreset;
 
+            RefreshNotice();
+
+            ThumbnailsLoading = LoadThumbnailsAsync([.. _presetTiles], _thumbnailCts.Token);
+        }
+
+        private void RefreshNotice()
+        {
             // Hidden rather than blank when there is nothing to say: an empty line still takes the
             // group's gap, which reads as a missing message rather than as no message.
             _presetNotice.Text = _presets.Notice ?? "";
             _presetNotice.Visible = _presets.Notice is not null;
-
-            ThumbnailsLoading = LoadThumbnailsAsync([.. _presetTiles], _thumbnailCts.Token);
         }
 
         private ControlRowGroup BuildRows(SliderField[] fields)

@@ -297,6 +297,29 @@ public sealed class DevelopPanelViewPresetsTests : IDisposable
         Assert.Equal(0, Tile(host, "Zed").Thumbnail!.Bgra.Span[0]);
     }
 
+    /// <summary>Applying a preset sets the notice from inside the tile's own click, so a notice change must
+    /// leave the tiles and their pictures alone.</summary>
+    [Fact]
+    public async Task ANoticeOnlyChange_KeepsTheTilesAndRendersNothingAgain()
+    {
+        _store.Save(TonePreset("Punch", 2));
+        var port = new ThumbnailDevelopPort();
+        var host = new Panel();
+        var model = new DevelopPanelViewModel(port);
+        var presets = new DevelopPresetsViewModel(_store, model, DevelopPresetSourceKind.Any, _reported.Add);
+        using var attachment = DevelopPanelView.Attach(host, model, presets, _ => false, (_, _) => { });
+        await DevelopPanelView.PresetThumbnailsForTest(attachment);
+        var before = Tile(host, "Punch");
+        int requests = port.ThumbnailRequests.Count;
+        Assert.Equal(1, requests);
+
+        presets.SaveCurrentAs("Punch", DevelopPresetGroups.Tone);
+
+        Assert.True(DevelopPanelView.PresetNoticeForTest(host).Visible);
+        Assert.Same(before, Tile(host, "Punch"));
+        Assert.Equal(requests, port.ThumbnailRequests.Count);
+    }
+
     [Fact]
     public void TheNoticeLineShowsWhatTheBrowserHasToSay()
     {
