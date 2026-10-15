@@ -599,10 +599,11 @@ internal sealed partial class InputRouter
         // which skips HandleKeyDown — still keyboard input.
         _lastInputWasKeyboard = true;
 
-        // A focused editor (e.g. CodeDisplay) can claim Tab to insert indentation.
-        if (!ctrl && FocusedControl?.WantsTabKey == true)
+        // A focused editor (e.g. CodeDisplay) can claim Tab to insert indentation, and Shift+Tab with it unless it
+        // lets Shift+Tab move focus back (WantsShiftTabKey, which defaults to WantsTabKey).
+        if (!ctrl && FocusedControl is { } focused && (shift ? focused.WantsShiftTabKey : focused.WantsTabKey))
         {
-            FocusedControl.OnKeyDown(0x09); // VK_TAB
+            focused.OnKeyDown(0x09); // VK_TAB
             return true;
         }
         if (ctrl)
