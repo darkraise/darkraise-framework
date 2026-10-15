@@ -691,6 +691,15 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// </summary>
     private bool _guideDragging;
 
+    /// <summary>The right button over a painting tool (spec §7.7), taken ahead of the tool and the reducer.</summary>
+    private readonly BrushRightGesture _brushRight = new();
+
+    /// <summary>
+    /// A right click over a painting tool that stayed a click: the options to edit and the release point in
+    /// control-local DIPs, where the shell anchors the brush picker.
+    /// </summary>
+    internal event Action<BrushOptionsViewModel, PointD>? BrushPickerRequested;
+
     /// <summary>
     /// The pointer in viewport-local DIPs, or null once it has left. The readout plate sits beside it, so it
     /// is tracked here rather than asked of a tool: a tool knows document points, not where the cursor is.
@@ -762,6 +771,8 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         // a half-finished drag carried onto the incoming document would commit a guide into it on the
         // next mouse-up, at a position measured against a view that document never had.
         _guideDragging = false;
+        if (_brushRight.Cancel())
+            InvalidateOverlay();
         _dividerDragging = false;
         _pressInRightPane = null;
         Guides?.Cancel();
@@ -842,6 +853,19 @@ public sealed partial class CanvasControl : Control, IFrameTickable
             _surroundMenuArmed = true;
             return;
         }
+        if (
+            button == MouseButton.Right
+            && !_input.SpaceHeld
+            && !_input.IsPanning
+            && _brushRight.Begin(ActiveGesture is null ? ActiveTool : null, PhysicalAt(x, y), ModifierProbe())
+        )
+        {
+            // Taken directly, as a guide drag is: the reducer never saw this press and would not release it.
+            CaptureMouse();
+            if (_brushRight.IsHeadsUp)
+                InvalidateOverlay();
+            return;
+        }
         if (TryBeginGuideDrag(button, x, y))
             return;
         Apply(_input.MouseDown(CurrentView, button, x, y, Modifiers.Current, clickCount: 1));
@@ -852,6 +876,13 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         x = ToViewportX(x);
         SyncInput();
         _pointer = new PointD(x, y);
+        if (_brushRight.IsActive)
+        {
+            _brushRight.Move(PhysicalAt(x, y), CurrentView.Scale);
+            if (_brushRight.IsHeadsUp)
+                InvalidateOverlay();
+            return;
+        }
         if (_dividerDragging)
         {
             CompareDivider = CompareGeometry.FractionAt(x * DpiScale);
@@ -885,6 +916,18 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         {
             _surroundMenuArmed = false;
             SurroundMenu?.Invoke();
+            return;
+        }
+        if (button == MouseButton.Right && _brushRight.IsActive)
+        {
+            bool wasHeadsUp = _brushRight.IsHeadsUp;
+            var picker = _brushRight.End(PhysicalAt(x, y), CurrentView.Scale);
+            ReleaseCaptureIfHeld();
+            if (wasHeadsUp)
+                InvalidateOverlay();
+            if (picker is { } options)
+                BrushPickerRequested?.Invoke(options, new PointD(x, y));
+            RefreshCursor();
             return;
         }
         if (_guideDragging && button == MouseButton.Left)
@@ -941,6 +984,9 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     {
         x = ToViewportX(x, press: true);
         SyncInput();
+        // The second click of a right double-click is the gesture's own press, never a tool press.
+        if (button == MouseButton.Right && BrushRightGesture.Handles(ActiveGesture is null ? ActiveTool : null))
+            return;
         Apply(_input.MouseDown(CurrentView, button, x, y, Modifiers.Current, clickCount: 2));
     }
 
@@ -1075,6 +1121,8 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         // live would keep taking every later hover move with no button held — then commit the guide
         // wherever the pointer happened to be at the next press.
         _guideDragging = false;
+        if (_brushRight.Cancel())
+            InvalidateOverlay();
         _dividerDragging = false;
         _pressInRightPane = null;
         Guides?.Cancel();
@@ -1647,6 +1695,8 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         // After the tool's own chrome, so a ring or a frame never hides the numbers describing it.
         if (Driver?.Readout is { } readout && _pointer is { } pointer)
             ReadoutPlate.Paint(ctx, readout, pointer, new SizeD(viewport.Width, viewport.Height));
+        if (_brushRight.IsHeadsUp)
+            _brushRight.Paint(ctx, CurrentView, DpiScale, new SizeD(viewport.Width, viewport.Height));
         // Painted last, over everything above: the badge is the one overlay that must never be hidden
         // by another, since it exists to correct what the picture itself is claiming.
         if (badge is { } caption)
