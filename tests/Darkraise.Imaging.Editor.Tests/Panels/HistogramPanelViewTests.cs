@@ -174,6 +174,18 @@ public sealed class HistogramPanelViewTests
     }
 
     [Fact]
+    public async Task AHistoryMove_RefreshesTheInfoSelection()
+    {
+        await using var rig = new Rig(new SizeI(1600, 1200));
+        Assert.Equal("No selection", rig.Attachment.InfoSelectionForTest);
+        ((FakeSelectionPort)rig.Surface.Selection).SelectionBounds = new RectI(10, 20, 300, 200);
+
+        rig.Surface.RaiseDirtyChanged(true);
+
+        Assert.Equal("Selection 300 × 200 at 10, 20", rig.Attachment.InfoSelectionForTest);
+    }
+
+    [Fact]
     public async Task TheTabsAreSquareIconButtons_AndTheActiveOneIsMarked()
     {
         await using var rig = new Rig(new SizeI(1600, 1200));
