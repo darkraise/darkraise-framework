@@ -106,6 +106,8 @@ internal sealed class ModifierChip : Control
 
     internal Color? Fill => _isHeld ? ThemeManager.Current.SelectionFill : null;
 
+    internal Color? Outline => _isHeld ? null : ThemeManager.Current.ForegroundSubtle;
+
     internal Color Ink => _isHeld ? ThemeManager.Current.Foreground : ThemeManager.Current.ForegroundMuted;
 
     public override Size MeasureOverride(Size available)
@@ -122,15 +124,8 @@ internal sealed class ModifierChip : Control
         var tokens = ThemeManager.Current;
         if (Fill is { } fill)
             ctx.FillRoundedRect(area.X, area.Y, area.Width, area.Height, tokens.RadiusSm, fill);
-        else
-            ctx.DrawRoundedRect(
-                area.X + 0.5f,
-                area.Y + 0.5f,
-                area.Width - 1,
-                area.Height - 1,
-                tokens.RadiusSm,
-                tokens.BorderSubtle
-            );
+        else if (Outline is { } outline)
+            ctx.DrawRoundedRect(area.X + 0.5f, area.Y + 0.5f, area.Width - 1, area.Height - 1, tokens.RadiusSm, outline);
         ctx.DrawText(
             Text,
             tokens.FontFamily,

@@ -21,6 +21,15 @@ public sealed class StatusLineViewTests
         Assert.Equal(["Shift", "Ctrl", "Alt"], StatusLineView.ChipsForTest(line).Select(c => c.Text));
         Assert.Equal("Drag to paint.", StatusLineView.HintForTest(line).Text);
         Assert.All(StatusLineView.ChipsForTest(line), c => Assert.False(c.IsHeld));
+        Assert.All(
+            StatusLineView.ChipsForTest(line),
+            c =>
+            {
+                Assert.Null(c.Fill);
+                Assert.Equal(ThemeManager.Current.ForegroundSubtle, c.Outline);
+                Assert.Equal(ThemeManager.Current.ForegroundMuted, c.Ink);
+            }
+        );
     }
 
     [Fact]
@@ -39,6 +48,17 @@ public sealed class StatusLineViewTests
         var ctx = new RecordingDrawingContext();
         chips[0].Paint(ctx, new Rectangle(0, 0, 40, EditorMetrics.ChipSize));
         Assert.Equal(ThemeManager.Current.Foreground, Assert.Single(ctx.Texts).Color);
+        Assert.Null(chips[0].Outline);
+        Assert.Equal(ThemeManager.Current.ForegroundSubtle, chips[1].Outline);
+
+        status.Modifiers = KeyModifiers.None;
+
+        Assert.False(chips[0].IsHeld);
+        Assert.Null(chips[0].Fill);
+        Assert.Equal(ThemeManager.Current.ForegroundSubtle, chips[0].Outline);
+        var released = new RecordingDrawingContext();
+        chips[0].Paint(released, new Rectangle(0, 0, 40, EditorMetrics.ChipSize));
+        Assert.Equal(ThemeManager.Current.ForegroundMuted, Assert.Single(released.Texts).Color);
     }
 
     [Fact]
