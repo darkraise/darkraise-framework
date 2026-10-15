@@ -70,11 +70,11 @@ public sealed class PanelRegionTests
     }
 
     [Fact]
-    public void TheRegionHasSixGroups()
+    public void TheRegionHasFiveGroups_HistorySharingTheLayersGroup()
     {
         var region = PanelRegionView.Build();
 
-        Assert.Equal(6, region.Groups.Children.Count);
+        Assert.Equal(5, region.Groups.Children.Count);
         Assert.NotNull(region.ColorHost);
         Assert.NotNull(region.ColorGroup);
         Assert.NotNull(region.PropertiesHost);
@@ -94,24 +94,23 @@ public sealed class PanelRegionTests
     }
 
     [Fact]
-    public void BuildsSixGroupsInDisplayOrder()
+    public void BuildsFiveGroupsInDisplayOrder()
     {
         var region = PanelRegionView.Build();
 
-        Assert.Equal(6, region.Groups.Children.Count);
+        Assert.Equal(5, region.Groups.Children.Count);
         Assert.Same(region.DevelopGroup, region.Groups.Children[0]);
         Assert.Same(region.LayersGroup, region.Groups.Children[1]);
-        Assert.Same(region.HistoryGroup, region.Groups.Children[2]);
-        Assert.Same(region.ColorGroup, region.Groups.Children[3]);
-        Assert.Same(region.PropertiesGroup, region.Groups.Children[4]);
-        Assert.Same(region.AdjustmentsGroup, region.Groups.Children[5]);
+        Assert.Same(region.ColorGroup, region.Groups.Children[2]);
+        Assert.Same(region.PropertiesGroup, region.Groups.Children[3]);
+        Assert.Same(region.AdjustmentsGroup, region.Groups.Children[4]);
 
         // Reference identity alone cannot see a reordered AddPane: the groups are READ BACK by index,
         // so swapping two AddPane calls swaps which Collapsible each property names and every Same()
         // above still holds. The titles are what the accordion actually built, so they are what pins
         // both the order on screen and each property being bound to the group it is named after.
         Assert.Equal(
-            ["Develop", "Layers", "History", "Color", "Properties", "Adjustments"],
+            ["Develop", "Layers", "Color", "Properties", "Adjustments"],
             region.Groups.Children.Cast<Collapsible>().Select(g => g.Title)
         );
     }
@@ -131,6 +130,7 @@ public sealed class PanelRegionTests
             PanelRegionView.PropertiesPanelId,
             PanelRegionView.AdjustmentsPanelId,
             PanelRegionView.DevelopPanelId,
+            PanelRegionView.HistogramPanelId,
         ];
 
         Assert.Equal(ids.Length, ids.Distinct().Count());
@@ -167,10 +167,10 @@ public sealed class PanelRegionTests
     {
         var region = PanelRegionView.Build(EditorFeatures.All & ~EditorFeatures.Develop);
 
-        Assert.Equal(5, region.Groups.Children.Count);
+        Assert.Equal(4, region.Groups.Children.Count);
         Assert.DoesNotContain(region.Groups.Children, c => ReferenceEquals(c, region.DevelopGroup));
         Assert.Same(region.LayersGroup, region.Groups.Children[0]);
-        Assert.Same(region.AdjustmentsGroup, region.Groups.Children[4]);
+        Assert.Same(region.AdjustmentsGroup, region.Groups.Children[3]);
         Assert.False(region.DevelopGroup.Visible);
         Assert.Same(region.DevelopHost, region.DevelopGroup.Content);
     }
@@ -180,7 +180,7 @@ public sealed class PanelRegionTests
     {
         var region = PanelRegionView.Build();
 
-        Assert.Equal(6, region.Groups.Children.Count);
+        Assert.Equal(5, region.Groups.Children.Count);
         Assert.Same(region.DevelopGroup, region.Groups.Children[0]);
         Assert.Same(region.LayersGroup, region.Groups.Children[1]);
     }
@@ -203,9 +203,10 @@ public sealed class PanelRegionTests
     {
         var region = PanelRegionView.Build(EditorFeatures.HistoryPanel | EditorFeatures.LayersPanel);
 
-        Assert.Equal(["Layers", "History"], region.Groups.Children.Cast<Collapsible>().Select(g => g.Title));
+        Assert.Equal(["Layers"], region.Groups.Children.Cast<Collapsible>().Select(g => g.Title));
         Assert.Same(region.LayersGroup, region.Groups.Children[0]);
-        Assert.Same(region.HistoryGroup, region.Groups.Children[1]);
+        Assert.NotNull(region.LayersTabs);
+        Assert.DoesNotContain(region.Groups.Children, c => ReferenceEquals(c, region.HistoryGroup));
         Assert.DoesNotContain(region.Groups.Children, c => ReferenceEquals(c, region.ColorGroup));
         Assert.True(region.Pane.Visible);
     }
@@ -241,5 +242,150 @@ public sealed class PanelRegionTests
         Assert.True(region.HistoryGroup.Visible);
         Assert.True(region.ColorGroup.Visible);
         Assert.True(region.Pane.Visible);
+    }
+
+    [Fact]
+    public void LayersAndHistory_ShareOneGroupKeyedByLayers_WithTwoTabs()
+    {
+        var region = PanelRegionView.Build();
+
+        var tabs = Assert.IsType<PanelTabGroup>(region.LayersTabs);
+        Assert.Same(region.LayersGroup, tabs.Group);
+        Assert.Equal(new[] { PanelRegionView.LayersPanelId, PanelRegionView.HistoryPanelId }, tabs.Tabs.Select(t => t.Id));
+        var body = Assert.IsAssignableFrom<ContainerControl>(region.LayersGroup.Content);
+        Assert.Equal(new Control[] { region.LayersHost, region.HistoryHost }, body.Children);
+        Assert.DoesNotContain(region.Groups.Children, c => ReferenceEquals(c, region.HistoryGroup));
+        Assert.Null(region.HistoryGroup.Content);
+        Assert.Equal(PanelRegionView.LayersPanelId, tabs.ShownTab);
+        Assert.True(region.LayersHost.Visible);
+        Assert.False(region.HistoryHost.Visible);
+        Assert.True(tabs.ShowsTabs);
+        Assert.Same(tabs.StripForTest, region.LayersGroup.HeaderActions);
+    }
+
+    [Fact]
+    public void SelectingTheHistoryTab_ShowsHistory_AndSaysSo()
+    {
+        var region = PanelRegionView.Build();
+        var tabs = region.LayersTabs!;
+        var seen = new List<string>();
+        tabs.ActiveTabChanged += seen.Add;
+
+        tabs.Select(PanelRegionView.HistoryPanelId);
+
+        Assert.Equal([PanelRegionView.HistoryPanelId], seen);
+        Assert.False(region.LayersHost.Visible);
+        Assert.True(region.HistoryHost.Visible);
+        Assert.Equal("History", region.LayersGroup.Title);
+        Assert.Equal(1, tabs.StripForTest.ActiveIndex);
+    }
+
+    [Fact]
+    public void PressingTheOtherTab_SelectsIt_AndPressingTheActiveOneChangesNothing()
+    {
+        var region = PanelRegionView.Build();
+        var tabs = region.LayersTabs!;
+        var seen = new List<string>();
+        tabs.ActiveTabChanged += seen.Add;
+
+        tabs.StripForTest.Press(0);
+        tabs.StripForTest.Press(1);
+
+        Assert.Equal([PanelRegionView.HistoryPanelId], seen);
+        Assert.Equal(PanelRegionView.HistoryPanelId, tabs.ActiveTab);
+    }
+
+    [Fact]
+    public void ACollapsedGroup_HidesItsTabs_AndKeepsTheShownTabsTitle()
+    {
+        var region = PanelRegionView.Build();
+        var tabs = region.LayersTabs!;
+        tabs.Select(PanelRegionView.HistoryPanelId);
+
+        region.LayersGroup.IsOpen = false;
+
+        Assert.False(tabs.ShowsTabs);
+        Assert.Equal("History", region.LayersGroup.Title);
+
+        region.LayersGroup.IsOpen = true;
+
+        Assert.True(tabs.ShowsTabs);
+    }
+
+    [Fact]
+    public void Restricting_ShowsOnlyThatTabWithoutTabs_AndLiftingItRestoresTheChoice()
+    {
+        var region = PanelRegionView.Build();
+        var tabs = region.LayersTabs!;
+
+        tabs.Restrict(PanelRegionView.HistoryPanelId);
+
+        Assert.Equal(PanelRegionView.HistoryPanelId, tabs.ShownTab);
+        Assert.Equal(PanelRegionView.LayersPanelId, tabs.ActiveTab);
+        Assert.False(tabs.ShowsTabs);
+        Assert.True(region.HistoryHost.Visible);
+        Assert.False(region.LayersHost.Visible);
+
+        tabs.Restrict(null);
+
+        Assert.Equal(PanelRegionView.LayersPanelId, tabs.ShownTab);
+        Assert.True(tabs.ShowsTabs);
+        Assert.True(region.LayersHost.Visible);
+    }
+
+    [Fact]
+    public void AnUnknownTabIsRefused()
+    {
+        var tabs = PanelRegionView.Build().LayersTabs!;
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => tabs.Select("nope"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => tabs.Restrict("nope"));
+    }
+
+    [Fact]
+    public void WithoutHistory_LayersStandsAlone_WithNoTabs()
+    {
+        var region = PanelRegionView.Build(EditorFeatures.All & ~EditorFeatures.HistoryPanel);
+
+        Assert.Null(region.LayersTabs);
+        Assert.Same(region.LayersHost, region.LayersGroup.Content);
+        Assert.Null(region.LayersGroup.HeaderActions);
+        Assert.Contains(region.Groups.Children, c => ReferenceEquals(c, region.LayersGroup));
+    }
+
+    [Fact]
+    public void WithoutLayers_HistoryIsItsOwnGroup()
+    {
+        var region = PanelRegionView.Build(EditorFeatures.All & ~EditorFeatures.LayersPanel);
+
+        Assert.Null(region.LayersTabs);
+        Assert.Same(region.HistoryHost, region.HistoryGroup.Content);
+        Assert.Contains(region.Groups.Children, c => ReferenceEquals(c, region.HistoryGroup));
+        Assert.DoesNotContain(region.Groups.Children, c => ReferenceEquals(c, region.LayersGroup));
+    }
+
+    [Fact]
+    public void EveryGroupWearsTheSmallCapitalsHeader()
+    {
+        var region = PanelRegionView.Build();
+        Collapsible[] all =
+        [
+            region.DevelopGroup,
+            region.LayersGroup,
+            region.HistoryGroup,
+            region.ColorGroup,
+            region.PropertiesGroup,
+            region.AdjustmentsGroup,
+        ];
+
+        Assert.All(all, g => Assert.Equal(CollapsibleHeaderStyle.Caps, g.HeaderStyle));
+        Assert.All(all, g => Assert.Equal(CollapsibleHeaderSize.Default, g.HeaderSize));
+    }
+
+    [Fact]
+    public void ActiveTabs_StartsEmpty_AndANullFromAFileIsEmpty()
+    {
+        Assert.Empty(new PanelLayoutSettings().ActiveTabs);
+        Assert.Empty(new PanelLayoutSettings { ActiveTabs = null! }.ActiveTabs);
     }
 }
