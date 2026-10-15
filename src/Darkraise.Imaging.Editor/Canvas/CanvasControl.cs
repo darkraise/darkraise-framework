@@ -23,7 +23,7 @@ using Color = Darkraise.Win32UI.Graphics.Color;
 /// </summary>
 public sealed partial class CanvasControl : Control, IFrameTickable
 {
-    private const int CheckerSquarePhysicalPx = 8;
+    private const int CheckerSquarePhysicalPx = 8; // metrics-exempt: device pixels of the checker pattern, not a layout size
 
     /// <summary>Above this the blit switches to nearest-neighbor so magnified pixels stay crisp.</summary>
     private const double CrispAboveScale = 4.0;

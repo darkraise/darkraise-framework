@@ -62,14 +62,14 @@ public static partial class ImageSizeDialog
             Name = "widthPx",
             ShowStepper = true,
             Min = 1,
-            Width = 96,
+            Width = EditorMetrics.DialogNumberWidth,
         };
         var pixelHeightInput = new ValueField(ValueFormat.Pixels)
         {
             Name = "heightPx",
             ShowStepper = true,
             Min = 1,
-            Width = 96,
+            Width = EditorMetrics.DialogNumberWidth,
         };
         // A link toggle between the two pixel fields (v0.32, §3.4), as the size dialogs of other editors
         // show it, rather than a check box on a row of its own.
@@ -77,7 +77,7 @@ public static partial class ImageSizeDialog
         // Kept alive by the toggle itself: setting Target subscribes the tip to its hover events.
         _ = new Tooltip { Target = constrainToggle, Text = "Constrain proportions" };
 
-        var unitCombo = new ComboBox { Width = 110 };
+        var unitCombo = new ComboBox { Width = EditorMetrics.DialogUnitWidth };
         unitCombo.Items.Add("Inches");
         unitCombo.Items.Add("Centimeters");
 
@@ -89,14 +89,14 @@ public static partial class ImageSizeDialog
             Name = "widthPhysical",
             ShowStepper = true,
             Min = 0.01,
-            Width = 96,
+            Width = EditorMetrics.DialogNumberWidth,
         };
         var heightPhysicalInput = new ValueField(new ValueFormat("", 2))
         {
             Name = "heightPhysical",
             ShowStepper = true,
             Min = 0.01,
-            Width = 96,
+            Width = EditorMetrics.DialogNumberWidth,
         };
         var ppiInput = new ValueField(new ValueFormat("PPI", 0), fill: true)
         {

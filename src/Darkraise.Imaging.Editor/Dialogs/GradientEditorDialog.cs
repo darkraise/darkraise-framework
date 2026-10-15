@@ -49,7 +49,7 @@ public static class GradientEditorDialog
             CardWidth = 420,
         };
 
-        var strip = new GradientStopStrip { Model = working, Width = 380 };
+        var strip = new GradientStopStrip { Model = working, Width = EditorMetrics.GradientStripWidth };
 
         var positionInput = new ValueField(ValueFormat.Percent, fill: true)
         {
