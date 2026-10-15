@@ -123,4 +123,24 @@ public sealed class ClippingDisplayTests
         Assert.Equal(ClippingMask.HighR, flags[0]);
         Assert.Equal(ClippingMask.LowB, flags[1]);
     }
+
+    [Fact]
+    public async Task ANewAnalysis_InvalidatesTheCachedClippingPicture_EvenWhenThePoolHandsBackTheSameObject()
+    {
+        var surface = new FakeDocumentSurface();
+        using var canvas = new CanvasControl(post: action => action()) { Width = 800, Height = 600 };
+        await using var workspace = new EditorDocument(surface, "photo.jpg", post: action => action());
+        canvas.Workspace = workspace;
+        canvas.ClippingDisplay = ClippingDisplayMode.Overlay;
+
+        surface.Frames!.Emit(new FakeFramePayload([128, 128, 255, 255, 0, 128, 128, 255], 8, new RectI(0, 0, 2, 1)));
+        canvas.ClipSourceForTest = canvas.LatestAnalysis; // stands in for a paint: no test context can make a RetainedBitmap
+
+        surface.Frames.Emit(new FakeFramePayload([128, 128, 255, 255, 0, 128, 128, 255], 8, new RectI(0, 0, 2, 1)));
+        Assert.Null(canvas.ClipSourceForTest);
+
+        canvas.ClipSourceForTest = canvas.LatestAnalysis;
+        surface.Frames.Emit(new FakeFramePayload([128, 128, 255, 255, 0, 128, 128, 255], 8, new RectI(0, 0, 2, 1)));
+        Assert.Null(canvas.ClipSourceForTest);
+    }
 }

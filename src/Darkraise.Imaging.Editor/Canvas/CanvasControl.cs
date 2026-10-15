@@ -551,6 +551,12 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         return (_clipBitmap, size);
     }
 
+    internal FrameAnalysisResult? ClipSourceForTest
+    {
+        get => _clipSource;
+        set => _clipSource = value;
+    }
+
     private void OnClippingBitmapContentLost()
     {
         _clipSource = null;
@@ -657,6 +663,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         }
         var replaced = LatestAnalysis;
         LatestAnalysis = analysis;
+        _clipSource = null;
         if (replaced is not null && !ReferenceEquals(replaced, analysis))
             _pump?.Recycle(replaced);
         AnalysisUpdated?.Invoke(this, EventArgs.Empty);
