@@ -64,14 +64,14 @@ public static partial class CanvasSizeDialog
             Name = "width",
             ShowStepper = true,
             Min = 1,
-            Width = 96,
+            Width = EditorMetrics.DialogNumberWidth,
         };
         var heightInput = new ValueField(ValueFormat.Pixels)
         {
             Name = "height",
             ShowStepper = true,
             Min = 1,
-            Width = 96,
+            Width = EditorMetrics.DialogNumberWidth,
         };
 
         var anchorCombo = new ComboBox { Name = "anchor" };

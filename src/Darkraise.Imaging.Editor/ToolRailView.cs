@@ -32,8 +32,8 @@ public static class ToolRailView
 {
     // Logical pixels (DIPs), matching every other layout constant in this control tree — not
     // physical device pixels.
-    public const int SlotSizePx = 32;
-    public const int RailWidthPx = 40;
+    public const int SlotSizePx = EditorMetrics.ToolSlot; // metrics-exempt: public alias of EditorMetrics.ToolSlot read by hosts
+    public const int RailWidthPx = EditorMetrics.RailWidth; // metrics-exempt: public alias of EditorMetrics.RailWidth read by hosts
 
     public static IconKind IconFor(ToolId id) =>
         id switch

@@ -175,8 +175,8 @@ public static class ColorPanelView
             _fgSwatch = new ColorSwatchButton
             {
                 Name = "foregroundWell",
-                Width = 28,
-                Height = 28,
+                Width = EditorMetrics.ColorWell,
+                Height = EditorMetrics.ColorWell,
             };
             _bgSwatch = new ColorSwatchButton { Name = "backgroundWell" };
             // Small icon buttons beside the wells (v0.32, §3.3): two words took a third of the column.
@@ -198,7 +198,7 @@ public static class ColorPanelView
             };
             _tooltips.Add(new Tooltip { Target = swapButton, Text = "Swap colors (X)" });
             _tooltips.Add(new Tooltip { Target = resetButton, Text = "Default colors (D)" });
-            var wellsHost = new Panel { Width = 44, Height = 44 };
+            var wellsHost = new Panel { Width = EditorMetrics.ColorWells, Height = EditorMetrics.ColorWells };
             wellsHost.Add(_bgSwatch);
             wellsHost.Add(_fgSwatch);
             var wellsRow = new Inline { Gap = StackGap.Md };
@@ -206,8 +206,8 @@ public static class ColorPanelView
             wellsRow.Add(swapButton);
             wellsRow.Add(resetButton);
 
-            _square = new ColorSquareControl { Width = 180, Height = 180 };
-            _strip = new HueStripControl { Width = 20, Height = 180 };
+            _square = new ColorSquareControl { Width = EditorMetrics.ColorSquare, Height = EditorMetrics.ColorSquare };
+            _strip = new HueStripControl { Width = EditorMetrics.HueStripWidth, Height = EditorMetrics.ColorSquare };
             var pickerRow = new Inline { Gap = StackGap.Sm };
             pickerRow.Add(_square);
             pickerRow.Add(_strip);
@@ -237,7 +237,7 @@ public static class ColorPanelView
             hslRow.Add(LabeledField("S", _sNum));
             hslRow.Add(LabeledField("L", _lNum));
 
-            _hexBox = new TextBox { Name = HexBoxName, Width = 100 };
+            _hexBox = new TextBox { Name = HexBoxName, Width = EditorMetrics.HexFieldWidth };
             var hexGroup = LabeledField("Hex", _hexBox);
 
             _recentSwatches = new ColorSwatchButton[ColorPanelViewModel.RecentCapacity];
@@ -502,7 +502,7 @@ public static class ColorPanelView
                 Step1 = 1,
                 // Stepperless and narrow, so three fields and their letters fit the column on one row.
                 ShowStepper = false,
-                Width = 44,
+                Width = EditorMetrics.ChannelFieldWidth,
             };
 
         /// <summary>The label to the left of its field, on one row (v0.32, D72).</summary>

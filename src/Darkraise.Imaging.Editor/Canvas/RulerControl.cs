@@ -45,7 +45,7 @@ public sealed class RulerControl : Control
     /// Thickness of the ruler band. Wide enough for a label at the default density and no wider: the
     /// band is taken off the canvas, and the canvas is what a person is actually looking at.
     /// </summary>
-    public const int ThicknessPx = 18;
+    public const int ThicknessPx = EditorMetrics.RulerThickness; // metrics-exempt: public alias of EditorMetrics.RulerThickness
 
     /// <summary>
     /// The band's thickness for a document (v0.32, §3.4): the widest label of its largest coordinate plus

@@ -50,9 +50,9 @@ public static class PanelRegionView
     /// Narrow enough to leave the canvas usable on a small window, wide enough for a layer row's
     /// thumbnail, name and eye without the name clipping at the default density.
     /// </summary>
-    public const int MinExtentPx = 220;
+    public const int MinExtentPx = EditorMetrics.PanelMinWidth; // metrics-exempt: public alias of EditorMetrics.PanelMinWidth
 
-    public const int DefaultExtentPx = 280;
+    public const int DefaultExtentPx = EditorMetrics.PanelWidth; // metrics-exempt: public alias of EditorMetrics.PanelWidth
 
     /// <param name="features">
     /// Which panels join the column (spec §5.2). A disabled panel's group and host are built too, so the record
