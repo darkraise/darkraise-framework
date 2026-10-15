@@ -81,6 +81,7 @@ public sealed class DevelopSessionCoordinator(
     private DevelopPanelViewModel? _model;
     private DevelopPresetsViewModel? _presets;
     private IDisposable? _view;
+    private CompareCapture? _capture;
     private DevelopHistogramView? _histogram;
     private bool _attached;
     private bool _disposed;
@@ -158,6 +159,16 @@ public sealed class DevelopSessionCoordinator(
     /// </summary>
     public bool IsInSession => IsDeveloping(documents.Active);
 
+    /// <summary>Replaces the compare capture's 250 ms debounce clock. Test-only: a headless test has no time to wait.</summary>
+    internal Func<TimeSpan, CancellationToken, Task>? CompareDelayForTest { get; set; }
+
+    /// <summary>
+    /// Ends a split or side-by-side capture in flight and completes once the session is back on Off (spec §6.5).
+    /// <see cref="DevelopCommandRegistrar"/> awaits it before the backslash toggle and before Edit in Editor, which
+    /// both read the session's compare mode and must read the person's rather than the capture's.
+    /// </summary>
+    public Task SettleCompareCaptureAsync() => _capture?.SettleAsync() ?? Task.CompletedTask;
+
     /// <summary>Develop's Reset (v0.32, D82), on the panel of the document on screen.</summary>
     public void ResetActive() => _model?.Reset();
 
@@ -220,14 +231,24 @@ public sealed class DevelopSessionCoordinator(
     /// <para>The presets view-model is reached rather than exposed, for ruling R21's reason: one poster.
     /// Nothing outside this type may post a preview, or the next slider nudge would silently revert it.
     /// </para>
+    ///
+    /// <para>It also holds the split and side-by-side capture (spec §6.5) for as long as the person's own Before is
+    /// up: that picture is already the before frame, and the capture would turn it off under them.</para>
     /// </summary>
     public void SetComparing(bool comparing)
     {
+        SuppressPresetPreview(comparing);
+        _capture?.Hold(comparing);
+    }
+
+    /// <summary>The preset half of <see cref="SetComparing"/>, which the capture drives on its own switches.</summary>
+    private void SuppressPresetPreview(bool suppress)
+    {
         if (_presets is not { } presets)
             return;
-        if (comparing)
+        if (suppress)
             presets.HoverLeave();
-        presets.SuppressPreview = comparing;
+        presets.SuppressPreview = suppress;
     }
 
     /// <summary>
@@ -261,6 +282,8 @@ public sealed class DevelopSessionCoordinator(
         if (committing)
             presets.HoverLeave();
         presets.SuppressPreview = committing;
+        // No capture may start under a bake; the registrar has already settled one in flight.
+        _capture?.Hold(committing);
     }
 
     /// <summary>
@@ -380,7 +403,15 @@ public sealed class DevelopSessionCoordinator(
 
     private void OnWorkspacePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(EditorDocument.ViewMode) || sender is not EditorDocument workspace)
+        if (sender is not EditorDocument workspace)
+            return;
+        if (e.PropertyName == nameof(EditorDocument.CompareView))
+        {
+            if (ReferenceEquals(_shown, workspace) && _capture is { } capture)
+                capture.Enabled = workspace.CompareView != DevelopCompareView.Single;
+            return;
+        }
+        if (e.PropertyName != nameof(EditorDocument.ViewMode))
             return;
         if (workspace.ViewMode == DocumentViewMode.Develop)
             Enter(workspace);
@@ -601,7 +632,21 @@ public sealed class DevelopSessionCoordinator(
         canvas.AnalysisUpdated += OnAnalysisUpdated;
         canvas.RequestAnalysis(this, FrameAnalysisRequest.Histogram);
         _view = DevelopPanelView.Attach(region.DevelopHost, _model, _presets, layout.IsCollapsed, layout.SetCollapsed);
-        canvas.CompareBadge = () => port.CompareMode == DevelopCompareMode.Before ? BeforeCaption : null;
+        var capture = new CompareCapture(
+            port.SetCompareAsync,
+            () => port.CompareMode,
+            SuppressPresetPreview,
+            () => canvas.Workspace?.Frames?.RequestFullFrame(),
+            canvas.Invalidate,
+            ex => reportError($"The before picture couldn't be captured. {ex.Message}"),
+            CompareDelayForTest
+        );
+        _capture = capture;
+        canvas.CompareCapture = capture;
+        capture.Hold(port.CompareMode == DevelopCompareMode.Before);
+        capture.Enabled = _shown?.CompareView is DevelopCompareView.Split or DevelopCompareView.SideBySide;
+        // The capture holds Before for a moment of its own; the badge speaks for the person's backslash only.
+        canvas.CompareBadge = () => port.CompareMode == DevelopCompareMode.Before && !capture.OwnsCompare ? BeforeCaption : null;
         canvas.SuppressDocumentChrome = true;
         canvas.InvalidateOverlay();
     }
@@ -653,6 +698,12 @@ public sealed class DevelopSessionCoordinator(
         // clear because the canvas is about to show a different document entirely -- and Dispose is
         // safe because the application is shutting down and nothing will ever repaint again. A fifth
         // (or sixth) caller added later must not assume this wait comes for free.
+        //
+        // Cleared without a repaint, for the reason the paragraph above gives; disposing puts a capture's own Before
+        // back to Off, so a background tab never keeps a session on the before picture.
+        canvas.CompareCapture = null;
+        _capture?.Dispose();
+        _capture = null;
         canvas.CompareBadge = null;
         canvas.SuppressDocumentChrome = false;
     }
@@ -675,6 +726,11 @@ public sealed class DevelopSessionCoordinator(
             RestoreAvailabilityChanged?.Invoke();
         if (e.PropertyName == nameof(DevelopPanelViewModel.Crop))
             canvas.InvalidateOverlay();
+        // The before picture is the identity composite under the pending crop: a crop moves it, a slider does not.
+        if (e.PropertyName is nameof(DevelopPanelViewModel.Crop) or nameof(DevelopPanelViewModel.CropMode))
+            _capture?.Invalidate();
+        else if (e.PropertyName != nameof(DevelopPanelViewModel.CanRestoreApplied))
+            _capture?.ParametersChanged();
     }
 
     private void SyncActiveWorkspace()
