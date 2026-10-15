@@ -18,10 +18,11 @@ namespace Darkraise.Imaging.Editor.Panels;
 /// kind's <see cref="CommandId"/> through the SAME <see cref="CommandDispatcher"/> the Layer menu's own
 /// row binds (<see cref="AdjustmentCoordinator.CommandFor"/>).
 ///
-/// <para>This panel holds NO creation logic of its own. It never touches <see cref="AdjustmentCoordinator"/>
-/// directly, never builds a command, and never decides placement or selection — routing around the
-/// dispatcher to do any of that would give creation a second path with its own behaviour, which is
-/// exactly the drift the one shared command id per kind exists to prevent.</para>
+/// <para>This panel holds no creation logic of its own. A tile invokes its kind's command id; a preset goes
+/// through <see cref="AdjustmentPresetActions.Apply"/>, which the workspace binds to
+/// <see cref="AdjustmentCoordinator.CreateAsync(AdjustmentKind, AdjustmentPreset, CancellationToken)"/>, the
+/// same placement and selection the command uses, so creation still has one implementation and nothing here
+/// decides placement or selection.</para>
 /// </summary>
 public static class AdjustmentsPanelView
 {
@@ -54,6 +55,8 @@ public static class AdjustmentsPanelView
         Descendants<WrapPanel>(host).Single(w => w.Name == PresetRowName).Visible;
 
     internal static Task PresetLoadForTest(IDisposable attachment) => ((Attachment)attachment).Loading;
+
+    internal static Task PresetApplyForTest(IDisposable attachment) => ((Attachment)attachment).Applying;
 
     private const string PresetRowName = "PresetRow";
 
@@ -291,7 +294,22 @@ public static class AdjustmentsPanelView
         private void ApplyPreset(AdjustmentKind kind, AdjustmentPreset preset)
         {
             HidePresets();
-            _ = _presets!.Apply(kind, preset);
+            Applying = ApplyAsync(kind, preset);
+        }
+
+        internal Task Applying { get; private set; } = Task.CompletedTask;
+
+        private async Task ApplyAsync(AdjustmentKind kind, AdjustmentPreset preset)
+        {
+            var presets = _presets!;
+            try
+            {
+                await presets.Apply(kind, preset).ConfigureAwait(true);
+            }
+            catch (Exception ex)
+            {
+                presets.OnFault?.Invoke(kind, ex);
+            }
         }
 
         private void HidePresets()
@@ -321,5 +339,6 @@ public static class AdjustmentsPanelView
 /// </summary>
 public sealed record AdjustmentPresetActions(
     Func<int, CancellationToken, Task<ThumbnailBitmap?>> Thumbnail,
-    Func<AdjustmentKind, AdjustmentPreset, Task> Apply
+    Func<AdjustmentKind, AdjustmentPreset, Task> Apply,
+    Action<AdjustmentKind, Exception>? OnFault = null
 );

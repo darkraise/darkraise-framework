@@ -290,6 +290,32 @@ public sealed class AdjustmentsPanelViewTests
     }
 
     [Fact]
+    public async Task AFaultingPresetApply_IsReportedWithItsKind()
+    {
+        var host = new Panel();
+        var faults = new List<(AdjustmentKind Kind, Exception Error)>();
+        using var attachment = AdjustmentsPanelView.Attach(
+            host,
+            new CommandDispatcher(),
+            new AdjustmentPresetActions(
+                (_, _) => Task.FromResult<ThumbnailBitmap?>(Source()),
+                (_, _) => Task.FromException(new InvalidOperationException("boom")),
+                OnFault: (kind, ex) => faults.Add((kind, ex))
+            )
+        );
+        AdjustmentsPanelView.TileForTest(host, AdjustmentKind.Vibrance).RightClickForTest();
+        await AdjustmentsPanelView.PresetLoadForTest(attachment);
+
+        AdjustmentsPanelView.PresetTilesForTest(host)[1].ClickForTest();
+        await AdjustmentsPanelView.PresetApplyForTest(attachment);
+
+        var (kind, error) = Assert.Single(faults);
+        Assert.Equal(AdjustmentKind.Vibrance, kind);
+        Assert.Equal("boom", error.Message);
+        Assert.False(AdjustmentsPanelView.PresetRowVisibleForTest(host));
+    }
+
+    [Fact]
     public async Task WithNoPicture_ThePresetsStillShowByName()
     {
         var (host, attachment, _) = AttachWithPresets((_, _) => Task.FromResult<ThumbnailBitmap?>(null));
