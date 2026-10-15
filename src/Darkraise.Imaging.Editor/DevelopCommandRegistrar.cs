@@ -75,6 +75,7 @@ public sealed class DevelopCommandRegistrar(
         CommandId.CommitDevelop,
         CommandId.ResetDevelop,
         CommandId.ToggleDevelopCrop,
+        CommandId.ToggleClippingOverlay,
     ];
 
     public void Attach()
@@ -85,6 +86,7 @@ public sealed class DevelopCommandRegistrar(
         BindCommit();
         BindReset();
         BindToggleCrop();
+        BindToggleClipping();
     }
 
     public void Detach()
@@ -247,6 +249,29 @@ public sealed class DevelopCommandRegistrar(
                 getActiveWorkspace() is { ViewMode: DocumentViewMode.Develop } workspace
                 && getSession(workspace) is not null
                 && !commit.IsCommitting(workspace)
+        );
+    }
+
+    /// <summary>
+    /// O (spec §7.4): the clipping overlay on the document on screen. A display toggle only, so it stays live while a
+    /// commit bakes, unlike crop; DevelopSessionCoordinator carries the flag to the canvas.
+    /// </summary>
+    private void BindToggleClipping()
+    {
+        if (dispatcher.IsRegistered(CommandId.ToggleClippingOverlay))
+            return;
+        dispatcher.Register(
+            CommandId.ToggleClippingOverlay,
+            () =>
+            {
+                if (getActiveWorkspace() is { ViewMode: DocumentViewMode.Develop } workspace)
+                {
+                    workspace.ClippingOverlay = !workspace.ClippingOverlay;
+                    invalidateOverlay();
+                }
+                return Task.CompletedTask;
+            },
+            () => CurrentSession() is not null
         );
     }
 

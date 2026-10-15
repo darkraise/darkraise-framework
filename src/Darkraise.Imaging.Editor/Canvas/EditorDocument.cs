@@ -43,6 +43,7 @@ public sealed class EditorDocument : ObservableObject, IAsyncDisposable
     private bool _isDirty;
     private DocumentViewMode _viewMode = DocumentViewMode.Layers;
     private DevelopCompareView _compareView = DevelopCompareView.Single;
+    private bool _clippingOverlay;
     private bool _disposed;
 
     public EditorDocument(
@@ -179,6 +180,16 @@ public sealed class EditorDocument : ObservableObject, IAsyncDisposable
     {
         get => _compareView;
         set => Set(ref _compareView, value);
+    }
+
+    /// <summary>
+    /// The Develop view's clipping overlay (spec §7.4): red over clipped highlights, blue over clipped shadows. Per
+    /// document and not persisted, like <see cref="CompareView"/>.
+    /// </summary>
+    public bool ClippingOverlay
+    {
+        get => _clippingOverlay;
+        set => Set(ref _clippingOverlay, value);
     }
 
     /// <summary>

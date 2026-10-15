@@ -1095,7 +1095,8 @@ public sealed class ImageEditorWorkspace : IDisposable
                         or CommandId.CommitDevelop
                         or CommandId.ResetDevelop
                         or CommandId.ToggleDevelopCompare
-                        or CommandId.ToggleDevelopCrop;
+                        or CommandId.ToggleDevelopCrop
+                        or CommandId.ToggleClippingOverlay;
             reportUnavailable = id => postToUi(() => editorStatus.Message = Unavailable.Message(id, ReasonUnavailable(id)));
             sayStatus = message => editorStatus.Message = message;
 

@@ -140,6 +140,7 @@ public sealed class ShortcutScopeInventoryTests
             .. GlobalChords,
             "\\", // before/after compare (spec 4.4)
             "R", // crop mode (v0.36 spec 3.5)
+            "O", // clipping overlay (redesign spec 7.4)
             "Space", // held pan -- navigation, not an editor single-key (doc 12 D30)
         ];
 

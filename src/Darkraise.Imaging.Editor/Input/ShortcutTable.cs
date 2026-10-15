@@ -75,6 +75,7 @@ public static class ShortcutTable
         K("Ctrl+T", CommandId.FreeTransform, ShortcutScope.Canvas),
         K("\\", CommandId.ToggleDevelopCompare, ShortcutScope.Develop),
         K("R", CommandId.ToggleDevelopCrop, ShortcutScope.Develop),
+        K("O", CommandId.ToggleClippingOverlay, ShortcutScope.Develop | ShortcutScope.TextEditSuppressed),
         K("Ctrl+0", CommandId.ZoomFit, ShortcutScope.Global),
         K("Ctrl+1", CommandId.ZoomActual, ShortcutScope.Global),
         K("Ctrl++", CommandId.ZoomIn, ShortcutScope.Global), // empty '+' segment == the plus key
