@@ -1,6 +1,8 @@
+using System.Collections.Immutable;
 using System.Linq;
 using Darkraise.Imaging.Editor;
 using Darkraise.Imaging.Editor.Canvas;
+using Darkraise.Imaging.Editor.Input;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
 using Xunit;
@@ -238,10 +240,187 @@ public sealed class PanelRegionTests
 
         layout.ApplyViewMode(region, DocumentViewMode.Develop);
 
-        Assert.False(region.LayersGroup.Visible);
-        Assert.True(region.HistoryGroup.Visible);
+        // The shared group stays for its History tab, shown alone and without tabs; Layers leaves the column.
+        Assert.True(region.LayersGroup.Visible);
+        Assert.Equal(PanelRegionView.HistoryPanelId, region.LayersTabs!.ShownTab);
+        Assert.False(region.LayersTabs.ShowsTabs);
         Assert.True(region.ColorGroup.Visible);
         Assert.True(region.Pane.Visible);
+
+        layout.ApplyViewMode(region, DocumentViewMode.Layers);
+
+        Assert.Equal(PanelRegionView.LayersPanelId, region.LayersTabs.ShownTab);
+        Assert.True(region.LayersTabs.ShowsTabs);
+    }
+
+    [Fact]
+    public void InTheDevelopView_LayersWithoutHistoryLeavesTheColumn()
+    {
+        var region = PanelRegionView.Build(EditorFeatures.LayersPanel | EditorFeatures.ColorPanel);
+        var layout = new PanelLayoutController(
+            new InMemoryEditorSettingsStore(),
+            [PanelRegionView.LayersPanelId, PanelRegionView.ColorPanelId]
+        );
+
+        layout.ApplyViewMode(region, DocumentViewMode.Develop);
+
+        Assert.False(region.LayersGroup.Visible);
+        Assert.True(region.ColorGroup.Visible);
+    }
+
+    private static readonly ImmutableArray<string> EveryPanel =
+    [
+        PanelRegionView.DevelopPanelId,
+        PanelRegionView.LayersPanelId,
+        PanelRegionView.HistoryPanelId,
+        PanelRegionView.ColorPanelId,
+        PanelRegionView.PropertiesPanelId,
+        PanelRegionView.AdjustmentsPanelId,
+    ];
+
+    private static InMemoryEditorSettingsStore StoreWith(Func<PanelLayoutSettings, PanelLayoutSettings> change)
+    {
+        var store = new InMemoryEditorSettingsStore();
+        store.Update(s => s with { PanelLayout = change(s.PanelLayout) });
+        return store;
+    }
+
+    [Fact]
+    public void Arrange_PutsTheGroupsInTheSavedOrder_WithUnsavedPanelsAfter()
+    {
+        var region = PanelRegionView.Build();
+        var store = StoreWith(l =>
+            l with
+            {
+                Order = [PanelRegionView.ColorPanelId, PanelRegionView.AdjustmentsPanelId, PanelRegionView.LayersPanelId],
+            }
+        );
+
+        new PanelLayoutController(store, EveryPanel).Arrange(region);
+
+        Assert.Equal(
+            ["Color", "Adjustments", "Layers", "Develop", "Properties"],
+            region.Groups.Children.Cast<Collapsible>().Select(g => g.Title)
+        );
+    }
+
+    [Fact]
+    public void Arrange_RestoresCollapsedGroups_AndTheSavedTab()
+    {
+        var region = PanelRegionView.Build();
+        var store = StoreWith(l =>
+            l with
+            {
+                Collapsed = l.Collapsed.SetItem(PanelRegionView.ColorPanelId, true),
+                ActiveTabs = l.ActiveTabs.SetItem(PanelRegionView.LayersPanelId, PanelRegionView.HistoryPanelId),
+            }
+        );
+
+        new PanelLayoutController(store, EveryPanel).Arrange(region);
+
+        Assert.False(region.ColorGroup.IsOpen);
+        Assert.True(region.LayersGroup.IsOpen);
+        Assert.Equal(PanelRegionView.HistoryPanelId, region.LayersTabs!.ShownTab);
+    }
+
+    [Fact]
+    public void Arrange_FallsBackToTheFirstTab_ForASavedTabThatNoLongerExists()
+    {
+        var region = PanelRegionView.Build();
+        var store = StoreWith(l => l with { ActiveTabs = l.ActiveTabs.SetItem(PanelRegionView.LayersPanelId, "gone") });
+
+        new PanelLayoutController(store, EveryPanel).Arrange(region);
+
+        Assert.Equal(PanelRegionView.LayersPanelId, region.LayersTabs!.ShownTab);
+    }
+
+    [Fact]
+    public void Arrange_HidesAPanelSavedInvisible_AndTheSharedGroupKeepsTheOtherTab()
+    {
+        var region = PanelRegionView.Build();
+        var store = StoreWith(l =>
+            l with
+            {
+                Visible = l.Visible.SetItem(PanelRegionView.ColorPanelId, false).SetItem(PanelRegionView.HistoryPanelId, false),
+            }
+        );
+
+        new PanelLayoutController(store, EveryPanel).Arrange(region);
+
+        Assert.False(region.ColorGroup.Visible);
+        Assert.True(region.LayersGroup.Visible);
+        Assert.Equal(PanelRegionView.LayersPanelId, region.LayersTabs!.ShownTab);
+        Assert.False(region.LayersTabs.ShowsTabs);
+        Assert.True(region.Pane.Visible);
+    }
+
+    [Fact]
+    public void Arrange_ReadsTheSavedOrderAgain_SoALaterWriteTakesEffect()
+    {
+        var region = PanelRegionView.Build();
+        var store = new InMemoryEditorSettingsStore();
+        var layout = new PanelLayoutController(store, EveryPanel);
+        layout.Arrange(region);
+
+        store.Update(s => s with { PanelLayout = s.PanelLayout with { Order = [PanelRegionView.PropertiesPanelId] } });
+        layout.Arrange(region);
+
+        Assert.Equal(PanelRegionView.PropertiesPanelId, layout.Order[0]);
+        Assert.Same(region.PropertiesGroup, region.Groups.Children[0]);
+    }
+
+    [Fact]
+    public async Task ChoosingATab_IsRemembered()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+
+        workspace.Panels.LayersTabs!.Select(PanelRegionView.HistoryPanelId);
+
+        Assert.Equal(PanelRegionView.HistoryPanelId, h.Settings.Current.PanelLayout.ActiveTabs[PanelRegionView.LayersPanelId]);
+    }
+
+    [Fact]
+    public async Task AWorkspaceOpensOnTheSavedTab()
+    {
+        await using var h = new EditorTestHost(store =>
+            store.Update(s =>
+                s with
+                {
+                    PanelLayout = s.PanelLayout with
+                    {
+                        ActiveTabs = s.PanelLayout.ActiveTabs.SetItem(
+                            PanelRegionView.LayersPanelId,
+                            PanelRegionView.HistoryPanelId
+                        ),
+                    },
+                }
+            )
+        );
+
+        var workspace = h.AddWorkspace();
+
+        Assert.Equal(PanelRegionView.HistoryPanelId, workspace.Panels.LayersTabs!.ShownTab);
+    }
+
+    [Fact]
+    public async Task TheHistoryRow_ShowsTheHistoryTab_AndTheLayersRowStopsBeingChecked()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        Assert.True(workspace.IsChecked(CommandId.TogglePanelLayers));
+        Assert.False(workspace.IsChecked(CommandId.TogglePanelHistory));
+
+        await workspace.Commands.InvokeAsync(CommandId.TogglePanelHistory);
+
+        Assert.Equal(PanelRegionView.HistoryPanelId, workspace.Panels.LayersTabs!.ShownTab);
+        Assert.True(workspace.IsChecked(CommandId.TogglePanelHistory));
+        Assert.False(workspace.IsChecked(CommandId.TogglePanelLayers));
+
+        await workspace.Commands.InvokeAsync(CommandId.TogglePanelHistory);
+
+        Assert.False(workspace.Panels.LayersGroup.IsOpen);
+        Assert.False(workspace.IsChecked(CommandId.TogglePanelHistory));
     }
 
     [Fact]

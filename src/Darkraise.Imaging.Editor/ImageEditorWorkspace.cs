@@ -510,15 +510,10 @@ public sealed class ImageEditorWorkspace : IDisposable
                 panels.Pane.MaxExtent
             );
             panels.Pane.IsOpen = !panelLayout.IsCollapsed(PanelRegionView.RegionId);
-            // Restored like the five below even though the group is hidden until a Develop view shows it:
-            // ApplyViewMode re-asserts this on every entry, so the saved value has to be the one it reads.
-            if (showDevelop)
-                panels.DevelopGroup.IsOpen = !panelLayout.IsCollapsed(PanelRegionView.DevelopPanelId);
-            panels.LayersGroup.IsOpen = !panelLayout.IsCollapsed(PanelRegionView.LayersPanelId);
-            panels.HistoryGroup.IsOpen = !panelLayout.IsCollapsed(PanelRegionView.HistoryPanelId);
-            panels.ColorGroup.IsOpen = !panelLayout.IsCollapsed(PanelRegionView.ColorPanelId);
-            panels.PropertiesGroup.IsOpen = !panelLayout.IsCollapsed(PanelRegionView.PropertiesPanelId);
-            panels.AdjustmentsGroup.IsOpen = !panelLayout.IsCollapsed(PanelRegionView.AdjustmentsPanelId);
+            // The saved order, collapse states, the shared group's tab and each panel's visibility (FR-UI-08, spec
+            // §5.3), from the one settings record. ApplyViewMode re-asserts the Develop group's IsOpen on every entry,
+            // which is why Arrange restores it too.
+            panelLayout.Arrange(panels);
 
             // A panel is on screen only when BOTH the region and its own group are open — both groups live in
             // ONE DockPane, so a closed pane hides an expanded group just as thoroughly as collapsing it
@@ -546,11 +541,35 @@ public sealed class ImageEditorWorkspace : IDisposable
                 group.IsOpen = true;
             }
 
+            // With Layers and History sharing one group (spec §5.3), a panel is on screen only while its tab is the
+            // shown one: showing it selects that tab, and hiding it collapses the shared group.
+            bool IsTabShowing(string panelId, Collapsible ownGroup) =>
+                panels.LayersTabs is { } tabs
+                    ? IsPanelShowing(panels.LayersGroup) && tabs.ShownTab == panelId
+                    : IsPanelShowing(ownGroup);
+
+            void ToggleTab(string panelId, Collapsible ownGroup)
+            {
+                if (panels.LayersTabs is not { } tabs)
+                {
+                    TogglePanel(ownGroup);
+                    return;
+                }
+                if (IsTabShowing(panelId, ownGroup))
+                {
+                    panels.LayersGroup.IsOpen = false;
+                    return;
+                }
+                panels.Pane.IsOpen = true;
+                panels.LayersGroup.IsOpen = true;
+                tabs.Select(panelId);
+            }
+
             commands.Register(
                 CommandId.TogglePanelLayers,
                 () =>
                 {
-                    TogglePanel(panels.LayersGroup);
+                    ToggleTab(PanelRegionView.LayersPanelId, panels.LayersGroup);
                     return Task.CompletedTask;
                 }
             );
@@ -558,7 +577,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 CommandId.TogglePanelHistory,
                 () =>
                 {
-                    TogglePanel(panels.HistoryGroup);
+                    ToggleTab(PanelRegionView.HistoryPanelId, panels.HistoryGroup);
                     return Task.CompletedTask;
                 }
             );
@@ -644,6 +663,14 @@ public sealed class ImageEditorWorkspace : IDisposable
             panels.PropertiesGroup.OpenChanged += OnPropertiesGroupOpenChanged;
             panels.AdjustmentsGroup.OpenChanged += OnAdjustmentsGroupOpenChanged;
 
+            void OnLayersTabChanged(string tabId)
+            {
+                panelLayout.SetActiveTab(PanelRegionView.LayersPanelId, tabId);
+                RefreshAvailability();
+            }
+            if (panels.LayersTabs is { } layersTabs)
+                layersTabs.ActiveTabChanged += OnLayersTabChanged;
+
             var panelLayoutAttachment = new Attachment(() =>
             {
                 SamplePaneWidth();
@@ -654,6 +681,8 @@ public sealed class ImageEditorWorkspace : IDisposable
                 panels.ColorGroup.OpenChanged -= OnColorGroupOpenChanged;
                 panels.PropertiesGroup.OpenChanged -= OnPropertiesGroupOpenChanged;
                 panels.AdjustmentsGroup.OpenChanged -= OnAdjustmentsGroupOpenChanged;
+                if (panels.LayersTabs is { } tabsToDetach)
+                    tabsToDetach.ActiveTabChanged -= OnLayersTabChanged;
             });
 
             // Edit ▸ Fill's predicate asks this; the Image menu's commands live in ImageCommandRegistrar.
@@ -1731,8 +1760,10 @@ public sealed class ImageEditorWorkspace : IDisposable
             bool IsChecked(CommandId id) =>
                 id switch
                 {
-                    CommandId.TogglePanelLayers => IsPanelEnabledAndShowing(id, panels.LayersGroup),
-                    CommandId.TogglePanelHistory => IsPanelEnabledAndShowing(id, panels.HistoryGroup),
+                    CommandId.TogglePanelLayers => EditorFeatureMap.IsEnabled(id, features)
+                        && IsTabShowing(PanelRegionView.LayersPanelId, panels.LayersGroup),
+                    CommandId.TogglePanelHistory => EditorFeatureMap.IsEnabled(id, features)
+                        && IsTabShowing(PanelRegionView.HistoryPanelId, panels.HistoryGroup),
                     CommandId.TogglePanelColor => IsPanelEnabledAndShowing(id, panels.ColorGroup),
                     CommandId.TogglePanelProperties => IsPanelEnabledAndShowing(id, panels.PropertiesGroup),
                     CommandId.TogglePanelAdjustments => IsPanelEnabledAndShowing(id, panels.AdjustmentsGroup),
