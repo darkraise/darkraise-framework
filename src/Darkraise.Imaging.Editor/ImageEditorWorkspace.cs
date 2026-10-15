@@ -998,7 +998,14 @@ public sealed class ImageEditorWorkspace : IDisposable
                             ? inpaints.HealAsync(workspace, request)
                             : Task.FromResult(false),
                     () => layersModel?.SelectNextAddedLayers(),
-                    IsQuickMask: () => quickMaskToggle?.IsOn ?? false
+                    IsQuickMask: () => quickMaskToggle?.IsOn ?? false,
+                    // Spec §7.7's "document's unit": read per drag, since the unit is a setting a person can
+                    // change and the PPI belongs to whichever document is in front.
+                    GetLengthUnits: () =>
+                        new LengthUnits(
+                            host.Settings.Current.View.RulerUnits,
+                            documents.Active?.Surface.Ppi ?? LengthUnits.DefaultPpi
+                        )
                 ),
                 message => postToUi(() => editorStatus.Message = message),
                 // FR-UI-17's recent colours, completed here. The settle point is a COMMITTED stroke, which
