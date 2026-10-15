@@ -2,6 +2,7 @@ using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests.Canvas;
@@ -13,10 +14,30 @@ namespace Darkraise.Imaging.Editor.Tests.Canvas;
 /// order — because <see cref="OnPaintForeground"/>'s guides/grid gate already reads <c>_workspace</c>, and
 /// a canvas with none attached is not the case this exists to cover.
 /// </summary>
+[Collection("ThemeManager")]
 public sealed class CompareBadgeTests
 {
     private const int LogicalWidth = 800;
     private const int LogicalHeight = 600;
+
+    [Fact]
+    public async Task TheBadgeCaptionIsReadoutText_InsetFromTheCornerByTheThemeSpacing()
+    {
+        using var canvas = NewCanvas();
+        var surface = new FakeDocumentSurface();
+        await using var workspace = NewWorkspace(surface);
+        canvas.Workspace = workspace;
+        canvas.CompareBadge = () => "Before";
+        var ctx = new RecordingDrawingContext();
+
+        PaintForeground(canvas, ctx);
+
+        var tokens = ThemeManager.Current;
+        var caption = Assert.Single(ctx.Texts, t => t.Value == "Before");
+        Assert.Equal(EditorMetrics.ReadoutText, caption.Color);
+        Assert.Equal(tokens.SpacingMd + tokens.SpacingSm, caption.X);
+        Assert.Equal(tokens.SpacingMd + tokens.SpacingXs, caption.Y);
+    }
 
     [Fact]
     public async Task NoBadge_IsPaintedWhenCompareIsOff()

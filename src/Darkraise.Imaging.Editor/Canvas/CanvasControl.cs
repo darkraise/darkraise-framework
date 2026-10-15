@@ -32,12 +32,6 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     private static readonly Color CheckerDark = new(0x4C, 0x4C, 0x4C);
 
     /// <summary>
-    /// Guide cyan. A hue the picture almost never contains, which is the whole requirement of a guide
-    /// colour: it has to stay findable over a photograph rather than match one.
-    /// </summary>
-    private static readonly Color GuideInk = new(0x00, 0xBC, 0xE6);
-
-    /// <summary>
     /// Grid ink, alpha-blended so the picture reads through it. A grid is a measure laid over the work,
     /// not a layer of the work — an opaque one would change what a person thinks they are looking at.
     /// Cell edges are stronger than their subdivisions so cells can be counted at a glance.
@@ -45,25 +39,6 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     private static readonly Color GridMajorInk = new(0xB4, 0xB4, 0xB4, 0x80);
 
     private static readonly Color GridMinorInk = new(0xB4, 0xB4, 0xB4, 0x40);
-
-    /// <summary>
-    /// Badge caption white. Unlike <see cref="GuideInk"/>, this has no hue to hide behind: the badge
-    /// sits over an arbitrary photograph, not a picked colour the picture rarely contains, so it is
-    /// <see cref="CompareBadgeBack"/>'s plate — not this ink alone — that guarantees the contrast.
-    /// </summary>
-    private static readonly Color CompareBadgeInk = new(0xFF, 0xFF, 0xFF);
-
-    /// <summary>
-    /// The badge's plate, translucent black. What actually makes the caption legible over ANY
-    /// photograph: a hue the picture "almost never contains" is <see cref="GuideInk"/>'s trick, and it
-    /// is not available here, since a person's own photo can be anything, including white text's own
-    /// white.
-    /// </summary>
-    private static readonly Color CompareBadgeBack = new(0x00, 0x00, 0x00, 0xB0);
-
-    /// <summary>The badge caption's font. Matches <c>RulerControl.LabelFont</c> — this control's own
-    /// nearest neighbour for painted text — rather than reaching into the theme for one.</summary>
-    private const string CompareBadgeFont = "Segoe UI";
 
     private readonly Action<Action>? _post;
     private readonly CanvasInputReducer _input = new();
@@ -1017,14 +992,14 @@ public sealed partial class CanvasControl : Control, IFrameTickable
                 float y = (float)(view.DocumentToScreen(new PointD(0, guide.Position)).Y / dpi);
                 if (y < 0 || y > heightDip)
                     continue;
-                ctx.DrawLine(0, y, widthDip, y, GuideInk);
+                ctx.DrawLine(0, y, widthDip, y, EditorMetrics.GuideInk);
             }
             else
             {
                 float x = (float)(view.DocumentToScreen(new PointD(guide.Position, 0)).X / dpi);
                 if (x < 0 || x > widthDip)
                     continue;
-                ctx.DrawLine(x, 0, x, heightDip, GuideInk);
+                ctx.DrawLine(x, 0, x, heightDip, EditorMetrics.GuideInk);
             }
         }
     }
@@ -1036,16 +1011,27 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// </summary>
     private static void PaintCompareBadge(IDrawingContext ctx, string caption)
     {
-        const float FontSize = 12f;
-        const float PadX = 8f;
-        const float PadY = 4f;
-        const float Margin = 12f;
+        var tokens = Tokens;
+        float fontSize = tokens.FontSizeSmall;
+        float padX = tokens.SpacingSm;
+        float padY = tokens.SpacingXs;
+        float margin = tokens.SpacingMd;
 
-        var (textW, textH) = ctx.MeasureText(caption, CompareBadgeFont, FontSize, 0);
-        float w = textW + PadX * 2;
-        float h = textH + PadY * 2;
-        ctx.FillRoundedRect(Margin, Margin, w, h, 4f, CompareBadgeBack);
-        ctx.DrawText(caption, CompareBadgeFont, FontSize, 0, CompareBadgeInk, Margin + PadX, Margin + PadY, textW, textH);
+        var (textW, textH) = ctx.MeasureText(caption, tokens.FontFamily, fontSize, 0);
+        float w = textW + padX * 2;
+        float h = textH + padY * 2;
+        ctx.FillRoundedRect(margin, margin, w, h, tokens.RadiusSm, EditorMetrics.ReadoutPlate);
+        ctx.DrawText(
+            caption,
+            tokens.FontFamily,
+            fontSize,
+            0,
+            EditorMetrics.ReadoutText,
+            margin + padX,
+            margin + padY,
+            textW,
+            textH
+        );
     }
 
     /// <summary>
@@ -1079,10 +1065,15 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         }
 
         float half = _ants.PatternLength / 2f;
-        ctx.StrokePath(path, new Color(0, 0, 0), 1f, DashStyle.Dash(AntsModel.DashLength, AntsModel.GapLength, _ants.DashOffset));
         ctx.StrokePath(
             path,
-            new Color(255, 255, 255),
+            EditorMetrics.AntsDark,
+            1f,
+            DashStyle.Dash(AntsModel.DashLength, AntsModel.GapLength, _ants.DashOffset)
+        );
+        ctx.StrokePath(
+            path,
+            EditorMetrics.AntsLight,
             1f,
             DashStyle.Dash(AntsModel.DashLength, AntsModel.GapLength, _ants.DashOffset + half)
         );
