@@ -192,6 +192,13 @@ public enum CommandId
     /// </summary>
     TogglePanels,
 
+    // Spec §5.4: the four built-in panel layouts, Painting, Retouch, Develop and Compact, on Alt+1 to Alt+4. Four ids
+    // rather than one parameterized id for the reason the NewAdjustment* ids give: a menu row binds one id.
+    ApplyLayout1,
+    ApplyLayout2,
+    ApplyLayout3,
+    ApplyLayout4,
+
     // Help / diagnostics
     ShowShortcutCheatSheet,
     OpenLogFolder,

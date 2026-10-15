@@ -1,0 +1,128 @@
+using Darkraise.Imaging.Editor.Input;
+using Darkraise.Win32UI.Controls;
+using Xunit;
+
+namespace Darkraise.Imaging.Editor.Tests;
+
+/// <summary>Spec §5.4: the saved layouts on screen, on Alt+1 to Alt+4, kept in step with the column.</summary>
+public sealed class LayoutCommandTests
+{
+    [Fact]
+    public async Task AltTwo_PutsRetouchOnTheLiveColumn()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+
+        Assert.True(workspace.TryHandleKey(KeyChord.Parse("Alt+2")));
+
+        Assert.Equal(LayoutLibrary.Retouch, h.Settings.Current.ActiveLayout);
+        Assert.Same(workspace.Panels.LayersGroup, workspace.Panels.Groups.Children[0]);
+        Assert.False(workspace.Panels.ColorGroup.IsOpen);
+    }
+
+    [Fact]
+    public async Task AltFour_FoldsTheColumnIntoIcons_AndAltOneUnfoldsIt()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+
+        Assert.True(workspace.TryHandleKey(KeyChord.Parse("Alt+4")));
+
+        Assert.Equal(EditorScreenMode.PanelsAsIcons, workspace.ScreenMode);
+        Assert.Equal(LayoutLibrary.Compact, h.Settings.Current.ActiveLayout);
+
+        Assert.True(workspace.TryHandleKey(KeyChord.Parse("Alt+1")));
+
+        Assert.Equal(EditorScreenMode.Standard, workspace.ScreenMode);
+        Assert.Equal(LayoutLibrary.Painting, h.Settings.Current.ActiveLayout);
+    }
+
+    [Fact]
+    public async Task ApplyingALayout_IsNotWrittenBackAsAChange()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+
+        workspace.ApplyLayout(LayoutLibrary.Retouch);
+
+        Assert.False(h.Settings.Current.Layouts.ContainsKey(LayoutLibrary.Retouch));
+    }
+
+    [Fact]
+    public async Task ChangingAPanel_UpdatesTheActiveLayout()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+
+        workspace.Panels.ColorGroup.IsOpen = false;
+
+        var painting = h.Settings.Current.Layouts[LayoutLibrary.Painting];
+        Assert.True(painting.Panels.Collapsed[PanelRegionView.ColorPanelId]);
+        Assert.Same(h.Settings.Current.PanelLayout, painting.Panels);
+    }
+
+    [Fact]
+    public async Task FoldingIntoIcons_UpdatesTheActiveLayout_ButCanvasOnlyDoesNot()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+
+        workspace.ScreenMode = EditorScreenMode.PanelsAsIcons;
+
+        Assert.True(h.Settings.Current.Layouts[LayoutLibrary.Painting].IconStrip);
+
+        workspace.ScreenMode = EditorScreenMode.CanvasOnly;
+
+        Assert.True(h.Settings.Current.Layouts[LayoutLibrary.Painting].IconStrip);
+    }
+
+    [Fact]
+    public async Task ResettingTheActiveLayout_PutsItsShippedArrangementBackOnScreen()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        workspace.ApplyLayout(LayoutLibrary.Retouch);
+        workspace.Panels.ColorGroup.IsOpen = true;
+        Assert.True(h.Settings.Current.Layouts.ContainsKey(LayoutLibrary.Retouch));
+
+        workspace.ResetLayout(LayoutLibrary.Retouch);
+
+        Assert.False(h.Settings.Current.Layouts.ContainsKey(LayoutLibrary.Retouch));
+        Assert.False(workspace.Panels.ColorGroup.IsOpen);
+    }
+
+    [Fact]
+    public async Task AnOwnLayout_IsSaved_Reapplied_AndDeletedBackToPainting()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        workspace.Panels.AdjustmentsGroup.IsOpen = false;
+
+        workspace.SaveLayoutAs("Mine");
+
+        Assert.Equal("Mine", h.Settings.Current.ActiveLayout);
+
+        workspace.ApplyLayout(LayoutLibrary.Retouch);
+        workspace.ApplyLayout("Mine");
+
+        Assert.False(workspace.Panels.AdjustmentsGroup.IsOpen);
+        Assert.Equal(["Mine"], workspace.Layouts.UserNames);
+
+        workspace.DeleteLayout("Mine");
+
+        Assert.Empty(workspace.Layouts.UserNames);
+        Assert.Equal(LayoutLibrary.Painting, h.Settings.Current.ActiveLayout);
+    }
+
+    [Fact]
+    public async Task WithNoFeatures_TheLayoutCommandsStillRun()
+    {
+        await using var h = new EditorTestHost(features: EditorFeatures.None);
+        var workspace = h.AddWorkspace();
+
+        Assert.True(workspace.TryHandleKey(KeyChord.Parse("Alt+3")));
+
+        Assert.Equal(LayoutLibrary.Develop, h.Settings.Current.ActiveLayout);
+        Assert.False(workspace.Panels.Pane.Visible);
+    }
+}

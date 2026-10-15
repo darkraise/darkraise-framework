@@ -94,7 +94,11 @@ internal static class EditorFeatureMap
             or CommandId.OpenLogFolder
             or CommandId.ShowAbout
             or CommandId.CycleScreenMode
-            or CommandId.TogglePanels => true,
+            or CommandId.TogglePanels
+            or CommandId.ApplyLayout1
+            or CommandId.ApplyLayout2
+            or CommandId.ApplyLayout3
+            or CommandId.ApplyLayout4 => true,
 
             CommandId.ToolMarquee => features.HasFlag(EditorFeatures.Marquee),
             CommandId.ToolLasso => features.HasFlag(EditorFeatures.Lasso),

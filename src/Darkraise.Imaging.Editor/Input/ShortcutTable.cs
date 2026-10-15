@@ -89,5 +89,10 @@ public static class ShortcutTable
         K("Ctrl+G", CommandId.GroupLayers, ShortcutScope.Global),
         K("Ctrl+Shift+G", CommandId.UngroupLayers, ShortcutScope.Global),
         K("Ctrl+Shift+N", CommandId.NewLayer, ShortcutScope.Global),
+        // Spec §5.4's layouts. Global, so a layout can be put on screen from Develop too.
+        K("Alt+1", CommandId.ApplyLayout1, ShortcutScope.Global),
+        K("Alt+2", CommandId.ApplyLayout2, ShortcutScope.Global),
+        K("Alt+3", CommandId.ApplyLayout3, ShortcutScope.Global),
+        K("Alt+4", CommandId.ApplyLayout4, ShortcutScope.Global),
     ];
 }

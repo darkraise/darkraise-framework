@@ -90,6 +90,10 @@ internal static class FeatureExpectations
         CommandId.ShowAbout,
         CommandId.CycleScreenMode,
         CommandId.TogglePanels,
+        CommandId.ApplyLayout1,
+        CommandId.ApplyLayout2,
+        CommandId.ApplyLayout3,
+        CommandId.ApplyLayout4,
     ];
 
     // In the enum and the map, registered by no workspace: the host registers Preferences, and nothing

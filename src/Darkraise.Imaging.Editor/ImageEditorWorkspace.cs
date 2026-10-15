@@ -57,6 +57,7 @@ public sealed class ImageEditorWorkspace : IDisposable
     private readonly InpaintRunner? _inpaints;
     private readonly QuickMaskToggle? _quickMask;
     private readonly Action _teardown;
+    private readonly Action<string> _applyLayout;
     private readonly DevelopCommandRegistrar? _developCommands;
     private readonly DevelopSessionCoordinator? _developSessions;
     private ContainerControl? _view;
@@ -525,11 +526,14 @@ public sealed class ImageEditorWorkspace : IDisposable
             // Widths are doubles and DockPane.Extent is an int — the type seam PanelLayoutController's own
             // doc comment records. Clamped on the way in because settings.json is a user-editable file and
             // DockPane's Extent setter does not clamp; only its resize grip does.
-            panels.Pane.Extent = Math.Clamp(
-                (int)Math.Round(panelLayout.WidthOrDefault(PanelRegionView.RegionId, PanelRegionView.DefaultExtentPx)),
-                panels.Pane.MinExtent,
-                panels.Pane.MaxExtent
-            );
+            int SavedPaneExtent() =>
+                Math.Clamp(
+                    (int)Math.Round(panelLayout.WidthOrDefault(PanelRegionView.RegionId, PanelRegionView.DefaultExtentPx)),
+                    panels.Pane.MinExtent,
+                    panels.Pane.MaxExtent
+                );
+
+            panels.Pane.Extent = SavedPaneExtent();
             panels.Pane.IsOpen = !panelLayout.IsCollapsed(PanelRegionView.RegionId);
             // The saved order, collapse states, the shared group's tab and each panel's visibility (FR-UI-08, spec
             // §5.3), from the one settings record. ApplyViewMode re-asserts the Develop group's IsOpen on every entry,
@@ -546,6 +550,66 @@ public sealed class ImageEditorWorkspace : IDisposable
             panels.ColumnChanged += SyncIconStrip;
             var iconStripAttachment = new Attachment(() => panels.ColumnChanged -= SyncIconStrip);
             undo.Push(iconStripAttachment.Dispose);
+
+            // Spec §5.4's saved layouts. Applying one writes its arrangement over the column's settings and puts the live
+            // column in step from them. Capture is silenced while that happens, and the record it ends on becomes the
+            // baseline, so applying never reads as a change to write back.
+            var layouts = new LayoutLibrary(host.Settings);
+            bool applyingLayout = false;
+            var capturedPanelLayout = host.Settings.Current.PanelLayout;
+
+            void PutLayoutOnScreen(string name)
+            {
+                applyingLayout = true;
+                try
+                {
+                    var layout = layouts.Activate(name);
+                    panelLayout.Arrange(panels);
+                    panels.Pane.Extent = SavedPaneExtent();
+                    panels.Pane.IsOpen = !panelLayout.IsCollapsed(PanelRegionView.RegionId);
+                    ScreenMode =
+                        layout.IconStrip ? EditorScreenMode.PanelsAsIcons
+                        : ScreenMode == EditorScreenMode.PanelsAsIcons ? EditorScreenMode.Standard
+                        : ScreenMode;
+                }
+                finally
+                {
+                    applyingLayout = false;
+                }
+                capturedPanelLayout = host.Settings.Current.PanelLayout;
+                host.PerformLayout();
+                RefreshAvailability();
+            }
+
+            // Icon mode is part of a layout; canvas-only is a moment, not an arrangement, so entering it captures nothing.
+            void OnScreenModeChangedForLayouts(object? sender, EventArgs e)
+            {
+                if (!applyingLayout && ScreenMode != EditorScreenMode.CanvasOnly)
+                    layouts.CaptureActive(ScreenMode == EditorScreenMode.PanelsAsIcons);
+            }
+            ScreenModeChanged += OnScreenModeChangedForLayouts;
+            var layoutAttachment = new Attachment(() => ScreenModeChanged -= OnScreenModeChangedForLayouts);
+            undo.Push(layoutAttachment.Dispose);
+
+            CommandId[] layoutCommands =
+            [
+                CommandId.ApplyLayout1,
+                CommandId.ApplyLayout2,
+                CommandId.ApplyLayout3,
+                CommandId.ApplyLayout4,
+            ];
+            for (int i = 0; i < layoutCommands.Length; i++)
+            {
+                string name = LayoutLibrary.BuiltInNames[i];
+                commands.Register(
+                    layoutCommands[i],
+                    () =>
+                    {
+                        PutLayoutOnScreen(name);
+                        return Task.CompletedTask;
+                    }
+                );
+            }
 
             // A panel is on screen only when BOTH the region and its own group are open — both groups live in
             // ONE DockPane, so a closed pane hides an expanded group just as thoroughly as collapsing it
@@ -1447,6 +1511,16 @@ public sealed class ImageEditorWorkspace : IDisposable
                 // dialog can never disagree about what is on" — true only once this exists, and v0.17's
                 // on-screen check measured the disagreement: hiding the rulers from the dialog moved zero
                 // pixels.
+                // Spec §5.4: a change to the column while a layout is active is that layout's change. Every panel change
+                // reaches the settings through PanelLayoutController, so a new PanelLayout record is the signal; the
+                // capture itself writes only Layouts, so it does not come back through here as a change.
+                var panelLayoutNow = host.Settings.Current.PanelLayout;
+                if (!applyingLayout && !ReferenceEquals(panelLayoutNow, capturedPanelLayout))
+                {
+                    capturedPanelLayout = panelLayoutNow;
+                    layouts.CaptureActive(ScreenMode == EditorScreenMode.PanelsAsIcons);
+                }
+
                 var view = host.Settings.Current.View;
                 if (!ReferenceEquals(view, appliedView))
                 {
@@ -1914,6 +1988,8 @@ public sealed class ImageEditorWorkspace : IDisposable
             Options = toolOptions;
             Panels = panels;
             IconStrip = iconStrip;
+            Layouts = layouts;
+            _applyLayout = PutLayoutOnScreen;
             Tools = tools;
             _quickMask = quickMaskToggle;
             SelectionCommands = selectionCommands;
@@ -1942,6 +2018,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 panelLayoutAttachment.Dispose();
                 iconStripAttachment.Dispose();
                 iconStrip.Dispose();
+                layoutAttachment.Dispose();
                 toolOptionsAttachment.Dispose();
                 rail.Subscription.Dispose();
                 railViewAttachment.Dispose();
@@ -2049,6 +2126,36 @@ public sealed class ImageEditorWorkspace : IDisposable
             _panelsHidden = value;
             ApplyChrome();
         }
+    }
+
+    /// <summary>The saved panel layouts (spec §5.4) over the host's settings.</summary>
+    public LayoutLibrary Layouts { get; }
+
+    /// <summary>Puts a layout on screen — order, collapse, tab, visibility, width and icon mode — and makes it active.</summary>
+    public void ApplyLayout(string name) => _applyLayout(name);
+
+    /// <summary>Saves the column and icon mode as they are under a new name, which becomes the active layout.</summary>
+    public void SaveLayoutAs(string name)
+    {
+        Layouts.SaveCurrentAs(name, ScreenMode == EditorScreenMode.PanelsAsIcons);
+        RefreshAvailability();
+    }
+
+    /// <summary>Puts a built-in back as it shipped; when it is the active one, its shipped arrangement goes on screen.</summary>
+    public void ResetLayout(string name)
+    {
+        Layouts.Reset(name);
+        if (Layouts.Active == name)
+            ApplyLayout(name);
+    }
+
+    /// <summary>Deletes one of the person's own layouts; deleting the active one puts Painting on screen.</summary>
+    public void DeleteLayout(string name)
+    {
+        if (Layouts.Delete(name))
+            ApplyLayout(LayoutLibrary.Painting);
+        else
+            RefreshAvailability();
     }
 
     /// <summary>Raised after <see cref="ScreenMode"/> changes.</summary>
