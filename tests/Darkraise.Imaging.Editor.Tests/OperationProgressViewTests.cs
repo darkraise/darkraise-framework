@@ -187,4 +187,28 @@ public sealed class OperationProgressViewTests
 
         Assert.False(cell.Visible);
     }
+
+    [Fact]
+    public void TheLine_RunsFromTheTopLeftCorner_AndTheCapsuleSitsBelowIt()
+    {
+        Assert.Equal((0f, 0f, 250f, (float)EditorMetrics.ProgressLine), OperationProgressOverlay.LineRect(0.25, 1000));
+        Assert.Equal((0f, 0f, 1000f, (float)EditorMetrics.ProgressLine), OperationProgressOverlay.LineRect(null, 1000));
+        Assert.True(new OperationProgressOverlay(NewTracker()).Padding.Top >= EditorMetrics.ProgressLine);
+    }
+
+    [Fact]
+    public void AStoppedSource_NoLongerHearsTheTrackerOrItsOperation()
+    {
+        var tracker = NewTracker();
+        var source = new OperationProgressSource(tracker);
+        using var first = tracker.Begin("Open", cancel: null, longRunning: true);
+        int raised = 0;
+        source.Changed += () => raised++;
+        source.Stop();
+        first.Report(new OperationProgress(0.5, "Reading"));
+        using var second = tracker.Begin("Export", cancel: null, longRunning: true);
+
+        Assert.Equal(0, raised);
+        Assert.Null(source.Current);
+    }
 }
