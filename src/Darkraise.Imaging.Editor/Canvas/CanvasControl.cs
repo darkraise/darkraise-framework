@@ -10,6 +10,7 @@ using Darkraise.Imaging.Viewports;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 namespace Darkraise.Imaging.Editor.Canvas;
 
@@ -23,13 +24,19 @@ using Color = Darkraise.Win32UI.Graphics.Color;
 /// </summary>
 public sealed partial class CanvasControl : Control, IFrameTickable
 {
-    private const int CheckerSquarePhysicalPx = 8; // metrics-exempt: device pixels of the checker pattern, not a layout size
-
     /// <summary>Above this the blit switches to nearest-neighbor so magnified pixels stay crisp.</summary>
     private const double CrispAboveScale = 4.0;
 
-    private static readonly Color CheckerLight = new(0x60, 0x60, 0x60);
-    private static readonly Color CheckerDark = new(0x4C, 0x4C, 0x4C);
+    /// <summary>Above 800 % a document pixel is big enough for a grid between pixels to help rather than clutter (spec §7.1).</summary>
+    private const double PixelGridAboveScale = 8.0;
+
+    /// <summary>
+    /// The pixel grid's ink: mid grey at a quarter opacity, which darkens light pixels and lightens dark ones, so the
+    /// grid shows over any picture without a hue of its own.
+    /// </summary>
+    private static readonly Color PixelGridInk = new(0x80, 0x80, 0x80, 0x40);
+
+    private static readonly ViewSettings DefaultViewOptions = new();
 
     /// <summary>
     /// Grid ink, alpha-blended so the picture reads through it. A grid is a measure laid over the work,
@@ -185,6 +192,12 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// cached, so it cannot latch on after compare goes back off.
     /// </summary>
     public Func<string?>? CompareBadge { get; set; }
+
+    /// <summary>
+    /// The view settings the canvas paints from — surround, checker size, pixel grid (spec §7.1) — read per paint, like
+    /// <see cref="Grid"/>. Null paints the defaults.
+    /// </summary>
+    public Func<ViewSettings>? ViewOptions { get; set; }
 
     /// <summary>
     /// D120: hides the selection outline and the guides, and stops a guide drag from starting, for as
@@ -869,7 +882,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
 
     protected override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
-        PaintCheckerboard(ctx, contentArea);
+        PaintBackdrop(ctx, contentArea);
 
         if (_workspace is not { } workspace)
             return;
@@ -987,17 +1000,22 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     {
         // No early return on a null tool any more: the ants must paint with no tool selected, and with
         // the Hand or Zoom tool, neither of which draws anything of its own.
+        var options = ViewOptions?.Invoke() ?? DefaultViewOptions;
+        bool pixelGrid = _workspace is not null && options.PixelGrid && CurrentView.Scale > PixelGridAboveScale;
         bool ants = !SuppressDocumentChrome && ExtrasVisible && _ants.HasGeometry;
         bool guides = !SuppressDocumentChrome && _workspace is not null && Guides is { } layer && layer.Visible();
         var grid = _workspace is not null ? Grid?.Invoke() : null;
         bool showGrid = grid is { Visible: true };
         string? badge = _workspace is not null ? CompareBadge?.Invoke() : null;
-        if (!ants && !guides && !showGrid && badge is null && Driver is null)
+        if (!pixelGrid && !ants && !guides && !showGrid && badge is null && Driver is null)
             return;
 
         var state = ctx.SaveState();
         ctx.SetClip(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height);
         ctx.Translate(contentArea.X, contentArea.Y);
+        // The pixel grid first: the finest measure, under the ants, the document grid, the guides and the tool chrome.
+        if (pixelGrid)
+            PaintPixelGrid(ctx);
         if (ants)
             PaintAnts(ctx);
         // Grid under guides under tool chrome, all over the picture: the grid is the background measure,
@@ -1020,6 +1038,8 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     // pass drives, the way LayersTreeView.PaintForTest reaches OnPaintContent.
 
     internal void PaintForegroundForTest(IDrawingContext ctx, Rectangle contentArea) => OnPaintForeground(ctx, contentArea);
+
+    internal void PaintContentForTest(IDrawingContext ctx, Rectangle contentArea) => OnPaintContent(ctx, contentArea);
 
     /// <summary>
     /// The grid, in DOCUMENT pixels, so it scrolls and zooms with the picture. Cell edges are drawn a
@@ -1052,6 +1072,43 @@ public sealed partial class CanvasControl : Control, IFrameTickable
             ctx.DrawLine(0, y, widthDip, y, line.IsMajor ? GridMajorInk : GridMinorInk);
         }
     }
+
+    /// <summary>
+    /// Spec §7.1: a one-device-pixel line on every document pixel boundary in view, filled rather than stroked and
+    /// rounded to a whole device pixel, so no line straddles two.
+    /// </summary>
+    private void PaintPixelGrid(IDrawingContext ctx)
+    {
+        if (_workspace is not { } workspace)
+            return;
+        var size = PhysicalSize;
+        if (size.Width <= 0 || size.Height <= 0)
+            return;
+        var view = CurrentView;
+        var document = workspace.Surface.CanvasSize;
+        double dpi = DpiScale;
+        float line = (float)(1.0 / dpi);
+        var first = view.ScreenToDocument(new PointD(0, 0));
+        var last = view.ScreenToDocument(new PointD(size.Width, size.Height));
+        int left = Math.Max(0, (int)Math.Floor(first.X));
+        int right = Math.Min(document.Width, (int)Math.Ceiling(last.X));
+        int top = Math.Max(0, (int)Math.Floor(first.Y));
+        int bottom = Math.Min(document.Height, (int)Math.Ceiling(last.Y));
+        if (right <= left || bottom <= top)
+            return;
+
+        float x0 = SnapToDevice(view.DocumentToScreen(new PointD(left, 0)).X, dpi);
+        float x1 = SnapToDevice(view.DocumentToScreen(new PointD(right, 0)).X, dpi);
+        float y0 = SnapToDevice(view.DocumentToScreen(new PointD(0, top)).Y, dpi);
+        float y1 = SnapToDevice(view.DocumentToScreen(new PointD(0, bottom)).Y, dpi);
+        for (int x = left; x <= right; x++)
+            ctx.FillRectangle(SnapToDevice(view.DocumentToScreen(new PointD(x, 0)).X, dpi), y0, line, y1 - y0, PixelGridInk);
+        for (int y = top; y <= bottom; y++)
+            ctx.FillRectangle(x0, SnapToDevice(view.DocumentToScreen(new PointD(0, y)).Y, dpi), x1 - x0, line, PixelGridInk);
+    }
+
+    /// <summary>A physical coordinate rounded to a whole device pixel, in DIPs.</summary>
+    private static float SnapToDevice(double physical, double dpi) => (float)(Math.Round(physical) / dpi);
 
     /// <summary>
     /// Cyan, one device pixel wide, spanning the whole surface. Painted from
@@ -1358,30 +1415,106 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         return rows;
     }
 
-    private void PaintCheckerboard(IDrawingContext ctx, Rectangle area)
+    /// <summary>
+    /// Spec §7.1: the surround fills the viewport, then the checkerboard fills the document rectangle only; the frame
+    /// blitted over it shows the checkerboard through transparent pixels. The squares stay anchored to the control,
+    /// not the document, so the pattern does not swim as the picture pans.
+    /// </summary>
+    private void PaintBackdrop(IDrawingContext ctx, Rectangle area)
     {
         if (area.Width <= 0 || area.Height <= 0)
             return;
+        var options = ViewOptions?.Invoke() ?? DefaultViewOptions;
+        ctx.FillRectangle(area.X, area.Y, area.Width, area.Height, SurroundColor(options, Tokens));
+        if (DocumentRect(area) is not { } document)
+            return;
+        var (baseTone, alternate) = CheckerColors(Tokens);
+        PaintCheckerboard(ctx, area, document, CheckerSquarePx(options.CheckerSize) / DpiScale, baseTone, alternate);
+    }
 
-        ctx.FillRectangle(area.X, area.Y, area.Width, area.Height, CheckerLight);
+    /// <summary>
+    /// The document's rectangle in DIPs, clipped to <paramref name="area"/>; null with no document or none of it in
+    /// view. From the current view, which is where the pan offset puts the bitmap.
+    /// </summary>
+    private (float X, float Y, float Width, float Height)? DocumentRect(Rectangle area)
+    {
+        if (_workspace is not { } workspace)
+            return null;
+        var view = workspace.View;
+        var size = workspace.Surface.CanvasSize;
+        double dpi = DpiScale;
+        var topLeft = view.DocumentToScreen(new PointD(0, 0));
+        var bottomRight = view.DocumentToScreen(new PointD(size.Width, size.Height));
+        float left = MathF.Max(area.X, area.X + (float)(topLeft.X / dpi));
+        float top = MathF.Max(area.Y, area.Y + (float)(topLeft.Y / dpi));
+        float right = MathF.Min(area.X + area.Width, area.X + (float)(bottomRight.X / dpi));
+        float bottom = MathF.Min(area.Y + area.Height, area.Y + (float)(bottomRight.Y / dpi));
+        return right > left && bottom > top ? (left, top, right - left, bottom - top) : null;
+    }
 
-        // Anchored to the control, not the document, so the pattern does not swim as the image pans.
-        var square = CheckerSquarePhysicalPx / DpiScale;
-        float right = area.X + area.Width;
-        float bottom = area.Y + area.Height;
-        var rows = (int)MathF.Ceiling(area.Height / square);
-        var columns = (int)MathF.Ceiling(area.Width / square);
-        for (var row = 0; row < rows; row++)
+    private static void PaintCheckerboard(
+        IDrawingContext ctx,
+        Rectangle area,
+        (float X, float Y, float Width, float Height) document,
+        float square,
+        Color baseTone,
+        Color alternate
+    )
+    {
+        ctx.FillRectangle(document.X, document.Y, document.Width, document.Height, baseTone);
+        float right = document.X + document.Width;
+        float bottom = document.Y + document.Height;
+        int firstRow = (int)MathF.Floor((document.Y - area.Y) / square);
+        int lastRow = (int)MathF.Ceiling((bottom - area.Y) / square);
+        int firstColumn = (int)MathF.Floor((document.X - area.X) / square);
+        int lastColumn = (int)MathF.Ceiling((right - area.X) / square);
+        for (int row = firstRow; row < lastRow; row++)
         {
-            var y = area.Y + (row * square);
-            var h = MathF.Min(square, bottom - y);
-            for (var column = row & 1; column < columns; column += 2)
+            float squareTop = area.Y + (row * square);
+            float y = MathF.Max(squareTop, document.Y);
+            float h = MathF.Min(squareTop + square, bottom) - y;
+            if (h <= 0)
+                continue;
+            for (int column = firstColumn; column < lastColumn; column++)
             {
-                var x = area.X + (column * square);
-                ctx.FillRectangle(x, y, MathF.Min(square, right - x), h, CheckerDark);
+                // Where row and column agree in parity: the pattern the canvas has always painted.
+                if (((row + column) & 1) != 0)
+                    continue;
+                float squareLeft = area.X + (column * square);
+                float x = MathF.Max(squareLeft, document.X);
+                float w = MathF.Min(squareLeft + square, right) - x;
+                if (w > 0)
+                    ctx.FillRectangle(x, y, w, h, alternate);
             }
         }
     }
+
+    /// <summary>The surround for a setting (spec §7.1); Follow theme is the theme's sunken surface.</summary>
+    internal static Color SurroundColor(ViewSettings view, ThemeTokens tokens) =>
+        view.Surround switch
+        {
+            CanvasSurround.Black => new Color(0x00, 0x00, 0x00),
+            CanvasSurround.DarkGrey => new Color(0x28, 0x28, 0x28),
+            CanvasSurround.MediumGrey => new Color(0x80, 0x80, 0x80),
+            CanvasSurround.LightGrey => new Color(0xC8, 0xC8, 0xC8),
+            CanvasSurround.Custom => new Color(view.CustomSurroundR, view.CustomSurroundG, view.CustomSurroundB),
+            _ => tokens.SurfaceSunken,
+        };
+
+    /// <summary>
+    /// The checkerboard's two tones (spec §7.1): two adjacent surface steps of the theme, so its squares are dark in a
+    /// dark theme and light in a light one, and never louder than the chrome around them.
+    /// </summary>
+    internal static (Color Base, Color Alternate) CheckerColors(ThemeTokens tokens) => (tokens.Surface3, tokens.Surface2);
+
+    /// <summary>The checker square's side in device pixels (spec §7.1).</summary>
+    internal static int CheckerSquarePx(CheckerSize size) =>
+        size switch
+        {
+            CheckerSize.Small => 4,
+            CheckerSize.Large => 16,
+            _ => 8,
+        };
 
     private void Release()
     {
