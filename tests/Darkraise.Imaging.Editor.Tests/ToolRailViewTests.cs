@@ -311,6 +311,7 @@ public class ToolRailViewTests
         var rail = ToolRailView.Build(manager);
         manager.Select(ToolId.Eraser);
         var eraser = rail.Slots["E"];
+        eraser.Y = 200;
         var ctx = new RecordingDrawingContext();
 
         ToolRailView.PaintColumnForegroundForTest(rail, ctx);
@@ -320,6 +321,7 @@ public class ToolRailViewTests
         Assert.Equal((float)EditorMetrics.RailAccentBarWidth, bar.W);
         Assert.Equal((float)EditorMetrics.RailAccentBarLength, bar.H);
         Assert.Equal(eraser.Y + (eraser.Height - EditorMetrics.RailAccentBarLength) / 2f, bar.Y);
+        Assert.Equal(208f, bar.Y);
     }
 
     [Fact]
@@ -405,6 +407,7 @@ public class ToolRailViewTests
     [Fact]
     public void HoldingASlot_OpensTheFlyoutAt400ms_AndTheReleaseSelectsNothing()
     {
+        Assert.Equal(400f, ToolRailView.LongPressMs);
         var (manager, rail, opened) = RailWithFlyouts();
 
         ToolRailView.PressSlotForTest(rail, "L");
