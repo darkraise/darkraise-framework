@@ -230,4 +230,24 @@ public sealed class HistogramPainterTests
         Assert.True(green.G > green.R && green.G > green.B);
         Assert.True(yellow.R > yellow.B && yellow.G > yellow.B);
     }
+
+    [Fact]
+    public void MergeBins_SumsNeighbouringBinsIntoTheRequestedColumns()
+    {
+        var source = new int[256];
+        source[0] = 1;
+        source[1] = 2;
+        source[127] = 4;
+        source[128] = 8;
+        source[255] = 16;
+        var target = new int[256];
+
+        HistogramPainter.MergeBins(source, target, 128);
+
+        Assert.Equal(3, target[0]);
+        Assert.Equal(4, target[63]);
+        Assert.Equal(8, target[64]);
+        Assert.Equal(16, target[127]);
+        Assert.Equal(source.Sum(), target.Take(128).Sum());
+    }
 }
