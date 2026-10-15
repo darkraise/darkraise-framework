@@ -246,17 +246,23 @@ public sealed partial class CanvasControl : Control, IFrameTickable
 
     private int Dip(int physical) => (int)MathF.Round(physical / DpiScale);
 
+    /// <summary>The side-by-side pane the current press landed in; a drag keeps its pane across the gutter.</summary>
+    private bool? _pressInRightPane;
+
     /// <summary>
     /// A control-local x as the viewport sees it. Only side by side moves anything: the right pane is the viewport,
     /// and the left pane shows the same document region, so a press there lands on the same document point.
+    /// A press latches its pane, and the moves and release of that drag keep it.
     /// </summary>
-    private int ToViewportX(int x)
+    private int ToViewportX(int x, bool press = false)
     {
         var geometry = CompareGeometry;
         if (geometry.View != DevelopCompareView.SideBySide)
             return x;
         int offset = Dip(geometry.ViewportOffset);
-        return x >= offset ? x - offset : x;
+        if (press)
+            _pressInRightPane = x >= offset;
+        return (_pressInRightPane ?? x >= offset) ? x - offset : x;
     }
 
     private Rectangle ViewportArea(Rectangle contentArea, CompareLayout geometry)
@@ -589,6 +595,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         // next mouse-up, at a position measured against a view that document never had.
         _guideDragging = false;
         _dividerDragging = false;
+        _pressInRightPane = null;
         Guides?.Cancel();
         RefreshCursor();
     }
@@ -652,7 +659,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
 
     internal void HandleMouseDown(MouseButton button, int x, int y)
     {
-        x = ToViewportX(x);
+        x = ToViewportX(x, press: true);
         SyncInput();
         // Focus follows the click so the Space key-up lands here rather than on the menu bar.
         TakeFocus();
@@ -695,6 +702,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     internal void HandleMouseUp(MouseButton button, int x, int y)
     {
         x = ToViewportX(x);
+        _pressInRightPane = null;
         SyncInput();
         if (_dividerDragging && button == MouseButton.Left)
         {
@@ -761,7 +769,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// </summary>
     internal void HandleMouseDoubleClick(MouseButton button, int x, int y)
     {
-        x = ToViewportX(x);
+        x = ToViewportX(x, press: true);
         SyncInput();
         Apply(_input.MouseDown(CurrentView, button, x, y, Modifiers.Current, clickCount: 2));
     }
@@ -896,6 +904,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         // wherever the pointer happened to be at the next press.
         _guideDragging = false;
         _dividerDragging = false;
+        _pressInRightPane = null;
         Guides?.Cancel();
         ReleaseCaptureIfHeld();
         RefreshCursor();

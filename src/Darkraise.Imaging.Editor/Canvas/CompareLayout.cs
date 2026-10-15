@@ -61,7 +61,10 @@ internal static class ComparePainter
     private const float BadgeRadius = 4f;
     private const float GripRadius = 7f;
 
-    /// <param name="showAfter">False while backslash shows Before over the whole canvas: no side is the edit then.</param>
+    /// <param name="showAfter">
+    /// False while backslash shows Before over the whole canvas: no side is the edit then. The canvas's own Before
+    /// caption labels the split's viewport, so the split draws no badge; side by side keeps its left pane's badge.
+    /// </param>
     public static void PaintChrome(IDrawingContext ctx, Rectangle area, CompareLayout layout, float dpiScale, bool showAfter)
     {
         ArgumentNullException.ThrowIfNull(ctx);
@@ -87,9 +90,11 @@ internal static class ComparePainter
                 EditorMetrics.ReadoutText,
                 1f
             );
-            PaintBadge(ctx, BeforeText, area.X + BadgeMargin, top, alignRight: false);
             if (showAfter)
+            {
+                PaintBadge(ctx, BeforeText, area.X + BadgeMargin, top, alignRight: false);
                 PaintBadge(ctx, AfterText, area.Right - BadgeMargin, top, alignRight: true);
+            }
             return;
         }
         if (layout.View != DevelopCompareView.SideBySide)
