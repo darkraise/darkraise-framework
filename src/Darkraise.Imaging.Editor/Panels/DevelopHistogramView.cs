@@ -12,8 +12,8 @@ using Color = Darkraise.Win32UI.Graphics.Color;
 /// <summary>
 /// The Develop panel's histogram (spec §6.5): the view's RGB histogram from the canvas's frame analysis
 /// (§6.1), a clipping triangle at each top corner that lights when the view clips at that end, with the
-/// clipped share beside it, and an info row (size and bit depth). Display only; the triangles become
-/// overlay switches with the clipping display (§7.4).
+/// clipped share beside it, and an info row (size and bit depth). Either triangle is the clipping overlay's
+/// switch (§7.4): a press raises <see cref="TriangleClicked"/>.
 /// </summary>
 internal sealed class DevelopHistogramView : Control
 {
@@ -33,6 +33,7 @@ internal sealed class DevelopHistogramView : Control
     private bool _hasAnalysis;
     private ClippingStats? _clipping;
     private string _info = "";
+    private bool _overlayOn;
 
     public DevelopHistogramView() => Height = EditorMetrics.DevelopHistogramH + EditorMetrics.StatusHeight;
 
@@ -71,6 +72,35 @@ internal sealed class DevelopHistogramView : Control
         }
     }
 
+    /// <summary>Raised when a press lands on either corner triangle: the clipping overlay's switch (spec §7.4).</summary>
+    public event Action? TriangleClicked;
+
+    /// <summary>Whether the clipping overlay is on. Both corners sit on a selection plate while it is, lit or not.</summary>
+    public bool OverlayOn
+    {
+        get => _overlayOn;
+        set
+        {
+            if (_overlayOn == value)
+                return;
+            _overlayOn = value;
+            Invalidate();
+        }
+    }
+
+    internal void PressForTest(int x, int y) => OnMouseDown(MouseButton.Left, x, y);
+
+    protected override void OnMouseDown(MouseButton button, int x, int y)
+    {
+        base.OnMouseDown(button, x, y);
+        if (button == MouseButton.Left && OnTriangle(x, y))
+            TriangleClicked?.Invoke();
+    }
+
+    // A corner square one small icon button wide, so the 8 px triangle is not a pixel hunt.
+    private bool OnTriangle(int x, int y) =>
+        y < EditorMetrics.SmallIconButton && (x < EditorMetrics.SmallIconButton || x >= Width - EditorMetrics.SmallIconButton);
+
     internal bool ShadowsClipped => ShadowShare > 0;
 
     internal bool HighlightsClipped => HighlightShare > 0;
@@ -102,8 +132,15 @@ internal sealed class DevelopHistogramView : Control
         float left = area.X + inset,
             right = area.X + area.Width - inset,
             top = area.Y + inset;
-        PaintTriangle(ctx, left, top, side, side, ShadowsClipped);
-        PaintTriangle(ctx, right, top, -side, side, HighlightsClipped);
+        if (_overlayOn)
+        {
+            float plate = side + (inset * 2);
+            ctx.FillRoundedRect(left - inset, top - inset, plate, plate, tokens.RadiusSm, tokens.SelectionFill);
+            ctx.FillRoundedRect(right - side - inset, top - inset, plate, plate, tokens.RadiusSm, tokens.SelectionFill);
+        }
+        // Lit in the overlay's own ink, so a lit triangle names the colour the canvas paints.
+        PaintTriangle(ctx, left, top, side, side, ShadowsClipped ? ClippingPixels.LowInk : null);
+        PaintTriangle(ctx, right, top, -side, side, HighlightsClipped ? ClippingPixels.HighInk : null);
         float labelW = area.Width / 3f;
         if (ShadowPercentText is { } shadows)
             ThemeRenderer.DrawText(
@@ -175,11 +212,10 @@ internal sealed class DevelopHistogramView : Control
     }
 
     /// <summary>A right triangle in a corner: its right angle at (<paramref name="x"/>, <paramref name="y"/>),
-    /// its legs running <paramref name="dx"/> across and <paramref name="dy"/> down.</summary>
-    private static void PaintTriangle(IDrawingContext ctx, float x, float y, float dx, float dy, bool lit)
+    /// its legs running <paramref name="dx"/> across and <paramref name="dy"/> down; dim unless <paramref name="litInk"/> is given.</summary>
+    private static void PaintTriangle(IDrawingContext ctx, float x, float y, float dx, float dy, Color? litInk)
     {
-        var tokens = Tokens;
-        Color color = lit ? tokens.Foreground : tokens.ForegroundSubtle;
+        Color color = litInk ?? Tokens.ForegroundSubtle;
         using var path = ctx.CreatePath();
         path.MoveTo(x, y);
         path.LineTo(x + dx, y);
