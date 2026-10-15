@@ -52,6 +52,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     private readonly AntsModel _ants = new();
     private EditorDocument? _workspace;
     private ViewportFramePump? _pump;
+    private CompareCapture? _compareCapture;
     private readonly Dictionary<object, FrameAnalysisRequest> _analysisRequests = new(ReferenceEqualityComparer.Instance);
     private FrameAnalysisRequest _analysis;
     private RetainedBitmap? _bitmap;
@@ -194,6 +195,20 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// cached, so it cannot latch on after compare goes back off.
     /// </summary>
     public Func<string?>? CompareBadge { get; set; }
+
+    /// <summary>
+    /// The Develop session's before-frame capture while a session is on screen, else null (spec §6.5). Set and
+    /// cleared by <see cref="DevelopSessionCoordinator"/> beside <see cref="CompareBadge"/>. Every frame passes
+    /// through it before it is presented, and every re-spec tells it the after side moved.
+    ///
+    /// <para>Assigning it repaints nothing: the coordinator clears it on its way to ending a session, where an early
+    /// repaint would show a stale picture under chrome that has already gone (see its <c>DetachPanel</c>).</para>
+    /// </summary>
+    internal CompareCapture? CompareCapture
+    {
+        get => _compareCapture;
+        set => _compareCapture = value;
+    }
 
     /// <summary>
     /// The view settings the canvas paints from — surround, checker size, pixel grid (spec §7.1) — read per paint, like
@@ -1463,7 +1478,11 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         Invalidate();
     }
 
-    protected override void OnDisposing() => Release();
+    protected override void OnDisposing()
+    {
+        _compareCapture = null;
+        Release();
+    }
 
     /// <summary>
     /// Creates the frame source on first call and re-specs it afterwards, at this control's current
@@ -1492,6 +1511,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         var frames = workspace.EnsureFrames(size, MonitorProfileId.Default);
         _framePx = workspace.View.ToViewportSpec(size, MonitorProfileId.Default).OutputPixels;
         _specView = workspace.View;
+        _compareCapture?.Invalidate();
         _pump ??= new ViewportFramePump(frames, ApplyFrame, _post) { Analysis = _analysis };
     }
 
@@ -1506,6 +1526,15 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         // current selection. Syncing after those returns would leave the ants a frame behind whenever
         // an upload was skipped.
         SyncAnts(payload.Selection);
+
+        // A withheld frame is the before picture, or may be: it is neither uploaded nor published, and it does not
+        // promote _renderedView, since the bitmap still holds the after picture the pan offset is measured from. Its
+        // measurement describes the before picture, so it goes back to the pool rather than into LatestAnalysis.
+        if (_compareCapture is { } capture && capture.Withhold(payload, _framePx, _specView))
+        {
+            DropAnalysis(analysis);
+            return;
+        }
 
         if (_bitmap is not { } bitmap)
         {
