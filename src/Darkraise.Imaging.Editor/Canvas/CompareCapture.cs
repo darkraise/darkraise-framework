@@ -35,6 +35,7 @@ internal sealed class CompareCapture : IDisposable
     private CancellationTokenSource? _debounce;
     private TaskCompletionSource? _left;
     private Task _work = Task.CompletedTask;
+    private Task _beforeRequest = Task.CompletedTask;
     private byte[] _pixels = [];
     private int _generation;
     private bool _enabled;
@@ -360,7 +361,9 @@ internal sealed class CompareCapture : IDisposable
         _setComparing(true);
         try
         {
-            await _setCompare(DevelopCompareMode.Before).ConfigureAwait(true);
+            var request = _setCompare(DevelopCompareMode.Before);
+            _beforeRequest = request;
+            await request.ConfigureAwait(true);
         }
         catch (Exception ex)
         {
@@ -378,6 +381,7 @@ internal sealed class CompareCapture : IDisposable
     {
         Phase = CompareCapturePhase.Leaving;
         _left ??= new TaskCompletionSource();
+        await SettleBeforeRequestAsync().ConfigureAwait(true);
         try
         {
             await _setCompare(DevelopCompareMode.Off).ConfigureAwait(true);
@@ -439,8 +443,23 @@ internal sealed class CompareCapture : IDisposable
         _changed();
     }
 
+    // The session reads CompareMode only after a switch lands, so an Off asked while Before is pending would be
+    // taken for a no-op and Before would then land last.
+    private async Task SettleBeforeRequestAsync()
+    {
+        try
+        {
+            await _beforeRequest.ConfigureAwait(true);
+        }
+        catch (Exception)
+        {
+            // A refused Before is reported by EnterAsync.
+        }
+    }
+
     private async Task RestoreOffAsync()
     {
+        await SettleBeforeRequestAsync().ConfigureAwait(true);
         try
         {
             await _setCompare(DevelopCompareMode.Off).ConfigureAwait(true);
