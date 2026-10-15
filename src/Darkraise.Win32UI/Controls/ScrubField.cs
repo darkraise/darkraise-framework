@@ -27,6 +27,7 @@ public class ScrubField : NumberInput, IScrollable
     private double? _fillOrigin;
     private ScrubFieldSize _size = ScrubFieldSize.Md;
     private bool _editing;
+    private bool _plain;
 
     // A left press is armed until its release, a cancel, or a lost capture. _dragged records that the pointer left
     // the drag-threshold box in any direction, which is what stops the release from entering editing.
@@ -115,6 +116,22 @@ public class ScrubField : NumberInput, IScrollable
         }
     }
 
+    /// <summary>
+    /// Reads as plain text at rest: no fill and a transparent border until the pointer is over it, the box
+    /// appearing while it scrubs, is edited or has an error. The border width never changes, so the text stays put.
+    /// </summary>
+    public bool IsPlain
+    {
+        get => _plain;
+        set
+        {
+            if (_plain == value)
+                return;
+            _plain = value;
+            InvalidateBoxStyle(animate: false);
+        }
+    }
+
     /// <summary>True while the text box is shown for typing.</summary>
     public bool IsEditing => _editing;
 
@@ -148,10 +165,11 @@ public class ScrubField : NumberInput, IScrollable
             : IsHovered ? tokens.BorderHover
             : tokens.Border;
         bool ring = Enabled && (IsFocusVisible || (_editing && InputBox.IsFocusVisible));
+        bool boxed = !_plain || HasError || _scrubbing || _editing;
         return new BoxStyle
         {
-            Background = tokens.SurfaceSunken,
-            BorderColor = border,
+            Background = boxed ? tokens.SurfaceSunken : null,
+            BorderColor = boxed || IsHovered ? border : Color.Transparent,
             BorderWidth = 1f,
             Radius = new CornerRadius(tokens.RadiusMd),
             FocusRing = ring ? FocusRing.Default(tokens) : null,

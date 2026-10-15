@@ -715,6 +715,7 @@ public sealed class DevelopPanelViewTests
             Assert.Null(value.Min);
             Assert.Null(value.Max);
             Assert.Equal(ScrubFieldSize.Sm, value.Size);
+            Assert.True(value.IsPlain);
         }
     }
 
