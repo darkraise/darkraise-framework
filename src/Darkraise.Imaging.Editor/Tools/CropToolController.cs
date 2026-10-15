@@ -112,6 +112,12 @@ public sealed class CropToolController : IToolController, IDisposable
 
     public bool PaintsOverlay => _rect is not null;
 
+    /// <summary>The rect's size while one is being drawn or resized; a move or a straighten changes no size.</summary>
+    public CanvasReadout? Readout =>
+        _mode is CropGestureMode.DrawNew or CropGestureMode.Resize && _rect is { } rect
+            ? CanvasReadout.ForSize(rect.Width, rect.Height, LengthUnits.Of(_context))
+            : null;
+
     public void Activate(ToolContext context)
     {
         _context = context;

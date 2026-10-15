@@ -27,6 +27,9 @@ public sealed class MoveToolController(ToolId id, MoveOptionsViewModel options, 
     private PointD _anchor;
     private Task? _pendingCommit;
 
+    /// <summary>The live gesture's offset from its press, in whole document pixels.</summary>
+    private PointI? _moved;
+
     public ToolId Id => id;
     public CustomCursor? Cursor => null;
     public CursorType SystemCursor => CursorType.Arrow;
@@ -36,6 +39,9 @@ public sealed class MoveToolController(ToolId id, MoveOptionsViewModel options, 
 
     /// <inheritdoc cref="MarqueeToolController.LastOperation"/>
     public Task LastOperation => _pendingCommit ?? Task.CompletedTask;
+
+    public CanvasReadout? Readout =>
+        _gesture is not null && _moved is { } moved ? CanvasReadout.ForOffset(moved.X, moved.Y, LengthUnits.Of(_context)) : null;
 
     public void Activate(ToolContext context) => _context = context;
 
@@ -95,13 +101,18 @@ public sealed class MoveToolController(ToolId id, MoveOptionsViewModel options, 
         }
         _gesture = start.Handle;
         _anchor = e.Document;
+        _moved = null;
     }
 
     public void PointerMove(in CanvasPointerEvent e)
     {
         // The engine wants the TOTAL offset from the gesture's start, not a per-move increment: the
         // session coalesces latest-wins and rebuilds one command from whatever delta it last saw.
-        _gesture?.UpdateDelta(Delta(_anchor, Snapped(e)));
+        if (_gesture is not { } gesture)
+            return;
+        var delta = Delta(_anchor, Snapped(e));
+        gesture.UpdateDelta(delta);
+        _moved = delta;
     }
 
     public void PointerUp(in CanvasPointerEvent e)
