@@ -61,6 +61,41 @@ public sealed class CanvasHoverTests
     }
 
     [Fact]
+    public async Task AChangedView_UnderAStillPointer_MovesTheHoverPoint()
+    {
+        using var canvas = NewCanvas();
+        await using var workspace = NewWorkspace(new SizeI(4000, 3000));
+        canvas.Workspace = workspace;
+        canvas.ApplyView(new CanvasViewState(1.0, new PointD(0, 0)));
+        canvas.HandleMouseMove(100, 50);
+        int raised = 0;
+        canvas.HoverChanged += (_, _) => raised++;
+
+        canvas.ApplyView(new CanvasViewState(2.0, new PointD(10, 20)));
+
+        Assert.Equal(new PointD(60, 45), canvas.HoverDocumentPoint);
+        Assert.Equal(1, raised);
+    }
+
+    [Fact]
+    public async Task AChangedView_AfterTheLeave_KeepsNoHoverPoint()
+    {
+        using var canvas = NewCanvas();
+        await using var workspace = NewWorkspace(new SizeI(4000, 3000));
+        canvas.Workspace = workspace;
+        canvas.ApplyView(new CanvasViewState(1.0, new PointD(0, 0)));
+        canvas.HandleMouseMove(100, 50);
+        canvas.HandleMouseLeave();
+        int raised = 0;
+        canvas.HoverChanged += (_, _) => raised++;
+
+        canvas.ApplyView(new CanvasViewState(2.0, new PointD(10, 20)));
+
+        Assert.Null(canvas.HoverDocumentPoint);
+        Assert.Equal(0, raised);
+    }
+
+    [Fact]
     public void WithoutADocument_ThereIsNoHoverPoint()
     {
         using var canvas = NewCanvas();
