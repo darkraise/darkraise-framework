@@ -140,6 +140,26 @@ public sealed class PropertiesPanelViewModel : ObservableObject
 
     public Task CancelScrubAsync() => _binder.CancelAsync();
 
+    /// <summary>
+    /// Puts the selected adjustment's values back to its kind's defaults as one history entry. False when nothing is
+    /// selected, the values already are the defaults, or the engine refused the edit. For Curves the curve editor is
+    /// reloaded afterwards, which issues fresh point ids.
+    /// </summary>
+    public async Task<bool> ResetAsync(CancellationToken ct = default)
+    {
+        if (_kind is not { } kind || _parameters is null)
+            return false;
+        var defaults = AdjustmentDefaults.For(kind);
+        if (Equals(_parameters, defaults))
+            return false;
+        if (!await ScrubToAsync(_ => defaults, ct).ConfigureAwait(true))
+            return false;
+        await ReleaseAsync(ct).ConfigureAwait(true);
+        if (defaults is CurvesParameters curves)
+            Curves.LoadFrom(curves);
+        return true;
+    }
+
     public async Task RefreshHistogramAsync(CancellationToken ct = default)
     {
         if (_layer is not { } layer)

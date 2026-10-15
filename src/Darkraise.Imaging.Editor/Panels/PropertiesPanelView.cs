@@ -2,7 +2,10 @@ using System.ComponentModel;
 using Darkraise.Imaging.Adjustments;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Controls;
+using Darkraise.Imaging.Editor.Input;
+using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Mvvm;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.LayoutPrimitives;
 using Darkraise.Win32UI.Graphics;
@@ -10,6 +13,12 @@ using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 namespace Darkraise.Imaging.Editor.Panels;
+
+/// <summary>
+/// What the Properties footer acts through (spec §6.4): the layer commands (clip to the layer below, delete), the
+/// document's layer rows (the shown layer's visibility and clip state) and the visibility toggle.
+/// </summary>
+public sealed record PropertiesFooter(LayerActions Actions, ILayerTreeSource Layers, Func<LayerId, Task> ToggleVisibility);
 
 /// <summary>
 /// Projects <see cref="PropertiesPanelViewModel"/> onto the Properties panel (FR-UI-06): whichever
@@ -21,19 +30,21 @@ namespace Darkraise.Imaging.Editor.Panels;
 public static class PropertiesPanelView
 {
     private const string StatusLabelName = "status";
+    private const string FooterName = "PropertiesFooter";
     private const string CurveChannelsName = "CurveChannel";
     private const string PointInputName = "Input";
     private const string PointOutputName = "Output";
 
     /// <summary>
     /// Builds the panel, adds it to <paramref name="host"/>, and keeps it in sync with
-    /// <paramref name="model"/> until the returned handle is disposed.
+    /// <paramref name="model"/> until the returned handle is disposed. Without <paramref name="footer"/> the footer's
+    /// layer buttons are built disabled.
     /// </summary>
-    public static IDisposable Attach(Panel host, PropertiesPanelViewModel model)
+    public static IDisposable Attach(Panel host, PropertiesPanelViewModel model, PropertiesFooter? footer = null)
     {
         ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(model);
-        return new Attachment(host, model);
+        return new Attachment(host, model, footer);
     }
 
     /// <summary>
@@ -64,6 +75,11 @@ public static class PropertiesPanelView
 
     internal static IReadOnlyList<ControlRow> RowsForTest(Panel host) => [.. Descendants<ControlRow>(host)];
 
+    internal static IReadOnlyList<Button> FooterButtonsForTest(Panel host) =>
+        [.. Descendants<Inline>(host).Single(i => i.Name == FooterName).Children.OfType<Button>()];
+
+    internal static bool FooterVisibleForTest(Panel host) => Descendants<Inline>(host).Single(i => i.Name == FooterName).Visible;
+
     internal static (int Left, int Right) HistogramInsetsForTest(Panel host)
     {
         var backdrop = Descendants<HistogramBackdropStack>(host).Single();
@@ -93,6 +109,12 @@ public static class PropertiesPanelView
         private readonly List<(SliderField Field, Slider Control)> _sliderControls = [];
         private readonly List<ControlRow> _rows = [];
         private readonly List<(CheckField Field, CheckBox Control)> _checkControls = [];
+        private readonly PropertiesFooter? _footer;
+        private readonly Inline _footerRow;
+        private readonly List<(Button Button, Func<bool> Enabled)> _footerButtons = [];
+        private readonly List<Tooltip> _footerTooltips = [];
+        private Button? _clipButton;
+        private Button? _visibilityButton;
         private HistogramBackdropStack? _histogramBackdrop;
         private CurveEditorControl? _curveEditor;
         private ScrubField? _pointInput;
@@ -110,10 +132,11 @@ public static class PropertiesPanelView
         private bool _isRefreshing;
         private bool _disposed;
 
-        public Attachment(Panel host, PropertiesPanelViewModel model)
+        public Attachment(Panel host, PropertiesPanelViewModel model, PropertiesFooter? footer)
         {
             _host = host;
             _model = model;
+            _footer = footer;
 
             _status = new Label
             {
@@ -125,6 +148,10 @@ public static class PropertiesPanelView
             _root = new StackPanel { Gap = StackGap.Md };
             _root.Add(_status);
             _root.Add(_formHost);
+            _footerRow = BuildFooter();
+            _root.Add(_footerRow);
+            if (_footer is { } layerFooter)
+                layerFooter.Layers.Changed += RefreshFooter;
 
             _onModelChanged = OnModelPropertyChanged;
             _model.PropertyChanged += _onModelChanged;
@@ -140,6 +167,8 @@ public static class PropertiesPanelView
             _disposed = true;
 
             _model.PropertyChanged -= _onModelChanged;
+            if (_footer is { } layerFooter)
+                layerFooter.Layers.Changed -= RefreshFooter;
             UnsubscribeFieldHandlers();
 
             // The framework Slider has no capture-loss handler (a drag interrupted by capture theft,
@@ -227,6 +256,7 @@ public static class PropertiesPanelView
                     // but gating here costs nothing and keeps this in step with that rule regardless.
                     if (_inFlightScrubCount == 0)
                         RefreshHistogramForSelectionChange();
+                    RefreshFooter();
                     break;
                 case nameof(PropertiesPanelViewModel.Histogram):
                 case nameof(PropertiesPanelViewModel.HistogramIsPreviewQuality):
@@ -387,6 +417,7 @@ public static class PropertiesPanelView
             _pointOutput = null;
             _pointScrubbing = false;
             _pointScrubSteps = Task.CompletedTask;
+            RefreshFooter();
 
             if (_model.Kind is null)
             {
@@ -748,6 +779,96 @@ public static class PropertiesPanelView
                     await _model.CancelScrubAsync().ConfigureAwait(true);
                 });
             SyncPointFields();
+        }
+
+        /// <summary>
+        /// Clip to the layer below, visibility, reset, delete (spec §6.4). A layer command the host's features lack
+        /// has no button, as in the Layers footer; without a <see cref="PropertiesFooter"/> the layer buttons are
+        /// built and stay disabled.
+        /// </summary>
+        private Inline BuildFooter()
+        {
+            var row = new Inline { Name = FooterName, Gap = StackGap.Xs };
+            var actions = _footer?.Actions;
+
+            Button Add(string name, IconKind icon, string tip, Action run, Func<bool> enabled)
+            {
+                var button = new Button
+                {
+                    Name = name,
+                    Icon = icon,
+                    Variant = ButtonVariant.Ghost,
+                    Size = ButtonSize.Sm,
+                    Command = new RelayCommand(run),
+                };
+                _footerTooltips.Add(new Tooltip { Target = button, Text = tip });
+                _footerButtons.Add((button, enabled));
+                row.Add(button);
+                return button;
+            }
+
+            if (actions?.Has(CommandId.ClipToBelow) ?? true)
+                _clipButton = Add(
+                    "ClipToBelow",
+                    IconKind.CornerLeftDown,
+                    "Clip to Layer Below",
+                    () => actions?.Invoke(CommandId.ClipToBelow),
+                    () => actions is { } a && SelectedRow() is not null && a.CanExecute(CommandId.ClipToBelow)
+                );
+            _visibilityButton = Add(
+                "Visibility",
+                IconKind.Eye,
+                "Visibility",
+                ToggleSelectedVisibility,
+                () => SelectedRow() is not null
+            );
+            Add("Reset", IconKind.RotateCcw, "Reset", ResetSelected, () => _model.Kind is not null);
+            if (actions?.Has(CommandId.DeleteLayer) ?? true)
+                Add(
+                    "Delete",
+                    IconKind.Trash2,
+                    "Delete Layer",
+                    () => actions?.Invoke(CommandId.DeleteLayer),
+                    () => actions is { } a && a.CanExecute(CommandId.DeleteLayer)
+                );
+            return row;
+        }
+
+        /// <summary>The shown layer's row, or null without a footer or when the rows do not hold it.</summary>
+        private LayerRowInfo? SelectedRow()
+        {
+            if (_footer is not { } footer || _model.Layer is not { } layer)
+                return null;
+            foreach (var row in footer.Layers.Rows)
+                if (row.Id == layer)
+                    return row;
+            return null;
+        }
+
+        private void ToggleSelectedVisibility()
+        {
+            if (_footer is { } footer && _model.Layer is { } layer)
+                Fire(() => footer.ToggleVisibility(layer));
+        }
+
+        private void ResetSelected() =>
+            Fire(async () =>
+            {
+                if (await _model.ResetAsync().ConfigureAwait(true))
+                    RefreshHistogram();
+            });
+
+        /// <summary>Shows the footer for a selected adjustment and brings its buttons to the shown layer's state.</summary>
+        private void RefreshFooter()
+        {
+            _footerRow.Visible = _model.Kind is not null;
+            foreach (var (button, enabled) in _footerButtons)
+                button.Enabled = enabled();
+            var row = SelectedRow();
+            if (_visibilityButton is { } visibility)
+                visibility.Icon = row is { IsVisible: false } ? IconKind.EyeOff : IconKind.Eye;
+            if (_clipButton is { } clip)
+                clip.Variant = row is { ClipsToBelow: true } ? ButtonVariant.Secondary : ButtonVariant.Ghost;
         }
 
         /// <summary>A checkbox click is a whole gesture: it scrubs and releases together.</summary>
