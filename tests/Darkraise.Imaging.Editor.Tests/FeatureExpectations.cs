@@ -159,6 +159,7 @@ internal static class FeatureExpectations
                 CommandId.DuplicateLayer,
                 CommandId.DeleteLayer,
                 CommandId.TogglePanelLayers,
+                CommandId.TogglePanelHistogram,
             ],
             EditorFeatures.LayerMasks =>
             [
@@ -232,7 +233,7 @@ internal static class FeatureExpectations
     public static string[] PanelsOf(EditorFeatures flag) =>
         flag switch
         {
-            EditorFeatures.LayersPanel => [PanelRegionView.LayersPanelId],
+            EditorFeatures.LayersPanel => [PanelRegionView.LayersPanelId, PanelRegionView.HistogramPanelId],
             EditorFeatures.HistoryPanel => [PanelRegionView.HistoryPanelId],
             EditorFeatures.ColorPanel => [PanelRegionView.ColorPanelId],
             EditorFeatures.AdjustmentLayers => [PanelRegionView.PropertiesPanelId, PanelRegionView.AdjustmentsPanelId],

@@ -108,6 +108,7 @@ public sealed class FeatureGatingTests
             PanelRegionView.ColorPanelId => (region.ColorGroup, region.ColorHost),
             PanelRegionView.PropertiesPanelId => (region.PropertiesGroup, region.PropertiesHost),
             PanelRegionView.AdjustmentsPanelId => (region.AdjustmentsGroup, region.AdjustmentsHost),
+            PanelRegionView.HistogramPanelId => (region.HistogramGroup, region.HistogramHost),
             _ => throw new ArgumentOutOfRangeException(nameof(panelId), panelId, "Not a panel this theory covers."),
         };
 

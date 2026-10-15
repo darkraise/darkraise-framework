@@ -503,6 +503,27 @@ public sealed class ImageEditorWorkspace : IDisposable
                 : new Attachment(() => { });
             undo.Push(adjustmentsPanelAttachment.Dispose);
 
+            // Built once and following the active document itself, like the Adjustments panel: what it reads is this
+            // workspace's canvas. Its collapsed header shows its summary (spec §5.3).
+            HistogramPanelAttachment? histogramPanel = EditorFeatureMap.IsPanelEnabled(PanelRegionView.HistogramPanelId, features)
+                ? HistogramPanelView.Attach(panels.HistogramHost, canvas, documents, postToUi)
+                : null;
+            void OnHistogramSummaryChanged(object? sender, EventArgs e) =>
+                panels.HistogramGroup.HeaderSummary = histogramPanel?.Summary;
+            if (histogramPanel is not null)
+            {
+                histogramPanel.SummaryChanged += OnHistogramSummaryChanged;
+                panels.HistogramGroup.HeaderSummary = histogramPanel.Summary;
+            }
+            IDisposable histogramPanelAttachment = new Attachment(() =>
+            {
+                if (histogramPanel is null)
+                    return;
+                histogramPanel.SummaryChanged -= OnHistogramSummaryChanged;
+                histogramPanel.Dispose();
+            });
+            undo.Push(histogramPanelAttachment.Dispose);
+
             // FR-UI-08. The persisted layout is applied BEFORE anything subscribes below, so restoring a
             // saved state cannot echo back through the handlers as a fresh write or reach a menu refresher
             // that does not exist yet.
@@ -662,6 +683,21 @@ public sealed class ImageEditorWorkspace : IDisposable
                 tabs.Select(panelId);
             }
 
+            // The canvas measures frames for the panel only while it is on screen (spec §6.1).
+            void SyncHistogramShowing()
+            {
+                if (histogramPanel is not null)
+                    histogramPanel.IsShowing = IsPanelShowing(panels.HistogramGroup);
+            }
+
+            commands.Register(
+                CommandId.TogglePanelHistogram,
+                () =>
+                {
+                    TogglePanel(panels.HistogramGroup);
+                    return Task.CompletedTask;
+                }
+            );
             commands.Register(
                 CommandId.TogglePanelLayers,
                 () =>
@@ -733,6 +769,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             {
                 SamplePaneWidth();
                 panelLayout.SetCollapsed(PanelRegionView.RegionId, !open);
+                SyncHistogramShowing();
                 RefreshAvailability();
             }
 
@@ -772,6 +809,13 @@ public sealed class ImageEditorWorkspace : IDisposable
                 RefreshAvailability();
             }
 
+            void OnHistogramGroupOpenChanged(bool open)
+            {
+                panelLayout.SetCollapsed(PanelRegionView.HistogramPanelId, !open);
+                SyncHistogramShowing();
+                RefreshAvailability();
+            }
+
             panels.Pane.OpenChanged += OnPaneOpenChanged;
             panels.DevelopGroup.OpenChanged += OnDevelopGroupOpenChanged;
             panels.LayersGroup.OpenChanged += OnLayersGroupOpenChanged;
@@ -779,6 +823,8 @@ public sealed class ImageEditorWorkspace : IDisposable
             panels.ColorGroup.OpenChanged += OnColorGroupOpenChanged;
             panels.PropertiesGroup.OpenChanged += OnPropertiesGroupOpenChanged;
             panels.AdjustmentsGroup.OpenChanged += OnAdjustmentsGroupOpenChanged;
+            panels.HistogramGroup.OpenChanged += OnHistogramGroupOpenChanged;
+            SyncHistogramShowing();
 
             void OnLayersTabChanged(string tabId)
             {
@@ -798,6 +844,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 panels.ColorGroup.OpenChanged -= OnColorGroupOpenChanged;
                 panels.PropertiesGroup.OpenChanged -= OnPropertiesGroupOpenChanged;
                 panels.AdjustmentsGroup.OpenChanged -= OnAdjustmentsGroupOpenChanged;
+                panels.HistogramGroup.OpenChanged -= OnHistogramGroupOpenChanged;
                 if (panels.LayersTabs is { } tabsToDetach)
                     tabsToDetach.ActiveTabChanged -= OnLayersTabChanged;
             });
@@ -2050,6 +2097,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                     CommandId.TogglePanelColor => IsPanelEnabledAndShowing(id, panels.ColorGroup),
                     CommandId.TogglePanelProperties => IsPanelEnabledAndShowing(id, panels.PropertiesGroup),
                     CommandId.TogglePanelAdjustments => IsPanelEnabledAndShowing(id, panels.AdjustmentsGroup),
+                    CommandId.TogglePanelHistogram => IsPanelEnabledAndShowing(id, panels.HistogramGroup),
                     CommandId.ToolQuickMask => quickMaskToggle?.IsOn ?? false,
                     _ => false,
                 };
@@ -2136,6 +2184,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 propertiesPanelAttachment.Dispose();
                 colorPanelAttachment.Dispose();
                 adjustmentsPanelAttachment.Dispose();
+                histogramPanelAttachment.Dispose();
                 activeToolAttachment.Dispose();
                 imageCommands.Detach();
                 commands.Unregister(CommandId.SwapColors);
