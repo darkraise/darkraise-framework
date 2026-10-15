@@ -280,10 +280,12 @@ internal sealed class HistogramPanelAttachment : IDisposable
     // Engine thread: the history log moved, so the composite the Navigator shows is out of date.
     private void OnDirtyChanged() => _post(RefreshNavigatorSoon);
 
+    private bool NavigatorWanted => _showing && _tab == HistogramPanelTab.Navigator;
+
     private void RefreshNavigatorSoon()
     {
         _navigatorStale = true;
-        if (_disposed || !_showing || _tab != HistogramPanelTab.Navigator || _navigatorPending)
+        if (_disposed || !NavigatorWanted || _navigatorPending)
             return;
         _navigatorPending = true;
         _ = ThrottledNavigatorAsync(_lifetime.Token);
@@ -293,22 +295,22 @@ internal sealed class HistogramPanelAttachment : IDisposable
     {
         try
         {
-            // The first picture is wanted at once; after that, history moves at typing speed and a re-render per
-            // move would composite the whole document several times a second.
-            if (_navigator.Thumbnail is not null)
-                await _delay(NavigatorThrottle, ct).ConfigureAwait(true);
-            _navigatorPending = false;
-            await RefreshNavigatorAsync(ct).ConfigureAwait(true);
-            if (_navigatorStale)
-                RefreshNavigatorSoon();
+            do
+            {
+                // The first picture is wanted at once; after that, history moves at typing speed and a re-render per
+                // move would composite the whole document several times a second.
+                if (_navigator.Thumbnail is not null)
+                    await _delay(NavigatorThrottle, ct).ConfigureAwait(true);
+                await RefreshNavigatorAsync(ct).ConfigureAwait(true);
+            } while (_navigatorStale && !_disposed && NavigatorWanted);
         }
-        catch (OperationCanceledException)
-        {
-            _navigatorPending = false;
-        }
-        catch (Exception)
+        catch (OperationCanceledException) { }
+        catch (ObjectDisposedException)
         {
             // A document closing mid-render: the Navigator keeps its last picture and the next move tries again.
+        }
+        finally
+        {
             _navigatorPending = false;
         }
     }

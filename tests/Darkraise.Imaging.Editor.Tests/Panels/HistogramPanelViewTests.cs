@@ -19,14 +19,20 @@ public sealed class HistogramPanelViewTests
 
     private sealed class Rig : IAsyncDisposable
     {
-        public Rig(SizeI documentSize)
+        public Rig(SizeI documentSize, Func<TimeSpan, CancellationToken, Task>? delay = null)
         {
             Canvas = new CanvasControl(Posted.Enqueue) { Width = 800, Height = 600 };
             Surface = new FakeDocumentSurface { CanvasSize = documentSize };
             Workspace = new EditorDocument(Surface, "photo.jpg", post: action => action());
             Documents.Add(Workspace);
             Canvas.Workspace = Workspace;
-            Attachment = HistogramPanelView.Attach(Host, Canvas, Documents, action => action(), (_, _) => Task.CompletedTask);
+            Attachment = HistogramPanelView.Attach(
+                Host,
+                Canvas,
+                Documents,
+                action => action(),
+                delay ?? ((_, _) => Task.CompletedTask)
+            );
         }
 
         public Queue<Action> Posted { get; } = new();
@@ -229,6 +235,148 @@ public sealed class HistogramPanelViewTests
         rig.Attachment.Dispose();
 
         Assert.False(navigator.HasMouseCapture);
+    }
+
+    private static readonly TimeSpan Bound = TimeSpan.FromSeconds(10);
+
+    private static ThumbnailBitmap Picture() =>
+        new()
+        {
+            Width = 1,
+            Height = 1,
+            Bgra = new byte[] { 1, 2, 3, 255 },
+            HasContent = true,
+        };
+
+    // Gates complete inline on the releasing thread only when no synchronization context is installed.
+    private static void WithoutContext(Action body)
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        try
+        {
+            body();
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+    }
+
+    private static void Dispose(Rig rig) => Assert.True(rig.DisposeAsync().AsTask().Wait(Bound));
+
+    [Fact]
+    public void HistoryMovesDuringARender_CoalesceIntoOneThrottledFollowUp()
+    {
+        WithoutContext(() =>
+        {
+            var delays = new List<TimeSpan>();
+            var delayGate = new TaskCompletionSource();
+            var first = new TaskCompletionSource<ThumbnailBitmap?>();
+            var second = new TaskCompletionSource<ThumbnailBitmap?>();
+            var rig = new Rig(
+                new SizeI(1600, 1200),
+                (t, _) =>
+                {
+                    delays.Add(t);
+                    return delayGate.Task;
+                }
+            );
+            rig.Surface.CompositeRender = (_, _) => rig.Surface.CompositeRenderCount == 1 ? first.Task : second.Task;
+
+            rig.Attachment.Tab = HistogramPanelTab.Navigator;
+            rig.Attachment.IsShowing = true;
+            Assert.Equal(1, rig.Surface.CompositeRenderCount);
+            Assert.Empty(delays);
+
+            rig.Surface.RaiseDirtyChanged(true);
+            rig.Surface.RaiseDirtyChanged(true);
+            Assert.Equal(1, rig.Surface.CompositeRenderCount);
+
+            first.SetResult(Picture());
+            Assert.Equal([TimeSpan.FromMilliseconds(500)], delays);
+            Assert.Equal(1, rig.Surface.CompositeRenderCount);
+
+            delayGate.SetResult();
+            Assert.Equal(2, rig.Surface.CompositeRenderCount);
+
+            second.SetResult(Picture());
+            Assert.Equal(2, rig.Surface.CompositeRenderCount);
+            Assert.Single(delays);
+            Dispose(rig);
+        });
+    }
+
+    [Fact]
+    public void TheNavigatorRendersNothingWhileHidden()
+    {
+        WithoutContext(() =>
+        {
+            var rig = new Rig(new SizeI(1600, 1200));
+            rig.Attachment.IsShowing = true;
+
+            rig.Surface.RaiseDirtyChanged(true);
+            Assert.Equal(0, rig.Surface.CompositeRenderCount);
+
+            rig.Attachment.Tab = HistogramPanelTab.Navigator;
+            Assert.Equal(1, rig.Surface.CompositeRenderCount);
+            Dispose(rig);
+        });
+    }
+
+    [Fact]
+    public void ARenderOvertakenByADocumentSwitch_IsDiscardedAndTheNewDocumentRenders()
+    {
+        WithoutContext(() =>
+        {
+            var gate = new TaskCompletionSource<ThumbnailBitmap?>();
+            var rig = new Rig(new SizeI(1600, 1200));
+            rig.Surface.CompositeRender = (_, _) => gate.Task;
+            rig.Attachment.Tab = HistogramPanelTab.Navigator;
+            rig.Attachment.IsShowing = true;
+            var otherSurface = new FakeDocumentSurface { CanvasSize = new SizeI(300, 200) };
+            var other = new EditorDocument(otherSurface, "other.png", post: action => action());
+
+            rig.Documents.Add(other);
+            gate.SetResult(Picture());
+
+            Assert.Null(rig.Attachment.NavigatorForTest.Thumbnail);
+            Assert.Equal(1, otherSurface.CompositeRenderCount);
+            Dispose(rig);
+            Assert.True(other.DisposeAsync().AsTask().Wait(Bound));
+        });
+    }
+
+    [Theory]
+    [InlineData(typeof(ObjectDisposedException))]
+    [InlineData(typeof(InvalidOperationException))]
+    public void AFailedRender_LeavesTheNavigatorReadyForTheNextMove(Type failure)
+    {
+        WithoutContext(() =>
+        {
+            var rig = new Rig(new SizeI(1600, 1200));
+            rig.Surface.CompositeRender = (_, _) =>
+                Task.FromException<ThumbnailBitmap?>((Exception)Activator.CreateInstance(failure, "gone")!);
+            rig.Attachment.Tab = HistogramPanelTab.Navigator;
+            rig.Attachment.IsShowing = true;
+            Assert.Equal(1, rig.Surface.CompositeRenderCount);
+
+            rig.Surface.RaiseDirtyChanged(true);
+
+            Assert.Equal(2, rig.Surface.CompositeRenderCount);
+            Dispose(rig);
+        });
+    }
+
+    [Fact]
+    public async Task TheViewRectangleIsClippedToTheDocument()
+    {
+        await using var rig = new Rig(new SizeI(1600, 1200));
+        rig.Canvas.ApplyView(new CanvasViewState(1.0, new PointD(1200, 900)));
+
+        var view = rig.Attachment.NavigatorForTest.ViewRect(new Rectangle(0, 0, 200, 150));
+
+        Assert.Equal((150f, 112.5f, 50f, 37.5f), view);
     }
 
     [Fact]
