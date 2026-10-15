@@ -193,7 +193,8 @@ public sealed class DocumentSurface : IDocumentSurface, IDisposable
             develop.IsFirstDevelopEntry,
             DevelopCrop.FromCommitted(develop, _document.CurrentRevision.CanvasSize),
             DevelopGeometry.OrientedSize(develop.Geometry.Orientation, develop.Source.Pixels.Size),
-            _document.LastDevelopEntryRecaptured
+            _document.LastDevelopEntryRecaptured,
+            new DevelopThumbnailRenderer(_document)
         );
     }
 
@@ -276,7 +277,8 @@ public sealed class DocumentDevelopPort(
     bool isFirstDevelopEntry,
     DevelopCrop openingCrop,
     SizeI orientedSize,
-    bool recaptured
+    bool recaptured,
+    DevelopThumbnailRenderer? thumbnails = null
 ) : IDocumentDevelopPort
 {
     private readonly DevelopParameters _opening = opening;
@@ -424,6 +426,9 @@ public sealed class DocumentDevelopPort(
         await PostAsync(ValueOf(_latestParameters)).ConfigureAwait(true);
         _posted = true;
     }
+
+    public Task<ThumbnailBitmap?> RenderThumbnailAsync(DevelopParameters parameters, int maxSize, CancellationToken ct) =>
+        thumbnails is null ? Task.FromResult<ThumbnailBitmap?>(null) : thumbnails.RenderAsync(parameters, maxSize, ct);
 
     public async Task<DevelopCommitOutcome> CommitAsync(IProgress<double>? progress, CancellationToken ct)
     {
