@@ -1,13 +1,17 @@
 ﻿using Darkraise.Imaging.Editor;
 using Darkraise.Imaging.Editor.Input;
+using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Editor.Tests.Tools;
 using Darkraise.Imaging.Editor.Tools;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Theming;
 using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests;
+
+using Color = Darkraise.Win32UI.Graphics.Color;
 
 [Collection("ThemeManager")]
 public class ToolRailViewTests
@@ -446,5 +450,124 @@ public class ToolRailViewTests
         Assert.Equal(ToolRailView.IconFor(ToolId.PolygonLasso), ToolRailView.IconOfSlotForTest(rail, "L"));
         Assert.Equal("Polygon Lasso (L)", rail.Tooltips["L"].Text);
         Assert.True(ToolRailView.IsHighlightedForTest(rail, "L"));
+    }
+
+    private static (
+        ToolManager Manager,
+        ToolRail Rail,
+        ToolColorState Colors,
+        List<CommandId> Invoked,
+        List<ColorWell> Opened
+    ) RailWithFoot(bool picker = true)
+    {
+        var manager = NewManager();
+        var colors = new ToolColorState();
+        var invoked = new List<CommandId>();
+        var opened = new List<ColorWell>();
+        var rail = ToolRailView.Build(manager, null, new ToolRailOptions(colors, invoked.Add, picker ? opened.Add : null));
+        return (manager, rail, colors, invoked, opened);
+    }
+
+    [Fact]
+    public void WithoutColoursOrQuickMask_TheRailHasNoFoot() => Assert.Null(ToolRailView.Build(NewManager()).Foot);
+
+    [Fact]
+    public void TheChips_PaintTheBackgroundThenTheForeground_AtChipSize()
+    {
+        var (_, rail, colors, _, _) = RailWithFoot();
+        colors.Foreground = new ColorRgba(200, 30, 40, 255);
+        colors.Background = new ColorRgba(10, 120, 220, 255);
+        var ctx = new RecordingDrawingContext();
+
+        ToolRailView.PaintChipsForTest(rail, ctx);
+
+        int offset = EditorMetrics.IconButton - EditorMetrics.ChipSize;
+        int size = EditorMetrics.ChipSize;
+        Assert.Equal(2, ctx.Fills.Count);
+        Assert.Equal(new RecordingDrawingContext.Fill(offset, offset, size, size, new Color(10, 120, 220, 255)), ctx.Fills[0]);
+        Assert.Equal(new RecordingDrawingContext.Fill(0, 0, size, size, new Color(200, 30, 40, 255)), ctx.Fills[1]);
+        Assert.Equal(2, ctx.Outlines.Count);
+        Assert.All(ctx.Outlines, o => Assert.Equal(ThemeManager.Current.Border, o.Color));
+    }
+
+    [Fact]
+    public void ClickingAChip_OpensThePickerOnThatWell()
+    {
+        var (_, rail, _, _, opened) = RailWithFoot();
+
+        ToolRailView.ClickChipForTest(rail, 2, 2);
+        ToolRailView.ClickChipForTest(rail, EditorMetrics.IconButton - 2, EditorMetrics.IconButton - 2);
+
+        Assert.Equal([ColorWell.Foreground, ColorWell.Background], opened);
+    }
+
+    [Fact]
+    public void WithoutAPicker_TheChipsStillShow_AndSwapAndResetStillRun()
+    {
+        var (_, rail, _, invoked, opened) = RailWithFoot(picker: false);
+
+        ToolRailView.ClickChipForTest(rail, 2, 2);
+        ((Button)rail.Tooltips["X"].Target!).Command!.Execute(null);
+        ((Button)rail.Tooltips["D"].Target!).Command!.Execute(null);
+
+        Assert.Empty(opened);
+        Assert.Equal([CommandId.SwapColors, CommandId.ResetColors], invoked);
+    }
+
+    [Fact]
+    public void TheSwapAndResetButtons_AreSmallSquares()
+    {
+        var (_, rail, _, _, _) = RailWithFoot();
+
+        foreach (var key in new[] { "X", "D" })
+        {
+            var button = (Button)rail.Tooltips[key].Target!;
+            Assert.Equal(EditorMetrics.SmallIconButton, button.Width);
+            Assert.Equal(EditorMetrics.SmallIconButton, button.Height);
+            Assert.Equal((float)EditorMetrics.SmallGlyph, button.IconSize);
+            Assert.True(string.IsNullOrEmpty(button.Text));
+        }
+    }
+
+    [Fact]
+    public void QuickMask_EndsTheFoot_AndLeavesTheSlotColumn()
+    {
+        var port = new FakeSelectionPort();
+        var toggle = new QuickMaskToggle(() => port, () => new QuickMaskSettings(), () => false, _ => { });
+
+        var rail = ToolRailView.Build(NewManager(), toggle, new ToolRailOptions(new ToolColorState()));
+
+        var foot = Assert.IsAssignableFrom<Panel>(rail.Foot);
+        Assert.Same(rail.QuickMaskButton, foot.Children[^1]);
+        Assert.Same(EditorGlyphs.QuickMask, ((Button)rail.QuickMaskButton!).CustomIcon);
+        Assert.DoesNotContain(rail.QuickMaskButton!, ToolRailView.ColumnForTest(rail));
+    }
+
+    [Fact]
+    public void TheDevelopView_ShowsOnlyCropHandAndZoom_WithOneHairline()
+    {
+        var (_, rail, _, _, _) = RailWithFoot();
+
+        rail.SetDevelopView(true);
+        Assert.Equal("C|HZ", Sequence(rail));
+        Assert.False(rail.Foot!.Visible);
+
+        rail.SetDevelopView(false);
+        Assert.Equal("V|MLW|C|BEG|JS|TU|IHZ", Sequence(rail));
+        Assert.True(rail.Foot.Visible);
+    }
+
+    [Fact]
+    public void InTheDevelopView_TheCropSlotRunsDevelopCrop_AndHandStillSelects()
+    {
+        var (manager, rail, _, invoked, _) = RailWithFoot();
+        rail.SetDevelopView(true);
+
+        ToolRailView.ActivateSlotForTest(rail, "C");
+        Assert.Equal([CommandId.ToggleDevelopCrop], invoked);
+        Assert.Equal(ToolId.Move, manager.Active.Id);
+
+        ToolRailView.ActivateSlotForTest(rail, "H");
+        Assert.Equal(ToolId.Hand, manager.Active.Id);
     }
 }

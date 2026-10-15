@@ -1,4 +1,8 @@
-﻿using Darkraise.Imaging.Editor.Tools;
+﻿using System.ComponentModel;
+using Darkraise.Imaging.Editor.Input;
+using Darkraise.Imaging.Editor.Panels;
+using Darkraise.Imaging.Editor.Tools;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Mvvm;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.LayoutPrimitives;
@@ -35,7 +39,23 @@ public sealed record ToolRail(
 {
     /// <summary>The hairlines between the rail's groups of tools, in rail order.</summary>
     public IReadOnlyList<Control> Separators { get; init; } = [];
+
+    /// <summary>The colour chips, swap and reset, and Quick Mask at the rail's foot; null when it has none of them.</summary>
+    public Control? Foot { get; init; }
+
+    /// <summary>True shows the Develop rail: Crop, Hand and Zoom only, with no foot.</summary>
+    public Action<bool> SetDevelopView { get; init; } = static _ => { };
 }
+
+/// <summary>What the rail's foot works with.</summary>
+/// <param name="Colors">The colours the chips show. Null leaves the chips, swap and reset out.</param>
+/// <param name="Invoke">Runs a command: swap, reset, and Develop's crop mode from the Crop slot in the Develop rail.</param>
+/// <param name="OpenColorPicker">Opens the colour picker on a well. Null leaves the chips display only.</param>
+public sealed record ToolRailOptions(
+    ToolColorState? Colors = null,
+    Action<CommandId>? Invoke = null,
+    Action<ColorWell>? OpenColorPicker = null
+);
 
 public static class ToolRailView
 {
@@ -44,6 +64,10 @@ public static class ToolRailView
 
     /// <summary>How long a press on a slot with variants is held before its flyout opens.</summary>
     internal const float LongPressMs = 400f;
+
+    private const string CropKey = "C";
+
+    private static readonly string[] DevelopKeys = [CropKey, "H", "Z"];
 
     public static IconKind IconFor(ToolId id) =>
         id switch
@@ -122,13 +146,19 @@ public static class ToolRailView
             _ => null,
         };
 
-    public static ToolRail Build(ToolManager tools, QuickMaskToggle? quickMask = null) => Build(tools, quickMask, OpenFlyout);
+    public static ToolRail Build(ToolManager tools, QuickMaskToggle? quickMask = null, ToolRailOptions? options = null) =>
+        Build(tools, quickMask, OpenFlyout, options);
 
     /// <summary>
     /// <paramref name="openFlyout"/> shows a variant flyout. The public overload opens the popover's window; a test
     /// records the popover instead, because no test may create a popup window.
     /// </summary>
-    internal static ToolRail Build(ToolManager tools, QuickMaskToggle? quickMask, Action<Popover> openFlyout)
+    internal static ToolRail Build(
+        ToolManager tools,
+        QuickMaskToggle? quickMask,
+        Action<Popover> openFlyout,
+        ToolRailOptions? options = null
+    )
     {
         ArgumentNullException.ThrowIfNull(tools);
         ArgumentNullException.ThrowIfNull(openFlyout);
@@ -139,6 +169,9 @@ public static class ToolRailView
         var buttons = new Dictionary<string, RailButton>();
         var tooltips = new Dictionary<string, Tooltip>();
         var separators = new List<Control>();
+        bool developing = false;
+        StackPanel? foot = null;
+        ColorChips? chips = null;
 
         var flyout = new Popover
         {
@@ -165,6 +198,14 @@ public static class ToolRailView
             openFlyout(flyout);
         }
 
+        void ActivateSlot(string key)
+        {
+            if (developing && key == CropKey && options?.Invoke is { } invoke)
+                invoke(CommandId.ToggleDevelopCrop);
+            else
+                tools.SelectGroup(key);
+        }
+
         int? previousSection = null;
         foreach (var group in tools.Rail)
         {
@@ -177,7 +218,7 @@ public static class ToolRailView
             }
             previousSection = section;
 
-            var (button, tooltip) = BuildSlot(tools, group);
+            var (button, tooltip) = BuildSlot(group, ActivateSlot);
             if (group.Variants.Length > 1)
                 button.FlyoutRequested += () => ShowFlyout(group, button);
             column.Add(button);
@@ -186,13 +227,46 @@ public static class ToolRailView
             tooltips[group.Key] = tooltip;
         }
 
+        var footColumn = new StackPanel { Gap = StackGap.Xs, Align = StackAlign.Center };
+
+        Button FootButton(IconKind icon, string tip, CommandId command, string key)
+        {
+            var button = new Button
+            {
+                Icon = icon,
+                Variant = ButtonVariant.Ghost,
+                Width = EditorMetrics.SmallIconButton,
+                Height = EditorMetrics.SmallIconButton,
+                IconSize = EditorMetrics.SmallGlyph,
+                Command = new RelayCommand(() => options?.Invoke?.Invoke(command)),
+            };
+            tooltips[key] = new Tooltip { Target = button, Text = tip };
+            return button;
+        }
+
+        if (options?.Colors is { } colors)
+        {
+            chips = new ColorChips(colors, options.OpenColorPicker);
+            footColumn.Add(chips);
+            var pair = new Inline { Gap = StackGap.None };
+            pair.Add(FootButton(IconKind.ArrowLeftRight, "Swap colors (X)", CommandId.SwapColors, "X"));
+            pair.Add(FootButton(IconKind.RotateCcw, "Default colors (D)", CommandId.ResetColors, "D"));
+            footColumn.Add(pair);
+        }
+
         RailButton? quickMaskButton = null;
         if (quickMask is not null)
         {
             quickMaskButton = new RailButton { Icon = IconKind.Square, CustomIcon = EditorGlyphs.QuickMask };
             tooltips["Q"] = new Tooltip { Target = quickMaskButton, Text = "Quick Mask (Q)" };
             quickMaskButton.Click += () => _ = quickMask.ToggleAsync();
-            column.Add(quickMaskButton);
+            footColumn.Add(quickMaskButton);
+        }
+
+        if (footColumn.Children.Count > 0)
+        {
+            foot = footColumn;
+            root.SetFoot(footColumn);
         }
 
         void RefreshQuickMask()
@@ -233,6 +307,41 @@ public static class ToolRailView
         void OnActiveChanged(object? sender, EventArgs e) => RefreshHighlight();
         tools.ActiveChanged += OnActiveChanged;
 
+        // A hairline shows only between two visible slots, and only the one nearest the later slot, so hiding
+        // whole groups never leaves a doubled or dangling line.
+        void ApplyDevelopView(bool value)
+        {
+            if (developing == value)
+                return;
+            developing = value;
+            foreach (var group in tools.Rail)
+                slots[group.Key].Visible = !value || DevelopKeys.Contains(group.Key);
+
+            Control? pending = null;
+            bool seenSlot = false;
+            foreach (var child in column.Children)
+            {
+                if (separators.Contains(child))
+                {
+                    child.Visible = false;
+                    if (seenSlot)
+                        pending = child;
+                    continue;
+                }
+                if (!child.Visible)
+                    continue;
+                if (pending is not null)
+                {
+                    pending.Visible = true;
+                    pending = null;
+                }
+                seenSlot = true;
+            }
+
+            if (foot is not null)
+                foot.Visible = !value;
+        }
+
         return new ToolRail(
             root,
             slots,
@@ -241,6 +350,7 @@ public static class ToolRailView
                 tools.ActiveChanged -= OnActiveChanged;
                 if (quickMask is not null)
                     quickMask.Changed -= OnQuickMaskChanged;
+                chips?.Detach();
                 flyout.Dispose();
             }),
             tooltips,
@@ -248,16 +358,18 @@ public static class ToolRailView
         )
         {
             Separators = separators,
+            Foot = foot,
+            SetDevelopView = ApplyDevelopView,
         };
     }
 
     private static void OpenFlyout(Popover flyout) => flyout.IsOpen = true;
 
     /// <summary>
-    /// The tooltip is RETURNED rather than discarded into a <c>_ =</c>: <see cref="Build(ToolManager, QuickMaskToggle?)"/>
+    /// The tooltip is RETURNED rather than discarded into a <c>_ =</c>: <see cref="Build(ToolManager, QuickMaskToggle?, ToolRailOptions?)"/>
     /// has to keep it to retarget its text when the group's selected variant changes.
     /// </summary>
-    private static (RailButton Button, Tooltip Tooltip) BuildSlot(ToolManager tools, ToolGroup group)
+    private static (RailButton Button, Tooltip Tooltip) BuildSlot(ToolGroup group, Action<string> activate)
     {
         var button = new RailButton
         {
@@ -266,7 +378,7 @@ public static class ToolRailView
             HasVariants = group.Variants.Length > 1,
         };
         var tooltip = new Tooltip { Target = button, Text = $"{ToolNameFor(group.Primary)} ({group.Key})" };
-        button.Click += () => tools.SelectGroup(group.Key);
+        button.Click += () => activate(group.Key);
         return (button, tooltip);
     }
 
@@ -321,6 +433,12 @@ public static class ToolRailView
     internal static void PickFlyoutRowForTest(Popover flyout, ToolId tool) =>
         ((Panel)flyout.Content!).Children.OfType<VariantRow>().Single(r => r.Tool == tool).ActivateForTest();
 
+    internal static void PaintChipsForTest(ToolRail rail, IDrawingContext ctx) => ChipsOf(rail).PaintForTest(ctx);
+
+    internal static void ClickChipForTest(ToolRail rail, int x, int y) => ChipsOf(rail).ClickForTest(x, y);
+
+    private static ColorChips ChipsOf(ToolRail rail) => ((Panel)rail.Foot!).Children.OfType<ColorChips>().Single();
+
     private sealed class RailRoot : DockPanel
     {
         public RailRoot(RailColumn column)
@@ -332,6 +450,12 @@ public static class ToolRailView
         }
 
         public RailColumn Column { get; }
+
+        public void SetFoot(Control foot)
+        {
+            Add(foot);
+            SetDock(foot, DockPosition.Bottom);
+        }
     }
 
     /// <summary>The slots, top to bottom. It paints the active slot's accent bar, which sits at the rail's own
@@ -385,6 +509,78 @@ public static class ToolRailView
 
         internal void PaintForTest(IDrawingContext ctx) =>
             OnPaintContent(ctx, new Rectangle(0, 0, EditorMetrics.RailSeparator, 1));
+    }
+
+    /// <summary>
+    /// The foreground chip over the background chip, offset so the background shows at the bottom right. A press
+    /// on either opens the picker on that well when there is a picker; without one the chips only show the colours.
+    /// </summary>
+    private sealed class ColorChips : Control
+    {
+        private readonly ToolColorState _colors;
+        private readonly Action<ColorWell>? _openPicker;
+        private ColorWell? _pressedWell;
+
+        public ColorChips(ToolColorState colors, Action<ColorWell>? openPicker)
+        {
+            _colors = colors;
+            _openPicker = openPicker;
+            Width = EditorMetrics.IconButton;
+            Height = EditorMetrics.IconButton;
+            Cursor = openPicker is null ? CursorType.Arrow : CursorType.Hand;
+            colors.PropertyChanged += OnColorsChanged;
+        }
+
+        private static int Offset => EditorMetrics.IconButton - EditorMetrics.ChipSize;
+
+        public void Detach() => _colors.PropertyChanged -= OnColorsChanged;
+
+        private void OnColorsChanged(object? sender, PropertyChangedEventArgs e) => Invalidate();
+
+        protected override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
+        {
+            PaintChip(ctx, contentArea.X + Offset, contentArea.Y + Offset, _colors.Background);
+            PaintChip(ctx, contentArea.X, contentArea.Y, _colors.Foreground);
+        }
+
+        private static void PaintChip(IDrawingContext ctx, int x, int y, ColorRgba color)
+        {
+            int size = EditorMetrics.ChipSize;
+            ctx.FillRectangle(x, y, size, size, new Color(color.R, color.G, color.B, color.A));
+            ctx.DrawRectangle(x + 0.5f, y + 0.5f, size - 1, size - 1, Tokens.Border, 1f);
+        }
+
+        private static ColorWell? WellAt(int x, int y)
+        {
+            int size = EditorMetrics.ChipSize;
+            if (x >= 0 && y >= 0 && x < size && y < size)
+                return ColorWell.Foreground;
+            if (x >= Offset && y >= Offset && x < Offset + size && y < Offset + size)
+                return ColorWell.Background;
+            return null;
+        }
+
+        protected override void OnMouseDown(MouseButton button, int x, int y)
+        {
+            base.OnMouseDown(button, x, y);
+            _pressedWell = button == MouseButton.Left ? WellAt(x, y) : null;
+        }
+
+        protected override void OnClick()
+        {
+            base.OnClick();
+            if (_pressedWell is { } well)
+                _openPicker?.Invoke(well);
+            _pressedWell = null;
+        }
+
+        internal void PaintForTest(IDrawingContext ctx) => OnPaintContent(ctx, new Rectangle(0, 0, Width, Height));
+
+        internal void ClickForTest(int x, int y)
+        {
+            OnMouseDown(MouseButton.Left, x, y);
+            OnClick();
+        }
     }
 
     // Re-implements IFrameTickable, which hides Button's busy-spinner tick: a rail slot is never busy, and the
