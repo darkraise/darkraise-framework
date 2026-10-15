@@ -1908,7 +1908,22 @@ public sealed class ImageEditorWorkspace : IDisposable
                     if (incoming is not null && !propertiesDetached && features.HasFlag(EditorFeatures.AdjustmentLayers))
                     {
                         propertiesModel = new PropertiesPanelViewModel(incoming.Surface.Scrub, incoming.Surface.Histogram);
-                        propertiesViewAttachment = PropertiesPanelView.Attach(panels.PropertiesHost, propertiesModel);
+                        // The footer's layer buttons act on the shown layer: the Layers selection, through the same
+                        // gated commands the Layers footer gets, and the Layers eye's own toggle.
+                        propertiesViewAttachment = PropertiesPanelView.Attach(
+                            panels.PropertiesHost,
+                            propertiesModel,
+                            new PropertiesFooter(
+                                new LayerActions(
+                                    id => _ = commands.InvokeAsync(id),
+                                    commands.CanExecute,
+                                    id => EditorFeatureMap.IsEnabled(id, features)
+                                ),
+                                incoming.Surface.Layers,
+                                id =>
+                                    layersModel is { } layers ? layers.ToggleVisibilityAsync(id, alt: false) : Task.CompletedTask
+                            )
+                        );
 
                         // The layers closure above already ran SelectTopLayerIfNoneSelected, which
                         // fired OnLayerSelectionChanged — but propertiesModel was still the OUTGOING
