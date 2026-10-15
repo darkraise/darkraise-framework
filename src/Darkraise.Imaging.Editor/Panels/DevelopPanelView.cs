@@ -192,13 +192,20 @@ public static class DevelopPanelView
                     (m, v) => m.ExposureEv = v,
                     Neutral: 0,
                     new ValueFormat("", 2, Signed: true),
-                    Track: ToneTrack
+                    Track: ToneTrack,
+                    ClippingMap: true
                 ),
                 Tone("Contrast", m => m.Contrast, (m, v) => m.Contrast = v),
                 Tone("Highlights", m => m.Highlights, (m, v) => m.Highlights = v, ToneTrack),
                 Tone("Shadows", m => m.Shadows, (m, v) => m.Shadows = v, ToneTrack),
-                Tone("Whites", m => m.Whites, (m, v) => m.Whites = v, ToneTrack),
-                Tone("Blacks", m => m.Blacks, (m, v) => m.Blacks = v, ToneTrack),
+                Tone("Whites", m => m.Whites, (m, v) => m.Whites = v, ToneTrack) with
+                {
+                    ClippingMap = true,
+                },
+                Tone("Blacks", m => m.Blacks, (m, v) => m.Blacks = v, ToneTrack) with
+                {
+                    ClippingMap = true,
+                },
             ]
         ),
         new(
@@ -416,13 +423,18 @@ public static class DevelopPanelView
     /// <param name="setCollapsed">Records a section opened or closed, by the same key.</param>
     /// <param name="host">The panel the develop controls are added to.</param>
     /// <param name="model">The view-model the controls read and write.</param>
+    /// <param name="showClippingMap">
+    /// Raised true while an Alt-held press on Exposure, Whites or Blacks lasts and false when it ends (spec §7.4).
+    /// Null offers no map on any slider.
+    /// </param>
     public static IDisposable Attach(
         Panel host,
         DevelopPanelViewModel model,
         DevelopPresetsViewModel presets,
         Func<string, bool> isCollapsed,
-        Action<string, bool> setCollapsed
-    ) => Attach(host, model, presets, isCollapsed, setCollapsed, readModifiers: null);
+        Action<string, bool> setCollapsed,
+        Action<bool>? showClippingMap = null
+    ) => Attach(host, model, presets, isCollapsed, setCollapsed, readModifiers: null, showClippingMap);
 
     internal static IDisposable Attach(
         Panel host,
@@ -430,7 +442,8 @@ public static class DevelopPanelView
         DevelopPresetsViewModel presets,
         Func<string, bool> isCollapsed,
         Action<string, bool> setCollapsed,
-        Func<KeyModifiers>? readModifiers
+        Func<KeyModifiers>? readModifiers,
+        Action<bool>? showClippingMap = null
     )
     {
         ArgumentNullException.ThrowIfNull(host);
@@ -438,7 +451,7 @@ public static class DevelopPanelView
         ArgumentNullException.ThrowIfNull(presets);
         ArgumentNullException.ThrowIfNull(isCollapsed);
         ArgumentNullException.ThrowIfNull(setCollapsed);
-        return new Attachment(host, model, presets, isCollapsed, setCollapsed, readModifiers);
+        return new Attachment(host, model, presets, isCollapsed, setCollapsed, readModifiers, showClippingMap);
     }
 
     internal static IEnumerable<PanelSlider> SlidersForTest(Panel host) => Descendants<PanelSlider>(host);
@@ -579,7 +592,8 @@ public static class DevelopPanelView
         double? Neutral,
         ValueFormat Format,
         SharpeningPreview Preview = SharpeningPreview.None,
-        IReadOnlyList<GradientStop>? Track = null
+        IReadOnlyList<GradientStop>? Track = null,
+        bool ClippingMap = false
     );
 
     /// <summary>A section's sliders, and optionally named sub-groups below them, each with its own
@@ -603,6 +617,7 @@ public static class DevelopPanelView
         private readonly PropertyChangedEventHandler _onPresetsChanged;
         private readonly List<Action> _unsubscribe = [];
         private readonly Func<KeyModifiers>? _readModifiers;
+        private readonly Action<bool>? _showClippingMap;
         private readonly List<(SliderField Field, PanelSlider Control)> _sliders = [];
         private readonly ComboBox? _whiteBalanceCombo;
         private readonly ComboBox? _cameraProfileCombo;
@@ -629,11 +644,13 @@ public static class DevelopPanelView
             DevelopPresetsViewModel presets,
             Func<string, bool> isCollapsed,
             Action<string, bool> setCollapsed,
-            Func<KeyModifiers>? readModifiers
+            Func<KeyModifiers>? readModifiers,
+            Action<bool>? showClippingMap
         )
         {
             _host = host;
             _readModifiers = readModifiers;
+            _showClippingMap = showClippingMap;
             _model = model;
             _presets = presets;
             _root = new StackPanel { Gap = StackGap.Md };
@@ -755,8 +772,11 @@ public static class DevelopPanelView
             _model.PropertyChanged -= _onModelChanged;
             _presets.PropertyChanged -= _onPresetsChanged;
             // A press still showing a Sharpening preview as the panel goes away has no subscriber left to end it.
-            if (_sliders.Any(s => s.Control.IsPreviewing))
+            if (_sliders.Any(s => s.Control.IsPreviewing && s.Control.Preview != SharpeningPreview.None))
                 _model.SetPreview(SharpeningPreview.None);
+            // Likewise a press still showing the clipping map: the canvas would keep the map with nobody to end it.
+            if (_sliders.Any(s => s.Control.IsPreviewing && s.Control.ShowsClippingMap))
+                _showClippingMap?.Invoke(false);
             foreach (var undo in _unsubscribe)
                 undo();
             _unsubscribe.Clear();
@@ -969,6 +989,7 @@ public static class DevelopPanelView
                 TrackStops = field.Track,
                 ShowOriginNotch = field.Neutral is not null,
                 Preview = field.Preview,
+                ShowsClippingMap = field.ClippingMap && _showClippingMap is not null,
                 ReadModifiers = _readModifiers ?? (() => CanvasControl.Modifiers.Current),
             };
 
@@ -1002,6 +1023,11 @@ public static class DevelopPanelView
                 slider.PreviewEnded += OnPreviewEnded;
                 _unsubscribe.Add(() => slider.PreviewStarted -= OnPreviewStarted);
                 _unsubscribe.Add(() => slider.PreviewEnded -= OnPreviewEnded);
+            }
+            if (slider.ShowsClippingMap && _showClippingMap is { } showMap)
+            {
+                slider.ClippingMapChanged += showMap;
+                _unsubscribe.Add(() => slider.ClippingMapChanged -= showMap);
             }
             return row;
         }
