@@ -452,6 +452,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     internal void HandleMouseMove(int x, int y)
     {
         SyncInput();
+        _hoverLocal = (x, y);
         SetHover(_workspace is { } shown ? shown.View.ScreenToDocument(PhysicalAt(x, y)) : null);
         if (_guideDragging)
         {
@@ -544,6 +545,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
 
     internal void HandleMouseLeave()
     {
+        _hoverLocal = null;
         SetHover(null);
         if (Driver is not { } tool)
             return;
@@ -967,6 +969,8 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         RespecViewport();
         Invalidate();
         ViewChanged?.Invoke(this, EventArgs.Empty);
+        if (_hoverLocal is { } p)
+            SetHover(workspace.View.ScreenToDocument(PhysicalAt(p.X, p.Y)));
     }
 
     private void ZoomAboutCentre(Func<CanvasViewState, CanvasViewState> zoom)
@@ -1686,9 +1690,12 @@ public sealed partial class CanvasControl : Control, IFrameTickable
             _ => 8,
         };
 
+    private (int X, int Y)? _hoverLocal;
+
     private void Release()
     {
         ClearAnalysis();
+        _hoverLocal = null;
         SetHover(null);
         _pump?.Dispose();
         _pump = null;
