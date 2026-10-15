@@ -694,6 +694,8 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// <summary>The right button over a painting tool (spec §7.7), taken ahead of the tool and the reducer.</summary>
     private readonly BrushRightGesture _brushRight = new();
 
+    private bool _brushRightSwallowRelease;
+
     /// <summary>
     /// A right click over a painting tool that stayed a click: the options to edit and the release point in
     /// control-local DIPs, where the shell anchors the brush picker.
@@ -771,6 +773,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         // a half-finished drag carried onto the incoming document would commit a guide into it on the
         // next mouse-up, at a position measured against a view that document never had.
         _guideDragging = false;
+        _brushRightSwallowRelease = false;
         if (_brushRight.Cancel())
             InvalidateOverlay();
         _dividerDragging = false;
@@ -844,6 +847,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         // Focus follows the click so the Space key-up lands here rather than on the menu bar.
         TakeFocus();
         _surroundMenuArmed = false;
+        _brushRightSwallowRelease = false;
         if (TryBeginDividerDrag(button, x))
             return;
         // Spec §7.1: a right press on the surround belongs to the surround menu, which opens on the release. A modal
@@ -857,6 +861,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
             button == MouseButton.Right
             && !_input.SpaceHeld
             && !_input.IsPanning
+            && !_input.IsButtonHeld
             && _brushRight.Begin(ActiveGesture is null ? ActiveTool : null, PhysicalAt(x, y), ModifierProbe())
         )
         {
@@ -930,6 +935,11 @@ public sealed partial class CanvasControl : Control, IFrameTickable
             RefreshCursor();
             return;
         }
+        if (button == MouseButton.Right && _brushRightSwallowRelease)
+        {
+            _brushRightSwallowRelease = false;
+            return;
+        }
         if (_guideDragging && button == MouseButton.Left)
         {
             _guideDragging = false;
@@ -985,8 +995,17 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         x = ToViewportX(x, press: true);
         SyncInput();
         // The second click of a right double-click is the gesture's own press, never a tool press.
-        if (button == MouseButton.Right && BrushRightGesture.Handles(ActiveGesture is null ? ActiveTool : null))
+        if (
+            button == MouseButton.Right
+            && !_input.SpaceHeld
+            && !_input.IsPanning
+            && !_input.IsButtonHeld
+            && BrushRightGesture.Handles(ActiveGesture is null ? ActiveTool : null)
+        )
+        {
+            _brushRightSwallowRelease = true;
             return;
+        }
         Apply(_input.MouseDown(CurrentView, button, x, y, Modifiers.Current, clickCount: 2));
     }
 
@@ -1121,6 +1140,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         // live would keep taking every later hover move with no button held — then commit the guide
         // wherever the pointer happened to be at the next press.
         _guideDragging = false;
+        _brushRightSwallowRelease = false;
         if (_brushRight.Cancel())
             InvalidateOverlay();
         _dividerDragging = false;

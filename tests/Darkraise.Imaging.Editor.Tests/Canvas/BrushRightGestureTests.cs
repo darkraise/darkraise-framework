@@ -164,6 +164,103 @@ public sealed class BrushRightGestureTests
         Assert.Equal(0, tool.Ups);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ARightPressDuringALeftStroke_LeavesTheStrokeItsMoves(bool alt)
+    {
+        var (canvas, tool, options) = Build(alt);
+        using var owner = canvas;
+        int pickers = 0;
+        canvas.BrushPickerRequested += (_, _) => pickers++;
+
+        canvas.HandleMouseDown(MouseButton.Left, 100, 100);
+        canvas.HandleMouseDown(MouseButton.Right, 110, 110);
+        canvas.HandleMouseMove(150, 150);
+        var held = new RecordingDrawingContext();
+        canvas.PaintForegroundForTest(held, new Rectangle(0, 0, canvas.Width, canvas.Height));
+        canvas.HandleMouseUp(MouseButton.Right, 150, 150);
+        canvas.HandleMouseMove(160, 160);
+        canvas.HandleMouseUp(MouseButton.Left, 160, 160);
+
+        Assert.Equal(0, pickers);
+        Assert.Equal(20, options.Size);
+        Assert.DoesNotContain(held.Texts, t => t.Value == "Size");
+        Assert.Equal(2, tool.Moves);
+        Assert.Equal(2, tool.Downs);
+        Assert.Equal(2, tool.Ups);
+    }
+
+    [Theory]
+    [InlineData(ToolId.Brush)]
+    [InlineData(ToolId.Pencil)]
+    [InlineData(ToolId.Eraser)]
+    [InlineData(ToolId.Clone)]
+    [InlineData(ToolId.HealingBrush)]
+    [InlineData(ToolId.SpotHeal)]
+    public void EveryPaintingToolTakesTheAltRightDrag(ToolId id)
+    {
+        var (canvas, tool, options) = Build(alt: true, id: id);
+        using var owner = canvas;
+
+        canvas.HandleMouseDown(MouseButton.Right, 100, 100);
+        canvas.HandleMouseMove(130, 100);
+        canvas.HandleMouseUp(MouseButton.Right, 130, 100);
+
+        Assert.Equal(20 + 30 * BrushRightGesture.DiameterPerPhysicalPx, options.Size);
+        Assert.Equal(0, tool.Downs);
+    }
+
+    [Fact]
+    public void ANonPaintingToolWithBrushOptionsStillGetsTheRightPress()
+    {
+        var options = new BrushOptionsViewModel(ToolId.Brush);
+        var tool = new RecordingTool(ToolId.Hand, options);
+        using var canvas = new CanvasControl(post: _ => { })
+        {
+            Width = 800,
+            Height = 600,
+            ActiveTool = tool,
+            ModifierProbe = () => KeyModifiers.Alt,
+        };
+
+        canvas.HandleMouseDown(MouseButton.Right, 100, 100);
+
+        Assert.Equal(1, tool.Downs);
+    }
+
+    [Fact]
+    public void ResettingInputMidHeadsUpWritesNothing()
+    {
+        var (canvas, _, options) = Build(alt: true);
+        using var owner = canvas;
+        canvas.HandleMouseDown(MouseButton.Right, 100, 100);
+        canvas.HandleMouseMove(160, 100);
+
+        canvas.ResetInput();
+        canvas.HandleMouseUp(MouseButton.Right, 160, 100);
+
+        Assert.Equal(20, options.Size);
+    }
+
+    [Fact]
+    public void ARightDoubleClick_NeverReachesTheTool_AndAsksForThePickerOnce()
+    {
+        var (canvas, tool, _) = Build(alt: false);
+        using var owner = canvas;
+        int pickers = 0;
+        canvas.BrushPickerRequested += (_, _) => pickers++;
+
+        canvas.HandleMouseDown(MouseButton.Right, 100, 100);
+        canvas.HandleMouseUp(MouseButton.Right, 100, 100);
+        canvas.HandleMouseDoubleClick(MouseButton.Right, 100, 100);
+        canvas.HandleMouseUp(MouseButton.Right, 100, 100);
+
+        Assert.Equal(0, tool.Downs);
+        Assert.Equal(0, tool.Ups);
+        Assert.Equal(1, pickers);
+    }
+
     [Fact]
     public void ALeftPressIsUntouchedByAnyOfThis()
     {
@@ -199,6 +296,8 @@ public sealed class BrushRightGestureTests
 
         public int Ups { get; private set; }
 
+        public int Moves { get; private set; }
+
         public ToolId Id => id;
 
         public CustomCursor? Cursor => null;
@@ -213,7 +312,7 @@ public sealed class BrushRightGestureTests
 
         public void PointerDown(in CanvasPointerEvent e) => Downs++;
 
-        public void PointerMove(in CanvasPointerEvent e) { }
+        public void PointerMove(in CanvasPointerEvent e) => Moves++;
 
         public void PointerUp(in CanvasPointerEvent e) => Ups++;
 
