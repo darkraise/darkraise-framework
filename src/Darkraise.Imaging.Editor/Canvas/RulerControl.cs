@@ -78,20 +78,9 @@ public sealed class RulerControl : Control
 
     public RulerOrientation Orientation { get; }
 
-    /// <summary>
-    /// A literal rather than a theme token, matching <c>CanvasControl</c>'s own checkerboard colours:
-    /// the ruler band sits against the canvas rather than against the shell chrome, so it is read as
-    /// canvas furniture and not as a panel.
-    /// </summary>
-    private static readonly Color Band = new(0x33, 0x33, 0x33);
-
-    private static readonly Color TickInk = new(0x9A, 0x9A, 0x9A);
-    private static readonly Color LabelInk = new(0xC8, 0xC8, 0xC8);
-
     private const float MajorTickFraction = 0.62f;
     private const float MinorTickFraction = 0.30f;
     internal const float LabelSize = 9f;
-    private const string LabelFont = "Segoe UI";
 
     /// <summary>
     /// What the ruler is measuring. Null until a document is open, which is also what makes the band
@@ -205,10 +194,15 @@ public sealed class RulerControl : Control
         return new PointD((x - origin.X) * dpi, (y - origin.Y) * dpi);
     }
 
+    // The framework declares OnPaintContent protected internal; across the assembly boundary the override is
+    // protected, so the test project reaches it through this.
+    internal void PaintForTest(IDrawingContext ctx, Rectangle contentArea) => OnPaintContent(ctx, contentArea);
+
     protected override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
         ArgumentNullException.ThrowIfNull(ctx);
-        ctx.FillRectangle(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height, Band);
+        var tokens = Tokens;
+        ctx.FillRectangle(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height, tokens.SurfaceHeader);
 
         if (View?.Invoke() is not { } view)
             return;
@@ -237,14 +231,20 @@ public sealed class RulerControl : Control
             if (horizontal)
             {
                 float x = contentArea.X + offset;
-                ctx.DrawLine(x, contentArea.Y + contentArea.Height - length, x, contentArea.Y + contentArea.Height, TickInk);
+                ctx.DrawLine(
+                    x,
+                    contentArea.Y + contentArea.Height - length,
+                    x,
+                    contentArea.Y + contentArea.Height,
+                    tokens.ForegroundSubtle
+                );
                 if (tick.Label is { } label)
                     ctx.DrawText(
                         label,
-                        LabelFont,
+                        tokens.FontFamily,
                         LabelSize,
                         0,
-                        LabelInk,
+                        tokens.ForegroundMuted,
                         x + 2,
                         contentArea.Y,
                         60,
@@ -256,17 +256,23 @@ public sealed class RulerControl : Control
             else
             {
                 float y = contentArea.Y + offset;
-                ctx.DrawLine(contentArea.X + contentArea.Width - length, y, contentArea.X + contentArea.Width, y, TickInk);
+                ctx.DrawLine(
+                    contentArea.X + contentArea.Width - length,
+                    y,
+                    contentArea.X + contentArea.Width,
+                    y,
+                    tokens.ForegroundSubtle
+                );
                 // The vertical ruler labels BELOW its tick rather than beside it: rotated text is the
                 // conventional answer and the drawing context has no rotation seam, so the number sits
                 // in the band's width, which is why ThicknessFor sizes the band to its widest number.
                 if (tick.Label is { } label)
                     ctx.DrawText(
                         label,
-                        LabelFont,
+                        tokens.FontFamily,
                         LabelSize,
                         0,
-                        LabelInk,
+                        tokens.ForegroundMuted,
                         contentArea.X,
                         y + 1,
                         // Under its own tick, so the label has the band's width (ThicknessFor sizes it).
