@@ -56,6 +56,15 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     private CompareCapture? _compareCapture;
     private RetainedBitmap? _beforeBitmap;
     private int _beforeRevision = -1;
+    private ClippingDisplayMode _clippingDisplay;
+    private RetainedBitmap? _clipBitmap;
+    private byte[] _clipPixels = [];
+
+    /// <summary>The clipping display's owner key in <see cref="RequestAnalysis"/>, distinct from every panel's.</summary>
+    private readonly object _clippingOwner = new();
+
+    private FrameAnalysisResult? _clipSource;
+    private ClippingDisplayMode _clipSourceMode;
     private SizeI _specViewport;
     private bool _dividerDragging;
     private bool _dividerHover;
@@ -410,6 +419,152 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         if (!capture.IsCurrent)
             ctx.FillRectangle(clipArea.X, clipArea.Y, clipArea.Width, clipArea.Height, ComparePainter.StaleDim);
         ctx.RestoreState(clip);
+    }
+
+    /// <summary>
+    /// What the canvas shows of clipping (spec §7.4), set by DevelopSessionCoordinator while a Develop session is on
+    /// screen and Off otherwise. It also decides what the frame pump analyses (<see cref="ClippingAnalysis"/>).
+    ///
+    /// <para>Assigning it repaints nothing, like <see cref="CompareCapture"/>: the coordinator repaints when the
+    /// display changes on screen, and clears it on its way out of a session, where an early repaint is forbidden
+    /// (DevelopSessionCoordinator.DetachPanel).</para>
+    /// </summary>
+    internal ClippingDisplayMode ClippingDisplay
+    {
+        get => _clippingDisplay;
+        set
+        {
+            if (_clippingDisplay == value)
+                return;
+            _clippingDisplay = value;
+            // Its own owner (C13): Off removes the request, and the histogram panels' requests are never touched. A
+            // newly gained mask asks for a full frame inside RequestAnalysis, so no stale flags are drawn.
+            RequestAnalysis(_clippingOwner, ClippingAnalysis);
+        }
+    }
+
+    /// <summary>
+    /// The analysis the clipping display needs: the histogram for the triangles, the clip mask for the overlay and the
+    /// map, and preview frames too for the map, so it follows an Alt drag rather than waiting for each refine.
+    /// </summary>
+    internal FrameAnalysisRequest ClippingAnalysis =>
+        _clippingDisplay switch
+        {
+            ClippingDisplayMode.Stats => FrameAnalysisRequest.Histogram,
+            ClippingDisplayMode.Overlay => FrameAnalysisRequest.Histogram | FrameAnalysisRequest.ClipMask,
+            ClippingDisplayMode.Map => FrameAnalysisRequest.Histogram
+                | FrameAnalysisRequest.ClipMask
+                | FrameAnalysisRequest.IncludePreviewFrames,
+            _ => FrameAnalysisRequest.None,
+        };
+
+    /// <summary>
+    /// The frame blit, with clipping: the map takes the frame's place, the overlay is drawn over it with the same
+    /// geometry, so both stay on the pixels they were computed from through a stale-but-instant pan.
+    /// </summary>
+    private void DrawFrameWithClipping(
+        IDrawingContext ctx,
+        RetainedBitmap frame,
+        float x,
+        float y,
+        float width,
+        float height,
+        SizeI source,
+        BitmapInterpolation interpolation
+    )
+    {
+        var clipping = _clippingDisplay is ClippingDisplayMode.Overlay or ClippingDisplayMode.Map
+            ? EnsureClippingBitmap(ctx)
+            : null;
+        if (clipping is { } map && _clippingDisplay == ClippingDisplayMode.Map)
+        {
+            ctx.DrawRetainedBitmap(map.Bitmap, x, y, width, height, 0, 0, map.Size.Width, map.Size.Height, interpolation);
+            return;
+        }
+        ctx.DrawRetainedBitmap(frame, x, y, width, height, 0, 0, source.Width, source.Height, interpolation);
+        if (clipping is { } overlay)
+            ctx.DrawRetainedBitmap(
+                overlay.Bitmap,
+                x,
+                y,
+                width,
+                height,
+                0,
+                0,
+                overlay.Size.Width,
+                overlay.Size.Height,
+                BitmapInterpolation.NearestNeighbor
+            );
+    }
+
+    /// <summary>
+    /// The overlay or map built from <see cref="LatestAnalysis"/>'s clip flags, on the UI thread, once per analysis
+    /// and display mode. Null when the latest analysis carries no flags (the mask was not yet asked for) or the
+    /// context cannot hold a bitmap.
+    /// </summary>
+    private (RetainedBitmap Bitmap, SizeI Size)? EnsureClippingBitmap(IDrawingContext ctx)
+    {
+        if (LatestAnalysis is not { ClipFlags: { } flags } analysis || analysis.Width <= 0 || analysis.Height <= 0)
+            return null;
+        int count = analysis.Width * analysis.Height;
+        if (flags.Length < count)
+            return null;
+        var size = new SizeI(analysis.Width, analysis.Height);
+        if (_clipBitmap is { } owned && !ctx.CanDrawRetainedBitmap(owned))
+            return null;
+        if (_clipBitmap is null || _clipBitmap.Width != size.Width || _clipBitmap.Height != size.Height)
+        {
+            ReleaseClippingBitmap();
+            RetainedBitmap fresh;
+            try
+            {
+                fresh = ctx.CreateRetainedBitmap(size.Width, size.Height);
+            }
+            catch (Exception ex)
+                when (ex is NotSupportedException or ArgumentOutOfRangeException or COMException or OutOfMemoryException)
+            {
+                return null;
+            }
+            fresh.ContentLost += OnClippingBitmapContentLost;
+            _clipBitmap = fresh;
+        }
+        if (!ReferenceEquals(_clipSource, analysis) || _clipSourceMode != _clippingDisplay)
+        {
+            int length = count * 4;
+            if (_clipPixels.Length != length)
+                _clipPixels = new byte[length];
+            if (_clippingDisplay == ClippingDisplayMode.Map)
+                ClippingPixels.Map(flags.AsSpan(0, count), _clipPixels);
+            else
+                ClippingPixels.Overlay(flags.AsSpan(0, count), _clipPixels);
+            try
+            {
+                _clipBitmap.CopyFromMemory(_clipPixels, size.Width * 4, 0, 0, size.Width, size.Height);
+            }
+            catch (DrawingBackendException)
+            {
+                return null;
+            }
+            _clipSource = analysis;
+            _clipSourceMode = _clippingDisplay;
+        }
+        return (_clipBitmap, size);
+    }
+
+    private void OnClippingBitmapContentLost()
+    {
+        _clipSource = null;
+        Invalidate();
+    }
+
+    private void ReleaseClippingBitmap()
+    {
+        if (_clipBitmap is not { } bitmap)
+            return;
+        bitmap.ContentLost -= OnClippingBitmapContentLost;
+        bitmap.Dispose();
+        _clipBitmap = null;
+        _clipSource = null;
     }
 
     /// <summary>
@@ -1410,16 +1565,14 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         // bar), since the shell adds the menu first and children paint in child-list order.
         var clip = ctx.SaveState();
         ctx.SetClip(viewport.X, viewport.Y, viewport.Width, viewport.Height);
-        ctx.DrawRetainedBitmap(
+        DrawFrameWithClipping(
+            ctx,
             _bitmap,
             viewport.X + offsetX,
             viewport.Y + offsetY,
             viewport.Width,
             viewport.Height,
-            0,
-            0,
-            source.Width,
-            source.Height,
+            source,
             workspace.View.Scale > CrispAboveScale ? BitmapInterpolation.NearestNeighbor : BitmapInterpolation.Linear
         );
         ctx.RestoreState(clip);
@@ -2007,6 +2160,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         _specViewport = default;
         ReleaseBitmap();
         ReleaseBeforeBitmap();
+        ReleaseClippingBitmap();
     }
 
     private void ReleaseBitmap()
