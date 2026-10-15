@@ -440,6 +440,15 @@ public sealed class DevelopCompositeProviderTests
             DevelopSections.Effects,
         ];
 
+    public static TheoryData<DevelopSections> PerPixelSections =>
+        [
+            DevelopSections.WhiteBalance,
+            DevelopSections.Tone,
+            DevelopSections.Presence,
+            DevelopSections.ToneCurve,
+            DevelopSections.Hsl,
+        ];
+
     public static TheoryData<DevelopSections> AllSections =>
         [
             DevelopSections.WhiteBalance,
@@ -492,16 +501,39 @@ public sealed class DevelopCompositeProviderTests
     /// <summary>The commit bake and the thumbnails compile without the provider, so the strip must hold at
     /// <see cref="CompiledDevelopPlan.Compile"/> itself.</summary>
     [Theory]
-    [MemberData(nameof(RenderedSections))]
+    [MemberData(nameof(PerPixelSections))]
     public void ACompiledPlan_LeavesASwitchedOffSectionOut(DevelopSections section)
     {
         using var h = DevelopTestHarness.WithSolidSource(512, 512, 0x40, 0x80, 0xC0);
         var companion = Companion(section);
         var tile = new TileIndex(0, 0);
 
-        var off = WithSection(companion, section) with { DisabledSections = section };
+        var on = WithSection(companion, section);
+        var off = on with { DisabledSections = section };
 
+        Assert.NotEqual(h.RenderSourceTileThroughPlan(companion, tile), h.RenderSourceTileThroughPlan(on, tile));
         Assert.Equal(h.RenderSourceTileThroughPlan(companion, tile), h.RenderSourceTileThroughPlan(off, tile));
+    }
+
+    /// <summary>The vignette needs a placement, which the row-only oracle does not supply, so Effects is
+    /// asserted by the compiled plan's shape; the control proves the same parameters do compile one.</summary>
+    [Fact]
+    public void ASwitchedOffEffectsSection_CompilesNoVignette()
+    {
+        var vignetted = WithSection(Companion(DevelopSections.Effects), DevelopSections.Effects);
+
+        var on = CompiledDevelopPlan.Compile(vignetted, PixelDepth.Unorm8, Matrix3.SRgbToXyz);
+        var off = CompiledDevelopPlan.Compile(
+            vignetted with
+            {
+                DisabledSections = DevelopSections.Effects,
+            },
+            PixelDepth.Unorm8,
+            Matrix3.SRgbToXyz
+        );
+
+        Assert.True(on.HasVignette);
+        Assert.False(off.HasVignette);
     }
 
     [Fact]

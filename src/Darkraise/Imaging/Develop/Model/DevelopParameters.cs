@@ -242,9 +242,8 @@ public sealed record DevelopParameters
     public long? CameraProfileBytes { get; init; }
 
     /// <summary>
-    /// The sections switched off (spec §7.2). Their values stay in the record and in equality, so the plan
-    /// cache recompiles when a switch moves; <see cref="WithoutDisabledSections"/> is what the pipeline
-    /// compiles from.
+    /// The sections switched off (spec §7.2). Their values stay in the record and in equality; the pipeline
+    /// compiles <see cref="WithoutDisabledSections"/>, so a switch on a section holding no change reuses the plan.
     /// <para>Kept off the wire until the <c>.dfp</c> parameter allowlist owns the member: written without
     /// it, a cleared switch would be spliced back from a reopened file's stored section.</para>
     /// </summary>
