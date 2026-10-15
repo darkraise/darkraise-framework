@@ -132,6 +132,25 @@ public sealed class CompareLayoutTests
     }
 
     [Fact]
+    public async Task SideBySide_ADoubleClickLatchesItsPaneForTheReleaseThatFollows()
+    {
+        var surface = new FakeDocumentSurface();
+        using var canvas = NewCanvas();
+        await using var workspace = NewWorkspace(surface);
+        canvas.Workspace = workspace;
+        using var capture = NewCapture(canvas);
+        canvas.CompareCapture = capture;
+        workspace.CompareView = DevelopCompareView.SideBySide;
+        var tool = new PointerLog();
+        canvas.ActiveTool = tool;
+
+        canvas.HandleMouseDoubleClick(MouseButton.Left, 10, 20);
+        canvas.HandleMouseUp(MouseButton.Left, 401, 20);
+
+        Assert.Equal(new PointD(401, 20), Assert.Single(tool.Ups).Physical);
+    }
+
+    [Fact]
     public async Task SideBySide_CtrlWheelInEitherPane_ZoomsAboutTheSameViewportPoint()
     {
         var surface = new FakeDocumentSurface { CanvasSize = new SizeI(2000, 1000) };
@@ -439,6 +458,32 @@ public sealed class CompareLayoutTests
         Assert.Contains(labelled.Texts, t => t.Value == ComparePainter.BeforeText);
         Assert.Contains(labelled.Texts, t => t.Value == ComparePainter.AfterText);
         Assert.DoesNotContain(backslash.Texts, t => t.Value == ComparePainter.AfterText);
+        Assert.Single(backslash.Texts, t => t.Value == ComparePainter.BeforeText);
+    }
+
+    [Fact]
+    public void TheSplitChrome_DrawsNoBadge_WhileBackslashShowsBefore_ButKeepsTheDivider()
+    {
+        var ctx = new RecordingDrawingContext();
+        var layout = CompareLayout.For(new SizeI(800, 600), DevelopCompareView.Split, 0.25);
+
+        ComparePainter.PaintChrome(ctx, new Rectangle(0, 0, 800, 600), layout, 1f, showAfter: false);
+
+        Assert.Empty(ctx.Texts);
+        Assert.Equal(2, ctx.Fills.Count(f => f.Y == 0 && f.H == 600 && f.X < 200 && f.X + f.W > 200));
+    }
+
+    [Fact]
+    public void TheSideBySideChrome_KeepsItsBeforeBadge_WhileBackslashShowsBefore()
+    {
+        var ctx = new RecordingDrawingContext();
+        var layout = CompareLayout.For(new SizeI(800, 600), DevelopCompareView.SideBySide, 0.5);
+
+        ComparePainter.PaintChrome(ctx, new Rectangle(0, 0, 800, 600), layout, 1f, showAfter: false);
+
+        var text = Assert.Single(ctx.Texts);
+        Assert.Equal(ComparePainter.BeforeText, text.Value);
+        Assert.True(text.X < 400);
     }
 
     [Fact]
@@ -527,6 +572,81 @@ public sealed class CompareLayoutTests
         canvas.HandleMouseUp(MouseButton.Left, 10, 20);
 
         Assert.Equal([new PointD(10, 20), new PointD(10, 20)], tool.Ups.Select(e => e.Physical));
+    }
+
+    [Fact]
+    public async Task SideBySide_ADragStartedInTheRightPane_KeepsThatPaneAcrossTheGutter()
+    {
+        var surface = new FakeDocumentSurface();
+        using var canvas = NewCanvas();
+        await using var workspace = NewWorkspace(surface);
+        canvas.Workspace = workspace;
+        using var capture = NewCapture(canvas);
+        canvas.CompareCapture = capture;
+        workspace.CompareView = DevelopCompareView.SideBySide;
+        var tool = new PointerLog();
+        canvas.ActiveTool = tool;
+
+        canvas.HandleMouseDown(MouseButton.Left, 410, 20);
+        canvas.HandleMouseMove(399, 20);
+        canvas.HandleMouseUp(MouseButton.Left, 399, 20);
+
+        Assert.Equal(new PointD(-1, 20), Assert.Single(tool.Ups).Physical);
+    }
+
+    [Fact]
+    public async Task SideBySide_ADragStartedInTheLeftPane_KeepsThatPaneIntoTheRight_AndTheNextPressLatchesAgain()
+    {
+        var surface = new FakeDocumentSurface();
+        using var canvas = NewCanvas();
+        await using var workspace = NewWorkspace(surface);
+        canvas.Workspace = workspace;
+        using var capture = NewCapture(canvas);
+        canvas.CompareCapture = capture;
+        workspace.CompareView = DevelopCompareView.SideBySide;
+        var tool = new PointerLog();
+        canvas.ActiveTool = tool;
+
+        canvas.HandleMouseDown(MouseButton.Left, 10, 20);
+        canvas.HandleMouseUp(MouseButton.Left, 401, 20);
+        canvas.HandleMouseDown(MouseButton.Left, 410, 20);
+
+        Assert.Equal(new PointD(401, 20), Assert.Single(tool.Ups).Physical);
+        Assert.Equal(new PointD(10, 20), tool.Downs[1].Physical);
+    }
+
+    [Theory]
+    [InlineData("release")]
+    [InlineData("reset")]
+    [InlineData("focus")]
+    public async Task SideBySide_AReleaseAResetOrLostFocus_DropsTheLatchedPane(string ending)
+    {
+        var surface = new FakeDocumentSurface { CanvasSize = new SizeI(2000, 1000) };
+        using var canvas = NewCanvas();
+        await using var workspace = NewWorkspace(surface);
+        canvas.Workspace = workspace;
+        using var capture = NewCapture(canvas);
+        canvas.CompareCapture = capture;
+        workspace.CompareView = DevelopCompareView.SideBySide;
+        canvas.ApplyView(new CanvasViewState(0.5, new PointD(30, 40)));
+        canvas.ActiveTool = new PointerLog();
+        canvas.HandleMouseDown(MouseButton.Left, 10, 20);
+
+        switch (ending)
+        {
+            case "release":
+                canvas.HandleMouseUp(MouseButton.Left, 10, 20);
+                break;
+            case "reset":
+                canvas.ResetInput();
+                break;
+            default:
+                canvas.HandleLostFocus();
+                break;
+        }
+        canvas.HandleMouseMove(410, 100);
+
+        Assert.Equal(workspace.View.ScreenToDocument(new PointD(10, 100)), canvas.HoverDocumentPoint);
     }
 
     [Fact]
