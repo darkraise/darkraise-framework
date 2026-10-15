@@ -35,6 +35,8 @@ public sealed partial class LayersTreeView : TreeView
 
     private bool _paintingLifted;
 
+    private float ContentClipRadius => ShowBorder ? Math.Max(Tokens.RadiusLg - 1f, 0f) : 0f;
+
     /// <summary>True while the lifted copy of the dragged row paints; the row template records no hit zone then.</summary>
     internal bool PaintingLifted => _paintingLifted;
 
@@ -129,15 +131,30 @@ public sealed partial class LayersTreeView : TreeView
             return;
         DropMarkForTest = (drop.Position, row);
         var accent = Tokens.Primary.Base;
-        if (drop.Position == TreeDropPosition.Into)
+        var state = ctx.SaveState();
+        ctx.SetClipRoundedRect(
+            contentArea.X,
+            contentArea.Y,
+            contentArea.Width,
+            contentArea.Height,
+            new CornerRadius(ContentClipRadius)
+        );
+        try
         {
-            ctx.DrawRoundedRect(row.X + 1, row.Y + 1, row.Width - 2, row.Height - 2, Tokens.RadiusSm, accent, 2f);
-            return;
+            if (drop.Position == TreeDropPosition.Into)
+            {
+                ctx.DrawRoundedRect(row.X + 1, row.Y + 1, row.Width - 2, row.Height - 2, Tokens.RadiusSm, accent, 2f);
+                return;
+            }
+            float ring = EditorMetrics.SmallGlyph / 2f;
+            float y = drop.Position == TreeDropPosition.Before ? row.Y : row.Bottom;
+            ctx.DrawEllipse(row.X + 1, y - (ring / 2f), ring, ring, accent, 2f);
+            ctx.DrawLine(row.X + 1 + ring, y, row.Right, y, accent, 2f);
         }
-        float ring = EditorMetrics.SmallGlyph / 2f;
-        float y = drop.Position == TreeDropPosition.Before ? row.Y : row.Bottom;
-        ctx.DrawEllipse(row.X + 1, y - (ring / 2f), ring, ring, accent, 2f);
-        ctx.DrawLine(row.X + 1 + ring, y, row.Right, y, accent, 2f);
+        finally
+        {
+            ctx.RestoreState(state);
+        }
     }
 
     protected override void OnPaintForeground(IDrawingContext ctx, Rectangle contentArea)
@@ -166,6 +183,14 @@ public sealed partial class LayersTreeView : TreeView
         );
         var lifted = new Rectangle(slot.X, top, slot.Width, slot.Height);
         LiftedRowForTest = lifted;
+        var state = ctx.SaveState();
+        ctx.SetClipRoundedRect(
+            contentArea.X,
+            contentArea.Y,
+            contentArea.Width,
+            contentArea.Height,
+            new CornerRadius(ContentClipRadius)
+        );
         ctx.DrawBoxShadow(lifted.X, lifted.Y, lifted.Width, lifted.Height, Tokens.RadiusSm, BoxShadow.Md);
         ctx.FillRoundedRect(lifted.X, lifted.Y, lifted.Width, lifted.Height, Tokens.RadiusSm, Tokens.Surface2);
         _paintingLifted = true;
@@ -188,6 +213,7 @@ public sealed partial class LayersTreeView : TreeView
         finally
         {
             _paintingLifted = false;
+            ctx.RestoreState(state);
         }
     }
 
