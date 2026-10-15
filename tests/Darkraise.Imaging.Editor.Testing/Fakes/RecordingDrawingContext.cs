@@ -43,6 +43,15 @@ public sealed class RecordingDrawingContext : IDrawingContext
 
     public List<Text> Texts { get; } = [];
 
+    /// <summary>Every opacity pushed, in order.</summary>
+    public List<float> OpacityPushes { get; } = [];
+
+    /// <summary>Pushed and not yet popped; zero once painting is balanced.</summary>
+    public int OpenOpacityLayers { get; private set; }
+
+    /// <summary>The text drawn while at least one opacity layer was open.</summary>
+    public List<string> DimmedTexts { get; } = [];
+
     public void FillRectangle(float x, float y, float w, float h, Color color) => Fills.Add(new Fill(x, y, w, h, color));
 
     public void FillRoundedRect(float x, float y, float w, float h, float radius, Color color) =>
@@ -85,7 +94,14 @@ public sealed class RecordingDrawingContext : IDrawingContext
         int vAlign = 0,
         bool wordWrap = false,
         bool trim = false
-    ) => Texts.Add(new Text(text, x, y, w, h, color));
+    ) => AddText(text, x, y, w, h, color);
+
+    private void AddText(string text, float x, float y, float w, float h, Color color)
+    {
+        Texts.Add(new Text(text, x, y, w, h, color));
+        if (OpenOpacityLayers > 0)
+            DimmedTexts.Add(text);
+    }
 
     public (float Width, float Height) MeasureText(
         string text,
@@ -147,9 +163,13 @@ public sealed class RecordingDrawingContext : IDrawingContext
 
     public void SetClipPath(IPathBuilder path) { }
 
-    public void PushOpacity(float opacity) { }
+    public void PushOpacity(float opacity)
+    {
+        OpacityPushes.Add(opacity);
+        OpenOpacityLayers++;
+    }
 
-    public void PopOpacity() { }
+    public void PopOpacity() => OpenOpacityLayers--;
 
     public void DrawBoxShadow(float x, float y, float w, float h, float radius, BoxShadow shadow) =>
         Shadows.Add(new Shadow(x, y, w, h, radius, shadow));
