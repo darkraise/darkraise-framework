@@ -244,10 +244,13 @@ public sealed record DevelopParameters
     /// <summary>
     /// The sections switched off (spec §7.2). Their values stay in the record and in equality; the pipeline
     /// compiles <see cref="WithoutDisabledSections"/>, so a switch on a section holding no change reuses the plan.
-    /// <para>Kept off the wire until the <c>.dfp</c> parameter allowlist owns the member: written without
-    /// it, a cleared switch would be spliced back from a reopened file's stored section.</para>
+    /// <para>Omitted at <see cref="DevelopSections.None"/>, so a document with every section on writes the
+    /// develop JSON it wrote before this member existed, byte for byte, and needs no schema bump.</para>
+    /// <para>⚠ "disabledSections" is in <c>DfpDocumentSerializer.KnownDevelopParameterMembers</c>. Without
+    /// it, switching every section back on after a reopen would re-splice the old value from the stored
+    /// section.</para>
     /// </summary>
-    [JsonIgnore]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public DevelopSections DisabledSections { get; init; }
 
     public static DevelopParameters Defaults { get; } = new();
@@ -257,6 +260,7 @@ public sealed record DevelopParameters
     /// an optimisation: entering Develop must change nothing until a slider moves, and the compare
     /// "before" composite is the source itself. A switched-off section counts as identity (spec §7.2).
     /// </summary>
+    [JsonIgnore]
     public bool IsIdentity =>
         (IsDisabled(DevelopSections.WhiteBalance) || WhiteBalance.IsIdentity)
         && (IsDisabled(DevelopSections.Tone) || Tone.IsIdentity)
@@ -265,6 +269,24 @@ public sealed record DevelopParameters
         && (IsDisabled(DevelopSections.Hsl) || Hsl.IsIdentity)
         && (IsDisabled(DevelopSections.Detail) || Detail.IsIdentity)
         && (IsDisabled(DevelopSections.Effects) || Effects.IsIdentity);
+
+    /// <summary>
+    /// The derived "isIdentity" member on the wire, kept since v0.18: whether the STORED values are all at
+    /// their defaults, ignoring the switches. A build that predates <see cref="DisabledSections"/> ignores
+    /// that member and renders the stored values live, so a true here on a file holding a moved section
+    /// that is switched off would describe its render wrongly. Nothing in this build reads it back.
+    /// </summary>
+    [JsonInclude]
+    [JsonPropertyName("isIdentity")]
+    internal bool IsIdentityOnWire
+    {
+        get =>
+            DisabledSections == DevelopSections.None
+                ? IsIdentity
+                : (this with { DisabledSections = DevelopSections.None }).IsIdentity;
+        // The source generator wants a setter for an included member; the value is derived, so a read drops it.
+        init { }
+    }
 
     /// <summary>
     /// These parameters as the pipeline renders them: every switched-off section at its defaults and
