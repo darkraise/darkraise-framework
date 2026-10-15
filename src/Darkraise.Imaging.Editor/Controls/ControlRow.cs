@@ -11,7 +11,7 @@ namespace Darkraise.Imaging.Editor.Controls;
 /// </summary>
 internal sealed class ControlRow : DockPanel
 {
-    public ControlRow(string label, Control control, ValueField? value = null)
+    public ControlRow(string label, Control control, NumberInput? value = null)
     {
         ArgumentNullException.ThrowIfNull(control);
         Name = "row:" + label;
@@ -40,7 +40,7 @@ internal sealed class ControlRow : DockPanel
 
     public Control Control { get; }
 
-    public ValueField? Value { get; }
+    public NumberInput? Value { get; }
 
     public int LabelWidth
     {
@@ -61,5 +61,31 @@ internal sealed class ControlRow : DockPanel
         slider.ValueChanged += v => field.Value = v;
         field.ValueChanged += v => slider.Value = v;
         return new ControlRow(label, slider, field);
+    }
+
+    /// <summary>
+    /// A slider whose value reads as plain text and turns into a field on click (spec §6.5). The value is a
+    /// <see cref="ScrubField"/> with no bounds, which paints no fill; the slider clamps, and the clamped
+    /// value is written back through the same two-way echo <see cref="ForSlider"/> uses.
+    /// </summary>
+    public static ControlRow ForSliderWithPlainValue(string label, Slider slider, ValueFormat format)
+    {
+        ArgumentNullException.ThrowIfNull(slider);
+        ArgumentNullException.ThrowIfNull(format);
+        var value = new ScrubField
+        {
+            Size = ScrubFieldSize.Sm,
+            Width = ValueField.DefaultWidth,
+            Step1 = slider.Step,
+            Format = format.Format,
+            // Text that still reads as the current value commits nothing, as ValueField's does, so a rounded
+            // display never writes its rounding back.
+            Parse = text => text.Trim() == format.Format(slider.Value) ? slider.Value : format.Parse(text),
+            Value = slider.Value,
+        };
+        // Both setters no-op on an unchanged value, so the echo between them stops on its second hop.
+        slider.ValueChanged += v => value.Value = v;
+        value.ValueChanged += v => slider.Value = v;
+        return new ControlRow(label, slider, value);
     }
 }
