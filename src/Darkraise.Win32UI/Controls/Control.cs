@@ -1424,9 +1424,18 @@ public abstract partial class Control : IDisposable
     /// <summary>
     /// When <c>true</c>, a plain Tab pressed while this control has focus is delivered to
     /// <see cref="OnKeyDown"/> (e.g. to insert indentation) instead of moving focus to the next
-    /// control. Shift+Tab is likewise claimed. Defaults to <c>false</c>.
+    /// control. Shift+Tab is claimed too unless <see cref="WantsShiftTabKey"/> says otherwise.
+    /// Defaults to <c>false</c>.
     /// </summary>
     protected internal virtual bool WantsTabKey => false;
+
+    /// <summary>
+    /// When <c>true</c>, Shift+Tab pressed while this control has focus is delivered to <see cref="OnKeyDown"/>
+    /// instead of moving focus back. Defaults to <see cref="WantsTabKey"/>, so a control that keeps Tab keeps
+    /// Shift+Tab as well unless it overrides this — a canvas that toggles chrome on Tab returns false here so
+    /// Shift+Tab still leaves it.
+    /// </summary>
+    protected internal virtual bool WantsShiftTabKey => WantsTabKey;
 
     /// <summary>
     /// A translated character was typed while this control had focus (Win32 <c>WM_CHAR</c>).
