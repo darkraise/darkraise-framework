@@ -11,6 +11,14 @@ using Darkraise.Win32UI.Controls;
 
 namespace Darkraise.Imaging.Editor.Panels;
 
+/// <summary>The Layers panel's row and thumbnail size (spec §6.3): 24, 30 or 48 px rows.</summary>
+public enum LayerThumbnailSize
+{
+    Small,
+    Medium,
+    Large,
+}
+
 /// <summary>
 /// The headless half of the Layers panel (FR-UI-05): row list, selection, and the mapping from panel
 /// gestures to engine commands. Every decision the panel makes is taken by a planner in
@@ -19,8 +27,7 @@ namespace Darkraise.Imaging.Editor.Panels;
 /// </summary>
 public sealed class LayersPanelViewModel : ObservableObject, IDisposable
 {
-    /// <summary>2x LayersPanelView.GlyphSize (16px), so the on-screen square has supersampling headroom.</summary>
-    private const int ThumbnailMaxSize = 32;
+    private int _thumbnailMaxSize = EditorMetrics.ThumbRenderSmall;
 
     private readonly ILayerTreeSource _tree;
     private readonly ILayerEditPort _edit;
@@ -70,7 +77,7 @@ public sealed class LayersPanelViewModel : ObservableObject, IDisposable
         {
             _thumbnails = new LayerThumbnailQueue(
                 thumbnailRenderer,
-                ThumbnailMaxSize,
+                _thumbnailMaxSize,
                 thumbnailSchedule ?? ScheduleOffThreadPool,
                 thumbnailPost
             );
@@ -138,6 +145,39 @@ public sealed class LayersPanelViewModel : ObservableObject, IDisposable
     }
 
     public ReadOnlyObservableCollection<LayerRowModel> Rows { get; }
+
+    /// <summary>
+    /// The long edge a thumbnail renders at for <paramref name="size"/>: twice the small and medium boxes' long edge
+    /// for supersampling headroom, and twice again for the large box.
+    /// </summary>
+    public static int ThumbnailMaxSizeFor(LayerThumbnailSize size) =>
+        size == LayerThumbnailSize.Large ? EditorMetrics.ThumbRenderLarge : EditorMetrics.ThumbRenderSmall;
+
+    /// <summary>
+    /// The long edge thumbnails render at. Changing it re-renders every row and mask: the engine caches thumbnails by
+    /// size, so nothing already rendered can be reused (spec §6.3 accepts the cost).
+    /// </summary>
+    public int ThumbnailMaxSize
+    {
+        get => _thumbnailMaxSize;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            if (_thumbnailMaxSize == value)
+                return;
+            _thumbnailMaxSize = value;
+            if (_thumbnails is null)
+                return;
+            _thumbnails.MaxSize = value;
+            foreach (var row in _rows)
+            {
+                _thumbnails.Request(new ThumbnailRequest(row.Id, Mask: false));
+                if (row.Info.HasMask)
+                    _thumbnails.Request(new ThumbnailRequest(row.Id, Mask: true));
+                _requestedVersions[row.Id] = row.Info.ContentVersion;
+            }
+        }
+    }
 
     /// <summary>A snapshot: handing out the live list would mutate under whoever captured it.</summary>
     public IReadOnlyList<LayerId> SelectedIds => [.. _selected];

@@ -27,7 +27,7 @@ public readonly record struct ThumbnailRequest(LayerId Id, bool Mask);
 public sealed class LayerThumbnailQueue : IDisposable
 {
     private readonly ILayerThumbnailRenderer _renderer;
-    private readonly int _maxSize;
+    private int _maxSize;
     private readonly Func<Action, IDisposable> _schedule;
     private readonly Action<Action> _post;
     private readonly Lock _gate = new();
@@ -50,6 +50,16 @@ public sealed class LayerThumbnailQueue : IDisposable
         _maxSize = maxSize;
         _schedule = schedule ?? DefaultSchedule;
         _post = post ?? MessageLoop.BeginInvoke;
+    }
+
+    /// <summary>
+    /// The long edge renders ask for. Changing it affects the next render; one already in flight finishes at the size
+    /// it started with.
+    /// </summary>
+    public int MaxSize
+    {
+        get => Volatile.Read(ref _maxSize);
+        set => Volatile.Write(ref _maxSize, value);
     }
 
     public event Action<ThumbnailRequest, ThumbnailBitmap>? Ready;
@@ -111,9 +121,9 @@ public sealed class LayerThumbnailQueue : IDisposable
         {
             ThumbnailBitmap bitmap;
             if (request.Mask)
-                bitmap = await _renderer.RenderMaskThumbnailAsync(request.Id, _maxSize, token).ConfigureAwait(true);
+                bitmap = await _renderer.RenderMaskThumbnailAsync(request.Id, MaxSize, token).ConfigureAwait(true);
             else
-                bitmap = await _renderer.RenderLayerThumbnailAsync(request.Id, _maxSize, token).ConfigureAwait(true);
+                bitmap = await _renderer.RenderLayerThumbnailAsync(request.Id, MaxSize, token).ConfigureAwait(true);
             // Posted, never invoked inline: the default schedule is a raw Timer, so this resumes on
             // a pool thread where ConfigureAwait(true) is a no-op, and the sink raises PropertyChanged.
             // Re-checked at delivery because the engine renderer answers a cache hit without ever
