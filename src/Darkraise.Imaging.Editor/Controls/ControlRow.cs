@@ -75,6 +75,7 @@ internal sealed class ControlRow : DockPanel
         var value = new ScrubField
         {
             Size = ScrubFieldSize.Sm,
+            IsPlain = true,
             Width = ValueField.DefaultWidth,
             Step1 = slider.Step,
             Format = format.Format,

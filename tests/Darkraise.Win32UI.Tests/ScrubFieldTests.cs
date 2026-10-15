@@ -423,4 +423,96 @@ public class ScrubFieldTests
         field.IsFocusVisible = true;
         Assert.NotNull(field.CurrentBoxStyle.FocusRing);
     }
+
+    // ── Plain ──
+
+    private static ScrubField NewPlainField() =>
+        new()
+        {
+            Label = "Size",
+            Value = 50,
+            IsPlain = true,
+        };
+
+    [Fact]
+    public void AnIdlePlainField_HasNoBackground_AndATransparentBorderOfTheSameWidth()
+    {
+        var style = NewPlainField().CurrentBoxStyle;
+
+        Assert.Null(style.Background);
+        Assert.Equal<Color?>(Color.Transparent, style.BorderColor);
+        Assert.Equal(1f, style.BorderWidth);
+    }
+
+    [Fact]
+    public void APlainFieldUnderThePointer_ShowsOnlyTheHoverBorder()
+    {
+        var field = NewPlainField();
+
+        field.IsHovered = true;
+
+        Assert.Null(field.CurrentBoxStyle.Background);
+        Assert.Equal<Color?>(ThemeManager.Current.BorderHover, field.CurrentBoxStyle.BorderColor);
+        Assert.Equal(1f, field.CurrentBoxStyle.BorderWidth);
+    }
+
+    [Fact]
+    public void AScrubbingPlainField_ShowsTheFullBox()
+    {
+        var tokens = ThemeManager.Current;
+        var field = NewPlainField();
+
+        Press(field);
+        field.ScrubMoveForTest(PressX + 40, PressY, shift: false, alt: false);
+
+        Assert.Equal<Color?>(tokens.SurfaceSunken, field.CurrentBoxStyle.Background);
+        Assert.Equal<Color?>(tokens.BorderFocus, field.CurrentBoxStyle.BorderColor);
+    }
+
+    [Fact]
+    public void AnEditingPlainField_ShowsTheFullBox()
+    {
+        var tokens = ThemeManager.Current;
+        var field = NewPlainField();
+
+        field.KeyDownForTest(VirtualKeys.F2, shift: false);
+
+        Assert.Equal<Color?>(tokens.SurfaceSunken, field.CurrentBoxStyle.Background);
+        Assert.Equal<Color?>(tokens.BorderFocus, field.CurrentBoxStyle.BorderColor);
+    }
+
+    [Fact]
+    public void APlainFieldWithAnError_ShowsTheFullBox()
+    {
+        var tokens = ThemeManager.Current;
+        var field = NewPlainField();
+
+        field.HasError = true;
+
+        Assert.Equal<Color?>(tokens.SurfaceSunken, field.CurrentBoxStyle.Background);
+        Assert.Equal<Color?>(tokens.Destructive.Base, field.CurrentBoxStyle.BorderColor);
+    }
+
+    [Fact]
+    public void AFieldThatIsNotPlain_KeepsItsBoxAtRest()
+    {
+        var tokens = ThemeManager.Current;
+        var field = new ScrubField { Value = 50 };
+
+        Assert.Equal<Color?>(tokens.SurfaceSunken, field.CurrentBoxStyle.Background);
+        Assert.Equal<Color?>(tokens.Border, field.CurrentBoxStyle.BorderColor);
+    }
+
+    [Fact]
+    public void SettingIsPlainOnALiveField_ChangesItsBoxWithNoOtherTrigger()
+    {
+        var field = new ScrubField { Value = 50 };
+        Assert.NotNull(field.CurrentBoxStyle.Background);
+
+        field.IsPlain = true;
+        Assert.Null(field.CurrentBoxStyle.Background);
+
+        field.IsPlain = false;
+        Assert.NotNull(field.CurrentBoxStyle.Background);
+    }
 }

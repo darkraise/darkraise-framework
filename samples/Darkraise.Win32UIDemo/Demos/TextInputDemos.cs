@@ -1411,6 +1411,29 @@ internal static class TextInputDemos
             )
         );
 
+        stack.Add(
+            Section(
+                "Plain (IsPlain)",
+                """
+                // Reads as text at rest; the box shows on hover, scrub and edit
+                new ScrubField { Label = "Exposure", Unit = "EV", IsPlain = true, Value = 0.5, Step1 = 0.1, Width = 200 }
+                View.ScrubField("Count").Plain().Value(12).Width(200)
+                """,
+                WrapRow(
+                    new ScrubField
+                    {
+                        Label = "Exposure",
+                        Unit = "EV",
+                        IsPlain = true,
+                        Value = 0.5,
+                        Step1 = 0.1,
+                        Width = 200,
+                    },
+                    View.ScrubField("Count").Plain().Value(12).Width(200)
+                )
+            )
+        );
+
         return stack;
     }
 

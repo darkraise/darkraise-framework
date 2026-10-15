@@ -44,6 +44,13 @@ public class ScrubFieldBuilder : ViewBuilder<ScrubField, ScrubFieldBuilder>
         return this;
     }
 
+    /// <summary>Reads as plain text at rest; the box appears on hover, scrub and edit.</summary>
+    public ScrubFieldBuilder Plain(bool plain = true)
+    {
+        Control.IsPlain = plain;
+        return this;
+    }
+
     /// <summary>Sets the height step.</summary>
     public ScrubFieldBuilder Size(ScrubFieldSize size)
     {

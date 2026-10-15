@@ -32,4 +32,12 @@ public class ScrubFieldBuilderTests
         Assert.Equal(ScrubFieldSize.Sm, field.Size);
         Assert.Equal(200, field.Width);
     }
+
+    [Fact]
+    public void Plain_SetsIsPlain_AndDefaultsToTrue()
+    {
+        Assert.False(View.ScrubField("Size").Build().IsPlain);
+        Assert.True(View.ScrubField("Size").Plain().Build().IsPlain);
+        Assert.False(View.ScrubField("Size").Plain().Plain(false).Build().IsPlain);
+    }
 }
