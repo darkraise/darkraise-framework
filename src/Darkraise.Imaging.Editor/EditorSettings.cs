@@ -1,4 +1,6 @@
 using System.Collections.Immutable;
+using System.Text.Json.Serialization;
+using Darkraise.Imaging.Editor.Panels;
 
 namespace Darkraise.Imaging.Editor;
 
@@ -39,6 +41,13 @@ public sealed record EditorSettings(
         get => _activeLayout;
         init => _activeLayout = string.IsNullOrWhiteSpace(value) ? LayoutLibrary.Painting : value;
     }
+
+    /// <summary>
+    /// The Layers panel's row and thumbnail size (spec §6.3). Medium unless chosen; an unknown name in a hand-edited
+    /// file reads as the first size instead of failing the file.
+    /// </summary>
+    [JsonConverter(typeof(LenientEnumConverter<LayerThumbnailSize>))]
+    public LayerThumbnailSize LayerThumbnailSize { get; init; } = LayerThumbnailSize.Medium;
 }
 
 /// <summary>Where the editor's settings live. The host owns the file; the editor only projects into it.</summary>

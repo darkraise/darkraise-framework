@@ -1682,6 +1682,9 @@ public sealed class ImageEditorWorkspace : IDisposable
             // Documents.Active already naming the incoming one by the time it fires, so the outgoing
             // workspace is tracked here.
             EditorDocument? shown = null;
+            // The Layers context menu's size rows write the setting; the subscription below applies it.
+            void ChooseLayerThumbnailSize(LayerThumbnailSize size) =>
+                host.Settings.Update(settings => settings with { LayerThumbnailSize = size });
             IDisposable? layersViewAttachment = null;
             HistoryPanelViewModel? historyModel = null;
             IDisposable? historyViewAttachment = null;
@@ -1845,6 +1848,9 @@ public sealed class ImageEditorWorkspace : IDisposable
                             scrub: incoming.Surface.LayerScrub
                         );
                         layersModel.PropertyChanged += OnLayerSelectionChanged;
+                        layersModel.ThumbnailMaxSize = LayersPanelViewModel.ThumbnailMaxSizeFor(
+                            host.Settings.Current.LayerThumbnailSize
+                        );
                         // Before the Attach, not after: LayersPanelView rebuilds its tree from the model's
                         // ROWS changing, and a selection change alone raises nothing it listens to — so a
                         // selection made after the attach would be held by the model and shown by nothing.
@@ -1857,7 +1863,9 @@ public sealed class ImageEditorWorkspace : IDisposable
                                     id => _ = commands.InvokeAsync(id),
                                     commands.CanExecute,
                                     id => EditorFeatureMap.IsEnabled(id, features)
-                                )
+                                ),
+                                host.Settings.Current.LayerThumbnailSize,
+                                ChooseLayerThumbnailSize
                             );
                     }
 
@@ -2062,6 +2070,27 @@ public sealed class ImageEditorWorkspace : IDisposable
             });
             undo.Push(layersPanelAttachment.Dispose);
 
+            // Spec §6.3: a size change reaches the open document's rows and renders at once, wherever it was written.
+            // The last applied size is remembered, so any other settings write does no work.
+            var appliedThumbnailSize = host.Settings.Current.LayerThumbnailSize;
+            void OnLayerThumbnailSettingChanged(object? sender, EventArgs e)
+            {
+                var size = host.Settings.Current.LayerThumbnailSize;
+                if (size == appliedThumbnailSize)
+                    return;
+                appliedThumbnailSize = size;
+                postToUi(() =>
+                {
+                    if (layersModel is { } model)
+                        model.ThumbnailMaxSize = LayersPanelViewModel.ThumbnailMaxSizeFor(size);
+                    if (layersViewAttachment is { } view)
+                        LayersPanelView.SetThumbnailSize(view, size);
+                });
+            }
+            host.Settings.Changed += OnLayerThumbnailSettingChanged;
+            var layerThumbnailSettingAttachment = new Attachment(() => host.Settings.Changed -= OnLayerThumbnailSettingChanged);
+            undo.Push(layerThumbnailSettingAttachment.Dispose);
+
             // Mirrors layersPanelAttachment immediately above, for historyViewAttachment/historyModel.
             var historyPanelAttachment = new Attachment(() =>
             {
@@ -2180,6 +2209,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 hintFeedAttachment.Dispose();
                 statusLine.Attachment.Dispose();
                 layersPanelAttachment.Dispose();
+                layerThumbnailSettingAttachment.Dispose();
                 historyPanelAttachment.Dispose();
                 propertiesPanelAttachment.Dispose();
                 colorPanelAttachment.Dispose();
