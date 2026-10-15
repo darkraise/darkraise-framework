@@ -57,6 +57,12 @@ public static class EditorMetrics
     public const int FieldHeight = 22;
     public const int DevelopRowHeight = 24;
 
+    /// <summary>The Develop histogram's plot; its info row below is <see cref="StatusHeight"/>.</summary>
+    public const int DevelopHistogramH = 88;
+
+    /// <summary>The side of a histogram corner's clipping triangle.</summary>
+    public const int ClipTriangle = 8;
+
     // ── Layers ──
     public const int LayerRowSmall = 24;
     public const int LayerRowMedium = 30;
