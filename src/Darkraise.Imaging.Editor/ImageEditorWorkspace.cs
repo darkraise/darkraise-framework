@@ -511,6 +511,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             // a panel whose state nothing ever restores. A session that hides Develop has no such panel.
             string[] panelIds =
             [
+                PanelRegionView.HistogramPanelId,
                 PanelRegionView.DevelopPanelId,
                 PanelRegionView.LayersPanelId,
                 PanelRegionView.HistoryPanelId,

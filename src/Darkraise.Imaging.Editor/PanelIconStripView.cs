@@ -183,7 +183,8 @@ public sealed class PanelIconStrip : IDisposable
     private void OnFlyoutClosed() => Close();
 
     private string? PanelIdOf(Collapsible group) =>
-        ReferenceEquals(group, _region.DevelopGroup) ? PanelRegionView.DevelopPanelId
+        ReferenceEquals(group, _region.HistogramGroup) ? PanelRegionView.HistogramPanelId
+        : ReferenceEquals(group, _region.DevelopGroup) ? PanelRegionView.DevelopPanelId
         : ReferenceEquals(group, _region.LayersGroup) ? PanelRegionView.LayersPanelId
         : ReferenceEquals(group, _region.HistoryGroup) ? PanelRegionView.HistoryPanelId
         : ReferenceEquals(group, _region.ColorGroup) ? PanelRegionView.ColorPanelId

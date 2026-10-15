@@ -184,7 +184,7 @@ internal static class EditorFeatureMap
         panelId switch
         {
             PanelRegionView.DevelopPanelId => features.HasFlag(EditorFeatures.Develop),
-            PanelRegionView.LayersPanelId => features.HasFlag(EditorFeatures.LayersPanel),
+            PanelRegionView.LayersPanelId or PanelRegionView.HistogramPanelId => features.HasFlag(EditorFeatures.LayersPanel),
             PanelRegionView.HistoryPanelId => features.HasFlag(EditorFeatures.HistoryPanel),
             PanelRegionView.ColorPanelId => features.HasFlag(EditorFeatures.ColorPanel),
             PanelRegionView.PropertiesPanelId or PanelRegionView.AdjustmentsPanelId => features.HasFlag(

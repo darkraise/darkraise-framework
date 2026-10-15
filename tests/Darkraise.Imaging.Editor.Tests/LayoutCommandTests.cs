@@ -16,7 +16,8 @@ public sealed class LayoutCommandTests
         Assert.True(workspace.TryHandleKey(KeyChord.Parse("Alt+2")));
 
         Assert.Equal(LayoutLibrary.Retouch, h.Settings.Current.ActiveLayout);
-        Assert.Same(workspace.Panels.LayersGroup, workspace.Panels.Groups.Children[0]);
+        Assert.Same(workspace.Panels.HistogramGroup, workspace.Panels.Groups.Children[0]);
+        Assert.Same(workspace.Panels.LayersGroup, workspace.Panels.Groups.Children[1]);
         Assert.False(workspace.Panels.ColorGroup.IsOpen);
     }
 

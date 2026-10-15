@@ -36,6 +36,12 @@ public sealed record PanelRegion(
     /// </summary>
     public PanelTabGroup? LayersTabs { get; init; }
 
+    /// <summary>The Histogram, Navigator and Info panel's host (spec §6.2).</summary>
+    public Panel HistogramHost { get; init; } = new();
+
+    /// <summary>The Histogram panel's group, first in the column; out of the column without the LayersPanel feature.</summary>
+    public Collapsible HistogramGroup { get; init; } = new();
+
     /// <summary>
     /// True while the column is folded away — into the icon strip, or hidden with the other chrome (spec §5.3). The
     /// pane then stays hidden whatever its groups say, so a view switch cannot bring it back.
@@ -84,6 +90,7 @@ public static class PanelRegionView
     /// </param>
     public static PanelRegion Build(EditorFeatures features = EditorFeatures.All)
     {
+        var histogramHost = new Panel();
         var developHost = new Panel();
         var layersHost = new Panel();
         var historyHost = new Panel();
@@ -139,6 +146,8 @@ public static class PanelRegionView
             layersContent = tabBody;
         }
 
+        // First in the column (spec §6.2): it reads the whole view, so it sits above every panel it describes.
+        var histogramGroup = Group(HistogramPanelId, "Histogram", histogramHost, startOpen: true);
         // Develop first, so that in Develop view — where it is the only group above History and Colour — it sits
         // where Layers sits in the editor rather than under the panels it replaces.
         var developGroup = Group(DevelopPanelId, "Develop", developHost, startOpen: true);
@@ -190,6 +199,8 @@ public static class PanelRegionView
         )
         {
             LayersTabs = layersTabs,
+            HistogramHost = histogramHost,
+            HistogramGroup = histogramGroup,
         };
         UpdatePaneVisibility(region);
         return region;

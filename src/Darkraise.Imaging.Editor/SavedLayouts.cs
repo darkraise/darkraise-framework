@@ -51,13 +51,14 @@ public sealed class LayoutLibrary
         {
             // The default column: what a first launch shows, so the default ActiveLayout describes it.
             Painting => new SavedLayout(),
-            // Layer by layer: Layers and Properties first, the colours out of the way.
+            // Layer by layer: the histogram, then Layers and Properties first, the colours out of the way.
             Retouch => new SavedLayout
             {
                 Panels = new PanelLayoutSettings
                 {
                     Order =
                     [
+                        PanelRegionView.HistogramPanelId,
                         PanelRegionView.LayersPanelId,
                         PanelRegionView.PropertiesPanelId,
                         PanelRegionView.AdjustmentsPanelId,
@@ -66,12 +67,18 @@ public sealed class LayoutLibrary
                     Collapsed = ImmutableDictionary<string, bool>.Empty.Add(PanelRegionView.ColorPanelId, true),
                 },
             },
-            // Raw work: the Develop group first, the layer tools folded.
+            // Raw work: the histogram and the Develop group first, the layer tools folded.
             Develop => new SavedLayout
             {
                 Panels = new PanelLayoutSettings
                 {
-                    Order = [PanelRegionView.DevelopPanelId, PanelRegionView.LayersPanelId, PanelRegionView.ColorPanelId],
+                    Order =
+                    [
+                        PanelRegionView.HistogramPanelId,
+                        PanelRegionView.DevelopPanelId,
+                        PanelRegionView.LayersPanelId,
+                        PanelRegionView.ColorPanelId,
+                    ],
                     Collapsed = ImmutableDictionary<string, bool>
                         .Empty.Add(PanelRegionView.PropertiesPanelId, true)
                         .Add(PanelRegionView.AdjustmentsPanelId, true),
