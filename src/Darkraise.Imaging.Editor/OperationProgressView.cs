@@ -72,7 +72,7 @@ internal sealed class OperationProgressSource
 
 /// <summary>
 /// The canvas-top half of spec §7.5: a 2 px accent line across the canvas, as long as the operation is done
-/// (the whole width, dimmed, while the fraction is unknown), and a capsule under it naming the operation with
+/// (the whole width, dimmed, while the fraction is unknown), and a capsule below it (the padding clears the line) naming the operation with
 /// its percentage and a Cancel button. Hosted in the canvas overlay layer (spec §5.6), so it has no background
 /// and takes no press itself: only Cancel is hit-visible.
 /// </summary>
@@ -151,6 +151,9 @@ public sealed class OperationProgressOverlay : StackPanel
     internal static float LineWidth(double? fraction, float available) =>
         fraction is { } f ? (float)(Math.Clamp(f, 0.0, 1.0) * available) : available;
 
+    internal static (float X, float Y, float Width, float Height) LineRect(double? fraction, int width) =>
+        (0, 0, LineWidth(fraction, width), EditorMetrics.ProgressLine);
+
     public void Detach()
     {
         _source.Changed -= Refresh;
@@ -165,13 +168,9 @@ public sealed class OperationProgressOverlay : StackPanel
             return;
         var accent = Tokens.Primary.Base;
         var color = _fraction is null ? accent.WithAlpha(UnknownFractionAlpha) : accent;
-        ctx.FillRectangle(
-            contentArea.X,
-            contentArea.Y,
-            LineWidth(_fraction, contentArea.Width),
-            EditorMetrics.ProgressLine,
-            color
-        );
+        // The piece's border box, not the padded content box: the line runs edge to edge along the canvas top.
+        var (x, y, w, h) = LineRect(_fraction, Width);
+        ctx.FillRectangle(x, y, w, h, color);
     }
 
     private void Refresh()
