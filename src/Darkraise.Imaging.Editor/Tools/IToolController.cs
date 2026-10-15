@@ -150,6 +150,10 @@ public sealed record ToolGroup(ToolId Primary, ImmutableArray<ToolId> Variants, 
 /// selection instead of a layer. Optional with a null default so every construction that predates Quick
 /// Mask keeps meaning "never in Quick Mask", which is exactly true of them.
 /// </param>
+/// <param name="GetLengthUnits">
+/// The ruler unit and the active document's PPI, which a readout reads lengths in (spec §7.7). Optional with a
+/// null default so every construction that predates readouts keeps compiling and reads in pixels.
+/// </param>
 public sealed record ToolContext(
     Func<CanvasViewState> GetView,
     Action<CanvasViewState> SetView,
@@ -169,7 +173,8 @@ public sealed record ToolContext(
     Func<IDocumentGradientPort?>? GetGradient = null,
     Func<SpotHealRequest, Task<bool>>? HealSpot = null,
     Action? SelectNextAddedLayers = null,
-    Func<bool>? IsQuickMask = null
+    Func<bool>? IsQuickMask = null,
+    Func<LengthUnits>? GetLengthUnits = null
 );
 
 public interface IToolController
@@ -250,6 +255,12 @@ public interface IToolController
     /// Hand, Zoom), must not start repainting per motion event.
     /// </summary>
     bool PaintsOverlay => false;
+
+    /// <summary>
+    /// What the current drag is doing, for the plate the canvas draws beside the cursor (spec §7.7), or null
+    /// when there is nothing to say. Read on every paint, so an implementation computes it from live state.
+    /// </summary>
+    CanvasReadout? Readout => null;
 
     /// <summary>
     /// Whether this tool wants the FX-06 continuous frame tick — an animation of its own, as
