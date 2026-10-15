@@ -196,12 +196,14 @@ public sealed partial class LayersTreeView : TreeView
         _paintingLifted = true;
         try
         {
+            if (RowContentBounds(node, contentArea) is not { } content)
+                return;
             template(
                 ctx,
                 new TreeViewItemContext
                 {
                     Node = node,
-                    Bounds = lifted,
+                    Bounds = new Rectangle(content.X, top, content.Width, content.Height),
                     IsSelected = true,
                     IsHovered = false,
                     IsFocused = IsFocused,
