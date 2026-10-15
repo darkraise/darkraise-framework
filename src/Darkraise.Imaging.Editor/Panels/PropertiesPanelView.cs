@@ -147,16 +147,22 @@ public static class PropertiesPanelView
             // scrub left open by whatever tore this panel down would otherwise hold the document's one
             // interactive slot forever. CancelScrubAsync is a no-op when nothing is open, so firing it
             // unconditionally here is cheap and always correct — it does not chase the general framework
-            // gap, only the one case this panel's own teardown can honestly answer for.
-            _ = CancelLiveScrubForTeardown();
+            // gap, only the one case this panel's own teardown can honestly answer for. The cancel
+            // follows the point scrub's in-flight steps, so a step whose session is still opening
+            // cannot open it after the cancel.
+            var steps = _pointScrubSteps;
+            _pointScrubSteps = Task.CompletedTask;
+            _pointScrubbing = false;
+            _ = CancelLiveScrubForTeardown(steps);
 
             _host.Remove(_root);
         }
 
-        private async Task CancelLiveScrubForTeardown()
+        private async Task CancelLiveScrubForTeardown(Task steps)
         {
             try
             {
+                await steps.ConfigureAwait(true);
                 await _model.CancelScrubAsync().ConfigureAwait(true);
             }
             catch
