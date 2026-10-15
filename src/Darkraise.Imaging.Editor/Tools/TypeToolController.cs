@@ -256,6 +256,8 @@ public sealed class TypeToolController : IToolController, IDisposable
         Adopt(opened, newLayer: true);
     }
 
+    public string HintFor(KeyModifiers modifiers) => ToolHints.For(Id, modifiers);
+
     public bool HandleKey(in KeyChord chord)
     {
         if (_session is not { } session)

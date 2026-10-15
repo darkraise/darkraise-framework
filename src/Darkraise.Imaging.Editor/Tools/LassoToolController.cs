@@ -102,6 +102,9 @@ public sealed class LassoToolController(ToolId id, bool polygonal, SelectionMode
         Commit();
     }
 
+    public string HintFor(KeyModifiers modifiers) =>
+        ToolHints.Selection(polygonal ? "Click points" : "Drag", modes.Mode, modifiers);
+
     public bool HandleKey(in KeyChord chord)
     {
         // FR-SEL-02: "ESC cancels an in-progress lasso". Reachable only because CanvasControl.OnKeyDown

@@ -132,6 +132,8 @@ public sealed class GradientToolController(ToolId id, GradientOptionsViewModel o
         }
     }
 
+    public string HintFor(KeyModifiers modifiers) => ToolHints.For(Id, modifiers);
+
     public bool HandleKey(in KeyChord chord)
     {
         if (!chord.Equals(KeyChord.Parse("Escape")) || _session is null)

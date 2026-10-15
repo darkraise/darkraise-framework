@@ -113,6 +113,8 @@ public sealed class DevelopCropController(DevelopPanelViewModel model, Func<Canv
             model.SetCrop(model.Crop.AngleDegrees, CropFrameMath.SnapInward(model.Crop.Frame));
     }
 
+    public string HintFor(KeyModifiers modifiers) => ToolHints.For(Id, modifiers);
+
     public bool HandleKey(in KeyChord chord)
     {
         if (chord is not { Ctrl: false, Shift: false, Alt: false })

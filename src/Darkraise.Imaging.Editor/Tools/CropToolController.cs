@@ -228,6 +228,8 @@ public sealed class CropToolController : IToolController, IDisposable
         _context?.Invalidate?.Invoke();
     }
 
+    public string HintFor(KeyModifiers modifiers) => ToolHints.For(Id, modifiers);
+
     /// <summary>
     /// Enter commits the current rect (plus any straighten angle) through <see cref="CropCommand"/>;
     /// Escape is two-stage — out of straighten mode first, and only on a SEPARATE, later press (with
