@@ -55,6 +55,15 @@ public static class EditorMetrics
     /// <summary>The bitmap size a large row's thumbnail is rendered at.</summary>
     public const int ThumbRenderLarge = 64;
 
+    /// <summary>The Histogram panel's plot (spec §6.2).</summary>
+    public const int HistogramPlotHeight = 96;
+
+    /// <summary>The Navigator tab's box; the document is fitted inside it.</summary>
+    public const int NavigatorHeight = 150;
+
+    /// <summary>The long edge the Navigator's composite thumbnail renders at: about the panel's width.</summary>
+    public const int NavigatorRender = 256;
+
     // ── Dialogs and the Color panel ──
 
     /// <summary>A number field that shares a row with its partner (width and height, a pair of offsets).</summary>
