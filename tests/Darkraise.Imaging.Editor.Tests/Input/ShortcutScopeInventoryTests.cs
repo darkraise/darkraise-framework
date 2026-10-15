@@ -109,6 +109,10 @@ public sealed class ShortcutScopeInventoryTests
         "Ctrl+G",
         "Ctrl+Shift+G",
         "Ctrl+Shift+N",
+        "Alt+1",
+        "Alt+2",
+        "Alt+3",
+        "Alt+4",
     ];
 
     /// <summary>
