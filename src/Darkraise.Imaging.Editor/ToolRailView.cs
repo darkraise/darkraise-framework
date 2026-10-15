@@ -547,7 +547,8 @@ public static class ToolRailView
         {
             int size = EditorMetrics.ChipSize;
             ctx.FillRectangle(x, y, size, size, new Color(color.R, color.G, color.B, color.A));
-            ctx.DrawRectangle(x + 0.5f, y + 0.5f, size - 1, size - 1, Tokens.Border, 1f);
+            ctx.DrawRectangle(x + 0.5f, y + 0.5f, size - 1, size - 1, Tokens.Foreground, 1f);
+            ctx.DrawRectangle(x + 1.5f, y + 1.5f, size - 3, size - 3, Tokens.SurfaceBase, 1f);
         }
 
         private static ColorWell? WellAt(int x, int y)
