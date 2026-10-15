@@ -175,7 +175,8 @@ internal static class EditorFeatureMap
             or CommandId.CommitDevelop
             or CommandId.ResetDevelop
             or CommandId.ToggleDevelopCompare
-            or CommandId.ToggleDevelopCrop => features.HasFlag(EditorFeatures.Develop),
+            or CommandId.ToggleDevelopCrop
+            or CommandId.ToggleClippingOverlay => features.HasFlag(EditorFeatures.Develop),
 
             CommandId.Preferences => features.HasFlag(EditorFeatures.Preferences),
 

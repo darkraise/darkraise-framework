@@ -205,6 +205,12 @@ public enum CommandId
     ShowAbout,
     ToggleDevelopCrop,
 
+    /// <summary>
+    /// O in the Develop view (redesign spec §7.4): the clipping overlay on and off. Develop-scoped and
+    /// text-suppressed, so an "o" typed into a preset name or a value field stays text.
+    /// </summary>
+    ToggleClippingOverlay,
+
     /// <summary>Window ▸ Histogram (spec §6.2): shows and hides the Histogram, Navigator and Info panel. No chord.</summary>
     TogglePanelHistogram,
 }

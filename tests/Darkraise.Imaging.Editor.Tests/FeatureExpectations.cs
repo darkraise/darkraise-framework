@@ -222,6 +222,7 @@ internal static class FeatureExpectations
                 CommandId.ResetDevelop,
                 CommandId.ToggleDevelopCompare,
                 CommandId.ToggleDevelopCrop,
+                CommandId.ToggleClippingOverlay,
             ],
             EditorFeatures.Preferences => [CommandId.Preferences],
             _ => [],

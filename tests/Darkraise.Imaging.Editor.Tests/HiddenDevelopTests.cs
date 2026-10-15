@@ -17,6 +17,7 @@ public sealed class HiddenDevelopTests
         CommandId.ResetDevelop,
         CommandId.ToggleDevelopCompare,
         CommandId.ToggleDevelopCrop,
+        CommandId.ToggleClippingOverlay,
     ];
 
     private static EditorFeatures Features(bool showDevelop) =>
