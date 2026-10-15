@@ -1,8 +1,11 @@
 using Darkraise.Imaging.Adjustments;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor;
+using Darkraise.Imaging.Editor.Controls;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Controls.LayoutPrimitives;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 using Xunit;
@@ -96,7 +99,7 @@ public sealed class AdjustmentsPanelViewTests
         var host = new Panel();
         using var attachment = AdjustmentsPanelView.Attach(host, new CommandDispatcher());
         var tiles = AdjustmentsPanelView.ButtonsForTest(host);
-        var grid = (ContainerControl)host.Children.Single();
+        var grid = host.Children.OfType<UniformGrid>().Single();
 
         var desired = grid.Measure(new Size(PanelRegionView.MinExtentPx, int.MaxValue));
         grid.Layout!.Arrange(grid.Children, new Rectangle(0, 0, PanelRegionView.MinExtentPx, desired.Height), grid.Padding);
@@ -104,5 +107,297 @@ public sealed class AdjustmentsPanelViewTests
         Assert.Equal(3, tiles.Select(t => t.X).Distinct().Count());
         Assert.Single(tiles.Select(t => t.Width).Distinct());
         Assert.All(tiles, t => Assert.Equal(EditorMetrics.AdjustmentTileHeight, t.Height));
+    }
+
+    private static ThumbnailBitmap Source() =>
+        new()
+        {
+            Width = 4,
+            Height = 3,
+            Bgra = Enumerable.Range(0, 12).SelectMany(i => new byte[] { (byte)(i * 20), 80, 160, 255 }).ToArray(),
+            HasContent = true,
+        };
+
+    private static (
+        Panel Host,
+        IDisposable Attachment,
+        List<(AdjustmentKind Kind, AdjustmentPreset Preset)> Applied
+    ) AttachWithPresets(Func<int, CancellationToken, Task<ThumbnailBitmap?>>? source = null, CommandDispatcher? dispatcher = null)
+    {
+        var host = new Panel();
+        var applied = new List<(AdjustmentKind, AdjustmentPreset)>();
+        var attachment = AdjustmentsPanelView.Attach(
+            host,
+            dispatcher ?? new CommandDispatcher(),
+            new AdjustmentPresetActions(
+                source ?? ((_, _) => Task.FromResult<ThumbnailBitmap?>(Source())),
+                (kind, preset) =>
+                {
+                    applied.Add((kind, preset));
+                    return Task.CompletedTask;
+                }
+            )
+        );
+        return (host, attachment, applied);
+    }
+
+    [Fact]
+    public async Task RightClickingATile_ShowsThatKindsPresetsWithThumbnails()
+    {
+        var (host, attachment, _) = AttachWithPresets();
+        using var handle = attachment;
+        Assert.False(AdjustmentsPanelView.PresetRowVisibleForTest(host));
+
+        AdjustmentsPanelView.TileForTest(host, AdjustmentKind.Exposure).RightClickForTest();
+        await AdjustmentsPanelView.PresetLoadForTest(attachment);
+
+        Assert.True(AdjustmentsPanelView.PresetRowVisibleForTest(host));
+        var tiles = AdjustmentsPanelView.PresetTilesForTest(host);
+        var presets = AdjustmentDefaults.PresetsFor(AdjustmentKind.Exposure);
+        Assert.Equal(presets.Select(p => p.Name), tiles.Select(t => t.Caption));
+        Assert.All(tiles, t => Assert.True(t.HasPictureForTest));
+        Assert.Equal(
+            AdjustmentPresetThumbnails.Render(Source(), presets[1].Parameters).Bgra.ToArray(),
+            tiles[1].Thumbnail!.Bgra.ToArray()
+        );
+        Assert.All(tiles, t => Assert.Equal(EditorMetrics.PresetTileSmallW, t.Width));
+    }
+
+    [Fact]
+    public async Task RightClickingAnotherTile_ReplacesTheRowWithThatKindsPresets()
+    {
+        var (host, attachment, _) = AttachWithPresets();
+        using var handle = attachment;
+        AdjustmentsPanelView.TileForTest(host, AdjustmentKind.Exposure).RightClickForTest();
+        await AdjustmentsPanelView.PresetLoadForTest(attachment);
+
+        AdjustmentsPanelView.TileForTest(host, AdjustmentKind.Invert).RightClickForTest();
+        await AdjustmentsPanelView.PresetLoadForTest(attachment);
+
+        var tile = Assert.Single(AdjustmentsPanelView.PresetTilesForTest(host));
+        Assert.Equal("Default", tile.Caption);
+    }
+
+    [Fact]
+    public async Task ThePictureIsAskedForAtTheRenderSize()
+    {
+        int asked = 0;
+        var (host, attachment, _) = AttachWithPresets(
+            (size, _) =>
+            {
+                asked = size;
+                return Task.FromResult<ThumbnailBitmap?>(Source());
+            }
+        );
+        using var handle = attachment;
+
+        AdjustmentsPanelView.TileForTest(host, AdjustmentKind.Curves).RightClickForTest();
+        await AdjustmentsPanelView.PresetLoadForTest(attachment);
+
+        Assert.Equal(EditorMetrics.PresetThumbRender, asked);
+    }
+
+    /// <summary>A held press opens the row and swallows the click its release would otherwise deliver;
+    /// the next ordinary click is a click again.</summary>
+    [Fact]
+    public async Task LongPressingATile_ShowsThePresets_AndDoesNotAlsoCreateTheLayer()
+    {
+        var dispatcher = new CommandDispatcher();
+        int created = 0;
+        dispatcher.Register(
+            AdjustmentCoordinator.CommandFor(AdjustmentKind.Levels),
+            () =>
+            {
+                created++;
+                return Task.CompletedTask;
+            }
+        );
+        var (host, attachment, _) = AttachWithPresets(dispatcher: dispatcher);
+        using var handle = attachment;
+        var tile = AdjustmentsPanelView.TileForTest(host, AdjustmentKind.Levels);
+
+        tile.PressForTest();
+        tile.AdvancePressForTest(AdjustmentsPanelView.LongPressMs);
+        tile.ReleaseForTest();
+        tile.ClickForTest();
+        await AdjustmentsPanelView.PresetLoadForTest(attachment);
+
+        Assert.True(AdjustmentsPanelView.PresetRowVisibleForTest(host));
+        Assert.Equal(0, created);
+
+        tile.ClickForTest();
+        await Task.Yield();
+        Assert.Equal(1, created);
+    }
+
+    [Fact]
+    public void AShortPressDoesNotOpenTheRow()
+    {
+        var (host, attachment, _) = AttachWithPresets();
+        using var handle = attachment;
+        var tile = AdjustmentsPanelView.TileForTest(host, AdjustmentKind.Levels);
+
+        tile.PressForTest();
+        tile.AdvancePressForTest(AdjustmentsPanelView.LongPressMs - 1);
+        tile.ReleaseForTest();
+
+        Assert.False(AdjustmentsPanelView.PresetRowVisibleForTest(host));
+    }
+
+    [Fact]
+    public void AReleasedPressDoesNotCountTowardsLaterTicks()
+    {
+        var (host, attachment, _) = AttachWithPresets();
+        using var handle = attachment;
+        var tile = AdjustmentsPanelView.TileForTest(host, AdjustmentKind.Levels);
+
+        tile.PressForTest();
+        tile.AdvancePressForTest(AdjustmentsPanelView.LongPressMs - 1);
+        tile.ReleaseForTest();
+        tile.AdvancePressForTest(AdjustmentsPanelView.LongPressMs);
+
+        Assert.False(AdjustmentsPanelView.PresetRowVisibleForTest(host));
+    }
+
+    [Fact]
+    public void LosingTheMouseCaptureEndsThePress()
+    {
+        var (host, attachment, _) = AttachWithPresets();
+        using var handle = attachment;
+        var tile = AdjustmentsPanelView.TileForTest(host, AdjustmentKind.Levels);
+
+        tile.PressForTest();
+        tile.CaptureLostForTest();
+        tile.AdvancePressForTest(AdjustmentsPanelView.LongPressMs);
+
+        Assert.False(AdjustmentsPanelView.PresetRowVisibleForTest(host));
+    }
+
+    [Fact]
+    public async Task ClickingAPreset_AppliesItAndClosesTheRow()
+    {
+        var (host, attachment, applied) = AttachWithPresets();
+        using var handle = attachment;
+        AdjustmentsPanelView.TileForTest(host, AdjustmentKind.Vibrance).RightClickForTest();
+        await AdjustmentsPanelView.PresetLoadForTest(attachment);
+
+        AdjustmentsPanelView.PresetTilesForTest(host)[2].ClickForTest();
+
+        var (kind, preset) = Assert.Single(applied);
+        Assert.Equal(AdjustmentKind.Vibrance, kind);
+        Assert.Equal(AdjustmentDefaults.PresetsFor(AdjustmentKind.Vibrance)[2], preset);
+        Assert.False(AdjustmentsPanelView.PresetRowVisibleForTest(host));
+    }
+
+    [Fact]
+    public async Task WithNoPicture_ThePresetsStillShowByName()
+    {
+        var (host, attachment, _) = AttachWithPresets((_, _) => Task.FromResult<ThumbnailBitmap?>(null));
+        using var handle = attachment;
+
+        AdjustmentsPanelView.TileForTest(host, AdjustmentKind.Invert).RightClickForTest();
+        await AdjustmentsPanelView.PresetLoadForTest(attachment);
+
+        var tile = Assert.Single(AdjustmentsPanelView.PresetTilesForTest(host));
+        Assert.Equal("Default", tile.Caption);
+        Assert.False(tile.HasPictureForTest);
+    }
+
+    [Fact]
+    public void WithoutPresetActions_ARightClickShowsNothing()
+    {
+        var host = new Panel();
+        using var attachment = AdjustmentsPanelView.Attach(host, new CommandDispatcher());
+
+        AdjustmentsPanelView.TileForTest(host, AdjustmentKind.Exposure).RightClickForTest();
+
+        Assert.False(AdjustmentsPanelView.PresetRowVisibleForTest(host));
+    }
+
+    [Fact]
+    public async Task DisposingCancelsAPictureStillLoading()
+    {
+        var started = new TaskCompletionSource<CancellationToken>();
+        var (host, attachment, _) = AttachWithPresets(
+            async (_, ct) =>
+            {
+                started.SetResult(ct);
+                await Task.Delay(Timeout.Infinite, ct);
+                return null;
+            }
+        );
+        AdjustmentsPanelView.TileForTest(host, AdjustmentKind.Exposure).RightClickForTest();
+        var token = await started.Task;
+
+        attachment.Dispose();
+
+        Assert.True(token.IsCancellationRequested);
+    }
+
+    [Fact]
+    public void AfterDisposing_TheTilesNoLongerAskForPresets()
+    {
+        int asked = 0;
+        var (host, attachment, _) = AttachWithPresets(
+            (_, _) =>
+            {
+                asked++;
+                return Task.FromResult<ThumbnailBitmap?>(Source());
+            }
+        );
+        var tile = AdjustmentsPanelView.TileForTest(host, AdjustmentKind.Exposure);
+
+        attachment.Dispose();
+        tile.RightClickForTest();
+
+        Assert.Equal(0, asked);
+    }
+
+    [Fact]
+    public async Task InAWorkspace_ChoosingAPreset_AddsThatKindWithThePresetsParameters()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        var document = await h.OpenAsync(MinimalHostTests.Fixture());
+        var host = workspace.Panels.AdjustmentsHost;
+        var before = document.Surface.Layers.Rows.Length;
+
+        AdjustmentsPanelView.TileForTest(host, AdjustmentKind.Exposure).RightClickForTest();
+        var tiles = AdjustmentsPanelView.PresetTilesForTest(host);
+        for (int i = 0; i < 500 && !tiles.All(t => t.HasPictureForTest); i++)
+            await Task.Delay(10, ct);
+        Assert.All(tiles, t => Assert.True(t.HasPictureForTest));
+
+        var preset = AdjustmentDefaults.PresetsFor(AdjustmentKind.Exposure)[1];
+        tiles[1].ClickForTest();
+        for (int i = 0; i < 500 && document.Surface.Layers.Rows.Length == before; i++)
+            await Task.Delay(10, ct);
+
+        var created = document.Surface.Layers.Rows.Single(r => r.Adjustment == AdjustmentKind.Exposure);
+        Assert.Equal(preset.Parameters, created.Parameters);
+        Assert.False(AdjustmentsPanelView.PresetRowVisibleForTest(host));
+        Assert.Empty(h.Errors);
+    }
+
+    [Fact]
+    public async Task InAWorkspace_AnAdjustmentLayerBeingSelectedStillGivesAPicture()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        var document = await h.OpenAsync(MinimalHostTests.Fixture());
+        var host = workspace.Panels.AdjustmentsHost;
+        var before = document.Surface.Layers.Rows.Length;
+        await workspace.Commands.InvokeAsync(AdjustmentCoordinator.CommandFor(AdjustmentKind.Invert));
+        for (int i = 0; i < 500 && document.Surface.Layers.Rows.Length == before; i++)
+            await Task.Delay(10, ct);
+
+        AdjustmentsPanelView.TileForTest(host, AdjustmentKind.Exposure).RightClickForTest();
+        var tiles = AdjustmentsPanelView.PresetTilesForTest(host);
+        for (int i = 0; i < 500 && !tiles.All(t => t.HasPictureForTest); i++)
+            await Task.Delay(10, ct);
+
+        Assert.All(tiles, t => Assert.True(t.HasPictureForTest));
     }
 }
