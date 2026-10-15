@@ -71,6 +71,7 @@ public class NumberInput : Panel, IScrollable
         {
             _min = value;
             RefreshStepperBounds();
+            Invalidate();
         }
     }
 
@@ -82,6 +83,7 @@ public class NumberInput : Panel, IScrollable
         {
             _max = value;
             RefreshStepperBounds();
+            Invalidate();
         }
     }
 
@@ -154,6 +156,7 @@ public class NumberInput : Panel, IScrollable
         {
             _format = value;
             _input.Text = FormatValue(_value);
+            Invalidate();
         }
     }
 
