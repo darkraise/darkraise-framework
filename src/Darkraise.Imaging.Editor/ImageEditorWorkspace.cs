@@ -83,7 +83,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             var features = session.Features;
             bool showDevelop = features.HasFlag(EditorFeatures.Develop);
 
-            var canvas = new CanvasControl();
+            var canvas = new CanvasControl(postToUi);
             var editorStatus = new EditorStatus();
 
             // Assigned below, once the reasons it reports exist; until then a refusal says nothing (v0.32, D75).

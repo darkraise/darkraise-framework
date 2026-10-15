@@ -83,6 +83,7 @@ public sealed class DevelopSessionCoordinator(
     private IDisposable? _view;
     private CompareCapture? _capture;
     private DevelopHistogramView? _histogram;
+    private bool _clippingMap;
     private bool _attached;
     private bool _disposed;
 
@@ -411,6 +412,16 @@ public sealed class DevelopSessionCoordinator(
                 capture.Enabled = workspace.CompareView != DevelopCompareView.Single;
             return;
         }
+        if (e.PropertyName == nameof(EditorDocument.ClippingOverlay))
+        {
+            if (ReferenceEquals(_shown, workspace))
+            {
+                SyncClippingDisplay();
+                if (_histogram is { } histogram)
+                    histogram.OverlayOn = workspace.ClippingOverlay;
+            }
+            return;
+        }
         if (e.PropertyName != nameof(EditorDocument.ViewMode))
             return;
         if (workspace.ViewMode == DocumentViewMode.Develop)
@@ -631,7 +642,20 @@ public sealed class DevelopSessionCoordinator(
         region.DevelopHost.Add(_histogram);
         canvas.AnalysisUpdated += OnAnalysisUpdated;
         canvas.RequestAnalysis(this, FrameAnalysisRequest.Histogram);
-        _view = DevelopPanelView.Attach(region.DevelopHost, _model, _presets, layout.IsCollapsed, layout.SetCollapsed);
+        _clippingMap = false;
+        if (_histogram is { } histogram)
+        {
+            histogram.OverlayOn = _shown?.ClippingOverlay == true;
+            histogram.TriangleClicked += ToggleClippingOverlay;
+        }
+        _view = DevelopPanelView.Attach(
+            region.DevelopHost,
+            _model,
+            _presets,
+            layout.IsCollapsed,
+            layout.SetCollapsed,
+            ShowClippingMap
+        );
         var capture = new CompareCapture(
             port.SetCompareAsync,
             () => port.CompareMode,
@@ -648,6 +672,7 @@ public sealed class DevelopSessionCoordinator(
         // The capture holds Before for a moment of its own; the badge speaks for the person's backslash only.
         canvas.CompareBadge = () => port.CompareMode == DevelopCompareMode.Before && !capture.OwnsCompare ? BeforeCaption : null;
         canvas.SuppressDocumentChrome = true;
+        SyncClippingDisplay();
         canvas.InvalidateOverlay();
     }
 
@@ -662,6 +687,12 @@ public sealed class DevelopSessionCoordinator(
         _presets?.HoverLeave();
         _view?.Dispose();
         _view = null;
+        // Off without a repaint, as the capture and the badge are cleared: the session's own next frame
+        // repaints them together.
+        if (_histogram is { } shownHistogram)
+            shownHistogram.TriangleClicked -= ToggleClippingOverlay;
+        canvas.ClippingDisplay = ClippingDisplayMode.Off;
+        _clippingMap = false;
         canvas.AnalysisUpdated -= OnAnalysisUpdated;
         // Removes only the coordinator's own request (C13): the column histogram and the clipping display keep theirs.
         canvas.RequestAnalysis(this, FrameAnalysisRequest.None);
@@ -716,6 +747,36 @@ public sealed class DevelopSessionCoordinator(
     {
         int bits = _shown?.Surface.Depth == ColorDepth.Bpc16 ? 16 : 8;
         return $"{port.OrientedSize.Width} × {port.OrientedSize.Height} px · {bits}-bit";
+    }
+
+    /// <summary>
+    /// The sliders' Alt map (spec §7.4, Task 71's callback): the map replaces the frame for as long as the press
+    /// lasts, over whatever the overlay switch says. Internal so a headless test can stand in for an Alt press.
+    /// </summary>
+    internal void ShowClippingMap(bool on)
+    {
+        _clippingMap = on;
+        SyncClippingDisplay();
+    }
+
+    /// <summary>A triangle's press: the same switch as O, on the document on screen.</summary>
+    private void ToggleClippingOverlay()
+    {
+        if (_shown is { } workspace)
+            workspace.ClippingOverlay = !workspace.ClippingOverlay;
+    }
+
+    /// <summary>The canvas's clipping display, from the Alt map, the document's switch and the triangles' need for a histogram.</summary>
+    private void SyncClippingDisplay()
+    {
+        var mode =
+            _clippingMap ? ClippingDisplayMode.Map
+            : _shown?.ClippingOverlay == true ? ClippingDisplayMode.Overlay
+            : ClippingDisplayMode.Stats;
+        if (canvas.ClippingDisplay == mode)
+            return;
+        canvas.ClippingDisplay = mode;
+        canvas.Invalidate();
     }
 
     private void OnActiveChanged(object? sender, EventArgs e) => SyncActiveWorkspace();
