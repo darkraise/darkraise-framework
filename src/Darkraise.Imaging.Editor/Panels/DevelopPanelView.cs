@@ -46,6 +46,7 @@ public static class DevelopPanelView
     private const string CurveEditorName = "ToneCurve";
     private const string CurveChannelComboName = "CurveChannel";
     private const string HslModeComboName = "HslMode";
+    private const string PowerSwitchPrefix = "power:";
 
     /// <summary>The Properties panel's own plot size, so a curve reads the same in both places.</summary>
     private const int CurvePlotSize = 200;
@@ -448,6 +449,23 @@ public static class DevelopPanelView
 
     internal static IEnumerable<Label> LabelsForTest(Panel host) => Descendants<Label>(host);
 
+    internal static Button PowerSwitchForTest(Panel host, string caption) =>
+        Descendants<Button>(host).Single(b => b.Name == PowerSwitchPrefix + caption);
+
+    /// <summary>The engine section a caption's switch stands for; Crop is geometry and has none.</summary>
+    private static DevelopSections SectionFor(string caption) =>
+        caption switch
+        {
+            WhiteBalanceCaption => DevelopSections.WhiteBalance,
+            "Tone" => DevelopSections.Tone,
+            "Presence" => DevelopSections.Presence,
+            ToneCurveCaption => DevelopSections.ToneCurve,
+            HslCaption => DevelopSections.Hsl,
+            DetailCaption => DevelopSections.Detail,
+            EffectsCaption => DevelopSections.Effects,
+            _ => DevelopSections.None,
+        };
+
     internal static PanelSlider SliderForTest(Panel host, string label) => SlidersForTest(host).Single(s => s.Name == label);
 
     /// <summary>The mode dropdown, or null when the document is rendered and
@@ -590,6 +608,7 @@ public static class DevelopPanelView
         private readonly ComboBox? _hslModeCombo;
         private readonly List<(CheckBox Box, Func<DevelopPanelViewModel, bool> Get)> _cropChecks = [];
         private ComboBox? _aspectCombo;
+        private readonly List<(Button Button, DevelopSections Section)> _powerSwitches = [];
 
         /// <summary>The camera-profile combo's ONE backing list -- null at index 0 for "Embedded
         /// matrix", every <see cref="DevelopPanelViewModel.CameraProfiles"/> entry after it -- from
@@ -688,6 +707,8 @@ public static class DevelopPanelView
                     Content = body,
                     IsOpen = !isCollapsed(key),
                 };
+                if (SectionFor(section.Caption) is var switched and not DevelopSections.None)
+                    collapsible.HeaderActions = BuildPowerSwitch(section.Caption, switched);
                 void OnOpenChanged(bool open) => setCollapsed(key, !open);
                 collapsible.OpenChanged += OnOpenChanged;
                 _unsubscribe.Add(() => collapsible.OpenChanged -= OnOpenChanged);
@@ -1091,6 +1112,28 @@ public static class DevelopPanelView
             return controls;
         }
 
+        private Button BuildPowerSwitch(string caption, DevelopSections section)
+        {
+            var power = new Button
+            {
+                Name = PowerSwitchPrefix + caption,
+                Icon = IconKind.Power,
+                Variant = ButtonVariant.Ghost,
+                Width = EditorMetrics.SmallIconButton,
+                Height = EditorMetrics.SmallIconButton,
+                IconSize = EditorMetrics.SmallGlyph,
+                Command = new RelayCommand(() => _model.SetSectionEnabled(section, !_model.IsSectionEnabled(section))),
+            };
+            PaintPower(power, section);
+            _powerSwitches.Add((power, section));
+            return power;
+        }
+
+        // On: the ghost button's own foreground, which follows the theme. Off: the subtle foreground, so a
+        // switched-off section reads as dormant at a glance down the column.
+        private void PaintPower(Button power, DevelopSections section) =>
+            power.IconColor = _model.IsSectionEnabled(section) ? null : ThemeManager.Current.ForegroundSubtle;
+
         private CheckBox CropCheck(string name, Func<DevelopPanelViewModel, bool> get, Action<DevelopPanelViewModel, bool> set)
         {
             var box = new CheckBox
@@ -1159,6 +1202,8 @@ public static class DevelopPanelView
                     box.IsChecked = get(_model);
                 if (_aspectCombo is { } aspect)
                     aspect.SelectedIndex = (int)_model.CropAspect;
+                foreach (var (power, section) in _powerSwitches)
+                    PaintPower(power, section);
             }
             finally
             {

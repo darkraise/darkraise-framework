@@ -723,4 +723,72 @@ public sealed class DevelopPanelViewModelTests
         Assert.Null(port.LastUpdate); // nothing was posted at all
         Assert.Null(vm.SelectedCameraProfile); // stays Embedded matrix, honestly
     }
+
+    [Fact]
+    public void EverySectionStartsSwitchedOn()
+    {
+        var vm = new DevelopPanelViewModel(new FakeDevelopPort());
+
+        foreach (var section in Enum.GetValues<DevelopSections>().Where(s => s != DevelopSections.None))
+            Assert.True(vm.IsSectionEnabled(section), $"{section} opened switched off");
+    }
+
+    [Fact]
+    public void SwitchingASectionOff_PostsIt_AndKeepsItsValues()
+    {
+        var port = new FakeDevelopPort(DevelopParameters.Defaults with { Tone = new ToneSettings { ExposureEv = 1 } });
+        var vm = new DevelopPanelViewModel(port);
+
+        vm.SetSectionEnabled(DevelopSections.Tone, false);
+
+        Assert.False(vm.IsSectionEnabled(DevelopSections.Tone));
+        Assert.Equal(DevelopSections.Tone, port.LastUpdate!.DisabledSections);
+        Assert.Equal(1, port.LastUpdate.Tone.ExposureEv);
+        Assert.Equal(1, vm.ExposureEv);
+    }
+
+    [Fact]
+    public void OneRestoreUndoesASwitch()
+    {
+        var port = new FakeDevelopPort();
+        var vm = new DevelopPanelViewModel(port);
+        vm.SetSectionEnabled(DevelopSections.Hsl, false);
+        Assert.True(vm.CanRestoreApplied);
+
+        Assert.True(vm.RestoreApplied());
+
+        Assert.True(vm.IsSectionEnabled(DevelopSections.Hsl));
+        Assert.Equal(DevelopSections.None, port.LastUpdate!.DisabledSections);
+        Assert.False(vm.CanRestoreApplied);
+    }
+
+    /// <summary>A switch takes the one-deep slot, so undoing it returns to the state the switch was flipped
+    /// in, which already had the preset; the preset's own restore is gone, as it is after a second preset.</summary>
+    [Fact]
+    public void ASwitchDisplacesAPresetsPendingRestore()
+    {
+        var port = new FakeDevelopPort();
+        var vm = new DevelopPanelViewModel(port);
+        var withPreset = DevelopParameters.Defaults with { Presence = new PresenceSettings { Vibrance = 40 } };
+        vm.Adopt(withPreset);
+
+        vm.SetSectionEnabled(DevelopSections.Presence, false);
+        vm.RestoreApplied();
+
+        Assert.Equal(withPreset, vm.Session);
+        Assert.False(vm.RestoreApplied());
+    }
+
+    [Fact]
+    public void FlippingASwitchToWhereItAlreadyIs_PostsNothing()
+    {
+        var port = new FakeDevelopPort();
+        var vm = new DevelopPanelViewModel(port);
+        var before = port.LastUpdate;
+
+        vm.SetSectionEnabled(DevelopSections.Tone, true);
+
+        Assert.Same(before, port.LastUpdate);
+        Assert.False(vm.CanRestoreApplied);
+    }
 }
