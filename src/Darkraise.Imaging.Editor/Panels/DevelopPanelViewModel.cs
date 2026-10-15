@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Darkraise.Imaging.Adjustments;
 using Darkraise.Imaging.Develop;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Develop;
 using Darkraise.Imaging.Editor.Mvvm;
 using Darkraise.Imaging.Editor.Ports;
@@ -512,6 +513,11 @@ public sealed class DevelopPanelViewModel : ObservableObject
     /// await, so it can lag a slider drag that has already finished, and a restore built from it would
     /// silently discard that drag.</para></summary>
     public DevelopParameters Session => _current;
+
+    /// <summary>A thumbnail of <paramref name="parameters"/> over this session's picture (spec §7.3), or null
+    /// when the port has none. Previews nothing and leaves <see cref="Session"/> alone.</summary>
+    public Task<ThumbnailBitmap?> RenderThumbnailAsync(DevelopParameters parameters, int maxSize, CancellationToken ct) =>
+        _port.RenderThumbnailAsync(parameters, maxSize, ct);
 
     /// <summary>One-deep slot holding what to put back if the last <see cref="Adopt"/> is undone
     /// (decision D49). One level, not a stack: FR-DEV-04 asks that applying be one undo step, not that
