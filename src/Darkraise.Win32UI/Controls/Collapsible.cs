@@ -120,6 +120,92 @@ public class Collapsible : Panel, IFrameTickable
         }
     }
 
+    private CollapsibleHeaderStyle _headerStyle = CollapsibleHeaderStyle.Standard;
+
+    /// <summary>How the title is drawn; <see cref="CollapsibleHeaderStyle.Caps"/> is the panel-column look.</summary>
+    public CollapsibleHeaderStyle HeaderStyle
+    {
+        get => _headerStyle;
+        set
+        {
+            if (_headerStyle == value)
+                return;
+            _headerStyle = value;
+            Invalidate();
+        }
+    }
+
+    private string? _headerSummary;
+
+    /// <summary>
+    /// A short line shown right-aligned in the header, in <c>ForegroundSubtle</c>, only while the pane is collapsed:
+    /// what the hidden content would say at a glance ("3 layers · Sky"). Ignored while
+    /// <see cref="HeaderSummaryContent"/> is set.
+    /// </summary>
+    public string? HeaderSummary
+    {
+        get => _headerSummary;
+        set
+        {
+            if (_headerSummary == value)
+                return;
+            _headerSummary = value;
+            Invalidate();
+        }
+    }
+
+    private Control? _headerSummaryContent;
+
+    /// <summary>
+    /// A control shown in place of <see cref="HeaderSummary"/> (a swatch, a chip), seated at the trailing end of the
+    /// header inboard of <see cref="HeaderActions"/>, visible only while collapsed. Display only: it is made
+    /// hit-test-transparent, so a press on it toggles the header like any other press on the strip.
+    /// </summary>
+    public Control? HeaderSummaryContent
+    {
+        get => _headerSummaryContent;
+        set
+        {
+            if (ReferenceEquals(_headerSummaryContent, value))
+                return;
+            if (_headerSummaryContent is not null)
+                Remove(_headerSummaryContent);
+            _headerSummaryContent = value;
+            if (value is not null)
+            {
+                value.IsHitTestVisible = false;
+                value.Visible = !_isOpen;
+                Add(value);
+            }
+            RequestHostLayout();
+            Invalidate();
+        }
+    }
+
+    /// <summary>Where the summary content was last put, in this control's coordinates.</summary>
+    private Rectangle _summarySeat;
+
+    // Text drawing here has no tracking control, so a hair space between letters stands in for letter-spacing.
+    private const char HairSpace = ' ';
+
+    internal static string CapsTitle(string title)
+    {
+        var upper = title.ToUpperInvariant();
+        var builder = new System.Text.StringBuilder(upper.Length * 2);
+        for (int i = 0; i < upper.Length; i++)
+        {
+            if (i > 0 && !char.IsLowSurrogate(upper[i]))
+                builder.Append(HairSpace);
+            builder.Append(upper[i]);
+        }
+        return builder.ToString();
+    }
+
+    /// <summary>The right end of a summary: inboard of the seated actions when there are any, else
+    /// <paramref name="fallback"/>.</summary>
+    private int SummaryRight(int fallback) =>
+        _headerActions is { Visible: true } && _actionsSeat.Width > 0 ? _actionsSeat.X - Tokens.SpacingSm : fallback;
+
     /// <summary>Width the chevron reserves at the trailing edge of the header.</summary>
     private static float ChevronReserve => Tokens.SpacingSm + ChevronSize;
 
@@ -178,6 +264,8 @@ public class Collapsible : Panel, IFrameTickable
                 return;
             _isOpen = value;
             OpenChanged?.Invoke(value);
+            if (_headerSummaryContent is { } summary)
+                summary.Visible = !value;
             if (_content is null)
             {
                 Invalidate();
@@ -298,10 +386,10 @@ public class Collapsible : Panel, IFrameTickable
         }
 
         int header = HeaderHeight;
+        int chevronReserve = _chevronPlacement == ChevronPlacement.Trailing ? (int)MathF.Ceiling(ChevronReserve) : 0;
 
         if (_headerActions is { Visible: true } actions)
         {
-            int chevronReserve = _chevronPlacement == ChevronPlacement.Trailing ? (int)MathF.Ceiling(ChevronReserve) : 0;
             int room = Math.Max(0, Width - chevronReserve - Tokens.SpacingSm * 2);
             var seat = actions.Measure(new Size(room, header));
             int w = Math.Min(seat.Width, room);
@@ -313,6 +401,21 @@ public class Collapsible : Panel, IFrameTickable
         else
         {
             _actionsSeat = default;
+        }
+
+        if (_headerSummaryContent is { Visible: true } summary)
+        {
+            int right = SummaryRight(Width - chevronReserve - Tokens.SpacingSm);
+            int room = Math.Max(0, right - Tokens.SpacingSm);
+            var seat = summary.Measure(new Size(room, header));
+            int w = Math.Min(seat.Width, room);
+            int h = Math.Min(seat.Height, header);
+            _summarySeat = new Rectangle(Math.Max(0, right - w), Math.Max(0, (header - h) / 2), w, h);
+            summary.ArrangeOverride(_summarySeat);
+        }
+        else
+        {
+            _summarySeat = default;
         }
 
         if (_content is { Visible: true } content)
@@ -372,15 +475,22 @@ public class Collapsible : Panel, IFrameTickable
             ? contentArea.X + Tokens.SpacingSm
             : contentArea.X + contentArea.Width - Tokens.SpacingSm - chevronSize;
         int titleX = leading ? (int)MathF.Ceiling(chevronX + chevronSize + Tokens.SpacingXs) : contentArea.X + Tokens.SpacingSm;
+        float summaryLeft = float.PositiveInfinity;
+        if (_headerSummaryContent is { Visible: true } && _summarySeat.Width > 0)
+            summaryLeft = _summarySeat.X;
+        else if (!_isOpen && _headerSummaryContent is null && !string.IsNullOrEmpty(_headerSummary))
+            summaryLeft = PaintSummary(ctx, contentArea, headerY, headerHeight, titleX);
+
+        bool caps = _headerStyle == CollapsibleHeaderStyle.Caps;
         ctx.DrawText(
-            Title,
+            caps ? CapsTitle(Title) : Title,
             Tokens.FontFamily,
-            Tokens.FontSizeMd,
+            caps ? Tokens.FontSizeSmall : Tokens.FontSizeMd,
             fontStyle: 1,
-            Tokens.Foreground,
+            caps ? Tokens.ForegroundMuted : Tokens.Foreground,
             titleX,
             headerY,
-            TitleWidth(contentArea, titleX),
+            TitleWidth(contentArea, titleX, summaryLeft),
             headerHeight,
             hAlign: 0,
             vAlign: 1
@@ -411,18 +521,47 @@ public class Collapsible : Panel, IFrameTickable
     }
 
     /// <summary>
-    /// How much room the title has: up to the chevron, and no further than the seated actions begin.
+    /// How much room the title has: up to the chevron, and no further than the seated actions or the summary begin.
     /// <para>Without the second bound a header wide enough for its name but not for its name AND its
     /// buttons paints one over the other, which reads as neither. Clipped rather than hidden: on a wide
     /// header both fit and both show, and on a narrow one the actions win — which is the trade a
     /// header that has actions has already made.</para>
     /// </summary>
-    internal float TitleWidth(Rectangle contentArea, int titleX)
+    internal float TitleWidth(Rectangle contentArea, int titleX, float summaryLeft = float.PositiveInfinity)
     {
         float width = contentArea.X + contentArea.Width - TrailingInset - titleX;
         if (_headerActions is { Visible: true } && _actionsSeat.Width > 0)
             width = Math.Min(width, Math.Max(0, _actionsSeat.X - Tokens.SpacingSm - titleX));
+        if (!float.IsPositiveInfinity(summaryLeft))
+            width = Math.Min(width, Math.Max(0, summaryLeft - Tokens.SpacingSm - titleX));
         return Math.Max(0, width);
+    }
+
+    /// <summary>Paints the text summary right-aligned against its bound, at most half the room after the title
+    /// start, and returns its left edge for the title to stop at.</summary>
+    private float PaintSummary(IDrawingContext ctx, Rectangle contentArea, int headerY, int headerHeight, int titleX)
+    {
+        string summary = _headerSummary!;
+        float right = SummaryRight((int)(contentArea.X + contentArea.Width - TrailingInset));
+        float room = MathF.Max(0f, (right - titleX) / 2f);
+        var (measured, _) = ctx.MeasureText(summary, Tokens.FontFamily, Tokens.FontSizeSmall, 0);
+        float width = MathF.Min(MathF.Ceiling(measured), room);
+        float left = right - width;
+        ctx.DrawText(
+            summary,
+            Tokens.FontFamily,
+            Tokens.FontSizeSmall,
+            0,
+            Tokens.ForegroundSubtle,
+            left,
+            headerY,
+            width,
+            headerHeight,
+            hAlign: 2,
+            vAlign: 1,
+            trim: true
+        );
+        return left;
     }
 
     private bool IsHeaderPressed => IsPressed && _pressInHeader;
