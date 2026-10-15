@@ -267,6 +267,13 @@ public interface IToolController
     void OnFrameTick(float deltaMs) { }
 
     /// <summary>
+    /// What the next press or drag does with <paramref name="modifiers"/> held, for the status line (redesign
+    /// spec §5.5). Default empty: a tool with nothing to say leaves the hint blank, and an implementer outside
+    /// this assembly keeps compiling.
+    /// </summary>
+    string HintFor(KeyModifiers modifiers) => "";
+
+    /// <summary>
     /// Tool chrome drawn after the ants in CanvasControl.OnPaintForeground, in DIPs — the same unit
     /// <paramref name="dc"/> draws everything else in. <paramref name="dpiScale"/> is
     /// Window.DpiScale, handed down because <see cref="CanvasViewState"/> works in physical device
