@@ -25,6 +25,17 @@ internal static class TextInputDemos
             () => Page("NumberInput", "Numeric input with step buttons.", BuildNumberInput())
         );
         yield return new Entry(
+            "ScrubField",
+            IconKind.MoveHorizontal,
+            () =>
+                Page(
+                    "ScrubField",
+                    "A number shown as a filled bar. Drag sideways to scrub (Shift ×10, Alt ÷10), click or press Enter "
+                        + "to type, Escape to cancel.",
+                    BuildScrubField()
+                )
+        );
+        yield return new Entry(
             "PasswordInput",
             IconKind.KeyRound,
             () => Page("PasswordInput", "Masked text input.", BuildPasswordInput())
@@ -1279,6 +1290,126 @@ internal static class TextInputDemos
         );
 
         stack.Add(BorderOptionsShowcase(() => new NumberInput { Width = 160, Value = 10 }));
+
+        return stack;
+    }
+
+    private static Control BuildScrubField()
+    {
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
+
+        stack.Add(
+            Section(
+                "Default",
+                """
+                new ScrubField
+                {
+                    Label = "Opacity",
+                    Unit = "%",
+                    Min = 0,
+                    Max = 100,
+                    Value = 65,
+                    Width = 220,
+                }
+                """,
+                new ScrubField
+                {
+                    Label = "Opacity",
+                    Unit = "%",
+                    Min = 0,
+                    Max = 100,
+                    Value = 65,
+                    Width = 220,
+                }
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Sizes",
+                """
+                View.ScrubField("Size").Range(1, 500).Value(48).Unit("px").Size(ScrubFieldSize.Sm).Width(200)
+                View.ScrubField("Size").Range(1, 500).Value(48).Unit("px").Size(ScrubFieldSize.Md).Width(200)
+                """,
+                WrapRow(
+                    LabelOver(
+                        "Sm (22)",
+                        View.ScrubField("Size").Range(1, 500).Value(48).Unit("px").Size(ScrubFieldSize.Sm).Width(200)
+                    ),
+                    LabelOver(
+                        "Md (26)",
+                        View.ScrubField("Size").Range(1, 500).Value(48).Unit("px").Size(ScrubFieldSize.Md).Width(200)
+                    )
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Two-sided (FillFrom)",
+                """
+                View.ScrubField("Exposure").Range(-5, 5).Value(1.5).Step(0.1).Unit("EV").FillFrom(0).Width(220)
+                View.ScrubField("Exposure").Range(-5, 5).Value(-2).Step(0.1).Unit("EV").FillFrom(0).Width(220)
+                View.ScrubField("Exposure").Range(-5, 5).Value(0).Step(0.1).Unit("EV").FillFrom(0).Width(220)
+                """,
+                WrapRow(
+                    View.ScrubField("Exposure").Range(-5, 5).Value(1.5).Step(0.1).Unit("EV").FillFrom(0).Width(220),
+                    View.ScrubField("Exposure").Range(-5, 5).Value(-2).Step(0.1).Unit("EV").FillFrom(0).Width(220),
+                    View.ScrubField("Exposure").Range(-5, 5).Value(0).Step(0.1).Unit("EV").FillFrom(0).Width(220)
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "States",
+                """
+                // Disabled
+                new ScrubField { Label = "Hardness", Unit = "%", Min = 0, Max = 100, Value = 80, Width = 200, Enabled = false }
+                // No bounds: no fill, the value still scrubs
+                new ScrubField { Label = "Count", Value = 12, Width = 200 }
+                // Error
+                new ScrubField { Label = "Angle", Unit = "°", Min = -180, Max = 180, Value = 30, Width = 200, HasError = true }
+                """,
+                WrapRow(
+                    LabelOver(
+                        "Disabled",
+                        new ScrubField
+                        {
+                            Label = "Hardness",
+                            Unit = "%",
+                            Min = 0,
+                            Max = 100,
+                            Value = 80,
+                            Width = 200,
+                            Enabled = false,
+                        }
+                    ),
+                    LabelOver(
+                        "No bounds",
+                        new ScrubField
+                        {
+                            Label = "Count",
+                            Value = 12,
+                            Width = 200,
+                        }
+                    ),
+                    LabelOver(
+                        "Error",
+                        new ScrubField
+                        {
+                            Label = "Angle",
+                            Unit = "°",
+                            Min = -180,
+                            Max = 180,
+                            Value = 30,
+                            Width = 200,
+                            HasError = true,
+                        }
+                    )
+                )
+            )
+        );
 
         return stack;
     }

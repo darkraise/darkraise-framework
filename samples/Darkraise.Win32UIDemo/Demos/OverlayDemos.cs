@@ -259,6 +259,37 @@ internal static class OverlayDemos
             )
         );
 
+        stack.Add(
+            Section(
+                "Rich tooltip",
+                """
+                var brush = new Button { Icon = IconKind.Brush, Variant = ButtonVariant.Ghost };
+                RichTooltip.Attach(brush, "Brush", "B", "Paints strokes with the foreground color.");
+
+                var heal = new Button { Icon = IconKind.Bandage, Variant = ButtonVariant.Ghost };
+                RichTooltip.Attach(
+                    heal,
+                    "Healing Brush",
+                    "J",
+                    "Blends sampled texture into the target.",
+                    new Icon { Kind = IconKind.Bandage, IconSize = 32 }
+                );
+                // Same 500 ms dwell and cursor anchoring as a plain Tooltip; 264 px wide.
+                """,
+                WrapRow(
+                    RichTipButton(IconKind.Brush, "Brush", "B", "Paints strokes with the foreground color.", null),
+                    RichTipButton(
+                        IconKind.Bandage,
+                        "Healing Brush",
+                        "J",
+                        "Blends sampled texture into the target.",
+                        new Icon { Kind = IconKind.Bandage, IconSize = 32 }
+                    ),
+                    RichTipButton(IconKind.Move, "Move", null, null, null)
+                )
+            )
+        );
+
         return stack;
     }
 
@@ -282,6 +313,20 @@ internal static class OverlayDemos
         if (delay is { } d)
             tip.OpenDelay = d;
         return target;
+    }
+
+    private static Control RichTipButton(
+        IconKind icon,
+        string title,
+        string? shortcut,
+        string? description,
+        Control? illustration
+    )
+    {
+        var button = new Button { Icon = icon, Variant = ButtonVariant.Ghost };
+        // The tooltip stays alive through the button's hover subscriptions, as AttachTooltip's does.
+        _ = RichTooltip.Attach(button, title, shortcut, description, illustration);
+        return button;
     }
 
     // ── HoverCard ──
