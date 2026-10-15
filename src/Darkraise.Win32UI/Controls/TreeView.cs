@@ -608,7 +608,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         base.OnPaintForeground(ctx, contentArea);
 
         if (_dragging && _dropTarget is not null)
-            DrawDropIndicator(ctx, contentArea);
+            PaintDropIndicator(ctx, contentArea);
 
         // The rename editor renders above the row content through the host's slot — the hosted
         // TextBox draws its own themed box; the host paints no chrome of its own.
