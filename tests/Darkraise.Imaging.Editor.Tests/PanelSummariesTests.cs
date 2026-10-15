@@ -5,6 +5,7 @@ using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Controls.LayoutPrimitives;
 using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests;
@@ -98,14 +99,19 @@ public sealed class PanelSummariesTests
         Assert.Equal(PanelSummaries.Layers(rows, active), panels.LayersGroup.HeaderSummary);
         Assert.Equal(PanelSummaries.Properties(rows, active), panels.PropertiesGroup.HeaderSummary);
         Assert.Equal(PanelSummaries.Adjustments, panels.AdjustmentsGroup.HeaderSummary);
-        Assert.Equal("#000000", panels.ColorGroup.HeaderSummary);
+        Assert.Null(panels.ColorGroup.HeaderSummary);
+        var summary = Assert.IsType<Inline>(panels.ColorGroup.HeaderSummaryContent);
+        var swatch = Assert.IsType<Panel>(summary.Children[0]);
+        var hex = Assert.IsType<Label>(summary.Children[1]);
+        Assert.Equal("#000000", hex.Text);
 
         workspace.Session.ToolColors.Foreground = new ColorRgba(255, 0, 0, 255);
 
-        Assert.Equal("#ff0000", panels.ColorGroup.HeaderSummary);
-        var swatch = Assert.IsType<Panel>(panels.ColorGroup.HeaderSummaryContent);
+        Assert.Equal("#ff0000", hex.Text);
         Assert.Equal(new Darkraise.Win32UI.Graphics.Color(255, 0, 0), swatch.BackgroundColor);
+        Assert.False(summary.IsHitTestVisible);
         Assert.False(swatch.IsHitTestVisible);
+        Assert.False(hex.IsHitTestVisible);
 
         // The shared group speaks for the tab it shows.
         panels.LayersTabs!.Select(PanelRegionView.HistoryPanelId);
