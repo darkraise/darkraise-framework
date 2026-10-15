@@ -4,6 +4,7 @@ using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Editor.Tools;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Vector;
 using Darkraise.Win32UI.Controls;
 using Xunit;
 
@@ -74,6 +75,7 @@ public sealed class ToolReadoutTests
         Assert.Null(tool.Readout);
 
         tool.PointerDown(At(50, 50));
+        Assert.Null(tool.Readout);
         tool.PointerMove(At(250, 150));
 
         AssertRows(tool.Readout, ("W", "200 px"), ("H", "100 px"));
@@ -97,6 +99,25 @@ public sealed class ToolReadoutTests
         AssertRows(tool.Readout, ("W", "60 px"), ("H", "60 px"));
 
         tool.PointerUp(At(40, 30));
+        Assert.Null(tool.Readout);
+    }
+
+    [Fact]
+    public void ALineDragReadsTheExtentOfTheLineTheEngineDraws()
+    {
+        var port = new FakeShapePort();
+        var options = new ShapeOptionsViewModel { Kind = ShapeKind.Line };
+        var tool = new ShapesToolController(ToolId.Shapes, options);
+        tool.Activate(Context(shapes: port));
+
+        tool.PointerDown(At(0, 0));
+        tool.PointerMove(At(100, 5));
+        AssertRows(tool.Readout, ("W", "100 px"), ("H", "5 px"));
+
+        tool.PointerMove(At(100, 5, KeyModifiers.Shift));
+        AssertRows(tool.Readout, ("W", "100 px"), ("H", "0 px"));
+
+        tool.PointerUp(At(100, 5));
         Assert.Null(tool.Readout);
     }
 

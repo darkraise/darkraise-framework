@@ -115,17 +115,24 @@ public sealed class ShapesToolController : IToolController
         // shape must follow from that moment rather than from whatever held at the press.
         bool constrain = (e.Modifiers & KeyModifiers.Shift) != 0;
         bool fromCentre = (e.Modifiers & KeyModifiers.Alt) != 0;
-        // The same rule the engine applies to the drag: Alt grows from the anchor as a centre, Shift squares it.
-        double width = Math.Abs(point.X - _createAnchor.X);
-        double height = Math.Abs(point.Y - _createAnchor.Y);
-        if (fromCentre)
+        // The engine's own rules (ShapeGeometryOps): Shift snaps a line's direction to 45 degrees and keeps its
+        // length, and squares any other shape; Alt grows the shape about the anchor.
+        double dx = point.X - _createAnchor.X;
+        double dy = point.Y - _createAnchor.Y;
+        if (constrain && _options.Kind == ShapeKind.Line)
         {
-            width *= 2;
-            height *= 2;
+            double length = Math.Sqrt(dx * dx + dy * dy);
+            if (length > 0)
+            {
+                double snapped = Math.Round(Math.Atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
+                dx = length * Math.Cos(snapped);
+                dy = length * Math.Sin(snapped);
+            }
         }
-        if (constrain)
-            width = height = Math.Max(width, height);
-        _createExtent = new SizeD(width, height);
+        else if (constrain)
+            dx = dy = Math.Max(Math.Abs(dx), Math.Abs(dy));
+        double factor = fromCentre ? 2 : 1;
+        _createExtent = new SizeD(Math.Abs(dx) * factor, Math.Abs(dy) * factor);
         Track(create.DragToAsync(point, constrain, fromCentre));
     }
 
