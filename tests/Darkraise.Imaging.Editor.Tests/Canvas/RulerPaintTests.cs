@@ -39,6 +39,8 @@ public sealed class RulerPaintTests
                 bands.Add(band.Color);
                 Assert.NotEmpty(ctx.Texts);
                 Assert.All(ctx.Texts, label => Assert.Equal(tokens.ForegroundMuted, label.Color));
+                Assert.NotEmpty(ctx.Lines);
+                Assert.All(ctx.Lines, l => Assert.Equal(tokens.ForegroundSubtle, l.Color));
             }
         }
         finally

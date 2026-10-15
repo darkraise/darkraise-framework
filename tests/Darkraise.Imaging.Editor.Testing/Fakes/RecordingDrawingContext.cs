@@ -6,7 +6,7 @@ using Color = Darkraise.Win32UI.Graphics.Color;
 
 /// <summary>
 /// An <see cref="IDrawingContext"/> that records every <see cref="FillRectangle"/>, <see cref="DrawRectangle(float, float, float, float, Color, float)"/>,
-/// <see cref="DrawText"/>, <see cref="FillPath"/> and <see cref="StrokePath"/> call and otherwise draws nothing, mirroring <see cref="HeadlessDrawingContext"/>'s "no device in a unit
+/// <see cref="DrawText"/>, <see cref="FillPath"/>, <see cref="StrokePath"/>, <see cref="FillRoundedRect"/> and <see cref="DrawLine"/> call and otherwise draws nothing, mirroring <see cref="HeadlessDrawingContext"/>'s "no device in a unit
 /// test" reasoning. <see cref="HistogramPainter"/> is pure and only ever fills rectangles, and the compare
 /// badge only ever fills a rounded rect and draws its caption, so recording those two members is enough to
 /// assert what either painted without a real Direct2D/GDI+ backend.
@@ -16,6 +16,10 @@ public sealed class RecordingDrawingContext : IDrawingContext
     public sealed record Fill(float X, float Y, float W, float H, Color Color);
 
     public sealed record Text(string Value, float X, float Y, float W, float H, Color Color);
+
+    public sealed record RoundedFill(float X, float Y, float W, float H, float Radius, Color Color);
+
+    public sealed record Line(float X1, float Y1, float X2, float Y2, Color Color, float Thickness);
 
     public sealed record Outline(float X, float Y, float W, float H, Color Color, float Thickness);
 
@@ -29,11 +33,16 @@ public sealed class RecordingDrawingContext : IDrawingContext
 
     public List<Outline> Outlines { get; } = [];
 
+    public List<RoundedFill> RoundedFills { get; } = [];
+
+    public List<Line> Lines { get; } = [];
+
     public List<Text> Texts { get; } = [];
 
     public void FillRectangle(float x, float y, float w, float h, Color color) => Fills.Add(new Fill(x, y, w, h, color));
 
-    public void FillRoundedRect(float x, float y, float w, float h, float radius, Color color) { }
+    public void FillRoundedRect(float x, float y, float w, float h, float radius, Color color) =>
+        RoundedFills.Add(new RoundedFill(x, y, w, h, radius, color));
 
     public void FillRoundedRectWithBorder(
         float x,
@@ -53,7 +62,8 @@ public sealed class RecordingDrawingContext : IDrawingContext
 
     public void DrawRoundedRect(float x, float y, float w, float h, float radius, Color color, float thickness = 1f) { }
 
-    public void DrawLine(float x1, float y1, float x2, float y2, Color color, float thickness = 1f) { }
+    public void DrawLine(float x1, float y1, float x2, float y2, Color color, float thickness = 1f) =>
+        Lines.Add(new Line(x1, y1, x2, y2, color, thickness));
 
     public void DrawEllipse(float x, float y, float w, float h, Color color, float thickness = 1f) { }
 

@@ -37,6 +37,14 @@ public sealed class CompareBadgeTests
         Assert.Equal(EditorMetrics.ReadoutText, caption.Color);
         Assert.Equal(tokens.SpacingMd + tokens.SpacingSm, caption.X);
         Assert.Equal(tokens.SpacingMd + tokens.SpacingXs, caption.Y);
+        Assert.Contains(
+            ctx.RoundedFills,
+            f =>
+                f.X == tokens.SpacingMd
+                && f.Y == tokens.SpacingMd
+                && f.Radius == tokens.RadiusSm
+                && f.Color == EditorMetrics.ReadoutPlate
+        );
     }
 
     [Fact]

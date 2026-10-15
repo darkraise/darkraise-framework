@@ -1,5 +1,7 @@
 using Darkraise.Imaging.Editor.Tests.Dialogs;
+using Darkraise.Imaging.Editor.Tools;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Controls.LayoutPrimitives;
 using Darkraise.Win32UI.Layout;
 using Xunit;
 
@@ -15,10 +17,27 @@ public sealed class SquareIconButtonTests
     public async Task EveryIconOnlyButtonInTheWorkspaceIsSquare()
     {
         await using var h = new EditorTestHost();
-        var view = h.AddWorkspace().CreateView();
+        var workspace = h.AddWorkspace();
+        var view = workspace.CreateView();
 
         Assert.NotEmpty(IconOnly(view));
         AssertSquare("workspace", view);
+
+        foreach (var id in Enum.GetValues<ToolId>())
+        {
+            if (!EditorFeatureMap.IsEnabled(id, EditorFeatures.All))
+                continue;
+
+            workspace.Tools.Select(id);
+
+            var chip = DialogFixtures
+                .Descendants(view)
+                .OfType<Inline>()
+                .SingleOrDefault(c => c.Name == ToolOptionsBarView.ToolChipName);
+            Assert.NotNull(chip);
+            Assert.Contains(chip.Children.OfType<Label>(), l => l.Text == ToolRailView.ToolNameFor(id));
+            AssertSquare($"workspace/{id}", view);
+        }
     }
 
     [Theory]
