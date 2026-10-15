@@ -37,6 +37,7 @@ internal static class ImageEditorSurfacesDemo
     {
         private const int ViewHeight = 760;
         private const string DevelopPanel = "panel-Develop";
+        private const string CurvesProperties = "properties-Curves";
 
         private static readonly string[] DialogNames =
         [
@@ -57,6 +58,7 @@ internal static class ImageEditorSurfacesDemo
         private readonly Collapsible[] _groups;
         private readonly bool[] _initiallyOpen;
         private readonly bool _paneInitiallyOpen;
+        private bool _addedCurvesLayer;
 
         public SurfacesFrame()
         {
@@ -66,6 +68,7 @@ internal static class ImageEditorSurfacesDemo
                 .. Enum.GetValues<ToolId>().Select(tool => "strip-" + tool),
                 .. DialogNames.Select(dialog => "dialog-" + dialog),
                 .. PanelNames.Select(panel => "panel-" + panel),
+                CurvesProperties,
             ];
 
             var picker = new ComboBox { Width = 240 };
@@ -102,6 +105,12 @@ internal static class ImageEditorSurfacesDemo
             await _run.Opened;
             CloseDialogs(_run.Window);
             var workspace = _run.Workspace;
+            // The Curves state's layer is taken back out, so every other state shows the sample as it opened.
+            if (_addedCurvesLayer)
+            {
+                _addedCurvesLayer = false;
+                await workspace.Commands.InvokeAsync(CommandId.Undo);
+            }
             if (state != DevelopPanel && workspace.DevelopSessions.IsInSession)
                 await workspace.Commands.InvokeAsync(CommandId.ExitDevelop);
             RestorePanels();
@@ -124,6 +133,11 @@ internal static class ImageEditorSurfacesDemo
                     break;
                 case "panel":
                     ShowPanel(parts[1]);
+                    break;
+                case "properties":
+                    await workspace.Commands.InvokeAsync(CommandId.NewAdjustmentCurves);
+                    _addedCurvesLayer = true;
+                    ShowOnly(_groups[Array.IndexOf(PanelNames, "Properties")]);
                     break;
                 default:
                     throw new ArgumentException($"Unknown state {state}.", nameof(state));
