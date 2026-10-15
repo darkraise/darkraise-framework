@@ -751,15 +751,33 @@ public static class ToolOptionsBarView
             Command = new RelayCommand(() => invoke(CommandId.CommitDevelop)),
         };
 
+        // Develop's compare layout (spec §5.2, §6.5): the edit alone, a split, or two panes. Written straight to the
+        // document because the layout is the document's own display state; no command stands behind it.
+        var compare = new SegmentedControl { Name = CompareViewName, SizeVariant = FontSize.Sm };
+        foreach (var view in CompareViewOrder)
+            compare.AddItem("", IconFor(view), NameOf(view));
+        compare.SelectedIndex = Array.IndexOf(CompareViewOrder, workspace.CompareView);
+        compare.SelectionChanged += index =>
+        {
+            if (index >= 0 && index < CompareViewOrder.Length)
+                workspace.CompareView = CompareViewOrder[index];
+        };
+
         void ShowDevelopActions()
         {
             bool developing = workspace.ViewMode == DocumentViewMode.Develop;
+            compare.Visible = developing;
             reset.Visible = developing;
             commit.Visible = developing;
         }
 
         void OnWorkspaceChanged(object? sender, PropertyChangedEventArgs e)
         {
+            if (e.PropertyName == nameof(EditorDocument.CompareView))
+            {
+                compare.SelectedIndex = Array.IndexOf(CompareViewOrder, workspace.CompareView);
+                return;
+            }
             if (e.PropertyName != nameof(EditorDocument.ViewMode))
                 return;
             segmented.SelectedIndex = Array.IndexOf(ViewModeOrder, workspace.ViewMode);
@@ -768,6 +786,7 @@ public static class ToolOptionsBarView
 
         ShowDevelopActions();
         workspace.PropertyChanged += OnWorkspaceChanged;
+        root.Add(compare);
         root.Add(reset);
         root.Add(commit);
         root.Add(segmented);
@@ -781,6 +800,33 @@ public static class ToolOptionsBarView
     /// guard has to assert on the switcher's own docked slot, not on whichever segment it met first.
     /// </summary>
     internal const string ViewSwitcherGroupName = "viewSwitcher";
+
+    /// <summary>The Develop compare layout's segmented group, named so a test can tell it from the view switch.</summary>
+    internal const string CompareViewName = "compareView";
+
+    private static readonly DevelopCompareView[] CompareViewOrder =
+    [
+        DevelopCompareView.Single,
+        DevelopCompareView.Split,
+        DevelopCompareView.SideBySide,
+    ];
+
+    private static string NameOf(DevelopCompareView view) =>
+        view switch
+        {
+            DevelopCompareView.Single => "Single view",
+            DevelopCompareView.Split => "Split before and after",
+            DevelopCompareView.SideBySide => "Before and after side by side",
+            _ => view.ToString(),
+        };
+
+    private static IconKind IconFor(DevelopCompareView view) =>
+        view switch
+        {
+            DevelopCompareView.Split => IconKind.SquareSplitHorizontal,
+            DevelopCompareView.SideBySide => IconKind.Columns2,
+            _ => IconKind.Square,
+        };
 
     /// <summary>The selection combine modes' segmented group, named so a test can tell it from the view switch.</summary>
     internal const string ModeGroupName = "opt:Mode";

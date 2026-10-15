@@ -285,7 +285,7 @@ public class ToolOptionsBarViewTests
         var (_, bar, _, _) = WithADocument();
 
         var group = (ContainerControl)bar.Root.Children.Single(c => c.Name == ToolOptionsBarView.ViewSwitcherGroupName);
-        var switcher = group.Children.OfType<SegmentedControl>().Single();
+        var switcher = group.Children.OfType<SegmentedControl>().Single(c => c.Name != ToolOptionsBarView.CompareViewName);
 
         Assert.Equal(["Edit", "Develop"], switcher.Items);
     }
@@ -810,6 +810,32 @@ public class ToolOptionsBarViewTests
 
         Assert.Equal(ToolOptionsBarView.ToolChipName, ((ContainerControl)StripOf(bar)).Children[0].Name);
         Assert.Equal(3, ToolOptionsBarView.ScrubFieldCountForTest(bar));
+    }
+
+    [Fact]
+    public void TheCompareSegments_ShowInDevelopOnly_AndFollowTheDocument()
+    {
+        var (_, bar, _, doc) = WithADocument();
+        var compare = ToolOptionsBarView
+            .ControlsForTest<SegmentedControl>(bar)
+            .Single(c => c.Name == ToolOptionsBarView.CompareViewName);
+
+        Assert.False(compare.Visible);
+
+        doc.ViewMode = DocumentViewMode.Develop;
+
+        Assert.True(compare.Visible);
+        Assert.Equal(3, compare.Items.Count);
+        Assert.Equal(0, compare.SelectedIndex);
+
+        compare.SelectedIndex = 2;
+        Assert.Equal(DevelopCompareView.SideBySide, doc.CompareView);
+
+        doc.CompareView = DevelopCompareView.Split;
+        Assert.Equal(1, compare.SelectedIndex);
+
+        doc.ViewMode = DocumentViewMode.Layers;
+        Assert.False(compare.Visible);
     }
 
     [Fact]
