@@ -290,6 +290,12 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         AnalysisUpdated?.Invoke(this, EventArgs.Empty);
     }
 
+    private void DropAnalysis(FrameAnalysisResult? analysis)
+    {
+        if (analysis is not null)
+            _pump?.Recycle(analysis);
+    }
+
     private void ClearAnalysis()
     {
         if (LatestAnalysis is not { } stale)
@@ -1442,9 +1448,6 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     // UI thread, via the pump.
     private void ApplyFrame(IFramePayload payload, RectI dirty, FrameAnalysisResult? analysis)
     {
-        // First: a frame whose pixels cannot be uploaded below (no bitmap yet, a superseded spec) was still measured.
-        PublishAnalysis(analysis);
-
         // Before the bitmap branch below: the selection outline is independent of whether these pixels
         // could be uploaded, and a frame that returns early for a superseded spec still carries the
         // current selection. Syncing after those returns would leave the ants a frame behind whenever
@@ -1458,13 +1461,20 @@ public sealed partial class CanvasControl : Control, IFrameTickable
             // rendered _specView, and that is the state PendingPanOffset needs once a bitmap and real
             // content do exist — _bitmapFilled, untouched here, is what keeps this from ever reaching
             // an actual draw before then, so this cannot promote a blit of undefined bitmap memory.
+            // No bitmap yet: this frame is still the current picture.
+            PublishAnalysis(analysis);
             _renderedView = _specView;
             return;
         }
 
         var pixels = payload.PixelsBgra;
         if (UploadRegion(dirty, payload.Stride, pixels.Length, new SizeI(bitmap.Width, bitmap.Height)) is not { } rows)
+        {
+            // A superseded spec's frame: its measurement describes pixels never shown.
+            DropAnalysis(analysis);
             return;
+        }
+        PublishAnalysis(analysis);
 
         // Whole rows rather than the dirty rect's columns: CopyFromMemory reads the span as beginning
         // at the destination rect's first pixel and demands stride x height bytes behind it, which a
