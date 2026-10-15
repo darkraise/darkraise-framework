@@ -1071,9 +1071,54 @@ public sealed class ImageEditorWorkspace : IDisposable
             var zoomFeedAttachment = new Attachment(() => canvas.ViewChanged -= OnCanvasViewChanged);
             undo.Push(zoomFeedAttachment.Dispose);
 
-            var rail = ToolRailView.Build(tools, quickMaskToggle);
+            // The chips open the Color panel's picker only where there is one; swap and reset go through the
+            // dispatcher, so they work with or without it (spec §5.1).
+            void OpenColorPicker(ColorWell well)
+            {
+                session.ColorModel.ActiveWell = well;
+                panels.Pane.IsOpen = true;
+                panels.ColorGroup.IsOpen = true;
+            }
+
+            var rail = ToolRailView.Build(
+                tools,
+                quickMaskToggle,
+                new ToolRailOptions(
+                    EditorFeatureMap.IsEnabled(CommandId.SwapColors, features) ? session.ToolColors : null,
+                    id => _ = commands.InvokeAsync(id),
+                    features.HasFlag(EditorFeatures.ColorPanel) ? new Action<ColorWell>(OpenColorPicker) : null
+                )
+            );
             undo.Push(rail.Subscription.Dispose);
             rail.Root.Width = ToolRailView.RailWidthPx;
+
+            // The Develop rail follows the document in front, re-pointed on a tab switch, the way the options
+            // bar's view switcher follows it.
+            EditorDocument? railDocument = null;
+            void SyncRailView() => rail.SetDevelopView(railDocument?.ViewMode == DocumentViewMode.Develop);
+            void OnRailDocumentChanged(object? sender, PropertyChangedEventArgs e)
+            {
+                if (e.PropertyName == nameof(EditorDocument.ViewMode))
+                    SyncRailView();
+            }
+            void OnRailActiveDocumentChanged(object? sender, EventArgs e)
+            {
+                if (railDocument is not null)
+                    railDocument.PropertyChanged -= OnRailDocumentChanged;
+                railDocument = documents.Active;
+                if (railDocument is not null)
+                    railDocument.PropertyChanged += OnRailDocumentChanged;
+                SyncRailView();
+            }
+            documents.ActiveChanged += OnRailActiveDocumentChanged;
+            OnRailActiveDocumentChanged(null, EventArgs.Empty);
+            var railViewAttachment = new Attachment(() =>
+            {
+                documents.ActiveChanged -= OnRailActiveDocumentChanged;
+                if (railDocument is not null)
+                    railDocument.PropertyChanged -= OnRailDocumentChanged;
+            });
+            undo.Push(railViewAttachment.Dispose);
 
             // The rulers (FR-UI-09), docked as SIBLINGS of the canvas rather than as a container around it.
             // That is not a style choice. Every GuiVerify check derives its sample points from
@@ -1728,6 +1773,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 panelLayoutAttachment.Dispose();
                 toolOptionsAttachment.Dispose();
                 rail.Subscription.Dispose();
+                railViewAttachment.Dispose();
                 toolOptions.Attachment.Dispose();
                 // Before Detach, and abandon rather than deactivate: a live text session holds a pinned
                 // document revision, and the window closing is not a reason to commit words onto a picture
