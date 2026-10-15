@@ -62,31 +62,47 @@ public sealed class AdjustmentsPanelViewTests
     }
 
     [Fact]
-    public void EveryButtonIsLabelledWithItsKind()
+    public void EveryTileShowsItsKindsGlyphOverItsLabel()
     {
         var host = new Panel();
-        var dispatcher = new CommandDispatcher();
 
-        using var attachment = AdjustmentsPanelView.Attach(host, dispatcher);
+        using var attachment = AdjustmentsPanelView.Attach(host, new CommandDispatcher());
 
-        var buttons = AdjustmentsPanelView.ButtonsForTest(host);
-        foreach (var kind in AdjustmentDefaults.Tier1)
-            Assert.Contains(buttons, b => b.Text == AdjustmentDefaults.NameFor(kind));
+        var tiles = AdjustmentsPanelView.ButtonsForTest(host);
+        Assert.Equal(AdjustmentDefaults.Tier1.Length, tiles.Count);
+        for (int i = 0; i < tiles.Count; i++)
+        {
+            var kind = AdjustmentDefaults.Tier1[i];
+            Assert.Equal(kind.ToString(), tiles[i].Name);
+            Assert.Equal(AdjustmentsPanelView.TileLabelFor(kind), tiles[i].Text);
+            Assert.Same(EditorGlyphs.For(kind), tiles[i].CustomIcon);
+            Assert.Equal(Button.IconPlacement.Above, tiles[i].IconPosition);
+        }
     }
 
     [Fact]
-    public void AtTheNarrowestColumnEveryButtonIsAsWideAsItsLabel()
+    public void TheLongNamesAreShortened_AndTheRestAreTheKindsNames()
+    {
+        Assert.Equal("Hue/Sat", AdjustmentsPanelView.TileLabelFor(AdjustmentKind.HueSaturation));
+        Assert.Equal("Brightness", AdjustmentsPanelView.TileLabelFor(AdjustmentKind.BrightnessContrast));
+        Assert.Equal("Balance", AdjustmentsPanelView.TileLabelFor(AdjustmentKind.ColorBalance));
+        Assert.Equal("B&W", AdjustmentsPanelView.TileLabelFor(AdjustmentKind.BlackAndWhite));
+        Assert.Equal("Curves", AdjustmentsPanelView.TileLabelFor(AdjustmentKind.Curves));
+    }
+
+    [Fact]
+    public void AtTheNarrowestColumn_TheTilesFillThreeEqualColumnsOfTheTileHeight()
     {
         var host = new Panel();
         using var attachment = AdjustmentsPanelView.Attach(host, new CommandDispatcher());
-        var buttons = AdjustmentsPanelView.ButtonsForTest(host);
-        var wanted = buttons.ToDictionary(b => b, b => b.Measure(new Size(int.MaxValue, int.MaxValue)).Width);
-        var container = (ContainerControl)host.Children.Single();
+        var tiles = AdjustmentsPanelView.ButtonsForTest(host);
+        var grid = (ContainerControl)host.Children.Single();
 
-        container.Measure(new Size(PanelRegionView.MinExtentPx, int.MaxValue));
-        container.Layout!.Arrange(container.Children, new Rectangle(0, 0, PanelRegionView.MinExtentPx, 400), container.Padding);
+        var desired = grid.Measure(new Size(PanelRegionView.MinExtentPx, int.MaxValue));
+        grid.Layout!.Arrange(grid.Children, new Rectangle(0, 0, PanelRegionView.MinExtentPx, desired.Height), grid.Padding);
 
-        foreach (var (button, width) in wanted)
-            Assert.True(button.Width >= width, $"'{button.Text}' is {button.Width} px wide and wants {width}");
+        Assert.Equal(3, tiles.Select(t => t.X).Distinct().Count());
+        Assert.Single(tiles.Select(t => t.Width).Distinct());
+        Assert.All(tiles, t => Assert.Equal(EditorMetrics.AdjustmentTileHeight, t.Height));
     }
 }

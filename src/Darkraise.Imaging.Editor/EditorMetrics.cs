@@ -35,6 +35,9 @@ public static class EditorMetrics
     public const int PanelWidth = 280;
     public const int PanelMinWidth = 220;
     public const int PanelHeaderHeight = 30;
+
+    /// <summary>An adjustment tile in the Adjustments panel's three-column grid (spec §6.4).</summary>
+    public const int AdjustmentTileHeight = 54;
     public const int FieldHeight = 22;
     public const int DevelopRowHeight = 24;
 
