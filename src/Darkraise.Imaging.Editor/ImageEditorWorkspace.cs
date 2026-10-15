@@ -17,6 +17,7 @@ using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Transforms.Commands;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Controls.LayoutPrimitives;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -1733,7 +1734,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             });
             undo.Push(menuHistoryAttachment.Dispose);
 
-            // A swatch beside the Color group's hex while it is collapsed. Display-only: a press on it is the
+            // A swatch and the hex while the Color group is collapsed. Display-only: a press on it is the
             // header's, so the group still opens from anywhere in its header.
             var colorSwatch = new Panel
             {
@@ -1741,7 +1742,16 @@ public sealed class ImageEditorWorkspace : IDisposable
                 Height = EditorMetrics.ChipSize,
                 IsHitTestVisible = false,
             };
-            panels.ColorGroup.HeaderSummaryContent = colorSwatch;
+            var colorHex = new Label
+            {
+                TextColor = ThemeColor.Subtle,
+                FontSizeKind = FontSize.Small,
+                IsHitTestVisible = false,
+            };
+            var colorSummary = new Inline { Gap = StackGap.Xs, IsHitTestVisible = false };
+            colorSummary.Add(colorSwatch);
+            colorSummary.Add(colorHex);
+            panels.ColorGroup.HeaderSummaryContent = colorSummary;
 
             void RefreshPanelSummaries()
             {
@@ -1761,7 +1771,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 panels.PropertiesGroup.HeaderSummary = PanelSummaries.Properties(rows, active);
                 panels.AdjustmentsGroup.HeaderSummary = PanelSummaries.Adjustments;
                 var foreground = toolColors.Foreground;
-                panels.ColorGroup.HeaderSummary = PanelSummaries.Color(foreground);
+                colorHex.Text = PanelSummaries.Color(foreground);
                 colorSwatch.BackgroundColor = new Darkraise.Win32UI.Graphics.Color(foreground.R, foreground.G, foreground.B);
             }
 
