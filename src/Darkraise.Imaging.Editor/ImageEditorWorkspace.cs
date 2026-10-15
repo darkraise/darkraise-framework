@@ -1198,7 +1198,8 @@ public sealed class ImageEditorWorkspace : IDisposable
                     coordinator.SetComparing,
                     coordinator.SetCommitting,
                     coordinator.ResetActive,
-                    coordinator.ToggleCropMode
+                    coordinator.ToggleCropMode,
+                    settleCompareCapture: coordinator.SettleCompareCaptureAsync
                 );
                 developCommands.Attach();
                 undo.Push(developCommands.Detach);
