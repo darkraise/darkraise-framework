@@ -495,10 +495,10 @@ public sealed class ImageEditorWorkspace : IDisposable
             // pane, in the layout order its builder explains.
             var panels = PanelRegionView.Build(features);
 
-            // Not per-document, unlike Layers/History/Properties below: the panel only invokes command ids
-            // (AdjustmentCoordinator.CommandFor), never touches the active document itself, so there is
-            // nothing here that a document switch could leave stale. Built once and disposed with the
-            // window, same as ColorPanelAttachment.
+            // Not per-document, unlike Layers/History/Properties below: the tiles invoke command ids, and the
+            // preset row reads the active document only at call time (PresetSourceAsync, and the coordinator's
+            // ActiveDocumentEditPort), so a document switch leaves nothing stale. Built once and disposed with
+            // the window, same as ColorPanelAttachment.
             // The preset row's picture: the one selected layer's thumbnail, or the document composite (C14)
             // when the selection is not one raster layer, so a selected adjustment layer still gives a picture.
             async Task<ThumbnailBitmap?> PresetSourceAsync(int size, CancellationToken ct)
@@ -530,7 +530,9 @@ public sealed class ImageEditorWorkspace : IDisposable
                         commands,
                         new AdjustmentPresetActions(
                             PresetSourceAsync,
-                            (kind, preset) => presetCoordinator.CreateAsync(kind, preset)
+                            (kind, preset) => presetCoordinator.CreateAsync(kind, preset),
+                            OnFault: (kind, ex) =>
+                                host.ReportError($"Couldn't finish {AdjustmentCoordinator.CommandFor(kind)}: {ex.Message}")
                         )
                     )
                     : new Attachment(() => { });
