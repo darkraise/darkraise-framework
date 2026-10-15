@@ -37,6 +37,8 @@ internal sealed class ViewportFramePump : IDisposable
     private bool _disposed;
     private int _analysis;
     private int _resultsCreated;
+    private long _arrivals;
+    private long _accepted;
 
     public ViewportFramePump(IFrameSource source, Action<IFramePayload, RectI> uiApply, Action<Action>? post = null)
         : this(source, IgnoringAnalysis(uiApply), post) { }
@@ -64,6 +66,8 @@ internal sealed class ViewportFramePump : IDisposable
 
     internal int ResultsCreatedForTest => Volatile.Read(ref _resultsCreated);
 
+    internal Action<IFramePayload>? MeasuredForTest { get; set; }
+
     private static Action<IFramePayload, RectI, FrameAnalysisResult?> IgnoringAnalysis(Action<IFramePayload, RectI> uiApply)
     {
         ArgumentNullException.ThrowIfNull(uiApply);
@@ -73,9 +77,11 @@ internal sealed class ViewportFramePump : IDisposable
     // Engine thread.
     private void OnFrameAvailable(IFramePayload payload)
     {
+        long arrival = Interlocked.Increment(ref _arrivals);
         // Measured before the gate: the engine pool has three buffers, so this lease cannot be held past this
         // callback, and a drain must never wait behind a measurement.
         var analysis = Analyse(payload);
+        MeasuredForTest?.Invoke(payload);
         FrameAnalysisResult? displacedAnalysis;
         bool post;
         lock (_gate)
@@ -89,15 +95,27 @@ internal sealed class ViewportFramePump : IDisposable
                 return;
             }
 
-            var displaced = _slot;
-            displaced?.Dispose();
-            displacedAnalysis = _slotAnalysis;
-            _dirty = displaced is null ? payload.DirtyRect : RectI.Union(_dirty, payload.DirtyRect);
-            _slot = payload;
-            _slotAnalysis = analysis;
+            if (arrival < _accepted)
+            {
+                // Passed the engine's generation check before a frame already accepted here, then lost the race to
+                // the gate while being measured; it is the older picture.
+                payload.Dispose();
+                displacedAnalysis = analysis;
+                post = false;
+            }
+            else
+            {
+                _accepted = arrival;
+                var displaced = _slot;
+                displaced?.Dispose();
+                displacedAnalysis = _slotAnalysis;
+                _dirty = displaced is null ? payload.DirtyRect : RectI.Union(_dirty, payload.DirtyRect);
+                _slot = payload;
+                _slotAnalysis = analysis;
 
-            post = !_dispatchPending;
-            _dispatchPending = true;
+                post = !_dispatchPending;
+                _dispatchPending = true;
+            }
         }
 
         if (displacedAnalysis is not null)
