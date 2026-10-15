@@ -196,6 +196,9 @@ internal sealed class CompiledDevelopPlan
     )
     {
         parameters.Validate();
+        // A switched-off section (spec §7.2) compiles as its defaults, here and nowhere else, so the
+        // preview, the commit bake and the thumbnails cannot disagree about what "off" renders.
+        parameters = parameters.WithoutDisabledSections();
         // Both matrices are D65-referenced (Matrix3.cs:80), so they compose without adaptation here.
         var toWorking = Matrix3.ProPhotoToXyz.Inverse().Multiply(documentRgbToXyz);
         var fromWorking = documentRgbToXyz.Inverse().Multiply(Matrix3.ProPhotoToXyz);
