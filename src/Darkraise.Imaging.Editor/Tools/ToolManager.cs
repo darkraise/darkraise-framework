@@ -326,15 +326,15 @@ public sealed class ToolManager : IDisposable
             // mechanism marquee and lasso already use for exactly this.
             new(ToolId.Brush, [ToolId.Brush, ToolId.Pencil], "B", CommandId.ToolBrush),
             new(ToolId.Eraser, [ToolId.Eraser], "E", CommandId.ToolEraser),
-            new(ToolId.Clone, [ToolId.Clone], "S", CommandId.ToolClone),
-            new(ToolId.SpotHeal, [ToolId.SpotHeal, ToolId.HealingBrush], "J", CommandId.ToolSpotHeal),
-            new(ToolId.Type, [ToolId.Type], "T", CommandId.ToolType),
             // Two variants on one chord, the mechanism marquee, lasso and brush/pencil already use.
             // Gradient is primary because it is the one people reach for more often, which is also
-            // Photoshop's ordering.
+            // Photoshop's ordering. It sits with the painting tools, as the rail groups them.
             new(ToolId.Gradient, [ToolId.Gradient, ToolId.PaintBucket], "G", CommandId.ToolBucketGradient),
-            new(ToolId.Eyedropper, [ToolId.Eyedropper], "I", CommandId.ToolEyedropper),
+            new(ToolId.SpotHeal, [ToolId.SpotHeal, ToolId.HealingBrush], "J", CommandId.ToolSpotHeal),
+            new(ToolId.Clone, [ToolId.Clone], "S", CommandId.ToolClone),
+            new(ToolId.Type, [ToolId.Type], "T", CommandId.ToolType),
             new(ToolId.Shapes, [ToolId.Shapes], "U", CommandId.ToolShapes),
+            new(ToolId.Eyedropper, [ToolId.Eyedropper], "I", CommandId.ToolEyedropper),
             new(ToolId.Hand, [ToolId.Hand], "H", CommandId.ToolHand),
             new(ToolId.Zoom, [ToolId.Zoom], "Z", CommandId.ToolZoom),
         ];

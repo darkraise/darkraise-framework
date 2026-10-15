@@ -2,8 +2,13 @@
 using Darkraise.Mvvm;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.LayoutPrimitives;
+using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 namespace Darkraise.Imaging.Editor;
+
+using Color = Darkraise.Win32UI.Graphics.Color;
 
 /// <summary>
 /// A built tool rail: its root panel, one slot per tool group, and what keeps them in step.
@@ -26,14 +31,19 @@ public sealed record ToolRail(
     IDisposable Subscription,
     IReadOnlyDictionary<string, Tooltip> Tooltips,
     Control? QuickMaskButton = null
-);
+)
+{
+    /// <summary>The hairlines between the rail's groups of tools, in rail order.</summary>
+    public IReadOnlyList<Control> Separators { get; init; } = [];
+}
 
 public static class ToolRailView
 {
-    // Logical pixels (DIPs), matching every other layout constant in this control tree — not
-    // physical device pixels.
-    public const int SlotSizePx = EditorMetrics.ToolSlot; // metrics-exempt: public alias of EditorMetrics.ToolSlot read by hosts
-    public const int RailWidthPx = EditorMetrics.RailWidth; // metrics-exempt: public alias of EditorMetrics.RailWidth read by hosts
+    public const int SlotSizePx = EditorMetrics.ToolSlot; // metrics-exempt: public alias read by hosts
+    public const int RailWidthPx = EditorMetrics.RailWidth; // metrics-exempt: public alias read by hosts
+
+    /// <summary>How long a press on a slot with variants is held before its flyout opens.</summary>
+    internal const float LongPressMs = 400f;
 
     public static IconKind IconFor(ToolId id) =>
         id switch
@@ -87,19 +97,90 @@ public static class ToolRailView
             _ => id.ToString(),
         };
 
-    public static ToolRail Build(ToolManager tools, QuickMaskToggle? quickMask = null)
+    /// <summary>
+    /// The rail's group a slot belongs to: move | selection | crop | painting | retouching | type and shapes |
+    /// sampling and navigation. Keyed by the group's chord letter, which <see cref="ToolManager"/> fixes per group.
+    /// </summary>
+    internal static int SectionOf(string groupKey) =>
+        groupKey switch
+        {
+            "V" => 0,
+            "M" or "L" or "W" => 1,
+            "C" => 2,
+            "B" or "E" or "G" => 3,
+            "J" or "S" => 4,
+            "T" or "U" => 5,
+            _ => 6,
+        };
+
+    /// <summary>The imaging glyph a tool paints in place of its Lucide icon, or null for a tool that has none.</summary>
+    internal static CustomIconPainter? GlyphFor(ToolId id) =>
+        id switch
+        {
+            ToolId.Clone => EditorGlyphs.CloneStamp,
+            ToolId.SpotHeal or ToolId.HealingBrush => EditorGlyphs.Healing,
+            _ => null,
+        };
+
+    public static ToolRail Build(ToolManager tools, QuickMaskToggle? quickMask = null) => Build(tools, quickMask, OpenFlyout);
+
+    /// <summary>
+    /// <paramref name="openFlyout"/> shows a variant flyout. The public overload opens the popover's window; a test
+    /// records the popover instead, because no test may create a popup window.
+    /// </summary>
+    internal static ToolRail Build(ToolManager tools, QuickMaskToggle? quickMask, Action<Popover> openFlyout)
     {
         ArgumentNullException.ThrowIfNull(tools);
+        ArgumentNullException.ThrowIfNull(openFlyout);
 
-        var root = new StackPanel { Width = RailWidthPx, Gap = StackGap.Xs };
+        var column = new RailColumn();
+        var root = new RailRoot(column) { Width = RailWidthPx };
         var slots = new Dictionary<string, Control>();
         var buttons = new Dictionary<string, RailButton>();
         var tooltips = new Dictionary<string, Tooltip>();
+        var separators = new List<Control>();
 
+        var flyout = new Popover
+        {
+            AttachTriggerEvents = false,
+            Placement = PopoverPlacement.RightStart,
+            ContentInsets = new Padding(ThemeManager.Current.SpacingXs),
+        };
+
+        void ShowFlyout(ToolGroup group, RailButton slot)
+        {
+            var list = new StackPanel { Gap = StackGap.None };
+            foreach (var variant in group.Variants)
+            {
+                var row = new VariantRow(variant, group.Key);
+                row.Click += () =>
+                {
+                    flyout.IsOpen = false;
+                    tools.Select(variant);
+                };
+                list.Add(row);
+            }
+            flyout.Target = slot;
+            flyout.Content = list;
+            openFlyout(flyout);
+        }
+
+        int? previousSection = null;
         foreach (var group in tools.Rail)
         {
+            int section = SectionOf(group.Key);
+            if (previousSection is { } previous && previous != section)
+            {
+                var separator = new RailSeparator();
+                column.Add(separator);
+                separators.Add(separator);
+            }
+            previousSection = section;
+
             var (button, tooltip) = BuildSlot(tools, group);
-            root.Add(button);
+            if (group.Variants.Length > 1)
+                button.FlyoutRequested += () => ShowFlyout(group, button);
+            column.Add(button);
             slots[group.Key] = button;
             buttons[group.Key] = button;
             tooltips[group.Key] = tooltip;
@@ -108,15 +189,10 @@ public static class ToolRailView
         RailButton? quickMaskButton = null;
         if (quickMask is not null)
         {
-            quickMaskButton = new RailButton
-            {
-                Icon = IconKind.Square,
-                Width = SlotSizePx,
-                Height = SlotSizePx,
-            };
+            quickMaskButton = new RailButton { Icon = IconKind.Square, CustomIcon = EditorGlyphs.QuickMask };
             tooltips["Q"] = new Tooltip { Target = quickMaskButton, Text = "Quick Mask (Q)" };
             quickMaskButton.Click += () => _ = quickMask.ToggleAsync();
-            root.Add(quickMaskButton);
+            column.Add(quickMaskButton);
         }
 
         void RefreshQuickMask()
@@ -137,13 +213,19 @@ public static class ToolRailView
         // makes them real, which makes it a defect a person can see.
         void RefreshHighlight()
         {
+            RailButton? active = null;
             foreach (var group in tools.Rail)
             {
                 var current = tools.CurrentInGroup(group.Key);
-                buttons[group.Key].IsHighlighted = group.Variants.Contains(tools.Active.Id);
-                buttons[group.Key].Icon = IconFor(current);
+                var button = buttons[group.Key];
+                button.IsHighlighted = group.Variants.Contains(tools.Active.Id);
+                if (button.IsHighlighted)
+                    active = button;
+                button.Icon = IconFor(current);
+                button.CustomIcon = GlyphFor(current);
                 tooltips[group.Key].Text = $"{ToolNameFor(current)} ({group.Key})";
             }
+            column.ActiveSlot = active;
         }
 
         RefreshHighlight();
@@ -159,39 +241,43 @@ public static class ToolRailView
                 tools.ActiveChanged -= OnActiveChanged;
                 if (quickMask is not null)
                     quickMask.Changed -= OnQuickMaskChanged;
+                flyout.Dispose();
             }),
             tooltips,
             quickMaskButton
-        );
+        )
+        {
+            Separators = separators,
+        };
     }
 
+    private static void OpenFlyout(Popover flyout) => flyout.IsOpen = true;
+
     /// <summary>
-    /// The tooltip is RETURNED rather than discarded into a <c>_ =</c>: <see cref="Build"/> has to keep
-    /// it to retarget its text when the group's selected variant changes.
+    /// The tooltip is RETURNED rather than discarded into a <c>_ =</c>: <see cref="Build(ToolManager, QuickMaskToggle?)"/>
+    /// has to keep it to retarget its text when the group's selected variant changes.
     /// </summary>
     private static (RailButton Button, Tooltip Tooltip) BuildSlot(ToolManager tools, ToolGroup group)
     {
         var button = new RailButton
         {
             Icon = IconFor(group.Primary),
-            Width = SlotSizePx,
-            Height = SlotSizePx,
+            CustomIcon = GlyphFor(group.Primary),
+            HasVariants = group.Variants.Length > 1,
         };
         var tooltip = new Tooltip { Target = button, Text = $"{ToolNameFor(group.Primary)} ({group.Key})" };
         button.Click += () => tools.SelectGroup(group.Key);
-
-        if (group.Variants.Length > 1)
-            button.RightClicked += () => ShowVariantMenu(tools, group, button);
-
         return (button, tooltip);
     }
 
-    private static void ShowVariantMenu(ToolManager tools, ToolGroup group, Control trigger)
+    /// <summary>A right triangle of single-pixel rows in the box's bottom-right corner, so it lands on whole pixels.</summary>
+    private static void PaintVariantMark(IDrawingContext ctx, Rectangle box, Color color)
     {
-        var menu = new ContextMenu();
-        foreach (var variant in group.Variants)
-            menu.Items.Add(new MenuItem { Text = ToolNameFor(variant), Command = new RelayCommand(() => tools.Select(variant)) });
-        menu.ShowAtControl(trigger);
+        int size = EditorMetrics.VariantMark;
+        int right = box.X + box.Width - EditorMetrics.VariantMarkInset;
+        int top = box.Y + box.Height - EditorMetrics.VariantMarkInset - size;
+        for (int row = 0; row < size; row++)
+            ctx.FillRectangle(right - (row + 1), top + row, row + 1, 1, color);
     }
 
     internal static void ActivateSlotForTest(ToolRail rail, string key) => ((RailButton)rail.Slots[key]).ActivateForTest();
@@ -204,13 +290,122 @@ public static class ToolRailView
 
     internal static bool IsQuickMaskHighlightedForTest(ToolRail rail) => ((RailButton)rail.QuickMaskButton!).IsHighlighted;
 
-    private sealed class RailButton : Button
+    internal static IReadOnlyList<Control> ColumnForTest(ToolRail rail) => ((RailRoot)rail.Root).Column.Children;
+
+    internal static BoxStyle SlotStyleForTest(ToolRail rail, string key) => ((RailButton)rail.Slots[key]).StyleForTest();
+
+    internal static void PaintSlotForegroundForTest(ToolRail rail, string key, IDrawingContext ctx) =>
+        ((RailButton)rail.Slots[key]).PaintForegroundForTest(ctx);
+
+    internal static void PaintColumnForegroundForTest(ToolRail rail, IDrawingContext ctx) =>
+        ((RailRoot)rail.Root).Column.PaintForegroundForTest(ctx);
+
+    internal static void PaintSeparatorForTest(Control separator, IDrawingContext ctx) =>
+        ((RailSeparator)separator).PaintForTest(ctx);
+
+    internal static void RightClickSlotForTest(ToolRail rail, string key) => ((RailButton)rail.Slots[key]).RightClickForTest();
+
+    internal static void PressSlotForTest(ToolRail rail, string key) => ((RailButton)rail.Slots[key]).PressForTest();
+
+    internal static void AdvancePressClockForTest(ToolRail rail, string key, float deltaMs) =>
+        ((RailButton)rail.Slots[key]).AdvancePressClockForTest(deltaMs);
+
+    internal static void ReleaseSlotForTest(ToolRail rail, string key) => ((RailButton)rail.Slots[key]).ReleaseForTest();
+
+    internal static IReadOnlyList<(ToolId Tool, string Name, string Chord)> FlyoutRowsForTest(Popover flyout) =>
+        [.. ((Panel)flyout.Content!).Children.OfType<VariantRow>().Select(r => (r.Tool, r.ToolName, r.Chord))];
+
+    internal static CustomIconPainter? FlyoutGlyphForTest(Popover flyout, ToolId tool) =>
+        ((Panel)flyout.Content!).Children.OfType<VariantRow>().Single(r => r.Tool == tool).Glyph;
+
+    internal static void PickFlyoutRowForTest(Popover flyout, ToolId tool) =>
+        ((Panel)flyout.Content!).Children.OfType<VariantRow>().Single(r => r.Tool == tool).ActivateForTest();
+
+    private sealed class RailRoot : DockPanel
     {
-        public RailButton() => Variant = ButtonVariant.Ghost;
+        public RailRoot(RailColumn column)
+        {
+            Column = column;
+            LastChildFill = false;
+            Add(column);
+            SetDock(column, DockPosition.Top);
+        }
 
-        public event Action? RightClicked;
+        public RailColumn Column { get; }
+    }
 
+    /// <summary>The slots, top to bottom. It paints the active slot's accent bar, which sits at the rail's own
+    /// left edge rather than inside the slot.</summary>
+    private sealed class RailColumn : StackPanel
+    {
+        private RailButton? _activeSlot;
+
+        public RailColumn()
+        {
+            Gap = StackGap.Xs;
+            Align = StackAlign.Center;
+        }
+
+        public RailButton? ActiveSlot
+        {
+            get => _activeSlot;
+            set
+            {
+                if (ReferenceEquals(_activeSlot, value))
+                    return;
+                _activeSlot = value;
+                Invalidate();
+            }
+        }
+
+        protected override void OnPaintForeground(IDrawingContext ctx, Rectangle contentArea)
+        {
+            base.OnPaintForeground(ctx, contentArea);
+            if (_activeSlot is not { Visible: true } slot)
+                return;
+            float y = contentArea.Y + slot.Y + (slot.Height - EditorMetrics.RailAccentBarLength) / 2f;
+            ctx.FillRectangle(
+                contentArea.X,
+                y,
+                EditorMetrics.RailAccentBarWidth,
+                EditorMetrics.RailAccentBarLength,
+                Tokens.Primary.Base
+            );
+        }
+
+        internal void PaintForegroundForTest(IDrawingContext ctx) => OnPaintForeground(ctx, new Rectangle(0, 0, Width, Height));
+    }
+
+    private sealed class RailSeparator : Control
+    {
+        public override Size MeasureOverride(Size available) => new(EditorMetrics.RailSeparator, 1);
+
+        protected override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea) =>
+            ctx.FillRectangle(contentArea.X, contentArea.Y, EditorMetrics.RailSeparator, 1, Tokens.BorderSubtle);
+
+        internal void PaintForTest(IDrawingContext ctx) =>
+            OnPaintContent(ctx, new Rectangle(0, 0, EditorMetrics.RailSeparator, 1));
+    }
+
+    // Re-implements IFrameTickable, which hides Button's busy-spinner tick: a rail slot is never busy, and the
+    // tick is what times the long press.
+    private sealed class RailButton : Button, IFrameTickable
+    {
         private bool _isHighlighted;
+        private bool _hasVariants;
+        private bool _pressArmed;
+        private float _pressMs;
+        private bool _suppressClick;
+
+        public RailButton()
+        {
+            Variant = ButtonVariant.Ghost;
+            Width = EditorMetrics.ToolSlot;
+            Height = EditorMetrics.ToolSlot;
+        }
+
+        /// <summary>A right-click, or a left press held for <see cref="LongPressMs"/>, on a slot with variants.</summary>
+        public event Action? FlyoutRequested;
 
         public bool IsHighlighted
         {
@@ -220,18 +415,193 @@ public static class ToolRailView
                 if (_isHighlighted == value)
                     return;
                 _isHighlighted = value;
-                Variant = value ? ButtonVariant.Primary : ButtonVariant.Ghost;
+                IconColor = value ? Tokens.Foreground : null;
+                InvalidateBoxStyle(animate: false);
             }
         }
 
-        internal void ActivateForTest() => OnClick();
+        public bool HasVariants
+        {
+            get => _hasVariants;
+            set
+            {
+                if (_hasVariants == value)
+                    return;
+                _hasVariants = value;
+                Invalidate();
+            }
+        }
+
+        protected override BoxStyle ComputeBoxStyle()
+        {
+            var style = base.ComputeBoxStyle();
+            return _isHighlighted ? style with { Background = Tokens.Surface3 } : style;
+        }
+
+        protected override void OnThemeChanged()
+        {
+            base.OnThemeChanged();
+            if (_isHighlighted)
+                IconColor = Tokens.Foreground;
+        }
+
+        protected override void OnPaintForeground(IDrawingContext ctx, Rectangle contentArea)
+        {
+            base.OnPaintForeground(ctx, contentArea);
+            if (_hasVariants)
+                PaintVariantMark(ctx, contentArea, Tokens.ForegroundSubtle);
+        }
+
+        protected override void OnMouseDown(MouseButton button, int x, int y)
+        {
+            base.OnMouseDown(button, x, y);
+            _suppressClick = false;
+            if (button != MouseButton.Left || !_hasVariants)
+                return;
+            _pressArmed = true;
+            _pressMs = 0f;
+            StartFrameTicks();
+        }
 
         protected override void OnMouseUp(MouseButton button, int x, int y)
         {
             base.OnMouseUp(button, x, y);
-            if (button == MouseButton.Right)
-                RightClicked?.Invoke();
+            DisarmLongPress();
+            if (button == MouseButton.Right && _hasVariants)
+                FlyoutRequested?.Invoke();
         }
+
+        protected override void OnMouseLeave()
+        {
+            base.OnMouseLeave();
+            DisarmLongPress();
+        }
+
+        // The release that ends a long press is not a click on the slot: the flyout it opened is the answer.
+        protected override void OnClick()
+        {
+            if (_suppressClick)
+            {
+                _suppressClick = false;
+                return;
+            }
+            base.OnClick();
+        }
+
+        void IFrameTickable.OnFrameTick(float deltaMs)
+        {
+            if (!_pressArmed)
+                return;
+            _pressMs += deltaMs;
+            if (_pressMs < LongPressMs)
+                return;
+            DisarmLongPress();
+            _suppressClick = true;
+            FlyoutRequested?.Invoke();
+        }
+
+        private void DisarmLongPress()
+        {
+            if (!_pressArmed)
+                return;
+            _pressArmed = false;
+            StopFrameTicks();
+        }
+
+        internal void ActivateForTest() => OnClick();
+
+        internal BoxStyle StyleForTest() => ComputeBoxStyle();
+
+        internal void PaintForegroundForTest(IDrawingContext ctx) => OnPaintForeground(ctx, new Rectangle(0, 0, Width, Height));
+
+        internal void RightClickForTest() => OnMouseUp(MouseButton.Right, 1, 1);
+
+        internal void PressForTest() => OnMouseDown(MouseButton.Left, 1, 1);
+
+        internal void AdvancePressClockForTest(float deltaMs) => ((IFrameTickable)this).OnFrameTick(deltaMs);
+
+        internal void ReleaseForTest()
+        {
+            OnMouseUp(MouseButton.Left, 1, 1);
+            OnClick();
+        }
+    }
+
+    /// <summary>One variant in a slot's flyout: its glyph, its name and its chord. The row takes the click; its
+    /// parts are display only.</summary>
+    private sealed class VariantRow : Panel
+    {
+        public VariantRow(ToolId tool, string chord)
+        {
+            Tool = tool;
+            ToolName = ToolNameFor(tool);
+            Chord = chord;
+            var dock = new DockLayout();
+            Layout = dock;
+            MinHeight = Tokens.CellSm;
+            Padding = new Padding(Tokens.SpacingSm, 0);
+            Cursor = CursorType.Hand;
+
+            Glyph = GlyphFor(tool);
+            Control glyph = Glyph is { } painter
+                ? new PainterGlyph(painter)
+                : new Icon { Kind = IconFor(tool), IconSize = EditorMetrics.Glyph };
+            glyph.IsHitTestVisible = false;
+            glyph.Margin = new Margin(0, 0, Tokens.SpacingSm, 0);
+            var key = new Label
+            {
+                Text = chord,
+                TextColor = ThemeColor.Muted,
+                VAlign = 1,
+                IsHitTestVisible = false,
+                Margin = new Margin(Tokens.SpacingLg, 0, 0, 0),
+            };
+            var name = new Label
+            {
+                Text = ToolName,
+                VAlign = 1,
+                IsHitTestVisible = false,
+            };
+            Add(glyph);
+            dock.SetDockPosition(glyph, DockPosition.Left);
+            Add(key);
+            dock.SetDockPosition(key, DockPosition.Right);
+            Add(name);
+            dock.SetDockPosition(name, DockPosition.Fill);
+        }
+
+        public ToolId Tool { get; }
+
+        public string ToolName { get; }
+
+        public string Chord { get; }
+
+        public CustomIconPainter? Glyph { get; }
+
+        protected override BoxStyle ComputeBoxStyle() =>
+            base.ComputeBoxStyle() with
+            {
+                Background = IsHovered ? Tokens.HoverStepFor(HostSurface) : null,
+                Radius = new CornerRadius(Tokens.RadiusSm),
+            };
+
+        internal void ActivateForTest() => OnClick();
+    }
+
+    /// <summary>A glyph-sized control that paints an imaging glyph, for a flyout row whose tool has one.</summary>
+    private sealed class PainterGlyph : Control
+    {
+        private readonly CustomIconPainter _painter;
+
+        public PainterGlyph(CustomIconPainter painter)
+        {
+            _painter = painter;
+            Width = EditorMetrics.Glyph;
+            Height = EditorMetrics.Glyph;
+        }
+
+        protected override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea) =>
+            _painter(ctx, contentArea.X, contentArea.Y, EditorMetrics.Glyph, Tokens.Foreground);
     }
 
     private sealed class Subscription(Action detach) : IDisposable

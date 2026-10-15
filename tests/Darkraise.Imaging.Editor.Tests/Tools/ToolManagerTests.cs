@@ -390,4 +390,12 @@ public sealed class ToolManagerTests
         );
         Assert.Single(port.Shapes);
     }
+
+    [Fact]
+    public void TheRailOrder_KeepsPaintingAndRetouchingTogether()
+    {
+        var (mgr, _, _) = New();
+
+        Assert.Equal(["V", "M", "L", "W", "C", "B", "E", "G", "J", "S", "T", "U", "I", "H", "Z"], mgr.Rail.Select(g => g.Key));
+    }
 }

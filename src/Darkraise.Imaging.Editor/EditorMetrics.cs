@@ -15,6 +15,10 @@ public static class EditorMetrics
     public const int RailWidth = 40;
     public const int ToolSlot = 30;
     public const int RailSeparator = 18;
+    public const int RailAccentBarWidth = 2;
+    public const int RailAccentBarLength = 14;
+    public const int VariantMark = 5;
+    public const int VariantMarkInset = 3;
     public const int IconButton = 24;
     public const int SmallIconButton = 20;
     public const int Glyph = 16;
