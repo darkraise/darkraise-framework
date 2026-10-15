@@ -212,4 +212,236 @@ public class ToolRailViewTests
         Assert.Equal(["EnterQuickMask"], port.Globals);
         Assert.True(ToolRailView.IsQuickMaskHighlightedForTest(rail));
     }
+
+    private static string Sequence(ToolRail rail)
+    {
+        var keyOf = rail.Slots.ToDictionary(p => p.Value, p => p.Key);
+        return string.Concat(
+            ToolRailView
+                .ColumnForTest(rail)
+                .Where(c => c.Visible)
+                .Select(c =>
+                    keyOf.TryGetValue(c, out var key) ? key
+                    : rail.Separators.Contains(c) ? "|"
+                    : "?"
+                )
+        );
+    }
+
+    private static (ToolManager Manager, ToolRail Rail, List<Popover> Opened) RailWithFlyouts()
+    {
+        var manager = NewManager();
+        var opened = new List<Popover>();
+        var rail = ToolRailView.Build(manager, null, opened.Add);
+        return (manager, rail, opened);
+    }
+
+    [Fact]
+    public void TheRailRunsInSevenGroups_SplitByHairlines()
+    {
+        var rail = ToolRailView.Build(NewManager());
+
+        Assert.Equal("V|MLW|C|BEG|JS|TU|IHZ", Sequence(rail));
+        Assert.Equal(6, rail.Separators.Count);
+    }
+
+    [Fact]
+    public void AReducedRail_DropsTheHairlinesOfEmptyGroups()
+    {
+        var manager = new ToolManager(
+            new CommandDispatcher(),
+            ToolContextTests.EmptyContext(),
+            selection: new ToolSelection(EditorFeatures.Eraser)
+        );
+        manager.Attach();
+
+        Assert.Equal("V|C|E|HZ", Sequence(ToolRailView.Build(manager)));
+    }
+
+    [Fact]
+    public void TheHairlines_AreRailSeparatorWideInBorderSubtle()
+    {
+        var rail = ToolRailView.Build(NewManager());
+        var ctx = new RecordingDrawingContext();
+
+        ToolRailView.PaintSeparatorForTest(rail.Separators[0], ctx);
+
+        var line = Assert.Single(ctx.Fills);
+        Assert.Equal((float)EditorMetrics.RailSeparator, line.W);
+        Assert.Equal(1f, line.H);
+        Assert.Equal(ThemeManager.Current.BorderSubtle, line.Color);
+    }
+
+    [Fact]
+    public void EverySlot_IsAToolSlotSquare()
+    {
+        var rail = ToolRailView.Build(NewManager());
+
+        Assert.All(
+            rail.Slots.Values,
+            slot =>
+            {
+                Assert.Equal(EditorMetrics.ToolSlot, slot.Width);
+                Assert.Equal(EditorMetrics.ToolSlot, slot.Height);
+            }
+        );
+    }
+
+    [Fact]
+    public void TheActiveSlot_SitsOnSurface3_WithAForegroundGlyph()
+    {
+        var manager = NewManager();
+        var rail = ToolRailView.Build(manager);
+
+        manager.Select(ToolId.Brush);
+
+        var brush = (Button)rail.Slots["B"];
+        var move = (Button)rail.Slots["V"];
+        Assert.Equal(ButtonVariant.Ghost, brush.Variant);
+        Assert.Equal(ThemeManager.Current.Surface3, ToolRailView.SlotStyleForTest(rail, "B").Background);
+        Assert.Equal(ThemeManager.Current.Foreground, brush.IconColor);
+        Assert.Null(ToolRailView.SlotStyleForTest(rail, "V").Background);
+        Assert.Null(move.IconColor);
+    }
+
+    [Fact]
+    public void AnAccentBar_MarksTheActiveSlot_AtTheRailsLeftEdge()
+    {
+        var manager = NewManager();
+        var rail = ToolRailView.Build(manager);
+        manager.Select(ToolId.Eraser);
+        var eraser = rail.Slots["E"];
+        var ctx = new RecordingDrawingContext();
+
+        ToolRailView.PaintColumnForegroundForTest(rail, ctx);
+
+        var bar = Assert.Single(ctx.Fills, f => f.Color == ThemeManager.Current.Primary.Base);
+        Assert.Equal(0f, bar.X);
+        Assert.Equal((float)EditorMetrics.RailAccentBarWidth, bar.W);
+        Assert.Equal((float)EditorMetrics.RailAccentBarLength, bar.H);
+        Assert.Equal(eraser.Y + (eraser.Height - EditorMetrics.RailAccentBarLength) / 2f, bar.Y);
+    }
+
+    [Fact]
+    public void OnlySlotsWithVariants_CarryACornerMark()
+    {
+        var rail = ToolRailView.Build(NewManager());
+        var subtle = ThemeManager.Current.ForegroundSubtle;
+
+        var marquee = new RecordingDrawingContext();
+        ToolRailView.PaintSlotForegroundForTest(rail, "M", marquee);
+        var rows = marquee.Fills.Where(f => f.Color == subtle).ToList();
+        Assert.Equal(EditorMetrics.VariantMark, rows.Count);
+        Assert.Equal((float)EditorMetrics.VariantMark, rows.Max(r => r.W));
+        Assert.All(rows, r => Assert.Equal(1f, r.H));
+
+        var move = new RecordingDrawingContext();
+        ToolRailView.PaintSlotForegroundForTest(rail, "V", move);
+        Assert.DoesNotContain(move.Fills, f => f.Color == subtle);
+    }
+
+    [Fact]
+    public void RetouchSlotsAndQuickMask_PaintTheImagingGlyphs()
+    {
+        var manager = NewManager();
+        var port = new FakeSelectionPort();
+        var toggle = new QuickMaskToggle(() => port, () => new QuickMaskSettings(), () => false, _ => { });
+        var rail = ToolRailView.Build(manager, toggle);
+
+        Assert.Same(EditorGlyphs.CloneStamp, ((Button)rail.Slots["S"]).CustomIcon);
+        Assert.Same(EditorGlyphs.Healing, ((Button)rail.Slots["J"]).CustomIcon);
+        Assert.Same(EditorGlyphs.QuickMask, ((Button)rail.QuickMaskButton!).CustomIcon);
+        Assert.Null(((Button)rail.Slots["V"]).CustomIcon);
+        Assert.Equal(IconKind.Stamp, ToolRailView.IconOfSlotForTest(rail, "S"));
+
+        manager.Select(ToolId.HealingBrush);
+        Assert.Same(EditorGlyphs.Healing, ((Button)rail.Slots["J"]).CustomIcon);
+        Assert.Equal(IconKind.Pill, ToolRailView.IconOfSlotForTest(rail, "J"));
+    }
+
+    [Fact]
+    public void FlyoutRows_PaintTheSameGlyphsAsTheirSlots()
+    {
+        var (_, rail, opened) = RailWithFlyouts();
+
+        ToolRailView.RightClickSlotForTest(rail, "J");
+        Assert.Same(EditorGlyphs.Healing, ToolRailView.FlyoutGlyphForTest(opened[0], ToolId.SpotHeal));
+        Assert.Same(EditorGlyphs.Healing, ToolRailView.FlyoutGlyphForTest(opened[0], ToolId.HealingBrush));
+
+        ToolRailView.RightClickSlotForTest(rail, "M");
+        Assert.Null(ToolRailView.FlyoutGlyphForTest(opened[1], ToolId.MarqueeEllipse));
+    }
+
+    [Fact]
+    public void RightClickingASlotWithVariants_OpensItsFlyoutBesideTheSlot()
+    {
+        var (_, rail, opened) = RailWithFlyouts();
+
+        ToolRailView.RightClickSlotForTest(rail, "M");
+
+        var flyout = Assert.Single(opened);
+        Assert.Same(rail.Slots["M"], flyout.Target);
+        Assert.Equal(PopoverPlacement.RightStart, flyout.Placement);
+        (ToolId, string, string)[] expected =
+        [
+            (ToolId.MarqueeRect, "Rectangular Marquee", "M"),
+            (ToolId.MarqueeEllipse, "Elliptical Marquee", "M"),
+        ];
+        Assert.Equal(expected, ToolRailView.FlyoutRowsForTest(flyout));
+    }
+
+    [Fact]
+    public void ASlotWithOneTool_OpensNoFlyout()
+    {
+        var (_, rail, opened) = RailWithFlyouts();
+
+        ToolRailView.RightClickSlotForTest(rail, "V");
+        ToolRailView.PressSlotForTest(rail, "V");
+        ToolRailView.AdvancePressClockForTest(rail, "V", ToolRailView.LongPressMs + 1);
+
+        Assert.Empty(opened);
+    }
+
+    [Fact]
+    public void HoldingASlot_OpensTheFlyoutAt400ms_AndTheReleaseSelectsNothing()
+    {
+        var (manager, rail, opened) = RailWithFlyouts();
+
+        ToolRailView.PressSlotForTest(rail, "L");
+        ToolRailView.AdvancePressClockForTest(rail, "L", ToolRailView.LongPressMs - 1);
+        Assert.Empty(opened);
+
+        ToolRailView.AdvancePressClockForTest(rail, "L", 1);
+        Assert.Single(opened);
+
+        ToolRailView.ReleaseSlotForTest(rail, "L");
+        Assert.Equal(ToolId.Move, manager.Active.Id);
+    }
+
+    [Fact]
+    public void AShortPress_StillSelectsTheGroup()
+    {
+        var (manager, rail, opened) = RailWithFlyouts();
+
+        ToolRailView.PressSlotForTest(rail, "L");
+        ToolRailView.AdvancePressClockForTest(rail, "L", 100);
+        ToolRailView.ReleaseSlotForTest(rail, "L");
+
+        Assert.Empty(opened);
+        Assert.Equal(ToolId.Lasso, manager.Active.Id);
+    }
+
+    [Fact]
+    public void PickingAFlyoutRow_MakesItTheSlotsTool()
+    {
+        var (manager, rail, opened) = RailWithFlyouts();
+        ToolRailView.RightClickSlotForTest(rail, "L");
+
+        ToolRailView.PickFlyoutRowForTest(opened[0], ToolId.PolygonLasso);
+
+        Assert.Equal(ToolId.PolygonLasso, manager.Active.Id);
+        Assert.Equal(ToolRailView.IconFor(ToolId.PolygonLasso), ToolRailView.IconOfSlotForTest(rail, "L"));
+        Assert.Equal("Polygon Lasso (L)", rail.Tooltips["L"].Text);
+        Assert.True(ToolRailView.IsHighlightedForTest(rail, "L"));
+    }
 }
