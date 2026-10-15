@@ -49,6 +49,7 @@ public sealed class CropToolController : IToolController, IDisposable
     private ToolContext? _context;
     private RectD? _rect;
     private CropGestureMode _mode = CropGestureMode.None;
+    private bool _drewNew;
     private TransformHandleId _handle = TransformHandleId.None;
     private PointD _anchor;
     private RectD _gestureStartRect;
@@ -114,7 +115,7 @@ public sealed class CropToolController : IToolController, IDisposable
 
     /// <summary>The rect's size while one is being drawn or resized; a move or a straighten changes no size.</summary>
     public CanvasReadout? Readout =>
-        _mode is CropGestureMode.DrawNew or CropGestureMode.Resize && _rect is { } rect
+        (_mode is CropGestureMode.Resize || (_mode is CropGestureMode.DrawNew && _drewNew)) && _rect is { } rect
             ? CanvasReadout.ForSize(rect.Width, rect.Height, LengthUnits.Of(_context))
             : null;
 
@@ -192,6 +193,7 @@ public sealed class CropToolController : IToolController, IDisposable
             return;
         }
 
+        _drewNew = false;
         _mode = CropGestureMode.DrawNew;
         _anchor = e.Document;
     }
@@ -205,6 +207,7 @@ public sealed class CropToolController : IToolController, IDisposable
         {
             case CropGestureMode.DrawNew:
                 _rect = DrawNewRect(_anchor, e.Document, EffectiveRatio(), canvas);
+                _drewNew = true;
                 break;
             case CropGestureMode.Move:
                 _rect = ClampMove(MoveRect(_gestureStartRect, _anchor, e.Document), canvas);
