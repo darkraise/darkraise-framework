@@ -27,13 +27,17 @@ public sealed class EditorMenusTests
     }
 
     [Fact]
-    public void ThePanelsGroup_HoldsTheFivePanelToggles()
+    public void ThePanelsGroup_HoldsTheSixPanelToggles_HistogramFirst()
     {
         var panels = EditorMenus.Build(Source()).Single(m => m.Text == EditorMenus.PanelsMenuText);
 
-        Assert.Equal(["Layers", "History", "Color", "Properties", "Adjustments"], panels.Children.Select(c => c.Text));
+        Assert.Equal(
+            ["Histogram", "Layers", "History", "Color", "Properties", "Adjustments"],
+            panels.Children.Select(c => c.Text)
+        );
         Assert.Equal(
             [
+                CommandId.TogglePanelHistogram,
                 CommandId.TogglePanelLayers,
                 CommandId.TogglePanelHistory,
                 CommandId.TogglePanelColor,
@@ -310,5 +314,14 @@ public sealed class EditorMenusTests
         Assert.Contains(CommandId.AddLayerMaskFromSelection, BoundCommands(both));
         Assert.DoesNotContain(masksOnly, m => m.Text == "Select");
         Assert.Contains(both, m => m.Text == "Select");
+    }
+
+    [Fact]
+    public void TheHistogramToggleFollowsTheLayersPanelFeature()
+    {
+        Assert.True(EditorFeatureMap.IsEnabled(CommandId.TogglePanelHistogram, EditorFeatures.LayersPanel));
+        Assert.False(
+            EditorFeatureMap.IsEnabled(CommandId.TogglePanelHistogram, EditorFeatures.All & ~EditorFeatures.LayersPanel)
+        );
     }
 }

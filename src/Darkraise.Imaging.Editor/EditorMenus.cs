@@ -185,6 +185,7 @@ public static class EditorMenus
         // window rows. A row is checked only while its panel is on screen (the workspace's IsChecked).
         var panels = Menu(
             PanelsMenuText,
+            Bound("Histogram", CommandId.TogglePanelHistogram),
             Bound("Layers", CommandId.TogglePanelLayers),
             Bound("History", CommandId.TogglePanelHistory),
             Bound("Color", CommandId.TogglePanelColor),

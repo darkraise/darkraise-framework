@@ -124,8 +124,11 @@ internal static class EditorFeatureMap
             or CommandId.ToggleExtras
             or CommandId.Crop => AnySelection(features),
 
-            CommandId.NewLayer or CommandId.DuplicateLayer or CommandId.DeleteLayer or CommandId.TogglePanelLayers =>
-                features.HasFlag(EditorFeatures.LayersPanel),
+            CommandId.NewLayer
+            or CommandId.DuplicateLayer
+            or CommandId.DeleteLayer
+            or CommandId.TogglePanelLayers
+            or CommandId.TogglePanelHistogram => features.HasFlag(EditorFeatures.LayersPanel),
             CommandId.AddLayerMaskRevealAll
             or CommandId.AddLayerMaskHideAll
             or CommandId.DeleteLayerMask
