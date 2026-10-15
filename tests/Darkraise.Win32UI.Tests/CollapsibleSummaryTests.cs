@@ -1,0 +1,214 @@
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+namespace Darkraise.Win32UI.Tests;
+
+[Collection("ThemeManager")]
+public class CollapsibleSummaryTests
+{
+    private const int ChevronSize = 16;
+
+    public CollapsibleSummaryTests() => ThemeManager.Initialize();
+
+    private static int Header => ThemeManager.Current.Cell;
+
+    private sealed class Probe(int width, int height) : Control
+    {
+        public Rectangle ArrangedBounds { get; private set; }
+
+        public override Size MeasureOverride(Size available) => new(width, height);
+
+        public override void ArrangeOverride(Rectangle bounds) => ArrangedBounds = bounds;
+    }
+
+    private sealed class RelayoutSpyHost : Panel
+    {
+        public int LayoutCount { get; private set; }
+
+        public override void PerformLayout() => LayoutCount++;
+    }
+
+    private static RecordingDrawingContext PaintHeader(Collapsible pane)
+    {
+        var ctx = new RecordingDrawingContext();
+        pane.OnPaintContent(ctx, new Rectangle(0, Header, 300, 0));
+        return ctx;
+    }
+
+    [Fact]
+    public void TheTextSummaryShowsOnlyWhileCollapsed_RightAlignedInForegroundSubtle()
+    {
+        var pane = new Collapsible
+        {
+            IsVisualNode = true,
+            Title = "Layers",
+            HeaderSummary = "3 layers · Sky",
+            IsOpen = false,
+        };
+
+        var summary = Assert.Single(PaintHeader(pane).Texts, t => t.Text == "3 layers · Sky");
+        Assert.Equal(ThemeManager.Current.ForegroundSubtle, summary.Color);
+        Assert.Equal(2, summary.HAlign);
+
+        pane.IsOpen = true;
+        Assert.DoesNotContain(PaintHeader(pane).Texts, t => t.Text == "3 layers · Sky");
+    }
+
+    [Fact]
+    public void TheTitleStopsBeforeTheSummary_AndTheSummaryStopsBeforeTheChevron()
+    {
+        var pane = new Collapsible
+        {
+            IsVisualNode = true,
+            Title = "A long panel title that runs on and on",
+            HeaderSummary = "Adds a layer",
+            IsOpen = false,
+        };
+
+        var ctx = PaintHeader(pane);
+
+        var summary = Assert.Single(ctx.Texts, t => t.Text == "Adds a layer");
+        var title = Assert.Single(ctx.Texts, t => t.Text == pane.Title);
+        Assert.True(title.X + title.W <= summary.X - ThemeManager.Current.SpacingSm + 0.01f);
+        Assert.True(summary.X + summary.W <= 300 - ChevronSize);
+    }
+
+    [Fact]
+    public void ALongSummaryTakesAtMostHalfTheRoomAfterTheTitleStart()
+    {
+        var pane = new Collapsible
+        {
+            IsVisualNode = true,
+            Title = "Layers",
+            HeaderSummary = new string('x', 200),
+            IsOpen = false,
+        };
+
+        var summary = Assert.Single(PaintHeader(pane).Texts, t => t.Text.Length == 200);
+
+        Assert.True(summary.W <= 150f);
+    }
+
+    [Fact]
+    public void CapsDrawsTheTitleUpperCaseAndSpacedAtTheSmallStepInForegroundMuted()
+    {
+        var tokens = ThemeManager.Current;
+        var pane = new Collapsible
+        {
+            IsVisualNode = true,
+            Title = "Layers",
+            HeaderStyle = CollapsibleHeaderStyle.Caps,
+        };
+
+        var title = Assert.Single(PaintHeader(pane).Texts);
+
+        Assert.Equal("L A Y E R S", title.Text);
+        Assert.Equal(tokens.FontSizeSmall, title.FontSize);
+        Assert.Equal(tokens.ForegroundMuted, title.Color);
+    }
+
+    [Fact]
+    public void StandardIsTheDefault_AndDrawsTheTitleAsBefore()
+    {
+        var tokens = ThemeManager.Current;
+        var pane = new Collapsible { IsVisualNode = true, Title = "Layers" };
+
+        var title = Assert.Single(PaintHeader(pane).Texts);
+
+        Assert.Equal(CollapsibleHeaderStyle.Standard, pane.HeaderStyle);
+        Assert.Equal("Layers", title.Text);
+        Assert.Equal(tokens.FontSizeMd, title.FontSize);
+        Assert.Equal(tokens.Foreground, title.Color);
+    }
+
+    [Fact]
+    public void SummaryContent_IsAHitTestTransparentChild_ShownOnlyWhileCollapsed()
+    {
+        var swatch = new Probe(40, 12);
+        var pane = new Collapsible
+        {
+            IsVisualNode = true,
+            Title = "Color",
+            IsOpen = false,
+            HeaderSummaryContent = swatch,
+        };
+
+        Assert.Contains(swatch, pane.Children);
+        Assert.False(swatch.IsHitTestVisible);
+        Assert.True(swatch.Visible);
+
+        pane.IsOpen = true;
+        Assert.False(swatch.Visible);
+
+        pane.IsOpen = false;
+        Assert.True(swatch.Visible);
+    }
+
+    [Fact]
+    public void SummaryContent_IsSeatedInTheHeaderStrip_InboardOfTheChevron_AndBoundsTheTitle()
+    {
+        var swatch = new Probe(40, 12);
+        var pane = new Collapsible
+        {
+            IsVisualNode = true,
+            Width = 300,
+            Height = Header,
+            Title = "Color",
+            HeaderSummary = "ignored while content is set",
+            IsOpen = false,
+            HeaderSummaryContent = swatch,
+        };
+
+        pane.PerformLayout();
+
+        var seat = swatch.ArrangedBounds;
+        Assert.Equal(40, seat.Width);
+        Assert.True(seat.Y >= 0 && seat.Y + seat.Height <= Header);
+        Assert.True(seat.X + seat.Width <= 300 - ChevronSize - ThemeManager.Current.SpacingSm);
+        var ctx = PaintHeader(pane);
+        var title = Assert.Single(ctx.Texts);
+        Assert.Equal("Color", title.Text);
+        Assert.True(title.X + title.W <= seat.X - ThemeManager.Current.SpacingSm + 0.01f);
+    }
+
+    [Fact]
+    public void SummaryContent_SitsInboardOfTheHeaderActions()
+    {
+        var actions = new Probe(48, 16);
+        var swatch = new Probe(40, 12);
+        var pane = new Collapsible
+        {
+            IsVisualNode = true,
+            Width = 300,
+            Height = Header,
+            Title = "Color",
+            IsOpen = false,
+            HeaderActions = actions,
+            HeaderSummaryContent = swatch,
+        };
+
+        pane.PerformLayout();
+
+        Assert.True(swatch.ArrangedBounds.X + swatch.ArrangedBounds.Width <= actions.ArrangedBounds.X);
+    }
+
+    [Fact]
+    public void SettingSummaryContent_RelayoutsTheRenderHost_AndReplacingItRemovesTheOld()
+    {
+        var spy = new RelayoutSpyHost();
+        var pane = new Collapsible { Title = "Color", IsOpen = false };
+        spy.Add(pane);
+        pane.IsVisualNode = true;
+        int before = spy.LayoutCount;
+
+        var first = new Probe(40, 12);
+        pane.HeaderSummaryContent = first;
+        Assert.True(spy.LayoutCount > before, "a new summary child changes the header's arrangement");
+
+        var second = new Probe(20, 12);
+        pane.HeaderSummaryContent = second;
+        Assert.DoesNotContain(first, pane.Children);
+        Assert.Contains(second, pane.Children);
+    }
+}
