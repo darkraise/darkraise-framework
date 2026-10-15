@@ -206,6 +206,7 @@ internal sealed class HistogramPanelAttachment : IDisposable
         if (_document is { } document)
             document.Surface.DirtyChanged -= OnDirtyChanged;
         _canvas.RequestAnalysis(this, FrameAnalysisRequest.None);
+        _navigator.EndDrag();
         _host.Remove(_root);
     }
 
@@ -492,6 +493,15 @@ internal sealed class NavigatorView : Control
 
     internal void ReleaseForTest(int x, int y) => OnMouseUp(MouseButton.Left, x, y);
 
+    internal void CaptureLostForTest() => OnMouseCaptureLost();
+
+    internal void EndDrag()
+    {
+        _dragging = false;
+        if (HasMouseCapture)
+            ReleaseMouseCapture();
+    }
+
     protected override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
         ctx.FillRectangle(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height, Tokens.SurfaceSunken);
@@ -528,6 +538,12 @@ internal sealed class NavigatorView : Control
         _dragging = false;
         if (HasMouseCapture)
             ReleaseMouseCapture();
+    }
+
+    protected override void OnMouseCaptureLost()
+    {
+        base.OnMouseCaptureLost();
+        _dragging = false;
     }
 
     private void PanTo(int x, int y)

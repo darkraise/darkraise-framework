@@ -202,6 +202,36 @@ public sealed class HistogramPanelViewTests
     }
 
     [Fact]
+    public async Task LosingCaptureMidDrag_StopsPanning()
+    {
+        await using var rig = new Rig(new SizeI(1600, 1200));
+        rig.Canvas.ApplyView(new CanvasViewState(1.0, new PointD(0, 0)));
+        var navigator = rig.Attachment.NavigatorForTest;
+        navigator.ArrangeOverride(new Rectangle(0, 0, 200, 150));
+
+        navigator.PressForTest(100, 75);
+        navigator.CaptureLostForTest();
+        navigator.DragForTest(150, 75);
+
+        Assert.Equal(new RectD(400, 300, 800, 600), rig.Canvas.VisibleDocumentRect);
+    }
+
+    [Fact]
+    public async Task DisposingMidDrag_ReleasesTheCapture()
+    {
+        await using var rig = new Rig(new SizeI(1600, 1200));
+        var navigator = rig.Attachment.NavigatorForTest;
+        navigator.ArrangeOverride(new Rectangle(0, 0, 200, 150));
+
+        navigator.PressForTest(100, 75);
+        Assert.True(navigator.HasMouseCapture);
+
+        rig.Attachment.Dispose();
+
+        Assert.False(navigator.HasMouseCapture);
+    }
+
+    [Fact]
     public async Task TheNavigatorDrawsTheViewRectangleOverTheDocument()
     {
         await using var rig = new Rig(new SizeI(1600, 1200));
