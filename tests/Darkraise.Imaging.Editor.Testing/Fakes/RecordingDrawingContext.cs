@@ -29,7 +29,13 @@ public sealed class RecordingDrawingContext : IDrawingContext
     /// corners), the colour and, for a stroke, the thickness.</summary>
     public sealed record PathPaint(IReadOnlyList<(float X, float Y)> Points, Color Color, float Thickness, bool Filled);
 
+    public sealed record Image(byte[] Pixels, int Width, int Height, float X, float Y, float W, float H);
+
     public List<Fill> Fills { get; } = [];
+
+    public List<Outline> RoundedOutlines { get; } = [];
+
+    public List<Image> Images { get; } = [];
 
     public List<PathPaint> Paths { get; } = [];
 
@@ -73,7 +79,19 @@ public sealed class RecordingDrawingContext : IDrawingContext
     public void DrawRectangle(float x, float y, float w, float h, Color color, float thickness = 1f) =>
         Outlines.Add(new Outline(x, y, w, h, color, thickness));
 
-    public void DrawRoundedRect(float x, float y, float w, float h, float radius, Color color, float thickness = 1f) { }
+    public void DrawRoundedRect(float x, float y, float w, float h, float radius, Color color, float thickness = 1f) =>
+        RoundedOutlines.Add(new Outline(x, y, w, h, color, thickness));
+
+    public void DrawImageData(
+        byte[] bgraPremultiplied,
+        int width,
+        int height,
+        float dx,
+        float dy,
+        float dw,
+        float dh,
+        float opacity = 1f
+    ) => Images.Add(new Image(bgraPremultiplied, width, height, dx, dy, dw, dh));
 
     public void DrawLine(float x1, float y1, float x2, float y2, Color color, float thickness = 1f) =>
         Lines.Add(new Line(x1, y1, x2, y2, color, thickness));

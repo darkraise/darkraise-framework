@@ -39,6 +39,18 @@ public static class EditorMetrics
     /// <summary>An adjustment tile in the Adjustments panel's three-column grid (spec §6.4).</summary>
     public const int AdjustmentTileHeight = 54;
 
+    /// <summary>A preset tile in the Adjustments panel's row: four across the default column.</summary>
+    public const int PresetTileSmallW = 56;
+
+    /// <summary>A preset tile in the Develop panel's grid: three across the default column.</summary>
+    public const int PresetTileLargeW = 76;
+
+    public const int PresetTileImageH = 44;
+    public const int PresetCaptionH = 16;
+
+    /// <summary>The long edge a preset thumbnail is rendered at: twice the large tile, for 200% displays.</summary>
+    public const int PresetThumbRender = 128;
+
     /// <summary>The gradient bar along each axis of the Properties panel's curve plot (spec §6.4).</summary>
     public const int CurveAxisBar = 6;
 
