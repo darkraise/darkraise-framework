@@ -542,6 +542,93 @@ internal static class RangeDemos
             )
         );
 
+        stack.Add(
+            Section(
+                "Track stops and origin notch",
+                """
+                new Slider
+                {
+                    Min = -100,
+                    Max = 100,
+                    Value = 20,
+                    FillOrigin = 0,
+                    ShowOriginNotch = true,
+                    Width = 320,
+                    TrackStops =
+                    [
+                        new GradientStop(0f, new Color(0x3B, 0x82, 0xF6)),
+                        new GradientStop(0.5f, new Color(0xE5, 0xE5, 0xE5)),
+                        new GradientStop(1f, new Color(0xF5, 0x9E, 0x0B)),
+                    ],
+                }
+                // A stops track paints the gradient instead of the rail and the accent fill.
+                """,
+                LabeledSlider(
+                    "Temperature: blue, neutral, amber, with the origin notch",
+                    new Slider
+                    {
+                        Min = -100,
+                        Max = 100,
+                        Value = 20,
+                        FillOrigin = 0,
+                        ShowOriginNotch = true,
+                        Width = 320,
+                        TrackStops =
+                        [
+                            new GradientStop(0f, new Color(0x3B, 0x82, 0xF6)),
+                            new GradientStop(0.5f, new Color(0xE5, 0xE5, 0xE5)),
+                            new GradientStop(1f, new Color(0xF5, 0x9E, 0x0B)),
+                        ],
+                    }
+                ),
+                LabeledSlider(
+                    "Tint: green, neutral, magenta",
+                    new Slider
+                    {
+                        Min = -100,
+                        Max = 100,
+                        Value = -35,
+                        FillOrigin = 0,
+                        ShowOriginNotch = true,
+                        Width = 320,
+                        TrackStops =
+                        [
+                            new GradientStop(0f, new Color(0x22, 0xC5, 0x5E)),
+                            new GradientStop(0.5f, new Color(0xE5, 0xE5, 0xE5)),
+                            new GradientStop(1f, new Color(0xD9, 0x46, 0xEF)),
+                        ],
+                    }
+                ),
+                LabeledSlider(
+                    "Tone ramp, no notch",
+                    new Slider
+                    {
+                        Min = 0,
+                        Max = 100,
+                        Value = 60,
+                        Width = 320,
+                        TrackStops =
+                        [
+                            new GradientStop(0f, new Color(0x00, 0x00, 0x00)),
+                            new GradientStop(1f, new Color(0xFF, 0xFF, 0xFF)),
+                        ],
+                    }
+                ),
+                LabeledSlider(
+                    "Plain track with the notch",
+                    new Slider
+                    {
+                        Min = -100,
+                        Max = 100,
+                        Value = 45,
+                        FillOrigin = 0,
+                        ShowOriginNotch = true,
+                        Width = 320,
+                    }
+                )
+            )
+        );
+
         return stack;
     }
 
