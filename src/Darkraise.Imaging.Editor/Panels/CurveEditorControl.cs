@@ -450,13 +450,14 @@ internal sealed class CurveEditorControl : Control
             new CornerRadius(0),
             LinearGradient.Vertical(bright, black)
         );
+        GradientStop[] stops = [new GradientStop(0f, black), new GradientStop(1f, bright)];
         ctx.FillRoundedRectGradient(
             plot.X,
             area.Bottom - bar,
             plot.Width,
             bar,
             new CornerRadius(0),
-            new LinearGradient((0f, 0.5f), (1f, 0.5f), new[] { new GradientStop(0f, black), new GradientStop(1f, bright) })
+            new LinearGradient((0f, 0.5f), (1f, 0.5f), stops)
         );
     }
 
