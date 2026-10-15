@@ -1231,6 +1231,36 @@ public sealed class ImageEditorWorkspace : IDisposable
                 return true;
             };
 
+            // Spec §7.7: a right click with a painting tool opens its brush picker at the cursor. One popover for
+            // the workspace, re-filled per click because each painting tool has its own options. Trigger events
+            // are off: the canvas is only the anchor, and its own clicks must never toggle the popover.
+            var brushPicker = new Popover { AttachTriggerEvents = false, Placement = PopoverPlacement.BottomStart };
+            brushPicker.Target = canvas;
+            BrushPicker? openPicker = null;
+            void OnBrushPickerRequested(BrushOptionsViewModel brushOptions, PointD at)
+            {
+                brushPicker.IsOpen = false;
+                openPicker?.Attachment.Dispose();
+                openPicker = BrushPickerView.Build(brushOptions);
+                brushPicker.Content = openPicker.Root;
+                brushPicker.AnchorRect = new Rectangle((int)Math.Round(at.X), (int)Math.Round(at.Y), 1, 1);
+                brushPicker.IsOpen = true;
+            }
+            canvas.BrushPickerRequested += OnBrushPickerRequested;
+            bool brushPickerReleased = false;
+            void ReleaseBrushPicker()
+            {
+                if (brushPickerReleased)
+                    return;
+                brushPickerReleased = true;
+                canvas.BrushPickerRequested -= OnBrushPickerRequested;
+                brushPicker.IsOpen = false;
+                openPicker?.Attachment.Dispose();
+                brushPicker.Target = null;
+                brushPicker.Dispose();
+            }
+            undo.Push(ReleaseBrushPicker);
+
             // The refresh is not redundant: assigning ActiveTool changes nothing on screen, so the departing
             // tool's cursor would stay up until the next pointer event moved over the canvas.
             void OnActiveToolChanged(object? sender, EventArgs e)
@@ -2275,6 +2305,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 adjustmentsPanelAttachment.Dispose();
                 histogramPanelAttachment.Dispose();
                 activeToolAttachment.Dispose();
+                ReleaseBrushPicker();
                 imageCommands.Detach();
                 commands.Unregister(CommandId.SwapColors);
                 commands.Unregister(CommandId.ResetColors);
