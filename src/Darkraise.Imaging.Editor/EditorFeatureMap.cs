@@ -92,7 +92,9 @@ internal static class EditorFeatureMap
             or CommandId.ZoomOut
             or CommandId.ShowShortcutCheatSheet
             or CommandId.OpenLogFolder
-            or CommandId.ShowAbout => true,
+            or CommandId.ShowAbout
+            or CommandId.CycleScreenMode
+            or CommandId.TogglePanels => true,
 
             CommandId.ToolMarquee => features.HasFlag(EditorFeatures.Marquee),
             CommandId.ToolLasso => features.HasFlag(EditorFeatures.Lasso),

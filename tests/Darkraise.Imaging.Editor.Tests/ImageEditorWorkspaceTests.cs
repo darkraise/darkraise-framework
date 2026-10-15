@@ -84,6 +84,7 @@ public sealed class ImageEditorWorkspaceTests
             workspace.Options.Root,
             workspace.StatusLine.Root,
             workspace.Panels.Pane,
+            workspace.IconStrip.Root,
             workspace.Rail.Root,
             workspace.RulerLeft,
             workspace.RulerTop,
@@ -178,10 +179,110 @@ public sealed class ImageEditorWorkspaceTests
         Assert.Equal(DockPosition.Top, dock.GetDockPosition(workspace.Options.Root));
         Assert.Equal(DockPosition.Bottom, dock.GetDockPosition(workspace.StatusLine.Root));
         Assert.Equal(DockPosition.Right, dock.GetDockPosition(workspace.Panels.Pane));
+        Assert.Equal(DockPosition.Right, dock.GetDockPosition(workspace.IconStrip.Root));
         Assert.Equal(DockPosition.Left, dock.GetDockPosition(workspace.Rail.Root));
         Assert.Equal(DockPosition.Left, dock.GetDockPosition(workspace.RulerLeft));
         Assert.Equal(DockPosition.Top, dock.GetDockPosition(workspace.RulerTop));
         Assert.Equal(DockPosition.Fill, dock.GetDockPosition(workspace.Canvas));
+    }
+
+    [Fact]
+    public async Task F_CyclesStandard_PanelsAsIcons_CanvasOnly()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        var seen = new List<EditorScreenMode>();
+        workspace.ScreenModeChanged += (_, _) => seen.Add(workspace.ScreenMode);
+        Assert.Equal(EditorScreenMode.Standard, workspace.ScreenMode);
+        Assert.True(workspace.Panels.Pane.Visible);
+        Assert.False(workspace.IconStrip.Root.Visible);
+
+        Assert.True(workspace.TryHandleKey(KeyChord.Parse("F")));
+
+        Assert.Equal(EditorScreenMode.PanelsAsIcons, workspace.ScreenMode);
+        Assert.False(workspace.Panels.Pane.Visible);
+        Assert.True(workspace.IconStrip.Root.Visible);
+        Assert.True(workspace.Rail.Root.Visible);
+        Assert.True(workspace.Options.Root.Visible);
+
+        Assert.True(workspace.TryHandleKey(KeyChord.Parse("F")));
+
+        Assert.Equal(EditorScreenMode.CanvasOnly, workspace.ScreenMode);
+        Assert.False(workspace.Rail.Root.Visible);
+        Assert.False(workspace.Options.Root.Visible);
+        Assert.False(workspace.Panels.Pane.Visible);
+        Assert.False(workspace.IconStrip.Root.Visible);
+        Assert.True(workspace.RulerTop.Visible);
+
+        Assert.True(workspace.TryHandleKey(KeyChord.Parse("F")));
+
+        Assert.Equal(EditorScreenMode.Standard, workspace.ScreenMode);
+        Assert.True(workspace.Rail.Root.Visible);
+        Assert.True(workspace.Options.Root.Visible);
+        Assert.True(workspace.Panels.Pane.Visible);
+        Assert.Equal([EditorScreenMode.PanelsAsIcons, EditorScreenMode.CanvasOnly, EditorScreenMode.Standard], seen);
+    }
+
+    [Fact]
+    public async Task F_IsQuietWhileTextIsTyped()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        h.Focused = new TextBox();
+
+        Assert.False(workspace.TryHandleKey(KeyChord.Parse("F")));
+        Assert.Equal(EditorScreenMode.Standard, workspace.ScreenMode);
+    }
+
+    [Fact]
+    public async Task TogglePanels_HidesThePanelsInEitherMode_AndBringsThemBack()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+
+        await workspace.Commands.InvokeAsync(CommandId.TogglePanels);
+
+        Assert.True(workspace.PanelsHidden);
+        Assert.False(workspace.Panels.Pane.Visible);
+        Assert.True(workspace.Rail.Root.Visible);
+
+        workspace.ScreenMode = EditorScreenMode.PanelsAsIcons;
+
+        Assert.False(workspace.IconStrip.Root.Visible);
+
+        await workspace.Commands.InvokeAsync(CommandId.TogglePanels);
+
+        Assert.False(workspace.PanelsHidden);
+        Assert.True(workspace.IconStrip.Root.Visible);
+        Assert.False(workspace.Panels.Pane.Visible);
+    }
+
+    [Fact]
+    public async Task InIconMode_AColumnRefreshDoesNotBringThePaneBack()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        workspace.ScreenMode = EditorScreenMode.PanelsAsIcons;
+
+        PanelRegionView.UpdatePaneVisibility(workspace.Panels);
+
+        Assert.False(workspace.Panels.Pane.Visible);
+        Assert.True(workspace.IconStrip.Root.Visible);
+    }
+
+    [Fact]
+    public async Task WithNoFeatures_TheScreenModeCommandsRun_AndNoEmptyStripShows()
+    {
+        await using var h = new EditorTestHost(features: EditorFeatures.None);
+        var workspace = h.AddWorkspace();
+
+        Assert.True(workspace.Commands.IsRegistered(CommandId.CycleScreenMode));
+        Assert.True(workspace.Commands.IsRegistered(CommandId.TogglePanels));
+
+        workspace.ScreenMode = EditorScreenMode.PanelsAsIcons;
+
+        Assert.False(workspace.IconStrip.Root.Visible);
+        Assert.False(workspace.Panels.Pane.Visible);
     }
 
     [Fact]

@@ -183,6 +183,15 @@ public enum CommandId
     TogglePanelProperties,
     TogglePanelAdjustments,
 
+    /// <summary>F (spec §5.3): standard, panels as icons, canvas only, in turn.</summary>
+    CycleScreenMode,
+
+    /// <summary>
+    /// Hides and restores the panels (spec §5.3). Tab reaches it through the canvas while the canvas has focus, not
+    /// through the shortcut table, so Tab keeps moving focus everywhere else; the id is for a host's menu.
+    /// </summary>
+    TogglePanels,
+
     // Help / diagnostics
     ShowShortcutCheatSheet,
     OpenLogFolder,

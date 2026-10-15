@@ -88,6 +88,8 @@ internal static class FeatureExpectations
         CommandId.ShowShortcutCheatSheet,
         CommandId.OpenLogFolder,
         CommandId.ShowAbout,
+        CommandId.CycleScreenMode,
+        CommandId.TogglePanels,
     ];
 
     // In the enum and the map, registered by no workspace: the host registers Preferences, and nothing
