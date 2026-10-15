@@ -10,6 +10,7 @@ using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests.Panels;
 
+[Collection("ThemeManager")]
 public sealed class DevelopPanelViewTests
 {
     /// <summary>v0.18 spec 4.3's ten, v0.30's seven curve and eight HSL sliders, and v0.35's two Presence and six Detail sliders.</summary>
@@ -813,5 +814,27 @@ public sealed class DevelopPanelViewTests
         model.RestoreApplied();
 
         Assert.Null(power.IconColor);
+    }
+
+    [Fact]
+    public void ASwitchedOffSection_FollowsATheme_Change()
+    {
+        var (host, model, _, view) = Attached();
+        using var attachment = view;
+        model.SetSectionEnabled(DevelopSections.Tone, false);
+
+        try
+        {
+            Darkraise.Win32UI.Theming.ThemeManager.SetTheme(Darkraise.Win32UI.Theming.AppTheme.Light);
+
+            Assert.Equal(
+                Darkraise.Win32UI.Theming.ThemeManager.Current.ForegroundSubtle,
+                DevelopPanelView.PowerSwitchForTest(host, "Tone").IconColor
+            );
+        }
+        finally
+        {
+            Darkraise.Win32UI.Theming.ThemeManager.SetTheme(Darkraise.Win32UI.Theming.AppTheme.Dark);
+        }
     }
 }

@@ -717,6 +717,15 @@ public static class DevelopPanelView
             // Reset and Edit in Editor are on the options bar beside the view switch (v0.32, D82): the
             // panel scrolls as one column, and the button that ends the session must never need a scroll.
 
+            void RepaintPowerSwitches()
+            {
+                foreach (var (power, section) in _powerSwitches)
+                    PaintPower(power, section);
+            }
+
+            ThemeManager.TokensChanged += RepaintPowerSwitches;
+            _unsubscribe.Add(() => ThemeManager.TokensChanged -= RepaintPowerSwitches);
+
             _onModelChanged = OnModelPropertyChanged;
             _model.PropertyChanged += _onModelChanged;
             _onPresetsChanged = OnPresetsPropertyChanged;
