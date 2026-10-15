@@ -1,0 +1,123 @@
+using Darkraise.Imaging.Primitives;
+using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout;
+
+namespace Darkraise.Imaging.Editor.Canvas;
+
+using Color = Darkraise.Win32UI.Graphics.Color;
+
+/// <summary>
+/// Where Develop's compare puts things, in the canvas's physical pixels (spec §6.5). Single and Split leave the
+/// engine viewport the whole canvas; SideBySide gives it the right pane, which is also the size the before frame is
+/// captured at, and leaves the left pane to the before frame.
+/// </summary>
+internal readonly record struct CompareLayout(DevelopCompareView View, int ViewportOffset, SizeI Viewport, int Divider)
+{
+    /// <summary>How far either side of the split's divider a press still grabs it.</summary>
+    public const double DividerGrabPhysicalPx = 4.0;
+
+    public static CompareLayout For(SizeI control, DevelopCompareView view, double dividerFraction) =>
+        view switch
+        {
+            DevelopCompareView.Split => new(
+                view,
+                0,
+                control,
+                (int)Math.Round(Math.Clamp(dividerFraction, 0.0, 1.0) * control.Width)
+            ),
+            DevelopCompareView.SideBySide => SideBySide(control),
+            _ => new(DevelopCompareView.Single, 0, control, -1),
+        };
+
+    public bool NearDivider(double physicalX) =>
+        View == DevelopCompareView.Split && Math.Abs(physicalX - Divider) <= DividerGrabPhysicalPx;
+
+    public double FractionAt(double physicalX) => Viewport.Width > 0 ? Math.Clamp(physicalX / Viewport.Width, 0.0, 1.0) : 0.5;
+
+    private static CompareLayout SideBySide(SizeI control)
+    {
+        int pane = control.Width / 2;
+        return new(DevelopCompareView.SideBySide, control.Width - pane, new SizeI(pane, control.Height), pane);
+    }
+}
+
+/// <summary>
+/// The compare chrome drawn over the picture: the split's divider and grip, the side-by-side gutter, and the
+/// Before/After badges, all on the readout plate's contrast colours because they sit over an arbitrary photograph.
+/// </summary>
+internal static class ComparePainter
+{
+    internal const string BeforeText = "Before";
+    internal const string AfterText = "After";
+
+    /// <summary>Laid over a before frame captured for a view the canvas has since left.</summary>
+    internal static readonly Color StaleDim = new(0x00, 0x00, 0x00, 0x80);
+
+    private const string BadgeFont = "Segoe UI";
+    private const float BadgeFontSize = 12f;
+    private const float BadgePadX = 8f;
+    private const float BadgePadY = 4f;
+    private const float BadgeMargin = 12f;
+    private const float BadgeRadius = 4f;
+    private const float GripRadius = 7f;
+
+    /// <param name="showAfter">False while backslash shows Before over the whole canvas: no side is the edit then.</param>
+    public static void PaintChrome(IDrawingContext ctx, Rectangle area, CompareLayout layout, float dpiScale, bool showAfter)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        float top = area.Y + BadgeMargin;
+        float divider = area.X + (float)(layout.Divider / dpiScale);
+        if (layout.View == DevelopCompareView.Split)
+        {
+            ctx.FillRectangle(divider - 1.5f, area.Y, 3f, area.Height, EditorMetrics.ReadoutPlate);
+            ctx.FillRectangle(divider - 0.5f, area.Y, 1f, area.Height, EditorMetrics.ReadoutText);
+            float middle = area.Y + (area.Height / 2f);
+            ctx.FillEllipse(
+                divider - GripRadius,
+                middle - GripRadius,
+                GripRadius * 2,
+                GripRadius * 2,
+                EditorMetrics.ReadoutPlate
+            );
+            ctx.DrawEllipse(
+                divider - GripRadius,
+                middle - GripRadius,
+                GripRadius * 2,
+                GripRadius * 2,
+                EditorMetrics.ReadoutText,
+                1f
+            );
+            PaintBadge(ctx, BeforeText, area.X + BadgeMargin, top, alignRight: false);
+            if (showAfter)
+                PaintBadge(ctx, AfterText, area.Right - BadgeMargin, top, alignRight: true);
+            return;
+        }
+        if (layout.View != DevelopCompareView.SideBySide)
+            return;
+        float afterLeft = area.X + (float)(layout.ViewportOffset / dpiScale);
+        ctx.FillRectangle(divider, area.Y, MathF.Max(afterLeft - divider, 1f), area.Height, EditorMetrics.ReadoutPlate);
+        PaintBadge(ctx, BeforeText, area.X + BadgeMargin, top, alignRight: false);
+        if (showAfter)
+            PaintBadge(ctx, AfterText, afterLeft + BadgeMargin, top, alignRight: false);
+    }
+
+    private static void PaintBadge(IDrawingContext ctx, string caption, float x, float y, bool alignRight)
+    {
+        var (textW, textH) = ctx.MeasureText(caption, BadgeFont, BadgeFontSize, 0);
+        float w = textW + (BadgePadX * 2);
+        float h = textH + (BadgePadY * 2);
+        float left = alignRight ? x - w : x;
+        ctx.FillRoundedRect(left, y, w, h, BadgeRadius, EditorMetrics.ReadoutPlate);
+        ctx.DrawText(
+            caption,
+            BadgeFont,
+            BadgeFontSize,
+            0,
+            EditorMetrics.ReadoutText,
+            left + BadgePadX,
+            y + BadgePadY,
+            textW,
+            textH
+        );
+    }
+}

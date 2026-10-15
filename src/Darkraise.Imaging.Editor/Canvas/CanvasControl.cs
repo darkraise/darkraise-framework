@@ -1,4 +1,5 @@
 ﻿using System.Collections.Immutable;
+using System.ComponentModel;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Darkraise.Imaging.Documents;
@@ -53,6 +54,11 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     private EditorDocument? _workspace;
     private ViewportFramePump? _pump;
     private CompareCapture? _compareCapture;
+    private RetainedBitmap? _beforeBitmap;
+    private int _beforeRevision = -1;
+    private SizeI _specViewport;
+    private bool _dividerDragging;
+    private bool _dividerHover;
     private readonly Dictionary<object, FrameAnalysisRequest> _analysisRequests = new(ReferenceEqualityComparer.Instance);
     private FrameAnalysisRequest _analysis;
     private RetainedBitmap? _bitmap;
@@ -201,13 +207,203 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// cleared by <see cref="DevelopSessionCoordinator"/> beside <see cref="CompareBadge"/>. Every frame passes
     /// through it before it is presented, and every re-spec tells it the after side moved.
     ///
-    /// <para>Assigning it repaints nothing: the coordinator clears it on its way to ending a session, where an early
-    /// repaint would show a stale picture under chrome that has already gone (see its <c>DetachPanel</c>).</para>
+    /// <para>Attaching one repaints. Clearing one repaints nothing of its own: the coordinator clears it on its way to
+    /// ending a session, where an early repaint would show a stale picture under chrome that has already gone (see its
+    /// <c>DetachPanel</c>). Only a side-by-side layout, which took the engine viewport back from the right pane, re-specs
+    /// and so repaints.</para>
     /// </summary>
     internal CompareCapture? CompareCapture
     {
         get => _compareCapture;
-        set => _compareCapture = value;
+        set
+        {
+            if (ReferenceEquals(_compareCapture, value))
+                return;
+            _compareCapture = value;
+            // A new capture counts its revisions from one again, so the old one's upload would pass for the new frame.
+            ReleaseBeforeBitmap();
+            OnCompareLayoutChanged(repaint: value is not null);
+        }
+    }
+
+    /// <summary>The split's divider as a fraction of the viewport width (spec §6.5). Per canvas, not persisted.</summary>
+    internal double CompareDivider { get; private set; } = 0.5;
+
+    /// <summary>The compare layout in force: the document's own while a Develop session is on screen, else Single.</summary>
+    private DevelopCompareView ActiveCompareView =>
+        _compareCapture is not null && _workspace is { } workspace ? workspace.CompareView : DevelopCompareView.Single;
+
+    private CompareLayout CompareGeometry => CompareLayout.For(ControlPhysicalSize, ActiveCompareView, CompareDivider);
+
+    private SizeI ControlPhysicalSize
+    {
+        get
+        {
+            var scale = DpiScale;
+            return new SizeI((int)MathF.Round(Width * scale), (int)MathF.Round(Height * scale));
+        }
+    }
+
+    private int Dip(int physical) => (int)MathF.Round(physical / DpiScale);
+
+    /// <summary>
+    /// A control-local x as the viewport sees it. Only side by side moves anything: the right pane is the viewport,
+    /// and the left pane shows the same document region, so a press there lands on the same document point.
+    /// </summary>
+    private int ToViewportX(int x)
+    {
+        var geometry = CompareGeometry;
+        if (geometry.View != DevelopCompareView.SideBySide)
+            return x;
+        int offset = Dip(geometry.ViewportOffset);
+        return x >= offset ? x - offset : x;
+    }
+
+    private Rectangle ViewportArea(Rectangle contentArea, CompareLayout geometry)
+    {
+        if (geometry.View != DevelopCompareView.SideBySide)
+            return contentArea;
+        int offset = Dip(geometry.ViewportOffset);
+        return new Rectangle(contentArea.X + offset, contentArea.Y, contentArea.Width - offset, contentArea.Height);
+    }
+
+    private void OnWorkspacePropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(EditorDocument.CompareView))
+            OnCompareLayoutChanged(repaint: true);
+    }
+
+    /// <summary>
+    /// Side by side changes the engine viewport, so it is re-specced, or refitted for a picture still sitting where a
+    /// fit put it, exactly as a resize would be. Single and Split share the whole canvas and only repaint.
+    /// </summary>
+    private void OnCompareLayoutChanged(bool repaint)
+    {
+        if (_workspace is not { } workspace)
+            return;
+        if (PhysicalSize != _specViewport)
+        {
+            try
+            {
+                if (workspace.ViewIsAutoFit)
+                {
+                    FitToWindow();
+                }
+                else
+                {
+                    RespecViewport();
+                    Invalidate();
+                }
+            }
+            catch (ObjectDisposedException)
+            {
+                // The session clears the capture as its document closes; no engine is left to re-spec, and the
+                // canvas is about to show another document.
+            }
+            return;
+        }
+        if (repaint)
+            Invalidate();
+    }
+
+    private bool TryBeginDividerDrag(MouseButton button, int x)
+    {
+        if (button != MouseButton.Left || ActiveGesture is not null || _input.SpaceHeld || _input.IsPanning)
+            return false;
+        if (!CompareGeometry.NearDivider(x * DpiScale))
+            return false;
+        _dividerDragging = true;
+        CaptureMouse();
+        RefreshCursor();
+        return true;
+    }
+
+    /// <summary>
+    /// The before frame, uploaded from the capture's CPU copy into a second retained bitmap. Created here because a
+    /// retained bitmap can only be made inside a paint; re-uploaded on a new capture or after device loss.
+    /// </summary>
+    private RetainedBitmap? EnsureBeforeBitmap(IDrawingContext ctx, CompareCapture capture)
+    {
+        var size = capture.FrameSize;
+        if (_beforeBitmap is { } owned && !ctx.CanDrawRetainedBitmap(owned))
+            return null;
+        if (_beforeBitmap is null || _beforeBitmap.Width != size.Width || _beforeBitmap.Height != size.Height)
+        {
+            ReleaseBeforeBitmap();
+            RetainedBitmap fresh;
+            try
+            {
+                fresh = ctx.CreateRetainedBitmap(size.Width, size.Height);
+            }
+            catch (Exception ex)
+                when (ex is NotSupportedException or ArgumentOutOfRangeException or COMException or OutOfMemoryException)
+            {
+                return null;
+            }
+            fresh.ContentLost += OnBeforeBitmapContentLost;
+            _beforeBitmap = fresh;
+        }
+        if (_beforeRevision != capture.Revision)
+        {
+            try
+            {
+                _beforeBitmap.CopyFromMemory(capture.Pixels, capture.Stride, 0, 0, size.Width, size.Height);
+            }
+            catch (DrawingBackendException)
+            {
+                return null;
+            }
+            _beforeRevision = capture.Revision;
+        }
+        return _beforeBitmap;
+    }
+
+    private void OnBeforeBitmapContentLost()
+    {
+        _beforeRevision = -1;
+        Invalidate();
+    }
+
+    private void ReleaseBeforeBitmap()
+    {
+        if (_beforeBitmap is not { } bitmap)
+            return;
+        bitmap.ContentLost -= OnBeforeBitmapContentLost;
+        bitmap.Dispose();
+        _beforeBitmap = null;
+        _beforeRevision = -1;
+    }
+
+    /// <summary>
+    /// The cached before frame into <paramref name="frameArea"/>, clipped to <paramref name="clipArea"/>, offset by
+    /// any pan since it was captured, and dimmed while it is stale.
+    /// </summary>
+    private void PaintBefore(IDrawingContext ctx, Rectangle frameArea, Rectangle clipArea)
+    {
+        if (_workspace is not { } workspace || _compareCapture is not { HasFrame: true, Enabled: true } capture)
+            return;
+        if (EnsureBeforeBitmap(ctx, capture) is not { } bitmap)
+            return;
+        var offset = capture.View is { } captured
+            ? workspace.View.TranslationFrom(captured) ?? new PointD(0, 0)
+            : new PointD(0, 0);
+        var clip = ctx.SaveState();
+        ctx.SetClip(clipArea.X, clipArea.Y, clipArea.Width, clipArea.Height);
+        ctx.DrawRetainedBitmap(
+            bitmap,
+            frameArea.X + (float)(offset.X / DpiScale),
+            frameArea.Y + (float)(offset.Y / DpiScale),
+            frameArea.Width,
+            frameArea.Height,
+            0,
+            0,
+            capture.FrameSize.Width,
+            capture.FrameSize.Height,
+            workspace.View.Scale > CrispAboveScale ? BitmapInterpolation.NearestNeighbor : BitmapInterpolation.Linear
+        );
+        if (!capture.IsCurrent)
+            ctx.FillRectangle(clipArea.X, clipArea.Y, clipArea.Width, clipArea.Height, ComparePainter.StaleDim);
+        ctx.RestoreState(clip);
     }
 
     /// <summary>
@@ -392,6 +588,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         // a half-finished drag carried onto the incoming document would commit a guide into it on the
         // next mouse-up, at a position measured against a view that document never had.
         _guideDragging = false;
+        _dividerDragging = false;
         Guides?.Cancel();
         RefreshCursor();
     }
@@ -408,6 +605,13 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         {
             CustomCursor = null;
             Cursor = CursorType.Hand;
+            return;
+        }
+
+        if (_dividerDragging || _dividerHover)
+        {
+            CustomCursor = null;
+            Cursor = CursorType.SizeWE;
             return;
         }
 
@@ -448,10 +652,13 @@ public sealed partial class CanvasControl : Control, IFrameTickable
 
     internal void HandleMouseDown(MouseButton button, int x, int y)
     {
+        x = ToViewportX(x);
         SyncInput();
         // Focus follows the click so the Space key-up lands here rather than on the menu bar.
         TakeFocus();
         _surroundMenuArmed = false;
+        if (TryBeginDividerDrag(button, x))
+            return;
         // Spec §7.1: a right press on the surround belongs to the surround menu, which opens on the release. A modal
         // gesture keeps the right button, as it keeps every other press.
         if (button == MouseButton.Right && SurroundMenu is not null && ActiveGesture is null && IsOnSurround(x, y))
@@ -466,7 +673,15 @@ public sealed partial class CanvasControl : Control, IFrameTickable
 
     internal void HandleMouseMove(int x, int y)
     {
+        x = ToViewportX(x);
         SyncInput();
+        if (_dividerDragging)
+        {
+            CompareDivider = CompareGeometry.FractionAt(x * DpiScale);
+            Invalidate();
+            return;
+        }
+        _dividerHover = !_input.IsPanning && CompareGeometry.NearDivider(x * DpiScale);
         _hoverLocal = (x, y);
         SetHover(_workspace is { } shown ? shown.View.ScreenToDocument(PhysicalAt(x, y)) : null);
         if (_guideDragging)
@@ -479,7 +694,15 @@ public sealed partial class CanvasControl : Control, IFrameTickable
 
     internal void HandleMouseUp(MouseButton button, int x, int y)
     {
+        x = ToViewportX(x);
         SyncInput();
+        if (_dividerDragging && button == MouseButton.Left)
+        {
+            _dividerDragging = false;
+            ReleaseCaptureIfHeld();
+            RefreshCursor();
+            return;
+        }
         if (button == MouseButton.Right && _surroundMenuArmed)
         {
             _surroundMenuArmed = false;
@@ -538,6 +761,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// </summary>
     internal void HandleMouseDoubleClick(MouseButton button, int x, int y)
     {
+        x = ToViewportX(x);
         SyncInput();
         Apply(_input.MouseDown(CurrentView, button, x, y, Modifiers.Current, clickCount: 2));
     }
@@ -553,6 +777,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         // same, so the wheel has to be converted here or Ctrl+wheel anchors off by this control's
         // offset in the window — the menu bar's height, in the shipped shell.
         var (localX, localY) = ToLocal(e.X, e.Y);
+        localX = ToViewportX(localX);
         var local = new MouseWheelInput(e.Delta, e.Horizontal, e.Modifiers, localX, localY);
         Apply(_input.Wheel(CurrentView, in local));
         return true;
@@ -560,6 +785,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
 
     internal void HandleMouseLeave()
     {
+        _dividerHover = false;
         _hoverLocal = null;
         SetHover(null);
         if (Driver is not { } tool)
@@ -669,6 +895,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         // live would keep taking every later hover move with no button held — then commit the guide
         // wherever the pointer happened to be at the next press.
         _guideDragging = false;
+        _dividerDragging = false;
         Guides?.Cancel();
         ReleaseCaptureIfHeld();
         RefreshCursor();
@@ -868,8 +1095,12 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         {
             if (ReferenceEquals(_workspace, value))
                 return;
+            if (_workspace is { } previous)
+                previous.PropertyChanged -= OnWorkspacePropertyChanged;
             Release();
             _workspace = value;
+            if (value is not null)
+                value.PropertyChanged += OnWorkspacePropertyChanged;
             RespecViewport();
             Invalidate();
         }
@@ -1064,7 +1295,23 @@ public sealed partial class CanvasControl : Control, IFrameTickable
 
     protected override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
-        PaintBackdrop(ctx, contentArea);
+        var geometry = CompareGeometry;
+        if (geometry.View == DevelopCompareView.SideBySide)
+        {
+            var before = new Rectangle(contentArea.X, contentArea.Y, Dip(geometry.Divider), contentArea.Height);
+            PaintViewportContent(ctx, before, drawFrame: false);
+            PaintBefore(ctx, before, before);
+            PaintViewportContent(ctx, ViewportArea(contentArea, geometry), drawFrame: true);
+            return;
+        }
+        PaintViewportContent(ctx, contentArea, drawFrame: true);
+        if (geometry.View == DevelopCompareView.Split)
+            PaintBefore(ctx, contentArea, new Rectangle(contentArea.X, contentArea.Y, Dip(geometry.Divider), contentArea.Height));
+    }
+
+    private void PaintViewportContent(IDrawingContext ctx, Rectangle viewport, bool drawFrame)
+    {
+        PaintBackdrop(ctx, viewport);
 
         if (_workspace is not { } workspace)
             return;
@@ -1079,6 +1326,10 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         // through the same instance), so a live context never fails this check. Only the transient
         // manager-less offscreen ones do, and the next live paint draws normally. Reallocating instead
         // would destroy the live bitmap and then throw, since those contexts refuse to allocate at all.
+        // Side by side paints the left pane's surround and checkerboard through here too, without the after frame.
+        if (!drawFrame)
+            return;
+
         if (_bitmap is { } owned && !ctx.CanDrawRetainedBitmap(owned))
             return;
 
@@ -1140,7 +1391,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         var offsetX = (float)(offset.X / DpiScale);
         var offsetY = (float)(offset.Y / DpiScale);
 
-        // The shifted destination extends past contentArea on whichever axis the pan moves toward, and
+        // The shifted destination extends past viewport on whichever axis the pan moves toward, and
         // this control cannot reach the framework's BoxStyle.ClipContent to have the renderer clip it for
         // us: that path requires UsesBoxModel, which is internal to Darkraise.Win32UI and invisible from
         // this assembly (confirmed by trying it — CS0103, the member does not exist in this context).
@@ -1149,13 +1400,13 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         // upward pan paints the stale bitmap over whatever is docked above this control (e.g. the menu
         // bar), since the shell adds the menu first and children paint in child-list order.
         var clip = ctx.SaveState();
-        ctx.SetClip(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height);
+        ctx.SetClip(viewport.X, viewport.Y, viewport.Width, viewport.Height);
         ctx.DrawRetainedBitmap(
             _bitmap,
-            contentArea.X + offsetX,
-            contentArea.Y + offsetY,
-            contentArea.Width,
-            contentArea.Height,
+            viewport.X + offsetX,
+            viewport.Y + offsetY,
+            viewport.Width,
+            viewport.Height,
             0,
             0,
             source.Width,
@@ -1168,7 +1419,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// <summary>
     /// Tool chrome (currently just the brush outline). Painted here rather than in
     /// <see cref="OnPaintContent"/> so it always lands above the checkerboard and the document bitmap.
-    /// Translated by <paramref name="contentArea"/>'s origin because <see cref="IToolController.PaintOverlay"/>
+    /// Translated by <paramref name="viewport"/>'s origin because <see cref="IToolController.PaintOverlay"/>
     /// works in DIPs relative to the canvas content origin — the same space <see cref="OnPaintContent"/>'s
     /// bitmap blit lands in via <c>contentArea.X + offsetX</c> — not this control's own ambient space.
     /// The framework's renderer calls this hook AFTER the child clip is released (its own step 5.5, past
@@ -1178,7 +1429,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// translate exception-safe — a throwing <see cref="IToolController.PaintOverlay"/> still gets its
     /// transform restored by <c>RestoreState</c> rather than leaking it into the next paint.
     /// </summary>
-    protected override void OnPaintForeground(IDrawingContext ctx, Rectangle contentArea)
+    private void PaintViewportForeground(IDrawingContext ctx, Rectangle viewport)
     {
         // No early return on a null tool any more: the ants must paint with no tool selected, and with
         // the Hand or Zoom tool, neither of which draws anything of its own.
@@ -1193,8 +1444,8 @@ public sealed partial class CanvasControl : Control, IFrameTickable
             return;
 
         var state = ctx.SaveState();
-        ctx.SetClip(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height);
-        ctx.Translate(contentArea.X, contentArea.Y);
+        ctx.SetClip(viewport.X, viewport.Y, viewport.Width, viewport.Height);
+        ctx.Translate(viewport.X, viewport.Y);
         // The pixel grid first: the finest measure, under the ants, the document grid, the guides and the tool chrome.
         if (pixelGrid)
             PaintPixelGrid(ctx);
@@ -1212,6 +1463,16 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         if (badge is { } caption)
             PaintCompareBadge(ctx, caption);
         ctx.RestoreState(state);
+    }
+
+    protected override void OnPaintForeground(IDrawingContext ctx, Rectangle contentArea)
+    {
+        var geometry = CompareGeometry;
+        PaintViewportForeground(ctx, ViewportArea(contentArea, geometry));
+        if (geometry.View == DevelopCompareView.Single)
+            return;
+        bool backslash = _workspace is not null && CompareBadge?.Invoke() is not null;
+        ComparePainter.PaintChrome(ctx, contentArea, geometry, DpiScale, showAfter: !backslash);
     }
 
     // ── Test seam ──
@@ -1480,6 +1741,8 @@ public sealed partial class CanvasControl : Control, IFrameTickable
 
     protected override void OnDisposing()
     {
+        if (_workspace is { } workspace)
+            workspace.PropertyChanged -= OnWorkspacePropertyChanged;
         _compareCapture = null;
         Release();
     }
@@ -1495,6 +1758,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         var size = PhysicalSize;
         if (size.Width <= 0 || size.Height <= 0)
             return;
+        _specViewport = size;
 
         // Subscribed BEFORE the re-spec, whenever the source already exists. EnsureFrames' Update path
         // calls ViewportView.Update, which requests a full frame and has RenderDirector schedule a render
@@ -1731,7 +1995,9 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         _framePx = default;
         _specView = null;
         _renderedView = null;
+        _specViewport = default;
         ReleaseBitmap();
+        ReleaseBeforeBitmap();
     }
 
     private void ReleaseBitmap()
@@ -1755,14 +2021,8 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         }
     }
 
-    private SizeI PhysicalSize
-    {
-        get
-        {
-            var scale = DpiScale;
-            return new SizeI((int)MathF.Round(Width * scale), (int)MathF.Round(Height * scale));
-        }
-    }
+    /// <summary>The engine viewport in physical pixels: the whole canvas, or the right pane side by side.</summary>
+    private SizeI PhysicalSize => CompareGeometry.Viewport;
 
     /// <summary>
     /// Live keyboard state. The framework carries modifiers on wheel events but not on
