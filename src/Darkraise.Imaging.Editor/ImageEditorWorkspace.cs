@@ -239,12 +239,17 @@ public sealed class ImageEditorWorkspace : IDisposable
             // manager it asks about exists.
             QuickMaskToggle? quickMaskToggle = null;
 
+            // Spec §5.3's collapsed-panel summaries. Assigned once the panels and the document plumbing below exist;
+            // every refresh of availability refreshes them too, because the same moments move both.
+            Action? refreshPanelSummaries = null;
+
             // Raised wherever a command's availability, a menu label or a checkmark may have moved; the host
             // re-reads them through the dispatcher, CommandLabel and IsChecked.
             void RefreshAvailability()
             {
                 AvailabilityChanged?.Invoke(this, EventArgs.Empty);
                 quickMaskToggle?.NotifyChanged();
+                refreshPanelSummaries?.Invoke();
             }
 
             bool HasLayerSelection() => layersModel is { } m && m.SelectedIds.Count > 0;
@@ -1495,10 +1500,18 @@ public sealed class ImageEditorWorkspace : IDisposable
             }
 
             IHistoryFeed? menuHistory = null;
+            // The snapshot the menu subscription is handed, kept for the History summary: the feed's own Snapshot
+            // property rebuilds the whole log on every read.
+            HistorySnapshot? lastHistorySnapshot = null;
             void OnHistoryChangedForMenu(HistorySnapshot snapshot)
             {
+                lastHistorySnapshot = snapshot;
                 RefreshAvailability();
             }
+
+            // The layer tree the summaries count, followed across document switches like the history above.
+            ILayerTreeSource? summaryLayers = null;
+            void OnLayersChangedForSummary() => refreshPanelSummaries?.Invoke();
             void ShowActiveDocument(EditorDocument? incoming)
             {
                 if (ReferenceEquals(shown, incoming))
@@ -1702,8 +1715,14 @@ public sealed class ImageEditorWorkspace : IDisposable
                 if (menuHistory is not null)
                     menuHistory.Changed -= OnHistoryChangedForMenu;
                 menuHistory = incoming?.Surface.History;
+                lastHistorySnapshot = menuHistory?.Snapshot;
                 if (menuHistory is not null)
                     menuHistory.Changed += OnHistoryChangedForMenu;
+                if (summaryLayers is not null)
+                    summaryLayers.Changed -= OnLayersChangedForSummary;
+                summaryLayers = incoming?.Surface.Layers;
+                if (summaryLayers is not null)
+                    summaryLayers.Changed += OnLayersChangedForSummary;
                 RefreshAvailability();
             }
 
@@ -1713,6 +1732,52 @@ public sealed class ImageEditorWorkspace : IDisposable
                     menuHistory.Changed -= OnHistoryChangedForMenu;
             });
             undo.Push(menuHistoryAttachment.Dispose);
+
+            // A swatch beside the Color group's hex while it is collapsed. Display-only: a press on it is the
+            // header's, so the group still opens from anywhere in its header.
+            var colorSwatch = new Panel
+            {
+                Width = EditorMetrics.ChipSize,
+                Height = EditorMetrics.ChipSize,
+                IsHitTestVisible = false,
+            };
+            panels.ColorGroup.HeaderSummaryContent = colorSwatch;
+
+            void RefreshPanelSummaries()
+            {
+                var rows = shown?.Surface.Layers.Rows ?? [];
+                LayerId? active = layersModel is { SelectedIds: [var first, ..] } ? first : null;
+                string layers = shown is null ? "" : PanelSummaries.Layers(rows, active);
+                string history = shown is null ? "" : PanelSummaries.History(lastHistorySnapshot);
+                if (panels.LayersTabs is { } tabs)
+                {
+                    panels.LayersGroup.HeaderSummary = tabs.ShownTab == PanelRegionView.HistoryPanelId ? history : layers;
+                }
+                else
+                {
+                    panels.LayersGroup.HeaderSummary = layers;
+                    panels.HistoryGroup.HeaderSummary = history;
+                }
+                panels.PropertiesGroup.HeaderSummary = PanelSummaries.Properties(rows, active);
+                panels.AdjustmentsGroup.HeaderSummary = PanelSummaries.Adjustments;
+                var foreground = toolColors.Foreground;
+                panels.ColorGroup.HeaderSummary = PanelSummaries.Color(foreground);
+                colorSwatch.BackgroundColor = new Darkraise.Win32UI.Graphics.Color(foreground.R, foreground.G, foreground.B);
+            }
+
+            void OnToolColorsChangedForSummary(object? sender, PropertyChangedEventArgs e) => RefreshPanelSummaries();
+            toolColors.PropertyChanged += OnToolColorsChangedForSummary;
+            refreshPanelSummaries = RefreshPanelSummaries;
+            var summaryAttachment = new Attachment(() =>
+            {
+                refreshPanelSummaries = null;
+                toolColors.PropertyChanged -= OnToolColorsChangedForSummary;
+                if (summaryLayers is not null)
+                    summaryLayers.Changed -= OnLayersChangedForSummary;
+                summaryLayers = null;
+            });
+            undo.Push(summaryAttachment.Dispose);
+            RefreshPanelSummaries();
 
             // Reads layersViewAttachment/layersModel through the closure rather than a value captured now:
             // ShowActiveDocument replaces both on every later document switch, and this handle's job is
@@ -1836,6 +1901,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 settingsAttachment.Dispose();
                 editorFocusAttachment.Dispose();
                 menuHistoryAttachment.Dispose();
+                summaryAttachment.Dispose();
                 zoomFeedAttachment.Dispose();
                 hintFeedAttachment.Dispose();
                 statusLine.Attachment.Dispose();

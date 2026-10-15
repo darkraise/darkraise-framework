@@ -123,7 +123,7 @@ internal static class ImageEditorSurfacesDemo
                     await workspace.Commands.InvokeAsync(CommandId.EnterDevelop);
                     break;
                 case "panel":
-                    ShowOnly(_groups[Array.IndexOf(PanelNames, parts[1])]);
+                    ShowPanel(parts[1]);
                     break;
                 default:
                     throw new ArgumentException($"Unknown state {state}.", nameof(state));
@@ -174,11 +174,26 @@ internal static class ImageEditorSurfacesDemo
                 group.IsOpen = group == shown;
         }
 
+        // History is a tab of the Layers group while both panels are on (spec §5.3), so its state opens that group
+        // on the History tab; every other group is collapsed, which is what puts their summaries on screen.
+        private void ShowPanel(string name)
+        {
+            var panels = _run.Workspace.Panels;
+            if (name == "History" && panels.LayersTabs is { } tabs)
+            {
+                ShowOnly(panels.LayersGroup);
+                tabs.Select(PanelRegionView.HistoryPanelId);
+                return;
+            }
+            ShowOnly(_groups[Array.IndexOf(PanelNames, name)]);
+        }
+
         private void RestorePanels()
         {
             _run.Workspace.Panels.Pane.IsOpen = _paneInitiallyOpen;
             for (int i = 0; i < _groups.Length; i++)
                 _groups[i].IsOpen = _initiallyOpen[i];
+            _run.Workspace.Panels.LayersTabs?.Select(PanelRegionView.LayersPanelId);
         }
 
         private async Task EnterFromPickerAsync(string state)
