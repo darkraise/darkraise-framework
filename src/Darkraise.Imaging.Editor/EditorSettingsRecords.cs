@@ -19,6 +19,25 @@ public enum RulerUnit : byte
     Centimeters,
 }
 
+/// <summary>What fills the canvas around the document (spec §7.1).</summary>
+public enum CanvasSurround
+{
+    FollowTheme,
+    Black,
+    DarkGrey,
+    MediumGrey,
+    LightGrey,
+    Custom,
+}
+
+/// <summary>The transparency checkerboard's square: 4, 8 or 16 device pixels (spec §7.1).</summary>
+public enum CheckerSize
+{
+    Small,
+    Medium,
+    Large,
+}
+
 public sealed record PanelLayoutSettings
 {
     // Every member needs the same init-accessor normalizing as DarkfotoSettings.RecentFiles, and for
@@ -101,6 +120,24 @@ public sealed record ViewSettings(
         get => _gridSubdivisions;
         init => _gridSubdivisions = ClampGridSubdivisions(value);
     }
+
+    // Spec §7.1, init members beside the positional ones so no constructor call changes. A file without them loads
+    // these defaults; an unknown enum name falls back to the enum's first member, as everywhere in this file.
+    [JsonConverter(typeof(LenientEnumConverter<CanvasSurround>))]
+    public CanvasSurround Surround { get; init; }
+
+    // The custom surround, one byte per channel like every other colour in this file. Mid grey until one is chosen.
+    public byte CustomSurroundR { get; init; } = 0x80;
+
+    public byte CustomSurroundG { get; init; } = 0x80;
+
+    public byte CustomSurroundB { get; init; } = 0x80;
+
+    [JsonConverter(typeof(LenientEnumConverter<CheckerSize>))]
+    public CheckerSize CheckerSize { get; init; } = CheckerSize.Medium;
+
+    // On by default: it only ever shows above 800 %, where a person is placing individual pixels.
+    public bool PixelGrid { get; init; } = true;
 
     /// <summary>A spacing below one document pixel has no meaning and would spin SnapSolver's grid candidates.</summary>
     public static int ClampGridSpacing(int value) => Math.Max(1, value);

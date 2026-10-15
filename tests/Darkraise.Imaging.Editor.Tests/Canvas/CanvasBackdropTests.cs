@@ -1,0 +1,191 @@
+using System.Text.Json;
+using Darkraise.Imaging.Editor.Canvas;
+using Darkraise.Imaging.Editor.Testing.Fakes;
+using Darkraise.Imaging.Primitives;
+using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+using Xunit;
+
+namespace Darkraise.Imaging.Editor.Tests.Canvas;
+
+// Inside Darkraise.Imaging.* the bare name binds to the Darkraise.Imaging.Color namespace first.
+using Color = Darkraise.Win32UI.Graphics.Color;
+
+/// <summary>Spec §7.1: the surround, the checkerboard inside the document only, and the pixel grid above 800 %.</summary>
+[Collection("ThemeManager")]
+public sealed class CanvasBackdropTests
+{
+    private const int LogicalWidth = 800;
+    private const int LogicalHeight = 600;
+
+    private static CanvasControl NewCanvas() => new(post: _ => { }) { Width = LogicalWidth, Height = LogicalHeight };
+
+    private static EditorDocument NewDocument(SizeI size) =>
+        new(new FakeDocumentSurface { CanvasSize = size }, "photo.jpg", post: action => action());
+
+    private static RecordingDrawingContext PaintContent(CanvasControl canvas)
+    {
+        var ctx = new RecordingDrawingContext();
+        canvas.PaintContentForTest(ctx, new Rectangle(0, 0, canvas.Width, canvas.Height));
+        return ctx;
+    }
+
+    private static RecordingDrawingContext PaintForeground(CanvasControl canvas)
+    {
+        var ctx = new RecordingDrawingContext();
+        canvas.PaintForegroundForTest(ctx, new Rectangle(0, 0, canvas.Width, canvas.Height));
+        return ctx;
+    }
+
+    [Fact]
+    public async Task TheSurroundFillsTheViewport_AndTheCheckerboardOnlyTheDocument()
+    {
+        using var canvas = NewCanvas();
+        await using var document = NewDocument(new SizeI(400, 300));
+        canvas.Workspace = document;
+        canvas.ApplyView(new CanvasViewState(1.0, new PointD(-200, -150)));
+
+        var fills = PaintContent(canvas).Fills;
+
+        Assert.Equal((0f, 0f, 800f, 600f), (fills[0].X, fills[0].Y, fills[0].W, fills[0].H));
+        Assert.Equal(ThemeManager.Current.SurfaceSunken, fills[0].Color);
+        Assert.Equal((200f, 150f, 400f, 300f), (fills[1].X, fills[1].Y, fills[1].W, fills[1].H));
+        Assert.All(
+            fills.Skip(1),
+            f =>
+            {
+                Assert.InRange(f.X, 200f, 600f);
+                Assert.InRange(f.X + f.W, 200f, 600f);
+                Assert.InRange(f.Y, 150f, 450f);
+                Assert.InRange(f.Y + f.H, 150f, 450f);
+            }
+        );
+    }
+
+    [Fact]
+    public void WithNoDocument_OnlyTheSurroundIsPainted()
+    {
+        using var canvas = NewCanvas();
+
+        var fill = Assert.Single(PaintContent(canvas).Fills);
+
+        Assert.Equal(ThemeManager.Current.SurfaceSunken, fill.Color);
+    }
+
+    [Theory]
+    [InlineData(CanvasSurround.Black, (byte)0x00, (byte)0x00, (byte)0x00)]
+    [InlineData(CanvasSurround.DarkGrey, (byte)0x28, (byte)0x28, (byte)0x28)]
+    [InlineData(CanvasSurround.MediumGrey, (byte)0x80, (byte)0x80, (byte)0x80)]
+    [InlineData(CanvasSurround.LightGrey, (byte)0xC8, (byte)0xC8, (byte)0xC8)]
+    [InlineData(CanvasSurround.Custom, (byte)0x12, (byte)0x34, (byte)0x56)]
+    public void EachSurroundChoice_PaintsItsColor(CanvasSurround surround, byte r, byte g, byte b)
+    {
+        using var canvas = NewCanvas();
+        canvas.ViewOptions = () =>
+            new ViewSettings
+            {
+                Surround = surround,
+                CustomSurroundR = 0x12,
+                CustomSurroundG = 0x34,
+                CustomSurroundB = 0x56,
+            };
+
+        var fill = Assert.Single(PaintContent(canvas).Fills);
+
+        Assert.Equal(new Color(r, g, b), fill.Color);
+    }
+
+    [Theory]
+    [InlineData(CheckerSize.Small, 4f)]
+    [InlineData(CheckerSize.Medium, 8f)]
+    [InlineData(CheckerSize.Large, 16f)]
+    public async Task TheCheckerSquare_FollowsTheSetting(CheckerSize size, float side)
+    {
+        using var canvas = NewCanvas();
+        await using var document = NewDocument(new SizeI(4000, 3000));
+        canvas.Workspace = document;
+        canvas.ApplyView(new CanvasViewState(1.0, new PointD(0, 0)));
+        canvas.ViewOptions = () => new ViewSettings { CheckerSize = size };
+
+        var fills = PaintContent(canvas).Fills;
+
+        // [0] the surround, [1] the document's base tone, then the dark squares of the first row.
+        Assert.Equal((0f, 0f, side, side), (fills[2].X, fills[2].Y, fills[2].W, fills[2].H));
+        Assert.Equal(2 * side, fills[3].X);
+    }
+
+    [Fact]
+    public async Task TheCheckerboard_FollowsTheTheme()
+    {
+        using var canvas = NewCanvas();
+        await using var document = NewDocument(new SizeI(4000, 3000));
+        canvas.Workspace = document;
+        canvas.ApplyView(new CanvasViewState(1.0, new PointD(0, 0)));
+
+        var inDark = PaintContent(canvas).Fills[1].Color;
+        Assert.Equal(ThemeManager.Current.Surface3, inDark);
+
+        ThemeManager.SetTheme(AppTheme.Light);
+        try
+        {
+            var inLight = PaintContent(canvas).Fills[1].Color;
+
+            Assert.Equal(ThemeManager.Current.Surface3, inLight);
+            Assert.True(inLight.R + inLight.G + inLight.B > inDark.R + inDark.G + inDark.B);
+        }
+        finally
+        {
+            ThemeManager.SetTheme(AppTheme.Dark);
+        }
+    }
+
+    [Fact]
+    public async Task ThePixelGrid_AppearsOnlyAbove800Percent_AndOnlyWhileOn()
+    {
+        using var canvas = NewCanvas();
+        await using var document = NewDocument(new SizeI(4000, 3000));
+        canvas.Workspace = document;
+
+        canvas.ApplyView(new CanvasViewState(8.0, new PointD(0, 0)));
+
+        Assert.Empty(PaintForeground(canvas).Fills);
+
+        canvas.ApplyView(new CanvasViewState(12.0, new PointD(0, 0)));
+        var fills = PaintForeground(canvas).Fills;
+
+        // 800 x 600 at 1200 %: document columns 0 to 67 and rows 0 to 50 are in view, so 68 and 51 boundaries.
+        Assert.Equal(68, fills.Count(f => f.W == 1f && f.H > 1f));
+        Assert.Equal(51, fills.Count(f => f.H == 1f && f.W > 1f));
+        Assert.Contains(fills, f => f.X == 12f && f.W == 1f);
+
+        canvas.ViewOptions = () => new ViewSettings { PixelGrid = false };
+
+        Assert.Empty(PaintForeground(canvas).Fills);
+    }
+
+    [Fact]
+    public void TheCanvasViewSettings_RoundTripThroughJson_AndAnOldFileLoadsTheDefaults()
+    {
+        var original = new ViewSettings
+        {
+            Surround = CanvasSurround.Custom,
+            CustomSurroundR = 1,
+            CustomSurroundG = 2,
+            CustomSurroundB = 3,
+            CheckerSize = CheckerSize.Large,
+            PixelGrid = false,
+        };
+
+        Assert.Equal(original, JsonSerializer.Deserialize<ViewSettings>(JsonSerializer.Serialize(original)));
+
+        var old = JsonSerializer.Deserialize<ViewSettings>("""{"RulerUnits":"Pixels","GridVisible":true}""")!;
+
+        Assert.Equal(CanvasSurround.FollowTheme, old.Surround);
+        Assert.Equal(CheckerSize.Medium, old.CheckerSize);
+        Assert.True(old.PixelGrid);
+        Assert.Equal(((byte)0x80, (byte)0x80, (byte)0x80), (old.CustomSurroundR, old.CustomSurroundG, old.CustomSurroundB));
+        Assert.True(old.GridVisible);
+        Assert.Equal(CanvasSurround.FollowTheme, JsonSerializer.Deserialize<ViewSettings>("""{"Surround":"Purple"}""")!.Surround);
+    }
+}
