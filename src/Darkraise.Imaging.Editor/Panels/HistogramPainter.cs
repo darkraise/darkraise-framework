@@ -8,11 +8,11 @@ namespace Darkraise.Imaging.Editor.Panels;
 using Color = Darkraise.Win32UI.Graphics.Color;
 
 /// <summary>
-/// Paints the tonal-distribution graph behind the Curves plot and the Levels sliders (FR-UI-06 v0.7b,
-/// task 11) so a person can see the tones they are about to reshape. Draws the luma channel only — the
-/// same composite tone the Levels "Input black/white/Gamma" sliders and the default Curves channel both
-/// already act on — as one bar per bin, each normalized against the TALLEST bin so the graph fills the
-/// given rect's height regardless of how many pixels the document actually has.
+/// Paints tonal-distribution graphs. <see cref="Paint"/> draws the luma channel behind the Curves plot and the Levels
+/// sliders (FR-UI-06 v0.7b, task 11) so a person can see the tones they are about to reshape — one bar per bin,
+/// normalized against the TALLEST bin so the graph fills the given rect's height regardless of how many pixels the
+/// document actually has. <see cref="PaintRgb"/> draws the panel histogram (spec §6.2): the three channels as screened
+/// areas with the luma as a line.
 ///
 /// <para>Stateless and pure: <see cref="CurveEditorControl"/> and the Properties panel's Levels backdrop
 /// both call this same code, so the two underlays can never drift out of sync with each other.</para>
@@ -53,6 +53,138 @@ internal static class HistogramPainter
             float y = rect.Bottom - height;
             ctx.FillRectangle(x, y, MathF.Max(barWidth, 1f), height, color);
         }
+    }
+
+    private const int Red = 1;
+    private const int Green = 2;
+    private const int Blue = 4;
+
+    // Indexed by channel mask: 1 R, 2 G, 3 R+G, 4 B, 5 R+B, 6 G+B, 7 all three. Each pair and the triple are the
+    // screen of their channels, so the banding below draws what a screen blend of the three areas would.
+    private static readonly Color[] DarkHues =
+    [
+        default,
+        new(0xF0, 0x52, 0x52),
+        new(0x4C, 0xC8, 0x5A),
+        new(0xF2, 0xDC, 0x58),
+        new(0x4A, 0x7C, 0xF2),
+        new(0xF2, 0x66, 0xE6),
+        new(0x56, 0xD8, 0xE8),
+        new(0xEC, 0xEC, 0xEC),
+    ];
+
+    private static readonly Color[] LightHues =
+    [
+        default,
+        new(0xD2, 0x32, 0x32),
+        new(0x2C, 0x9C, 0x3C),
+        new(0xC8, 0xA0, 0x1E),
+        new(0x30, 0x5A, 0xD2),
+        new(0xB0, 0x40, 0xC0),
+        new(0x22, 0xA0, 0xB4),
+        new(0x84, 0x84, 0x84),
+    ];
+
+    /// <summary>
+    /// The panel histogram (spec §6.2). Per bin the channel heights are sorted: the band all three share takes the
+    /// triple's colour, the band two share their pair's, the top band its one channel — the exact result of screening
+    /// the three areas, which <see cref="IDrawingContext"/> cannot blend. All four curves share one scale, the tallest
+    /// bin of any of them.
+    /// </summary>
+    public static void PaintRgb(
+        IDrawingContext ctx,
+        Rectangle rect,
+        ReadOnlySpan<int> red,
+        ReadOnlySpan<int> green,
+        ReadOnlySpan<int> blue,
+        ReadOnlySpan<int> luma,
+        bool preview
+    )
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        if (rect.Width <= 0 || rect.Height <= 0)
+            return;
+        int bins = Math.Min(Math.Min(red.Length, green.Length), Math.Min(blue.Length, luma.Length));
+        if (bins == 0)
+            return;
+        int tallest = Math.Max(Math.Max(Tallest(red), Tallest(green)), Math.Max(Tallest(blue), Tallest(luma)));
+        if (tallest == 0)
+            return;
+
+        float barWidth = (float)rect.Width / bins;
+        for (int i = 0; i < bins; i++)
+        {
+            Span<(float Height, int Channel)> heights =
+            [
+                ((float)red[i] / tallest * rect.Height, Red),
+                ((float)green[i] / tallest * rect.Height, Green),
+                ((float)blue[i] / tallest * rect.Height, Blue),
+            ];
+            heights.Sort((a, b) => a.Height.CompareTo(b.Height));
+            float x = rect.X + (i * barWidth);
+            float w = MathF.Max(barWidth, 1f);
+            Band(ctx, rect, x, w, 0f, heights[0].Height, Red | Green | Blue, preview);
+            Band(ctx, rect, x, w, heights[0].Height, heights[1].Height, heights[1].Channel | heights[2].Channel, preview);
+            Band(ctx, rect, x, w, heights[1].Height, heights[2].Height, heights[2].Channel, preview);
+        }
+
+        LumaLine(ctx, rect, luma[..bins], tallest, barWidth, preview);
+    }
+
+    /// <summary>The colour of the area where the channels in <paramref name="channels"/> (1 R, 2 G, 4 B) overlap.</summary>
+    internal static Color OverlapColor(int channels, bool preview)
+    {
+        var hues = ThemeManager.Theme == AppTheme.Dark ? DarkHues : LightHues;
+        byte alpha = ThemeManager.Theme == AppTheme.Dark ? (preview ? (byte)120 : (byte)210) : (preview ? (byte)100 : (byte)180);
+        return hues[channels].WithAlpha(alpha);
+    }
+
+    private static int Tallest(ReadOnlySpan<int> bins)
+    {
+        int tallest = 0;
+        foreach (int count in bins)
+            if (count > tallest)
+                tallest = count;
+        return tallest;
+    }
+
+    private static void Band(
+        IDrawingContext ctx,
+        Rectangle rect,
+        float x,
+        float w,
+        float from,
+        float to,
+        int channels,
+        bool preview
+    )
+    {
+        if (to - from <= 0f)
+            return;
+        ctx.FillRectangle(x, rect.Bottom - to, w, to - from, OverlapColor(channels, preview));
+    }
+
+    private static void LumaLine(
+        IDrawingContext ctx,
+        Rectangle rect,
+        ReadOnlySpan<int> luma,
+        int tallest,
+        float barWidth,
+        bool preview
+    )
+    {
+        using var path = ctx.CreatePath();
+        for (int i = 0; i < luma.Length; i++)
+        {
+            float x = rect.X + ((i + 0.5f) * barWidth);
+            float y = rect.Bottom - ((float)luma[i] / tallest * rect.Height);
+            if (i == 0)
+                path.MoveTo(x, y);
+            else
+                path.LineTo(x, y);
+        }
+        var ink = ThemeManager.Current.Foreground.WithAlpha(preview ? (byte)110 : (byte)200);
+        ctx.StrokePath(path, ink, 1.5f);
     }
 
     // A preview-quality histogram (HistogramData.IsPreviewQuality) is a fast, lower-precision pass taken

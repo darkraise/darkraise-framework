@@ -106,4 +106,128 @@ public sealed class HistogramPainterTests
         Assert.Equal(exactColor.G, previewColor.G);
         Assert.Equal(exactColor.B, previewColor.B);
     }
+
+    private static int[] Bins(params (int Bin, int Count)[] counts)
+    {
+        var bins = new int[256];
+        foreach (var (bin, count) in counts)
+            bins[bin] = count;
+        return bins;
+    }
+
+    private const int R = 1;
+    private const int G = 2;
+    private const int B = 4;
+
+    [Fact]
+    public void Rgb_ABinWhereAllThreeMeet_IsOneBandInTheSharedColour()
+    {
+        var ctx = new RecordingDrawingContext();
+        var even = Bins((50, 100));
+
+        HistogramPainter.PaintRgb(ctx, Rect, even, even, even, new int[256], preview: false);
+
+        var band = Assert.Single(ctx.Fills, f => Math.Abs(f.X - 50) < 0.01f);
+        Assert.Equal(100d, (double)band.H, precision: 3);
+        Assert.Equal(HistogramPainter.OverlapColor(R | G | B, preview: false), band.Color);
+    }
+
+    [Fact]
+    public void Rgb_StacksTheSharedBandUnderTheTallerChannel()
+    {
+        var ctx = new RecordingDrawingContext();
+
+        HistogramPainter.PaintRgb(ctx, Rect, Bins((10, 100)), Bins((10, 50)), new int[256], new int[256], preview: false);
+
+        var bands = ctx.Fills.Where(f => Math.Abs(f.X - 10) < 0.01f).OrderByDescending(f => f.Y).ToList();
+        Assert.Equal(2, bands.Count);
+        // Bottom band: red and green together, half the height.
+        Assert.Equal(50d, (double)bands[0].H, precision: 3);
+        Assert.Equal(HistogramPainter.OverlapColor(R | G, preview: false), bands[0].Color);
+        // Top band: red alone, from half height to the top.
+        Assert.Equal(50d, (double)bands[1].H, precision: 3);
+        Assert.Equal(0d, (double)bands[1].Y, precision: 3);
+        Assert.Equal(HistogramPainter.OverlapColor(R, preview: false), bands[1].Color);
+    }
+
+    [Fact]
+    public void Rgb_SharesOneScaleAcrossEveryChannel()
+    {
+        var ctx = new RecordingDrawingContext();
+
+        HistogramPainter.PaintRgb(ctx, Rect, Bins((0, 100)), new int[256], Bins((255, 25)), new int[256], preview: false);
+
+        var blue = Assert.Single(ctx.Fills, f => Math.Abs(f.X - 255) < 0.01f);
+        Assert.Equal(25d, (double)blue.H, precision: 3);
+        Assert.Equal(HistogramPainter.OverlapColor(B, preview: false), blue.Color);
+    }
+
+    [Fact]
+    public void Rgb_DrawsTheLumaAsOneLineOverTheAreas()
+    {
+        var ctx = new RecordingDrawingContext();
+
+        HistogramPainter.PaintRgb(
+            ctx,
+            Rect,
+            Bins((10, 100)),
+            Bins((10, 100)),
+            Bins((10, 100)),
+            Bins((10, 100), (20, 50)),
+            preview: false
+        );
+
+        var line = Assert.Single(ctx.Paths);
+        Assert.False(line.Filled);
+        Assert.Equal(256, line.Points.Count);
+        Assert.Equal(0d, (double)line.Points[10].Y, precision: 3); // the tallest luma bin touches the top
+        Assert.Equal(50d, (double)line.Points[20].Y, precision: 3);
+    }
+
+    [Fact]
+    public void Rgb_AnAllZeroHistogramPaintsNothing()
+    {
+        var ctx = new RecordingDrawingContext();
+        var empty = new int[256];
+
+        HistogramPainter.PaintRgb(ctx, Rect, empty, empty, empty, empty, preview: false);
+
+        Assert.Empty(ctx.Fills);
+        Assert.Empty(ctx.Paths);
+    }
+
+    [Fact]
+    public void Rgb_AZeroSizeRectPaintsNothing()
+    {
+        var ctx = new RecordingDrawingContext();
+        var bins = Bins((10, 100));
+
+        HistogramPainter.PaintRgb(ctx, new Rectangle(0, 0, 0, 0), bins, bins, bins, bins, preview: false);
+
+        Assert.Empty(ctx.Fills);
+    }
+
+    [Fact]
+    public void Rgb_APreviewIsTheSameHuesFainter()
+    {
+        foreach (int channels in new[] { R, G, B, R | G, G | B, R | B, R | G | B })
+        {
+            var exact = HistogramPainter.OverlapColor(channels, preview: false);
+            var preview = HistogramPainter.OverlapColor(channels, preview: true);
+            Assert.Equal((exact.R, exact.G, exact.B), (preview.R, preview.G, preview.B));
+            Assert.True(preview.A < exact.A);
+        }
+    }
+
+    [Fact]
+    public void Rgb_ThePairColoursAreTheScreenOfTheirChannels()
+    {
+        var red = HistogramPainter.OverlapColor(R, preview: false);
+        var green = HistogramPainter.OverlapColor(G, preview: false);
+        var yellow = HistogramPainter.OverlapColor(R | G, preview: false);
+
+        Assert.True(red.R > red.G && red.R > red.B);
+        Assert.True(green.G > green.R && green.G > green.B);
+        Assert.True(yellow.R > yellow.B && yellow.G > yellow.B);
+    }
 }
