@@ -1,4 +1,5 @@
 using Darkraise.Imaging.Editor.Canvas;
+using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Primitives;
 using Xunit;
@@ -182,6 +183,92 @@ public sealed class FrameAnalysisDeliveryTests
 
         Assert.Equal(400, payloads.Count);
         Assert.All(payloads, p => Assert.Equal(1, p.DisposeCount));
+    }
+
+    private static readonly TimeSpan RaceTimeout = TimeSpan.FromSeconds(5);
+
+    private sealed class HeldMeasurement : IDisposable
+    {
+        public ManualResetEventSlim Entered { get; } = new();
+        public ManualResetEventSlim Release { get; } = new();
+
+        public Action<IFramePayload> HoldWhen(IFramePayload held) =>
+            payload =>
+            {
+                if (!ReferenceEquals(payload, held))
+                    return;
+                Entered.Set();
+                Release.Wait(RaceTimeout);
+            };
+
+        public void Dispose()
+        {
+            Release.Set();
+            Entered.Dispose();
+            Release.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task AFrameHeldInItsMeasurement_DoesNotDisplaceANewerFrame()
+    {
+        var posted = new System.Collections.Concurrent.ConcurrentQueue<Action>();
+        var source = new FakeFrameSource();
+        var applied = new List<(IFramePayload Payload, FrameAnalysisResult? Analysis)>();
+        var older = Frame(10);
+        var newer = Frame(20);
+        using var hold = new HeldMeasurement();
+        using var pump = new ViewportFramePump(source, (payload, _, analysis) => applied.Add((payload, analysis)), posted.Enqueue)
+        {
+            Analysis = FrameAnalysisRequest.Histogram,
+            MeasuredForTest = hold.HoldWhen(older),
+        };
+
+        var emitting = Task.Run(() => source.Emit(older), TestContext.Current.CancellationToken);
+        Assert.True(hold.Entered.Wait(RaceTimeout, TestContext.Current.CancellationToken));
+        source.Emit(newer);
+        hold.Release.Set();
+        await emitting.WaitAsync(RaceTimeout, TestContext.Current.CancellationToken);
+        while (posted.TryDequeue(out var drain))
+            drain();
+
+        var (payload, analysis) = Assert.Single(applied);
+        Assert.Same(newer, payload);
+        Assert.Equal(20, payload.PixelsBgra[2]);
+        Assert.NotNull(analysis);
+        Assert.Equal(1, analysis.R[20]);
+        Assert.Equal(1, older.DisposeCount);
+        Assert.Equal(1, newer.DisposeCount);
+    }
+
+    [Fact]
+    public async Task AFrameHeldInItsMeasurement_IsDroppedAfterANewerFrameWasShown()
+    {
+        var posted = new System.Collections.Concurrent.ConcurrentQueue<Action>();
+        var source = new FakeFrameSource();
+        var applied = new List<IFramePayload>();
+        var older = Frame(10);
+        var newer = Frame(20);
+        using var hold = new HeldMeasurement();
+        using var pump = new ViewportFramePump(source, (payload, _, _) => applied.Add(payload), posted.Enqueue)
+        {
+            Analysis = FrameAnalysisRequest.Histogram,
+            MeasuredForTest = hold.HoldWhen(older),
+        };
+
+        var emitting = Task.Run(() => source.Emit(older), TestContext.Current.CancellationToken);
+        Assert.True(hold.Entered.Wait(RaceTimeout, TestContext.Current.CancellationToken));
+        source.Emit(newer);
+        while (posted.TryDequeue(out var drain))
+            drain();
+        Assert.Same(newer, Assert.Single(applied));
+
+        hold.Release.Set();
+        await emitting.WaitAsync(RaceTimeout, TestContext.Current.CancellationToken);
+
+        Assert.Empty(posted);
+        Assert.Single(applied);
+        Assert.Equal(1, older.DisposeCount);
     }
 
     // ── The canvas ────────────────────────────────────────────────────────
