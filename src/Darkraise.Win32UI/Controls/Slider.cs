@@ -101,6 +101,47 @@ public class Slider : Control
     private float OriginFraction(double range) =>
         _fillOrigin is { } origin && range > 0 ? (float)((Math.Clamp(origin, Min, Max) - Min) / range) : 0f;
 
+    private IReadOnlyList<GradientStop>? _trackStops;
+    private GradientStop[]? _trackStopArray;
+
+    /// <summary>
+    /// Paints the track as one gradient through these stops (positions 0..1, Min to Max) instead of the rail and the
+    /// accent fill, for a scale whose colours say what the value means (temperature, tint, a tone ramp). Null (the
+    /// default) keeps the rail and the fill.
+    /// </summary>
+    public IReadOnlyList<GradientStop>? TrackStops
+    {
+        get => _trackStops;
+        set
+        {
+            if (ReferenceEquals(_trackStops, value))
+                return;
+            _trackStops = value;
+            _trackStopArray = value is { Count: > 0 } ? [.. value] : null;
+            Invalidate();
+        }
+    }
+
+    private bool _showOriginNotch;
+
+    /// <summary>
+    /// Marks <see cref="FillOrigin"/> on the track with a 1 × 10 px notch, so a two-sided slider shows where neutral
+    /// is even when the thumb is elsewhere. Has no effect while <see cref="FillOrigin"/> is null.
+    /// </summary>
+    public bool ShowOriginNotch
+    {
+        get => _showOriginNotch;
+        set
+        {
+            if (_showOriginNotch == value)
+                return;
+            _showOriginNotch = value;
+            Invalidate();
+        }
+    }
+
+    private const float NotchLength = 10f;
+
     /// <summary>range-pickers.md:44 — vertical is "identical anatomy rotated 90°, fill grows upward";
     /// the axis-parameterized painter and hit-mapper below share the single implementation. Keyboard
     /// stepping is orientation-independent (Up/Right always +Step — the pinned 4.5b table).</summary>
@@ -492,33 +533,48 @@ public class Slider : Control
         var trackLeft = ox + ThumbInset;
         var trackRight = ox + w - ThumbInset;
         var trackWidth = trackRight - trackLeft;
-
         var trackRadius = TrackHeight / 2f;
-        ctx.FillRoundedRect(trackLeft, trackY, trackWidth, TrackHeight, trackRadius, TrackColor);
 
         var range = Max - Min;
         var fraction = range > 0 ? (float)((_value - Min) / range) : 0f;
 
-        // Fill spans origin..thumb (origin = Min unless FillOrigin is set). Round only an end that sits
-        // on the track's own end; the thumb covers the other seam, and a mid-track origin is square.
-        if (trackWidth > 0)
+        if (_trackStopArray is { } stops)
         {
-            var originFraction = OriginFraction(range);
-            var from = MathF.Min(originFraction, fraction);
-            var to = MathF.Max(originFraction, fraction);
-            var fillX = trackLeft + trackWidth * from;
-            var fillW = trackWidth * (to - from);
-            if (fillW > 0)
-                ctx.FillRoundedRectSides(
-                    fillX,
-                    trackY,
-                    fillW,
-                    TrackHeight,
-                    trackRadius,
-                    Tokens.Primary.Base,
-                    roundLeft: from <= 0f,
-                    roundRight: to >= 1f && _fillOrigin is not null
-                );
+            // The gradient IS the track's meaning, so it replaces both the rail and the accent fill.
+            ctx.FillRoundedRectGradient(
+                trackLeft,
+                trackY,
+                trackWidth,
+                TrackHeight,
+                new CornerRadius(trackRadius),
+                new LinearGradient((0f, 0.5f), (1f, 0.5f), stops)
+            );
+        }
+        else
+        {
+            ctx.FillRoundedRect(trackLeft, trackY, trackWidth, TrackHeight, trackRadius, TrackColor);
+
+            // Fill spans origin..thumb (origin = Min unless FillOrigin is set). Round only an end that sits
+            // on the track's own end; the thumb covers the other seam, and a mid-track origin is square.
+            if (trackWidth > 0)
+            {
+                var originFraction = OriginFraction(range);
+                var from = MathF.Min(originFraction, fraction);
+                var to = MathF.Max(originFraction, fraction);
+                var fillX = trackLeft + trackWidth * from;
+                var fillW = trackWidth * (to - from);
+                if (fillW > 0)
+                    ctx.FillRoundedRectSides(
+                        fillX,
+                        trackY,
+                        fillW,
+                        TrackHeight,
+                        trackRadius,
+                        Tokens.Primary.Base,
+                        roundLeft: from <= 0f,
+                        roundRight: to >= 1f && _fillOrigin is not null
+                    );
+            }
         }
 
         if (ShowStepDots)
@@ -526,6 +582,15 @@ public class Slider : Control
 
         if (ShowTicks || ShowTickLabels)
             PaintRulerHorizontal(ctx, trackLeft, trackWidth, trackY);
+
+        if (_showOriginNotch && _fillOrigin is not null && trackWidth > 0)
+            ctx.FillRectangle(
+                MathF.Round(trackLeft + trackWidth * OriginFraction(range)),
+                MathF.Round(oy + (h - NotchLength) / 2f),
+                1f,
+                NotchLength,
+                Tokens.BorderHover
+            );
 
         var thumbCenterX = trackLeft + (trackWidth > 0 ? trackWidth * fraction : 0f);
         var thumbCenterY = oy + h / 2f;
@@ -541,31 +606,46 @@ public class Slider : Control
         var trackTop = oy + ThumbInset;
         var trackBottom = oy + h - ThumbInset;
         var trackLength = trackBottom - trackTop;
-
         var trackRadius = TrackHeight / 2f;
-        ctx.FillRoundedRect(trackX, trackTop, TrackHeight, trackLength, trackRadius, TrackColor);
 
         var range = Max - Min;
         var fraction = range > 0 ? (float)((_value - Min) / range) : 0f;
 
-        // Fill spans origin..thumb, measured up from the bottom (bottom = Min).
-        if (trackLength > 0)
+        if (_trackStopArray is { } stops)
         {
-            var originFraction = OriginFraction(range);
-            var from = MathF.Min(originFraction, fraction);
-            var to = MathF.Max(originFraction, fraction);
-            var fillH = trackLength * (to - from);
-            if (fillH > 0)
-                ctx.FillRoundedRectTopBottom(
-                    trackX,
-                    trackBottom - trackLength * to,
-                    TrackHeight,
-                    fillH,
-                    trackRadius,
-                    Tokens.Primary.Base,
-                    roundTop: to >= 1f && _fillOrigin is not null,
-                    roundBottom: from <= 0f
-                );
+            // Bottom is Min, so the gradient runs upward.
+            ctx.FillRoundedRectGradient(
+                trackX,
+                trackTop,
+                TrackHeight,
+                trackLength,
+                new CornerRadius(trackRadius),
+                new LinearGradient((0.5f, 1f), (0.5f, 0f), stops)
+            );
+        }
+        else
+        {
+            ctx.FillRoundedRect(trackX, trackTop, TrackHeight, trackLength, trackRadius, TrackColor);
+
+            // Fill spans origin..thumb, measured up from the bottom (bottom = Min).
+            if (trackLength > 0)
+            {
+                var originFraction = OriginFraction(range);
+                var from = MathF.Min(originFraction, fraction);
+                var to = MathF.Max(originFraction, fraction);
+                var fillH = trackLength * (to - from);
+                if (fillH > 0)
+                    ctx.FillRoundedRectTopBottom(
+                        trackX,
+                        trackBottom - trackLength * to,
+                        TrackHeight,
+                        fillH,
+                        trackRadius,
+                        Tokens.Primary.Base,
+                        roundTop: to >= 1f && _fillOrigin is not null,
+                        roundBottom: from <= 0f
+                    );
+            }
         }
 
         if (ShowStepDots)
@@ -573,6 +653,15 @@ public class Slider : Control
 
         if (ShowTicks || ShowTickLabels)
             PaintRulerVertical(ctx, trackX, trackBottom, trackLength);
+
+        if (_showOriginNotch && _fillOrigin is not null && trackLength > 0)
+            ctx.FillRectangle(
+                MathF.Round(ox + (w - NotchLength) / 2f),
+                MathF.Round(trackBottom - trackLength * OriginFraction(range)),
+                NotchLength,
+                1f,
+                Tokens.BorderHover
+            );
 
         var thumbCenterY = trackBottom - (trackLength > 0 ? trackLength * fraction : 0f);
         var thumbCenterX = ox + w / 2f;
