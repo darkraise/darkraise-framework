@@ -268,6 +268,7 @@ public sealed class DevelopParametersTests
                 Hsl = new HslSettings { Green = new HslBand { Hue = 5 } },
                 Detail = new DetailSettings { Sharpening = new SharpeningSettings { Amount = 10 } },
                 Effects = new EffectsSettings { Vignette = new VignetteSettings { Amount = -10 } },
+                DisabledSections = DevelopSections.Tone,
             },
             DevelopJsonContext.Default.DevelopParameters
         );
@@ -448,25 +449,90 @@ public sealed class DevelopParametersTests
         Assert.Throws<DevelopParameterException>(p.Validate);
     }
 
-    [Fact]
-    public async Task ASwitchedOffSection_IsNotOnTheWireYet()
+    [Theory]
+    [InlineData(DevelopSections.WhiteBalance, "WhiteBalance")]
+    [InlineData(DevelopSections.Tone, "Tone")]
+    [InlineData(DevelopSections.Presence, "Presence")]
+    [InlineData(DevelopSections.ToneCurve, "ToneCurve")]
+    [InlineData(DevelopSections.Hsl, "Hsl")]
+    [InlineData(DevelopSections.Detail, "Detail")]
+    [InlineData(DevelopSections.Effects, "Effects")]
+    public async Task ASwitchedOffSection_IsOnTheWire_AndNothingElseMoves(DevelopSections section, string name)
     {
-        var on = DevelopParameters.Defaults with { Presence = new PresenceSettings { Vibrance = 20 } };
-        var off = on with { DisabledSections = DevelopSections.Tone };
+        var on = MovedSection(section);
+        var off = on with { DisabledSections = section };
 
-        Assert.Equal(await SavedParametersJsonAsync(on), await SavedParametersJsonAsync(off));
+        var onMembers = Members(await SavedParametersJsonAsync(on));
+        var offMembers = Members(await SavedParametersJsonAsync(off));
+
+        Assert.Equal($"\"{name}\"", offMembers["disabledSections"]);
+        Assert.False(onMembers.ContainsKey("disabledSections"));
+        offMembers.Remove("disabledSections");
+        Assert.Equal(onMembers, offMembers);
+    }
+
+    /// <summary>The wire "isIdentity" says whether the STORED values are all at their defaults, not whether
+    /// the switches make the render a passthrough. A build that predates the switches ignores
+    /// "disabledSections" and renders the stored values live, so a true here on a file that stores a moved
+    /// section would describe that build's render wrongly. No reader consumes the member (it is get-only
+    /// and recomputed on read), which is why this is a statement about the file and not a behavior.</summary>
+    [Theory]
+    [InlineData(DevelopSections.WhiteBalance)]
+    [InlineData(DevelopSections.Tone)]
+    [InlineData(DevelopSections.Presence)]
+    [InlineData(DevelopSections.ToneCurve)]
+    [InlineData(DevelopSections.Hsl)]
+    [InlineData(DevelopSections.Detail)]
+    [InlineData(DevelopSections.Effects)]
+    public async Task TheWireIsIdentity_DescribesTheStoredValues_NotTheSwitches(DevelopSections section)
+    {
+        var moved = MovedSection(section);
+        var off = moved with { DisabledSections = section };
+        var untouchedButSwitchedOff = DevelopParameters.Defaults with { DisabledSections = section };
+
+        Assert.True(off.IsIdentity);
+        Assert.Equal("false", Members(await SavedParametersJsonAsync(off))["isIdentity"]);
+        Assert.Equal("false", Members(await SavedParametersJsonAsync(moved))["isIdentity"]);
+        Assert.Equal(
+            "true",
+            Members(JsonSerializer.Serialize(untouchedButSwitchedOff, DevelopJsonContext.Default.DevelopParameters))["isIdentity"]
+        );
+    }
+
+    private static Dictionary<string, string> Members(string objectJson)
+    {
+        using var doc = JsonDocument.Parse(objectJson);
+        return doc.RootElement.EnumerateObject().ToDictionary(m => m.Name, m => m.Value.GetRawText());
     }
 
     [Fact]
-    public void ParametersWrittenBeforeTheMemberExisted_ReadWithNothingSwitchedOff()
+    public void ParametersWrittenBeforeTheMemberExisted_ReadWithNothingSwitchedOff_AndWriteBackUnchanged()
     {
         const string older =
-            """{"whiteBalance":{"mode":"AsShot","temperatureK":6500,"tint":0},"tone":{"exposureEv":1},"isIdentity":false}""";
+            """{"whiteBalance":{"mode":"AsShot","temperatureK":6500,"tint":0},"tone":{"exposureEv":1,"contrast":0,"highlights":0,"shadows":0,"whites":0,"blacks":0},"isIdentity":false}""";
 
         var read = JsonSerializer.Deserialize(older, DevelopJsonContext.Default.DevelopParameters)!;
 
         Assert.Equal(DevelopSections.None, read.DisabledSections);
         Assert.Equal(1, read.Tone.ExposureEv);
+        Assert.Equal(older, JsonSerializer.Serialize(read, DevelopJsonContext.Default.DevelopParameters));
+    }
+
+    [Fact]
+    public void EveryCombinationOfSwitches_RoundTripsThroughJson()
+    {
+        var moved = DevelopParameters.Defaults with { Tone = new ToneSettings { ExposureEv = 1 } };
+
+        for (int bits = 0; bits <= (int)AllSections; bits++)
+        {
+            var p = moved with { DisabledSections = (DevelopSections)bits };
+
+            string json = JsonSerializer.Serialize(p, DevelopJsonContext.Default.DevelopParameters);
+            var back = JsonSerializer.Deserialize(json, DevelopJsonContext.Default.DevelopParameters);
+
+            Assert.Equal(p, back);
+            Assert.Equal(bits != 0, json.Contains("disabledSections", StringComparison.Ordinal));
+        }
     }
 
     private static async Task<string> SavedParametersJsonAsync(DevelopParameters parameters)
@@ -496,5 +562,153 @@ public sealed class DevelopParametersTests
             """{"whiteBalance":{"mode":"AsShot","temperatureK":6500,"tint":0},"tone":{"exposureEv":-0.75,"contrast":0,"highlights":0,"shadows":0,"whites":0,"blacks":0},"presence":{"vibrance":20,"saturation":0},"isIdentity":false}""",
             written
         );
+    }
+
+    [Fact]
+    public void NoSwitchedOffSection_WritesNoMember()
+    {
+        var p = DevelopParameters.Defaults with { Tone = new ToneSettings { ExposureEv = 1 } };
+
+        string json = JsonSerializer.Serialize(p, DevelopJsonContext.Default.DevelopParameters);
+
+        Assert.DoesNotContain("disabledSections", json, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("tone", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SwitchedOffSections_RoundTripThroughJsonAsNames()
+    {
+        var p = DevelopParameters.Defaults with
+        {
+            Tone = new ToneSettings { ExposureEv = 1 },
+            DisabledSections = DevelopSections.Tone | DevelopSections.Hsl,
+        };
+
+        string json = JsonSerializer.Serialize(p, DevelopJsonContext.Default.DevelopParameters);
+        var back = JsonSerializer.Deserialize(json, DevelopJsonContext.Default.DevelopParameters);
+
+        Assert.Equal(p, back);
+        using var doc = JsonDocument.Parse(json);
+        Assert.Equal(JsonValueKind.String, doc.RootElement.GetProperty("disabledSections").ValueKind);
+    }
+
+    [Fact]
+    public void AParametersPayloadWithoutTheMember_ReadsAsNothingSwitchedOff()
+    {
+        string json = JsonSerializer.Serialize(
+            DevelopParameters.Defaults with
+            {
+                Tone = new ToneSettings { ExposureEv = 1 },
+            },
+            DevelopJsonContext.Default.DevelopParameters
+        );
+
+        var back = JsonSerializer.Deserialize(json, DevelopJsonContext.Default.DevelopParameters)!;
+
+        Assert.Equal(DevelopSections.None, back.DisabledSections);
+    }
+
+    private static DevelopParameters Styled =>
+        DevelopParameters.Defaults with
+        {
+            Tone = new ToneSettings { ExposureEv = 0.5, Contrast = 20 },
+            Presence = new PresenceSettings { Vibrance = 15 },
+            ToneCurve = new ToneCurveSettings { Lights = 30 },
+            Hsl = new HslSettings { Blue = new HslBand { Saturation = -40 } },
+        };
+
+    private static async Task<string> SavedParametersTextAsync(string path)
+    {
+        string section =
+            await DevelopTestHarness.ReadManifestDevelopAsync(path)
+            ?? throw new InvalidOperationException("no develop section was written");
+        using var doc = JsonDocument.Parse(section);
+        return doc.RootElement.GetProperty("parameters").GetRawText();
+    }
+
+    /// <summary>Spec §7.2 and the plan's global constraint: a file with no section switched off re-saves
+    /// byte for byte. The first save is the existing-schema file; reopening it gives the document the
+    /// stored section the splice reads, so the second save goes through the same path a real reopen
+    /// does.</summary>
+    [Fact]
+    public async Task AnExistingSchemaFile_ResavesItsParametersByteForByte()
+    {
+        using var h = DevelopTestHarness.SingleLayerDocument(256, 256);
+        await h.CommitDevelopAsync(Styled);
+        string first = h.TempDfpPath();
+        await h.SaveAsync(first);
+
+        var reopened = await h.OpenAsync(first);
+        string second = h.TempDfpPath();
+        await h.SaveAsync(reopened, second);
+
+        string before = await SavedParametersTextAsync(first);
+        Assert.DoesNotContain("disabledSections", before, StringComparison.Ordinal);
+        Assert.Equal(before, await SavedParametersTextAsync(second));
+        Assert.Equal(DevelopSections.None, reopened.CurrentRevision.Develop!.Parameters.DisabledSections);
+    }
+
+    [Theory]
+    [InlineData(DevelopSections.WhiteBalance)]
+    [InlineData(DevelopSections.Tone)]
+    [InlineData(DevelopSections.Presence)]
+    [InlineData(DevelopSections.ToneCurve)]
+    [InlineData(DevelopSections.Hsl)]
+    [InlineData(DevelopSections.Detail)]
+    [InlineData(DevelopSections.Effects)]
+    public async Task ASwitchedOffSection_SurvivesASaveAndOpen(DevelopSections section)
+    {
+        var off = Styled with { DisabledSections = section | DevelopSections.Tone | DevelopSections.Hsl };
+        using var h = DevelopTestHarness.SingleLayerDocument(256, 256);
+        await h.CommitDevelopAsync(off);
+        string path = h.TempDfpPath();
+        await h.SaveAsync(path);
+
+        var reopened = await h.OpenAsync(path);
+
+        Assert.Equal(off, reopened.CurrentRevision.Develop!.Parameters);
+    }
+
+    /// <summary>What the allowlist entry is for: after a reopen, switching every section back on must
+    /// reach the file instead of being spliced back from the stored section.</summary>
+    [Theory]
+    [InlineData(DevelopSections.WhiteBalance)]
+    [InlineData(DevelopSections.Tone)]
+    [InlineData(DevelopSections.Presence)]
+    [InlineData(DevelopSections.ToneCurve)]
+    [InlineData(DevelopSections.Hsl)]
+    [InlineData(DevelopSections.Detail)]
+    [InlineData(DevelopSections.Effects)]
+    public async Task SwitchingEverySectionBackOnAfterAReopen_RemovesTheMember(DevelopSections section)
+    {
+        using var h = DevelopTestHarness.SingleLayerDocument(256, 256);
+        await h.CommitDevelopAsync(Styled with { DisabledSections = section });
+        string first = h.TempDfpPath();
+        await h.SaveAsync(first);
+        Assert.Contains("disabledSections", await SavedParametersTextAsync(first), StringComparison.Ordinal);
+
+        var reopened = await h.OpenAsync(first);
+        await DevelopTestHarness.CommitDevelopOnAsync(reopened, Styled);
+        string second = h.TempDfpPath();
+        await h.SaveAsync(reopened, second);
+
+        Assert.DoesNotContain("disabledSections", await SavedParametersTextAsync(second), StringComparison.Ordinal);
+        var again = await h.OpenAsync(second);
+        Assert.Equal(DevelopSections.None, again.CurrentRevision.Develop!.Parameters.DisabledSections);
+    }
+
+    [Fact]
+    public async Task ReopeningASwitchedFile_AndSavingUntouched_KeepsItsParametersByteForByte()
+    {
+        using var h = DevelopTestHarness.SingleLayerDocument(256, 256);
+        await h.CommitDevelopAsync(Styled with { DisabledSections = DevelopSections.Tone | DevelopSections.Effects });
+        string first = h.TempDfpPath();
+        await h.SaveAsync(first);
+
+        var reopened = await h.OpenAsync(first);
+        string second = h.TempDfpPath();
+        await h.SaveAsync(reopened, second);
+
+        Assert.Equal(await SavedParametersTextAsync(first), await SavedParametersTextAsync(second));
     }
 }
