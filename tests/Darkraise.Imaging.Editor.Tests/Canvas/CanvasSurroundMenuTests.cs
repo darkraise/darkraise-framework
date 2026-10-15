@@ -119,6 +119,28 @@ public sealed class CanvasSurroundMenuTests
     }
 
     [Fact]
+    public async Task AStrandedSurroundPress_DoesNotEatTheNextRightReleaseOnTheDocument()
+    {
+        using var canvas = new CanvasControl(post: _ => { }) { Width = 800, Height = 600 };
+        int opened = 0;
+        canvas.SurroundMenu = () => opened++;
+
+        await using var document = new EditorDocument(
+            new FakeDocumentSurface { CanvasSize = new SizeI(400, 300) },
+            "photo.jpg",
+            post: action => action()
+        );
+        canvas.Workspace = document;
+        canvas.ApplyView(new CanvasViewState(1.0, new PointD(-200, -150)));
+
+        canvas.HandleMouseDown(MouseButton.Right, 10, 10);
+        canvas.HandleMouseDown(MouseButton.Right, 400, 300);
+        canvas.HandleMouseUp(MouseButton.Right, 400, 300);
+
+        Assert.Equal(0, opened);
+    }
+
+    [Fact]
     public async Task TheWorkspace_PaintsTheCanvasFromTheHostsViewSettings_AndGivesItTheMenu()
     {
         await using var h = new EditorTestHost();
