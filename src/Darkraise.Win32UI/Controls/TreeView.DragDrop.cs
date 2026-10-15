@@ -32,6 +32,41 @@ public partial class TreeView
     /// <summary>Raised on a valid, non-vetoed drop. The handler performs the move (e.g. <see cref="MoveNode"/>).</summary>
     public event Action<TreeDragEventArgs>? NodeDropped;
 
+    /// <summary>True from the moment a press travels past the drag threshold until the drop or cancel.</summary>
+    protected bool IsDraggingNodes => _dragging;
+
+    /// <summary>The nodes the drag carries; empty while there is no drag.</summary>
+    protected IReadOnlyList<TreeNode> DraggedNodes => _dragNodes;
+
+    /// <summary>Where a drop would land and how, or null while there is no drag or the pointer is off every row.</summary>
+    protected (TreeNode Target, TreeDropPosition Position)? PendingDrop =>
+        _dragging && _dropTarget is { } target ? (target, _dropPos) : null;
+
+    /// <summary>The pointer's last position, in this control's coordinates.</summary>
+    protected (int X, int Y) PointerPosition => (_mouseX, _mouseY);
+
+    /// <summary>
+    /// Where <paramref name="node"/>'s row is painted inside <paramref name="contentArea"/>, less the scrollbar strip
+    /// when it shows, or null when the node is not in the flattened list (collapsed away or not in the tree).
+    /// </summary>
+    protected Rectangle? RowBounds(TreeNode node, Rectangle contentArea)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        int index = IndexOfFlat(node);
+        if (index < 0)
+            return null;
+        var itemHeight = ItemHeight;
+        int top = contentArea.Y + _reveal.RowTop(index, itemHeight) - _scroller.Offset;
+        int reserve = VisualContentHeight > contentArea.Height ? ScrollbarPainter.StripWidth : 0;
+        return new Rectangle(contentArea.X, top, contentArea.Width - reserve, itemHeight);
+    }
+
+    /// <summary>
+    /// Paints where the pending drop lands, in the foreground pass. The default is a 2 px accent line between rows,
+    /// or a 2 px outline round a row being dropped into.
+    /// </summary>
+    protected virtual void PaintDropIndicator(IDrawingContext ctx, Rectangle contentArea) => DrawDropIndicator(ctx, contentArea);
+
     /// <summary>Arm a potential drag from a node press; the drag begins once the pointer passes the threshold.</summary>
     private void ArmDrag(TreeNode node, int x, int y)
     {
