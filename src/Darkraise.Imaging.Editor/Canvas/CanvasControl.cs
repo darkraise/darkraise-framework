@@ -692,6 +692,12 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     private bool _guideDragging;
 
     /// <summary>
+    /// The pointer in viewport-local DIPs, or null once it has left. The readout plate sits beside it, so it
+    /// is tracked here rather than asked of a tool: a tool knows document points, not where the cursor is.
+    /// </summary>
+    private PointD? _pointer;
+
+    /// <summary>
     /// FR-SEL-06's hide-extras toggle, driven by Ctrl+H. Suppresses the marching-ants DRAWING only —
     /// the selection itself is document state this control never touches, which is what makes "Ctrl+H
     /// hides them while the selection stays active" true rather than merely intended.
@@ -823,6 +829,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     {
         x = ToViewportX(x, press: true);
         SyncInput();
+        _pointer = new PointD(x, y);
         // Focus follows the click so the Space key-up lands here rather than on the menu bar.
         TakeFocus();
         _surroundMenuArmed = false;
@@ -844,6 +851,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     {
         x = ToViewportX(x);
         SyncInput();
+        _pointer = new PointD(x, y);
         if (_dividerDragging)
         {
             CompareDivider = CompareGeometry.FractionAt(x * DpiScale);
@@ -957,15 +965,17 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     {
         _dividerHover = false;
         _hoverLocal = null;
+        _pointer = null;
         SetHover(null);
         if (Driver is not { } tool)
             return;
         bool hadOverlay = tool.PaintsOverlay;
+        bool hadReadout = tool.Readout is not null;
         tool.PointerLeave();
         // The counterpart of Apply's ToolPointerMove gate: an overlay that was showing has to be told
         // to repaint gone, or the last-drawn ring would survive on screen until an unrelated repaint.
         // The before-state is read too, so a leave that clears the overlay still repaints it away.
-        if (hadOverlay || tool.PaintsOverlay)
+        if (hadOverlay || hadReadout || tool.PaintsOverlay)
             InvalidateOverlay();
     }
 
@@ -1156,6 +1166,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         if (Driver is { } tool)
         {
             bool hadOverlay = tool.PaintsOverlay;
+            bool hadReadout = tool.Readout is not null;
             if ((outcome.Effect & CanvasInputEffect.ToolPointerDown) != 0)
             {
                 _pressRefused = RefusePointerDown?.Invoke(tool.Id) ?? false;
@@ -1170,7 +1181,9 @@ public sealed partial class CanvasControl : Control, IFrameTickable
                 // whose overlay tracks the pointer needs this to avoid freezing at the point it entered
                 // at — but a canvas with no tool, or one with no overlay (Move, Hand, Zoom), must not
                 // start repainting on every motion event just because a pointer moved past it.
-                if (tool.PaintsOverlay)
+                // A readout follows the pointer too, and a tool can offer one with no overlay at all (Move,
+                // Shapes), so either one earns the per-move repaint.
+                if (tool.PaintsOverlay || tool.Readout is not null)
                     InvalidateOverlay();
             }
             if ((outcome.Effect & CanvasInputEffect.ToolPointerUp) != 0)
@@ -1193,7 +1206,11 @@ public sealed partial class CanvasControl : Control, IFrameTickable
             // Invalidate calls; the redundancy is deliberate. This fires only at a gesture boundary or
             // an overlay flip, never per move — hover repainting stays gated exactly as above.
             bool gestureEnded = (outcome.Effect & CanvasInputEffect.ToolPointerUp) != 0;
-            if ((hadOverlay && !tool.PaintsOverlay) || (gestureEnded && tool.PaintsOverlay))
+            if (
+                (hadOverlay && !tool.PaintsOverlay)
+                || (gestureEnded && tool.PaintsOverlay)
+                || (hadReadout && tool.Readout is null)
+            )
                 InvalidateOverlay();
         }
 
@@ -1627,6 +1644,9 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         if (guides)
             PaintGuides(ctx);
         Driver?.PaintOverlay(ctx, CurrentView, DpiScale);
+        // After the tool's own chrome, so a ring or a frame never hides the numbers describing it.
+        if (Driver?.Readout is { } readout && _pointer is { } pointer)
+            ReadoutPlate.Paint(ctx, readout, pointer, new SizeD(viewport.Width, viewport.Height));
         // Painted last, over everything above: the badge is the one overlay that must never be hidden
         // by another, since it exists to correct what the picture itself is claiming.
         if (badge is { } caption)
