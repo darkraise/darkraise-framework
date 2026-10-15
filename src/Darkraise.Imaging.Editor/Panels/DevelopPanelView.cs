@@ -61,17 +61,13 @@ public static class DevelopPanelView
     private const string CameraProfileComboName = "CameraProfile";
     private const string WhiteBalanceModeComboName = "WhiteBalanceMode";
 
-    /// <summary>The Presets group's caption, and the <see cref="Control.Name"/> its list and hint line
+    /// <summary>The Presets group's caption, and the <see cref="Control.Name"/> its grid and hint line
     /// carry so each can be found without depending on where in the column it sits.</summary>
     private const string PresetsCaption = "Presets";
-    private const string PresetListName = "PresetList";
+    private const string PresetGridName = "PresetGrid";
     private const string PresetNoticeName = "PresetNotice";
     private const string PresetEmptyName = "PresetEmpty";
     internal const string PresetEmptyText = "No presets yet.";
-
-    /// <summary>Tall enough to read as a list rather than a sliver on a profile with no presets in it:
-    /// an unsized <see cref="ListBox"/> measures its own (possibly zero) rows.</summary>
-    private const int PresetListHeight = 132;
 
     internal const string SaveCurrentAsText = "Save current as…";
     internal const string RenamePresetText = "Rename…";
@@ -487,7 +483,6 @@ public static class DevelopPanelView
     internal static ComboBox HslModeComboForTest(Panel host) =>
         Descendants<ComboBox>(host).Single(c => c.Name == HslModeComboName);
 
-    /// <summary>The Presets group's row list.</summary>
     /// <summary>The capture tick-boxes as "Save current as…" would offer them, with their starting
     /// checked state. Exposed so a test can pin that Exposure is offered and starts CLEARED without
     /// driving a modal dialog, which the headless suite has no message loop for.</summary>
@@ -498,7 +493,13 @@ public static class DevelopPanelView
                 .Select(g => (g.Label, g.Group, !ClearedByDefault.HasFlag(g.Group))),
         ];
 
-    internal static ListBox PresetListForTest(Panel host) => Descendants<ListBox>(host).Single(l => l.Name == PresetListName);
+    internal static WrapPanel PresetGridForTest(Panel host) => Descendants<WrapPanel>(host).Single(w => w.Name == PresetGridName);
+
+    internal static IReadOnlyList<PresetThumbnailTile> PresetTilesForTest(Panel host) =>
+        [.. Descendants<PresetThumbnailTile>(PresetGridForTest(host))];
+
+    /// <summary>The thumbnails the grid is loading, for tests; a completed task once they are in.</summary>
+    internal static Task PresetThumbnailsForTest(IDisposable attachment) => ((Attachment)attachment).ThumbnailsLoading;
 
     /// <summary>The Presets group's hint line. Present whether or not it has anything to say — a hidden
     /// label is how "nothing to say" is rendered, so a test can assert on both states.</summary>
@@ -593,7 +594,9 @@ public static class DevelopPanelView
         private readonly DevelopPanelViewModel _model;
         private readonly DevelopPresetsViewModel _presets;
         private readonly StackPanel _root;
-        private readonly ListBox _presetList;
+        private readonly WrapPanel _presetGrid;
+        private readonly List<PresetThumbnailTile> _presetTiles = [];
+        private CancellationTokenSource? _thumbnailCts;
         private readonly Label _presetEmpty;
         private readonly Label _presetNotice;
         private readonly PropertyChangedEventHandler _onModelChanged;
@@ -618,6 +621,8 @@ public static class DevelopPanelView
         private bool _isRefreshing;
         private bool _disposed;
 
+        internal Task ThumbnailsLoading { get; private set; } = Task.CompletedTask;
+
         public Attachment(
             Panel host,
             DevelopPanelViewModel model,
@@ -637,9 +642,15 @@ public static class DevelopPanelView
             // belongs before the individual parameters it moves. Built here rather than as a Sections[]
             // entry because that table describes rows of sliders and nothing else.
             _root.Add(Caption(PresetsCaption));
-            _presetList = BuildPresetList();
-            _root.Add(_presetList);
-            // In place of the list while it has no rows: an empty list box reads as a blank panel rather
+            // Three across the default column (spec 6.5): 76 px tiles and the small gap fill 280 px.
+            _presetGrid = new WrapPanel
+            {
+                Name = PresetGridName,
+                HSpacing = ThemeManager.Current.SpacingSm,
+                VSpacing = ThemeManager.Current.SpacingSm,
+            };
+            _root.Add(_presetGrid);
+            // In place of the grid while it has no tiles: an empty grid reads as a blank panel rather
             // than as nothing saved yet.
             _presetEmpty = new Label
             {
@@ -738,6 +749,9 @@ public static class DevelopPanelView
             if (_disposed)
                 return;
             _disposed = true;
+            _thumbnailCts?.Cancel();
+            _thumbnailCts?.Dispose();
+            _thumbnailCts = null;
             _model.PropertyChanged -= _onModelChanged;
             _presets.PropertyChanged -= _onPresetsChanged;
             // A press still showing a Sharpening preview as the panel goes away has no subscriber left to end it.
@@ -751,41 +765,64 @@ public static class DevelopPanelView
         }
 
         /// <summary>
-        /// The row list. <see cref="ListBox.HoveredIndexChanged"/> is the ONE hover seam: the framework
-        /// collapses the pointer leaving the control, moving past the last row and moving onto the
-        /// scrollbar onto a single <c>-1</c>, so this view needs no leave path of its own and cannot
-        /// leave a preview standing by missing one of the three.
+        /// One preset's tile. Hover previews and leaving restores, as the list's rows did; a click applies;
+        /// the row menu is the tile's <see cref="Control.ContextMenu"/>, which a right-click opens and Shift+F10
+        /// reaches from the keyboard. Every handler is guarded on <see cref="_disposed"/>: a tile still under
+        /// the pointer as the panel goes must not post into a session the person has left.
         /// </summary>
-        private ListBox BuildPresetList()
+        private PresetThumbnailTile BuildPresetTile(int index)
         {
-            var list = new ListBox
+            var tile = new PresetThumbnailTile
             {
-                Name = PresetListName,
-                SelectionMode = ListSelectionMode.One,
-                ActivateOnClick = true,
-                Height = PresetListHeight,
+                Caption = _presets.Presets[index].Name,
+                Width = EditorMetrics.PresetTileLargeW,
+                ContextMenu = BuildPresetMenu(index),
             };
-
-            void OnHovered(int index)
+            tile.MouseEntered += () =>
             {
-                if (index < 0)
-                    _presets.HoverLeave();
-                else
+                if (!_disposed)
                     _presets.HoverEnter(index);
-            }
-
-            void OnActivated(int index) => _presets.Apply(index);
-
-            list.HoveredIndexChanged += OnHovered;
-            list.ItemActivated += OnActivated;
-            list.ItemContextMenu = BuildPresetMenu;
-            _unsubscribe.Add(() =>
+            };
+            tile.MouseExited += () =>
             {
-                list.HoveredIndexChanged -= OnHovered;
-                list.ItemActivated -= OnActivated;
-                list.ItemContextMenu = null;
-            });
-            return list;
+                if (!_disposed)
+                    _presets.HoverLeave();
+            };
+            tile.Click += () =>
+            {
+                if (!_disposed)
+                    _presets.Apply(index);
+            };
+            tile.RightClicked += () =>
+            {
+                if (!_disposed)
+                    tile.ContextMenu?.ShowAtControl(tile);
+            };
+            return tile;
+        }
+
+        private async Task LoadThumbnailsAsync(PresetThumbnailTile[] tiles, CancellationToken ct)
+        {
+            for (int i = 0; i < tiles.Length; i++)
+            {
+                try
+                {
+                    var picture = await _presets.ThumbnailAsync(i, EditorMetrics.PresetThumbRender, ct).ConfigureAwait(true);
+                    if (ct.IsCancellationRequested)
+                        return;
+                    tiles[i].Thumbnail = picture;
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    // The grid was rebuilt or the panel went away; these pictures belong to nobody now.
+                    return;
+                }
+                catch (Exception)
+                {
+                    // ThumbnailAsync is expression-bodied, so a throw from building the request surfaces at
+                    // the call, not the await. That tile stays blank and the others still load.
+                }
+            }
         }
 
         private ContextMenu? BuildPresetMenu(int index)
@@ -873,18 +910,28 @@ public static class DevelopPanelView
 
         private void RefreshPresets()
         {
-            _presetList.Items.Clear();
-            foreach (var preset in _presets.Presets)
-                _presetList.Items.Add(preset.Name);
-            _presetList.RefreshItems();
-            bool anyPreset = _presetList.Items.Count > 0;
-            _presetList.Visible = anyPreset;
+            _thumbnailCts?.Cancel();
+            _thumbnailCts?.Dispose();
+            _thumbnailCts = new CancellationTokenSource();
+            foreach (var old in _presetGrid.Children.ToList())
+                _presetGrid.Remove(old);
+            _presetTiles.Clear();
+            for (int i = 0; i < _presets.Presets.Count; i++)
+            {
+                var tile = BuildPresetTile(i);
+                _presetGrid.Add(tile);
+                _presetTiles.Add(tile);
+            }
+            bool anyPreset = _presetTiles.Count > 0;
+            _presetGrid.Visible = anyPreset;
             _presetEmpty.Visible = !anyPreset;
 
             // Hidden rather than blank when there is nothing to say: an empty line still takes the
             // group's gap, which reads as a missing message rather than as no message.
             _presetNotice.Text = _presets.Notice ?? "";
             _presetNotice.Visible = _presets.Notice is not null;
+
+            ThumbnailsLoading = LoadThumbnailsAsync([.. _presetTiles], _thumbnailCts.Token);
         }
 
         private ControlRowGroup BuildRows(SliderField[] fields)
