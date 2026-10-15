@@ -5,8 +5,8 @@ namespace Darkraise.Imaging.Editor.Testing.Fakes;
 using Color = Darkraise.Win32UI.Graphics.Color;
 
 /// <summary>
-/// An <see cref="IDrawingContext"/> that records every <see cref="FillRectangle"/>, <see cref="DrawRectangle(float, float, float, float, Color, float)"/>
-/// and <see cref="DrawText"/> call and otherwise draws nothing, mirroring <see cref="HeadlessDrawingContext"/>'s "no device in a unit
+/// An <see cref="IDrawingContext"/> that records every <see cref="FillRectangle"/>, <see cref="DrawRectangle(float, float, float, float, Color, float)"/>,
+/// <see cref="DrawText"/>, <see cref="FillPath"/> and <see cref="StrokePath"/> call and otherwise draws nothing, mirroring <see cref="HeadlessDrawingContext"/>'s "no device in a unit
 /// test" reasoning. <see cref="HistogramPainter"/> is pure and only ever fills rectangles, and the compare
 /// badge only ever fills a rounded rect and draws its caption, so recording those two members is enough to
 /// assert what either painted without a real Direct2D/GDI+ backend.
@@ -19,7 +19,13 @@ public sealed class RecordingDrawingContext : IDrawingContext
 
     public sealed record Outline(float X, float Y, float W, float H, Color Color, float Thickness);
 
+    /// <summary>A filled or stroked path: the points it was built from (an ellipse contributes its bounding box's two
+    /// corners), the colour and, for a stroke, the thickness.</summary>
+    public sealed record PathPaint(IReadOnlyList<(float X, float Y)> Points, Color Color, float Thickness, bool Filled);
+
     public List<Fill> Fills { get; } = [];
+
+    public List<PathPaint> Paths { get; } = [];
 
     public List<Outline> Outlines { get; } = [];
 
@@ -76,11 +82,14 @@ public sealed class RecordingDrawingContext : IDrawingContext
         bool wordWrap = false
     ) => (0f, 0f);
 
-    public IPathBuilder CreatePath() => new NoPath();
+    public IPathBuilder CreatePath() => new PointPath();
 
-    public void FillPath(IPathBuilder path, Color color) { }
+    public void FillPath(IPathBuilder path, Color color) => Paths.Add(new PathPaint(PointsOf(path), color, 0f, Filled: true));
 
-    public void StrokePath(IPathBuilder path, Color color, float thickness = 1f, int lineCap = 0, int lineJoin = 0) { }
+    public void StrokePath(IPathBuilder path, Color color, float thickness = 1f, int lineCap = 0, int lineJoin = 0) =>
+        Paths.Add(new PathPaint(PointsOf(path), color, thickness, Filled: false));
+
+    private static IReadOnlyList<(float X, float Y)> PointsOf(IPathBuilder path) => path is PointPath p ? [.. p.Points] : [];
 
     public uint SaveState() => 0;
 
@@ -132,23 +141,37 @@ public sealed class RecordingDrawingContext : IDrawingContext
 
     public void Dispose() { }
 
-    private sealed class NoPath : IPathBuilder
+    private sealed class PointPath : IPathBuilder
     {
-        public void MoveTo(float x, float y) { }
+        public List<(float X, float Y)> Points { get; } = [];
 
-        public void LineTo(float x, float y) { }
+        public void MoveTo(float x, float y) => Points.Add((x, y));
+
+        public void LineTo(float x, float y) => Points.Add((x, y));
 
         public void ArcTo(float x, float y, float w, float h, float startAngle, float sweepAngle) { }
 
-        public void BezierTo(float cx1, float cy1, float cx2, float cy2, float x, float y) { }
+        public void BezierTo(float cx1, float cy1, float cx2, float cy2, float x, float y) => Points.Add((x, y));
 
-        public void AddLine(float x1, float y1, float x2, float y2) { }
+        public void AddLine(float x1, float y1, float x2, float y2)
+        {
+            Points.Add((x1, y1));
+            Points.Add((x2, y2));
+        }
 
         public void AddArc(float x, float y, float w, float h, float startAngle, float sweepAngle) { }
 
-        public void AddEllipse(float x, float y, float w, float h) { }
+        public void AddEllipse(float x, float y, float w, float h)
+        {
+            Points.Add((x, y));
+            Points.Add((x + w, y + h));
+        }
 
-        public void AddBezier(float x1, float y1, float cx1, float cy1, float cx2, float cy2, float x2, float y2) { }
+        public void AddBezier(float x1, float y1, float cx1, float cy1, float cx2, float cy2, float x2, float y2)
+        {
+            Points.Add((x1, y1));
+            Points.Add((x2, y2));
+        }
 
         public void CloseFigure() { }
 
