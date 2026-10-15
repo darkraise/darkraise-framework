@@ -1,4 +1,7 @@
+using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -25,7 +28,14 @@ public sealed record PanelRegion(
     Collapsible ColorGroup,
     Collapsible PropertiesGroup,
     Collapsible AdjustmentsGroup
-);
+)
+{
+    /// <summary>
+    /// The Layers and History tabs sharing <see cref="LayersGroup"/> (spec §5.3), or null when the two are not both
+    /// in the column — then each panel is its own group, as before.
+    /// </summary>
+    public PanelTabGroup? LayersTabs { get; init; }
+}
 
 public static class PanelRegionView
 {
@@ -36,6 +46,9 @@ public static class PanelRegionView
     public const string ColorPanelId = "color";
     public const string PropertiesPanelId = "properties";
     public const string AdjustmentsPanelId = "adjustments";
+
+    /// <summary>Reserved for the Histogram, Navigator and Info panel (spec §6.2), which joins the column later.</summary>
+    public const string HistogramPanelId = "histogram";
 
     /// <summary>
     /// The key the <see cref="DockPane"/>'s own width and open state persist under. Deliberately not one
@@ -74,33 +87,63 @@ public static class PanelRegionView
         // panel's first pixel off the column's resize grip, which is docked flush against the content.
         groups.Padding = new Padding(ThemeManager.Current.SpacingSm, 0, 0, 0);
 
-        // AddPane returns the accordion, not the Collapsible it wrapped the host in, and the Window
-        // menu's per-group toggles drive those directly, so an enabled group is read back as the child
-        // AddPane just appended.
-        Collapsible Group(string panelId, string title, Panel host, bool startOpen)
+        // AddPane returns the accordion, not the Collapsible it wrapped the content in, and the Window menu's
+        // per-group toggles drive those directly, so an enabled group is read back as the child AddPane just
+        // appended. A group that does not join the column — a disabled panel's, or History's while it is a tab —
+        // is built anyway so the record stays whole. Every group wears the small-capitals header (spec §5.3);
+        // Default rather than Large because Collapsible has no free height and Cell is the step nearest the
+        // editor's 30 px panel header.
+        Collapsible Group(string panelId, string title, Control? content, bool startOpen)
         {
-            if (!EditorFeatureMap.IsPanelEnabled(panelId, features))
-                return new Collapsible
+            Collapsible group;
+            if (content is not null && EditorFeatureMap.IsPanelEnabled(panelId, features))
+            {
+                groups.AddPane(title, content, startOpen: startOpen);
+                group = (Collapsible)groups.Children[groups.Children.Count - 1];
+            }
+            else
+            {
+                group = new Collapsible
                 {
-                    HeaderSize = CollapsibleHeaderSize.Large,
                     Title = title,
-                    Content = host,
+                    Content = content,
                     IsOpen = startOpen,
                 };
-            groups.AddPane(title, host, startOpen: startOpen);
-            return (Collapsible)groups.Children[groups.Children.Count - 1];
+            }
+            group.HeaderSize = CollapsibleHeaderSize.Default;
+            group.HeaderStyle = CollapsibleHeaderStyle.Caps;
+            return group;
+        }
+
+        // Spec §5.3: with both panels on, History is a tab beside Layers in ONE group keyed by LayersPanelId. The
+        // hosts stay the hosts the workspace attaches the panels to; only their parent changes.
+        bool shareLayersGroup =
+            EditorFeatureMap.IsPanelEnabled(LayersPanelId, features) && EditorFeatureMap.IsPanelEnabled(HistoryPanelId, features);
+        Control layersContent = layersHost;
+        if (shareLayersGroup)
+        {
+            var tabBody = new Panel { Layout = new StackLayout(Orientation.Vertical) };
+            tabBody.Add(layersHost);
+            tabBody.Add(historyHost);
+            layersContent = tabBody;
         }
 
         // Develop first, so that in Develop view — where it is the only group above History and Colour — it sits
         // where Layers sits in the editor rather than under the panels it replaces.
         var developGroup = Group(DevelopPanelId, "Develop", developHost, startOpen: true);
-        var layersGroup = Group(LayersPanelId, "Layers", layersHost, startOpen: true);
-        var historyGroup = Group(HistoryPanelId, "History", historyHost, startOpen: true);
+        var layersGroup = Group(LayersPanelId, "Layers", layersContent, startOpen: true);
+        var historyGroup = Group(HistoryPanelId, "History", shareLayersGroup ? null : historyHost, startOpen: true);
         var colorGroup = Group(ColorPanelId, "Color", colorHost, startOpen: true);
         var propertiesGroup = Group(PropertiesPanelId, "Properties", propertiesHost, startOpen: true);
         // Adjustments starts closed: it is a launcher rather than something a person watches, and
         // five open groups in a 280 px pane would leave the Layers panel showing about two rows.
         var adjustmentsGroup = Group(AdjustmentsPanelId, "Adjustments", adjustmentsHost, startOpen: false);
+        var layersTabs = shareLayersGroup
+            ? new PanelTabGroup(
+                layersGroup,
+                [new PanelTab(LayersPanelId, "Layers", layersHost), new PanelTab(HistoryPanelId, "History", historyHost)]
+            )
+            : null;
 
         // Hidden until a Develop view shows it. StackLayout skips invisible children when it measures and
         // arranges, so this genuinely takes the group out of the column rather than leaving an empty header
@@ -133,7 +176,10 @@ public static class PanelRegionView
             colorGroup,
             propertiesGroup,
             adjustmentsGroup
-        );
+        )
+        {
+            LayersTabs = layersTabs,
+        };
         UpdatePaneVisibility(region);
         return region;
     }
@@ -147,4 +193,225 @@ public static class PanelRegionView
         ArgumentNullException.ThrowIfNull(region);
         region.Pane.Visible = region.Groups.Children.Any(c => c.Visible);
     }
+}
+
+/// <summary>One tab of a <see cref="PanelTabGroup"/>: the panel id it stands for, its caption and the host it shows.</summary>
+public sealed record PanelTab(string Id, string Title, Panel Host);
+
+/// <summary>
+/// Panels that share one accordion group behind tabs in its header (spec §5.3). The tabs are seated in the
+/// header's actions slot and show only while the group is open; a collapsed group shows the shown tab's title
+/// instead, which leaves the header room for its summary.
+/// </summary>
+[SuppressMessage(
+    "Design",
+    "CA1001:Types that own disposable fields should be disposable",
+    Justification = "The strip is a child of the group's header, which disposes it with the group's control tree."
+)]
+public sealed class PanelTabGroup
+{
+    private readonly ImmutableArray<PanelTab> _tabs;
+    private readonly PanelTabStrip _strip;
+    private string _active;
+    private string? _restrictedTo;
+
+    public PanelTabGroup(Collapsible group, ImmutableArray<PanelTab> tabs)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+        if (tabs.IsDefaultOrEmpty)
+            throw new ArgumentException("A tab group needs at least one tab.", nameof(tabs));
+        Group = group;
+        _tabs = tabs;
+        _active = tabs[0].Id;
+        _strip = new PanelTabStrip([.. tabs.Select(t => t.Title)]);
+        _strip.TabPressed += index => Select(_tabs[index].Id);
+        group.HeaderActions = _strip;
+        group.OpenChanged += _ => Refresh();
+        Refresh();
+    }
+
+    public Collapsible Group { get; }
+
+    public ImmutableArray<PanelTab> Tabs => _tabs;
+
+    /// <summary>The tab the person chose, which is what persists.</summary>
+    public string ActiveTab => _active;
+
+    /// <summary>The tab on screen: the restricted one while <see cref="Restrict"/> holds, else <see cref="ActiveTab"/>.</summary>
+    public string ShownTab => _restrictedTo ?? _active;
+
+    public bool ShowsTabs => _strip.Visible;
+
+    /// <summary>Raised with the new tab id when <see cref="ActiveTab"/> changes.</summary>
+    public event Action<string>? ActiveTabChanged;
+
+    public void Select(string tabId)
+    {
+        RequireTab(tabId);
+        if (_active == tabId)
+            return;
+        _active = tabId;
+        Refresh();
+        ActiveTabChanged?.Invoke(tabId);
+    }
+
+    /// <summary>
+    /// Shows <paramref name="tabId"/> alone, with no tabs, without changing <see cref="ActiveTab"/>; null lifts
+    /// it. For a view that keeps only one of the panels, such as Develop keeping History.
+    /// </summary>
+    public void Restrict(string? tabId)
+    {
+        if (tabId is not null)
+            RequireTab(tabId);
+        if (_restrictedTo == tabId)
+            return;
+        _restrictedTo = tabId;
+        Refresh();
+    }
+
+    internal PanelTabStrip StripForTest => _strip;
+
+    private void RequireTab(string tabId)
+    {
+        if (!_tabs.Any(t => t.Id == tabId))
+            throw new ArgumentOutOfRangeException(nameof(tabId), tabId, "This group has no such tab.");
+    }
+
+    private void Refresh()
+    {
+        string shown = ShownTab;
+        foreach (var tab in _tabs)
+            tab.Host.Visible = tab.Id == shown;
+        Group.Title = _tabs.First(t => t.Id == shown).Title;
+        _strip.ActiveIndex = _tabs.IndexOf(_tabs.First(t => t.Id == _active));
+        _strip.Visible = _restrictedTo is null && Group.IsOpen;
+        // Title is a plain property on Collapsible, so the header is repainted here.
+        Group.Invalidate();
+    }
+}
+
+/// <summary>
+/// The tab captions of a <see cref="PanelTabGroup"/>, painted in small capitals with the active one underlined in
+/// the accent. It claims the whole width the header offers its actions, so the captions start where the title
+/// would and the title gives way to them.
+/// </summary>
+internal sealed class PanelTabStrip : Control
+{
+    private const float UnderlineThickness = 2f;
+    private const int CaptionWeight = 600;
+
+    private readonly ImmutableArray<string> _titles;
+    private int _activeIndex;
+    private int _hoveredIndex = -1;
+
+    public PanelTabStrip(ImmutableArray<string> titles)
+    {
+        _titles = titles;
+        Cursor = CursorType.Hand;
+    }
+
+    public event Action<int>? TabPressed;
+
+    public int ActiveIndex
+    {
+        get => _activeIndex;
+        set
+        {
+            if (_activeIndex == value)
+                return;
+            _activeIndex = value;
+            Invalidate();
+        }
+    }
+
+    public override Size MeasureOverride(Size available) =>
+        new(
+            available.Width == int.MaxValue ? 0 : Math.Max(0, available.Width),
+            available.Height == int.MaxValue ? Tokens.Cell : Math.Max(0, available.Height)
+        );
+
+    /// <summary>Selects the tab at <paramref name="index"/> as a click on it would; out of range does nothing.</summary>
+    internal void Press(int index)
+    {
+        if (index >= 0 && index < _titles.Length)
+            TabPressed?.Invoke(index);
+    }
+
+    /// <summary>The tab under a strip-local x, or -1. Each tab owns its caption and the gap after it.</summary>
+    internal int TabAt(float x)
+    {
+        float left = 0f;
+        for (int i = 0; i < _titles.Length; i++)
+        {
+            float width = CaptionWidth(i) + Tokens.SpacingMd;
+            if (x >= left && x < left + width)
+                return i;
+            left += width;
+        }
+        return -1;
+    }
+
+    protected override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
+    {
+        float x = contentArea.X;
+        for (int i = 0; i < _titles.Length; i++)
+        {
+            float width = CaptionWidth(i);
+            bool active = i == _activeIndex;
+            var ink = active || i == _hoveredIndex ? Tokens.Foreground : Tokens.ForegroundMuted;
+            ctx.DrawText(
+                Caption(i),
+                Tokens.FontFamily,
+                Tokens.FontSizeSm,
+                1,
+                ink,
+                x,
+                contentArea.Y,
+                width,
+                contentArea.Height,
+                hAlign: 0,
+                vAlign: 1
+            );
+            if (active)
+                ctx.FillRectangle(
+                    x,
+                    contentArea.Y + contentArea.Height - UnderlineThickness,
+                    width,
+                    UnderlineThickness,
+                    Tokens.Primary.Base
+                );
+            x += width + Tokens.SpacingMd;
+        }
+    }
+
+    protected override void OnMouseMove(int x, int y)
+    {
+        base.OnMouseMove(x, y);
+        int hovered = TabAt(x);
+        if (hovered == _hoveredIndex)
+            return;
+        _hoveredIndex = hovered;
+        Invalidate();
+    }
+
+    protected override void OnMouseLeave()
+    {
+        base.OnMouseLeave();
+        if (_hoveredIndex < 0)
+            return;
+        _hoveredIndex = -1;
+        Invalidate();
+    }
+
+    protected override void OnMouseDown(MouseButton button, int x, int y)
+    {
+        base.OnMouseDown(button, x, y);
+        if (button == MouseButton.Left)
+            Press(TabAt(x));
+    }
+
+    private string Caption(int index) => _titles[index].ToUpperInvariant();
+
+    private float CaptionWidth(int index) =>
+        MathF.Ceiling(ThemeRenderer.MeasureText(Caption(index), Tokens.FontSizeSm, CaptionWeight).Width);
 }

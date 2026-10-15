@@ -29,6 +29,7 @@ public sealed record PanelLayoutSettings
     private readonly ImmutableDictionary<string, double> _widths = ImmutableDictionary<string, double>.Empty;
     private readonly ImmutableArray<string> _order = ImmutableArray<string>.Empty;
     private readonly ImmutableDictionary<string, bool> _visible = ImmutableDictionary<string, bool>.Empty;
+    private readonly ImmutableDictionary<string, string> _activeTabs = ImmutableDictionary<string, string>.Empty;
 
     public ImmutableDictionary<string, bool> Collapsed
     {
@@ -57,6 +58,14 @@ public sealed record PanelLayoutSettings
     {
         get => _visible;
         init => _visible = value ?? ImmutableDictionary<string, bool>.Empty;
+    }
+
+    // Spec §5.3: which tab a tabbed group shows, keyed by the group's id (the Layers/History group under
+    // LayersPanelId). Absence means the group's first tab, so a file written before tabs existed opens on Layers.
+    public ImmutableDictionary<string, string> ActiveTabs
+    {
+        get => _activeTabs;
+        init => _activeTabs = value ?? ImmutableDictionary<string, string>.Empty;
     }
 }
 
