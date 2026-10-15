@@ -486,8 +486,27 @@ public class ToolRailViewTests
         Assert.Equal(2, ctx.Fills.Count);
         Assert.Equal(new RecordingDrawingContext.Fill(offset, offset, size, size, new Color(10, 120, 220, 255)), ctx.Fills[0]);
         Assert.Equal(new RecordingDrawingContext.Fill(0, 0, size, size, new Color(200, 30, 40, 255)), ctx.Fills[1]);
-        Assert.Equal(2, ctx.Outlines.Count);
-        Assert.All(ctx.Outlines, o => Assert.Equal(ThemeManager.Current.Border, o.Color));
+        Assert.Equal(4, ctx.Outlines.Count);
+        Assert.Equal(ThemeManager.Current.Foreground, ctx.Outlines[0].Color);
+        Assert.Equal(ThemeManager.Current.SurfaceBase, ctx.Outlines[1].Color);
+        Assert.Equal(ThemeManager.Current.Foreground, ctx.Outlines[2].Color);
+        Assert.Equal(ThemeManager.Current.SurfaceBase, ctx.Outlines[3].Color);
+    }
+
+    [Fact]
+    public void TheChipOverlap_GoesToTheForeground_AndTheEdgesArePinned()
+    {
+        var (_, rail, _, _, opened) = RailWithFoot();
+        int o = EditorMetrics.IconButton - EditorMetrics.ChipSize;
+        int s = EditorMetrics.ChipSize;
+
+        ToolRailView.ClickChipForTest(rail, o, o);
+        ToolRailView.ClickChipForTest(rail, s - 1, s - 1);
+        ToolRailView.ClickChipForTest(rail, s, o);
+        ToolRailView.ClickChipForTest(rail, o, s);
+        ToolRailView.ClickChipForTest(rail, o - 1, s);
+
+        Assert.Equal([ColorWell.Foreground, ColorWell.Foreground, ColorWell.Background, ColorWell.Background], opened);
     }
 
     [Fact]
