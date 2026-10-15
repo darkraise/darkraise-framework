@@ -1,6 +1,9 @@
 using Darkraise.Imaging.Develop;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Panels;
+using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Formats.Dcp;
+using Darkraise.Imaging.Primitives;
 using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests.Panels;
@@ -422,5 +425,135 @@ public sealed class DevelopPresetsViewModelTests : IDisposable
         Assert.Equal(4242, owner.Session.CameraProfileBytes);
         Assert.Null(owner.SelectedCameraProfile);
         Assert.Null(vm.Notice);
+    }
+
+    private static ThumbnailBitmap OnePixel() =>
+        new()
+        {
+            Width = 1,
+            Height = 1,
+            Bgra = new byte[] { 1, 2, 3, 255 },
+            HasContent = true,
+        };
+
+    [Fact]
+    public async Task AThumbnailIsThePresetAppliedToTheSession_AtTheAskedSize()
+    {
+        _store.Save(TonePreset("Punch", 2));
+        var picture = OnePixel();
+        var port = new ThumbnailDevelopPort(Look(vibrance: 7)) { Thumbnail = _ => picture };
+        var vm = Browser(new DevelopPanelViewModel(port));
+
+        var thumb = await vm.ThumbnailAsync(IndexOf(vm, "Punch"), 96, TestContext.Current.CancellationToken);
+
+        Assert.Same(picture, thumb);
+        var (parameters, maxSize) = Assert.Single(port.ThumbnailRequests);
+        Assert.Equal(2, parameters.Tone.ExposureEv);
+        Assert.Equal(7, parameters.Presence.Vibrance);
+        Assert.Equal(96, maxSize);
+    }
+
+    [Fact]
+    public async Task AskingForAThumbnailPostsNothing()
+    {
+        _store.Save(TonePreset("Punch", 2));
+        var port = new ThumbnailDevelopPort { Thumbnail = _ => OnePixel() };
+        var vm = Browser(new DevelopPanelViewModel(port));
+
+        await vm.ThumbnailAsync(0, 64, TestContext.Current.CancellationToken);
+
+        Assert.Empty(port.Posts);
+        Assert.Null(vm.Notice);
+    }
+
+    [Fact]
+    public async Task AnIndexARefreshRemoved_HasNoThumbnail()
+    {
+        var port = new ThumbnailDevelopPort { Thumbnail = _ => OnePixel() };
+        var vm = Browser(new DevelopPanelViewModel(port));
+
+        Assert.Null(await vm.ThumbnailAsync(3, 64, TestContext.Current.CancellationToken));
+        Assert.Empty(port.ThumbnailRequests);
+    }
+
+    /// <summary>The port interface's own default: a session with no picture answers null.</summary>
+    [Fact]
+    public async Task APortWithNoPicture_GivesNoThumbnail()
+    {
+        _store.Save(TonePreset("Punch", 2));
+        var (_, owner) = Owner(vibrance: 0);
+        var vm = Browser(owner);
+
+        Assert.Null(await vm.ThumbnailAsync(0, 64, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task ACancelledThumbnailRequestThrows()
+    {
+        _store.Save(TonePreset("Punch", 2));
+        var vm = Browser(new DevelopPanelViewModel(new ThumbnailDevelopPort { Thumbnail = _ => OnePixel() }));
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => vm.ThumbnailAsync(0, 64, cts.Token));
+    }
+}
+
+/// <summary>
+/// A develop port that answers thumbnails, for the preset tests that need pictures (spec §7.3: a fake gains
+/// thumbnails only where a test needs them). Records what it posts and what it was asked to render.
+/// </summary>
+internal sealed class ThumbnailDevelopPort(DevelopParameters? opened = null) : IDocumentDevelopPort
+{
+    public DevelopParameters Current { get; private set; } = opened ?? DevelopParameters.Defaults;
+
+    public DevelopCameraReading? CameraReading => null;
+
+    public IReadOnlyList<CameraProfileInfo> CameraProfiles => [];
+
+    public bool IsFirstDevelopEntry => false;
+
+    public DevelopCrop Crop => new(0, new RectD(0, 0, 64, 64));
+
+    public bool CropMode => false;
+
+    public SizeI OrientedSize => new(64, 64);
+
+    public bool Recaptured => false;
+
+    public DevelopCompareMode CompareMode => DevelopCompareMode.Off;
+
+    /// <summary>Every record posted, in order.</summary>
+    public List<DevelopParameters> Posts { get; } = [];
+
+    /// <summary>What a thumbnail request answers for a set of parameters; null answers null.</summary>
+    public Func<DevelopParameters, ThumbnailBitmap?>? Thumbnail { get; set; }
+
+    /// <summary>Every thumbnail asked for, in order.</summary>
+    public List<(DevelopParameters Parameters, int MaxSize)> ThumbnailRequests { get; } = [];
+
+    public Task SetCompareAsync(DevelopCompareMode mode) => Task.CompletedTask;
+
+    public Task UpdateAsync(DevelopParameters parameters)
+    {
+        Posts.Add(parameters);
+        Current = parameters;
+        return Task.CompletedTask;
+    }
+
+    public Task UpdateCropAsync(DevelopCrop crop, bool cropMode) => Task.CompletedTask;
+
+    public Task<DevelopCommitOutcome> CommitAsync(IProgress<double>? progress, CancellationToken ct) =>
+        throw new NotSupportedException("not exercised by the preset tests");
+
+    public Task CancelAsync() => Task.CompletedTask;
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    public Task<ThumbnailBitmap?> RenderThumbnailAsync(DevelopParameters parameters, int maxSize, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        ThumbnailRequests.Add((parameters, maxSize));
+        return Task.FromResult(Thumbnail?.Invoke(parameters));
     }
 }

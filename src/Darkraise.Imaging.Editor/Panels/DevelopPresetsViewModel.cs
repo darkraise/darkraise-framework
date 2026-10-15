@@ -1,4 +1,5 @@
 using Darkraise.Imaging.Develop;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Mvvm;
 
 namespace Darkraise.Imaging.Editor.Panels;
@@ -96,6 +97,17 @@ public sealed class DevelopPresetsViewModel : ObservableObject
             ? "White balance was not applied: this preset was saved from a different kind of file."
             : null;
     }
+
+    /// <summary>
+    /// What preset <paramref name="index"/> would look like applied now: the preset over the session's own
+    /// parameters, exactly the record <see cref="Apply"/> adopts, rendered at most
+    /// <paramref name="maxSize"/> on its long edge. Null for an index a refresh has removed, or when the
+    /// session has no picture to render.
+    /// </summary>
+    public Task<ThumbnailBitmap?> ThumbnailAsync(int index, int maxSize, CancellationToken ct) =>
+        InRange(index)
+            ? _owner.RenderThumbnailAsync(_presets[index].AppliedTo(_owner.Session, _documentKind).Parameters, maxSize, ct)
+            : Task.FromResult<ThumbnailBitmap?>(null);
 
     public void SaveCurrentAs(string name, DevelopPresetGroups groups) =>
         Guarded(() =>
