@@ -104,6 +104,58 @@ public sealed class DevelopClippingSwitchTests
     }
 
     [Fact]
+    public async Task AfterLeaving_TheOverlayFlag_DoesNotSwitchTheDisplayBackOn()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        await using var document = new EditorDocument(NewSurface(), "photo.png", post: a => a());
+        await EnterDevelopAsync(h, workspace, document);
+        await LeaveDevelopAsync(workspace);
+
+        document.ClippingOverlay = true;
+
+        Assert.Equal(ClippingDisplayMode.Off, workspace.Canvas.ClippingDisplay);
+        Assert.Equal(FrameAnalysisRequest.None, workspace.Canvas.ClippingAnalysis);
+    }
+
+    [Fact]
+    public async Task AfterLeaving_AStaleAltMap_DoesNotSwitchTheDisplayBackOn()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        await using var document = new EditorDocument(NewSurface(), "photo.png", post: a => a());
+        await EnterDevelopAsync(h, workspace, document);
+        await LeaveDevelopAsync(workspace);
+
+        workspace.DevelopSessions.ShowClippingMap(true);
+
+        Assert.Equal(ClippingDisplayMode.Off, workspace.Canvas.ClippingDisplay);
+        Assert.Equal(FrameAnalysisRequest.None, workspace.Canvas.ClippingAnalysis);
+    }
+
+    [Fact]
+    public async Task ReenteringDevelop_RestoresTheDocumentsOverlay()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        await using var document = new EditorDocument(NewSurface(), "photo.png", post: a => a());
+        await EnterDevelopAsync(h, workspace, document);
+        await LeaveDevelopAsync(workspace);
+        document.ClippingOverlay = true;
+
+        await workspace.Commands.InvokeAsync(CommandId.EnterDevelop);
+        await workspace.DevelopSessions.DrainForTest();
+
+        Assert.Equal(ClippingDisplayMode.Overlay, workspace.Canvas.ClippingDisplay);
+    }
+
+    private static async Task LeaveDevelopAsync(ImageEditorWorkspace workspace)
+    {
+        await workspace.Commands.InvokeAsync(CommandId.ExitDevelop);
+        await workspace.DevelopSessions.DrainForTest();
+    }
+
+    [Fact]
     public async Task AnAnalysedFrame_LightsTheHighlightTriangle()
     {
         await using var h = new EditorTestHost();

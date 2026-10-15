@@ -769,6 +769,9 @@ public sealed class DevelopSessionCoordinator(
     /// <summary>The canvas's clipping display, from the Alt map, the document's switch and the triangles' need for a histogram.</summary>
     private void SyncClippingDisplay()
     {
+        // Only an attached panel owns the clipping display; DetachPanel leaves it Off until ShowPanel returns.
+        if (_histogram is null)
+            return;
         var mode =
             _clippingMap ? ClippingDisplayMode.Map
             : _shown?.ClippingOverlay == true ? ClippingDisplayMode.Overlay
