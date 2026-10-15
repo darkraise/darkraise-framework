@@ -120,6 +120,8 @@ public sealed class MoveToolController(ToolId id, MoveOptionsViewModel options, 
     /// </summary>
     private PointD Snapped(in CanvasPointerEvent e) => _context?.Snap?.Invoke(e.Document) ?? e.Document;
 
+    public string HintFor(KeyModifiers modifiers) => ToolHints.For(Id, modifiers);
+
     public bool HandleKey(in KeyChord chord)
     {
         if (chord.Ctrl || chord.Alt)

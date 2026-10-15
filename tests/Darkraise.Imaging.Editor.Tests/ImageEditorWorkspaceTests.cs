@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using Darkraise.Imaging.Editor;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Testing.Fakes;
+using Darkraise.Imaging.Editor.Tools;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
 using Xunit;
@@ -81,6 +82,7 @@ public sealed class ImageEditorWorkspaceTests
         Control[] expected =
         [
             workspace.Options.Root,
+            workspace.StatusLine.Root,
             workspace.Panels.Pane,
             workspace.Rail.Root,
             workspace.RulerLeft,
@@ -127,6 +129,45 @@ public sealed class ImageEditorWorkspaceTests
     }
 
     [Fact]
+    public async Task TheStatusFollowsTheHeldKeysAndTheDrivingTool()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        var held = KeyModifiers.None;
+        workspace.Canvas.ModifierProbe = () => held;
+
+        workspace.Tools.Select(ToolId.Zoom);
+        Assert.Equal("Click to zoom in. Alt zooms out.", workspace.Status.Hint);
+
+        held = KeyModifiers.Alt;
+        workspace.Canvas.HandleKeyDown(0x12);
+
+        Assert.Equal(KeyModifiers.Alt, workspace.Status.Modifiers);
+        Assert.Equal("Click to zoom out.", workspace.Status.Hint);
+        Assert.True(StatusLineView.ChipsForTest(workspace.StatusLine).Single(c => c.Key == KeyModifiers.Alt).IsHeld);
+    }
+
+    [Fact]
+    public async Task ADisposedWorkspace_NoLongerFeedsOrFollowsTheStatus()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        var held = KeyModifiers.None;
+        workspace.Canvas.ModifierProbe = () => held;
+        workspace.Tools.Select(ToolId.Zoom);
+        var status = workspace.Status;
+        var line = workspace.StatusLine;
+
+        workspace.Dispose();
+        held = KeyModifiers.Shift;
+        workspace.Canvas.HandleKeyDown(0x10);
+        status.Hint = "Elsewhere.";
+
+        Assert.Equal(KeyModifiers.None, status.Modifiers);
+        Assert.Equal("Click to zoom in. Alt zooms out.", StatusLineView.HintForTest(line).Text);
+    }
+
+    [Fact]
     public async Task CreateViewDocksEachPartWhereItBelongs()
     {
         await using var h = new EditorTestHost();
@@ -135,6 +176,7 @@ public sealed class ImageEditorWorkspaceTests
         var dock = Assert.IsType<DockLayout>(workspace.CreateView().Layout);
 
         Assert.Equal(DockPosition.Top, dock.GetDockPosition(workspace.Options.Root));
+        Assert.Equal(DockPosition.Bottom, dock.GetDockPosition(workspace.StatusLine.Root));
         Assert.Equal(DockPosition.Right, dock.GetDockPosition(workspace.Panels.Pane));
         Assert.Equal(DockPosition.Left, dock.GetDockPosition(workspace.Rail.Root));
         Assert.Equal(DockPosition.Left, dock.GetDockPosition(workspace.RulerLeft));

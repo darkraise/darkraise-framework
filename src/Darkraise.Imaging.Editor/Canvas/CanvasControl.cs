@@ -97,7 +97,17 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// The tool that receives pointer events the view itself did not consume. May be null, in which
     /// case the canvas still pans and zooms exactly as it would with a tool attached.
     /// </summary>
-    public IToolController? ActiveTool { get; set; }
+    public IToolController? ActiveTool
+    {
+        get => _activeTool;
+        set
+        {
+            _activeTool = value;
+            HintInputsChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private IToolController? _activeTool;
 
     /// <summary>
     /// A modal gesture that takes pointer events, key presses and the overlay AHEAD of
@@ -110,7 +120,17 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// cancelled.
     /// </para>
     /// </summary>
-    public IToolController? ActiveGesture { get; set; }
+    public IToolController? ActiveGesture
+    {
+        get => _activeGesture;
+        set
+        {
+            _activeGesture = value;
+            HintInputsChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private IToolController? _activeGesture;
 
     /// <summary>
     /// Asked before a press reaches the driving tool; true refuses the whole gesture, so the tool sees none
@@ -405,6 +425,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// </summary>
     internal bool HandleKeyDown(int keyCode)
     {
+        RefreshHeldModifiers();
         if (Driver is not { } tool)
             return false;
         var modifiers = Modifiers.Current;
@@ -447,6 +468,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
 
     internal void HandleKeyUp(int keyCode)
     {
+        RefreshHeldModifiers();
         if (keyCode != SpaceKeyCode)
             return;
         _input.EndTemporaryPan();
@@ -484,12 +506,41 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         // — which is itself produced by an event reduced at the wrong scale.
         _input.DpiScale = DpiScale;
         ReconcileTemporaryPan(SpaceKeyProbe());
+        RefreshHeldModifiers();
     }
 
     /// <summary>
     /// Reads the real Space key state. Replaced in tests, which have no keyboard to hold a key down on.
     /// </summary>
     internal Func<bool> SpaceKeyProbe { get; set; } = Modifiers.IsSpaceDown;
+
+    /// <summary>Reads the real Shift, Ctrl and Alt state. Replaced in tests, which have no keyboard to hold.</summary>
+    internal Func<KeyModifiers> ModifierProbe { get; set; } = () => Modifiers.Current;
+
+    /// <summary>The Shift, Ctrl and Alt keys held at the last pointer or key event this canvas received.</summary>
+    public KeyModifiers HeldModifiers { get; private set; }
+
+    /// <summary>
+    /// Raised when <see cref="HeldModifiers"/> changes and whenever <see cref="ActiveTool"/> or
+    /// <see cref="ActiveGesture"/> is assigned: the two inputs <see cref="CurrentHint"/> is computed from
+    /// (redesign spec §5.5).
+    /// </summary>
+    public event EventHandler? HintInputsChanged;
+
+    /// <summary>What the tool or gesture driving input says its next press or drag does with
+    /// <see cref="HeldModifiers"/> held; empty with nothing driving.</summary>
+    public string CurrentHint => Driver?.HintFor(HeldModifiers) ?? "";
+
+    // Polled per event rather than hooked: Alt arrives as a system key the framework may route to menu mode, but
+    // the very next pointer move over the canvas still reads it here.
+    private void RefreshHeldModifiers()
+    {
+        var held = ModifierProbe();
+        if (held == HeldModifiers)
+            return;
+        HeldModifiers = held;
+        HintInputsChanged?.Invoke(this, EventArgs.Empty);
+    }
 
     /// <summary>
     /// Reconciles the temporary-pan latch with the keyboard, rather than trusting that the key-up which

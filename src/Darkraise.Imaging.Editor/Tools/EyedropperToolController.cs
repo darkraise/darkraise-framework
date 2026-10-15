@@ -47,6 +47,8 @@ public sealed class EyedropperToolController : IToolController
         _sampling = false;
     }
 
+    public string HintFor(KeyModifiers modifiers) => ToolHints.For(Id, modifiers);
+
     public bool HandleKey(in KeyChord chord) => false;
 
     public void PaintOverlay(IDrawingContext dc, CanvasViewState view, double dpiScale) { }

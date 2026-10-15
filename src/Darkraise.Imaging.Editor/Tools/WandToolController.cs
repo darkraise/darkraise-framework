@@ -62,6 +62,8 @@ public sealed class WandToolController(
         LastOperation = ApplyAsync(selection, e.Document, spec);
     }
 
+    public string HintFor(KeyModifiers modifiers) => ToolHints.Selection("Click", modes.Mode, modifiers);
+
     public bool HandleKey(in KeyChord chord) => false;
 
     public void PaintOverlay(IDrawingContext dc, CanvasViewState view, double dpiScale) { }

@@ -314,6 +314,8 @@ public sealed class FreeTransformController(
         _grabbed = TransformHandleId.None;
     }
 
+    public string HintFor(KeyModifiers modifiers) => ToolHints.Transform(modifiers);
+
     public bool HandleKey(in KeyChord chord)
     {
         if (!IsActive)

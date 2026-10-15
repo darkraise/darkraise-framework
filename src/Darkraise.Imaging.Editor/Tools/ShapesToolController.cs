@@ -122,6 +122,8 @@ public sealed class ShapesToolController : IToolController
     /// <summary>Nothing to draw: the shape a person sees mid-drag is the document itself.</summary>
     public void PaintOverlay(IDrawingContext dc, CanvasViewState view, double dpiScale) { }
 
+    public string HintFor(KeyModifiers modifiers) => ToolHints.For(Id, modifiers);
+
     public bool HandleKey(in KeyChord chord)
     {
         if (!chord.Equals(KeyChord.Parse("Escape")) || !HasLiveGesture)

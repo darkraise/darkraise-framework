@@ -94,6 +94,8 @@ public sealed class MarqueeToolController(ToolId id, bool ellipse, SelectionMode
         LastOperation = ApplyAsync(selection, shape, modes.Latched);
     }
 
+    public string HintFor(KeyModifiers modifiers) => ToolHints.Selection("Drag", modes.Mode, modifiers);
+
     public bool HandleKey(in KeyChord chord)
     {
         // Escape abandons an in-progress marquee and commits nothing. Only claimed while a drag is live:

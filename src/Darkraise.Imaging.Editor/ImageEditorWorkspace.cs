@@ -1071,6 +1071,21 @@ public sealed class ImageEditorWorkspace : IDisposable
             var zoomFeedAttachment = new Attachment(() => canvas.ViewChanged -= OnCanvasViewChanged);
             undo.Push(zoomFeedAttachment.Dispose);
 
+            // Second feeder (redesign spec §5.5): the hint and the held keys, reported by the canvas whenever
+            // either input changes. The first call seeds the status with the tool already assigned above.
+            void OnHintInputsChanged(object? sender, EventArgs e)
+            {
+                editorStatus.Modifiers = canvas.HeldModifiers;
+                editorStatus.Hint = canvas.CurrentHint;
+            }
+            canvas.HintInputsChanged += OnHintInputsChanged;
+            OnHintInputsChanged(canvas, EventArgs.Empty);
+            var hintFeedAttachment = new Attachment(() => canvas.HintInputsChanged -= OnHintInputsChanged);
+            undo.Push(hintFeedAttachment.Dispose);
+
+            var statusLine = StatusLineView.Build(editorStatus);
+            undo.Push(statusLine.Attachment.Dispose);
+
             // The chips open the Color panel's picker only where there is one; swap and reset go through the
             // dispatcher, so they work with or without it (spec §5.1).
             void OpenColorPicker(ColorWell well)
@@ -1740,6 +1755,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             Canvas = canvas;
             Commands = commands;
             Status = editorStatus;
+            StatusLine = statusLine;
             RulerTop = rulerTop;
             RulerLeft = rulerLeft;
             Rail = rail;
@@ -1790,6 +1806,8 @@ public sealed class ImageEditorWorkspace : IDisposable
                 editorFocusAttachment.Dispose();
                 menuHistoryAttachment.Dispose();
                 zoomFeedAttachment.Dispose();
+                hintFeedAttachment.Dispose();
+                statusLine.Attachment.Dispose();
                 layersPanelAttachment.Dispose();
                 historyPanelAttachment.Dispose();
                 propertiesPanelAttachment.Dispose();
@@ -1883,6 +1901,12 @@ public sealed class ImageEditorWorkspace : IDisposable
 
     /// <summary>What this workspace has to say on the host's status line; a host shows the active workspace's.</summary>
     public EditorStatus Status { get; }
+
+    /// <summary>
+    /// The editor's own status line over <see cref="Status"/>: the held-key chips and the hint. <see cref="CreateView"/>
+    /// docks it; a host that docks the parts itself may dock it too, or mirror <see cref="Status"/> instead.
+    /// </summary>
+    public StatusLine StatusLine { get; }
 
     /// <summary>
     /// File ▸ Export As… over this workspace's active document. Builds a fresh ExportAsViewModel at the moment
@@ -2025,6 +2049,7 @@ public sealed class ImageEditorWorkspace : IDisposable
         }
 
         Dock(Options.Root, DockPosition.Top);
+        Dock(StatusLine.Root, DockPosition.Bottom);
         Dock(Panels.Pane, DockPosition.Right);
         Dock(Rail.Root, DockPosition.Left);
         Dock(RulerLeft, DockPosition.Left);
