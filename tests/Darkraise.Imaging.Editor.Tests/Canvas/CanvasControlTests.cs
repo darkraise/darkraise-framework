@@ -1,6 +1,10 @@
 using Darkraise.Imaging.Editor.Canvas;
+using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Testing.Fakes;
+using Darkraise.Imaging.Editor.Tools;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Xunit;
 
@@ -396,6 +400,109 @@ public sealed class CanvasControlTests
         );
 
         Assert.Null(region);
+    }
+
+    [Fact]
+    public void Tab_TogglesThePanels_OnlyWhileSomethingListens()
+    {
+        using var canvas = NewCanvas();
+        int toggles = 0;
+
+        Assert.False(canvas.WantsTabKeyForTest);
+        Assert.False(canvas.HandleKeyDown(CanvasControl.TabKeyCode));
+
+        canvas.TogglePanels = () => toggles++;
+
+        Assert.True(canvas.WantsTabKeyForTest);
+        Assert.False(canvas.WantsShiftTabKeyForTest); // Shift+Tab still moves focus off the canvas
+        Assert.True(canvas.HandleKeyDown(CanvasControl.TabKeyCode));
+        Assert.Equal(1, toggles);
+    }
+
+    [Theory]
+    [InlineData(KeyModifiers.Ctrl)]
+    [InlineData(KeyModifiers.Alt)]
+    [InlineData(KeyModifiers.Shift)]
+    public void Tab_WithAModifierHeld_IsNotAPanelToggle(KeyModifiers held)
+    {
+        using var canvas = NewCanvas();
+        int toggles = 0;
+        canvas.TogglePanels = () => toggles++;
+        canvas.ModifierProbe = () => held;
+
+        Assert.False(canvas.HandleKeyDown(CanvasControl.TabKeyCode));
+        Assert.Equal(0, toggles);
+    }
+
+    [Fact]
+    public void Tab_StaysWithAToolThatIsTakingText()
+    {
+        using var canvas = NewCanvas();
+        int toggles = 0;
+        canvas.TogglePanels = () => toggles++;
+        var tool = new TypingTool();
+        canvas.ActiveTool = tool;
+
+        Assert.False(canvas.WantsTabKeyForTest);
+        Assert.False(canvas.HandleKeyDown(CanvasControl.TabKeyCode));
+        Assert.Equal(0, toggles);
+        Assert.Equal([CanvasControl.TabKeyCode], tool.Keys.Select(k => k.KeyCode));
+    }
+
+    [Fact]
+    public async Task InTheWorkspace_TabOnTheCanvas_HidesAndRestoresThePanels()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+
+        Assert.True(workspace.Canvas.HandleKeyDown(CanvasControl.TabKeyCode));
+        Assert.True(workspace.PanelsHidden);
+        Assert.False(workspace.Panels.Pane.Visible);
+
+        Assert.True(workspace.Canvas.HandleKeyDown(CanvasControl.TabKeyCode));
+        Assert.False(workspace.PanelsHidden);
+        Assert.True(workspace.Panels.Pane.Visible);
+    }
+
+    [Fact]
+    public async Task InTheWorkspace_TabIsNotAShortcut()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+
+        Assert.False(workspace.TryHandleKey(KeyChord.Parse("Tab")));
+        Assert.DoesNotContain(workspace.Shortcuts.Effective, e => e.Binding.Command == CommandId.TogglePanels);
+        Assert.Equal("", workspace.Status.Message);
+    }
+
+    /// <summary>A tool in a text session: it takes typed characters and declines every key it is offered.</summary>
+    private sealed class TypingTool : IToolController
+    {
+        public List<KeyChord> Keys { get; } = [];
+
+        public ToolId Id => ToolId.Type;
+        public CustomCursor? Cursor => null;
+        public CursorType SystemCursor => CursorType.IBeam;
+        public ToolOptionsViewModel? Options => null;
+        public bool ConsumesTypedCharacters => true;
+
+        public void Activate(ToolContext context) { }
+
+        public void Deactivate() { }
+
+        public void PointerDown(in CanvasPointerEvent e) { }
+
+        public void PointerMove(in CanvasPointerEvent e) { }
+
+        public void PointerUp(in CanvasPointerEvent e) { }
+
+        public bool HandleKey(in KeyChord chord)
+        {
+            Keys.Add(chord);
+            return false;
+        }
+
+        public void PaintOverlay(IDrawingContext dc, CanvasViewState view, double dpiScale) { }
     }
 
     private static CanvasControl NewCanvas() => new(post: _ => { }) { Width = LogicalWidth, Height = LogicalHeight };
