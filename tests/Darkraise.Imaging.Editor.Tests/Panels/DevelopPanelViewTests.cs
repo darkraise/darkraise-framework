@@ -759,4 +759,59 @@ public sealed class DevelopPanelViewTests
         Assert.Equal(-0.25, value.Value);
         Assert.Equal("−0.25", value.Text);
     }
+
+    [Fact]
+    public void EverySectionButCropHasASquarePowerSwitchInItsHeader()
+    {
+        var (host, _) = AttachWith();
+
+        foreach (string caption in DevelopPanelView.SectionCaptionsForTest(host))
+        {
+            var actions = DevelopPanelView.SectionForTest(host, caption).HeaderActions;
+            if (caption == "Crop")
+            {
+                Assert.Null(actions);
+                continue;
+            }
+            var power = Assert.IsType<Button>(actions);
+            Assert.Equal(IconKind.Power, power.Icon);
+            Assert.Equal(EditorMetrics.SmallIconButton, power.Width);
+            Assert.Equal(EditorMetrics.SmallIconButton, power.Height);
+            Assert.Equal(EditorMetrics.SmallGlyph, power.IconSize);
+        }
+    }
+
+    [Fact]
+    public void PressingASwitch_TurnsItsSectionOffThroughTheSession_AndDimsIt()
+    {
+        var (host, model, port, view) = Attached();
+        using var attachment = view;
+        var power = DevelopPanelView.PowerSwitchForTest(host, "Tone");
+        Assert.Null(power.IconColor);
+
+        power.Command!.Execute(null);
+
+        Assert.Equal(DevelopSections.Tone, port.Posts[^1].DisabledSections);
+        Assert.False(model.IsSectionEnabled(DevelopSections.Tone));
+        Assert.Equal(Darkraise.Win32UI.Theming.ThemeManager.Current.ForegroundSubtle, power.IconColor);
+
+        power.Command.Execute(null);
+
+        Assert.Equal(DevelopSections.None, port.Posts[^1].DisabledSections);
+        Assert.Null(power.IconColor);
+    }
+
+    [Fact]
+    public void ARestoredSwitchRepaintsItsButton()
+    {
+        var (host, model, _, view) = Attached();
+        using var attachment = view;
+        var power = DevelopPanelView.PowerSwitchForTest(host, "HSL");
+        model.SetSectionEnabled(DevelopSections.Hsl, false);
+        Assert.NotNull(power.IconColor);
+
+        model.RestoreApplied();
+
+        Assert.Null(power.IconColor);
+    }
 }

@@ -47,6 +47,9 @@ public sealed class DevelopPanelViewModel : ObservableObject
     /// sliders on any change, so one name serves the eight.</summary>
     public const string HslPropertyName = "Hsl";
 
+    /// <summary>The property name a section switch is raised under; the view repaints every switch on it.</summary>
+    public const string SectionsPropertyName = "DisabledSections";
+
     private readonly IDocumentDevelopPort _port;
     private readonly Action<Exception>? _onFault;
     private readonly DevelopCameraReading? _reading;
@@ -573,6 +576,23 @@ public sealed class DevelopPanelViewModel : ObservableObject
         return true;
     }
 
+    /// <summary>Whether <paramref name="section"/> renders (spec §6.5, §7.2). Read from the session's own
+    /// record, so a preset, a restore or a reset that moves it is reflected.</summary>
+    public bool IsSectionEnabled(DevelopSections section) => (_current.DisabledSections & section) == 0;
+
+    /// <summary>
+    /// Switches a section on or off, keeping its values. Through <see cref="Adopt"/>, because Develop has no
+    /// parameter history and the one-deep restore slot is its only undo: one Ctrl+Z puts the switch back,
+    /// and a preset's pending restore is displaced, as applying another preset displaces it.
+    /// </summary>
+    public void SetSectionEnabled(DevelopSections section, bool enabled)
+    {
+        var next = enabled ? _current.DisabledSections & ~section : _current.DisabledSections | section;
+        if (next == _current.DisabledSections)
+            return;
+        Adopt(_current with { DisabledSections = next });
+    }
+
     /// <summary>Posts without the equality gate <see cref="Post"/> applies and without touching
     /// <see cref="_current"/> — a preview is by definition a value the session does not hold, and a
     /// restore must go out even when the record it restores to is the one already recorded.</summary>
@@ -863,6 +883,7 @@ public sealed class DevelopPanelViewModel : ObservableObject
                     nameof(HighlightSplit),
                     nameof(Curves),
                     HslPropertyName,
+                    SectionsPropertyName,
                     nameof(VignetteAmount),
                     nameof(VignetteMidpoint),
                     nameof(VignetteRoundness),
