@@ -86,6 +86,27 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// <summary>VK_SPACE. The temporary-pan latch closes on this key's release.</summary>
     public const int SpaceKeyCode = 0x20;
 
+    /// <summary>VK_TAB.</summary>
+    public const int TabKeyCode = 0x09;
+
+    /// <summary>
+    /// What a plain Tab does while the canvas has keyboard focus (spec §5.3): the workspace hides and restores the
+    /// panels with it. Null leaves Tab moving focus, as it does everywhere else. Shift+Tab always moves focus, so the
+    /// canvas can be left from the keyboard.
+    /// </summary>
+    public Action? TogglePanels { get; set; }
+
+    // The router hands Tab to the focused control only while this is true (InputRouter.HandleTabKey). A tool taking
+    // typed text keeps Tab out of it, as it keeps every other key that text needs.
+    protected override bool WantsTabKey => TogglePanels is not null && Driver is not { ConsumesTypedCharacters: true };
+
+    // False whatever WantsTabKey says, so Shift+Tab goes to traversal and leaves the canvas.
+    protected override bool WantsShiftTabKey => false;
+
+    internal bool WantsTabKeyForTest => WantsTabKey;
+
+    internal bool WantsShiftTabKeyForTest => WantsShiftTabKey;
+
     /// <summary>
     /// The canvas input state machine. Exposed because the Space latch opens from the global
     /// TemporaryPan command (key-down is previewed at the window, before focus routing) and closes here
@@ -426,6 +447,19 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     internal bool HandleKeyDown(int keyCode)
     {
         RefreshHeldModifiers();
+        // Spec §5.3's Tab. Checked against the held modifiers because Ctrl+Tab is left to bubble by the router and
+        // can still reach the focused control.
+        if (
+            keyCode == TabKeyCode
+            && TogglePanels is { } togglePanels
+            && WantsTabKey
+            && (HeldModifiers & (KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Shift)) == 0
+        )
+        {
+            togglePanels();
+            return true;
+        }
+
         if (Driver is not { } tool)
             return false;
         var modifiers = Modifiers.Current;

@@ -654,6 +654,10 @@ public sealed class ImageEditorWorkspace : IDisposable
                 }
             );
 
+            // Tab on the focused canvas (spec §5.3). Through the dispatcher rather than straight at PanelsHidden, so
+            // the command's feature gate and error reporting apply as they do to the menu.
+            canvas.TogglePanels = () => _ = commands.InvokeAsync(CommandId.TogglePanels);
+
             // Persisting the width is PULL, not push: DockPane raises nothing when its extent changes
             // (OpenChanged is its only event), so the shell samples Extent at the defined moments
             // PanelLayoutController's doc comment names — here on every open/close, and at teardown through
