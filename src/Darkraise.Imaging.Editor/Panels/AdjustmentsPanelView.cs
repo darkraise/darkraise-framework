@@ -9,8 +9,8 @@ using Darkraise.Win32UI.Theming;
 namespace Darkraise.Imaging.Editor.Panels;
 
 /// <summary>
-/// The Adjustments panel (v0.7b): a grid of buttons, one per FR-DOC-06 tier-1 adjustment kind
-/// (<see cref="AdjustmentDefaults.Tier1"/>). Each button's <see cref="Button.Command"/> invokes that
+/// The Adjustments panel (v0.7b): a three-column grid of glyph tiles (spec §6.4), one per FR-DOC-06 tier-1 adjustment kind
+/// (<see cref="AdjustmentDefaults.Tier1"/>). Each tile's <see cref="Button.Command"/> invokes that
 /// kind's <see cref="CommandId"/> through the SAME <see cref="CommandDispatcher"/> the Layer menu's own
 /// row binds (<see cref="AdjustmentCoordinator.CommandFor"/>).
 ///
@@ -33,34 +33,59 @@ public static class AdjustmentsPanelView
         return new Attachment(host, dispatcher);
     }
 
-    /// <summary>The buttons in <see cref="AdjustmentDefaults.Tier1"/> order, for tests.</summary>
+    /// <summary>The tiles in <see cref="AdjustmentDefaults.Tier1"/> order, for tests.</summary>
     internal static IReadOnlyList<Button> ButtonsForTest(Panel host) =>
-        host.Children.OfType<WrapPanel>().SelectMany(wrap => wrap.Children).OfType<Button>().ToArray();
+        host.Children.OfType<UniformGrid>().SelectMany(grid => grid.Children).OfType<Button>().ToArray();
+
+    /// <summary>
+    /// A tile's label: the kind's own name, shortened where a third of the narrowest column cannot hold it. The
+    /// tooltip carries the full name.
+    /// </summary>
+    internal static string TileLabelFor(AdjustmentKind kind) =>
+        kind switch
+        {
+            AdjustmentKind.HueSaturation => "Hue/Sat",
+            AdjustmentKind.BrightnessContrast => "Brightness",
+            AdjustmentKind.ColorBalance => "Balance",
+            AdjustmentKind.BlackAndWhite => "B&W",
+            _ => AdjustmentDefaults.NameFor(kind),
+        };
 
     private sealed class Attachment : IDisposable
     {
         private readonly Panel _host;
-        private readonly WrapPanel _grid;
+        private readonly UniformGrid _grid;
+        private readonly List<Tooltip> _tooltips = [];
         private bool _disposed;
 
         public Attachment(Panel host, CommandDispatcher dispatcher)
         {
             _host = host;
 
-            // Wrapped at their own widths rather than in fixed columns: "Brightness/Contrast" alone is wider than
-            // a third of the narrowest panel column.
-            _grid = new WrapPanel { HSpacing = ThemeManager.Current.SpacingSm, VSpacing = ThemeManager.Current.SpacingSm };
+            _grid = new UniformGrid
+            {
+                Columns = 3,
+                HSpacing = ThemeManager.Current.SpacingXs,
+                VSpacing = ThemeManager.Current.SpacingXs,
+            };
 
             foreach (var kind in AdjustmentDefaults.Tier1)
             {
                 var commandId = AdjustmentCoordinator.CommandFor(kind);
-                var button = new Button
+                var tile = new Button
                 {
                     Name = kind.ToString(),
-                    Text = AdjustmentDefaults.NameFor(kind),
+                    Text = TileLabelFor(kind),
+                    CustomIcon = EditorGlyphs.For(kind),
+                    IconPosition = Button.IconPlacement.Above,
+                    IconSize = EditorMetrics.Glyph,
+                    Variant = ButtonVariant.Ghost,
+                    Size = ButtonSize.Sm,
+                    Height = EditorMetrics.AdjustmentTileHeight,
                     Command = new RelayCommand(() => _ = dispatcher.InvokeAsync(commandId)),
                 };
-                _grid.Add(button);
+                _tooltips.Add(new Tooltip { Target = tile, Text = AdjustmentDefaults.NameFor(kind) });
+                _grid.Add(tile);
             }
 
             _host.Add(_grid);
