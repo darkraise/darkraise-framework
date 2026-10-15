@@ -385,9 +385,10 @@ public sealed class ImageEditorWorkspace : IDisposable
             // time, never a document captured at construction, which is exactly the failure v0.7a's aac09e9
             // fixed for saving (a coordinator holding a closed document's port). `layersModel` is read
             // through the closure for the same reason the Layer menu's own registrations above do.
+            AdjustmentCoordinator? adjustmentCoordinator = null;
             if (features.HasFlag(EditorFeatures.AdjustmentLayers))
             {
-                var adjustmentCoordinator = new AdjustmentCoordinator(
+                adjustmentCoordinator = new AdjustmentCoordinator(
                     new ActiveDocumentEditPort(() => documents.Active?.Surface.Edit),
                     () =>
                         layersModel?.SelectedIds is [var onlySelectedForAdjustment] ? onlySelectedForAdjustment : (LayerId?)null,
@@ -498,9 +499,41 @@ public sealed class ImageEditorWorkspace : IDisposable
             // (AdjustmentCoordinator.CommandFor), never touches the active document itself, so there is
             // nothing here that a document switch could leave stale. Built once and disposed with the
             // window, same as ColorPanelAttachment.
-            IDisposable adjustmentsPanelAttachment = features.HasFlag(EditorFeatures.AdjustmentLayers)
-                ? AdjustmentsPanelView.Attach(panels.AdjustmentsHost, commands)
-                : new Attachment(() => { });
+            // The preset row's picture: the one selected layer's thumbnail, or the document composite (C14)
+            // when the selection is not one raster layer, so a selected adjustment layer still gives a picture.
+            async Task<ThumbnailBitmap?> PresetSourceAsync(int size, CancellationToken ct)
+            {
+                if (documents.Active is not { } active)
+                    return null;
+                if (layersModel?.SelectedIds is [var layer])
+                {
+                    try
+                    {
+                        var thumb = await active
+                            .Surface.Thumbnails.RenderLayerThumbnailAsync(layer, size, ct)
+                            .ConfigureAwait(true);
+                        if (thumb.HasContent)
+                            return thumb;
+                    }
+                    catch (InvalidLayerOperationException)
+                    {
+                        // The layer went away between the click and the render; the composite still answers.
+                    }
+                }
+                return await active.Surface.RenderCompositeThumbnailAsync(size, ct).ConfigureAwait(true);
+            }
+
+            IDisposable adjustmentsPanelAttachment =
+                features.HasFlag(EditorFeatures.AdjustmentLayers) && adjustmentCoordinator is { } presetCoordinator
+                    ? AdjustmentsPanelView.Attach(
+                        panels.AdjustmentsHost,
+                        commands,
+                        new AdjustmentPresetActions(
+                            PresetSourceAsync,
+                            (kind, preset) => presetCoordinator.CreateAsync(kind, preset)
+                        )
+                    )
+                    : new Attachment(() => { });
             undo.Push(adjustmentsPanelAttachment.Dispose);
 
             // Built once and following the active document itself, like the Adjustments panel: what it reads is this

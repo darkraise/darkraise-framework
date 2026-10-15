@@ -1,9 +1,13 @@
+using System.Collections.Immutable;
 using Darkraise.Imaging.Adjustments;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor;
+using Darkraise.Imaging.Editor.Controls;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Mvvm;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.LayoutPrimitives;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Theming;
 
 namespace Darkraise.Imaging.Editor.Panels;
@@ -22,20 +26,132 @@ namespace Darkraise.Imaging.Editor.Panels;
 public static class AdjustmentsPanelView
 {
     /// <summary>
-    /// Builds the panel and adds it to <paramref name="host"/>. There is no per-document state to keep
-    /// in sync — the panel only invokes command ids — so unlike <see cref="ColorPanelView.Attach"/> the
-    /// returned handle never has anything to react to; disposing it just removes the grid.
+    /// Builds the panel and adds it to <paramref name="host"/>. With <paramref name="presets"/>, a right-click
+    /// or a long press on a tile shows that kind's presets under the grid (spec §6.4); without it the tiles
+    /// only invoke their command ids, as before.
     /// </summary>
-    public static IDisposable Attach(Panel host, CommandDispatcher dispatcher)
+    public static IDisposable Attach(Panel host, CommandDispatcher dispatcher, AdjustmentPresetActions? presets = null)
     {
         ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(dispatcher);
-        return new Attachment(host, dispatcher);
+        return new Attachment(host, dispatcher, presets);
     }
+
+    /// <summary>How long a press must be held to open a tile's presets (spec §6.4, the rail's 400 ms).</summary>
+    internal const int LongPressMs = 400;
 
     /// <summary>The tiles in <see cref="AdjustmentDefaults.Tier1"/> order, for tests.</summary>
     internal static IReadOnlyList<Button> ButtonsForTest(Panel host) =>
         host.Children.OfType<UniformGrid>().SelectMany(grid => grid.Children).OfType<Button>().ToArray();
+
+    internal static AdjustmentTile TileForTest(Panel host, AdjustmentKind kind) =>
+        Descendants<AdjustmentTile>(host).Single(t => t.Name == kind.ToString());
+
+    internal static IReadOnlyList<PresetThumbnailTile> PresetTilesForTest(Panel host) =>
+        [.. Descendants<PresetThumbnailTile>(host)];
+
+    internal static bool PresetRowVisibleForTest(Panel host) =>
+        Descendants<WrapPanel>(host).Single(w => w.Name == PresetRowName).Visible;
+
+    internal static Task PresetLoadForTest(IDisposable attachment) => ((Attachment)attachment).Loading;
+
+    private const string PresetRowName = "PresetRow";
+
+    private static IEnumerable<T> Descendants<T>(Control control)
+        where T : Control
+    {
+        if (control is T typed)
+            yield return typed;
+        if (control is ContainerControl container)
+            foreach (var child in container.Children)
+            foreach (var descendant in Descendants<T>(child))
+                yield return descendant;
+    }
+
+    /// <summary>
+    /// A kind's tile that also reports a right-click and a held press. The long press runs on frame ticks
+    /// rather than a timer, so it needs no thread and stops the moment the press ends.
+    /// <para>Re-implements <see cref="IFrameTickable"/>, which on <see cref="Button"/> drives only the
+    /// <see cref="Button.IsBusy"/> spinner; a tile is never busy, so nothing is lost.</para>
+    /// </summary>
+    internal sealed class AdjustmentTile : Button, IFrameTickable
+    {
+        private float _heldMs;
+        private bool _pressing;
+        private bool _longPressed;
+
+        public event Action? RightClicked;
+
+        public event Action? LongPressed;
+
+        internal void PressForTest() => OnMouseDown(MouseButton.Left, 0, 0);
+
+        internal void ReleaseForTest() => OnMouseUp(MouseButton.Left, 0, 0);
+
+        internal void RightClickForTest() => OnMouseUp(MouseButton.Right, 0, 0);
+
+        internal void ClickForTest() => OnClick();
+
+        internal void CaptureLostForTest() => OnMouseCaptureLost();
+
+        internal void AdvancePressForTest(float ms) => ((IFrameTickable)this).OnFrameTick(ms);
+
+        protected override void OnMouseDown(MouseButton button, int x, int y)
+        {
+            base.OnMouseDown(button, x, y);
+            if (button != MouseButton.Left)
+                return;
+            _heldMs = 0;
+            _pressing = true;
+            _longPressed = false;
+            StartFrameTicks();
+        }
+
+        protected override void OnMouseUp(MouseButton button, int x, int y)
+        {
+            base.OnMouseUp(button, x, y);
+            if (button == MouseButton.Right)
+                RightClicked?.Invoke();
+            else if (button == MouseButton.Left)
+                EndPress();
+        }
+
+        protected override void OnMouseCaptureLost()
+        {
+            base.OnMouseCaptureLost();
+            EndPress();
+        }
+
+        // The release after a long press still arrives as a click; it opened the presets, so it must not
+        // also create the layer.
+        protected override void OnClick()
+        {
+            if (_longPressed)
+            {
+                _longPressed = false;
+                return;
+            }
+            base.OnClick();
+        }
+
+        void IFrameTickable.OnFrameTick(float deltaMs)
+        {
+            if (!_pressing)
+                return;
+            _heldMs += deltaMs;
+            if (_heldMs < LongPressMs)
+                return;
+            EndPress();
+            _longPressed = true;
+            LongPressed?.Invoke();
+        }
+
+        private void EndPress()
+        {
+            _pressing = false;
+            StopFrameTicks();
+        }
+    }
 
     /// <summary>
     /// A tile's label: the kind's own name, shortened where a third of the narrowest column cannot hold it. The
@@ -56,10 +172,15 @@ public static class AdjustmentsPanelView
         private readonly Panel _host;
         private readonly UniformGrid _grid;
         private readonly List<Tooltip> _tooltips = [];
+        private readonly AdjustmentPresetActions? _presets;
+        private readonly WrapPanel _presetRow;
+        private readonly List<Action> _unhook = [];
+        private CancellationTokenSource? _loadCts;
         private bool _disposed;
 
-        public Attachment(Panel host, CommandDispatcher dispatcher)
+        public Attachment(Panel host, CommandDispatcher dispatcher, AdjustmentPresetActions? presets)
         {
+            _presets = presets;
             _host = host;
 
             _grid = new UniformGrid
@@ -72,7 +193,7 @@ public static class AdjustmentsPanelView
             foreach (var kind in AdjustmentDefaults.Tier1)
             {
                 var commandId = AdjustmentCoordinator.CommandFor(kind);
-                var tile = new Button
+                var tile = new AdjustmentTile
                 {
                     Name = kind.ToString(),
                     Text = TileLabelFor(kind),
@@ -86,9 +207,97 @@ public static class AdjustmentsPanelView
                 };
                 _tooltips.Add(new Tooltip { Target = tile, Text = AdjustmentDefaults.NameFor(kind) });
                 _grid.Add(tile);
+                HookPresets(tile, kind);
             }
 
             _host.Add(_grid);
+
+            _presetRow = new WrapPanel
+            {
+                Name = PresetRowName,
+                HSpacing = ThemeManager.Current.SpacingSm,
+                VSpacing = ThemeManager.Current.SpacingSm,
+                Visible = false,
+            };
+            _host.Add(_presetRow);
+        }
+
+        /// <summary>The thumbnails of the row on show, for tests; a completed task when none is loading.</summary>
+        internal Task Loading { get; private set; } = Task.CompletedTask;
+
+        private void HookPresets(AdjustmentTile tile, AdjustmentKind kind)
+        {
+            if (_presets is null)
+                return;
+            void Show() => ShowPresets(kind);
+            tile.RightClicked += Show;
+            tile.LongPressed += Show;
+            _unhook.Add(() =>
+            {
+                tile.RightClicked -= Show;
+                tile.LongPressed -= Show;
+            });
+        }
+
+        private void ShowPresets(AdjustmentKind kind)
+        {
+            _loadCts?.Cancel();
+            _loadCts?.Dispose();
+            _loadCts = new CancellationTokenSource();
+            foreach (var old in _presetRow.Children.ToList())
+                _presetRow.Remove(old);
+
+            var presets = AdjustmentDefaults.PresetsFor(kind);
+            var tiles = new List<PresetThumbnailTile>();
+            foreach (var preset in presets)
+            {
+                var tile = new PresetThumbnailTile { Caption = preset.Name, Width = EditorMetrics.PresetTileSmallW };
+                tile.Click += () => ApplyPreset(kind, preset);
+                tiles.Add(tile);
+                _presetRow.Add(tile);
+            }
+            // Visible's setter asks the host for a layout, so the row opens without a stale gap.
+            _presetRow.Visible = true;
+            Loading = LoadAsync(presets, tiles, _loadCts.Token);
+        }
+
+        private async Task LoadAsync(
+            ImmutableArray<AdjustmentPreset> presets,
+            List<PresetThumbnailTile> tiles,
+            CancellationToken ct
+        )
+        {
+            try
+            {
+                var source = await _presets!.Thumbnail(EditorMetrics.PresetThumbRender, ct).ConfigureAwait(true);
+                if (source is null || ct.IsCancellationRequested)
+                    return;
+                var pictures = await Task.Run(
+                        () => presets.Select(p => AdjustmentPresetThumbnails.Render(source, p.Parameters)).ToArray(),
+                        ct
+                    )
+                    .ConfigureAwait(true);
+                if (ct.IsCancellationRequested)
+                    return;
+                for (int i = 0; i < tiles.Count; i++)
+                    tiles[i].Thumbnail = pictures[i];
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                // The row was replaced or the panel went away; its pictures belong to nobody now.
+            }
+        }
+
+        private void ApplyPreset(AdjustmentKind kind, AdjustmentPreset preset)
+        {
+            HidePresets();
+            _ = _presets!.Apply(kind, preset);
+        }
+
+        private void HidePresets()
+        {
+            _loadCts?.Cancel();
+            _presetRow.Visible = false;
         }
 
         public void Dispose()
@@ -96,7 +305,21 @@ public static class AdjustmentsPanelView
             if (_disposed)
                 return;
             _disposed = true;
+            _loadCts?.Cancel();
+            _loadCts?.Dispose();
+            foreach (var unhook in _unhook)
+                unhook();
+            _host.Remove(_presetRow);
             _host.Remove(_grid);
         }
     }
 }
+
+/// <summary>
+/// What the Adjustments panel's preset row needs from its host (spec §6.4): the picture a preset thumbnail
+/// starts from, at a given long edge (null when there is none), and how to add a layer from a preset.
+/// </summary>
+public sealed record AdjustmentPresetActions(
+    Func<int, CancellationToken, Task<ThumbnailBitmap?>> Thumbnail,
+    Func<AdjustmentKind, AdjustmentPreset, Task> Apply
+);
