@@ -35,6 +35,17 @@ public sealed record PanelRegion(
     /// in the column — then each panel is its own group, as before.
     /// </summary>
     public PanelTabGroup? LayersTabs { get; init; }
+
+    /// <summary>
+    /// True while the column is folded away — into the icon strip, or hidden with the other chrome (spec §5.3). The
+    /// pane then stays hidden whatever its groups say, so a view switch cannot bring it back.
+    /// </summary>
+    public bool PaneSuppressed { get; set; }
+
+    /// <summary>Raised after anything may have changed which groups the column shows.</summary>
+    public event Action? ColumnChanged;
+
+    internal void NotifyColumnChanged() => ColumnChanged?.Invoke();
 }
 
 public static class PanelRegionView
@@ -186,12 +197,14 @@ public static class PanelRegionView
 
     /// <summary>
     /// Shows the pane only while a group in its column is visible, so a column with nothing to show takes no
-    /// layout space. Called after anything changes a group's visibility.
+    /// layout space. Called after anything changes a group's visibility. It is also the moment the column's set of
+    /// shown groups may have changed, so it raises <see cref="PanelRegion.ColumnChanged"/>.
     /// </summary>
     public static void UpdatePaneVisibility(PanelRegion region)
     {
         ArgumentNullException.ThrowIfNull(region);
-        region.Pane.Visible = region.Groups.Children.Any(c => c.Visible);
+        region.Pane.Visible = !region.PaneSuppressed && region.Groups.Children.Any(c => c.Visible);
+        region.NotifyColumnChanged();
     }
 }
 
@@ -239,6 +252,9 @@ public sealed class PanelTabGroup
 
     /// <summary>The tab on screen: the restricted one while <see cref="Restrict"/> holds, else <see cref="ActiveTab"/>.</summary>
     public string ShownTab => _restrictedTo ?? _active;
+
+    /// <summary>Whether <see cref="Restrict"/> is holding the group to one tab.</summary>
+    public bool IsRestricted => _restrictedTo is not null;
 
     public bool ShowsTabs => _strip.Visible;
 
