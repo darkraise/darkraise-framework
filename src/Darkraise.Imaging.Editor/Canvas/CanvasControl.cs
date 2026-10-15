@@ -52,6 +52,8 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     private readonly AntsModel _ants = new();
     private EditorDocument? _workspace;
     private ViewportFramePump? _pump;
+    private readonly Dictionary<object, FrameAnalysisRequest> _analysisRequests = new(ReferenceEqualityComparer.Instance);
+    private FrameAnalysisRequest _analysis;
     private RetainedBitmap? _bitmap;
     private bool _bitmapFilled;
 
@@ -224,6 +226,78 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// moves the canvas away from them; Develop edits neither.
     /// </summary>
     public bool SuppressDocumentChrome { get; set; }
+
+    private const FrameAnalysisRequest MeasuredParts = FrameAnalysisRequest.Histogram | FrameAnalysisRequest.ClipMask;
+
+    /// <summary>
+    /// What the frame pump measures on each presented frame (spec §6.1): the union of every owner's
+    /// <see cref="RequestAnalysis"/>.
+    /// </summary>
+    public FrameAnalysisRequest Analysis => _analysis;
+
+    /// <summary>
+    /// Records what <paramref name="owner"/> wants measured, replacing its earlier request; <see cref="FrameAnalysisRequest.None"/>
+    /// removes the owner. Owners never touch each other's bits, so two panels that both want a histogram keep it until
+    /// both withdraw. Gaining a measure in the union asks for a full frame, so the first result does not wait for the
+    /// next edit; a union with no measure clears <see cref="LatestAnalysis"/>.
+    /// </summary>
+    public void RequestAnalysis(object owner, FrameAnalysisRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        if (request == FrameAnalysisRequest.None)
+            _analysisRequests.Remove(owner);
+        else
+            _analysisRequests[owner] = request;
+
+        var union = FrameAnalysisRequest.None;
+        foreach (var each in _analysisRequests.Values)
+            union |= each;
+        if (_analysis == union)
+            return;
+        bool gained = (union & ~_analysis & MeasuredParts) != 0;
+        _analysis = union;
+        if (_pump is { } pump)
+            pump.Analysis = union;
+        if ((union & MeasuredParts) == 0)
+            ClearAnalysis();
+        if (gained)
+            _workspace?.Frames?.RequestFullFrame();
+    }
+
+    /// <summary>
+    /// The measurement of the newest presented frame that had one, or null. The pump reuses the object once a newer
+    /// result replaces it, so a reader copies what it keeps past the next <see cref="AnalysisUpdated"/>.
+    /// </summary>
+    public FrameAnalysisResult? LatestAnalysis { get; private set; }
+
+    /// <summary>Raised on the UI thread when <see cref="LatestAnalysis"/> changes.</summary>
+    public event EventHandler? AnalysisUpdated;
+
+    private void PublishAnalysis(FrameAnalysisResult? analysis)
+    {
+        if (analysis is null)
+            return;
+        if ((_analysis & MeasuredParts) == 0)
+        {
+            // Measured on the render lane before the request was dropped; nobody wants it now.
+            _pump?.Recycle(analysis);
+            return;
+        }
+        var replaced = LatestAnalysis;
+        LatestAnalysis = analysis;
+        if (replaced is not null && !ReferenceEquals(replaced, analysis))
+            _pump?.Recycle(replaced);
+        AnalysisUpdated?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void ClearAnalysis()
+    {
+        if (LatestAnalysis is not { } stale)
+            return;
+        LatestAnalysis = null;
+        _pump?.Recycle(stale);
+        AnalysisUpdated?.Invoke(this, EventArgs.Empty);
+    }
 
     /// <summary>
     /// True while a guide is being dragged on the canvas. The gesture is taken AHEAD of the reducer
@@ -1354,20 +1428,23 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         // Reachable on every switch BACK to a document that has been on screen before, because detaching
         // the workspace disposes the pump while the workspace keeps its frame source.
         if (_pump is null && workspace.Frames is { } existing)
-            _pump = new ViewportFramePump(existing, ApplyFrame, _post);
+            _pump = new ViewportFramePump(existing, ApplyFrame, _post) { Analysis = _analysis };
 
         var frames = workspace.EnsureFrames(size, MonitorProfileId.Default);
         _framePx = workspace.View.ToViewportSpec(size, MonitorProfileId.Default).OutputPixels;
         _specView = workspace.View;
-        _pump ??= new ViewportFramePump(frames, ApplyFrame, _post);
+        _pump ??= new ViewportFramePump(frames, ApplyFrame, _post) { Analysis = _analysis };
     }
 
     /// <summary>D28: the framework keeps no CPU shadow copy, so lost content has to be re-rendered.</summary>
     internal void OnBitmapContentLost() => _workspace?.Frames?.RequestFullFrame();
 
     // UI thread, via the pump.
-    private void ApplyFrame(IFramePayload payload, RectI dirty)
+    private void ApplyFrame(IFramePayload payload, RectI dirty, FrameAnalysisResult? analysis)
     {
+        // First: a frame whose pixels cannot be uploaded below (no bitmap yet, a superseded spec) was still measured.
+        PublishAnalysis(analysis);
+
         // Before the bitmap branch below: the selection outline is independent of whether these pixels
         // could be uploaded, and a frame that returns early for a superseded spec still carries the
         // current selection. Syncing after those returns would leave the ants a frame behind whenever
@@ -1552,6 +1629,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
 
     private void Release()
     {
+        ClearAnalysis();
         _pump?.Dispose();
         _pump = null;
         _framePx = default;
