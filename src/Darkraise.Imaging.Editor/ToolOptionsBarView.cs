@@ -63,6 +63,10 @@ public static class ToolOptionsBarView
     /// The Layers|Develop switcher's two halves (spec §1.4). Null leaves the switcher out entirely
     /// rather than building a dead one — the headless suite has no shell to switch.
     /// </param>
+    /// <param name="trailing">
+    /// A control the caller owns that sits at the band's right end, left of the Layers|Develop switcher — the layout
+    /// button (spec §5.4). It survives every rebuild of the band. Null leaves the place empty.
+    /// </param>
     /// <param name="tools">The tool manager whose selection decides which options strip is shown.</param>
     /// <param name="gesture">
     /// The active gesture's own options, which take the whole band while one is running. Null leaves them out.
@@ -74,12 +78,13 @@ public static class ToolOptionsBarView
         IFontCatalogPort? fonts = null,
         Action? returnFocus = null,
         Action<GradientOptionsViewModel>? editGradient = null,
-        DocumentViewSwitch? viewSwitch = null
+        DocumentViewSwitch? viewSwitch = null,
+        Control? trailing = null
     )
     {
         ArgumentNullException.ThrowIfNull(tools);
 
-        var root = new Root(tools, gesture, fonts, returnFocus, editGradient, viewSwitch);
+        var root = new Root(tools, gesture, fonts, returnFocus, editGradient, viewSwitch, trailing);
         return new ToolOptionsBar(root, new Attachment(root.Detach));
     }
 
@@ -133,6 +138,7 @@ public static class ToolOptionsBarView
         private readonly Action<GradientOptionsViewModel>? _editGradient;
 
         private readonly DocumentViewSwitch? _viewSwitch;
+        private readonly Control? _trailing;
 
         private Attachment? _optionsAttachment;
         private Attachment? _modeAttachment;
@@ -145,7 +151,8 @@ public static class ToolOptionsBarView
             IFontCatalogPort? fonts,
             Action? returnFocus,
             Action<GradientOptionsViewModel>? editGradient,
-            DocumentViewSwitch? viewSwitch
+            DocumentViewSwitch? viewSwitch,
+            Control? trailing
         )
         {
             _tools = tools;
@@ -154,6 +161,7 @@ public static class ToolOptionsBarView
             _returnFocus = returnFocus;
             _editGradient = editGradient;
             _viewSwitch = viewSwitch;
+            _trailing = trailing;
             // The GUI layout check exempts the band by this name: it clips its content on purpose.
             Name = "options-band";
             // DockPanel's own default, restated because Rebuild depends on it: the options container is
@@ -222,8 +230,16 @@ public static class ToolOptionsBarView
             DisposeOptionAttachments();
             _switcherAttachment?.Dispose();
             _switcherAttachment = null;
+            // The trailing control is the caller's and outlives every rebuild: taken out, never disposed.
             foreach (var child in Children.ToArray())
+            {
+                if (ReferenceEquals(child, _trailing))
+                {
+                    Detach(child);
+                    continue;
+                }
                 Remove(child);
+            }
 
             var workspace = _viewSwitch?.Documents.Active;
 
@@ -241,6 +257,13 @@ public static class ToolOptionsBarView
                 SetDock(group, DockPosition.Right);
                 Add(group);
                 _switcherAttachment = BuildViewSwitcher(group, workspace, viewSwitch.Invoke);
+            }
+
+            // Second, so it docks left of the switcher, which claimed the right edge first.
+            if (_trailing is not null)
+            {
+                SetDock(_trailing, DockPosition.Right);
+                Add(_trailing);
             }
 
             // Added last, so LastChildFill gives it the band minus the switcher.

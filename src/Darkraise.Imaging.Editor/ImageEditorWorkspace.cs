@@ -1183,7 +1183,9 @@ public sealed class ImageEditorWorkspace : IDisposable
                 gradient => _ = ShowGradientEditorAsync(gradient),
                 // Spec §1.4's Layers|Develop switcher. It runs the same two ids Image ▸ Develop binds
                 // rather than writing ViewMode itself, so the segment and the menu row cannot drift.
-                showDevelop ? new DocumentViewSwitch(documents, id => _ = commands.InvokeAsync(id)) : null
+                showDevelop ? new DocumentViewSwitch(documents, id => _ = commands.InvokeAsync(id)) : null,
+                // Spec §5.4's layout button. It reads Layouts only when clicked, after construction has finished.
+                LayoutMenuView.BuildStripItem(this)
             );
             undo.Push(toolOptions.Attachment.Dispose);
             // The parts a field commits from. The status bar's zoom field registers below, once it exists.
