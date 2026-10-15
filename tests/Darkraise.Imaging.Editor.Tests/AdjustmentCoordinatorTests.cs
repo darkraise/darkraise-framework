@@ -15,10 +15,12 @@ public sealed class AdjustmentCoordinatorTests
     {
         public List<DocumentCommand> Executed { get; } = [];
 
+        public CommandResult Result { get; set; } = CommandResult.Ok();
+
         public Task<CommandResult> ExecuteAsync(DocumentCommand command, CancellationToken ct = default)
         {
             Executed.Add(command);
-            return Task.FromResult(CommandResult.Ok());
+            return Task.FromResult(Result);
         }
 
         public IDisposable BeginHistoryGroup(string displayName) => new Group();
@@ -115,5 +117,89 @@ public sealed class AdjustmentCoordinatorTests
         var ids = AdjustmentDefaults.Tier1.Select(AdjustmentCoordinator.CommandFor).ToList();
 
         Assert.Equal(ids.Count, ids.Distinct().Count());
+    }
+
+    [Fact]
+    public async Task CreatingFromAPresetSendsItsParameters_UnderTheKindsName()
+    {
+        var port = new RecordingEditPort();
+        var coordinator = new AdjustmentCoordinator(port, () => null, _ => { });
+        var preset = AdjustmentDefaults.PresetsFor(AdjustmentKind.Curves)[1];
+        Assert.NotEqual(AdjustmentDefaults.For(AdjustmentKind.Curves), preset.Parameters);
+
+        await coordinator.CreateAsync(AdjustmentKind.Curves, preset, TestContext.Current.CancellationToken);
+
+        var command = Assert.IsType<AddAdjustmentLayerCommand>(Assert.Single(port.Executed));
+        Assert.Equal(AdjustmentKind.Curves, command.Kind);
+        Assert.Equal("Curves", command.LayerName);
+        Assert.NotEqual(preset.Name, command.LayerName);
+        Assert.Equal(preset.Parameters, command.Parameters);
+    }
+
+    [Fact]
+    public async Task CreatingFromAPresetPlacesAndSelectsLikeTheMenu()
+    {
+        var port = new RecordingEditPort();
+        var selected = new LayerId(12);
+        LayerId? reselected = null;
+        var coordinator = new AdjustmentCoordinator(port, () => selected, id => reselected = id);
+
+        await coordinator.CreateAsync(
+            AdjustmentKind.Vibrance,
+            AdjustmentDefaults.PresetsFor(AdjustmentKind.Vibrance)[2],
+            TestContext.Current.CancellationToken
+        );
+
+        var command = Assert.IsType<AddAdjustmentLayerCommand>(Assert.Single(port.Executed));
+        Assert.Equal(selected, command.At.Anchor);
+        Assert.Equal(InsertRelation.Above, command.At.Relation);
+        Assert.NotNull(reselected);
+        Assert.Equal(command.CreatedId, reselected);
+    }
+
+    [Fact]
+    public async Task AFailedPresetCreationSelectsNothing()
+    {
+        var port = new RecordingEditPort { Result = CommandResult.Fail(new CommandFailure("Test", "refused")) };
+        var selectedCount = 0;
+        var coordinator = new AdjustmentCoordinator(port, () => null, _ => selectedCount++);
+
+        await coordinator.CreateAsync(
+            AdjustmentKind.Curves,
+            AdjustmentDefaults.PresetsFor(AdjustmentKind.Curves)[1],
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(0, selectedCount);
+    }
+
+    [Fact]
+    public async Task APresetOfAnotherKindIsRefused_AndNothingIsExecuted()
+    {
+        var port = new RecordingEditPort();
+        var coordinator = new AdjustmentCoordinator(port, () => null, _ => { });
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            coordinator.CreateAsync(
+                AdjustmentKind.Levels,
+                AdjustmentDefaults.PresetsFor(AdjustmentKind.Curves)[1],
+                TestContext.Current.CancellationToken
+            )
+        );
+        Assert.Empty(port.Executed);
+    }
+
+    [Fact]
+    public async Task TheMenuCommandStillStartsFromTheDefaults()
+    {
+        var port = new RecordingEditPort();
+        var dispatcher = new CommandDispatcher();
+        new AdjustmentCoordinator(port, () => null, _ => { }).Register(dispatcher);
+
+        await dispatcher.InvokeAsync(AdjustmentCoordinator.CommandFor(AdjustmentKind.Levels));
+
+        var command = Assert.IsType<AddAdjustmentLayerCommand>(Assert.Single(port.Executed));
+        Assert.Equal(AdjustmentDefaults.For(AdjustmentKind.Levels), command.Parameters);
+        Assert.Equal(AdjustmentDefaults.PresetsFor(AdjustmentKind.Levels)[0].Parameters, command.Parameters);
     }
 }
