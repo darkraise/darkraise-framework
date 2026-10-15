@@ -22,6 +22,34 @@ public sealed class FrameAnalysisTests
     }
 
     [Fact]
+    public void ARowWhoseWidthIsNotAMultipleOfFour_BinsEveryPixel()
+    {
+        const int width = 7;
+        const int height = 2;
+        const int stride = 32;
+        var bytes = new byte[stride * height];
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                int offset = (y * stride) + (x * 4);
+                bytes[offset + 2] = (byte)((y * width) + x + 1);
+                bytes[offset + 3] = 255;
+            }
+            int padding = (y * stride) + (width * 4);
+            bytes[padding] = bytes[padding + 1] = bytes[padding + 2] = bytes[padding + 3] = 255;
+        }
+        var result = new FrameAnalysisResult();
+
+        FrameAnalyzer.Analyze(bytes, stride, width, height, FrameAnalysisRequest.Histogram, ClippingLimits.Default, result);
+
+        Assert.Equal(14, result.PixelCount);
+        for (int r = 1; r <= 14; r++)
+            Assert.Equal(1, result.R[r]);
+        Assert.Equal(0, result.R[255]);
+    }
+
+    [Fact]
     public void BinsEveryOpaquePixel_AndSkipsTheLetterbox()
     {
         var pixels = Pixels((10, 20, 30, 255), (10, 20, 30, 255), (0, 0, 0, 0), (255, 255, 255, 255));
