@@ -1,3 +1,4 @@
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Documents;
@@ -387,5 +388,200 @@ public sealed class DevelopCompositeProviderTests
         }
 
         Assert.Equal(buildsAfterFirstFrame, h.SourcePyramidBuildCount);
+    }
+
+    private static DevelopParameters WithSection(DevelopParameters p, DevelopSections section) =>
+        section switch
+        {
+            DevelopSections.WhiteBalance => p with
+            {
+                WhiteBalance = new WhiteBalanceSettings { Mode = WhiteBalanceMode.Custom, TemperatureK = 3000 },
+            },
+            DevelopSections.Tone => p with { Tone = new ToneSettings { ExposureEv = 2 } },
+            DevelopSections.Presence => p with { Presence = new PresenceSettings { Saturation = -100 } },
+            DevelopSections.ToneCurve => p with
+            {
+                ToneCurve = new ToneCurveSettings { Lights = 80, Darks = -80 },
+            },
+            DevelopSections.Hsl => p with
+            {
+                Hsl = new HslSettings
+                {
+                    Red = new HslBand { Saturation = -100 },
+                    Orange = new HslBand { Saturation = -100 },
+                    Yellow = new HslBand { Saturation = -100 },
+                },
+            },
+            DevelopSections.Detail => p with
+            {
+                Detail = new DetailSettings { Sharpening = new SharpeningSettings { Amount = 50 } },
+            },
+            DevelopSections.Effects => p with
+            {
+                Effects = new EffectsSettings { Vignette = new VignetteSettings { Amount = -80 } },
+            },
+            _ => throw new ArgumentOutOfRangeException(nameof(section)),
+        };
+
+    /// <summary>One section other than the one under test stays on, so the passthrough branch is never taken.</summary>
+    private static DevelopParameters Companion(DevelopSections section) =>
+        WithSection(
+            DevelopParameters.Defaults,
+            section == DevelopSections.Tone ? DevelopSections.Presence : DevelopSections.Tone
+        );
+
+    public static TheoryData<DevelopSections> RenderedSections =>
+        [
+            DevelopSections.WhiteBalance,
+            DevelopSections.Tone,
+            DevelopSections.Presence,
+            DevelopSections.ToneCurve,
+            DevelopSections.Hsl,
+            DevelopSections.Effects,
+        ];
+
+    public static TheoryData<DevelopSections> AllSections =>
+        [
+            DevelopSections.WhiteBalance,
+            DevelopSections.Tone,
+            DevelopSections.Presence,
+            DevelopSections.ToneCurve,
+            DevelopSections.Hsl,
+            DevelopSections.Detail,
+            DevelopSections.Effects,
+        ];
+
+    /// <summary>The oracle is the same companion without the switched-off section, so a provider that compiled
+    /// the section in would change the tile. The control render proves the section does change this source,
+    /// so the equality cannot hold by the section being invisible here.</summary>
+    [Theory]
+    [MemberData(nameof(RenderedSections))]
+    public void ASwitchedOffSection_IsLeftOutOfTheComposite(DevelopSections section)
+    {
+        using var h = DevelopTestHarness.WithSolidSource(512, 512, 0x40, 0x80, 0xC0);
+        var companion = Companion(section);
+        var onParameters = WithSection(companion, section);
+        var tile = new TileIndex(0, 0);
+
+        var control = NewTile();
+        h.Provider.RenderBaseTile(h.RevisionWithDevelop(onParameters), tile, control);
+        Assert.NotEqual(h.RenderSourceTileThroughPlan(companion, tile), control);
+
+        var dst = NewTile();
+        h.Provider.RenderBaseTile(h.RevisionWithDevelop(onParameters with { DisabledSections = section }), tile, dst);
+
+        Assert.Equal(h.RenderSourceTileThroughPlan(companion, tile), dst);
+    }
+
+    /// <summary>A section switched off with nothing else changed is a passthrough: the identity fast path
+    /// agrees with <see cref="DevelopParameters.IsIdentity"/>.</summary>
+    [Theory]
+    [MemberData(nameof(AllSections))]
+    public void ASwitchedOffSection_AloneCompilesAPassthrough(DevelopSections section)
+    {
+        var on = WithSection(DevelopParameters.Defaults, section);
+        var off = on with { DisabledSections = section };
+
+        Assert.False(CompiledDevelopPlan.Compile(on, PixelDepth.Unorm8, Matrix3.SRgbToXyz).IsPassthrough);
+        var plan = CompiledDevelopPlan.Compile(off, PixelDepth.Unorm8, Matrix3.SRgbToXyz);
+        Assert.True(off.IsIdentity);
+        Assert.True(plan.IsPassthrough);
+        Assert.False(plan.HasSpatial);
+    }
+
+    /// <summary>The commit bake and the thumbnails compile without the provider, so the strip must hold at
+    /// <see cref="CompiledDevelopPlan.Compile"/> itself.</summary>
+    [Theory]
+    [MemberData(nameof(RenderedSections))]
+    public void ACompiledPlan_LeavesASwitchedOffSectionOut(DevelopSections section)
+    {
+        using var h = DevelopTestHarness.WithSolidSource(512, 512, 0x40, 0x80, 0xC0);
+        var companion = Companion(section);
+        var tile = new TileIndex(0, 0);
+
+        var off = WithSection(companion, section) with { DisabledSections = section };
+
+        Assert.Equal(h.RenderSourceTileThroughPlan(companion, tile), h.RenderSourceTileThroughPlan(off, tile));
+    }
+
+    [Fact]
+    public void ADocumentThatSwitchesNothingOff_CompilesTheRecordItWasGiven()
+    {
+        var p = DevelopParameters.Defaults;
+        foreach (
+            var section in new[]
+            {
+                DevelopSections.WhiteBalance,
+                DevelopSections.Tone,
+                DevelopSections.Presence,
+                DevelopSections.ToneCurve,
+                DevelopSections.Hsl,
+                DevelopSections.Detail,
+                DevelopSections.Effects,
+            }
+        )
+            p = WithSection(p, section);
+
+        var plan = CompiledDevelopPlan.Compile(p, PixelDepth.Unorm8, Matrix3.SRgbToXyz);
+
+        Assert.Same(p, plan.Parameters);
+    }
+
+    [Fact]
+    public void SwitchingASectionBackOn_RendersItAgain()
+    {
+        using var h = DevelopTestHarness.WithSolidSource(512, 512, 0x40, 0x40, 0x40);
+        var on = DevelopParameters.Defaults with { Tone = new ToneSettings { ExposureEv = 2 } };
+        var dst = NewTile();
+
+        h.Provider.RenderBaseTile(
+            h.RevisionWithDevelop(on with { DisabledSections = DevelopSections.Tone }),
+            new TileIndex(0, 0),
+            dst
+        );
+        Assert.Equal(0x40, dst[0]);
+
+        h.Provider.RenderBaseTile(h.RevisionWithDevelop(on), new TileIndex(0, 0), dst);
+        Assert.True(dst[0] > 0x40, $"switching Tone back on did not brighten: {dst[0]}");
+    }
+
+    [Fact]
+    public void SwitchingOffASectionThatHoldsNoChange_ReusesTheCompiledPlan()
+    {
+        using var h = DevelopTestHarness.WithSolidSource(512, 512, 0x40, 0x40, 0x40);
+        var p = DevelopParameters.Defaults with { Presence = new PresenceSettings { Vibrance = 20 } };
+        var dst = NewTile();
+        h.Provider.RenderBaseTile(h.RevisionWithDevelop(p), new TileIndex(0, 0), dst);
+        int compiles = h.Provider.CompileCount;
+
+        h.Provider.RenderBaseTile(
+            h.RevisionWithDevelop(p with { DisabledSections = DevelopSections.Tone }),
+            new TileIndex(0, 0),
+            dst
+        );
+
+        Assert.Equal(compiles, h.Provider.CompileCount);
+    }
+
+    /// <summary>Detail runs in the neighbourhood stage, which a per-pixel passthrough never reaches, so the
+    /// spatial settings are asserted directly; the control proves the same parameters do compile one.</summary>
+    [Fact]
+    public void ASwitchedOffNeighbourhoodSection_CompilesNoSpatialStage()
+    {
+        var sharpened = WithSection(DevelopParameters.Defaults, DevelopSections.Detail);
+
+        var on = CompiledDevelopPlan.Compile(sharpened, PixelDepth.Unorm8, Matrix3.SRgbToXyz);
+        var off = CompiledDevelopPlan.Compile(
+            sharpened with
+            {
+                DisabledSections = DevelopSections.Detail,
+            },
+            PixelDepth.Unorm8,
+            Matrix3.SRgbToXyz
+        );
+
+        Assert.True(on.HasSpatial);
+        Assert.False(off.HasSpatial);
+        Assert.True(off.IsPassthrough);
     }
 }
