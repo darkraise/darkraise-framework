@@ -48,7 +48,7 @@ public sealed class PropertiesFooterWiringTests
         Assert.True(PropertiesPanelView.FooterVisibleForTest(workspace.Panels.PropertiesHost));
         Assert.True(FooterButton(workspace, "Visibility")!.Enabled);
         Assert.True(FooterButton(workspace, "Delete")!.Enabled);
-        Assert.NotNull(FooterButton(workspace, "ClipToBelow"));
+        Assert.True(FooterButton(workspace, "ClipToBelow")!.Enabled);
     }
 
     [Fact]
@@ -100,5 +100,19 @@ public sealed class PropertiesFooterWiringTests
             second.Surface.Layers.Rows.Single(r => r.Adjustment == AdjustmentKind.Curves) is { IsVisible: false }
         );
         Assert.True(first.Surface.Layers.Rows.Single(r => r.Adjustment == AdjustmentKind.Curves).IsVisible);
+    }
+
+    [Fact]
+    public async Task TheClipButton_ClipsTheShownLayerToTheOneBelow()
+    {
+        await using var h = new EditorTestHost();
+        var (workspace, document) = await CurvesLayerAsync(h);
+        var curves = document.Surface.Layers.Rows.Single(r => r.Adjustment == AdjustmentKind.Curves).Id;
+        Assert.False(document.Surface.Layers.Rows.Single(r => r.Id == curves).ClipsToBelow);
+
+        FooterButton(workspace, "ClipToBelow")!.Command!.Execute(null);
+
+        await UntilAsync(() => document.Surface.Layers.Rows.Single(r => r.Id == curves).ClipsToBelow);
+        await UntilAsync(() => FooterButton(workspace, "ClipToBelow")!.Variant == ButtonVariant.Secondary);
     }
 }
