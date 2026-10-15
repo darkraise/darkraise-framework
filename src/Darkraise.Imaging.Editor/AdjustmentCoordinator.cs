@@ -35,14 +35,26 @@ public sealed class AdjustmentCoordinator(ILayerEditPort edit, Func<LayerId?> se
             dispatcher.Register(CommandFor(kind), () => CreateAsync(kind));
     }
 
-    public async Task CreateAsync(AdjustmentKind kind, CancellationToken ct = default)
+    public Task CreateAsync(AdjustmentKind kind, CancellationToken ct = default) =>
+        CreateAsync(kind, new AdjustmentPreset("Default", AdjustmentDefaults.For(kind)), ct);
+
+    /// <summary>
+    /// Creates a <paramref name="kind"/> layer starting from <paramref name="preset"/>. Same placement, name
+    /// and selection as the menu's own command: the preset changes only what the layer starts from, and the
+    /// layer keeps the kind's name because a preset's name is wrong once a slider moves.
+    /// </summary>
+    public async Task CreateAsync(AdjustmentKind kind, AdjustmentPreset preset, CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(preset);
+        if (preset.Parameters.Kind != kind)
+            throw new ArgumentException($"A {preset.Parameters.Kind} preset cannot start a {kind} layer.", nameof(preset));
+
         // Above the selection, because an adjustment affects what is BELOW it: created underneath the
         // layer a person just clicked, it would leave that layer untouched, which reads as the adjustment
         // not working rather than as a placement choice.
         var at = selectedLayer() is { } anchor ? new LayerInsertion(anchor, InsertRelation.Above) : LayerInsertion.AboveTop;
 
-        var command = new AddAdjustmentLayerCommand(AdjustmentDefaults.NameFor(kind), kind, AdjustmentDefaults.For(kind), at);
+        var command = new AddAdjustmentLayerCommand(AdjustmentDefaults.NameFor(kind), kind, preset.Parameters, at);
 
         var result = await edit.ExecuteAsync(command, ct).ConfigureAwait(true);
         if (!result.Succeeded)
