@@ -1218,6 +1218,37 @@ public sealed class ImageEditorWorkspace : IDisposable
             var zoomFeedAttachment = new Attachment(() => canvas.ViewChanged -= OnCanvasViewChanged);
             undo.Push(zoomFeedAttachment.Dispose);
 
+            // Spec §5.6: the canvas inside a host with a floating layer above it. Built here, with the canvas inside, so
+            // everything added to the overlay below finds it; Canvas keeps its identity, so a host that docks the bare
+            // canvas re-parents it and simply goes without the floating chrome.
+            var canvasHost = new CanvasHostView(canvas);
+            var zoomCapsule = new ZoomCapsule(
+                () => _ = commands.InvokeAsync(CommandId.ZoomOut),
+                () => _ = commands.InvokeAsync(CommandId.ZoomIn),
+                () => _ = commands.InvokeAsync(CommandId.ZoomFit),
+                () => _ = commands.InvokeAsync(CommandId.ZoomActual)
+            )
+            {
+                ZoomPercent = editorStatus.ZoomPercent,
+                Visible = false,
+            };
+            canvasHost.Overlay.Add(zoomCapsule);
+            canvasHost.OverlayLayout.SetPosition(
+                zoomCapsule,
+                right: ThemeManager.Current.SpacingMd,
+                bottom: ThemeManager.Current.SpacingMd
+            );
+
+            // The capsule reads the zoom the status line reads, so the two can never disagree.
+            void OnStatusChangedForCapsule(object? sender, PropertyChangedEventArgs e)
+            {
+                if (e.PropertyName == nameof(EditorStatus.ZoomPercent))
+                    zoomCapsule.ZoomPercent = editorStatus.ZoomPercent;
+            }
+            editorStatus.PropertyChanged += OnStatusChangedForCapsule;
+            var zoomCapsuleAttachment = new Attachment(() => editorStatus.PropertyChanged -= OnStatusChangedForCapsule);
+            undo.Push(zoomCapsuleAttachment.Dispose);
+
             // Second feeder (redesign spec §5.5): the hint and the held keys, reported by the canvas whenever
             // either input changes. The first call seeds the status with the tool already assigned above.
             void OnHintInputsChanged(object? sender, EventArgs e)
@@ -1318,8 +1349,18 @@ public sealed class ImageEditorWorkspace : IDisposable
             // are siblings. The left band owns the corner square (it is docked first and takes the full
             // height), so its top is one band above the canvas's; without this the whole vertical ruler is
             // off by exactly ThicknessPx, in the right order, reading as a miscalibration.
-            rulerTop.CanvasOrigin = () => new PointD(canvas.X - rulerTop.X, canvas.Y - rulerTop.Y);
-            rulerLeft.CanvasOrigin = () => new PointD(canvas.X - rulerLeft.X, canvas.Y - rulerLeft.Y);
+            // Since the canvas moved into CanvasHost, "the same space" is the ruler's parent's, reached by accumulating
+            // offsets. For a canvas docked beside the rulers that is canvas.X itself.
+            rulerTop.CanvasOrigin = () =>
+            {
+                var (x, y) = OffsetWithin(canvas, rulerTop.Parent);
+                return new PointD(x - rulerTop.X, y - rulerTop.Y);
+            };
+            rulerLeft.CanvasOrigin = () =>
+            {
+                var (x, y) = OffsetWithin(canvas, rulerLeft.Parent);
+                return new PointD(x - rulerLeft.X, y - rulerLeft.Y);
+            };
 
             // Repainted off the SAME signal the status bar's zoom readout consumes, rather than polling:
             // ApplyView is the one funnel every view change reaches the workspace through.
@@ -1797,6 +1838,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 // up — so a fit issued first would silently no-op on an unarranged surface. Showing is what
                 // arranges it, and synchronously (Control.Visible -> RequestHostLayout -> PerformLayout).
                 canvas.Visible = incoming is not null;
+                zoomCapsule.Visible = incoming is not null;
 
                 // A picture opens fitted to the window (FR-UI-01, and v0.1's headline). Here is the one
                 // place that is true from, so it holds for every route to a new document rather than only
@@ -1981,6 +2023,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 };
 
             Canvas = canvas;
+            CanvasHost = canvasHost;
             Commands = commands;
             Status = editorStatus;
             StatusLine = statusLine;
@@ -2041,6 +2084,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 menuHistoryAttachment.Dispose();
                 summaryAttachment.Dispose();
                 zoomFeedAttachment.Dispose();
+                zoomCapsuleAttachment.Dispose();
                 hintFeedAttachment.Dispose();
                 statusLine.Attachment.Dispose();
                 layersPanelAttachment.Dispose();
@@ -2083,6 +2127,13 @@ public sealed class ImageEditorWorkspace : IDisposable
     public IEditorDocuments Documents { get; }
 
     public CanvasControl Canvas { get; }
+
+    /// <summary>
+    /// The canvas inside a host with a floating layer above it (spec §5.6). The zoom capsule and the editor's other
+    /// floating chrome live in its <see cref="CanvasHostView.Overlay"/>. <see cref="CreateView"/> docks this; a host
+    /// that docks <see cref="Canvas"/> itself gets the canvas without the floating chrome.
+    /// </summary>
+    public CanvasHostView CanvasHost { get; }
 
     public RulerControl RulerTop { get; }
 
@@ -2298,6 +2349,22 @@ public sealed class ImageEditorWorkspace : IDisposable
         Path.GetFileNameWithoutExtension(workspace.FilePath ?? workspace.DisplayTitle);
 
     /// <summary>
+    /// <paramref name="control"/>'s position in <paramref name="ancestor"/>'s coordinates: its own offset plus every
+    /// parent's below <paramref name="ancestor"/>. With a null or unrelated ancestor it is the offset up to the root.
+    /// </summary>
+    private static (double X, double Y) OffsetWithin(Control control, Control? ancestor)
+    {
+        double x = 0;
+        double y = 0;
+        for (Control? node = control; node is not null && !ReferenceEquals(node, ancestor); node = node.Parent)
+        {
+            x += node.X;
+            y += node.Y;
+        }
+        return (x, y);
+    }
+
+    /// <summary>
     /// The Export As… picker's filter, built from the format the person chose rather than reused from
     /// Save's own .dfp-only <c>SaveFilter</c> — Export reaches the flat formats, and a browser filtered to
     /// <c>*.dfp</c> would hide every one of them from view and mislabel the picker as a project save.
@@ -2389,7 +2456,7 @@ public sealed class ImageEditorWorkspace : IDisposable
         Dock(Rail.Root, DockPosition.Left);
         Dock(RulerLeft, DockPosition.Left);
         Dock(RulerTop, DockPosition.Top);
-        Dock(Canvas, DockPosition.Fill);
+        Dock(CanvasHost, DockPosition.Fill);
         _view = view;
         return view;
     }

@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Darkraise.Imaging.Editor;
+using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Editor.Tools;
@@ -88,7 +89,7 @@ public sealed class ImageEditorWorkspaceTests
             workspace.Rail.Root,
             workspace.RulerLeft,
             workspace.RulerTop,
-            workspace.Canvas,
+            workspace.CanvasHost,
         ];
         Assert.Equal(expected, view.Children);
         Assert.Same(view, workspace.CreateView());
@@ -183,7 +184,62 @@ public sealed class ImageEditorWorkspaceTests
         Assert.Equal(DockPosition.Left, dock.GetDockPosition(workspace.Rail.Root));
         Assert.Equal(DockPosition.Left, dock.GetDockPosition(workspace.RulerLeft));
         Assert.Equal(DockPosition.Top, dock.GetDockPosition(workspace.RulerTop));
-        Assert.Equal(DockPosition.Fill, dock.GetDockPosition(workspace.Canvas));
+        Assert.Equal(DockPosition.Fill, dock.GetDockPosition(workspace.CanvasHost));
+    }
+
+    [Fact]
+    public async Task TheCanvasHost_HoldsTheSameCanvas_AndAZoomCapsuleThatShowsWithADocument()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+
+        Assert.Same(workspace.Canvas, workspace.CanvasHost.Canvas);
+        var capsule = Assert.Single(workspace.CanvasHost.Overlay.Children.OfType<ZoomCapsule>());
+        Assert.False(capsule.Visible);
+
+        await h.OpenAsync(MinimalHostTests.Fixture());
+
+        Assert.True(capsule.Visible);
+        Assert.Equal(ZoomCapsule.Format(workspace.Status.ZoomPercent), capsule.PercentTextForTest);
+    }
+
+    [Fact]
+    public async Task TheCapsulesButtons_ZoomTheCanvas_AndItsPercentageFollows()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        await h.OpenAsync(MinimalHostTests.Fixture());
+        var capsule = workspace.CanvasHost.Overlay.Children.OfType<ZoomCapsule>().Single();
+        double before = workspace.Status.ZoomPercent;
+
+        capsule.ZoomInButton.PerformClick();
+
+        Assert.True(workspace.Status.ZoomPercent > before);
+        Assert.Equal(ZoomCapsule.Format(workspace.Status.ZoomPercent), capsule.PercentTextForTest);
+
+        capsule.ActualPixelsButton.PerformClick();
+
+        Assert.Equal(100.0, workspace.Status.ZoomPercent, 6);
+        Assert.Equal("100%", capsule.PercentTextForTest);
+    }
+
+    [Fact]
+    public async Task TheRulers_MeasureFromTheCanvasInsideItsHost()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        var view = workspace.CreateView();
+        view.Measure(new Size(1200, 800));
+        view.Layout!.Arrange(view.Children, new Rectangle(0, 0, 1200, 800), view.Padding);
+
+        var top = workspace.RulerTop.CanvasOrigin!();
+        var left = workspace.RulerLeft.CanvasOrigin!();
+
+        // The top band starts where the canvas does; the left band owns the corner square, so its top is one band higher.
+        Assert.Equal(0.0, top.X, 6);
+        Assert.Equal(workspace.RulerTop.Height, top.Y, 6);
+        Assert.Equal(workspace.RulerLeft.Width, left.X, 6);
+        Assert.Equal(workspace.RulerTop.Height, left.Y, 6);
     }
 
     [Fact]
