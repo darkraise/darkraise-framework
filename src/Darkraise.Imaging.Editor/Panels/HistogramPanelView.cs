@@ -278,7 +278,12 @@ internal sealed class HistogramPanelAttachment : IDisposable
     }
 
     // Engine thread: the history log moved, so the composite the Navigator shows is out of date.
-    private void OnDirtyChanged() => _post(RefreshNavigatorSoon);
+    private void OnDirtyChanged() =>
+        _post(() =>
+        {
+            UpdateTexts();
+            RefreshNavigatorSoon();
+        });
 
     private bool NavigatorWanted => _showing && _tab == HistogramPanelTab.Navigator;
 
