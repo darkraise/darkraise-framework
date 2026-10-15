@@ -9,6 +9,7 @@ using Darkraise.Imaging.Editor.Mvvm;
 using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Editor.Tests.Tools;
 using Darkraise.Imaging.Editor.Tools;
+using Darkraise.Imaging.Selections;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.LayoutPrimitives;
 using Darkraise.Win32UI.Layout;
@@ -147,29 +148,160 @@ public class ToolOptionsBarViewTests
     }
 
     [Fact]
-    public void TheBrushGetsThreeSlidersAndFourValues()
+    public void TheBrushGetsASizeFieldAndThreeScrubFields()
     {
         var manager = NewAttachedManager();
         var bar = ToolOptionsBarView.Build(manager);
 
         manager.Select(ToolId.Brush);
 
-        Assert.Equal(3, ToolOptionsBarView.SliderCountForTest(bar));
-        Assert.Equal(4, ToolOptionsBarView.ControlsForTest<ValueField>(bar).Count);
+        Assert.Equal(3, ToolOptionsBarView.ScrubFieldCountForTest(bar));
+        Assert.Single(ToolOptionsBarView.ControlsForTest<ValueField>(bar));
+    }
+
+    [Fact]
+    public void TheBrushStripScrubsHardnessOpacityAndFlowAtTheSmallSize()
+    {
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(manager);
+
+        manager.Select(ToolId.Brush);
+
+        var scrubs = ToolOptionsBarView.ControlsForTest<ScrubField>(bar);
+        Assert.Equal(["Hardness", "Opacity", "Flow"], scrubs.Select(s => s.Label));
+        Assert.All(scrubs, s => Assert.Equal(ScrubFieldSize.Sm, s.Size));
+        Assert.Empty(ToolOptionsBarView.ControlsForTest<Slider>(bar));
+    }
+
+    [Fact]
+    public void AScrubFieldMovesTheViewModel_AndTheViewModelMovesTheField()
+    {
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(manager);
+        manager.Select(ToolId.Brush);
+        var brush = (BrushOptionsViewModel)manager.Active.Options!;
+        var scrubs = ToolOptionsBarView.ControlsForTest<ScrubField>(bar);
+
+        scrubs[0].Value = 0.4;
+        brush.Opacity = 0.3;
+
+        Assert.Equal(0.4, brush.Hardness, 3);
+        Assert.Equal(0.3, scrubs[1].Value, 3);
+    }
+
+    [Theory]
+    [MemberData(nameof(EveryTool))]
+    public void NoStripKeepsASliderAndFieldPair(ToolId id)
+    {
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(manager, fonts: new FakeFontCatalog("Arial"), editGradient: _ => { });
+
+        manager.Select(id);
+
+        Assert.Empty(ToolOptionsBarView.ControlsForTest<Slider>(bar));
+    }
+
+    public static TheoryData<ToolId> BrushFamily =>
+        new(ToolId.Brush, ToolId.Pencil, ToolId.Eraser, ToolId.Clone, ToolId.SpotHeal, ToolId.HealingBrush);
+
+    [Theory]
+    [MemberData(nameof(BrushFamily))]
+    public void EveryBrushFamilyStripShowsASquareTipPreview(ToolId id)
+    {
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(manager);
+
+        manager.Select(id);
+
+        var preview = Assert.Single(ToolOptionsBarView.ControlsForTest<BrushTipPreview>(bar));
+        var options = (BrushOptionsViewModel)manager.Active.Options!;
+        Assert.Equal(EditorMetrics.TipPreview, preview.Width);
+        Assert.Equal(EditorMetrics.TipPreview, preview.Height);
+        Assert.Equal(options.Size, preview.TipSize);
+        Assert.Equal(options.SupportsHardness ? options.Hardness : 1.0, preview.Hardness);
+    }
+
+    [Fact]
+    public void TheTipPreviewFollowsSizeAndHardness()
+    {
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(manager);
+        manager.Select(ToolId.Brush);
+        var brush = (BrushOptionsViewModel)manager.Active.Options!;
+        var preview = Assert.Single(ToolOptionsBarView.ControlsForTest<BrushTipPreview>(bar));
+
+        brush.Size = 200;
+        brush.Hardness = 0.25;
+
+        Assert.Equal(200, preview.TipSize);
+        Assert.Equal(0.25, preview.Hardness);
+    }
+
+    [Fact]
+    public void AToolWithoutABrushHasNoTipPreview()
+    {
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(manager);
+
+        manager.Select(ToolId.Wand);
+
+        Assert.Empty(ToolOptionsBarView.ControlsForTest<BrushTipPreview>(bar));
+    }
+
+    [Fact]
+    public void TheTipDiameterGrowsWithSizeInsideThePreview()
+    {
+        Assert.Equal(4f, BrushTipPreview.DiameterFor(BrushOptionsViewModel.MinSize), 3);
+        Assert.Equal(EditorMetrics.TipPreview, BrushTipPreview.DiameterFor(BrushOptionsViewModel.MaxSize), 3);
+        Assert.True(BrushTipPreview.DiameterFor(20) < BrushTipPreview.DiameterFor(200));
+        Assert.Equal(10f, BrushTipPreview.CoreDiameterFor(20f, 0.5), 3);
+        Assert.Equal(20f, BrushTipPreview.CoreDiameterFor(20f, 1.5), 3);
+    }
+
+    [Fact]
+    public void TheSelectionModesAreSquareIconSegments()
+    {
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(manager);
+
+        manager.Select(ToolId.MarqueeRect);
+
+        var modes = Assert.Single(ToolOptionsBarView.ControlsForTest<SegmentedControl>(bar));
+        Assert.Equal(ToolOptionsBarView.ModeGroupName, modes.Name);
+        Assert.Equal(["", "", "", ""], modes.Items);
+        Assert.Equal(4 * EditorMetrics.IconButton, modes.Width);
+        Assert.Equal(EditorMetrics.IconButton, modes.Height);
+
+        modes.SelectedIndex = 2;
+        Assert.Equal(SelectionCombineMode.Subtract, manager.SelectionModes.Mode);
+
+        manager.SelectionModes.Mode = SelectionCombineMode.Intersect;
+        Assert.Equal(3, modes.SelectedIndex);
+    }
+
+    [Fact]
+    public void TheViewSwitchReadsEditAndDevelop()
+    {
+        var (_, bar, _, _) = WithADocument();
+
+        var group = (ContainerControl)bar.Root.Children.Single(c => c.Name == ToolOptionsBarView.ViewSwitcherGroupName);
+        var switcher = group.Children.OfType<SegmentedControl>().Single();
+
+        Assert.Equal(["Edit", "Develop"], switcher.Items);
     }
 
     [Fact]
     public void SpotHealGetsSizeAndHardnessButNoOpacityOrFlow()
     {
-        // SpotHeal takes no opacity or flow: a heal always replaces the area whole, so a slider for
+        // SpotHeal takes no opacity or flow: a heal always replaces the area whole, so a field for
         // either would move and change nothing.
         var manager = NewAttachedManager();
         var bar = ToolOptionsBarView.Build(manager);
 
         manager.Select(ToolId.SpotHeal);
 
-        Assert.Equal(1, ToolOptionsBarView.SliderCountForTest(bar));
-        Assert.Equal(2, ToolOptionsBarView.ControlsForTest<ValueField>(bar).Count);
+        Assert.Equal(1, ToolOptionsBarView.ScrubFieldCountForTest(bar));
+        Assert.Single(ToolOptionsBarView.ControlsForTest<ValueField>(bar));
     }
 
     [Fact]
@@ -298,18 +430,18 @@ public class ToolOptionsBarViewTests
         // strip, so a child count only ever answers "has options / has none" — it cannot tell one
         // tool's strip from another's, and a rebuild that produced the WRONG tool's controls would
         // leave it green. Brush and Crop are compared because their strips share no control kind:
-        // Brush is three sliders and four number fields (Size, then one value per slider), Crop is a
-        // ratio combo, two number inputs and two check boxes and no slider at all.
+        // Brush is a size field and three scrub fields, Crop is a
+        // ratio combo, two number inputs and two check boxes and no scrub field at all.
         var manager = NewAttachedManager();
         var bar = ToolOptionsBarView.Build(manager);
 
         manager.Select(ToolId.Brush);
-        Assert.Equal(3, ToolOptionsBarView.ControlsForTest<Slider>(bar).Count);
+        Assert.Equal(3, ToolOptionsBarView.ControlsForTest<ScrubField>(bar).Count);
         Assert.Empty(ToolOptionsBarView.ControlsForTest<ComboBox>(bar));
         Assert.Equal(4, ToolOptionsBarView.ControlsForTest<NumberInput>(bar).Count);
 
         manager.Select(ToolId.Crop);
-        Assert.Empty(ToolOptionsBarView.ControlsForTest<Slider>(bar));
+        Assert.Empty(ToolOptionsBarView.ControlsForTest<ScrubField>(bar));
         Assert.Single(ToolOptionsBarView.ControlsForTest<ComboBox>(bar));
         Assert.Equal(2, ToolOptionsBarView.ControlsForTest<NumberInput>(bar).Count);
 
@@ -677,7 +809,7 @@ public class ToolOptionsBarViewTests
         doc.ViewMode = DocumentViewMode.Layers;
 
         Assert.Equal(ToolOptionsBarView.ToolChipName, ((ContainerControl)StripOf(bar)).Children[0].Name);
-        Assert.Equal(3, ToolOptionsBarView.SliderCountForTest(bar));
+        Assert.Equal(3, ToolOptionsBarView.ScrubFieldCountForTest(bar));
     }
 
     [Fact]
@@ -708,17 +840,17 @@ public class ToolOptionsBarViewTests
     }
 
     [Fact]
-    public void BrushSizeIsAPixelFieldAndEverySliderShowsItsValue()
+    public void BrushSizeIsAPixelFieldAndEveryScrubFieldShowsItsValue()
     {
         var manager = NewAttachedManager();
         var bar = ToolOptionsBarView.Build(manager);
         manager.Select(ToolId.Brush);
 
-        var fields = ToolOptionsBarView.ControlsForTest<ValueField>(bar);
-        Assert.Equal("20 px", fields[0].Text); // Size, BrushOptionsViewModel's default
-        Assert.Equal(3, ToolOptionsBarView.ControlsForTest<Slider>(bar).Count); // Hardness, Opacity, Flow
-        Assert.Equal(4, fields.Count); // Size + one per slider
-        Assert.Equal("100%", fields[1].Text); // Hardness 1.0
+        var size = Assert.Single(ToolOptionsBarView.ControlsForTest<ValueField>(bar));
+        var scrubs = ToolOptionsBarView.ControlsForTest<ScrubField>(bar);
+        Assert.Equal("20 px", size.Text); // Size, BrushOptionsViewModel's default
+        Assert.Equal(3, scrubs.Count); // Hardness, Opacity, Flow
+        Assert.Equal("100%", scrubs[0].Text); // Hardness 1.0
     }
 
     [Fact]
@@ -727,7 +859,7 @@ public class ToolOptionsBarViewTests
         var manager = NewAttachedManager();
         var bar = ToolOptionsBarView.Build(manager);
         manager.Select(ToolId.Brush);
-        var hardness = ToolOptionsBarView.ControlsForTest<ValueField>(bar)[1];
+        var hardness = ToolOptionsBarView.ControlsForTest<ScrubField>(bar)[0];
 
         hardness.SetTextForHostTest("40%");
         hardness.BlurForHostTest();
