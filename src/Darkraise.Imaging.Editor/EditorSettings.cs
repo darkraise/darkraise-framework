@@ -12,7 +12,34 @@ public sealed record EditorSettings(
     PanelLayoutSettings PanelLayout,
     ExportDefaultsSettings ExportDefaults,
     ImmutableDictionary<string, string?> Shortcuts
-);
+)
+{
+    private readonly ImmutableDictionary<string, SavedLayout> _layouts = ImmutableDictionary<string, SavedLayout>.Empty;
+    private readonly string _activeLayout = LayoutLibrary.Painting;
+
+    /// <summary>
+    /// Spec §5.4: the saved panel layouts by name — the person's own, and any built-in they changed. Init members rather
+    /// than constructor parameters, so the positional constructor a host calls is unchanged; a file without them loads
+    /// with none, and a null from a hand-edited file reads as none too.
+    /// </summary>
+    public ImmutableDictionary<string, SavedLayout> Layouts
+    {
+        get => _layouts;
+        init =>
+            _layouts =
+                value is null ? ImmutableDictionary<string, SavedLayout>.Empty
+                : value.Values.Any(layout => layout is null)
+                    ? value.RemoveRange(value.Where(p => p.Value is null).Select(p => p.Key))
+                : value;
+    }
+
+    /// <summary>The layout the column follows (spec §5.4). Painting, the default column, when the file names none.</summary>
+    public string ActiveLayout
+    {
+        get => _activeLayout;
+        init => _activeLayout = string.IsNullOrWhiteSpace(value) ? LayoutLibrary.Painting : value;
+    }
+}
 
 /// <summary>Where the editor's settings live. The host owns the file; the editor only projects into it.</summary>
 public interface IEditorSettingsStore
