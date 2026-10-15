@@ -452,6 +452,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     internal void HandleMouseMove(int x, int y)
     {
         SyncInput();
+        SetHover(_workspace is { } shown ? shown.View.ScreenToDocument(PhysicalAt(x, y)) : null);
         if (_guideDragging)
         {
             Guides?.Update(PhysicalAt(x, y), CurrentView);
@@ -543,6 +544,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
 
     internal void HandleMouseLeave()
     {
+        SetHover(null);
         if (Driver is not { } tool)
             return;
         bool hadOverlay = tool.PaintsOverlay;
@@ -890,6 +892,53 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// mirrors the current view (the status bar's zoom readout) stay live without polling.
     /// </summary>
     public event EventHandler? ViewChanged;
+
+    /// <summary>The document point under the pointer, or null while the pointer is off the canvas or no document is shown.</summary>
+    public PointD? HoverDocumentPoint { get; private set; }
+
+    /// <summary>Raised when <see cref="HoverDocumentPoint"/> changes.</summary>
+    public event EventHandler? HoverChanged;
+
+    /// <summary>The part of the document the canvas shows, in document pixels; null with no document or no size.</summary>
+    public RectD? VisibleDocumentRect
+    {
+        get
+        {
+            if (_workspace is not { } workspace)
+                return null;
+            var size = PhysicalSize;
+            if (size.Width <= 0 || size.Height <= 0)
+                return null;
+            var view = workspace.View;
+            var topLeft = view.ScreenToDocument(new PointD(0, 0));
+            return new RectD(topLeft.X, topLeft.Y, size.Width / view.Scale, size.Height / view.Scale);
+        }
+    }
+
+    /// <summary>Pans, at the current zoom, so <paramref name="documentPoint"/> sits at the centre of the canvas.</summary>
+    public void CenterOn(PointD documentPoint)
+    {
+        if (_workspace is not { } workspace)
+            return;
+        var size = PhysicalSize;
+        if (size.Width <= 0 || size.Height <= 0)
+            return;
+        double scale = workspace.View.Scale;
+        ApplyView(
+            new CanvasViewState(
+                scale,
+                new PointD(documentPoint.X - (size.Width / 2.0 / scale), documentPoint.Y - (size.Height / 2.0 / scale))
+            )
+        );
+    }
+
+    private void SetHover(PointD? point)
+    {
+        if (HoverDocumentPoint == point)
+            return;
+        HoverDocumentPoint = point;
+        HoverChanged?.Invoke(this, EventArgs.Empty);
+    }
 
     /// <summary>
     /// The ONE place a view reaches the workspace. Everything that changes the view goes through here,
@@ -1640,6 +1689,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     private void Release()
     {
         ClearAnalysis();
+        SetHover(null);
         _pump?.Dispose();
         _pump = null;
         _framePx = default;
