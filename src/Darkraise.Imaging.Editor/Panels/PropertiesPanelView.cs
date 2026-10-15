@@ -2,6 +2,7 @@ using System.ComponentModel;
 using Darkraise.Imaging.Adjustments;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Controls;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.LayoutPrimitives;
 using Darkraise.Win32UI.Graphics;
@@ -20,7 +21,9 @@ namespace Darkraise.Imaging.Editor.Panels;
 public static class PropertiesPanelView
 {
     private const string StatusLabelName = "status";
-    private const int CurvePlotSize = 200;
+    private const string CurveChannelsName = "CurveChannel";
+    private const string PointInputName = "Input";
+    private const string PointOutputName = "Output";
 
     /// <summary>
     /// Builds the panel, adds it to <paramref name="host"/>, and keeps it in sync with
@@ -45,6 +48,19 @@ public static class PropertiesPanelView
     internal static IEnumerable<CheckBox> CheckBoxesForTest(Panel host) => Descendants<CheckBox>(host);
 
     internal static IEnumerable<CurveEditorControl> CurveEditorsForTest(Panel host) => Descendants<CurveEditorControl>(host);
+
+    internal static (SegmentedControl Channels, ScrubField Input, ScrubField Output) CurveControlsForTest(Panel host) =>
+        (
+            Descendants<SegmentedControl>(host).Single(c => c.Name == CurveChannelsName),
+            Descendants<ScrubField>(host).Single(f => f.Name == PointInputName),
+            Descendants<ScrubField>(host).Single(f => f.Name == PointOutputName)
+        );
+
+    internal static void BeginPointScrubForTest(IDisposable attachment) =>
+        ((Attachment)attachment).OnPointScrubStarted(null, EventArgs.Empty);
+
+    internal static void EndPointScrubForTest(IDisposable attachment, bool committed) =>
+        ((Attachment)attachment).OnPointScrubCompleted(null, new ScrubCompletedEventArgs(committed));
 
     internal static IReadOnlyList<ControlRow> RowsForTest(Panel host) => [.. Descendants<ControlRow>(host)];
 
@@ -79,6 +95,16 @@ public static class PropertiesPanelView
         private readonly List<(CheckField Field, CheckBox Control)> _checkControls = [];
         private HistogramBackdropStack? _histogramBackdrop;
         private CurveEditorControl? _curveEditor;
+        private ScrubField? _pointInput;
+        private ScrubField? _pointOutput;
+        private bool _pointScrubbing;
+        private bool _syncingPointFields;
+
+        // Every step of the running point scrub, so its release or cancel lands after the last of them.
+        private Task _pointScrubSteps = Task.CompletedTask;
+
+        private const double CurveLevels = 255;
+        private static readonly CurveChannel[] CurveChannels = Enum.GetValues<CurveChannel>();
         private long _issuedScrubSequence;
         private int _inFlightScrubCount;
         private bool _isRefreshing;
@@ -351,6 +377,10 @@ public static class PropertiesPanelView
             _checkControls.Clear();
             _histogramBackdrop = null;
             _curveEditor = null;
+            _pointInput = null;
+            _pointOutput = null;
+            _pointScrubbing = false;
+            _pointScrubSteps = Task.CompletedTask;
 
             if (_model.Kind is null)
             {
@@ -391,7 +421,7 @@ public static class PropertiesPanelView
                         break;
                     case HistogramField:
                         // Curves paints its own histogram inside CurveEditorControl (see BuildCurve) —
-                        // its plot is a fixed-size custom control, not a stack of framework controls, so
+                        // its plot is one custom control, not a stack of framework controls, so
                         // there is nothing here for a backdrop to sit behind. Every other kind that asks
                         // for a HistogramField (Levels) routes its remaining fields onto the backdrop.
                         if (_model.Kind != AdjustmentKind.Curves)
@@ -468,7 +498,7 @@ public static class PropertiesPanelView
             void OnChanged(double value)
             {
                 bool dragging = slider.IsPressed;
-                FireScrub(async () =>
+                _ = FireScrub(async () =>
                 {
                     await _model.ScrubFieldAsync(field, value).ConfigureAwait(true);
                     if (dragging)
@@ -516,28 +546,202 @@ public static class PropertiesPanelView
             {
                 Name = field.Label,
                 Model = _model.Curves,
-                Width = CurvePlotSize,
-                Height = CurvePlotSize,
+                FillWidth = true,
+                AxisBars = true,
                 Histogram = _model.Histogram,
                 HistogramIsPreviewQuality = _model.HistogramIsPreviewQuality,
             };
             _curveEditor = control;
 
-            void OnEdited() => FireScrub(() => _model.ScrubCurvesAsync());
+            void OnEdited() => _ = FireScrub(() => _model.ScrubCurvesAsync());
             void OnFinished() => FireRelease();
             void OnCancelled() => Fire(() => _model.CancelScrubAsync());
+            void OnSelectionChanged() => SyncPointFields();
 
             control.Edited += OnEdited;
             control.EditFinished += OnFinished;
             control.EditCancelled += OnCancelled;
+            control.SelectionChanged += OnSelectionChanged;
+            var curves = _model.Curves;
+            curves.Composite.Changed += SyncPointFields;
+            curves.Red.Changed += SyncPointFields;
+            curves.Green.Changed += SyncPointFields;
+            curves.Blue.Changed += SyncPointFields;
             _fieldHandlers.Add(() =>
             {
                 control.Edited -= OnEdited;
                 control.EditFinished -= OnFinished;
                 control.EditCancelled -= OnCancelled;
+                control.SelectionChanged -= OnSelectionChanged;
+                curves.Composite.Changed -= SyncPointFields;
+                curves.Red.Changed -= SyncPointFields;
+                curves.Green.Changed -= SyncPointFields;
+                curves.Blue.Changed -= SyncPointFields;
             });
 
-            return LabeledField(field.Label, control);
+            var body = new StackPanel { Gap = StackGap.Xs };
+            body.Add(BuildCurveChannels(control));
+            body.Add(control);
+            body.Add(BuildPointFields());
+            SyncPointFields();
+            return LabeledField(field.Label, body);
+        }
+
+        /// <summary>
+        /// Composite, Red, Green, Blue (spec §6.4), bound to <see cref="CurvesEditorState.ActiveChannel"/>. A pick
+        /// is not an edit; it drops the selected point, which belongs to the previous channel's curve.
+        /// </summary>
+        private SegmentedControl BuildCurveChannels(CurveEditorControl curve)
+        {
+            var channels = new SegmentedControl { Name = CurveChannelsName, SizeVariant = FontSize.Sm };
+            foreach (var channel in CurveChannels)
+                channels.AddItem(LayersPanelView.DisplayNameOf(channel));
+            channels.SelectedIndex = (int)_model.Curves.ActiveChannel;
+
+            void OnPicked(int index)
+            {
+                if (index < 0 || index >= CurveChannels.Length)
+                    return;
+                _model.Curves.ActiveChannel = CurveChannels[index];
+                curve.SelectedPoint = null;
+                curve.Invalidate();
+                SyncPointFields();
+            }
+
+            channels.SelectionChanged += OnPicked;
+            _fieldHandlers.Add(() => channels.SelectionChanged -= OnPicked);
+            return channels;
+        }
+
+        /// <summary>The selected point's Input and Output, 0 to 255, side by side.</summary>
+        private UniformGrid BuildPointFields()
+        {
+            var grid = new UniformGrid { Columns = 2, HSpacing = ThemeManager.Current.SpacingSm };
+            _pointInput = PointField(PointInputName);
+            _pointOutput = PointField(PointOutputName);
+            grid.Add(_pointInput);
+            grid.Add(_pointOutput);
+            return grid;
+        }
+
+        private ScrubField PointField(string label)
+        {
+            var field = new ScrubField
+            {
+                Name = label,
+                Label = label,
+                Size = ScrubFieldSize.Sm,
+                Min = 0,
+                Max = CurveLevels,
+                Step1 = 1,
+            };
+            field.ValueChanged += OnPointFieldChanged;
+            field.ScrubStarted += OnPointScrubStarted;
+            field.ScrubCompleted += OnPointScrubCompleted;
+            _fieldHandlers.Add(() =>
+            {
+                field.ValueChanged -= OnPointFieldChanged;
+                field.ScrubStarted -= OnPointScrubStarted;
+                field.ScrubCompleted -= OnPointScrubCompleted;
+            });
+            return field;
+        }
+
+        /// <summary>
+        /// Shows the selected point in the fields, or disables them when none is selected. A selection whose
+        /// point is gone (a reselect reloads the curve with fresh ids) is cleared, which lands back here. While a
+        /// scrub runs the fields are the source, so nothing is written into them.
+        /// </summary>
+        private void SyncPointFields()
+        {
+            if (_curveEditor is not { } curve || _pointInput is not { } input || _pointOutput is not { } output)
+                return;
+            PointD? position = null;
+            if (curve.SelectedPoint is { } id)
+            {
+                foreach (var (pointId, at) in _model.Curves.Active.Points)
+                    if (pointId == id)
+                        position = at;
+                if (position is null)
+                {
+                    curve.SelectedPoint = null;
+                    return;
+                }
+            }
+
+            input.Enabled = position is not null;
+            output.Enabled = position is not null;
+            if (position is not { } point || _pointScrubbing)
+                return;
+            _syncingPointFields = true;
+            try
+            {
+                input.Value = Math.Round(point.X * CurveLevels);
+                output.Value = Math.Round(point.Y * CurveLevels);
+            }
+            finally
+            {
+                _syncingPointFields = false;
+            }
+        }
+
+        /// <summary>
+        /// Moves the selected point to the fields' values. Inside a scrub this is one step of its session;
+        /// otherwise (a typed value, a key step) it is a whole gesture, scrubbed and released together.
+        /// </summary>
+        private void OnPointFieldChanged(double newValue)
+        {
+            if (
+                _syncingPointFields
+                || _curveEditor is not { } curve
+                || curve.SelectedPoint is not { } id
+                || _pointInput is not { } input
+                || _pointOutput is not { } output
+            )
+                return;
+            if (!_model.Curves.Active.MovePoint(id, new PointD(input.Value / CurveLevels, output.Value / CurveLevels)))
+                return;
+
+            if (_pointScrubbing)
+            {
+                _pointScrubSteps = Task.WhenAll(_pointScrubSteps, FireScrub(() => _model.ScrubCurvesAsync()));
+                return;
+            }
+            _ = FireScrub(async () =>
+            {
+                await _model.ScrubCurvesAsync().ConfigureAwait(true);
+                await _model.ReleaseAsync().ConfigureAwait(true);
+                RefreshHistogram();
+            });
+        }
+
+        internal void OnPointScrubStarted(object? sender, EventArgs e) => _pointScrubbing = true;
+
+        /// <summary>
+        /// Ends the point scrub after its last step has landed: a release when it was committed, a cancel when
+        /// Escape or a lost capture ended it (the field has already restored its value, which put the point back).
+        /// </summary>
+        internal void OnPointScrubCompleted(object? sender, ScrubCompletedEventArgs e)
+        {
+            if (!_pointScrubbing)
+                return;
+            _pointScrubbing = false;
+            var steps = _pointScrubSteps;
+            _pointScrubSteps = Task.CompletedTask;
+            if (e.Committed)
+                Fire(async () =>
+                {
+                    await steps.ConfigureAwait(true);
+                    await _model.ReleaseAsync().ConfigureAwait(true);
+                    RefreshHistogram();
+                });
+            else
+                Fire(async () =>
+                {
+                    await steps.ConfigureAwait(true);
+                    await _model.CancelScrubAsync().ConfigureAwait(true);
+                });
+            SyncPointFields();
         }
 
         /// <summary>A checkbox click is a whole gesture: it scrubs and releases together.</summary>
@@ -551,7 +755,7 @@ public static class PropertiesPanelView
             };
 
             void OnToggled(bool value) =>
-                FireScrub(async () =>
+                _ = FireScrub(async () =>
                 {
                     await _model.ScrubCheckAsync(field, value).ConfigureAwait(true);
                     await _model.ReleaseAsync().ConfigureAwait(true);
@@ -630,13 +834,13 @@ public static class PropertiesPanelView
         /// session — see <see cref="RefreshValues"/>'s own remarks for the session-leak this closes.
         /// </para>
         /// </summary>
-        private void FireScrub(Func<Task> work)
+        private Task FireScrub(Func<Task> work)
         {
             if (_isRefreshing)
-                return;
+                return Task.CompletedTask;
             long mySequence = ++_issuedScrubSequence;
             _inFlightScrubCount++;
-            _ = RunAsync();
+            return RunAsync();
 
             async Task RunAsync()
             {
