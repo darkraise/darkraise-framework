@@ -1504,13 +1504,6 @@ public sealed class ImageEditorWorkspace : IDisposable
                     postToUi(() => shortcuts.Reload(current));
                 }
 
-                // FR-UI-09's settings, reached from the Preferences dialog rather than the View menu. The
-                // menu path has always applied them through SetRulersVisible and the two Toggle commands,
-                // which write the setting AND touch the window; a write that arrives any other way reached
-                // nothing. SetRulersVisible's own comment claimed "the menu, the chords and the Preferences
-                // dialog can never disagree about what is on" — true only once this exists, and v0.17's
-                // on-screen check measured the disagreement: hiding the rulers from the dialog moved zero
-                // pixels.
                 // Spec §5.4: a change to the column while a layout is active is that layout's change. Every panel change
                 // reaches the settings through PanelLayoutController, so a new PanelLayout record is the signal; the
                 // capture itself writes only Layouts, so it does not come back through here as a change.
@@ -1521,6 +1514,13 @@ public sealed class ImageEditorWorkspace : IDisposable
                     layouts.CaptureActive(ScreenMode == EditorScreenMode.PanelsAsIcons);
                 }
 
+                // FR-UI-09's settings, reached from the Preferences dialog rather than the View menu. The
+                // menu path has always applied them through SetRulersVisible and the two Toggle commands,
+                // which write the setting AND touch the window; a write that arrives any other way reached
+                // nothing. SetRulersVisible's own comment claimed "the menu, the chords and the Preferences
+                // dialog can never disagree about what is on" — true only once this exists, and v0.17's
+                // on-screen check measured the disagreement: hiding the rulers from the dialog moved zero
+                // pixels.
                 var view = host.Settings.Current.View;
                 if (!ReferenceEquals(view, appliedView))
                 {
