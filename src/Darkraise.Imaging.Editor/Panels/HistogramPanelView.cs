@@ -411,10 +411,10 @@ internal sealed class HistogramPlot : Control
             HistogramPainter.PaintRgb(ctx, area, _red, _green, _blue, _luma, preview: false);
             return;
         }
-        Merge(_red, _merged[0], count);
-        Merge(_green, _merged[1], count);
-        Merge(_blue, _merged[2], count);
-        Merge(_luma, _merged[3], count);
+        HistogramPainter.MergeBins(_red, _merged[0], count);
+        HistogramPainter.MergeBins(_green, _merged[1], count);
+        HistogramPainter.MergeBins(_blue, _merged[2], count);
+        HistogramPainter.MergeBins(_luma, _merged[3], count);
         HistogramPainter.PaintRgb(
             ctx,
             area,
@@ -424,19 +424,6 @@ internal sealed class HistogramPlot : Control
             _merged[3].AsSpan(0, count),
             preview: false
         );
-    }
-
-    private static void Merge(int[] source, int[] target, int count)
-    {
-        for (int i = 0; i < count; i++)
-        {
-            int from = i * source.Length / count;
-            int to = (i + 1) * source.Length / count;
-            int sum = 0;
-            for (int bin = from; bin < to; bin++)
-                sum += source[bin];
-            target[i] = sum;
-        }
     }
 }
 

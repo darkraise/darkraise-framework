@@ -131,6 +131,23 @@ internal static class HistogramPainter
         LumaLine(ctx, rect, luma[..bins], tallest, barWidth, preview);
     }
 
+    /// <summary>
+    /// Folds <paramref name="source"/> into <paramref name="count"/> columns by summing neighbouring bins, so a plot
+    /// narrower than its bin count draws no bar under a pixel (the semi-transparent fills would compound).
+    /// </summary>
+    internal static void MergeBins(ReadOnlySpan<int> source, Span<int> target, int count)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            int from = i * source.Length / count;
+            int to = (i + 1) * source.Length / count;
+            int sum = 0;
+            for (int bin = from; bin < to; bin++)
+                sum += source[bin];
+            target[i] = sum;
+        }
+    }
+
     /// <summary>The colour of the area where the channels in <paramref name="channels"/> (1 R, 2 G, 4 B) overlap.</summary>
     internal static Color OverlapColor(int channels, bool preview)
     {
