@@ -200,6 +200,25 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     public Func<ViewSettings>? ViewOptions { get; set; }
 
     /// <summary>
+    /// What a right-click on the surround — the canvas outside the document — does (spec §7.1); the workspace opens the
+    /// surround menu with it. Null lets the right button through to the tool, as before.
+    /// </summary>
+    public Action? SurroundMenu { get; set; }
+
+    /// <summary>A right press landed on the surround; the menu opens on its release.</summary>
+    private bool _surroundMenuArmed;
+
+    /// <summary>Whether a control-local point is on the surround: a document is shown and the point is outside it.</summary>
+    internal bool IsOnSurround(int x, int y)
+    {
+        if (_workspace is null)
+            return false;
+        if (DocumentRect(new Rectangle(0, 0, Width, Height)) is not { } document)
+            return true; // the document is panned wholly out of view
+        return x < document.X || x >= document.X + document.Width || y < document.Y || y >= document.Y + document.Height;
+    }
+
+    /// <summary>
     /// D120: hides the selection outline and the guides, and stops a guide drag from starting, for as
     /// long as a Develop session is on screen. Both are drawn in canvas coordinates, and a pending crop
     /// moves the canvas away from them; Develop edits neither.
@@ -337,6 +356,13 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         SyncInput();
         // Focus follows the click so the Space key-up lands here rather than on the menu bar.
         TakeFocus();
+        // Spec §7.1: a right press on the surround belongs to the surround menu, which opens on the release. A modal
+        // gesture keeps the right button, as it keeps every other press.
+        if (button == MouseButton.Right && SurroundMenu is not null && ActiveGesture is null && IsOnSurround(x, y))
+        {
+            _surroundMenuArmed = true;
+            return;
+        }
         if (TryBeginGuideDrag(button, x, y))
             return;
         Apply(_input.MouseDown(CurrentView, button, x, y, Modifiers.Current, clickCount: 1));
@@ -356,6 +382,12 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     internal void HandleMouseUp(MouseButton button, int x, int y)
     {
         SyncInput();
+        if (button == MouseButton.Right && _surroundMenuArmed)
+        {
+            _surroundMenuArmed = false;
+            SurroundMenu?.Invoke();
+            return;
+        }
         if (_guideDragging && button == MouseButton.Left)
         {
             _guideDragging = false;
@@ -531,6 +563,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         // and window DEACTIVATION (alt-tab) never clears router focus, so it does not fire there. The
         // Space latch is re-derived from the keyboard in SyncInput for exactly that reason.
         _input.Reset();
+        _surroundMenuArmed = false;
         // The guide latch is dropped here for the reason the paragraph above gives about the pan
         // anchor: this hook exists precisely because the mouse-up never arrives, and a guide drag left
         // live would keep taking every later hover move with no button held — then commit the guide

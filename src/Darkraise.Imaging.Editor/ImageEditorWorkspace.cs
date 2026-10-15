@@ -1489,6 +1489,49 @@ public sealed class ImageEditorWorkspace : IDisposable
                 }
             );
 
+            // Spec §7.1: the canvas paints its surround, checkerboard and pixel grid from the persisted view settings,
+            // read per paint like the grid; OnEditorSettingsChanged below repaints it on any change to them.
+            canvas.ViewOptions = () => host.Settings.Current.View;
+
+            void ChangeView(Func<ViewSettings, ViewSettings> change) =>
+                host.Settings.Update(s => s with { View = change(s.View) });
+
+            async Task PickCustomSurroundAsync()
+            {
+                if (host.DialogHost() is not Window owner)
+                    return;
+                var view = host.Settings.Current.View;
+                var picked = await CanvasSurroundMenu
+                    .PickCustomAsync(
+                        owner,
+                        new Darkraise.Win32UI.Graphics.Color(view.CustomSurroundR, view.CustomSurroundG, view.CustomSurroundB)
+                    )
+                    .ConfigureAwait(true);
+                if (picked is { } color)
+                    ChangeView(v =>
+                        v with
+                        {
+                            Surround = CanvasSurround.Custom,
+                            CustomSurroundR = color.R,
+                            CustomSurroundG = color.G,
+                            CustomSurroundB = color.B,
+                        }
+                    );
+            }
+
+            // Spec §7.1's surround menu, built at each right-click from the settings as they are then. Rulers runs the
+            // View menu's own command, so their layout half applies too; a host without rulers gets no row.
+            canvas.SurroundMenu = () =>
+                CanvasSurroundMenu.ShowAtPointer(
+                    CanvasSurroundMenu.Build(
+                        host.Settings.Current.View,
+                        ChangeView,
+                        () => _ = PickCustomSurroundAsync(),
+                        showsRulers ? () => _ = commands.InvokeAsync(CommandId.ToggleRulers) : null
+                    ),
+                    canvas
+                );
+
             rulerTop.Visible = showsRulers && host.Settings.Current.View.RulersVisible;
             rulerLeft.Visible = rulerTop.Visible;
 
