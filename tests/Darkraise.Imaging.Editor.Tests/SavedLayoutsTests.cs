@@ -82,7 +82,8 @@ public sealed class SavedLayoutsTests
         Assert.Equal(["Alpha", "zeta"], library.UserNames);
         Assert.True(LayoutLibrary.BuiltIn(LayoutLibrary.Compact).IconStrip);
         Assert.Empty(LayoutLibrary.BuiltIn(LayoutLibrary.Painting).Panels.Order);
-        Assert.Equal(PanelRegionView.LayersPanelId, LayoutLibrary.BuiltIn(LayoutLibrary.Retouch).Panels.Order[0]);
+        Assert.Equal(PanelRegionView.HistogramPanelId, LayoutLibrary.BuiltIn(LayoutLibrary.Retouch).Panels.Order[0]);
+        Assert.Equal(PanelRegionView.LayersPanelId, LayoutLibrary.BuiltIn(LayoutLibrary.Retouch).Panels.Order[1]);
     }
 
     [Fact]
@@ -94,7 +95,8 @@ public sealed class SavedLayoutsTests
 
         Assert.Equal(LayoutLibrary.Retouch, store.Current.ActiveLayout);
         Assert.Same(layout.Panels, store.Current.PanelLayout);
-        Assert.Equal(PanelRegionView.LayersPanelId, store.Current.PanelLayout.Order[0]);
+        Assert.Equal(PanelRegionView.HistogramPanelId, store.Current.PanelLayout.Order[0]);
+        Assert.Equal(PanelRegionView.LayersPanelId, store.Current.PanelLayout.Order[1]);
     }
 
     [Fact]
@@ -193,4 +195,10 @@ public sealed class SavedLayoutsTests
 
         Assert.Equal(LayoutLibrary.Develop, store.Current.ActiveLayout);
     }
+
+    [Theory]
+    [InlineData(LayoutLibrary.Retouch)]
+    [InlineData(LayoutLibrary.Develop)]
+    public void TheBuiltInOrders_LeadWithTheHistogram(string name) =>
+        Assert.Equal(PanelRegionView.HistogramPanelId, LayoutLibrary.BuiltIn(name).Panels.Order[0]);
 }

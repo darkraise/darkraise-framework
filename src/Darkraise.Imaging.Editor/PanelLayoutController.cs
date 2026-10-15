@@ -26,7 +26,7 @@ public sealed class PanelLayoutController
         Order = Resolve(settings.Current.PanelLayout.Order);
     }
 
-    /// <summary>Saved order, filtered to panels that still ship, with newly added panels appended.</summary>
+    /// <summary>Saved order, filtered to panels that still ship, with missing panels that lead the default order prepended and other missing panels appended.</summary>
     public ImmutableArray<string> Order { get; private set; }
 
     public bool IsCollapsed(string panelId) => _settings.Current.PanelLayout.Collapsed.GetValueOrDefault(panelId, false);
@@ -122,6 +122,8 @@ public sealed class PanelLayoutController
         if (develop)
             region.DevelopGroup.IsOpen = !IsCollapsed(PanelRegionView.DevelopPanelId);
         region.DevelopGroup.Visible = develop && IsVisible(PanelRegionView.DevelopPanelId);
+        // The Develop panel carries its own histogram (spec §6.5); the column's would show the same picture twice.
+        region.HistogramGroup.Visible = !develop && IsVisible(PanelRegionView.HistogramPanelId);
 
         bool layersShown = !develop && IsVisible(PanelRegionView.LayersPanelId);
         bool historyShown = IsVisible(PanelRegionView.HistoryPanelId);
@@ -150,6 +152,7 @@ public sealed class PanelLayoutController
     private static Collapsible? GroupFor(PanelRegion region, string panelId) =>
         panelId switch
         {
+            PanelRegionView.HistogramPanelId => region.HistogramGroup,
             PanelRegionView.DevelopPanelId => region.DevelopGroup,
             PanelRegionView.LayersPanelId => region.LayersGroup,
             PanelRegionView.HistoryPanelId => region.LayersTabs is null ? region.HistoryGroup : region.LayersGroup,
@@ -163,12 +166,22 @@ public sealed class PanelLayoutController
         // `with` preserves SchemaVersion and every unrelated section (DarkfotoSettings).
         _settings.Update(settings => settings with { PanelLayout = change(settings.PanelLayout) });
 
+    /// <summary>
+    /// The saved order made whole. A panel that no longer ships is dropped. A missing panel that leads the default order
+    /// (it comes before the first id the saved order holds) goes at the head, so a panel shipped to lead the column, as
+    /// the Histogram was (spec §6.2), leads an order saved before it existed; any other missing panel is appended.
+    /// </summary>
     private ImmutableArray<string> Resolve(ImmutableArray<string> saved)
     {
-        var builder = ImmutableArray.CreateBuilder<string>(_defaultOrder.Length);
+        var kept = new List<string>(_defaultOrder.Length);
         foreach (var id in saved)
-            if (_defaultOrder.Contains(id) && !builder.Contains(id))
-                builder.Add(id); // a panel that no longer ships must not resurrect
+            if (_defaultOrder.Contains(id) && !kept.Contains(id))
+                kept.Add(id); // a panel that no longer ships must not resurrect
+
+        var builder = ImmutableArray.CreateBuilder<string>(_defaultOrder.Length);
+        for (int lead = 0; kept.Count > 0 && lead < _defaultOrder.Length && !kept.Contains(_defaultOrder[lead]); lead++)
+            builder.Add(_defaultOrder[lead]); // a panel shipped to lead the column must not land at its foot
+        builder.AddRange(kept);
         foreach (var id in _defaultOrder)
             if (!builder.Contains(id))
                 builder.Add(id); // a panel added since the file was written must not vanish

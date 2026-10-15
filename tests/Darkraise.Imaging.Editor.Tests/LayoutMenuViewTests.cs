@@ -56,7 +56,8 @@ public sealed class LayoutMenuViewTests
         LayoutMenuView.BuildMenu(workspace).Items[1].Command!.Execute(null);
 
         Assert.Equal(LayoutLibrary.Retouch, h.Settings.Current.ActiveLayout);
-        Assert.Same(workspace.Panels.LayersGroup, workspace.Panels.Groups.Children[0]);
+        Assert.Same(workspace.Panels.HistogramGroup, workspace.Panels.Groups.Children[0]);
+        Assert.Same(workspace.Panels.LayersGroup, workspace.Panels.Groups.Children[1]);
     }
 
     [Fact]
