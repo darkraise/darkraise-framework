@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Darkraise.Imaging.Editor;
 using Darkraise.Imaging.Editor.Mvvm;
 using Darkraise.Imaging.Editor.Ports;
@@ -11,6 +12,19 @@ public enum DocumentViewMode : byte
 {
     Layers,
     Develop,
+}
+
+/// <summary>How the Develop view lays out compare (spec §6.5, R8). Backslash's full-canvas before stays separate.</summary>
+public enum DevelopCompareView : byte
+{
+    [SuppressMessage(
+        "Naming",
+        "CA1720:Identifier contains type name",
+        Justification = "'Single' is the one-pane layout of the Develop view, not System.Single."
+    )]
+    Single,
+    Split,
+    SideBySide,
 }
 
 /// <summary>
@@ -28,6 +42,7 @@ public sealed class EditorDocument : ObservableObject, IAsyncDisposable
     private bool _isActive;
     private bool _isDirty;
     private DocumentViewMode _viewMode = DocumentViewMode.Layers;
+    private DevelopCompareView _compareView = DevelopCompareView.Single;
     private bool _disposed;
 
     public EditorDocument(
@@ -154,6 +169,16 @@ public sealed class EditorDocument : ObservableObject, IAsyncDisposable
     {
         get => _viewMode;
         set => Set(ref _viewMode, value);
+    }
+
+    /// <summary>
+    /// The Develop view's compare layout. Per document and not persisted, like <see cref="ViewMode"/>: a tab switch
+    /// restores each document's own.
+    /// </summary>
+    public DevelopCompareView CompareView
+    {
+        get => _compareView;
+        set => Set(ref _compareView, value);
     }
 
     /// <summary>
