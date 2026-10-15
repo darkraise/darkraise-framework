@@ -238,6 +238,77 @@ public sealed class CompareCaptureTests
     }
 
     [Fact]
+    public async Task AHoldWhileBeforeIsPending_EndsOnOff()
+    {
+        using var h = new Harness();
+        h.Port.HoldCompare = true;
+        h.Capture.Enabled = true;
+        h.Fire();
+        Assert.Equal(CompareCapturePhase.Entering, h.Capture.Phase);
+
+        h.Capture.Hold(true);
+        h.Port.HoldCompare = false;
+        h.Port.CompleteCompare();
+        await h.Capture.DrainForTest();
+
+        Assert.Equal(DevelopCompareMode.Off, h.Port.CompareMode);
+        Assert.Equal([true, false], h.Comparing);
+    }
+
+    [Fact]
+    public async Task DisablingWhileBeforeIsPending_EndsOnOff()
+    {
+        using var h = new Harness();
+        h.Port.HoldCompare = true;
+        h.Capture.Enabled = true;
+        h.Fire();
+        Assert.Equal(CompareCapturePhase.Entering, h.Capture.Phase);
+
+        h.Capture.Enabled = false;
+        h.Port.HoldCompare = false;
+        h.Port.CompleteCompare();
+        await h.Capture.DrainForTest();
+
+        Assert.Equal(DevelopCompareMode.Off, h.Port.CompareMode);
+        Assert.Equal([true, false], h.Comparing);
+    }
+
+    [Fact]
+    public async Task ASettleWhileBeforeIsPending_EndsOnOff()
+    {
+        using var h = new Harness();
+        h.Port.HoldCompare = true;
+        h.Capture.Enabled = true;
+        h.Fire();
+        Assert.Equal(CompareCapturePhase.Entering, h.Capture.Phase);
+
+        var settled = h.Capture.SettleAsync();
+        h.Port.HoldCompare = false;
+        h.Port.CompleteCompare();
+        await settled;
+
+        Assert.Equal(DevelopCompareMode.Off, h.Port.CompareMode);
+        Assert.Equal([true, false], h.Comparing);
+    }
+
+    [Fact]
+    public async Task DisposingWhileBeforeIsPending_EndsOnOff()
+    {
+        var h = new Harness();
+        h.Port.HoldCompare = true;
+        h.Capture.Enabled = true;
+        h.Fire();
+        Assert.Equal(CompareCapturePhase.Entering, h.Capture.Phase);
+
+        h.Capture.Dispose();
+        h.Port.HoldCompare = false;
+        h.Port.CompleteCompare();
+        await h.Capture.DrainForTest();
+
+        Assert.Equal(DevelopCompareMode.Off, h.Port.CompareMode);
+    }
+
+    [Fact]
     public async Task ARefusedBefore_IsReported_AndNothingIsWithheld()
     {
         using var h = new Harness(_ => Task.FromException(new InvalidOperationException("refused")));
