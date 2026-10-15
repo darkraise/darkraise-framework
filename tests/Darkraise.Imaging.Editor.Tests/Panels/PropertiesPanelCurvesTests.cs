@@ -135,7 +135,7 @@ public sealed class PropertiesPanelCurvesTests
         rig.SelectTopEnd();
         await Settle();
 
-        // The same control stays: a reselect of the same kind reloads the curves without rebuilding the form.
+        // LoadFrom on the live control, as a reselect does to the curves; a reselect through Select also rebuilds the form, which would replace the control and never reach the clearing path.
         rig.Model.Curves.LoadFrom(
             AdjustmentDefaults.For(AdjustmentKind.Curves) as CurvesParameters ?? throw new InvalidOperationException()
         );
@@ -305,6 +305,31 @@ public sealed class PropertiesPanelCurvesTests
         rig.Output.Value = 200;
         await Settle();
         PropertiesPanelView.EndPointScrubForTest(rig.Attachment, committed: false);
+        await Settle();
+
+        Assert.Equal(cancelled, rig.Port.CancelCount);
+        Assert.True(rig.Port.SessionActive);
+
+        rig.Port.PendingUpdates.Single().Complete();
+        await Settle();
+
+        Assert.Equal(cancelled + 1, rig.Port.CancelCount);
+        Assert.False(rig.Port.SessionActive);
+    }
+
+    [Fact]
+    public async Task DisposingMidScrub_CancelsAfterTheStepStillInFlight()
+    {
+        var rig = Open();
+        rig.SelectTopEnd();
+        await Settle();
+        int cancelled = rig.Port.CancelCount;
+        rig.Port.GateUpdates = true;
+
+        PropertiesPanelView.BeginPointScrubForTest(rig.Attachment);
+        rig.Output.Value = 200;
+        await Settle();
+        rig.Attachment.Dispose();
         await Settle();
 
         Assert.Equal(cancelled, rig.Port.CancelCount);
