@@ -24,7 +24,11 @@ public sealed class FrameAnalysisResult
 {
     public const int BinCount = 256;
 
+    internal const int Banks = 4;
+
     private byte[]? _clipBuffer;
+
+    internal int[] BankCounts { get; } = new int[Banks * 4 * BinCount];
 
     public int[] R { get; } = new int[BinCount];
     public int[] G { get; } = new int[BinCount];
@@ -96,31 +100,69 @@ internal static class FrameAnalyzer
 
     private static void Bin(ReadOnlySpan<byte> bgra, int stride, int width, int height, FrameAnalysisResult into)
     {
-        Clear(into);
-        // Unchecked indexing through refs: every index is a byte, or a luma whose weights sum to 256, so it is always
-        // inside the 256 bins, and the bounds checks would cost a third of the 2 ms budget.
-        ref int red = ref MemoryMarshal.GetArrayDataReference(into.R);
-        ref int green = ref MemoryMarshal.GetArrayDataReference(into.G);
-        ref int blue = ref MemoryMarshal.GetArrayDataReference(into.B);
-        ref int luma = ref MemoryMarshal.GetArrayDataReference(into.Luma);
+        const int bankSize = 4 * FrameAnalysisResult.BinCount;
+        const int greenOffset = FrameAnalysisResult.BinCount;
+        const int redOffset = 2 * FrameAnalysisResult.BinCount;
+        const int lumaOffset = 3 * FrameAnalysisResult.BinCount;
+
+        var banks = into.BankCounts;
+        Array.Clear(banks);
+        // Four banks keep consecutive pixels off the same counter, which would otherwise serialise on store-to-load
+        // forwarding. Unchecked indexing through refs: every index is a byte, or a luma whose weights sum to 256, so it
+        // is always inside the 256 bins of its bank.
+        ref int counts = ref MemoryMarshal.GetArrayDataReference(banks);
         long count = 0;
         for (int y = 0; y < height; y++)
         {
             var row = MemoryMarshal.Cast<byte, uint>(bgra.Slice(y * stride, width * 4));
-            foreach (uint pixel in row)
+            ref uint pixels = ref MemoryMarshal.GetReference(row);
+            int groupEnd = width & ~3;
+            int x = 0;
+            for (; x < groupEnd; x += 4)
             {
-                if (pixel < 0x0100_0000u)
-                    continue;
-                int b = (int)(pixel & 0xFF);
-                int g = (int)((pixel >> 8) & 0xFF);
-                int r = (int)((pixel >> 16) & 0xFF);
-                Unsafe.Add(ref blue, b)++;
-                Unsafe.Add(ref green, g)++;
-                Unsafe.Add(ref red, r)++;
-                Unsafe.Add(ref luma, ((r * 77) + (g * 151) + (b * 28)) >> 8)++;
-                count++;
+                count += Add(ref counts, Unsafe.Add(ref pixels, x));
+                count += Add(ref Unsafe.Add(ref counts, bankSize), Unsafe.Add(ref pixels, x + 1));
+                count += Add(ref Unsafe.Add(ref counts, 2 * bankSize), Unsafe.Add(ref pixels, x + 2));
+                count += Add(ref Unsafe.Add(ref counts, 3 * bankSize), Unsafe.Add(ref pixels, x + 3));
             }
+            for (; x < width; x++)
+                count += Add(ref counts, Unsafe.Add(ref pixels, x));
+        }
+
+        for (int i = 0; i < FrameAnalysisResult.BinCount; i++)
+        {
+            int blue = 0,
+                green = 0,
+                red = 0,
+                luma = 0;
+            for (int k = 0; k < FrameAnalysisResult.Banks; k++)
+            {
+                int baseIndex = k * bankSize;
+                blue += banks[baseIndex + i];
+                green += banks[baseIndex + greenOffset + i];
+                red += banks[baseIndex + redOffset + i];
+                luma += banks[baseIndex + lumaOffset + i];
+            }
+            into.B[i] = blue;
+            into.G[i] = green;
+            into.R[i] = red;
+            into.Luma[i] = luma;
         }
         into.PixelCount = count;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int Add(ref int bank, uint pixel)
+    {
+        if (pixel < 0x0100_0000u)
+            return 0;
+        int b = (int)(pixel & 0xFF);
+        int g = (int)((pixel >> 8) & 0xFF);
+        int r = (int)((pixel >> 16) & 0xFF);
+        Unsafe.Add(ref bank, b)++;
+        Unsafe.Add(ref bank, FrameAnalysisResult.BinCount + g)++;
+        Unsafe.Add(ref bank, (2 * FrameAnalysisResult.BinCount) + r)++;
+        Unsafe.Add(ref bank, (3 * FrameAnalysisResult.BinCount) + (((r * 77) + (g * 151) + (b * 28)) >> 8))++;
+        return 1;
     }
 }
