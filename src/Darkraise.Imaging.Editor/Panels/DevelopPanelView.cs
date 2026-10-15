@@ -8,9 +8,12 @@ using Darkraise.Imaging.Formats.Dcp;
 using Darkraise.Mvvm;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.LayoutPrimitives;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Theming;
 
 namespace Darkraise.Imaging.Editor.Panels;
+
+using Color = Darkraise.Win32UI.Graphics.Color;
 
 /// <summary>
 /// Projects <see cref="DevelopPanelViewModel"/> onto the Develop group (spec §4.3): the sliders of the
@@ -103,6 +106,38 @@ public static class DevelopPanelView
     /// </summary>
     private static readonly ValueFormat SignedWhole = new("", 0, Signed: true);
 
+    // The tracks show what each slider does to the picture, so they are image colours, not theme tokens:
+    // a blue-to-amber Temperature track is the same in a light theme as in a dark one.
+    private static readonly IReadOnlyList<GradientStop> TemperatureTrack =
+    [
+        new(0f, Color.FromArgb(0x3D, 0x7B, 0xE0)),
+        new(0.5f, Color.FromArgb(0x9A, 0x9A, 0x9A)),
+        new(1f, Color.FromArgb(0xE8, 0xA3, 0x3D)),
+    ];
+
+    private static readonly IReadOnlyList<GradientStop> TintTrack =
+    [
+        new(0f, Color.FromArgb(0x4C, 0xB8, 0x60)),
+        new(0.5f, Color.FromArgb(0x9A, 0x9A, 0x9A)),
+        new(1f, Color.FromArgb(0xD0, 0x4E, 0xD0)),
+    ];
+
+    private static readonly IReadOnlyList<GradientStop> ToneTrack =
+    [
+        new(0f, Color.FromArgb(0x1A, 0x1A, 0x1A)),
+        new(1f, Color.FromArgb(0xE6, 0xE6, 0xE6)),
+    ];
+
+    private static readonly IReadOnlyList<GradientStop> ColourTrack =
+    [
+        new(0f, Color.FromArgb(0x80, 0x80, 0x80)),
+        new(0.5f, Color.FromArgb(0x9A, 0x8F, 0x86)),
+        new(0.62f, Color.FromArgb(0xE0, 0x48, 0x3C)),
+        new(0.74f, Color.FromArgb(0xE8, 0xC5, 0x47)),
+        new(0.86f, Color.FromArgb(0x4C, 0xB8, 0x60)),
+        new(1f, Color.FromArgb(0x3B, 0x7F, 0xE0)),
+    ];
+
     private static readonly Section[] Sections =
     [
         new(
@@ -132,7 +167,8 @@ public static class DevelopPanelView
                     (m, v) => m.TemperatureK = v,
                     // No neutral constant: a temperature is a reading, not an offset.
                     Neutral: null,
-                    new ValueFormat("K")
+                    new ValueFormat("K"),
+                    Track: TemperatureTrack
                 ),
                 new(
                     "Tint",
@@ -142,7 +178,8 @@ public static class DevelopPanelView
                     m => m.Tint,
                     (m, v) => m.Tint = v,
                     Neutral: 0,
-                    SignedWhole
+                    SignedWhole,
+                    Track: TintTrack
                 ),
             ]
         ),
@@ -157,13 +194,14 @@ public static class DevelopPanelView
                     m => m.ExposureEv,
                     (m, v) => m.ExposureEv = v,
                     Neutral: 0,
-                    new ValueFormat("", 2, Signed: true)
+                    new ValueFormat("", 2, Signed: true),
+                    Track: ToneTrack
                 ),
                 Tone("Contrast", m => m.Contrast, (m, v) => m.Contrast = v),
-                Tone("Highlights", m => m.Highlights, (m, v) => m.Highlights = v),
-                Tone("Shadows", m => m.Shadows, (m, v) => m.Shadows = v),
-                Tone("Whites", m => m.Whites, (m, v) => m.Whites = v),
-                Tone("Blacks", m => m.Blacks, (m, v) => m.Blacks = v),
+                Tone("Highlights", m => m.Highlights, (m, v) => m.Highlights = v, ToneTrack),
+                Tone("Shadows", m => m.Shadows, (m, v) => m.Shadows = v, ToneTrack),
+                Tone("Whites", m => m.Whites, (m, v) => m.Whites = v, ToneTrack),
+                Tone("Blacks", m => m.Blacks, (m, v) => m.Blacks = v, ToneTrack),
             ]
         ),
         new(
@@ -172,8 +210,8 @@ public static class DevelopPanelView
                 Tone("Texture", m => m.Texture, (m, v) => m.Texture = v),
                 Tone("Clarity", m => m.Clarity, (m, v) => m.Clarity = v),
                 Tone("Dehaze", m => m.Dehaze, (m, v) => m.Dehaze = v),
-                Tone("Vibrance", m => m.Vibrance, (m, v) => m.Vibrance = v),
-                Tone("Saturation", m => m.Saturation, (m, v) => m.Saturation = v),
+                Tone("Vibrance", m => m.Vibrance, (m, v) => m.Vibrance = v, ColourTrack),
+                Tone("Saturation", m => m.Saturation, (m, v) => m.Saturation = v, ColourTrack),
             ]
         ),
         new(
@@ -475,8 +513,20 @@ public static class DevelopPanelView
     private static SliderField Tone(
         string label,
         Func<DevelopPanelViewModel, double> get,
-        Action<DevelopPanelViewModel, double> set
-    ) => new(label, -DevelopPanelViewModel.ToneExtent, DevelopPanelViewModel.ToneExtent, 1, get, set, Neutral: 0, SignedWhole);
+        Action<DevelopPanelViewModel, double> set,
+        IReadOnlyList<GradientStop>? track = null
+    ) =>
+        new(
+            label,
+            -DevelopPanelViewModel.ToneExtent,
+            DevelopPanelViewModel.ToneExtent,
+            1,
+            get,
+            set,
+            Neutral: 0,
+            SignedWhole,
+            Track: track
+        );
 
     private static SliderField Split(
         string label,
@@ -509,7 +559,8 @@ public static class DevelopPanelView
         Action<DevelopPanelViewModel, double> Set,
         double? Neutral,
         ValueFormat Format,
-        SharpeningPreview Preview = SharpeningPreview.None
+        SharpeningPreview Preview = SharpeningPreview.None,
+        IReadOnlyList<GradientStop>? Track = null
     );
 
     /// <summary>A section's sliders, and optionally named sub-groups below them, each with its own
@@ -825,6 +876,8 @@ public static class DevelopPanelView
                 Step = field.Step,
                 Value = field.Get(_model),
                 FillOrigin = field.Neutral,
+                TrackStops = field.Track,
+                ShowOriginNotch = field.Neutral is not null,
                 Preview = field.Preview,
                 ReadModifiers = _readModifiers ?? (() => CanvasControl.Modifiers.Current),
             };
@@ -847,7 +900,7 @@ public static class DevelopPanelView
             // Built before OnChanged subscribes, so the row's own slider-to-field sync runs first. The other
             // way round, a clamp written back inside OnChanged is followed by that sync with the stale value,
             // and the two write each other back without end.
-            var row = ControlRow.ForSlider(field.Label, slider, field.Format);
+            var row = ControlRow.ForSliderWithPlainValue(field.Label, slider, field.Format);
             slider.ValueChanged += OnChanged;
             _unsubscribe.Add(() => slider.ValueChanged -= OnChanged);
             _sliders.Add((field, slider));

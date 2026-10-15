@@ -4,6 +4,7 @@ using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Formats.Dcp;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Xunit;
 
@@ -623,5 +624,114 @@ public sealed class DevelopPanelViewTests
     {
         var options = DevelopPanelView.CaptureOptionsForTest(showsCameraProfiles: false);
         Assert.Contains(options, o => o.Label == "Detail" && o.Group == DevelopPresetGroups.Detail && o.Checked);
+    }
+
+    private static float Luma(GradientStop stop) => 0.2126f * stop.Color.R + 0.7152f * stop.Color.G + 0.0722f * stop.Color.B;
+
+    [Fact]
+    public void TheTemperatureTrackRunsFromBlueToAmber()
+    {
+        var (host, _) = AttachWith();
+
+        var stops = DevelopPanelView.SliderForTest(host, "Temperature").TrackStops!;
+
+        Assert.True(stops[0].Color.B > stops[0].Color.R, "Temperature's cold end is not blue");
+        Assert.True(stops[^1].Color.R > stops[^1].Color.B, "Temperature's warm end is not amber");
+    }
+
+    [Fact]
+    public void TheTintTrackRunsFromGreenToMagenta()
+    {
+        var (host, _) = AttachWith();
+
+        var stops = DevelopPanelView.SliderForTest(host, "Tint").TrackStops!;
+
+        Assert.True(stops[0].Color.G > stops[0].Color.R && stops[0].Color.G > stops[0].Color.B);
+        Assert.True(stops[^1].Color.R > stops[^1].Color.G && stops[^1].Color.B > stops[^1].Color.G);
+    }
+
+    [Theory]
+    [InlineData("Exposure")]
+    [InlineData("Highlights")]
+    [InlineData("Shadows")]
+    [InlineData("Whites")]
+    [InlineData("Blacks")]
+    public void ToneTracksRunFromDarkToLight(string label)
+    {
+        var (host, _) = AttachWith();
+
+        var stops = DevelopPanelView.SliderForTest(host, label).TrackStops!;
+
+        Assert.True(Luma(stops[0]) < Luma(stops[^1]));
+    }
+
+    [Theory]
+    [InlineData("Vibrance")]
+    [InlineData("Saturation")]
+    public void ColourTracksStartGrey(string label)
+    {
+        var (host, _) = AttachWith();
+
+        var stops = DevelopPanelView.SliderForTest(host, label).TrackStops!;
+        var first = stops[0].Color;
+
+        Assert.Equal(first.R, first.G);
+        Assert.Equal(first.G, first.B);
+        var last = stops[^1].Color;
+        Assert.False(last.R == last.G && last.G == last.B, "the colour ramp never leaves grey");
+    }
+
+    [Fact]
+    public void ASliderWithNoTrackKeepsItsAccentFill()
+    {
+        var (host, _) = AttachWith();
+
+        Assert.Null(DevelopPanelView.SliderForTest(host, "Contrast").TrackStops);
+        Assert.Null(DevelopPanelView.SliderForTest(host, "Amount").TrackStops);
+        Assert.NotNull(DevelopPanelView.SliderForTest(host, "Tint").TrackStops);
+    }
+
+    [Fact]
+    public void TwoSidedSlidersShowTheirOriginNotch_AndOneSidedOnesDoNot()
+    {
+        var (host, _) = AttachWith();
+
+        Assert.True(DevelopPanelView.SliderForTest(host, "Tint").ShowOriginNotch);
+        Assert.True(DevelopPanelView.SliderForTest(host, "Exposure").ShowOriginNotch);
+        Assert.False(DevelopPanelView.SliderForTest(host, "Temperature").ShowOriginNotch);
+        Assert.False(DevelopPanelView.SliderForTest(host, "Radius").ShowOriginNotch);
+    }
+
+    [Fact]
+    public void EveryValueReadsAsPlainText()
+    {
+        var (host, _) = AttachWith();
+
+        var sliders = DevelopPanelView.SlidersForTest(host).ToArray();
+        Assert.NotEmpty(sliders);
+        foreach (var slider in sliders)
+        {
+            var value = Assert.IsType<ScrubField>(DevelopPanelView.RowForTest(host, slider.Name).Value);
+            Assert.Null(value.Min);
+            Assert.Null(value.Max);
+            Assert.Equal(ScrubFieldSize.Sm, value.Size);
+        }
+    }
+
+    [Fact]
+    public void ThePlainValueAndTheSliderMoveTogether()
+    {
+        var (host, model) = AttachWith();
+        var value = DevelopPanelView.RowForTest(host, "Exposure").Value!;
+
+        value.Value = 1.5;
+
+        Assert.Equal(1.5, DevelopPanelView.SliderForTest(host, "Exposure").Value);
+        Assert.Equal(1.5, model.ExposureEv);
+
+        model.ExposureEv = -0.25;
+
+        Assert.Equal(-0.25, value.Value);
+        Assert.Equal("−0.25", value.Text);
     }
 }
