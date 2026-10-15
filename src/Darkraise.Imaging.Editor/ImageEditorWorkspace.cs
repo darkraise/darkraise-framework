@@ -24,6 +24,19 @@ using Darkraise.Win32UI.Theming;
 
 namespace Darkraise.Imaging.Editor;
 
+/// <summary>How much chrome surrounds the canvas (spec §5.3). F steps through them in this order.</summary>
+public enum EditorScreenMode
+{
+    /// <summary>The rail, the options strip and the panel column.</summary>
+    Standard,
+
+    /// <summary>The panel column folded into a strip of panel icons.</summary>
+    PanelsAsIcons,
+
+    /// <summary>The canvas alone: rail, options strip and panels hidden.</summary>
+    CanvasOnly,
+}
+
 /// <summary>
 /// The editor's view half (editor spec D-ED1, §9.3, §10.2): the canvas and rulers, the tool rail and options
 /// bar, the panel pane, the tools and gestures, and the commands that read them. It is a component, not a
@@ -47,6 +60,8 @@ public sealed class ImageEditorWorkspace : IDisposable
     private readonly DevelopCommandRegistrar? _developCommands;
     private readonly DevelopSessionCoordinator? _developSessions;
     private ContainerControl? _view;
+    private EditorScreenMode _screenMode;
+    private bool _panelsHidden;
 
     /// <summary>
     /// A workspace over <paramref name="documents"/>: every registrar, coordinator, tool context and shortcut
@@ -521,6 +536,17 @@ public sealed class ImageEditorWorkspace : IDisposable
             // which is why Arrange restores it too.
             panelLayout.Arrange(panels);
 
+            // Spec §5.3's icon strip. Shown only in icon mode with the panels not hidden, and only while the column
+            // has something in it; the strip rebuilds itself on the same column change, which it subscribed to first.
+            var iconStrip = new PanelIconStrip(panels);
+            undo.Push(iconStrip.Dispose);
+            void SyncIconStrip() =>
+                iconStrip.Root.Visible =
+                    _screenMode == EditorScreenMode.PanelsAsIcons && !_panelsHidden && !iconStrip.Entries.IsEmpty;
+            panels.ColumnChanged += SyncIconStrip;
+            var iconStripAttachment = new Attachment(() => panels.ColumnChanged -= SyncIconStrip);
+            undo.Push(iconStripAttachment.Dispose);
+
             // A panel is on screen only when BOTH the region and its own group are open — both groups live in
             // ONE DockPane, so a closed pane hides an expanded group just as thoroughly as collapsing it
             // does. Anything reading "is this panel showing?" has to ask both, which is why this is one
@@ -608,6 +634,22 @@ public sealed class ImageEditorWorkspace : IDisposable
                 () =>
                 {
                     TogglePanel(panels.AdjustmentsGroup);
+                    return Task.CompletedTask;
+                }
+            );
+            commands.Register(
+                CommandId.CycleScreenMode,
+                () =>
+                {
+                    ScreenMode = NextScreenMode(ScreenMode);
+                    return Task.CompletedTask;
+                }
+            );
+            commands.Register(
+                CommandId.TogglePanels,
+                () =>
+                {
+                    PanelsHidden = !PanelsHidden;
                     return Task.CompletedTask;
                 }
             );
@@ -1867,6 +1909,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             Rail = rail;
             Options = toolOptions;
             Panels = panels;
+            IconStrip = iconStrip;
             Tools = tools;
             _quickMask = quickMaskToggle;
             SelectionCommands = selectionCommands;
@@ -1893,6 +1936,8 @@ public sealed class ImageEditorWorkspace : IDisposable
             _teardown = () =>
             {
                 panelLayoutAttachment.Dispose();
+                iconStripAttachment.Dispose();
+                iconStrip.Dispose();
                 toolOptionsAttachment.Dispose();
                 rail.Subscription.Dispose();
                 railViewAttachment.Dispose();
@@ -1965,6 +2010,74 @@ public sealed class ImageEditorWorkspace : IDisposable
     public ToolOptionsBar Options { get; }
 
     public PanelRegion Panels { get; }
+
+    /// <summary>
+    /// The panel column folded into icons (spec §5.3). A host that docks the parts itself docks this beside
+    /// <see cref="Panels"/>; <see cref="ScreenMode"/> decides which of the two shows.
+    /// </summary>
+    public PanelIconStrip IconStrip { get; }
+
+    /// <summary>How much chrome surrounds the canvas (spec §5.3). Setting it shows and hides the parts at once.</summary>
+    public EditorScreenMode ScreenMode
+    {
+        get => _screenMode;
+        set
+        {
+            if (_screenMode == value)
+                return;
+            _screenMode = value;
+            ApplyChrome();
+            ScreenModeChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>
+    /// Whether the panels are hidden — the column or the strip, whichever <see cref="ScreenMode"/> shows (spec §5.3,
+    /// Tab). Independent of the mode, so hiding and restoring them returns to the same mode.
+    /// </summary>
+    public bool PanelsHidden
+    {
+        get => _panelsHidden;
+        set
+        {
+            if (_panelsHidden == value)
+                return;
+            _panelsHidden = value;
+            ApplyChrome();
+        }
+    }
+
+    /// <summary>Raised after <see cref="ScreenMode"/> changes.</summary>
+    public event EventHandler? ScreenModeChanged;
+
+    private static EditorScreenMode NextScreenMode(EditorScreenMode mode) =>
+        mode switch
+        {
+            EditorScreenMode.Standard => EditorScreenMode.PanelsAsIcons,
+            EditorScreenMode.PanelsAsIcons => EditorScreenMode.CanvasOnly,
+            _ => EditorScreenMode.Standard,
+        };
+
+    /// <summary>
+    /// Shows the parts the mode and the panels toggle allow. The column is suppressed rather than merely hidden, so
+    /// the view switches that recompute its visibility cannot bring it back; that same recompute raises the column
+    /// change the strip's visibility follows. A flyout is closed whenever the strip goes away, which gives its panel
+    /// back to the column.
+    /// </summary>
+    private void ApplyChrome()
+    {
+        bool canvasOnly = _screenMode == EditorScreenMode.CanvasOnly;
+        bool panels = !canvasOnly && !_panelsHidden;
+        bool icons = panels && _screenMode == EditorScreenMode.PanelsAsIcons;
+        Rail.Root.Visible = !canvasOnly;
+        Options.Root.Visible = !canvasOnly;
+        if (!icons)
+            IconStrip.Close();
+        Panels.PaneSuppressed = !panels || icons;
+        PanelRegionView.UpdatePaneVisibility(Panels);
+        Session.Host.PerformLayout();
+        RefreshAvailability();
+    }
 
     public ToolManager Tools { get; }
 
@@ -2158,6 +2271,8 @@ public sealed class ImageEditorWorkspace : IDisposable
         Dock(Options.Root, DockPosition.Top);
         Dock(StatusLine.Root, DockPosition.Bottom);
         Dock(Panels.Pane, DockPosition.Right);
+        // Docked after the column, so it sits between the canvas and the column; only one of the two shows.
+        Dock(IconStrip.Root, DockPosition.Right);
         Dock(Rail.Root, DockPosition.Left);
         Dock(RulerLeft, DockPosition.Left);
         Dock(RulerTop, DockPosition.Top);

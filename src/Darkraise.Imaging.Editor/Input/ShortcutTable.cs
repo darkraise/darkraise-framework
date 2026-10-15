@@ -48,6 +48,9 @@ public static class ShortcutTable
         K("D", CommandId.ResetColors, Tool),
         K("[", CommandId.BrushSmaller, Tool),
         K("]", CommandId.BrushLarger, Tool),
+        // Spec §5.3's screen modes. A view key, in the tool scope so it stands down while text is typed and in
+        // Develop, where the panel column is the develop controls.
+        K("F", CommandId.CycleScreenMode, Tool),
         // Navigation rather than an editor single-key, so it is the one member of the bare-letter
         // block that stays live in Develop -- doc 12's D30 paragraph names Space-pan beside
         // Ctrl+0/1/plus/minus as a chord the Develop view keeps.
