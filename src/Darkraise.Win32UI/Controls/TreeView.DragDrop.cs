@@ -61,6 +61,15 @@ public partial class TreeView
         return new Rectangle(contentArea.X, top, contentArea.Width - reserve, itemHeight);
     }
 
+    /// <summary>The bounds PaintRow hands the item template for <paramref name="node"/>: its row past the indent, expander and checkbox column, less the trailing 4 px; null as RowBounds.</summary>
+    protected Rectangle? RowContentBounds(TreeNode node, Rectangle contentArea)
+    {
+        if (RowBounds(node, contentArea) is not { } row)
+            return null;
+        int x = NodeContentX(node);
+        return new Rectangle(row.X + x, row.Y, row.Width - x - 4, row.Height);
+    }
+
     /// <summary>
     /// Paints where the pending drop lands, in the foreground pass. The default is a 2 px accent line between rows,
     /// or a 2 px outline round a row being dropped into.

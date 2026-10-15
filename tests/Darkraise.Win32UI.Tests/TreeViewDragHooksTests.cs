@@ -24,6 +24,8 @@ public class TreeViewDragHooksTests
 
         public Rectangle? Row(TreeNode node, Rectangle contentArea) => RowBounds(node, contentArea);
 
+        public Rectangle? ContentRow(TreeNode node, Rectangle contentArea) => RowContentBounds(node, contentArea);
+
         protected override void PaintDropIndicator(IDrawingContext ctx, Rectangle contentArea) => IndicatorPaints++;
     }
 
@@ -96,6 +98,25 @@ public class TreeViewDragHooksTests
 
         Assert.Equal(new Rectangle(1, 49, 198, 24), tree.Row(nodes[2], content));
         Assert.Null(tree.Row(new TreeNode { Text = "elsewhere" }, content));
+    }
+
+    [Fact]
+    public void RowContentBounds_IsWhatTheItemTemplateIsHanded()
+    {
+        var tree = Tree<HookTree>(out var nodes);
+        var child = new TreeNode { Text = "child" };
+        nodes[1].Children.Add(child);
+        nodes[1].IsExpanded = true;
+        tree.RefreshNodes();
+        var seen = new Dictionary<TreeNode, Rectangle>();
+        tree.ItemTemplate = (_, c) => seen[c.Node] = c.Bounds;
+        var content = new Rectangle(1, 1, 198, 298);
+
+        tree.OnPaintContent(new RecordingDrawingContext(), content);
+
+        Assert.Equal(seen[nodes[0]], tree.ContentRow(nodes[0], content));
+        Assert.Equal(seen[child], tree.ContentRow(child, content));
+        Assert.True(seen[child].X > seen[nodes[0]].X);
     }
 
     [Fact]

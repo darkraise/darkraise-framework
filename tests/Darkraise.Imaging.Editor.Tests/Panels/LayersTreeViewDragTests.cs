@@ -158,6 +158,22 @@ public sealed class LayersTreeViewDragTests
     }
 
     [Fact]
+    public void TheLiftedCopy_LinesUpWithItsSlot()
+    {
+        using var rig = Build();
+        rig.Tree.MouseDownForTest(MouseButton.Left, 120, 16);
+        rig.Tree.MouseMoveForTest(120, 66);
+        var ctx = new RecordingDrawingContext();
+
+        rig.Tree.PaintForTest(ctx, Content);
+        rig.Tree.PaintForegroundForTest(ctx, Content);
+
+        var names = ctx.Texts.Where(t => t.Value == "layer 1").ToList();
+        Assert.Equal(2, names.Count);
+        Assert.Equal(names[0].X, names[1].X);
+    }
+
+    [Fact]
     public void OnlyTheRealSlotIsDragged_NotTheLiftedCopy()
     {
         using var rig = Build();
@@ -174,10 +190,10 @@ public sealed class LayersTreeViewDragTests
 
         Paint(rig.Tree);
 
-        var lifted = calls.Single(c => c.Bounds == rig.Tree.LiftedRowForTest);
+        var lifted = calls.Single(c => c.Lifting);
         Assert.False(lifted.Dragged);
         Assert.True(lifted.Lifting);
-        var slot = calls.Single(c => c.Bounds != rig.Tree.LiftedRowForTest && c.Bounds.Y == 1);
+        var slot = calls.Single(c => !c.Lifting);
         Assert.True(slot.Dragged);
         Assert.False(slot.Lifting);
     }
