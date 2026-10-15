@@ -3,7 +3,9 @@ using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests.Panels;
@@ -147,7 +149,36 @@ public sealed class LayersTreeViewDragTests
 
         rig.Tree.PaintForegroundForTest(ctx, Content);
 
-        Assert.Equal(0.35f, LayersTreeView.DraggedSlotOpacity);
         Assert.Contains(ctx.Texts, t => t.Value == "layer 1" && t.Y >= 51 && t.Y < 51 + RowHeight);
+        Assert.Contains(ctx.Shadows, s => s.X == 1 && s.Y == 51 && s.W == 238 && s.H == RowHeight && s.Value == BoxShadow.Md);
+        Assert.Contains(
+            ctx.RoundedFills,
+            f => f.X == 1 && f.Y == 51 && f.W == 238 && f.H == RowHeight && f.Color == ThemeManager.Current.Surface2
+        );
+    }
+
+    [Fact]
+    public void OnlyTheRealSlotIsDragged_NotTheLiftedCopy()
+    {
+        using var rig = Build();
+        rig.Tree.MouseDownForTest(MouseButton.Left, 120, 16);
+        var original = rig.Tree.ItemTemplate!;
+        var calls = new List<(Rectangle Bounds, bool Dragged, bool Lifting)>();
+        rig.Tree.ItemTemplate = (ctx, c) =>
+        {
+            if ((LayerId)c.Node.Tag! == new LayerId(1))
+                calls.Add((c.Bounds, rig.Tree.IsDragged(c.Node), rig.Tree.PaintingLifted));
+            original(ctx, c);
+        };
+        rig.Tree.MouseMoveForTest(120, 66);
+
+        Paint(rig.Tree);
+
+        var lifted = calls.Single(c => c.Bounds == rig.Tree.LiftedRowForTest);
+        Assert.False(lifted.Dragged);
+        Assert.True(lifted.Lifting);
+        var slot = calls.Single(c => c.Bounds != rig.Tree.LiftedRowForTest && c.Bounds.Y == 1);
+        Assert.True(slot.Dragged);
+        Assert.False(slot.Lifting);
     }
 }

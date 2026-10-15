@@ -6,7 +6,7 @@ using Color = Darkraise.Win32UI.Graphics.Color;
 
 /// <summary>
 /// An <see cref="IDrawingContext"/> that records every <see cref="FillRectangle"/>, <see cref="DrawRectangle(float, float, float, float, Color, float)"/>,
-/// <see cref="DrawText"/>, <see cref="FillPath"/>, <see cref="StrokePath"/>, <see cref="FillRoundedRect"/> and <see cref="DrawLine"/> call and otherwise draws nothing, mirroring <see cref="HeadlessDrawingContext"/>'s "no device in a unit
+/// <see cref="DrawText"/>, <see cref="FillPath"/>, <see cref="StrokePath"/>, <see cref="FillRoundedRect"/>, <see cref="DrawBoxShadow"/> and <see cref="DrawLine"/> call and otherwise draws nothing, mirroring <see cref="HeadlessDrawingContext"/>'s "no device in a unit
 /// test" reasoning. <see cref="HistogramPainter"/> is pure and only ever fills rectangles, and the compare
 /// badge only ever fills a rounded rect and draws its caption, so recording those two members is enough to
 /// assert what either painted without a real Direct2D/GDI+ backend.
@@ -18,6 +18,8 @@ public sealed class RecordingDrawingContext : IDrawingContext
     public sealed record Text(string Value, float X, float Y, float W, float H, Color Color);
 
     public sealed record RoundedFill(float X, float Y, float W, float H, float Radius, Color Color);
+
+    public sealed record Shadow(float X, float Y, float W, float H, float Radius, BoxShadow Value);
 
     public sealed record Line(float X1, float Y1, float X2, float Y2, Color Color, float Thickness);
 
@@ -34,6 +36,8 @@ public sealed class RecordingDrawingContext : IDrawingContext
     public List<Outline> Outlines { get; } = [];
 
     public List<RoundedFill> RoundedFills { get; } = [];
+
+    public List<Shadow> Shadows { get; } = [];
 
     public List<Line> Lines { get; } = [];
 
@@ -147,7 +151,8 @@ public sealed class RecordingDrawingContext : IDrawingContext
 
     public void PopOpacity() { }
 
-    public void DrawBoxShadow(float x, float y, float w, float h, float radius, BoxShadow shadow) { }
+    public void DrawBoxShadow(float x, float y, float w, float h, float radius, BoxShadow shadow) =>
+        Shadows.Add(new Shadow(x, y, w, h, radius, shadow));
 
     public void Dispose() { }
 
