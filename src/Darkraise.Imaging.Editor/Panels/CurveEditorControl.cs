@@ -6,6 +6,8 @@ using Darkraise.Win32UI.Layout;
 
 namespace Darkraise.Imaging.Editor.Panels;
 
+using Color = Darkraise.Win32UI.Graphics.Color;
+
 /// <summary>
 /// Custom-painted plot for a tone curve (FR-UI-06 v0.7b): a person drags control points against the
 /// identity diagonal to reshape <see cref="CurvesEditorState.Active"/>. This control owns no curve
@@ -76,6 +78,65 @@ internal sealed class CurveEditorControl : Control
 
     private bool _histogramIsPreviewQuality;
 
+    private bool _fillWidth;
+
+    /// <summary>Measures as a square as wide as the space offered, so the plot fills its panel (spec §6.4).</summary>
+    public bool FillWidth
+    {
+        get => _fillWidth;
+        set
+        {
+            if (_fillWidth == value)
+                return;
+            _fillWidth = value;
+            RequestHostLayout();
+            Invalidate();
+        }
+    }
+
+    private bool _axisBars;
+
+    /// <summary>Gradient bars along both axes: output up the left edge, input along the bottom (spec §6.4).</summary>
+    public bool AxisBars
+    {
+        get => _axisBars;
+        set
+        {
+            if (_axisBars == value)
+                return;
+            _axisBars = value;
+            Invalidate();
+        }
+    }
+
+    private CurvePointId? _selectedPoint;
+
+    /// <summary>
+    /// The point the last press grabbed or added, which the Properties panel's Input and Output fields read and move;
+    /// null when none is selected or it was removed.
+    /// </summary>
+    public CurvePointId? SelectedPoint
+    {
+        get => _selectedPoint;
+        set
+        {
+            if (_selectedPoint == value)
+                return;
+            _selectedPoint = value;
+            Invalidate();
+            SelectionChanged?.Invoke();
+        }
+    }
+
+    public event Action? SelectionChanged;
+
+    public override Size MeasureOverride(Size available)
+    {
+        if (!_fillWidth || available.Width <= 0 || available.Width == int.MaxValue)
+            return base.MeasureOverride(available);
+        return new Size(available.Width, available.Width);
+    }
+
     /// <summary>
     /// The four channels this plot edits, and which one <see cref="CurvesEditorState.ActiveChannel"/>
     /// currently routes gestures to. Switching channels is entirely this state's own concern (e.g. a
@@ -97,6 +158,7 @@ internal sealed class CurveEditorControl : Control
             // silently rather than trying to roll it back into a model that no longer applies.
             _draggedPointId = null;
             _preDragPosition = null;
+            SelectedPoint = null;
             Invalidate();
         }
     }
@@ -158,20 +220,34 @@ internal sealed class CurveEditorControl : Control
 
     internal PointD ToPlot(int x, int y)
     {
-        double w = Math.Max(1, Width - 1);
-        double h = Math.Max(1, Height - 1);
-        double px = Math.Clamp(x / w, 0.0, 1.0);
-        double py = Math.Clamp(1.0 - y / h, 0.0, 1.0);
+        var plot = PlotRect(new Rectangle(0, 0, Width, Height));
+        double w = Math.Max(1, plot.Width - 1);
+        double h = Math.Max(1, plot.Height - 1);
+        double px = Math.Clamp((x - plot.X) / w, 0.0, 1.0);
+        double py = Math.Clamp(1.0 - ((y - plot.Y) / h), 0.0, 1.0);
         return new PointD(px, py);
     }
 
     internal (int X, int Y) ToPixel(PointD plot)
     {
-        double w = Math.Max(1, Width - 1);
-        double h = Math.Max(1, Height - 1);
-        int x = (int)Math.Round(plot.X * w);
-        int y = (int)Math.Round((1.0 - plot.Y) * h);
+        var area = PlotRect(new Rectangle(0, 0, Width, Height));
+        double w = Math.Max(1, area.Width - 1);
+        double h = Math.Max(1, area.Height - 1);
+        int x = area.X + (int)Math.Round(plot.X * w);
+        int y = area.Y + (int)Math.Round((1.0 - plot.Y) * h);
         return (x, y);
+    }
+
+    /// <summary>
+    /// Where the plot sits inside <paramref name="area"/>: all of it, or, with <see cref="AxisBars"/>, what is left
+    /// right of the output bar and above the input bar.
+    /// </summary>
+    private Rectangle PlotRect(Rectangle area)
+    {
+        if (!_axisBars)
+            return area;
+        int band = EditorMetrics.CurveAxisBar + Tokens.SpacingXs;
+        return new Rectangle(area.X + band, area.Y, Math.Max(1, area.Width - band), Math.Max(1, area.Height - band));
     }
 
     private CurvePointId? FindNearestPoint(int x, int y)
@@ -209,6 +285,8 @@ internal sealed class CurveEditorControl : Control
             // together, so a right-click delete is also exactly one history entry.
             if (FindNearestPoint(x, y) is { } removedId && model.Active.RemovePoint(removedId))
             {
+                if (SelectedPoint == removedId)
+                    SelectedPoint = null;
                 Edited?.Invoke();
                 EditFinished?.Invoke();
             }
@@ -224,6 +302,7 @@ internal sealed class CurveEditorControl : Control
             var position = model.Active.Points.First(p => p.Id == existingId).Position;
             _draggedPointId = existingId;
             _preDragPosition = position;
+            SelectedPoint = existingId;
             CaptureMouse();
             EditStarted?.Invoke();
             return;
@@ -238,6 +317,7 @@ internal sealed class CurveEditorControl : Control
 
         _draggedPointId = addedId;
         _preDragPosition = null;
+        SelectedPoint = addedId;
         CaptureMouse();
         EditStarted?.Invoke();
         Edited?.Invoke();
@@ -278,7 +358,11 @@ internal sealed class CurveEditorControl : Control
             if (_preDragPosition is { } previous)
                 model.Active.MovePoint(id, previous);
             else
+            {
                 model.Active.RemovePoint(id);
+                if (SelectedPoint == id)
+                    SelectedPoint = null;
+            }
 
             _draggedPointId = null;
             _preDragPosition = null;
@@ -333,19 +417,57 @@ internal sealed class CurveEditorControl : Control
 
     protected override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
-        ctx.FillRectangle(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height, Tokens.SurfaceSunken);
+        var plot = PlotRect(contentArea);
+        if (_axisBars)
+            PaintAxisBars(ctx, contentArea, plot);
+        ctx.FillRectangle(plot.X, plot.Y, plot.Width, plot.Height, Tokens.SurfaceSunken);
 
-        PaintGrid(ctx, contentArea);
-        HistogramPainter.Paint(ctx, contentArea, Histogram, HistogramIsPreviewQuality);
-        PaintIdentityDiagonal(ctx, contentArea);
+        PaintGrid(ctx, plot);
+        HistogramPainter.Paint(ctx, plot, Histogram, HistogramIsPreviewQuality);
+        PaintIdentityDiagonal(ctx, plot);
 
         if (_model is not { } model)
             return;
 
         var points = model.Active.Points;
-        PaintSpline(ctx, contentArea, points);
+        PaintSpline(ctx, plot, points);
         PaintPoints(ctx, contentArea, points);
     }
+
+    internal void PaintForTest(IDrawingContext ctx, Rectangle contentArea) => OnPaintContent(ctx, contentArea);
+
+    /// <summary>Output up the left edge, input along the bottom, each from black to the active channel's colour.</summary>
+    private void PaintAxisBars(IDrawingContext ctx, Rectangle area, Rectangle plot)
+    {
+        int bar = EditorMetrics.CurveAxisBar;
+        var black = new Color(0, 0, 0);
+        var bright = ChannelColor();
+        ctx.FillRoundedRectGradient(
+            area.X,
+            plot.Y,
+            bar,
+            plot.Height,
+            new CornerRadius(0),
+            LinearGradient.Vertical(bright, black)
+        );
+        ctx.FillRoundedRectGradient(
+            plot.X,
+            area.Bottom - bar,
+            plot.Width,
+            bar,
+            new CornerRadius(0),
+            new LinearGradient((0f, 0.5f), (1f, 0.5f), new[] { new GradientStop(0f, black), new GradientStop(1f, bright) })
+        );
+    }
+
+    private Color ChannelColor() =>
+        _model?.ActiveChannel switch
+        {
+            CurveChannel.Red => new Color(0xFF, 0x30, 0x30),
+            CurveChannel.Green => new Color(0x30, 0xE0, 0x30),
+            CurveChannel.Blue => new Color(0x40, 0x60, 0xFF),
+            _ => new Color(0xFF, 0xFF, 0xFF),
+        };
 
     private static void PaintGrid(IDrawingContext ctx, Rectangle area)
     {
@@ -385,6 +507,8 @@ internal sealed class CurveEditorControl : Control
             float y = area.Y + py - r;
             ctx.FillEllipse(x, y, r * 2, r * 2, Tokens.Primary.Base);
             ctx.DrawEllipse(x, y, r * 2, r * 2, Tokens.Border, thickness: 1f);
+            if (id == _selectedPoint)
+                ctx.DrawEllipse(x - 2, y - 2, (r * 2) + 4, (r * 2) + 4, Tokens.Foreground, thickness: 1.5f);
         }
     }
 }

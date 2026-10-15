@@ -38,6 +38,10 @@ public static class EditorMetrics
 
     /// <summary>An adjustment tile in the Adjustments panel's three-column grid (spec §6.4).</summary>
     public const int AdjustmentTileHeight = 54;
+
+    /// <summary>The gradient bar along each axis of the Properties panel's curve plot (spec §6.4).</summary>
+    public const int CurveAxisBar = 6;
+
     public const int FieldHeight = 22;
     public const int DevelopRowHeight = 24;
 

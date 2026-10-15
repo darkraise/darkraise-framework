@@ -1,8 +1,12 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging.Adjustments;
+using Darkraise.Imaging.Editor;
 using Darkraise.Imaging.Editor.Panels;
+using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests.Panels;
@@ -220,5 +224,160 @@ public sealed class CurveEditorControlTests
                 $"Y round-trip for {plot} landed on {roundTripped}"
             );
         }
+    }
+
+    [Fact]
+    public void WithoutAxisBars_TheMappingIsTheWholeControl()
+    {
+        var control = new CurveEditorControl { Width = 200, Height = 200 };
+
+        Assert.Equal((0, 199), control.ToPixel(new PointD(0, 0)));
+        Assert.Equal((199, 0), control.ToPixel(new PointD(1, 1)));
+    }
+
+    [Fact]
+    public void FillWidth_MeasuresASquareAsWideAsOffered()
+    {
+        var control = new CurveEditorControl { FillWidth = true };
+
+        Assert.Equal(new Size(250, 250), control.Measure(new Size(250, int.MaxValue)));
+    }
+
+    [Fact]
+    public void WithoutFillWidth_TheAuthoredSizeIsMeasured()
+    {
+        var control = new CurveEditorControl { Width = 200, Height = 200 };
+
+        Assert.Equal(new Size(200, 200), control.Measure(new Size(250, int.MaxValue)));
+    }
+
+    [Fact]
+    public void PressingAPoint_SelectsIt()
+    {
+        var state = new CurvesEditorState();
+        var control = new CurveEditorControl
+        {
+            Model = state,
+            Width = 200,
+            Height = 200,
+        };
+        int changed = 0;
+        control.SelectionChanged += () => changed++;
+        var (x, y) = control.ToPixel(new PointD(1, 1));
+
+        control.MouseDownForTest(MouseButton.Left, x, y);
+
+        Assert.Equal(state.Composite.Points[^1].Id, control.SelectedPoint);
+        Assert.Equal(1, changed);
+    }
+
+    [Fact]
+    public void AddingAPoint_SelectsTheNewOne()
+    {
+        var state = new CurvesEditorState();
+        var control = new CurveEditorControl
+        {
+            Model = state,
+            Width = 200,
+            Height = 200,
+        };
+
+        control.MouseDownForTest(MouseButton.Left, 100, 100);
+
+        Assert.Equal(state.Composite.Points[1].Id, control.SelectedPoint);
+    }
+
+    [Fact]
+    public void RemovingTheSelectedPoint_ClearsTheSelection()
+    {
+        var state = new CurvesEditorState();
+        var control = new CurveEditorControl
+        {
+            Model = state,
+            Width = 200,
+            Height = 200,
+        };
+        control.MouseDownForTest(MouseButton.Left, 100, 100);
+        control.MouseUpForTest(MouseButton.Left, 100, 100);
+
+        control.MouseDownForTest(MouseButton.Right, 100, 100);
+
+        Assert.Null(control.SelectedPoint);
+    }
+
+    [Fact]
+    public void EscapingAnAddedPoint_ClearsTheSelection()
+    {
+        var state = new CurvesEditorState();
+        var control = new CurveEditorControl
+        {
+            Model = state,
+            Width = 200,
+            Height = 200,
+        };
+        control.MouseDownForTest(MouseButton.Left, 100, 100);
+
+        control.KeyDownForTest(VkEscape);
+
+        Assert.Null(control.SelectedPoint);
+    }
+
+    [Fact]
+    public void ANewModel_ClearsTheSelection()
+    {
+        var control = new CurveEditorControl
+        {
+            Model = new CurvesEditorState(),
+            Width = 200,
+            Height = 200,
+        };
+        control.MouseDownForTest(MouseButton.Left, 100, 100);
+
+        control.Model = new CurvesEditorState();
+
+        Assert.Null(control.SelectedPoint);
+    }
+}
+
+[Collection("ThemeManager")]
+public sealed class CurveEditorControlAxisBarTests
+{
+    public CurveEditorControlAxisBarTests() => ThemeInitializer.Initialize();
+
+    private static int Band => EditorMetrics.CurveAxisBar + ThemeManager.Current.SpacingXs;
+
+    [Fact]
+    public void WithAxisBars_ThePlotSitsRightOfAndAboveTheBars()
+    {
+        var control = new CurveEditorControl
+        {
+            Width = 200,
+            Height = 200,
+            AxisBars = true,
+        };
+
+        Assert.Equal((Band, 199 - Band), control.ToPixel(new PointD(0, 0)));
+        Assert.Equal((199, 0), control.ToPixel(new PointD(1, 1)));
+        var middle = control.ToPlot(Band + ((199 - Band) / 2), (199 - Band) / 2);
+        Assert.Equal(0.5, middle.X, precision: 2);
+        Assert.Equal(0.5, middle.Y, precision: 2);
+    }
+
+    [Fact]
+    public void AxisBars_PaintAlongTheLeftAndTheBottom()
+    {
+        var control = new CurveEditorControl
+        {
+            Model = new CurvesEditorState(),
+            Width = 200,
+            Height = 200,
+            AxisBars = true,
+        };
+        var ctx = new RecordingDrawingContext();
+
+        control.PaintForTest(ctx, new Rectangle(0, 0, 200, 200));
+
+        Assert.Contains(ctx.Fills, f => f.X == 0 && f.W == EditorMetrics.CurveAxisBar);
+        Assert.Contains(ctx.Fills, f => f.Y >= 200 - EditorMetrics.CurveAxisBar && f.X >= Band);
     }
 }
