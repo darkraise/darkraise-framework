@@ -169,6 +169,9 @@ public sealed class DocumentSurface : IDocumentSurface, IDisposable
     public IHistogramPort Histogram => _histogram;
     public IInpaintPort Inpaint => _inpaint;
 
+    public async Task<ThumbnailBitmap?> RenderCompositeThumbnailAsync(int maxSize, CancellationToken ct) =>
+        await _document.RenderCompositeThumbnailAsync(maxSize, ct).ConfigureAwait(false);
+
     public event Action? DirtyChanged;
 
     private void OnHistoryChanged(object? sender, HistoryChangedEventArgs e) => DirtyChanged?.Invoke();

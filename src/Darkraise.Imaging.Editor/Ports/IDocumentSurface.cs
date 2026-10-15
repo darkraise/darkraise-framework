@@ -147,6 +147,14 @@ public interface IDocumentSurface
     /// draw behind their controls.
     /// </summary>
     IHistogramPort Histogram { get; }
+
+    /// <summary>
+    /// The whole document's composite, fitted inside <paramref name="maxSize"/> on its long edge and never enlarged
+    /// (spec §6.2's Navigator), rendered off the caller's thread. Null from a surface with no engine document behind
+    /// it, which is what the default body answers, so test surfaces need nothing.
+    /// </summary>
+    Task<ThumbnailBitmap?> RenderCompositeThumbnailAsync(int maxSize, CancellationToken ct) =>
+        Task.FromResult<ThumbnailBitmap?>(null);
     IInpaintPort Inpaint { get; }
 
     /// <summary>
