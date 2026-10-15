@@ -344,16 +344,8 @@ public static class ToolOptionsBarView
             var probe = new Inline { Gap = StripGap };
             probe.Add(BuildToolChip(ToolId.Brush));
             AddSeparator(probe);
-            AddSlider(
-                probe,
-                "Size",
-                BrushOptionsViewModel.MinSize,
-                BrushOptionsViewModel.MaxSize,
-                1,
-                1,
-                _ => { },
-                ValueFormat.Pixels
-            );
+            probe.Add(new BrushTipPreview());
+            AddScrub(probe, "Hardness", 0, 1, 0.01, 1, _ => { }, ValueFormat.PercentOfOne);
             // The returned attachment is disposed immediately: this probe is thrown away, and leaving
             // its PropertyChanged subscription behind would tie a discarded control to a live model.
             BuildModeStrip(probe, new SelectionModeState()).Dispose();
@@ -361,8 +353,8 @@ public static class ToolOptionsBarView
             AddNumber(probe, "W", 1, _ => { }, ValueFormat.Plain);
             AddChoice(probe, "Ratio", ["Free"], 0, _ => { });
             probe.Add(new GradientSwatchButton(new GradientOptionsViewModel()));
-            // The available width fed in here is irrelevant to the result: AddSlider gives its Slider an
-            // explicit Width, so Slider.MeasureOverride never consults it, and Label doesn't wrap. Passed
+            // The available width fed in here is irrelevant to the result: AddScrub gives its field an
+            // explicit Width, so the field never consults it, and Label doesn't wrap. Passed
             // as int.MaxValue rather than some plausible-looking pixel count so nothing about this number
             // needs explaining.
             return probe.Measure(new Size(int.MaxValue, int.MaxValue)).Height;
@@ -494,7 +486,8 @@ public static class ToolOptionsBarView
                 returnFocus?.Invoke();
             },
             new ValueFormat("", 2),
-            min: 0
+            min: 0,
+            width: TypeMetricFieldWidth
         );
 
         AddNumber(
@@ -506,7 +499,8 @@ public static class ToolOptionsBarView
                 text.TrackingPerMille = v;
                 returnFocus?.Invoke();
             },
-            ValueFormat.Plain
+            ValueFormat.Plain,
+            width: TypeMetricFieldWidth
         );
 
         // Nothing to unsubscribe: every wire above runs from a control this strip owns into the
@@ -547,8 +541,10 @@ public static class ToolOptionsBarView
 
     private static Attachment BuildBrushStrip(Inline root, BrushOptionsViewModel brush)
     {
-        // A pixel field rather than a slider (v0.32, §3.2): a size is a number a person types, and its
-        // range is too wide for a short slider to place with any precision.
+        var tip = new BrushTipPreview { TipSize = brush.Size, Hardness = TipHardness(brush) };
+        root.Add(tip);
+        // A pixel field rather than a scrub (v0.32, §3.2): a size is a number a person types, and its
+        // range is too wide for a drag to place with any precision.
         var size = AddNumber(
             root,
             "Size",
@@ -559,17 +555,17 @@ public static class ToolOptionsBarView
             BrushOptionsViewModel.MaxSize
         );
         // Absent for the pencil rather than present-and-inert: PencilApplier's thresholded tip never
-        // reads TipHardness, so a slider here would move and change nothing on screen.
+        // reads TipHardness, so a field here would move and change nothing on screen.
         var hardness = brush.SupportsHardness
-            ? AddSlider(root, "Hardness", 0, 1, 0.01, brush.Hardness, v => brush.Hardness = v, ValueFormat.PercentOfOne)
+            ? AddScrub(root, "Hardness", 0, 1, 0.01, brush.Hardness, v => brush.Hardness = v, ValueFormat.PercentOfOne)
             : null;
         if (brush.SupportsOpacityAndFlow)
             AddSeparator(root);
         var opacity = brush.SupportsOpacityAndFlow
-            ? AddSlider(root, "Opacity", 0, 1, 0.01, brush.Opacity, v => brush.Opacity = v, ValueFormat.PercentOfOne)
+            ? AddScrub(root, "Opacity", 0, 1, 0.01, brush.Opacity, v => brush.Opacity = v, ValueFormat.PercentOfOne)
             : null;
         var flow = brush.SupportsOpacityAndFlow
-            ? AddSlider(root, "Flow", 0, 1, 0.01, brush.Flow, v => brush.Flow = v, ValueFormat.PercentOfOne)
+            ? AddScrub(root, "Flow", 0, 1, 0.01, brush.Flow, v => brush.Flow = v, ValueFormat.PercentOfOne)
             : null;
 
         void OnBrushPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -578,18 +574,20 @@ public static class ToolOptionsBarView
             {
                 case nameof(BrushOptionsViewModel.Size):
                     size.Value = brush.Size;
+                    tip.TipSize = brush.Size;
                     break;
                 case nameof(BrushOptionsViewModel.Hardness):
-                    if (hardness is { } slider)
-                        slider.Value = brush.Hardness;
+                    if (hardness is { } hardnessField)
+                        hardnessField.Value = brush.Hardness;
+                    tip.Hardness = TipHardness(brush);
                     break;
                 case nameof(BrushOptionsViewModel.Opacity):
-                    if (opacity is { } opacitySlider)
-                        opacitySlider.Value = brush.Opacity;
+                    if (opacity is { } opacityField)
+                        opacityField.Value = brush.Opacity;
                     break;
                 case nameof(BrushOptionsViewModel.Flow):
-                    if (flow is { } flowSlider)
-                        flowSlider.Value = brush.Flow;
+                    if (flow is { } flowField)
+                        flowField.Value = brush.Flow;
                     break;
             }
         }
@@ -597,6 +595,9 @@ public static class ToolOptionsBarView
         brush.PropertyChanged += OnBrushPropertyChanged;
         return new Attachment(() => brush.PropertyChanged -= OnBrushPropertyChanged);
     }
+
+    // The pencil's tip is thresholded and never reads hardness, so its preview is always the hard disc.
+    private static double TipHardness(BrushOptionsViewModel brush) => brush.SupportsHardness ? brush.Hardness : 1.0;
 
     /// <summary>
     /// FR-TOOL-07's two modes, on top of the brush strip the clone stamp shares with the paint tools.
@@ -659,9 +660,16 @@ public static class ToolOptionsBarView
     /// </summary>
     private static Attachment BuildModeStrip(Inline root, SelectionModeState modes)
     {
-        var segmented = new SegmentedControl { SizeVariant = FontSize.Sm };
+        // Square icon segments (spec §5.2, R4): one IconButton per mode, so each segment is as wide as it is tall.
+        var segmented = new SegmentedControl
+        {
+            Name = ModeGroupName,
+            SizeVariant = FontSize.Sm,
+            Width = ModeOrder.Length * EditorMetrics.IconButton,
+            Height = EditorMetrics.IconButton,
+        };
         foreach (var mode in ModeOrder)
-            segmented.AddItem(NameOf(mode));
+            segmented.AddItem("", IconFor(mode), NameOf(mode));
         segmented.SelectedIndex = Array.IndexOf(ModeOrder, modes.Mode);
         segmented.SelectionChanged += index =>
         {
@@ -676,8 +684,7 @@ public static class ToolOptionsBarView
         }
 
         modes.PropertyChanged += OnModesChanged;
-
-        AddLabelled(root, "Mode", segmented);
+        root.Add(segmented);
 
         return new Attachment(() => modes.PropertyChanged -= OnModesChanged);
     }
@@ -702,7 +709,7 @@ public static class ToolOptionsBarView
     {
         var segmented = new SegmentedControl { SizeVariant = FontSize.Sm };
         foreach (var mode in ViewModeOrder)
-            segmented.AddItem(NameOf(mode));
+            segmented.AddItem(NameOf(mode), IconFor(mode));
         segmented.SelectedIndex = Array.IndexOf(ViewModeOrder, workspace.ViewMode);
         segmented.SelectionChanged += index =>
         {
@@ -752,6 +759,9 @@ public static class ToolOptionsBarView
     /// </summary>
     internal const string ViewSwitcherGroupName = "viewSwitcher";
 
+    /// <summary>The selection combine modes' segmented group, named so a test can tell it from the view switch.</summary>
+    internal const string ModeGroupName = "opt:Mode";
+
     internal const string OptionsStripName = "options-strip";
 
     internal const string DevelopResetText = "Reset";
@@ -762,10 +772,13 @@ public static class ToolOptionsBarView
     private static string NameOf(DocumentViewMode mode) =>
         mode switch
         {
-            DocumentViewMode.Layers => "Layers",
+            DocumentViewMode.Layers => "Edit",
             DocumentViewMode.Develop => "Develop",
             _ => mode.ToString(),
         };
+
+    private static IconKind IconFor(DocumentViewMode mode) =>
+        mode == DocumentViewMode.Develop ? IconKind.Aperture : IconKind.Layers;
 
     private static CommandId CommandFor(DocumentViewMode mode) =>
         mode == DocumentViewMode.Develop ? CommandId.EnterDevelop : CommandId.ExitDevelop;
@@ -781,17 +794,26 @@ public static class ToolOptionsBarView
     private static string NameOf(SelectionCombineMode mode) =>
         mode switch
         {
-            SelectionCombineMode.Replace => "New",
-            SelectionCombineMode.Add => "Add",
-            SelectionCombineMode.Subtract => "Subtract",
-            SelectionCombineMode.Intersect => "Intersect",
+            SelectionCombineMode.Replace => "New selection",
+            SelectionCombineMode.Add => "Add to selection",
+            SelectionCombineMode.Subtract => "Subtract from selection",
+            SelectionCombineMode.Intersect => "Intersect with selection",
             _ => mode.ToString(),
+        };
+
+    private static IconKind IconFor(SelectionCombineMode mode) =>
+        mode switch
+        {
+            SelectionCombineMode.Add => IconKind.SquaresUnite,
+            SelectionCombineMode.Subtract => IconKind.SquaresSubtract,
+            SelectionCombineMode.Intersect => IconKind.SquaresIntersect,
+            _ => IconKind.Square,
         };
 
     /// <summary>FR-SEL-03's three parameters, bound the same two ways the brush sliders are.</summary>
     private static Attachment BuildWandStrip(Inline root, WandOptionsViewModel wand)
     {
-        var tolerance = AddSlider(
+        var tolerance = AddScrub(
             root,
             "Tolerance",
             WandOptionsViewModel.MinTolerance,
@@ -830,7 +852,7 @@ public static class ToolOptionsBarView
     /// </summary>
     private static Attachment BuildBucketStrip(Inline root, BucketOptionsViewModel bucket)
     {
-        var tolerance = AddSlider(
+        var tolerance = AddScrub(
             root,
             "Tolerance",
             BucketOptionsViewModel.MinTolerance,
@@ -840,7 +862,7 @@ public static class ToolOptionsBarView
             v => bucket.Tolerance = (int)Math.Round(v),
             ValueFormat.Plain
         );
-        var opacity = AddSlider(
+        var opacity = AddScrub(
             root,
             "Opacity",
             0,
@@ -1041,7 +1063,7 @@ public static class ToolOptionsBarView
             i => gradient.Shape = ShapeOrder[Math.Clamp(i, 0, ShapeOrder.Length - 1)]
         );
         AddSeparator(root);
-        var opacity = AddSlider(
+        var opacity = AddScrub(
             root,
             "Opacity",
             0,
@@ -1336,14 +1358,20 @@ public static class ToolOptionsBarView
 
     internal const string ToolChipName = "toolChip";
 
-    /// <summary>A slider in the strip is short: its value field carries the precision (v0.32, D72).</summary>
-    private const int StripSliderWidth = 72;
+    /// <summary>
+    /// Wide enough for "Tolerance 255" and "Hardness 100%" side by side at the small type step, and still
+    /// narrower than the label, 72 px slider and 56 px field the pair it replaced took.
+    /// </summary>
+    private const int StripScrubWidth = 112;
 
     // The narrowest field that shows "24.0 pt" whole, and the narrowest combo that shows "Semibold". With the
     // tighter gaps below they let the widest strips, Type and Clone Stamp, fit beside the switcher in a
     // 1,196 px band; a narrower band still crops.
     private const int StripFieldWidth = 56;
     private const int StripChoiceWidth = 92;
+
+    // Leading and tracking hold "0.00" and a few digits; the switcher's glyphs took 14 px of the Type strip's band.
+    private const int TypeMetricFieldWidth = 48;
 
     // The narrowest combo that shows "Segoe UI" whole.
     private const int FontChoiceWidth = 104;
@@ -1382,7 +1410,13 @@ public static class ToolOptionsBarView
         root.Add(group);
     }
 
-    private static Slider AddSlider(
+    /// <summary>
+    /// One scrub field where a slider and a value field used to be (spec §5.2): label inside, value as a fill,
+    /// drag to scrub, click to type. Bound the same two ways the old pair was: <see cref="NumberInput.Value"/>
+    /// raises nothing on an unchanged write, so the echo stops on the second hop. An Escaped scrub needs no
+    /// wiring of its own: the field restores its value and raises <see cref="NumberInput.ValueChanged"/>.
+    /// </summary>
+    private static ScrubField AddScrub(
         Inline root,
         string label,
         double min,
@@ -1393,41 +1427,31 @@ public static class ToolOptionsBarView
         ValueFormat format
     )
     {
-        var slider = new Slider
+        var field = new ScrubField
         {
+            Name = "opt:" + label,
+            Label = label,
+            Size = ScrubFieldSize.Sm,
+            Width = StripScrubWidth,
+            Step1 = step,
             Min = min,
             Max = max,
-            Step = step,
+            Format = format.Format,
             Value = initial,
-            Width = StripSliderWidth,
+            SubmitConsumesEnter = true,
         };
-        slider.ValueChanged += onChanged;
-        var field = new ValueField(format)
-        {
-            Width = StripFieldWidth,
-            Min = min,
-            Max = max,
-            Value = initial,
-        };
-        // Both setters no-op on an unchanged value, so the echo stops on the second hop.
-        slider.ValueChanged += v => field.Value = v;
-        field.ValueChanged += v => slider.Value = v;
-        var group = new Inline { Gap = GroupGap, Name = "opt:" + label };
-        group.Add(
-            new Label
-            {
-                Text = label,
-                FontSizeKind = FontSize.Sm,
-                TextColor = ThemeColor.Muted,
-            }
-        );
-        group.Add(slider);
-        group.Add(field);
-        root.Add(group);
-        return slider;
+        // Text that still reads as the current value commits nothing, so a rounded display never writes its
+        // rounding back (ValueField's rule).
+        field.Parse = text => text.Trim() == format.Format(field.Value) ? field.Value : format.Parse(text);
+        field.ValueChanged += onChanged;
+        field.ScrubCompleted += (_, _) => CanvasFocus.ReturnFrom(field);
+        field.Submitted += () => CanvasFocus.ReturnFrom(field);
+        field.Cancelled += () => CanvasFocus.ReturnFrom(field);
+        root.Add(field);
+        return field;
     }
 
-    internal static int SliderCountForTest(ToolOptionsBar bar) => ControlsForTest<Slider>(bar).Count;
+    internal static int ScrubFieldCountForTest(ToolOptionsBar bar) => ControlsForTest<ScrubField>(bar).Count;
 
     internal static void SetSizeForTest(ToolOptionsBar bar, double value) => ControlsForTest<ValueField>(bar)[0].Value = value;
 
