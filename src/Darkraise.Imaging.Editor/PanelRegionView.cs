@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Controls.LayoutPrimitives;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -91,7 +92,7 @@ public static class PanelRegionView
     public static PanelRegion Build(EditorFeatures features = EditorFeatures.All)
     {
         var histogramHost = new Panel();
-        var developHost = new Panel();
+        var developHost = new StackPanel { Gap = StackGap.Md };
         var layersHost = new Panel();
         var historyHost = new Panel();
         var colorHost = new Panel();

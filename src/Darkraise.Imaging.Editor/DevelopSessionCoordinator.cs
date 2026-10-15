@@ -1,5 +1,6 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Develop;
@@ -80,6 +81,7 @@ public sealed class DevelopSessionCoordinator(
     private DevelopPanelViewModel? _model;
     private DevelopPresetsViewModel? _presets;
     private IDisposable? _view;
+    private DevelopHistogramView? _histogram;
     private bool _attached;
     private bool _disposed;
 
@@ -590,6 +592,14 @@ public sealed class DevelopSessionCoordinator(
         // than left at its default, or the first hover after that switch would post a preview the port
         // withholds -- nothing on screen, and the session record rewritten twice for it.
         _presets.SuppressPreview = port.CompareMode == DevelopCompareMode.Before;
+        // Added first, so it sits above the panel's own column (spec §6.5). The analysis request lives
+        // exactly as long as the histogram does: frame analysis costs the render lane only while someone
+        // shows its result (§6.1).
+        _histogram = new DevelopHistogramView { Info = InfoFor(port) };
+        _histogram.ShowAnalysis(canvas.LatestAnalysis);
+        region.DevelopHost.Add(_histogram);
+        canvas.AnalysisUpdated += OnAnalysisUpdated;
+        canvas.RequestAnalysis(this, FrameAnalysisRequest.Histogram);
         _view = DevelopPanelView.Attach(region.DevelopHost, _model, _presets, layout.IsCollapsed, layout.SetCollapsed);
         canvas.CompareBadge = () => port.CompareMode == DevelopCompareMode.Before ? BeforeCaption : null;
         canvas.SuppressDocumentChrome = true;
@@ -607,6 +617,14 @@ public sealed class DevelopSessionCoordinator(
         _presets?.HoverLeave();
         _view?.Dispose();
         _view = null;
+        canvas.AnalysisUpdated -= OnAnalysisUpdated;
+        // Removes only the coordinator's own request (C13): the column histogram and the clipping display keep theirs.
+        canvas.RequestAnalysis(this, FrameAnalysisRequest.None);
+        if (_histogram is { } histogram)
+        {
+            region.DevelopHost.Remove(histogram);
+            _histogram = null;
+        }
         if (_model is { } model)
         {
             model.PropertyChanged -= OnModelPropertyChanged;
@@ -637,6 +655,16 @@ public sealed class DevelopSessionCoordinator(
         // (or sixth) caller added later must not assume this wait comes for free.
         canvas.CompareBadge = null;
         canvas.SuppressDocumentChrome = false;
+    }
+
+    private void OnAnalysisUpdated(object? sender, EventArgs e) => _histogram?.ShowAnalysis(canvas.LatestAnalysis);
+
+    /// <summary>The histogram's info row: the photograph's size after its orientation, and the document's
+    /// bit depth (spec §6.5; capture data is out of scope, R10).</summary>
+    private string InfoFor(IDocumentDevelopPort port)
+    {
+        int bits = _shown?.Surface.Depth == ColorDepth.Bpc16 ? 16 : 8;
+        return $"{port.OrientedSize.Width} × {port.OrientedSize.Height} px · {bits}-bit";
     }
 
     private void OnActiveChanged(object? sender, EventArgs e) => SyncActiveWorkspace();
