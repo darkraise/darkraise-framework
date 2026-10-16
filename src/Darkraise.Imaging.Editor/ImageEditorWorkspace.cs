@@ -623,8 +623,6 @@ public sealed class ImageEditorWorkspace : IDisposable
 
             void PutLayoutOnScreen(string name)
             {
-                // The outgoing layout takes the width the person dragged to before it is replaced.
-                SamplePaneWidth();
                 applyingLayout = true;
                 try
                 {
@@ -670,6 +668,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                     layoutCommands[i],
                     () =>
                     {
+                        SamplePaneWidth();
                         PutLayoutOnScreen(name);
                         return Task.CompletedTask;
                     }
@@ -2558,7 +2557,12 @@ public sealed class ImageEditorWorkspace : IDisposable
     public LayoutLibrary Layouts { get; }
 
     /// <summary>Puts a layout on screen — order, collapse, tab, visibility, width and icon mode — and makes it active.</summary>
-    public void ApplyLayout(string name) => _applyLayout(name);
+    public void ApplyLayout(string name)
+    {
+        // The outgoing layout takes the width the person dragged to before it is replaced.
+        _samplePaneWidth();
+        _applyLayout(name);
+    }
 
     /// <summary>Saves the column and icon mode as they are under a new name, which becomes the active layout.</summary>
     public void SaveLayoutAs(string name)
@@ -2573,14 +2577,14 @@ public sealed class ImageEditorWorkspace : IDisposable
     {
         Layouts.Reset(name);
         if (Layouts.Active == name)
-            ApplyLayout(name);
+            _applyLayout(name);
     }
 
     /// <summary>Deletes one of the person's own layouts; deleting the active one puts Painting on screen.</summary>
     public void DeleteLayout(string name)
     {
         if (Layouts.Delete(name))
-            ApplyLayout(LayoutLibrary.Painting);
+            _applyLayout(LayoutLibrary.Painting);
         else
             RefreshAvailability();
     }
