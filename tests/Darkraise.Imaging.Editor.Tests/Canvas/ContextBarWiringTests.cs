@@ -140,9 +140,78 @@ public sealed class ContextBarWiringTests
         for (int i = 0; i < 3 && workspace.ScreenMode != EditorScreenMode.CanvasOnly; i++)
             await workspace.Commands.InvokeAsync(CommandId.CycleScreenMode);
         Assert.Equal(EditorScreenMode.CanvasOnly, workspace.ScreenMode);
+
+        Assert.False(workspace.ContextBarForTest.Root.Visible);
+    }
+
+    [Fact]
+    public async Task QuickMaskHidesTheBar()
+    {
+        await using var h = new EditorTestHost();
+        var (workspace, selection) = Open(h);
+        Select(workspace, selection, new RectI(100, 100, 200, 100));
+        Assert.True(workspace.ContextBarForTest.Root.Visible);
+
+        selection.IsQuickMask = true;
         workspace.RefreshAvailability();
 
         Assert.False(workspace.ContextBarForTest.Root.Visible);
+    }
+
+    [Fact]
+    public async Task NoDocumentHidesTheBar()
+    {
+        await using var h = new EditorTestHost();
+        var (workspace, selection) = Open(h);
+        Select(workspace, selection, new RectI(100, 100, 200, 100));
+        Assert.True(workspace.ContextBarForTest.Root.Visible);
+
+        workspace.ActiveDocument = null;
+
+        Assert.False(workspace.ContextBarForTest.Root.Visible);
+    }
+
+    [Fact]
+    public async Task AHiddenCanvasHidesTheBar_EvenWithADocumentAndASelection()
+    {
+        await using var h = new EditorTestHost();
+        var (workspace, selection) = Open(h);
+        Select(workspace, selection, new RectI(100, 100, 200, 100));
+        Assert.True(workspace.ContextBarForTest.Root.Visible);
+
+        workspace.Canvas.Visible = false;
+        workspace.RefreshAvailability();
+
+        Assert.False(workspace.ContextBarForTest.Root.Visible);
+    }
+
+    [Fact]
+    public async Task EnteringDevelopHidesTheBar_BeforeTheEngineOpens_AndLeavingShowsItAgain()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        var selection = new FakeSelectionPort();
+        var surface = new FakeDocumentSurface
+        {
+            CanvasSize = new SizeI(800, 600),
+            Selection = selection,
+            HoldDevelopOpen = true,
+        };
+        var document = new EditorDocument(surface, "a.png", post: action => action());
+        h.Documents.Add(document);
+        workspace.Canvas.ApplyView(new CanvasViewState(1.0, new PointD(0, 0)));
+        Select(workspace, selection, new RectI(100, 100, 200, 100));
+        Assert.True(workspace.ContextBarForTest.Root.Visible);
+
+        document.ViewMode = DocumentViewMode.Develop;
+        Assert.True(surface.DevelopOpenIsPending);
+        Assert.False(workspace.ContextBarForTest.Root.Visible);
+
+        surface.CompleteDevelopOpen();
+        Assert.False(workspace.ContextBarForTest.Root.Visible);
+
+        document.ViewMode = DocumentViewMode.Layers;
+        Assert.True(workspace.ContextBarForTest.Root.Visible);
     }
 
     [Fact]

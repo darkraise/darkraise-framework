@@ -2309,7 +2309,8 @@ public sealed class ImageEditorWorkspace : IDisposable
                     !host.Settings.Current.ShowContextBar
                     || ScreenMode == EditorScreenMode.CanvasOnly
                     || canvas.HasMouseCapture
-                    || canvas.SuppressDocumentChrome
+                    // Not SuppressDocumentChrome: that turns on only after the engine's open completes and raises nothing.
+                    || documents.Active?.ViewMode == DocumentViewMode.Develop
                     || !canvas.Visible
                     || (quickMaskToggle?.IsOn ?? false);
                 var bounds = documents.Active?.Surface.Selection.SelectionBounds;
