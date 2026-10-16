@@ -13,6 +13,7 @@ using Darkraise.Imaging.Editor.Tools;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Ops.Paint;
+using Darkraise.Imaging.Ops.Paint.Inpainting;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Transforms.Commands;
@@ -942,6 +943,27 @@ public sealed class ImageEditorWorkspace : IDisposable
                     && layersModel?.SelectedIds is [_]
                     && !(liveTransform?.IsActive ?? false)
                     && !(documents.Active is { } active && (inpaints?.IsRunning(active.Surface.Id) ?? false))
+                    && !(quickMaskToggle?.IsOn ?? false)
+            );
+
+            // The context bar's Content-Aware Fill (spec §7.6): the Fill dialog's content-aware choice without the
+            // dialog, over the one selected layer, with the Sample All Layers the dialog last used. It greys where
+            // Fill greys, in Develop, where the dialog leaves the choice out, and with no selection, which is the hole.
+            commands.Register(
+                CommandId.ContentAwareFill,
+                () =>
+                {
+                    if (documents.Active is { } target && layersModel?.SelectedIds is [var layer] && inpaints is not null)
+                        _ = inpaints.StartFillAsync(target, new ContentAwareFillRequest(layer, lastSampleAllLayers, 1f));
+                    return Task.CompletedTask;
+                },
+                () =>
+                    documents.Active is { } active
+                    && active.Surface.Selection.HasSelection
+                    && layersModel?.SelectedIds is [_]
+                    && !(liveTransform?.IsActive ?? false)
+                    && !(developSessions?.IsDeveloping(active) ?? false)
+                    && !(inpaints?.IsRunning(active.Surface.Id) ?? false)
                     && !(quickMaskToggle?.IsOn ?? false)
             );
 
