@@ -2263,6 +2263,15 @@ public sealed class ImageEditorWorkspace : IDisposable
             _commandLabel = CommandLabel;
             _isTextInputActive = isTextInputFocused;
 
+            // Spec §7.5: the session's long operations, drawn in the overlay layer above the canvas. Off when the
+            // host draws its own.
+            var progressAttachment = OperationProgressOverlay.AttachTo(
+                CanvasHost.Overlay,
+                operations,
+                session.DrawOperationProgress
+            );
+            undo.Push(progressAttachment.Dispose);
+
             // PanelLayoutAttachment and ToolOptionsAttachment go FIRST because they are the ones that WRITE:
             // PanelLayoutAttachment samples the pane's extent into the panel-layout settings, so it has to run
             // while everything it reads is still whole; ToolOptionsAttachment has nothing to sample but writes
@@ -2305,6 +2314,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 adjustmentsPanelAttachment.Dispose();
                 histogramPanelAttachment.Dispose();
                 activeToolAttachment.Dispose();
+                progressAttachment.Dispose();
                 ReleaseBrushPicker();
                 imageCommands.Detach();
                 commands.Unregister(CommandId.SwapColors);

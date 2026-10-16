@@ -26,6 +26,7 @@ public sealed class ImageEditorSession : IDisposable
         Clipboard = options.Clipboard;
         _developPresets = options.DevelopPresets;
         Features = options.Features;
+        DrawOperationProgress = options.DrawOperationProgress;
         ToolSelection = new ToolSelection(options.Features);
 
         // Loaded once, here, rather than by each workspace: a workspace built after a person changed an
@@ -78,6 +79,9 @@ public sealed class ImageEditorSession : IDisposable
 
     /// <summary>What this session's workspaces offer beyond the baseline (<see cref="EditorSessionOptions.Features"/>).</summary>
     public EditorFeatures Features { get; }
+
+    /// <summary>Whether this session's workspaces draw long operations (<see cref="EditorSessionOptions.DrawOperationProgress"/>).</summary>
+    public bool DrawOperationProgress { get; }
 
     /// <summary>The develop preset folder. Only a session that shows Develop has one.</summary>
     public DevelopPresetStore DevelopPresets =>
