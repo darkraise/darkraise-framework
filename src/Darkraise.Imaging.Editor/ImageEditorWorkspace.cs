@@ -61,6 +61,7 @@ public sealed class ImageEditorWorkspace : IDisposable
     private readonly Action<string> _applyLayout;
     private readonly DevelopCommandRegistrar? _developCommands;
     private readonly DevelopSessionCoordinator? _developSessions;
+    private readonly ContextBar _contextBar;
     private ContainerControl? _view;
     private OperationProgressStatusCell? _statusProgress;
     private EditorScreenMode _screenMode;
@@ -2295,6 +2296,59 @@ public sealed class ImageEditorWorkspace : IDisposable
             );
             undo.Push(progressAttachment.Dispose);
 
+            // Spec §7.6: the context bar, floating under the selection in the overlay layer. Refreshed on whatever can
+            // move or hide it: a frame changing the selection, a drag starting or ending, a pan or zoom, a resize, any
+            // availability change, a settings write.
+            var contextBar = new ContextBar(commands, features);
+            var overlayLayout = CanvasHost.OverlayLayout;
+            CanvasHost.Overlay.Add(contextBar.Root);
+
+            void RefreshContextBar()
+            {
+                bool suppressed =
+                    !host.Settings.Current.ShowContextBar
+                    || ScreenMode == EditorScreenMode.CanvasOnly
+                    || canvas.HasMouseCapture
+                    || canvas.SuppressDocumentChrome
+                    || !canvas.Visible
+                    || (quickMaskToggle?.IsOn ?? false);
+                var bounds = documents.Active?.Surface.Selection.SelectionBounds;
+                var selection = bounds is { IsEmpty: false } found ? canvas.DocumentRectToLocal(found) : null;
+                if (contextBar.Update(selection, canvas.Width, canvas.Height, suppressed) is { } at)
+                    overlayLayout.SetPosition(contextBar.Root, left: at.X, top: at.Y);
+                CanvasHost.Overlay.PerformLayout();
+            }
+
+            void OnContextBarTrigger(object? sender, EventArgs e) => RefreshContextBar();
+
+            // Settings are written on any thread (IEditorSettingsStore.Changed), so the refresh is marshalled; only a
+            // change to the bar's own switch posts, because every other write would queue a no-op on the UI thread.
+            bool showContextBar = host.Settings.Current.ShowContextBar;
+
+            void OnContextBarSettings(object? sender, EventArgs e)
+            {
+                bool now = host.Settings.Current.ShowContextBar;
+                if (now == showContextBar)
+                    return;
+                showContextBar = now;
+                postToUi(RefreshContextBar);
+            }
+
+            canvas.ChromeInvalidated += OnContextBarTrigger;
+            canvas.ViewChanged += OnContextBarTrigger;
+            AvailabilityChanged += OnContextBarTrigger;
+            host.Settings.Changed += OnContextBarSettings;
+            var contextBarAttachment = new Attachment(() =>
+            {
+                canvas.ChromeInvalidated -= OnContextBarTrigger;
+                canvas.ViewChanged -= OnContextBarTrigger;
+                AvailabilityChanged -= OnContextBarTrigger;
+                host.Settings.Changed -= OnContextBarSettings;
+                CanvasHost.Overlay.Remove(contextBar.Root);
+            });
+            undo.Push(contextBarAttachment.Dispose);
+            _contextBar = contextBar;
+
             // PanelLayoutAttachment and ToolOptionsAttachment go FIRST because they are the ones that WRITE:
             // PanelLayoutAttachment samples the pane's extent into the panel-layout settings, so it has to run
             // while everything it reads is still whole; ToolOptionsAttachment has nothing to sample but writes
@@ -2338,6 +2392,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 histogramPanelAttachment.Dispose();
                 activeToolAttachment.Dispose();
                 progressAttachment.Dispose();
+                contextBarAttachment.Dispose();
                 ReleaseBrushPicker();
                 imageCommands.Detach();
                 commands.Unregister(CommandId.SwapColors);
@@ -2630,6 +2685,9 @@ public sealed class ImageEditorWorkspace : IDisposable
 
     /// <summary>The active document's layers view-model, which exists with or without the Layers panel.</summary>
     internal LayersPanelViewModel? LayersModelForTest => _layersModel();
+
+    /// <summary>The context bar this workspace floats under a selection (spec §7.6).</summary>
+    internal ContextBar ContextBarForTest => _contextBar;
 
     /// <summary>
     /// Raised wherever a command's availability, a mask row's label or a checkmark may have moved; a host

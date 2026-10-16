@@ -1147,6 +1147,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         _pressInRightPane = null;
         Guides?.Cancel();
         ReleaseCaptureIfHeld();
+        ChromeInvalidated?.Invoke(this, EventArgs.Empty);
         RefreshCursor();
     }
 
@@ -1283,6 +1284,8 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         }
 
         RefreshCursor();
+        if ((outcome.Effect & (CanvasInputEffect.BeginCapture | CanvasInputEffect.EndCapture)) != 0)
+            ChromeInvalidated?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>
@@ -1396,6 +1399,33 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// mirrors the current view (the status bar's zoom readout) stay live without polling.
     /// </summary>
     public event EventHandler? ViewChanged;
+
+    /// <summary>
+    /// Raised when something the floating chrome over the canvas follows has moved without a view change: a pointer
+    /// drag starting or ending (the canvas takes or releases the capture), an arriving frame changing the selection
+    /// outline, or the canvas being resized (spec §7.6). <see cref="ViewChanged"/> covers pan and zoom.
+    /// </summary>
+    public event EventHandler? ChromeInvalidated;
+
+    /// <summary>
+    /// <paramref name="documentRect"/> in this control's DIPs under the current view, or null with no document. The
+    /// view maps document pixels to physical ones and layout works in DIPs, so the DPI scale divides out here.
+    /// </summary>
+    internal RectD? DocumentRectToLocal(RectI documentRect)
+    {
+        if (_workspace is null)
+            return null;
+        var view = CurrentView;
+        double scale = DpiScale > 0 ? DpiScale : 1.0;
+        var topLeft = view.DocumentToScreen(new PointD(documentRect.X, documentRect.Y));
+        var bottomRight = view.DocumentToScreen(new PointD(documentRect.Right, documentRect.Bottom));
+        return new RectD(
+            topLeft.X / scale,
+            topLeft.Y / scale,
+            (bottomRight.X - topLeft.X) / scale,
+            (bottomRight.Y - topLeft.Y) / scale
+        );
+    }
 
     /// <summary>The document point under the pointer, or null while the pointer is off the canvas or no document is shown.</summary>
     public PointD? HoverDocumentPoint { get; private set; }
@@ -1512,6 +1542,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         base.ArrangeOverride(bounds);
         if (!resized)
             return;
+        ChromeInvalidated?.Invoke(this, EventArgs.Empty);
 
         // A picture still sitting where the fit put it is refitted to the new size; one the user zoomed
         // or panned is left exactly where they put it. This hook is the only place the change is
@@ -1959,7 +1990,10 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     private void SyncAnts(SelectionOutline? outline)
     {
         if (_ants.Sync(outline, CurrentView))
+        {
             Invalidate();
+            ChromeInvalidated?.Invoke(this, EventArgs.Empty);
+        }
 
         RefreshFrameTicks();
     }
