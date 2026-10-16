@@ -397,6 +397,21 @@ public class ToolRailViewTests
         Assert.Equal(expected, ToolRailView.FlyoutRowsForTest(flyout));
     }
 
+    [Theory]
+    [InlineData(ToolId.MarqueeRect)]
+    [InlineData(ToolId.MarqueeRoundedRect)]
+    [InlineData(ToolId.MarqueeEllipse)]
+    public void AFlyoutRow_SpacesItsGlyphNameAndChord(ToolId tool)
+    {
+        var (_, rail, opened) = RailWithFlyouts();
+
+        ToolRailView.RightClickSlotForTest(rail, "M");
+
+        var gaps = ToolRailView.FlyoutRowGapsForTest(Assert.Single(opened), tool);
+        Assert.Equal(gaps.Small, gaps.GlyphToName);
+        Assert.True(gaps.NameToChord >= gaps.Large, $"{gaps.NameToChord} px between the name and its chord");
+    }
+
     [Fact]
     public void ASlotWithOneTool_OpensNoFlyout()
     {
