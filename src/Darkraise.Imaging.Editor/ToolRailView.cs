@@ -74,6 +74,7 @@ public static class ToolRailView
         {
             ToolId.Move => IconKind.Move,
             ToolId.MarqueeRect => IconKind.SquareDashed,
+            ToolId.MarqueeRoundedRect => IconKind.SquircleDashed,
             ToolId.MarqueeEllipse => IconKind.Circle,
             ToolId.Lasso => IconKind.Lasso,
             ToolId.PolygonLasso => IconKind.Spline,
@@ -100,6 +101,7 @@ public static class ToolRailView
         {
             ToolId.Move => "Move",
             ToolId.MarqueeRect => "Rectangular Marquee",
+            ToolId.MarqueeRoundedRect => "Rounded Rectangle Marquee",
             ToolId.MarqueeEllipse => "Elliptical Marquee",
             ToolId.Lasso => "Lasso",
             ToolId.PolygonLasso => "Polygon Lasso",

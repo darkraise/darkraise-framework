@@ -85,6 +85,8 @@ public sealed class ToolManagerTests
         mgr.SelectGroup("M");
         Assert.Equal(group.Variants[1], mgr.Active.Id); // re-pressing the group key advances
         mgr.SelectGroup("M");
+        Assert.Equal(group.Variants[2], mgr.Active.Id);
+        mgr.SelectGroup("M");
         Assert.Equal(group.Variants[0], mgr.Active.Id); // and wraps
 
         mgr.SelectGroup("M"); // now on Variants[1]

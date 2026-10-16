@@ -62,6 +62,7 @@ internal static class EditorTooltips
         {
             ToolId.Move => "Moves the selected layer, or the selected pixels.",
             ToolId.MarqueeRect => "Selects a rectangle. Shift adds to the selection, Alt subtracts.",
+            ToolId.MarqueeRoundedRect => "Selects a rectangle with rounded corners. Shift adds to the selection, Alt subtracts.",
             ToolId.MarqueeEllipse => "Selects an ellipse. Shift adds to the selection, Alt subtracts.",
             ToolId.Lasso => "Selects a freehand area.",
             ToolId.PolygonLasso => "Selects an area with straight edges, one click per corner.",

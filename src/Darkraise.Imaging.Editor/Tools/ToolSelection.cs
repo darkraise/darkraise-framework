@@ -20,6 +20,7 @@ public sealed class ToolSelection
         [ToolId.Clone] = new CloneOptionsViewModel(),
         [ToolId.HealingBrush] = new CloneOptionsViewModel(ToolId.HealingBrush),
         [ToolId.SpotHeal] = new SpotHealOptionsViewModel(),
+        [ToolId.MarqueeRoundedRect] = new RoundedMarqueeOptionsViewModel(),
         [ToolId.Wand] = new WandOptionsViewModel(),
         [ToolId.Type] = new TextOptionsViewModel(),
         [ToolId.Shapes] = new ShapeOptionsViewModel(),

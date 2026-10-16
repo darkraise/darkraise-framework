@@ -330,6 +330,7 @@ public static class ToolOptionsBarView
                 SpotHealOptionsViewModel heal => BuildSpotHealStrip(options, heal),
                 BrushOptionsViewModel brush => BuildBrushStrip(options, brush),
                 WandOptionsViewModel wand => BuildWandStrip(options, wand),
+                RoundedMarqueeOptionsViewModel rounded => BuildRoundedMarqueeStrip(options, rounded),
                 CropOptionsViewModel crop => BuildCropStrip(options, crop),
                 MoveOptionsViewModel move => BuildMoveStrip(options, move),
                 TextOptionsViewModel text => BuildTextStrip(options, text, _fonts, _returnFocus),
@@ -353,7 +354,13 @@ public static class ToolOptionsBarView
         }
 
         private static bool IsSelectionTool(ToolId id) =>
-            id is ToolId.MarqueeRect or ToolId.MarqueeEllipse or ToolId.Lasso or ToolId.PolygonLasso or ToolId.Wand;
+            id
+                is ToolId.MarqueeRect
+                    or ToolId.MarqueeRoundedRect
+                    or ToolId.MarqueeEllipse
+                    or ToolId.Lasso
+                    or ToolId.PolygonLasso
+                    or ToolId.Wand;
 
         /// <summary>
         /// Built and measured off-tree, never attached or shown: this exists purely to learn the height
@@ -929,6 +936,29 @@ public static class ToolOptionsBarView
 
         wand.PropertyChanged += OnWandPropertyChanged;
         return new Attachment(() => wand.PropertyChanged -= OnWandPropertyChanged);
+    }
+
+    /// <summary>The corner radius, in the same pixel field the Shapes tool uses for its own.</summary>
+    private static Attachment BuildRoundedMarqueeStrip(Inline root, RoundedMarqueeOptionsViewModel rounded)
+    {
+        var radius = AddNumber(
+            root,
+            "Radius",
+            rounded.Radius,
+            v => rounded.Radius = v,
+            ValueFormat.Pixels,
+            RoundedMarqueeOptionsViewModel.MinRadius,
+            RoundedMarqueeOptionsViewModel.MaxRadius
+        );
+
+        void OnRoundedPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(RoundedMarqueeOptionsViewModel.Radius))
+                radius.Value = rounded.Radius;
+        }
+
+        rounded.PropertyChanged += OnRoundedPropertyChanged;
+        return new Attachment(() => rounded.PropertyChanged -= OnRoundedPropertyChanged);
     }
 
     /// <summary>

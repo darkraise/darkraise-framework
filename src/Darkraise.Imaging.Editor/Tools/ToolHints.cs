@@ -16,7 +16,7 @@ internal static class ToolHints
         return id switch
         {
             ToolId.Move => alt ? "Drag to duplicate the layer and move the copy." : "Drag to move. Alt duplicates first.",
-            ToolId.MarqueeRect or ToolId.MarqueeEllipse or ToolId.Lasso => Selection(
+            ToolId.MarqueeRect or ToolId.MarqueeRoundedRect or ToolId.MarqueeEllipse or ToolId.Lasso => Selection(
                 "Drag",
                 SelectionCombineMode.Replace,
                 modifiers

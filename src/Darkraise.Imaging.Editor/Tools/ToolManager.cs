@@ -100,6 +100,13 @@ public sealed class ToolManager : IDisposable
                 // options view-models above: FR-SEL-04's boolean mode is a property of the SELECTION,
                 // not of whichever tool is drawing it, and Photoshop carries it across a tool switch.
                 ToolId.MarqueeRect => new MarqueeToolController(id, ellipse: false, _selection.SelectionModes, report),
+                ToolId.MarqueeRoundedRect => new MarqueeToolController(
+                    id,
+                    ellipse: false,
+                    _selection.SelectionModes,
+                    report,
+                    _selection.Options<RoundedMarqueeOptionsViewModel>(id)
+                ),
                 ToolId.MarqueeEllipse => new MarqueeToolController(id, ellipse: true, _selection.SelectionModes, report),
                 ToolId.Lasso => new LassoToolController(id, polygonal: false, _selection.SelectionModes, report),
                 ToolId.PolygonLasso => new LassoToolController(id, polygonal: true, _selection.SelectionModes, report),
@@ -317,7 +324,12 @@ public sealed class ToolManager : IDisposable
     private static ImmutableArray<ToolGroup> BuildRail() =>
         [
             new(ToolId.Move, [ToolId.Move], "V", CommandId.ToolMove),
-            new(ToolId.MarqueeRect, [ToolId.MarqueeRect, ToolId.MarqueeEllipse], "M", CommandId.ToolMarquee),
+            new(
+                ToolId.MarqueeRect,
+                [ToolId.MarqueeRect, ToolId.MarqueeRoundedRect, ToolId.MarqueeEllipse],
+                "M",
+                CommandId.ToolMarquee
+            ),
             new(ToolId.Lasso, [ToolId.Lasso, ToolId.PolygonLasso], "L", CommandId.ToolLasso),
             new(ToolId.Wand, [ToolId.Wand], "W", CommandId.ToolWand),
             new(ToolId.Crop, [ToolId.Crop], "C", CommandId.ToolCrop),
