@@ -336,7 +336,7 @@ internal static partial class ImageEditorSurfacesDemo
                     Drag(canvas, 0.6, 0.65);
                     break;
                 case "readout-transform":
-                    // Free Transform refuses an empty layer, and the sample's top layer starts empty: a stroke first.
+                    // A stroke first, so the rescale has something to show.
                     workspace.Tools.Select(ToolId.Brush);
                     Press(canvas, 0.42, 0.42, MouseButton.Left);
                     Drag(canvas, 0.58, 0.58);
@@ -350,8 +350,11 @@ internal static partial class ImageEditorSurfacesDemo
                     }
                     if (!workspace.IsTransformLive)
                         throw new InvalidOperationException($"{state}: Free Transform did not start.");
-                    Press(canvas, 0.5, 0.5, MouseButton.Left);
-                    Drag(canvas, 0.56, 0.54);
+                    // A corner handle, because Free Transform has no drag inside the frame: moving is the Move tool's.
+                    // A raster layer's frame is the whole canvas, so the handle is the document's bottom-right corner.
+                    var (cornerX, cornerY) = CanvasFraction(workspace, canvas, workspace.ActiveDocument!.Surface.CanvasSize);
+                    Press(canvas, cornerX, cornerY, MouseButton.Left);
+                    Drag(canvas, cornerX - 0.09, cornerY - 0.09);
                     break;
                 case "readout-brush":
                     workspace.Tools.Select(ToolId.Brush);
@@ -539,6 +542,14 @@ internal static partial class ImageEditorSurfacesDemo
             var (cx, cy) = ClientPoint(target, x, y);
             Send(button == MouseButton.Right ? WmRButtonDown : WmLButtonDown, Flag(button), cx, cy);
             Send(button == MouseButton.Right ? WmRButtonUp : WmLButtonUp, 0, cx, cy);
+        }
+
+        // A document corner as fractions of the canvas control: the view maps to canvas pixels, which are DIPs times the scale.
+        private (double X, double Y) CanvasFraction(ImageEditorWorkspace workspace, Control canvas, SizeI corner)
+        {
+            var physical = workspace.ActiveDocument!.View.DocumentToScreen(new PointD(corner.Width, corner.Height));
+            double scale = _run.Window.DpiScale;
+            return (physical.X / scale / canvas.Width, physical.Y / scale / canvas.Height);
         }
 
         // Control positions are relative to their parent, in DIPs; window messages take client pixels.
