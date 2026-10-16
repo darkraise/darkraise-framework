@@ -298,7 +298,7 @@ internal static partial class ImageEditorSurfacesDemo
 
         private async Task EnterFromPickerAsync(string state)
         {
-            if (_entering || _savedKeys is not null)
+            if (_entering)
                 return;
             try
             {
