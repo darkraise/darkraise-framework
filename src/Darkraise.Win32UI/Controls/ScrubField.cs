@@ -215,6 +215,9 @@ public class ScrubField : NumberInput, IScrollable
 
         float inset = tokens.SpacingSm;
         float textWidth = MathF.Max(0f, w - inset * 2);
+        var display = DisplayText;
+        var (valueWidth, _) = ctx.MeasureText(display, tokens.FontFamily, tokens.FontSizeSmall, 0);
+        float labelWidth = MathF.Max(0f, textWidth - valueWidth - tokens.SpacingSm);
         if (_label.Length > 0)
             ctx.DrawText(
                 _label,
@@ -224,14 +227,14 @@ public class ScrubField : NumberInput, IScrollable
                 tokens.ForegroundMuted,
                 x + inset,
                 y,
-                textWidth,
+                labelWidth,
                 h,
                 hAlign: 0,
                 vAlign: 1,
                 trim: true
             );
         ctx.DrawText(
-            DisplayText,
+            display,
             tokens.FontFamily,
             tokens.FontSizeSmall,
             0,

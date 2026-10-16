@@ -379,6 +379,28 @@ public class ScrubFieldTests
         Assert.Equal(2, value.HAlign);
     }
 
+    [Fact]
+    public void ALongLabelIsTrimmedToTheRoomTheValueLeaves()
+    {
+        var tokens = ThemeManager.Current;
+        var field = new ScrubField
+        {
+            Label = "A rather long label",
+            Min = 0,
+            Max = 100,
+            Value = 48,
+        };
+        var ctx = new RecordingDrawingContext();
+
+        field.PaintContentForTest(ctx, new Rectangle(0, 0, 120, 22));
+
+        var label = Assert.Single(ctx.Texts, t => t.Text == "A rather long label");
+        var value = Assert.Single(ctx.Texts, t => t.Text == "48");
+        var (valueWidth, _) = ctx.MeasureText("48", tokens.FontFamily, tokens.FontSizeSmall, 0);
+        Assert.True(label.Trim);
+        Assert.True(label.W + valueWidth + tokens.SpacingSm <= value.W + 0.01f);
+    }
+
     [Theory]
     [InlineData("px", "48 px")]
     [InlineData("%", "48%")]

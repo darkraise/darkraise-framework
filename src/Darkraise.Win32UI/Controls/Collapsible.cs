@@ -169,11 +169,15 @@ public class Collapsible : Panel, IFrameTickable
             if (ReferenceEquals(_headerSummaryContent, value))
                 return;
             if (_headerSummaryContent is not null)
+            {
+                _headerSummaryContent.IsHitTestTransparent = false;
                 Remove(_headerSummaryContent);
+            }
             _headerSummaryContent = value;
             if (value is not null)
             {
                 value.IsHitTestVisible = false;
+                value.IsHitTestTransparent = true;
                 value.Visible = !_isOpen;
                 Add(value);
             }

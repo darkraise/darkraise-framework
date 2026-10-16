@@ -120,6 +120,16 @@ public class TreeViewDragHooksTests
     }
 
     [Fact]
+    public void RowContentBounds_NeverGoesNegativeOnANarrowRow()
+    {
+        var tree = Tree<HookTree>(out var nodes);
+
+        var bounds = tree.ContentRow(nodes[0], new Rectangle(1, 1, 10, 298));
+
+        Assert.Equal(0, Assert.NotNull(bounds).Width);
+    }
+
+    [Fact]
     public void TheForegroundPass_PaintsTheIndicatorThroughTheHook_OnlyWhileThereIsADrop()
     {
         var tree = Tree<HookTree>(out _);
