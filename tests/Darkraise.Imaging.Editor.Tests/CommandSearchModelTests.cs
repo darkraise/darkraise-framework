@@ -313,6 +313,19 @@ public sealed class CommandSearchModelTests
     }
 
     [Fact]
+    public void PresetsCarryNoPath_SoALayerQueryDoesNotListThem()
+    {
+        var f = new Fixture(EditorFeatures.All);
+        f.Register(CommandId.NewAdjustmentCurves);
+
+        var entries = f.Collect();
+
+        Assert.All(entries.Where(e => e.Group == CommandSearchGroup.Adjustments), e => Assert.Null(e.Path));
+        Assert.DoesNotContain(CommandSearchModel.Rank("layer", entries, []), r => r.Group == CommandSearchGroup.Adjustments);
+        Assert.Equal(4, CommandSearchModel.Rank("curves", entries, []).Count(r => r.Group == CommandSearchGroup.Adjustments));
+    }
+
+    [Fact]
     public void WithoutAPresetSink_TheNewAdjustmentCommandsAreListedAsCommands()
     {
         var f = new Fixture(EditorFeatures.All);
