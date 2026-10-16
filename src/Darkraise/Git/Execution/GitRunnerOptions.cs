@@ -7,6 +7,9 @@ public sealed class GitRunnerOptions
     public string? AskpassPipeName { get; init; }
 
     public GitIsolation? Isolation { get; init; }
+
+    // Null: the runner's own kill by parent id is the only containment.
+    public IGitProcessContainment? Containment { get; init; }
 }
 
 public sealed record GitIsolation(string HomeDirectory)
