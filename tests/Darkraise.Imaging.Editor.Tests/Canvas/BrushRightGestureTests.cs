@@ -192,6 +192,50 @@ public sealed class BrushRightGestureTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ARightPressOnTheSurroundDuringALeftStroke_LeavesTheStrokeItsMoves(bool alt)
+    {
+        var (canvas, tool, options) = Build(alt);
+        using var owner = canvas;
+        int menus = 0;
+        canvas.SurroundMenu = () => menus++;
+        await using var document = new EditorDocument(
+            new FakeDocumentSurface { CanvasSize = new SizeI(400, 300) },
+            "photo.jpg",
+            post: action => action()
+        );
+        canvas.Workspace = document;
+        canvas.ApplyView(new CanvasViewState(1.0, new PointD(-200, -150)));
+        Assert.True(canvas.IsOnSurround(10, 10));
+
+        canvas.HandleMouseDown(MouseButton.Left, 400, 300);
+        canvas.HandleMouseDown(MouseButton.Right, 10, 10);
+        canvas.HandleMouseMove(150, 150);
+        canvas.HandleMouseUp(MouseButton.Right, 10, 10);
+        canvas.HandleMouseUp(MouseButton.Left, 160, 160);
+
+        Assert.Equal(0, menus);
+        Assert.Equal(2, tool.Downs);
+        Assert.Equal(2, tool.Ups);
+        Assert.Equal(20, options.Size);
+    }
+
+    [Fact]
+    public void ANewPressEndsAGestureWhoseReleaseWasLost()
+    {
+        var (canvas, tool, _) = Build(alt: false);
+        using var owner = canvas;
+
+        canvas.HandleMouseDown(MouseButton.Right, 100, 100);
+        canvas.HandleMouseDown(MouseButton.Left, 120, 120);
+        canvas.HandleMouseMove(130, 130);
+
+        Assert.Equal(1, tool.Downs);
+        Assert.Equal(1, tool.Moves);
+    }
+
+    [Theory]
     [InlineData(ToolId.Brush)]
     [InlineData(ToolId.Pencil)]
     [InlineData(ToolId.Eraser)]

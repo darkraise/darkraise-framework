@@ -848,11 +848,21 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         TakeFocus();
         _surroundMenuArmed = false;
         _brushRightSwallowRelease = false;
+        if (_brushRight.IsActive && _brushRight.Cancel())
+            InvalidateOverlay();
         if (TryBeginDividerDrag(button, x))
             return;
         // Spec §7.1: a right press on the surround belongs to the surround menu, which opens on the release. A modal
         // gesture keeps the right button, as it keeps every other press.
-        if (button == MouseButton.Right && SurroundMenu is not null && ActiveGesture is null && IsOnSurround(x, y))
+        if (
+            button == MouseButton.Right
+            && SurroundMenu is not null
+            && ActiveGesture is null
+            && !_input.SpaceHeld
+            && !_input.IsPanning
+            && !_input.IsButtonHeld
+            && IsOnSurround(x, y)
+        )
         {
             _surroundMenuArmed = true;
             return;
@@ -994,6 +1004,8 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     {
         x = ToViewportX(x, press: true);
         SyncInput();
+        if (TryBeginDividerDrag(button, x))
+            return;
         // The second click of a right double-click is the gesture's own press, never a tool press.
         if (
             button == MouseButton.Right
