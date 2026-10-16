@@ -24,6 +24,11 @@ internal sealed partial class CaptureHarness
     private readonly Radius? _radius;
     private readonly string[] _states;
 
+    // DRUI_CAPTURE_SURFACE: a capture under another surface palette than the demo's own Neutral. The palette the
+    // demo started with is put back at the end, because the demo persists its theme.
+    private readonly SurfacePalette? _surface;
+    private readonly SurfacePalette _surfaceAtStart;
+
     // How long a page gets between navigation and its capture. A page that starts an engine and opens a
     // document needs more than the default, which only covers the 150 ms page transition.
     private readonly int _settleMs;
@@ -49,6 +54,14 @@ internal sealed partial class CaptureHarness
                 StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
             ),
         ];
+        _surface = Enum.TryParse<SurfacePalette>(
+            Environment.GetEnvironmentVariable("DRUI_CAPTURE_SURFACE"),
+            true,
+            out var palette
+        )
+            ? palette
+            : null;
+        _surfaceAtStart = ThemeManager.Surface;
         _settleMs =
             int.TryParse(Environment.GetEnvironmentVariable("DRUI_CAPTURE_SETTLE_MS"), out int settle) && settle > 0
                 ? settle
@@ -97,6 +110,8 @@ internal sealed partial class CaptureHarness
         ThemeManager.SetPreset(preset);
         if (_radius is { } rad)
             ThemeManager.SetRadius(rad);
+        if (_surface is { } surface)
+            ThemeManager.SetSurface(surface);
         _ = _shell.NavigateAsync(_shell.Pages[page].Key);
 
         // Force a synchronous repaint (main window + native children), allow the
@@ -207,6 +222,8 @@ internal sealed partial class CaptureHarness
 
     private void Finish()
     {
+        if (_surface is not null)
+            ThemeManager.SetSurface(_surfaceAtStart);
         try
         {
             File.WriteAllText(Path.Combine(_outDir, "manifest.tsv"), _manifest.ToString());
