@@ -1,0 +1,101 @@
+using System.Text;
+using Darkraise.Git.Execution;
+
+namespace Darkraise.Tests.Git;
+
+internal sealed class GitTestEnvironment : IDisposable
+{
+    private static readonly Version RequiredVersion = new(2, 45);
+
+    // The tests create reftable repositories, which need git 2.45 even though the engine supports 2.40.
+    private static readonly Lazy<GitExecutable> Git = new(() =>
+    {
+        var git =
+            GitExecutable.ResolveAsync().GetAwaiter().GetResult()
+            ?? throw new InvalidOperationException("git is required to run the Git tests.");
+        if (git.Version < RequiredVersion)
+            throw new InvalidOperationException($"The Git tests need git {RequiredVersion}+; found {git.Version}.");
+        return git;
+    });
+
+    public GitTestEnvironment()
+    {
+        Root = Path.Combine(Path.GetTempPath(), "darkraise-git-tests", Guid.NewGuid().ToString("N"));
+        Home = Path.Combine(Root, "home");
+        Directory.CreateDirectory(Home);
+        File.WriteAllText(Path.Combine(Home, ".gitconfig"), string.Empty);
+        Runner = new GitRunner(Git.Value, new GitRunnerOptions { Isolation = new GitIsolation(Home) });
+    }
+
+    public string Root { get; }
+
+    public string Home { get; }
+
+    public GitRunner Runner { get; }
+
+    public string CreateDirectory(string relativePath)
+    {
+        var path = Path.Combine(Root, relativePath);
+        Directory.CreateDirectory(path);
+        return path;
+    }
+
+    public async Task<string> GitAsync(string workingDirectory, params string[] arguments)
+    {
+        var result = await Runner.RunAsync(new GitInvocation(workingDirectory, arguments) { IsRead = false });
+        if (!result.Success)
+        {
+            throw new InvalidOperationException(
+                $"git {string.Join(' ', arguments)} failed ({result.ExitCode}): {result.StandardError}"
+            );
+        }
+
+        return result.OutputText.TrimEnd('\n');
+    }
+
+    public async Task<string> InitRepositoryAsync(string name, params string[] initArguments)
+    {
+        var path = CreateDirectory(name);
+        await GitAsync(path, ["init", "-q", .. initArguments]);
+        return path;
+    }
+
+    public async Task<string> CommitFileAsync(
+        string repository,
+        string relativePath,
+        string content,
+        string message,
+        params string[] commitArguments
+    )
+    {
+        var file = Path.Combine(repository, relativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        await File.WriteAllTextAsync(file, content, new UTF8Encoding(false));
+        await GitAsync(repository, "add", "--", relativePath);
+        await GitAsync(repository, ["commit", "-q", "-m", message, .. commitArguments]);
+        return await GitAsync(repository, "rev-parse", "HEAD");
+    }
+
+    // Off Windows git runs a hook, an alias target or a helper only when its execute bit is set, and a CRLF
+    // shebang line names an interpreter that does not exist.
+    public static void WriteExecutableScript(string path, string content)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        File.WriteAllText(path, content.Replace("\r\n", "\n", StringComparison.Ordinal), new UTF8Encoding(false));
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    }
+
+    public void Dispose() => DeleteDirectory(Root);
+
+    internal static void DeleteDirectory(string path)
+    {
+        if (!Directory.Exists(path))
+            return;
+
+        // git writes object files read-only, and Directory.Delete refuses read-only files.
+        foreach (var file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
+            File.SetAttributes(file, FileAttributes.Normal);
+        Directory.Delete(path, recursive: true);
+    }
+}
