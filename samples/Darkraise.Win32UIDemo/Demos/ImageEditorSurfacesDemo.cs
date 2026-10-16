@@ -1,6 +1,9 @@
 namespace Darkraise.Win32UIDemo.Demos;
 
+using System.Runtime.InteropServices;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor;
+using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Dialogs;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Panels;
@@ -16,7 +19,7 @@ using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
 /// a capture state, so <c>tools/capture.sh --size 1800x1300 "Image Editor: Surfaces"</c> writes one picture per
 /// surface with room enough to show it.
 /// </summary>
-internal static class ImageEditorSurfacesDemo
+internal static partial class ImageEditorSurfacesDemo
 {
     private const string Name = "Image Editor: Surfaces";
 
@@ -33,7 +36,7 @@ internal static class ImageEditorSurfacesDemo
                 )
         );
 
-    private sealed class SurfacesFrame : LPC.StackPanel, ICaptureStates
+    private sealed partial class SurfacesFrame : LPC.StackPanel, ICaptureStates
     {
         private const int ViewHeight = 760;
         private const string DevelopPanel = "panel-Develop";
@@ -53,6 +56,55 @@ internal static class ImageEditorSurfacesDemo
 
         private static readonly string[] PanelNames = ["Layers", "History", "Color", "Properties", "Adjustments", "Develop"];
 
+        // Spec §11: the redesign's own views, each entered through public API or through real input to the window.
+        private static readonly string[] ViewStates =
+        [
+            "rail-flyout",
+            "surround-menu",
+            "readout-marquee",
+            "readout-transform",
+            "readout-brush",
+            "brush-picker",
+            "clipping-overlay",
+            "clipping-map",
+            "command-search",
+            "context-bar",
+            "layouts-menu",
+            "icon-strip",
+            "compare-split",
+            "compare-side-by-side",
+            "operation-progress",
+        ];
+
+        private static readonly string[] DevelopStates =
+        [
+            DevelopPanel,
+            "clipping-overlay",
+            "clipping-map",
+            "compare-split",
+            "compare-side-by-side",
+        ];
+
+        private const uint WmKeyDown = 0x0100;
+        private const uint WmKeyUp = 0x0101;
+        private const uint WmMouseMove = 0x0200;
+        private const uint WmLButtonDown = 0x0201;
+        private const uint WmLButtonUp = 0x0202;
+        private const uint WmRButtonDown = 0x0204;
+        private const uint WmRButtonUp = 0x0205;
+        private const int MkLButton = 0x0001;
+        private const int MkRButton = 0x0002;
+        private const int VkEscape = 0x1B;
+        private const int VkMenu = 0x12;
+
+        private (int X, int Y, MouseButton Button)? _held;
+        private byte[]? _savedKeys;
+        private bool _popupOpened;
+        private ScreenPoint? _savedCursor;
+        private bool _clippingOverlay;
+        private OperationScope? _progress;
+        private CancellationTokenSource? _progressCancel;
+
         private readonly ImageEditorDemos.EditorRun _run;
         private readonly Label _status;
         private readonly Collapsible[] _groups;
@@ -68,6 +120,7 @@ internal static class ImageEditorSurfacesDemo
                 .. Enum.GetValues<ToolId>().Select(tool => "strip-" + tool),
                 .. DialogNames.Select(dialog => "dialog-" + dialog),
                 .. PanelNames.Select(panel => "panel-" + panel),
+                .. ViewStates,
                 CurvesProperties,
             ];
 
@@ -104,6 +157,7 @@ internal static class ImageEditorSurfacesDemo
         {
             await _run.Opened;
             CloseDialogs(_run.Window);
+            await ResetViewStateAsync();
             var workspace = _run.Workspace;
             // The Curves state's layer is taken back out, so every other state shows the sample as it opened.
             if (_addedCurvesLayer)
@@ -111,10 +165,16 @@ internal static class ImageEditorSurfacesDemo
                 _addedCurvesLayer = false;
                 await workspace.Commands.InvokeAsync(CommandId.Undo);
             }
-            if (state != DevelopPanel && workspace.DevelopSessions.IsInSession)
+            if (!DevelopStates.Contains(state) && workspace.DevelopSessions.IsInSession)
                 await workspace.Commands.InvokeAsync(CommandId.ExitDevelop);
             RestorePanels();
             workspace.Tools.Select(ToolId.Move);
+
+            if (ViewStates.Contains(state))
+            {
+                await EnterViewAsync(state);
+                return;
+            }
 
             string[] parts = state.Split('-', 2);
             switch (parts[0])
@@ -127,9 +187,7 @@ internal static class ImageEditorSurfacesDemo
                     await WaitForDialogAsync(state);
                     break;
                 case "panel" when state == DevelopPanel:
-                    if (!workspace.Commands.CanExecute(CommandId.EnterDevelop))
-                        throw new InvalidOperationException("Enter Develop cannot run on the sample picture.");
-                    await workspace.Commands.InvokeAsync(CommandId.EnterDevelop);
+                    await EnterDevelopAsync();
                     break;
                 case "panel":
                     ShowPanel(parts[1]);
@@ -223,6 +281,315 @@ internal static class ImageEditorSurfacesDemo
             }
         }
 
+        private async Task EnterViewAsync(string state)
+        {
+            var workspace = _run.Workspace;
+            var canvas = workspace.Canvas;
+            switch (state)
+            {
+                case "rail-flyout":
+                {
+                    var group = workspace.Tools.Rail.First(g => g.Variants.Length > 1);
+                    ClickOn(workspace.Rail.Slots[group.Key], 0.5, 0.5, MouseButton.Right);
+                    _popupOpened = true;
+                    break;
+                }
+                case "surround-menu":
+                    ClickAt(canvas, 4, 4, MouseButton.Right);
+                    _popupOpened = true;
+                    break;
+                case "readout-marquee":
+                    workspace.Tools.Select(ToolId.MarqueeRect);
+                    Press(canvas, 0.35, 0.35, MouseButton.Left);
+                    Drag(canvas, 0.6, 0.65);
+                    break;
+                case "readout-transform":
+                    // Free Transform refuses an empty layer, and the sample's top layer starts empty: a stroke first.
+                    workspace.Tools.Select(ToolId.Brush);
+                    Press(canvas, 0.42, 0.42, MouseButton.Left);
+                    Drag(canvas, 0.58, 0.58);
+                    Release();
+                    for (int i = 0; i < 40 && !workspace.IsTransformLive; i++)
+                    {
+                        await workspace.Commands.InvokeAsync(CommandId.FreeTransform);
+                        if (!workspace.IsTransformLive)
+                            await Task.Delay(50);
+                    }
+                    if (!workspace.IsTransformLive)
+                        throw new InvalidOperationException($"{state}: Free Transform did not start.");
+                    Press(canvas, 0.5, 0.5, MouseButton.Left);
+                    Drag(canvas, 0.56, 0.54);
+                    break;
+                case "readout-brush":
+                    workspace.Tools.Select(ToolId.Brush);
+                    HoldAlt();
+                    Press(canvas, 0.5, 0.5, MouseButton.Right);
+                    Drag(canvas, 0.56, 0.46);
+                    break;
+                case "brush-picker":
+                    workspace.Tools.Select(ToolId.Brush);
+                    ClickOn(canvas, 0.5, 0.5, MouseButton.Right);
+                    _popupOpened = true;
+                    break;
+                case "clipping-overlay":
+                    await EnterDevelopAsync();
+                    await workspace.Commands.InvokeAsync(CommandId.ToggleClippingOverlay);
+                    _clippingOverlay = true;
+                    break;
+                case "clipping-map":
+                {
+                    await EnterDevelopAsync();
+                    await WaitUntilAsync(() => Find(workspace.Panels.DevelopHost, "Whites") is not null, state);
+                    var whites = Find(workspace.Panels.DevelopHost, "Whites")!;
+                    HoldAlt();
+                    Press(whites, 0.5, 0.5, MouseButton.Left);
+                    Drag(whites, 0.62, 0.5);
+                    break;
+                }
+                case "command-search":
+                    if (!workspace.Commands.CanExecute(CommandId.CommandSearch))
+                        throw new InvalidOperationException($"{state}: the command search cannot open here.");
+                    await workspace.Commands.InvokeAsync(CommandId.CommandSearch);
+                    workspace.CommandSearch.Query = "cur";
+                    break;
+                case "context-bar":
+                    workspace.Tools.Select(ToolId.MarqueeRect);
+                    Press(canvas, 0.3, 0.3, MouseButton.Left);
+                    Drag(canvas, 0.55, 0.55);
+                    Release();
+                    await WaitUntilAsync(() => Find(workspace.CanvasHost.Overlay, "context-bar") is { Visible: true }, state);
+                    break;
+                case "layouts-menu":
+                {
+                    var button =
+                        Find(workspace.Options.Root, LayoutMenuView.ButtonName)
+                        ?? throw new InvalidOperationException($"{state}: the strip has no layout button.");
+                    ClickOn(button, 0.5, 0.5, MouseButton.Left);
+                    _popupOpened = true;
+                    break;
+                }
+                case "icon-strip":
+                    workspace.ScreenMode = EditorScreenMode.PanelsAsIcons;
+                    workspace.IconStrip.Toggle(PanelRegionView.LayersPanelId);
+                    break;
+                case "compare-split":
+                    await EnterDevelopAsync();
+                    workspace.ActiveDocument!.CompareView = DevelopCompareView.Split;
+                    break;
+                case "compare-side-by-side":
+                    await EnterDevelopAsync();
+                    workspace.ActiveDocument!.CompareView = DevelopCompareView.SideBySide;
+                    break;
+                case "operation-progress":
+                    _progressCancel = new CancellationTokenSource();
+                    _progress = workspace.Session.Operations.Begin("Export", _progressCancel, longRunning: true);
+                    _progress.Report(new OperationProgress(0.42, "Encoding"));
+                    await WaitUntilAsync(() => workspace.Session.Operations.Running.LastOrDefault()?.Fraction is not null, state);
+                    break;
+                default:
+                    throw new ArgumentException($"Unknown state {state}.", nameof(state));
+            }
+        }
+
+        // Every state starts from the same place, whichever ran before it.
+        private async Task ResetViewStateAsync()
+        {
+            var workspace = _run.Workspace;
+            Release();
+            RestoreKeyboard();
+            RestoreCursor();
+            ReleaseProgress();
+            if (_popupOpened)
+            {
+                SendKey(VkEscape);
+                _popupOpened = false;
+            }
+            workspace.CommandSearch.Close();
+            if (workspace.IconStrip.Flyout.IsOpen)
+                workspace.IconStrip.Flyout.IsOpen = false;
+            workspace.ScreenMode = EditorScreenMode.Standard;
+            if (workspace.IsTransformLive)
+                workspace.EndLiveTransform();
+            if (_clippingOverlay && workspace.DevelopSessions.IsInSession)
+                await workspace.Commands.InvokeAsync(CommandId.ToggleClippingOverlay);
+            _clippingOverlay = false;
+            if (workspace.ActiveDocument is { } document)
+                document.CompareView = DevelopCompareView.Single;
+            if (workspace.Commands.CanExecute(CommandId.Deselect))
+                await workspace.Commands.InvokeAsync(CommandId.Deselect);
+        }
+
+        private async Task EnterDevelopAsync()
+        {
+            var workspace = _run.Workspace;
+            if (workspace.DevelopSessions.IsInSession)
+                return;
+            if (!workspace.Commands.CanExecute(CommandId.EnterDevelop))
+                throw new InvalidOperationException("Enter Develop cannot run on the sample picture.");
+            await workspace.Commands.InvokeAsync(CommandId.EnterDevelop);
+        }
+
+        private void ReleaseProgress()
+        {
+            _progress?.Dispose();
+            _progress = null;
+            _progressCancel?.Dispose();
+            _progressCancel = null;
+        }
+
+        // ── Real input: window messages at a control's client position, routed as a person's pointer ──
+
+        private void Press(Control target, double fx, double fy, MouseButton button)
+        {
+            var (x, y) = ClientPoint(target, target.Width * fx, target.Height * fy);
+            Send(button == MouseButton.Right ? WmRButtonDown : WmLButtonDown, Flag(button), x, y);
+            _held = (x, y, button);
+        }
+
+        // Two moves, so a gesture that waits for the system drag threshold sees it crossed.
+        private void Drag(Control target, double fx, double fy)
+        {
+            if (_held is not { } held)
+                return;
+            var (x, y) = ClientPoint(target, target.Width * fx, target.Height * fy);
+            Send(WmMouseMove, Flag(held.Button), (x + held.X) / 2, (y + held.Y) / 2);
+            Send(WmMouseMove, Flag(held.Button), x, y);
+            _held = (x, y, held.Button);
+        }
+
+        private void Release()
+        {
+            if (_held is not { } held)
+                return;
+            _held = null;
+            Send(held.Button == MouseButton.Right ? WmRButtonUp : WmLButtonUp, 0, held.X, held.Y);
+        }
+
+        private void ClickOn(Control target, double fx, double fy, MouseButton button)
+        {
+            Press(target, fx, fy, button);
+            Release();
+        }
+
+        private void ClickAt(Control target, int x, int y, MouseButton button)
+        {
+            var (cx, cy) = ClientPoint(target, x, y);
+            Send(button == MouseButton.Right ? WmRButtonDown : WmLButtonDown, Flag(button), cx, cy);
+            Send(button == MouseButton.Right ? WmRButtonUp : WmLButtonUp, 0, cx, cy);
+        }
+
+        // Control positions are relative to their parent, in DIPs; window messages take client pixels.
+        private (int X, int Y) ClientPoint(Control target, double localX, double localY)
+        {
+            double x = localX;
+            double y = localY;
+            for (Control? node = target; node is not null and not Window; node = node.Parent)
+            {
+                x += node.X;
+                y += node.Y;
+            }
+            double scale = _run.Window.DpiScale;
+            return ((int)Math.Round(x * scale), (int)Math.Round(y * scale));
+        }
+
+        private static int Flag(MouseButton button) => button == MouseButton.Right ? MkRButton : MkLButton;
+
+        // The window also re-reads the live cursor, so a drag is only stable with the cursor where the messages say.
+        private void Send(uint message, int flags, int x, int y)
+        {
+            PlaceCursor(x, y);
+            SendMessageW(_run.Window.Handle, message, flags, (y << 16) | (x & 0xFFFF));
+        }
+
+        private void PlaceCursor(int x, int y)
+        {
+            var point = new ScreenPoint(x, y);
+            if (!ClientToScreen(_run.Window.Handle, ref point))
+                return;
+            if (_savedCursor is null && GetCursorPos(out var original))
+                _savedCursor = original;
+            SetCursorPos(point.X, point.Y);
+        }
+
+        private void RestoreCursor()
+        {
+            if (_savedCursor is { } saved)
+                SetCursorPos(saved.X, saved.Y);
+            _savedCursor = null;
+        }
+
+        private void SendKey(int virtualKey)
+        {
+            SendMessageW(_run.Window.Handle, WmKeyDown, virtualKey, 1);
+            SendMessageW(_run.Window.Handle, WmKeyUp, virtualKey, unchecked((int)0xC0000001));
+        }
+
+        // GetKeyState reads the thread's key state, so this is what every modifier probe on the UI thread sees.
+        private void HoldAlt()
+        {
+            var keys = new byte[256];
+            if (!GetKeyboardState(keys))
+                return;
+            _savedKeys = (byte[])keys.Clone();
+            keys[VkMenu] = 0x80;
+            SetKeyboardState(keys);
+        }
+
+        private void RestoreKeyboard()
+        {
+            if (_savedKeys is { } saved)
+                SetKeyboardState(saved);
+            _savedKeys = null;
+        }
+
+        private static Control? Find(Control root, string name)
+        {
+            if (root.Name == name)
+                return root;
+            if (root is ContainerControl container)
+                foreach (var child in container.Children)
+                    if (Find(child, name) is { } found)
+                        return found;
+            return null;
+        }
+
+        private static async Task WaitUntilAsync(Func<bool> condition, string state)
+        {
+            for (int i = 0; i < 40; i++)
+            {
+                if (condition())
+                    return;
+                await Task.Delay(50);
+            }
+            throw new InvalidOperationException($"{state} did not appear.");
+        }
+
+        [LibraryImport("user32.dll")]
+        private static partial nint SendMessageW(nint hWnd, uint msg, nint wParam, nint lParam);
+
+        [LibraryImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool GetKeyboardState([Out] byte[] keys);
+
+        [LibraryImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool SetKeyboardState(byte[] keys);
+
+        [LibraryImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool ClientToScreen(nint hWnd, ref ScreenPoint point);
+
+        [LibraryImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool GetCursorPos(out ScreenPoint point);
+
+        [LibraryImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool SetCursorPos(int x, int y);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private readonly record struct ScreenPoint(int X, int Y);
+
         private static void Observe(Task task) =>
             task.ContinueWith(
                 t => _ = t.Exception,
@@ -249,6 +616,10 @@ internal static class ImageEditorSurfacesDemo
 
         protected override void OnDisposing()
         {
+            Release();
+            RestoreKeyboard();
+            RestoreCursor();
+            ReleaseProgress();
             CloseDialogs(_run.Window);
             _run.Dispose();
             base.OnDisposing();
