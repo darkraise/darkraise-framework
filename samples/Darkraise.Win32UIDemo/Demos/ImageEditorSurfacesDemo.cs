@@ -63,6 +63,8 @@ internal static partial class ImageEditorSurfacesDemo
             "surround-menu",
             "readout-marquee",
             "selection-zoomed",
+            "band-rounded",
+            "selection-rounded",
             "readout-transform",
             "readout-transform-move",
             "readout-brush",
@@ -316,6 +318,24 @@ internal static partial class ImageEditorSurfacesDemo
             }
         }
 
+        // Drags a marquee with real input, then zooms with the marquee's top-left corner in the middle of the canvas.
+        private void SelectThenZoomOnCorner(ToolId tool, double zoom)
+        {
+            var workspace = _run.Workspace;
+            var canvas = workspace.Canvas;
+            workspace.Tools.Select(tool);
+            Press(canvas, 0.35, 0.35, MouseButton.Left);
+            Drag(canvas, 0.6, 0.65);
+            Release();
+            var document = workspace.ActiveDocument!;
+            _viewBaseline = (document.View, document.ViewIsAutoFit);
+            double dpi = _run.Window.DpiScale;
+            var press = document.View.ScreenToDocument(new PointD(canvas.Width * 0.35 * dpi, canvas.Height * 0.35 * dpi));
+            var corner = new PointD(Math.Round(press.X), Math.Round(press.Y));
+            var middle = new PointD(canvas.Width * dpi / 2, canvas.Height * dpi / 2);
+            canvas.ApplyView(new CanvasViewState(zoom, new PointD(corner.X - (middle.X / zoom), corner.Y - (middle.Y / zoom))));
+        }
+
         private async Task BeginFreeTransformAsync(string state)
         {
             var workspace = _run.Workspace;
@@ -359,25 +379,18 @@ internal static partial class ImageEditorSurfacesDemo
                     Drag(canvas, 0.6, 0.65);
                     break;
                 case "selection-zoomed":
-                {
-                    workspace.Tools.Select(ToolId.MarqueeRect);
+                    // 1600%, where a bevelled or half-pixel-shifted outline is plain to see against the pixel grid.
+                    SelectThenZoomOnCorner(ToolId.MarqueeRect, 16.0);
+                    break;
+                case "band-rounded":
+                    workspace.Tools.Select(ToolId.MarqueeRoundedRect);
                     Press(canvas, 0.35, 0.35, MouseButton.Left);
                     Drag(canvas, 0.6, 0.65);
-                    Release();
-                    // 1600% with the marquee's top-left corner in the middle of the canvas, where a bevelled or
-                    // half-pixel-shifted outline is plain to see against the pixel grid.
-                    var document = workspace.ActiveDocument!;
-                    _viewBaseline = (document.View, document.ViewIsAutoFit);
-                    double dpi = _run.Window.DpiScale;
-                    var press = document.View.ScreenToDocument(new PointD(canvas.Width * 0.35 * dpi, canvas.Height * 0.35 * dpi));
-                    var corner = new PointD(Math.Round(press.X), Math.Round(press.Y));
-                    const double Zoom = 16.0;
-                    var middle = new PointD(canvas.Width * dpi / 2, canvas.Height * dpi / 2);
-                    canvas.ApplyView(
-                        new CanvasViewState(Zoom, new PointD(corner.X - (middle.X / Zoom), corner.Y - (middle.Y / Zoom)))
-                    );
                     break;
-                }
+                case "selection-rounded":
+                    // 400%: the default 16 px radius spans 64 screen pixels, the whole arc in view.
+                    SelectThenZoomOnCorner(ToolId.MarqueeRoundedRect, 4.0);
+                    break;
                 case "readout-transform":
                 {
                     await BeginFreeTransformAsync(state);
