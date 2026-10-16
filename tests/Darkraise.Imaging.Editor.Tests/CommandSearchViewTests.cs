@@ -1,0 +1,425 @@
+using System.Collections.Immutable;
+using System.Reflection;
+using Darkraise.Imaging.Editor.Input;
+using Darkraise.Imaging.Editor.Testing.Fakes;
+using Darkraise.Imaging.Editor.Tools;
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+using Xunit;
+
+namespace Darkraise.Imaging.Editor.Tests;
+
+/// <summary>Spec §8.1 in the workspace: Ctrl+F, typing, the keys, running, recency, features and host titles.</summary>
+[Collection("ThemeManager")]
+public sealed class CommandSearchViewTests
+{
+    public CommandSearchViewTests() => ThemeInitializer.Initialize();
+
+    private static ImageEditorWorkspace Docked(EditorTestHost h)
+    {
+        var workspace = h.AddWorkspace();
+        h.Window.Add(workspace.CreateView());
+        return workspace;
+    }
+
+    private static void Open(ImageEditorWorkspace workspace) => Assert.True(workspace.TryHandleKey(KeyChord.Parse("Ctrl+F")));
+
+    [Fact]
+    public async Task CtrlFOpensTheSearch_AtTheTopCentreOfTheCanvas()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = Docked(h);
+
+        Open(workspace);
+
+        var search = workspace.CommandSearch;
+        Assert.True(search.IsOpen);
+        Assert.Contains(search.Root, workspace.CanvasHost.Overlay.Children);
+        var at = workspace.CanvasHost.OverlayLayout.GetPosition(search.Root);
+        Assert.True(search.Root.Width <= EditorMetrics.SearchWidth);
+        Assert.Equal((workspace.Canvas.Width - search.Root.Width) / 2, (int)at.Left!.Value);
+        Assert.Equal(ThemeManager.Current.SpacingSm, (int)at.Top!.Value);
+        Assert.Equal("", search.Query);
+    }
+
+    [Fact]
+    public async Task WithTheCanvasHostInNoWindow_TheSearchGreys()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+
+        Assert.True(workspace.Commands.IsRegistered(CommandId.CommandSearch));
+        Assert.False(workspace.Commands.CanExecute(CommandId.CommandSearch));
+    }
+
+    [Fact]
+    public async Task TypingRanksTheResults_AndEnterRunsTheFirst()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = Docked(h);
+        Open(workspace);
+
+        workspace.CommandSearch.Query = "fit on";
+
+        var first = workspace.CommandSearch.Results[0];
+        Assert.Equal("Fit on Screen", first.Entry.Title);
+        Assert.Equal("View", first.Entry.Path);
+        Assert.Equal("Ctrl+0", first.Entry.Chord);
+
+        Assert.True(workspace.TryHandleKey(KeyChord.Parse("Enter")));
+        Assert.False(workspace.CommandSearch.IsOpen);
+        Assert.Equal(nameof(CommandId.ZoomFit), h.Settings.Current.RecentCommands[0]);
+    }
+
+    [Fact]
+    public async Task ArrowsMoveTheSelection_AndEscapeCloses()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = Docked(h);
+        Open(workspace);
+        workspace.CommandSearch.Query = "zoom";
+        var search = workspace.CommandSearch;
+        Assert.Equal(["Zoom", "Zoom In", "Zoom Out"], search.Results.Select(r => r.Entry.Title));
+        Assert.Equal(0, search.SelectedIndex);
+
+        Assert.True(workspace.TryHandleKey(KeyChord.Parse("Down")));
+        Assert.Equal(1, search.SelectedIndex);
+        Assert.True(workspace.TryHandleKey(KeyChord.Parse("Up")));
+        Assert.True(workspace.TryHandleKey(KeyChord.Parse("Up")));
+        Assert.Equal(2, search.SelectedIndex);
+
+        Assert.True(workspace.TryHandleKey(KeyChord.Parse("Esc")));
+        Assert.False(search.IsOpen);
+        Assert.False(workspace.TryHandleKey(KeyChord.Parse("Down")));
+        Assert.Empty(h.Settings.Current.RecentCommands);
+    }
+
+    [Fact]
+    public async Task RunningAToolSelectsIt()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = Docked(h);
+        Open(workspace);
+
+        workspace.CommandSearch.Query = "elliptical";
+        Assert.True(workspace.TryHandleKey(KeyChord.Parse("Enter")));
+
+        Assert.Equal(ToolId.MarqueeEllipse, workspace.Tools.Active.Id);
+        Assert.Equal("tool:" + ToolId.MarqueeEllipse, h.Settings.Current.RecentCommands[0]);
+    }
+
+    [Fact]
+    public async Task TheLastRunEntriesComeFirst_AndAnEmptyQueryListsThem()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = Docked(h);
+        Open(workspace);
+        workspace.CommandSearch.Query = "fit on";
+        workspace.TryHandleKey(KeyChord.Parse("Enter"));
+
+        Open(workspace);
+
+        var only = Assert.Single(workspace.CommandSearch.Results);
+        Assert.Equal(nameof(CommandId.ZoomFit), only.Entry.Key);
+        Assert.Equal(CommandSearchGroup.Recent, only.Group);
+    }
+
+    [Fact]
+    public async Task AdjustmentPresetsAreListed_InTheirOwnGroup()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = Docked(h);
+        Open(workspace);
+
+        workspace.CommandSearch.Query = "curves";
+
+        var presets = workspace.CommandSearch.Results.Where(r => r.Group == CommandSearchGroup.Adjustments).ToArray();
+        Assert.Equal(4, presets.Length);
+        Assert.All(presets, r => Assert.StartsWith("Curves: ", r.Entry.Title, StringComparison.Ordinal));
+        Assert.Equal(CommandSearchGroup.Adjustments, workspace.CommandSearch.Results[0].Group);
+    }
+
+    [Fact]
+    public async Task ADisabledFeature_LeavesItsToolsAndCommandsOut()
+    {
+        await using var h = new EditorTestHost(features: EditorFeatures.None);
+        var workspace = Docked(h);
+        Open(workspace);
+
+        workspace.CommandSearch.Query = "brush";
+        Assert.DoesNotContain(workspace.CommandSearch.Results, r => r.Entry.Title == "Brush");
+
+        workspace.CommandSearch.Query = "fill";
+        Assert.DoesNotContain(workspace.CommandSearch.Results, r => r.Entry.Key == nameof(CommandId.Fill));
+
+        workspace.CommandSearch.Query = "hand";
+        Assert.Contains(workspace.CommandSearch.Results, r => r.Entry.Key == "tool:" + ToolId.Hand);
+    }
+
+    [Fact]
+    public async Task AHostsCommandAppears_WhenTheHostTitlesIt()
+    {
+        await using var h = new EditorTestHost();
+        var host = new EditorHost
+        {
+            Settings = h.Settings,
+            ReportError = h.Errors.Add,
+            ReportWarning = h.Warnings.Add,
+            PickExportPath = (_, _, _) => Task.FromResult<string?>(null),
+            DialogHost = () => h.Window,
+            PerformLayout = () => { },
+            FocusedControl = () => null,
+            IsModalOpen = () => false,
+            Post = action => action(),
+        };
+        using var session = ImageEditorSession.Create(
+            h.Engine,
+            host,
+            new EditorSessionOptions
+            {
+                Clipboard = h.Session.Clipboard,
+                CommandTitles = id => id == CommandId.Save ? "Save" : null,
+            }
+        );
+        using var workspace = new ImageEditorWorkspace(session, new FakeEditorDocuments());
+        h.Window.Add(workspace.CreateView());
+        workspace.Commands.Register(CommandId.Save, () => Task.CompletedTask);
+        workspace.Commands.Register(CommandId.Open, () => Task.CompletedTask);
+
+        Open(workspace);
+        workspace.CommandSearch.Query = "save";
+        var save = Assert.Single(workspace.CommandSearch.Results, r => r.Entry.Key == nameof(CommandId.Save));
+        Assert.Equal("Save", save.Entry.Title);
+        Assert.Equal("Ctrl+S", save.Entry.Chord);
+
+        workspace.CommandSearch.Query = "open";
+        Assert.DoesNotContain(workspace.CommandSearch.Results, r => r.Entry.Key == nameof(CommandId.Open));
+    }
+
+    [Fact]
+    public async Task DisposingTheWorkspace_TakesTheSearchOutOfTheOverlay()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = Docked(h);
+        var root = workspace.CommandSearch.Root;
+
+        workspace.Dispose();
+
+        Assert.DoesNotContain(root, workspace.CanvasHost.Overlay.Children);
+    }
+
+    [Fact]
+    public async Task DisposingTheWorkspaceWhileOpen_ClosesTheCard_AndTheKeysNoLongerReachIt()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = Docked(h);
+        Open(workspace);
+        workspace.CommandSearch.Query = "zoom";
+
+        workspace.Dispose();
+
+        var search = workspace.CommandSearch;
+        Assert.False(search.IsOpen);
+        Assert.False(workspace.Commands.IsRegistered(CommandId.CommandSearch));
+        Assert.False(workspace.TryHandleKey(KeyChord.Parse("Ctrl+F")));
+        Assert.False(search.IsOpen);
+        Assert.False(workspace.TryHandleKey(KeyChord.Parse("Down")));
+        Assert.DoesNotContain(search.Root, workspace.CanvasHost.Overlay.Children);
+    }
+
+    [Fact]
+    public async Task TheFieldLosingTheKeyboardToTheCanvas_ClosesTheCard()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = Docked(h);
+        Open(workspace);
+        var search = workspace.CommandSearch;
+
+        Reflected.LoseFocus(Reflected.FieldOf(search));
+
+        Assert.False(search.IsOpen);
+        Assert.Empty(h.Settings.Current.RecentCommands);
+    }
+
+    [Fact]
+    public async Task EscapeInTheField_ClosesTheCard()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = Docked(h);
+        Open(workspace);
+
+        Assert.True(Reflected.PressEscape(Reflected.FieldOf(workspace.CommandSearch)));
+
+        Assert.False(workspace.CommandSearch.IsOpen);
+    }
+
+    [Fact]
+    public async Task EnterInTheField_RunsTheSelectionAndClosesTheCard()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = Docked(h);
+        Open(workspace);
+        workspace.CommandSearch.Query = "fit on";
+
+        Reflected.Submit(Reflected.FieldOf(workspace.CommandSearch));
+
+        Assert.False(workspace.CommandSearch.IsOpen);
+        Assert.Equal(nameof(CommandId.ZoomFit), h.Settings.Current.RecentCommands[0]);
+    }
+
+    [Fact]
+    public async Task ClickingARow_RunsThatEntry()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = Docked(h);
+        Open(workspace);
+        workspace.CommandSearch.Query = "zoom";
+
+        var rows = Reflected.RowsOf(workspace.CommandSearch);
+        Assert.Equal(3, rows.Length);
+        Reflected.Click(rows[1]);
+
+        Assert.False(workspace.CommandSearch.IsOpen);
+        Assert.Equal(rows[1].Result.Entry.Key, h.Settings.Current.RecentCommands[0]);
+    }
+
+    private sealed class Fixture
+    {
+        public Fixture(params string[] titles)
+        {
+            Entries =
+            [
+                .. titles.Select(t => new CommandSearchEntry(t, CommandSearchGroup.Commands, t, null, null, () => Run(t))),
+            ];
+            View = new CommandSearchView(() => Entries, () => [], Remembered.Add, () => Returned++);
+        }
+
+        public ImmutableArray<CommandSearchEntry> Entries { get; }
+
+        public CommandSearchView View { get; }
+
+        public List<string> Remembered { get; } = [];
+
+        public List<string> Ran { get; } = [];
+
+        public int Returned { get; private set; }
+
+        public void OpenAndType()
+        {
+            View.Open();
+            View.Query = "item";
+        }
+
+        private Task Run(string title)
+        {
+            Ran.Add(title);
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public void EveryWayOfClosingTheCard_HandsTheKeyboardBackOnce()
+    {
+        foreach (
+            var close in new Action<Fixture>[]
+            {
+                f => f.View.Close(),
+                f => Assert.True(f.View.HandleKey(KeyChord.Parse("Esc"))),
+                f => Assert.True(f.View.HandleKey(KeyChord.Parse("Enter"))),
+                f => Reflected.PressEscape(Reflected.FieldOf(f.View)),
+                f => Reflected.Submit(Reflected.FieldOf(f.View)),
+                f => Reflected.LoseFocus(Reflected.FieldOf(f.View)),
+                f => Reflected.Click(Reflected.RowsOf(f.View)[0]),
+            }
+        )
+        {
+            var f = new Fixture("Item One", "Item Two");
+            f.OpenAndType();
+            Assert.True(f.View.IsOpen);
+
+            close(f);
+
+            Assert.False(f.View.IsOpen);
+            Assert.Equal(1, f.Returned);
+        }
+    }
+
+    [Fact]
+    public void ClosingAClosedCard_DoesNotTakeTheKeyboard()
+    {
+        var f = new Fixture("Item One");
+
+        f.View.Close();
+        f.View.Open();
+        f.View.Close();
+        f.View.Close();
+
+        Assert.Equal(1, f.Returned);
+    }
+
+    [Fact]
+    public void RunningAnEntry_ClosesFirst_ThenRemembersItsKey_ThenRunsIt()
+    {
+        var f = new Fixture("Item One", "Item Two");
+        f.OpenAndType();
+        Assert.True(f.View.HandleKey(KeyChord.Parse("Down")));
+
+        Assert.True(f.View.HandleKey(KeyChord.Parse("Enter")));
+
+        Assert.False(f.View.IsOpen);
+        Assert.Equal(["Item Two"], f.Remembered);
+        Assert.Equal(["Item Two"], f.Ran);
+    }
+
+    [Fact]
+    public void AClosedCard_AnswersNoKey_AndACtrlOrAltKeyIsLeftToTheShortcuts()
+    {
+        var f = new Fixture("Item One", "Item Two");
+
+        Assert.False(f.View.HandleKey(KeyChord.Parse("Down")));
+        Assert.False(f.View.HandleKey(KeyChord.Parse("Enter")));
+
+        f.View.Open();
+        Assert.False(f.View.HandleKey(KeyChord.Parse("Ctrl+Down")));
+        Assert.False(f.View.HandleKey(KeyChord.Parse("Alt+Enter")));
+        Assert.False(f.View.HandleKey(KeyChord.Parse("A")));
+        Assert.True(f.View.IsOpen);
+    }
+
+    [Fact]
+    public void AnEmptyResultList_RunsNothing_AndStaysOpen()
+    {
+        var f = new Fixture("Item One");
+        f.View.Open();
+        f.View.Query = "zzzz";
+
+        Assert.True(f.View.HandleKey(KeyChord.Parse("Enter")));
+
+        Assert.True(f.View.IsOpen);
+        Assert.Empty(f.Ran);
+        Assert.Equal(0, f.Returned);
+    }
+
+    private static class Reflected
+    {
+        private const BindingFlags Any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+
+        public static TextBox FieldOf(CommandSearchView view) =>
+            (TextBox)typeof(CommandSearchView).GetField("_field", Any)!.GetValue(view)!;
+
+        public static CommandSearchRow[] RowsOf(CommandSearchView view) =>
+            ((List<CommandSearchRow>)typeof(CommandSearchView).GetField("_rows", Any)!.GetValue(view)!).ToArray();
+
+        public static void LoseFocus(TextBox field) => Call(field, "OnLostFocus");
+
+        public static void Submit(TextBox field) => Call(field, "RaiseSubmittedForTest");
+
+        public static bool PressEscape(TextBox field) => (bool)Call(field, "HandleEscapeKey")!;
+
+        public static void Click(Control control) => Call(control, "OnClick");
+
+        private static object? Call(Control control, string name) =>
+            control.GetType().GetMethod(name, Any, Type.EmptyTypes)!.Invoke(control, null);
+    }
+}

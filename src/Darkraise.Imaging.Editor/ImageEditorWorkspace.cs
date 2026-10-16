@@ -2350,6 +2350,64 @@ public sealed class ImageEditorWorkspace : IDisposable
             undo.Push(contextBarAttachment.Dispose);
             _contextBar = contextBar;
 
+            // Spec §8.1: the command search, a card at the top centre of the overlay. What it lists is collected each
+            // time it opens, so it never offers what cannot run; a run goes to the front of the persisted recent list.
+            var searchOverlay = CanvasHost.Overlay;
+            var searchLayout = CanvasHost.OverlayLayout;
+            var commandSearch = new CommandSearchView(
+                () =>
+                    CommandSearchModel.Collect(
+                        new CommandSearchSources(
+                            commands,
+                            EditorMenus.Build(new EditorMenuSource(commands, _ => null, features, IsChecked, CommandLabel)),
+                            shortcuts.Effective,
+                            tools.Rail,
+                            tools.Select,
+                            adjustmentCoordinator is { } coordinator
+                                ? (kind, preset) => coordinator.CreateAsync(kind, preset)
+                                : null,
+                            session.CommandTitles
+                        )
+                    ),
+                () => host.Settings.Current.RecentCommands,
+                key =>
+                    host.Settings.Update(s => s with { RecentCommands = CommandSearchModel.PushRecent(s.RecentCommands, key) }),
+                canvas.TakeFocus
+            );
+            searchOverlay.Add(commandSearch.Root);
+
+            // A host that docks Canvas rather than CanvasHost has no overlay on screen to show the card in.
+            static bool IsInWindow(Control control)
+            {
+                for (var ancestor = control.Parent; ancestor is not null; ancestor = ancestor.Parent)
+                    if (ancestor is Window)
+                        return true;
+                return false;
+            }
+
+            commands.Register(
+                CommandId.CommandSearch,
+                () =>
+                {
+                    int gap = ThemeManager.Current.SpacingSm;
+                    int width = Math.Max(0, Math.Min(EditorMetrics.SearchWidth, canvas.Width - 2 * gap));
+                    commandSearch.Root.Width = width;
+                    searchLayout.SetPosition(commandSearch.Root, left: (canvas.Width - width) / 2, top: gap);
+                    commandSearch.Open();
+                    searchOverlay.PerformLayout();
+                    return Task.CompletedTask;
+                },
+                () => IsInWindow(CanvasHost)
+            );
+            var commandSearchAttachment = new Attachment(() =>
+            {
+                commands.Unregister(CommandId.CommandSearch);
+                commandSearch.Close();
+                searchOverlay.Remove(commandSearch.Root);
+            });
+            undo.Push(commandSearchAttachment.Dispose);
+            CommandSearch = commandSearch;
+
             // PanelLayoutAttachment and ToolOptionsAttachment go FIRST because they are the ones that WRITE:
             // PanelLayoutAttachment samples the pane's extent into the panel-layout settings, so it has to run
             // while everything it reads is still whole; ToolOptionsAttachment has nothing to sample but writes
@@ -2394,6 +2452,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 activeToolAttachment.Dispose();
                 progressAttachment.Dispose();
                 contextBarAttachment.Dispose();
+                commandSearchAttachment.Dispose();
                 ReleaseBrushPicker();
                 imageCommands.Detach();
                 commands.Unregister(CommandId.SwapColors);
@@ -2577,6 +2636,12 @@ public sealed class ImageEditorWorkspace : IDisposable
 
     public ShortcutManager Shortcuts { get; }
 
+    /// <summary>
+    /// The command search (spec §8.1), opened by <see cref="CommandId.CommandSearch"/> (Ctrl+F by default) over
+    /// <see cref="CanvasHost"/>'s overlay.
+    /// </summary>
+    public CommandSearchView CommandSearch { get; }
+
     public IDisposable ColorPanelAttachment { get; }
 
     /// <summary>
@@ -2706,9 +2771,10 @@ public sealed class ImageEditorWorkspace : IDisposable
 
     /// <summary>
     /// Offers a key to the editor (editor spec D-ED5, §9.2): true when a binding ran. The host routes every
-    /// window key here; the editor never hooks a window itself.
+    /// window key here; the editor never hooks a window itself. While the command search is open it answers Up, Down,
+    /// Enter and Escape first.
     /// </summary>
-    public bool TryHandleKey(KeyChord chord) => Shortcuts.Process(chord);
+    public bool TryHandleKey(KeyChord chord) => CommandSearch.HandleKey(chord) || Shortcuts.Process(chord);
 
     /// <summary>Whether the focused control or the active tool is taking typed characters right now.</summary>
     public bool IsTextInputActive => _isTextInputActive();
