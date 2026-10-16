@@ -454,6 +454,15 @@ internal static partial class ImageEditorSurfacesDemo
                 document.CompareView = DevelopCompareView.Single;
             if (workspace.Commands.CanExecute(CommandId.Deselect))
                 await workspace.Commands.InvokeAsync(CommandId.Deselect);
+            SelectTopLayer();
+        }
+
+        // Undoing the Curves layer empties the layer selection, and only a document activation would restore it.
+        private void SelectTopLayer()
+        {
+            var tree = _run.Workspace.Panels.LayersHost.Children.OfType<TreeView>().FirstOrDefault();
+            if (tree is { SelectedNodes.Count: not 1, Nodes: [var top, ..] })
+                tree.SelectedNode = top;
         }
 
         private BrushOptionsViewModel? BrushOptions => _run.Workspace.Tools.OptionsFor(ToolId.Brush) as BrushOptionsViewModel;
