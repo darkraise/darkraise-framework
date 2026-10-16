@@ -281,6 +281,8 @@ internal sealed class HistogramPanelAttachment : IDisposable
     private void OnDirtyChanged() =>
         _post(() =>
         {
+            if (_disposed)
+                return;
             UpdateTexts();
             RefreshNavigatorSoon();
         });

@@ -116,6 +116,34 @@ public sealed class LayoutCommandTests
     }
 
     [Fact]
+    public async Task ADraggedColumnWidth_SurvivesSwitchingAwayFromTheLayoutAndBack()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        int dragged = workspace.Panels.Pane.Extent + 60;
+        workspace.Panels.Pane.Extent = dragged;
+
+        workspace.ApplyLayout(LayoutLibrary.Retouch);
+        workspace.ApplyLayout(LayoutLibrary.Painting);
+
+        Assert.Equal(dragged, workspace.Panels.Pane.Extent);
+    }
+
+    [Fact]
+    public async Task SavingTheLayout_StoresTheDraggedColumnWidth()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        int dragged = workspace.Panels.Pane.Extent + 60;
+        workspace.Panels.Pane.Extent = dragged;
+
+        workspace.SaveLayoutAs("Wide");
+
+        var saved = h.Settings.Current.Layouts["Wide"].Panels.Widths[PanelRegionView.RegionId];
+        Assert.Equal(dragged, saved);
+    }
+
+    [Fact]
     public async Task WithNoFeatures_TheLayoutCommandsStillRun()
     {
         await using var h = new EditorTestHost(features: EditorFeatures.None);

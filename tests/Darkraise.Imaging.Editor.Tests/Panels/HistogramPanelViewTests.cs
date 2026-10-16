@@ -19,7 +19,7 @@ public sealed class HistogramPanelViewTests
 
     private sealed class Rig : IAsyncDisposable
     {
-        public Rig(SizeI documentSize, Func<TimeSpan, CancellationToken, Task>? delay = null)
+        public Rig(SizeI documentSize, Func<TimeSpan, CancellationToken, Task>? delay = null, Action<Action>? post = null)
         {
             Canvas = new CanvasControl(Posted.Enqueue) { Width = 800, Height = 600 };
             Surface = new FakeDocumentSurface { CanvasSize = documentSize };
@@ -30,7 +30,7 @@ public sealed class HistogramPanelViewTests
                 Host,
                 Canvas,
                 Documents,
-                action => action(),
+                post ?? (action => action()),
                 delay ?? ((_, _) => Task.CompletedTask)
             );
         }
@@ -183,6 +183,21 @@ public sealed class HistogramPanelViewTests
         rig.Surface.RaiseDirtyChanged(true);
 
         Assert.Equal("Selection 300 × 200 at 10, 20", rig.Attachment.InfoSelectionForTest);
+    }
+
+    [Fact]
+    public async Task AHistoryMovePostedBeforeDisposal_RefreshesNothingAfterIt()
+    {
+        var deferred = new Queue<Action>();
+        await using var rig = new Rig(new SizeI(1600, 1200), post: deferred.Enqueue);
+        ((FakeSelectionPort)rig.Surface.Selection).SelectionBounds = new RectI(10, 20, 300, 200);
+        rig.Surface.RaiseDirtyChanged(true);
+
+        rig.Attachment.Dispose();
+        while (deferred.Count > 0)
+            deferred.Dequeue()();
+
+        Assert.Equal("No selection", rig.Attachment.InfoSelectionForTest);
     }
 
     [Fact]
