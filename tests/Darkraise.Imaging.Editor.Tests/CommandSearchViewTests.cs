@@ -287,12 +287,16 @@ public sealed class CommandSearchViewTests
     private sealed class Fixture
     {
         public Fixture(params string[] titles)
+            : this(null, titles) { }
+
+        public Fixture(Func<string, Task>? run, params string[] titles)
         {
+            run ??= Run;
             Entries =
             [
-                .. titles.Select(t => new CommandSearchEntry(t, CommandSearchGroup.Commands, t, null, null, () => Run(t))),
+                .. titles.Select(t => new CommandSearchEntry(t, CommandSearchGroup.Commands, t, null, null, () => run(t))),
             ];
-            View = new CommandSearchView(() => Entries, () => [], Remembered.Add, () => Returned++);
+            View = new CommandSearchView(() => Entries, () => [], Remembered.Add, () => Returned++, (t, e) => Faults.Add((t, e)));
         }
 
         public ImmutableArray<CommandSearchEntry> Entries { get; }
@@ -302,6 +306,8 @@ public sealed class CommandSearchViewTests
         public List<string> Remembered { get; } = [];
 
         public List<string> Ran { get; } = [];
+
+        public List<(string Title, Exception Error)> Faults { get; } = [];
 
         public int Returned { get; private set; }
 
@@ -343,6 +349,42 @@ public sealed class CommandSearchViewTests
             Assert.False(f.View.IsOpen);
             Assert.Equal(1, f.Returned);
         }
+    }
+
+    [Fact]
+    public void ARunThatFails_IsReported_WithTheCardClosedAndTheKeyRemembered()
+    {
+        foreach (
+            var runner in new Func<string, Task>[]
+            {
+                t => throw new InvalidOperationException("boom"),
+                t => Task.FromException(new InvalidOperationException("boom")),
+            }
+        )
+        {
+            var f = new Fixture(runner, "Item One");
+            f.OpenAndType();
+
+            Assert.True(f.View.HandleKey(KeyChord.Parse("Enter")));
+
+            var fault = Assert.Single(f.Faults);
+            Assert.Equal("Item One", fault.Title);
+            Assert.Equal("boom", fault.Error.Message);
+            Assert.False(f.View.IsOpen);
+            Assert.Equal(["Item One"], f.Remembered);
+        }
+    }
+
+    [Fact]
+    public void SubmittingAClosedCard_RunsNothing()
+    {
+        var f = new Fixture("Item One");
+        f.OpenAndType();
+        Assert.True(f.View.HandleKey(KeyChord.Parse("Enter")));
+
+        Reflected.Submit(Reflected.FieldOf(f.View));
+
+        Assert.Equal(["Item One"], f.Ran);
     }
 
     [Fact]
