@@ -62,6 +62,7 @@ internal static partial class ImageEditorSurfacesDemo
             "rail-flyout",
             "surround-menu",
             "readout-marquee",
+            "selection-zoomed",
             "readout-transform",
             "readout-transform-move",
             "readout-brush",
@@ -115,6 +116,7 @@ internal static partial class ImageEditorSurfacesDemo
         private readonly bool _paneInitiallyOpen;
         private bool _addedCurvesLayer;
         private bool _addedStroke;
+        private (CanvasViewState View, bool WasFit)? _viewBaseline;
         private bool _entering;
         private bool _placeCursor;
         private (double Size, double Hardness, double Opacity, double Flow)? _brushBaseline;
@@ -356,6 +358,26 @@ internal static partial class ImageEditorSurfacesDemo
                     Press(canvas, 0.35, 0.35, MouseButton.Left);
                     Drag(canvas, 0.6, 0.65);
                     break;
+                case "selection-zoomed":
+                {
+                    workspace.Tools.Select(ToolId.MarqueeRect);
+                    Press(canvas, 0.35, 0.35, MouseButton.Left);
+                    Drag(canvas, 0.6, 0.65);
+                    Release();
+                    // 1600% with the marquee's top-left corner in the middle of the canvas, where a bevelled or
+                    // half-pixel-shifted outline is plain to see against the pixel grid.
+                    var document = workspace.ActiveDocument!;
+                    _viewBaseline = (document.View, document.ViewIsAutoFit);
+                    double dpi = _run.Window.DpiScale;
+                    var press = document.View.ScreenToDocument(new PointD(canvas.Width * 0.35 * dpi, canvas.Height * 0.35 * dpi));
+                    var corner = new PointD(Math.Round(press.X), Math.Round(press.Y));
+                    const double Zoom = 16.0;
+                    var middle = new PointD(canvas.Width * dpi / 2, canvas.Height * dpi / 2);
+                    canvas.ApplyView(
+                        new CanvasViewState(Zoom, new PointD(corner.X - (middle.X / Zoom), corner.Y - (middle.Y / Zoom)))
+                    );
+                    break;
+                }
                 case "readout-transform":
                 {
                     await BeginFreeTransformAsync(state);
@@ -482,6 +504,14 @@ internal static partial class ImageEditorSurfacesDemo
                 document.CompareView = DevelopCompareView.Single;
             if (workspace.Commands.CanExecute(CommandId.Deselect))
                 await workspace.Commands.InvokeAsync(CommandId.Deselect);
+            if (_viewBaseline is { } baseline)
+            {
+                if (baseline.WasFit)
+                    workspace.Canvas.FitToWindow();
+                else
+                    workspace.Canvas.ApplyView(baseline.View);
+            }
+            _viewBaseline = null;
             SelectTopLayer();
         }
 
