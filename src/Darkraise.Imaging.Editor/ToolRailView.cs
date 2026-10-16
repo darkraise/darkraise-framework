@@ -440,6 +440,9 @@ public static class ToolRailView
     internal static CustomIconPainter? FlyoutGlyphForTest(Popover flyout, ToolId tool) =>
         ((Panel)flyout.Content!).Children.OfType<VariantRow>().Single(r => r.Tool == tool).Glyph;
 
+    internal static (int GlyphToName, int NameToChord, int Small, int Large) FlyoutRowGapsForTest(Popover flyout, ToolId tool) =>
+        ((Panel)flyout.Content!).Children.OfType<VariantRow>().Single(r => r.Tool == tool).GapsForTest();
+
     internal static void PickFlyoutRowForTest(Popover flyout, ToolId tool) =>
         ((Panel)flyout.Content!).Children.OfType<VariantRow>().Single(r => r.Tool == tool).ActivateForTest();
 
@@ -754,21 +757,31 @@ public static class ToolRailView
                 ? new PainterGlyph(painter)
                 : new Icon { Kind = IconFor(tool), IconSize = EditorMetrics.Glyph };
             glyph.IsHitTestVisible = false;
-            glyph.Margin = new Margin(0, 0, Tokens.SpacingSm, 0);
             var key = new Label
             {
                 Text = chord,
                 TextColor = ThemeColor.Muted,
                 VAlign = 1,
                 IsHitTestVisible = false,
-                Margin = new Margin(Tokens.SpacingLg, 0, 0, 0),
             };
-            var name = new Label
+            // The gaps are a wrapper's padding, the one spacing DockLayout measures: it reads no child Margin, and a
+            // Label paints inside its Padding without measuring it, so either left the longest name clipped or
+            // running into its chord.
+            var nameLayout = new DockLayout();
+            var name = new Panel
+            {
+                Layout = nameLayout,
+                Padding = new Padding(Tokens.SpacingSm, 0, Tokens.SpacingLg, 0),
+                IsHitTestVisible = false,
+            };
+            var nameText = new Label
             {
                 Text = ToolName,
                 VAlign = 1,
                 IsHitTestVisible = false,
             };
+            name.Add(nameText);
+            nameLayout.SetDockPosition(nameText, DockPosition.Fill);
             Add(glyph);
             dock.SetDockPosition(glyph, DockPosition.Left);
             Add(key);
@@ -793,6 +806,19 @@ public static class ToolRailView
             };
 
         internal void ActivateForTest() => OnClick();
+
+        /// <summary>Laid out at its own desired size: the glyph-to-text and text-to-chord gaps, and the two spacings they should be.</summary>
+        internal (int GlyphToName, int NameToChord, int Small, int Large) GapsForTest()
+        {
+            var size = Measure(new Size(2000, 200));
+            Layout!.Arrange(Children, new Rectangle(0, 0, size.Width, size.Height), Padding);
+            var glyph = Children[0];
+            var key = Children[1];
+            var name = (Panel)Children[2];
+            int textLeft = name.X + name.Padding.Left;
+            int textWidth = name.Children[0].Measure(new Size(2000, 200)).Width;
+            return (textLeft - (glyph.X + glyph.Width), key.X - (textLeft + textWidth), Tokens.SpacingSm, Tokens.SpacingLg);
+        }
     }
 
     /// <summary>A glyph-sized control that paints an imaging glyph, for a flyout row whose tool has one.</summary>
