@@ -82,6 +82,7 @@ public static class ShortcutTable
         K("Ctrl+-", CommandId.ZoomOut, ShortcutScope.Global),
         K("Ctrl+H", CommandId.ToggleExtras, ShortcutScope.Global),
         K("Ctrl+K", CommandId.Preferences, ShortcutScope.Global),
+        K("Ctrl+F", CommandId.CommandSearch, ShortcutScope.Global),
         K("Ctrl+;", CommandId.ToggleGuides, ShortcutScope.Global),
         K("Ctrl+'", CommandId.ToggleGrid, ShortcutScope.Global), // needs the H2-03 apostrophe mapping
         K("Ctrl+E", CommandId.MergeDown, ShortcutScope.Global),

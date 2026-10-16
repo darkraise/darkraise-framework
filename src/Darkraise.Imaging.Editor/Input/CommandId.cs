@@ -182,6 +182,12 @@ public enum CommandId
     /// </summary>
     Preferences,
 
+    /// <summary>
+    /// The command search (spec §8.1): a field over every command, tool and adjustment preset the workspace can run
+    /// now. Global on Ctrl+F, and rebindable like any other id.
+    /// </summary>
+    CommandSearch,
+
     // Window / panels (H2-18 Window menu toggles)
     TogglePanelLayers,
     TogglePanelHistory,

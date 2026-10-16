@@ -93,6 +93,7 @@ internal static class EditorFeatureMap
             or CommandId.ShowShortcutCheatSheet
             or CommandId.OpenLogFolder
             or CommandId.ShowAbout
+            or CommandId.CommandSearch
             or CommandId.CycleScreenMode
             or CommandId.TogglePanels
             or CommandId.ApplyLayout1

@@ -1,4 +1,5 @@
 using Darkraise.Imaging.Develop;
+using Darkraise.Imaging.Editor.Input;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Dialogs;
@@ -82,6 +83,13 @@ public sealed record EditorSessionOptions
     /// the host asks for it, and the value is fixed for the session's lifetime.
     /// </summary>
     public EditorFeatures Features { get; init; } = EditorFeatures.None;
+
+    /// <summary>
+    /// Titles for the commands the host registers itself (File, Help and diagnostics ids), so the command search can
+    /// list them (spec §8.1). A command the host leaves untitled (null) is not listed; the editor's own commands take
+    /// their titles from its menus.
+    /// </summary>
+    public Func<CommandId, string?>? CommandTitles { get; init; }
 
     /// <summary>
     /// Whether the editor draws long operations itself — the line along the canvas top, the capsule with Cancel and

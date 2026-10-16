@@ -88,6 +88,7 @@ internal static class FeatureExpectations
         CommandId.ShowShortcutCheatSheet,
         CommandId.OpenLogFolder,
         CommandId.ShowAbout,
+        CommandId.CommandSearch,
         CommandId.CycleScreenMode,
         CommandId.TogglePanels,
         CommandId.ApplyLayout1,
