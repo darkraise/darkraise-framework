@@ -61,6 +61,9 @@ A session whose `Features` is `EditorFeatures.None` has exactly this, and no fla
 - **View:** Zoom In, Zoom Out, Fit on Screen, Actual Pixels.
 - **Export:** `ImageEditorWorkspace.ShowExportDialogAsync`, which a host reaches from its own File menu.
 - **Host commands:** every `CommandId` a host registers itself (File, Help and diagnostics ids) stays bindable.
+- **Chrome:** the zoom capsule over the canvas, the command search (`CommandSearch`, Ctrl+F), the screen modes
+  (`CycleScreenMode`, F; Tab on the canvas hides the panels, `TogglePanels`) and the four built-in layouts
+  (`ApplyLayout1` to `ApplyLayout4`, Alt+1 to Alt+4).
 
 ## Features
 
@@ -70,7 +73,7 @@ panel, no menu row and no shortcut, so its key reaches the focused control and t
 
 | Flag | Tools | Commands | Panel and other chrome |
 |---|---|---|---|
-| `LayersPanel` | | `NewLayer`, `DuplicateLayer`, `DeleteLayer`, `TogglePanelLayers` | Layers panel; the Layer menu |
+| `LayersPanel` | | `NewLayer`, `DuplicateLayer`, `DeleteLayer`, `TogglePanelLayers`, `TogglePanelHistogram` | Layers panel; the Histogram, Navigator and Info panel; the Layer menu |
 | `LayerMasks` | | the seven `*LayerMask*` ids | Layer ▸ Layer Mask |
 | `LayerGroups` | | `GroupLayers`, `UngroupLayers` | |
 | `LayerMerging` | | `MergeDown`, `MergeVisible`, `Flatten`, `Rasterize` | |
@@ -88,7 +91,7 @@ panel, no menu row and no shortcut, so its key reaches the focused control and t
 | `CloneStamp` | clone stamp | | |
 | `SpotHealing` | spot healing brush | | |
 | `HealingBrush` | healing brush | | |
-| `ContentAwareFill` | | | the Fill dialog's content-aware choice |
+| `ContentAwareFill` | | `ContentAwareFill` | the Fill dialog's content-aware choice; the context bar's Content-Aware Fill |
 | `Text` | type | | the font catalogue |
 | `Shapes` | shapes | | |
 | `FreeTransform` | | `FreeTransform` | |
@@ -97,8 +100,8 @@ panel, no menu row and no shortcut, so its key reaches the focused control and t
 | `Rulers` | | `ToggleRulers` | both rulers |
 | `Guides` | | `ToggleGuides` | the guide overlay, guide drags, snapping to guides |
 | `Grid` | | `ToggleGrid` | the grid, snapping to the grid |
-| `AdjustmentLayers` | | the nine `NewAdjustment*` ids, `TogglePanelProperties`, `TogglePanelAdjustments` | Adjustments and Properties panels |
-| `Develop` | | the six Develop ids | Develop panel, the Layers and Develop view switch |
+| `AdjustmentLayers` | | the nine `NewAdjustment*` ids, `TogglePanelProperties`, `TogglePanelAdjustments` | Adjustments and Properties panels; the adjustment presets |
+| `Develop` | | the six Develop ids, `ToggleClippingOverlay` | Develop panel, the Edit and Develop view switch, the clipping display, the compare views, preset thumbnails, section switches |
 | `Preferences` | | (the host registers `Preferences`) | Edit ▸ Preferences… and its chord |
 
 A flag that needs another carries its bit, so asking for it turns the other on and no combination is invalid:
@@ -153,11 +156,94 @@ and `EditorMenus.Refresh` re-reads enabled state, checks and the Layer Mask labe
 | Layer [`LayersPanel`] | New Layer, New Adjustment Layer ▸ [`AdjustmentLayers`], Duplicate Layer, Delete Layer · Clip to Layer Below [`LayerClipping`] · Transform ▸ [`LayerTransform`] · Layer Mask ▸ [`LayerMasks`] · Group Layers, Ungroup Layers [`LayerGroups`], Merge Down, Merge Visible, Flatten Image · Rasterize Layer [`LayerMerging`] |
 | Select [any selection flag] | All, Deselect, Reselect, Inverse · Edit in Quick Mask Mode [`QuickMask`] |
 | View | Zoom In, Zoom Out, Fit on Screen, Actual Pixels · Extras [any selection flag], Rulers [`Rulers`], Guides [`Guides`], Grid [`Grid`] |
-| Panels (`EditorMenus.PanelsMenuText`) | Layers [`LayersPanel`], History [`HistoryPanel`], Color [`ColorPanel`], Properties, Adjustments [`AdjustmentLayers`] |
+| Panels (`EditorMenus.PanelsMenuText`) | Histogram, Layers [`LayersPanel`], History [`HistoryPanel`], Color [`ColorPanel`], Properties, Adjustments [`AdjustmentLayers`] |
 
 A baseline session gets Edit, Image and View. Edit ▸ Preferences… is built with the `Preferences` flag and is
 enabled once the host registers `CommandId.Preferences` on the workspace; without the flag that registration is
 ignored. A host finds a menu by its text, not by its position: a menu with no row is not returned.
+
+## The canvas host and its floating chrome
+
+`workspace.CanvasHost` is a panel holding the canvas and an overlay layer above it. The overlay carries the floating
+chrome: the zoom capsule (bottom right), the context bar under a selection, the long-operation line and capsule, and
+the command search. `CreateView()` docks `CanvasHost`; a host that docks the parts itself docks `CanvasHost` where it
+docked `Canvas`. `workspace.Canvas` is still the same `CanvasControl`, so a host that keeps docking it builds and runs
+as before, without the floating chrome; the command search then reports itself unavailable, since its card has no
+overlay on screen to sit in.
+
+- **Context bar.** After a selection it offers Fill, Content-Aware Fill, Mask, Invert, Deselect and the remaining
+  Select commands, each an existing command id, built only when its feature is on and greyed when the command
+  cannot run. It hides during a drag, in canvas-only mode, in Develop and in Quick Mask.
+  `EditorSettings.ShowContextBar` (default true) turns it off.
+- **Long operations.** `EditorSessionOptions.DrawOperationProgress` (default true) draws `session.Operations` in the
+  overlay and the editor's status line; a host that draws its own progress sets it false.
+- **Readouts.** Marquee, crop, shape, move and Free Transform drags show their size, position or angle on a plate
+  beside the pointer (`IToolController.Readout`). Alt with the right button on a painting tool sets size and
+  hardness on the canvas; the right button alone opens the brush picker.
+- **Status hints.** `EditorStatus.Hint` says what the next drag does with the keys held now, and
+  `EditorStatus.Modifiers` holds those keys; the editor's own status line shows both, and a host that mirrors
+  `workspace.Status` reads them as data.
+
+## Command search
+
+Ctrl+F (`CommandId.CommandSearch`, Global, rebindable) opens a card at the top centre of the canvas. It lists what
+can run now: the editor's commands, titled as their menu rows are (or after their id, `CommandLabel.For`, without
+one), every tool, and the adjustment presets ("Curves: …"). The host's own commands — File, Help and diagnostics ids,
+which the editor never registers — are listed only when the host titles them:
+
+```csharp
+new EditorSessionOptions
+{
+    Clipboard = clipboard,
+    Features = EditorFeatures.All,
+    CommandTitles = id => id switch
+    {
+        CommandId.Save => "Save",
+        CommandId.Open => "Open…",
+        _ => null,
+    },
+};
+```
+
+Typing matches the start of any word, case ignored, with the matched letters bold. The last ten entries run come
+first (`EditorSettings.RecentCommands`, newest first), then Adjustments, Tools and Commands. Up and Down move, Enter
+runs, Escape closes; a host that routes its window keys to `workspace.TryHandleKey` gets those keys to the card
+ahead of the field. `workspace.CommandSearch` opens, fills and closes it from code.
+
+## Layouts and screen modes
+
+- **Screen modes.** F (`CycleScreenMode`) cycles `workspace.ScreenMode` through `EditorScreenMode.Standard`,
+  `PanelsAsIcons` (the panel column folded into `workspace.IconStrip`, each icon opening its panel as a flyout) and
+  `CanvasOnly` (rail, strip and panels hidden). Tab, while the canvas has the keyboard, hides and restores the panels
+  (`TogglePanels`); everywhere else Tab still moves focus, and Shift+Tab leaves the canvas
+  (`Control.WantsShiftTabKey`). A host that docks the parts itself docks `workspace.IconStrip` beside
+  `workspace.Panels`.
+- **Layouts.** `EditorSettings.Layouts` holds named `SavedLayout`s (a `PanelLayoutSettings` and the icon-strip
+  choice) and `EditorSettings.ActiveLayout` the one in use. The built-ins Painting, Retouch, Develop and Compact
+  (panels as icons) are on Alt+1 to Alt+4 (`ApplyLayout1` to `ApplyLayout4`) and cannot be deleted; the layout button
+  at the right of the options strip saves, resets and manages them. Changing the panels while a layout is active
+  updates it. `PanelLayoutSettings.Order` and `Visible` are applied.
+
+## Settings the redesign added
+
+Every new member is `{ get; init; }` with a default, so a settings file written before reads with defaults and the
+positional constructors are unchanged (the modder builds `EditorSettings` positionally). A collection member reads a
+missing value as empty.
+
+| Record | Member | Default |
+|---|---|---|
+| `EditorSettings` | `Layouts`, `ActiveLayout` | the four built-ins; `"Painting"` |
+| `EditorSettings` | `LayerThumbnailSize` | `LayerThumbnailSize.Medium` |
+| `EditorSettings` | `ShowContextBar` | true |
+| `EditorSettings` | `RecentCommands` | empty, at most ten |
+| `ViewSettings` | `Surround`, `CustomSurroundR`, `CustomSurroundG`, `CustomSurroundB` | `CanvasSurround.FollowTheme` |
+| `ViewSettings` | `CheckerSize`, `PixelGrid` | `CheckerSize.Medium`; true |
+| `PanelLayoutSettings` | `ActiveTabs` | empty (Layers is the active tab of the Layers and History group) |
+
+The engine ports gained two renders with default bodies, so other implementers keep compiling:
+`IDocumentSurface.RenderCompositeThumbnailAsync` (the Navigator) and `IDocumentDevelopPort.RenderThumbnailAsync` (the
+develop preset grid). `.dfp` files gain `DevelopParameters.DisabledSections` only when a section is switched off, so
+an existing file saves byte for byte.
 
 ## Upgrading a host that used ShowDevelop
 

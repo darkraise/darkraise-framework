@@ -114,9 +114,45 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Darkraise.Imaging.Editor`: `ValueField` takes a `fill` option that leaves its width to the layout, and
   `FormLayout.PairName` names a paired row. The Shapes tool has an options strip (kind, fill, stroke, stroke width,
   corner radius), and the Gradient strip shows the gradient itself as the button that opens the stop editor.
+- `Darkraise.Win32UI`: `ScrubField` and `View.ScrubField(label)`: a `NumberInput` that shows its value as a fill and
+  changes it by dragging, with `Label`, `Unit`, `FillOrigin`, `ScrubPixelsPerStep`, `Size` (`ScrubFieldSize.Sm` 22,
+  `Md` 26), `ScrubStarted` and `ScrubCompleted`. `Slider.TrackStops` paints the track as a gradient and
+  `Slider.ShowOriginNotch` marks `FillOrigin`. `Collapsible.HeaderSummary`, `HeaderSummaryContent` and
+  `CollapsibleHeaderStyle.Caps` (`HeaderStyle`). `RichTooltip.Attach`: a plain `Tooltip` with a title, a shortcut
+  chip, a line of description and an optional illustration. `Control.WantsShiftTabKey` (default `WantsTabKey`).
+  Each has a Win32UI Demo entry.
+- `Darkraise.Imaging`: `DevelopParameters.DisabledSections` (`DevelopSections`): a develop section switched off is
+  skipped and keeps its values; omitted from `.dfp` while nothing is off. `ClippingLimits`, `ClippingStats.From` and
+  `ClippingMask.Compute`: clipped fractions and a per-pixel clipping mask over 8-bit frames.
+- `Darkraise.Imaging.Editor` redesign (spec 2026-10-14): `ImageEditorWorkspace.CanvasHost`, an overlay above the canvas
+  with the zoom capsule, the context bar (`EditorSettings.ShowContextBar`, `CommandId.ContentAwareFill`), the
+  long-operation line and capsule (`EditorSessionOptions.DrawOperationProgress`) and the command search
+  (`CommandId.CommandSearch` on Ctrl+F, `EditorSessionOptions.CommandTitles`, `EditorSettings.RecentCommands`,
+  `ImageEditorWorkspace.CommandSearch`); screen modes (`CommandId.CycleScreenMode` on F, `TogglePanels` on Tab in
+  the canvas, `EditorScreenMode`, `ImageEditorWorkspace.ScreenMode`, `ImageEditorWorkspace.IconStrip`); saved
+  layouts (`SavedLayout`, `EditorSettings.Layouts` and `ActiveLayout`, `ApplyLayout1` to `ApplyLayout4` on Alt+1 to
+  Alt+4, the layout button); the Histogram, Navigator and Info panel (`PanelRegionView.HistogramPanelId`,
+  `CommandId.TogglePanelHistogram`, `IDocumentSurface.RenderCompositeThumbnailAsync`); layer thumbnail sizes
+  (`LayerThumbnailSize`, `EditorSettings.LayerThumbnailSize`); adjustment presets (`AdjustmentPreset`,
+  `AdjustmentDefaults.PresetsFor`); Develop preset thumbnails (`IDocumentDevelopPort.RenderThumbnailAsync`), section
+  switches, split and side-by-side compare (`DevelopCompareView`, `EditorDocument.CompareView`) and the clipping
+  display (`CommandId.ToggleClippingOverlay` on O, the Alt clipping map); canvas readouts (`CanvasReadout`,
+  `IToolController.Readout`), the brush heads-up and the brush picker; status hints (`EditorStatus.Hint`,
+  `EditorStatus.Modifiers`, `IToolController.HintFor`); the canvas surround, checker size and pixel grid
+  (`ViewSettings.Surround`, `CustomSurroundR`/`G`/`B`, `CheckerSize`, `PixelGrid`); `PanelLayoutSettings.ActiveTabs`;
+  `EditorMetrics` and `EditorGlyphs`. The Win32UI Demo's "Image Editor: Surfaces" page shows each as a capture state.
 
 ### Changed
 
+- `Darkraise.Imaging.Editor` looks and sizes anew (spec 2026-10-14): icon-only buttons are square; controls are about
+  10 to 15 percent smaller, from one `EditorMetrics`; the tool rail is grouped, with variant flyouts, the active-tool
+  bar and color chips at its foot; option strips use scrub fields and a brush-tip preview; panel headers are small
+  capitals with a summary while collapsed, and Layers and History share one tabbed group; layer rows are 24, 30 or 48
+  px with larger thumbnails, mask thumbnails, link and clip marks and a blend and opacity line; adjustments are glyph
+  tiles; Curves in Properties has channel buttons over the luma histogram; Develop has gradient tracks, a preset
+  thumbnail grid and section power switches; the checkerboard follows the theme, lies inside the document only and
+  sits on a chosen surround; rulers read theme tokens. `PanelLayoutSettings.Order` and `Visible`, stored before and
+  never read, are now applied.
 - **Breaking:** `Darkraise.Imaging.Editor` features are opt-in. `EditorSessionOptions.ShowDevelop`,
   `ImageEditorSession.ShowDevelop` and `ImageEditorWorkspace.ShowsDevelop` are gone: a host that showed everything
   sets `Features = EditorFeatures.All`, and one that set `ShowDevelop = false` lists the flags it wants.
