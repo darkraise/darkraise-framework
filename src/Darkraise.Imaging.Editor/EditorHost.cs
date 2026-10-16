@@ -82,4 +82,11 @@ public sealed record EditorSessionOptions
     /// the host asks for it, and the value is fixed for the session's lifetime.
     /// </summary>
     public EditorFeatures Features { get; init; } = EditorFeatures.None;
+
+    /// <summary>
+    /// Whether the editor draws long operations itself — the line along the canvas top, the capsule with Cancel and
+    /// the status line's bar (spec §7.5). A host that draws its own progress from <see cref="ImageEditorSession.Operations"/>
+    /// sets this false.
+    /// </summary>
+    public bool DrawOperationProgress { get; init; } = true;
 }
