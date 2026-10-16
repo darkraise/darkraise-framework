@@ -391,6 +391,7 @@ public class ToolRailViewTests
         (ToolId, string, string)[] expected =
         [
             (ToolId.MarqueeRect, "Rectangular Marquee", "M"),
+            (ToolId.MarqueeRoundedRect, "Rounded Rectangle Marquee", "M"),
             (ToolId.MarqueeEllipse, "Elliptical Marquee", "M"),
         ];
         Assert.Equal(expected, ToolRailView.FlyoutRowsForTest(flyout));

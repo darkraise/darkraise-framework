@@ -78,7 +78,7 @@ public sealed class DocumentSelectionPort(Document document) : IDocumentSelectio
     private static SelectionShape ToEngineShape(SelectionShapeSpec spec)
     {
         if (spec.Rect is { } rect)
-            return new RectangleShape(rect);
+            return spec.CornerRadius > 0 ? new RoundedRectangleShape(rect, spec.CornerRadius) : new RectangleShape(rect);
         if (spec.EllipseBounds is { } bounds)
             return new EllipseShape(bounds);
         return new PolygonShape(spec.Points);

@@ -167,6 +167,7 @@ public sealed record ToolOptionsSettings
     private readonly CloneToolOptions _clone = new();
     private readonly BrushOptions _eraser = new();
     private readonly WandOptions _wand = new();
+    private readonly RoundedMarqueeOptions _roundedMarquee = new();
     private readonly QuickMaskSettings _quickMask = new();
     private readonly CropOptions _crop = new();
     private readonly MoveOptions _move = new();
@@ -215,6 +216,12 @@ public sealed record ToolOptionsSettings
     {
         get => _wand;
         init => _wand = value ?? new();
+    }
+
+    public RoundedMarqueeOptions RoundedMarquee
+    {
+        get => _roundedMarquee;
+        init => _roundedMarquee = value ?? new();
     }
 
     // FR-SEL-08: Quick Mask overlay colour/opacity, Task S7-12.
@@ -317,6 +324,9 @@ public sealed record SpotHealToolOptions
 }
 
 public sealed record WandOptions(int Tolerance = 32, bool Contiguous = true, bool SampleAllLayers = false);
+
+/// <summary>The Rounded Rectangle Marquee's corner radius, in document pixels.</summary>
+public sealed record RoundedMarqueeOptions(double Radius = 16);
 
 // Photoshop-standard red at 50% opacity — the well-known default for this overlay.
 public sealed record QuickMaskSettings(byte R = 255, byte G = 0, byte B = 0, double Opacity = 0.5)

@@ -237,4 +237,20 @@ public sealed class ToolSelectionTests
         manager.Dispose();
         return new WeakReference(controller);
     }
+
+    [Fact]
+    public void TheRoundedMarqueeRadiusLoadsClampedAndPersists()
+    {
+        var selection = new ToolSelection();
+        var options = Assert.IsType<RoundedMarqueeOptionsViewModel>(selection.OptionsFor(ToolId.MarqueeRoundedRect));
+        Assert.Equal(16, options.Radius);
+
+        selection.Load(new ToolOptionsSettings { RoundedMarquee = new RoundedMarqueeOptions(Radius: -5) });
+        Assert.Equal(0, options.Radius);
+
+        options.Radius = 24;
+        var store = new InMemoryEditorSettingsStore();
+        selection.Persist(store);
+        Assert.Equal(24, store.Current.ToolOptions.RoundedMarquee.Radius);
+    }
 }

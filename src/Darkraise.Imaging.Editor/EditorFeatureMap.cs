@@ -37,7 +37,7 @@ internal static class EditorFeatureMap
         tool switch
         {
             ToolId.Move or ToolId.Crop or ToolId.Hand or ToolId.Zoom => true,
-            ToolId.MarqueeRect or ToolId.MarqueeEllipse => features.HasFlag(EditorFeatures.Marquee),
+            ToolId.MarqueeRect or ToolId.MarqueeRoundedRect or ToolId.MarqueeEllipse => features.HasFlag(EditorFeatures.Marquee),
             ToolId.Lasso or ToolId.PolygonLasso => features.HasFlag(EditorFeatures.Lasso),
             ToolId.Wand => features.HasFlag(EditorFeatures.MagicWand),
             ToolId.Brush => features.HasFlag(EditorFeatures.Brush),

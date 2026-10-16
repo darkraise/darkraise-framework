@@ -15,6 +15,9 @@ public enum ToolId
 {
     Move,
     MarqueeRect,
+
+    /// <summary>The marquee group's middle variant: a rectangle with rounded corners of a chosen radius.</summary>
+    MarqueeRoundedRect,
     MarqueeEllipse,
     Lasso,
     PolygonLasso,
