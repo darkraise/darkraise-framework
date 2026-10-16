@@ -101,6 +101,7 @@ public sealed class ShortcutScopeInventoryTests
         "Ctrl+-",
         "Ctrl+H",
         "Ctrl+K",
+        "Ctrl+F",
         "Ctrl+;",
         "Ctrl+'",
         "Ctrl+E",

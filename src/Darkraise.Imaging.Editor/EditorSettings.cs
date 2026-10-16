@@ -54,6 +54,26 @@ public sealed record EditorSettings(
     /// the member existed omits it and reads as on.
     /// </summary>
     public bool ShowContextBar { get; init; } = true;
+
+    /// <summary>How many entries <see cref="RecentCommands"/> keeps.</summary>
+    public const int MaxRecentCommands = 10;
+
+    private readonly ImmutableArray<string> _recentCommands = ImmutableArray<string>.Empty;
+
+    /// <summary>
+    /// The command search's last run entries, newest first, at most <see cref="MaxRecentCommands"/> (spec §8.1): a
+    /// command's id name, or a tool's or an adjustment preset's key. A default array — what System.Text.Json assigns
+    /// for a member the file omits — reads as empty, the hazard the settings records already normalise for.
+    /// </summary>
+    public ImmutableArray<string> RecentCommands
+    {
+        get => _recentCommands;
+        init =>
+            _recentCommands =
+                value.IsDefault ? ImmutableArray<string>.Empty
+                : value.Length > MaxRecentCommands ? value.Slice(0, MaxRecentCommands)
+                : value;
+    }
 }
 
 /// <summary>Where the editor's settings live. The host owns the file; the editor only projects into it.</summary>

@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Develop;
+using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Editor.Tools;
 using Darkraise.Imaging.Primitives;
@@ -26,6 +27,7 @@ public sealed class ImageEditorSession : IDisposable
         Clipboard = options.Clipboard;
         _developPresets = options.DevelopPresets;
         Features = options.Features;
+        CommandTitles = options.CommandTitles;
         DrawOperationProgress = options.DrawOperationProgress;
         ToolSelection = new ToolSelection(options.Features);
 
@@ -79,6 +81,9 @@ public sealed class ImageEditorSession : IDisposable
 
     /// <summary>What this session's workspaces offer beyond the baseline (<see cref="EditorSessionOptions.Features"/>).</summary>
     public EditorFeatures Features { get; }
+
+    /// <summary>The host's titles for its own commands (<see cref="EditorSessionOptions.CommandTitles"/>).</summary>
+    public Func<CommandId, string?>? CommandTitles { get; }
 
     /// <summary>Whether this session's workspaces draw long operations (<see cref="EditorSessionOptions.DrawOperationProgress"/>).</summary>
     public bool DrawOperationProgress { get; }
