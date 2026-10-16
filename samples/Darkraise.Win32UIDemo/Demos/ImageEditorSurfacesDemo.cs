@@ -63,6 +63,7 @@ internal static partial class ImageEditorSurfacesDemo
             "surround-menu",
             "readout-marquee",
             "readout-transform",
+            "readout-transform-move",
             "readout-brush",
             "brush-picker",
             "clipping-overlay",
@@ -313,6 +314,26 @@ internal static partial class ImageEditorSurfacesDemo
             }
         }
 
+        private async Task BeginFreeTransformAsync(string state)
+        {
+            var workspace = _run.Workspace;
+            var canvas = workspace.Canvas;
+            // A stroke first, so the transform has something to show.
+            workspace.Tools.Select(ToolId.Brush);
+            Press(canvas, 0.42, 0.42, MouseButton.Left);
+            Drag(canvas, 0.58, 0.58);
+            Release();
+            _addedStroke = true;
+            for (int i = 0; i < 40 && !workspace.IsTransformLive; i++)
+            {
+                await workspace.Commands.InvokeAsync(CommandId.FreeTransform);
+                if (!workspace.IsTransformLive)
+                    await Task.Delay(50);
+            }
+            if (!workspace.IsTransformLive)
+                throw new InvalidOperationException($"{state}: Free Transform did not start.");
+        }
+
         private async Task EnterViewAsync(string state)
         {
             var workspace = _run.Workspace;
@@ -336,26 +357,28 @@ internal static partial class ImageEditorSurfacesDemo
                     Drag(canvas, 0.6, 0.65);
                     break;
                 case "readout-transform":
-                    // A stroke first, so the rescale has something to show.
-                    workspace.Tools.Select(ToolId.Brush);
-                    Press(canvas, 0.42, 0.42, MouseButton.Left);
-                    Drag(canvas, 0.58, 0.58);
-                    Release();
-                    _addedStroke = true;
-                    for (int i = 0; i < 40 && !workspace.IsTransformLive; i++)
-                    {
-                        await workspace.Commands.InvokeAsync(CommandId.FreeTransform);
-                        if (!workspace.IsTransformLive)
-                            await Task.Delay(50);
-                    }
-                    if (!workspace.IsTransformLive)
-                        throw new InvalidOperationException($"{state}: Free Transform did not start.");
-                    // A corner handle, because Free Transform has no drag inside the frame: moving is the Move tool's.
+                {
+                    await BeginFreeTransformAsync(state);
                     // A raster layer's frame is the whole canvas, so the handle is the document's bottom-right corner.
                     var (cornerX, cornerY) = CanvasFraction(workspace, canvas, workspace.ActiveDocument!.Surface.CanvasSize);
                     Press(canvas, cornerX, cornerY, MouseButton.Left);
                     Drag(canvas, cornerX - 0.09, cornerY - 0.09);
                     break;
+                }
+                case "readout-transform-move":
+                {
+                    await BeginFreeTransformAsync(state);
+                    // Three quarters across and down the frame: inside it, clear of every handle.
+                    var size = workspace.ActiveDocument!.Surface.CanvasSize;
+                    var (insideX, insideY) = CanvasFraction(
+                        workspace,
+                        canvas,
+                        new SizeI(size.Width * 3 / 4, size.Height * 3 / 4)
+                    );
+                    Press(canvas, insideX, insideY, MouseButton.Left);
+                    Drag(canvas, insideX + 0.06, insideY - 0.04);
+                    break;
+                }
                 case "readout-brush":
                     workspace.Tools.Select(ToolId.Brush);
                     HoldAlt();
