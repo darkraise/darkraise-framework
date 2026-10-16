@@ -61,6 +61,7 @@ public sealed class ImageEditorWorkspace : IDisposable
     private readonly DevelopCommandRegistrar? _developCommands;
     private readonly DevelopSessionCoordinator? _developSessions;
     private ContainerControl? _view;
+    private OperationProgressStatusCell? _statusProgress;
     private EditorScreenMode _screenMode;
     private bool _panelsHidden;
 
@@ -2672,6 +2673,13 @@ public sealed class ImageEditorWorkspace : IDisposable
         }
 
         Dock(Options.Root, DockPosition.Top);
+        // Spec §7.5: the running operation at the status line's right end, with its 120 px bar and Cancel.
+        if (Session.DrawOperationProgress)
+        {
+            _statusProgress = new OperationProgressStatusCell(Session.Operations);
+            StatusLine.Root.Add(_statusProgress);
+        }
+
         Dock(StatusLine.Root, DockPosition.Bottom);
         Dock(Panels.Pane, DockPosition.Right);
         // Docked after the column, so it sits between the canvas and the column; only one of the two shows.
@@ -2684,7 +2692,12 @@ public sealed class ImageEditorWorkspace : IDisposable
         return view;
     }
 
-    public void Dispose() => _teardown();
+    public void Dispose()
+    {
+        _teardown();
+        // Built lazily by CreateView, after the constructor assembled _teardown, so it is released here instead.
+        _statusProgress?.Detach();
+    }
 
     /// <summary>Runs at the end of construction, on this thread only, so a test can make the constructor throw late.</summary>
     [ThreadStatic]
