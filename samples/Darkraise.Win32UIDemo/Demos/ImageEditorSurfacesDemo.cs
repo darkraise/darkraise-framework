@@ -92,6 +92,8 @@ internal static partial class ImageEditorSurfacesDemo
         private const uint WmLButtonUp = 0x0202;
         private const uint WmRButtonDown = 0x0204;
         private const uint WmRButtonUp = 0x0205;
+        private const uint WmMouseLeave = 0x02A3;
+        private const uint PmRemove = 0x0001;
         private const int MkLButton = 0x0001;
         private const int MkRButton = 0x0002;
         private const int VkEscape = 0x1B;
@@ -561,6 +563,10 @@ internal static partial class ImageEditorSurfacesDemo
             if (_placeCursor)
                 PlaceCursor(x, y);
             SendMessageW(_run.Window.Handle, message, flags, (y << 16) | (x & 0xFFFF));
+            // The capture window is hidden, so it is never under the cursor: the leave tracking the first move arms
+            // is posted at once and would clear the canvas's pointer, and with it every readout plate.
+            if (_placeCursor && message == WmMouseMove)
+                while (PeekMessageW(out _, _run.Window.Handle, WmMouseLeave, WmMouseLeave, PmRemove)) { }
         }
 
         private void PlaceCursor(int x, int y)
@@ -649,8 +655,29 @@ internal static partial class ImageEditorSurfacesDemo
         [return: MarshalAs(UnmanagedType.Bool)]
         private static partial bool SetCursorPos(int x, int y);
 
+        [LibraryImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool PeekMessageW(
+            out NativeMessage message,
+            nint hWnd,
+            uint filterMin,
+            uint filterMax,
+            uint remove
+        );
+
         [StructLayout(LayoutKind.Sequential)]
         private readonly record struct ScreenPoint(int X, int Y);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private readonly record struct NativeMessage(
+            nint Hwnd,
+            uint Message,
+            nint WParam,
+            nint LParam,
+            uint Time,
+            ScreenPoint Point,
+            uint Private
+        );
 
         private static void Observe(Task task) =>
             task.ContinueWith(
