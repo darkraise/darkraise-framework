@@ -144,6 +144,46 @@ public sealed class LayoutCommandTests
     }
 
     [Fact]
+    public async Task ResettingTheActiveLayout_AfterDraggingTheColumn_StillPutsTheShippedArrangementBack()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        workspace.ApplyLayout(LayoutLibrary.Retouch);
+        workspace.Panels.ColorGroup.IsOpen = true;
+        workspace.Panels.Pane.Extent += 60;
+
+        workspace.ResetLayout(LayoutLibrary.Retouch);
+
+        Assert.False(h.Settings.Current.Layouts.ContainsKey(LayoutLibrary.Retouch));
+        Assert.False(workspace.Panels.ColorGroup.IsOpen);
+        Assert.Equal(ShippedWidth(workspace, LayoutLibrary.Retouch), workspace.Panels.Pane.Extent);
+    }
+
+    [Fact]
+    public async Task DeletingTheActiveOwnLayout_AfterDraggingTheColumn_PutsPaintingBackUnchanged()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        workspace.SaveLayoutAs("Mine");
+        workspace.Panels.AdjustmentsGroup.IsOpen = false;
+        workspace.Panels.Pane.Extent += 60;
+
+        workspace.DeleteLayout("Mine");
+
+        Assert.Equal(LayoutLibrary.Painting, h.Settings.Current.ActiveLayout);
+        Assert.True(workspace.Panels.AdjustmentsGroup.IsOpen);
+        Assert.Equal(ShippedWidth(workspace, LayoutLibrary.Painting), workspace.Panels.Pane.Extent);
+    }
+
+    private static int ShippedWidth(ImageEditorWorkspace workspace, string name) =>
+        (int)
+            Math.Round(
+                workspace
+                    .Layouts.Get(name)
+                    .Panels.Widths.GetValueOrDefault(PanelRegionView.RegionId, PanelRegionView.DefaultExtentPx)
+            );
+
+    [Fact]
     public async Task WithNoFeatures_TheLayoutCommandsStillRun()
     {
         await using var h = new EditorTestHost(features: EditorFeatures.None);
