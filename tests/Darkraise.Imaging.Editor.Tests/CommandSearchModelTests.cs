@@ -80,12 +80,55 @@ public sealed class CommandSearchModelTests
     [Fact]
     public void AFirstWordPrefixRanksAboveALaterOne()
     {
-        var zoomIn = Entry("ZoomIn", CommandSearchGroup.Commands, "Zoom In");
+        var addIn = Entry("AddIn", CommandSearchGroup.Commands, "Add In");
         var invert = Entry("InvertSelection", CommandSearchGroup.Commands, "Invert");
 
-        var results = CommandSearchModel.Rank("in", [zoomIn, invert], []);
+        var results = CommandSearchModel.Rank("in", [addIn, invert], []);
 
-        Assert.Equal(["Invert", "Zoom In"], results.Select(r => r.Entry.Title));
+        Assert.Equal(["Invert", "Add In"], results.Select(r => r.Entry.Title));
+    }
+
+    [Fact]
+    public void AnExactTitleRanksAboveTheSameWordsReordered()
+    {
+        var inZoom = Entry("InZoom", CommandSearchGroup.Commands, "In Zoom");
+        var zoomIn = Entry("ZoomIn", CommandSearchGroup.Commands, "Zoom In");
+
+        var results = CommandSearchModel.Rank("zoom in", [inZoom, zoomIn], []);
+
+        Assert.Equal(["Zoom In", "In Zoom"], results.Select(r => r.Entry.Title));
+        Assert.Equal(48, CommandSearchModel.Match("zoom in", "Zoom In", null)!.Value.Score);
+        Assert.Equal(28, CommandSearchModel.Match("zoom in", "In Zoom", null)!.Value.Score);
+    }
+
+    [Fact]
+    public void EqualScoresAreListedByTitle()
+    {
+        var zoomOut = Entry("ZoomOut", CommandSearchGroup.Commands, "Zoom Out");
+        var zoomIn = Entry("ZoomIn", CommandSearchGroup.Commands, "Zoom In");
+
+        var results = CommandSearchModel.Rank("zoom", [zoomOut, zoomIn], []);
+
+        Assert.Equal(["Zoom In", "Zoom Out"], results.Select(r => r.Entry.Title));
+    }
+
+    [Fact]
+    public void ATitleWordOutranksAPathWord()
+    {
+        var delete = Entry("Delete", CommandSearchGroup.Commands, "Delete", "Layer › Layer Mask");
+        var selectMask = Entry("SelectMask", CommandSearchGroup.Commands, "Select Mask");
+
+        var results = CommandSearchModel.Rank("mask", [delete, selectMask], []);
+
+        Assert.Equal(["Select Mask", "Delete"], results.Select(r => r.Entry.Title));
+    }
+
+    [Fact]
+    public void MatchedRangesComeBackSortedAndMerged()
+    {
+        Assert.Equal([R(0, 3), R(4, 3)], CommandSearchModel.Match("sat hue", "Hue/Saturation: Default", null)!.Value.Bold);
+        Assert.Equal([R(0, 6)], CommandSearchModel.Match("sat ura", "Saturation", null)!.Value.Bold);
+        Assert.Equal([R(0, 4)], CommandSearchModel.Match("zoom zo", "Zoom In", null)!.Value.Bold);
     }
 
     [Fact]
