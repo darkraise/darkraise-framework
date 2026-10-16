@@ -1,5 +1,6 @@
 // src/Darkraise.Imaging.Editor/Canvas/CanvasHostView.cs
 using System.Globalization;
+using Darkraise.Imaging.Editor.Input;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -64,7 +65,7 @@ public sealed class ZoomCapsule : Panel
         ShowBorder = true;
         ApplyPlate();
 
-        ZoomOutButton = SquareButton("Zoom out", zoomOut, icon: IconKind.Minus);
+        ZoomOutButton = SquareButton("Zoom out", CommandId.ZoomOut, zoomOut, icon: IconKind.Minus);
         _percent = new Label
         {
             Text = Format(_zoomPercent),
@@ -72,9 +73,9 @@ public sealed class ZoomCapsule : Panel
             HAlign = 1, // centred
             Width = EditorMetrics.IconButton * 2,
         };
-        ZoomInButton = SquareButton("Zoom in", zoomIn, icon: IconKind.Plus);
-        FitButton = SquareButton("Fit on screen", fit, icon: IconKind.Maximize);
-        ActualPixelsButton = SquareButton("Actual pixels", actualPixels, text: "1:1");
+        ZoomInButton = SquareButton("Zoom in", CommandId.ZoomIn, zoomIn, icon: IconKind.Plus);
+        FitButton = SquareButton("Fit on screen", CommandId.ZoomFit, fit, icon: IconKind.Maximize);
+        ActualPixelsButton = SquareButton("Actual pixels", CommandId.ZoomActual, actualPixels, text: "1:1");
 
         Add(ZoomOutButton);
         Add(_percent);
@@ -121,7 +122,7 @@ public sealed class ZoomCapsule : Panel
         CornerRadius = Tokens.RadiusMd;
     }
 
-    private static Button SquareButton(string tip, Action click, IconKind? icon = null, string text = "")
+    private static Button SquareButton(string tip, CommandId command, Action click, IconKind? icon = null, string text = "")
     {
         var button = new Button
         {
@@ -133,7 +134,7 @@ public sealed class ZoomCapsule : Panel
             Height = EditorMetrics.IconButton,
             Variant = ButtonVariant.Ghost,
         };
-        _ = new Tooltip { Target = button, Text = tip };
+        EditorTooltips.Command(button, command, tip);
         button.Click += click;
         return button;
     }

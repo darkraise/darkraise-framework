@@ -676,7 +676,7 @@ public static class LayersPanelView
         {
             var footer = new Inline { Name = FooterName, Gap = StackGap.Xs };
 
-            Button Add(IconKind icon, string tip, Action run, Func<bool> enabled)
+            Button Add(IconKind icon, string tip, CommandId? command, Action run, Func<bool> enabled)
             {
                 var button = new Button
                 {
@@ -685,14 +685,18 @@ public static class LayersPanelView
                     Size = ButtonSize.Sm,
                     Command = new RelayCommand(run),
                 };
-                _footerTooltips.Add(new Tooltip { Target = button, Text = tip });
+                _footerTooltips.Add(
+                    command is { } id
+                        ? EditorTooltips.Command(button, id, tip)
+                        : EditorTooltips.Rich(button, tip, null, "Adds an adjustment layer above the selected layer.")
+                );
                 _footerButtons.Add((button, enabled));
                 footer.Add(button);
                 return button;
             }
 
             Button Run(IconKind icon, string tip, CommandId id) =>
-                Add(icon, tip, () => actions.Invoke(id), () => actions.CanExecute(id));
+                Add(icon, tip, id, () => actions.Invoke(id), () => actions.CanExecute(id));
 
             Run(IconKind.Plus, "New Layer", CommandId.NewLayer);
             if (actions.Has(CommandId.AddLayerMaskRevealAll))
@@ -702,6 +706,7 @@ public static class LayersPanelView
                 adjustment = Add(
                     IconKind.SlidersHorizontal,
                     "New Adjustment Layer",
+                    null,
                     () =>
                     {
                         var menu = new ContextMenu();

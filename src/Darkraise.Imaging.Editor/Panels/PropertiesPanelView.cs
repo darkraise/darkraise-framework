@@ -791,7 +791,15 @@ public static class PropertiesPanelView
             var row = new Inline { Name = FooterName, Gap = StackGap.Xs };
             var actions = _footer?.Actions;
 
-            Button Add(string name, IconKind icon, string tip, Action run, Func<bool> enabled)
+            Button Add(
+                string name,
+                IconKind icon,
+                string tip,
+                CommandId? command,
+                string? description,
+                Action run,
+                Func<bool> enabled
+            )
             {
                 var button = new Button
                 {
@@ -801,7 +809,11 @@ public static class PropertiesPanelView
                     Size = ButtonSize.Sm,
                     Command = new RelayCommand(run),
                 };
-                _footerTooltips.Add(new Tooltip { Target = button, Text = tip });
+                _footerTooltips.Add(
+                    command is { } id
+                        ? EditorTooltips.Command(button, id, tip)
+                        : EditorTooltips.Rich(button, tip, null, description)
+                );
                 _footerButtons.Add((button, enabled));
                 row.Add(button);
                 return button;
@@ -812,6 +824,8 @@ public static class PropertiesPanelView
                     "ClipToBelow",
                     IconKind.CornerLeftDown,
                     "Clip to Layer Below",
+                    CommandId.ClipToBelow,
+                    null,
                     () => actions?.Invoke(CommandId.ClipToBelow),
                     () => actions is { } a && SelectedRow() is not null && a.CanExecute(CommandId.ClipToBelow)
                 );
@@ -819,15 +833,27 @@ public static class PropertiesPanelView
                 "Visibility",
                 IconKind.Eye,
                 "Visibility",
+                null,
+                "Shows or hides this adjustment's effect.",
                 ToggleSelectedVisibility,
                 () => SelectedRow() is not null
             );
-            Add("Reset", IconKind.RotateCcw, "Reset", ResetSelected, () => _model.Kind is not null);
+            Add(
+                "Reset",
+                IconKind.RotateCcw,
+                "Reset",
+                null,
+                "Puts this adjustment's values back to their defaults.",
+                ResetSelected,
+                () => _model.Kind is not null
+            );
             if (actions?.Has(CommandId.DeleteLayer) ?? true)
                 Add(
                     "Delete",
                     IconKind.Trash2,
                     "Delete Layer",
+                    CommandId.DeleteLayer,
+                    null,
                     () => actions?.Invoke(CommandId.DeleteLayer),
                     () => actions is { } a && a.CanExecute(CommandId.DeleteLayer)
                 );

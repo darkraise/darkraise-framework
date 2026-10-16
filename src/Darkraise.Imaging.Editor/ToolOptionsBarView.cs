@@ -750,6 +750,8 @@ public static class ToolOptionsBarView
             Variant = ButtonVariant.Primary,
             Command = new RelayCommand(() => invoke(CommandId.CommitDevelop)),
         };
+        EditorTooltips.Command(reset, CommandId.ResetDevelop, DevelopResetText);
+        EditorTooltips.Command(commit, CommandId.CommitDevelop, DevelopCommitText);
 
         // Develop's compare layout (spec §5.2, §6.5): the edit alone, a split, or two panes. Written straight to the
         // document because the layout is the document's own display state; no command stands behind it.

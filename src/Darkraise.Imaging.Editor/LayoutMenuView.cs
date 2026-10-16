@@ -55,7 +55,12 @@ public static class LayoutMenuView
             Height = EditorMetrics.IconButton,
             Variant = ButtonVariant.Ghost,
         };
-        _ = new Tooltip { Target = button, Text = "Panel layouts" };
+        EditorTooltips.Rich(
+            button,
+            "Panel layouts",
+            null,
+            "Switches, saves and resets panel layouts; Alt+1 to Alt+4 apply the built-ins."
+        );
         button.Click += () => BuildMenu(workspace).ShowAtControl(button);
         group.Add(button);
         return group;

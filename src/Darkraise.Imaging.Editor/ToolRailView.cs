@@ -168,6 +168,8 @@ public static class ToolRailView
         var slots = new Dictionary<string, Control>();
         var buttons = new Dictionary<string, RailButton>();
         var tooltips = new Dictionary<string, Tooltip>();
+        // Which tool each slot's tooltip names, so a variant change rebuilds it once rather than on every refresh.
+        var named = new Dictionary<string, ToolId>();
         var separators = new List<Control>();
         bool developing = false;
         StackPanel? foot = null;
@@ -225,6 +227,7 @@ public static class ToolRailView
             slots[group.Key] = button;
             buttons[group.Key] = button;
             tooltips[group.Key] = tooltip;
+            named[group.Key] = group.Primary;
         }
 
         var footColumn = new StackPanel { Gap = StackGap.Xs, Align = StackAlign.Center };
@@ -258,7 +261,7 @@ public static class ToolRailView
         if (quickMask is not null)
         {
             quickMaskButton = new RailButton { Icon = IconKind.Square, CustomIcon = EditorGlyphs.QuickMask };
-            tooltips["Q"] = new Tooltip { Target = quickMaskButton, Text = "Quick Mask (Q)" };
+            tooltips["Q"] = EditorTooltips.Command(quickMaskButton, CommandId.ToolQuickMask, "Quick Mask");
             quickMaskButton.Click += () => _ = quickMask.ToggleAsync();
             footColumn.Add(quickMaskButton);
         }
@@ -297,7 +300,12 @@ public static class ToolRailView
                     active = button;
                 button.Icon = IconFor(current);
                 button.CustomIcon = GlyphFor(current);
-                tooltips[group.Key].Text = $"{ToolNameFor(current)} ({group.Key})";
+                // A rich tooltip's content is built once, so naming another variant means building another.
+                if (named[group.Key] != current)
+                {
+                    named[group.Key] = current;
+                    tooltips[group.Key] = EditorTooltips.Tool(button, current, group.Key);
+                }
             }
             column.ActiveSlot = active;
         }
@@ -377,7 +385,7 @@ public static class ToolRailView
             CustomIcon = GlyphFor(group.Primary),
             HasVariants = group.Variants.Length > 1,
         };
-        var tooltip = new Tooltip { Target = button, Text = $"{ToolNameFor(group.Primary)} ({group.Key})" };
+        var tooltip = EditorTooltips.Tool(button, group.Primary, group.Key);
         button.Click += () => activate(group.Key);
         return (button, tooltip);
     }

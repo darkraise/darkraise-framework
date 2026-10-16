@@ -103,6 +103,7 @@ public sealed class ContextBar
                 Command = new RelayCommand(() => _ = _commands.InvokeAsync(id)),
             };
             _buttons.Add((button, id));
+            EditorTooltips.Command(button, id, action.Text.Length > 0 ? action.Text : "Deselect");
             Root.Add(button);
         }
 
@@ -116,6 +117,7 @@ public sealed class ContextBar
                 Size = ButtonSize.Sm,
             };
             MoreButton.Command = new RelayCommand(ShowMore);
+            EditorTooltips.Rich(MoreButton, "More", null, "The other Select commands.");
             Root.Add(MoreButton);
         }
     }
