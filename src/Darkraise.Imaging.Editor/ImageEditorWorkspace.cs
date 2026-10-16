@@ -59,6 +59,7 @@ public sealed class ImageEditorWorkspace : IDisposable
     private readonly QuickMaskToggle? _quickMask;
     private readonly Action _teardown;
     private readonly Action<string> _applyLayout;
+    private readonly Action _samplePaneWidth;
     private readonly DevelopCommandRegistrar? _developCommands;
     private readonly DevelopSessionCoordinator? _developSessions;
     private readonly ContextBar _contextBar;
@@ -535,7 +536,9 @@ public sealed class ImageEditorWorkspace : IDisposable
                             PresetSourceAsync,
                             (kind, preset) => presetCoordinator.CreateAsync(kind, preset),
                             OnFault: (kind, ex) =>
-                                host.ReportError($"Couldn't finish {AdjustmentCoordinator.CommandFor(kind)}: {ex.Message}")
+                                host.ReportError(
+                                    $"Couldn't finish {(AdjustmentDefaults.Tier1.Contains(kind) ? AdjustmentDefaults.NameFor(kind) : kind.ToString())}: {ex.Message}"
+                                )
                         )
                     )
                     : new Attachment(() => { });
@@ -620,6 +623,8 @@ public sealed class ImageEditorWorkspace : IDisposable
 
             void PutLayoutOnScreen(string name)
             {
+                // The outgoing layout takes the width the person dragged to before it is replaced.
+                SamplePaneWidth();
                 applyingLayout = true;
                 try
                 {
@@ -801,7 +806,12 @@ public sealed class ImageEditorWorkspace : IDisposable
             // (OpenChanged is its only event), so the shell samples Extent at the defined moments
             // PanelLayoutController's doc comment names — here on every open/close, and at teardown through
             // PanelLayoutAttachment below, which is also the shutdown path.
-            void SamplePaneWidth() => panelLayout.SetWidth(PanelRegionView.RegionId, panels.Pane.Extent);
+            // A write that changes nothing would still read as a column change and be captured into the active layout.
+            void SamplePaneWidth()
+            {
+                if (panels.Pane.Extent != SavedPaneExtent())
+                    panelLayout.SetWidth(PanelRegionView.RegionId, panels.Pane.Extent);
+            }
 
             void OnPaneOpenChanged(bool open)
             {
@@ -2269,6 +2279,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             IconStrip = iconStrip;
             Layouts = layouts;
             _applyLayout = PutLayoutOnScreen;
+            _samplePaneWidth = SamplePaneWidth;
             Tools = tools;
             _quickMask = quickMaskToggle;
             SelectionCommands = selectionCommands;
@@ -2552,6 +2563,7 @@ public sealed class ImageEditorWorkspace : IDisposable
     /// <summary>Saves the column and icon mode as they are under a new name, which becomes the active layout.</summary>
     public void SaveLayoutAs(string name)
     {
+        _samplePaneWidth();
         Layouts.SaveCurrentAs(name, ScreenMode == EditorScreenMode.PanelsAsIcons);
         RefreshAvailability();
     }
