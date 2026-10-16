@@ -101,7 +101,7 @@ public class ToolRailViewTests
         // ellipse moved the highlight while the slot went on showing a rectangle and naming the
         // rectangular marquee. Inert then, because Marquee and Lasso were placeholders; real now.
         Assert.Equal(ToolRailView.IconFor(ToolId.MarqueeEllipse), ToolRailView.IconOfSlotForTest(rail, group.Key));
-        Assert.Equal("Elliptical Marquee (M)", rail.Tooltips[group.Key].Text);
+        Assert.Equal("Elliptical Marquee (M)", EditorTooltips.For(rail.Tooltips[group.Key].Target!)!.PlainText);
     }
 
     [Fact]
@@ -115,7 +115,7 @@ public class ToolRailViewTests
         manager.Select(ToolId.MarqueeRect);
 
         Assert.Equal(ToolRailView.IconFor(ToolId.MarqueeRect), ToolRailView.IconOfSlotForTest(rail, group.Key));
-        Assert.Equal("Rectangular Marquee (M)", rail.Tooltips[group.Key].Text);
+        Assert.Equal("Rectangular Marquee (M)", EditorTooltips.For(rail.Tooltips[group.Key].Target!)!.PlainText);
     }
 
     [Fact]
@@ -131,7 +131,7 @@ public class ToolRailViewTests
         // Photoshop's behaviour: the slot remembers what it was last left on, which is also what the
         // group's own chord will select next time.
         Assert.False(ToolRailView.IsHighlightedForTest(rail, group.Key));
-        Assert.Equal("Elliptical Marquee (M)", rail.Tooltips[group.Key].Text);
+        Assert.Equal("Elliptical Marquee (M)", EditorTooltips.For(rail.Tooltips[group.Key].Target!)!.PlainText);
     }
 
     [Fact]
@@ -448,7 +448,7 @@ public class ToolRailViewTests
 
         Assert.Equal(ToolId.PolygonLasso, manager.Active.Id);
         Assert.Equal(ToolRailView.IconFor(ToolId.PolygonLasso), ToolRailView.IconOfSlotForTest(rail, "L"));
-        Assert.Equal("Polygon Lasso (L)", rail.Tooltips["L"].Text);
+        Assert.Equal("Polygon Lasso (L)", EditorTooltips.For(rail.Tooltips["L"].Target!)!.PlainText);
         Assert.True(ToolRailView.IsHighlightedForTest(rail, "L"));
     }
 
