@@ -25,3 +25,6 @@
 - 2026-10-13 `docs/superpowers/plans/2026-10-13-cross-platform-7-register-sweep-2.md` — merged into `master` at 4cffa8a7
 - 2026-10-13 `docs/superpowers/plans/2026-10-13-application-settings-default-path.md` — merged into `master` at 3fff1051
 - 2026-10-13 `docs/superpowers/plans/2026-10-13-win32ui-dialog-key-routing.md` — merged into `master` at 54f816b5
+- 2026-10-14 `docs/superpowers/plans/2026-10-13-editor-features.md` — merged into `master` at 96b60e61
+- 2026-10-14 `docs/superpowers/plans/2026-10-14-editor-visual-polish.md` — merged into `master` at f7ccbff9
+- 2026-10-16 `docs/superpowers/plans/2026-10-15-editor-redesign.md` — merged into `master` at a1bb098a
