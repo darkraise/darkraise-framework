@@ -29,6 +29,8 @@ public sealed class RecordingDrawingContext : IDrawingContext
     /// corners), the colour and, for a stroke, the thickness.</summary>
     public sealed record PathPaint(IReadOnlyList<(float X, float Y)> Points, Color Color, float Thickness, bool Filled);
 
+    public sealed record Ellipse(float X, float Y, float W, float H, Color Color, float Thickness, bool Filled);
+
     public sealed record Image(byte[] Pixels, int Width, int Height, float X, float Y, float W, float H);
 
     public List<Fill> Fills { get; } = [];
@@ -40,6 +42,10 @@ public sealed class RecordingDrawingContext : IDrawingContext
     public List<PathPaint> Paths { get; } = [];
 
     public List<Outline> Outlines { get; } = [];
+
+    public List<Outline> DashedOutlines { get; } = [];
+
+    public List<Ellipse> Ellipses { get; } = [];
 
     public List<RoundedFill> RoundedFills { get; } = [];
 
@@ -74,10 +80,14 @@ public sealed class RecordingDrawingContext : IDrawingContext
         float borderWidth = 1f
     ) { }
 
-    public void FillEllipse(float x, float y, float w, float h, Color color) { }
+    public void FillEllipse(float x, float y, float w, float h, Color color) =>
+        Ellipses.Add(new Ellipse(x, y, w, h, color, 0f, Filled: true));
 
     public void DrawRectangle(float x, float y, float w, float h, Color color, float thickness = 1f) =>
         Outlines.Add(new Outline(x, y, w, h, color, thickness));
+
+    public void DrawRectangle(float x, float y, float w, float h, Color color, float thickness, in DashStyle dash) =>
+        DashedOutlines.Add(new Outline(x, y, w, h, color, thickness));
 
     public void DrawRoundedRect(float x, float y, float w, float h, float radius, Color color, float thickness = 1f) =>
         RoundedOutlines.Add(new Outline(x, y, w, h, color, thickness));
@@ -96,7 +106,8 @@ public sealed class RecordingDrawingContext : IDrawingContext
     public void DrawLine(float x1, float y1, float x2, float y2, Color color, float thickness = 1f) =>
         Lines.Add(new Line(x1, y1, x2, y2, color, thickness));
 
-    public void DrawEllipse(float x, float y, float w, float h, Color color, float thickness = 1f) { }
+    public void DrawEllipse(float x, float y, float w, float h, Color color, float thickness = 1f) =>
+        Ellipses.Add(new Ellipse(x, y, w, h, color, thickness, Filled: false));
 
     public void DrawText(
         string text,

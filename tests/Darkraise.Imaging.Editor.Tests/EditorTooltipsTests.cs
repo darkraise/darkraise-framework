@@ -103,6 +103,7 @@ public sealed class EditorTooltipsTests
         {
             string description = EditorTooltips.DescriptionFor(tool);
             Assert.False(string.IsNullOrWhiteSpace(description), $"{tool} has no description");
+            Assert.NotEqual(tool.ToString(), description);
             Assert.DoesNotContain("colour", description, StringComparison.OrdinalIgnoreCase);
         }
     }
@@ -120,11 +121,11 @@ public sealed class EditorTooltipsTests
         var button = new Button();
         var first = EditorTooltips.Tool(button, ToolId.MarqueeRect, "M");
 
-        first.Target = null;
         EditorTooltips.Tool(button, ToolId.MarqueeEllipse, "M");
 
         Assert.Equal("Elliptical Marquee (M)", EditorTooltips.For(button)!.PlainText);
         Assert.Null(first.Target);
+        Assert.Same(button, EditorTooltips.For(button)!.Tooltip.Target);
     }
 
     [Theory]
@@ -170,8 +171,11 @@ public sealed class EditorTooltipsTests
             .Concat(ctx.Lines.Select(l => l.Color))
             .Concat(ctx.RoundedFills.Select(r => r.Color))
             .Concat(ctx.Outlines.Select(o => o.Color))
+            .Concat(ctx.Ellipses.Select(e => e.Color))
+            .Concat(ctx.DashedOutlines.Select(o => o.Color))
             .ToList();
         Assert.NotEmpty(painted);
+        Assert.Contains(tokens.Primary.Base, painted);
         Assert.All(painted, color => Assert.Contains(color, allowed));
     }
 

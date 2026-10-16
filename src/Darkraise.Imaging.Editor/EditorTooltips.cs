@@ -39,6 +39,8 @@ internal static class EditorTooltips
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(title);
+        if (Attached.TryGetValue(target, out var previous) && ReferenceEquals(previous.Tooltip.Target, target))
+            previous.Tooltip.Target = null;
         var tooltip = RichTooltip.Attach(target, title, chord, description, illustration);
         Attached.AddOrUpdate(target, new EditorTooltip(tooltip, title, chord, description, illustration is not null));
         return tooltip;
