@@ -111,6 +111,10 @@ internal static partial class ImageEditorSurfacesDemo
         private readonly bool[] _initiallyOpen;
         private readonly bool _paneInitiallyOpen;
         private bool _addedCurvesLayer;
+        private bool _addedStroke;
+        private bool _entering;
+        private bool _placeCursor;
+        private (double Size, double Hardness, double Opacity, double Flow)? _brushBaseline;
 
         public SurfacesFrame()
         {
@@ -153,18 +157,42 @@ internal static partial class ImageEditorSurfacesDemo
 
         public IReadOnlyList<string> States { get; }
 
-        public async Task EnterAsync(string state)
+        public Task EnterAsync(string state) => EnterAsync(state, placeCursor: true);
+
+        // The capture harness leaves the window unattended, so it may move the real cursor; the picker is a person's.
+        private async Task EnterAsync(string state, bool placeCursor)
+        {
+            _entering = true;
+            _placeCursor = placeCursor;
+            try
+            {
+                await EnterCoreAsync(state);
+            }
+            catch
+            {
+                RestoreKeyboard();
+                RestoreCursor();
+                throw;
+            }
+            finally
+            {
+                _entering = false;
+            }
+        }
+
+        private async Task EnterCoreAsync(string state)
         {
             await _run.Opened;
             CloseDialogs(_run.Window);
-            await ResetViewStateAsync();
             var workspace = _run.Workspace;
+            _brushBaseline ??= BrushSnapshot();
             // The Curves state's layer is taken back out, so every other state shows the sample as it opened.
             if (_addedCurvesLayer)
             {
                 _addedCurvesLayer = false;
                 await workspace.Commands.InvokeAsync(CommandId.Undo);
             }
+            await ResetViewStateAsync();
             if (!DevelopStates.Contains(state) && workspace.DevelopSessions.IsInSession)
                 await workspace.Commands.InvokeAsync(CommandId.ExitDevelop);
             RestorePanels();
@@ -270,9 +298,11 @@ internal static partial class ImageEditorSurfacesDemo
 
         private async Task EnterFromPickerAsync(string state)
         {
+            if (_entering || _savedKeys is not null)
+                return;
             try
             {
-                await EnterAsync(state);
+                await EnterAsync(state, placeCursor: false);
                 _status.Text = "";
             }
             catch (Exception ex)
@@ -309,6 +339,7 @@ internal static partial class ImageEditorSurfacesDemo
                     Press(canvas, 0.42, 0.42, MouseButton.Left);
                     Drag(canvas, 0.58, 0.58);
                     Release();
+                    _addedStroke = true;
                     for (int i = 0; i < 40 && !workspace.IsTransformLive; i++)
                     {
                         await workspace.Commands.InvokeAsync(CommandId.FreeTransform);
@@ -410,6 +441,12 @@ internal static partial class ImageEditorSurfacesDemo
             workspace.ScreenMode = EditorScreenMode.Standard;
             if (workspace.IsTransformLive)
                 workspace.EndLiveTransform();
+            if (_addedStroke)
+            {
+                _addedStroke = false;
+                await workspace.Commands.InvokeAsync(CommandId.Undo);
+            }
+            RestoreBrush();
             if (_clippingOverlay && workspace.DevelopSessions.IsInSession)
                 await workspace.Commands.InvokeAsync(CommandId.ToggleClippingOverlay);
             _clippingOverlay = false;
@@ -417,6 +454,21 @@ internal static partial class ImageEditorSurfacesDemo
                 document.CompareView = DevelopCompareView.Single;
             if (workspace.Commands.CanExecute(CommandId.Deselect))
                 await workspace.Commands.InvokeAsync(CommandId.Deselect);
+        }
+
+        private BrushOptionsViewModel? BrushOptions => _run.Workspace.Tools.OptionsFor(ToolId.Brush) as BrushOptionsViewModel;
+
+        private (double Size, double Hardness, double Opacity, double Flow)? BrushSnapshot() =>
+            BrushOptions is { } brush ? (brush.Size, brush.Hardness, brush.Opacity, brush.Flow) : null;
+
+        private void RestoreBrush()
+        {
+            if (_brushBaseline is not { } baseline || BrushOptions is not { } brush)
+                return;
+            brush.Size = baseline.Size;
+            brush.Hardness = baseline.Hardness;
+            brush.Opacity = baseline.Opacity;
+            brush.Flow = baseline.Flow;
         }
 
         private async Task EnterDevelopAsync()
@@ -497,7 +549,8 @@ internal static partial class ImageEditorSurfacesDemo
         // The window also re-reads the live cursor, so a drag is only stable with the cursor where the messages say.
         private void Send(uint message, int flags, int x, int y)
         {
-            PlaceCursor(x, y);
+            if (_placeCursor)
+                PlaceCursor(x, y);
             SendMessageW(_run.Window.Handle, message, flags, (y << 16) | (x & 0xFFFF));
         }
 
