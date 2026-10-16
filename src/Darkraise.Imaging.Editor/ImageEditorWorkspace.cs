@@ -2372,7 +2372,8 @@ public sealed class ImageEditorWorkspace : IDisposable
                 () => host.Settings.Current.RecentCommands,
                 key =>
                     host.Settings.Update(s => s with { RecentCommands = CommandSearchModel.PushRecent(s.RecentCommands, key) }),
-                canvas.TakeFocus
+                canvas.TakeFocus,
+                (title, ex) => host.ReportError($"Couldn't finish {title}: {ex.Message}")
             );
             searchOverlay.Add(commandSearch.Root);
 

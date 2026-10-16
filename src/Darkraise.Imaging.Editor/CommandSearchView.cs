@@ -33,6 +33,7 @@ public sealed class CommandSearchView
     private readonly Func<ImmutableArray<string>> _recent;
     private readonly Action<string> _remember;
     private readonly Action _returnFocus;
+    private readonly Action<string, Exception> _onFault;
     private readonly TextBox _field;
     private readonly StackPanel _list;
     private readonly List<CommandSearchRow> _rows = [];
@@ -45,13 +46,15 @@ public sealed class CommandSearchView
         Func<ImmutableArray<CommandSearchEntry>> collect,
         Func<ImmutableArray<string>> recent,
         Action<string> remember,
-        Action returnFocus
+        Action returnFocus,
+        Action<string, Exception> onFault
     )
     {
         _collect = collect;
         _recent = recent;
         _remember = remember;
         _returnFocus = returnFocus;
+        _onFault = onFault;
 
         var tokens = ThemeManager.Current;
         _field = new TextBox { Name = "command-search-field", Placeholder = "Search commands, tools and adjustments" };
@@ -225,12 +228,20 @@ public sealed class CommandSearchView
 
     private async Task RunSelectedAsync()
     {
-        if (_selected < 0 || _selected >= _results.Length)
+        if (!IsOpen || _selected < 0 || _selected >= _results.Length)
             return;
         var entry = _results[_selected].Entry;
         Close();
         _remember(entry.Key);
-        await entry.Run().ConfigureAwait(true);
+        try
+        {
+            await entry.Run().ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            // The card's call sites discard this Task, so a fault must be surfaced here or it is lost.
+            _onFault(entry.Title, ex);
+        }
     }
 }
 
