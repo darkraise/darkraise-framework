@@ -416,7 +416,7 @@ public sealed class FreeTransformController(
         {
             var a = frame[i];
             var b = frame[(i + 1) % 4];
-            dc.DrawLine((float)a.X, (float)a.Y, (float)b.X, (float)b.Y, white, 1f);
+            CanvasChrome.DrawContrastLine(dc, (float)a.X, (float)a.Y, (float)b.X, (float)b.Y);
         }
 
         const float HandleSizeDip = 7f;
