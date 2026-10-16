@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Primitives;
@@ -186,6 +187,13 @@ public sealed class ContextBarTests
         bar.ButtonFor(CommandId.Deselect)!.Command!.Execute(null);
 
         Assert.Equal([CommandId.Deselect], ran);
+    }
+
+    [Fact]
+    public void ASettingsFileWithoutTheMember_ReadsAsOn()
+    {
+        Assert.True(JsonSerializer.Deserialize<EditorSettings>("{}")!.ShowContextBar);
+        Assert.False(JsonSerializer.Deserialize<EditorSettings>("""{"ShowContextBar":false}""")!.ShowContextBar);
     }
 
     [Fact]

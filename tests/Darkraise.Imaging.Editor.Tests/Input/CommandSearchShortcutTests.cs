@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text.Json;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Win32UI.Controls;
 using Xunit;
@@ -49,18 +50,38 @@ public sealed class CommandSearchShortcutTests
     }
 
     [Fact]
-    public void RecentCommandsStartEmpty_AndAnOmittedListReadsAsEmpty()
+    public void RecentCommandsStartEmpty_AndADefaultArrayReadsAsEmpty()
     {
         var settings = new InMemoryEditorSettingsStore().Current;
         Assert.True(settings.RecentCommands.IsEmpty);
 
-        // What System.Text.Json assigns for a member the file omits.
+        // A caller that assigns a default array.
         var omitted = settings with
         {
             RecentCommands = default,
         };
         Assert.False(omitted.RecentCommands.IsDefault);
         Assert.True(omitted.RecentCommands.IsEmpty);
+    }
+
+    [Fact]
+    public void RecentCommandsLoadFromASettingsFile_AndRoundTrip()
+    {
+        var missing = JsonSerializer.Deserialize<EditorSettings>("{}")!;
+        Assert.False(missing.RecentCommands.IsDefault);
+        Assert.True(missing.RecentCommands.IsEmpty);
+
+        var original = new InMemoryEditorSettingsStore().Current with { RecentCommands = ["a", "b", "c"] };
+        var loaded = JsonSerializer.Deserialize<EditorSettings>(JsonSerializer.Serialize(original))!;
+        Assert.Equal(["a", "b", "c"], loaded.RecentCommands);
+
+        var twelve = Enumerable.Range(0, 12).Select(i => $"id{i}").ToArray();
+        var json = JsonSerializer.Serialize(
+            new Dictionary<string, string[]> { [nameof(EditorSettings.RecentCommands)] = twelve }
+        );
+        var trimmed = JsonSerializer.Deserialize<EditorSettings>(json)!;
+        Assert.Equal(EditorSettings.MaxRecentCommands, trimmed.RecentCommands.Length);
+        Assert.Equal(twelve.Take(10), trimmed.RecentCommands);
     }
 
     [Fact]
