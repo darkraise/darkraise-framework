@@ -69,8 +69,6 @@ internal static class CommandSearchModel
     /// <summary>The most results listed at once.</summary>
     public const int MaxResults = 40;
 
-    private const string NewAdjustmentPath = "Layer › New Adjustment Layer";
-
     /// <summary>The ids the editor never registers itself: a host's File, Help and diagnostics commands.</summary>
     internal static readonly ImmutableHashSet<CommandId> HostCommands =
     [
@@ -124,7 +122,7 @@ internal static class CommandSearchModel
                         $"preset:{kind}:{preset.Name}",
                         CommandSearchGroup.Adjustments,
                         $"{name}: {preset.Name}",
-                        NewAdjustmentPath,
+                        null,
                         null,
                         () => add(kind, preset)
                     )
