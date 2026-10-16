@@ -413,10 +413,13 @@ public static class ToolOptionsBarView
         // Families come from the ENGINE's DirectWrite (spec §2.1), so a name offered here is one the
         // engine will resolve the same way when it lays the text out.
         var families = fonts?.Families ?? [];
+        // The three choices go without a label, as in other type bars: their values say what they are, and the
+        // room is what lets Leading and Tracking fit beside the layout button. A tooltip still names each.
+        var tips = new List<Tooltip>();
         if (families.Count > 0)
         {
             int current = Math.Max(0, IndexOfFamily(families, text.FontFamily));
-            AddChoice(
+            var font = AddChoice(
                 root,
                 "Font",
                 families,
@@ -426,11 +429,13 @@ public static class ToolOptionsBarView
                     text.FontFamily = families[index];
                     returnFocus?.Invoke();
                 },
-                width: FontChoiceWidth
+                width: FontChoiceWidth,
+                showLabel: false
             );
+            tips.Add(new Tooltip { Target = font, Text = "Font" });
         }
 
-        AddChoice(
+        var weight = AddChoice(
             root,
             "Weight",
             [.. FontWeights.Ordered.Select(FontWeights.NameOf)],
@@ -439,10 +444,12 @@ public static class ToolOptionsBarView
             {
                 text.Weight = FontWeights.Ordered[index];
                 returnFocus?.Invoke();
-            }
+            },
+            showLabel: false
         );
+        tips.Add(new Tooltip { Target = weight, Text = "Weight" });
 
-        AddChoice(
+        var style = AddChoice(
             root,
             "Style",
             [.. StyleOrder.Select(v => v.ToString())],
@@ -451,8 +458,10 @@ public static class ToolOptionsBarView
             {
                 text.Style = StyleOrder[index];
                 returnFocus?.Invoke();
-            }
+            },
+            showLabel: false
         );
+        tips.Add(new Tooltip { Target = style, Text = "Style" });
 
         AddNumber(
             root,
@@ -526,9 +535,14 @@ public static class ToolOptionsBarView
             width: TypeMetricFieldWidth
         );
 
-        // Nothing to unsubscribe: every wire above runs from a control this strip owns into the
+        // Nothing else to unsubscribe: every wire above runs from a control this strip owns into the
         // view-model, never the other way, and the controls go with the strip on the next rebuild.
-        return new Attachment(() => { });
+        // Clearing Target unhooks each tip from its discarded combo and closes it if it is open.
+        return new Attachment(() =>
+        {
+            foreach (var tip in tips)
+                tip.Target = null;
+        });
     }
 
     private static readonly Darkraise.Imaging.Text.FontStyle[] StyleOrder =
@@ -1412,7 +1426,8 @@ public static class ToolOptionsBarView
         IReadOnlyList<string> items,
         int initial,
         Action<int> onChanged,
-        int width = StripChoiceWidth
+        int width = StripChoiceWidth,
+        bool showLabel = true
     )
     {
         var combo = new ComboBox { Width = width };
@@ -1423,7 +1438,7 @@ public static class ToolOptionsBarView
             if (index >= 0 && index < items.Count)
                 onChanged(index);
         };
-        AddLabelled(root, label, combo);
+        AddLabelled(root, label, combo, showLabel);
         return combo;
     }
 
@@ -1466,17 +1481,18 @@ public static class ToolOptionsBarView
     private static Divider NewSeparator() => new() { Orientation = Orientation.Vertical, Height = SeparatorHeight };
 
     /// <summary>The label to the LEFT of its control, on one row (v0.32, D72): the mockups' <c>.opt-group</c>.</summary>
-    private static void AddLabelled(Inline root, string label, Control control)
+    private static void AddLabelled(Inline root, string label, Control control, bool showLabel = true)
     {
         var group = new Inline { Gap = GroupGap, Name = "opt:" + label };
-        group.Add(
-            new Label
-            {
-                Text = label,
-                FontSizeKind = FontSize.Sm,
-                TextColor = ThemeColor.Muted,
-            }
-        );
+        if (showLabel)
+            group.Add(
+                new Label
+                {
+                    Text = label,
+                    FontSizeKind = FontSize.Sm,
+                    TextColor = ThemeColor.Muted,
+                }
+            );
         group.Add(control);
         root.Add(group);
     }

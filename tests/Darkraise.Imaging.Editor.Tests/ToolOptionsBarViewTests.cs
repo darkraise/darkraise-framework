@@ -961,7 +961,8 @@ public class ToolOptionsBarViewTests
             manager,
             fonts: new FakeFontCatalog("Arial", "Consolas", "Segoe UI"),
             editGradient: _ => { },
-            viewSwitch: new DocumentViewSwitch(docs, _ => { })
+            viewSwitch: new DocumentViewSwitch(docs, _ => { }),
+            trailing: LayoutButtonStandIn()
         );
         manager.Select(id);
 
@@ -970,15 +971,23 @@ public class ToolOptionsBarViewTests
         root.Layout!.Arrange(root.Children, new Rectangle(0, 0, CapturedBandWidth, root.Height), root.Padding);
         var options = (ContainerControl)StripOf(bar);
         options.Layout!.Arrange(options.Children, new Rectangle(0, 0, options.Width, options.Height), options.Padding);
-        var switcher = root.Children.Single(c => c.Name == ToolOptionsBarView.ViewSwitcherGroupName);
+        int limit = root.Children.Where(c => c != options).Min(c => c.X);
 
         foreach (var child in options.Children)
         {
             int right = options.X + child.X + child.Width;
             Assert.True(
-                right <= switcher.X,
-                $"{id}: the {child.GetType().Name} '{child.Name}' ends at {right}, the switcher starts at {switcher.X}"
+                right <= limit,
+                $"{id}: the {child.GetType().Name} '{child.Name}' ends at {right}, the layout button starts at {limit}"
             );
         }
+    }
+
+    // LayoutMenuView.BuildStripItem's footprint: it needs a whole workspace, and only its width matters here.
+    private static Inline LayoutButtonStandIn()
+    {
+        var group = new Inline { Padding = Padding.Zero with { Left = ThemeManager.Current.SpacingSm } };
+        group.Add(new Button { Width = EditorMetrics.IconButton, Height = EditorMetrics.IconButton });
+        return group;
     }
 }
