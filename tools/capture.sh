@@ -8,11 +8,11 @@
 #   tools/capture.sh --all                       every page (slow)
 #   tools/capture.sh --no-build Card             demo was built already
 #   tools/capture.sh --state dialog-ImageSize "Image Editor: Surfaces"   some states of a page with states
-# Options: --preset default|glass|scifi[,..]  --mode dark|light[,..]  --radius <Radius>  --out DIR  --settle <ms>  --state <s>[,..]  --size <w>x<h>
+# Options: --preset default|glass|scifi[,..]  --mode dark|light[,..]  --surface <SurfacePalette>  --radius <Radius>  --out DIR  --settle <ms>  --state <s>[,..]  --size <w>x<h>
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-PRESETS="default"; MODES="dark"; RADIUS=""; OUT=""; NOBUILD=""; PAGES=(); ALL=""; SETTLE=""; STATES=""; SIZE=""
+PRESETS="default"; MODES="dark"; RADIUS=""; OUT=""; NOBUILD=""; PAGES=(); ALL=""; SETTLE=""; STATES=""; SIZE=""; SURFACE=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --preset) PRESETS="$2"; shift 2 ;;
@@ -22,6 +22,7 @@ while [ $# -gt 0 ]; do
     --settle) SETTLE="$2"; shift 2 ;;
     --state) STATES="$2"; shift 2 ;;
     --size) SIZE="$2"; shift 2 ;;
+    --surface) SURFACE="$2"; shift 2 ;;
     --no-build) NOBUILD=1; shift ;;
     --all) ALL=1; shift ;;
     -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
@@ -43,7 +44,7 @@ if [ ${#PAGES[@]} -gt 0 ]; then PAGE_CSV=$(IFS=,; printf '%s' "${PAGES[*]}"); fi
 START=$(date +%s)
 DRUI_CAPTURE_DIR="$(winpath "$OUT")" DRUI_CAPTURE_PRESETS="$PRESETS" DRUI_CAPTURE_MODES="$MODES" \
 DRUI_CAPTURE_PAGES="$PAGE_CSV" DRUI_RADIUS="$RADIUS" DRUI_CAPTURE_SETTLE_MS="$SETTLE" \
-DRUI_CAPTURE_STATES="$STATES" DRUI_WINDOW_SIZE="$SIZE" \
+DRUI_CAPTURE_STATES="$STATES" DRUI_WINDOW_SIZE="$SIZE" DRUI_CAPTURE_SURFACE="$SURFACE" \
   timeout 300 dotnet run --project "$DEMO_PROJ" --no-build >"$RUN_DIR/capture-run.log" 2>&1
 RC=$?
 kill_spawned_since 'Darkraise.Win32UIDemo' "$START"
