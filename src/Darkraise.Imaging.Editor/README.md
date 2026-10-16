@@ -156,7 +156,7 @@ and `EditorMenus.Refresh` re-reads enabled state, checks and the Layer Mask labe
 | Layer [`LayersPanel`] | New Layer, New Adjustment Layer ▸ [`AdjustmentLayers`], Duplicate Layer, Delete Layer · Clip to Layer Below [`LayerClipping`] · Transform ▸ [`LayerTransform`] · Layer Mask ▸ [`LayerMasks`] · Group Layers, Ungroup Layers [`LayerGroups`], Merge Down, Merge Visible, Flatten Image · Rasterize Layer [`LayerMerging`] |
 | Select [any selection flag] | All, Deselect, Reselect, Inverse · Edit in Quick Mask Mode [`QuickMask`] |
 | View | Zoom In, Zoom Out, Fit on Screen, Actual Pixels · Extras [any selection flag], Rulers [`Rulers`], Guides [`Guides`], Grid [`Grid`] |
-| Panels (`EditorMenus.PanelsMenuText`) | Histogram, Layers [`LayersPanel`], History [`HistoryPanel`], Color [`ColorPanel`], Properties, Adjustments [`AdjustmentLayers`] |
+| Panels (`EditorMenus.PanelsMenuText`) | Histogram [`LayersPanel`], Layers [`LayersPanel`], History [`HistoryPanel`], Color [`ColorPanel`], Properties, Adjustments [`AdjustmentLayers`] |
 
 A baseline session gets Edit, Image and View. Edit ▸ Preferences… is built with the `Preferences` flag and is
 enabled once the host registers `CommandId.Preferences` on the workspace; without the flag that registration is
@@ -232,7 +232,7 @@ missing value as empty.
 
 | Record | Member | Default |
 |---|---|---|
-| `EditorSettings` | `Layouts`, `ActiveLayout` | the four built-ins; `"Painting"` |
+| `EditorSettings` | `Layouts`, `ActiveLayout` | empty (the four built-ins come from `LayoutLibrary`); `"Painting"` |
 | `EditorSettings` | `LayerThumbnailSize` | `LayerThumbnailSize.Medium` |
 | `EditorSettings` | `ShowContextBar` | true |
 | `EditorSettings` | `RecentCommands` | empty, at most ten |
