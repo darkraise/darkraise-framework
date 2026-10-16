@@ -227,12 +227,14 @@ public sealed class CurveEditorControlTests
     }
 
     [Fact]
-    public void WithoutAxisBars_TheMappingIsTheWholeControl()
+    public void WithoutAxisBars_TheMappingIsTheControlInsetByThePointReach()
     {
         var control = new CurveEditorControl { Width = 200, Height = 200 };
+        int reach = CurveEditorControl.PointReach;
+        int last = 200 - reach - 1;
 
-        Assert.Equal((0, 199), control.ToPixel(new PointD(0, 0)));
-        Assert.Equal((199, 0), control.ToPixel(new PointD(1, 1)));
+        Assert.Equal((reach, last), control.ToPixel(new PointD(0, 0)));
+        Assert.Equal((last, reach), control.ToPixel(new PointD(1, 1)));
     }
 
     [Fact]
@@ -344,7 +346,8 @@ public sealed class CurveEditorControlAxisBarTests
 {
     public CurveEditorControlAxisBarTests() => ThemeInitializer.Initialize();
 
-    private static int Band => EditorMetrics.CurveAxisBar + ThemeManager.Current.SpacingXs;
+    private static int Band =>
+        Math.Max(CurveEditorControl.PointReach, EditorMetrics.CurveAxisBar + ThemeManager.Current.SpacingXs);
 
     [Fact]
     public void WithAxisBars_ThePlotSitsRightOfAndAboveTheBars()
@@ -356,11 +359,46 @@ public sealed class CurveEditorControlAxisBarTests
             AxisBars = true,
         };
 
-        Assert.Equal((Band, 199 - Band), control.ToPixel(new PointD(0, 0)));
-        Assert.Equal((199, 0), control.ToPixel(new PointD(1, 1)));
-        var middle = control.ToPlot(Band + ((199 - Band) / 2), (199 - Band) / 2);
+        int reach = CurveEditorControl.PointReach;
+        int right = 200 - reach - 1;
+        int bottom = 200 - Band - 1;
+
+        Assert.Equal((Band, bottom), control.ToPixel(new PointD(0, 0)));
+        Assert.Equal((right, reach), control.ToPixel(new PointD(1, 1)));
+        var middle = control.ToPlot((Band + right) / 2, (reach + bottom) / 2);
         Assert.Equal(0.5, middle.X, precision: 2);
         Assert.Equal(0.5, middle.Y, precision: 2);
+    }
+
+    [Theory]
+    [InlineData(false, 0.0)]
+    [InlineData(false, 1.0)]
+    [InlineData(true, 0.0)]
+    [InlineData(true, 1.0)]
+    public void AnEndPointHeldAndSelected_PaintsWhollyInsideTheControl(bool axisBars, double end)
+    {
+        var control = new CurveEditorControl
+        {
+            Model = new CurvesEditorState(),
+            Width = 200,
+            Height = 200,
+            AxisBars = axisBars,
+        };
+        var (x, y) = control.ToPixel(new PointD(end, end));
+        control.MouseDownForTest(MouseButton.Left, x, y);
+        var ctx = new RecordingDrawingContext();
+
+        control.PaintForTest(ctx, new Rectangle(0, 0, 200, 200));
+
+        Assert.NotEmpty(ctx.Ellipses);
+        foreach (var e in ctx.Ellipses)
+        {
+            float half = e.Thickness / 2;
+            Assert.True(
+                e.X - half >= 0 && e.Y - half >= 0 && e.X + e.W + half <= 200 && e.Y + e.H + half <= 200,
+                $"the ellipse at ({e.X}, {e.Y}) size {e.W} reaches outside the 200 x 200 control"
+            );
+        }
     }
 
     [Fact]
