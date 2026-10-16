@@ -203,7 +203,7 @@ public sealed class FreeTransformControllerTests
     }
 
     [Fact]
-    public void ADragThatGrabbedNoHandleSendsNothing()
+    public void ADragFarOutsideTheFrameSendsNothing()
     {
         var (controller, port, _) = New();
         controller.Begin();
@@ -211,8 +211,61 @@ public sealed class FreeTransformControllerTests
         controller.PointerDown(At(400, 400));
         controller.PointerMove(At(450, 450));
 
-        // Dragging inside or far outside the bounds is not a transform: only the handles are.
         Assert.Empty(Assert.Single(port.Handles).Matrices);
+    }
+
+    [Fact]
+    public void DraggingInsideTheFrameMovesTheLayer()
+    {
+        var (controller, port, _) = New(bounds: new RectD(0, 0, 100, 50));
+        controller.Begin();
+
+        controller.PointerDown(At(40, 20));
+        controller.PointerMove(At(70, 10));
+
+        Assert.Equal(Matrix3x2D.Translation(30, -10), Assert.Single(port.Handles).Matrices[^1]);
+        Assert.Equal(new PointD(30, -10), controller.Frame.TopLeft);
+    }
+
+    [Fact]
+    public void AMoveAddsToAnEarlierScale()
+    {
+        var (controller, port, _) = New(bounds: new RectD(0, 0, 100, 50));
+        controller.Begin();
+        controller.PointerDown(At(100, 50));
+        controller.PointerMove(At(200, 100));
+        controller.PointerUp(At(200, 100));
+
+        controller.PointerDown(At(100, 50));
+        controller.PointerMove(At(110, 70));
+        controller.PointerUp(At(110, 70));
+
+        // The doubling about the origin, then the whole frame shifted by (10, 20).
+        var total = Assert.Single(port.Handles).Matrices[^1];
+        Assert.Equal(2.0, total.M11, 6);
+        Assert.Equal(2.0, total.M22, 6);
+        Assert.Equal(10.0, total.Tx, 6);
+        Assert.Equal(20.0, total.Ty, 6);
+        Assert.Equal(0, port.Handles[0].Commits);
+    }
+
+    [Fact]
+    public void AnInsideDragOnAQuadShiftsEveryCorner()
+    {
+        var (controller, port, _) = New(bounds: new RectD(0, 0, 100, 50));
+        controller.Begin();
+        controller.PointerDown(At(100, 0, KeyModifiers.Ctrl));
+        controller.PointerMove(At(120, 0, KeyModifiers.Ctrl));
+        controller.PointerUp(At(120, 0));
+
+        controller.PointerDown(At(50, 25));
+        controller.PointerMove(At(55, 40));
+
+        var corners = Assert.Single(port.Handles).Corners[^1];
+        Assert.Equal(new PointD(5, 15), corners.TopLeft);
+        Assert.Equal(new PointD(125, 15), corners.TopRight);
+        Assert.Equal(new PointD(105, 65), corners.BottomRight);
+        Assert.Equal(new PointD(5, 65), corners.BottomLeft);
     }
 
     [Fact]
@@ -545,20 +598,22 @@ public sealed class FreeTransformControllerTests
     }
 
     [Fact]
-    public void TheNextGrabFindsNothingWhereTheHandleUsedToBe()
+    public void TheNextGrabFindsNoHandleWhereTheHandleUsedToBe()
     {
         var (controller, port, _) = New(bounds: new RectD(0, 0, 100, 50));
         controller.Begin();
         controller.PointerDown(At(50, 50));
         controller.PointerMove(At(50, 100));
         controller.PointerUp(At(50, 100));
-        int sent = Assert.Single(port.Handles).Matrices.Count;
 
-        // (50, 50) is where the bottom handle started, and is now inside the frame, away from every handle.
+        // (50, 50) is where the bottom handle started, and is now inside the frame, away from every
+        // handle: the drag moves the frame rather than scaling it again.
         controller.PointerDown(At(50, 50));
         controller.PointerMove(At(50, 80));
 
-        Assert.Equal(sent, port.Handles[0].Matrices.Count);
+        var total = Assert.Single(port.Handles).Matrices[^1];
+        Assert.Equal(2.0, total.M22, 6);
+        Assert.Equal(30.0, total.Ty, 6);
     }
 
     [Fact]

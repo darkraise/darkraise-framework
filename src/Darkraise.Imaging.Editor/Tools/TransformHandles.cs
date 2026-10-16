@@ -318,6 +318,21 @@ public static class TransformHandles
     public static QuadD AffineDrag(in QuadD grabbed, TransformHandleId handle, PointD from, PointD to, KeyModifiers modifiers) =>
         Apply(MatrixFor(BoundsOf(grabbed), handle, from, to, modifiers), grabbed);
 
+    /// <summary>Whether <paramref name="point"/> lies inside <paramref name="quad"/>, by the even-odd crossing rule.</summary>
+    public static bool Contains(in QuadD quad, PointD point)
+    {
+        Span<PointD> corners = [quad.TopLeft, quad.TopRight, quad.BottomRight, quad.BottomLeft];
+        bool inside = false;
+        for (int i = 0, j = corners.Length - 1; i < corners.Length; j = i++)
+        {
+            var a = corners[i];
+            var b = corners[j];
+            if ((a.Y > point.Y) != (b.Y > point.Y) && point.X < ((b.X - a.X) * (point.Y - a.Y) / (b.Y - a.Y)) + a.X)
+                inside = !inside;
+        }
+        return inside;
+    }
+
     public static bool IsCorner(TransformHandleId handle) =>
         handle
             is TransformHandleId.TopLeft

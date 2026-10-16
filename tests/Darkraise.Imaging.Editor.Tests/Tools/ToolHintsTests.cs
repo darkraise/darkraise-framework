@@ -105,7 +105,7 @@ public sealed class ToolHintsTests
     }
 
     [Theory]
-    [InlineData(KeyModifiers.None, "Drag a handle to scale. Ctrl distorts, Alt scales from the center.")]
+    [InlineData(KeyModifiers.None, "Drag a handle to scale, or inside to move. Ctrl distorts, Alt scales from the center.")]
     [InlineData(KeyModifiers.Ctrl, "Drag a corner to distort, or an edge to skew.")]
     [InlineData(KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Shift, "Drag a corner to set the perspective.")]
     [InlineData(KeyModifiers.Alt, "Drag a handle to scale from the center.")]
