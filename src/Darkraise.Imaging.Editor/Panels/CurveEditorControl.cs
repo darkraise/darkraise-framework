@@ -27,6 +27,16 @@ internal sealed class CurveEditorControl : Control
     // small enough that two points a few pixels apart can still be told apart.
     private const int HitRadiusPixels = 8;
 
+    private const float PointRadius = 4f;
+    private const float DraggedPointRadius = 6f;
+    private const float SelectionRingGap = 2f;
+    private const float SelectionRingThickness = 1.5f;
+
+    // The plot's corners are where the end points live, so the plot stands this far in from every edge
+    // the control does not otherwise pad: a held, selected end point's ring would be cut at the edge.
+    internal static readonly int PointReach = (int)
+        MathF.Ceiling(DraggedPointRadius + SelectionRingGap + (SelectionRingThickness / 2));
+
     public CurveEditorControl()
     {
         Cursor = CursorType.Hand;
@@ -239,15 +249,19 @@ internal sealed class CurveEditorControl : Control
     }
 
     /// <summary>
-    /// Where the plot sits inside <paramref name="area"/>: all of it, or, with <see cref="AxisBars"/>, what is left
-    /// right of the output bar and above the input bar.
+    /// Where the plot sits inside <paramref name="area"/>: inset by <see cref="PointReach"/> on every side, or, with
+    /// <see cref="AxisBars"/>, what is left right of the output bar and above the input bar, still inset at the top
+    /// and the right.
     /// </summary>
     private Rectangle PlotRect(Rectangle area)
     {
-        if (!_axisBars)
-            return area;
-        int band = EditorMetrics.CurveAxisBar + Tokens.SpacingXs;
-        return new Rectangle(area.X + band, area.Y, Math.Max(1, area.Width - band), Math.Max(1, area.Height - band));
+        int band = _axisBars ? Math.Max(PointReach, EditorMetrics.CurveAxisBar + Tokens.SpacingXs) : PointReach;
+        return new Rectangle(
+            area.X + band,
+            area.Y + PointReach,
+            Math.Max(1, area.Width - band - PointReach),
+            Math.Max(1, area.Height - band - PointReach)
+        );
     }
 
     private CurvePointId? FindNearestPoint(int x, int y)
@@ -498,18 +512,23 @@ internal sealed class CurveEditorControl : Control
 
     private void PaintPoints(IDrawingContext ctx, Rectangle area, IReadOnlyList<(CurvePointId Id, PointD Position)> points)
     {
-        const float radius = 4f;
-        const float draggedRadius = 6f;
         foreach (var (id, position) in points)
         {
             var (px, py) = ToPixel(position);
-            float r = id == _draggedPointId ? draggedRadius : radius;
+            float r = id == _draggedPointId ? DraggedPointRadius : PointRadius;
             float x = area.X + px - r;
             float y = area.Y + py - r;
             ctx.FillEllipse(x, y, r * 2, r * 2, Tokens.Primary.Base);
             ctx.DrawEllipse(x, y, r * 2, r * 2, Tokens.Border, thickness: 1f);
             if (id == _selectedPoint)
-                ctx.DrawEllipse(x - 2, y - 2, (r * 2) + 4, (r * 2) + 4, Tokens.Foreground, thickness: 1.5f);
+                ctx.DrawEllipse(
+                    x - SelectionRingGap,
+                    y - SelectionRingGap,
+                    (r + SelectionRingGap) * 2,
+                    (r + SelectionRingGap) * 2,
+                    Tokens.Foreground,
+                    thickness: SelectionRingThickness
+                );
         }
     }
 }
