@@ -322,6 +322,28 @@ public sealed class CompareLayoutTests
         Assert.Empty(tool.Ups);
     }
 
+    [Fact]
+    public async Task TheSecondClickOfADoubleClickOnTheSplitDivider_NeverReachesTheTool()
+    {
+        var surface = new FakeDocumentSurface();
+        using var canvas = NewCanvas();
+        await using var workspace = NewWorkspace(surface);
+        canvas.Workspace = workspace;
+        using var capture = NewCapture(canvas);
+        canvas.CompareCapture = capture;
+        workspace.CompareView = DevelopCompareView.Split;
+        var tool = new PointerLog();
+        canvas.ActiveTool = tool;
+
+        canvas.HandleMouseDown(MouseButton.Left, 400, 300);
+        canvas.HandleMouseUp(MouseButton.Left, 400, 300);
+        canvas.HandleMouseDoubleClick(MouseButton.Left, 400, 300);
+        canvas.HandleMouseUp(MouseButton.Left, 400, 300);
+
+        Assert.Empty(tool.Downs);
+        Assert.Empty(tool.Ups);
+    }
+
     [Theory]
     [InlineData(-50, 0.0)]
     [InlineData(900, 1.0)]
