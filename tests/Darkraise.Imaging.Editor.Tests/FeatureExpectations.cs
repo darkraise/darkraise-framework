@@ -186,6 +186,7 @@ internal static class FeatureExpectations
             EditorFeatures.Eraser => [CommandId.ToolEraser],
             EditorFeatures.Eyedropper => [CommandId.ToolEyedropper],
             EditorFeatures.Fill => [CommandId.Fill],
+            EditorFeatures.ContentAwareFill => [CommandId.ContentAwareFill],
             EditorFeatures.ColorPanel => [CommandId.TogglePanelColor],
             EditorFeatures.Marquee => [CommandId.ToolMarquee],
             EditorFeatures.Lasso => [CommandId.ToolLasso],

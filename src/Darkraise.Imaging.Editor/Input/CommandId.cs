@@ -61,6 +61,12 @@ public enum CommandId
 
     /// <summary>Edit ▸ Fill… (FR-SEL-01). New in v0.16, alongside the paint bucket.</summary>
     Fill,
+
+    /// <summary>
+    /// The context bar's Content-Aware Fill (spec §7.6): the Fill dialog's content-aware choice over the selection,
+    /// without the dialog. An id of its own because the bar binds an id and <see cref="Fill"/> opens the dialog.
+    /// </summary>
+    ContentAwareFill,
     FreeTransform,
 
     /// <summary>Edit ▸ Distort (FR-XFRM-06): corners move independently.</summary>

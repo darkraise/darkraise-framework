@@ -150,6 +150,7 @@ internal static class EditorFeatureMap
             or CommandId.FlipLayerVertical => features.HasFlag(EditorFeatures.LayerTransform),
 
             CommandId.Fill => features.HasFlag(EditorFeatures.Fill),
+            CommandId.ContentAwareFill => features.HasFlag(EditorFeatures.ContentAwareFill),
             CommandId.TogglePanelColor => features.HasFlag(EditorFeatures.ColorPanel),
             CommandId.FreeTransform => features.HasFlag(EditorFeatures.FreeTransform),
             CommandId.Distort or CommandId.Perspective => features.HasFlag(EditorFeatures.DistortPerspective),
