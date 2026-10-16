@@ -1,0 +1,74 @@
+using Darkraise.Git.Execution;
+
+namespace Darkraise.Tests.Git;
+
+public sealed class GitTestEnvironmentTests
+{
+    [Fact]
+    public async Task CommitFileAsync_returns_the_new_head_with_the_isolated_identity()
+    {
+        using var environment = new GitTestEnvironment();
+        var repository = await environment.InitRepositoryAsync("repo");
+
+        var sha = await environment.CommitFileAsync(repository, "docs/readme.md", "hello", "first");
+
+        Assert.Matches("^[0-9a-f]{40}$", sha);
+        Assert.Equal("Darkraise Test", await environment.GitAsync(repository, "log", "-1", "--format=%an"));
+        Assert.Equal("main", await environment.GitAsync(repository, "branch", "--show-current"));
+    }
+
+    [Fact]
+    public async Task GitAsync_throws_with_the_error_text()
+    {
+        using var environment = new GitTestEnvironment();
+        var repository = await environment.InitRepositoryAsync("repo");
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            environment.GitAsync(repository, "rev-parse", "--verify", "no-such-ref")
+        );
+
+        Assert.Contains("fatal: Needed a single revision", error.Message);
+    }
+
+    [Fact]
+    public async Task The_owner_global_config_is_not_read()
+    {
+        using var environment = new GitTestEnvironment();
+        var repository = await environment.InitRepositoryAsync("repo");
+
+        var result = await environment.Runner.RunAsync(
+            new GitInvocation(repository, ["config", "--global", "--get", "user.name"])
+        );
+
+        Assert.Equal(1, result.ExitCode);
+    }
+
+    [Fact]
+    public async Task WriteExecutableScript_writes_a_hook_git_runs()
+    {
+        using var environment = new GitTestEnvironment();
+        var repository = await environment.InitRepositoryAsync("repo");
+        var marker = Path.Combine(environment.Root, "hook-ran");
+        // CRLF on purpose: the helper must write LF, or sh looks for an interpreter named "sh\r".
+        GitTestEnvironment.WriteExecutableScript(
+            Path.Combine(repository, ".git", "hooks", "pre-commit"),
+            $"#!/bin/sh\r\necho ran > '{marker.Replace('\\', '/')}'\r\n"
+        );
+
+        await environment.CommitFileAsync(repository, "a.txt", "a", "first");
+
+        Assert.True(File.Exists(marker), "git did not run the pre-commit hook");
+    }
+
+    [Fact]
+    public async Task Dispose_removes_the_root_including_read_only_objects()
+    {
+        var environment = new GitTestEnvironment();
+        var repository = await environment.InitRepositoryAsync("repo");
+        await environment.CommitFileAsync(repository, "a.txt", "a", "first");
+
+        environment.Dispose();
+
+        Assert.False(Directory.Exists(environment.Root));
+    }
+}
