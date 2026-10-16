@@ -1,0 +1,185 @@
+using Darkraise.Git.Execution;
+
+namespace Darkraise.Tests.Git;
+
+public sealed class GitEnvironmentTests
+{
+    private static Dictionary<string, string?> Inherited() =>
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["PATH"] = @"C:\tools",
+            ["GIT_DIR"] = @"C:\elsewhere\.git",
+            ["GIT_WORK_TREE"] = @"C:\elsewhere",
+            ["GIT_INDEX_FILE"] = "index.other",
+            ["GIT_NAMESPACE"] = "ns",
+            ["GIT_OBJECT_DIRECTORY"] = @"C:\objects",
+            ["GIT_ALTERNATE_OBJECT_DIRECTORIES"] = @"C:\alt",
+            ["GIT_COMMON_DIR"] = @"C:\common",
+            ["LANGUAGE"] = "vi",
+            ["GIT_OPTIONAL_LOCKS"] = "1",
+        };
+
+    [Fact]
+    public void Apply_removes_repository_overrides_and_keeps_everything_else()
+    {
+        var environment = Inherited();
+
+        GitEnvironment.Apply(environment, new GitRunnerOptions(), isRead: true, "op-1");
+
+        foreach (
+            var name in new[]
+            {
+                "GIT_DIR",
+                "GIT_WORK_TREE",
+                "GIT_INDEX_FILE",
+                "GIT_NAMESPACE",
+                "GIT_OBJECT_DIRECTORY",
+                "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+                "GIT_COMMON_DIR",
+                "LANGUAGE",
+            }
+        )
+            Assert.False(environment.ContainsKey(name), name);
+        Assert.Equal(@"C:\tools", environment["PATH"]);
+    }
+
+    [Fact]
+    public void Apply_sets_the_baseline_variables()
+    {
+        var environment = Inherited();
+
+        GitEnvironment.Apply(environment, new GitRunnerOptions(), isRead: true, "op-1");
+
+        Assert.Equal("C.UTF-8", environment["LC_ALL"]);
+        Assert.Equal("0", environment["GIT_TERMINAL_PROMPT"]);
+        Assert.Equal("true", environment["GIT_EDITOR"]);
+        Assert.Equal("true", environment["GIT_SEQUENCE_EDITOR"]);
+        Assert.Equal("op-1", environment[GitEnvironment.OperationIdVariable]);
+    }
+
+    [Fact]
+    public void Reads_disable_optional_locks_and_writes_keep_the_inherited_value()
+    {
+        var read = Inherited();
+        var write = Inherited();
+        var writeWithoutValue = Inherited();
+        writeWithoutValue.Remove("GIT_OPTIONAL_LOCKS");
+
+        GitEnvironment.Apply(read, new GitRunnerOptions(), isRead: true, "op-1");
+        GitEnvironment.Apply(write, new GitRunnerOptions(), isRead: false, "op-2");
+        GitEnvironment.Apply(writeWithoutValue, new GitRunnerOptions(), isRead: false, "op-3");
+
+        Assert.Equal("0", read["GIT_OPTIONAL_LOCKS"]);
+        Assert.Equal("1", write["GIT_OPTIONAL_LOCKS"]);
+        Assert.False(writeWithoutValue.ContainsKey("GIT_OPTIONAL_LOCKS"));
+    }
+
+    [Fact]
+    public void Askpass_variables_are_set_only_when_configured()
+    {
+        var plain = Inherited();
+        var bridged = Inherited();
+        var options = new GitRunnerOptions { AskpassExecutable = @"C:\Apps\Host.exe", AskpassPipeName = "pipe-123" };
+
+        GitEnvironment.Apply(plain, new GitRunnerOptions(), isRead: true, "op-1");
+        GitEnvironment.Apply(bridged, options, isRead: true, "op-2");
+
+        Assert.False(plain.ContainsKey("GIT_ASKPASS"));
+        Assert.False(plain.ContainsKey("SSH_ASKPASS"));
+        Assert.Equal(@"C:\Apps\Host.exe", bridged["GIT_ASKPASS"]);
+        Assert.Equal(@"C:\Apps\Host.exe", bridged["SSH_ASKPASS"]);
+        Assert.Equal("force", bridged["SSH_ASKPASS_REQUIRE"]);
+        Assert.Equal("1", bridged["DISPLAY"]);
+        Assert.Equal("pipe-123", bridged[GitEnvironment.AskpassPipeVariable]);
+    }
+
+    [Fact]
+    public void Isolation_points_config_and_identity_at_the_test_home()
+    {
+        var environment = Inherited();
+        var options = new GitRunnerOptions { Isolation = new GitIsolation(@"C:\temp\home") };
+
+        GitEnvironment.Apply(environment, options, isRead: false, "op-1");
+
+        Assert.Equal(@"C:\temp\home", environment["HOME"]);
+        Assert.Equal(Path.Combine(@"C:\temp\home", ".gitconfig"), environment["GIT_CONFIG_GLOBAL"]);
+        Assert.Equal("1", environment["GIT_CONFIG_NOSYSTEM"]);
+        Assert.Equal("Darkraise Test", environment["GIT_AUTHOR_NAME"]);
+        Assert.Equal("test@darkraise.invalid", environment["GIT_AUTHOR_EMAIL"]);
+        Assert.Equal("Darkraise Test", environment["GIT_COMMITTER_NAME"]);
+        Assert.Equal("test@darkraise.invalid", environment["GIT_COMMITTER_EMAIL"]);
+    }
+
+    [Fact]
+    public void BuildArguments_prefixes_the_baseline_flags_for_reads()
+    {
+        var arguments = GitEnvironment.BuildArguments(["status"], isRead: true, isolation: null);
+
+        Assert.Equal(
+            new[]
+            {
+                "--no-pager",
+                "-c",
+                "core.quotepath=off",
+                "-c",
+                "color.ui=never",
+                "-c",
+                "i18n.logOutputEncoding=utf-8",
+                "status",
+            },
+            arguments
+        );
+    }
+
+    [Fact]
+    public void BuildArguments_disables_auto_gc_for_writes()
+    {
+        var arguments = GitEnvironment.BuildArguments(["commit"], isRead: false, isolation: null);
+
+        Assert.Equal(
+            new[]
+            {
+                "--no-pager",
+                "-c",
+                "core.quotepath=off",
+                "-c",
+                "color.ui=never",
+                "-c",
+                "i18n.logOutputEncoding=utf-8",
+                "-c",
+                "gc.auto=0",
+                "commit",
+            },
+            arguments
+        );
+    }
+
+    [Fact]
+    public void BuildArguments_adds_isolation_config_before_the_command()
+    {
+        var arguments = GitEnvironment.BuildArguments(["init"], isRead: true, new GitIsolation(@"C:\temp\home"));
+
+        Assert.Equal(
+            new[]
+            {
+                "--no-pager",
+                "-c",
+                "core.quotepath=off",
+                "-c",
+                "color.ui=never",
+                "-c",
+                "i18n.logOutputEncoding=utf-8",
+                "-c",
+                "core.autocrlf=false",
+                "-c",
+                "commit.gpgsign=false",
+                "-c",
+                "init.defaultBranch=main",
+                "-c",
+                "protocol.file.allow=always",
+                "init",
+            },
+            arguments
+        );
+    }
+}
