@@ -17,7 +17,7 @@ internal static class CropFrameOverlay
     internal static void Paint(IDrawingContext dc, RectD canvas, RectD frame)
     {
         DrawDim(dc, canvas, frame);
-        dc.DrawRectangle((float)frame.X, (float)frame.Y, (float)frame.Width, (float)frame.Height, new Color(255, 255, 255), 1f);
+        CanvasChrome.DrawContrastRect(dc, (float)frame.X, (float)frame.Y, (float)frame.Width, (float)frame.Height);
         DrawThirds(dc, frame);
         foreach (var centre in TransformHandles.Positions(frame).Values)
         {

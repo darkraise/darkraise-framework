@@ -299,6 +299,28 @@ public sealed class FreeTransformControllerTests
     }
 
     [Fact]
+    public void EachFrameEdgeIsBackedByADarkStrokeUnderItsWhiteLine()
+    {
+        var (controller, _, _) = New(bounds: new RectD(0, 0, 100, 50));
+        controller.Begin();
+        var dc = new RecordingDrawingContext();
+
+        controller.PaintOverlay(dc, new CanvasViewState(1.0, new PointD(0, 0)), 1.0);
+
+        // A lone white line vanishes over a light picture; the dark backing keeps it visible on any one.
+        Assert.Equal(8, dc.Lines.Count);
+        for (int edge = 0; edge < 4; edge++)
+        {
+            var backing = dc.Lines[edge * 2];
+            var line = dc.Lines[(edge * 2) + 1];
+            Assert.Equal((backing.X1, backing.Y1, backing.X2, backing.Y2), (line.X1, line.Y1, line.X2, line.Y2));
+            Assert.Equal(CanvasChrome.Backing, backing.Color);
+            Assert.True(backing.Thickness > line.Thickness);
+            Assert.Equal(new Win32UI.Graphics.Color(255, 255, 255), line.Color);
+        }
+    }
+
+    [Fact]
     public void ThereIsNoChromeWhenNoTransformIsLive()
     {
         var (controller, _, _) = New();
