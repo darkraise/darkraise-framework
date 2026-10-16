@@ -48,6 +48,12 @@ public sealed record EditorSettings(
     /// </summary>
     [JsonConverter(typeof(LenientEnumConverter<LayerThumbnailSize>))]
     public LayerThumbnailSize LayerThumbnailSize { get; init; } = LayerThumbnailSize.Medium;
+
+    /// <summary>
+    /// Whether the context bar floats under a selection (spec §7.6). On by default; a settings file written before
+    /// the member existed omits it and reads as on.
+    /// </summary>
+    public bool ShowContextBar { get; init; } = true;
 }
 
 /// <summary>Where the editor's settings live. The host owns the file; the editor only projects into it.</summary>
