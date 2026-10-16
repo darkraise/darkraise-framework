@@ -1090,6 +1090,11 @@ public sealed class ImageEditorWorkspace : IDisposable
                 )
                 {
                     AllowQuadChords = features.HasFlag(EditorFeatures.DistortPerspective),
+                    GetLengthUnits = () =>
+                        new LengthUnits(
+                            host.Settings.Current.View.RulerUnits,
+                            documents.Active?.Surface.Ppi ?? LengthUnits.DefaultPpi
+                        ),
                 }
                 : null;
 

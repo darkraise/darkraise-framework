@@ -377,6 +377,17 @@ public sealed class TransformHandlesTests
     }
 
     [Fact]
+    public void ContainsIsTrueInsideTheTransformedFrameOnly()
+    {
+        var quad = TransformHandles.Apply(Matrix3x2D.Rotation(Math.PI / 4, new PointD(50, 50)), Square());
+
+        Assert.True(TransformHandles.Contains(quad, new PointD(50, 50)));
+        // The square's own corner, which the eighth turn has swung outside the frame.
+        Assert.False(TransformHandles.Contains(quad, new PointD(2, 2)));
+        Assert.False(TransformHandles.Contains(quad, new PointD(300, 50)));
+    }
+
+    [Fact]
     public void DistortMovesOneCornerAlone()
     {
         var moved = TransformHandles.Distort(Square(), TransformHandleId.TopRight, new PointD(20, -10));

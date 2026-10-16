@@ -173,4 +173,24 @@ public sealed class ToolReadoutTests
         double degrees = double.Parse(row.Value.TrimEnd('°'), CultureInfo.InvariantCulture);
         Assert.Equal(90.0, Math.Abs(degrees), 1);
     }
+
+    [Fact]
+    public void MovingAFreeTransformReadsTheOffsetInTheRulerUnit()
+    {
+        var port = new FakeTransformPort { SourceBounds = new RectD(0, 0, 100, 50) };
+        var controller = new FreeTransformController(() => port, () => new LayerId(1), () => new FakeSelectionPort(), null)
+        {
+            GetLengthUnits = () => new LengthUnits(RulerUnit.Inches, 100),
+        };
+        controller.Begin();
+
+        controller.PointerDown(At(40, 20));
+        Assert.Null(controller.Readout);
+        controller.PointerMove(At(90, 10));
+
+        AssertRows(controller.Readout, ("X", "0.50 in"), ("Y", "-0.10 in"));
+
+        controller.PointerUp(At(90, 10));
+        Assert.Null(controller.Readout);
+    }
 }
