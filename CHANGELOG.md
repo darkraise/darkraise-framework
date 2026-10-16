@@ -120,7 +120,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `Slider.ShowOriginNotch` marks `FillOrigin`. `Collapsible.HeaderSummary`, `HeaderSummaryContent` and
   `CollapsibleHeaderStyle.Caps` (`HeaderStyle`). `RichTooltip.Attach`: a plain `Tooltip` with a title, a shortcut
   chip, a line of description and an optional illustration. `Control.WantsShiftTabKey` (default `WantsTabKey`).
-  Each has a Win32UI Demo entry.
+  Each except `WantsShiftTabKey` has a Win32UI Demo entry.
+- `Darkraise.Win32UI`: `ScrubField.IsPlain` (`ScrubFieldBuilder.Plain()`): the field reads as plain text at rest, with
+  a border on hover and its box while scrubbing, editing or showing an error. `TreeView` drag hooks for a subclass:
+  the protected `IsDraggingNodes`, `DraggedNodes`, `PendingDrop`, `PointerPosition`, `RowBounds` and `RowContentBounds`,
+  and the virtual `PaintDropIndicator`.
+- `Darkraise.Imaging`: `CompositeThumbnail.RenderCompositeThumbnailAsync(this Document, maxSize, ct)`: the flattened
+  document fitted inside a size, box-averaged as it goes. `DevelopThumbnailRenderer`: develop thumbnails of a document
+  from one cached, downsampled copy of its source.
 - `Darkraise.Imaging`: `DevelopParameters.DisabledSections` (`DevelopSections`): a develop section switched off is
   skipped and keeps its values; omitted from `.dfp` while nothing is off. `ClippingLimits`, `ClippingStats.From` and
   `ClippingMask.Compute`: clipped fractions and a per-pixel clipping mask over 8-bit frames.
