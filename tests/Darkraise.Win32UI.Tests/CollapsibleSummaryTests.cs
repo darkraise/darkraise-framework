@@ -1,4 +1,5 @@
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -143,6 +144,33 @@ public class CollapsibleSummaryTests
 
         pane.IsOpen = false;
         Assert.True(swatch.Visible);
+    }
+
+    [Fact]
+    public void APressOnAChildOfTheSummaryContent_ReachesTheHeader_AndReplacingTheContentClearsTheFlag()
+    {
+        var host = new Panel();
+        var pane = new Collapsible { Title = "Color", IsOpen = false };
+        var summary = new Panel();
+        var swatch = new Panel();
+        summary.Add(swatch);
+        pane.HeaderSummaryContent = summary;
+        host.Add(pane);
+        host.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(host);
+
+        host.Width = pane.Width = 300;
+        host.Height = pane.Height = Header;
+        summary.X = 200;
+        summary.Y = 4;
+        summary.Width = summary.Height = 20;
+        swatch.Width = swatch.Height = 20;
+
+        Assert.Same(pane, HitTestEngine.HitTest(host, 210, 10));
+
+        pane.HeaderSummaryContent = new Probe(10, 10);
+
+        Assert.False(summary.IsHitTestTransparent);
     }
 
     [Fact]

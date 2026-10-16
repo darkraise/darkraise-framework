@@ -67,7 +67,7 @@ public partial class TreeView
         if (RowBounds(node, contentArea) is not { } row)
             return null;
         int x = NodeContentX(node);
-        return new Rectangle(row.X + x, row.Y, row.Width - x - 4, row.Height);
+        return new Rectangle(row.X + x, row.Y, Math.Max(0, row.Width - x - 4), row.Height);
     }
 
     /// <summary>
