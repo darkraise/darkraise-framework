@@ -8,9 +8,12 @@ namespace Darkraise.Imaging.Selections;
 
 // doc 04 §Marching-ants pipeline (FR-SEL-06). Marching squares at the 50%-coverage threshold
 // (v >= 128) over the selection mask, clipped to the viewport inflated by a margin, emitting
-// document-space polylines. The contour crosses each cell edge at a FIXED half-pixel midpoint
-// (doc 04 prescribes no value interpolation), so every vertex lands on an integer/half-integer
-// grid and the result is bit-for-bit deterministic. Cross-tile and cross-cell stitching is
+// document-space polylines. Each sample stands for the pixel block it was read from, so a cell's
+// corners sit at block centres and the contour crosses each cell edge on the block boundary
+// (doc 04 prescribes no value interpolation). A contour that turns inside a cell runs through the
+// cell's centre, a block corner, instead of cutting across it: the outline follows pixel edges, so
+// a rectangle keeps square corners and nothing sits half a pixel off the selection when zoomed in.
+// Every vertex lands on the block grid and the result is bit-for-bit deterministic. Cross-tile and cross-cell stitching is
 // implicit: a crossing point is keyed by the integer grid-edge it lies on, so the two cells that
 // share that edge resolve to the same node regardless of tile boundaries. Uniform tiles are never
 // leased for pixels (their coverage is read via TryGetUniform) so a large flat selection touches no
@@ -120,7 +123,17 @@ public static class SelectionOutlineExtractor
                 {
                     int u = EdgeNode(segs[s], cx, cy, scale, half, baseCol, baseRow, map, nodes);
                     int v = EdgeNode(segs[s + 1], cx, cy, scale, half, baseCol, baseRow, map, nodes);
-                    edges.Add((u, v));
+                    if (IsHorizontalEdge(segs[s]) == IsHorizontalEdge(segs[s + 1]))
+                    {
+                        edges.Add((u, v));
+                        continue;
+                    }
+                    // Never keyed: a saddle's two turns both pass the centre, and sharing one node there
+                    // would give it degree 4, which the trace cannot walk.
+                    int corner = nodes.Count;
+                    nodes.Add(new Vector2((cx + 1) * scale, (cy + 1) * scale));
+                    edges.Add((u, corner));
+                    edges.Add((corner, v));
                 }
             }
         }
@@ -139,11 +152,13 @@ public static class SelectionOutlineExtractor
     ) =>
         edge switch
         {
-            0 => Node(cx, cy, 0, (cx * scale) + half, cy * scale, baseCol, baseRow, map, nodes), // T
-            1 => Node(cx + 1, cy, 1, (cx + 1) * scale, (cy * scale) + half, baseCol, baseRow, map, nodes), // R
-            2 => Node(cx, cy + 1, 0, (cx * scale) + half, (cy + 1) * scale, baseCol, baseRow, map, nodes), // B
-            _ => Node(cx, cy, 1, cx * scale, (cy * scale) + half, baseCol, baseRow, map, nodes), // L
+            0 => Node(cx, cy, 0, (cx + 1) * scale, (cy * scale) + half, baseCol, baseRow, map, nodes), // T
+            1 => Node(cx + 1, cy, 1, ((cx + 1) * scale) + half, (cy + 1) * scale, baseCol, baseRow, map, nodes), // R
+            2 => Node(cx, cy + 1, 0, (cx + 1) * scale, ((cy + 1) * scale) + half, baseCol, baseRow, map, nodes), // B
+            _ => Node(cx, cy, 1, (cx * scale) + half, (cy + 1) * scale, baseCol, baseRow, map, nodes), // L
         };
+
+    private static bool IsHorizontalEdge(int edge) => edge is 0 or 2;
 
     // A crossing point is identified by the integer grid edge it lies on (column, row, orientation),
     // rebased to the clip origin so the packed key stays small. Keying on grid-edge identity — never

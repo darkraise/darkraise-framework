@@ -142,9 +142,10 @@ public sealed class OutlineExtractorTests
         Assert.True(outline.IsTruncated); // budget tripped => coarser fallback flagged
         Assert.True(Vertices(outline) <= 100_000, $"returned {Vertices(outline)} vertices");
 
-        // Starting one level coarser is under budget: not flagged, and no more vertices than the
-        // truncated result (which fell back to at least this coarse a level).
-        var coarser = SelectionOutlineExtractor.Extract(rev, view, level: 1);
+        // Starting two levels coarser is under budget (the speckle's corner vertices count too, so one
+        // level is not enough): not flagged, and no more vertices than the truncated result, which fell
+        // back to at least this coarse a level.
+        var coarser = SelectionOutlineExtractor.Extract(rev, view, level: 2);
         Assert.False(coarser.IsTruncated);
         Assert.True(Vertices(coarser) <= Vertices(outline));
     }
@@ -192,14 +193,56 @@ public sealed class OutlineExtractorTests
 
         var pl = Assert.Single(outline.Polylines);
         Assert.True(pl.IsClosed);
-        // Marching squares bevels each corner by half a pixel, so a full-canvas rectangle collapses to
-        // 8 vertices after collinear merge — four long edges plus four short corner cuts.
-        Assert.True(pl.Points.Length <= 8, $"{pl.Points.Length} vertices");
+        Assert.Equal(4, pl.Points.Length);
         var (minX, minY, maxX, maxY) = Bounds(pl.Points.Span);
-        Assert.Equal(-0.5f, minX);
-        Assert.Equal(-0.5f, minY);
-        Assert.Equal(199.5f, maxX);
-        Assert.Equal(199.5f, maxY);
+        Assert.Equal(0f, minX);
+        Assert.Equal(0f, minY);
+        Assert.Equal(200f, maxX);
+        Assert.Equal(200f, maxY);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void Extract_RectSelection_RunsAlongItsPixelEdgesWithSquareCorners(int level)
+    {
+        // A zoomed-in canvas shows a bevelled corner as a rounded one, and a contour through pixel
+        // centres as ants half a pixel off the selection.
+        var store = Store();
+        var canvas = new SizeI(200, 200);
+        var sel = Rect(canvas, new RectD(10, 10, 30, 20), store);
+
+        var outline = SelectionOutlineExtractor.Extract(Revision(sel, canvas, 1), new RectI(0, 0, 200, 200), level);
+
+        var pl = Assert.Single(outline.Polylines);
+        Assert.True(pl.IsClosed);
+        Assert.Equal(
+            new HashSet<Vector2> { new(10, 10), new(40, 10), new(40, 30), new(10, 30) },
+            new HashSet<Vector2>(pl.Points.ToArray())
+        );
+    }
+
+    [Fact]
+    public void Extract_Disc_IsAStaircaseOfPixelEdges()
+    {
+        var store = Store();
+        var canvas = new SizeI(200, 200);
+        var sel = Disc(canvas, new RectD(50, 50, 100, 100), store);
+
+        var outline = SelectionOutlineExtractor.Extract(Revision(sel, canvas, 1), new RectI(0, 0, 200, 200), level: 0);
+
+        foreach (var pl in outline.Polylines)
+        {
+            var pts = pl.Points.Span;
+            for (int i = 0; i < pts.Length; i++)
+            {
+                var a = pts[i];
+                var b = pts[(i + 1) % pts.Length];
+                Assert.True(a.X == b.X || a.Y == b.Y, $"diagonal segment {a} -> {b}");
+                Assert.Equal(MathF.Round(a.X), a.X);
+                Assert.Equal(MathF.Round(a.Y), a.Y);
+            }
+        }
     }
 
     // --- Document delivery: suppression + cache-key regression --------------------------------
@@ -358,7 +401,7 @@ public sealed class OutlineExtractorTests
         var inside = new bool[size.Width * size.Height];
         for (int y = 0; y < size.Height; y++)
         for (int x = 0; x < size.Width; x++)
-            if (PointInPolylines(polys, x, y))
+            if (PointInPolylines(polys, x + 0.5, y + 0.5))
                 inside[(y * size.Width) + x] = true;
         return inside;
     }
