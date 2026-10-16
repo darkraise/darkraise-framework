@@ -1,0 +1,255 @@
+using System.Diagnostics;
+using System.Text;
+using Darkraise.Git.Execution;
+
+namespace Darkraise.Tests.Git;
+
+public sealed class GitRunnerTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "darkraise-git-tests", Guid.NewGuid().ToString("N"));
+    private readonly GitRunner _runner;
+
+    public GitRunnerTests()
+    {
+        var home = Path.Combine(_root, "home");
+        Directory.CreateDirectory(home);
+        File.WriteAllText(Path.Combine(home, ".gitconfig"), string.Empty);
+        var git =
+            GitExecutable.ResolveAsync().GetAwaiter().GetResult()
+            ?? throw new InvalidOperationException("git 2.40+ is required to run these tests.");
+        _runner = new GitRunner(git, new GitRunnerOptions { Isolation = new GitIsolation(home) });
+    }
+
+    private async Task<string> NewRepositoryAsync()
+    {
+        var path = Path.Combine(_root, "repo");
+        Directory.CreateDirectory(path);
+        var init = await _runner.RunAsync(new GitInvocation(path, ["init", "-q"]) { IsRead = false });
+        Assert.True(init.Success, init.StandardError);
+        return path;
+    }
+
+    [Fact]
+    public async Task RunAsync_captures_standard_output_and_the_full_argument_list()
+    {
+        var result = await _runner.RunAsync(new GitInvocation(_root, ["version"]));
+
+        Assert.True(result.Success, result.StandardError);
+        Assert.StartsWith("git version", result.OutputText);
+        Assert.Equal("--no-pager", result.Arguments[0]);
+        Assert.Equal("version", result.Arguments[^1]);
+    }
+
+    [Fact]
+    public async Task RunAsync_feeds_standard_input()
+    {
+        var invocation = new GitInvocation(_root, ["hash-object", "--stdin"]) { StandardInput = "hello\n"u8.ToArray() };
+
+        var result = await _runner.RunAsync(invocation);
+
+        Assert.True(result.Success, result.StandardError);
+        Assert.Equal("ce013625030ba8dba906f756967f9e9ca394464a", result.OutputText.Trim());
+    }
+
+    [Fact]
+    public async Task RunAsync_returns_output_bytes_unchanged()
+    {
+        var repository = await NewRepositoryAsync();
+        byte[] content = [0x00, 0xFF, 0x0D, 0x0A, 0x41, 0x0A];
+
+        var write = await _runner.RunAsync(
+            new GitInvocation(repository, ["hash-object", "-w", "--stdin"]) { IsRead = false, StandardInput = content }
+        );
+        Assert.True(write.Success, write.StandardError);
+        var read = await _runner.RunAsync(new GitInvocation(repository, ["cat-file", "blob", write.OutputText.Trim()]));
+
+        Assert.True(read.Success, read.StandardError);
+        Assert.Equal(content, read.StandardOutput);
+    }
+
+    [Fact]
+    public async Task Errors_are_reported_in_english()
+    {
+        var plain = Path.Combine(_root, "plain");
+        Directory.CreateDirectory(plain);
+
+        var result = await _runner.RunAsync(new GitInvocation(plain, ["rev-parse", "--git-dir"]));
+
+        Assert.False(result.Success);
+        Assert.Contains("not a git repository", result.StandardError);
+    }
+
+    [Fact]
+    public async Task The_editor_is_disabled()
+    {
+        var repository = await NewRepositoryAsync();
+
+        var result = await _runner.RunAsync(new GitInvocation(repository, ["var", "GIT_EDITOR"]));
+
+        Assert.Equal("true", result.OutputText.Trim());
+    }
+
+    // git's sh prints "ready", then loops on one-second sleeps with stdout and stderr open until it is killed;
+    // Completion cannot finish while sh lives, so a fast Completion proves the kill by parent id reached it.
+    // A sleep in flight outlives the kill by at most a second: on Windows MSYS2 orphans each exec'd program,
+    // which only the Job Object reaches (WindowsJobRunnerTests proves that with a 30-second orphan).
+    private static GitInvocation SlowAlias(string repository) =>
+        new(repository, ["-c", "alias.slow=!echo ready; while :; do sleep 1; done", "slow"]);
+
+    private static async Task WaitForReadyAsync(GitProcess process)
+    {
+        var reader = new StreamReader(process.StandardOutput, Encoding.UTF8);
+        Assert.Equal("ready", await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(10)));
+    }
+
+    [Fact]
+    public async Task Cancellation_kills_the_whole_process_tree()
+    {
+        var repository = await NewRepositoryAsync();
+        using var cancellation = new CancellationTokenSource();
+        await using var process = _runner.Start(SlowAlias(repository), cancellation.Token);
+        await WaitForReadyAsync(process);
+        var stopwatch = Stopwatch.StartNew();
+
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => process.Completion.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(10), $"took {stopwatch.Elapsed}");
+    }
+
+    [Fact]
+    public async Task Disposing_a_started_process_stops_its_tree()
+    {
+        var repository = await NewRepositoryAsync();
+        var process = _runner.Start(SlowAlias(repository));
+        try
+        {
+            await WaitForReadyAsync(process);
+            var stopwatch = Stopwatch.StartNew();
+
+            await process.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+
+            Assert.True(process.Completion.IsCompleted);
+            Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(10), $"took {stopwatch.Elapsed}");
+        }
+        finally
+        {
+            // Second disposal is a no-op on success; on an assertion failure it still tears the tree down.
+            await process.DisposeAsync();
+        }
+    }
+
+    private sealed class ThrowingProgress : IProgress<GitProgress>
+    {
+        public void Report(GitProgress value) => throw new InvalidOperationException("observer failed");
+    }
+
+    [Fact]
+    public async Task A_throwing_progress_observer_does_not_stall_git()
+    {
+        var repository = await NewRepositoryAsync();
+        // ~100 KB of progress lines: far more than a pipe buffer, so git blocks if stderr stops draining.
+        var invocation = new GitInvocation(
+            repository,
+            [
+                "-c",
+                "alias.noisy=!i=0; while [ $i -lt 3000 ]; do echo \"Receiving objects:  50% ($i/3000)\" >&2; i=$((i+1)); done",
+                "noisy",
+            ]
+        )
+        {
+            Progress = new ThrowingProgress(),
+        };
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            _runner.RunAsync(invocation).WaitAsync(TimeSpan.FromSeconds(30))
+        );
+
+        Assert.Equal("observer failed", error.Message);
+    }
+
+    private sealed class RecordingContainment : IGitProcessContainment
+    {
+        public int Contained;
+        public int Terminated;
+        public int Disposed;
+
+        public IGitProcessScope Contain(Process process)
+        {
+            Interlocked.Increment(ref Contained);
+            return new Scope(this);
+        }
+
+        private sealed class Scope(RecordingContainment owner) : IGitProcessScope
+        {
+            public void Terminate() => Interlocked.Increment(ref owner.Terminated);
+
+            public void Dispose() => Interlocked.Increment(ref owner.Disposed);
+        }
+    }
+
+    [Fact]
+    public async Task A_host_containment_holds_the_process_hears_cancellation_and_is_released()
+    {
+        var repository = await NewRepositoryAsync();
+        var containment = new RecordingContainment();
+        var runner = new GitRunner(
+            _runner.Git,
+            new GitRunnerOptions { Isolation = _runner.Options.Isolation, Containment = containment }
+        );
+        using var cancellation = new CancellationTokenSource();
+
+        await using (var process = runner.Start(SlowAlias(repository), cancellation.Token))
+        {
+            await WaitForReadyAsync(process);
+            cancellation.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => process.Completion.WaitAsync(TimeSpan.FromSeconds(10)));
+        }
+
+        Assert.Equal(1, containment.Contained);
+        Assert.True(containment.Terminated >= 1);
+        Assert.Equal(1, containment.Disposed);
+    }
+
+    private sealed class ThrowingContainment : IGitProcessContainment
+    {
+        public IGitProcessScope Contain(Process process) => throw new InvalidOperationException("containment failed");
+    }
+
+    [Fact]
+    public async Task A_containment_that_throws_fails_the_start()
+    {
+        var repository = await NewRepositoryAsync();
+        var runner = new GitRunner(
+            _runner.Git,
+            new GitRunnerOptions { Isolation = _runner.Options.Isolation, Containment = new ThrowingContainment() }
+        );
+
+        var error = Assert.Throws<InvalidOperationException>(() => runner.Start(SlowAlias(repository)));
+
+        Assert.Equal("containment failed", error.Message);
+    }
+
+    [Fact]
+    public async Task Start_streams_standard_output()
+    {
+        await using var process = _runner.Start(new GitInvocation(_root, ["version"]));
+        using var reader = new StreamReader(process.StandardOutput, Encoding.UTF8);
+
+        var text = await reader.ReadToEndAsync();
+        var result = await process.Completion;
+
+        Assert.True(result.Success, result.StandardError);
+        Assert.StartsWith("git version", text);
+        Assert.Empty(result.StandardOutput);
+    }
+
+    public void Dispose()
+    {
+        if (!Directory.Exists(_root))
+            return;
+        foreach (var file in Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories))
+            File.SetAttributes(file, FileAttributes.Normal);
+        Directory.Delete(_root, recursive: true);
+    }
+}
