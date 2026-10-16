@@ -54,13 +54,12 @@ internal sealed partial class CaptureHarness
                 StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
             ),
         ];
-        _surface = Enum.TryParse<SurfacePalette>(
-            Environment.GetEnvironmentVariable("DRUI_CAPTURE_SURFACE"),
-            true,
-            out var palette
-        )
-            ? palette
-            : null;
+        _surface =
+            Enum.TryParse<SurfacePalette>(Environment.GetEnvironmentVariable("DRUI_CAPTURE_SURFACE"), true, out var palette)
+            && Enum.IsDefined(palette)
+            && palette != SurfacePalette.Custom
+                ? palette
+                : null;
         _surfaceAtStart = ThemeManager.Surface;
         _settleMs =
             int.TryParse(Environment.GetEnvironmentVariable("DRUI_CAPTURE_SETTLE_MS"), out int settle) && settle > 0
