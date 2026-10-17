@@ -77,8 +77,59 @@ public sealed class CommandSearchView
             Width = EditorMetrics.SearchWidth,
             Visible = false,
         };
-        Root.Add(_field);
+        Root.Add(BuildHeader(tokens));
         Root.Add(_list);
+        Root.Add(BuildFooter());
+    }
+
+    private Panel BuildHeader(ThemeTokens tokens)
+    {
+        var dock = new DockLayout();
+        var header = new Panel { Layout = dock };
+        var glyph = new Icon
+        {
+            Kind = IconKind.Search,
+            IconSize = EditorMetrics.Glyph,
+            Color = ThemeColor.Muted,
+            IsHitTestVisible = false,
+            Margin = new Margin(tokens.SpacingSm, 0, tokens.SpacingXs, 0),
+        };
+        header.Add(glyph);
+        dock.SetDockPosition(glyph, DockPosition.Left);
+        header.Add(_field);
+        dock.SetDockPosition(_field, DockPosition.Fill);
+        return header;
+    }
+
+    private static Inline BuildFooter()
+    {
+        var tokens = ThemeManager.Current;
+        var footer = new Inline { Gap = StackGap.Xs, Margin = new Margin(tokens.SpacingSm, tokens.SpacingXs, 0, 0) };
+        AddHint(footer, ["↑", "↓"], "move", 0);
+        AddHint(footer, ["Enter"], "run", tokens.SpacingSm);
+        AddHint(footer, ["Esc"], "close", tokens.SpacingSm);
+        return footer;
+    }
+
+    private static void AddHint(Inline footer, string[] keys, string verb, int leadingGap)
+    {
+        for (int i = 0; i < keys.Length; i++)
+            footer.Add(
+                new Kbd
+                {
+                    Text = keys[i],
+                    Size = Kbd.KbdSize.Sm,
+                    Margin = new Margin(i == 0 ? leadingGap : 0, 0, 0, 0),
+                }
+            );
+        footer.Add(
+            new Label
+            {
+                Text = verb,
+                TextColor = ThemeColor.Muted,
+                FontSizeKind = FontSize.Caption,
+            }
+        );
     }
 
     /// <summary>The card, for the workspace to add to the canvas overlay and place.</summary>
@@ -251,6 +302,9 @@ public sealed class CommandSearchView
 /// <summary>One result: its title with the matched letters bold, its menu path in the subtle ink, its chord at the right.</summary>
 internal sealed class CommandSearchRow : Control
 {
+    private const byte SelectedFillAlpha = 0x33;
+    private const int PathLinePadding = 2;
+
     private bool _isSelected;
 
     public CommandSearchRow(CommandSearchResult result)
@@ -273,8 +327,13 @@ internal sealed class CommandSearchRow : Control
         }
     }
 
+    internal void PaintForTest(IDrawingContext ctx, Rectangle area) => OnPaintContent(ctx, area);
+
     public override Size MeasureOverride(Size available) =>
-        new(available.Width is > 0 and < int.MaxValue ? available.Width : EditorMetrics.SearchWidth, Tokens.ControlHeight);
+        new(
+            available.Width is > 0 and < int.MaxValue ? available.Width : EditorMetrics.SearchWidth,
+            Result.Entry.Path is null ? Tokens.ControlHeight : Tokens.CellLg
+        );
 
     protected override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
@@ -286,7 +345,7 @@ internal sealed class CommandSearchRow : Control
                 contentArea.Width,
                 contentArea.Height,
                 tokens.RadiusSm,
-                tokens.Surface3
+                tokens.Primary.Base.WithAlpha(SelectedFillAlpha)
             );
 
         float inset = tokens.SpacingSm;
@@ -309,24 +368,48 @@ internal sealed class CommandSearchRow : Control
         }
 
         float x = contentArea.X + inset;
+        var titleArea = contentArea;
+        if (Result.Entry.Path is { } path)
+        {
+            int line = (contentArea.Height - 2 * PathLinePadding) / 2;
+            titleArea = new Rectangle(contentArea.X, contentArea.Y + PathLinePadding, contentArea.Width, line);
+            DrawRun(
+                ctx,
+                path,
+                x,
+                right,
+                new Rectangle(contentArea.X, titleArea.Y + line, contentArea.Width, line),
+                bold: false,
+                tokens.ForegroundSubtle,
+                tokens.FontSizeSm
+            );
+        }
         string title = Result.Entry.Title;
         int cursor = 0;
         foreach (var range in Result.Bold)
         {
-            x = DrawRun(ctx, title[cursor..range.Start], x, right, contentArea, bold: false, tokens.Foreground);
-            x = DrawRun(ctx, title.Substring(range.Start, range.Length), x, right, contentArea, bold: true, tokens.Foreground);
+            x = DrawRun(ctx, title[cursor..range.Start], x, right, titleArea, bold: false, tokens.Foreground);
+            x = DrawRun(ctx, title.Substring(range.Start, range.Length), x, right, titleArea, bold: true, tokens.Foreground);
             cursor = range.Start + range.Length;
         }
-        x = DrawRun(ctx, title[cursor..], x, right, contentArea, bold: false, tokens.Foreground);
-        if (Result.Entry.Path is { } path)
-            DrawRun(ctx, "  " + path, x, right, contentArea, bold: false, tokens.ForegroundSubtle);
+        DrawRun(ctx, title[cursor..], x, right, titleArea, bold: false, tokens.Foreground);
     }
 
-    private static float DrawRun(IDrawingContext ctx, string text, float x, float right, Rectangle area, bool bold, Color color)
+    private static float DrawRun(
+        IDrawingContext ctx,
+        string text,
+        float x,
+        float right,
+        Rectangle area,
+        bool bold,
+        Color color,
+        float? size = null
+    )
     {
         if (text.Length == 0 || x >= right)
             return x;
         var tokens = Tokens;
+        float fontSize = size ?? tokens.FontSizeMd;
         int weight = bold ? tokens.FontWeightBold : tokens.FontWeightNormal;
         ThemeRenderer.DrawText(
             ctx,
@@ -336,11 +419,11 @@ internal sealed class CommandSearchRow : Control
             area.Y,
             right - x,
             area.Height,
-            fontSize: tokens.FontSizeMd,
+            fontSize: fontSize,
             fontWeight: weight,
             vAlign: 1,
             trim: true
         );
-        return x + ThemeRenderer.MeasureText(ctx, text, tokens.FontSizeMd, weight).Width;
+        return x + ThemeRenderer.MeasureText(ctx, text, fontSize, weight).Width;
     }
 }
