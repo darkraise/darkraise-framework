@@ -762,8 +762,8 @@ public abstract partial class Control : IDisposable
     /// <summary>Per-control transition engine, created on first animated style change.</summary>
     internal TransitionEngine? BoxTransition { get; private set; }
 
-    /// <summary>The cached box style used by the renderer. Returns the transition's current value when animating.</summary>
-    internal BoxStyle CurrentBoxStyle
+    /// <summary>The style this control rests at: the last one built, which a running transition is heading for.</summary>
+    private BoxStyle RestingBoxStyle
     {
         get
         {
@@ -772,9 +772,12 @@ public abstract partial class Control : IDisposable
                 _currentBoxStyle = BuildBoxStyle();
                 _boxStyleInitialized = true;
             }
-            return BoxTransition is { IsAnimating: true } ? BoxTransition.Current : _currentBoxStyle;
+            return _currentBoxStyle;
         }
     }
+
+    /// <summary>The cached box style used by the renderer. Returns the transition's current value when animating.</summary>
+    internal BoxStyle CurrentBoxStyle => BoxTransition is { IsAnimating: true } ? BoxTransition.Current : RestingBoxStyle;
 
     /// <summary>
     /// Declare visual properties based on current state.
@@ -889,6 +892,21 @@ public abstract partial class Control : IDisposable
         if (_cornerRadiusOverride is { } r)
             s = s with { Radius = new CornerRadius(r) };
         return s;
+    }
+
+    /// <summary>
+    /// <paramref name="content"/> plus this control's <see cref="Padding"/> and the border the renderer insets
+    /// <see cref="OnPaintContent"/> by, for a control that sizes itself from its content. The border comes from the
+    /// resting style, consumer overrides included, rounded up per edge as <c>VisualTreeRenderer.ComputeContentArea</c>
+    /// rounds it, so the measured box always holds the content box the renderer paints into and a running transition
+    /// never changes the measure. <c>InflateByBoxInsets(Size.Empty)</c> is the insets alone.
+    /// </summary>
+    protected Size InflateByBoxInsets(Size content)
+    {
+        var border = RestingBoxStyle.EffectiveBorderThickness;
+        int horizontal = (int)MathF.Ceiling(border.Left) + (int)MathF.Ceiling(border.Right) + Padding.Horizontal;
+        int vertical = (int)MathF.Ceiling(border.Top) + (int)MathF.Ceiling(border.Bottom) + Padding.Vertical;
+        return new Size(MarginMath.Add(content.Width, horizontal), MarginMath.Add(content.Height, vertical));
     }
 
     /// <summary>
