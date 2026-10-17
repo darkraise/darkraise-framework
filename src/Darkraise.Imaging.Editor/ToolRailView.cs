@@ -189,7 +189,7 @@ public static class ToolRailView
             var list = new StackPanel { Gap = StackGap.None };
             foreach (var variant in group.Variants)
             {
-                var row = new VariantRow(variant, group.Key);
+                var row = new VariantRow(variant, group.Key, variant == tools.CurrentInGroup(group.Key));
                 row.Click += () =>
                 {
                     flyout.IsOpen = false;
@@ -460,6 +460,9 @@ public static class ToolRailView
 
     internal static IReadOnlyList<(ToolId Tool, string Name, string Chord)> FlyoutRowsForTest(Popover flyout) =>
         [.. ((Panel)flyout.Content!).Children.OfType<VariantRow>().Select(r => (r.Tool, r.ToolName, r.Chord))];
+
+    internal static IReadOnlyList<ToolId> FlyoutCurrentRowsForTest(Popover flyout) =>
+        [.. ((Panel)flyout.Content!).Children.OfType<VariantRow>().Where(r => r.IsCurrent).Select(r => r.Tool)];
 
     internal static CustomIconPainter? FlyoutGlyphForTest(Popover flyout, ToolId tool) =>
         ((Panel)flyout.Content!).Children.OfType<VariantRow>().Single(r => r.Tool == tool).Glyph;
@@ -768,9 +771,10 @@ public static class ToolRailView
     /// parts are display only.</summary>
     private sealed class VariantRow : Panel
     {
-        public VariantRow(ToolId tool, string chord)
+        public VariantRow(ToolId tool, string chord, bool isCurrent)
         {
             Tool = tool;
+            IsCurrent = isCurrent;
             ToolName = ToolNameFor(tool);
             Chord = chord;
             var dock = new DockLayout();
@@ -796,6 +800,7 @@ public static class ToolRailView
             var name = new Label
             {
                 Text = ToolName,
+                TextColor = isCurrent ? ThemeColor.Primary : ThemeColor.Default,
                 VAlign = 1,
                 IsHitTestVisible = false,
             };
@@ -814,6 +819,8 @@ public static class ToolRailView
         public string Chord { get; }
 
         public CustomIconPainter? Glyph { get; }
+
+        public bool IsCurrent { get; }
 
         protected override BoxStyle ComputeBoxStyle() =>
             base.ComputeBoxStyle() with

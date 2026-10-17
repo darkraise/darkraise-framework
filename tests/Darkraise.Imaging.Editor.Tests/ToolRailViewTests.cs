@@ -398,6 +398,29 @@ public class ToolRailViewTests
         Assert.Equal(expected, ToolRailView.FlyoutRowsForTest(flyout));
     }
 
+    [Fact]
+    public void TheFlyout_MarksOnlyTheSlotsCurrentVariant()
+    {
+        var (manager, rail, opened) = RailWithFlyouts();
+        manager.Select(ToolId.MarqueeEllipse);
+
+        ToolRailView.RightClickSlotForTest(rail, "M");
+
+        Assert.Equal([ToolId.MarqueeEllipse], ToolRailView.FlyoutCurrentRowsForTest(Assert.Single(opened)));
+    }
+
+    [Fact]
+    public void TheFlyout_MarksTheCurrentVariantWhileAnotherGroupIsActive()
+    {
+        var (manager, rail, opened) = RailWithFlyouts();
+        manager.Select(ToolId.MarqueeEllipse);
+        manager.Select(ToolId.Brush);
+
+        ToolRailView.RightClickSlotForTest(rail, "M");
+
+        Assert.Equal([ToolId.MarqueeEllipse], ToolRailView.FlyoutCurrentRowsForTest(Assert.Single(opened)));
+    }
+
     [Theory]
     [InlineData(ToolId.MarqueeRect)]
     [InlineData(ToolId.MarqueeRoundedRect)]
