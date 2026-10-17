@@ -21,5 +21,9 @@ public sealed class ObjectDatabase
         return new ObjectDatabase(ObjectDirectories.Resolve(Path.Combine(layout.CommonDir, "objects")));
     }
 
-    public ObjectReadSession OpenSession() => new(this);
+    internal const long DefaultDeltaBaseCacheLimit = 32L * 1024 * 1024;
+
+    public ObjectReadSession OpenSession() => new(this, DefaultDeltaBaseCacheLimit);
+
+    internal ObjectReadSession OpenSession(long deltaBaseCacheLimit) => new(this, deltaBaseCacheLimit);
 }
