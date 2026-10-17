@@ -234,6 +234,7 @@ public class TreeViewSelectionTests
         selected = b;
         tree.IsVisualNode = true;
         tree.IsFocused = true;
+        tree.IsFocusVisible = true; // keyboard focus: the current-node cue shows only then
         tree.ArrangeOverride(new Rectangle(0, 0, StyleW, StyleH));
         return tree;
     }
@@ -274,7 +275,7 @@ public class TreeViewSelectionTests
 
         var tokens = ThemeManager.Current;
         Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == tokens.SelectionFill);
-        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Color == tokens.BorderFocus);
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Color == tokens.BorderFocus && r.H == StyleNodeH);
         Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == tokens.Primary.Base);
     }
 
@@ -290,7 +291,7 @@ public class TreeViewSelectionTests
 
         Assert.Equal(fill.X, bar.X); // the bar sits at the pill's own left edge (contentArea.X)
         Assert.True(bar.W < fill.W, "the indicator bar must be much narrower than the full-width pill");
-        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Color == tokens.BorderFocus);
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Color == tokens.BorderFocus && r.H == StyleNodeH);
     }
 
     [Fact]
@@ -315,6 +316,7 @@ public class TreeViewSelectionTests
         tree.SelectFromClickForTest(b, ctrl: true, shift: false); // a, b both selected; b is primary
         tree.IsVisualNode = true;
         tree.IsFocused = true;
+        tree.IsFocusVisible = true; // keyboard focus: the current-node cue shows only then
         tree.ArrangeOverride(new Rectangle(0, 0, StyleW, StyleH));
 
         var ctx = Render(tree);
@@ -329,11 +331,12 @@ public class TreeViewSelectionTests
     {
         var tree = StyledTree(TreeSelectionStyle.LeftIndicator, out _);
         tree.IsFocused = false;
+        tree.IsFocusVisible = false;
         var ctx = Render(tree);
 
         var tokens = ThemeManager.Current;
         Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == tokens.Primary.Base);
-        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Color == tokens.BorderFocus);
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Color == tokens.BorderFocus && r.H == StyleNodeH);
     }
 
     // ── SelectionVariant: recolours the fill + current-node cue via the shared 14% recipe (T-4.9) ──
@@ -391,7 +394,10 @@ public class TreeViewSelectionTests
         // only non-Accent variants prove the outline actually moved off the neutral token.
         Assert.Contains(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Color == expected && r.Thickness == 1f);
         if (variant != SemanticVariant.Accent)
-            Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Color == tokens.BorderFocus);
+            Assert.DoesNotContain(
+                ctx.Rects,
+                r => r.Op == "DrawRoundedRect" && r.Color == tokens.BorderFocus && r.H == StyleNodeH
+            );
     }
 
     [Theory]
@@ -425,6 +431,6 @@ public class TreeViewSelectionTests
 
         var tokens = ThemeManager.Current;
         Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == tokens.SelectionFill);
-        Assert.Contains(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Color == tokens.BorderFocus);
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Color == tokens.BorderFocus && r.H == StyleNodeH);
     }
 }
