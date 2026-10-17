@@ -231,6 +231,29 @@ public sealed class GitRunnerTests : IDisposable
     }
 
     [Fact]
+    public void A_failed_start_returns_only_after_its_process_exits()
+    {
+        var runner = new GitRunner(
+            _runner.Git,
+            new GitRunnerOptions { Isolation = _runner.Options.Isolation, Containment = new ThrowingContainment() }
+        );
+
+        // Under parallel load a killed process takes tens of milliseconds to exit, holding its working directory.
+        Parallel.For(
+            0,
+            96,
+            new ParallelOptions { MaxDegreeOfParallelism = 16 },
+            i =>
+            {
+                var path = Path.Combine(_root, "start" + i);
+                Directory.CreateDirectory(path);
+                Assert.Throws<InvalidOperationException>(() => runner.Start(SlowAlias(path)));
+                Directory.Delete(path);
+            }
+        );
+    }
+
+    [Fact]
     public async Task Start_streams_standard_output()
     {
         await using var process = _runner.Start(new GitInvocation(_root, ["version"]));
