@@ -78,6 +78,23 @@ public sealed class GitExecutableTests
     }
 
     [Fact]
+    public async Task ResolveAsync_returns_null_for_an_override_that_cannot_run()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "darkraise-git-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var notExecutable = Path.Combine(root, "not-executable-git");
+        File.WriteAllText(notExecutable, "not a program");
+        try
+        {
+            Assert.Null(await GitExecutable.ResolveAsync(notExecutable));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ResolveAsync_honours_an_already_cancelled_token()
     {
         using var cancellation = new CancellationTokenSource();
