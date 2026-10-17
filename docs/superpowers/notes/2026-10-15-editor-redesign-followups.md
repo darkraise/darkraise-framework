@@ -196,7 +196,6 @@ Plan `docs/superpowers/plans/2026-10-15-editor-redesign.md`, merged into `master
 - RichTooltip theme values frozen at Attach
 - ReadOnly struct ScreenPoint wording
 - compare badge hardcoded font and padding (CompareLayout.cs)
-- pixel grid not fully contrast-adaptive
 - checkerboard per-square fills at the Small setting
 - CanvasHostView "centred" comment
 - Develop preset thumbnails render while the grid is hidden
