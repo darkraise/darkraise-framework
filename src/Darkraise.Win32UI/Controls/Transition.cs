@@ -267,13 +267,7 @@ public class Transition : ContainerControl, IFrameTickable, IVisualEffect
     {
         if (Child is null)
             return base.MeasureOverride(available);
-        var childSize = Child.Measure(
-            new Size(Math.Max(available.Width - Padding.Horizontal, 0), Math.Max(available.Height - Padding.Vertical, 0))
-        );
-        return new Size(
-            HasExplicitWidth ? AuthoredWidth : childSize.Width + Padding.Horizontal,
-            HasExplicitHeight ? AuthoredHeight : childSize.Height + Padding.Vertical
-        );
+        return MeasureHuggedChild(Child, available);
     }
 
     public override void ArrangeOverride(Rectangle bounds)
@@ -298,8 +292,7 @@ public class Transition : ContainerControl, IFrameTickable, IVisualEffect
             return;
         }
 
-        var desired = child.Measure(new Size(Math.Max(Width - Padding.Horizontal, 0), Math.Max(Height - Padding.Vertical, 0)));
-        child.ArrangeOverride(new Rectangle(Padding.Left, Padding.Top, desired.Width, desired.Height));
+        ArrangeHuggedChild(child);
     }
 
     private void EnsureChildTree()

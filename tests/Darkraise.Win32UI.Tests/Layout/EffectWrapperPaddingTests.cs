@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Tests.Layout;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -43,5 +44,33 @@ public class EffectWrapperPaddingTests
         wrapper.ArrangeOverride(new Rectangle(0, 0, 30, 46));
 
         Assert.Equal(new Rectangle(3, 5, 20, 30), child.ArrangedBounds);
+    }
+
+    [Theory]
+    [InlineData("Animate")]
+    [InlineData("Transition")]
+    public void TheWrapper_MeasuresItsChildsMarginAndItsOwnBorder(string kind)
+    {
+        var child = new LayoutProbe(20, 30) { Margin = new Margin(1, 2, 4, 8) };
+        var wrapper = Wrap(kind, child);
+        wrapper.BorderThickness = new BorderThickness(2, 3, 0, 0);
+
+        Assert.Equal(new Size(20 + 5 + 10 + 2, 30 + 10 + 16 + 3), wrapper.Measure(new Size(300, 300)));
+        Assert.Equal(new Size(300 - 10 - 2 - 5, 300 - 16 - 3 - 10), child.LastAvailable);
+    }
+
+    [Theory]
+    [InlineData("Animate")]
+    [InlineData("Transition")]
+    public void TheWrapper_PlacesItsChildInsideItsBorderPaddingAndTheChildsMargin(string kind)
+    {
+        var child = new LayoutProbe(20, 30) { Margin = new Margin(1, 2, 4, 8) };
+        var wrapper = Wrap(kind, child);
+        wrapper.BorderThickness = new BorderThickness(2, 3, 0, 0);
+        wrapper.IsVisualNode = true;
+
+        wrapper.ArrangeOverride(new Rectangle(0, 0, 100, 100));
+
+        Assert.Equal(new Rectangle(2 + 3 + 1, 3 + 5 + 2, 20, 30), child.ArrangedBounds);
     }
 }
