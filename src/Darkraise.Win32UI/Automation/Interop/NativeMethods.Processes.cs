@@ -30,6 +30,26 @@ internal static partial class NativeMethods
         nint jobHandle,
         [MarshalAs(UnmanagedType.Bool)] out bool result
     );
+
+    internal const uint CREATE_NEW_PROCESS_GROUP = 0x00000200;
+    internal const uint CREATE_NO_WINDOW = 0x08000000;
+    internal const uint CREATE_BREAKAWAY_FROM_JOB = 0x01000000;
+    internal const int ERROR_ACCESS_DENIED = 5;
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool CreateProcessW(
+        string? lpApplicationName,
+        char[] lpCommandLine,
+        nint lpProcessAttributes,
+        nint lpThreadAttributes,
+        [MarshalAs(UnmanagedType.Bool)] bool bInheritHandles,
+        uint dwCreationFlags,
+        nint lpEnvironment,
+        string? lpCurrentDirectory,
+        ref STARTUPINFOW lpStartupInfo,
+        out PROCESS_INFORMATION lpProcessInformation
+    );
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -66,4 +86,36 @@ internal struct JOBOBJECT_EXTENDED_LIMIT_INFORMATION
     public nuint JobMemoryLimit;
     public nuint PeakProcessMemoryUsed;
     public nuint PeakJobMemoryUsed;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct STARTUPINFOW
+{
+    public uint Cb;
+    public nint Reserved;
+    public nint Desktop;
+    public nint Title;
+    public uint X;
+    public uint Y;
+    public uint XSize;
+    public uint YSize;
+    public uint XCountChars;
+    public uint YCountChars;
+    public uint FillAttribute;
+    public uint Flags;
+    public ushort ShowWindow;
+    public ushort Reserved2Size;
+    public nint Reserved2;
+    public nint StdInput;
+    public nint StdOutput;
+    public nint StdError;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct PROCESS_INFORMATION
+{
+    public nint Process;
+    public nint Thread;
+    public uint ProcessId;
+    public uint ThreadId;
 }
