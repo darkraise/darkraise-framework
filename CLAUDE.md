@@ -416,7 +416,9 @@ Managed object reads start no git process. Fall back to the CLI when the check i
 returns false, or when it throws `InvalidDataException` (corrupt or unsupported data). Neither `Check` nor `TryRead`
 throws for a file or directory that is missing, locked or access-denied: `TryRead` treats it as absent and returns
 `false`, and `Check` treats it as absent too, except that an unreadable `packed-refs` or `refs/replace` reports
-`ReplaceRefs`. A session is not thread-safe: use one session per batch. After an `InvalidDataException` fall back to the CLI for the whole session,
+`ReplaceRefs`. A session is not thread-safe: use one session per batch. `TryRead` returns the whole object in one array,
+so a valid object costs at least its full size in memory (a corrupt declared size allocates nothing large): read blobs
+you expect to be huge with `git cat-file` instead. After an `InvalidDataException` fall back to the CLI for the whole session,
 not for that object alone, because one bad pack makes every later `TryRead` throw, loose objects included. Dispose
 the session first:
 
