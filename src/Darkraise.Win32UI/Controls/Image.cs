@@ -309,13 +309,29 @@ public class Image : Control
 
         if (HasExplicitWidth && HasExplicitHeight)
             return new Size(AuthoredWidth, AuthoredHeight);
+        var insets = InflateByBoxInsets(Size.Empty);
         if (HasExplicitWidth)
-            return new Size(AuthoredWidth, hasSource ? (int)MathF.Round(AuthoredWidth * imageHeight / (float)imageWidth) : 0);
+        {
+            int contentWidth = Math.Max(0, AuthoredWidth - insets.Width);
+            return new Size(
+                AuthoredWidth,
+                hasSource ? (int)MathF.Round(contentWidth * imageHeight / (float)imageWidth) + insets.Height : 0
+            );
+        }
         if (HasExplicitHeight)
-            return new Size(hasSource ? (int)MathF.Round(AuthoredHeight * imageWidth / (float)imageHeight) : 0, AuthoredHeight);
+        {
+            int contentHeight = Math.Max(0, AuthoredHeight - insets.Height);
+            return new Size(
+                hasSource ? (int)MathF.Round(contentHeight * imageWidth / (float)imageHeight) + insets.Width : 0,
+                AuthoredHeight
+            );
+        }
         if (!hasSource)
             return new Size(0, 0);
-        return new Size(Math.Min(imageWidth, available.Width), Math.Min(imageHeight, available.Height));
+        return new Size(
+            Math.Min(imageWidth + insets.Width, available.Width),
+            Math.Min(imageHeight + insets.Height, available.Height)
+        );
     }
 
     protected override void OnDisposing()

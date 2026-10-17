@@ -53,8 +53,9 @@ public class Divider : Control
         // and overflow the host's extent accumulation; fall back to a small finite length instead.
         int stretchW = available.Width < int.MaxValue / 2 ? available.Width : 24;
         int stretchH = available.Height < int.MaxValue / 2 ? available.Height : 24;
+        var insets = InflateByBoxInsets(Size.Empty);
         return Orientation == Orientation.Horizontal
-            ? new Size(HasExplicitWidth ? AuthoredWidth : stretchW, HasExplicitHeight ? AuthoredHeight : 1)
-            : new Size(HasExplicitWidth ? AuthoredWidth : 1, HasExplicitHeight ? AuthoredHeight : stretchH);
+            ? new Size(HasExplicitWidth ? AuthoredWidth : stretchW, HasExplicitHeight ? AuthoredHeight : 1 + insets.Height)
+            : new Size(HasExplicitWidth ? AuthoredWidth : 1 + insets.Width, HasExplicitHeight ? AuthoredHeight : stretchH);
     }
 }
