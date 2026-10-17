@@ -287,6 +287,8 @@ public class DateRangePicker : Panel
         }
     }
 
+    private protected override bool InsetsChildrenByBorder => false;
+
     protected override BoxStyle ComputeBoxStyle()
     {
         var tokens = ThemeManager.Current;

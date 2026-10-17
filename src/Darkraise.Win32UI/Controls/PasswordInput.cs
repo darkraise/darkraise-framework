@@ -130,6 +130,8 @@ public class PasswordInput : Panel
         base.ArrangeOverride(bounds);
     }
 
+    private protected override bool InsetsChildrenByBorder => false;
+
     protected override BoxStyle ComputeBoxStyle()
     {
         // Error outranks focus (TextBox's order): typing in an invalid field keeps the

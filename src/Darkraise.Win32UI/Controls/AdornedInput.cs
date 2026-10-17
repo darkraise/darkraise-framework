@@ -173,6 +173,8 @@ public class AdornedInput : Panel
         InvalidateBoxStyle(animate: false);
     }
 
+    private protected override bool InsetsChildrenByBorder => false;
+
     protected override BoxStyle ComputeBoxStyle()
     {
         var border =

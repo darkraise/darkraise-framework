@@ -903,10 +903,25 @@ public abstract partial class Control : IDisposable
     /// </summary>
     protected Size InflateByBoxInsets(Size content)
     {
-        var border = RestingBoxStyle.EffectiveBorderThickness;
-        int horizontal = (int)MathF.Ceiling(border.Left) + (int)MathF.Ceiling(border.Right) + Padding.Horizontal;
-        int vertical = (int)MathF.Ceiling(border.Top) + (int)MathF.Ceiling(border.Bottom) + Padding.Vertical;
+        var (left, top, right, bottom) = RestingBorderInsets();
+        int horizontal = left + right + Padding.Horizontal;
+        int vertical = top + bottom + Padding.Vertical;
         return new Size(MarginMath.Add(content.Width, horizontal), MarginMath.Add(content.Height, vertical));
+    }
+
+    /// <summary>
+    /// The border the renderer insets this control's content box by, per edge: the resting style's effective
+    /// thickness, consumer overrides included, rounded up as <c>VisualTreeRenderer.ComputeContentArea</c> rounds it.
+    /// </summary>
+    private protected (int Left, int Top, int Right, int Bottom) RestingBorderInsets()
+    {
+        var border = RestingBoxStyle.EffectiveBorderThickness;
+        return (
+            (int)MathF.Ceiling(border.Left),
+            (int)MathF.Ceiling(border.Top),
+            (int)MathF.Ceiling(border.Right),
+            (int)MathF.Ceiling(border.Bottom)
+        );
     }
 
     /// <summary>

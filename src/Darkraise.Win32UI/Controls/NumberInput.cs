@@ -388,6 +388,8 @@ public class NumberInput : Panel, IScrollable
         base.ArrangeOverride(bounds);
     }
 
+    private protected override bool InsetsChildrenByBorder => false;
+
     protected override BoxStyle ComputeBoxStyle()
     {
         var border =
