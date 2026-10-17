@@ -403,7 +403,6 @@ public partial class ContainerControl : Control
         }
         else
         {
-            // No layout — fill all children to the container bounds
             foreach (var child in _children)
                 ArrangeFill(child, bounds);
         }

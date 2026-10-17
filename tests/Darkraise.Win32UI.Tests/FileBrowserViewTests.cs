@@ -126,7 +126,6 @@ public class FileBrowserViewTests
     [Fact]
     public void TopBar_BreadcrumbHasBreathingRoomFromUpButtonAndSearchBox()
     {
-        // The BreadcrumbBar's padded slot keeps it clear of both dock neighbours.
         var view = new FileBrowserView(FileBrowserMode.Open, null, null, null);
         view.IsVisualNode = true;
         ContainerControl.PropagateVisualMode(view);

@@ -156,12 +156,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `ToolBarLayout` and `UniformGridLayout` already did, and a container with no layout manager, which already reserved
   a child's margin, now arranges the child inside it too. A margin that was set and
   silently ignored now applies, `.drui` markup included (`DramlBuilder` maps `Margin`), so a docked, gridded or canvas
-  child authored with a margin moves.
+  child authored with a margin moves. The exceptions are the `Animate` and `Transition` wrappers, which do not apply
+  the `Margin` of the child they wrap.
 - Win32UI controls that paint inside their content box and size from their content now measure their own `Padding`
   and border: `Label` (a wrapped label wraps inside its padding), `CheckBox`, `RadioButton`, `Icon`, `Image`,
-  `Divider` and `InputOTP`; `Animate` and `Transition` pass their padding to their child. The protected
-  `Control.InflateByBoxInsets` is the shared rule for custom controls. `CheckBox` and `RadioButton` no longer add their
-  own `Margin` to their measured size, which their layout already reserves.
+  `Divider` and `InputOTP`; `Animate` and `Transition` pass their own `Padding` to their child but do not apply the
+  child's `Margin` or measure their own border. The protected `Control.InflateByBoxInsets` is the shared rule for
+  custom controls. `CheckBox` and `RadioButton` no longer add their own `Margin` to their measured size, which their
+  layout already reserves.
 - `Darkraise.Imaging.Editor` looks and sizes anew (spec 2026-10-14): icon-only buttons are square; controls are about
   10 to 15 percent smaller, from one `EditorMetrics`; the tool rail is grouped, with variant flyouts, the active-tool
   bar and color chips at its foot; option strips use scrub fields and a brush-tip preview; panel headers are small
