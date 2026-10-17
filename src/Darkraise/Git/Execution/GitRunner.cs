@@ -107,6 +107,8 @@ public sealed class GitProcess : IAsyncDisposable
         catch
         {
             KillTree(process);
+            // Kill only requests termination; until the process exits it still holds its working directory.
+            process.WaitForExit();
             process.Dispose();
             throw;
         }
