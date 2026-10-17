@@ -156,14 +156,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `ToolBarLayout` and `UniformGridLayout` already did, and a container with no layout manager, which already reserved
   a child's margin, now arranges the child inside it too. A margin that was set and
   silently ignored now applies, `.drui` markup included (`DramlBuilder` maps `Margin`), so a docked, gridded or canvas
-  child authored with a margin moves. The exceptions are the `Animate` and `Transition` wrappers, which do not apply
-  the `Margin` of the child they wrap.
+  child authored with a margin moves. The `Animate` and `Transition` wrappers apply the `Margin` of the child they
+  wrap too.
 - Win32UI controls that paint inside their content box and size from their content now measure their own `Padding`
   and border: `Label` (a wrapped label wraps inside its padding), `CheckBox`, `RadioButton`, `Icon`, `Image`,
-  `Divider` and `InputOTP`; `Animate` and `Transition` pass their own `Padding` to their child but do not apply the
-  child's `Margin` or measure their own border. The protected `Control.InflateByBoxInsets` is the shared rule for
+  `Divider` and `InputOTP`; `Animate` and `Transition` place their child inside their own `Padding` and border.
+  The protected `Control.InflateByBoxInsets` is the shared rule for
   custom controls. `CheckBox` and `RadioButton` no longer add their own `Margin` to their measured size, which their
   layout already reserves.
+- A Win32UI `Panel` with a border arranges its children inside it, the content box the renderer paints into, and
+  measures the border around them, so a bordered `Card` or panel that hugs its content is 2 px larger and its
+  content moves in by 1 px. Until now only an explicit `BorderThickness` inset the children. Field composites
+  (`AdornedInput`, `NumberInput`, `PasswordInput`, `TagsInput`, `DateInput`, `DatePicker`, `DateRangePicker`,
+  `TimePicker`), whose inner field already allows for the border, and `SidebarItem`, whose border comes and goes
+  with its state, keep their children spanning the border. Setting `Padding`, `Margin`, `BorderColor` or
+  `ShowBorder` now lays out the host again.
 - `Darkraise.Imaging.Editor` looks and sizes anew (spec 2026-10-14): icon-only buttons are square; controls are about
   10 to 15 percent smaller, from one `EditorMetrics`; the tool rail is grouped, with variant flyouts, the active-tool
   bar and color chips at its foot; option strips use scrub fields and a brush-tip preview; panel headers are small
@@ -373,6 +380,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `Darkraise.Win32UI`: a `Panel` without a layout manager places its children after its left and top border, not
+  over it.
+- `Darkraise.Win32UI`: a `ContainerControl` with both sizes explicit, and a horizontal `SegmentedControl` with an
+  explicit width, measure the size they were given rather than the size of their last arrange.
 - `Darkraise.Win32UI`: a `ColorPicker` swatch the colour of its host is outlined in `ForegroundSubtle`, so a disabled
   white swatch on a light dialog no longer disappears into the card.
 - `Darkraise.Imaging.Editor`: the gradient strip's swatch follows Reverse and shows keyboard focus; the Shapes strip
