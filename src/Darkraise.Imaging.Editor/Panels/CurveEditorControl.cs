@@ -475,14 +475,7 @@ internal sealed class CurveEditorControl : Control
         );
     }
 
-    private Color ChannelColor() =>
-        _model?.ActiveChannel switch
-        {
-            CurveChannel.Red => new Color(0xFF, 0x30, 0x30),
-            CurveChannel.Green => new Color(0x30, 0xE0, 0x30),
-            CurveChannel.Blue => new Color(0x40, 0x60, 0xFF),
-            _ => new Color(0xFF, 0xFF, 0xFF),
-        };
+    private Color ChannelColor() => CurveChannelColors.For(_model?.ActiveChannel ?? CurveChannel.Composite);
 
     private static void PaintGrid(IDrawingContext ctx, Rectangle area)
     {
@@ -498,7 +491,7 @@ internal sealed class CurveEditorControl : Control
     private static void PaintIdentityDiagonal(IDrawingContext ctx, Rectangle area) =>
         ctx.DrawLine(area.X, area.Bottom, area.Right, area.Y, Tokens.Border);
 
-    private static void PaintSpline(IDrawingContext ctx, Rectangle area, IReadOnlyList<(CurvePointId Id, PointD Position)> points)
+    private void PaintSpline(IDrawingContext ctx, Rectangle area, IReadOnlyList<(CurvePointId Id, PointD Position)> points)
     {
         if (points.Count < 2 || area.Width < 2)
             return;
@@ -507,7 +500,7 @@ internal sealed class CurveEditorControl : Control
         path.MoveTo(area.X, area.Y + (1f - lut[0]) * area.Height);
         for (int i = 1; i < lut.Length; i++)
             path.LineTo(area.X + i, area.Y + (1f - lut[i]) * area.Height);
-        ctx.StrokePath(path, Tokens.Primary.Base, thickness: 2f);
+        ctx.StrokePath(path, ChannelColor(), thickness: 2f);
     }
 
     private void PaintPoints(IDrawingContext ctx, Rectangle area, IReadOnlyList<(CurvePointId Id, PointD Position)> points)

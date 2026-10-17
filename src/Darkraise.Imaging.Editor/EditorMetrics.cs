@@ -57,6 +57,11 @@ public static class EditorMetrics
     /// <summary>The gradient bar along each axis of the Properties panel's curve plot (spec §6.4).</summary>
     public const int CurveAxisBar = 6;
 
+    /// <summary>The colour dot before a curve channel's name, and the gap between the two.</summary>
+    public const int CurveChannelDot = 6;
+
+    public const int CurveChannelDotGap = 5;
+
     public const int FieldHeight = 22;
     public const int DevelopRowHeight = 24;
 

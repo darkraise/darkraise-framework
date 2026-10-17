@@ -401,6 +401,27 @@ public sealed class CurveEditorControlAxisBarTests
         }
     }
 
+    [Theory]
+    [InlineData(CurveChannel.Composite)]
+    [InlineData(CurveChannel.Red)]
+    [InlineData(CurveChannel.Green)]
+    [InlineData(CurveChannel.Blue)]
+    public void TheCurveLine_IsDrawnInTheActiveChannelsColour(CurveChannel channel)
+    {
+        var control = new CurveEditorControl
+        {
+            Model = new CurvesEditorState { ActiveChannel = channel },
+            Width = 200,
+            Height = 200,
+        };
+        var ctx = new RecordingDrawingContext();
+
+        control.PaintForTest(ctx, new Rectangle(0, 0, 200, 200));
+
+        var line = Assert.Single(ctx.Paths, p => !p.Filled && p.Thickness == 2f);
+        Assert.Equal(CurveChannelColors.For(channel), line.Color);
+    }
+
     [Fact]
     public void AxisBars_PaintAlongTheLeftAndTheBottom()
     {

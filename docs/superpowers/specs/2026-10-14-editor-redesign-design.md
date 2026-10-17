@@ -318,8 +318,8 @@ under reduced motion. The mockup's 120/80/100 ms figures were illustrative.
   un-premultiplied after. Clicking adds the adjustment layer
   with that preset. No canvas hover preview. Presets: a built-in table of four per adjustment (Default plus three
   looks) in `AdjustmentDefaults`.
-- **Properties, Curves:** Composite, Red, Green, Blue buttons bound to `CurvesEditorState.ActiveChannel` (the Develop
-  switcher's binding is the model); the plot fills the panel width; luma histogram backdrop; gradient bars on both
+- **Properties, Curves:** RGB (the composite curve), Red, Green, Blue buttons, each with a dot in its channel's colour, bound to `CurvesEditorState.ActiveChannel` (the Develop
+  switcher's binding is the model); the curve is drawn in the active channel's colour; the plot fills the panel width; luma histogram backdrop; gradient bars on both
   axes; Input and Output `ScrubField`s for the selected point; footer: clip to layer below, visibility, reset, delete.
 
 ### 6.5 Develop (`DevelopPanelView`)
