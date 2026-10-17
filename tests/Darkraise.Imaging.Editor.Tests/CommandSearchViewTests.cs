@@ -81,7 +81,7 @@ public sealed class CommandSearchViewTests
         workspace.CommandSearch.Query = "zoom";
         var search = workspace.CommandSearch;
         // The field's native EDIT holds keyboard focus, so its subclass, not the window's preview, sees these keys.
-        var field = search.Root.Children.OfType<TextBox>().Single();
+        var field = Reflected.FieldOf(search);
         const int vkLeft = 0x25,
             vkUp = 0x26,
             vkDown = 0x28;
@@ -91,6 +91,77 @@ public sealed class CommandSearchViewTests
         Assert.True(field.KeyInterceptor(vkUp));
         Assert.Equal(0, search.SelectedIndex);
         Assert.False(field.KeyInterceptor(vkLeft));
+    }
+
+    [Fact]
+    public async Task TheField_OpensWithASearchGlyphBeforeIt()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = Docked(h);
+        var search = workspace.CommandSearch;
+        var field = Reflected.FieldOf(search);
+
+        var header = Assert.IsAssignableFrom<Panel>(search.Root.Children[0]);
+
+        Assert.Same(field, Assert.Single(header.Children.OfType<TextBox>()));
+        var glyph = Assert.Single(header.Children.OfType<Icon>());
+        Assert.Equal(IconKind.Search, glyph.Kind);
+        var order = header.Children.ToList();
+        Assert.True(order.IndexOf(glyph) < order.IndexOf(field));
+    }
+
+    [Fact]
+    public async Task TheFooter_NamesTheKeysTheSearchAnswers()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = Docked(h);
+        var search = workspace.CommandSearch;
+
+        var footer = Assert.IsAssignableFrom<Panel>(search.Root.Children[^1]);
+
+        Assert.Equal(["↑", "↓", "Enter", "Esc"], footer.Children.OfType<Kbd>().Select(k => k.Text));
+        Assert.Equal(["move", "run", "close"], footer.Children.OfType<Label>().Select(l => l.Text));
+    }
+
+    private static CommandSearchRow RowFor(string? path, bool selected)
+    {
+        var entry = new CommandSearchEntry(
+            "k",
+            CommandSearchGroup.Commands,
+            "Fit on Screen",
+            path,
+            "Ctrl+0",
+            () => Task.CompletedTask
+        );
+        return new CommandSearchRow(new CommandSearchResult(entry, CommandSearchGroup.Commands, 0, [])) { IsSelected = selected };
+    }
+
+    [Fact]
+    public void TheSelectedRow_IsFilledWithTheAccent()
+    {
+        var ctx = new RecordingDrawingContext();
+
+        RowFor("View", selected: true).PaintForTest(ctx, new Rectangle(0, 0, 500, 40));
+
+        var fill = Assert.Single(ctx.RoundedFills);
+        var accent = ThemeManager.Current.Primary.Base;
+        Assert.Equal((accent.R, accent.G, accent.B), (fill.Color.R, fill.Color.G, fill.Color.B));
+        Assert.InRange(fill.Color.A, 1, 254);
+    }
+
+    [Fact]
+    public void ARowWithAPath_ShowsItBelowItsTitle_AndStandsTaller()
+    {
+        var ctx = new RecordingDrawingContext();
+        var row = RowFor("Image, Transform", selected: false);
+
+        row.PaintForTest(ctx, new Rectangle(0, 0, 500, 40));
+
+        var title = ctx.Texts.Single(t => t.Value == "Fit on Screen");
+        var path = ctx.Texts.Single(t => t.Value == "Image, Transform");
+        Assert.True(path.Y > title.Y, $"path at {path.Y}, title at {title.Y}");
+        Assert.Equal(ThemeManager.Current.ForegroundSubtle, path.Color);
+        Assert.True(row.Measure(new Size(500, 200)).Height > RowFor(null, selected: false).Measure(new Size(500, 200)).Height);
     }
 
     [Fact]
