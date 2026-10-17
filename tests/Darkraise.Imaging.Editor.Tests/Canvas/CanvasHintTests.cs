@@ -51,6 +51,23 @@ public sealed class CanvasHintTests
     }
 
     [Fact]
+    public void LosingFocus_DropsTheHeldKeys_WhoseKeyUpGoesElsewhere()
+    {
+        const int vkControl = 0x11;
+        var held = KeyModifiers.Ctrl;
+        using var canvas = NewCanvas(() => held);
+        canvas.ActiveTool = new ZoomToolController();
+        canvas.HandleKeyDown(vkControl);
+        int raised = 0;
+        canvas.HintInputsChanged += (_, _) => raised++;
+
+        canvas.HandleLostFocus();
+
+        Assert.Equal(KeyModifiers.None, canvas.HeldModifiers);
+        Assert.Equal(1, raised);
+    }
+
+    [Fact]
     public void APointerMoveReadsTheHeldKeysToo()
     {
         var held = KeyModifiers.None;
