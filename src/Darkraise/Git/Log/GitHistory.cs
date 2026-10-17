@@ -1,0 +1,389 @@
+using System.Runtime.CompilerServices;
+using System.Text;
+using Darkraise.Git.Execution;
+using Darkraise.Git.Layout;
+using Darkraise.Git.Objects;
+using Darkraise.Git.Refs;
+
+namespace Darkraise.Git.Log;
+
+public enum LogSource
+{
+    Git,
+    Managed,
+}
+
+public static class GitHistory
+{
+    // The first batch matches the app's 500-row append so the first screen arrives quickly; later batches
+    // are larger because each one reopens the pack files.
+    internal const int FirstBatchSize = 500;
+    internal const int BatchSize = 5000;
+
+    private static readonly Comparer<byte[]> ByteOrder = Comparer<byte[]>.Create((x, y) => x.AsSpan().SequenceCompareTo(y));
+
+    // Reads config files and object directories: call it off the UI thread.
+    public static LogSource Resolve(RepositoryLayout layout, LogQuery query, LogSource preferred)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        ArgumentNullException.ThrowIfNull(query);
+
+        return preferred == LogSource.Managed && UnsupportedReason(layout, query) is null ? LogSource.Managed : LogSource.Git;
+    }
+
+    // The managed reader when Resolve allows it and the walk succeeds, otherwise git log. If a later batch
+    // fails, the stream continues from git log after the commits already produced, so the output is always
+    // git's sequence.
+    public static async IAsyncEnumerable<CommitInfo> ReadAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        LogQuery query,
+        LogSource preferred = LogSource.Managed,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(runner);
+        ArgumentNullException.ThrowIfNull(layout);
+        ArgumentNullException.ThrowIfNull(query);
+
+        ManagedHistory? history = null;
+        if (query.Revisions.Count > 0 && preferred == LogSource.Managed)
+        {
+            try
+            {
+                // The support checks read files, so even they stay off the caller's thread.
+                history = await Task.Run(() => PrepareAsync(runner, layout, query, cancellationToken), cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception exception) when (IsFallbackReason(exception))
+            {
+                history = null;
+            }
+        }
+
+        if (history is null)
+        {
+            await foreach (var commit in GitLog.ReadAsync(runner, layout, query, cancellationToken).ConfigureAwait(false))
+                yield return commit;
+            yield break;
+        }
+
+        var produced = 0;
+        var failed = false;
+        var managed = history.ReadAsync(cancellationToken).GetAsyncEnumerator(cancellationToken);
+        try
+        {
+            while (true)
+            {
+                try
+                {
+                    if (!await managed.MoveNextAsync().ConfigureAwait(false))
+                        break;
+                }
+                catch (Exception exception) when (IsFallbackReason(exception))
+                {
+                    failed = true;
+                    break;
+                }
+                produced++;
+                yield return managed.Current;
+            }
+        }
+        finally
+        {
+            await managed.DisposeAsync().ConfigureAwait(false);
+        }
+
+        if (!failed)
+            yield break;
+
+        // git emits the same sequence, so skip what was already produced, checking that each skipped commit
+        // is the one produced at that position.
+        var skipped = 0;
+        await foreach (var commit in GitLog.ReadAsync(runner, layout, query, cancellationToken).ConfigureAwait(false))
+        {
+            if (skipped < produced)
+            {
+                if (commit.Sha != history.ShaAt(skipped))
+                {
+                    throw new InvalidDataException(
+                        $"git log has {commit.Sha} at position {skipped} where the managed reader produced {history.ShaAt(skipped)}; the history changed while it was read."
+                    );
+                }
+                skipped++;
+                continue;
+            }
+            yield return commit;
+        }
+
+        if (skipped < produced)
+        {
+            throw new InvalidDataException(
+                $"git log returned {skipped} commits where the managed reader had already produced {produced}; the history changed while it was read."
+            );
+        }
+    }
+
+    // The managed path alone, for the cross-check harness: throws where ReadAsync would fall back to git.
+    internal static async IAsyncEnumerable<CommitInfo> ReadManagedAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        LogQuery query,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default
+    )
+    {
+        if (query.Revisions.Count == 0)
+            yield break;
+
+        var history = await Task.Run(() => PrepareAsync(runner, layout, query, cancellationToken), cancellationToken)
+            .ConfigureAwait(false);
+        await foreach (var commit in history.ReadAsync(cancellationToken).ConfigureAwait(false))
+            yield return commit;
+    }
+
+    internal static string? UnsupportedReason(RepositoryLayout layout, LogQuery query)
+    {
+        // A query that sets anything beyond Revisions and MaxCount (a filter a later plan adds to LogQuery)
+        // is not equal to this rebuilt copy, so it goes to git until the walker implements that filter.
+        if (query != new LogQuery(query.Revisions, query.MaxCount))
+            return "the query uses filters the managed reader does not implement";
+        // git reads HEAD:.mailmap in a bare repository, a blob this reader does not load.
+        if (layout.IsBare)
+            return "bare repository";
+        ObjectStoreUnsupportedReason store;
+        try
+        {
+            store = ObjectStoreSupport.Check(layout);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return $"object store unreadable: {exception.Message}";
+        }
+        if (store != ObjectStoreUnsupportedReason.None)
+            return $"object store: {store}";
+        foreach (var revision in query.Revisions)
+        {
+            if (!IsSupportedRevision(revision))
+                return $"revision '{revision}'";
+        }
+        return null;
+    }
+
+    internal static async Task<ManagedHistory> PrepareAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        LogQuery query,
+        CancellationToken cancellationToken
+    )
+    {
+        var reason = UnsupportedReason(layout, query);
+        if (reason is not null)
+            throw new ManagedHistoryUnavailableException(reason);
+
+        var refs = await RefStore.ReadAsync(runner, layout, cancellationToken).ConfigureAwait(false);
+        var starts = StartObjects(refs, query.Revisions);
+        var database = ObjectDatabase.Open(layout);
+        var settings = ReadMailmapSettingsAsync(runner, layout, cancellationToken);
+        var walk = Task.Run(() => Walk(layout, database, starts, cancellationToken), cancellationToken);
+        await Task.WhenAll(settings, walk).ConfigureAwait(false);
+
+        var (mailmapFile, hasMailmapBlob) = await settings.ConfigureAwait(false);
+        if (hasMailmapBlob)
+            throw new ManagedHistoryUnavailableException("mailmap.blob is configured");
+
+        var order = await walk.ConfigureAwait(false);
+        if (query.MaxCount is int maxCount && maxCount >= 0 && order.Count > maxCount)
+            order.RemoveRange(maxCount, order.Count - maxCount);
+        return new ManagedHistory(database, order, Mailmap.Load(layout, mailmapFile));
+    }
+
+    internal static List<string> StartObjects(RefSnapshot refs, IReadOnlyList<string> revisions)
+    {
+        var starts = new List<string>();
+        foreach (var revision in revisions)
+        {
+            switch (revision)
+            {
+                case "--branches":
+                    AddRefs(refs, "refs/heads/", starts);
+                    break;
+                case "--remotes":
+                    AddRefs(refs, "refs/remotes/", starts);
+                    break;
+                case "--tags":
+                    AddRefs(refs, "refs/tags/", starts);
+                    break;
+                case "HEAD":
+                    starts.Add(refs.Head.Sha ?? throw new ManagedHistoryUnavailableException("HEAD is unborn"));
+                    break;
+                default:
+                    if (IsObjectId(revision))
+                    {
+                        starts.Add(revision.ToLowerInvariant());
+                        break;
+                    }
+                    var match =
+                        refs.Refs.FirstOrDefault(r => r.Name == revision)
+                        ?? throw new ManagedHistoryUnavailableException($"ref '{revision}' does not exist");
+                    starts.Add(match.Target);
+                    break;
+            }
+        }
+        return starts;
+    }
+
+    // HEAD, a valid full ref name, a full object id, and the ref-set options LogQuery.AllRefs uses. Short
+    // names need git's ref and root-ref resolution rules, so they go to git.
+    internal static bool IsSupportedRevision(string revision)
+    {
+        if (revision is "--branches" or "--remotes" or "--tags" or "HEAD" || IsObjectId(revision))
+            return true;
+        return revision.StartsWith("refs/", StringComparison.Ordinal) && IsValidRefName(revision);
+    }
+
+    // git's check_refname_format: no empty component, no component starting with '.' or ending in ".lock",
+    // no "..", "@{", control character, space, ~ ^ : ? * [ \ or DEL, and no '.' at the end.
+    internal static bool IsValidRefName(string name)
+    {
+        if (name.Length == 0 || name == "@" || name.EndsWith('.'))
+            return false;
+        if (name.Contains("..", StringComparison.Ordinal) || name.Contains("@{", StringComparison.Ordinal))
+            return false;
+        if (name.Any(c => c < ' ' || c is ' ' or '~' or '^' or ':' or '?' or '*' or '[' or '\\' or '\u007f'))
+            return false;
+        foreach (var component in name.Split('/'))
+        {
+            if (component.Length == 0 || component[0] == '.' || component.EndsWith(".lock", StringComparison.Ordinal))
+                return false;
+        }
+        return true;
+    }
+
+    private static bool IsFallbackReason(Exception exception) =>
+        exception
+            is ManagedHistoryUnavailableException
+                or InvalidDataException
+                or NotSupportedException
+                or IOException
+                or UnauthorizedAccessException
+                or GitCommandException;
+
+    private static bool IsObjectId(string value) => value.Length == ObjectId.HexLength && value.All(char.IsAsciiHexDigit);
+
+    private static void AddRefs(RefSnapshot refs, string prefix, List<string> starts)
+    {
+        // git lists refs in the byte order of their names and skips a ref whose name is invalid.
+        var selected = refs
+            .Refs.Where(r => r.Name.StartsWith(prefix, StringComparison.Ordinal) && IsValidRefName(r.Name))
+            .Select(r => (Key: Encoding.UTF8.GetBytes(r.Name), r.Target))
+            .OrderBy(r => r.Key, ByteOrder);
+        foreach (var (_, target) in selected)
+            starts.Add(target);
+    }
+
+    private static List<HistoryNode> Walk(
+        RepositoryLayout layout,
+        ObjectDatabase database,
+        IReadOnlyList<string> starts,
+        CancellationToken cancellationToken
+    )
+    {
+        // git ignores the commit-graph in a shallow repository: the graph would still hold the cut parents.
+        var shallow = ShallowFile.Read(layout);
+        var graph = shallow is null ? CommitGraph.Load(database.Directories) : null;
+        using var session = database.OpenSession();
+        return HistoryWalker.Walk(session, graph, shallow, starts, cancellationToken);
+    }
+
+    // git log applies mailmap.file and mailmap.blob from every config layer, so ask git for them.
+    private static async Task<(string? File, bool HasBlob)> ReadMailmapSettingsAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await runner
+            .RunAsync(
+                new GitInvocation(
+                    layout.CommandDirectory,
+                    ["config", "-z", "--type=path", "--get-regexp", @"^mailmap\.(file|blob)$"]
+                ),
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+        if (result.ExitCode == 1)
+            return (null, false);
+        if (!result.Success)
+            throw new GitCommandException(result);
+
+        string? file = null;
+        var hasBlob = false;
+        foreach (var record in result.OutputText.Split('\0', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var newline = record.IndexOf('\n');
+            var key = newline < 0 ? record : record[..newline];
+            var value = newline < 0 ? string.Empty : record[(newline + 1)..];
+            if (key == "mailmap.file")
+                file = value;
+            else if (key == "mailmap.blob" && value.Length > 0)
+                hasBlob = true;
+        }
+        return (file, hasBlob);
+    }
+}
+
+internal sealed class ManagedHistory(ObjectDatabase database, IReadOnlyList<HistoryNode> order, Mailmap mailmap)
+{
+    public int Count => order.Count;
+
+    public string ShaAt(int index) => order[index].Sha;
+
+    // Each batch opens and disposes its own read session, so no pack handle is held between batches or
+    // while the consumer is idle.
+    public async IAsyncEnumerable<CommitInfo> ReadAsync([EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var position = 0;
+        var size = GitHistory.FirstBatchSize;
+        while (position < order.Count)
+        {
+            var start = position;
+            var count = Math.Min(size, order.Count - position);
+            var batch = await Task.Run(() => ReadBatch(start, count, cancellationToken), cancellationToken).ConfigureAwait(false);
+            foreach (var commit in batch)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                yield return commit;
+            }
+            position += count;
+            size = GitHistory.BatchSize;
+        }
+    }
+
+    private CommitInfo[] ReadBatch(int start, int count, CancellationToken cancellationToken)
+    {
+        using var session = database.OpenSession();
+        var batch = new CommitInfo[count];
+        for (var i = 0; i < count; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var node = order[start + i];
+            var info = node.Info ?? ReadInfo(session, node);
+            batch[i] = info with { Author = mailmap.Apply(info.Author), Committer = mailmap.Apply(info.Committer) };
+        }
+        return batch;
+    }
+
+    private static CommitInfo ReadInfo(ObjectReadSession session, HistoryNode node)
+    {
+        if (!session.TryRead(node.Sha, out var obj) || obj.Type != GitObjectType.Commit)
+            throw new InvalidDataException($"Commit {node.Sha} from the commit-graph is not in the object store.");
+        var parsed = CommitObjectParser.Parse(node.Sha, obj.Content.Span);
+        return new CommitInfo(
+            node.Sha,
+            node.Parents,
+            parsed.Author,
+            parsed.Committer,
+            CommitObjectParser.ExtractSubject(parsed.Message)
+        );
+    }
+}
