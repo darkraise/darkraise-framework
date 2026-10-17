@@ -5,17 +5,18 @@ using Darkraise.Win32UI.AutomationApp.Ocr.Uploaders;
 
 namespace Darkraise.Win32UI.Tests.Automation;
 
-public class AzureVisionEngineTests
+public partial class AzureVisionEngineTests
 {
     [Fact]
     public void Recognize_SendsTheUploadedUrlAsAJsonBody()
     {
         var handler = new CapturingHandler();
+        using var client = new HttpClient(handler);
         var engine = new DarkraiseAzureVisionEngine(
             "https://vision.example/",
             "key",
             new FixedUploader("https://img.example/a\"b\\c.png"),
-            new HttpClient(handler)
+            client
         );
 
         var words = engine.Recognize([1, 2, 3], 1.0);
