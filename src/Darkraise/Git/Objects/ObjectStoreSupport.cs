@@ -74,7 +74,7 @@ public static class ObjectStoreSupport
 
     private static bool ConfigFileDeclaresPromisor(string path, int depth, HashSet<string> visited)
     {
-        if (depth > MaxIncludeDepth || !visited.Add(ObjectDirectories.Normalize(path)))
+        if (depth > MaxIncludeDepth || !ObjectDirectories.TryNormalize(path, out var normalized) || !visited.Add(normalized))
             return false;
 
         var text = ObjectDirectories.ReadShared(path);
@@ -306,7 +306,7 @@ public static class ObjectStoreSupport
     private static bool HasPromisorPack(string objectsDirectory)
     {
         var pack = Path.Combine(objectsDirectory, "pack");
-        return Directory.Exists(pack) && Directory.EnumerateFiles(pack, "*.promisor").Any();
+        return Directory.Exists(pack) && ObjectDirectories.GetFiles(pack, "*.promisor").Length > 0;
     }
 
     private static bool HasIncrementalMultiPackIndex(string objectsDirectory) =>
@@ -317,8 +317,8 @@ public static class ObjectStoreSupport
         var loose = Path.Combine(commonDir, "refs", "replace");
         if (
             Directory.Exists(loose)
-            && Directory
-                .EnumerateFiles(loose, "*", SearchOption.AllDirectories)
+            && ObjectDirectories
+                .GetFiles(loose, "*", SearchOption.AllDirectories)
                 .Any(file => !file.EndsWith(".lock", StringComparison.OrdinalIgnoreCase))
         )
             return true;

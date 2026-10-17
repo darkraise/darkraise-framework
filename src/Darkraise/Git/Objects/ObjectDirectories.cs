@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 
 namespace Darkraise.Git.Objects;
@@ -35,7 +36,8 @@ internal static class ObjectDirectories
             if (line[0] == '"' && !TryUnquote(line, out line))
                 continue;
 
-            var candidate = Normalize(Path.IsPathFullyQualified(line) ? line : Path.Combine(directory, line));
+            if (!TryNormalize(Path.IsPathFullyQualified(line) ? line : Path.Combine(directory, line), out var candidate))
+                continue;
             if (!Directory.Exists(candidate) || !seen.Add(candidate))
                 continue;
 
@@ -100,6 +102,35 @@ internal static class ObjectDirectories
 
     internal static string Normalize(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
 
+    // A path with a NUL or another character the platform rejects cannot name a directory, so callers skip it.
+    internal static bool TryNormalize(string path, [NotNullWhen(true)] out string? normalized)
+    {
+        try
+        {
+            normalized = Normalize(path);
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            normalized = null;
+            return false;
+        }
+    }
+
+    // A file or directory that is missing, locked or denied is treated as absent: a vanished store means a
+    // miss, and a miss makes the caller fall back to git.
+    internal static string[] GetFiles(string directory, string pattern, SearchOption searchOption = SearchOption.TopDirectoryOnly)
+    {
+        try
+        {
+            return Directory.GetFiles(directory, pattern, searchOption);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+    }
+
     // Sharing Delete keeps this read from blocking git while it rewrites the file.
     internal static string? ReadShared(string path)
     {
@@ -109,11 +140,7 @@ internal static class ObjectDirectories
             using var reader = new StreamReader(stream, Encoding.UTF8);
             return reader.ReadToEnd();
         }
-        catch (FileNotFoundException)
-        {
-            return null;
-        }
-        catch (DirectoryNotFoundException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             return null;
         }

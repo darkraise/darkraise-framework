@@ -17,11 +17,7 @@ internal static class LooseObjectReader
             // bufferSize 1 disables FileStream's buffer; ZLibStream reads in large chunks itself.
             file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 1);
         }
-        catch (FileNotFoundException)
-        {
-            return null;
-        }
-        catch (DirectoryNotFoundException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             return null;
         }

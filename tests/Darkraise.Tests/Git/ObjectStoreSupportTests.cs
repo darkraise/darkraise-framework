@@ -37,6 +37,33 @@ public sealed class ObjectStoreSupportTests : IDisposable
     }
 
     [Fact]
+    public async Task Paths_with_a_nul_character_in_alternates_and_includes_are_skipped()
+    {
+        var repository = await RepositoryWithTwoCommitsAsync();
+        var result = await RepositoryLocator.OpenAsync(_environment.Runner, repository);
+        Assert.True(result.Success, result.Message);
+        // Written after the layout was read: git itself would refuse a NUL in its config.
+        File.AppendAllText(Path.Combine(repository, ".git", "config"), "[include]\n\tpath = bad\0path\n");
+        Directory.CreateDirectory(Path.Combine(repository, ".git", "objects", "info"));
+        File.WriteAllText(Path.Combine(repository, ".git", "objects", "info", "alternates"), "bad\0path\n");
+
+        Assert.Equal(ObjectStoreUnsupportedReason.None, ObjectStoreSupport.Check(result.Layout));
+        Assert.NotNull(ObjectDatabase.Open(result.Layout));
+    }
+
+    [Fact]
+    public async Task A_config_locked_by_another_process_counts_as_absent()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows refuses an open that conflicts with FileShare.None.");
+        var repository = await RepositoryWithTwoCommitsAsync();
+        var result = await RepositoryLocator.OpenAsync(_environment.Runner, repository);
+        Assert.True(result.Success, result.Message);
+
+        using (new FileStream(Path.Combine(repository, ".git", "config"), FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.Equal(ObjectStoreUnsupportedReason.None, ObjectStoreSupport.Check(result.Layout));
+    }
+
+    [Fact]
     public async Task A_sha256_repository_is_reported()
     {
         var repository = await _environment.InitRepositoryAsync("sha256", "--object-format=sha256");

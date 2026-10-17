@@ -117,6 +117,33 @@ public sealed class ObjectDirectoriesTests : IDisposable
         Assert.Equal(UnderRoot(await GitAlternatesAsync(main)), UnderRoot(directories.Skip(1)));
     }
 
+    [Fact]
+    public async Task An_alternates_line_with_a_nul_character_is_skipped()
+    {
+        var main = await _environment.InitRepositoryAsync("main.git", "--bare");
+        var other = await _environment.InitRepositoryAsync("other.git", "--bare");
+        WriteAlternates(Path.Combine(main, "objects"), "bad\0path\n" + Path.Combine(other, "objects").Replace('\\', '/') + "\n");
+
+        var directories = ObjectDirectories.Resolve(Path.Combine(main, "objects"));
+
+        Assert.Equal(new[] { Path.Combine("other.git", "objects") }, UnderRoot(directories.Skip(1)));
+    }
+
+    [Fact]
+    public async Task An_alternates_file_locked_by_another_process_is_skipped()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows refuses an open that conflicts with FileShare.None.");
+        var main = await _environment.InitRepositoryAsync("main.git", "--bare");
+        var other = await _environment.InitRepositoryAsync("other.git", "--bare");
+        var alternates = Path.Combine(main, "objects", "info", "alternates");
+        WriteAlternates(Path.Combine(main, "objects"), Path.Combine(other, "objects").Replace('\\', '/') + "\n");
+
+        using (new FileStream(alternates, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.Empty(ObjectDirectories.Resolve(Path.Combine(main, "objects")).Skip(1));
+
+        Assert.Single(ObjectDirectories.Resolve(Path.Combine(main, "objects")).Skip(1));
+    }
+
     [Theory]
     [InlineData("\"plain\"", "plain")]
     [InlineData("\"tab\\there\"", "tab\there")]

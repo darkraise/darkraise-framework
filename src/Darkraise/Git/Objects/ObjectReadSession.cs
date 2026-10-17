@@ -167,7 +167,7 @@ public sealed class ObjectReadSession : IDisposable
             if (!Directory.Exists(packDirectory))
                 continue;
 
-            foreach (var indexPath in Directory.EnumerateFiles(packDirectory, "*.idx"))
+            foreach (var indexPath in ObjectDirectories.GetFiles(packDirectory, "*.idx"))
             {
                 if (_knownIndexes.Contains(indexPath))
                     continue;
