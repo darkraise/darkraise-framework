@@ -625,14 +625,14 @@ public static class PropertiesPanelView
         }
 
         /// <summary>
-        /// Composite, Red, Green, Blue (spec §6.4), bound to <see cref="CurvesEditorState.ActiveChannel"/>. A pick
+        /// RGB (the composite curve), Red, Green, Blue (spec §6.4), bound to <see cref="CurvesEditorState.ActiveChannel"/>. A pick
         /// is not an edit; it drops the selected point, which belongs to the previous channel's curve.
         /// </summary>
-        private SegmentedControl BuildCurveChannels(CurveEditorControl curve)
+        private CurveChannelPicker BuildCurveChannels(CurveEditorControl curve)
         {
-            var channels = new SegmentedControl { Name = CurveChannelsName, SizeVariant = FontSize.Sm };
+            var channels = new CurveChannelPicker { Name = CurveChannelsName, SizeVariant = FontSize.Sm };
             foreach (var channel in CurveChannels)
-                channels.AddItem(LayersPanelView.DisplayNameOf(channel));
+                channels.AddItem(channel == CurveChannel.Composite ? "RGB" : LayersPanelView.DisplayNameOf(channel));
             channels.SelectedIndex = (int)_model.Curves.ActiveChannel;
 
             void OnPicked(int index)

@@ -69,8 +69,34 @@ public sealed class PropertiesPanelCurvesTests
     {
         var rig = Open();
 
-        Assert.Equal(["Composite", "Red", "Green", "Blue"], rig.Channels.Items.ToArray());
+        Assert.Equal(["RGB", "Red", "Green", "Blue"], rig.Channels.Items.ToArray());
         Assert.Equal(0, rig.Channels.SelectedIndex);
+    }
+
+    [Fact]
+    public void EachChannelButton_CarriesADotInThatChannelsColour()
+    {
+        var rig = Open();
+        var picker = Assert.IsType<CurveChannelPicker>(rig.Channels);
+        picker.Width = 400;
+        picker.Height = 28;
+        var ctx = new RecordingDrawingContext();
+
+        picker.PaintDotsForTest(ctx);
+
+        Assert.Equal(
+            [
+                CurveChannelColors.For(CurveChannel.Composite),
+                CurveChannelColors.For(CurveChannel.Red),
+                CurveChannelColors.For(CurveChannel.Green),
+                CurveChannelColors.For(CurveChannel.Blue),
+            ],
+            ctx.Ellipses.Where(e => e.Filled).Select(e => e.Color).ToArray()
+        );
+        var xs = ctx.Ellipses.Select(e => e.X).ToArray();
+        Assert.Equal(xs.Order(), xs);
+        for (int i = 0; i < xs.Length; i++)
+            Assert.InRange(xs[i], i * 100f, (i + 1) * 100f);
     }
 
     [Fact]
