@@ -839,6 +839,31 @@ public class ToolOptionsBarViewTests
     }
 
     [Fact]
+    public void TheClippingOverlayToggle_ShowsInDevelopOnly_AndFollowsTheDocument()
+    {
+        var (_, bar, _, doc) = WithADocument();
+        var overlay = ToolOptionsBarView
+            .ControlsForTest<Toggle>(bar)
+            .Single(t => t.Name == ToolOptionsBarView.ClippingOverlayToggleName);
+
+        Assert.False(overlay.Visible);
+
+        doc.ViewMode = DocumentViewMode.Develop;
+
+        Assert.True(overlay.Visible);
+        Assert.False(overlay.IsOn);
+
+        overlay.IsOn = true;
+        Assert.True(doc.ClippingOverlay);
+
+        doc.ClippingOverlay = false;
+        Assert.False(overlay.IsOn);
+
+        doc.ViewMode = DocumentViewMode.Layers;
+        Assert.False(overlay.Visible);
+    }
+
+    [Fact]
     public void OnlyTheActiveDocumentsViewModeRebuildsTheStrip()
     {
         var (manager, bar, docs, first) = WithADocument();
