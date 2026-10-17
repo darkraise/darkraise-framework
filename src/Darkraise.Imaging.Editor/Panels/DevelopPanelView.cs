@@ -734,6 +734,7 @@ public static class DevelopPanelView
                     Title = section.Caption,
                     Content = body,
                     IsOpen = !isCollapsed(key),
+                    HeaderStyle = CollapsibleHeaderStyle.Caps,
                 };
                 if (SectionFor(section.Caption) is var switched and not DevelopSections.None)
                     collapsible.HeaderActions = BuildPowerSwitch(section.Caption, switched);
