@@ -342,11 +342,17 @@ public static class ToolOptionsBarView
             };
 
             // The tool chip names whose options these are (v0.32, §3.2), on every rail tool's strip, so the
-            // band is never blank while a tool is active. A gesture's strip has no chip: the gesture is not
-            // the rail tool, and naming the rail tool there would be wrong.
-            if (gestureOptions is null)
+            // band is never blank while a tool is active. A gesture's strip names the gesture rather than the
+            // rail tool, which it displaces.
+            var chip = gestureOptions switch
             {
-                options.Insert(0, BuildToolChip(_tools.Active.Id));
+                null => BuildToolChip(_tools.Active.Id),
+                TransformOptionsViewModel => BuildToolChip(IconKind.Scale3d, FreeTransformTitle),
+                _ => null,
+            };
+            if (chip is not null)
+            {
+                options.Insert(0, chip);
                 if (options.Children.Count > 1)
                     options.Insert(1, NewSeparator());
             }
@@ -1523,11 +1529,15 @@ public static class ToolOptionsBarView
 
     private const int SeparatorHeight = 18;
 
-    private static Inline BuildToolChip(ToolId id)
+    private const string FreeTransformTitle = "Free Transform";
+
+    private static Inline BuildToolChip(ToolId id) => BuildToolChip(ToolRailView.IconFor(id), ToolRailView.ToolNameFor(id));
+
+    private static Inline BuildToolChip(IconKind icon, string title)
     {
         var chip = new Inline { Gap = StackGap.Xs, Name = ToolChipName };
-        chip.Add(new Icon { Kind = ToolRailView.IconFor(id), IconSize = 16 });
-        chip.Add(new Label { Text = ToolRailView.ToolNameFor(id), FontWeight = ThemeManager.Current.FontWeightBold });
+        chip.Add(new Icon { Kind = icon, IconSize = 16 });
+        chip.Add(new Label { Text = title, FontWeight = ThemeManager.Current.FontWeightBold });
         return chip;
     }
 
