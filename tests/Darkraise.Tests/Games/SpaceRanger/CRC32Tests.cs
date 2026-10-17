@@ -65,6 +65,23 @@ public sealed class CRC32Tests
         Assert.Equal(combined1, combined2);
     }
 
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(4, 1)]
+    [InlineData(4, 9)]
+    [InlineData(3, 2)]
+    [InlineData(17, 64)]
+    [InlineData(1, 1000)]
+    public void Combine_EqualsTheChecksumOfTheJoinedData(int firstLength, int secondLength)
+    {
+        var first = Enumerable.Range(0, firstLength).Select(i => (byte)(i * 7 + 3)).ToArray();
+        var second = Enumerable.Range(0, secondLength).Select(i => (byte)(i * 13 + 1)).ToArray();
+
+        var combined = CRC32.Combine(CRC32.Calculate(first), CRC32.Calculate(second), second.Length);
+
+        Assert.Equal(CRC32.Calculate([.. first, .. second]), combined);
+    }
+
     [Fact]
     public void Combine_DifferentLengths_DifferentResults()
     {
