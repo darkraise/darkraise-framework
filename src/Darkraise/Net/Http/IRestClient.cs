@@ -21,5 +21,14 @@ public interface IRestClient : IDisposable
     )]
     [RequiresDynamicCode("Deserializing the response uses reflection-based JSON which requires runtime code generation.")]
     Task<RestResponse<T>> ExecuteAsync<T>(RestRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Returns once headers arrive; the caller owns the body. An explicit <see cref="RestRequest.Timeout"/>
+    /// bounds headers and body together. Otherwise the client timeout bounds the headers and then each
+    /// read, so a long download that keeps making progress is not cut off.
+    /// </summary>
+    Task<RestStreamResponse> OpenResponseAsync(RestRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>Streams a successful response body with the timeout behaviour of <see cref="OpenResponseAsync"/>.</summary>
     Task<Stream> DownloadStreamAsync(RestRequest request, CancellationToken cancellationToken = default);
 }

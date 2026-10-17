@@ -70,6 +70,36 @@ public sealed class EpubPackageProbeTests : IDisposable
     }
 
     [Fact]
+    public async Task ProbeAsync_reads_a_nonstandard_version_in_the_opf_namespace_as_legacy_epub_two()
+    {
+        var path = await EpubFixture.WriteEpubAsync(_temporaryDirectory, "Version one", packageVersion: "1.0");
+
+        var result = await new EpubPackageProbe().ProbeAsync(path, CancellationToken.None);
+
+        Assert.Equal(EpubPackageCompatibility.LegacyCompatible, result.Compatibility);
+        Assert.Equal("Version one", result.Metadata.Title);
+        Assert.Contains(result.CompatibilityFindings, finding => finding.Code == "LegacyEpub2");
+        var finding = Assert.Single(result.StrictFindings, finding => finding.Code == "NonstandardEpubVersion");
+        Assert.Contains("1.0", finding.Message);
+    }
+
+    [Fact]
+    public async Task ProbeAsync_keeps_a_nonstandard_version_outside_the_opf_namespace_unreadable()
+    {
+        var path = await EpubFixture.WriteEpubAsync(
+            _temporaryDirectory,
+            "Foreign package",
+            packageVersion: "1.0",
+            packageNamespace: "urn:example:not-opf"
+        );
+
+        var result = await new EpubPackageProbe().ProbeAsync(path, CancellationToken.None);
+
+        Assert.Equal(EpubPackageCompatibility.Unreadable, result.Compatibility);
+        Assert.Contains(result.Diagnostics, finding => finding.Code == "PackageXmlUnreadable");
+    }
+
+    [Fact]
     public async Task ProbeAsync_rejects_wrapper_with_more_than_one_non_directory_entry()
     {
         var path = await EpubFixture.WriteMultiEntryWrapperAsync(_temporaryDirectory);
@@ -129,13 +159,14 @@ public sealed class EpubPackageProbeTests : IDisposable
             string directory,
             string title,
             string packageVersion = "2.0",
-            string? modified = null
+            string? modified = null,
+            string packageNamespace = "http://www.idpf.org/2007/opf"
         )
         {
             var path = Path.Combine(directory, $"{Guid.NewGuid():N}.epub");
             await using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
             using var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: false);
-            WritePackage(archive, title, packageVersion, modified);
+            WritePackage(archive, title, packageVersion, modified, packageNamespace);
             return path;
         }
 
@@ -177,7 +208,13 @@ public sealed class EpubPackageProbeTests : IDisposable
             return path;
         }
 
-        private static void WritePackage(ZipArchive archive, string title, string packageVersion, string? modified)
+        private static void WritePackage(
+            ZipArchive archive,
+            string title,
+            string packageVersion,
+            string? modified,
+            string packageNamespace
+        )
         {
             WriteEntry(
                 archive,
@@ -196,7 +233,7 @@ public sealed class EpubPackageProbeTests : IDisposable
                 "OPS/package.opf",
                 $"""
                 <?xml version="1.0" encoding="UTF-8"?>
-                <package xmlns="http://www.idpf.org/2007/opf" version="{packageVersion}" unique-identifier="book-id">
+                <package xmlns="{packageNamespace}" version="{packageVersion}" unique-identifier="book-id">
                   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
                     <dc:title>{title}</dc:title>
                     <dc:creator>Author One</dc:creator>

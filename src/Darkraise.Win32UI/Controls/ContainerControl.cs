@@ -367,6 +367,9 @@ public partial class ContainerControl : Control
         }
     }
 
+    /// <summary>The scale that turns this HWND's physical client rect into the logical bounds it lays out in.</summary>
+    private protected virtual float ClientScale => DpiUtil.ScaleFor(Handle);
+
     public virtual void PerformLayout()
     {
         Rectangle bounds;
@@ -384,7 +387,7 @@ public partial class ContainerControl : Control
                 return;
             NativeMethods.GetClientRect(Handle, out var rect);
             // GetClientRect reports physical pixels; the arrange pass below runs in logical units.
-            float scale = DpiUtil.ScaleFor(Handle);
+            float scale = ClientScale;
             bounds = new Rectangle(0, 0, DpiUtil.ToLogical(rect.Width, scale), DpiUtil.ToLogical(rect.Height, scale));
         }
 

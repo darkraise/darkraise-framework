@@ -98,11 +98,11 @@ public sealed class EpubPackageProbe
 
             var opfXml = ReadXml(opfEntry, cancellationToken);
             var version = (string?)opfXml.Root?.Attribute("version");
-            var opf = ReadOpf(opfXml, version);
-            var metadata = opf.Metadata;
-
             var compatibilityFindings = new List<EpubProbeFinding>();
             var strictFindings = new List<EpubProbeFinding>();
+            var opf = ReadOpf(opfXml, version, strictFindings);
+            var metadata = opf.Metadata;
+
             var compatibility = Classify(version, opf.EpubVersion, compatibilityFindings, strictFindings);
             if (
                 opf.EpubVersion == EpubVersion.Epub3
@@ -252,16 +252,37 @@ public sealed class EpubPackageProbe
         }
     }
 
-    private static OpfDocument ReadOpf(XDocument xml, string? version)
+    private static OpfDocument ReadOpf(XDocument xml, string? version, List<EpubProbeFinding> strictFindings)
     {
-        if (version is not "3.2" and not "3.3")
+        if (version is "3.2" or "3.3")
         {
-            return OpfReader.Read(xml);
+            return OpfReader.Read(WithVersion(xml, "3.1"));
         }
 
+        // Some producers stamp an OEB-era version such as "1.0" on an otherwise ordinary EPUB 2 package.
+        if (
+            !string.IsNullOrWhiteSpace(version)
+            && version is not ("2.0" or "3.0" or "3.0.1" or "3.1")
+            && xml.Root?.Name.Namespace == Format.Constants.OpfNamespace
+        )
+        {
+            strictFindings.Add(
+                new EpubProbeFinding(
+                    "NonstandardEpubVersion",
+                    $"The package declares EPUB version {version}, which no EPUB specification defines; it was read as EPUB 2."
+                )
+            );
+            return OpfReader.Read(WithVersion(xml, "2.0"));
+        }
+
+        return OpfReader.Read(xml);
+    }
+
+    private static XDocument WithVersion(XDocument xml, string version)
+    {
         var normalized = new XDocument(xml);
-        normalized.Root!.SetAttributeValue("version", "3.1");
-        return OpfReader.Read(normalized);
+        normalized.Root!.SetAttributeValue("version", version);
+        return normalized;
     }
 
     private static DateTimeOffset? ParseModifiedUtc(OpfMetadata metadata)
