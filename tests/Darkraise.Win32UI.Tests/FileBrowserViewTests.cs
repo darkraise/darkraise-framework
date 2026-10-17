@@ -91,10 +91,42 @@ public class FileBrowserViewTests
     }
 
     [Fact]
+    public void TheFileList_SitsInsideItsMargin_WithinItsHost()
+    {
+        var view = new FileBrowserView(FileBrowserMode.Open, null, null, null);
+        view.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(view);
+        view.ArrangeOverride(new Rectangle(0, 0, 900, 600));
+
+        var list = Descendants(view).OfType<ListBox>().Single(l => l.Margin == new Margin(0, 4, 12, 4));
+        var host = list.Parent!;
+
+        Assert.Equal(
+            new Rectangle(0, 4, host.Width - 12, host.Height - 8),
+            new Rectangle(list.X, list.Y, list.Width, list.Height)
+        );
+    }
+
+    [Fact]
+    public void NameRow_KeepsAnEightPixelGapBeforeTheFilter()
+    {
+        var view = new FileBrowserView(FileBrowserMode.Open, null, null, null);
+        view.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(view);
+        view.ArrangeOverride(new Rectangle(0, 0, 900, 600));
+
+        var nameBox = Descendants(view).OfType<TextBox>().Single(t => t.Placeholder == "File name");
+        var filter = Descendants(view).OfType<ComboBox>().Single(c => c.Width == 150);
+        var (nameX, _) = OriginWithin(view, nameBox);
+        var (filterX, _) = OriginWithin(view, filter);
+
+        Assert.Equal(8, filterX - (nameX + nameBox.Width));
+    }
+
+    [Fact]
     public void TopBar_BreadcrumbHasBreathingRoomFromUpButtonAndSearchBox()
     {
-        // DockLayout has no inter-child gap and ignores child margins, so without a padded
-        // wrapper around the BreadcrumbBar it butts flush against both dock neighbours.
+        // The BreadcrumbBar's padded slot keeps it clear of both dock neighbours.
         var view = new FileBrowserView(FileBrowserMode.Open, null, null, null);
         view.IsVisualNode = true;
         ContainerControl.PropagateVisualMode(view);

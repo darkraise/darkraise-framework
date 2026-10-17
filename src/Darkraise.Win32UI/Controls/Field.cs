@@ -265,8 +265,8 @@ public class Field : Panel
     /// and never with Remove: Remove would dispose a subtree that is only being re-parented, and Field
     /// disposes what it owns at replacement time instead. The trailing control is added FIRST because
     /// <see cref="DockLayout"/> walks its children in order and a Fill child reached first takes the
-    /// entire rect, leaving the Right band nothing. DockLayout does not read Margin, so the gap between
-    /// the input and the glyph rides in the trailing control's own Width.
+    /// entire rect, leaving the Right band nothing. The gap between the input and the glyph is the
+    /// trailing control's own: its Margin, or its Width.
     /// </summary>
     private void RebuildRow()
     {
