@@ -13,6 +13,10 @@ namespace Darkraise.Win32UI.Automation.Process;
 [SupportedOSPlatform("windows")]
 public static class DetachedProcess
 {
+    /// <summary>Starts a program detached from this process's console and, when allowed, its job.</summary>
+    /// <param name="fileName">The program's full path; <c>PATH</c> is not searched and no extension is added.</param>
+    /// <param name="arguments">The arguments, each quoted as needed.</param>
+    /// <param name="workingDirectory">The program's working directory; null for this process's.</param>
     /// <returns>The new process id.</returns>
     /// <exception cref="Win32Exception">The program could not be started.</exception>
     public static int Start(string fileName, IReadOnlyList<string> arguments, string? workingDirectory = null)

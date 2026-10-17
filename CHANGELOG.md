@@ -103,8 +103,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `WindowDialog.CancelButton`: the safe-exit button of a custom footer, clicked by an Escape nothing else claims.
   `TextBox.SubmitConsumesEnter` (default true) and `NumberInput.SubmitConsumesEnter` (default false): whether a
   wired `Submitted` keeps Enter or commits and lets it reach the enclosing dialog's default action.
+- `Darkraise.Win32UI` automation: `Keyboard.ReleaseAll()` releases every held modifier key and mouse button;
+  `JobObject` kills every process assigned to it when it closes; `DetachedProcess.Start` starts a program with no
+  console window, in its own process group and outside the caller's job when the job allows it;
+  `ProcessHelper.AllowSetForeground` passes this process's foreground right to another;
+  `ConsoleControl.EnableCtrlC()` undoes an inherited "ignore Ctrl+C".
 
 ### Changed
+
+- `Keyboard.SendKeys`: a brace key's repeat count above 1000, such as `{Enter 2000}`, throws `ArgumentException`
+  before anything is sent, instead of pressing the key that many times.
 
 - Dialog Enter and Escape routing. The focused control now gets both keys before the dialog does:
   - On a `WindowDialog`, Enter on a focused button activates that button and Escape closes an open dropdown first.
