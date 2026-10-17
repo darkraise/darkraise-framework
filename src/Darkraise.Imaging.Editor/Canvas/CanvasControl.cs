@@ -837,6 +837,8 @@ public sealed partial class CanvasControl : Control, IFrameTickable
 
     protected override void OnLostFocus() => HandleLostFocus();
 
+    protected override void OnGotFocus() => HandleGotFocus();
+
     protected override void OnMouseLeave() => HandleMouseLeave();
 
     internal void HandleMouseDown(MouseButton button, int x, int y)
@@ -1137,6 +1139,14 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         RefreshCursor();
     }
 
+    internal void HandleGotFocus()
+    {
+        _keyboardElsewhere = false;
+        RefreshHeldModifiers();
+    }
+
+    private bool _keyboardElsewhere;
+
     internal void HandleLostFocus()
     {
         // Focus moving to another control IN THIS WINDOW mid-gesture delivers neither the mouse-up nor
@@ -1158,12 +1168,10 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         _dividerDragging = false;
         _pressInRightPane = null;
         // The key-ups go to the control that took focus, so the hint row would go on showing a modifier held
-        // (Ctrl after Ctrl+F opens command search); the next event this canvas receives reads the keyboard again.
-        if (HeldModifiers != KeyModifiers.None)
-        {
-            HeldModifiers = KeyModifiers.None;
-            HintInputsChanged?.Invoke(this, EventArgs.Empty);
-        }
+        // (Ctrl after Ctrl+F opens command search). A hover replayed under the still pointer would read the key
+        // while it is still down, so the canvas reports no held keys until focus comes back.
+        _keyboardElsewhere = true;
+        RefreshHeldModifiers();
         Guides?.Cancel();
         ReleaseCaptureIfHeld();
         ChromeInvalidated?.Invoke(this, EventArgs.Empty);
@@ -1211,7 +1219,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     // the very next pointer move over the canvas still reads it here.
     private void RefreshHeldModifiers()
     {
-        var held = ModifierProbe();
+        var held = _keyboardElsewhere ? KeyModifiers.None : ModifierProbe();
         if (held == HeldModifiers)
             return;
         HeldModifiers = held;

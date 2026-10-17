@@ -68,6 +68,25 @@ public sealed class CanvasHintTests
     }
 
     [Fact]
+    public void WhileFocusIsElsewhere_AHoverReadsNoHeldKeys_UntilFocusReturns()
+    {
+        const int vkControl = 0x11;
+        var held = KeyModifiers.Ctrl;
+        using var canvas = NewCanvas(() => held);
+        canvas.ActiveTool = new ZoomToolController();
+        canvas.HandleKeyDown(vkControl);
+        canvas.HandleLostFocus();
+
+        // The hover the framework replays under a still pointer once focus has moved, Ctrl still down.
+        canvas.HandleMouseMove(120, 100);
+        Assert.Equal(KeyModifiers.None, canvas.HeldModifiers);
+
+        canvas.HandleGotFocus();
+        canvas.HandleMouseMove(121, 100);
+        Assert.Equal(KeyModifiers.Ctrl, canvas.HeldModifiers);
+    }
+
+    [Fact]
     public void APointerMoveReadsTheHeldKeysToo()
     {
         var held = KeyModifiers.None;
