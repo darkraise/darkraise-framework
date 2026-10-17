@@ -340,8 +340,34 @@ public abstract partial class Control : IDisposable
     }
 
     public Rectangle Bounds => new(X, Y, Width, Height);
-    public Margin Margin { get; set; }
-    public Padding Padding { get; set; }
+    public Margin Margin
+    {
+        get => _margin;
+        set
+        {
+            if (_margin == value)
+                return;
+            _margin = value;
+            RequestHostLayout();
+        }
+    }
+
+    private Margin _margin;
+
+    public Padding Padding
+    {
+        get => _padding;
+        set
+        {
+            if (_padding == value)
+                return;
+            _padding = value;
+            Invalidate();
+            RequestHostLayout();
+        }
+    }
+
+    private Padding _padding;
 
     // ── Appearance ──
 
@@ -802,6 +828,7 @@ public abstract partial class Control : IDisposable
                 return;
             _borderColorOverride = value;
             InvalidateBoxStyle(); // animate colour changes (matches box-model colour transitions)
+            RequestHostLayout(); // a colour on a borderless control turns on a 1px edge
         }
     }
 
