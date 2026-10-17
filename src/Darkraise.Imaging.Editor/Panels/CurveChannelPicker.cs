@@ -24,7 +24,7 @@ internal sealed class CurveChannelPicker : SegmentedControl
             int weight = i == SelectedIndex ? Tokens.FontWeightBold : Tokens.FontWeightNormal;
             float text = ThemeRenderer.MeasureText(Items[i], Tokens.FontSizeSm, weight).Width;
             float x = i * segment + (segment - text) / 2 - EditorMetrics.CurveChannelDotGap - size;
-            ctx.FillEllipse(x, (Height - size) / 2, size, size, CurveChannelColors.For(Channels[i]));
+            ctx.FillEllipse(x, (Height - size) / 2, size, size, CurveChannelColors.Ink(Channels[i], Tokens));
         }
     }
 }

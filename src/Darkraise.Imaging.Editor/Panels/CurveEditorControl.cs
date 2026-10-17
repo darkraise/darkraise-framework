@@ -500,7 +500,7 @@ internal sealed class CurveEditorControl : Control
         path.MoveTo(area.X, area.Y + (1f - lut[0]) * area.Height);
         for (int i = 1; i < lut.Length; i++)
             path.LineTo(area.X + i, area.Y + (1f - lut[i]) * area.Height);
-        ctx.StrokePath(path, ChannelColor(), thickness: 2f);
+        ctx.StrokePath(path, CurveChannelColors.Ink(_model?.ActiveChannel ?? CurveChannel.Composite, Tokens), thickness: 2f);
     }
 
     private void PaintPoints(IDrawingContext ctx, Rectangle area, IReadOnlyList<(CurvePointId Id, PointD Position)> points)
