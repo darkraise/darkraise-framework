@@ -5,6 +5,7 @@ using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Theming;
 using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests.Panels;
@@ -86,10 +87,10 @@ public sealed class PropertiesPanelCurvesTests
 
         Assert.Equal(
             [
-                CurveChannelColors.For(CurveChannel.Composite),
-                CurveChannelColors.For(CurveChannel.Red),
-                CurveChannelColors.For(CurveChannel.Green),
-                CurveChannelColors.For(CurveChannel.Blue),
+                CurveChannelColors.Ink(CurveChannel.Composite, ThemeManager.Current),
+                CurveChannelColors.Ink(CurveChannel.Red, ThemeManager.Current),
+                CurveChannelColors.Ink(CurveChannel.Green, ThemeManager.Current),
+                CurveChannelColors.Ink(CurveChannel.Blue, ThemeManager.Current),
             ],
             ctx.Ellipses.Where(e => e.Filled).Select(e => e.Color).ToArray()
         );

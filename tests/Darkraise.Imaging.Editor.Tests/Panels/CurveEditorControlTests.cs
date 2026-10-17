@@ -419,7 +419,33 @@ public sealed class CurveEditorControlAxisBarTests
         control.PaintForTest(ctx, new Rectangle(0, 0, 200, 200));
 
         var line = Assert.Single(ctx.Paths, p => !p.Filled && p.Thickness == 2f);
-        Assert.Equal(CurveChannelColors.For(channel), line.Color);
+        Assert.Equal(CurveChannelColors.Ink(channel, ThemeManager.Current), line.Color);
+    }
+
+    [Fact]
+    public void TheCompositeCurveLine_StaysReadableOnALightPlot()
+    {
+        ThemeManager.SetTheme(AppTheme.Light);
+        try
+        {
+            var control = new CurveEditorControl
+            {
+                Model = new CurvesEditorState(),
+                Width = 200,
+                Height = 200,
+            };
+            var ctx = new RecordingDrawingContext();
+
+            control.PaintForTest(ctx, new Rectangle(0, 0, 200, 200));
+
+            var line = Assert.Single(ctx.Paths, p => !p.Filled && p.Thickness == 2f);
+            Assert.NotEqual(new Darkraise.Win32UI.Graphics.Color(0xFF, 0xFF, 0xFF), line.Color);
+            Assert.Equal(ThemeManager.Current.Foreground, line.Color);
+        }
+        finally
+        {
+            ThemeManager.SetTheme(AppTheme.Dark);
+        }
     }
 
     [Fact]

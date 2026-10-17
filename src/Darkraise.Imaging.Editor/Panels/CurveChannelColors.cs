@@ -1,10 +1,19 @@
+using Darkraise.Win32UI.Theming;
+
 namespace Darkraise.Imaging.Editor.Panels;
 
 using Color = Darkraise.Win32UI.Graphics.Color;
 
-/// <summary>The ink a curve channel is drawn in, wherever the editor names it: the plot, its axis bars and the buttons.</summary>
+/// <summary>The colour of each curve channel, wherever the editor names it: the plot, its axis bars and the buttons.</summary>
 internal static class CurveChannelColors
 {
+    /// <summary>
+    /// The channel's ink for a line or a dot on a themed surface. The composite is white in <see cref="For"/>, which a
+    /// light surface swallows, so it takes the theme's foreground there.
+    /// </summary>
+    public static Color Ink(CurveChannel channel, ThemeTokens tokens) =>
+        channel == CurveChannel.Composite ? tokens.Foreground : For(channel);
+
     public static Color For(CurveChannel channel) =>
         channel switch
         {
