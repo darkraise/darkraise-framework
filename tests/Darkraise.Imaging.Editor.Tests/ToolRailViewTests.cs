@@ -615,11 +615,39 @@ public class ToolRailViewTests
         var (manager, rail, _, invoked, _) = RailWithFoot();
         rail.SetDevelopView(true);
 
+        ToolRailView.ActivateSlotForTest(rail, "Z");
         ToolRailView.ActivateSlotForTest(rail, "C");
         Assert.Equal([CommandId.ToggleDevelopCrop], invoked);
-        Assert.Equal(ToolId.Move, manager.Active.Id);
+        Assert.Equal(ToolId.Zoom, manager.Active.Id);
 
         ToolRailView.ActivateSlotForTest(rail, "H");
         Assert.Equal(ToolId.Hand, manager.Active.Id);
+    }
+
+    [Fact]
+    public void EnteringTheDevelopView_SwapsAHiddenToolForHand_AndLeavingItRestoresTheEditTool()
+    {
+        var (manager, rail, _, _, _) = RailWithFoot();
+        manager.Select(ToolId.MarqueeRect);
+
+        rail.SetDevelopView(true);
+        Assert.Equal(ToolId.Hand, manager.Active.Id);
+
+        ToolRailView.ActivateSlotForTest(rail, "Z");
+        rail.SetDevelopView(false);
+        Assert.Equal(ToolId.MarqueeRect, manager.Active.Id);
+    }
+
+    [Fact]
+    public void EnteringTheDevelopView_KeepsAToolItShows()
+    {
+        var (manager, rail, _, _, _) = RailWithFoot();
+        manager.Select(ToolId.Zoom);
+
+        rail.SetDevelopView(true);
+        Assert.Equal(ToolId.Zoom, manager.Active.Id);
+
+        rail.SetDevelopView(false);
+        Assert.Equal(ToolId.Zoom, manager.Active.Id);
     }
 }
