@@ -77,7 +77,9 @@ public static class Keyboard
     /// </summary>
     /// <param name="expression">The key-sequence expression to evaluate and send.</param>
     /// <param name="cancellationToken">Stops sending between key events; keys already pressed are released.</param>
-    /// <exception cref="ArgumentException">A key name is unknown. The whole expression is parsed first, so nothing is sent.</exception>
+    /// <exception cref="ArgumentException">
+    /// A key name is unknown, or a repeat count exceeds 1000. The whole expression is parsed first, so nothing is sent.
+    /// </exception>
     public static void SendKeys(string expression, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
