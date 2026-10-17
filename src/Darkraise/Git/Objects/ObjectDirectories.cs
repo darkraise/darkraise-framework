@@ -117,8 +117,7 @@ internal static class ObjectDirectories
         }
     }
 
-    // A file or directory that is missing, locked or denied is treated as absent: a vanished store means a
-    // miss, and a miss makes the caller fall back to git.
+    // A directory that is missing, locked or denied lists as empty; callers decide what an empty listing means.
     internal static string[] GetFiles(string directory, string pattern, SearchOption searchOption = SearchOption.TopDirectoryOnly)
     {
         try
