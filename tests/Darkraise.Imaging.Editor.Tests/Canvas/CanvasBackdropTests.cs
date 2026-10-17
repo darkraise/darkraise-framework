@@ -140,6 +140,11 @@ public sealed class CanvasBackdropTests
         }
     }
 
+    // A dark and a light line side by side: whichever the pixel under them is close to, one of the two still shows.
+    private static bool IsDarkInk(RecordingDrawingContext.Fill f) => f.Color.R < 0x40 && f.Color.A >= 0x50;
+
+    private static bool IsLightInk(RecordingDrawingContext.Fill f) => f.Color.R > 0xC0 && f.Color.A >= 0x50;
+
     [Fact]
     public async Task ThePixelGrid_AppearsOnlyAbove800Percent_AndOnlyWhileOn()
     {
@@ -155,9 +160,14 @@ public sealed class CanvasBackdropTests
         var fills = PaintForeground(canvas).Fills;
 
         // 800 x 600 at 1200 %: document columns 0 to 67 and rows 0 to 50 are in view, so 68 and 51 boundaries.
-        Assert.Equal(68, fills.Count(f => f.W == 1f && f.H > 1f));
-        Assert.Equal(51, fills.Count(f => f.H == 1f && f.W > 1f));
-        Assert.Contains(fills, f => f.X == 12f && f.W == 1f);
+        var vertical = fills.Where(f => f.W == 1f && f.H > 1f).ToList();
+        var horizontal = fills.Where(f => f.H == 1f && f.W > 1f).ToList();
+        Assert.Equal(68, vertical.Count(IsDarkInk));
+        Assert.Equal(68, vertical.Count(IsLightInk));
+        Assert.Equal(51, horizontal.Count(IsDarkInk));
+        Assert.Equal(51, horizontal.Count(IsLightInk));
+        Assert.Contains(vertical, f => f.X == 12f && IsDarkInk(f));
+        Assert.Contains(vertical, f => f.X == 13f && IsLightInk(f));
 
         canvas.ViewOptions = () => new ViewSettings { PixelGrid = false };
 
