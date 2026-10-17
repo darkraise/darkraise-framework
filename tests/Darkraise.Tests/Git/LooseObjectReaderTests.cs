@@ -59,12 +59,29 @@ public sealed class LooseObjectReaderTests : IDisposable
         File.WriteAllBytes(path, fileContent);
     }
 
-    private static byte[] Deflate(string text)
+    private static byte[] Deflate(string text) => Deflate(Encoding.ASCII.GetBytes(text));
+
+    private static byte[] Deflate(byte[] data)
     {
         using var output = new MemoryStream();
         using (var zlib = new ZLibStream(output, CompressionLevel.Optimal))
-            zlib.Write(Encoding.ASCII.GetBytes(text));
+            zlib.Write(data);
         return output.ToArray();
+    }
+
+    [Fact]
+    public async Task A_loose_object_above_the_single_pass_limit_is_read_whole()
+    {
+        var repository = await LooseRepositoryAsync();
+        var blob = await _environment.GitAsync(repository, "rev-parse", "HEAD:binary.bin");
+        var content = new byte[InflateBuffer.SinglePassLimit + 5];
+        new Random(7).NextBytes(content);
+        ReplaceLooseObject(repository, blob, Deflate([.. Encoding.ASCII.GetBytes($"blob {content.Length}\0"), .. content]));
+
+        var loose = LooseObjectReader.TryRead(ObjectsDirectory(repository), blob);
+
+        Assert.NotNull(loose);
+        Assert.True(content.AsSpan().SequenceEqual(loose.Content.Span));
     }
 
     [Theory]

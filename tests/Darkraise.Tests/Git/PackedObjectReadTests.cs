@@ -21,6 +21,25 @@ public sealed class PackedObjectReadTests : IDisposable
             .Count(entry => predicate(entry.pack, entry.Item2));
 
     [Fact]
+    public async Task A_packed_object_above_the_single_pass_limit_is_read_whole()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        var content = new byte[InflateBuffer.SinglePassLimit + 5];
+        new Random(7).NextBytes(content);
+        await File.WriteAllBytesAsync(Path.Combine(repository, "large.bin"), content);
+        await _environment.GitAsync(repository, "add", "large.bin");
+        await _environment.CommitFileAsync(repository, "readme.txt", "large", "one");
+        await _environment.GitAsync(repository, "repack", "-adfq");
+        var blob = await _environment.GitAsync(repository, "rev-parse", "HEAD:large.bin");
+        Assert.False(File.Exists(Path.Combine(repository, ".git", "objects", blob[..2], blob[2..])));
+        using var session = (await OpenAsync(repository)).OpenSession();
+
+        Assert.True(session.TryRead(blob, out var read));
+
+        Assert.True(content.AsSpan().SequenceEqual(read.Content.Span));
+    }
+
+    [Fact]
     public async Task Deep_offset_delta_chains_match_git()
     {
         var repository = await ObjectFixtures.CreateEditedFileRepositoryAsync(_environment, "repo", revisions: 120);
