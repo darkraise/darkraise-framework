@@ -319,11 +319,35 @@ public static class ToolRailView
 
         // A hairline shows only between two visible slots, and only the one nearest the later slot, so hiding
         // whole groups never leaves a doubled or dangling line.
+        // Develop's rail hides every tool but Crop, Hand and Zoom, so a hidden tool must not stay active behind it: its
+        // press would still edit the layers Develop hides, and the hint row would still describe it. Hand stands in
+        // for it until the Edit view returns.
+        ToolId? editTool = null;
+        void SwapForDevelopView(bool value)
+        {
+            if (value)
+            {
+                var activeGroup = tools.Rail.FirstOrDefault(g => g.Variants.Contains(tools.Active.Id));
+                if (activeGroup is null || DevelopKeys.Contains(activeGroup.Key))
+                    return;
+                if (tools.Rail.FirstOrDefault(g => g.Key == "H") is not { } hand)
+                    return;
+                editTool = tools.Active.Id;
+                tools.Select(hand.Primary);
+            }
+            else if (editTool is { } restore)
+            {
+                editTool = null;
+                tools.Select(restore);
+            }
+        }
+
         void ApplyDevelopView(bool value)
         {
             if (developing == value)
                 return;
             developing = value;
+            SwapForDevelopView(value);
             foreach (var group in tools.Rail)
                 slots[group.Key].Visible = !value || DevelopKeys.Contains(group.Key);
 
