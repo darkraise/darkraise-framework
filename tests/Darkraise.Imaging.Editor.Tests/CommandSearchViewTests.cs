@@ -73,6 +73,27 @@ public sealed class CommandSearchViewTests
     }
 
     [Fact]
+    public async Task ArrowsTypedIntoTheField_MoveTheSelection_AndLeaveCaretKeysToIt()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = Docked(h);
+        Open(workspace);
+        workspace.CommandSearch.Query = "zoom";
+        var search = workspace.CommandSearch;
+        // The field's native EDIT holds keyboard focus, so its subclass, not the window's preview, sees these keys.
+        var field = search.Root.Children.OfType<TextBox>().Single();
+        const int vkLeft = 0x25,
+            vkUp = 0x26,
+            vkDown = 0x28;
+
+        Assert.True(field.KeyInterceptor!(vkDown));
+        Assert.Equal(1, search.SelectedIndex);
+        Assert.True(field.KeyInterceptor(vkUp));
+        Assert.Equal(0, search.SelectedIndex);
+        Assert.False(field.KeyInterceptor(vkLeft));
+    }
+
+    [Fact]
     public async Task ArrowsMoveTheSelection_AndEscapeCloses()
     {
         await using var h = new EditorTestHost();
