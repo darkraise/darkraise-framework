@@ -458,7 +458,7 @@ public partial class ContainerControl : Control
     {
         // If explicit size is set, use it
         if (HasExplicitWidth && HasExplicitHeight)
-            return new Size(Width, Height);
+            return new Size(AuthoredWidth, AuthoredHeight);
 
         // Delegate to layout manager if available
         if (Layout is not null)
