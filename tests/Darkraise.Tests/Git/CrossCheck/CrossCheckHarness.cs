@@ -1,0 +1,107 @@
+using System.Globalization;
+using System.Text;
+using Darkraise.Git.Execution;
+using Darkraise.Git.Layout;
+using Darkraise.Git.Log;
+using Darkraise.Git.Refs;
+
+namespace Darkraise.Tests.Git.CrossCheck;
+
+// Compares the managed reader with git log on the fields the spec's exit criteria name: the ordered commit
+// set, parents, author and committer identity after mailmap, timestamps and subjects.
+internal static class CrossCheckHarness
+{
+    internal const string Format = "%H%n%P%n%aN%n%aE%n%aI%n%cN%n%cE%n%cI%n%s";
+
+    public static async Task<RepositoryLayout> LayoutAsync(GitTestEnvironment environment, string path)
+    {
+        var open = await RepositoryLocator.OpenAsync(environment.Runner, path);
+        Assert.True(open.Success, open.Message);
+        return open.Layout;
+    }
+
+    public static async Task<LogQuery> QueryAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        IReadOnlyList<string>? revisions,
+        int? maxCount
+    )
+    {
+        if (revisions is not null)
+            return new LogQuery(revisions, maxCount);
+        var refs = await RefStore.ReadAsync(runner, layout);
+        return LogQuery.AllRefs(refs) with { MaxCount = maxCount };
+    }
+
+    public static async Task<List<string>> GitRecordsAsync(GitRunner runner, RepositoryLayout layout, LogQuery query)
+    {
+        if (query.Revisions.Count == 0)
+            return [];
+
+        var arguments = new List<string> { "log", "--topo-order", "--no-show-signature", "-z", "--format=" + Format };
+        if (query.MaxCount is { } maxCount)
+            arguments.Add("--max-count=" + maxCount.ToString(CultureInfo.InvariantCulture));
+        arguments.AddRange(query.Revisions);
+        arguments.Add("--");
+
+        var result = await runner.RunAsync(new GitInvocation(layout.CommandDirectory, arguments));
+        Assert.True(result.Success, result.StandardError);
+        return Encoding.UTF8.GetString(result.StandardOutput).Split('\0', StringSplitOptions.RemoveEmptyEntries).ToList();
+    }
+
+    public static async Task<List<string>> ManagedRecordsAsync(GitRunner runner, RepositoryLayout layout, LogQuery query)
+    {
+        var records = new List<string>();
+        await foreach (var commit in GitHistory.ReadManagedAsync(runner, layout, query))
+            records.Add(FormatRecord(commit));
+        return records;
+    }
+
+    public static string FormatRecord(CommitInfo commit) =>
+        string.Join(
+            '\n',
+            commit.Sha,
+            string.Join(' ', commit.Parents),
+            commit.Author.Name,
+            commit.Author.Email,
+            Iso(commit.Author.When),
+            commit.Committer.Name,
+            commit.Committer.Email,
+            Iso(commit.Committer.When),
+            commit.Subject
+        );
+
+    // git's %aI: strict ISO 8601, with Z for a zero offset.
+    public static string Iso(DateTimeOffset when) =>
+        when.ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture)
+        + (when.Offset == TimeSpan.Zero ? "Z" : when.ToString("zzz", CultureInfo.InvariantCulture));
+
+    // Asserts the managed reader is chosen and produces git's records exactly; returns git's records.
+    public static async Task<List<string>> AssertManagedMatchesGitAsync(
+        GitTestEnvironment environment,
+        string repository,
+        IReadOnlyList<string>? revisions = null,
+        int? maxCount = null
+    )
+    {
+        var layout = await LayoutAsync(environment, repository);
+        var query = await QueryAsync(environment.Runner, layout, revisions, maxCount);
+        var reason = GitHistory.UnsupportedReason(layout, query);
+        Assert.True(reason is null, $"the managed reader was not chosen: {reason}");
+
+        var git = await GitRecordsAsync(environment.Runner, layout, query);
+        var managed = await ManagedRecordsAsync(environment.Runner, layout, query);
+        AssertSameRecords(git, managed);
+        return git;
+    }
+
+    public static void AssertSameRecords(IReadOnlyList<string> git, IReadOnlyList<string> managed)
+    {
+        for (var i = 0; i < Math.Min(git.Count, managed.Count); i++)
+        {
+            if (git[i] != managed[i])
+                Assert.Fail($"record {i} differs\n--- git\n{git[i]}\n--- managed\n{managed[i]}");
+        }
+        Assert.Equal(git.Count, managed.Count);
+    }
+}
