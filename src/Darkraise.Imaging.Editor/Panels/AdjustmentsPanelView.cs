@@ -43,7 +43,7 @@ public static class AdjustmentsPanelView
 
     /// <summary>The tiles in <see cref="AdjustmentDefaults.Tier1"/> order, for tests.</summary>
     internal static IReadOnlyList<Button> ButtonsForTest(Panel host) =>
-        host.Children.OfType<UniformGrid>().SelectMany(grid => grid.Children).OfType<Button>().ToArray();
+        Descendants<UniformGrid>(host).SelectMany(grid => grid.Children).OfType<Button>().ToArray();
 
     internal static AdjustmentTile TileForTest(Panel host, AdjustmentKind kind) =>
         Descendants<AdjustmentTile>(host).Single(t => t.Name == kind.ToString());
@@ -173,6 +173,7 @@ public static class AdjustmentsPanelView
     private sealed class Attachment : IDisposable
     {
         private readonly Panel _host;
+        private readonly StackPanel _column;
         private readonly UniformGrid _grid;
         private readonly List<Tooltip> _tooltips = [];
         private readonly AdjustmentPresetActions? _presets;
@@ -213,7 +214,11 @@ public static class AdjustmentsPanelView
                 HookPresets(tile, kind);
             }
 
-            _host.Add(_grid);
+            // One vertical stack holds the grid and the preset row, so the row opens under the tiles in any host: the
+            // workspace's host is a Panel without a layout, which would fill both children into one rectangle.
+            _column = new StackPanel { Gap = StackGap.Sm };
+            _column.Add(_grid);
+            _host.Add(_column);
 
             _presetRow = new WrapPanel
             {
@@ -222,7 +227,7 @@ public static class AdjustmentsPanelView
                 VSpacing = ThemeManager.Current.SpacingSm,
                 Visible = false,
             };
-            _host.Add(_presetRow);
+            _column.Add(_presetRow);
         }
 
         /// <summary>The thumbnails of the row on show, for tests; a completed task when none is loading.</summary>
@@ -327,8 +332,7 @@ public static class AdjustmentsPanelView
             _loadCts?.Dispose();
             foreach (var unhook in _unhook)
                 unhook();
-            _host.Remove(_presetRow);
-            _host.Remove(_grid);
+            _host.Remove(_column);
         }
     }
 }
