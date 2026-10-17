@@ -34,7 +34,7 @@ public class CanvasLayout : ILayoutManager
         {
             if (!child.Visible)
                 continue;
-            var desired = child.Measure(new Size(int.MaxValue, int.MaxValue));
+            var desired = MarginMath.Grow(child.Measure(new Size(int.MaxValue, int.MaxValue)), child.Margin);
             var pos = GetPosition(child);
             int left = (int)(pos.Left ?? 0);
             int top = (int)(pos.Top ?? 0);
@@ -57,7 +57,8 @@ public class CanvasLayout : ILayoutManager
             if (!child.Visible)
                 continue;
 
-            var desired = child.Measure(new Size(areaW, areaH));
+            var margin = child.Margin;
+            var desired = child.Measure(MarginMath.Shrink(new Size(areaW, areaH), margin));
             var pos = GetPosition(child);
 
             int w = desired.Width;
@@ -67,30 +68,30 @@ public class CanvasLayout : ILayoutManager
 
             if (pos.Left.HasValue && pos.Right.HasValue)
             {
-                x = (int)pos.Left.Value;
-                w = Math.Max(areaW - (int)pos.Left.Value - (int)pos.Right.Value, 0);
+                x = (int)pos.Left.Value + margin.Left;
+                w = Math.Max(areaW - (int)pos.Left.Value - (int)pos.Right.Value - margin.Horizontal, 0);
             }
             else if (pos.Right.HasValue)
             {
-                x = areaW - (int)pos.Right.Value - w;
+                x = areaW - (int)pos.Right.Value - margin.Right - w;
             }
             else
             {
-                x = (int)(pos.Left ?? 0);
+                x = (int)(pos.Left ?? 0) + margin.Left;
             }
 
             if (pos.Top.HasValue && pos.Bottom.HasValue)
             {
-                y = (int)pos.Top.Value;
-                h = Math.Max(areaH - (int)pos.Top.Value - (int)pos.Bottom.Value, 0);
+                y = (int)pos.Top.Value + margin.Top;
+                h = Math.Max(areaH - (int)pos.Top.Value - (int)pos.Bottom.Value - margin.Vertical, 0);
             }
             else if (pos.Bottom.HasValue)
             {
-                y = areaH - (int)pos.Bottom.Value - h;
+                y = areaH - (int)pos.Bottom.Value - margin.Bottom - h;
             }
             else
             {
-                y = (int)(pos.Top ?? 0);
+                y = (int)(pos.Top ?? 0) + margin.Top;
             }
 
             child.ArrangeOverride(new Rectangle(areaX + x, areaY + y, w, h));
