@@ -129,13 +129,10 @@ public class UniformGridLayout : ILayoutManager
             int col = index % cols;
             index++;
 
-            var m = child.Margin;
             int cellX = bounds.X + padding.Left + col * (cellW + HSpacing);
             int cellY = bounds.Y + padding.Top + row * (cellH + VSpacing);
 
-            child.ArrangeOverride(
-                new Rectangle(cellX + m.Left, cellY + m.Top, Math.Max(cellW - m.Horizontal, 0), Math.Max(cellH - m.Vertical, 0))
-            );
+            child.ArrangeOverride(MarginMath.Deflate(new Rectangle(cellX, cellY, cellW, cellH), child.Margin));
         }
     }
 }

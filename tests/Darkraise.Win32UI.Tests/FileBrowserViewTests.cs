@@ -684,12 +684,13 @@ public class FileBrowserViewTests
     // Absolute geometry of the new-folder row editor in a 900x600 Open-mode view, hand-derived from
     // the tokens and the dock order rather than read back from the value under test. Docking: top bar
     // 46, status bar CellSm 24, nav pane 170, preview pane 240, button row 56, name row 40 — so the
-    // list host fills (170, 46, 490, 434) and the list, arranged by a Layout-less Panel, fills it. The
-    // placeholder is row 1 (below ".."), and RowContentRect(1) on a borderless, non-overflowing list is
-    // x = 2 (fill inset), y = 2 (top pad) + 1 * (Cell 32 + 2 stride), width = 490 - 2 * 2, height = Cell.
+    // list host fills (170, 46, 490, 434) and the list, arranged by a Layout-less Panel inside its
+    // Margin(0, 4, 12, 4), sits at (170, 50, 478, 426). The placeholder is row 1 (below ".."), and
+    // RowContentRect(1) on a borderless, non-overflowing list is x = 2 (fill inset), y = 2 (top pad)
+    // + 1 * (Cell 32 + 2 stride), width = 478 - 2 * 2, height = Cell.
     private const int ListOriginX = 170;
-    private const int ListOriginY = 46;
-    private static readonly Rectangle NewFolderRowRect = new(2, 36, 486, 32);
+    private const int ListOriginY = 50;
+    private static readonly Rectangle NewFolderRowRect = new(2, 36, 474, 32);
 
     [Fact]
     public void NewFolder_EditorOpensOverTheListsOwnRowRect_AndRendersTheBuiltInTextBoxsOwnRoundedBoxThere()
@@ -718,7 +719,7 @@ public class FileBrowserViewTests
                 r =>
                     r.Op == "FillRoundedRect"
                     && SameRgb(r.Color, tokens.Border)
-                    && r is { X: 172f, Y: 82f, W: 486f, H: 32f }
+                    && r is { X: 172f, Y: 86f, W: 474f, H: 32f }
                     && r.Radius == tokens.RadiusMd
             );
             Assert.Contains(
@@ -726,13 +727,13 @@ public class FileBrowserViewTests
                 r =>
                     r.Op == "FillRoundedRect"
                     && SameRgb(r.Color, tokens.SurfaceSunken)
-                    && r is { X: 173f, Y: 83f, W: 484f, H: 30f }
+                    && r is { X: 173f, Y: 87f, W: 472f, H: 30f }
                     && r.Radius == tokens.RadiusMd - 1
             );
 
             // ... and the seed name is drawn vAlign-centred across the field's FULL content height,
             // which is where the vertical centring of the built-in control comes from.
-            Assert.Contains(ctx.Texts, t => t.Text == "New folder" && t is { Y: 83f, H: 30f, VAlign: 1 });
+            Assert.Contains(ctx.Texts, t => t.Text == "New folder" && t is { Y: 87f, H: 30f, VAlign: 1 });
         });
     }
 
@@ -782,7 +783,7 @@ public class FileBrowserViewTests
                 r =>
                     r.Op == "FillRoundedRect"
                     && SameRgb(r.Color, tokens.Primary.Base)
-                    && r is { X: 172f, Y: 82f, W: 486f, H: 32f }
+                    && r is { X: 172f, Y: 86f, W: 474f, H: 32f }
                     && r.Radius == tokens.RadiusMd
             );
             Assert.Contains(
@@ -790,7 +791,7 @@ public class FileBrowserViewTests
                 r =>
                     r.Op == "FillRoundedRect"
                     && SameRgb(r.Color, tokens.SurfaceSunken)
-                    && r is { X: 173f, Y: 83f, W: 484f, H: 30f }
+                    && r is { X: 173f, Y: 87f, W: 472f, H: 30f }
                     && r.Radius == tokens.RadiusMd - 1
             );
         });

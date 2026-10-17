@@ -419,16 +419,17 @@ public partial class ContainerControl : Control
     protected virtual bool ArrangesChildrenItself => false;
 
     /// <summary>
-    /// Arrange <paramref name="child"/> to fill <paramref name="slot"/>, but never stretch an
-    /// axis the child sized explicitly: a child with an explicit <see cref="Control.Width"/> or
-    /// <see cref="Control.Height"/> keeps that size and is pinned to the slot's top-left. Mirrors
-    /// CSS — a definite size wins over a stretching parent.
+    /// Arrange <paramref name="child"/> to fill <paramref name="slot"/> deflated by the child's
+    /// <see cref="Control.Margin"/>, but never stretch an axis the child sized explicitly: a child with an
+    /// explicit <see cref="Control.Width"/> or <see cref="Control.Height"/> keeps that size and is pinned to the
+    /// deflated slot's top-left. Mirrors CSS — a definite size wins over a stretching parent.
     /// </summary>
     private protected static void ArrangeFill(Control child, Rectangle slot)
     {
-        int w = child.HasExplicitWidth ? child.Width : slot.Width;
-        int h = child.HasExplicitHeight ? child.Height : slot.Height;
-        child.ArrangeOverride(new Rectangle(slot.X, slot.Y, w, h));
+        var box = MarginMath.Deflate(slot, child.Margin);
+        int w = child.HasExplicitWidth ? child.Width : box.Width;
+        int h = child.HasExplicitHeight ? child.Height : box.Height;
+        child.ArrangeOverride(new Rectangle(box.X, box.Y, w, h));
     }
 
     protected internal override void OnResize()
