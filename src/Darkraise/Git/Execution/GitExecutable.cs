@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 
@@ -29,7 +30,18 @@ public sealed record GitExecutable(string Path, Version Version)
         };
         startInfo.ArgumentList.Add("--version");
 
-        using var process = Process.Start(startInfo);
+        Process? started;
+        try
+        {
+            started = Process.Start(startInfo);
+        }
+        catch (Win32Exception)
+        {
+            // The override exists but cannot be run (not an executable, no permission).
+            return null;
+        }
+
+        using var process = started;
         if (process is null)
             return null;
 
@@ -51,6 +63,14 @@ public sealed record GitExecutable(string Path, Version Version)
             catch (InvalidOperationException)
             {
                 // Already exited.
+            }
+            catch (Win32Exception)
+            {
+                // Exiting while being killed.
+            }
+            catch (AggregateException)
+            {
+                // Some descendants could not be killed.
             }
             throw;
         }
