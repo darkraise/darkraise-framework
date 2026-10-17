@@ -2,6 +2,8 @@
 
 **Execution strategy:** parallel — the seven controls own disjoint source, test, demo and design-doc files; one foundation change (`View` becomes partial) runs first, HotkeyInput runs alone because it changes every window's key routing, and a closing part owns the shared catalog files.
 
+**Revision 2 (2026-10-17):** folds in a Fable review (verdict "ready after the listed changes", twelve findings, all accepted). The largest change: HotkeyInput records through the window's ordinary key-down paths instead of the native-input path, which a popup overlay disables and an IME bypasses.
+
 **Source:** cross-platform register row 154 (`docs/superpowers/registers/2026-10-09-cross-platform.md`), whose items come from `docs/win32ui/design/controls-catalog.md`, Proposed / not yet built. Item register: `docs/superpowers/registers/2026-10-17-proposed-controls.md`. Owner rulings 2026-10-17, framework session: one spec for all seven; CommandPalette ships the control plus item sources, not a command registry; a recording HotkeyInput makes the window yield its preview hooks; the per-control approaches in sections 4 to 10; parallel execution.
 
 ## 1. Goals and non-goals
@@ -10,7 +12,7 @@ Goals:
 
 1. Seven public controls in `Darkraise.Win32UI.Controls`, each with a `View` factory, a demo entry covering every variant, size and state, window-free tests, and a design-doc section.
 2. One public matcher, `FuzzyMatcher`, in core (`Darkraise.Text.Matching`), with no UI dependency.
-3. Three internal extractions so the new controls reuse painting instead of copying it: Slider's rail, tick and thumb painting; `TagChip`'s pill painting; `Kbd`'s cap painting. One shared algorithm: the breadcrumb collapse, out of `FileBrowserLogic`.
+3. Internal extractions so the new controls reuse painting instead of copying it: Slider's rail, tick and thumb painting; `Kbd`'s cap painting; and `TagChip`'s label and remove-glyph painting where it is more than a few lines. One shared algorithm: the breadcrumb collapse, out of `FileBrowserLogic`.
 4. The catalog and the design index list the seven as shipping, and the SettingRow listing error is fixed.
 
 Non-goals:
@@ -44,9 +46,15 @@ Departures from the design docs, decided here:
 2. **RangeSlider merged tooltip** is painted inside the control, as Slider's value bubble is, not as the "single overlay window" the D2D notes describe.
 3. **FilterChip check.** The selected check is mandatory in Filter mode, not optional, so selection is never colour-only (finding S1 of `docs/win32ui/reviews/2026-07-07-design-signoff-review.md`). The doc's "not a `Radius*` step" wording becomes `RadiusPill`.
 4. **CommandPalette shortcut column** renders shortcut text in `ForegroundMuted`, as `DropdownMenu`'s shortcut column does, not as `Kbd` caps.
+5. **RangeSlider** has no Invalid state and no programmatic tween: setting `Low` or `High` applies at once. Its change event is `ValueChanged`, as `range-pickers.md` names it.
+6. **HotkeyInput** draws no inline message: the conflict text is exposed as `ConflictMessage` for a hosting `Field` to show, while the control paints the Invalid border and tints the caps. It has no `Win` key. A two-chord value is drawn as caps separated by a space, as `text-input.md` says, whatever `KeySequence.Format` returns.
+
+Adopted from the docs where the first draft of this spec was silent: HotkeyInput's Delete or Backspace clears an idle value, its × shows only on hover or focus, and pressing and releasing modifiers alone cancels recording (`text-input.md`); a focused removable FilterChip removes on Delete or Backspace and moves focus to its neighbour, and a Dropdown chip opens on Enter or Alt+Down (`selection.md`).
 
 ## 3. Shared conventions
 
+- A control that hosts child controls derives from `ContainerControl` or `Panel` (`Control` cannot hold children); its display-only children set `IsHitTestVisible = false`.
+- Names below such as Body, Small and `Gap.Sm` are design-doc vocabulary; the code uses the matching `FontSizeKind` values and `Tokens.Spacing*` tokens.
 - Every control is HWND-free and paints through the existing render host. Visual-state setters follow the Win32UI contracts in `CLAUDE.md`: `Invalidate()` for paint-only state, `InvalidateBoxStyle()` when the state feeds `ComputeBoxStyle`, plus `RequestHostLayout()` when the measured size changes.
 - Sizes use the cell ladder (`CellSm` 24, `Cell` 32, `CellLg` 40). Motion uses the design-system durations and honours reduced motion.
 - Each control's factory lives in its own `src/Darkraise.Win32UI/Builder/View.<Control>.cs` partial file. A control with configuration beyond two or three properties gets a `<Control>Builder : ViewBuilder<<Control>, <Control>Builder>`; the others get a one-line factory returning the control, as `View.Kbd` and `View.Toggle` do.
@@ -62,7 +70,7 @@ API:
 ```csharp
 public enum SplitButtonVariant { Primary, Secondary }
 
-public sealed class SplitButton : Control
+public sealed class SplitButton : ContainerControl
 {
     public string Text { get; set; }
     public IconKind? Icon { get; set; }
@@ -78,14 +86,16 @@ public sealed class SplitButton : Control
 
 Behaviour:
 
-- The action segment acts on click; it never opens the menu. The chevron segment opens `Menu`, placed `BottomEnd` of the whole control's rectangle, so the panel's right edge aligns with the chevron.
+- The action segment acts on click; it never opens the menu. The chevron segment opens `Menu`, placed `BottomEnd` of the whole control's rectangle, so the panel's right edge aligns with the chevron. Mechanism: `Menu.Target` is the `SplitButton` itself with `AttachTriggerEvents = false` and `Placement` bottom-end, and the chevron's click and keys set `Menu.IsOpen`.
 - The chevron holds its pressed fill while the menu is open. This needs an internal latch on `Button` (a pressed-while-open flag read by `GetColors`), set and cleared from `Menu.Opened` and `Menu.Closed`.
 - `IsBusy` swaps the action segment to its spinner; the chevron stays live.
 - `Enabled = false` disables both segments.
 - Two tab stops, action first. Space or Enter on the action fires `Click`. Space, Enter, Down or Alt+Down (`VirtualKeys.AltDown`) on the chevron opens the menu with its first row highlighted. Esc closes it and returns focus to the chevron.
 - The divider is the on-colour hairline at 25% on Primary and `Border` on Secondary, which `ButtonGroup` already paints for those variants.
 
-Tests: the action fires `Click` without opening the menu; the chevron opens the menu anchored bottom-end of the whole control; the latch holds while open and clears on close; busy affects only the action segment; tab order; Down and Alt+Down open the menu; disabled blocks both segments.
+- This part also rewrites `actions.md`'s "compose a `Button` with a `DropdownMenu`" passages to point to SplitButton.
+
+Tests: the action fires `Click` without opening the menu; the chevron opens the menu, asserted through `Menu.Target`, `Placement`, `AttachTriggerEvents` and `IsOpen` (no live window, so no screen rectangles); the latch holds while open and clears on close; busy affects only the action segment; tab order; Down and Alt+Down open the menu; disabled blocks both segments.
 
 ## 5. Breadcrumb
 
@@ -114,10 +124,10 @@ Behaviour:
 
 Reuse:
 
-- `FileBrowserLogic.CollapseBreadcrumb` moves to an internal `BreadcrumbCollapse` helper next to `Breadcrumb`; `FileBrowserLogic` keeps a forwarding call or its callers move to the helper.
-- `Dialogs/BreadcrumbBar.cs` becomes a file-browser wrapper that hosts a `Breadcrumb` and keeps its own parts: the root's monitor icon (passed as the first item's `Icon`), the 28px edit area at the right end, `SegmentClicked(string path)` (mapped from `ItemClicked` through `Tag`) and `EditRequested`. Its labels gain the middle truncation, which closes the hard-clip entry in `docs/win32ui/known-limitations.md`.
+- The collapse algorithm moves out of `FileBrowserLogic.CollapseBreadcrumb` into an internal `BreadcrumbCollapse` helper next to `Breadcrumb`. `FileBrowserLogic.CollapseBreadcrumb` stays public and forwards to it.
+- The file dialog's `Dialogs/BreadcrumbBar.cs` is not rewritten: its anatomy (text chevrons, the edit area, its own geometry seams) is specified separately in `modals.md` and pinned by `BreadcrumbBarTests`. It keeps calling the collapse through `FileBrowserLogic`, and its hard-clip entry in `known-limitations.md` stays.
 
-Tests: collapse keeps the root and the current item; the "…" menu lists exactly the hidden items in order; truncation at 160px; the current item raises nothing; keyboard movement and activation; the existing `BreadcrumbBarTests` and `FileBrowserLogicTests` stay green, edited only where the moved helper changes a call.
+Tests: collapse keeps the root and the current item; the "…" menu lists exactly the hidden items in order; truncation at 160px; the current item raises nothing; keyboard movement and activation; the existing `BreadcrumbBarTests` and `FileBrowserLogicTests` stay green without edits.
 
 ## 6. EmptyState
 
@@ -128,7 +138,7 @@ API:
 ```csharp
 public enum EmptyStateKind { Functional, Illustrative }
 
-public sealed class EmptyState : Control
+public sealed class EmptyState : Panel
 {
     public IconKind? Icon { get; set; }
     public string Text { get; set; }                   // the one line
@@ -141,7 +151,7 @@ public sealed class EmptyState : Control
 
 Behaviour:
 
-- A centred vertical stack at `Gap.Sm`, at most 360px wide: the icon, the line in Body `ForegroundMuted`, the hint in Small `ForegroundSubtle`, then a Secondary `Button` at a `SpacingMd` gap.
+- A centred vertical stack at `Tokens.SpacingSm`, at most 360px wide: the icon, the line in Body `ForegroundMuted`, the hint in Small `ForegroundSubtle`, then a Secondary `Button` at a `Tokens.SpacingMd` gap. The icon and the labels are not hit-test visible; only the button takes input.
 - Functional draws a 20px outline icon in `ForegroundMuted`; Illustrative draws a 48px icon in `ForegroundSubtle`, never `Primary`.
 - When the control becomes visible it fades in over 180 ms (the fade half of Pop); reduced motion shows it at once.
 - The copy rules (at most 60 characters, no period, the action restates the verb) are documented and demonstrated, not enforced at run time.
@@ -172,7 +182,7 @@ public sealed class FilterChip : Control
     public event Action? RemoveRequested;
 }
 
-public sealed class FilterChipGroup : Control
+public sealed class FilterChipGroup : Panel
 {
     public bool SingleSelection { get; set; }          // true for Choice chips
     public IList<FilterChip> Chips { get; }
@@ -195,9 +205,10 @@ Behaviour per mode:
 - Dense chips drop the leading slot, including the check; a dense selected chip relies on fill and border, and the design doc says dense chips are for toolbar rows where that is acceptable.
 - Removal is the app's job: `RemoveRequested` fires, and the app removes the chip, which plays the 150 ms fade and scale to 0.9 before it leaves the layout.
 - `FilterChipGroup` lays chips out with `FlowLayout` (wrapping). With `SingleSelection` it is one tab stop, arrows move selection and focus together, and `SelectionChanged` fires; otherwise every chip is its own tab stop and Left and Right move focus.
-- Painting moves out of `TagChip.cs` into an internal shared chip painter used by both `TagChip` and `FilterChip`. `TagChip` keeps its own behaviour.
+- Keyboard: Space or Enter acts as a click; on a Removable chip Delete or Backspace raises `RemoveRequested` and the group moves focus to the next chip (the previous one when it was last); on a Dropdown chip Enter or Alt+Down opens `Menu`.
+- `TagChip` is a different shape (`CellSm`, `RadiusSm`, truncated at 24 characters), so only its label and remove-glyph painting is shared, through an internal helper both use. When that shared code would be a few lines, the part keeps it in `FilterChip` and leaves `TagChip.cs` untouched.
 
-Tests: each mode's click result per the table; the × raises `RemoveRequested` without toggling; the check shows when selected and its width is reserved at rest; the hover-under-selection fill keeps alpha 36; single-selection groups keep exactly one selected and rove focus; disabled chips ignore input; the existing `TagsInput` and `TagChip` tests stay green.
+Tests: each mode's click result per the table; the × raises `RemoveRequested` without toggling; Delete and Backspace remove and move focus; Enter and Alt+Down open a Dropdown chip's menu; the check shows when selected and its width is reserved at rest; the hover-under-selection fill keeps alpha 36; single-selection groups keep exactly one selected and rove focus; disabled chips ignore input; the existing `TagsInput` and `TagChip` tests stay green.
 
 ## 8. RangeSlider
 
@@ -219,7 +230,7 @@ public sealed class RangeSlider : Control
     public bool ShowTicks { get; set; }
     public bool ShowValueTooltip { get; set; }
     public string ValueFormat { get; set; }
-    public event Action? RangeChanged;
+    public event Action? ValueChanged;                 // Low or High changed
     public event Action? DragCompleted;
     public event Action? DragCancelled;
 }
@@ -229,7 +240,7 @@ Plus `BindingExtensions.Bind(this RangeSlider, …)` taking a low and a high dou
 
 Behaviour:
 
-- Values clamp to `[Min, Max]`, snap to `Step`, and keep `High - Low >= MinGap`. Setting `Low` above `High - MinGap` clamps `Low`; it never pushes `High`.
+- Values clamp to `[Min, Max]`, snap to `Step`, and keep `High - Low >= MinGap`. Setting `Low` above `High - MinGap` clamps `Low`; it never pushes `High`. Programmatic changes apply at once (section 2, departure 5).
 - Pointer: a press anywhere grabs the nearer thumb. When both thumbs sit at the same point, a press on the `Max` side of them grabs the high thumb and any other press grabs the low thumb. On the track the grabbed thumb eases to the press point over 150 ms, then follows the drag live. A dragged thumb stops at its neighbour plus `MinGap`; thumbs never swap identity.
 - Keyboard: two tab stops, low then high. Arrows move one `Step`; Shift+arrow and Page Up/Down move ten. Home and End go to the thumb's own limits: the low thumb's End is `High - MinGap`, the high thumb's Home is `Low + MinGap`.
 - Esc during a drag restores that thumb's pre-drag value and raises `DragCancelled`. Capture loss also cancels.
@@ -257,6 +268,7 @@ public sealed class HotkeyInput : Control
     public TimeSpan SecondStrokeTimeout { get; set; }  // default 1.5 s
     public bool IsRecording { get; }
     public string? ConflictOwner { get; }
+    public string? ConflictMessage { get; }            // "Ctrl+S is already used by Save."
     public void StartRecording();
     public void CancelRecording();
     public event Action? ValueChanged;
@@ -265,20 +277,30 @@ public sealed class HotkeyInput : Control
 
 Recording:
 
-- Idle, the control is an ordinary tab stop; Tab passes through. A click, or Enter or Space while focused, starts recording. Losing focus cancels recording.
-- While recording, every key is swallowed, including Tab and Enter. Modifier-only presses show a live preview ("Ctrl+…") and commit nothing. The first non-modifier key forms a chord from the held Ctrl, Shift and Alt.
+- Idle, the control is an ordinary tab stop; Tab passes through. A click, or Enter or Space while focused, starts recording; that starting key's character message and key-up are ignored. Delete or Backspace while idle clears the value.
+- While recording, every key is swallowed, including Tab, Enter, Alt+F4 and Alt+Space. Modifier-only presses show a live preview ("Ctrl+…") and commit nothing; releasing every modifier without pressing a key cancels. The first non-modifier key forms a chord from the held Ctrl, Shift and Alt, read through `InputState`. Auto-repeat key-downs, key-ups and character messages are ignored. An AltGr key arrives as Ctrl+Alt, as Windows reports it, and is recorded as that chord.
 - Default commits that chord. ChordRequired rejects a chord with neither Ctrl nor Alt, shows the error, and keeps recording. Sequence holds the first chord for `SecondStrokeTimeout`: a second chord commits the pair, and the timeout commits the first chord alone.
-- A bare Esc cancels and restores the previous value. The trailing × clears `Value` to null and raises `ValueChanged`.
-- On commit `Value` changes and `ValueChanged` fires. When `ConflictCheck` returns an owner, the control shows the Invalid state and the message "{chord} is already used by {owner}." and exposes `ConflictOwner`. The app keeps or reverts the value.
+- A bare Esc cancels and restores the previous value. Losing focus and the window losing activation (`WM_ACTIVATE`, which Alt+Tab sends while focus inside the window does not move) both cancel. The trailing ×, shown on hover or focus when a value is set, clears `Value` to null and raises `ValueChanged`.
+- On commit `Value` changes and `ValueChanged` fires. When `ConflictCheck` returns an owner, the control enters the Invalid state (Destructive border, tinted caps) and sets `ConflictOwner` and `ConflictMessage`. The app keeps or reverts the value.
+- IME: while an IME converts input, Windows delivers keys as `VK_PROCESSKEY` (0xE5). The control ignores that key code, so an IME in conversion mode can keep a chord from being recorded. This is recorded as a known limitation in `docs/win32ui/known-limitations.md`; most IMEs pass Ctrl and Alt chords through.
 
-Routing (the one change to shared input code):
+Routing (the one change to shared input code). The control does not set `CapturesNativeInput`: the native-input path is disabled whenever a popup overlay is open (`InputRouter.NativeInput.cs`) and hands IME keys to `TranslateMessage`, so recording uses the ordinary key paths, which work in every case.
 
-- `Control` gains `internal virtual bool YieldsPreviewChords => false`. `HotkeyInput` returns `IsRecording`, and also returns `IsRecording` from `CapturesNativeInput`, so the window's native-input path delivers every key message to it, Alt (system) keys included.
-- `Window.TryDispatchNativeKey` skips `DispatchPreviewChord` when the target yields. Nothing changes for any other target, and the `WM_KEYDOWN` and `WM_SYSKEYDOWN` paths in `Window.cs` are untouched because a native-input target never reaches them.
+- `Control` gains `internal virtual bool YieldsPreviewChords => false`; `HotkeyInput` returns `IsRecording`. It also returns `IsRecording` from the existing `WantsTabKey`, so the router hands it Tab and Shift+Tab instead of moving focus.
+- `Window` gains one internal decision, `bool FocusedControlYieldsKeys` (the router's focused control yields), used by both key paths below and asserted by tests.
+- `WM_KEYDOWN`: when the focused control yields, the window skips `DispatchPreviewChord` (app zoom, `AppPreviewKeyDown`, `PreviewKeyDown`) and delivers the key through `InputRouter.HandleKeyDown` as usual.
+- `WM_SYSKEYDOWN` (Alt chords, F10): when the focused control yields, the window skips Shift+F10, Alt arming, menu-bar entry and `DispatchSystemChord`, delivers the key to the focused control through the router, and arms the `WM_SYSCHAR` swallow so `DefWindowProc` does not beep or open the system menu. The matching `WM_SYSKEYUP` disarms Alt instead of entering menu-bar focus.
+- The part audits `InputRouter.HandleKeyDown` for any handling that runs before the focused control (mnemonics, overlay keys) and makes it pass through for a yielding control.
+- Nothing changes for a control that does not yield.
 
-Caps: the binding, the live preview and the conflict message's chord draw with `Kbd`'s cap painter, moved out of `Kbd.cs` into an internal shared painter. The trailing slot shows the keyboard glyph idle, the pulsing record dot while recording (1 to 0.4 to 1 over 1200 ms) and the × when a value is set, per `text-input.md`.
+Caps: the binding, the live preview and the chord in the conflict message draw with `Kbd`'s cap painter, moved out of `Kbd.cs` into an internal shared painter. The trailing slot shows the keyboard glyph idle, the pulsing record dot while recording (1 to 0.4 to 1 over 1200 ms) and the × per the rule above, per `text-input.md`.
 
-Tests: chord commit; modifier-only preview commits nothing; ChordRequired rejection keeps recording; the sequence pair and the timeout single; Esc cancel restores; × clears; the conflict message and `ConflictOwner`; losing focus cancels; with an `AppPreviewKeyDown` hook that claims Ctrl+S, a recording control records Ctrl+S and the hook is not invoked, while an idle control lets the hook claim it.
+Tests (keys driven through `OnKeyDown` with `InputState.KeyDownOverrideForTest` supplying the held modifiers):
+
+- chord commit; modifier-only preview commits nothing; modifiers pressed and released alone cancel; ChordRequired rejection keeps recording; the sequence pair and the timeout single (the timeout driven by a test clock seam); Esc cancel restores; Delete clears when idle; × clears; repeats and key-ups ignored; `WantsTabKey` while recording.
+- `ConflictOwner` and `ConflictMessage` when `ConflictCheck` returns an owner.
+- focus loss cancels; window deactivation cancels.
+- routing, in `[Collection("UiZoom")]` because `Window.AppPreviewKeyDown` and `InputState.KeyDownOverrideForTest` are static: with a router installed through `Window.SetInputRouterForTest` and a recording `HotkeyInput` focused, `FocusedControlYieldsKeys` is true and the key-down path does not invoke an `AppPreviewKeyDown` hook that would claim Ctrl+S; with the control idle, the hook claims it.
 
 ## 10. CommandPalette
 
@@ -337,7 +359,9 @@ public sealed class CommandPalette
 }
 ```
 
-`CommandPalette` is a controller, not a `Control`: an app holds one and opens it on demand, and it owns an internal overlay control. Overlay: a topmost overlay in the `ModalDialog` style (`IsTopmostOverlay`, focus trapped, `ModalDialog`'s backdrop), 640 wide, its top edge at 20% of the window's height, holding a search field over a grouped result list, at most 420 tall. It is not a `Popover`, so it centres on the app rather than on an anchor and has no trigger-toggle behaviour.
+`CommandPalette` is a controller, not a `Control`: an app holds one and opens it on demand. `Open(owner)` adds an internal `CommandPaletteOverlay : ContainerControl` to the window. The overlay does not derive from `ModalDialog`, whose title, footer and close-button chrome it would have to suppress; it sets `IsTopmostOverlay`, paints the same scrim and blurred card backdrop `ModalDialog.PaintBackdrop` uses (`ScrimModalBackdrop`, `FillRoundedRectBackdropBlur`), and traps focus with `InputRouter.PushFocusScope`, popping it on close. The card is 640 wide, its top edge at 20% of the window's height, holding a search field over a grouped result list, at most 420 tall. It is not a `Popover`, so it centres on the app rather than on an anchor and has no trigger-toggle behaviour.
+
+Threading: source loads run off the UI thread when a source makes them so. The controller marshals each completion through an internal `Action<Action> PostToUi`, which defaults to the message loop's posting call and which tests replace with a synchronous delegate. Every load carries a generation number; a completion whose generation is no longer current is dropped.
 
 Sources and loading:
 
@@ -350,11 +374,11 @@ Results:
 - Each item's `Label` is matched with `FuzzyMatcher`. With a query, rows are grouped by `Group`, groups are ordered by their best score, and rows within a group by score, then by source order. With no query, source order is kept and groups appear in first-seen order. Group headers show only when more than one group is present.
 - Results are capped at `MaxResults`; the status reads "{shown} of {total}" when capped and "No matching results" when empty.
 - Rows: the icon, the label with every span highlighted, the muted detail, and the shortcut text right-aligned in `ForegroundMuted`. The first row is highlighted after every query change.
-- `Highlight` gains `public IReadOnlyList<MatchSpan>? Ranges` (when set it overrides `Query`), and the palette's rows use the same internal painter.
+- `Highlight` gains `public IReadOnlyList<MatchSpan>? Ranges` (when set it overrides `Query`). Its painter, which draws one run today, is generalised to draw each run, and the palette's rows use that same internal painter.
 
 Keyboard: Up and Down move the highlight and wrap; Page Up and Page Down move by the visible page; Enter invokes the highlighted row (its `Invoke`, then `ItemInvoked`) and closes; Esc closes. Closing returns focus to the control that had it before `Open`.
 
-Tests: prefix switching strips the prefix; the default source applies without one; load once per opening; cancellation drops a stale load; a throwing source shows its message; grouping and ordering with and without a query; the cap status; wrap navigation and paging; Enter invokes and closes; Esc returns focus; `Highlight.Ranges` paints each span.
+Tests (with `PostToUi` replaced by a synchronous delegate and loads completed by hand through `TaskCompletionSource`): prefix switching strips the prefix; the default source applies without one; load once per opening; switching source cancels the pending load's token and a completion from an older generation is dropped; the focus scope is pushed on open and popped on close; a throwing source shows its message; grouping and ordering with and without a query; the cap status; wrap navigation and paging; Enter invokes and closes; Esc returns focus; `Highlight.Ranges` paints each span.
 
 ## 11. Parallel decomposition
 
@@ -362,12 +386,12 @@ Tests: prefix switching strips the prefix; the default source applies without on
 |---|---|---|---|
 | Foundation | 0, alone | `Builder/View.cs` (made `static partial`, no other change) | — |
 | SplitButton | 1 | new `SplitButton*` files; `Button.cs`, `ButtonGroup.cs`; `Builder/View.SplitButton.cs`; `ButtonsDemos.cs`; `actions.md` | foundation |
-| Breadcrumb | 1 | new `Breadcrumb*` files; `Dialogs/BreadcrumbBar.cs`, `FileBrowserLogic.cs`, `FileBrowserView.cs`; `Builder/View.Breadcrumb.cs`; `NavigationDemos.cs`; `navigation.md`, `modals.md`, `known-limitations.md` | foundation |
+| Breadcrumb | 1 | new `Breadcrumb*` files; `Dialogs/FileBrowserLogic.cs` and `FileBrowserLogicTests.cs`; `Builder/View.Breadcrumb.cs`; `NavigationDemos.cs`; `navigation.md` | foundation |
 | CommandPalette | 1 | new `CommandPalette*` files; core `Text/Matching/*`; `Highlight.cs`; `Builder/View.CommandPalette.cs`; `OverlayDemos.cs`; `overlays.md`, `layout.md` (the Label match-highlight passage only) | foundation |
 | EmptyState | 1 | new `EmptyState*` files; `Builder/View.EmptyState.cs`; `FeedbackDemos.cs`; `feedback.md` | foundation |
 | RangeSlider | 1 | new `RangeSlider*` files; `Slider.cs`; `Binding/BindingExtensions.cs`; `Builder/View.RangeSlider.cs`; `RangeDemos.cs`; `range-pickers.md` | foundation |
-| FilterChip | 1 | new `FilterChip*` files; `TagChip.cs`; `Builder/View.FilterChip.cs`; `SelectionDemos.cs`; `selection.md` | foundation |
-| HotkeyInput | 2, alone | new `HotkeyInput*` files; `Window.NativeInput.cs`, `Control.NativeInput.cs`; `Kbd.cs`; `Builder/View.HotkeyInput.cs`; `TextInputDemos.cs`; `text-input.md` | foundation |
+| FilterChip | 1 | new `FilterChip*` files; `TagChip.cs` (only if the shared painting is extracted); `Builder/View.FilterChip.cs`; `SelectionDemos.cs`; `selection.md` | foundation |
+| HotkeyInput | 2, alone | new `HotkeyInput*` files; `Window.cs`, `Control.cs` (the one new virtual), `Core/InputRouter.cs`; `Kbd.cs`; `Builder/View.HotkeyInput.cs`; `TextInputDemos.cs`; `text-input.md`, `known-limitations.md` | foundation |
 | Closing | 3 | `controls-catalog.md`, `docs/win32ui/design/README.md`, the item register, row 154 of the cross-platform register | every part |
 
 - `layout.md` has one owner in wave 1: the CommandPalette part, which touches only the Label match-highlight passage. EmptyState's design section goes in `feedback.md`, and it does not edit `layout.md`'s Center section.
@@ -387,7 +411,7 @@ Per part:
 Closing part:
 
 1. `controls-catalog.md` lists the seven in their categories (SplitButton under Actions, Breadcrumb under Navigation, CommandPalette under Overlays, EmptyState under Feedback, RangeSlider under Range & pickers, HotkeyInput under Text input, FilterChip under Selection), each row in the catalog's column format; the total reads 116 controls across 16 categories; the Proposed table keeps no shipped control, SettingRow included; the Guidance paragraph no longer calls these controls proposed.
-2. `docs/win32ui/design/README.md` lists all seven, and `actions.md`'s "compose a `Button` with a `DropdownMenu`" passages point to SplitButton.
+2. `docs/win32ui/design/README.md` lists all seven.
 3. All three suites pass (`tools/test.sh --project all`, with `--exclude-trait Category=Corpus` where the corpus is not checked out).
 4. Rows 1 to 8 of `docs/superpowers/registers/2026-10-17-proposed-controls.md` are done, and row 154 of the cross-platform register is closed.
 
@@ -395,8 +419,8 @@ Closing part:
 
 New source: `src/Darkraise.Win32UI/Controls/{SplitButton,SplitButtonVariant,Breadcrumb,BreadcrumbItem,BreadcrumbCollapse,EmptyState,FilterChip,FilterChipGroup,FilterChipMode,RangeSlider,HotkeyInput,CommandPalette,CommandPaletteItem,ICommandPaletteSource}.cs` and the internal painters (`SliderPainter`, `ChipPainter`, `KbdCapPainter`); `src/Darkraise/Text/Matching/{FuzzyMatcher,FuzzyMatch,MatchSpan}.cs`; `src/Darkraise.Win32UI/Builder/View.<Control>.cs` for each control. Exact file splits inside a part are the part's choice.
 
-Changed source: `Builder/View.cs`, `Button.cs`, `ButtonGroup.cs`, `Dialogs/BreadcrumbBar.cs`, `Dialogs/FileBrowserLogic.cs`, `Dialogs/FileBrowserView.cs`, `Highlight.cs`, `Slider.cs`, `Binding/BindingExtensions.cs`, `TagChip.cs`, `Kbd.cs`, `Window.NativeInput.cs`, `Control.NativeInput.cs`.
+Changed source: `Builder/View.cs`, `Button.cs`, `ButtonGroup.cs`, `Dialogs/FileBrowserLogic.cs`, `Highlight.cs`, `Slider.cs`, `Binding/BindingExtensions.cs`, `TagChip.cs` (optional), `Kbd.cs`, `Window.cs`, `Control.cs`, `Core/InputRouter.cs`.
 
 Demos: `samples/Darkraise.Win32UIDemo/Demos/{Buttons,Navigation,Overlay,Feedback,Range,Selection,TextInput}Demos.cs`.
 
-Docs: `docs/win32ui/design/{actions,navigation,modals,overlays,layout,feedback,range-pickers,selection,text-input,controls-catalog,README}.md`, `docs/win32ui/known-limitations.md`.
+Docs: `docs/win32ui/design/{actions,navigation,overlays,layout,feedback,range-pickers,selection,text-input,controls-catalog,README}.md`, `docs/win32ui/known-limitations.md`.
