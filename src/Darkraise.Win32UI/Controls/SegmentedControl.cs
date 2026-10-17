@@ -571,7 +571,7 @@ public class SegmentedControl : Control
         }
 
         if (HasExplicitWidth)
-            return new Size(Width, HasExplicitHeight ? AuthoredHeight : segSize);
+            return new Size(AuthoredWidth, HasExplicitHeight ? AuthoredHeight : segSize);
 
         // Segments share the width equally, so each is width/count; to keep the widest label from
         // clipping, min-content is maxItemWidth * count. Report that unclamped — a container must
