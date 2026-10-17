@@ -1,3 +1,7 @@
+using System.Buffers.Binary;
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text;
 using Darkraise.Git.Objects;
 
 namespace Darkraise.Tests.Git;
@@ -289,6 +293,176 @@ public sealed class PackedObjectReadTests : IDisposable
 
         Assert.True(session.TryRead(head, out var commit));
         Assert.Equal(GitObjectType.Commit, commit.Type);
+    }
+
+    [Fact]
+    public async Task A_pack_that_cannot_be_opened_reads_as_missing_until_it_can()
+    {
+        var repository = await ObjectFixtures.CreateEditedFileRepositoryAsync(_environment, "repo", revisions: 5);
+        var packPath = Path.ChangeExtension(Assert.Single(ObjectFixtures.IndexPaths(repository)), ".pack");
+        var head = await _environment.GitAsync(repository, "rev-parse", "HEAD");
+        File.Move(packPath, packPath + ".away");
+        // Opening a directory as a file is denied on every platform, which surfaces as UnauthorizedAccessException.
+        Directory.CreateDirectory(packPath);
+        using var session = (await OpenAsync(repository)).OpenSession();
+
+        Assert.False(session.TryRead(head, out _));
+
+        Directory.Delete(packPath);
+        File.Move(packPath + ".away", packPath);
+        Assert.True(session.TryRead(head, out var commit));
+        Assert.Equal(GitObjectType.Commit, commit.Type);
+    }
+
+    [Theory]
+    [InlineData(".pack")]
+    [InlineData(".idx")]
+    public async Task A_pack_file_locked_by_another_process_reads_as_missing_until_it_is_released(string extension)
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows refuses an open that conflicts with FileShare.None.");
+        var repository = await ObjectFixtures.CreateEditedFileRepositoryAsync(_environment, "repo", revisions: 5);
+        var locked = Path.ChangeExtension(Assert.Single(ObjectFixtures.IndexPaths(repository)), extension);
+        var head = await _environment.GitAsync(repository, "rev-parse", "HEAD");
+        using var session = (await OpenAsync(repository)).OpenSession();
+
+        using (new FileStream(locked, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.False(session.TryRead(head, out _));
+
+        Assert.True(session.TryRead(head, out var commit));
+        Assert.Equal(GitObjectType.Commit, commit.Type);
+    }
+
+    [Fact]
+    public async Task A_reference_delta_cycle_is_invalid_data_instead_of_looping()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        var first = Enumerable.Repeat((byte)0x11, ObjectId.Length).ToArray();
+        var second = Enumerable.Repeat((byte)0x22, ObjectId.Length).ToArray();
+        // Each entry is a reference delta against the other; the delta bytes are never applied.
+        byte[] emptyDelta = [0, 0];
+        WritePack(
+            ObjectFixtures.PackDirectory(repository),
+            (first, ReferenceDeltaEntry(second, emptyDelta)),
+            (second, ReferenceDeltaEntry(first, emptyDelta))
+        );
+        using var session = (await OpenAsync(repository)).OpenSession();
+
+        var failure = Assert.Throws<InvalidDataException>(() => session.TryRead(ObjectId.ToHex(first), out _));
+
+        Assert.Contains("longer than", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_reference_delta_resolves_against_a_loose_base()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        var baseFile = Path.Combine(_environment.Root, "base.txt");
+        await File.WriteAllTextAsync(baseFile, "hello base\n");
+        var baseHex = await _environment.GitAsync(repository, "hash-object", "-w", baseFile);
+        // Copy the 11 base bytes, then insert "!": base size 11, result size 12.
+        byte[] delta = [11, 12, 0x90, 11, 1, (byte)'!'];
+        byte[] result = "hello base\n!"u8.ToArray();
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA1);
+        hash.AppendData(Encoding.ASCII.GetBytes($"blob {result.Length}\0"));
+        hash.AppendData(result);
+        var resultId = hash.GetHashAndReset();
+        WritePack(ObjectFixtures.PackDirectory(repository), (resultId, ReferenceDeltaEntry(ObjectId.Parse(baseHex), delta)));
+        var database = await OpenAsync(repository);
+
+        using (var session = database.OpenSession())
+        {
+            Assert.True(session.TryRead(ObjectId.ToHex(resultId), out var blob));
+            Assert.Equal(GitObjectType.Blob, blob.Type);
+            Assert.True(blob.Content.Span.SequenceEqual(result));
+        }
+
+        var baseObject = Path.Combine(repository, ".git", "objects", baseHex[..2], baseHex[2..]);
+        File.SetAttributes(baseObject, FileAttributes.Normal);
+        File.Delete(baseObject);
+        using var withoutBase = database.OpenSession();
+        Assert.Throws<InvalidDataException>(() => withoutBase.TryRead(ObjectId.ToHex(resultId), out _));
+    }
+
+    private static byte[] Compress(byte[] data)
+    {
+        using var output = new MemoryStream();
+        using (var zlib = new ZLibStream(output, CompressionLevel.Optimal, leaveOpen: true))
+            zlib.Write(data);
+        return output.ToArray();
+    }
+
+    private static byte[] ReferenceDeltaEntry(byte[] baseId, byte[] delta)
+    {
+        using var entry = new MemoryStream();
+        // Type 7 in bits 4-6, then the delta's size: four bits in the first byte, seven in each continuation.
+        var size = delta.Length;
+        var first = (byte)(0x70 | (size & 0x0F));
+        size >>= 4;
+        entry.WriteByte(size > 0 ? (byte)(first | 0x80) : first);
+        while (size > 0)
+        {
+            var next = (byte)(size & 0x7F);
+            size >>= 7;
+            entry.WriteByte(size > 0 ? (byte)(next | 0x80) : next);
+        }
+        entry.Write(baseId);
+        entry.Write(Compress(delta));
+        return entry.ToArray();
+    }
+
+    // A version 2 pack and index holding the given entries, with correct checksums so both open cleanly.
+    private static void WritePack(string packDirectory, params (byte[] Id, byte[] Entry)[] entries)
+    {
+        using var pack = new MemoryStream();
+        pack.Write("PACK"u8);
+        Span<byte> word = stackalloc byte[4];
+        BinaryPrimitives.WriteUInt32BigEndian(word, 2);
+        pack.Write(word);
+        BinaryPrimitives.WriteUInt32BigEndian(word, (uint)entries.Length);
+        pack.Write(word);
+        var offsets = new List<(byte[] Id, uint Offset)>();
+        foreach (var (id, entry) in entries)
+        {
+            offsets.Add((id, (uint)pack.Length));
+            pack.Write(entry);
+        }
+        var packChecksum = Sha1(pack.ToArray());
+        pack.Write(packChecksum);
+
+        var sorted = offsets
+            .OrderBy(entry => entry.Id, Comparer<byte[]>.Create((a, b) => a.AsSpan().SequenceCompareTo(b)))
+            .ToList();
+        using var index = new MemoryStream();
+        index.Write([0xFF, 0x74, 0x4F, 0x63]);
+        BinaryPrimitives.WriteUInt32BigEndian(word, 2);
+        index.Write(word);
+        for (var bucket = 0; bucket < 256; bucket++)
+        {
+            BinaryPrimitives.WriteUInt32BigEndian(word, (uint)sorted.Count(entry => entry.Id[0] <= bucket));
+            index.Write(word);
+        }
+        foreach (var (id, _) in sorted)
+            index.Write(id);
+        // The per-entry CRC-32 values are not read, so zeros will do.
+        foreach (var _ in sorted)
+            index.Write(new byte[4]);
+        foreach (var (_, offset) in sorted)
+        {
+            BinaryPrimitives.WriteUInt32BigEndian(word, offset);
+            index.Write(word);
+        }
+        index.Write(packChecksum);
+        index.Write(Sha1(index.ToArray()));
+
+        File.WriteAllBytes(Path.Combine(packDirectory, "pack-handmade.pack"), pack.ToArray());
+        File.WriteAllBytes(Path.Combine(packDirectory, "pack-handmade.idx"), index.ToArray());
+    }
+
+    private static byte[] Sha1(byte[] data)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA1);
+        hash.AppendData(data);
+        return hash.GetHashAndReset();
     }
 
     public void Dispose() => _environment.Dispose();

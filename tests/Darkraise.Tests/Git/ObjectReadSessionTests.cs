@@ -101,6 +101,42 @@ public sealed class ObjectReadSessionTests : IDisposable
     }
 
     [Fact]
+    public async Task A_loose_object_that_cannot_be_opened_reads_as_missing_until_it_can()
+    {
+        var repository = await LooseRepositoryAsync();
+        var blob = await _environment.GitAsync(repository, "rev-parse", "HEAD:src/app/main.txt");
+        var path = Path.Combine(repository, ".git", "objects", blob[..2], blob[2..]);
+        File.SetAttributes(path, FileAttributes.Normal);
+        File.Move(path, path + ".away");
+        // Opening a directory as a file is denied on every platform, which surfaces as UnauthorizedAccessException.
+        Directory.CreateDirectory(path);
+        using var session = (await OpenAsync(repository)).OpenSession();
+
+        Assert.False(session.TryRead(blob, out _));
+
+        Directory.Delete(path);
+        File.Move(path + ".away", path);
+        Assert.True(session.TryRead(blob, out var found));
+        Assert.Equal(GitObjectType.Blob, found.Type);
+    }
+
+    [Fact]
+    public async Task A_loose_object_locked_by_another_process_reads_as_missing_until_it_is_released()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows refuses an open that conflicts with FileShare.None.");
+        var repository = await LooseRepositoryAsync();
+        var blob = await _environment.GitAsync(repository, "rev-parse", "HEAD:src/app/main.txt");
+        var path = Path.Combine(repository, ".git", "objects", blob[..2], blob[2..]);
+        using var session = (await OpenAsync(repository)).OpenSession();
+
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.False(session.TryRead(blob, out _));
+
+        Assert.True(session.TryRead(blob, out var found));
+        Assert.Equal(GitObjectType.Blob, found.Type);
+    }
+
+    [Fact]
     public async Task A_disposed_session_refuses_reads()
     {
         var repository = await LooseRepositoryAsync();

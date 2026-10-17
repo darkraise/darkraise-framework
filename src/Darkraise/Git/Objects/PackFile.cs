@@ -40,7 +40,7 @@ internal sealed class PackFile : IDisposable
 
     public PackIndex Index { get; }
 
-    // Returns null when the index or its pack disappeared, as happens when a repack replaces them.
+    // Returns null when the index or its pack disappeared or cannot be opened, as happens when a repack replaces them.
     public static PackFile? TryOpen(string indexPath)
     {
         ArgumentNullException.ThrowIfNull(indexPath);
@@ -60,11 +60,7 @@ internal sealed class PackFile : IDisposable
                 FileOptions.RandomAccess
             );
         }
-        catch (FileNotFoundException)
-        {
-            return null;
-        }
-        catch (DirectoryNotFoundException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             return null;
         }
