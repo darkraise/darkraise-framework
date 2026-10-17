@@ -64,6 +64,23 @@ public sealed class ObjectStoreSupportTests : IDisposable
     }
 
     [Fact]
+    public async Task A_packed_refs_locked_by_another_process_counts_as_replace_refs()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows refuses an open that conflicts with FileShare.None.");
+        var repository = await RepositoryWithTwoCommitsAsync();
+        await _environment.GitAsync(repository, "pack-refs", "--all");
+        var result = await RepositoryLocator.OpenAsync(_environment.Runner, repository);
+        Assert.True(result.Success, result.Message);
+        var packedRefs = Path.Combine(repository, ".git", "packed-refs");
+        Assert.True(File.Exists(packedRefs));
+
+        using (new FileStream(packedRefs, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.Equal(ObjectStoreUnsupportedReason.ReplaceRefs, ObjectStoreSupport.Check(result.Layout));
+
+        Assert.Equal(ObjectStoreUnsupportedReason.None, ObjectStoreSupport.Check(result.Layout));
+    }
+
+    [Fact]
     public async Task A_sha256_repository_is_reported()
     {
         var repository = await _environment.InitRepositoryAsync("sha256", "--object-format=sha256");
