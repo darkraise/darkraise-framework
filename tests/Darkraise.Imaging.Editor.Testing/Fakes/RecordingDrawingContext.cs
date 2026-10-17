@@ -33,6 +33,9 @@ public sealed class RecordingDrawingContext : IDrawingContext
 
     public sealed record Image(byte[] Pixels, int Width, int Height, float X, float Y, float W, float H);
 
+    /// <summary>Every recorded paint, in the order it was drawn, for tests that assert what paints over what.</summary>
+    public List<object> Calls { get; } = [];
+
     public List<Fill> Fills { get; } = [];
 
     public List<Outline> RoundedOutlines { get; } = [];
@@ -64,10 +67,17 @@ public sealed class RecordingDrawingContext : IDrawingContext
     /// <summary>The text drawn while at least one opacity layer was open.</summary>
     public List<string> DimmedTexts { get; } = [];
 
-    public void FillRectangle(float x, float y, float w, float h, Color color) => Fills.Add(new Fill(x, y, w, h, color));
+    private void Record<T>(List<T> list, T call)
+        where T : notnull
+    {
+        list.Add(call);
+        Calls.Add(call);
+    }
+
+    public void FillRectangle(float x, float y, float w, float h, Color color) => Record(Fills, new Fill(x, y, w, h, color));
 
     public void FillRoundedRect(float x, float y, float w, float h, float radius, Color color) =>
-        RoundedFills.Add(new RoundedFill(x, y, w, h, radius, color));
+        Record(RoundedFills, new RoundedFill(x, y, w, h, radius, color));
 
     public void FillRoundedRectWithBorder(
         float x,
@@ -81,16 +91,16 @@ public sealed class RecordingDrawingContext : IDrawingContext
     ) { }
 
     public void FillEllipse(float x, float y, float w, float h, Color color) =>
-        Ellipses.Add(new Ellipse(x, y, w, h, color, 0f, Filled: true));
+        Record(Ellipses, new Ellipse(x, y, w, h, color, 0f, Filled: true));
 
     public void DrawRectangle(float x, float y, float w, float h, Color color, float thickness = 1f) =>
-        Outlines.Add(new Outline(x, y, w, h, color, thickness));
+        Record(Outlines, new Outline(x, y, w, h, color, thickness));
 
     public void DrawRectangle(float x, float y, float w, float h, Color color, float thickness, in DashStyle dash) =>
-        DashedOutlines.Add(new Outline(x, y, w, h, color, thickness));
+        Record(DashedOutlines, new Outline(x, y, w, h, color, thickness));
 
     public void DrawRoundedRect(float x, float y, float w, float h, float radius, Color color, float thickness = 1f) =>
-        RoundedOutlines.Add(new Outline(x, y, w, h, color, thickness));
+        Record(RoundedOutlines, new Outline(x, y, w, h, color, thickness));
 
     public void DrawImageData(
         byte[] bgraPremultiplied,
@@ -101,13 +111,13 @@ public sealed class RecordingDrawingContext : IDrawingContext
         float dw,
         float dh,
         float opacity = 1f
-    ) => Images.Add(new Image(bgraPremultiplied, width, height, dx, dy, dw, dh));
+    ) => Record(Images, new Image(bgraPremultiplied, width, height, dx, dy, dw, dh));
 
     public void DrawLine(float x1, float y1, float x2, float y2, Color color, float thickness = 1f) =>
-        Lines.Add(new Line(x1, y1, x2, y2, color, thickness));
+        Record(Lines, new Line(x1, y1, x2, y2, color, thickness));
 
     public void DrawEllipse(float x, float y, float w, float h, Color color, float thickness = 1f) =>
-        Ellipses.Add(new Ellipse(x, y, w, h, color, thickness, Filled: false));
+        Record(Ellipses, new Ellipse(x, y, w, h, color, thickness, Filled: false));
 
     public void DrawText(
         string text,
@@ -127,7 +137,7 @@ public sealed class RecordingDrawingContext : IDrawingContext
 
     private void AddText(string text, float x, float y, float w, float h, Color color)
     {
-        Texts.Add(new Text(text, x, y, w, h, color));
+        Record(Texts, new Text(text, x, y, w, h, color));
         if (OpenOpacityLayers > 0)
             DimmedTexts.Add(text);
     }
@@ -143,10 +153,10 @@ public sealed class RecordingDrawingContext : IDrawingContext
 
     public IPathBuilder CreatePath() => new PointPath();
 
-    public void FillPath(IPathBuilder path, Color color) => Paths.Add(new PathPaint(PointsOf(path), color, 0f, Filled: true));
+    public void FillPath(IPathBuilder path, Color color) => Record(Paths, new PathPaint(PointsOf(path), color, 0f, Filled: true));
 
     public void StrokePath(IPathBuilder path, Color color, float thickness = 1f, int lineCap = 0, int lineJoin = 0) =>
-        Paths.Add(new PathPaint(PointsOf(path), color, thickness, Filled: false));
+        Record(Paths, new PathPaint(PointsOf(path), color, thickness, Filled: false));
 
     private static IReadOnlyList<(float X, float Y)> PointsOf(IPathBuilder path) => path is PointPath p ? [.. p.Points] : [];
 
@@ -201,7 +211,7 @@ public sealed class RecordingDrawingContext : IDrawingContext
     public void PopOpacity() => OpenOpacityLayers--;
 
     public void DrawBoxShadow(float x, float y, float w, float h, float radius, BoxShadow shadow) =>
-        Shadows.Add(new Shadow(x, y, w, h, radius, shadow));
+        Record(Shadows, new Shadow(x, y, w, h, radius, shadow));
 
     public void Dispose() { }
 

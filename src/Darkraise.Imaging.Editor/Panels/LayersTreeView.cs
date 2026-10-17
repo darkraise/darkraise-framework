@@ -122,10 +122,16 @@ public sealed partial class LayersTreeView : TreeView
     }
 
     /// <summary>
+    /// Left to <see cref="OnPaintForeground"/>, which paints the mark after the lifted row: the drop gap is where the
+    /// pointer is, so the lifted row, centred on the pointer, would cover a mark painted before it.
+    /// </summary>
+    protected override void PaintDropIndicator(IDrawingContext ctx, Rectangle contentArea) { }
+
+    /// <summary>
     /// A 2 px accent line with a ring at its leading end in the gap a drop lands in, or a 2 px accent outline round a
     /// row being dropped into (spec §6.3).
     /// </summary>
-    protected override void PaintDropIndicator(IDrawingContext ctx, Rectangle contentArea)
+    private void PaintDropMark(IDrawingContext ctx, Rectangle contentArea)
     {
         if (PendingDrop is not { } drop || RowBounds(drop.Target, contentArea) is not { } row)
             return;
@@ -162,8 +168,11 @@ public sealed partial class LayersTreeView : TreeView
         DropMarkForTest = null;
         LiftedRowForTest = null;
         base.OnPaintForeground(ctx, contentArea);
-        if (IsDraggingNodes && DraggedNodes.Count > 0 && ItemTemplate is { } template)
+        if (!IsDraggingNodes)
+            return;
+        if (DraggedNodes.Count > 0 && ItemTemplate is { } template)
             PaintLifted(ctx, contentArea, DraggedNodes[0], template);
+        PaintDropMark(ctx, contentArea);
     }
 
     /// <summary>The dragged row again, on a raised plate under a shadow, centred on the pointer inside the list.</summary>
