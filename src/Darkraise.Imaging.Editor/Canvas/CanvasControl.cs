@@ -32,10 +32,13 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     private const double PixelGridAboveScale = 8.0;
 
     /// <summary>
-    /// The pixel grid's ink: mid grey at a quarter opacity, which darkens light pixels and lightens dark ones, so the
-    /// grid shows over any picture without a hue of its own.
+    /// The pixel grid's ink: a dark line with a light one beside it, so whatever tone the pixel under them is, one of
+    /// the two contrasts with it and the grid shows over any picture without a hue of its own. A single mid-grey line
+    /// vanishes over a mid-grey pixel.
     /// </summary>
-    private static readonly Color PixelGridInk = new(0x80, 0x80, 0x80, 0x40);
+    private static readonly Color PixelGridDarkInk = new(0x00, 0x00, 0x00, 0x66);
+
+    private static readonly Color PixelGridLightInk = new(0xFF, 0xFF, 0xFF, 0x66);
 
     private static readonly ViewSettings DefaultViewOptions = new();
 
@@ -1834,7 +1837,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     }
 
     /// <summary>
-    /// Spec §7.1: a one-device-pixel line on every document pixel boundary in view, filled rather than stroked and
+    /// Spec §7.1: a one-device-pixel dark and light line pair on every document pixel boundary in view, filled rather than stroked and
     /// rounded to a whole device pixel, so no line straddles two.
     /// </summary>
     private void PaintPixelGrid(IDrawingContext ctx)
@@ -1862,9 +1865,17 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         float y0 = SnapToDevice(view.DocumentToScreen(new PointD(0, top)).Y, dpi);
         float y1 = SnapToDevice(view.DocumentToScreen(new PointD(0, bottom)).Y, dpi);
         for (int x = left; x <= right; x++)
-            ctx.FillRectangle(SnapToDevice(view.DocumentToScreen(new PointD(x, 0)).X, dpi), y0, line, y1 - y0, PixelGridInk);
+        {
+            float at = SnapToDevice(view.DocumentToScreen(new PointD(x, 0)).X, dpi);
+            ctx.FillRectangle(at, y0, line, y1 - y0, PixelGridDarkInk);
+            ctx.FillRectangle(at + line, y0, line, y1 - y0, PixelGridLightInk);
+        }
         for (int y = top; y <= bottom; y++)
-            ctx.FillRectangle(x0, SnapToDevice(view.DocumentToScreen(new PointD(0, y)).Y, dpi), x1 - x0, line, PixelGridInk);
+        {
+            float at = SnapToDevice(view.DocumentToScreen(new PointD(0, y)).Y, dpi);
+            ctx.FillRectangle(x0, at, x1 - x0, line, PixelGridDarkInk);
+            ctx.FillRectangle(x0, at + line, x1 - x0, line, PixelGridLightInk);
+        }
     }
 
     /// <summary>A physical coordinate rounded to a whole device pixel, in DIPs.</summary>
