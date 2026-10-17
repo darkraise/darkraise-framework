@@ -1,16 +1,21 @@
 ﻿using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests.Panels;
 
+[Collection("ThemeManager")]
 public sealed class LayersPanelViewTests
 {
+    public LayersPanelViewTests() => ThemeInitializer.Initialize();
+
     [Fact]
     public void AttachProjectsEveryRowAsANode()
     {
@@ -300,6 +305,66 @@ public sealed class LayersPanelViewTests
         Paint(fixture.Tree);
 
         Assert.Null(fixture.Tree.VisibilityRect(new LayerId(2)));
+    }
+
+    // ── The selected row's cues ─────────────────────────────────────────────
+
+    [Fact]
+    public void TheSelectedRow_CarriesAnAccentBarAtItsLeftEdge_EvenWhileTheTreeLacksFocus()
+    {
+        var fixture = Attach(Row(1), Row(2));
+        using var attachment = fixture.Attachment;
+        fixture.Model.Select(new LayerId(2), additive: false);
+        var ctx = new RecordingDrawingContext();
+
+        var content = PaintAsSet(fixture.Tree, ctx);
+        fixture.Tree.PaintForegroundForTest(ctx, content);
+
+        int barWidth = ThemeManager.Current.SpacingXs;
+        var bar = Assert.Single(ctx.RoundedFills, f => f.W == barWidth && f.H > barWidth);
+        Assert.Equal(content.X, (int)bar.X);
+        Assert.Equal(ThemeManager.Current.Primary.Base, bar.Color);
+    }
+
+    [Fact]
+    public void OnlyTheSelectedRow_DrawsTheEditTargetBox()
+    {
+        var fixture = Attach(Row(1), Row(2));
+        using var attachment = fixture.Attachment;
+        fixture.Model.Select(new LayerId(2), additive: false);
+        var ctx = new RecordingDrawingContext();
+
+        PaintAsSet(fixture.Tree, ctx);
+
+        var (layerRect, _) = Assert.NotNull(fixture.Tree.FocusRects(new LayerId(2)));
+        var box = Assert.Single(ctx.Outlines, o => o.Color == ThemeManager.Current.Primary.Base);
+        Assert.Equal((layerRect.X, layerRect.Y), ((int)box.X, (int)box.Y));
+    }
+
+    [Fact]
+    public void AnEmptyThumbnail_ShowsACheckerboardBehindIt_AndAGlyphRowDoesNot()
+    {
+        var fixture = Attach(Row(1), Row(2));
+        using var attachment = fixture.Attachment;
+        RowFor(fixture, 1).Thumbnail = new ThumbnailBitmap
+        {
+            Width = 2,
+            Height = 2,
+            Bgra = new byte[2 * 2 * 4],
+            HasContent = true,
+        };
+        var ctx = new RecordingDrawingContext();
+
+        PaintAsSet(fixture.Tree, ctx);
+
+        var (withThumbnail, _) = Assert.NotNull(fixture.Tree.FocusRects(new LayerId(1)));
+        var (glyphOnly, _) = Assert.NotNull(fixture.Tree.FocusRects(new LayerId(2)));
+        var (baseTone, alternate) = CanvasControl.CheckerColors(ThemeManager.Current);
+        bool InsideBox(RecordingDrawingContext.Fill f, Rectangle box) =>
+            f.X >= box.X && f.Y >= box.Y && f.X + f.W <= box.Right && f.Y + f.H <= box.Bottom;
+        Assert.Contains(ctx.Fills, f => InsideBox(f, withThumbnail) && f.Color == baseTone);
+        Assert.True(ctx.Fills.Count(f => InsideBox(f, withThumbnail) && f.Color == alternate) > 1);
+        Assert.DoesNotContain(ctx.Fills, f => InsideBox(f, glyphOnly) && f.Color == alternate);
     }
 
     // ── The mask focus squares ──────────────────────────────────────────────
