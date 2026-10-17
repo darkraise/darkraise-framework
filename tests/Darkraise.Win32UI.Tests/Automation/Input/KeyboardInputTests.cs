@@ -52,6 +52,11 @@ internal sealed class RecordingInputSink : InputSink, IDisposable
     /// <summary>Runs after each recorded event with the number of events recorded so far.</summary>
     public Action<int>? AfterEvent { get; set; }
 
+    /// <summary>The keys and mouse buttons the recorder reports as held, by virtual-key code.</summary>
+    public HashSet<KeyCode> Down { get; } = [];
+
+    public override bool IsKeyDown(int virtualKey) => Down.Contains((KeyCode)virtualKey);
+
     public override void SendInput(INPUT[] inputs)
     {
         foreach (var input in inputs)
@@ -282,5 +287,44 @@ public class KeyboardCancellationTests
         Assert.ThrowsAny<OperationCanceledException>(() => Keyboard.SendText("abc", cancel.Token));
         Assert.True(watch.ElapsedMilliseconds < 5000, $"took {watch.ElapsedMilliseconds} ms");
         Assert.Equal(new[] { "'a' down", "'a' up" }, sink.Events);
+    }
+}
+
+[Collection("InputSink")]
+public class KeyboardReleaseAllTests
+{
+    [Fact]
+    public void NothingHeld_SendsNothing()
+    {
+        using var sink = new RecordingInputSink();
+        Assert.Equal(0, Keyboard.ReleaseAll());
+        Assert.Empty(sink.Events);
+    }
+
+    [Fact]
+    public void HeldModifiers_AreReleasedInAFixedOrder()
+    {
+        using var sink = new RecordingInputSink();
+        sink.Down.UnionWith([KeyCode.RWin, KeyCode.LShift, KeyCode.RControl, KeyCode.LAlt]);
+        Assert.Equal(4, Keyboard.ReleaseAll());
+        Assert.Equal(new[] { "LShift up", "RControl up", "LAlt up", "RWin up" }, sink.Events);
+    }
+
+    [Fact]
+    public void HeldMouseButtons_AreReleasedAfterTheModifiers()
+    {
+        using var sink = new RecordingInputSink();
+        sink.Down.UnionWith([KeyCode.XButton2, KeyCode.LButton, KeyCode.MButton, KeyCode.RShift]);
+        Assert.Equal(4, Keyboard.ReleaseAll());
+        Assert.Equal(new[] { "RShift up", "left up", "middle up", "x2 up" }, sink.Events);
+    }
+
+    [Fact]
+    public void OtherHeldKeys_AreLeftAlone()
+    {
+        using var sink = new RecordingInputSink();
+        sink.Down.UnionWith([KeyCode.A, KeyCode.Shift, KeyCode.Control, KeyCode.Enter]);
+        Assert.Equal(0, Keyboard.ReleaseAll());
+        Assert.Empty(sink.Events);
     }
 }
