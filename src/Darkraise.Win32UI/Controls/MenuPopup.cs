@@ -634,7 +634,9 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
             {
                 VisualTreeRenderer.PaintBoxChrome(ctx, CurrentBoxStyle, width, height);
                 OnPaintContent(ctx, new Layout.Rectangle(0, 0, width, height));
-            }
+            },
+            // At the app zoom, as a window capture is (Window.CaptureClient): a shown menu scales with it.
+            scale: UiZoom.Factor
         );
     }
 

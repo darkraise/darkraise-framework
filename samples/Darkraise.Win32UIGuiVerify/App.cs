@@ -70,7 +70,7 @@ public sealed class App : DarkraiseApplication
             }
 
             // Exit straight through the loop rather than closing the window: with
-            // ShutdownMode.OnLastWindowClose a Close() would post its own WM_QUIT(0) and race this
+            // ShutdownMode.OnMainWindowClose a Close() would post its own WM_QUIT(0) and race this
             // exit code to zero. Teardown after Run() destroys the window either way.
             MessageLoop.Exit(failures);
         });

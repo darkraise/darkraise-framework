@@ -253,6 +253,10 @@ public partial class Window : ContainerControl
 
     internal int ToLogical(int physical) => DpiUtil.ToLogical(physical, _dpiScale);
 
+    // The scale this window renders and captures at. The live window DPI times the global zoom can differ from it: a
+    // zoom held back mid-drag, or a simulated WM_DPICHANGED that leaves the real DPI behind.
+    private protected override float ClientScale => _dpiScale;
+
     internal int ToPhysical(int logical) => DpiUtil.ToPhysical(logical, _dpiScale);
 
     // Caret blink: one shared timer per window drives every focused TextBox so
