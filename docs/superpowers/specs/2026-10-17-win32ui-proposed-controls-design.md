@@ -1,6 +1,8 @@
 # Win32UI proposed controls: SplitButton, Breadcrumb, CommandPalette, EmptyState, RangeSlider, HotkeyInput, FilterChip
 
-**Execution strategy:** parallel — the seven controls own disjoint source, test, demo and design-doc files; one foundation change (`View` becomes partial) runs first, HotkeyInput runs alone because it changes every window's key routing, and a closing part owns the shared catalog files.
+**Execution strategy:** sequential — chosen as parallel, changed at planning (revision 3): `tools/test.sh` and `tools/capture.sh` kill every darkraise process started since their run began, in any worktree, and shut the shared build servers down (`tools/lib.sh:18-28`), so concurrent tasks would kill each other's runs. The part decomposition in section 11 still fixes file ownership and order.
+
+**Revision 3 (2026-10-18):** folds in plan review round 1. Execution is sequential (above); factories are one-line `View` methods with no `*Builder` classes (section 3); SplitButton's keyboard-opened menu highlights no row until Down (section 4); `CommandPalette.Open` takes an optional initial query (section 10.2); HotkeyInput exposes `RejectionMessage` (section 9).
 
 **Revision 2 (2026-10-17):** folds in a Fable review (verdict "ready after the listed changes", twelve findings, all accepted). The largest change: HotkeyInput records through the window's ordinary key-down paths instead of the native-input path, which a popup overlay disables and an IME bypasses.
 
@@ -57,7 +59,7 @@ Adopted from the docs where the first draft of this spec was silent: HotkeyInput
 - Names below such as Body, Small and `Gap.Sm` are design-doc vocabulary; the code uses the matching `FontSizeKind` values and `Tokens.Spacing*` tokens.
 - Every control is HWND-free and paints through the existing render host. Visual-state setters follow the Win32UI contracts in `CLAUDE.md`: `Invalidate()` for paint-only state, `InvalidateBoxStyle()` when the state feeds `ComputeBoxStyle`, plus `RequestHostLayout()` when the measured size changes.
 - Sizes use the cell ladder (`CellSm` 24, `Cell` 32, `CellLg` 40). Motion uses the design-system durations and honours reduced motion.
-- Each control's factory lives in its own `src/Darkraise.Win32UI/Builder/View.<Control>.cs` partial file. A control with configuration beyond two or three properties gets a `<Control>Builder : ViewBuilder<<Control>, <Control>Builder>`; the others get a one-line factory returning the control, as `View.Kbd` and `View.Toggle` do.
+- Each control's factory lives in its own `src/Darkraise.Win32UI/Builder/View.<Control>.cs` partial file: a one-line factory returning the control, as `View.Kbd`, `View.Toggle` and `View.DropdownMenu` do. No `*Builder` class is added; object initializers cover every property (revision 3).
 - Tests are window-free, in the style of `tests/Darkraise.Win32UI.Tests/ToggleTests.cs`: `[Collection("ThemeManager")]` where theme tokens are read, state assertions on `CurrentBoxStyle`, paint assertions through `RecordingDrawingContext`, and `internal …ForTest` seams to drive input. No test creates a popup or window HWND; menus are driven through the existing `*ForTest` seams.
 - Demo entries follow the `/demo-entry` skill: `ComponentDemos.Section(heading, code, …)` so each section has its code popover.
 
@@ -90,7 +92,7 @@ Behaviour:
 - The chevron holds its pressed fill while the menu is open. This needs an internal latch on `Button` (a pressed-while-open flag read by `GetColors`), set and cleared from `Menu.Opened` and `Menu.Closed`.
 - `IsBusy` swaps the action segment to its spinner; the chevron stays live.
 - `Enabled = false` disables both segments.
-- Two tab stops, action first. Space or Enter on the action fires `Click`. Space, Enter, Down or Alt+Down (`VirtualKeys.AltDown`) on the chevron opens the menu with its first row highlighted. Esc closes it and returns focus to the chevron.
+- Two tab stops, action first. Space or Enter on the action fires `Click`. Space, Enter, Down or Alt+Down (`VirtualKeys.AltDown`) on the chevron opens the menu; Down then highlights its first row, because `DropdownMenu` has no keyboard-open highlight (revision 3). Esc closes it and returns focus to the chevron.
 - The divider is the on-colour hairline at 25% on Primary and `Border` on Secondary, which `ButtonGroup` already paints for those variants.
 
 - This part also rewrites `actions.md`'s "compose a `Button` with a `DropdownMenu`" passages to point to SplitButton.
@@ -269,6 +271,7 @@ public sealed class HotkeyInput : Control
     public bool IsRecording { get; }
     public string? ConflictOwner { get; }
     public string? ConflictMessage { get; }            // "Ctrl+S is already used by Save."
+    public string? RejectionMessage { get; }           // ChordRequired refusal, for a hosting Field
     public void StartRecording();
     public void CancelRecording();
     public event Action? ValueChanged;
@@ -352,7 +355,7 @@ public sealed class CommandPalette
     public IList<ICommandPaletteSource> Sources { get; }
     public int MaxResults { get; set; }                // default 200
     public bool IsOpen { get; }
-    public void Open(Window owner);
+    public void Open(Window owner, string? query = null); // the window must have no Layout
     public void Close();
     public event Action<CommandPaletteItem>? ItemInvoked;
     public event Action? Closed;
