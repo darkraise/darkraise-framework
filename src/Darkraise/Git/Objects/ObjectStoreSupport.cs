@@ -28,7 +28,9 @@ public static class ObjectStoreSupport
             return ObjectStoreUnsupportedReason.Sha256;
 
         var objectDirectories = ObjectDirectories.Resolve(Path.Combine(layout.CommonDir, "objects"));
-        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // Ordinal: a skipped include could hide a promisor and report None; a case variant read twice is
+        // harmless, and MaxIncludeDepth still ends cycles through case variants.
+        var visited = new HashSet<string>(StringComparer.Ordinal);
         if (
             ConfigFileDeclaresPromisor(Path.Combine(layout.CommonDir, "config"), 0, visited)
             || ConfigFileDeclaresPromisor(Path.Combine(layout.GitDir, "config.worktree"), 0, visited)
