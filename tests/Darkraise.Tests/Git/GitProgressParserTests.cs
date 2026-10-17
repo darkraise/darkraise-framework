@@ -21,6 +21,7 @@ public sealed class GitProgressParserTests
     [InlineData("Cloning into 'repo'...")]
     [InlineData("fatal: repository not found")]
     [InlineData("")]
+    [InlineData("Receiving objects: \u0664\u0665% (450/1000)")]
     public void TryParse_ignores_lines_without_a_percentage(string line)
     {
         Assert.False(GitProgressParser.TryParse(line, out var progress));
