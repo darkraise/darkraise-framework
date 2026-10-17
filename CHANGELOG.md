@@ -329,7 +329,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `SimpleTextFormatter` writes timestamps culture-invariant, so log lines no longer change with the user's
   locale.
 - Telegram numeric parameters, proxy ports, SMTP headers and hex strings are formatted culture-invariant, and
-  `StringExtensions` separator lookups, `UrlHelper` and `GitRepository` prefix checks compare ordinally.
+  `StringExtensions` separator lookups and `UrlHelper` prefix checks compare ordinally.
 - `ProxyService` and the Notion rate-limit provider forward their cancellation token to pings and Notion API
   calls. The Notion tracking provider skips a page with a null title or text instead of throwing
   `NullReferenceException`, and `RouteTracer` treats a null address as not the destination.
