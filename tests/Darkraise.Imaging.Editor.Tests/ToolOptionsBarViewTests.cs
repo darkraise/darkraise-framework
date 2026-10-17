@@ -649,6 +649,21 @@ public class ToolOptionsBarViewTests
     }
 
     [Fact]
+    public void ALiveTransformGestureStripOpensWithAFreeTransformTitle()
+    {
+        var manager = NewAttachedManager();
+        var gesture = NewGesture();
+        var bar = ToolOptionsBarView.Build(manager, gesture);
+        manager.Select(ToolId.Hand);
+
+        gesture.Begin();
+
+        var chip = Assert.IsType<Inline>(OptionsOf(bar).Children[0]);
+        Assert.Equal(ToolOptionsBarView.ToolChipName, chip.Name);
+        Assert.Equal("Free Transform", Assert.Single(chip.Children.OfType<Label>()).Text);
+    }
+
+    [Fact]
     public void TheNumbersGreyWhileTheFrameIsAQuad()
     {
         var manager = NewAttachedManager();
