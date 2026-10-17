@@ -3,6 +3,7 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Globalization;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Mvvm;
@@ -201,6 +202,11 @@ public static class LayersPanelView
                 AllowDragDrop = true,
                 ItemTemplate = PaintLayerRow,
                 NodeHeight = RowHeightFor(thumbnailSize),
+                // The current row keeps an accent bar at its left edge whether or not the tree has focus: with
+                // another panel focused, the row's faint fill alone is the only sign of which layer edits apply to.
+                SelectionStyle = TreeSelectionStyle.LeftIndicator,
+                SelectionVariant = SemanticVariant.Accent,
+                ShowCurrentNodeCueUnfocused = true,
             };
             _tree.SelectionChangedMulti += OnSelectionChangedMulti;
             _tree.NodeDropping += OnNodeDropping;
@@ -892,10 +898,12 @@ public static class LayersPanelView
                 PaintMaskBox(ctx, tokens, lead.Mask, row);
             }
 
-            // Drawn even without a mask, around the layer box, so the affordance does not blink in and out of
-            // existence as masks come and go. The same rectangles become the focus hit zones.
+            // Only the selected row names its edit target, since that is the row edits apply to. Drawn even without
+            // a mask, around the layer box, so the affordance does not blink in and out of existence as masks come
+            // and go. The same rectangles become the focus hit zones on every row.
             var focusRect = info.HasMask && row.MaskFocus == MaskFocus.Mask ? lead.Mask : lead.Layer;
-            ctx.DrawRectangle(focusRect.X, focusRect.Y, focusRect.Width, focusRect.Height, tokens.Primary.Base, 1f);
+            if (itemCtx.IsSelected)
+                ctx.DrawRectangle(focusRect.X, focusRect.Y, focusRect.Width, focusRect.Height, tokens.Primary.Base, 1f);
             _tree.RecordFocusRects(id, lead.Layer, info.HasMask ? lead.Mask : null);
 
             float inset = (eye.Width - glyph) / 2f;
@@ -1001,6 +1009,16 @@ public static class LayersPanelView
             ctx.FillRectangle(box.X, box.Y, box.Width, box.Height, tokens.SurfaceSunken);
             if (row.HasThumbnail && row.Thumbnail is { } thumbnail)
             {
+                // Behind the picture, so a layer with nothing in it reads as transparent rather than as a dark box.
+                var (baseTone, alternate) = CanvasControl.CheckerColors(tokens);
+                CanvasControl.PaintCheckerboard(
+                    ctx,
+                    box,
+                    (box.X, box.Y, box.Width, box.Height),
+                    EditorMetrics.LayerThumbChecker,
+                    baseTone,
+                    alternate
+                );
                 DrawFitted(ctx, box, thumbnail);
             }
             else

@@ -2250,7 +2250,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         return right > left && bottom > top ? (left, top, right - left, bottom - top) : null;
     }
 
-    private static void PaintCheckerboard(
+    internal static void PaintCheckerboard(
         IDrawingContext ctx,
         Rectangle area,
         (float X, float Y, float Width, float Height) document,

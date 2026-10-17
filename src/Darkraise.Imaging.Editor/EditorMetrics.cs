@@ -62,6 +62,9 @@ public static class EditorMetrics
 
     public const int CurveChannelDotGap = 5;
 
+    /// <summary>The checker square's side behind a layer thumbnail, in device-independent pixels.</summary>
+    public const int LayerThumbChecker = 4;
+
     public const int FieldHeight = 22;
     public const int DevelopRowHeight = 24;
 
