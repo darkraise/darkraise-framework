@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `Window.AppActivationChanged`: raised from `WM_ACTIVATEAPP` with true when the application gains the foreground and
+  false when it loses it, after open popups have been dismissed on a loss.
 - `SettingsOptions.UserFolderName` and `ApplicationConfiguration.SettingsUserFolderName`: opt in to a per-user
   settings file, `ApplicationData/<name>/settings.json`, which starts from an existing `settings.json` beside the
   executable and leaves that file unchanged. The default stays beside the executable.
