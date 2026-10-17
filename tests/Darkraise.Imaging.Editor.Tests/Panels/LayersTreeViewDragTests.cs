@@ -110,6 +110,26 @@ public sealed class LayersTreeViewDragTests
     }
 
     [Fact]
+    public void TheDropLine_PaintsOverTheLiftedRow()
+    {
+        using var rig = Build();
+        rig.Tree.MouseDownForTest(MouseButton.Left, 120, 16);
+        rig.Tree.MouseMoveForTest(120, 66); // the gap before row 2, which the lifted row centred on y 66 covers
+        var ctx = new RecordingDrawingContext();
+
+        rig.Tree.PaintForTest(ctx, Content);
+        rig.Tree.PaintForegroundForTest(ctx, Content);
+
+        var accent = ThemeManager.Current.Primary.Base;
+        int plate = ctx.Calls.FindIndex(c =>
+            c is RecordingDrawingContext.RoundedFill f && f.Color == ThemeManager.Current.Surface2
+        );
+        int line = ctx.Calls.FindIndex(c => c is RecordingDrawingContext.Line l && l.Color == accent && l.Y1 == 61);
+        Assert.True(plate >= 0, "no lifted plate");
+        Assert.True(line > plate, $"drop line at call {line}, lifted plate at call {plate}");
+    }
+
+    [Fact]
     public void TheLiftedCopy_LeavesTheRealRowsHitZonesAlone()
     {
         using var rig = Build();
