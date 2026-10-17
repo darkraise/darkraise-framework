@@ -340,6 +340,8 @@ public class TagsInput : Panel
 
     // ── Box style (decision 2) ──
 
+    private protected override bool InsetsChildrenByBorder => false;
+
     protected override BoxStyle ComputeBoxStyle()
     {
         bool focusWithin = _ghost.IsFocused || _selectedIndex >= 0;

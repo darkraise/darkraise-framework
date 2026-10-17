@@ -270,7 +270,7 @@ public class PanelBorderThicknessTests
     }
 
     [Fact]
-    public void Uniform_border_without_explicit_thickness_keeps_historical_layout()
+    public void Uniform_border_without_explicit_thickness_insets_children_by_its_width()
     {
         var child = new Panel();
         var panel = new Panel { ShowBorder = true }; // uniform 1px, BorderThickness null
@@ -279,11 +279,88 @@ public class PanelBorderThicknessTests
         panel.Width = 100;
         panel.Height = 50;
         panel.PerformLayout();
-        // No regression: the historical uniform-border case still fills the full bounds.
-        Assert.Equal(0, child.X);
-        Assert.Equal(0, child.Y);
-        Assert.Equal(100, child.Width);
-        Assert.Equal(50, child.Height);
+        Assert.Equal(new Rectangle(1, 1, 98, 48), child.Bounds);
+    }
+
+    [Fact]
+    public void Border_colour_override_alone_insets_children_by_the_border_it_turns_on()
+    {
+        var child = new Panel();
+        var panel = new Panel { BorderColor = ThemeManager.Current.Destructive.Base };
+        panel.Add(child);
+        panel.IsVisualNode = true;
+        panel.Width = 100;
+        panel.Height = 50;
+        panel.PerformLayout();
+        Assert.Equal(new Rectangle(1, 1, 98, 48), child.Bounds);
+    }
+
+    [Fact]
+    public void Uniform_border_is_measured_around_the_children()
+    {
+        var panel = new Panel { ShowBorder = true, Padding = new Padding(2, 3, 4, 5) };
+        panel.Add(new Darkraise.Win32UI.Tests.Layout.LayoutProbe(20, 30));
+        Assert.Equal(new Size(20 + 6 + 2, 30 + 8 + 2), panel.Measure(new Size(300, 300)));
+
+        var stacked = new Panel { ShowBorder = true, Layout = new StackLayout(Orientation.Vertical) };
+        stacked.Add(new Darkraise.Win32UI.Tests.Layout.LayoutProbe(20, 30));
+        Assert.Equal(new Size(22, 32), stacked.Measure(new Size(300, 300)));
+    }
+
+    [Fact]
+    public void Without_a_layout_children_start_inside_the_left_and_top_border_and_the_padding()
+    {
+        var child = new Panel();
+        var panel = new Panel { BorderThickness = new BorderThickness(2, 3, 0, 0), Padding = new Padding(5, 7, 0, 0) };
+        panel.Add(child);
+        panel.IsVisualNode = true;
+        panel.Width = 100;
+        panel.Height = 50;
+        panel.PerformLayout();
+        Assert.Equal(new Rectangle(7, 10, 93, 40), child.Bounds);
+    }
+
+    [Theory]
+    [InlineData("AdornedInput")]
+    [InlineData("NumberInput")]
+    [InlineData("PasswordInput")]
+    [InlineData("DateInput")]
+    [InlineData("TimePicker")]
+    [InlineData("DatePicker")]
+    public void A_field_composite_spans_its_border_and_keeps_the_control_height(string kind)
+    {
+        Panel field = kind switch
+        {
+            "AdornedInput" => new AdornedInput(),
+            "NumberInput" => new NumberInput(),
+            "PasswordInput" => new PasswordInput(),
+            "DateInput" => new DateInput(),
+            "TimePicker" => new TimePicker(),
+            "DatePicker" => new DatePicker(),
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+        };
+
+        Assert.Equal(ThemeManager.Current.ControlHeight, field.Measure(new Size(300, 300)).Height);
+    }
+
+    [Fact]
+    public void With_a_layout_children_start_inside_the_left_and_top_border_and_the_padding()
+    {
+        var child = new Panel();
+        var panel = new Panel
+        {
+            BorderThickness = new BorderThickness(2, 3, 0, 0),
+            Padding = new Padding(5, 7, 0, 0),
+            Layout = new StackLayout(Orientation.Vertical),
+        };
+        panel.Add(child);
+        panel.IsVisualNode = true;
+        panel.Width = 100;
+        panel.Height = 50;
+        panel.PerformLayout();
+        Assert.Equal(7, child.X);
+        Assert.Equal(10, child.Y);
+        Assert.Equal(93, child.Width);
     }
 }
 

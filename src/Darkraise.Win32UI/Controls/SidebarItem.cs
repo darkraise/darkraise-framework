@@ -211,6 +211,9 @@ public class SidebarItem : Panel
         }
     }
 
+    // The active border must not move the icon and label.
+    private protected override bool InsetsChildrenByBorder => false;
+
     protected override BoxStyle ComputeBoxStyle()
     {
         // ON-19: the neutral steps resolve from the actual host (§3.1/§6) — the Sidebar's
