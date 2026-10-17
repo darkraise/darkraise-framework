@@ -66,9 +66,21 @@ public class KeyExpressionTests
     [InlineData("{Tab 0}", 1)]
     [InlineData("{Tab x}", 1)]
     [InlineData("{Tab 4}", 4)]
+    [InlineData("{Tab 1000}", 1000)]
     public void ParseSequence_BraceRepeat(string expression, int count)
     {
         Assert.Equal(new KeyAction[] { new KeyPressAction(KeyCode.Tab, count) }, KeyExpression.ParseSequence(expression));
+    }
+
+    [Theory]
+    [InlineData("{Tab 1001}", "1001")]
+    [InlineData("{Enter 99999999999}", "99999999999")]
+    [InlineData("{Space 99999999999999999999}", "99999999999999999999")]
+    public void ParseSequence_RepeatOverTheCap_Throws(string expression, string count)
+    {
+        var error = Assert.Throws<ArgumentException>(() => KeyExpression.ParseSequence(expression));
+        Assert.Contains(count, error.Message);
+        Assert.Contains("1000", error.Message);
     }
 
     [Fact]
