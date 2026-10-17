@@ -87,6 +87,8 @@ public static class AdjustmentsPanelView
 
         public event Action? LongPressed;
 
+        internal BoxStyle StyleForTest() => ComputeBoxStyle();
+
         internal void PressForTest() => OnMouseDown(MouseButton.Left, 0, 0);
 
         internal void ReleaseForTest() => OnMouseUp(MouseButton.Left, 0, 0);
@@ -204,7 +206,7 @@ public static class AdjustmentsPanelView
                     CustomIcon = EditorGlyphs.For(kind),
                     IconPosition = Button.IconPlacement.Above,
                     IconSize = EditorMetrics.Glyph,
-                    Variant = ButtonVariant.Ghost,
+                    Variant = ButtonVariant.Secondary,
                     Size = ButtonSize.Sm,
                     Height = EditorMetrics.AdjustmentTileHeight,
                     Command = new RelayCommand(() => _ = dispatcher.InvokeAsync(commandId)),

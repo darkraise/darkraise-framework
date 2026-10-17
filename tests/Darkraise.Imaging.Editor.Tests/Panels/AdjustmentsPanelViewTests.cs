@@ -18,6 +18,21 @@ public sealed class AdjustmentsPanelViewTests
     public AdjustmentsPanelViewTests() => ThemeInitializer.Initialize();
 
     [Fact]
+    public void EveryTileRestsWithAHairlineBorder()
+    {
+        var host = new Panel();
+
+        using var attachment = AdjustmentsPanelView.Attach(host, new CommandDispatcher());
+
+        foreach (var kind in AdjustmentDefaults.Tier1)
+        {
+            var style = AdjustmentsPanelView.TileForTest(host, kind).StyleForTest();
+            Assert.Equal(ThemeManager.Current.Border, style.BorderColor);
+            Assert.Equal(1f, style.BorderWidth);
+        }
+    }
+
+    [Fact]
     public void BuildsOneButtonPerTier1Kind()
     {
         var host = new Panel();
