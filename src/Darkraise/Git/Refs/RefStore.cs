@@ -59,14 +59,19 @@ public static class RefStore
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var raw = new Dictionary<string, RawRef>(StringComparer.Ordinal);
-        var packedFullyPeeled = ReadPackedRefs(Path.Combine(layout.CommonDir, "packed-refs"), raw);
+        // Loose refs come first: `git pack-refs` writes packed-refs before it deletes the loose files, so
+        // reading packed-refs last never misses a ref that moved from one to the other in between.
+        var loose = new Dictionary<string, RawRef>(StringComparer.Ordinal);
 
         // A linked worktree owns refs/bisect, refs/worktree and refs/rewritten; the common dir's copies
         // belong to the main worktree.
-        ReadLooseRefs(layout.CommonDir, raw, name => !layout.IsLinkedWorktree || !IsWorktreeRef(name), cancellationToken);
+        ReadLooseRefs(layout.CommonDir, loose, name => !layout.IsLinkedWorktree || !IsWorktreeRef(name), cancellationToken);
         if (layout.IsLinkedWorktree)
-            ReadLooseRefs(layout.GitDir, raw, IsWorktreeRef, cancellationToken);
+            ReadLooseRefs(layout.GitDir, loose, IsWorktreeRef, cancellationToken);
+
+        var raw = new Dictionary<string, RawRef>(StringComparer.Ordinal);
+        var packedFullyPeeled = ReadPackedRefs(Path.Combine(layout.CommonDir, "packed-refs"), raw);
+        MergeLooseRefs(raw, loose);
 
         var refs = Resolve(raw, packedFullyPeeled, out var needsPeel, cancellationToken);
         return (refs, ReadHead(Path.Combine(layout.GitDir, "HEAD"), refs), needsPeel);
@@ -138,15 +143,21 @@ public static class RefStore
             }
             else if (IsObjectId(content))
             {
-                var packed = raw.GetValueOrDefault(name);
-                var samePacked = packed is not null && packed.Target == content;
-                raw[name] = new RawRef
-                {
-                    Target = content,
-                    Peeled = samePacked ? packed!.Peeled : null,
-                    PeelUnknown = !samePacked,
-                };
+                raw[name] = new RawRef { Target = content, PeelUnknown = true };
             }
+        }
+    }
+
+    // A loose ref wins over a packed one; when both hold the same object, the packed peel still applies.
+    private static void MergeLooseRefs(Dictionary<string, RawRef> raw, Dictionary<string, RawRef> loose)
+    {
+        foreach (var (name, entry) in loose)
+        {
+            raw.TryGetValue(name, out var packed);
+            raw[name] =
+                entry.Target is not null && packed?.Target == entry.Target
+                    ? new RawRef { Target = entry.Target, Peeled = packed.Peeled }
+                    : entry;
         }
     }
 
