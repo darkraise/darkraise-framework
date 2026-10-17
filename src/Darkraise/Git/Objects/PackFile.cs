@@ -148,15 +148,17 @@ internal sealed class PackFile : IDisposable
         if (size > Array.MaxLength)
             throw new InvalidDataException($"Entry of {size} bytes in '{PackPath}' is too large.");
 
-        using var source = new PositionedReadStream(_handle, dataOffset, _dataEnd);
-        using var zlib = new ZLibStream(source, CompressionMode.Decompress);
-        var result =
-            InflateBuffer.TryReadExactly(zlib, (int)size)
-            ?? throw new InvalidDataException($"Entry data at {dataOffset} in '{PackPath}' is truncated.");
-        if (zlib.ReadByte() != -1)
-            throw new InvalidDataException($"Entry data at {dataOffset} in '{PackPath}' is longer than its header says.");
-        return result;
+        using var zlib = OpenEntryData(dataOffset);
+        return InflateBuffer.Read(
+            zlib,
+            (int)size,
+            () => OpenEntryData(dataOffset),
+            $"Entry data at {dataOffset} in '{PackPath}'"
+        );
     }
+
+    private ZLibStream OpenEntryData(long dataOffset) =>
+        new(new PositionedReadStream(_handle, dataOffset, _dataEnd), CompressionMode.Decompress);
 
     public void Dispose() => _handle.Dispose();
 

@@ -26,12 +26,16 @@ internal static class LooseObjectReader
         using (var zlib = new ZLibStream(file, CompressionMode.Decompress))
         {
             var (type, size) = ReadHeader(zlib, path);
-            var content =
-                InflateBuffer.TryReadExactly(zlib, size)
-                ?? throw new InvalidDataException($"Loose object '{path}' is shorter than its header says.");
-            if (zlib.ReadByte() != -1)
-                throw new InvalidDataException($"Loose object '{path}' is longer than its header says.");
+            var content = InflateBuffer.Read(zlib, size, Reopen, $"Loose object '{path}'");
             return new GitObject(type, content);
+        }
+
+        Stream Reopen()
+        {
+            file.Position = 0;
+            var again = new ZLibStream(file, CompressionMode.Decompress, leaveOpen: true);
+            ReadHeader(again, path);
+            return again;
         }
     }
 
