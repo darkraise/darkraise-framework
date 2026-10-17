@@ -8,7 +8,7 @@ public sealed record GitProgress(string Phase, int? Percent, string Line);
 
 internal static partial class GitProgressParser
 {
-    [GeneratedRegex(@"^(?:remote:\s*)?(?<phase>[A-Za-z][A-Za-z ]*?):\s+(?<percent>\d{1,3})%")]
+    [GeneratedRegex(@"^(?:remote:\s*)?(?<phase>[A-Za-z][A-Za-z ]*?):\s+(?<percent>[0-9]{1,3})%")]
     private static partial Regex PercentPattern();
 
     internal static bool TryParse(string line, [NotNullWhen(true)] out GitProgress? progress)
