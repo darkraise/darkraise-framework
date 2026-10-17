@@ -509,6 +509,10 @@ public partial class Window : ContainerControl
     /// <summary>Raised when <see cref="State"/> actually changes. Repeated restores or maximizes are collapsed.</summary>
     public event Action<WindowState>? StateChanged;
 
+    /// <summary>The application gained (true) or lost (false) the foreground, from <c>WM_ACTIVATEAPP</c>. The message
+    /// reaches every top-level window of the process, so a host subscribes on one window.</summary>
+    public event Action<bool>? AppActivationChanged;
+
     /// <summary>
     /// Raised before the window is torn down, giving a handler the chance to veto the close by setting
     /// <see cref="WindowClosingEventArgs.Cancel"/>. Raised for every close the user asks for — the
@@ -1299,7 +1303,11 @@ public partial class Window : ContainerControl
             UpdateActiveState(unchecked((short)(long)wParam) != NativeConstants.WA_INACTIVE);
 
         if (msg == NativeConstants.WM_ACTIVATEAPP)
-            NotifyAppActivationChanged(wParam != IntPtr.Zero);
+        {
+            bool active = wParam != IntPtr.Zero;
+            NotifyAppActivationChanged(active);
+            AppActivationChanged?.Invoke(active);
+        }
 
         if (msg == NativeConstants.WM_CAPTURECHANGED)
             NotifyCaptureChanged(lParam);

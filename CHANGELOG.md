@@ -13,6 +13,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   kill-on-close Job Object. `RepositoryLocator` resolves a `RepositoryLayout` (work tree, git dir, common dir),
   `RefStore` reads refs from disk, `GitLog` streams `--topo-order` commits and `LaneLayoutBuilder` lays out the commit
   graph. Portable: the engine's tests run on Windows, Linux and macOS.
+- `Window.AppActivationChanged`: raised from `WM_ACTIVATEAPP` with true when the application gains the foreground and
+  false when it loses it, after open popups have been dismissed on a loss.
+- `Darkraise.Imaging.Formats.PngImage.DecodeRgba8` and `Rgba8Image`: the engine's managed PNG decoder as straight 8-bit
+  RGBA for a host that needs pixels rather than a document. Every colour type, bit depth and Adam7 decode as a document
+  open decodes them; 16-bit samples reduce with `DepthMath.Reduce16To8`, and an embedded ICC profile is left unapplied.
 - `SettingsOptions.UserFolderName` and `ApplicationConfiguration.SettingsUserFolderName`: opt in to a per-user
   settings file, `ApplicationData/<name>/settings.json`, which starts from an existing `settings.json` beside the
   executable and leaves that file unchanged. The default stays beside the executable.
@@ -109,8 +114,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `WindowDialog.CancelButton`: the safe-exit button of a custom footer, clicked by an Escape nothing else claims.
   `TextBox.SubmitConsumesEnter` (default true) and `NumberInput.SubmitConsumesEnter` (default false): whether a
   wired `Submitted` keeps Enter or commits and lets it reach the enclosing dialog's default action.
+- `Darkraise.Win32UI` automation: `Keyboard.ReleaseAll()` releases every held modifier key and mouse button;
+  `JobObject` kills every process assigned to it when it closes; `DetachedProcess.Start` starts a program with no
+  console window, in its own process group and outside the caller's job when the job allows it;
+  `ProcessHelper.AllowSetForeground` passes this process's foreground right to another;
+  `ConsoleControl.EnableCtrlC()` undoes an inherited "ignore Ctrl+C".
 
 ### Changed
+
+- `Keyboard.SendKeys`: a brace key's repeat count above 1000, such as `{Enter 2000}`, throws `ArgumentException`
+  before anything is sent, instead of pressing the key that many times.
 
 - Dialog Enter and Escape routing. The focused control now gets both keys before the dialog does:
   - On a `WindowDialog`, Enter on a focused button activates that button and Escape closes an open dropdown first.
