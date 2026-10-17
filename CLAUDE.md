@@ -412,8 +412,27 @@ await foreach (var commit in GitLog.ReadAsync(runner, open.Layout, LogQuery.AllR
 }
 ```
 
-Namespaces: `Darkraise.Git.Execution`, `.Layout`, `.Refs`, `.Log`, `.Graph`. Reads set `GIT_OPTIONAL_LOCKS=0`; pass
-`IsRead = false` on a `GitInvocation` that writes. Tests use `GitRunnerOptions.Isolation` so they never read the
+Managed object reads start no git process. Fall back to the CLI when the check is not `None`, when `TryRead`
+returns false, or when it throws `InvalidDataException` (corrupt or unsupported data). A file or directory that is
+missing, locked or access-denied counts as absent, so it ends in `false` and never throws. A session is not
+thread-safe: use one session per batch. After an `InvalidDataException` fall back to the CLI for the whole session,
+not for that object alone, because one bad pack makes every later `TryRead` throw, loose objects included. Dispose
+the session first:
+
+```csharp
+GitObject? obj = null;
+if (ObjectStoreSupport.Check(open.Layout) == ObjectStoreUnsupportedReason.None)
+{
+    var objects = ObjectDatabase.Open(open.Layout);    // resolves alternates once
+    using var session = objects.OpenSession();         // holds pack handles: dispose before any write or gc
+    try { if (!session.TryRead(sha, out obj)) obj = null; }
+    catch (InvalidDataException) { obj = null; }
+}
+// obj is null: the session is disposed, so read the object with git instead
+```
+
+Namespaces: `Darkraise.Git.Execution`, `.Layout`, `.Refs`, `.Log`, `.Graph`, `.Objects`. Reads set `GIT_OPTIONAL_LOCKS=0`;
+pass `IsRead = false` on a `GitInvocation` that writes. Tests use `GitRunnerOptions.Isolation` so they never read the
 owner's git config.
 
 ### Proxy Service
@@ -505,7 +524,7 @@ DarkraiseTheme.ResetPrimaryColor();
 ## Namespace Conventions
 
 Namespaces follow folder structure. Root: `Darkraise`. Key sub-namespaces:
-`DependencyInjection`, `DataProvider` (`.Repository`, `.Interceptor`), `Entities` (`.Tracking`), `Extensions`, `Helpers`, `Logging`, `Business` (`.Cqrs`, `.Actions`, `.Audit`), `Configurations`, `Settings`, `Modules`, `Mvvm` (`.Attributes`), `Dialogs`, `Mailing`, `Translation`, `Text` (`.Ini`, `.Structured`, `.Epub`, `.Html`+sub), `Git` (`.Execution`, `.Layout`, `.Refs`, `.Log`, `.Graph`), `Net` (`.Http`+sub, `.Routing`, `.Watching`, `.ProxyProviders`), `Telegram` (+sub), `Jobs` (`.Cron`, `.Storage`, `.Server`, `.Client`), `RateLimitation`, `Games.SpaceRanger` (+sub).
+`DependencyInjection`, `DataProvider` (`.Repository`, `.Interceptor`), `Entities` (`.Tracking`), `Extensions`, `Helpers`, `Logging`, `Business` (`.Cqrs`, `.Actions`, `.Audit`), `Configurations`, `Settings`, `Modules`, `Mvvm` (`.Attributes`), `Dialogs`, `Mailing`, `Translation`, `Text` (`.Ini`, `.Structured`, `.Epub`, `.Html`+sub), `Git` (`.Execution`, `.Layout`, `.Refs`, `.Log`, `.Graph`, `.Objects`), `Net` (`.Http`+sub, `.Routing`, `.Watching`, `.ProxyProviders`), `Telegram` (+sub), `Jobs` (`.Cron`, `.Storage`, `.Server`, `.Client`), `RateLimitation`, `Games.SpaceRanger` (+sub).
 
 WpfEx root namespace: `Darkraise.WpfEx`. Key sub-namespaces: `Theming`, `Mvvm`, `Dialogs` (`.ViewModels`, `.Views`) (types exported to root namespace via file-scoped `namespace Darkraise.WpfEx`).
 
