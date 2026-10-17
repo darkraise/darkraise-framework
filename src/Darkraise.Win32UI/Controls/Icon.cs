@@ -157,6 +157,7 @@ public class Icon : Control
     public override Size MeasureOverride(Size available)
     {
         int s = (int)_iconSize;
-        return new Size(HasExplicitWidth ? AuthoredWidth : s, HasExplicitHeight ? AuthoredHeight : s);
+        var box = InflateByBoxInsets(new Size(s, s));
+        return new Size(HasExplicitWidth ? AuthoredWidth : box.Width, HasExplicitHeight ? AuthoredHeight : box.Height);
     }
 }

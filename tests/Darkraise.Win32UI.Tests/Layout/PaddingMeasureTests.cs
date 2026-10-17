@@ -22,6 +22,8 @@ public class PaddingMeasureTests
             "Label" => new Label { Text = "Padded label" },
             "CheckBox" => new CheckBox { Text = "Padded check" },
             "RadioButton" => new RadioButton { Text = "Padded radio" },
+            "Icon" => new Icon { Kind = IconKind.SquareDashed, IconSize = 20 },
+            "InputOTP" => new InputOTP { Length = 4 },
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
         };
 
@@ -29,6 +31,8 @@ public class PaddingMeasureTests
     [InlineData("Label")]
     [InlineData("CheckBox")]
     [InlineData("RadioButton")]
+    [InlineData("Icon")]
+    [InlineData("InputOTP")]
     public void Padding_GrowsTheMeasureByItself(string kind)
     {
         var plain = Make(kind).Measure(Offer);
@@ -42,6 +46,7 @@ public class PaddingMeasureTests
     [InlineData("Label")]
     [InlineData("CheckBox")]
     [InlineData("RadioButton")]
+    [InlineData("Icon")]
     public void ABorderOverride_GrowsTheMeasureByItsCeiledEdges(string kind)
     {
         var plain = Make(kind).Measure(Offer);
@@ -56,6 +61,7 @@ public class PaddingMeasureTests
     [InlineData("Label")]
     [InlineData("CheckBox")]
     [InlineData("RadioButton")]
+    [InlineData("Icon")]
     public void AnExplicitSize_StillWins(string kind)
     {
         var control = Make(kind);
@@ -104,5 +110,36 @@ public class PaddingMeasureTests
         var padded = new Label { Padding = new Padding(4, 6) }.Measure(Offer);
 
         Assert.Equal(new Size(plain.Width + 8, plain.Height + 12), padded);
+    }
+
+    [Fact]
+    public void AHorizontalDivider_GrowsOnlyItsHairlineAxis()
+    {
+        var plain = new Divider().Measure(Offer);
+        var padded = new Divider { Padding = new Padding(0, 6) }.Measure(Offer);
+
+        Assert.Equal(new Size(plain.Width, plain.Height + 12), padded);
+    }
+
+    [Fact]
+    public void AVerticalDivider_GrowsOnlyItsHairlineAxis()
+    {
+        var plain = new Divider { Orientation = Orientation.Vertical }.Measure(Offer);
+        var padded = new Divider { Orientation = Orientation.Vertical, Padding = new Padding(6, 0) }.Measure(Offer);
+
+        Assert.Equal(new Size(plain.Width + 12, plain.Height), padded);
+    }
+
+    [Fact]
+    public void ADividerWithAnExplicitSize_KeepsIt()
+    {
+        var divider = new Divider
+        {
+            Width = 90,
+            Height = 9,
+            Padding = new Padding(4),
+        };
+
+        Assert.Equal(new Size(90, 9), divider.Measure(Offer));
     }
 }
