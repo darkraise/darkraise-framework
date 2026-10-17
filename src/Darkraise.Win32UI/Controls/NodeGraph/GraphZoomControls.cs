@@ -2,7 +2,9 @@ namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Mvvm;
 using Darkraise.Win32UI.Controls.Scrolling;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 internal sealed class GraphZoomControls : ContainerControl, IGraphPanelContent
 {
@@ -17,6 +19,7 @@ internal sealed class GraphZoomControls : ContainerControl, IGraphPanelContent
     {
         _graph = graph;
         IsVisualNode = true;
+        UsesBoxModel = true;
         _grid = new ToolbarGrid();
         _scroll = new ScrollViewer { IsVisualNode = true };
         _scroll.Add(_grid);
@@ -77,6 +80,11 @@ internal sealed class GraphZoomControls : ContainerControl, IGraphPanelContent
     internal ScrollViewer ScrollerForTests => _scroll;
 
     internal string? TooltipForTests(Control target) => _tips[target].Text;
+
+    // Opaque because the bar floats over the canvas: a disabled button paints at reduced opacity, background and all, and
+    // without a backing a node under it showed through.
+    protected override BoxStyle ComputeBoxStyle() =>
+        new() { Background = Tokens.SurfaceOverlay, Radius = new CornerRadius(Tokens.RadiusMd) };
 
     private Button AddButton(IconKind icon, string text, Action action)
     {

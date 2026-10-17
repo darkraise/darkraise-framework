@@ -191,6 +191,19 @@ public class NodeGraphZoomControlsTests
         Assert.Equal(GraphPanelPosition.BottomLeft, panel.Position);
     }
 
+    [Fact]
+    public void ZoomControlsHaveAnOpaqueBackingSoTheCanvasNeverShowsThrough()
+    {
+        var graph = Canvas();
+        graph.Options.Chrome.ShowZoomControls = true;
+        graph.PerformLayout();
+
+        var controls = graph.ZoomControlsForTests!;
+        Assert.False(controls.TidyForTests.Enabled);
+        Assert.Equal(ThemeManager.Current.SurfaceOverlay, controls.CurrentBoxStyle.Background);
+        Assert.Equal(255, controls.CurrentBoxStyle.Background!.Value.A);
+    }
+
     /// <summary>
     /// Buttons are looked up by <see cref="Button.Icon"/> rather than by their position in
     /// <see cref="Panel.Children"/>: a positional index would silently keep passing if the
