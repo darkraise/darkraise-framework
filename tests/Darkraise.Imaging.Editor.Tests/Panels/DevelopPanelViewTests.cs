@@ -87,6 +87,22 @@ public sealed class DevelopPanelViewTests
             Assert.Equal(caption, DevelopPanelView.SectionForTest(host, caption).Title);
     }
 
+    [Fact]
+    public void EverySectionHeaderIsSmallCaps()
+    {
+        var host = new Panel();
+        var model = new DevelopPanelViewModel(new FakeDevelopPort());
+        using var attachment = DevelopPanelView.Attach(host, model, NoPresets(model), NoCollapse, NoCollapseStore);
+
+        var captions = DevelopPanelView.SectionCaptionsForTest(host);
+
+        Assert.NotEmpty(captions);
+        Assert.All(
+            captions,
+            c => Assert.Equal(CollapsibleHeaderStyle.Caps, DevelopPanelView.SectionForTest(host, c).HeaderStyle)
+        );
+    }
+
     /// <summary>
     /// v0.3 shipped a tab strip that measured zero height, so it never appeared on screen while every
     /// headless test passed. The same guard as PanelRegionTests applies to what goes inside a group.
