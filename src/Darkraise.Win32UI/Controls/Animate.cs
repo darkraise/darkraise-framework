@@ -309,10 +309,14 @@ public class Animate : ContainerControl, IFrameTickable, IVisualEffect
 
     public override Size MeasureOverride(Size available)
     {
-        var childSize = Child is not null ? Child.Measure(available) : base.MeasureOverride(available);
+        if (Child is null)
+            return base.MeasureOverride(available);
+        var childSize = Child.Measure(
+            new Size(Math.Max(available.Width - Padding.Horizontal, 0), Math.Max(available.Height - Padding.Vertical, 0))
+        );
         return new Size(
-            HasExplicitWidth ? AuthoredWidth : childSize.Width,
-            HasExplicitHeight ? AuthoredHeight : childSize.Height
+            HasExplicitWidth ? AuthoredWidth : childSize.Width + Padding.Horizontal,
+            HasExplicitHeight ? AuthoredHeight : childSize.Height + Padding.Vertical
         );
     }
 
@@ -342,8 +346,8 @@ public class Animate : ContainerControl, IFrameTickable, IVisualEffect
             return;
         }
 
-        var desired = child.Measure(new Size(Width, Height));
-        child.ArrangeOverride(new Rectangle(0, 0, desired.Width, desired.Height));
+        var desired = child.Measure(new Size(Math.Max(Width - Padding.Horizontal, 0), Math.Max(Height - Padding.Vertical, 0)));
+        child.ArrangeOverride(new Rectangle(Padding.Left, Padding.Top, desired.Width, desired.Height));
     }
 
     private void EnsureAnimatedChildTree()
