@@ -454,6 +454,37 @@ public partial class ContainerControl : Control
         }
     }
 
+    /// <summary>
+    /// Measures a wrapper that hugs one child: the child is offered the space inside this control's border and
+    /// padding, less its own margin, and this control reports that box around it (or its authored size).
+    /// </summary>
+    private protected Size MeasureHuggedChild(Control child, Size available)
+    {
+        var size = InflateByBoxInsets(MarginMath.Grow(child.Measure(HuggedChildOffer(child, available)), child.Margin));
+        return new Size(HasExplicitWidth ? AuthoredWidth : size.Width, HasExplicitHeight ? AuthoredHeight : size.Height);
+    }
+
+    /// <summary>
+    /// Arranges the hugged child at its measured size at the top-left of the content box, after its margin,
+    /// rather than stretching it to fill.
+    /// </summary>
+    private protected void ArrangeHuggedChild(Control child)
+    {
+        var (left, top, _, _) = RestingBorderInsets();
+        var desired = child.Measure(HuggedChildOffer(child, new Size(Width, Height)));
+        var margin = child.Margin;
+        child.ArrangeOverride(
+            new Rectangle(left + Padding.Left + margin.Left, top + Padding.Top + margin.Top, desired.Width, desired.Height)
+        );
+    }
+
+    private Size HuggedChildOffer(Control child, Size available)
+    {
+        var insets = InflateByBoxInsets(Size.Empty);
+        var inner = new Size(Math.Max(available.Width - insets.Width, 0), Math.Max(available.Height - insets.Height, 0));
+        return MarginMath.Shrink(inner, child.Margin);
+    }
+
     public override Size MeasureOverride(Size available)
     {
         // If explicit size is set, use it
