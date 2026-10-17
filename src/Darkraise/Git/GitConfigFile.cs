@@ -10,6 +10,19 @@ public class GitConfigFile
 {
     private readonly IniFile _iniFile;
 
+    private static readonly IniScheme Scheme = new IniSchemeBuilder()
+        .SectionStartBy("[")
+        .SectionEndBy("]")
+        .SectionValueStartBy("\"")
+        .SectionValueEndBy("\"")
+        .HasPropertyAssignment("=")
+        .WriteIndentation(true)
+        .IndentBy('	')
+        .IndentMultiplyBy(1)
+        .CommentStartBy(";")
+        .AllowBlankLines(false)
+        .Build();
+
     /// <summary>
     /// Creates a new GitConfigFile from an IniFile.
     /// </summary>
@@ -30,7 +43,7 @@ public class GitConfigFile
         if (!File.Exists(configFilePath))
             throw new FileNotFoundException("Git config file not found.", configFilePath);
 
-        var parser = new IniParser(GitHelper.DefaultGitConfigScheme);
+        var parser = new IniParser(Scheme);
         using var reader = new StreamReader(configFilePath, Encoding.UTF8);
         _iniFile = parser.Parse(reader);
     }
@@ -40,7 +53,7 @@ public class GitConfigFile
     /// </summary>
     public static GitConfigFile Parse(string content)
     {
-        var parser = new IniParser(GitHelper.DefaultGitConfigScheme);
+        var parser = new IniParser(Scheme);
         var iniFile = parser.Parse(content);
         return new GitConfigFile(iniFile);
     }

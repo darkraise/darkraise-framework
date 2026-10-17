@@ -89,7 +89,7 @@ branch is checked out, and the bug it fixed comes back.
   - **D** — Dependency Inversion: modules depend on abstractions (`IEmailClient`, `IJobStorage`, `IBoundedContext`). Concrete implementations live in separate projects and are wired at composition root.
 
 ### Error Handling & Results
-- **Result types over exceptions** — `ActionResult<T>` (class, `Success()`/`Failed()`), `OperationResult<T>` (record, `Ok()`/`Fail()`), `RestResponse<T>`, `GitResult`, `SendResult`. Exceptions only for disposal, invalid config, or truly unrecoverable conditions.
+- **Result types over exceptions** — `ActionResult<T>` (class, `Success()`/`Failed()`), `OperationResult<T>` (record, `Ok()`/`Fail()`), `RestResponse<T>`, `GitRunResult`, `SendResult`. Exceptions only for disposal, invalid config, or truly unrecoverable conditions.
 - **Init-only result properties** — Result types use `{ get; init; }` and collection expressions for defaults: `IReadOnlyList<string> Output { get; init; } = [];`
 
 ### API Design
@@ -99,7 +99,7 @@ branch is checked out, and the bug it fixed comes back.
 
 ### Interface & Type Design
 - **Generic constraints** — `where T : class` on DI methods, `where TEntity : class` on repository
-- **Records for data transfer** — `OperationResult`, `GitProgressReporter`, `Reporter`. Classes for mutable results (`ActionResult`, `SendResult`)
+- **Records for data transfer** — `OperationResult`, `GitProgress`, `Reporter`. Classes for mutable results (`ActionResult`, `SendResult`)
 - **Nullable reference types** — `<Nullable>enable</Nullable>` in all projects. Guard with `ArgumentNullException.ThrowIfNull()`
 
 ### Async Conventions
@@ -146,7 +146,7 @@ Modular .NET 10 framework. Zero third-party dependencies in core library, which 
 - **RateLimitation/** - `RateLimiter`, `ITrackingClient`, `ITrackingCache`, `ITrackingDataProvider`. Notion API provider included.
 - **Net/** - Proxy rotation (`IProxyProvider`, `ProxyService`, built-in providers). Route tracing (`RouteTracer`). Ping watching (`PingWatcher`). DNS (`DnsHelper`). **Http/**: REST client (`IRestClient`, `RestClient`, `RestRequestBuilder` with fluent API), Auth (`Bearer/Basic/ApiKey`), Middleware, Retry (`RetryPolicy`, `BackoffStrategy`).
 - **Telegram/** - Bot API client (zero deps, uses `IRestClient`): `ITelegramBotClient`, `TelegramBotClient`. Models, Keyboards (`InlineKeyboardBuilder`), Polling (`UpdatePoller`), Commands (`CommandDispatcher`, `ICommandHandler`). DI: `AddTelegramBot()`.
-- **Git/** - `GitRepository`, `GitCommand`/`GitCommandExtensions`, `GitWorkingDirectory` (scan/clone).
+- **Git/** - Engine: `GitRunner`/`GitProcess` (`Execution`), `RepositoryLocator`/`RepositoryLayout` (`Layout`), `RefStore` (`Refs`), `GitLog`/`GitCommitDetails` (`Log`), `LaneLayoutBuilder` (`Graph`); `GitConfigFile` reads a local config file. Host containment: `Darkraise.Win32UI.Git.WindowsJobContainment`.
 - **Settings/** - `SettingsStore` (one sectioned `settings.json`, AOT-safe), `IApplicationSettings<T>`. DI: `AddSettings()`, `AddSettingsSection<T>()`. `ApplicationSettings<T>` / `AddApplicationSettings<T>()` are obsolete.
 - **Jobs/** - Background job system: `IJob`, `IJobClient` (`EnqueueAsync`/`ScheduleAsync`/`AddRecurringAsync`/`ContinueWithAsync`), `IJobServer`, `IJobMonitor`. Cron: `CronExpression`. Storage: `IJobStorage`, `FileJobStorage`. Builder: `AddJobs()`.
 - **Games/SpaceRanger/** - Mod management (scan, compare, export), DAT file encryption/decryption. DI: `AddSpaceRanger()`.
@@ -400,12 +400,21 @@ settings.Save();
 ### Git Utilities
 
 ```csharp
-using var repo = GitRepository.Open("/path/to/repo");
-await repo.Command.FetchAsync("origin", prune: true);
-await repo.Command.CommitAsync("My commit message");
-var workDir = new GitWorkingDirectory("/projects");
-var repos = await workDir.ScanAsync(maxDepth: 3);
+var git = await GitExecutable.ResolveAsync() ?? throw new InvalidOperationException("Git not found");
+var runner = new GitRunner(git);                       // argv, fixed environment, tree kill by parent id; on Windows pass Containment = new WindowsJobContainment()
+var open = await RepositoryLocator.OpenAsync(runner, @"D:\repo");
+if (!open.Success) return;                             // open.Error: NotFound, NotARepository, DubiousOwnership
+var refs = await RefStore.ReadAsync(runner, open.Layout);
+var lanes = new LaneLayoutBuilder();
+await foreach (var commit in GitLog.ReadAsync(runner, open.Layout, LogQuery.AllRefs(refs)))
+{
+    var row = lanes.Add(commit.Sha, commit.Parents);   // lane, color and edges for one graph row
+}
 ```
+
+Namespaces: `Darkraise.Git.Execution`, `.Layout`, `.Refs`, `.Log`, `.Graph`. Reads set `GIT_OPTIONAL_LOCKS=0`; pass
+`IsRead = false` on a `GitInvocation` that writes. Tests use `GitRunnerOptions.Isolation` so they never read the
+owner's git config.
 
 ### Proxy Service
 
@@ -496,7 +505,7 @@ DarkraiseTheme.ResetPrimaryColor();
 ## Namespace Conventions
 
 Namespaces follow folder structure. Root: `Darkraise`. Key sub-namespaces:
-`DependencyInjection`, `DataProvider` (`.Repository`, `.Interceptor`), `Entities` (`.Tracking`), `Extensions`, `Helpers`, `Logging`, `Business` (`.Cqrs`, `.Actions`, `.Audit`), `Configurations`, `Settings`, `Modules`, `Mvvm` (`.Attributes`), `Dialogs`, `Mailing`, `Translation`, `Text` (`.Ini`, `.Structured`, `.Epub`, `.Html`+sub), `Git`, `Net` (`.Http`+sub, `.Routing`, `.Watching`, `.ProxyProviders`), `Telegram` (+sub), `Jobs` (`.Cron`, `.Storage`, `.Server`, `.Client`), `RateLimitation`, `Games.SpaceRanger` (+sub).
+`DependencyInjection`, `DataProvider` (`.Repository`, `.Interceptor`), `Entities` (`.Tracking`), `Extensions`, `Helpers`, `Logging`, `Business` (`.Cqrs`, `.Actions`, `.Audit`), `Configurations`, `Settings`, `Modules`, `Mvvm` (`.Attributes`), `Dialogs`, `Mailing`, `Translation`, `Text` (`.Ini`, `.Structured`, `.Epub`, `.Html`+sub), `Git` (`.Execution`, `.Layout`, `.Refs`, `.Log`, `.Graph`), `Net` (`.Http`+sub, `.Routing`, `.Watching`, `.ProxyProviders`), `Telegram` (+sub), `Jobs` (`.Cron`, `.Storage`, `.Server`, `.Client`), `RateLimitation`, `Games.SpaceRanger` (+sub).
 
 WpfEx root namespace: `Darkraise.WpfEx`. Key sub-namespaces: `Theming`, `Mvvm`, `Dialogs` (`.ViewModels`, `.Views`) (types exported to root namespace via file-scoped `namespace Darkraise.WpfEx`).
 
