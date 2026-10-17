@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `Darkraise.Git` engine (namespaces `Darkraise.Git.Execution`, `.Layout`, `.Refs`, `.Log`, `.Graph`): `GitRunner`
+  runs git with an argument list, a fixed environment, raw stdout and a process-tree kill on cancel; a host adds
+  containment through `GitRunnerOptions.Containment`, and `Darkraise.Win32UI.Git.WindowsJobContainment` supplies a
+  kill-on-close Job Object. `RepositoryLocator` resolves a `RepositoryLayout` (work tree, git dir, common dir),
+  `RefStore` reads refs from disk, `GitLog` streams `--topo-order` commits and `LaneLayoutBuilder` lays out the commit
+  graph. Portable: the engine's tests run on Windows, Linux and macOS.
 - `SettingsOptions.UserFolderName` and `ApplicationConfiguration.SettingsUserFolderName`: opt in to a per-user
   settings file, `ApplicationData/<name>/settings.json`, which starts from an existing `settings.json` beside the
   executable and leaves that file unchanged. The default stays beside the executable.
@@ -282,6 +288,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- **Breaking:** the string-based git wrapper: `GitCommand`, `GitCommandExtensions`, `GitArguments`, `GitRepository`,
+  `GitResult`, `GitProgressReporter`, `GitHelper` and `GitWorkingDirectory` (use the `Darkraise.Git` engine above).
+  `GitConfigFile` stays.
 - `Darkraise` no longer contains `Darkraise.Automation` or `Darkraise.AutomationApp`; both continue in
   `Darkraise.Win32UI` under `Darkraise.Win32UI.*` (see Changed).
 
