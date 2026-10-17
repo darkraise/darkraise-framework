@@ -9,6 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `Window.AppActivationChanged`: raised from `WM_ACTIVATEAPP` with true when the application gains the foreground and
   false when it loses it, after open popups have been dismissed on a loss.
+- `Darkraise.Imaging.Formats.PngImage.DecodeRgba8` and `Rgba8Image`: the engine's managed PNG decoder as straight 8-bit
+  RGBA for a host that needs pixels rather than a document. Every colour type, bit depth and Adam7 decode as a document
+  open decodes them; 16-bit samples reduce with `DepthMath.Reduce16To8`, and an embedded ICC profile is left unapplied.
 - `SettingsOptions.UserFolderName` and `ApplicationConfiguration.SettingsUserFolderName`: opt in to a per-user
   settings file, `ApplicationData/<name>/settings.json`, which starts from an existing `settings.json` beside the
   executable and leaves that file unchanged. The default stays beside the executable.
