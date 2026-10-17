@@ -50,6 +50,10 @@ internal static partial class NativeMethods
         ref STARTUPINFOW lpStartupInfo,
         out PROCESS_INFORMATION lpProcessInformation
     );
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool AllowSetForegroundWindow(uint dwProcessId);
 }
 
 [StructLayout(LayoutKind.Sequential)]
