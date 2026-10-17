@@ -41,10 +41,9 @@ public sealed class ObjectReadSessionGcTests : IDisposable
         foreach (var pack in oldPacks)
             Assert.False(File.Exists(pack), $"{Path.GetFileName(pack)} survived gc");
         Assert.False(File.Exists(looseFile));
-        Assert.True(session.TryRead(looseSha, out var moved));
-        Assert.Equal(GitObjectType.Commit, moved.Type);
 
         // The old packs are gone from disk, but the handles the session already holds still serve their objects.
+        // This runs before any read that misses: a miss rescans and opens gc's new pack, which then serves every read.
         var expected = await CatFileOracle.ReadAllAsync(_environment, repository);
         foreach (var sha in new[] { inFirstPack, inSecondPack })
         {
@@ -52,6 +51,11 @@ public sealed class ObjectReadSessionGcTests : IDisposable
             Assert.Equal(expected[sha].Type, held.Type);
             Assert.True(expected[sha].Content.Span.SequenceEqual(held.Content.Span), $"{sha} differs from git");
         }
+
+        Assert.Equal(2, session.Packs.Count);
+
+        Assert.True(session.TryRead(looseSha, out var moved));
+        Assert.Equal(GitObjectType.Commit, moved.Type);
 
         using var fresh = database.OpenSession();
         await CatFileOracle.AssertMatchesGitAsync(
