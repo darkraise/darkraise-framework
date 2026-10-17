@@ -26,15 +26,9 @@ internal static class LooseObjectReader
         using (var zlib = new ZLibStream(file, CompressionMode.Decompress))
         {
             var (type, size) = ReadHeader(zlib, path);
-            var content = new byte[size];
-            try
-            {
-                zlib.ReadExactly(content);
-            }
-            catch (EndOfStreamException exception)
-            {
-                throw new InvalidDataException($"Loose object '{path}' is shorter than its header says.", exception);
-            }
+            var content =
+                InflateBuffer.TryReadExactly(zlib, size)
+                ?? throw new InvalidDataException($"Loose object '{path}' is shorter than its header says.");
             if (zlib.ReadByte() != -1)
                 throw new InvalidDataException($"Loose object '{path}' is longer than its header says.");
             return new GitObject(type, content);
