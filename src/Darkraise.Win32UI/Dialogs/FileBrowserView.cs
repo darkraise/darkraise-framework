@@ -840,9 +840,9 @@ internal sealed class FileBrowserView : ContainerControl
         topDock.SetDockPosition(searchBox, DockPosition.Right);
         topBar.Add(searchBox);
 
-        // DockLayout ignores child margins and has no inter-child gap, so the field would
-        // otherwise butt flush against the Up button and search box. A padded, unpainted
-        // wrapper gives it breathing room without touching the chip's own 8px Pad.
+        // The slot holds the breadcrumb and, while the path is edited, the path box in its
+        // place (BeginPathEdit). Its padding keeps both clear of the Up button and the search
+        // box without touching the chip's own 8px Pad.
         _breadcrumb = new BreadcrumbBar();
         _breadcrumb.SegmentClicked += NavigateTo;
         _breadcrumb.EditRequested += BeginPathEdit;
@@ -1067,7 +1067,7 @@ internal sealed class FileBrowserView : ContainerControl
         _nameBox.Submitted += Confirm;
         _nameBox.Cancelled += () => Cancelled?.Invoke();
 
-        var filterCombo = new ComboBox { Width = 150 };
+        var filterCombo = new ComboBox { Width = 150, Margin = new Margin(8, 0, 0, 0) };
         foreach (var f in _filters)
             filterCombo.Items.Add(f.Label);
         filterCombo.SelectedIndex = 0;
@@ -1088,10 +1088,6 @@ internal sealed class FileBrowserView : ContainerControl
         nameRow.Layout = nameDock;
         nameDock.SetDockPosition(filterCombo, DockPosition.Right);
         nameRow.Add(filterCombo);
-        // 8px gap between the file-name box and the filter dropdown (DockLayout ignores child margins).
-        var nameGap = new Panel { Width = 8 };
-        nameDock.SetDockPosition(nameGap, DockPosition.Right);
-        nameRow.Add(nameGap);
         nameDock.SetDockPosition(_nameBox, DockPosition.Fill);
         nameRow.Add(_nameBox);
         return nameRow;

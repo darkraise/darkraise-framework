@@ -27,6 +27,18 @@ public class WindowDialogTests
         }
     }
 
+    private static (int X, int Y) OriginWithin(Control root, Control child)
+    {
+        int x = 0,
+            y = 0;
+        for (Control? c = child; c is not null && c != root; c = c.Parent)
+        {
+            x += c.X;
+            y += c.Y;
+        }
+        return (x, y);
+    }
+
     // Client area the custom-frame WM_NCCALCSIZE handler takes back, re-derived here from the OS metrics
     // the handler itself reads rather than from Window.NonClientLoss — a test that borrowed the production
     // helper would move both sides of every assertion together and stop discriminating.
@@ -575,6 +587,28 @@ public class WindowDialogTests
         var scroll = ArrangeAsShown(d, d.MeasureDialog());
 
         Assert.Equal(0, scroll.MaxScrollY);
+    }
+
+    [Fact]
+    public void SemanticMessage_SitsSpacingMdRightOfItsGlyph_AndTwoPixelsDown()
+    {
+        var d = new WindowDialog
+        {
+            Title = "Info",
+            Message = "Just so you know.",
+            Variant = SemanticVariant.Info,
+            Size = DialogSize.Medium,
+            Buttons = DialogButtons.OK,
+        };
+        ArrangeAsShown(d, d.MeasureDialog());
+
+        var glyph = Descendants(d.ContentRoot).OfType<Icon>().Single(i => i.IconSize == 28);
+        var message = Descendants(d.ContentRoot).OfType<Label>().Single(l => l.Text == "Just so you know.");
+        var (glyphX, glyphY) = OriginWithin(d.ContentRoot, glyph);
+        var (messageX, messageY) = OriginWithin(d.ContentRoot, message);
+
+        Assert.Equal(ThemeManager.Current.SpacingMd, messageX - (glyphX + glyph.Width));
+        Assert.Equal(2, messageY - glyphY);
     }
 
     // ── The body's measure column: the two ways of getting it wrong, pinned separately ──
