@@ -16,20 +16,19 @@ public class PaddingMeasureTests
 
     private static readonly Size Offer = new(600, 400);
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "Performance",
-        "CA1859:Use concrete types when possible for improved performance",
-        Justification = "Make returns every control kind the theories cover; only one kind is wired so far."
-    )]
     private static Control Make(string kind) =>
         kind switch
         {
             "Label" => new Label { Text = "Padded label" },
+            "CheckBox" => new CheckBox { Text = "Padded check" },
+            "RadioButton" => new RadioButton { Text = "Padded radio" },
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
         };
 
     [Theory]
     [InlineData("Label")]
+    [InlineData("CheckBox")]
+    [InlineData("RadioButton")]
     public void Padding_GrowsTheMeasureByItself(string kind)
     {
         var plain = Make(kind).Measure(Offer);
@@ -41,6 +40,8 @@ public class PaddingMeasureTests
 
     [Theory]
     [InlineData("Label")]
+    [InlineData("CheckBox")]
+    [InlineData("RadioButton")]
     public void ABorderOverride_GrowsTheMeasureByItsCeiledEdges(string kind)
     {
         var plain = Make(kind).Measure(Offer);
@@ -53,6 +54,8 @@ public class PaddingMeasureTests
 
     [Theory]
     [InlineData("Label")]
+    [InlineData("CheckBox")]
+    [InlineData("RadioButton")]
     public void AnExplicitSize_StillWins(string kind)
     {
         var control = Make(kind);
@@ -61,6 +64,18 @@ public class PaddingMeasureTests
         control.Padding = new Padding(10);
 
         Assert.Equal(new Size(90, 40), control.Measure(Offer));
+    }
+
+    [Theory]
+    [InlineData("CheckBox")]
+    [InlineData("RadioButton")]
+    public void AMargin_IsLeftToTheLayout(string kind)
+    {
+        var plain = Make(kind).Measure(Offer);
+        var margined = Make(kind);
+        margined.Margin = new Margin(9);
+
+        Assert.Equal(plain, margined.Measure(Offer));
     }
 
     [Fact]
