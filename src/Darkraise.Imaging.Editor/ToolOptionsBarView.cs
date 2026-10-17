@@ -786,9 +786,24 @@ public static class ToolOptionsBarView
                 workspace.CompareView = CompareViewOrder[index];
         };
 
+        // Spec §5.2's clipping overlay toggle, the strip's way to the state O and the histogram triangles flip. Written
+        // straight to the document like the compare layout: DevelopSessionCoordinator carries the flag to the canvas.
+        var overlay = new Toggle
+        {
+            Name = ClippingOverlayToggleName,
+            Icon = IconKind.TriangleAlert,
+            IconSize = EditorMetrics.Glyph,
+            Width = EditorMetrics.IconButton,
+            Height = EditorMetrics.IconButton,
+            IsOn = workspace.ClippingOverlay,
+        };
+        overlay.IsOnChanged += on => workspace.ClippingOverlay = on;
+        EditorTooltips.Command(overlay, CommandId.ToggleClippingOverlay, ClippingOverlayText);
+
         void ShowDevelopActions()
         {
             bool developing = workspace.ViewMode == DocumentViewMode.Develop;
+            overlay.Visible = developing;
             compare.Visible = developing;
             reset.Visible = developing;
             commit.Visible = developing;
@@ -796,6 +811,11 @@ public static class ToolOptionsBarView
 
         void OnWorkspaceChanged(object? sender, PropertyChangedEventArgs e)
         {
+            if (e.PropertyName == nameof(EditorDocument.ClippingOverlay))
+            {
+                overlay.IsOn = workspace.ClippingOverlay;
+                return;
+            }
             if (e.PropertyName == nameof(EditorDocument.CompareView))
             {
                 compare.SelectedIndex = Array.IndexOf(CompareViewOrder, workspace.CompareView);
@@ -809,6 +829,7 @@ public static class ToolOptionsBarView
 
         ShowDevelopActions();
         workspace.PropertyChanged += OnWorkspaceChanged;
+        root.Add(overlay);
         root.Add(compare);
         root.Add(reset);
         root.Add(commit);
@@ -826,6 +847,10 @@ public static class ToolOptionsBarView
 
     /// <summary>The Develop compare layout's segmented group, named so a test can tell it from the view switch.</summary>
     internal const string CompareViewName = "compareView";
+
+    internal const string ClippingOverlayToggleName = "clippingOverlay";
+
+    internal const string ClippingOverlayText = "Clipping Overlay";
 
     private static readonly DevelopCompareView[] CompareViewOrder =
     [
