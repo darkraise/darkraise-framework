@@ -44,6 +44,7 @@ public class DetachedProcessTests
         {
             Assert.Equal("PING", process.ProcessName, ignoreCase: true);
             Assert.Equal(0, process.MainWindowHandle);
+            Assert.DoesNotContain((uint)id, ConsoleProcessIds());
         }
         finally
         {
@@ -73,6 +74,22 @@ public class DetachedProcessTests
             LocalFree(argv);
         }
     }
+
+    // The processes attached to this test host's console; a child that shares the console would be listed.
+    static uint[] ConsoleProcessIds()
+    {
+        var ids = new uint[64];
+        var count = (int)GetConsoleProcessList(ids, (uint)ids.Length);
+        if (count > ids.Length)
+        {
+            ids = new uint[count];
+            count = (int)GetConsoleProcessList(ids, (uint)ids.Length);
+        }
+        return ids[..Math.Min(count, ids.Length)];
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern uint GetConsoleProcessList(uint[] lpdwProcessList, uint dwProcessCount);
 
     [DllImport("shell32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     static extern nint CommandLineToArgvW(string lpCmdLine, out int pNumArgs);
