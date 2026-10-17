@@ -99,7 +99,7 @@ public sealed class AdjustmentsPanelViewTests
         var host = new Panel();
         using var attachment = AdjustmentsPanelView.Attach(host, new CommandDispatcher());
         var tiles = AdjustmentsPanelView.ButtonsForTest(host);
-        var grid = host.Children.OfType<UniformGrid>().Single();
+        var grid = Descendants(host).OfType<UniformGrid>().Single();
 
         var desired = grid.Measure(new Size(PanelRegionView.MinExtentPx, int.MaxValue));
         grid.Layout!.Arrange(grid.Children, new Rectangle(0, 0, PanelRegionView.MinExtentPx, desired.Height), grid.Padding);
@@ -139,6 +139,49 @@ public sealed class AdjustmentsPanelViewTests
             )
         );
         return (host, attachment, applied);
+    }
+
+    [Fact]
+    public async Task ThePresetRow_OpensUnderTheTiles_InAHostWithoutALayout()
+    {
+        var (host, attachment, _) = AttachWithPresets();
+        using var handle = attachment;
+        AdjustmentsPanelView.TileForTest(host, AdjustmentKind.Exposure).RightClickForTest();
+        await AdjustmentsPanelView.PresetLoadForTest(attachment);
+
+        // What a layout-less Panel does in a realized window: every child fills it; containers then run their own layout.
+        foreach (var child in host.Children)
+        {
+            child.X = 0;
+            child.Y = 0;
+            child.Width = 280;
+            child.Height = 400;
+        }
+        ArrangeNested(host);
+
+        var grid = Descendants(host).OfType<UniformGrid>().Single();
+        var row = Descendants(host).OfType<WrapPanel>().Single(w => w.Name == "PresetRow");
+        Assert.True(TopWithin(host, row) >= TopWithin(host, grid) + grid.Height, "the preset row overlaps the tiles");
+    }
+
+    private static void ArrangeNested(ContainerControl container)
+    {
+        foreach (var child in container.Children.OfType<ContainerControl>())
+        {
+            child.Layout?.Arrange(child.Children, new Rectangle(0, 0, child.Width, child.Height), child.Padding);
+            ArrangeNested(child);
+        }
+    }
+
+    private static IEnumerable<Control> Descendants(ContainerControl root) =>
+        root.Children.SelectMany(c => c is ContainerControl inner ? Descendants(inner).Prepend(c) : [c]);
+
+    private static int TopWithin(Control ancestor, Control control)
+    {
+        int top = 0;
+        for (var c = control; !ReferenceEquals(c, ancestor); c = c.Parent!)
+            top += c.Y;
+        return top;
     }
 
     [Fact]
