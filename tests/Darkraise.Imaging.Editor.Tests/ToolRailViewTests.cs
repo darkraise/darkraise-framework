@@ -6,6 +6,7 @@ using Darkraise.Imaging.Editor.Tests.Tools;
 using Darkraise.Imaging.Editor.Tools;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 using Xunit;
 
@@ -482,6 +483,22 @@ public class ToolRailViewTests
         var opened = new List<ColorWell>();
         var rail = ToolRailView.Build(manager, null, new ToolRailOptions(colors, invoked.Add, picker ? opened.Add : null));
         return (manager, rail, colors, invoked, opened);
+    }
+
+    [Fact]
+    public void ARailShorterThanItsTools_KeepsTheToolsAboveTheFoot_InAScrollingRegion()
+    {
+        var (_, rail, _, _, _) = RailWithFoot();
+        var root = (ContainerControl)rail.Root;
+        root.Layout!.Arrange(root.Children, new Rectangle(0, 0, ToolRailView.RailWidthPx, 300), root.Padding);
+
+        var foot = rail.Foot!;
+        Assert.Equal(300, foot.Y + foot.Height);
+        Control region = ToolRailView.ColumnForTest(rail)[0].Parent!;
+        while (!ReferenceEquals(region.Parent, root))
+            region = region.Parent!;
+        Assert.True(region.Y + region.Height <= foot.Y, $"tools end at {region.Y + region.Height}, foot starts at {foot.Y}");
+        Assert.IsType<ScrollViewer>(region);
     }
 
     [Fact]
