@@ -457,16 +457,19 @@ public static class ToolRailView
         public RailRoot(RailColumn column)
         {
             Column = column;
-            LastChildFill = false;
-            Add(column);
-            SetDock(column, DockPosition.Top);
+            LastChildFill = true;
+            // A rail taller than its host scrolls instead of painting its last tools over the foot and the hint
+            // row below the editor. The bar overlays the column so the slots stay centred when it appears.
+            var scroller = new ScrollViewer { ReserveScrollbarSpace = false };
+            scroller.Add(column);
+            Add(scroller);
         }
 
         public RailColumn Column { get; }
 
         public void SetFoot(Control foot)
         {
-            Add(foot);
+            Insert(0, foot);
             SetDock(foot, DockPosition.Bottom);
         }
     }

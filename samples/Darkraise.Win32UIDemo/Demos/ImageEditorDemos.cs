@@ -218,7 +218,8 @@ internal static class ImageEditorDemos
     /// </summary>
     private sealed class EditorFrame : LPC.StackPanel
     {
-        private const int ViewHeight = 560;
+        // Tall enough for EditorFeatures.All's full rail and its colour chips, as the Surfaces page's editor is.
+        private const int ViewHeight = 760;
 
         private readonly InMemoryEditorSettingsStore _settings = new();
         private readonly HashSet<EditorFeatures> _selected = [];
