@@ -315,15 +315,30 @@ public static class ObjectStoreSupport
     private static bool HasReplaceRefs(string commonDir)
     {
         var loose = Path.Combine(commonDir, "refs", "replace");
-        if (
-            Directory.Exists(loose)
-            && ObjectDirectories
-                .GetFiles(loose, "*", SearchOption.AllDirectories)
-                .Any(file => !file.EndsWith(".lock", StringComparison.OrdinalIgnoreCase))
-        )
-            return true;
+        if (Directory.Exists(loose))
+        {
+            try
+            {
+                if (
+                    Directory
+                        .EnumerateFiles(loose, "*", SearchOption.AllDirectories)
+                        .Any(file => !file.EndsWith(".lock", StringComparison.OrdinalIgnoreCase))
+                )
+                    return true;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // An unlistable refs/replace may hide a replacement git would apply; only the CLI can tell.
+                return true;
+            }
+        }
 
-        var packed = ObjectDirectories.ReadShared(Path.Combine(commonDir, "packed-refs"));
-        return packed is not null && packed.Contains(" refs/replace/", StringComparison.Ordinal);
+        var packedPath = Path.Combine(commonDir, "packed-refs");
+        if (!File.Exists(packedPath))
+            return false;
+
+        var packed = ObjectDirectories.ReadShared(packedPath);
+        // Present but unreadable: it may list a replace ref, so stay on the CLI.
+        return packed is null || packed.Contains(" refs/replace/", StringComparison.Ordinal);
     }
 }
