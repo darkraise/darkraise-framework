@@ -413,7 +413,11 @@ await foreach (var commit in GitLog.ReadAsync(runner, open.Layout, LogQuery.AllR
 ```
 
 Managed object reads start no git process. Fall back to the CLI when the check is not `None`, when `TryRead`
-returns false, or when it throws `InvalidDataException` (corrupt or unsupported data). Dispose the session first:
+returns false, or when it throws `InvalidDataException` (corrupt or unsupported data). A file or directory that is
+missing, locked or access-denied counts as absent, so it ends in `false` and never throws. A session is not
+thread-safe: use one session per batch. After an `InvalidDataException` fall back to the CLI for the whole session,
+not for that object alone, because one bad pack makes every later `TryRead` throw, loose objects included. Dispose
+the session first:
 
 ```csharp
 GitObject? obj = null;
