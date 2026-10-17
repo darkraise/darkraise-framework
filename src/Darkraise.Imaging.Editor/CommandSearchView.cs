@@ -62,6 +62,9 @@ public sealed class CommandSearchView
         _field.Submitted += () => _ = RunSelectedAsync();
         _field.Cancelled += Close;
         _field.FocusLost += Close;
+        // The field's native EDIT has keyboard focus while the card is open, so Up and Down reach its subclass and
+        // never the window's preview that routes the workspace's keys here; the EDIT keeps every other key.
+        _field.KeyInterceptor = vk => vk is VkUp or VkDown && HandleKey(new KeyChord(vk, false, false, false));
         _list = new StackPanel { Gap = StackGap.None };
         Root = new StackPanel
         {
