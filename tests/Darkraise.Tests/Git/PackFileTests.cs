@@ -175,6 +175,19 @@ public sealed class PackFileTests : IDisposable
     }
 
     [Fact]
+    public async Task A_corrupt_entry_size_is_rejected_without_allocating_it()
+    {
+        var (indexPath, _) = await CopyPackAsync("repo");
+        using var pack = PackFile.TryOpen(indexPath)!;
+        var header = pack.ReadHeader(pack.Index.OffsetAt(0));
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert.Throws<InvalidDataException>(() => pack.Inflate(header.DataOffset, 1_500_000_000));
+
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 64 * 1024 * 1024);
+    }
+
+    [Fact]
     public async Task Offsets_outside_the_pack_are_invalid_data()
     {
         var (indexPath, packPath) = await CopyPackAsync("repo");

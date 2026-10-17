@@ -84,6 +84,19 @@ public sealed class LooseObjectReaderTests : IDisposable
     }
 
     [Fact]
+    public async Task A_corrupt_size_is_rejected_without_allocating_it()
+    {
+        var repository = await LooseRepositoryAsync();
+        var blob = await _environment.GitAsync(repository, "rev-parse", "HEAD:binary.bin");
+        ReplaceLooseObject(repository, blob, Deflate("blob 1500000000\0abc"));
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert.Throws<InvalidDataException>(() => LooseObjectReader.TryRead(ObjectsDirectory(repository), blob));
+
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 64 * 1024 * 1024);
+    }
+
+    [Fact]
     public async Task A_loose_object_that_is_not_zlib_is_invalid_data()
     {
         var repository = await LooseRepositoryAsync();
