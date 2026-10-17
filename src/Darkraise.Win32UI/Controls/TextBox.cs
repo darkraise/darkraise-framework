@@ -54,9 +54,11 @@ public class TextBox : Control, IFrameTickable
     /// <summary>
     /// Optional hook consulted by the <c>WM_KEYDOWN</c> branch of <see cref="EditSubclassProc"/> for a
     /// fixed 9-key allowlist (Up/Down/PageUp/PageDown/Left/Right/Backspace/Delete/F3). The argument is the
-    /// raw virtual-key code; the hook reads its own modifier state via <see cref="NativeMethods.GetKeyState"/>
-    /// rather than taking it as a parameter. Returning true consumes the key (the EDIT's default
-    /// handling — caret movement, character deletion — is skipped); returning false leaves it with the
+    /// raw virtual-key code; the hook reads its own modifier state (GetKeyState) rather than taking it as a
+    /// parameter. Public so a field outside this assembly can take keys its native EDIT would otherwise keep,
+    /// which the window's <see cref="Window.PreviewKeyDown"/> never sees while the EDIT has focus. Returning
+    /// true consumes the key (the EDIT's default handling — caret movement, character deletion — is
+    /// skipped); returning false leaves it with the
     /// EDIT untouched. Null for every plain <see cref="TextBox"/>/<see cref="Textarea"/> — zero behavior
     /// change, the same precedent as <see cref="Submitted"/>/<see cref="Cancelled"/> having no default
     /// subscriber. <see cref="NumberInput"/> wires Up/Down/PageUp/PageDown (returns true) and leaves
@@ -64,7 +66,7 @@ public class TextBox : Control, IFrameTickable
     /// <see cref="FindReplaceBar"/>'s find/replace fields wire F3 (step to the next/previous match, per
     /// code.md's "F3/Shift+F3 work while focus is inside the bar") and leave every other key alone.
     /// </summary>
-    internal Func<int, bool>? KeyInterceptor { get; set; }
+    public Func<int, bool>? KeyInterceptor { get; set; }
 
     /// <summary>
     /// Set by the WM_KEYDOWN branch immediately after a <see cref="KeyInterceptor"/> consumes
