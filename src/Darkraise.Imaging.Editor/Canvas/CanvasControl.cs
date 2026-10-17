@@ -1157,6 +1157,13 @@ public sealed partial class CanvasControl : Control, IFrameTickable
             InvalidateOverlay();
         _dividerDragging = false;
         _pressInRightPane = null;
+        // The key-ups go to the control that took focus, so the hint row would go on showing a modifier held
+        // (Ctrl after Ctrl+F opens command search); the next event this canvas receives reads the keyboard again.
+        if (HeldModifiers != KeyModifiers.None)
+        {
+            HeldModifiers = KeyModifiers.None;
+            HintInputsChanged?.Invoke(this, EventArgs.Empty);
+        }
         Guides?.Cancel();
         ReleaseCaptureIfHeld();
         ChromeInvalidated?.Invoke(this, EventArgs.Empty);
