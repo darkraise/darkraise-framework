@@ -12,6 +12,9 @@ public sealed class ObjectReadSession : IDisposable
     private readonly DeltaBaseCache _cache;
     private readonly List<PackFile> _packs = [];
     private readonly HashSet<string> _knownIndexes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<(string PackDirectory, MultiPackIndex Index)> _multiPackIndexes = [];
+    private readonly HashSet<string> _coveredIndexes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, PackFile?> _coveredPacks = new(StringComparer.OrdinalIgnoreCase);
     private PackFile? _lastHit;
     private bool _packsLoaded;
     private bool _disposed;
@@ -33,13 +36,14 @@ public sealed class ObjectReadSession : IDisposable
 
         if (!_packsLoaded)
         {
+            LoadMultiPackIndexes();
             LoadNewPacks();
             _packsLoaded = true;
         }
 
         obj = ReadFromPacks(id) ?? ReadLoose(id);
         // A repack since the last scan may have moved the object into a pack this session has not opened.
-        if (obj is null && LoadNewPacks())
+        if (obj is null && RescanPacks())
             obj = ReadFromPacks(id);
         if (obj is null)
             return false;
@@ -56,6 +60,9 @@ public sealed class ObjectReadSession : IDisposable
         foreach (var pack in _packs)
             pack.Dispose();
         _packs.Clear();
+        _multiPackIndexes.Clear();
+        _coveredIndexes.Clear();
+        _coveredPacks.Clear();
         _cache.Clear();
         _lastHit = null;
     }
@@ -86,6 +93,19 @@ public sealed class ObjectReadSession : IDisposable
         {
             pack = _lastHit;
             return true;
+        }
+
+        foreach (var (packDirectory, index) in _multiPackIndexes)
+        {
+            if (
+                index.TryFind(id, out var packNumber, out offset)
+                && OpenCoveredPack(Path.Combine(packDirectory, index.IndexName(packNumber))) is { } covered
+            )
+            {
+                _lastHit = covered;
+                pack = covered;
+                return true;
+            }
         }
 
         foreach (var candidate in _packs)
@@ -169,7 +189,8 @@ public sealed class ObjectReadSession : IDisposable
 
             foreach (var indexPath in ObjectDirectories.GetFiles(packDirectory, "*.idx"))
             {
-                if (_knownIndexes.Contains(indexPath))
+                // A pack the multi-pack-index covers opens only when a lookup lands in it.
+                if (_knownIndexes.Contains(indexPath) || _coveredIndexes.Contains(indexPath))
                     continue;
                 // An index whose pack is missing stays unknown, so a later rescan can still pick it up.
                 var pack = PackFile.TryOpen(indexPath);
@@ -181,5 +202,44 @@ public sealed class ObjectReadSession : IDisposable
             }
         }
         return added;
+    }
+
+    private void LoadMultiPackIndexes()
+    {
+        foreach (var directory in _database.Directories)
+        {
+            var packDirectory = Path.Combine(directory, "pack");
+            var index = MultiPackIndex.TryRead(packDirectory);
+            if (index is null)
+                continue;
+            _multiPackIndexes.Add((packDirectory, index));
+            for (var i = 0; i < index.IndexNames.Count; i++)
+                _coveredIndexes.Add(Path.Combine(packDirectory, index.IndexName(i)));
+        }
+    }
+
+    // After a miss the multi-pack-index may name packs a repack replaced, so from here on every pack is
+    // searched through its own .idx, exactly as when no multi-pack-index exists.
+    private bool RescanPacks()
+    {
+        _multiPackIndexes.Clear();
+        _coveredIndexes.Clear();
+        return LoadNewPacks();
+    }
+
+    private PackFile? OpenCoveredPack(string indexPath)
+    {
+        if (!_coveredPacks.TryGetValue(indexPath, out var pack))
+        {
+            // A null result is remembered too: a pack the index names but a repack deleted stays a miss here.
+            pack = PackFile.TryOpen(indexPath);
+            _coveredPacks[indexPath] = pack;
+            if (pack is not null)
+            {
+                _knownIndexes.Add(indexPath);
+                _packs.Add(pack);
+            }
+        }
+        return pack;
     }
 }
