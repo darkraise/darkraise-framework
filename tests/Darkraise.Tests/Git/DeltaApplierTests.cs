@@ -69,6 +69,18 @@ public sealed class DeltaApplierTests
         });
     }
 
+    [Fact]
+    public void A_corrupt_result_size_is_rejected_before_it_is_allocated()
+    {
+        // base 11, result 1 GiB (80 80 80 80 04), then a single 3-byte insert
+        byte[] delta = [0x0B, 0x80, 0x80, 0x80, 0x80, 0x04, 0x03, .. "abc"u8];
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert.Throws<InvalidDataException>(() => DeltaApplier.Apply(HelloWorld, delta));
+
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 1024 * 1024);
+    }
+
     [Theory]
     [InlineData(new byte[] { 0x0A, 0x05, 0x05, 0x61, 0x62, 0x63, 0x64, 0x65 })] // base size 10, actual 11
     [InlineData(new byte[] { 0x0B, 0x05, 0x91, 0x08, 0x05 })] // copy 5 bytes at 8 runs past the base
