@@ -67,6 +67,9 @@ public sealed class RecordingDrawingContext : IDrawingContext
     /// <summary>The text drawn while at least one opacity layer was open.</summary>
     public List<string> DimmedTexts { get; } = [];
 
+    /// <summary>The text drawn with trimming on, which ends in an ellipsis where it does not fit.</summary>
+    public List<string> TrimmedTexts { get; } = [];
+
     private void Record<T>(List<T> list, T call)
         where T : notnull
     {
@@ -133,7 +136,12 @@ public sealed class RecordingDrawingContext : IDrawingContext
         int vAlign = 0,
         bool wordWrap = false,
         bool trim = false
-    ) => AddText(text, x, y, w, h, color);
+    )
+    {
+        AddText(text, x, y, w, h, color);
+        if (trim)
+            TrimmedTexts.Add(text);
+    }
 
     private void AddText(string text, float x, float y, float w, float h, Color color)
     {

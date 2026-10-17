@@ -917,6 +917,19 @@ public sealed class LayersPanelViewTests
         Assert.Contains("Group · 2 layers", texts);
     }
 
+    [Theory]
+    [InlineData(LayerThumbnailSize.Small)]
+    [InlineData(LayerThumbnailSize.Medium)]
+    public void TheNameEndsInAnEllipsis_WhereItDoesNotFit(LayerThumbnailSize size)
+    {
+        using var sized = AttachSized(size, null, Styled(1));
+        var ctx = new RecordingDrawingContext();
+
+        PaintAsSet(sized.Tree, ctx);
+
+        Assert.Contains("layer 1", ctx.TrimmedTexts);
+    }
+
     [Fact]
     public void SmallRowsHaveOnlyTheName()
     {

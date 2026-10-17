@@ -940,7 +940,8 @@ public static class LayersPanelView
                     tokens.FontSizeMd,
                     tokens.FontWeightNormal,
                     hAlign: 0,
-                    vAlign: 1
+                    vAlign: 1,
+                    trim: true
                 );
                 return;
             }
@@ -956,7 +957,8 @@ public static class LayersPanelView
                 tokens.FontSizeMd,
                 tokens.FontWeightNormal,
                 hAlign: 0,
-                vAlign: 2
+                vAlign: 2,
+                trim: true
             );
             ThemeRenderer.DrawText(
                 ctx,
