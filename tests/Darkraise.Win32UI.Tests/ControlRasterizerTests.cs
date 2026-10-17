@@ -43,6 +43,30 @@ public class ControlRasterizerTests
     }
 
     [Fact]
+    public void Render_AtAScale_PaintsLogicalSizeIntoAScaledBitmap()
+    {
+        D2DFactoryManager.Initialize();
+        (int W, int H) painted = default;
+
+        var result = ControlRasterizer.Render(
+            8,
+            8,
+            (ctx, w, h) =>
+            {
+                painted = (w, h);
+                ctx.FillRectangle(0, 0, w, h, new Color(50, 100, 200));
+            },
+            scale: 1.5f
+        );
+
+        Assert.NotNull(result);
+        Assert.Equal((8, 8), painted);
+        Assert.Equal(12, result.Value.Width);
+        Assert.Equal(12, result.Value.Height);
+        DesktopWindowHarness.AssertPixel(result.Value.Bgra, 12, 11, 11, b: 200, g: 100, r: 50);
+    }
+
+    [Fact]
     public void Render_AnImageWithASource_DrawsItsPixels()
     {
         var rgb = new byte[16 * 16 * 3];
