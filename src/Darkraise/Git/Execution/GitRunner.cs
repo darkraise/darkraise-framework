@@ -23,9 +23,10 @@ public sealed class GitRunner(GitExecutable git, GitRunnerOptions? options = nul
         await using (process.ConfigureAwait(false))
         {
             using var output = new MemoryStream();
+            Task? copy = null;
             try
             {
-                var copy = process.StandardOutput.CopyToAsync(output, cancellationToken);
+                copy = process.StandardOutput.CopyToAsync(output, cancellationToken);
                 var result = await process.Completion.ConfigureAwait(false);
                 await copy.ConfigureAwait(false);
                 var bytes = output.ToArray();
@@ -34,6 +35,14 @@ public sealed class GitRunner(GitExecutable git, GitRunnerOptions? options = nul
             }
             catch
             {
+                // Not awaited: the copy can run until disposal closes the pipe. Observing its fault keeps it from
+                // surfacing later as an unobserved task exception.
+                _ = copy?.ContinueWith(
+                    static task => _ = task.Exception,
+                    CancellationToken.None,
+                    TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                    TaskScheduler.Default
+                );
                 process.ReportCompleted(null);
                 throw;
             }
