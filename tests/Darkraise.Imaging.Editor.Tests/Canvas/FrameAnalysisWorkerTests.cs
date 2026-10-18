@@ -41,4 +41,16 @@ public sealed class FrameAnalysisWorkerTests
         Assert.Equal(1, Volatile.Read(ref ran));
         Assert.False(worker.IsRunningForTest);
     }
+
+    [Fact]
+    public void Dispose_Twice_DoesNotThrow()
+    {
+        var worker = new FrameAnalysisWorker();
+
+        worker.Dispose();
+        var second = Record.Exception(worker.Dispose);
+
+        Assert.Null(second);
+        Assert.False(worker.IsRunningForTest);
+    }
 }

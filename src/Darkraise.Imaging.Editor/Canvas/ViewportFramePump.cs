@@ -17,6 +17,9 @@ namespace Darkraise.Imaging.Editor.Canvas;
 /// them and hands the copy to one analysis worker, latest-wins, so neither the render lane nor the drain waits for a
 /// measurement; the result comes back to the UI thread through <c>uiAnalysis</c>. A frame that is displaced, or that
 /// the canvas reports as not shown, is never copied.</para>
+///
+/// <para><c>post</c> must marshal to the UI thread. The worker posts each delivery through it, so a <c>post</c> that runs
+/// its action inline runs the delivery, and the canvas's publish, on the worker, racing the UI thread.</para>
 /// </summary>
 internal sealed class ViewportFramePump : IDisposable
 {
@@ -165,9 +168,12 @@ internal sealed class ViewportFramePump : IDisposable
         }
     }
 
-    // UI thread, while the payload still owns its pixels.
+    // UI thread, while the payload still owns its pixels. No _disposed check: Drain and Dispose both run on the UI
+    // thread and Dispose empties the slot, so no drain reaches here once Dispose has taken the job.
     private void QueueAnalysis(IFramePayload payload)
     {
+        // Captured with the copy, so a run measuring a frame queued before ClipMask was gained publishes without clip
+        // flags; gaining it asks for a full frame, whose result replaces this one a frame later.
         var request = Analysis;
         if (_uiAnalysis is null || !FrameAnalyzer.Wants(request, payload.IsPreviewQuality))
             return;

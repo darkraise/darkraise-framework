@@ -84,6 +84,8 @@ internal sealed class EditorTestHost : IAsyncDisposable
         var workspace = new ImageEditorWorkspace(Session, registry);
         workspace.Canvas.Width = 800;
         workspace.Canvas.Height = 600;
+        // Post runs inline here, so a real analysis worker would deliver its results on the worker thread.
+        workspace.Canvas.AnalyseOnForTest = action => action();
         registry.ActiveChanged += (_, _) => workspace.ActiveDocument = registry.Active;
         Workspace = workspace;
         Workspaces.Add(workspace);
