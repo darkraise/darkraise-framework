@@ -158,6 +158,15 @@ public class TextBox : Control, IFrameTickable
             : router.HandleSystemKeyUp(vk);
     }
 
+    /// <summary>
+    /// The EDIT holds OS keyboard focus while its field is focused, so the window's own WM_KEYDOWN never sees the
+    /// key. Offers it to the window's preview hooks (app zoom, <see cref="Window.AppPreviewKeyDown"/>,
+    /// <see cref="Window.PreviewKeyDown"/>) ahead of Enter/Esc/Tab handling; a claimed key's WM_CHAR is swallowed
+    /// too, so a Ctrl+S or '/' hotkey never types into the field. True means swallow the message.
+    /// </summary>
+    internal static bool RoutePreviewKey(Window? window, uint msg, int vkOrChar) =>
+        window is not null && (msg == NativeConstants.WM_CHAR ? window.SwallowChar() : window.DispatchKeyDownChord(vkOrChar));
+
     private static IntPtr EditSubclassProc(IntPtr hWnd, uint msg, nint wParam, IntPtr lParam)
     {
         if (msg is NativeConstants.WM_MOUSEWHEEL or NativeConstants.WM_MOUSEHWHEEL)
@@ -182,9 +191,12 @@ public class TextBox : Control, IFrameTickable
         }
         else if (msg == NativeConstants.WM_KEYDOWN && _editInstances.TryGetValue(hWnd, out var owner))
         {
-            (owner.OwnerWindow ?? owner.FindOwnerWindow())?.InputRouter?.DisarmAlt();
+            var ownerWindow = owner.OwnerWindow ?? owner.FindOwnerWindow();
+            ownerWindow?.InputRouter?.DisarmAlt();
             owner._pendingEnterCharSwallow = false;
             int vk = (int)wParam;
+            if (RoutePreviewKey(ownerWindow, msg, vk))
+                return IntPtr.Zero;
             if (vk == VkReturn)
             {
                 if (owner.HandleEnterKeyDown(InputState.IsKeyDown(VkShift), InputState.IsKeyDown(VkControl)))
@@ -220,6 +232,8 @@ public class TextBox : Control, IFrameTickable
         }
         else if (msg == NativeConstants.WM_CHAR && _editInstances.TryGetValue(hWnd, out var charOwner))
         {
+            if (RoutePreviewKey(charOwner.OwnerWindow ?? charOwner.FindOwnerWindow(), msg, (int)wParam))
+                return IntPtr.Zero;
             // Swallow the Enter/Esc character only when we handled it, so the EDIT does not beep.
             // A multi-line field must still receive a plain Enter to insert the newline.
             int ch = (int)wParam;

@@ -148,6 +148,7 @@ public partial class Window : ContainerControl
     private int _pressedNcButton = NativeConstants.HTNOWHERE;
     private CharSwallowLatch _charSwallow;
     private CharSwallowLatch _sysCharSwallow;
+    private bool _keyDivertedToEdit;
 
     // Per-monitor-V2 DPI times app zoom: the visual tree, layout, and input all run in logical units
     // (1 unit == 1 px at 96 DPI and zoom 1.0). The render target maps logical to physical via its DPI,
@@ -397,6 +398,47 @@ public partial class Window : ContainerControl
     /// it, because that hook is single-owner and an app that turns zoom on keeps it.</summary>
     internal bool DispatchPreviewChord(KeyChord chord) =>
         AppZoom.HandleChord(chord) || AppPreviewKeyDown?.Invoke(chord) == true || PreviewKeyDown?.Invoke(chord) == true;
+
+    /// <summary>
+    /// Offers a WM_KEYDOWN to the preview hooks as a chord with the live modifiers. True means the key was
+    /// claimed: the caller swallows it, and this keystroke's WM_CHAR — which TranslateMessage queued before the
+    /// keydown arrived — is armed for <see cref="SwallowChar"/>, or an unmodified printable hotkey ('/') types
+    /// into the input it just focused. Both the window and a TextBox's native EDIT call this, one per keystroke.
+    /// </summary>
+    internal bool DispatchKeyDownChord(int keyCode)
+    {
+        // A new keystroke supersedes any pending char suppression from a previously swallowed key that
+        // produced no WM_CHAR (e.g. an arrow key).
+        _charSwallow.OnKeyDown();
+        // The window already offered a key it forwards to the EDIT; offering it again would run every
+        // handler twice. The guard lets a window with no zoom and neither hook skip the three InputState
+        // reads on every keystroke.
+        if (_keyDivertedToEdit || !(AppZoom.Enabled || AppPreviewKeyDown is not null || PreviewKeyDown is not null))
+            return false;
+        var chord = new KeyChord(keyCode, InputState.IsKeyDown(0x11), InputState.IsKeyDown(0x10), InputState.IsKeyDown(0x12));
+        if (!DispatchPreviewChord(chord))
+            return false;
+        _charSwallow.OnKeyDownSwallowed();
+        return true;
+    }
+
+    /// <summary>True when this WM_CHAR belongs to a key <see cref="DispatchKeyDownChord"/> claimed.</summary>
+    internal bool SwallowChar() => _charSwallow.OnChar();
+
+    /// <summary>Runs <paramref name="send"/>, which forwards a key the window has already offered to the
+    /// preview hooks on to a TextBox's native EDIT.</summary>
+    internal void WithKeyDivertedToEdit(Action send)
+    {
+        _keyDivertedToEdit = true;
+        try
+        {
+            send();
+        }
+        finally
+        {
+            _keyDivertedToEdit = false;
+        }
+    }
 
     /// <summary>
     /// Offers an Alt chord that arrived as WM_SYSKEYDOWN to the same preview hooks a WM_KEYDOWN chord reaches.
@@ -1390,34 +1432,13 @@ public partial class Window : ContainerControl
                     return IntPtr.Zero;
                 case NativeConstants.WM_KEYDOWN:
                 {
-                    // A new keystroke supersedes any pending char suppression from a
-                    // previously swallowed key that produced no WM_CHAR (e.g. an arrow key).
-                    _charSwallow.OnKeyDown();
                     _inputRouter.DisarmAlt();
 
-                    // App-level shortcut preview (e.g. Ctrl+Shift+P) — fires before the
-                    // key is routed to the focused control, so it works even while a
-                    // TextBox has focus. A handler returning true swallows the key.
-                    // The guard lets a window with no zoom and neither hook skip the three InputState
-                    // reads on every keystroke.
-                    if (AppZoom.Enabled || AppPreviewKeyDown is not null || PreviewKeyDown is not null)
-                    {
-                        var chord = new KeyChord(
-                            (int)wParam,
-                            InputState.IsKeyDown(0x11),
-                            InputState.IsKeyDown(0x10),
-                            InputState.IsKeyDown(0x12)
-                        );
-                        if (DispatchPreviewChord(chord))
-                        {
-                            // TranslateMessage already queued this keystroke's WM_CHAR before the
-                            // keydown reached us — swallowing the key must swallow that char too,
-                            // or an unmodified printable hotkey ('/') types into the input it
-                            // just focused (observed live in the Settings showcase).
-                            _charSwallow.OnKeyDownSwallowed();
-                            return IntPtr.Zero;
-                        }
-                    }
+                    // App-level shortcut preview (e.g. Ctrl+Shift+P) — fires before the key is routed
+                    // to the focused control. A TextBox with a native EDIT holds OS focus there, so its
+                    // keys never arrive here; its EDIT subclass offers them through the same method.
+                    if (DispatchKeyDownChord((int)wParam))
+                        return IntPtr.Zero;
 
                     // An open menu wins keys over a focused field's native EDIT (e.g. Shift+F10 opened
                     // a context menu over a TextBox): skip the EDIT-divert so HandleKeyDown forwards
@@ -1434,7 +1455,7 @@ public partial class Window : ContainerControl
                             tb.SyncAndInvalidate();
                             return IntPtr.Zero;
                         }
-                        NativeMethods.SendMessage(tb.NativeEditHandle, msg, wParam, lParam);
+                        WithKeyDivertedToEdit(() => NativeMethods.SendMessage(tb.NativeEditHandle, msg, wParam, lParam));
                         tb.SyncAndInvalidate();
                         return IntPtr.Zero;
                     }
@@ -1490,7 +1511,7 @@ public partial class Window : ContainerControl
                 }
                 case NativeConstants.WM_CHAR:
                 {
-                    if (_charSwallow.OnChar())
+                    if (SwallowChar())
                         return IntPtr.Zero;
 
                     // Same open-menu-wins rule as WM_KEYDOWN, so type-ahead reaches a menu opened over
