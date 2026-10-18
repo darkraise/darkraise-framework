@@ -1,5 +1,5 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 using Darkraise.Win32UI.Automation.Input;
 using Darkraise.Win32UI.Automation.Interop;
 using Darkraise.Win32UI.Automation.Types;
@@ -8,89 +8,48 @@ using Darkraise.Win32UI.Automation.Windows;
 namespace Darkraise.Win32UI.Automation.Elements;
 
 /// <summary>
-/// Wraps an IAccessible COM object for UI automation.
+/// Wraps an MSAA <c>IAccessible</c> object, or one simple child of it, for UI automation.
 /// </summary>
+/// <remarks>
+/// Every element owns its own COM wrapper, so disposing one element never invalidates another. The getters return
+/// null, <see cref="ElementRole.None"/>, <see cref="ElementState.None"/>, 0 or <see cref="AutoRect.Empty"/> when the
+/// object fails the call or the element is disposed. Use an element on the thread that created it: the COM wrappers
+/// do not marshal calls between apartments.
+/// </remarks>
 public sealed class UIElement : IDisposable
 {
-    const string ComTrimMessage =
-        "Resolving MSAA accessible objects marshals COM interfaces through the oleacc P/Invokes, which is not compatible with trimming.";
-    const string ComAotMessage =
-        "Resolving MSAA accessible objects relies on built-in COM interop, which is not supported with full ahead-of-time compilation.";
+    const int SELFLAG_TAKEFOCUS = 0x1;
+    const int SELFLAG_TAKESELECTION = 0x2;
+    const int SELFLAG_EXTENDSELECTION = 0x10;
+    const int DISP_E_MEMBERNOTFOUND = unchecked((int)0x80020003);
+    const int E_NOTIMPL = unchecked((int)0x80004001);
+
+    static readonly StrategyBasedComWrappers s_comWrappers = new();
 
     readonly IAccessible _acc;
-    readonly object _childId;
+    readonly int _childId;
     bool _disposed;
 
-    internal UIElement(IAccessible acc, object? childId = null)
+    UIElement(IAccessible acc, int childId)
     {
         _acc = acc;
-        _childId = childId ?? NativeConstants.CHILDID_SELF;
+        _childId = childId;
     }
 
     /// <summary>Gets the element name.</summary>
-    public string? Name
-    {
-        get
-        {
-            try
-            {
-                return _acc.get_accName(_childId);
-            }
-            catch
-            {
-                return null;
-            }
-        }
-    }
+    public string? Name => !_disposed && _acc.get_accName(Self, out var name) >= 0 ? name : null;
 
     /// <summary>Gets the element value.</summary>
-    public string? Value
-    {
-        get
-        {
-            try
-            {
-                return _acc.get_accValue(_childId);
-            }
-            catch
-            {
-                return null;
-            }
-        }
-    }
+    public string? Value => !_disposed && _acc.get_accValue(Self, out var value) >= 0 ? value : null;
 
     /// <summary>Gets the element description.</summary>
-    public string? Description
-    {
-        get
-        {
-            try
-            {
-                return _acc.get_accDescription(_childId);
-            }
-            catch
-            {
-                return null;
-            }
-        }
-    }
+    public string? Description => !_disposed && _acc.get_accDescription(Self, out var description) >= 0 ? description : null;
 
     /// <summary>Gets the element role.</summary>
-    public ElementRole Role
-    {
-        get
-        {
-            try
-            {
-                var role = _acc.get_accRole(_childId);
-                return role is int i ? (ElementRole)i : ElementRole.None;
-            }
-            catch
-            {
-                return ElementRole.None;
-            }
-        }
-    }
+    public ElementRole Role =>
+        !_disposed && TryReadInt(_acc.get_accRole(Self, out var role), role, out var value)
+            ? (ElementRole)value
+            : ElementRole.None;
 
     /// <summary>Gets the role as a display string.</summary>
     public string RoleText
@@ -104,112 +63,71 @@ public sealed class UIElement : IDisposable
     }
 
     /// <summary>Gets the element state.</summary>
-    public ElementState State
-    {
-        get
-        {
-            try
-            {
-                var state = _acc.get_accState(_childId);
-                return state is int i ? (ElementState)i : ElementState.None;
-            }
-            catch
-            {
-                return ElementState.None;
-            }
-        }
-    }
+    public ElementState State =>
+        !_disposed && TryReadInt(_acc.get_accState(Self, out var state), state, out var value)
+            ? (ElementState)(uint)value
+            : ElementState.None;
 
     /// <summary>Gets the default action string.</summary>
-    public string? DefaultAction
-    {
-        get
-        {
-            try
-            {
-                return _acc.get_accDefaultAction(_childId);
-            }
-            catch
-            {
-                return null;
-            }
-        }
-    }
+    public string? DefaultAction => !_disposed && _acc.get_accDefaultAction(Self, out var action) >= 0 ? action : null;
 
     /// <summary>Gets the keyboard shortcut.</summary>
-    public string? KeyboardShortcut
-    {
-        get
-        {
-            try
-            {
-                return _acc.get_accKeyboardShortcut(_childId);
-            }
-            catch
-            {
-                return null;
-            }
-        }
-    }
+    public string? KeyboardShortcut => !_disposed && _acc.get_accKeyboardShortcut(Self, out var shortcut) >= 0 ? shortcut : null;
 
     /// <summary>Gets the element's bounding rectangle in screen coordinates.</summary>
-    public AutoRect Rect
-    {
-        get
-        {
-            try
-            {
-                _acc.accLocation(out var left, out var top, out var width, out var height, _childId);
-                return new AutoRect(left, top, left + width, top + height);
-            }
-            catch
-            {
-                return AutoRect.Empty;
-            }
-        }
-    }
+    public AutoRect Rect =>
+        !_disposed && _acc.accLocation(out var left, out var top, out var width, out var height, Self) >= 0
+            ? new AutoRect(left, top, left + width, top + height)
+            : AutoRect.Empty;
 
-    /// <summary>Gets the window that contains this element.</summary>
+    /// <summary>Gets the window that contains this element, or <see cref="WindowHandle.Null"/> when MSAA cannot tell.</summary>
     public WindowHandle WndContainer
     {
-        [RequiresUnreferencedCode(ComTrimMessage)]
-        [RequiresDynamicCode(ComAotMessage)]
         get
         {
-            _ = NativeMethods.WindowFromAccessibleObject(_acc, out var hwnd);
-            return new WindowHandle(hwnd);
-        }
-    }
-
-    /// <summary>Gets the child count.</summary>
-    public int ChildCount
-    {
-        get
-        {
+            var accessible = AccessiblePointer();
+            if (accessible == 0)
+                return WindowHandle.Null;
             try
             {
-                return _acc.get_accChildCount();
+                return NativeMethods.WindowFromAccessibleObject(accessible, out var hwnd) >= 0
+                    ? new WindowHandle(hwnd)
+                    : WindowHandle.Null;
             }
-            catch
+            finally
             {
-                return 0;
+                Marshal.Release(accessible);
             }
         }
     }
 
-    /// <summary>Gets the parent element.</summary>
+    /// <summary>Gets the child count. A simple child (an element with a child id) has none.</summary>
+    public int ChildCount =>
+        _childId == NativeConstants.CHILDID_SELF && !_disposed && _acc.get_accChildCount(out var count) >= 0 ? count : 0;
+
+    /// <summary>
+    /// Gets the parent element; for a simple child, the object that owns it.
+    /// </summary>
+    /// <remarks>
+    /// The returned <see cref="UIElement"/> must be disposed by the caller.
+    /// </remarks>
     public UIElement? Parent
     {
         get
         {
+            if (_disposed)
+                return null;
+            if (_childId != NativeConstants.CHILDID_SELF)
+                return WithChildId(NativeConstants.CHILDID_SELF);
+            if (_acc.get_accParent(out var parent) < 0 || parent == 0)
+                return null;
             try
             {
-                var parent = _acc.get_accParent();
-                return parent is IAccessible acc ? new UIElement(acc) : null;
+                return FromComInstance(parent);
             }
-            catch
+            finally
             {
-                return null;
+                Marshal.Release(parent);
             }
         }
     }
@@ -218,42 +136,18 @@ public sealed class UIElement : IDisposable
     /// Gets child elements.
     /// </summary>
     /// <remarks>
-    /// Each returned <see cref="UIElement"/> wraps a COM IAccessible object.
-    /// The caller is responsible for disposing every element in the returned array.
+    /// The children come from <c>AccessibleChildren</c> when the object supports <c>IEnumVARIANT</c>, or one by one from
+    /// <c>get_accChild</c> when it does not or that gives none;
+    /// a child the object fails to hand out is left out. The caller is responsible for disposing every element in the
+    /// returned array.
     /// </remarks>
-    public UIElement[] Children
-    {
-        get
-        {
-            var count = ChildCount;
-            if (count == 0)
-                return [];
-
-            var list = new List<UIElement>();
-            for (int i = 1; i <= count; i++)
-            {
-                try
-                {
-                    var child = _acc.get_accChild(i);
-                    if (child is IAccessible childAcc)
-                        list.Add(new UIElement(childAcc));
-                    else
-                        list.Add(new UIElement(_acc, i));
-                }
-                catch { }
-            }
-            return [.. list];
-        }
-    }
+    public UIElement[] Children => ReadChildren(CancellationToken.None);
 
     /// <summary>Performs the default action.</summary>
     public void Invoke()
     {
-        try
-        {
-            _acc.accDoDefaultAction(_childId);
-        }
-        catch (COMException) { }
+        if (!_disposed)
+            _ = _acc.accDoDefaultAction(Self);
     }
 
     /// <summary>Clicks at the center of the element.</summary>
@@ -273,124 +167,43 @@ public sealed class UIElement : IDisposable
     /// <summary>Sets the element value.</summary>
     public void SetValue(string value)
     {
-        try
-        {
-            _acc.set_accValue(_childId, value);
-        }
-        catch (COMException) { }
+        if (!_disposed)
+            _ = _acc.put_accValue(Self, value);
     }
 
     /// <summary>Selects the element.</summary>
     public void Select()
     {
-        try
-        {
-            _acc.accSelect(2, _childId);
-        } // SELFLAG_TAKESELECTION
-        catch (COMException) { }
+        if (!_disposed)
+            _ = _acc.accSelect(SELFLAG_TAKESELECTION, Self);
     }
 
     /// <summary>Sets focus on the element.</summary>
     public void Focus()
     {
-        try
-        {
-            _acc.accSelect(1, _childId);
-        } // SELFLAG_TAKEFOCUS
-        catch (COMException) { }
+        if (!_disposed)
+            _ = _acc.accSelect(SELFLAG_TAKEFOCUS, Self);
     }
 
     /// <summary>
     /// Gets the next sibling element.
     /// </summary>
     /// <remarks>
-    /// The returned <see cref="UIElement"/> wraps a COM IAccessible object and must be disposed by the caller.
+    /// The sibling is found among the parent's children by COM identity, so it is null when the parent hands out a new
+    /// object each time, as the standard window proxies do. The returned <see cref="UIElement"/> must be disposed by the
+    /// caller.
     /// </remarks>
-    public UIElement? NextSibling
-    {
-        get
-        {
-            try
-            {
-                var parent = _acc.get_accParent();
-                if (parent is not IAccessible parentAcc)
-                    return null;
-
-                var count = parentAcc.get_accChildCount();
-                // Find our position within the parent's children.
-                for (int i = 1; i <= count; i++)
-                {
-                    try
-                    {
-                        var child = parentAcc.get_accChild(i);
-                        bool isSelf = child is IAccessible ca
-                            ? ReferenceEquals(ca, _acc)
-                            : (child is int idx && (object)idx == _childId);
-
-                        if (!isSelf)
-                            continue;
-
-                        if (i >= count)
-                            return null;
-
-                        var next = parentAcc.get_accChild(i + 1);
-                        return next is IAccessible nextAcc ? new UIElement(nextAcc) : new UIElement(parentAcc, i + 1);
-                    }
-                    catch { }
-                }
-                return null;
-            }
-            catch
-            {
-                return null;
-            }
-        }
-    }
+    public UIElement? NextSibling => Sibling(1);
 
     /// <summary>
     /// Gets the previous sibling element.
     /// </summary>
     /// <remarks>
-    /// The returned <see cref="UIElement"/> wraps a COM IAccessible object and must be disposed by the caller.
+    /// The sibling is found among the parent's children by COM identity, so it is null when the parent hands out a new
+    /// object each time, as the standard window proxies do. The returned <see cref="UIElement"/> must be disposed by the
+    /// caller.
     /// </remarks>
-    public UIElement? PreviousSibling
-    {
-        get
-        {
-            try
-            {
-                var parent = _acc.get_accParent();
-                if (parent is not IAccessible parentAcc)
-                    return null;
-
-                var count = parentAcc.get_accChildCount();
-                for (int i = 1; i <= count; i++)
-                {
-                    try
-                    {
-                        var child = parentAcc.get_accChild(i);
-                        bool isSelf = child is IAccessible ca
-                            ? ReferenceEquals(ca, _acc)
-                            : (child is int idx && (object)idx == _childId);
-
-                        if (!isSelf)
-                            continue;
-                        if (i <= 1)
-                            return null;
-
-                        var prev = parentAcc.get_accChild(i - 1);
-                        return prev is IAccessible prevAcc ? new UIElement(prevAcc) : new UIElement(parentAcc, i - 1);
-                    }
-                    catch { }
-                }
-                return null;
-            }
-            catch
-            {
-                return null;
-            }
-        }
-    }
+    public UIElement? PreviousSibling => Sibling(-1);
 
     /// <summary>
     /// Gets all descendant elements recursively (depth-first).
@@ -411,17 +224,27 @@ public sealed class UIElement : IDisposable
 
     /// <summary>Finds the first descendant with a matching name.</summary>
     public UIElement? FindByName(string name, bool recursive = true) =>
-        FindAll(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase), recursive).FirstOrDefault();
+        KeepOne(FindAll(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase), recursive), first: true);
 
     /// <summary>Finds the first descendant with a matching role.</summary>
     public UIElement? FindByRole(ElementRole role, bool recursive = true) =>
-        FindAll(e => e.Role == role, recursive).FirstOrDefault();
+        KeepOne(FindAll(e => e.Role == role, recursive), first: true);
 
     /// <summary>Finds all descendants matching a predicate.</summary>
+    /// <remarks>The caller disposes every returned element; the others are disposed here, also when the predicate throws.</remarks>
     public UIElement[] FindAll(Func<UIElement, bool> predicate, bool recursive = true)
     {
         var results = new List<UIElement>();
-        CollectMatching(this, predicate, recursive, results);
+        try
+        {
+            CollectMatching(this, predicate, recursive, results);
+        }
+        catch (Exception)
+        {
+            foreach (var element in results)
+                element.Dispose();
+            throw;
+        }
         return [.. results];
     }
 
@@ -439,16 +262,18 @@ public sealed class UIElement : IDisposable
         UIElement? current = this;
         for (int i = 0; i < steps && current is not null; i++)
         {
-            current = direction.ToLowerInvariant() switch
+            var next = direction.ToLowerInvariant() switch
             {
                 "parent" => current.Parent,
-                "firstchild" => current.Children.FirstOrDefault(),
-                "lastchild" => current.Children.LastOrDefault(),
+                "firstchild" or "child" => KeepOne(current.Children, first: true),
+                "lastchild" => KeepOne(current.Children, first: false),
                 "next" => current.NextSibling,
                 "previous" => current.PreviousSibling,
-                "child" => current.Children.FirstOrDefault(),
                 _ => null,
             };
+            if (!ReferenceEquals(current, this))
+                current.Dispose();
+            current = next;
         }
         return current;
     }
@@ -456,11 +281,8 @@ public sealed class UIElement : IDisposable
     /// <summary>Scrolls the element into view via MSAA accSelect.</summary>
     public void ScrollIntoView()
     {
-        try
-        {
-            _acc.accSelect(0x10, _childId);
-        } // SELFLAG_EXTENDSELECTION attempts scroll
-        catch (COMException) { }
+        if (!_disposed)
+            _ = _acc.accSelect(SELFLAG_EXTENDSELECTION, Self);
     }
 
     /// <summary>Expands a collapsed element (e.g. tree node, combo box).</summary>
@@ -509,56 +331,187 @@ public sealed class UIElement : IDisposable
         }
     }
 
+    // A child that matches is the caller's; one that does not is disposed once searched. When something throws, the
+    // children not yet handed over are disposed here and the collected ones by FindAll.
     static void CollectMatching(UIElement parent, Func<UIElement, bool> predicate, bool recursive, List<UIElement> results)
     {
-        foreach (var child in parent.Children)
+        var children = parent.Children;
+        var next = 0;
+        try
         {
-            if (predicate(child))
-                results.Add(child);
+            for (; next < children.Length; next++)
+            {
+                var child = children[next];
+                var matched = predicate(child);
+                if (matched)
+                    results.Add(child);
 
-            if (recursive)
-                CollectMatching(child, predicate, recursive, results);
+                if (recursive)
+                    CollectMatching(child, predicate, recursive, results);
+                if (!matched)
+                    child.Dispose();
+            }
         }
+        catch (Exception)
+        {
+            for (var i = next; i < children.Length; i++)
+                children[i].Dispose();
+            throw;
+        }
+    }
+
+    // One end of elements, the others disposed.
+    static UIElement? KeepOne(UIElement[] elements, bool first)
+    {
+        if (elements.Length == 0)
+            return null;
+        var kept = first ? elements[0] : elements[^1];
+        foreach (var element in elements)
+        {
+            if (!ReferenceEquals(element, kept))
+                element.Dispose();
+        }
+        return kept;
     }
 
     /// <summary>Gets the element from a window.</summary>
-    [RequiresUnreferencedCode(ComTrimMessage)]
-    [RequiresDynamicCode(ComAotMessage)]
     public static UIElement? FromWindow(WindowHandle window, int objectId = NativeConstants.OBJID_CLIENT)
     {
         var iid = NativeMethods.IID_IAccessible;
-        var hr = NativeMethods.AccessibleObjectFromWindow(window.Handle, (uint)objectId, ref iid, out var obj);
-        return hr == 0 && obj is IAccessible acc ? new UIElement(acc) : null;
+        if (
+            NativeMethods.AccessibleObjectFromWindow(window.Handle, (uint)objectId, in iid, out var accessible) < 0
+            || accessible == 0
+        )
+            return null;
+        try
+        {
+            return FromComInstance(accessible);
+        }
+        finally
+        {
+            Marshal.Release(accessible);
+        }
     }
 
     /// <summary>Gets the element at a screen point.</summary>
-    [RequiresUnreferencedCode(ComTrimMessage)]
-    [RequiresDynamicCode(ComAotMessage)]
     public static UIElement? FromPoint(int x, int y)
     {
-        var hr = NativeMethods.AccessibleObjectFromPoint(new POINT(x, y), out var obj, out var childId);
-        return hr == 0 && obj is IAccessible acc ? new UIElement(acc, childId) : null;
+        if (NativeMethods.AccessibleObjectFromPoint(new POINT(x, y), out var accessible, out var child) < 0)
+            return null;
+        try
+        {
+            return accessible == 0
+                ? null
+                : FromComInstance(accessible, child.VarType == VarEnum.VT_I4 ? child.As<int>() : NativeConstants.CHILDID_SELF);
+        }
+        finally
+        {
+            child.Dispose();
+            if (accessible != 0)
+                Marshal.Release(accessible);
+        }
     }
 
     /// <summary>Gets the element at a screen point.</summary>
-    [RequiresUnreferencedCode(ComTrimMessage)]
-    [RequiresDynamicCode(ComAotMessage)]
     public static UIElement? FromPoint(AutoPoint point) => FromPoint(point.X, point.Y);
+
+    /// <summary>
+    /// Wraps the <c>IAccessible</c> of <paramref name="unknown"/> in a new element with a wrapper of its own; the
+    /// caller keeps, and later releases, its own reference. Null for 0 or an object without <c>IAccessible</c>.
+    /// </summary>
+    internal static UIElement? FromComInstance(nint unknown, int childId = NativeConstants.CHILDID_SELF)
+    {
+        if (unknown == 0)
+            return null;
+        var iid = NativeMethods.IID_IAccessible;
+        if (Marshal.QueryInterface(unknown, in iid, out var accessible) < 0 || accessible == 0)
+            return null;
+        try
+        {
+            var wrapper = (IAccessible)
+                s_comWrappers.GetOrCreateObjectForComInstance(accessible, CreateObjectFlags.UniqueInstance);
+            return new UIElement(wrapper, childId);
+        }
+        finally
+        {
+            Marshal.Release(accessible);
+        }
+    }
+
+    /// <summary>
+    /// Reads the state, the role and the name with one call each, checking <paramref name="cancellationToken"/> before
+    /// each. False when one of the calls fails; a name the object has not got (<c>S_FALSE</c>) or does not support
+    /// (<c>DISP_E_MEMBERNOTFOUND</c>, <c>E_NOTIMPL</c>) reads as null, and a role or state that is not a 32-bit integer
+    /// as 0.
+    /// </summary>
+    internal bool TryReadIdentity(
+        out ElementRole role,
+        out string? name,
+        out ElementState state,
+        CancellationToken cancellationToken
+    )
+    {
+        role = ElementRole.None;
+        name = null;
+        state = ElementState.None;
+        if (_disposed)
+            return false;
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!TryReadInt(_acc.get_accState(Self, out var stateValue), stateValue, out var stateBits))
+            return false;
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!TryReadInt(_acc.get_accRole(Self, out var roleValue), roleValue, out var roleNumber))
+            return false;
+        cancellationToken.ThrowIfCancellationRequested();
+        var hr = _acc.get_accName(Self, out var text);
+        if (hr < 0 && hr != DISP_E_MEMBERNOTFOUND && hr != E_NOTIMPL)
+            return false;
+        state = (ElementState)(uint)stateBits;
+        role = (ElementRole)roleNumber;
+        name = hr >= 0 ? text : null;
+        return true;
+    }
+
+    /// <summary>
+    /// <see cref="Children"/>, checking <paramref name="cancellationToken"/> before each call into the object and before
+    /// each child is wrapped; the children made so far are disposed when it is cancelled. An object without
+    /// <c>IEnumVARIANT</c> is read one <c>get_accChild</c> at a time; one with it is read in one batched call.
+    /// </summary>
+    internal UIElement[] ReadChildren(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var count = ChildCount;
+        if (count <= 0)
+            return [];
+        var self = AccessiblePointer();
+        if (self == 0)
+            return [];
+        var children = new List<UIElement>(count);
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!Enumerates(self) || !CollectAccessibleChildren(self, count, children, cancellationToken))
+                CollectByIndex(self, count, children, cancellationToken);
+            return [.. children];
+        }
+        catch (Exception)
+        {
+            foreach (var child in children)
+                child.Dispose();
+            throw;
+        }
+        finally
+        {
+            Marshal.Release(self);
+        }
+    }
 
     public void Dispose()
     {
-        if (!_disposed)
-        {
-            _disposed = true;
-            // A managed IAccessible implementation is not a COM object; ReleaseComObject would throw ArgumentException.
-            if (!Marshal.IsComObject(_acc))
-                return;
-            try
-            {
-                Marshal.ReleaseComObject(_acc);
-            }
-            catch (InvalidComObjectException) { }
-        }
+        if (_disposed)
+            return;
+        _disposed = true;
+        ((ComObject)(object)_acc).FinalRelease();
     }
 
     public override string ToString()
@@ -566,5 +519,177 @@ public sealed class UIElement : IDisposable
         var name = Name;
         var role = RoleText;
         return string.IsNullOrEmpty(name) ? role : $"{role} \"{name}\"";
+    }
+
+    ComVariant Self => ComVariant.Create(_childId);
+
+    UIElement? WithChildId(int childId)
+    {
+        var self = AccessiblePointer();
+        if (self == 0)
+            return null;
+        try
+        {
+            return FromComInstance(self, childId);
+        }
+        finally
+        {
+            Marshal.Release(self);
+        }
+    }
+
+    UIElement? Sibling(int step)
+    {
+        using var parent = Parent;
+        if (parent is null)
+            return null;
+        var siblings = parent.Children;
+        var index = IndexAmong(siblings);
+        var target = index + step;
+        var sibling = index >= 0 && target >= 0 && target < siblings.Length ? siblings[target] : null;
+        foreach (var other in siblings)
+        {
+            if (!ReferenceEquals(other, sibling))
+                other.Dispose();
+        }
+        return sibling;
+    }
+
+    int IndexAmong(UIElement[] siblings)
+    {
+        var identity = IdentityPointer();
+        if (identity == 0)
+            return -1;
+        try
+        {
+            for (var i = 0; i < siblings.Length; i++)
+            {
+                if (siblings[i]._childId == _childId && siblings[i].HasIdentity(identity))
+                    return i;
+            }
+            return -1;
+        }
+        finally
+        {
+            Marshal.Release(identity);
+        }
+    }
+
+    bool HasIdentity(nint identity)
+    {
+        var own = IdentityPointer();
+        if (own == 0)
+            return false;
+        Marshal.Release(own);
+        return own == identity;
+    }
+
+    // Owned pointers the caller releases, or 0: the object's IAccessible, and its IUnknown (its COM identity).
+    nint AccessiblePointer() => QueryWrapped(NativeMethods.IID_IAccessible);
+
+    nint IdentityPointer() => QueryWrapped(NativeMethods.IID_IUnknown);
+
+    nint QueryWrapped(Guid iid)
+    {
+        if (_disposed || !ComWrappers.TryGetComInstance(_acc, out var unknown))
+            return 0;
+        try
+        {
+            return Marshal.QueryInterface(unknown, in iid, out var pointer) >= 0 ? pointer : 0;
+        }
+        finally
+        {
+            Marshal.Release(unknown);
+        }
+    }
+
+    // Without IEnumVARIANT, AccessibleChildren loops get_accChild inside one call, where no token can be checked.
+    static bool Enumerates(nint self)
+    {
+        var iid = NativeMethods.IID_IEnumVARIANT;
+        if (Marshal.QueryInterface(self, in iid, out var enumerator) < 0)
+            return false;
+        Marshal.Release(enumerator);
+        return true;
+    }
+
+    static unsafe bool CollectAccessibleChildren(
+        nint self,
+        int count,
+        List<UIElement> children,
+        CancellationToken cancellationToken
+    )
+    {
+        var buffer = new ComVariant[count];
+        int obtained;
+        fixed (ComVariant* first = buffer)
+        {
+            if (NativeMethods.AccessibleChildren(self, 0, count, first, out obtained) < 0)
+                return false;
+        }
+        try
+        {
+            for (var i = 0; i < obtained; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var element = buffer[i].VarType switch
+                {
+                    VarEnum.VT_DISPATCH => FromComInstance(buffer[i].GetRawDataRef<nint>()),
+                    VarEnum.VT_I4 => FromComInstance(self, buffer[i].As<int>()),
+                    _ => null,
+                };
+                if (element is not null)
+                    children.Add(element);
+            }
+        }
+        finally
+        {
+            for (var i = 0; i < obtained; i++)
+                buffer[i].Dispose();
+        }
+        return obtained > 0;
+    }
+
+    void CollectByIndex(nint self, int count, List<UIElement> children, CancellationToken cancellationToken)
+    {
+        for (var index = 1; index <= count; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (_acc.get_accChild(ComVariant.Create(index), out var dispatch) < 0)
+                continue;
+            if (dispatch == 0)
+            {
+                if (FromComInstance(self, index) is { } simple)
+                    children.Add(simple);
+                continue;
+            }
+            try
+            {
+                if (FromComInstance(dispatch) is { } element)
+                    children.Add(element);
+            }
+            finally
+            {
+                Marshal.Release(dispatch);
+            }
+        }
+    }
+
+    // False only when the call failed; a value that is not a 32-bit integer reads as 0.
+    static bool TryReadInt(int hr, ComVariant variant, out int value)
+    {
+        value = 0;
+        if (hr < 0)
+            return false;
+        try
+        {
+            if (variant.VarType == VarEnum.VT_I4)
+                value = variant.As<int>();
+            return true;
+        }
+        finally
+        {
+            variant.Dispose();
+        }
     }
 }
