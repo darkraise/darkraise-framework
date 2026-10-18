@@ -166,6 +166,17 @@ public class CommandPaletteTests
     }
 
     [Fact]
+    public void AnUnchangedTextEchoKeepsTheHighlight()
+    {
+        var host = Open(Items("Save", "Save all", "Close"));
+        host.Overlay.Search.KeyInterceptor!(VirtualKeys.Down);
+
+        host.Overlay.Search.SimulateTypedTextForTest("");
+
+        Assert.Equal(1, host.Overlay.List.HighlightedIndexForTest);
+    }
+
+    [Fact]
     public void MaxResultsRejectsZeroAndNegative()
     {
         var palette = new CommandPalette();

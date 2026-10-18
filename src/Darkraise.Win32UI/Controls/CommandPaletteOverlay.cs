@@ -22,7 +22,13 @@ internal sealed class CommandPaletteOverlay : ContainerControl
         _choose = choose;
         _close = close;
         Search = new TextBox { PlaceholderWhileFocused = true };
-        Search.TextChanged += text => _session.SetQuery(text);
+        // The field re-raises TextChanged with unchanged text after an intercepted arrow key; rebuilding the
+        // rows then would put the highlight back on the first row.
+        Search.TextChanged += text =>
+        {
+            if (text != _session.Query)
+                _session.SetQuery(text);
+        };
         Search.Submitted += ChooseHighlighted;
         Search.KeyInterceptor = Intercept;
         List = new CommandPaletteList(row => _choose(row.Item));
