@@ -185,6 +185,23 @@ public class HotkeyInputTests : IDisposable
     }
 
     [Fact]
+    public void BindingTheCheckAfterTheValueReevaluatesTheConflict()
+    {
+        var input = Make();
+        input.Value = CtrlS;
+
+        input.ConflictCheck = sequence => sequence == CtrlS ? "Save" : null;
+
+        Assert.Equal("Save", input.ConflictOwner);
+        Assert.Equal("Ctrl+S is already used by Save.", input.ConflictMessage);
+
+        input.ConflictCheck = null;
+
+        Assert.Null(input.ConflictOwner);
+        Assert.Null(input.ConflictMessage);
+    }
+
+    [Fact]
     public void LosingFocusCancels()
     {
         var input = Make();

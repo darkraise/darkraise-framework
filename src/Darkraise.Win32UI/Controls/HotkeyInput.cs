@@ -28,6 +28,7 @@ public sealed class HotkeyInput : Control, IFrameTickable
 
     private readonly HotkeyRecorder _recorder = new(HotkeyInputMode.Default, TimeSpan.FromSeconds(1.5));
     private KeySequence? _value;
+    private Func<KeySequence, string?>? _conflictCheck;
     private HotkeyInputSize _size = HotkeyInputSize.Md;
     private string _placeholder = "Press a shortcut";
     private int _startingKey;
@@ -92,7 +93,16 @@ public sealed class HotkeyInput : Control, IFrameTickable
     }
 
     /// <summary>Returns the name of the command that already owns a sequence, or null when it is free.</summary>
-    public Func<KeySequence, string?>? ConflictCheck { get; set; }
+    public Func<KeySequence, string?>? ConflictCheck
+    {
+        get => _conflictCheck;
+        set
+        {
+            _conflictCheck = value;
+            EvaluateConflict();
+            Refresh();
+        }
+    }
 
     /// <summary>How long a Sequence input waits for the second chord before committing the first alone.</summary>
     public TimeSpan SecondStrokeTimeout
@@ -168,10 +178,15 @@ public sealed class HotkeyInput : Control, IFrameTickable
         if (Nullable.Equals(_value, value))
             return;
         _value = value;
-        ConflictOwner = value is { } sequence ? ConflictCheck?.Invoke(sequence) : null;
-        ConflictMessage = ConflictOwner is null ? null : $"{Describe(value!.Value)} is already used by {ConflictOwner}.";
+        EvaluateConflict();
         Refresh();
         ValueChanged?.Invoke();
+    }
+
+    private void EvaluateConflict()
+    {
+        ConflictOwner = _value is { } sequence ? _conflictCheck?.Invoke(sequence) : null;
+        ConflictMessage = ConflictOwner is null ? null : $"{Describe(_value!.Value)} is already used by {ConflictOwner}.";
     }
 
     private static string Describe(KeySequence sequence) =>
