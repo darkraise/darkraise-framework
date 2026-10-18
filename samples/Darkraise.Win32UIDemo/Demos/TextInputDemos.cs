@@ -51,6 +51,111 @@ internal static class TextInputDemos
             IconKind.FormInput,
             () => Page("Field", "Label + Input + Hint/Error scaffold.", BuildField())
         );
+        yield return new Entry(
+            "HotkeyInput",
+            IconKind.Keyboard,
+            () =>
+                Page(
+                    "HotkeyInput",
+                    "Records the next key chord as keycaps; while it listens, the app's own shortcuts are recorded instead of run.",
+                    BuildHotkeyInput()
+                )
+        );
+    }
+
+    private static Control BuildHotkeyInput()
+    {
+        var ctrlS = new KeySequence(new KeyChord(0x53, true, false, false));
+        var conflict = new Label { TextColor = ThemeColor.Destructive };
+        var checkedInput = new HotkeyInput { ConflictCheck = sequence => sequence == ctrlS ? "Save" : null, Width = 240 };
+        checkedInput.ValueChanged += () => conflict.Text = checkedInput.ConflictMessage ?? "";
+        var withConflict = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
+        withConflict.Add(checkedInput);
+        withConflict.Add(conflict);
+
+        var stack = new HotkeyPage(checkedInput, ctrlS) { Gap = LPC.StackGap.Lg };
+        stack.Add(
+            Section(
+                "Default",
+                """
+                new HotkeyInput { Value = new KeySequence(new KeyChord(0x53, Ctrl: true, Shift: false, Alt: false)) }
+                """,
+                Row(new HotkeyInput { Width = 240 }, new HotkeyInput { Value = ctrlS, Width = 240 })
+            )
+        );
+        stack.Add(
+            Section(
+                "Chord required (Ctrl or Alt)",
+                """
+                new HotkeyInput { Mode = HotkeyInputMode.ChordRequired }
+                """,
+                new HotkeyInput { Mode = HotkeyInputMode.ChordRequired, Width = 240 }
+            )
+        );
+        stack.Add(
+            Section(
+                "Two-chord sequence",
+                """
+                new HotkeyInput { Mode = HotkeyInputMode.Sequence }
+                """,
+                new HotkeyInput
+                {
+                    Mode = HotkeyInputMode.Sequence,
+                    Value = new KeySequence(new KeyChord(0x4B, true, false, false), new KeyChord(0x53, true, false, false)),
+                    Width = 240,
+                }
+            )
+        );
+        stack.Add(
+            Section(
+                "Conflict check (try Ctrl+S)",
+                """
+                new HotkeyInput { ConflictCheck = sequence => sequence == ctrlS ? "Save" : null }
+                """,
+                withConflict
+            )
+        );
+        stack.Add(
+            Section(
+                "Large and disabled",
+                """
+                new HotkeyInput { Size = HotkeyInputSize.Lg }
+                new HotkeyInput { Enabled = false }
+                """,
+                Row(
+                    new HotkeyInput
+                    {
+                        Size = HotkeyInputSize.Lg,
+                        Value = ctrlS,
+                        Width = 240,
+                    },
+                    new HotkeyInput
+                    {
+                        Enabled = false,
+                        Value = ctrlS,
+                        Width = 240,
+                    }
+                )
+            )
+        );
+        return stack;
+    }
+
+    /// <summary>Lets <c>tools/capture.sh --state recording,conflict</c> capture states a static capture cannot reach.</summary>
+    private sealed class HotkeyPage(HotkeyInput input, KeySequence conflicting) : LPC.StackPanel, ICaptureStates
+    {
+        public IReadOnlyList<string> States { get; } = ["recording", "conflict"];
+
+        public Task EnterAsync(string state)
+        {
+            input.CancelRecording();
+            input.Value = null;
+            if (state == "recording")
+                input.StartRecording();
+            else
+                input.Value = conflicting;
+            return Task.CompletedTask;
+        }
     }
 
     private static Control BuildTextBox()

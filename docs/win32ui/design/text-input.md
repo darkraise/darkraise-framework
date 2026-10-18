@@ -572,7 +572,10 @@ passwords (use `PasswordInput` — OTP slots are deliberately readable), or for 
 
 ## HotkeyInput
 
-_Status: proposed — spec-complete, not yet implemented. Renders captured keys with the `Kbd` cap renderer._
+_Status: shipped (`HotkeyInput`, `View.HotkeyInput`)._
+
+While it listens, the window hands it every key before its own shortcuts and Alt menu handling, so an app shortcut such
+as Ctrl+Shift+P is recorded instead of run (`Control.YieldsPreviewChords`).
 
 ### Purpose & when to use
 
@@ -601,6 +604,7 @@ shortcut (that is inline `Kbd`), and do NOT use it for free text that merely men
 - **Chord-required** — rejects a bare key with no modifier (global shortcuts that must not collide with typing); shows
   the "needs a modifier" hint.
 - **Sequence** — captures a two-chord sequence (`Ctrl`+`K` `Ctrl`+`S`) joined by a space, for editors that support them.
+  The two chords are drawn as caps separated by a space.
 - Sizes: `Cell` (default), `CellLg`. No `CellSm` — `Kbd` caps need the height.
 
 ### States
@@ -629,9 +633,11 @@ shortcut (that is inline `Kbd`), and do NOT use it for free text that merely men
 ### Content & copy
 
 - Placeholder: "Press a shortcut" (empty), "Listening…" (armed, nothing held yet).
-- Use Windows key names and the §8 arrow glyphs: `Ctrl`, `Alt`, `Shift`, `Win`, `Enter`, `Esc`, `F1`–`F12`, ↑ ↓ ← →.
-  Single letters render uppercase.
-- The conflict message names the owner: "Ctrl+Shift+P is already used by Command palette."
+- Use Windows key names and the §8 arrow glyphs: `Ctrl`, `Alt`, `Shift`, `Enter`, `Esc`, `F1`–`F12`, ↑ ↓ ← →.
+  Single letters render uppercase. The Win key is not recorded: the Windows shell intercepts most Win chords before an
+  app sees them.
+- The conflict message names the owner: "Ctrl+Shift+P is already used by Command palette." The control exposes the text
+  as `ConflictMessage` and paints the Invalid border and tinted caps; the hosting `Field` shows the message.
 - The clear affordance's tooltip: "Remove shortcut".
 
 ### Keyboard & accessibility
