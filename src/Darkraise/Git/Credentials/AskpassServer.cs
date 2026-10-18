@@ -70,14 +70,19 @@ public sealed class AskpassServer : IAsyncDisposable
         }
 
         await _stop.CancelAsync().ConfigureAwait(false);
-        if (acceptLoop is not null)
-            await acceptLoop.ConfigureAwait(false);
-
-        Task[] handlers;
-        lock (_gate)
-            handlers = [.. _handlers];
-        await Task.WhenAll(handlers).ConfigureAwait(false);
-        _stop.Dispose();
+        try
+        {
+            if (acceptLoop is not null)
+                await acceptLoop.ConfigureAwait(false);
+        }
+        finally
+        {
+            Task[] handlers;
+            lock (_gate)
+                handlers = [.. _handlers];
+            await Task.WhenAll(handlers).ConfigureAwait(false);
+            _stop.Dispose();
+        }
     }
 
     private NamedPipeServerStream CreateInstance() =>
