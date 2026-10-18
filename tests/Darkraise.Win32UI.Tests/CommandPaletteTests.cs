@@ -152,6 +152,20 @@ public class CommandPaletteTests
     }
 
     [Fact]
+    public void APrefilledQueryPutsTheCaretAtItsEnd()
+    {
+        var window = new Window { IsVisualNode = true };
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+        var palette = new CommandPalette { PostToUi = action => action() };
+        palette.Sources.Add(new StaticSource(Items("Save")));
+
+        palette.Open(window, ">");
+
+        Assert.Equal((1, 1), palette.OverlayForTest!.Search.PendingSelectionForTest);
+    }
+
+    [Fact]
     public void MaxResultsRejectsZeroAndNegative()
     {
         var palette = new CommandPalette();

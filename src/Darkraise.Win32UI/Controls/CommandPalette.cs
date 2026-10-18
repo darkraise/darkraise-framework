@@ -72,7 +72,10 @@ public sealed class CommandPalette : IDisposable
         _router?.PushFocusScope(_overlay, _overlay.Search);
         _session.SetQuery(query ?? "");
         if (!string.IsNullOrEmpty(query))
+        {
             _overlay.Search.Text = query;
+            _overlay.Search.Select(query.Length, 0);
+        }
     }
 
     /// <summary>Removes the palette from its window and gives focus back to the control that held it; does nothing when closed.</summary>
