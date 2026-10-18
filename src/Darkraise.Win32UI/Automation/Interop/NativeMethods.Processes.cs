@@ -50,6 +50,15 @@ internal static partial class NativeMethods
     internal const uint CREATE_NO_WINDOW = 0x08000000;
     internal const uint CREATE_BREAKAWAY_FROM_JOB = 0x01000000;
     internal const int ERROR_ACCESS_DENIED = 5;
+    internal const uint CREATE_NEW_CONSOLE = 0x00000010;
+    internal const uint WAIT_OBJECT_0 = 0;
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    internal static extern uint WaitForSingleObject(nint hHandle, uint dwMilliseconds);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool GetExitCodeProcess(nint hProcess, out uint lpExitCode);
 
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     [return: MarshalAs(UnmanagedType.Bool)]
