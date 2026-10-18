@@ -28,7 +28,7 @@ public partial class CodeDisplay
         EnsureMetrics();
         EnsureTokens();
         if (_contentRect.Width <= 0 || _contentRect.Height <= 0)
-            UpdateLayout(InnerBox());
+            UpdateLayout(LocalContentBox());
     }
 
     protected internal override void OnMouseMove(int x, int y)
