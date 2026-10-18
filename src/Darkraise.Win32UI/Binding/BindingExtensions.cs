@@ -98,6 +98,29 @@ public static class BindingExtensions
     }
 
     /// <summary>
+    /// Bind a RangeSlider's two ends to two double properties (two-way).
+    /// </summary>
+    public static RangeSlider Bind<TSource>(
+        this RangeSlider slider,
+        TSource source,
+        Expression<Func<TSource, double>> lowProperty,
+        Expression<Func<TSource, double>> highProperty
+    )
+        where TSource : INotifyPropertyChanged
+    {
+        var low = new Binding<TSource, double>(source, lowProperty, value => slider.Low = value, null, BindingMode.TwoWay);
+        var high = new Binding<TSource, double>(source, highProperty, value => slider.High = value, null, BindingMode.TwoWay);
+        slider.ValueChanged += () =>
+        {
+            low.UpdateSource(slider.Low);
+            high.UpdateSource(slider.High);
+        };
+        TrackBinding(slider, low);
+        TrackBinding(slider, high);
+        return slider;
+    }
+
+    /// <summary>
     /// Bind an AngleSlider.ValueDegrees to a float property (two-way).
     /// </summary>
     public static AngleSlider Bind<TSource>(
