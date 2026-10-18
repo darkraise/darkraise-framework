@@ -7,14 +7,44 @@ namespace Darkraise.Git.Execution;
 
 public sealed class GitRunner(GitExecutable git, GitRunnerOptions? options = null)
 {
+    // RunAsync shows the observer this much of the captured stdout; Start reports none because the caller reads it.
+    internal const int OutputPreviewBytes = 4096;
+
     public GitExecutable Git { get; } = git ?? throw new ArgumentNullException(nameof(git));
 
     public GitRunnerOptions Options { get; } = options ?? new GitRunnerOptions();
 
-    public GitProcess Start(GitInvocation invocation, CancellationToken cancellationToken = default)
+    public GitProcess Start(GitInvocation invocation, CancellationToken cancellationToken = default) =>
+        StartCore(invocation, reportCompletion: true, cancellationToken);
+
+    public async Task<GitRunResult> RunAsync(GitInvocation invocation, CancellationToken cancellationToken = default)
+    {
+        var process = StartCore(invocation, reportCompletion: false, cancellationToken);
+        await using (process.ConfigureAwait(false))
+        {
+            using var output = new MemoryStream();
+            try
+            {
+                var copy = process.StandardOutput.CopyToAsync(output, cancellationToken);
+                var result = await process.Completion.ConfigureAwait(false);
+                await copy.ConfigureAwait(false);
+                var bytes = output.ToArray();
+                process.ReportCompleted(Encoding.UTF8.GetString(bytes, 0, Math.Min(bytes.Length, OutputPreviewBytes)));
+                return result with { StandardOutput = bytes };
+            }
+            catch
+            {
+                process.ReportCompleted(null);
+                throw;
+            }
+        }
+    }
+
+    private GitProcess StartCore(GitInvocation invocation, bool reportCompletion, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(invocation);
 
+        var operationId = invocation.OperationId ?? Guid.NewGuid().ToString("N");
         var arguments = GitEnvironment.BuildArguments(invocation.Arguments, invocation.IsRead, Options.Isolation);
         var startInfo = new ProcessStartInfo(Git.Path)
         {
@@ -28,23 +58,73 @@ public sealed class GitRunner(GitExecutable git, GitRunnerOptions? options = nul
         };
         foreach (var argument in arguments)
             startInfo.ArgumentList.Add(argument);
-        var operationId = invocation.OperationId ?? Guid.NewGuid().ToString("N");
         GitEnvironment.Apply(startInfo.Environment, Options, invocation.IsRead, operationId);
 
-        var containment = Options.Containment ?? NoProcessContainment.Instance;
-        return GitProcess.Start(startInfo, containment, arguments, invocation, operationId, cancellationToken);
+        var observer = Options.Observer;
+        GitRunNotifier.Started(
+            observer,
+            new GitRunStarted(operationId, invocation.WorkingDirectory, arguments, DateTimeOffset.Now)
+        );
+        try
+        {
+            return GitProcess.Start(
+                startInfo,
+                Options.Containment ?? NoProcessContainment.Instance,
+                arguments,
+                invocation,
+                operationId,
+                observer,
+                reportCompletion,
+                cancellationToken
+            );
+        }
+        catch (Exception exception)
+        {
+            // Every reported start gets a completion, even when git never ran.
+            GitRunNotifier.Completed(
+                observer,
+                new GitRunCompleted(
+                    operationId,
+                    null,
+                    exception is OperationCanceledException,
+                    TimeSpan.Zero,
+                    exception.Message,
+                    null
+                )
+            );
+            throw;
+        }
+    }
+}
+
+// A failing observer must not fail the git run it is watching.
+internal static class GitRunNotifier
+{
+    internal static void Started(IGitRunObserver? observer, GitRunStarted run)
+    {
+        if (observer is null)
+            return;
+        try
+        {
+            observer.OnStarted(run);
+        }
+        catch (Exception)
+        {
+            // Swallowed by design.
+        }
     }
 
-    public async Task<GitRunResult> RunAsync(GitInvocation invocation, CancellationToken cancellationToken = default)
+    internal static void Completed(IGitRunObserver? observer, GitRunCompleted run)
     {
-        var process = Start(invocation, cancellationToken);
-        await using (process.ConfigureAwait(false))
+        if (observer is null)
+            return;
+        try
         {
-            using var output = new MemoryStream();
-            var copy = process.StandardOutput.CopyToAsync(output, cancellationToken);
-            var result = await process.Completion.ConfigureAwait(false);
-            await copy.ConfigureAwait(false);
-            return result with { StandardOutput = output.ToArray() };
+            observer.OnCompleted(run);
+        }
+        catch (Exception)
+        {
+            // Swallowed by design.
         }
     }
 }
@@ -55,7 +135,15 @@ public sealed class GitProcess : IAsyncDisposable
     private readonly IGitProcessScope _scope;
     private readonly IReadOnlyList<string> _arguments;
     private readonly string _operationId;
+    private readonly IGitRunObserver? _observer;
+    private readonly bool _reportOnCompletion;
     private readonly CancellationTokenRegistration _cancellation;
+    private int _reported;
+    private volatile bool _abandoned;
+    private int? _exitCode;
+    private bool _cancelled;
+    private string _standardError = "";
+    private TimeSpan _duration;
 
     private GitProcess(
         Process process,
@@ -63,6 +151,8 @@ public sealed class GitProcess : IAsyncDisposable
         IReadOnlyList<string> arguments,
         GitInvocation invocation,
         string operationId,
+        IGitRunObserver? observer,
+        bool reportOnCompletion,
         CancellationToken cancellationToken
     )
     {
@@ -70,6 +160,8 @@ public sealed class GitProcess : IAsyncDisposable
         _scope = scope;
         _arguments = arguments;
         _operationId = operationId;
+        _observer = observer;
+        _reportOnCompletion = reportOnCompletion;
         StandardOutput = process.StandardOutput.BaseStream;
         _cancellation = cancellationToken.Register(static state => ((GitProcess)state!).Terminate(), this);
         Completion = CompleteAsync(invocation, cancellationToken);
@@ -85,6 +177,8 @@ public sealed class GitProcess : IAsyncDisposable
         IReadOnlyList<string> arguments,
         GitInvocation invocation,
         string operationId,
+        IGitRunObserver? observer,
+        bool reportOnCompletion,
         CancellationToken cancellationToken
     )
     {
@@ -118,7 +212,16 @@ public sealed class GitProcess : IAsyncDisposable
             throw;
         }
 
-        return new GitProcess(process, scope, arguments, invocation, operationId, cancellationToken);
+        return new GitProcess(
+            process,
+            scope,
+            arguments,
+            invocation,
+            operationId,
+            observer,
+            reportOnCompletion,
+            cancellationToken
+        );
     }
 
     private int _disposed;
@@ -133,7 +236,13 @@ public sealed class GitProcess : IAsyncDisposable
         try
         {
             if (!Completion.IsCompleted)
+            {
+                // A run its owner stopped early is reported as cancelled, not as git's kill exit code. A git that
+                // already exited and is only draining stderr keeps its real exit code.
+                if (!_process.HasExited)
+                    _abandoned = true;
                 Terminate();
+            }
             await Completion.ConfigureAwait(false);
         }
         catch (Exception)
@@ -146,6 +255,17 @@ public sealed class GitProcess : IAsyncDisposable
             _scope.Dispose();
             _process.Dispose();
         }
+    }
+
+    // Reports the completion once; RunAsync calls it with the stdout preview, Start's Completion without one.
+    internal void ReportCompleted(string? standardOutputPreview)
+    {
+        if (_observer is null || Interlocked.Exchange(ref _reported, 1) == 1)
+            return;
+        GitRunNotifier.Completed(
+            _observer,
+            new GitRunCompleted(_operationId, _exitCode, _cancelled, _duration, _standardError, standardOutputPreview)
+        );
     }
 
     private void Terminate()
@@ -185,14 +305,20 @@ public sealed class GitProcess : IAsyncDisposable
         var error = Task.Run(() => ReadErrorAsync(invocation.Progress), CancellationToken.None);
 
         await _process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
-        var standardError = await error.ConfigureAwait(false);
+        var (standardError, observerFailure) = await error.ConfigureAwait(false);
         await input.ConfigureAwait(false);
 
+        _duration = stopwatch.Elapsed;
+        _standardError = standardError;
+        _cancelled = cancellationToken.IsCancellationRequested || _abandoned;
+        _exitCode = _cancelled ? null : _process.ExitCode;
+        if (_reportOnCompletion)
+            ReportCompleted(null);
+
+        if (observerFailure is not null)
+            ExceptionDispatchInfo.Throw(observerFailure);
         cancellationToken.ThrowIfCancellationRequested();
-        return new GitRunResult(_arguments, _process.ExitCode, [], standardError, stopwatch.Elapsed)
-        {
-            OperationId = _operationId,
-        };
+        return new GitRunResult(_arguments, _process.ExitCode, [], standardError, _duration) { OperationId = _operationId };
     }
 
     private async Task WriteInputAsync(ReadOnlyMemory<byte>? input)
@@ -220,7 +346,7 @@ public sealed class GitProcess : IAsyncDisposable
         }
     }
 
-    private async Task<string> ReadErrorAsync(IProgress<GitProgress>? progress)
+    private async Task<(string Text, Exception? ObserverFailure)> ReadErrorAsync(IProgress<GitProgress>? progress)
     {
         var all = new StringBuilder();
         var line = new StringBuilder();
@@ -241,9 +367,7 @@ public sealed class GitProcess : IAsyncDisposable
         }
 
         FlushLine();
-        if (observerFailure is not null)
-            ExceptionDispatchInfo.Throw(observerFailure);
-        return all.ToString();
+        return (all.ToString(), observerFailure);
 
         void FlushLine()
         {
