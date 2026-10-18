@@ -29,6 +29,10 @@ public sealed class EpubPackageProbe
         }
     }
 
+    /// <remarks>
+    /// The archive is read synchronously and the returned task is already complete, so a UI-thread
+    /// caller blocks for the whole read; run it on a worker thread.
+    /// </remarks>
     public Task<EpubPackageProbeResult> ProbeAsync(string path, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
@@ -74,6 +78,10 @@ public sealed class EpubPackageProbe
     /// Returns null when no cover is declared or it cannot be read as one; I/O failures propagate
     /// because they say nothing about the package.
     /// </summary>
+    /// <remarks>
+    /// The archive is read synchronously and the returned task is already complete, so a UI-thread
+    /// caller blocks for the whole read; run it on a worker thread.
+    /// </remarks>
     public Task<EpubCoverImage?> ReadCoverAsync(string path, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
