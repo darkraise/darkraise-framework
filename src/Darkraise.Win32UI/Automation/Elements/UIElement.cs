@@ -144,11 +144,9 @@ public sealed class UIElement : IDisposable
     public UIElement[] Children => ReadChildren(CancellationToken.None);
 
     /// <summary>Performs the default action.</summary>
-    public void Invoke()
-    {
-        if (!_disposed)
-            _ = _acc.accDoDefaultAction(Self);
-    }
+    /// <exception cref="AutomationException">The element has no default action, or refused it.</exception>
+    /// <exception cref="ObjectDisposedException">The element is disposed.</exception>
+    public void Invoke() => ThrowUnlessDone(Accessible.accDoDefaultAction(Self), "perform its default action");
 
     /// <summary>Clicks at the center of the element.</summary>
     public void Click()
@@ -165,25 +163,19 @@ public sealed class UIElement : IDisposable
     }
 
     /// <summary>Sets the element value.</summary>
-    public void SetValue(string value)
-    {
-        if (!_disposed)
-            _ = _acc.put_accValue(Self, value);
-    }
+    /// <exception cref="AutomationException">The element has no value to set, or refused it.</exception>
+    /// <exception cref="ObjectDisposedException">The element is disposed.</exception>
+    public void SetValue(string value) => ThrowUnlessDone(Accessible.put_accValue(Self, value), "take the value");
 
     /// <summary>Selects the element.</summary>
-    public void Select()
-    {
-        if (!_disposed)
-            _ = _acc.accSelect(SELFLAG_TAKESELECTION, Self);
-    }
+    /// <exception cref="AutomationException">The element cannot be selected, or refused it.</exception>
+    /// <exception cref="ObjectDisposedException">The element is disposed.</exception>
+    public void Select() => ThrowUnlessDone(Accessible.accSelect(SELFLAG_TAKESELECTION, Self), "take the selection");
 
     /// <summary>Sets focus on the element.</summary>
-    public void Focus()
-    {
-        if (!_disposed)
-            _ = _acc.accSelect(SELFLAG_TAKEFOCUS, Self);
-    }
+    /// <exception cref="AutomationException">The element cannot take the focus, or refused it.</exception>
+    /// <exception cref="ObjectDisposedException">The element is disposed.</exception>
+    public void Focus() => ThrowUnlessDone(Accessible.accSelect(SELFLAG_TAKEFOCUS, Self), "take the focus");
 
     /// <summary>
     /// Gets the next sibling element.
@@ -522,6 +514,23 @@ public sealed class UIElement : IDisposable
     }
 
     ComVariant Self => ComVariant.Create(_childId);
+
+    IAccessible Accessible => _disposed ? throw new ObjectDisposedException(nameof(UIElement)) : _acc;
+
+    // S_FALSE counts as a refusal: the standard proxies answer it for a control that has no such action.
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Usage",
+        "CA2201",
+        Justification = "The inner COMException carries the HRESULT; Marshal.GetExceptionForHR returns null for S_FALSE"
+    )]
+    static void ThrowUnlessDone(int hr, string action)
+    {
+        if (hr != 0)
+            throw new AutomationException(
+                $"The element did not {action} (HRESULT 0x{hr:X8}).",
+                new COMException($"HRESULT 0x{hr:X8}", hr)
+            );
+    }
 
     UIElement? WithChildId(int childId)
     {
