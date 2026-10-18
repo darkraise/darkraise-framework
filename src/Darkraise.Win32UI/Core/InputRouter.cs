@@ -589,6 +589,19 @@ internal sealed partial class InputRouter
     internal void PopOverlay(IDismissibleOverlay overlay) => _openOverlays.Remove(overlay);
 
     /// <summary>
+    /// Close every open overlay at once, newest first, and empty the Esc stack: the window is being destroyed, so
+    /// nothing may wait for a leave animation. The stack is emptied before the walk, so an overlay that pops itself
+    /// while closing finds nothing to pop.
+    /// </summary>
+    internal void CloseOverlaysNow()
+    {
+        var open = _openOverlays.ToArray();
+        _openOverlays.Clear();
+        for (int i = open.Length - 1; i >= 0; i--)
+            open[i].CloseNow();
+    }
+
+    /// <summary>
     /// Core Tab-key handling, isolated from live OS modifier state so tests can drive Shift+Tab
     /// deterministically (<see cref="NativeMethods.GetKeyState"/> reads the real keyboard and
     /// isn't settable from a test — mirrors why <c>TabKeyboardController</c> takes explicit
