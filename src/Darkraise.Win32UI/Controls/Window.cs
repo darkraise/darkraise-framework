@@ -410,6 +410,44 @@ public partial class Window : ContainerControl
         return true;
     }
 
+    /// <summary>True while the focused control records keys (a listening HotkeyInput).</summary>
+    internal bool FocusedControlYieldsKeys => _inputRouter?.FocusedControl?.YieldsPreviewChords == true;
+
+    /// <summary>
+    /// The WM_KEYDOWN preview step: app zoom and the preview hooks, skipped while the focused control
+    /// yields. True means the key was claimed and must be swallowed.
+    /// </summary>
+    internal bool OfferKeyDownToPreview(int vk)
+    {
+        if (FocusedControlYieldsKeys)
+            return false;
+        // The guard lets a window with no zoom and neither hook skip the three InputState reads on
+        // every keystroke.
+        if (!AppZoom.Enabled && AppPreviewKeyDown is null && PreviewKeyDown is null)
+            return false;
+        var chord = new KeyChord(vk, InputState.IsKeyDown(0x11), InputState.IsKeyDown(0x10), InputState.IsKeyDown(0x12));
+        return DispatchPreviewChord(chord);
+    }
+
+    /// <summary>
+    /// Hands an Alt-held key (WM_SYSKEYDOWN) to the yielding focused control, and arms the WM_SYSCHAR
+    /// swallow so DefWindowProc neither beeps nor opens the system menu.
+    /// </summary>
+    internal void DeliverYieldedSystemKey(int vk)
+    {
+        _sysCharSwallow.OnKeyDown();
+        _sysCharSwallow.OnKeyDownSwallowed();
+        _inputRouter?.DisarmAlt();
+        _inputRouter?.HandleKeyDown(vk);
+    }
+
+    /// <summary>Ends a recording when the window loses activation; Alt+Tab moves no focus inside the window.</summary>
+    internal void OnDeactivatedForInput()
+    {
+        if (_inputRouter?.FocusedControl is { YieldsPreviewChords: true } recorder)
+            recorder.OnYieldInterrupted();
+    }
+
     /// <summary>True when this WM_SYSCHAR belongs to a chord <see cref="DispatchSystemChord"/> claimed.</summary>
     internal bool SwallowSysChar() => _sysCharSwallow.OnChar();
 
@@ -1386,25 +1424,14 @@ public partial class Window : ContainerControl
                     // App-level shortcut preview (e.g. Ctrl+Shift+P) — fires before the
                     // key is routed to the focused control, so it works even while a
                     // TextBox has focus. A handler returning true swallows the key.
-                    // The guard lets a window with no zoom and neither hook skip the three InputState
-                    // reads on every keystroke.
-                    if (AppZoom.Enabled || AppPreviewKeyDown is not null || PreviewKeyDown is not null)
+                    if (OfferKeyDownToPreview((int)wParam))
                     {
-                        var chord = new KeyChord(
-                            (int)wParam,
-                            InputState.IsKeyDown(0x11),
-                            InputState.IsKeyDown(0x10),
-                            InputState.IsKeyDown(0x12)
-                        );
-                        if (DispatchPreviewChord(chord))
-                        {
-                            // TranslateMessage already queued this keystroke's WM_CHAR before the
-                            // keydown reached us — swallowing the key must swallow that char too,
-                            // or an unmodified printable hotkey ('/') types into the input it
-                            // just focused (observed live in the Settings showcase).
-                            _charSwallow.OnKeyDownSwallowed();
-                            return IntPtr.Zero;
-                        }
+                        // TranslateMessage already queued this keystroke's WM_CHAR before the
+                        // keydown reached us — swallowing the key must swallow that char too,
+                        // or an unmodified printable hotkey ('/') types into the input it
+                        // just focused (observed live in the Settings showcase).
+                        _charSwallow.OnKeyDownSwallowed();
+                        return IntPtr.Zero;
                     }
 
                     // An open menu wins keys over a focused field's native EDIT (e.g. Shift+F10 opened
@@ -1431,6 +1458,11 @@ public partial class Window : ContainerControl
                 }
                 case NativeConstants.WM_SYSKEYDOWN:
                 {
+                    if (FocusedControlYieldsKeys)
+                    {
+                        DeliverYieldedSystemKey((int)wParam);
+                        return IntPtr.Zero;
+                    }
                     int vk = (int)wParam;
                     bool shift = InputState.IsKeyDown(0x10); // VK_SHIFT
                     // Shift+F10 (F10 is a system key) opens the focused control's context menu.
@@ -1457,15 +1489,29 @@ public partial class Window : ContainerControl
                     break;
                 }
                 case NativeConstants.WM_SYSKEYUP:
+                {
+                    if (FocusedControlYieldsKeys)
+                    {
+                        _inputRouter.DisarmAlt();
+                        _inputRouter.HandleKeyUp((int)wParam);
+                        return IntPtr.Zero;
+                    }
                     if (_inputRouter.HandleSystemKeyUp((int)wParam))
                         return IntPtr.Zero;
                     break;
+                }
                 case NativeConstants.WM_SYSCHAR:
                     if (SwallowSysChar())
                         return IntPtr.Zero;
                     break;
                 case NativeConstants.WM_KEYUP:
                 {
+                    if (FocusedControlYieldsKeys)
+                    {
+                        _inputRouter.DisarmAlt();
+                        _inputRouter.HandleKeyUp((int)wParam);
+                        return IntPtr.Zero;
+                    }
                     if (_inputRouter.HandleSystemKeyUp((int)wParam))
                         return IntPtr.Zero;
                     if (_inputRouter.FocusedControl is TextBox tb2 && tb2.NativeEditHandle != IntPtr.Zero)
@@ -2113,7 +2159,10 @@ public partial class Window : ContainerControl
             return;
         _isActive = active;
         if (!active)
+        {
             InputRouter?.DisarmAlt();
+            OnDeactivatedForInput();
+        }
         if (_titleBar is not null)
             _titleBar.WindowActive = active;
         else
