@@ -21,6 +21,20 @@ public class AutomationDialogTests
         Assert.Throws<ArgumentNullException>(() =>
             AutomationDialog.Show(null!, null, DialogButtons.Ok, DialogIcon.None, TestContext.Current.CancellationToken)
         );
+
+    [Fact]
+    public void ShowInput_CancelledToken_ThrowsWithoutShowing()
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        Assert.Throws<OperationCanceledException>(() => AutomationDialog.ShowInput("never shown", "never shown", "x", cts.Token));
+    }
+
+    [Fact]
+    public void ShowInput_NullPrompt_Throws() =>
+        Assert.Throws<ArgumentNullException>(() =>
+            AutomationDialog.ShowInput(null!, null, null, TestContext.Current.CancellationToken)
+        );
 }
 
 // These show real dialogs, each on a message-loop thread of its own, so they are owner-gated with the other
@@ -29,6 +43,7 @@ public class AutomationDialogTests
 public class AutomationDialogDesktopTests
 {
     const uint WM_COMMAND = 0x0111;
+    const int IDOK = 1;
     const int IDYES = 6;
     static readonly TimeSpan Promptly = TimeSpan.FromSeconds(2);
     static readonly TimeSpan Bound = TimeSpan.FromSeconds(10);
@@ -85,6 +100,53 @@ public class AutomationDialogDesktopTests
             var box = WaitForWindow(title);
             box.Post(WM_COMMAND, IDYES);
             Assert.Equal(DialogResult.Yes, await shown.WaitAsync(Bound, TestContext.Current.CancellationToken));
+        }
+        finally
+        {
+            await cts.CancelAsync();
+        }
+    }
+
+    [Fact]
+    public async Task ShowInput_Cancel_ClosesTheOpenDialog()
+    {
+        var title = NewTitle();
+        using var cts = new CancellationTokenSource();
+        var shown = Task.Run(
+            () => AutomationDialog.ShowInput("Closed by cancellation.", title, "unchanged", cts.Token),
+            TestContext.Current.CancellationToken
+        );
+        try
+        {
+            var dialog = WaitForWindow(title);
+            var clock = Stopwatch.StartNew();
+            await cts.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                shown.WaitAsync(Bound, TestContext.Current.CancellationToken)
+            );
+            Assert.True(clock.Elapsed < Promptly, $"the dialog took {clock.ElapsedMilliseconds} ms to close");
+            Assert.False(dialog.IsAlive);
+        }
+        finally
+        {
+            await cts.CancelAsync();
+        }
+    }
+
+    [Fact]
+    public async Task ShowInput_LiveToken_ReturnsTheText()
+    {
+        var title = NewTitle();
+        using var cts = new CancellationTokenSource();
+        var shown = Task.Run(
+            () => AutomationDialog.ShowInput("Accepted by the test.", title, "typed value", cts.Token),
+            TestContext.Current.CancellationToken
+        );
+        try
+        {
+            var dialog = WaitForWindow(title);
+            dialog.Post(WM_COMMAND, IDOK);
+            Assert.Equal("typed value", await shown.WaitAsync(Bound, TestContext.Current.CancellationToken));
         }
         finally
         {

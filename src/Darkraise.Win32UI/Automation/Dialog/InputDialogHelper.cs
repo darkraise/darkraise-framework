@@ -16,7 +16,7 @@ namespace Darkraise.Win32UI.Automation.Dialog;
 ///   <item>Two BUTTON controls provide OK and Cancel.</item>
 /// </list>
 /// The message loop runs on the calling thread, which must be an STA thread.
-/// <see cref="AutomationDialog.ShowInput"/> runs this on a dedicated STA thread.
+/// <c>AutomationDialog.ShowInput</c> runs this on a dedicated STA thread.
 /// </remarks>
 internal static class InputDialogHelper
 {
@@ -176,8 +176,9 @@ internal static class InputDialogHelper
     /// <summary>
     /// Shows the input dialog on the current (STA) thread.
     /// Returns the entered text, or <see langword="null"/> if cancelled.
+    /// Once <paramref name="cancellationToken"/> is cancelled the dialog closes as if Cancel were clicked.
     /// </summary>
-    internal static string? Show(string prompt, string title, string defaultValue)
+    internal static string? Show(string prompt, string title, string defaultValue, CancellationToken cancellationToken)
     {
         _accepted = false;
         _resultValue = null;
@@ -249,12 +250,40 @@ internal static class InputDialogHelper
         UpdateWindow(hWnd);
         SetForegroundWindow(hWnd);
 
+        // The token is polled from this thread's own loop, so the close never races the window across threads.
+        Interop.TimerProc? cancelPoll = null;
+        nuint cancelTimer = 0;
+        if (cancellationToken.CanBeCanceled)
+        {
+            cancelPoll = (_, _, _, _) =>
+            {
+                if (cancellationToken.IsCancellationRequested)
+                    SendMessageW(hWnd, WM_CLOSE, 0, 0);
+            };
+            cancelTimer = Interop.NativeMethods.SetTimer(
+                0,
+                0,
+                AutomationDialog.CancelPollMilliseconds,
+                Marshal.GetFunctionPointerForDelegate(cancelPoll)
+            );
+            if (cancelTimer == 0)
+            {
+                DestroyWindow(hWnd);
+                UnregisterClassW(className, hInstance);
+                throw new InvalidOperationException("SetTimer failed, so the input dialog could not be made cancellable.");
+            }
+        }
+
         // Standard message loop — runs until PostQuitMessage is called.
         while (GetMessageW(out var msg, nint.Zero, 0, 0) > 0)
         {
             TranslateMessage(ref msg);
             DispatchMessageW(ref msg);
         }
+
+        if (cancelTimer != 0)
+            Interop.NativeMethods.KillTimer(0, cancelTimer);
+        GC.KeepAlive(cancelPoll);
 
         UnregisterClassW(className, hInstance);
 

@@ -112,11 +112,35 @@ public static class AutomationDialog
         string? result = null;
         var thread = new Thread(() =>
         {
-            result = InputDialogHelper.Show(prompt, title ?? "Input", defaultValue ?? "");
+            result = InputDialogHelper.Show(prompt, title ?? "Input", defaultValue ?? "", CancellationToken.None);
         });
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         thread.Join();
+        return result;
+    }
+
+    /// <summary>
+    /// Shows a simple input prompt and returns the text entered by the user, or <see langword="null"/> if the user
+    /// cancels or closes the dialog. The dialog closes when <paramref name="cancellationToken"/> is cancelled. Blocks
+    /// the calling thread until the dialog is gone.
+    /// </summary>
+    /// <param name="prompt">The prompt text.</param>
+    /// <param name="title">Caption of the dialog window; null for "Input".</param>
+    /// <param name="defaultValue">Text the input starts with, selected; null for none.</param>
+    /// <param name="cancellationToken">Closes the dialog when cancelled.</param>
+    /// <exception cref="OperationCanceledException">
+    /// The token was cancelled, before the dialog was shown or while it was open.
+    /// </exception>
+    public static string? ShowInput(string prompt, string? title, string? defaultValue, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(prompt);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var result = RunOnDialogThread(() =>
+            InputDialogHelper.Show(prompt, title ?? "Input", defaultValue ?? "", cancellationToken)
+        );
+        cancellationToken.ThrowIfCancellationRequested();
         return result;
     }
 
