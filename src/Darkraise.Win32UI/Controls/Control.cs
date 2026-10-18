@@ -945,6 +945,22 @@ public abstract partial class Control : IDisposable
     }
 
     /// <summary>
+    /// The content box <see cref="OnPaintContent"/> receives, in this control's local coordinates: inside the resting
+    /// border (as <see cref="InflateByBoxInsets"/> reads it) and <see cref="Padding"/>. Hit-testing, pointer mapping and
+    /// child positions read it, so a press lands on what is painted.
+    /// </summary>
+    internal Layout.Rectangle LocalContentBox()
+    {
+        var (left, top, right, bottom) = RestingBorderInsets();
+        return new Layout.Rectangle(
+            left + Padding.Left,
+            top + Padding.Top,
+            Math.Max(0, Width - left - right - Padding.Horizontal),
+            Math.Max(0, Height - top - bottom - Padding.Vertical)
+        );
+    }
+
+    /// <summary>
     /// The border the renderer insets this control's content box by, per edge: the resting style's effective
     /// thickness, consumer overrides included, rounded up as <c>VisualTreeRenderer.ComputeContentArea</c> rounds it.
     /// </summary>

@@ -89,6 +89,32 @@ public class BoxInsetsTests
     }
 
     [Fact]
+    public void TheLocalContentBox_IsTheContentBoxTheRendererPaints()
+    {
+        var ownBorder = new Probe(new BoxStyle { BorderThickness = new BorderThickness(1, 2, 3, 4) })
+        {
+            Padding = new Padding(5, 6, 7, 8),
+            Width = 80,
+            Height = 60,
+        };
+        var consumerBorder = new Probe(new BoxStyle { BorderWidth = 1.5f })
+        {
+            BorderThickness = new BorderThickness(2f),
+            Padding = new Padding(3),
+            Width = 50,
+            Height = 40,
+        };
+
+        VisualTreeRenderer.Render(ownBorder, new RecordingDrawingContext(), ownBorder.Width, ownBorder.Height);
+        VisualTreeRenderer.Render(consumerBorder, new RecordingDrawingContext(), consumerBorder.Width, consumerBorder.Height);
+
+        Assert.Equal(new Rectangle(6, 8, 64, 40), ownBorder.PaintedContent);
+        Assert.Equal(ownBorder.PaintedContent, ownBorder.LocalContentBox());
+        Assert.Equal(new Rectangle(5, 5, 40, 30), consumerBorder.PaintedContent);
+        Assert.Equal(consumerBorder.PaintedContent, consumerBorder.LocalContentBox());
+    }
+
+    [Fact]
     public void RepeatedMeasures_ReuseTheCachedStyle()
     {
         var probe = new Probe(new BoxStyle { BorderWidth = 1f });
