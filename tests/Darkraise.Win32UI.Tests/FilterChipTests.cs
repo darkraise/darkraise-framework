@@ -307,6 +307,32 @@ public class FilterChipTests
     }
 
     [Fact]
+    public void TheSpinnerTicksOnlyWhileBusyAndNotDense()
+    {
+        var window = new Window { Width = 200, Height = 200 };
+        window.SetFrameSchedulerForTest(new Graphics.FrameScheduler(window));
+        var scheduler = window.FrameScheduler!;
+        var chip = new FilterChip
+        {
+            Text = "Images",
+            IsVisualNode = true,
+            OwnerWindow = window,
+        };
+
+        chip.IsBusy = true;
+        Assert.True(scheduler.IsRegisteredContinuousForTest(chip));
+
+        chip.Dense = true;
+        Assert.False(scheduler.IsRegisteredContinuousForTest(chip));
+
+        chip.Dense = false;
+        Assert.True(scheduler.IsRegisteredContinuousForTest(chip));
+
+        chip.IsBusy = false;
+        Assert.False(scheduler.IsRegisteredContinuousForTest(chip));
+    }
+
+    [Fact]
     public void BeginExitSettlesSynchronouslyWithoutAScheduler()
     {
         int settled = 0;
