@@ -216,6 +216,31 @@ public class CommandPaletteTests
         Assert.True(source.Token.IsCancellationRequested);
     }
 
+    [Fact]
+    public void OpeningOverAWindowWithALayoutThrowsAndLeavesThePaletteClosed()
+    {
+        var window = new Window { IsVisualNode = true, Layout = new StackLayout(Orientation.Vertical) };
+        var palette = new CommandPalette { PostToUi = action => action() };
+        palette.Sources.Add(new StaticSource(Items("Save")));
+
+        Assert.Throws<InvalidOperationException>(() => palette.Open(window));
+
+        Assert.False(palette.IsOpen);
+        Assert.Empty(window.Children);
+    }
+
+    [Fact]
+    public void ATornDownOwnerLeavesThePaletteClosedAndReopenable()
+    {
+        var host = Open(Items("Save"));
+
+        host.Window.DisposeContentTree();
+
+        Assert.False(host.Palette.IsOpen);
+        host.Palette.Open(host.Window);
+        Assert.True(host.Palette.IsOpen);
+    }
+
     private static Host OpenScrolledWithStatus()
     {
         var window = new Window { IsVisualNode = true };
