@@ -1621,6 +1621,9 @@ public partial class Window : ContainerControl
             // by WM_DESTROY the window is already going and nothing can call it back.
             UnsubscribeFromAmbientChanges();
             TeardownWindowResources();
+            // A MenuPopup is an unowned WS_POPUP, so the OS does not destroy it with this window, and a popup's leave
+            // animation runs on a WM_TIMER that never fires once the last window's WM_DESTROY has ended the loop.
+            _inputRouter?.CloseOverlaysNow();
             DisposeContentTree();
             // Before NotifyWindowDestroyed: that returns early for a window the shutdown registry
             // never held, which is every dialog.

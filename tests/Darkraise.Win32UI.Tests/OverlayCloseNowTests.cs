@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Tests;
 
 using System;
+using System.Collections.Generic;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Theming;
@@ -29,6 +30,14 @@ public class OverlayCloseNowTests
     }
 
     private static MenuItem Leaf(string text) => new() { Text = text };
+
+    /// <summary>Records the order the window closes its overlays in.</summary>
+    private sealed class RecordingOverlay(string name, List<string> log) : IDismissibleOverlay
+    {
+        public Control? DismissForEscape() => null;
+
+        public void CloseNow() => log.Add(name);
+    }
 
     // ── MenuPopup ──
 
@@ -99,5 +108,39 @@ public class OverlayCloseNowTests
 
         Assert.False(popover.IsOpen);
         Assert.False(router.HandleKeyDown(VkEscape)); // nothing left on the stack for Esc to close
+    }
+
+    // ── Window destruction ──
+
+    [Fact]
+    public void WindowDestroy_ClosesEveryOpenOverlayAtOnce_NewestFirst_AndEmptiesTheEscStack()
+    {
+        var window = NewWindow();
+        var router = Wire(window);
+        var log = new List<string>();
+        router.PushOverlay(new RecordingOverlay("oldest", log));
+
+        int dismissals = 0;
+        var menu = new MenuPopup([Leaf("one")], () => dismissals++) { OwnerWindow = window };
+        var sub = new MenuPopup([Leaf("two")], onDismiss: null);
+        menu.RunShowSequenceForTest();
+        menu.AttachSubmenuForTest(sub);
+
+        var trigger = new Button();
+        trigger.OwnerWindow = window;
+        trigger.IsVisualNode = true;
+        var popover = new Popover { Target = trigger };
+        popover.MarkOpenForTest();
+
+        router.PushOverlay(new RecordingOverlay("newest", log));
+
+        window.HandleMessage(NativeConstants.WM_DESTROY, IntPtr.Zero, IntPtr.Zero);
+
+        Assert.Equal(["newest", "oldest"], log);
+        Assert.True(menu.IsDisposed);
+        Assert.True(sub.IsDisposed);
+        Assert.Equal(0, dismissals);
+        Assert.False(popover.IsOpen);
+        Assert.False(router.HandleKeyDown(VkEscape));
     }
 }
