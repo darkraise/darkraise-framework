@@ -50,6 +50,7 @@ public sealed class EmptyState : Panel, IFrameTickable
     private bool _animating;
     private float _elapsedMs;
 
+    /// <summary>Creates an empty state that stacks its glyph, title, description and actions in the centre.</summary>
     public EmptyState()
     {
         Layout = new StackLayout(Orientation.Vertical, Tokens.SpacingSm)
@@ -138,6 +139,8 @@ public sealed class EmptyState : Panel, IFrameTickable
 
     internal void TickForTest(float deltaMs) => Tick(deltaMs);
 
+    /// <summary>Arranges the stack and, the first time it is arranged, starts the fade-in.</summary>
+    /// <param name="bounds">The rectangle the control fills.</param>
     public override void ArrangeOverride(Rectangle bounds)
     {
         base.ArrangeOverride(bounds);
