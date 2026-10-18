@@ -27,7 +27,7 @@ internal sealed class PresetThumbnailTile : Control
     protected override bool ActivatesOnEnter => true;
     protected override bool ActivatesOnSpace => true;
 
-    /// <summary>Raised on a right-button release over the tile.</summary>
+    /// <summary>Raised on a right-button release that lands on the tile.</summary>
     public event Action? RightClicked;
 
     public string Caption
@@ -63,6 +63,8 @@ internal sealed class PresetThumbnailTile : Control
 
     internal void RightClickForTest() => OnMouseUp(MouseButton.Right, 0, 0);
 
+    internal void RightReleaseOutsideForTest() => MouseUpForTest(MouseButton.Right, 0, 0, landedOutside: true);
+
     internal void EnterForTest() => OnMouseEnter();
 
     internal void LeaveForTest() => OnMouseLeave();
@@ -70,7 +72,7 @@ internal sealed class PresetThumbnailTile : Control
     protected override void OnMouseUp(MouseButton button, int x, int y)
     {
         base.OnMouseUp(button, x, y);
-        if (button == MouseButton.Right)
+        if (button == MouseButton.Right && !ReleaseLandedOutside)
             RightClicked?.Invoke();
     }
 
