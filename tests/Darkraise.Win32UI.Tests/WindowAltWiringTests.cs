@@ -17,6 +17,17 @@ public class WindowAltWiringTests
     private const long AltUp = 0xC0380001L;
     private static readonly IntPtr VkMenu = (IntPtr)0x12;
 
+    private sealed class Recorder : Control
+    {
+        public readonly List<int> KeyUps = [];
+
+        public Recorder() => Focusable = true;
+
+        internal override bool YieldsPreviewChords => true;
+
+        protected internal override void OnKeyUp(int keyCode) => KeyUps.Add(keyCode);
+    }
+
     private static (Window Window, InputRouter Router) Wire()
     {
         var window = new Window { Width = 800, Height = 600 };
@@ -100,5 +111,25 @@ public class WindowAltWiringTests
         Assert.Equal(IntPtr.Zero, result);
         Assert.True(router.IsAltArmedForTest);
         Assert.False(router.IsMenuBarActive);
+    }
+
+    [Theory]
+    [InlineData(NativeConstants.WM_SYSKEYUP)]
+    [InlineData(NativeConstants.WM_KEYUP)]
+    public void ARecordingControlTakesTheAltRelease_AndTheMenuBarStaysShut(uint message)
+    {
+        var (window, router) = Wire();
+        var recorder = new Recorder();
+        window.Add(recorder);
+        router.SetFocus(recorder);
+        router.HandleSystemKeyDown(0x12, isRepeat: false, ctrlHeld: false);
+        Assert.True(router.IsAltArmedForTest);
+
+        var result = window.HandleMessageForTest(message, VkMenu, unchecked((nint)AltUp));
+
+        Assert.Equal(IntPtr.Zero, result);
+        Assert.False(router.IsAltArmedForTest);
+        Assert.False(router.IsMenuBarActive);
+        Assert.Equal([0x12], recorder.KeyUps);
     }
 }

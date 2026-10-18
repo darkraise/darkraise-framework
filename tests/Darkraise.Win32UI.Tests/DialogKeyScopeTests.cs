@@ -2,6 +2,7 @@ namespace Darkraise.Win32UI.Tests;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>
@@ -34,12 +35,13 @@ public class DialogKeyScopeTests
 
     private sealed class ProbeWindow : Window
     {
+        public bool ShouldHandle;
         public readonly List<int> Keys = [];
 
         protected internal override bool OnKeyDown(int keyCode)
         {
             Keys.Add(keyCode);
-            return false;
+            return ShouldHandle;
         }
     }
 
@@ -65,13 +67,16 @@ public class DialogKeyScopeTests
     }
 
     [Theory]
-    [InlineData(VkReturn)]
-    [InlineData(VkEscape)]
-    public void WithNothingFocused_TheKeyReachesTheWindow(int key)
+    [InlineData(VkReturn, false)]
+    [InlineData(VkEscape, false)]
+    [InlineData(VkReturn, true)]
+    [InlineData(VkEscape, true)]
+    public void WithNothingFocused_TheKeyReachesTheWindow(int key, bool windowClaims)
     {
         var (window, router) = Wire();
+        window.ShouldHandle = windowClaims;
 
-        router.HandleKeyDown(key);
+        Assert.Equal(windowClaims, router.HandleKeyDown(key));
 
         Assert.Equal(new[] { key }, window.Keys);
     }
@@ -84,6 +89,21 @@ public class DialogKeyScopeTests
         Assert.False(router.HandleKeyDown(VkA));
 
         Assert.Empty(window.Keys);
+    }
+
+    private static (Drawer Drawer, KeyProbe Inner) OpenDrawer(ProbeWindow window, InputRouter router, bool dismissible)
+    {
+        var inner = new KeyProbe();
+        var drawer = new Drawer { Dismissible = dismissible };
+        drawer.OwnerWindow = window;
+        drawer.IsVisualNode = true;
+        window.IsVisualNode = true;
+        drawer.Content = inner;
+        window.Add(drawer);
+        drawer.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        drawer.IsOpen = true; // pushes the drawer as the focus scope; no frame scheduler, so it opens at once
+        router.SetFocus(inner);
+        return (drawer, inner);
     }
 
     [Theory]
@@ -203,5 +223,43 @@ public class DialogKeyScopeTests
         Assert.True(router.HandleEnter(inner));
 
         Assert.Equal(new[] { VkReturn }, scope.Keys);
+    }
+
+    [Fact]
+    public void InsideAnOpenDrawer_AnUnclaimedEnterStopsAtTheDrawer()
+    {
+        var (window, router) = Wire();
+        var (drawer, inner) = OpenDrawer(window, router, dismissible: true);
+
+        Assert.False(router.HandleKeyDown(VkReturn));
+
+        Assert.Equal(new[] { VkReturn }, inner.Keys);
+        Assert.Empty(window.Keys);
+        Assert.True(drawer.IsOpen);
+    }
+
+    [Fact]
+    public void InsideAnOpenDrawer_EscapeClosesIt_AndNeverReachesTheWindow()
+    {
+        var (window, router) = Wire();
+        var (drawer, inner) = OpenDrawer(window, router, dismissible: true);
+
+        Assert.True(router.HandleKeyDown(VkEscape));
+
+        Assert.Equal(new[] { VkEscape }, inner.Keys);
+        Assert.False(drawer.IsOpen);
+        Assert.Empty(window.Keys);
+    }
+
+    [Fact]
+    public void InsideANonDismissibleDrawer_EscapeStopsAtTheDrawer()
+    {
+        var (window, router) = Wire();
+        var (drawer, _) = OpenDrawer(window, router, dismissible: false);
+
+        Assert.False(router.HandleKeyDown(VkEscape));
+
+        Assert.True(drawer.IsOpen);
+        Assert.Empty(window.Keys);
     }
 }
