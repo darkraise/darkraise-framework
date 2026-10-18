@@ -77,7 +77,9 @@ public sealed class GitRemoteOperationsTests : IDisposable
     {
         var (local, layout) = await CloneAsync();
         await _environment.GitAsync(Seed, "push", "-q", "origin", "main:refs/heads/doomed");
-        await GitRemoteOperations.FetchAsync(_environment.Runner, layout, new FetchRequest { Remote = "origin" });
+        var setup = await GitRemoteOperations.FetchAsync(_environment.Runner, layout, new FetchRequest { Remote = "origin" });
+        Assert.True(setup.Success, setup.Run.StandardError);
+        Assert.Contains("refs/remotes/origin/doomed", await _environment.GitAsync(local, "for-each-ref", "--format=%(refname)"));
         await _environment.GitAsync(Seed, "push", "-q", "origin", "--delete", "doomed");
         await _environment.GitAsync(Seed, "tag", "-a", "v1", "-m", "release");
         await _environment.GitAsync(Seed, "push", "-q", "origin", "v1");
@@ -226,7 +228,8 @@ public sealed class GitRemoteOperationsTests : IDisposable
     {
         var (local, layout) = await CloneAsync();
         await _environment.CommitFileAsync(local, "mine.txt", "mine\n", "mine");
-        await GitRemoteOperations.PushAsync(_environment.Runner, layout, new PushRequest("origin", "main"));
+        var setup = await GitRemoteOperations.PushAsync(_environment.Runner, layout, new PushRequest("origin", "main"));
+        Assert.True(setup.Success, setup.Run.StandardError);
         await _environment.GitAsync(local, "commit", "-q", "--amend", "-m", "mine, reworded");
 
         var plain = await GitRemoteOperations.PushAsync(_environment.Runner, layout, new PushRequest("origin", "main"));
@@ -248,7 +251,8 @@ public sealed class GitRemoteOperationsTests : IDisposable
     {
         var (local, layout) = await CloneAsync();
         await _environment.CommitFileAsync(local, "mine.txt", "mine\n", "mine");
-        await GitRemoteOperations.PushAsync(_environment.Runner, layout, new PushRequest("origin", "main"));
+        var setup = await GitRemoteOperations.PushAsync(_environment.Runner, layout, new PushRequest("origin", "main"));
+        Assert.True(setup.Success, setup.Run.StandardError);
         await _environment.GitAsync(Seed, "pull", "-q", "--ff-only", "origin", "main");
         await PushFromSeedAsync("theirs.txt", "theirs\n", "theirs");
         await _environment.GitAsync(local, "commit", "-q", "--amend", "-m", "mine, reworded");
@@ -259,7 +263,8 @@ public sealed class GitRemoteOperationsTests : IDisposable
             layout,
             new PushRequest("origin", "main") { ForceWithLease = true }
         );
-        await GitRemoteOperations.FetchAsync(_environment.Runner, layout, new FetchRequest { Remote = "origin" });
+        var fetch = await GitRemoteOperations.FetchAsync(_environment.Runner, layout, new FetchRequest { Remote = "origin" });
+        Assert.True(fetch.Success, fetch.Run.StandardError);
         var fetched = await GitRemoteOperations.PushAsync(
             _environment.Runner,
             layout,
