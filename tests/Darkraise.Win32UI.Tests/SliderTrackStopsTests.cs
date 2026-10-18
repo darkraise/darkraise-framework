@@ -77,6 +77,35 @@ public class SliderTrackStopsTests
         Assert.Equal(4f, track.W);
     }
 
+    [Theory]
+    [InlineData(Orientation.Horizontal)]
+    [InlineData(Orientation.Vertical)]
+    public void AStopsTrackIsRingedByAOnePixelBorderSubtleHairline_JustOutsideIt(Orientation orientation)
+    {
+        var slider = new Slider { Orientation = orientation, TrackStops = Temperature };
+        var area = orientation == Orientation.Horizontal ? Area : new Rectangle(0, 0, 32, 220);
+
+        var ctx = Paint(slider, area);
+
+        var track = Assert.Single(ctx.Gradients);
+        var ring = Assert.Single(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Color == ThemeManager.Current.BorderSubtle);
+        Assert.Equal(1f, ring.Thickness);
+        Assert.Equal(track.X - 1f, ring.X);
+        Assert.Equal(track.Y - 1f, ring.Y);
+        Assert.Equal(track.W + 2f, ring.W);
+        Assert.Equal(track.H + 2f, ring.H);
+        Assert.Equal(3f, ring.Radius); // the 4 px track's 2 px pill radius, one pixel further out
+        Assert.True(ring.Sequence > track.Sequence, "the ring is drawn over the gradient's edge");
+    }
+
+    [Fact]
+    public void APlainTrackHasNoHairline()
+    {
+        var ctx = Paint(new Slider { Value = 40 }, Area);
+
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Color == ThemeManager.Current.BorderSubtle);
+    }
+
     [Fact]
     public void TheOriginNotchMarksTheOrigin_OnePixelWideAndTenTall()
     {

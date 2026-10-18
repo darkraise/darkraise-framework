@@ -538,6 +538,7 @@ public class Slider : Control
                 new CornerRadius(trackRadius),
                 new LinearGradient((0f, 0.5f), (1f, 0.5f), stops)
             );
+            PaintStopsHairline(ctx, trackLeft, trackY, trackWidth, TrackHeight, trackRadius);
         }
         else
         {
@@ -611,6 +612,7 @@ public class Slider : Control
                 new CornerRadius(trackRadius),
                 new LinearGradient((0.5f, 1f), (0.5f, 0f), stops)
             );
+            PaintStopsHairline(ctx, trackX, trackTop, TrackHeight, trackLength, trackRadius);
         }
         else
         {
@@ -657,6 +659,12 @@ public class Slider : Control
 
         PaintThumb(ctx, thumbCenterX, thumbCenterY, ThumbColors());
     }
+
+    // The rail needs no border because its host-step fill always clears 3:1 against the host. A ramp may end on the
+    // host's own colour (white on a light surface), so a stops track is ringed instead. DrawRoundedRect strokes inside
+    // its bounds, so the bounds grow by one pixel to put the ring just outside the gradient.
+    private static void PaintStopsHairline(IDrawingContext ctx, float x, float y, float w, float h, float radius) =>
+        ctx.DrawRoundedRect(x - 1f, y - 1f, w + 2f, h + 2f, radius + 1f, Tokens.BorderSubtle, 1f);
 
     /// <summary>range-pickers.md States table (DR-9 absorbed): thumb stroke is <c>Border</c> in every
     /// interactive state and drops to <c>BorderSubtle</c> only when disabled — fill itself is left to

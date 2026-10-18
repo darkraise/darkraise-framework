@@ -29,6 +29,11 @@ options) or `ComboBox`.
   the control bounds.
 - **Fill** — from the minimum end to the thumb center, `Primary.Base`, rounded on the range-start end only; the thumb
   covers the seam at the other end.
+- **Stops track (optional)** — `TrackStops` paints the track as one gradient through its stops, in place of the rail
+  and the fill, for a scale whose colours carry the meaning (temperature, tint, a tone ramp). The rail needs no border
+  because its host-step fill always clears 3:1 against the host; a ramp can end on the host's own colour (white on a
+  light surface, a pale neutral stop such as E5E5E5), which loses that guarantee. So a stops track, and only a stops
+  track, is ringed by a 1px `BorderSubtle` hairline just outside its edge.
 - **Thumb** — a 16px circle, fill `Primary.Base`, 1px `Border` stroke to cut it out from the fill behind it. The thumb
   center maps linearly from `Min..Max` onto the rail span.
 - **Ticks (optional)** — 1×4px marks in `Border`, placed `SpacingXs` below the rail (right of the rail when vertical)
