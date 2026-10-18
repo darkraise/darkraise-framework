@@ -254,6 +254,18 @@ public class TemplateMatcherTests
     }
 
     [Fact]
+    public void PreCancelled_WithATemplateLargerThanTheHaystack_Throws()
+    {
+        var cancelled = new CancellationToken(canceled: true);
+        var haystack = TestImages.Solid(1, 1, TestImages.Argb(255, 10, 20, 30));
+        var template = TestImages.Solid(2, 2, TestImages.Argb(255, 10, 20, 30));
+        Assert.ThrowsAny<OperationCanceledException>(() => TemplateMatcher.Match(haystack, template, 0.95, cancelled));
+        Assert.ThrowsAny<OperationCanceledException>(() => TemplateMatcher.MatchAll(haystack, template, 0.95, cancelled));
+        Assert.ThrowsAny<OperationCanceledException>(() => ImageFinder.Match(haystack, template, 0.95, cancelled));
+        Assert.ThrowsAny<OperationCanceledException>(() => ImageFinder.MatchAll(haystack, template, 0.95, cancelled));
+    }
+
+    [Fact]
     public void ScoreAt_IsOneMinusTheMeanChannelDifference()
     {
         var haystack = new ImageData([0xFF800000], 1, 1);
