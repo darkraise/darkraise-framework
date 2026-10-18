@@ -1,0 +1,148 @@
+namespace Darkraise.Win32UI.Tests;
+
+using System.Linq;
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+[Collection("ThemeManager")]
+public class BreadcrumbTests
+{
+    public BreadcrumbTests() => ThemeManager.Initialize();
+
+    private static Breadcrumb Trail(int count)
+    {
+        var items = Enumerable.Range(0, count).Select(i => new BreadcrumbItem($"Level {i}", Tag: i)).ToList();
+        return new Breadcrumb { Items = items };
+    }
+
+    [Fact]
+    public void WideEnoughShowsEveryItem()
+    {
+        var crumb = Trail(5);
+
+        var slots = crumb.SlotsForTest(4000);
+
+        Assert.Equal([0, 1, 2, 3, 4], slots.Select(s => s.ItemIndex));
+    }
+
+    [Fact]
+    public void NarrowKeepsTheRootTheEllipsisAndTheCurrentItem()
+    {
+        var crumb = Trail(5);
+
+        var slots = crumb.SlotsForTest(1);
+
+        Assert.Equal([0, -1, 4], slots.Select(s => s.ItemIndex));
+    }
+
+    [Fact]
+    public void OverflowMenuListsExactlyTheHiddenItemsInOrder()
+    {
+        var crumb = Trail(5);
+        crumb.ArrangeOverride(new Rectangle(0, 0, 1, 32));
+        int ellipsis = crumb.SlotsForTest(1).ToList().FindIndex(s => s.ItemIndex == -1);
+
+        crumb.ActivateSlotForTest(ellipsis);
+
+        var menu = crumb.OverflowMenuForTest!;
+        Assert.True(menu.IsOpen);
+        Assert.Equal(["Level 1", "Level 2", "Level 3"], menu.ItemsForTest.Select(i => i.Text));
+    }
+
+    [Fact]
+    public void ClickingASegmentRaisesItsItem()
+    {
+        BreadcrumbItem? clicked = null;
+        var crumb = Trail(3);
+        crumb.ItemClicked += item => clicked = item;
+        crumb.ArrangeOverride(new Rectangle(0, 0, 4000, 32));
+
+        crumb.ActivateSlotForTest(1);
+
+        Assert.Equal(1, clicked?.Tag);
+    }
+
+    [Fact]
+    public void TheCurrentItemRaisesNothing()
+    {
+        int clicked = 0;
+        var crumb = Trail(3);
+        crumb.ItemClicked += _ => clicked++;
+        crumb.ArrangeOverride(new Rectangle(0, 0, 4000, 32));
+
+        crumb.ActivateSlotForTest(2);
+
+        Assert.Equal(0, clicked);
+    }
+
+    [Fact]
+    public void LongLabelsAreMiddleTruncated()
+    {
+        var crumb = new Breadcrumb { Items = [new BreadcrumbItem(new string('W', 80)), new BreadcrumbItem("End")] };
+
+        var label = crumb.SlotsForTest(4000)[0].Display;
+
+        Assert.Contains("…", label);
+        Assert.True(Graphics.ThemeRenderer.MeasureText(label, ThemeManager.Current.FontSizeMd).Width <= Breadcrumb.MaxLabelWidth);
+    }
+
+    [Fact]
+    public void TruncateMiddleKeepsBothEnds()
+    {
+        string result = Breadcrumb.TruncateMiddle("abcdefghij", 55, s => s.Length * 10);
+
+        Assert.Equal("ab…ij", result);
+    }
+
+    [Fact]
+    public void ArrowsMoveFocusBetweenClickableSegments()
+    {
+        var crumb = Trail(4);
+        crumb.ArrangeOverride(new Rectangle(0, 0, 4000, 32));
+        crumb.OnGotFocus();
+
+        Assert.Equal(2, crumb.FocusedSlotForTest);
+        crumb.OnKeyDown(VirtualKeys.Left);
+        Assert.Equal(1, crumb.FocusedSlotForTest);
+        crumb.OnKeyDown(VirtualKeys.Home);
+        Assert.Equal(0, crumb.FocusedSlotForTest);
+        crumb.OnKeyDown(VirtualKeys.End);
+        Assert.Equal(2, crumb.FocusedSlotForTest);
+        crumb.OnKeyDown(VirtualKeys.Right);
+        Assert.Equal(2, crumb.FocusedSlotForTest);
+    }
+
+    [Fact]
+    public void EnterActivatesTheFocusedSegment()
+    {
+        BreadcrumbItem? clicked = null;
+        var crumb = Trail(3);
+        crumb.ItemClicked += item => clicked = item;
+        crumb.ArrangeOverride(new Rectangle(0, 0, 4000, 32));
+        crumb.OnGotFocus();
+
+        crumb.OnKeyDown(VirtualKeys.Return);
+
+        Assert.Equal(1, clicked?.Tag);
+    }
+
+    [Fact]
+    public void EmptyItemsMeasureToNothing()
+    {
+        var crumb = new Breadcrumb();
+
+        Assert.Equal(0, crumb.Measure(new Size(400, 100)).Width);
+    }
+
+    [Fact]
+    public void SmallIsShorterThanMedium()
+    {
+        var medium = Trail(2).Measure(new Size(4000, 100));
+        var small = new Breadcrumb { Items = Trail(2).Items, Size = BreadcrumbSize.Sm }.Measure(new Size(4000, 100));
+
+        Assert.Equal(ThemeManager.Current.Cell, medium.Height);
+        Assert.Equal(ThemeManager.Current.CellSm, small.Height);
+    }
+}
