@@ -1,0 +1,170 @@
+using Darkraise.Git.Layout;
+using Darkraise.Git.Watching;
+
+namespace Darkraise.Tests.Git;
+
+public sealed class RepositoryChangeClassifierTests
+{
+    private static readonly RepositoryLayout Normal = new(
+        @"C:\repo",
+        @"C:\repo\.git",
+        @"C:\repo\.git",
+        IsBare: false,
+        IsLinkedWorktree: false,
+        IsSubmodule: false,
+        ObjectFormat.Sha1,
+        RefStorage.Files
+    );
+
+    private static readonly RepositoryLayout Linked = new(
+        @"C:\wt",
+        @"C:\repo\.git\worktrees\wt",
+        @"C:\repo\.git",
+        IsBare: false,
+        IsLinkedWorktree: true,
+        IsSubmodule: false,
+        ObjectFormat.Sha1,
+        RefStorage.Files
+    );
+
+    private static readonly RepositoryLayout Submodule = new(
+        @"C:\super\mod",
+        @"C:\super\.git\modules\mod",
+        @"C:\super\.git\modules\mod",
+        IsBare: false,
+        IsLinkedWorktree: false,
+        IsSubmodule: true,
+        ObjectFormat.Sha1,
+        RefStorage.Files
+    );
+
+    private static readonly RepositoryLayout Bare = new(
+        null,
+        @"C:\bare.git",
+        @"C:\bare.git",
+        IsBare: true,
+        IsLinkedWorktree: false,
+        IsSubmodule: false,
+        ObjectFormat.Sha1,
+        RefStorage.Files
+    );
+
+    [Theory]
+    [InlineData(@"C:\repo\src\a.cs", RepositoryChangeKind.WorkingTree)]
+    [InlineData(@"C:\repo\yarn.lock", RepositoryChangeKind.WorkingTree)]
+    [InlineData(@"C:\repo\.vs\state.json", RepositoryChangeKind.None)]
+    [InlineData(@"C:\repo\src\.vs\x", RepositoryChangeKind.None)]
+    [InlineData(@"C:\repo\.git", RepositoryChangeKind.None)]
+    [InlineData(@"C:\repo\.git\HEAD", RepositoryChangeKind.Head)]
+    [InlineData(@"C:\repo\.git\HEAD.lock", RepositoryChangeKind.None)]
+    [InlineData(@"C:\repo\.git\index", RepositoryChangeKind.Index)]
+    [InlineData(@"C:\repo\.git\index.lock", RepositoryChangeKind.None)]
+    [InlineData(@"C:\repo\.git\config", RepositoryChangeKind.Config)]
+    [InlineData(@"C:\repo\.git\refs\heads\main", RepositoryChangeKind.Refs)]
+    [InlineData(@"C:\repo\.git\refs\heads\main.lock", RepositoryChangeKind.None)]
+    [InlineData(@"C:\repo\.git\packed-refs", RepositoryChangeKind.Refs)]
+    [InlineData(@"C:\repo\.git\logs\HEAD", RepositoryChangeKind.Refs)]
+    [InlineData(@"C:\repo\.git\FETCH_HEAD", RepositoryChangeKind.Refs)]
+    [InlineData(@"C:\repo\.git\MERGE_HEAD", RepositoryChangeKind.OperationState)]
+    [InlineData(@"C:\repo\.git\rebase-merge\msgnum", RepositoryChangeKind.OperationState)]
+    [InlineData(@"C:\repo\.git\sequencer\todo", RepositoryChangeKind.OperationState)]
+    [InlineData(@"C:\repo\.git\BISECT_LOG", RepositoryChangeKind.OperationState)]
+    [InlineData(@"C:\repo\.git\objects\pack\pack-1.pack", RepositoryChangeKind.Objects)]
+    [InlineData(@"C:\repo\.git\objects\ab\cdef", RepositoryChangeKind.Objects)]
+    [InlineData(@"C:\repo\.git\objects\pack\tmp_pack_1", RepositoryChangeKind.None)]
+    [InlineData(@"C:\repo\.git\lfs\objects\ab\cd", RepositoryChangeKind.None)]
+    [InlineData(@"C:\repo\.git\fsmonitor--daemon\cookies\1", RepositoryChangeKind.None)]
+    [InlineData(@"C:\repo\.git\modules\lib\HEAD", RepositoryChangeKind.WorkingTree)]
+    [InlineData(@"C:\repo\.git\info\exclude", RepositoryChangeKind.WorkingTree)]
+    [InlineData(@"C:\repo\.git\worktrees\other\HEAD", RepositoryChangeKind.Refs)]
+    [InlineData(@"C:\repo\.git\worktrees\other\locked", RepositoryChangeKind.Refs)]
+    [InlineData(@"C:\repo\.git\worktrees\other\gitdir", RepositoryChangeKind.Refs)]
+    [InlineData(@"C:\repo\.git\worktrees\other", RepositoryChangeKind.Refs)]
+    [InlineData(@"C:\repo\.git\worktrees\other\index", RepositoryChangeKind.None)]
+    [InlineData(@"C:\repo\.git\worktrees\other\logs\HEAD", RepositoryChangeKind.None)]
+    [InlineData(@"C:\repo\.git\COMMIT_EDITMSG", RepositoryChangeKind.None)]
+    [InlineData(@"C:\elsewhere\file.txt", RepositoryChangeKind.None)]
+    [InlineData("c:/repo/.git/head", RepositoryChangeKind.Head)]
+    public void Paths_in_an_ordinary_repository_are_classified(string path, RepositoryChangeKind expected)
+    {
+        Assert.Equal(expected, RepositoryChangeClassifier.Classify(Normal, path));
+    }
+
+    [Theory]
+    [InlineData(@"C:\wt\a.txt", RepositoryChangeKind.WorkingTree)]
+    [InlineData(@"C:\wt\.git", RepositoryChangeKind.None)]
+    [InlineData(@"C:\repo\.git\worktrees\wt\HEAD", RepositoryChangeKind.Head)]
+    [InlineData(@"C:\repo\.git\worktrees\wt\index", RepositoryChangeKind.Index)]
+    [InlineData(@"C:\repo\.git\worktrees\wt\MERGE_HEAD", RepositoryChangeKind.OperationState)]
+    [InlineData(@"C:\repo\.git\refs\heads\main", RepositoryChangeKind.Refs)]
+    [InlineData(@"C:\repo\.git\HEAD", RepositoryChangeKind.Refs)]
+    [InlineData(@"C:\repo\.git\index", RepositoryChangeKind.None)]
+    [InlineData(@"C:\repo\.git\MERGE_HEAD", RepositoryChangeKind.None)]
+    [InlineData(@"C:\repo\.git\config", RepositoryChangeKind.Config)]
+    [InlineData(@"C:\repo\.git\objects\pack\pack-1.idx", RepositoryChangeKind.Objects)]
+    [InlineData(@"C:\repo\.git\worktrees\other\HEAD", RepositoryChangeKind.Refs)]
+    [InlineData(@"C:\repo\.git\worktrees\other\locked", RepositoryChangeKind.Refs)]
+    [InlineData(@"C:\repo\src\a.txt", RepositoryChangeKind.None)]
+    public void Paths_seen_from_a_linked_worktree_are_classified(string path, RepositoryChangeKind expected)
+    {
+        Assert.Equal(expected, RepositoryChangeClassifier.Classify(Linked, path));
+    }
+
+    [Theory]
+    [InlineData(@"C:\super\mod\x.txt", RepositoryChangeKind.WorkingTree)]
+    [InlineData(@"C:\super\mod\.git", RepositoryChangeKind.None)]
+    [InlineData(@"C:\super\.git\modules\mod\HEAD", RepositoryChangeKind.Head)]
+    [InlineData(@"C:\super\.git\modules\mod\refs\heads\main", RepositoryChangeKind.Refs)]
+    [InlineData(@"C:\super\app.txt", RepositoryChangeKind.None)]
+    public void Paths_of_a_submodule_are_classified(string path, RepositoryChangeKind expected)
+    {
+        Assert.Equal(expected, RepositoryChangeClassifier.Classify(Submodule, path));
+    }
+
+    [Fact]
+    public void Watch_roots_cover_the_work_tree_and_any_git_dir_outside_it()
+    {
+        Assert.Equal(new[] { @"C:\repo" }, RepositoryChangeClassifier.WatchRoots(Normal));
+        Assert.Equal(new[] { @"C:\wt", @"C:\repo\.git" }, RepositoryChangeClassifier.WatchRoots(Linked));
+        Assert.Equal(new[] { @"C:\super\mod", @"C:\super\.git\modules\mod" }, RepositoryChangeClassifier.WatchRoots(Submodule));
+        Assert.Equal(new[] { @"C:\bare.git" }, RepositoryChangeClassifier.WatchRoots(Bare));
+    }
+
+    [Theory]
+    [InlineData(@"\\server\share\repo", true)]
+    [InlineData(@"\\wsl$\Ubuntu\home\me\repo", true)]
+    [InlineData(@"\\wsl.localhost\Ubuntu\home\me\repo", true)]
+    [InlineData(@"\\?\UNC\server\share\repo", true)]
+    [InlineData(@"\\?\C:\repo", false)]
+    [InlineData(@"C:\repo", false)]
+    public void Network_paths_need_polling(string path, bool expected)
+    {
+        Assert.Equal(expected, RepositoryChangeClassifier.IsNetworkPath(path));
+    }
+
+    [Fact]
+    public void A_mapped_network_drive_needs_polling_and_a_local_drive_does_not()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "drive letters and mapped drives exist only on Windows");
+        DriveType Fake(string root) => root.StartsWith('Z') ? DriveType.Network : DriveType.Fixed;
+
+        Assert.True(RepositoryChangeClassifier.IsNetworkPath(@"Z:\repo", Fake));
+        Assert.True(RepositoryChangeClassifier.IsNetworkPath(@"\\?\Z:\repo", Fake));
+        Assert.False(RepositoryChangeClassifier.IsNetworkPath(@"C:\repo", Fake));
+        Assert.False(RepositoryChangeClassifier.IsNetworkPath(@"C:\repo"));
+    }
+
+    [Fact]
+    public void A_layout_with_any_network_root_needs_polling()
+    {
+        var onShare = Normal with
+        {
+            WorkTree = @"\\server\share\repo",
+            GitDir = @"\\server\share\repo\.git",
+            CommonDir = @"\\server\share\repo\.git",
+        };
+
+        Assert.True(RepositoryChangeClassifier.RequiresPolling(onShare));
+        Assert.False(RepositoryChangeClassifier.RequiresPolling(Normal));
+    }
+}

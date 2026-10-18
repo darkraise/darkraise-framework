@@ -1,0 +1,196 @@
+using Darkraise.Git.Layout;
+
+namespace Darkraise.Git.Watching;
+
+// Maps a changed path to the repository state it invalidates (spec 6.1 watcher rules).
+internal static class RepositoryChangeClassifier
+{
+    internal static RepositoryChangeKind Classify(RepositoryLayout layout, string fullPath)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        ArgumentNullException.ThrowIfNull(fullPath);
+
+        var path = Normalize(fullPath);
+        if (TryRelative(path, layout.GitDir, out var gitRelative))
+            return ClassifyGitDir(gitRelative);
+        if (TryRelative(path, layout.CommonDir, out var commonRelative))
+            return ClassifyCommonDir(commonRelative);
+        if (layout.WorkTree is { } workTree && TryRelative(path, workTree, out var workRelative))
+            return ClassifyWorkTree(workRelative);
+        return RepositoryChangeKind.None;
+    }
+
+    // The work tree, the git dir and the common dir, minus any that another one already contains: one root
+    // for an ordinary repository, two for a linked worktree or a submodule (whose git dir lies elsewhere).
+    internal static IReadOnlyList<string> WatchRoots(RepositoryLayout layout)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+
+        var roots = new List<string>(3);
+        foreach (var candidate in new[] { layout.WorkTree, layout.CommonDir, layout.GitDir })
+        {
+            if (candidate is null)
+                continue;
+            // Roots keep the platform's own separators, because FileSystemWatcher needs a real path off Windows;
+            // only the containment checks compare normalized forms.
+            var root = Path.TrimEndingDirectorySeparator(candidate);
+            if (roots.Any(existing => TryRelative(Normalize(root), existing, out _)))
+                continue;
+            roots.RemoveAll(existing => TryRelative(Normalize(existing), root, out _));
+            roots.Add(root);
+        }
+        return roots;
+    }
+
+    // FileSystemWatcher is unreliable on UNC shares, \\wsl$ and mapped network drives.
+    internal static bool RequiresPolling(RepositoryLayout layout) => WatchRoots(layout).Any(root => IsNetworkPath(root));
+
+    internal static bool IsNetworkPath(string path, Func<string, DriveType>? driveType = null)
+    {
+        if (path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (path.StartsWith(@"\\?\", StringComparison.Ordinal) || path.StartsWith(@"\\.\", StringComparison.Ordinal))
+            return IsNetworkPath(path[4..], driveType);
+        if (path.StartsWith(@"\\", StringComparison.Ordinal))
+            return true;
+
+        var root = Path.GetPathRoot(path);
+        if (string.IsNullOrEmpty(root))
+            return false;
+        try
+        {
+            return (driveType ?? DriveTypeOf)(root) == DriveType.Network;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    private static DriveType DriveTypeOf(string root) => new DriveInfo(root).DriveType;
+
+    private static RepositoryChangeKind ClassifyGitDir(string relative)
+    {
+        if (relative.Length == 0 || IsIgnoredInGitDir(relative))
+            return RepositoryChangeKind.None;
+
+        var slash = relative.IndexOf('/');
+        var top = slash < 0 ? relative : relative[..slash];
+        if (relative.Equals("HEAD", StringComparison.OrdinalIgnoreCase))
+            return RepositoryChangeKind.Head;
+        if (
+            relative.Equals("index", StringComparison.OrdinalIgnoreCase)
+            || relative.StartsWith("sharedindex.", StringComparison.OrdinalIgnoreCase)
+        )
+            return RepositoryChangeKind.Index;
+        if (
+            relative.Equals("config", StringComparison.OrdinalIgnoreCase)
+            || relative.Equals("config.worktree", StringComparison.OrdinalIgnoreCase)
+        )
+            return RepositoryChangeKind.Config;
+        if (IsAny(relative, "packed-refs", "FETCH_HEAD", "ORIG_HEAD") || IsAny(top, "refs", "reftable", "logs"))
+            return RepositoryChangeKind.Refs;
+        if (
+            IsAny(
+                relative,
+                "MERGE_HEAD",
+                "MERGE_MSG",
+                "MERGE_MODE",
+                "CHERRY_PICK_HEAD",
+                "REVERT_HEAD",
+                "REBASE_HEAD",
+                "AUTO_MERGE"
+            )
+            || IsAny(top, "rebase-merge", "rebase-apply", "sequencer")
+            || relative.StartsWith("BISECT_", StringComparison.OrdinalIgnoreCase)
+        )
+            return RepositoryChangeKind.OperationState;
+        if (top.Equals("objects", StringComparison.OrdinalIgnoreCase))
+            return RepositoryChangeKind.Objects;
+        if (
+            top.Equals("modules", StringComparison.OrdinalIgnoreCase)
+            || IsAny(relative, "info/exclude", "info/attributes", "info/sparse-checkout")
+        )
+            return RepositoryChangeKind.WorkingTree;
+
+        // Adding, removing, moving, locking or switching another worktree changes the worktree list and which
+        // branches are checked out elsewhere; both are refreshed with the refs.
+        if (top.Equals("worktrees", StringComparison.OrdinalIgnoreCase))
+        {
+            var parts = relative.Split('/');
+            return parts.Length == 2 || parts.Length == 3 && IsAny(parts[2], "HEAD", "locked", "gitdir")
+                ? RepositoryChangeKind.Refs
+                : RepositoryChangeKind.None;
+        }
+        return RepositoryChangeKind.None;
+    }
+
+    // Seen from a linked worktree, the common dir holds shared refs, config and objects; its HEAD, index and
+    // operation files belong to the main worktree, whose HEAD only matters as a checked-out-branch marker.
+    private static RepositoryChangeKind ClassifyCommonDir(string relative)
+    {
+        if (relative.Equals("HEAD", StringComparison.OrdinalIgnoreCase))
+            return RepositoryChangeKind.Refs;
+        var kind = ClassifyGitDir(relative);
+        return
+            kind
+                is RepositoryChangeKind.Refs
+                    or RepositoryChangeKind.Config
+                    or RepositoryChangeKind.Objects
+                    or RepositoryChangeKind.WorkingTree
+            ? kind
+            : RepositoryChangeKind.None;
+    }
+
+    private static RepositoryChangeKind ClassifyWorkTree(string relative)
+    {
+        if (relative.Length == 0)
+            return RepositoryChangeKind.None;
+        var segments = relative.Split('/');
+        if (segments[0].Equals(".git", StringComparison.OrdinalIgnoreCase))
+            return RepositoryChangeKind.None;
+        foreach (var segment in segments)
+        {
+            if (segment.Equals(".vs", StringComparison.OrdinalIgnoreCase))
+                return RepositoryChangeKind.None;
+        }
+        return RepositoryChangeKind.WorkingTree;
+    }
+
+    // *.lock files come and go around every git write; the final rename reports the real file.
+    private static bool IsIgnoredInGitDir(string relative) =>
+        relative.EndsWith(".lock", StringComparison.OrdinalIgnoreCase)
+        || relative.StartsWith("fsmonitor--daemon", StringComparison.OrdinalIgnoreCase)
+        || relative.Equals("lfs", StringComparison.OrdinalIgnoreCase)
+        || relative.StartsWith("lfs/", StringComparison.OrdinalIgnoreCase)
+        || relative.StartsWith("objects/pack/tmp_", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsAny(string value, params string[] candidates)
+    {
+        foreach (var candidate in candidates)
+        {
+            if (value.Equals(candidate, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
+
+    private static string Normalize(string path) => Path.TrimEndingDirectorySeparator(path.Replace('/', '\\'));
+
+    private static bool TryRelative(string path, string root, out string relative)
+    {
+        root = Normalize(root);
+        if (path.Equals(root, StringComparison.OrdinalIgnoreCase))
+        {
+            relative = "";
+            return true;
+        }
+        if (path.Length > root.Length && path[root.Length] == '\\' && path.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+        {
+            relative = path[(root.Length + 1)..].Replace('\\', '/');
+            return true;
+        }
+        relative = "";
+        return false;
+    }
+}
