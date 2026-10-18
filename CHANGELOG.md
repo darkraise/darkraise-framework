@@ -7,6 +7,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `Darkraise.Win32UI` automation, for NativeAOT element and image automation: `ElementRoleNames` maps every
+  `ElementRole` to and from its canonical English MSAA role name (`push button`, `editable text`, …) whatever the
+  display language. `UIElement.Path` names an element from its window's client root (`window "Save"/push button
+  "Save"`); `UIElementFinder` sets it on every element it returns, starts at one with `WithPath`, and skips invisible
+  and offscreen subtrees unless `VisibleOnly(false)`. `ImageMatch.Score` (0 to 1) rates a match by colour difference
+  over the template's opaque pixels; `ImageFinder.Match` and `MatchAll` search an image by `minScore` with a
+  half-size pre-pass and early abandon, and `Find`, `FindAll`, `Wait` and `WaitDisappear` gain `minScore` overloads.
+  `TemplateCache` keeps up to 64 decoded templates by path and last-write time. `ScreenCapture.CaptureVirtualScreen`
+  and `ScreenCapture.VirtualScreenRect` cover every monitor, and `CaptureVirtualScreen` throws
+  `InvalidOperationException` when the copy fails instead of returning an empty image; `ImageData.SaveAsPng` writes an
+  image as PNG.
 - `NodeGraph.BeginSelectionBatch` and `EndSelectionBatch` are public: a host that selects many nodes or edges in one go
   holds `SelectionChanged` until the outermost batch ends, then raises it once. Batches nest.
 - `Window.AppActivationChanged`: raised from `WM_ACTIVATEAPP` with true when the application gains the foreground and
@@ -129,6 +140,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- `Darkraise.Win32UI` automation: MSAA runs on source-generated COM (`IAccessible` is a `[GeneratedComInterface]`,
+  children come from `AccessibleChildren`), so `UIElement` and `UIElementFinder` are NativeAOT-safe and lose their
+  `RequiresDynamicCode` and `RequiresUnreferencedCode` attributes. `UIElement.Invoke`, `SetValue`, `Select` and
+  `Focus` (and `Expand`, `Collapse` and `Toggle`, which invoke) throw `AutomationException` when the element refuses,
+  instead of doing nothing. `UIElementFinder` skips invisible and offscreen elements by default, and skips an element
+  whose role, state or name cannot be read, with its subtree, instead of ending the search (an object that has no
+  name to give stays readable). `UIElementFinder.FindAll` also returns the matches below a match, in pre-order. The
+  `ImageMatch` constructor throws `ArgumentOutOfRangeException` for a score that is NaN or outside 0 to 1. The
+  `tolerance` searches of `ImageFinder` fill `ImageMatch.Score`.
 - `Keyboard.SendKeys`: a brace key's repeat count above 1000, such as `{Enter 2000}`, throws `ArgumentException`
   before anything is sent, instead of pressing the key that many times.
 
@@ -313,6 +333,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `Darkraise.Win32UI` automation: a simple MSAA child (an element with a child id) has no children and its `Parent`
+  is the object that owns it, instead of repeating that object's children; disposing one `UIElement` no longer
+  invalidates another over the same object. `UIElement.Navigate`, `FindAll`, `FindByName` and `FindByRole` dispose
+  every element they visit and do not return, including when the predicate throws. The automation PNG encoder ends
+  its zlib stream with the Adler-32 checksum, which strict PNG readers require.
 - `Darkraise.Win32UI`: `Window.PreviewKeyDown`, `Window.AppPreviewKeyDown` and the app zoom chords fire while a
   `TextBox` with a native EDIT has focus. The EDIT holds OS focus, so its keys never reached the window's preview;
   it now offers each key-down there first, and a claimed key's character is swallowed so Ctrl+S or '/' does not
