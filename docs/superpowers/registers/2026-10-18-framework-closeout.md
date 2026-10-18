@@ -6,12 +6,12 @@
 | # | Item | Assigned | Acceptance | State | Note |
 |---|---|---|---|---|---|
 | 1 | Part D: editor-redesign row 69 measurement and the analysis worker (spec section 8) | plan 1 (not yet written) | spec section 8 steps 1 to 3; editor suite green in Release | open | runs first |
-| 2 | Part A: Win32UI defects, Padding in every public control, right-release check, test gaps, tidy (spec section 5) | plan 2 (not yet written) | each defect red then green; spec section 5.2 per-control Padding test; captures | open | |
-| 3 | Part B: editor defects, test gaps, tidy, live-check pass, owner calls OC-1 to OC-12 (spec section 6) | plan 3 (not yet written) | each defect red then green; live-check record with screenshots | open | |
-| 4 | Part C: engine, core, tooling and CI (spec section 7) | plan 4 (not yet written) | each defect red then green; core suite green | open | |
-| 5 | Part E: capture determinism, canvas pixels in captures, palette restore (spec section 9) | plan 5 (not yet written) | two identical consecutive captures; editor pages show the picture | open | |
+| 2 | Part A: Win32UI defects, Padding in every public control, right-release check, test gaps, tidy, owner call OC-1 (spec section 5) | plan 2 (not yet written) | each defect red then green; spec section 5.2 per-control Padding test; captures | open | |
+| 3 | Part B: editor defects, test gaps, tidy, live-check pass, owner calls OC-2 to OC-12 (spec section 6) | plan 4 (not yet written) | each defect red then green; live-check record with screenshots | open | |
+| 4 | Part C: engine, core, tooling and CI (spec section 7) | plan 5 (not yet written) | each defect red then green; core suite green | open | |
+| 5 | Part E: capture determinism, canvas pixels in captures, palette restore (spec section 9) | plan 3 (not yet written) | two identical consecutive captures; editor pages show the picture | open | runs before plan 4 |
 | 6 | Part F: MenuPopup taller than the work area (spec section 10.1) | plan 6 (not yet written) | 2,000-item ContextMenu opens without delay; every row reachable by wheel and keys; demo entry | open | |
-| 7 | Part G: banded interlaced PNG decode (spec section 10.2) | plan 7 (not yet written) | peak allocation under 60 percent of the image; parity tests green | open | |
+| 7 | Part G: banded interlaced PNG decode (spec section 10.2) | plan 7 (not yet written) | largest decoder buffer under 60 percent of the image; parity tests green | open | |
 | 8 | Follow-on spec: Win32 interop dedupe and the two TrayIcon classes (cross-platform row 9) | spec not yet written | owner-approved spec | open | after rows 1 to 7 |
 | 9 | Follow-on spec: managed JPEG and TIFF codecs (cross-platform row 10) | spec not yet written | owner-approved spec | open | after rows 1 to 7 |
 | 10 | Follow-on spec: CoreText text backend (cross-platform row 11) | spec not yet written | owner-approved spec | open | after rows 1 to 7; macOS CI only |
