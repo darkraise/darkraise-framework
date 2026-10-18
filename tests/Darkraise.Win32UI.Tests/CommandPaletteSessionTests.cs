@@ -106,6 +106,36 @@ public class CommandPaletteSessionTests
     }
 
     [Fact]
+    public void ACancelledLoadShowsAStatus()
+    {
+        var files = new FakeSource(null, "Files");
+        var session = Session(200, files);
+
+        session.SetQuery("x");
+        files.Pending.SetCanceled();
+
+        Assert.NotEmpty(session.Status);
+        Assert.Empty(session.Rows);
+
+        session.SetQuery("xy");
+
+        Assert.Equal(1, files.Calls);
+        Assert.NotEmpty(session.Status);
+    }
+
+    [Fact]
+    public void AnEmptyErrorMessageShowsLoadingFailed()
+    {
+        var files = new FakeSource(null, "Files");
+        var session = Session(200, files);
+
+        session.SetQuery("x");
+        files.Pending.SetException(new InvalidOperationException(""));
+
+        Assert.Equal("Loading failed", session.Status);
+    }
+
+    [Fact]
     public void WithAQueryGroupsOrderByTheirBestScore()
     {
         var files = new FakeSource(null, "Files");

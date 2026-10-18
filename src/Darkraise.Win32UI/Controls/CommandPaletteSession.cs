@@ -102,14 +102,23 @@ internal sealed class CommandPaletteSession(IReadOnlyList<ICommandPaletteSource>
         }
         task.ContinueWith(
             completed =>
+            {
+                Exception? error = null;
+                if (completed.Status != TaskStatus.RanToCompletion)
+                {
+                    try
+                    {
+                        completed.GetAwaiter().GetResult();
+                    }
+                    catch (Exception ex)
+                    {
+                        error = ex;
+                    }
+                }
                 postToUi(() =>
-                    Finish(
-                        source,
-                        generation,
-                        completed.Status == TaskStatus.RanToCompletion ? completed.Result : null,
-                        completed.Exception?.InnerException
-                    )
-                ),
+                    Finish(source, generation, completed.Status == TaskStatus.RanToCompletion ? completed.Result : null, error)
+                );
+            },
             CancellationToken.None,
             TaskContinuationOptions.ExecuteSynchronously,
             TaskScheduler.Default
@@ -126,7 +135,7 @@ internal sealed class CommandPaletteSession(IReadOnlyList<ICommandPaletteSource>
         if (items is not null)
             _items[source] = items;
         else
-            _errors[source] = error?.Message ?? "";
+            _errors[source] = string.IsNullOrEmpty(error?.Message) ? "Loading failed" : error.Message;
         Rebuild();
     }
 
