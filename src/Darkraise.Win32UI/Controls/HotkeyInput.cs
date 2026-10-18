@@ -56,12 +56,18 @@ public sealed class HotkeyInput : Control, IFrameTickable
         set => SetValue(value);
     }
 
-    /// <summary>What a recording accepts: any chord, a chord holding Ctrl or Alt, or a two-chord sequence.</summary>
+    /// <summary>
+    /// What a recording accepts: any chord, a chord holding Ctrl or Alt, or a two-chord sequence. Changing it
+    /// cancels a recording in progress.
+    /// </summary>
     public HotkeyInputMode Mode
     {
         get => _recorder.Mode;
         set
         {
+            if (_recorder.Mode == value)
+                return;
+            CancelRecording();
             _recorder.Mode = value;
             Invalidate();
         }
@@ -411,6 +417,10 @@ public sealed class HotkeyInput : Control, IFrameTickable
         return width;
     }
 
+    private const string ListeningText = "Listening…";
+
+    private string EmptyText => IsRecording ? ListeningText : _placeholder;
+
     /// <inheritdoc />
     public override Layout.Size MeasureOverride(Layout.Size available)
     {
@@ -418,7 +428,14 @@ public sealed class HotkeyInput : Control, IFrameTickable
         if (HasExplicitWidth)
             return new Layout.Size(AuthoredWidth, height);
         var run = BuildRun();
-        float runWidth = RunWidth(run);
+        // The wider of both empty texts, so the field keeps its width when recording starts.
+        float runWidth =
+            run.Count > 0
+                ? RunWidth(run)
+                : MathF.Max(
+                    ThemeRenderer.MeasureText(_placeholder, Tokens.FontSizeMd).Width,
+                    ThemeRenderer.MeasureText(ListeningText, Tokens.FontSizeMd).Width
+                );
         float gap = run.Count > 0 ? Tokens.SpacingSm : 0f;
         int width = (int)MathF.Ceiling(Tokens.SpacingSm * 2 + runWidth + gap + SlotSize);
         return new Layout.Size(Math.Max(MinFieldWidth, width), height);
@@ -454,7 +471,7 @@ public sealed class HotkeyInput : Control, IFrameTickable
 
         if (run.Count == 0)
         {
-            string text = IsRecording ? "Listening…" : _placeholder;
+            string text = EmptyText;
             var color = IsRecording ? Tokens.ForegroundMuted : Tokens.ForegroundSubtle;
             if (text.Length > 0)
                 ThemeRenderer.DrawText(ctx, text, color, left, top, contentArea.Width, height, vAlign: 1);

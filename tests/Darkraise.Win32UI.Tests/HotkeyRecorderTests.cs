@@ -34,6 +34,18 @@ public class HotkeyRecorderTests
     }
 
     [Fact]
+    public void ARejectedKeyWhoseReleaseWasMissedCanBePressedAgain()
+    {
+        var recorder = Recording(HotkeyInputMode.ChordRequired);
+
+        Assert.Equal(HotkeyRecordResult.Rejected, recorder.KeyDown(KeyA, false, false, false, T0));
+        recorder.KeyDown(Ctrl, true, false, false, T0);
+
+        Assert.Equal(HotkeyRecordResult.Committed, recorder.KeyDown(KeyA, true, false, false, T0));
+        Assert.Equal(new KeySequence(new KeyChord(KeyA, true, false, false)), recorder.Result);
+    }
+
+    [Fact]
     public void ModifiersPressedAndReleasedAloneCancel()
     {
         var recorder = Recording();
