@@ -1,3 +1,4 @@
+using System.Buffers;
 using Darkraise.Imaging.Adjustments;
 using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Primitives;
@@ -12,40 +13,52 @@ namespace Darkraise.Imaging.Editor.Canvas;
 /// the survivor repaints what the loser would have. At most one UI dispatch is outstanding, which is
 /// what collapses a flood of engine frames into a single upload.
 ///
-/// <para>Each frame can also be measured (spec §6.1): the measurement is taken in the callback, before the lease
-/// is handed on, and travels in the slot beside its payload, so a displaced frame takes its measurement with it.</para>
+/// <para>A shown frame can also be measured (spec §6.1). The drain copies its pixels while the payload still owns
+/// them and hands the copy to one analysis worker, latest-wins, so neither the render lane nor the drain waits for a
+/// measurement; the result comes back to the UI thread through <c>uiAnalysis</c>. A frame that is displaced, or that
+/// the canvas reports as not shown, is never copied.</para>
 /// </summary>
 internal sealed class ViewportFramePump : IDisposable
 {
     /// <summary>
-    /// Three frame buffers can be in flight, one more frame sits in the slot and the canvas holds the latest result,
-    /// so results past this many are garbage rather than reuse.
+    /// One result is being measured, one can wait in a posted delivery and the canvas holds the latest, so results past
+    /// this many are garbage rather than reuse.
     /// </summary>
     private const int SpareLimit = 4;
 
     private readonly IFrameSource _source;
-    private readonly Action<IFramePayload, RectI, FrameAnalysisResult?> _uiApply;
+    private readonly Func<IFramePayload, RectI, bool> _uiApply;
+    private readonly Action<FrameAnalysisResult>? _uiAnalysis;
     private readonly Action<Action> _post;
     private readonly Lock _gate = new();
+    private readonly Lock _jobGate = new();
     private readonly Lock _spareGate = new();
     private readonly Stack<FrameAnalysisResult> _spare = new();
 
     private IFramePayload? _slot;
-    private FrameAnalysisResult? _slotAnalysis;
     private RectI _dirty;
     private bool _dispatchPending;
     private bool _disposed;
     private int _analysis;
     private int _resultsCreated;
-    private long _arrivals;
-    private long _accepted;
+    private int _buffersOutstanding;
+
+    // Guarded by _jobGate: the newest shown frame's copy that no run has taken yet.
+    private AnalysisJob? _job;
+    private bool _analysisPending;
+
+    // UI thread only.
+    private long _jobSequence;
+    private long _delivered;
+    private FrameAnalysisWorker? _worker;
 
     public ViewportFramePump(IFrameSource source, Action<IFramePayload, RectI> uiApply, Action<Action>? post = null)
-        : this(source, IgnoringAnalysis(uiApply), post) { }
+        : this(source, AlwaysShown(uiApply), null, post) { }
 
     public ViewportFramePump(
         IFrameSource source,
-        Action<IFramePayload, RectI, FrameAnalysisResult?> uiApply,
+        Func<IFramePayload, RectI, bool> uiApply,
+        Action<FrameAnalysisResult>? uiAnalysis,
         Action<Action>? post = null
     )
     {
@@ -53,36 +66,50 @@ internal sealed class ViewportFramePump : IDisposable
         ArgumentNullException.ThrowIfNull(uiApply);
         _source = source;
         _uiApply = uiApply;
+        _uiAnalysis = uiAnalysis;
         _post = post ?? MessageLoop.BeginInvoke;
         _source.FrameAvailable += OnFrameAvailable;
     }
 
-    /// <summary>What to measure. Read on the render lane, so a change applies from the next frame.</summary>
+    /// <summary>What to measure. Read when a shown frame is drained, so a change applies from the next one.</summary>
     public FrameAnalysisRequest Analysis
     {
         get => (FrameAnalysisRequest)Volatile.Read(ref _analysis);
         set => Volatile.Write(ref _analysis, (int)value);
     }
 
+    /// <summary>Runs each analysis instead of the worker thread, so a test can order runs; null means the worker.</summary>
+    internal Action<Action>? AnalyseOnForTest { get; set; }
+
+    /// <summary>Called on the analysing thread before each measurement, so a test can hold or fail one.</summary>
+    internal Action? AnalysingForTest { get; set; }
+
     internal int ResultsCreatedForTest => Volatile.Read(ref _resultsCreated);
 
-    internal Action<IFramePayload>? MeasuredForTest { get; set; }
+    internal int BuffersOutstandingForTest => Volatile.Read(ref _buffersOutstanding);
 
-    private static Action<IFramePayload, RectI, FrameAnalysisResult?> IgnoringAnalysis(Action<IFramePayload, RectI> uiApply)
+    internal int SparesForTest
+    {
+        get
+        {
+            lock (_spareGate)
+                return _spare.Count;
+        }
+    }
+
+    private static Func<IFramePayload, RectI, bool> AlwaysShown(Action<IFramePayload, RectI> uiApply)
     {
         ArgumentNullException.ThrowIfNull(uiApply);
-        return (payload, dirty, _) => uiApply(payload, dirty);
+        return (payload, dirty) =>
+        {
+            uiApply(payload, dirty);
+            return true;
+        };
     }
 
     // Engine thread.
     private void OnFrameAvailable(IFramePayload payload)
     {
-        long arrival = Interlocked.Increment(ref _arrivals);
-        // Measured before the gate: the engine pool has three buffers, so this lease cannot be held past this
-        // callback, and a drain must never wait behind a measurement.
-        var analysis = Analyse(payload);
-        MeasuredForTest?.Invoke(payload);
-        FrameAnalysisResult? displacedAnalysis;
         bool post;
         lock (_gate)
         {
@@ -95,59 +122,163 @@ internal sealed class ViewportFramePump : IDisposable
                 return;
             }
 
-            if (arrival < _accepted)
-            {
-                // Passed the engine's generation check before a frame already accepted here, then lost the race to
-                // the gate while being measured; it is the older picture.
-                payload.Dispose();
-                displacedAnalysis = analysis;
-                post = false;
-            }
-            else
-            {
-                _accepted = arrival;
-                var displaced = _slot;
-                displaced?.Dispose();
-                displacedAnalysis = _slotAnalysis;
-                _dirty = displaced is null ? payload.DirtyRect : RectI.Union(_dirty, payload.DirtyRect);
-                _slot = payload;
-                _slotAnalysis = analysis;
+            var displaced = _slot;
+            displaced?.Dispose();
+            _dirty = displaced is null ? payload.DirtyRect : RectI.Union(_dirty, payload.DirtyRect);
+            _slot = payload;
 
-                post = !_dispatchPending;
-                _dispatchPending = true;
-            }
+            post = !_dispatchPending;
+            _dispatchPending = true;
         }
 
-        if (displacedAnalysis is not null)
-            Recycle(displacedAnalysis);
         if (post)
             _post(Drain);
     }
 
-    // Engine thread.
-    private FrameAnalysisResult? Analyse(IFramePayload payload)
+    // UI thread.
+    private void Drain()
+    {
+        IFramePayload? payload;
+        RectI dirty;
+        lock (_gate)
+        {
+            payload = _slot;
+            dirty = _dirty;
+            _slot = null;
+            _dirty = default;
+            _dispatchPending = false;
+        }
+
+        if (payload is null)
+            return;
+
+        try
+        {
+            if (_uiApply(payload, dirty))
+                QueueAnalysis(payload);
+        }
+        finally
+        {
+            // Exactly once, and only after the upload and the copy: both read the pooled buffer this
+            // payload still owns.
+            payload.Dispose();
+        }
+    }
+
+    // UI thread, while the payload still owns its pixels.
+    private void QueueAnalysis(IFramePayload payload)
     {
         var request = Analysis;
-        if (!FrameAnalyzer.Wants(request, payload.IsPreviewQuality))
-            return null;
+        if (_uiAnalysis is null || !FrameAnalyzer.Wants(request, payload.IsPreviewQuality))
+            return;
         int stride = payload.Stride;
         var pixels = payload.PixelsBgra;
         if (stride < 4 || pixels.Length < stride)
-            return null;
+            return;
+
+        var buffer = ArrayPool<byte>.Shared.Rent(pixels.Length);
+        Interlocked.Increment(ref _buffersOutstanding);
+        pixels.CopyTo(buffer);
+        var job = new AnalysisJob(++_jobSequence, buffer, pixels.Length, stride, request);
+
+        AnalysisJob? replaced;
+        bool dispatch;
+        lock (_jobGate)
+        {
+            replaced = _job;
+            _job = job;
+            dispatch = !_analysisPending;
+            _analysisPending = true;
+        }
+
+        if (replaced is not null)
+            ReturnBuffer(replaced.Buffer);
+        if (dispatch)
+            Dispatch(AnalyseLatest);
+    }
+
+    // UI thread.
+    private void Dispatch(Action run)
+    {
+        if (AnalyseOnForTest is { } test)
+            test(run);
+        else
+            (_worker ??= new FrameAnalysisWorker()).Post(run);
+    }
+
+    // Analysis thread.
+    private void AnalyseLatest()
+    {
+        AnalysisJob? job;
+        lock (_jobGate)
+        {
+            job = _job;
+            _job = null;
+            _analysisPending = false;
+        }
+
+        // Dispose took the job and returned its buffer.
+        if (job is null)
+            return;
 
         var result = Rent();
+        bool measured = false;
         try
         {
-            FrameAnalyzer.Analyze(pixels, stride, stride / 4, pixels.Length / stride, request, ClippingLimits.Default, result);
-            return result;
+            AnalysingForTest?.Invoke();
+            FrameAnalyzer.Analyze(
+                job.Buffer.AsSpan(0, job.Length),
+                job.Stride,
+                job.Stride / 4,
+                job.Length / job.Stride,
+                job.Request,
+                ClippingLimits.Default,
+                result
+            );
+            measured = true;
         }
-        catch
+        catch (Exception)
         {
-            // An exception leaving this callback never reaches the slot or the drain that would give the engine's
-            // pool slot back, so the payload is returned here.
-            payload.Dispose();
-            throw;
+            // Nothing above this thread would catch it, and an escape would end the process; the next shown frame
+            // measures again.
         }
+        finally
+        {
+            ReturnBuffer(job.Buffer);
+        }
+
+        if (!measured)
+        {
+            Recycle(result);
+            return;
+        }
+
+        long sequence = job.Sequence;
+        _post(() => Deliver(sequence, result));
+    }
+
+    // UI thread.
+    private void Deliver(long sequence, FrameAnalysisResult result)
+    {
+        bool disposed;
+        lock (_gate)
+            disposed = _disposed;
+
+        // Runs can finish out of order when more than one thread runs them; an older picture's result arriving after a
+        // newer one's would put the histogram back a frame.
+        if (disposed || sequence <= _delivered || _uiAnalysis is null)
+        {
+            Recycle(result);
+            return;
+        }
+        _delivered = sequence;
+        _uiAnalysis(result);
+    }
+
+    private void ReturnBuffer(byte[] buffer)
+    {
+        ArrayPool<byte>.Shared.Return(buffer);
+        Interlocked.Decrement(ref _buffersOutstanding);
     }
 
     private FrameAnalysisResult Rent()
@@ -175,38 +306,6 @@ internal sealed class ViewportFramePump : IDisposable
         }
     }
 
-    // UI thread.
-    private void Drain()
-    {
-        IFramePayload? payload;
-        FrameAnalysisResult? analysis;
-        RectI dirty;
-        lock (_gate)
-        {
-            payload = _slot;
-            analysis = _slotAnalysis;
-            dirty = _dirty;
-            _slot = null;
-            _slotAnalysis = null;
-            _dirty = default;
-            _dispatchPending = false;
-        }
-
-        if (payload is null)
-            return;
-
-        try
-        {
-            _uiApply(payload, dirty, analysis);
-        }
-        finally
-        {
-            // Exactly once, and only after the upload: uiApply reads the pooled buffer this payload
-            // still owns.
-            payload.Dispose();
-        }
-    }
-
     public void Dispose()
     {
         IFramePayload? parked;
@@ -217,11 +316,24 @@ internal sealed class ViewportFramePump : IDisposable
             _disposed = true;
             parked = _slot;
             _slot = null;
-            _slotAnalysis = null;
             _dirty = default;
         }
 
         _source.FrameAvailable -= OnFrameAvailable;
         parked?.Dispose();
+
+        AnalysisJob? pending;
+        lock (_jobGate)
+        {
+            pending = _job;
+            _job = null;
+        }
+        if (pending is not null)
+            ReturnBuffer(pending.Buffer);
+
+        // Joins a run that is already measuring, so its buffer is back before this returns.
+        _worker?.Dispose();
     }
+
+    private sealed record AnalysisJob(long Sequence, byte[] Buffer, int Length, int Stride, FrameAnalysisRequest Request);
 }

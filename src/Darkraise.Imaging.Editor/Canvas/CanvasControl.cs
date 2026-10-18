@@ -56,6 +56,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     private readonly AntsModel _ants = new();
     private EditorDocument? _workspace;
     private ViewportFramePump? _pump;
+    private Action<Action>? _analyseOnForTest;
     private CompareCapture? _compareCapture;
     private RetainedBitmap? _beforeBitmap;
     private int _beforeRevision = -1;
@@ -564,7 +565,16 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// Runs the frame pump's analyses on the caller's schedule instead of the pump's worker thread, so a test sees each
     /// result in order on its own thread; null, the default, is the worker.
     /// </summary>
-    internal Action<Action>? AnalyseOnForTest { get; set; }
+    internal Action<Action>? AnalyseOnForTest
+    {
+        get => _analyseOnForTest;
+        set
+        {
+            _analyseOnForTest = value;
+            if (_pump is { } pump)
+                pump.AnalyseOnForTest = value;
+        }
+    }
 
     private void OnClippingBitmapContentLost()
     {
@@ -660,13 +670,12 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// <summary>Raised on the UI thread when <see cref="LatestAnalysis"/> changes.</summary>
     public event EventHandler? AnalysisUpdated;
 
-    private void PublishAnalysis(FrameAnalysisResult? analysis)
+    // UI thread, via the pump: the measurement of a frame ApplyFrame reported as shown.
+    private void PublishAnalysis(FrameAnalysisResult analysis)
     {
-        if (analysis is null)
-            return;
         if ((_analysis & MeasuredParts) == 0)
         {
-            // Measured on the render lane before the request was dropped; nobody wants it now.
+            // Measured on the analysis worker before the request was dropped; nobody wants it now.
             _pump?.Recycle(analysis);
             return;
         }
@@ -676,12 +685,6 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         if (replaced is not null && !ReferenceEquals(replaced, analysis))
             _pump?.Recycle(replaced);
         AnalysisUpdated?.Invoke(this, EventArgs.Empty);
-    }
-
-    private void DropAnalysis(FrameAnalysisResult? analysis)
-    {
-        if (analysis is not null)
-            _pump?.Recycle(analysis);
     }
 
     private void ClearAnalysis()
@@ -2107,27 +2110,27 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         // Reachable on every switch BACK to a document that has been on screen before, because detaching
         // the workspace disposes the pump while the workspace keeps its frame source.
         if (_pump is null && workspace.Frames is { } existing)
-            _pump = new ViewportFramePump(existing, ShowFrame, _post) { Analysis = _analysis };
+            _pump = new ViewportFramePump(existing, ApplyFrame, PublishAnalysis, _post)
+            {
+                Analysis = _analysis,
+                AnalyseOnForTest = _analyseOnForTest,
+            };
 
         var frames = workspace.EnsureFrames(size, MonitorProfileId.Default);
         _framePx = workspace.View.ToViewportSpec(size, MonitorProfileId.Default).OutputPixels;
         _specView = workspace.View;
         _compareCapture?.Invalidate();
-        _pump ??= new ViewportFramePump(frames, ShowFrame, _post) { Analysis = _analysis };
+        _pump ??= new ViewportFramePump(frames, ApplyFrame, PublishAnalysis, _post)
+        {
+            Analysis = _analysis,
+            AnalyseOnForTest = _analyseOnForTest,
+        };
     }
 
     /// <summary>D28: the framework keeps no CPU shadow copy, so lost content has to be re-rendered.</summary>
     internal void OnBitmapContentLost() => _workspace?.Frames?.RequestFullFrame();
 
     // UI thread, via the pump.
-    private void ShowFrame(IFramePayload payload, RectI dirty, FrameAnalysisResult? analysis)
-    {
-        if (ApplyFrame(payload, dirty))
-            PublishAnalysis(analysis);
-        else
-            DropAnalysis(analysis);
-    }
-
     /// <summary>
     /// Uploads a frame's pixels. True when the frame is now the shown picture, so a measurement of it describes what
     /// is on screen; false when it was withheld or could not be uploaded.

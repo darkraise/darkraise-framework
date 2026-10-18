@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Editor.Testing.Fakes;
@@ -8,6 +10,8 @@ namespace Darkraise.Imaging.Editor.Tests.Canvas;
 
 public sealed class FrameAnalysisDeliveryTests
 {
+    private static readonly TimeSpan RaceTimeout = TimeSpan.FromSeconds(5);
+
     private static byte[] Pixels(params (byte B, byte G, byte R, byte A)[] pixels)
     {
         var bytes = new byte[pixels.Length * 4];
@@ -24,42 +28,112 @@ public sealed class FrameAnalysisDeliveryTests
     private static FakeFramePayload Frame(byte red, bool preview = false) =>
         new(Pixels((0, 0, red, 255), (0, 0, 0, 0)), 8, new RectI(0, 0, 2, 1), preview);
 
+    private static void DrainAll(Queue<Action> posted)
+    {
+        while (posted.Count > 0)
+            posted.Dequeue()();
+    }
+
+    private static void DrainAll(ConcurrentQueue<Action> posted)
+    {
+        while (posted.TryDequeue(out var action))
+            action();
+    }
+
+    /// <summary>Drains and analysis runs share one queue, so a test runs them in the order they were posted.</summary>
+    private static ViewportFramePump NewPump(
+        FakeFrameSource source,
+        Queue<Action> posted,
+        List<FrameAnalysisResult> seen,
+        Func<IFramePayload, RectI, bool>? apply = null
+    ) =>
+        new(source, apply ?? ((_, _) => true), seen.Add, posted.Enqueue)
+        {
+            Analysis = FrameAnalysisRequest.Histogram,
+            AnalyseOnForTest = posted.Enqueue,
+        };
+
+    /// <summary>Holds the first measurement on its analysing thread until released; later ones run straight through.</summary>
+    private sealed class HeldFirstMeasurement : IDisposable
+    {
+        private int _calls;
+
+        public ManualResetEventSlim Entered { get; } = new();
+        public ManualResetEventSlim Release { get; } = new();
+
+        /// <summary>The thread the held measurement ran on.</summary>
+        public string? ThreadName { get; private set; }
+
+        public void Hook()
+        {
+            if (Interlocked.Increment(ref _calls) != 1)
+                return;
+            ThreadName = Thread.CurrentThread.Name;
+            Entered.Set();
+            Release.Wait(RaceTimeout);
+        }
+
+        public void Dispose()
+        {
+            Release.Set();
+            Entered.Dispose();
+            Release.Dispose();
+        }
+    }
+
     // ── The pump ──────────────────────────────────────────────────────────
 
     [Fact]
-    public void AHistogramRequest_MeasuresARefineFrame_AndHandsTheResultToTheDrain()
+    public void AShownFrame_IsMeasuredAfterTheDrain_AndItsResultDelivered()
     {
         var posted = new Queue<Action>();
         var source = new FakeFrameSource();
-        FrameAnalysisResult? seen = null;
-        using var pump = new ViewportFramePump(source, (_, _, analysis) => seen = analysis, posted.Enqueue)
-        {
-            Analysis = FrameAnalysisRequest.Histogram,
-        };
+        var seen = new List<FrameAnalysisResult>();
+        using var pump = NewPump(source, posted, seen);
 
         source.Emit(Frame(30));
-        posted.Dequeue()();
+        posted.Dequeue()(); // the drain: shown and copied, not measured
+        Assert.Empty(seen);
+        DrainAll(posted); // the analysis run, then its delivery
 
-        Assert.NotNull(seen);
-        var result = seen;
+        var result = Assert.Single(seen);
         Assert.Equal(1, result.PixelCount);
         Assert.Equal(1, result.R[30]);
         Assert.Equal(2, result.Width);
         Assert.Equal(1, result.Height);
+        Assert.Equal(0, pump.BuffersOutstandingForTest);
     }
 
     [Fact]
-    public void WithNothingRequested_NoFrameIsMeasured()
+    public void WithNothingRequested_NoFrameIsCopiedOrMeasured()
     {
         var posted = new Queue<Action>();
         var source = new FakeFrameSource();
-        var seen = new List<FrameAnalysisResult?>();
-        using var pump = new ViewportFramePump(source, (_, _, analysis) => seen.Add(analysis), posted.Enqueue);
+        var seen = new List<FrameAnalysisResult>();
+        using var pump = NewPump(source, posted, seen);
+        pump.Analysis = FrameAnalysisRequest.None;
 
         source.Emit(Frame(30));
         posted.Dequeue()();
 
-        Assert.Null(Assert.Single(seen));
+        Assert.Empty(posted); // no analysis run was dispatched
+        Assert.Empty(seen);
+        Assert.Equal(0, pump.ResultsCreatedForTest);
+    }
+
+    [Fact]
+    public void AFrameTheCanvasDidNotShow_IsNotMeasured()
+    {
+        var posted = new Queue<Action>();
+        var source = new FakeFrameSource();
+        var seen = new List<FrameAnalysisResult>();
+        using var pump = NewPump(source, posted, seen, apply: (_, _) => false);
+
+        source.Emit(Frame(30));
+        posted.Dequeue()();
+
+        Assert.Empty(posted);
+        Assert.Empty(seen);
     }
 
     [Fact]
@@ -67,42 +141,61 @@ public sealed class FrameAnalysisDeliveryTests
     {
         var posted = new Queue<Action>();
         var source = new FakeFrameSource();
-        var seen = new List<FrameAnalysisResult?>();
-        using var pump = new ViewportFramePump(source, (_, _, analysis) => seen.Add(analysis), posted.Enqueue)
-        {
-            Analysis = FrameAnalysisRequest.Histogram,
-        };
+        var seen = new List<FrameAnalysisResult>();
+        using var pump = NewPump(source, posted, seen);
 
         source.Emit(Frame(30, preview: true));
-        posted.Dequeue()();
+        DrainAll(posted);
+        Assert.Empty(seen);
+
         pump.Analysis = FrameAnalysisRequest.Histogram | FrameAnalysisRequest.IncludePreviewFrames;
-        source.Emit(Frame(30, preview: true));
-        posted.Dequeue()();
+        source.Emit(Frame(40, preview: true));
+        DrainAll(posted);
 
-        Assert.Null(seen[0]);
-        Assert.NotNull(seen[1]);
+        Assert.Equal(1, Assert.Single(seen).R[40]);
     }
 
     [Fact]
-    public void ADisplacedFramesResult_GoesWithIt_AndIsReused()
+    public void ADisplacedFrame_IsNeverMeasured()
     {
         var posted = new Queue<Action>();
         var source = new FakeFrameSource();
-        var seen = new List<FrameAnalysisResult?>();
-        using var pump = new ViewportFramePump(source, (_, _, analysis) => seen.Add(analysis), posted.Enqueue)
+        var seen = new List<FrameAnalysisResult>();
+        using var pump = NewPump(source, posted, seen);
+
+        source.Emit(Frame(10));
+        source.Emit(Frame(20)); // displaces the first frame before any drain
+        DrainAll(posted);
+
+        Assert.Equal(1, Assert.Single(seen).R[20]);
+        Assert.Equal(1, pump.ResultsCreatedForTest);
+    }
+
+    [Fact]
+    public void ANewerJob_ReplacesAQueuedOne_AndReturnsItsBuffer()
+    {
+        var posted = new Queue<Action>();
+        var runs = new Queue<Action>();
+        var source = new FakeFrameSource();
+        var seen = new List<FrameAnalysisResult>();
+        using var pump = new ViewportFramePump(source, (_, _) => true, seen.Add, posted.Enqueue)
         {
             Analysis = FrameAnalysisRequest.Histogram,
+            AnalyseOnForTest = runs.Enqueue,
         };
 
         source.Emit(Frame(10));
-        source.Emit(Frame(20)); // displaces the first frame and its result
         posted.Dequeue()();
-        source.Emit(Frame(30));
-        posted.Dequeue()();
+        source.Emit(Frame(20));
+        posted.Dequeue()(); // replaces the unstarted job
 
-        Assert.Equal(2, seen.Count);
-        Assert.Equal(1, seen[0]!.R[20]); // the survivor's own measurement, not the displaced frame's
-        Assert.Equal(2, pump.ResultsCreatedForTest); // the third frame reused the displaced frame's result
+        Assert.Single(runs); // one run outstanding, not one per frame
+        Assert.Equal(1, pump.BuffersOutstandingForTest);
+        runs.Dequeue()();
+        DrainAll(posted);
+
+        Assert.Equal(1, Assert.Single(seen).R[20]);
+        Assert.Equal(0, pump.BuffersOutstandingForTest);
     }
 
     [Fact]
@@ -110,21 +203,18 @@ public sealed class FrameAnalysisDeliveryTests
     {
         var posted = new Queue<Action>();
         var source = new FakeFrameSource();
-        var seen = new List<FrameAnalysisResult?>();
-        using var pump = new ViewportFramePump(source, (_, _, analysis) => seen.Add(analysis), posted.Enqueue)
-        {
-            Analysis = FrameAnalysisRequest.Histogram,
-        };
+        var seen = new List<FrameAnalysisResult>();
+        using var pump = NewPump(source, posted, seen);
 
         source.Emit(Frame(10));
-        posted.Dequeue()();
-        pump.Recycle(seen[0]!);
+        DrainAll(posted);
+        pump.Recycle(seen[0]);
         source.Emit(Frame(20));
-        posted.Dequeue()();
+        DrainAll(posted);
 
         Assert.Same(seen[0], seen[1]);
-        Assert.Equal(1, seen[1]!.R[20]);
-        Assert.Equal(0, seen[1]!.R[10]);
+        Assert.Equal(1, seen[1].R[20]);
+        Assert.Equal(0, seen[1].R[10]);
     }
 
     [Fact]
@@ -132,21 +222,18 @@ public sealed class FrameAnalysisDeliveryTests
     {
         var posted = new Queue<Action>();
         var source = new FakeFrameSource();
-        var seen = new List<FrameAnalysisResult?>();
-        using var pump = new ViewportFramePump(source, (_, _, analysis) => seen.Add(analysis), posted.Enqueue)
-        {
-            Analysis = FrameAnalysisRequest.Histogram,
-        };
+        var seen = new List<FrameAnalysisResult>();
+        using var pump = NewPump(source, posted, seen);
         source.Emit(Frame(10));
-        posted.Dequeue()();
-        var first = seen[0]!;
+        DrainAll(posted);
+        var first = seen[0];
 
         pump.Recycle(first);
         pump.Recycle(first);
         source.Emit(Frame(20));
-        posted.Dequeue()(); // the receiver now holds `first` again
+        DrainAll(posted); // the receiver now holds `first` again
         source.Emit(Frame(30));
-        posted.Dequeue()();
+        DrainAll(posted);
 
         // Handed out a second time it would be measured into while the receiver still reads it.
         Assert.Same(first, seen[1]);
@@ -154,12 +241,168 @@ public sealed class FrameAnalysisDeliveryTests
     }
 
     [Fact]
-    public void ConcurrentMeasuredEmits_StillDisposeEveryPayloadExactlyOnce()
+    public void AMeasurementThatThrows_DeliversNothing_AndTheNextFrameMeasuresAgain()
     {
-        var posted = new System.Collections.Concurrent.ConcurrentQueue<Action>();
+        var posted = new Queue<Action>();
         var source = new FakeFrameSource();
-        var payloads = new System.Collections.Concurrent.ConcurrentBag<FakeFramePayload>();
-        using var pump = new ViewportFramePump(source, (_, _, analysis) => { }, posted.Enqueue)
+        var seen = new List<FrameAnalysisResult>();
+        using var pump = NewPump(source, posted, seen);
+        bool fail = true;
+        pump.AnalysingForTest = () =>
+        {
+            if (fail)
+                throw new InvalidOperationException("measurement failed");
+        };
+
+        source.Emit(Frame(10));
+        DrainAll(posted);
+        Assert.Empty(seen);
+        Assert.Equal(0, pump.BuffersOutstandingForTest);
+
+        fail = false;
+        source.Emit(Frame(20));
+        DrainAll(posted);
+
+        Assert.Equal(1, Assert.Single(seen).R[20]);
+        Assert.Equal(1, pump.ResultsCreatedForTest); // the failed run's result went back to the pool
+    }
+
+    [Fact]
+    public void ASlowMeasurement_DoesNotDelayTheNextFrame()
+    {
+        // The real worker thread: the first measurement is held on it while the UI side keeps going.
+        var posted = new ConcurrentQueue<Action>();
+        var source = new FakeFrameSource();
+        var applied = new List<IFramePayload>();
+        var seen = new List<FrameAnalysisResult>();
+        using var hold = new HeldFirstMeasurement();
+        var pump = new ViewportFramePump(
+            source,
+            (payload, _) =>
+            {
+                applied.Add(payload);
+                return true;
+            },
+            seen.Add,
+            posted.Enqueue
+        )
+        {
+            Analysis = FrameAnalysisRequest.Histogram,
+            AnalysingForTest = hold.Hook,
+        };
+        try
+        {
+            source.Emit(Frame(10));
+            Assert.True(posted.TryDequeue(out var firstDrain));
+            long start = Stopwatch.GetTimestamp();
+            firstDrain();
+            // A drain that measured inline would sit in the held measurement until RaceTimeout.
+            Assert.True(Stopwatch.GetElapsedTime(start) < TimeSpan.FromSeconds(1));
+            Assert.True(hold.Entered.Wait(RaceTimeout, TestContext.Current.CancellationToken));
+            Assert.Equal(FrameAnalysisWorker.ThreadName, hold.ThreadName);
+
+            source.Emit(Frame(20));
+            Assert.True(posted.TryDequeue(out var secondDrain));
+            secondDrain();
+            Assert.Equal(2, applied.Count); // shown while the first frame is still being measured
+            Assert.False(hold.Release.IsSet);
+
+            hold.Release.Set();
+            Assert.True(SpinWait.SpinUntil(() => posted.Count == 2, RaceTimeout));
+            DrainAll(posted);
+
+            Assert.Equal(2, seen.Count);
+            Assert.Equal(1, seen[0].R[10]);
+            Assert.Equal(1, seen[1].R[20]);
+        }
+        finally
+        {
+            hold.Release.Set();
+            pump.Dispose();
+        }
+        Assert.Equal(0, pump.BuffersOutstandingForTest);
+    }
+
+    [Fact]
+    public async Task AnOlderResult_ArrivingAfterANewerOne_IsDropped()
+    {
+        var posted = new ConcurrentQueue<Action>();
+        var runs = new Queue<Action>();
+        var source = new FakeFrameSource();
+        var seen = new List<FrameAnalysisResult>();
+        using var hold = new HeldFirstMeasurement();
+        using var pump = new ViewportFramePump(source, (_, _) => true, seen.Add, posted.Enqueue)
+        {
+            Analysis = FrameAnalysisRequest.Histogram,
+            AnalyseOnForTest = runs.Enqueue,
+            AnalysingForTest = hold.Hook,
+        };
+
+        source.Emit(Frame(10));
+        DrainAll(posted);
+        var measuring = Task.Run(runs.Dequeue(), TestContext.Current.CancellationToken); // takes the first job, then holds
+        Assert.True(hold.Entered.Wait(RaceTimeout, TestContext.Current.CancellationToken));
+
+        source.Emit(Frame(20));
+        DrainAll(posted); // a run already measuring is not pending, so a second run is dispatched
+        runs.Dequeue()();
+        DrainAll(posted);
+        Assert.Equal(1, Assert.Single(seen).R[20]);
+
+        hold.Release.Set();
+        await measuring.WaitAsync(RaceTimeout, TestContext.Current.CancellationToken);
+        DrainAll(posted);
+
+        Assert.Single(seen); // the older picture's result never replaces the newer one
+        Assert.Equal(2, pump.ResultsCreatedForTest);
+        Assert.Equal(1, pump.SparesForTest); // it went back to the pool instead
+        Assert.Equal(0, pump.BuffersOutstandingForTest);
+    }
+
+    [Fact]
+    public async Task DisposingMidMeasurement_ReturnsEveryBuffer_AndDeliversNothing()
+    {
+        var posted = new ConcurrentQueue<Action>();
+        var runs = new Queue<Action>();
+        var source = new FakeFrameSource();
+        var seen = new List<FrameAnalysisResult>();
+        using var hold = new HeldFirstMeasurement();
+        var pump = new ViewportFramePump(source, (_, _) => true, seen.Add, posted.Enqueue)
+        {
+            Analysis = FrameAnalysisRequest.Histogram,
+            AnalyseOnForTest = runs.Enqueue,
+            AnalysingForTest = hold.Hook,
+        };
+
+        source.Emit(Frame(10));
+        DrainAll(posted);
+        var measuring = Task.Run(runs.Dequeue(), TestContext.Current.CancellationToken);
+        Assert.True(hold.Entered.Wait(RaceTimeout, TestContext.Current.CancellationToken));
+        source.Emit(Frame(20));
+        DrainAll(posted); // a second job waits behind the held run
+        Assert.Equal(2, pump.BuffersOutstandingForTest);
+
+        pump.Dispose();
+        Assert.Equal(1, pump.BuffersOutstandingForTest); // the waiting job's buffer came back at once
+
+        hold.Release.Set();
+        await measuring.WaitAsync(RaceTimeout, TestContext.Current.CancellationToken);
+        DrainAll(posted);
+        runs.Dequeue()(); // the second run finds no job
+
+        Assert.Empty(seen);
+        Assert.Equal(0, pump.BuffersOutstandingForTest);
+        Assert.Equal(1, pump.SparesForTest);
+    }
+
+    [Fact]
+    public void ConcurrentEmits_DisposeEveryPayloadOnce_AndReturnEveryBuffer()
+    {
+        // The real worker thread, so its runs overlap the drains.
+        var posted = new ConcurrentQueue<Action>();
+        var source = new FakeFrameSource();
+        var payloads = new ConcurrentBag<FakeFramePayload>();
+        var pump = new ViewportFramePump(source, (_, _) => true, _ => { }, posted.Enqueue)
         {
             Analysis = FrameAnalysisRequest.Histogram,
         };
@@ -174,114 +417,41 @@ public sealed class FrameAnalysisDeliveryTests
                 payloads.Add(payload);
                 source.Emit(payload);
                 lock (gate)
-                    while (posted.TryDequeue(out var drain))
-                        drain();
+                    DrainAll(posted);
             }
         );
-        while (posted.TryDequeue(out var drain))
-            drain();
+        DrainAll(posted);
+        pump.Dispose();
 
         Assert.Equal(400, payloads.Count);
         Assert.All(payloads, p => Assert.Equal(1, p.DisposeCount));
-    }
-
-    private static readonly TimeSpan RaceTimeout = TimeSpan.FromSeconds(5);
-
-    private sealed class HeldMeasurement : IDisposable
-    {
-        public ManualResetEventSlim Entered { get; } = new();
-        public ManualResetEventSlim Release { get; } = new();
-
-        public Action<IFramePayload> HoldWhen(IFramePayload held) =>
-            payload =>
-            {
-                if (!ReferenceEquals(payload, held))
-                    return;
-                Entered.Set();
-                Release.Wait(RaceTimeout);
-            };
-
-        public void Dispose()
-        {
-            Release.Set();
-            Entered.Dispose();
-            Release.Dispose();
-        }
-    }
-
-    [Fact]
-    public async Task AFrameHeldInItsMeasurement_DoesNotDisplaceANewerFrame()
-    {
-        var posted = new System.Collections.Concurrent.ConcurrentQueue<Action>();
-        var source = new FakeFrameSource();
-        var applied = new List<(IFramePayload Payload, FrameAnalysisResult? Analysis)>();
-        var older = Frame(10);
-        var newer = Frame(20);
-        using var hold = new HeldMeasurement();
-        using var pump = new ViewportFramePump(source, (payload, _, analysis) => applied.Add((payload, analysis)), posted.Enqueue)
-        {
-            Analysis = FrameAnalysisRequest.Histogram,
-            MeasuredForTest = hold.HoldWhen(older),
-        };
-
-        var emitting = Task.Run(() => source.Emit(older), TestContext.Current.CancellationToken);
-        Assert.True(hold.Entered.Wait(RaceTimeout, TestContext.Current.CancellationToken));
-        source.Emit(newer);
-        hold.Release.Set();
-        await emitting.WaitAsync(RaceTimeout, TestContext.Current.CancellationToken);
-        while (posted.TryDequeue(out var drain))
-            drain();
-
-        var (payload, analysis) = Assert.Single(applied);
-        Assert.Same(newer, payload);
-        Assert.Equal(20, payload.PixelsBgra[2]);
-        Assert.NotNull(analysis);
-        Assert.Equal(1, analysis.R[20]);
-        Assert.Equal(1, older.DisposeCount);
-        Assert.Equal(1, newer.DisposeCount);
-    }
-
-    [Fact]
-    public async Task AFrameHeldInItsMeasurement_IsDroppedAfterANewerFrameWasShown()
-    {
-        var posted = new System.Collections.Concurrent.ConcurrentQueue<Action>();
-        var source = new FakeFrameSource();
-        var applied = new List<IFramePayload>();
-        var older = Frame(10);
-        var newer = Frame(20);
-        using var hold = new HeldMeasurement();
-        using var pump = new ViewportFramePump(source, (payload, _, _) => applied.Add(payload), posted.Enqueue)
-        {
-            Analysis = FrameAnalysisRequest.Histogram,
-            MeasuredForTest = hold.HoldWhen(older),
-        };
-
-        var emitting = Task.Run(() => source.Emit(older), TestContext.Current.CancellationToken);
-        Assert.True(hold.Entered.Wait(RaceTimeout, TestContext.Current.CancellationToken));
-        source.Emit(newer);
-        while (posted.TryDequeue(out var drain))
-            drain();
-        Assert.Same(newer, Assert.Single(applied));
-
-        hold.Release.Set();
-        await emitting.WaitAsync(RaceTimeout, TestContext.Current.CancellationToken);
-
-        Assert.Empty(posted);
-        Assert.Single(applied);
-        Assert.Equal(1, older.DisposeCount);
+        Assert.Equal(0, pump.BuffersOutstandingForTest);
     }
 
     // ── The canvas ────────────────────────────────────────────────────────
 
     private sealed record Rig(CanvasControl Canvas, Queue<Action> Posted, FakeDocumentSurface Surface) : IDisposable
     {
+        /// <summary>Runs what the canvas posted, including what that posts in turn: a drain, its analysis, the delivery.</summary>
+        public void DrainPosted()
+        {
+            while (Posted.Count > 0)
+                Posted.Dequeue()();
+        }
+
         public void Dispose() => Canvas.Dispose();
     }
 
     private static Rig NewRig()
     {
         var posted = new Queue<Action>();
-        return new Rig(new CanvasControl(posted.Enqueue) { Width = 800, Height = 600 }, posted, new FakeDocumentSurface());
+        var canvas = new CanvasControl(posted.Enqueue)
+        {
+            Width = 800,
+            Height = 600,
+            AnalyseOnForTest = posted.Enqueue,
+        };
+        return new Rig(canvas, posted, new FakeDocumentSurface());
     }
 
     private static EditorDocument NewWorkspace(FakeDocumentSurface surface) =>
@@ -347,7 +517,7 @@ public sealed class FrameAnalysisDeliveryTests
         rig.Canvas.RequestAnalysis(Owner, FrameAnalysisRequest.Histogram);
         rig.Canvas.RequestAnalysis(other, FrameAnalysisRequest.Histogram);
         rig.Surface.Frames!.Emit(Frame(10));
-        rig.Posted.Dequeue()();
+        rig.DrainPosted();
 
         rig.Canvas.RequestAnalysis(Owner, FrameAnalysisRequest.None);
 
@@ -365,7 +535,7 @@ public sealed class FrameAnalysisDeliveryTests
         rig.Canvas.AnalysisUpdated += (_, _) => raised++;
 
         rig.Surface.Frames!.Emit(Frame(200));
-        rig.Posted.Dequeue()();
+        rig.DrainPosted();
 
         Assert.Equal(1, raised);
         Assert.Equal(1, rig.Canvas.LatestAnalysis!.R[200]);
@@ -381,13 +551,13 @@ public sealed class FrameAnalysisDeliveryTests
         var frames = rig.Surface.Frames!;
 
         frames.Emit(Frame(10));
-        rig.Posted.Dequeue()();
+        rig.DrainPosted();
         var first = rig.Canvas.LatestAnalysis;
         frames.Emit(Frame(20));
-        rig.Posted.Dequeue()();
+        rig.DrainPosted();
         var second = rig.Canvas.LatestAnalysis;
         frames.Emit(Frame(30));
-        rig.Posted.Dequeue()();
+        rig.DrainPosted();
 
         Assert.NotSame(first, second);
         Assert.Same(first, rig.Canvas.LatestAnalysis);
@@ -402,7 +572,7 @@ public sealed class FrameAnalysisDeliveryTests
         rig.Canvas.Workspace = workspace;
         rig.Canvas.RequestAnalysis(Owner, FrameAnalysisRequest.Histogram);
         rig.Surface.Frames!.Emit(Frame(10));
-        rig.Posted.Dequeue()();
+        rig.DrainPosted();
         int raised = 0;
         rig.Canvas.AnalysisUpdated += (_, _) => raised++;
 
@@ -413,16 +583,17 @@ public sealed class FrameAnalysisDeliveryTests
     }
 
     [Fact]
-    public async Task AFrameMeasuredBeforeTheRequestWasDropped_IsNotPublished()
+    public async Task AResultArrivingAfterTheRequestWasDropped_IsNotPublished()
     {
         using var rig = NewRig();
         await using var workspace = NewWorkspace(rig.Surface);
         rig.Canvas.Workspace = workspace;
         rig.Canvas.RequestAnalysis(Owner, FrameAnalysisRequest.Histogram);
-        rig.Surface.Frames!.Emit(Frame(10)); // measured on the "render lane" now
+        rig.Surface.Frames!.Emit(Frame(10));
+        rig.Posted.Dequeue()(); // shown, and its copy queued for the worker
 
         rig.Canvas.RequestAnalysis(Owner, FrameAnalysisRequest.None);
-        rig.Posted.Dequeue()();
+        rig.DrainPosted(); // the measurement runs and is delivered
 
         Assert.Null(rig.Canvas.LatestAnalysis);
     }
@@ -435,7 +606,7 @@ public sealed class FrameAnalysisDeliveryTests
         rig.Canvas.Workspace = workspace;
         rig.Canvas.RequestAnalysis(Owner, FrameAnalysisRequest.Histogram);
         rig.Surface.Frames!.Emit(Frame(10));
-        rig.Posted.Dequeue()();
+        rig.DrainPosted();
 
         rig.Canvas.Workspace = null;
 
@@ -451,8 +622,34 @@ public sealed class FrameAnalysisDeliveryTests
 
         rig.Canvas.Workspace = workspace;
         rig.Surface.Frames!.Emit(Frame(40));
-        rig.Posted.Dequeue()();
+        rig.DrainPosted();
 
         Assert.Equal(1, rig.Canvas.LatestAnalysis!.R[40]);
+    }
+
+    [Fact]
+    public async Task WithoutTheTestSeam_TheMeasurementArrivesFromTheWorker()
+    {
+        var posted = new ConcurrentQueue<Action>();
+        using var canvas = new CanvasControl(posted.Enqueue) { Width = 800, Height = 600 };
+        var surface = new FakeDocumentSurface();
+        await using var workspace = NewWorkspace(surface);
+        canvas.Workspace = workspace;
+        canvas.RequestAnalysis(Owner, FrameAnalysisRequest.Histogram);
+
+        surface.Frames!.Emit(Frame(70));
+
+        // The test thread stands in for the UI thread: it runs the drain, then each delivery the worker posts.
+        Assert.True(
+            SpinWait.SpinUntil(
+                () =>
+                {
+                    DrainAll(posted);
+                    return canvas.LatestAnalysis is not null;
+                },
+                RaceTimeout
+            )
+        );
+        Assert.Equal(1, canvas.LatestAnalysis!.R[70]);
     }
 }
