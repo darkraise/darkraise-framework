@@ -144,7 +144,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   children come from `AccessibleChildren`), so `UIElement` and `UIElementFinder` are NativeAOT-safe and lose their
   `RequiresDynamicCode` and `RequiresUnreferencedCode` attributes. `UIElement.Invoke`, `SetValue`, `Select` and
   `Focus` (and `Expand`, `Collapse` and `Toggle`, which invoke) throw `AutomationException` when the element refuses,
-  instead of doing nothing. `UIElementFinder` skips invisible and offscreen elements by default, and skips an element
+  instead of doing nothing, and `ObjectDisposedException` on a disposed element. `UIElementFinder` skips invisible and offscreen elements by default, and skips an element
   whose role, state or name cannot be read, with its subtree, instead of ending the search (an object that has no
   name to give stays readable). `UIElementFinder.FindAll` also returns the matches below a match, in pre-order. The
   `ImageMatch` constructor throws `ArgumentOutOfRangeException` for a score that is NaN or outside 0 to 1. The

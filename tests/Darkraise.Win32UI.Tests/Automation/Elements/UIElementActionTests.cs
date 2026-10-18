@@ -49,6 +49,9 @@ public class UIElementActionTests
         Assert.Throws<ObjectDisposedException>(() => element.SetValue("x"));
         Assert.Throws<ObjectDisposedException>(element.Select);
         Assert.Throws<ObjectDisposedException>(element.Focus);
+        Assert.Throws<ObjectDisposedException>(element.Expand);
+        Assert.Throws<ObjectDisposedException>(element.Collapse);
+        Assert.Throws<ObjectDisposedException>(element.Toggle);
     }
 
     [Fact]
