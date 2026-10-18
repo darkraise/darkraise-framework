@@ -42,6 +42,31 @@ public class RangeSliderTests
     }
 
     [Fact]
+    public void SettingHighWhenMaxIsBelowMinKeepsItAtLow()
+    {
+        var slider = new RangeSlider { Max = -10, High = -10 };
+
+        Assert.Equal(0, slider.Low);
+        Assert.Equal(0, slider.High);
+    }
+
+    [Fact]
+    public void ReleasingAnotherButtonDoesNotEndALeftDrag()
+    {
+        var slider = Arranged();
+        int completed = 0;
+        slider.DragCompleted += () => completed++;
+        int x = (int)slider.ThumbPositionForTest(high: true);
+
+        slider.OnMouseDown(MouseButton.Left, x, 16);
+        slider.OnMouseUp(MouseButton.Right, x, 16);
+        slider.OnMouseMove(slider.PositionForValueForTest(90), 16);
+
+        Assert.Equal(0, completed);
+        Assert.Equal(90, slider.High);
+    }
+
+    [Fact]
     public void AnUnsetHighFollowsMaxSoALowerBoundLargerThanTheDefaultSticks()
     {
         var slider = new RangeSlider
