@@ -365,6 +365,7 @@ public class ScrubField : NumberInput, IScrollable
         base.OnDisabled();
         CancelScrub();
         _armed = false;
+        EndEdit(refocus: false);
     }
 
     protected override void OnDisposing()
@@ -407,6 +408,8 @@ public class ScrubField : NumberInput, IScrollable
     // Re-implemented: NumberInput gates the wheel on its text box's focus, which display state never has.
     bool IScrollable.HandleScroll(int delta, bool horizontal)
     {
+        if (horizontal)
+            return false;
         if (_editing)
             return HandleScroll(delta, horizontal);
         if (!IsFocused || !Enabled)

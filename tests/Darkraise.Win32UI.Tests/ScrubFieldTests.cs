@@ -300,6 +300,48 @@ public class ScrubFieldTests
         Assert.Equal(51, field.Value);
     }
 
+    [Fact]
+    public void AHorizontalScrollIsIgnored_InDisplayStateAndWhileEditing()
+    {
+        var field = NewField();
+        IScrollable scrollable = field;
+        field.IsFocused = true;
+
+        Assert.False(scrollable.HandleScroll(120, horizontal: true));
+        Assert.Equal(50, field.Value);
+
+        field.KeyDownForTest(VirtualKeys.F2, shift: false);
+        field.InputBox.OnGotFocus();
+
+        Assert.False(scrollable.HandleScroll(120, horizontal: true));
+        Assert.Equal(50, field.Value);
+    }
+
+    [Fact]
+    public void DisablingTheFieldMidEdit_CancelsTheEdit_AndGivesUpFocus()
+    {
+        var window = new Window { Width = 400, Height = 300 };
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+        var field = NewField();
+        window.Add(field);
+        var log = Log(field);
+        field.KeyDownForTest(VirtualKeys.F2, shift: false);
+        Assert.Same(field.InputBox, router.FocusedControl); // precondition: the edit took focus
+        field.InputBox.Text = "75";
+
+        field.Enabled = false;
+
+        Assert.False(field.IsEditing);
+        Assert.False(field.InputBox.Visible);
+        Assert.False(field.InputBox.IsHitTestVisible);
+        Assert.False(field.InputBox.Enabled);
+        Assert.Null(router.FocusedControl);
+        Assert.Equal(50, field.Value);
+        Assert.Equal("50", field.Text);
+        Assert.Empty(log);
+    }
+
     // ── Paint ──
 
     [Fact]

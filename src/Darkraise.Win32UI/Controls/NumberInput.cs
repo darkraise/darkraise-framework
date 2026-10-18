@@ -280,10 +280,11 @@ public class NumberInput : Panel, IScrollable
     }
 
     /// <summary>decision 3: mouse wheel steps only while the field holds focus (focus-gate — never
-    /// change values under a scrolling pointer); multiple notches in one message batch into one step.</summary>
+    /// change values under a scrolling pointer); multiple notches in one message batch into one step.
+    /// A horizontal scroll (tilt wheel, touchpad) never steps: it falls through to the scroller behind.</summary>
     internal bool HandleScroll(int delta, bool horizontal)
     {
-        if (!_fieldFocused)
+        if (horizontal || !_fieldFocused)
             return false;
         Step(Step1 * delta / NativeConstants.WHEEL_DELTA);
         return true;
@@ -386,6 +387,27 @@ public class NumberInput : Panel, IScrollable
         _input.Enabled = Enabled;
         _stepper.Enabled = Enabled;
         base.ArrangeOverride(bounds);
+    }
+
+    /// <summary>
+    /// Disabling mid-edit cancels the edit, as Esc does: the value and text go back to where the edit started, and the
+    /// field gives up focus, so a disabled field neither takes more keys nor commits what was typed on a later blur.
+    /// </summary>
+    protected override void OnDisabled()
+    {
+        base.OnDisabled();
+        if (!_fieldFocused)
+            return;
+        RestoreSnapshot();
+        if ((OwnerWindow ?? FindOwnerWindow())?.InputRouter is { } router && ReferenceEquals(router.FocusedControl, _input))
+            router.SetFocus(null);
+    }
+
+    protected override void OnEnabledChanged()
+    {
+        base.OnEnabledChanged();
+        _input.Enabled = Enabled;
+        _stepper.Enabled = Enabled;
     }
 
     private protected override bool InsetsChildrenByBorder => false;
