@@ -568,7 +568,7 @@ a status (`Badge`).
 
 - **Filter (toggle)** — click flips selected/unselected in place; the group allows several selected at once (independent
   facets).
-- **Removable** — carries the trailing × ; the body toggles or opens, the × removes the chip and re-flows the bar.
+- **Removable** — carries the trailing × ; the body toggles like a Filter chip; a click on the × raises `RemoveRequested` without toggling, and the app removes the chip, which then fades out and the bar re-flows.
   Canonical for an "active filters" summary row.
 - **Assist** — a one-shot action chip (leading icon + label) that runs a command and does not stay pressed ("Add filter",
   "Clear all"); visually the unselected chip with a ghost hover.
@@ -576,7 +576,7 @@ a status (`Badge`).
   fixed 2–5 options in tight space — Choice chips are for the wrap-many case.
 - **Dropdown** — a chip whose trailing chevron opens a `Popover`/`DropdownMenu` to pick the facet value ("Owner: Alice ▾").
 - One size (`Cell` 32px). A `CellSm` (24px) dense variant drops the leading slot for toolbar filter rows.
-- `FilterChipGroup` hosts the chips in a wrapping bar; with `SingleSelection` it is the Choice group — one tab stop, arrows move selection and focus together.
+- `FilterChipGroup` hosts the chips in a wrapping bar; with `SingleSelection` it is the Choice group — one tab stop, arrows move selection and focus together. `Chips` is read-only: add and remove chips with `AddChip`/`RemoveChip`. The group does not act on `RemoveRequested`, so the app wires it, for example `chip.RemoveRequested += () => group.RemoveChip(chip);`.
 
 ### States
 
@@ -609,8 +609,8 @@ a status (`Badge`).
 ### Keyboard & accessibility
 
 - Each chip is a tab stop in the bar; a long bar may use roving focus (one outer tab stop, Left/Right between chips).
-  Space/Enter toggles (or activates an assist chip); Delete/Backspace removes a removable chip and moves focus to the
-  neighbor.
+  Space/Enter toggles (or activates an assist chip); Delete/Backspace raises `RemoveRequested` on a removable chip; once the
+  app removes it, focus moves to the neighbor.
 - The **Choice** variant is a single-select group with radio semantics: the group is one tab stop, Left/Right (and
   Up/Down) move the selection *and* focus together so exactly one chip is ever selected, and Space/Enter is redundant
   with arrow movement rather than a toggle. This differs from Filter/Removable chips, where arrows only move focus and
