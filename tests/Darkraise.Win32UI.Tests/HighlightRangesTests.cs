@@ -96,6 +96,23 @@ public class HighlightRangesTests
         Assert.Equal(["a", "bc"], ctx.Texts.Select(t => t.Text));
     }
 
+    [Theory]
+    [InlineData(new[] { 1, 0 }, new[] { "abcdef" }, 0)] // a zero-length span paints nothing
+    [InlineData(new[] { 4, 1, 0, 1 }, new[] { "a", "bcd", "e", "f" }, 2)] // unsorted spans paint in text order
+    [InlineData(new[] { -2, 3 }, new[] { "a", "bcdef" }, 1)] // a span starting before the text keeps its visible part
+    public void DegenerateSpansPaintOnlyTheirVisibleText(int[] spans, string[] runs, int pills)
+    {
+        var ranges = new MatchSpan[spans.Length / 2];
+        for (int i = 0; i < ranges.Length; i++)
+            ranges[i] = new MatchSpan(spans[2 * i], spans[2 * i + 1]);
+        var highlight = new Highlight { Text = "abcdef", Ranges = ranges };
+
+        var ctx = Paint(highlight);
+
+        Assert.Equal(runs, ctx.Texts.Select(t => t.Text));
+        Assert.Equal(pills, Pills(ctx));
+    }
+
     [Fact]
     public void QueryPathIsUnchanged()
     {
