@@ -1,6 +1,6 @@
 namespace Darkraise.Win32UI.Controls;
 
-/// <summary>What a <c>HotkeyInput</c> accepts.</summary>
+/// <summary>What a <see cref="HotkeyInput"/> accepts.</summary>
 public enum HotkeyInputMode
 {
     /// <summary>Any single chord, bare keys included.</summary>
