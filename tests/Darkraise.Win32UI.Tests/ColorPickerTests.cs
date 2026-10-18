@@ -414,6 +414,92 @@ public class ColorPickerTests
         Assert.Equal(0, ctx.ClipDepth);
     }
 
+    // ── Padding: pointer mapping and measure read the content box (spec 5.2) ──
+
+    private static (float X, float Y) PaintedRingCentre(Control part)
+    {
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(part, ctx, part.Width, part.Height);
+        var ring = Assert.Single(ctx.Rects, r => r.Op == "FillEllipse");
+        return (ring.X + ring.W / 2f, ring.Y + ring.H / 2f);
+    }
+
+    [Fact]
+    public void ColorSpectrum_PressOnThePaintedRing_KeepsItsSaturationAndValue_WithPadding()
+    {
+        var spectrum = new ColorSpectrum
+        {
+            Width = 240,
+            Height = 160,
+            Padding = new Padding(20),
+            Saturation = 25,
+            Value = 50,
+        };
+        var (cx, cy) = PaintedRingCentre(spectrum);
+        spectrum.Saturation = 0;
+        spectrum.Value = 0;
+
+        spectrum.OnMouseDown(MouseButton.Left, (int)MathF.Round(cx), (int)MathF.Round(cy));
+
+        Assert.Equal(25.0, spectrum.Saturation, 3);
+        Assert.Equal(50.0, spectrum.Value, 3);
+    }
+
+    [Fact]
+    public void HueSlider_PressOnThePaintedRing_KeepsItsHue_WithPadding()
+    {
+        var hue = new HueSlider
+        {
+            Width = 240,
+            Height = 14,
+            Padding = new Padding(20, 0),
+            Hue = 90,
+        };
+        var (cx, cy) = PaintedRingCentre(hue);
+        hue.Hue = 0;
+
+        hue.OnMouseDown(MouseButton.Left, (int)MathF.Round(cx), (int)MathF.Round(cy));
+
+        Assert.Equal(90.0, hue.Hue, 3);
+    }
+
+    [Fact]
+    public void AlphaSlider_PressOnThePaintedRing_KeepsItsAlpha_WithPadding()
+    {
+        var slider = new AlphaSlider
+        {
+            Width = 240,
+            Height = 14,
+            Padding = new Padding(20, 0),
+            Hue = 200,
+            Alpha = 51,
+        };
+        var (cx, cy) = PaintedRingCentre(slider);
+        slider.Alpha = 255;
+
+        slider.OnMouseDown(MouseButton.Left, (int)MathF.Round(cx), (int)MathF.Round(cy));
+
+        Assert.Equal(51, slider.Alpha);
+    }
+
+    [Fact]
+    public void ColorParts_Unbounded_MeasureGrowsByThePadding()
+    {
+        var unbounded = new Size(int.MaxValue, int.MaxValue);
+        var padding = new Padding(10, 6, 14, 8);
+
+        Assert.Equal(new Size(264, 174), new ColorSpectrum { Padding = padding }.MeasureOverride(unbounded));
+        Assert.Equal(new Size(264, 28), new HueSlider { Padding = padding }.MeasureOverride(unbounded));
+        Assert.Equal(new Size(264, 28), new AlphaSlider { Padding = padding }.MeasureOverride(unbounded));
+        // A bounded width still stretches: the parts fill their row.
+        Assert.Equal(
+            300,
+            new HueSlider { Padding = padding }
+                .MeasureOverride(new Size(300, 40))
+                .Width
+        );
+    }
+
     // ── Default-off byte compatibility (acceptance criterion) ──
 
     [Fact]
