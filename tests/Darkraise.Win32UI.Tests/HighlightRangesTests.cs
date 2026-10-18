@@ -35,6 +35,42 @@ public class HighlightRangesTests
         Assert.Equal(3, ctx.Rects.Count(r => r.Op == "FillRoundedRect" && r.Color == ThemeManager.Current.HighlightFill));
     }
 
+    private static int Pills(RecordingDrawingContext ctx) =>
+        ctx.Rects.Count(r => r.Op == "FillRoundedRect" && r.Color == ThemeManager.Current.HighlightFill);
+
+    [Theory]
+    [InlineData(0, 2, 2, 2)]
+    [InlineData(0, 3, 1, 3)]
+    public void AdjacentOrOverlappingRangesShareOnePill(int start1, int length1, int start2, int length2)
+    {
+        var highlight = new Highlight
+        {
+            Text = "abcdefgh",
+            Ranges = [new MatchSpan(start1, length1), new MatchSpan(start2, length2)],
+        };
+
+        var ctx = Paint(highlight);
+
+        Assert.Equal(1, Pills(ctx));
+    }
+
+    [Fact]
+    public void NoPillIsPaintedPastTheRightEdge()
+    {
+        var highlight = new Highlight
+        {
+            Text = "abcdefghijklmnopqrstuvwxyz",
+            Ranges = [new MatchSpan(1, 1), new MatchSpan(24, 1)],
+        };
+        var ctx = new RecordingDrawingContext();
+
+        highlight.OnPaintContent(ctx, new Rectangle(0, 0, 30, 24));
+
+        var pills = ctx.Rects.Where(r => r.Op == "FillRoundedRect" && r.Color == ThemeManager.Current.HighlightFill).ToList();
+        Assert.Single(pills);
+        Assert.True(pills[0].X + pills[0].W <= 30);
+    }
+
     [Fact]
     public void RangesOverrideQuery()
     {
