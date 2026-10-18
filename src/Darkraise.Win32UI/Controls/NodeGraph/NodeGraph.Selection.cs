@@ -178,6 +178,8 @@ public partial class NodeGraph
     /// <see cref="SelectionChanged"/> once if the selection changed meanwhile.</summary>
     public void EndSelectionBatch()
     {
+        if (_selectionBatchDepth == 0)
+            return;
         if (--_selectionBatchDepth > 0 || !_selectionChangePending)
             return;
 

@@ -105,6 +105,22 @@ public class NodeGraphSelectionBatchTests
     }
 
     [Fact]
+    public void AnUnbalancedEnd_DoesNotBreakTheNextBatch()
+    {
+        var graph = TwoNodesOneEdge();
+        int fired = 0;
+        graph.SelectionChanged += (_, _) => fired++;
+
+        graph.EndSelectionBatch();
+        graph.BeginSelectionBatch();
+        SelectAllThree(graph);
+        Assert.Equal(0, fired);
+        graph.EndSelectionBatch();
+
+        Assert.Equal(1, fired);
+    }
+
+    [Fact]
     public void ABatchWithNoSelectionChange_RaisesNothing()
     {
         var graph = TwoNodesOneEdge();
