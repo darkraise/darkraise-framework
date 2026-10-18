@@ -3,6 +3,7 @@ namespace Darkraise.Win32UI.Tests;
 using System.Linq;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -144,5 +145,57 @@ public class BreadcrumbTests
 
         Assert.Equal(ThemeManager.Current.Cell, medium.Height);
         Assert.Equal(ThemeManager.Current.CellSm, small.Height);
+    }
+
+    private static RecordingDrawingContext Paint(Breadcrumb crumb, int width = 4000)
+    {
+        crumb.ArrangeOverride(new Rectangle(0, 0, width, 32));
+        var ctx = new RecordingDrawingContext();
+        crumb.OnPaintContent(ctx, new Rectangle(0, 0, width, 32));
+        return ctx;
+    }
+
+    [Theory]
+    [InlineData(BreadcrumbSize.Md)]
+    [InlineData(BreadcrumbSize.Sm)]
+    public void TheCurrentItemIsDrawnAtTheEmphasisSize(BreadcrumbSize size)
+    {
+        var crumb = Trail(3);
+        crumb.Size = size;
+        var tokens = ThemeManager.Current;
+
+        var ctx = Paint(crumb);
+
+        var first = Assert.Single(ctx.Texts, t => t.Text == "Level 0");
+        var last = Assert.Single(ctx.Texts, t => t.Text == "Level 2");
+        Assert.Equal(tokens.FontSizeEmphasis, last.FontSize);
+        Assert.Equal(size == BreadcrumbSize.Sm ? tokens.FontSizeSm : tokens.FontSizeMd, first.FontSize);
+        Assert.NotEqual(first.FontStyle, last.FontStyle);
+    }
+
+    [Fact]
+    public void TheCurrentSlotIsMeasuredAtTheEmphasisSize()
+    {
+        var crumb = Trail(3);
+        var tokens = ThemeManager.Current;
+
+        var slot = crumb.SlotsForTest(4000)[2];
+
+        float text = ThemeRenderer.MeasureText("Level 2", tokens.FontSizeEmphasis, tokens.FontWeightBold).Width;
+        Assert.Equal(2 * tokens.SpacingXs + text, slot.Width, 0.01f);
+    }
+
+    [Fact]
+    public void TheCurrentItemIsTruncatedWithTheEmphasisMeasure()
+    {
+        var crumb = new Breadcrumb { Items = [new BreadcrumbItem("Root"), new BreadcrumbItem(new string('W', 80))] };
+        var tokens = ThemeManager.Current;
+
+        var label = crumb.SlotsForTest(4000)[1].Display;
+
+        Assert.Contains("…", label);
+        Assert.True(
+            ThemeRenderer.MeasureText(label, tokens.FontSizeEmphasis, tokens.FontWeightBold).Width <= Breadcrumb.MaxLabelWidth
+        );
     }
 }

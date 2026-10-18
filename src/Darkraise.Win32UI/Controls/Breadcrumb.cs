@@ -88,8 +88,12 @@ public sealed class Breadcrumb : Control
 
     private static int CurrentWeight => Tokens.FontWeightBold;
 
-    private float MeasureText(string text, bool bold = false) =>
-        ThemeRenderer.MeasureText(text, FontSize, bold ? CurrentWeight : Tokens.FontWeightNormal).Width;
+    private static float EmphasisSize => ResolveFontSize(Theming.FontSize.Emphasis);
+
+    private float MeasureText(string text, bool current = false) =>
+        ThemeRenderer
+            .MeasureText(text, current ? EmphasisSize : FontSize, current ? CurrentWeight : Tokens.FontWeightNormal)
+            .Width;
 
     internal static string TruncateMiddle(string text, float maxWidth, Func<string, float> measure)
     {
@@ -117,12 +121,18 @@ public sealed class Breadcrumb : Control
         return best;
     }
 
-    private string Display(int index) => TruncateMiddle(_items[index].Label, MaxLabelWidth, s => MeasureText(s));
+    private bool IsCurrent(int index) => index == _items.Count - 1;
+
+    private string Display(int index)
+    {
+        bool current = IsCurrent(index);
+        return TruncateMiddle(_items[index].Label, MaxLabelWidth, s => MeasureText(s, current));
+    }
 
     private float NaturalWidth(int index) =>
         2 * PadX
         + (_items[index].Icon is null ? 0f : GlyphSize + Tokens.SpacingXs)
-        + MeasureText(Display(index), index == _items.Count - 1);
+        + MeasureText(Display(index), IsCurrent(index));
 
     private List<Slot> ComputeSlots(float available)
     {
@@ -187,7 +197,7 @@ public sealed class Breadcrumb : Control
                 );
             }
 
-            bool isCurrent = slot.ItemIndex == _items.Count - 1;
+            bool isCurrent = IsCurrent(slot.ItemIndex);
             bool clickable = IsClickable(slot);
             bool hovered = clickable && i == _hoverSlot;
             if (hovered)
@@ -217,7 +227,7 @@ public sealed class Breadcrumb : Control
                 contentArea.Y,
                 x + slot.Width - PadX - textX,
                 contentArea.Height,
-                FontSize,
+                isCurrent ? EmphasisSize : FontSize,
                 isCurrent ? CurrentWeight : Tokens.FontWeightNormal,
                 hAlign: 0,
                 vAlign: 1
