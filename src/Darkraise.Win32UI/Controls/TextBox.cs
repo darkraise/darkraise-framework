@@ -122,14 +122,14 @@ public class TextBox : Control, IFrameTickable
         filter is not null && !char.IsControl(ch) && !filter(ch);
 
     /// <summary>
-    /// When true, Tab is yielded to focus navigation: a key-down forwards it to
-    /// <see cref="InputRouter.HandleTabKey"/> (moving focus off the field) and the resulting 0x09
-    /// <c>WM_CHAR</c> is swallowed so a multi-line <see cref="Textarea"/> never inserts a literal
-    /// tab. An editor that keeps Tab for its own use (<see cref="Control.WantsTabKey"/>, e.g. a
-    /// hosted DataGrid cell editor indenting) yields nothing — the key stays with the native EDIT.
+    /// When true, Tab (or Shift+Tab when <paramref name="shift"/>) is yielded to focus navigation: a key-down
+    /// forwards it to <see cref="InputRouter.HandleTabKey"/> (moving focus off the field) and the resulting 0x09
+    /// <c>WM_CHAR</c> is swallowed so a multi-line <see cref="Textarea"/> never inserts a literal tab. An editor that
+    /// keeps the key for its own use (<see cref="Control.WantsTabKey"/> for Tab, <see cref="Control.WantsShiftTabKey"/>
+    /// for Shift+Tab, e.g. a hosted DataGrid cell editor indenting) yields nothing — the key stays with the native EDIT.
     /// Extracted like <see cref="EnterSubmits"/> so the gate is exercisable without a live EDIT.
     /// </summary>
-    internal bool TabMovesFocus => !WantsTabKey;
+    internal bool TabMovesFocus(bool shift) => shift ? !WantsShiftTabKey : !WantsTabKey;
 
     /// <summary>
     /// The EDIT holds OS keyboard focus while its field is focused, so Alt reaches it rather than the window,
@@ -196,7 +196,7 @@ public class TextBox : Control, IFrameTickable
             {
                 return IntPtr.Zero;
             }
-            else if (vk == VkTab && owner.TabMovesFocus)
+            else if (vk == VkTab && owner.TabMovesFocus(InputState.IsKeyDown(VkShift)))
             {
                 bool shift = InputState.IsKeyDown(VkShift);
                 bool ctrl = InputState.IsKeyDown(VkControl);
@@ -248,7 +248,7 @@ public class TextBox : Control, IFrameTickable
                 charOwner.SyncAndInvalidate();
                 return IntPtr.Zero;
             }
-            else if (ch == VkTab && charOwner.TabMovesFocus)
+            else if (ch == VkTab && charOwner.TabMovesFocus(InputState.IsKeyDown(VkShift)))
             {
                 // Focus already moved on the key-down; drop the tab char so a multi-line field
                 // never inserts a literal \t. (A single-line EDIT ignores it anyway — swallowing
