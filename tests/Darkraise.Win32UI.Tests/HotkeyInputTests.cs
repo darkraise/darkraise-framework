@@ -153,6 +153,18 @@ public class HotkeyInputTests : IDisposable
     }
 
     [Fact]
+    public void SpaceStartsRecording_AndItsReleaseIsNotRecorded()
+    {
+        var input = Make();
+
+        input.OnKeyDown(VirtualKeys.Space);
+        input.OnKeyUp(VirtualKeys.Space);
+
+        Assert.True(input.IsRecording);
+        Assert.Null(input.Value);
+    }
+
+    [Fact]
     public void AChordCommitsAndRaisesValueChanged()
     {
         int changed = 0;
@@ -236,17 +248,39 @@ public class HotkeyInputTests : IDisposable
         Assert.False(input.IsRecording);
     }
 
-    [Fact]
-    public void DeleteClearsAnIdleValue()
+    [Theory]
+    [InlineData(VirtualKeys.Delete)]
+    [InlineData(VirtualKeys.Back)]
+    public void DeleteAndBackspaceClearAnIdleValue(int key)
     {
         int changed = 0;
         var input = Make();
         input.Value = CtrlS;
         input.ValueChanged += () => changed++;
 
-        input.OnKeyDown(VirtualKeys.Delete);
+        input.OnKeyDown(key);
 
         Assert.Null(input.Value);
+        Assert.Equal(1, changed);
+    }
+
+    [Fact]
+    public void ClickingTheClearGlyphClearsTheValueWithoutRecording()
+    {
+        int changed = 0;
+        var input = Make();
+        input.Value = CtrlS;
+        input.ValueChanged += () => changed++;
+        input.ArrangeOverride(new Win32UI.Layout.Rectangle(0, 0, 200, 32));
+        input.IsHovered = true;
+        input.PaintForTest(new RecordingDrawingContext());
+        // The 16 px clear slot sits SpacingSm in from the right edge, vertically centred.
+        int glyphX = 200 - ThemeManager.Current.SpacingSm - 8;
+
+        input.OnMouseDown(MouseButton.Left, glyphX, 16);
+
+        Assert.Null(input.Value);
+        Assert.False(input.IsRecording);
         Assert.Equal(1, changed);
     }
 

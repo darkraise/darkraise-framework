@@ -84,6 +84,10 @@ internal sealed class HotkeyRecorder(HotkeyInputMode mode, TimeSpan secondStroke
     /// <summary>Feeds a key-down with the modifiers held at that moment and the current time.</summary>
     internal HotkeyRecordResult KeyDown(int vk, bool ctrl, bool shift, bool alt, TimeSpan now)
     {
+        // The frame tick that commits a lone first chord may not have run yet; a stroke after the timeout must not
+        // join that chord, so it commits the first chord exactly as the tick would have, and the stroke goes unrecorded.
+        if (Tick(now) == HotkeyRecordResult.Committed)
+            return HotkeyRecordResult.Committed;
         if (!IsRecording || IsIgnored(vk) || !_down.Add(vk))
             return HotkeyRecordResult.None;
         if (IsModifier(vk))
