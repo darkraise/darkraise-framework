@@ -48,6 +48,7 @@ internal static class TemplateMatcher
         CancellationToken cancellationToken
     )
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var prepared = Prepare(haystack, template, minScore, stats);
         if (!Fits(haystack, template))
             return null;
@@ -97,6 +98,7 @@ internal static class TemplateMatcher
         CancellationToken cancellationToken
     )
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var prepared = Prepare(haystack, template, minScore, stats);
         if (!Fits(haystack, template))
             return [];
