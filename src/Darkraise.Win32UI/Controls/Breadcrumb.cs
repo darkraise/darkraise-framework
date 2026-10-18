@@ -161,20 +161,21 @@ public sealed class Breadcrumb : Control
 
     private bool IsClickable(Slot slot) => slot.ItemIndex < 0 || slot.ItemIndex < _items.Count - 1;
 
-    private List<Slot> CurrentSlots() => ComputeSlots(Width);
+    // The same layout OnPaintContent draws: the content box's width, with slot X relative to its left edge.
+    private List<Slot> CurrentSlots() => ComputeSlots(LocalContentBox().Width);
 
     /// <inheritdoc />
     public override Size MeasureOverride(Size available)
     {
-        if (_items.Count == 0)
-            return new Size(HasExplicitWidth ? AuthoredWidth : 0, HasExplicitHeight ? AuthoredHeight : RowHeight);
-        float natural = (_items.Count - 1) * SeparatorWidth;
-        for (int i = 0; i < _items.Count; i++)
-            natural += NaturalWidth(i);
-        return new Size(
-            HasExplicitWidth ? AuthoredWidth : (int)MathF.Ceiling(natural),
-            HasExplicitHeight ? AuthoredHeight : RowHeight
-        );
+        float natural = 0f;
+        if (_items.Count > 0)
+        {
+            natural = (_items.Count - 1) * SeparatorWidth;
+            for (int i = 0; i < _items.Count; i++)
+                natural += NaturalWidth(i);
+        }
+        var box = InflateByBoxInsets(new Size((int)MathF.Ceiling(natural), RowHeight));
+        return new Size(HasExplicitWidth ? AuthoredWidth : box.Width, HasExplicitHeight ? AuthoredHeight : box.Height);
     }
 
     /// <inheritdoc />
@@ -265,7 +266,7 @@ public sealed class Breadcrumb : Control
             Target = this,
             AttachTriggerEvents = false,
             Placement = PopoverPlacement.BottomStart,
-            AnchorRect = new Rectangle((int)slot.X, 0, (int)MathF.Ceiling(slot.Width), Height),
+            AnchorRect = new Rectangle(LocalContentBox().X + (int)slot.X, 0, (int)MathF.Ceiling(slot.Width), Height),
             HwndFreeOpenForTest = HwndFreeMenusForTest,
         };
         for (int i = 0; i < _items.Count; i++)
@@ -397,9 +398,10 @@ public sealed class Breadcrumb : Control
     private int SlotAt(int x)
     {
         var slots = CurrentSlots();
+        int localX = x - LocalContentBox().X;
         for (int i = 0; i < slots.Count; i++)
         {
-            if (x >= slots[i].X && x < slots[i].X + slots[i].Width)
+            if (localX >= slots[i].X && localX < slots[i].X + slots[i].Width)
                 return i;
         }
         return -1;

@@ -119,6 +119,38 @@ public class BreadcrumbTests
     }
 
     [Fact]
+    public void WithPaddingAPressOnThePaintedItemActivatesIt()
+    {
+        BreadcrumbItem[] items = [new("Home"), new("Docs"), new("Page")];
+        var crumb = new Breadcrumb { Items = items, Padding = new Padding(120, 3, 5, 4) };
+        BreadcrumbItem? clicked = null;
+        crumb.ItemClicked += item => clicked = item;
+        crumb.ArrangeOverride(new Rectangle(0, 0, 600, 40));
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(crumb, ctx, 600, 40);
+
+        var docs = Assert.Single(ctx.Texts, t => t.Text == "Docs");
+        int x = (int)docs.X + 1;
+        crumb.OnMouseDown(MouseButton.Left, x, 20);
+        crumb.OnMouseUp(MouseButton.Left, x, 20);
+
+        Assert.Same(items[1], clicked);
+    }
+
+    [Fact]
+    public void WithPaddingTheMeasureGrowsByTheInsets()
+    {
+        var plain = Trail(3).MeasureOverride(new Size(4000, 200));
+        var padded = Trail(3);
+        padded.Padding = new Padding(120, 3, 5, 4);
+
+        var size = padded.MeasureOverride(new Size(4000, 200));
+
+        Assert.Equal(plain.Width + 125, size.Width);
+        Assert.Equal(plain.Height + 7, size.Height);
+    }
+
+    [Fact]
     public void TheCurrentItemRaisesNothing()
     {
         int clicked = 0;
