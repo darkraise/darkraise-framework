@@ -656,6 +656,10 @@ public partial class NodeGraph
             if (button != _gestureButton)
                 return;
 
+            // A reach makes the last move's snap outlive the pointer leaving it, so the release point decides, as it
+            // does for a fresh connection above. Without a reach the old behaviour stands.
+            if (Options.Interaction.ReconnectDropRadius > 0f)
+                UpdateConnection(x, y);
             CompleteReconnect();
             return;
         }
