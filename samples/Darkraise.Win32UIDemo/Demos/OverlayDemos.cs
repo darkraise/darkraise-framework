@@ -1597,9 +1597,16 @@ internal static class OverlayDemos
 
         var open = new Button { Text = "Open command palette", Icon = IconKind.Command };
         open.Click += () =>
-            palette.Open(Window.MainWindow ?? throw new InvalidOperationException("The demo has no main window."));
+        {
+            if (Window.MainWindow is { } window)
+                palette.Open(window);
+        };
         var openCommands = new Button { Text = "Open in command mode", Variant = ButtonVariant.Secondary };
-        openCommands.Click += () => palette.Open(Window.MainWindow!, ">");
+        openCommands.Click += () =>
+        {
+            if (Window.MainWindow is { } window)
+                palette.Open(window, ">");
+        };
 
         var page = new PalettePage(palette) { Gap = LPC.StackGap.Lg };
         page.Add(
@@ -1626,9 +1633,21 @@ internal static class OverlayDemos
         public async Task EnterAsync(string state)
         {
             palette.Close();
-            if (state != "page")
-                palette.Open(Window.MainWindow!, state == "commands" ? ">sa" : null);
+            if (state != "page" && Window.MainWindow is { } window)
+                palette.Open(window, state == "commands" ? ">sa" : null);
             await Task.Delay(400);
+        }
+
+        public Task LeaveAsync()
+        {
+            palette.Close();
+            return Task.CompletedTask;
+        }
+
+        protected override void OnDisposing()
+        {
+            palette.Dispose();
+            base.OnDisposing();
         }
     }
 }

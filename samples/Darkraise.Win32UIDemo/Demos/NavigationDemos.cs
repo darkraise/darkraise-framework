@@ -1073,6 +1073,14 @@ internal static class NavigationDemos
         basic.Add(trail);
         basic.Add(clicked);
 
+        var overflowChosen = new Label { Text = "Choose a level from the … menu", TextColor = ThemeColor.Muted };
+        var overflow = new Breadcrumb
+        {
+            Width = 280,
+            Items = [.. Enumerable.Range(1, 8).Select(i => new BreadcrumbItem($"Level {i}"))],
+        };
+        overflow.ItemClicked += item => overflowChosen.Text = $"Clicked: {item.Label}";
+
         var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
         stack.Add(
             Section(
@@ -1088,9 +1096,11 @@ internal static class NavigationDemos
             Section(
                 "Collapsed into a menu when narrow",
                 """
-                new Breadcrumb { Items = eightLevels, Width = 280 }
+                var trail = new Breadcrumb { Items = eightLevels, Width = 280 };
+                trail.ItemClicked += item => Navigate(item);
                 """,
-                new Breadcrumb { Width = 280, Items = [.. Enumerable.Range(1, 8).Select(i => new BreadcrumbItem($"Level {i}"))] }
+                overflow,
+                overflowChosen
             )
         );
         stack.Add(
