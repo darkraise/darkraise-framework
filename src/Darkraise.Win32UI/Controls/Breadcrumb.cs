@@ -1,7 +1,6 @@
 namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Core;
-using Darkraise.Win32UI.Dialogs;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -141,7 +140,7 @@ public sealed class Breadcrumb : Control
         var widths = new float[_items.Count];
         for (int i = 0; i < widths.Length; i++)
             widths[i] = NaturalWidth(i);
-        var indices = FileBrowserLogic.CollapseBreadcrumb(widths, SeparatorWidth, EllipsisWidth, available);
+        var indices = BreadcrumbCollapse.Collapse(widths, SeparatorWidth, EllipsisWidth, available);
         var slots = new List<Slot>(indices.Count);
         float x = 0f;
         foreach (int index in indices)
