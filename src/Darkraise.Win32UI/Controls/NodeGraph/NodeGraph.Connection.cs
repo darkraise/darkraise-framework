@@ -186,6 +186,9 @@ public partial class NodeGraph
         if (_connectionSourceNode is null || _connectionSourceHandle is null)
             return null;
 
+        if (_mode == InteractionMode.Reconnecting && ReconnectDropTarget(p) is { } drop)
+            return drop;
+
         var wanted = WantedCounterKind;
         (GraphNode Node, GraphHandle Handle)? best = null;
         float bestDistanceSquared = ConnectionRadius * ConnectionRadius;
@@ -258,6 +261,63 @@ public partial class NodeGraph
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// The opt-in drop for a reconnect. With no <see cref="GraphInteractionOptions.ReconnectDropRadius"/>, the topmost
+    /// <see cref="GraphNode.AcceptsReconnect"/> node under the pointer. With one, the opted-in node with the nearest
+    /// centre among those under the pointer or within reach: dots are small enough to overlap at their edges, and the
+    /// one the pointer is nearest is the one the user is aiming at. A node that has not opted in is never considered here
+    /// and falls through to the ordinary snap, so a graph that opts nothing in behaves as before.
+    /// </summary>
+    private (GraphNode Node, GraphHandle Handle)? ReconnectDropTarget(GraphPoint p)
+    {
+        bool hasReach = Options.Interaction.ReconnectDropRadius > 0f;
+        float reach = Options.Interaction.ReconnectDropRadius / Viewport.Zoom;
+        var wanted = WantedCounterKind;
+        (GraphNode Node, GraphHandle Handle)? best = null;
+        float bestDistanceSquared = float.PositiveInfinity;
+
+        foreach (var node in TopmostFirst())
+        {
+            if (!node.Visible || !node.AcceptsReconnect)
+                continue;
+            if (ReferenceEquals(node, _connectionSourceNode) && !Options.Interaction.AllowSelfReconnect)
+                continue;
+
+            bool inside = InsideNode(node, p);
+            if (!inside && !hasReach)
+                continue;
+
+            var centre = NodeCentre(node);
+            float dx = p.X - centre.X;
+            float dy = p.Y - centre.Y;
+            float distanceSquared = dx * dx + dy * dy;
+            if (!inside)
+            {
+                float limit = MathF.Max(MathF.Min(node.EffectiveWidth, node.EffectiveHeight) / 2f, reach);
+                if (distanceSquared > limit * limit)
+                    continue;
+            }
+
+            var handle =
+                node.EdgeAttachment == EdgeAttachment.Perimeter
+                    ? PerimeterGripFor(node, wanted)
+                    : NearestHandleToward(node, p, wanted);
+            if (handle is null)
+                continue;
+            if (!hasReach)
+                return (node, handle);
+
+            // Strictly nearer, so of two equidistant centres the topmost keeps the drop.
+            if (distanceSquared < bestDistanceSquared)
+            {
+                bestDistanceSquared = distanceSquared;
+                best = (node, handle);
+            }
+        }
+
+        return best;
     }
 
     private bool WholeBodyTarget(GraphNode node) =>

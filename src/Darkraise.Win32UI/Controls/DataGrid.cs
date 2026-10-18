@@ -138,6 +138,13 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
     public int HeaderHeight { get; set; } = 36;
     public bool IsSortable { get; set; } = true;
 
+    /// <summary>
+    /// When false, a header click or <see cref="SortBy(int, SortDirection?)"/> moves the arrow and
+    /// raises <see cref="SortChanged"/> but leaves the <see cref="ItemsSource"/> order alone, for a
+    /// consumer that sorts at its source, such as a paged query.
+    /// </summary>
+    public bool SortsItems { get; set; } = true;
+
     private bool _isReadOnly;
 
     /// <summary>
@@ -908,6 +915,12 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
 
     private void ApplySort(DataGridColumn column, SortDirection? direction)
     {
+        if (!SortsItems)
+        {
+            _sortedIndices = null;
+            return;
+        }
+
         if (_itemsSource is null || _itemsSource.Count == 0 || direction is null || column.ValueGetter is null)
         {
             _sortedIndices = null;
