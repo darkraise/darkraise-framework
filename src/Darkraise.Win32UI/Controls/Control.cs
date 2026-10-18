@@ -419,6 +419,7 @@ public abstract partial class Control : IDisposable
                 NativeMethods.EnableWindow(Handle, value);
             if (!value)
                 OnDisabled();
+            OnEnabledChanged();
         }
     }
 
@@ -429,6 +430,13 @@ public abstract partial class Control : IDisposable
     /// control would keep swallowing every further mouse event in the window.
     /// </summary>
     protected virtual void OnDisabled() { }
+
+    /// <summary>
+    /// Called after every change of <see cref="Enabled"/>, both ways. The input router checks only the
+    /// target's own <see cref="Enabled"/>, so a composite control mirrors the change onto the children
+    /// that take input here.
+    /// </summary>
+    protected virtual void OnEnabledChanged() { }
 
     /// <summary>
     /// Opt-in flag: when true, the renderer dims this control's whole subtree through the shared opacity
