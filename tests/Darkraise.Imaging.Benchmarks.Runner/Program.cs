@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Darkraise.Imaging.Benchmarks;
+using Darkraise.Imaging.Testing;
 
 namespace Darkraise.Imaging.Benchmarks.Runner;
 
