@@ -101,6 +101,11 @@ public static class GitEnvironment
                 "-c",
                 "protocol.file.allow=always",
             ]);
+            foreach (var setting in isolation.ExtraConfig)
+            {
+                arguments.Add("-c");
+                arguments.Add(setting);
+            }
         }
 
         arguments.AddRange(commandArguments);
