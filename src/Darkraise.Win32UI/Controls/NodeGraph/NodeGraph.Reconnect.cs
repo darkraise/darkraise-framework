@@ -1,10 +1,17 @@
 ﻿namespace Darkraise.Win32UI.Controls;
 
+using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout.Graph;
+using Darkraise.Win32UI.Theming;
+
 public partial class NodeGraph
 {
     private GraphEdge? _reconnectingEdge;
 
     private GraphConnection _reconnectOriginal;
+
+    [ThemeExempt("reconnect grip disc radius in screen pixels - interaction geometry, not themed chrome")]
+    private const float ReconnectGripPaintRadius = 3.5f;
 
     public event EventHandler<GraphEdgeReconnectEventArgs>? EdgeReconnecting;
 
@@ -42,6 +49,9 @@ public partial class NodeGraph
         if (!edge.Reconnectable || PathFor(edge) is null)
             return null;
 
+        if (Options.Edges.ReconnectGripOffset > 0f)
+            return OffsetGripHit(edge, p);
+
         if (
             Nodes[edge.TargetId] is { } targetNode
             && EndpointFor(edge, atEnd: true) is { } target
@@ -57,6 +67,95 @@ public partial class NodeGraph
             return (edge, false);
 
         return null;
+    }
+
+    /// <summary>Target end first, as <see cref="ReconnectHit"/> orders the plain grips, so overlapping grips on a short
+    /// edge resolve the same way.</summary>
+    private (GraphEdge Edge, bool AtEnd)? OffsetGripHit(GraphEdge edge, GraphPoint p)
+    {
+        if (ReconnectGrips(edge) is not { } grips)
+            return null;
+        float radius = Options.Edges.ReconnectGripRadius / Viewport.Zoom;
+        if (WithinGrip(p, grips.Target, radius))
+            return (edge, true);
+        if (WithinGrip(p, grips.Source, radius))
+            return (edge, false);
+        return null;
+    }
+
+    private static bool WithinGrip(GraphPoint p, GraphPoint centre, float radius)
+    {
+        float dx = p.X - centre.X;
+        float dy = p.Y - centre.Y;
+        return dx * dx + dy * dy <= radius * radius;
+    }
+
+    /// <summary>
+    /// The set-back grips in graph units: the points <see cref="GraphEdgeOptions.ReconnectGripOffset"/> screen pixels
+    /// along the painted segments from each end, clamped to a third of their length so a short edge keeps two grips.
+    /// Read off the rendered segments rather than <see cref="EndpointFor"/>, because a self-edge drawn by a custom router
+    /// has both of its outline ends on one point; and rather than <see cref="PolylineFor"/>, whose points lose the
+    /// boundaries between a custom router's subpaths, so a grip could land on a gap nothing paints.
+    /// </summary>
+    internal (GraphPoint Source, GraphPoint Target)? ReconnectGrips(GraphEdge edge)
+    {
+        var segments = RenderedPathFor(edge).Segments;
+        if (segments.Count == 0)
+            return null;
+        float total = 0f;
+        foreach (var segment in segments)
+            total += SegmentLength(segment);
+        if (total <= GraphGeometry.Epsilon)
+            return null;
+        float offset = MathF.Min(Options.Edges.ReconnectGripOffset / Viewport.Zoom, total / 3f);
+        return (GripPointAlong(segments, offset), GripPointAlong(segments, total - offset));
+    }
+
+    private static GraphPoint GripPointAlong(IReadOnlyList<RenderedEdgeSegment> segments, float distance)
+    {
+        float left = distance;
+        foreach (var segment in segments)
+        {
+            float step = SegmentLength(segment);
+            if (step > 0f && left <= step)
+                return PointToward(segment.Start, segment.End, left / step);
+            left -= step;
+        }
+        return segments[^1].End;
+    }
+
+    /// <summary>The edges whose set-back grips paint: selected, reconnectable, drawable, and not the one being moved,
+    /// which NodeGraph already hides.</summary>
+    internal IEnumerable<GraphEdge> ReconnectGripEdges()
+    {
+        if (Options.Edges.ReconnectGripOffset <= 0f || !Options.Interaction.Interactive)
+            yield break;
+        foreach (var edge in _selectedEdges)
+            if (edge.Reconnectable && !IsDetachedForReconnect(edge) && EdgeEndpointsVisible(edge))
+                yield return edge;
+    }
+
+    private void PaintReconnectGrips(IDrawingContext ctx)
+    {
+        foreach (var edge in ReconnectGripEdges())
+        {
+            if (ReconnectGrips(edge) is not { } grips)
+                continue;
+            PaintReconnectGrip(ctx, grips.Source);
+            PaintReconnectGrip(ctx, grips.Target);
+        }
+    }
+
+    private void PaintReconnectGrip(IDrawingContext ctx, GraphPoint at)
+    {
+        var screen = GraphToScreen(at.X, at.Y);
+        ctx.FillEllipse(
+            screen.X - ReconnectGripPaintRadius,
+            screen.Y - ReconnectGripPaintRadius,
+            ReconnectGripPaintRadius * 2f,
+            ReconnectGripPaintRadius * 2f,
+            Tokens.Primary.Base
+        );
     }
 
     /// <summary>

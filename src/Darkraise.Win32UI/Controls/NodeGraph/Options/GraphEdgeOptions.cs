@@ -10,12 +10,57 @@ public sealed class GraphEdgeOptions : GraphOptionsGroup
     private bool _showBridges = true;
     private float _corridorMargin = 6f; // clearance in graph units the corridor router keeps around each card
     private float _minStrokeDevicePixels = 1f; // the thinnest an edge line is painted, in device pixels
+    private float _reconnectGripOffset;
+    private float _reconnectGripRadius;
 
     /// <summary>The path shape an edge is drawn with; see <see cref="GraphEdgeRouting"/>.</summary>
     public GraphEdgeRouting Routing
     {
         get => _routing;
         set => Set(ref _routing, value);
+    }
+
+    /// <summary>
+    /// Screen pixels. Zero (the default) keeps the reconnect grip on the edge's end, where it sits on the node. A positive
+    /// value sets each end's grip back that far along the drawn path, clamped to a third of the path, so a small node
+    /// keeps its own body for dragging; such grips are painted while the edge is selected, and a press with Shift or Ctrl
+    /// on one is left to selection. Set <see cref="ReconnectGripRadius"/> first: a grip with no radius can never be hit.
+    /// </summary>
+    public float ReconnectGripOffset
+    {
+        get => _reconnectGripOffset;
+        set
+        {
+            if (!float.IsFinite(value) || value < 0f)
+                throw new ArgumentOutOfRangeException(
+                    nameof(ReconnectGripOffset),
+                    value,
+                    "A reconnect grip offset must be finite and not negative."
+                );
+            if (value > 0f && _reconnectGripRadius <= 0f)
+                throw new InvalidOperationException(
+                    "Set ReconnectGripRadius before a positive ReconnectGripOffset: a grip with no radius can never be hit."
+                );
+            Set(ref _reconnectGripOffset, value);
+        }
+    }
+
+    /// <summary>Screen pixels: the press radius of a set-back reconnect grip (see <see cref="ReconnectGripOffset"/>).</summary>
+    public float ReconnectGripRadius
+    {
+        get => _reconnectGripRadius;
+        set
+        {
+            if (!float.IsFinite(value) || value < 0f)
+                throw new ArgumentOutOfRangeException(
+                    nameof(ReconnectGripRadius),
+                    value,
+                    "A reconnect grip radius must be finite and not negative."
+                );
+            if (value <= 0f && _reconnectGripOffset > 0f)
+                throw new InvalidOperationException("A positive ReconnectGripOffset needs a positive ReconnectGripRadius.");
+            Set(ref _reconnectGripRadius, value);
+        }
     }
 
     /// <summary>
