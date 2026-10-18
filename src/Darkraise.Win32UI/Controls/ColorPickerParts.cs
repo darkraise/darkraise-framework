@@ -140,8 +140,11 @@ public sealed class ColorSpectrum : Control
 
     public override Size MeasureOverride(Size available)
     {
-        int w = HasExplicitWidth ? AuthoredWidth : (available.Width is > 0 and < int.MaxValue / 2 ? available.Width : 240);
-        int h = HasExplicitHeight ? AuthoredHeight : SquareHeight;
+        var natural = InflateByBoxInsets(new Size(240, SquareHeight));
+        int w = HasExplicitWidth
+            ? AuthoredWidth
+            : (available.Width is > 0 and < int.MaxValue / 2 ? available.Width : natural.Width);
+        int h = HasExplicitHeight ? AuthoredHeight : natural.Height;
         return new Size(w, h);
     }
 
@@ -161,7 +164,7 @@ public sealed class ColorSpectrum : Control
         Changed?.Invoke();
     }
 
-    private Rectangle ContentAreaForPointer() => new(0, 0, Width, Height);
+    private Rectangle ContentAreaForPointer() => LocalContentBox();
 
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
@@ -443,15 +446,19 @@ public sealed class HueSlider : Control
 
     public override Size MeasureOverride(Size available)
     {
-        int w = HasExplicitWidth ? AuthoredWidth : (available.Width is > 0 and < int.MaxValue / 2 ? available.Width : 240);
-        int h = HasExplicitHeight ? AuthoredHeight : Thickness;
+        var natural = InflateByBoxInsets(new Size(240, Thickness));
+        int w = HasExplicitWidth
+            ? AuthoredWidth
+            : (available.Width is > 0 and < int.MaxValue / 2 ? available.Width : natural.Width);
+        int h = HasExplicitHeight ? AuthoredHeight : natural.Height;
         return new Size(w, h);
     }
 
     private void UpdateFromX(int localX)
     {
-        float w = System.Math.Max(1, Width);
-        double hue = System.Math.Clamp(localX / w * 360.0, 0, 360);
+        var area = LocalContentBox();
+        float w = System.Math.Max(1, area.Width);
+        double hue = System.Math.Clamp((localX - area.X) / w * 360.0, 0, 360);
         if (hue == _hue)
             return;
         _hue = hue;
@@ -654,15 +661,19 @@ public sealed class AlphaSlider : Control
 
     public override Size MeasureOverride(Size available)
     {
-        int w = HasExplicitWidth ? AuthoredWidth : (available.Width is > 0 and < int.MaxValue / 2 ? available.Width : 240);
-        int h = HasExplicitHeight ? AuthoredHeight : Thickness;
+        var natural = InflateByBoxInsets(new Size(240, Thickness));
+        int w = HasExplicitWidth
+            ? AuthoredWidth
+            : (available.Width is > 0 and < int.MaxValue / 2 ? available.Width : natural.Width);
+        int h = HasExplicitHeight ? AuthoredHeight : natural.Height;
         return new Size(w, h);
     }
 
     private void UpdateFromX(int localX)
     {
-        float w = System.Math.Max(1, Width);
-        SetAlpha(localX / w * 255.0);
+        var area = LocalContentBox();
+        float w = System.Math.Max(1, area.Width);
+        SetAlpha((localX - area.X) / w * 255.0);
     }
 
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
