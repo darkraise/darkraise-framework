@@ -45,10 +45,12 @@ public static class ImageFinder
     ) => TemplateMatcher.MatchAll(haystack, template, minScore, cancellationToken);
 
     /// <summary>Finds the best match of an image in a screen region; the rect is in screen coordinates.</summary>
+    /// <remarks>Pass <paramref name="minScore"/> as a double (<c>1.0</c>, not <c>1</c>): a whole-number literal binds to the tolerance overload.</remarks>
     public static ImageMatch? Find(AutoRect area, ImageData template, double minScore, CancellationToken cancellationToken) =>
         FindByScore(area, template, minScore, ScreenCapture.CaptureScreen, cancellationToken);
 
     /// <summary>Finds the best match of an image in a window's client area; the rect is in screen coordinates.</summary>
+    /// <remarks>Pass <paramref name="minScore"/> as a double (<c>1.0</c>, not <c>1</c>): a whole-number literal binds to the tolerance overload.</remarks>
     public static ImageMatch? Find(
         WindowHandle window,
         ImageData template,
@@ -68,6 +70,7 @@ public static class ImageFinder
         );
 
     /// <summary>Finds every non-overlapping match of an image in a screen region, best first; rects in screen coordinates.</summary>
+    /// <remarks>Pass <paramref name="minScore"/> as a double (<c>1.0</c>, not <c>1</c>): a whole-number literal binds to the tolerance overload.</remarks>
     public static IReadOnlyList<ImageMatch> FindAll(
         AutoRect area,
         ImageData template,
@@ -76,6 +79,7 @@ public static class ImageFinder
     ) => FindAllByScore(area, template, minScore, ScreenCapture.CaptureScreen, cancellationToken);
 
     /// <summary>Waits for an image to appear in a screen region.</summary>
+    /// <remarks>Pass <paramref name="minScore"/> as a double (<c>1.0</c>, not <c>1</c>): a whole-number literal binds to the tolerance overload.</remarks>
     /// <exception cref="TimeoutException">No position reached <paramref name="minScore"/> in time.</exception>
     public static ImageMatch Wait(
         AutoRect area,
@@ -86,6 +90,7 @@ public static class ImageFinder
     ) => WaitByScore(area, template, minScore, timeoutSeconds, ScreenCapture.CaptureScreen, cancellationToken);
 
     /// <summary>Waits for an image to disappear from a screen region; false when it is still there at the timeout.</summary>
+    /// <remarks>Pass <paramref name="minScore"/> as a double (<c>1.0</c>, not <c>1</c>): a whole-number literal binds to the tolerance overload.</remarks>
     public static bool WaitDisappear(
         AutoRect area,
         ImageData template,
