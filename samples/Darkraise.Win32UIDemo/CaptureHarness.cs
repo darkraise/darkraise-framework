@@ -163,7 +163,25 @@ internal sealed partial class CaptureHarness
     {
         if (index >= states.Length)
         {
-            done();
+            Task leaving;
+            try
+            {
+                leaving = page.LeaveAsync().WaitAsync(StateTimeout);
+            }
+            catch (Exception ex)
+            {
+                leaving = Task.FromException(ex);
+            }
+            leaving.ContinueWith(
+                t =>
+                    MessageLoop.BeginInvoke(() =>
+                    {
+                        if (t.Exception is { } failure)
+                            _manifest.AppendLine($"{prefix}	{label} [leave]	ERROR: {failure.GetBaseException().Message}");
+                        done();
+                    }),
+                TaskScheduler.Default
+            );
             return;
         }
 

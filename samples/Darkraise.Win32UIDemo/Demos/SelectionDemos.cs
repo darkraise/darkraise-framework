@@ -1107,12 +1107,24 @@ internal static class SelectionDemos
         );
 
         var active = new FilterChipGroup();
-        foreach (var label in new[] { "Owner: Alice", "Type: PNG", "Size: Large" })
+        string[] filters = ["Owner: Alice", "Type: PNG", "Size: Large"];
+        void RestoreFilters()
         {
-            var chip = new FilterChip { Text = label, Mode = FilterChipMode.Removable };
-            chip.RemoveRequested += () => active.RemoveChip(chip);
-            active.AddChip(chip);
+            foreach (var label in filters.Where(label => active.Chips.All(chip => chip.Text != label)))
+            {
+                var chip = new FilterChip { Text = label, Mode = FilterChipMode.Removable };
+                chip.RemoveRequested += () => active.RemoveChip(chip);
+                active.AddChip(chip);
+            }
         }
+        RestoreFilters();
+        var restore = new Button
+        {
+            Text = "Restore filters",
+            Variant = ButtonVariant.Ghost,
+            Size = ButtonSize.Sm,
+        };
+        restore.Click += RestoreFilters;
         stack.Add(
             Section(
                 "Removable (active filters)",
@@ -1121,7 +1133,8 @@ internal static class SelectionDemos
                 chip.RemoveRequested += () => group.RemoveChip(chip);
                 group.AddChip(chip);
                 """,
-                active
+                active,
+                restore
             )
         );
 

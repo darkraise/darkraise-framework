@@ -11,4 +11,7 @@ internal interface ICaptureStates
 
     /// <summary>Puts the page in <paramref name="state"/>; the capture is taken after the task completes and the settle time.</summary>
     Task EnterAsync(string state);
+
+    /// <summary>Called after the page's last state is captured, so a state that covers the window does not reach the next page.</summary>
+    Task LeaveAsync() => Task.CompletedTask;
 }
