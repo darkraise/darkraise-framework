@@ -28,10 +28,11 @@ public sealed class GitRunner(GitExecutable git, GitRunnerOptions? options = nul
         };
         foreach (var argument in arguments)
             startInfo.ArgumentList.Add(argument);
-        GitEnvironment.Apply(startInfo.Environment, Options, invocation.IsRead, Guid.NewGuid().ToString("N"));
+        var operationId = invocation.OperationId ?? Guid.NewGuid().ToString("N");
+        GitEnvironment.Apply(startInfo.Environment, Options, invocation.IsRead, operationId);
 
         var containment = Options.Containment ?? NoProcessContainment.Instance;
-        return GitProcess.Start(startInfo, containment, arguments, invocation, cancellationToken);
+        return GitProcess.Start(startInfo, containment, arguments, invocation, operationId, cancellationToken);
     }
 
     public async Task<GitRunResult> RunAsync(GitInvocation invocation, CancellationToken cancellationToken = default)
@@ -53,6 +54,7 @@ public sealed class GitProcess : IAsyncDisposable
     private readonly Process _process;
     private readonly IGitProcessScope _scope;
     private readonly IReadOnlyList<string> _arguments;
+    private readonly string _operationId;
     private readonly CancellationTokenRegistration _cancellation;
 
     private GitProcess(
@@ -60,12 +62,14 @@ public sealed class GitProcess : IAsyncDisposable
         IGitProcessScope scope,
         IReadOnlyList<string> arguments,
         GitInvocation invocation,
+        string operationId,
         CancellationToken cancellationToken
     )
     {
         _process = process;
         _scope = scope;
         _arguments = arguments;
+        _operationId = operationId;
         StandardOutput = process.StandardOutput.BaseStream;
         _cancellation = cancellationToken.Register(static state => ((GitProcess)state!).Terminate(), this);
         Completion = CompleteAsync(invocation, cancellationToken);
@@ -80,6 +84,7 @@ public sealed class GitProcess : IAsyncDisposable
         IGitProcessContainment containment,
         IReadOnlyList<string> arguments,
         GitInvocation invocation,
+        string operationId,
         CancellationToken cancellationToken
     )
     {
@@ -113,7 +118,7 @@ public sealed class GitProcess : IAsyncDisposable
             throw;
         }
 
-        return new GitProcess(process, scope, arguments, invocation, cancellationToken);
+        return new GitProcess(process, scope, arguments, invocation, operationId, cancellationToken);
     }
 
     private int _disposed;
@@ -184,7 +189,10 @@ public sealed class GitProcess : IAsyncDisposable
         await input.ConfigureAwait(false);
 
         cancellationToken.ThrowIfCancellationRequested();
-        return new GitRunResult(_arguments, _process.ExitCode, [], standardError, stopwatch.Elapsed);
+        return new GitRunResult(_arguments, _process.ExitCode, [], standardError, stopwatch.Elapsed)
+        {
+            OperationId = _operationId,
+        };
     }
 
     private async Task WriteInputAsync(ReadOnlyMemory<byte>? input)
