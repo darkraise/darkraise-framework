@@ -221,10 +221,11 @@ public sealed class RangeSlider : Control, IFrameTickable
     {
         if (thumb == Thumb.High)
             _highFollowsMax = false;
+        double upper = Math.Max(_min, _max);
         double next =
             thumb == Thumb.Low
                 ? Math.Clamp(Snap(value), _min, Math.Max(_min, _high - _minGap))
-                : Math.Clamp(Snap(value), Math.Min(_max, _low + _minGap), _max);
+                : Math.Clamp(Snap(value), Math.Min(upper, _low + _minGap), upper);
         if (thumb == Thumb.Low)
         {
             if (_low == next)
@@ -369,7 +370,7 @@ public sealed class RangeSlider : Control, IFrameTickable
     protected internal override void OnMouseUp(MouseButton button, int x, int y)
     {
         base.OnMouseUp(button, x, y);
-        if (_active == Thumb.None)
+        if (button != MouseButton.Left || _active == Thumb.None)
             return;
         if (_easeThumb != Thumb.None)
             SetEnd(_easeThumb, _easeTo);
