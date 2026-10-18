@@ -108,6 +108,94 @@ public class FilterChipGroupTests
     }
 
     [Fact]
+    public void RemovedChipNoLongerDrivesTheGroup()
+    {
+        int changed = 0;
+        var (group, a, b, _) = Choice();
+        group.RemoveChip(b);
+        group.SelectionChanged += () => changed++;
+
+        b.IsSelected = true;
+
+        Assert.True(a.IsSelected);
+        Assert.Equal(0, changed);
+    }
+
+    [Fact]
+    public void SingleSelectionFilterChipDeselectingRaisesSelectionChanged()
+    {
+        int changed = 0;
+        var group = new FilterChipGroup { SingleSelection = true };
+        var a = new FilterChip { Text = "A", IsSelected = true };
+        var b = new FilterChip { Text = "B" };
+        group.AddChip(a);
+        group.AddChip(b);
+        group.SelectionChanged += () => changed++;
+
+        a.ActivateForTest();
+
+        Assert.Null(group.SelectedChip);
+        Assert.Equal(1, changed);
+        Assert.True(a.Focusable);
+    }
+
+    [Fact]
+    public void AddingASelectedChipKeepsOnlyIt()
+    {
+        int changed = 0;
+        var (group, a, _, _) = Choice();
+        group.SelectionChanged += () => changed++;
+        var d = new FilterChip
+        {
+            Text = "Video",
+            Mode = FilterChipMode.Choice,
+            IsSelected = true,
+        };
+
+        group.AddChip(d);
+
+        Assert.False(a.IsSelected);
+        Assert.Same(d, group.SelectedChip);
+        Assert.True(d.Focusable);
+        Assert.Equal(0, changed);
+    }
+
+    [Fact]
+    public void TurningOnSingleSelectionKeepsTheFirstSelected()
+    {
+        var group = new FilterChipGroup();
+        var a = new FilterChip { Text = "A", IsSelected = true };
+        var b = new FilterChip { Text = "B", IsSelected = true };
+        group.AddChip(a);
+        group.AddChip(b);
+
+        group.SingleSelection = true;
+
+        Assert.True(a.IsSelected);
+        Assert.False(b.IsSelected);
+        Assert.True(a.Focusable);
+        Assert.False(b.Focusable);
+    }
+
+    [Fact]
+    public void AddingTheSameChipTwiceIsIgnored()
+    {
+        int changed = 0;
+        var group = new FilterChipGroup { SingleSelection = true };
+        var a = new FilterChip { Text = "A", Mode = FilterChipMode.Choice };
+        var b = new FilterChip { Text = "B", Mode = FilterChipMode.Choice };
+        group.AddChip(a);
+        group.AddChip(a);
+        group.AddChip(b);
+        group.SelectionChanged += () => changed++;
+
+        b.ActivateForTest();
+
+        Assert.Equal(2, group.Chips.Count);
+        Assert.Equal(1, changed);
+    }
+
+    [Fact]
     public void RemovingTheFocusedChipFocusesItsNeighbour()
     {
         var group = new FilterChipGroup();
