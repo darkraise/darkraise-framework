@@ -446,6 +446,11 @@ internal sealed partial class InputRouter
     {
         _lastInputWasKeyboard = true;
 
+        // A recording control (a listening HotkeyInput) records Escape, Tab, Enter and the Apps key
+        // instead of letting them dismiss overlays, move focus or open a context menu.
+        if (FocusedControl is { YieldsPreviewChords: true } recorder)
+            return recorder.OnKeyDown(keyCode);
+
         // VK_ESCAPE is checked ahead of Tab and the general bubble — see HandleEscape.
         if (keyCode == VkEscape)
             return HandleEscape(FocusedControl);

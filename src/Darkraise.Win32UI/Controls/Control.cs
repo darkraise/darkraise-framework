@@ -1506,6 +1506,16 @@ public abstract partial class Control : IDisposable
     protected internal virtual bool WantsShiftTabKey => WantsTabKey;
 
     /// <summary>
+    /// True while this control records raw keys (a listening HotkeyInput). The input router then hands it
+    /// every key before its own Escape, Tab, Apps-key and menu handling, and the window skips its
+    /// shortcut hooks and Alt menu handling, so a shortcut can be recorded instead of run.
+    /// </summary>
+    internal virtual bool YieldsPreviewChords => false;
+
+    /// <summary>Called on the focused yielding control when its window loses activation, which ends recording.</summary>
+    internal virtual void OnYieldInterrupted() { }
+
+    /// <summary>
     /// A translated character was typed while this control had focus (Win32 <c>WM_CHAR</c>).
     /// <paramref name="c"/> may be a control character (e.g. backspace, carriage return); editable
     /// controls typically insert printable characters here and handle editing keys in <see cref="OnKeyDown"/>.
