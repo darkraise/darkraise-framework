@@ -260,5 +260,18 @@ public sealed class GitDiffTests : IDisposable
         );
     }
 
+    [Fact]
+    public async Task A_range_diff_rejects_a_second_argument_that_only_names_a_path()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "docs/a.txt", "1\n", "one");
+        await _environment.CommitFileAsync(repository, "docs/a.txt", "2\n", "two");
+        var (layout, _) = await CommitAsync(repository);
+
+        await Assert.ThrowsAsync<GitCommandException>(() =>
+            GitDiff.ReadRangeAsync(_environment.Runner, layout, "HEAD~1", "docs", Defaults)
+        );
+    }
+
     public void Dispose() => _environment.Dispose();
 }
