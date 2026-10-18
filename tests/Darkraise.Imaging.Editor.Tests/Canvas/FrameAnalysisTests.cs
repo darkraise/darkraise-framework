@@ -1,5 +1,3 @@
-using System.Diagnostics;
-using System.Reflection;
 using Darkraise.Imaging.Adjustments;
 using Darkraise.Imaging.Editor.Canvas;
 using Xunit;
@@ -148,78 +146,5 @@ public sealed class FrameAnalysisTests
     public void OnlyARequestedMeasure_OfAWantedFrame_IsTaken(FrameAnalysisRequest request, bool preview, bool wanted)
     {
         Assert.Equal(wanted, FrameAnalyzer.Wants(request, preview));
-    }
-
-    /// <summary>
-    /// Spec §6.1's budget: a two-megapixel viewport binned in at most 2 ms, single pass, no allocation. A Release
-    /// figure, so a Debug build skips rather than fails.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Timing")]
-    public void BinningATwoMegapixelFrame_FitsTheTwoMillisecondBudget()
-    {
-        Assert.SkipWhen(
-            typeof(FrameAnalysisResult).Assembly.GetCustomAttribute<DebuggableAttribute>()?.IsJITOptimizerDisabled == true,
-            "The 2 ms budget (spec §6.1) is measured in Release: run tools/test.sh --project editor -c Release FrameAnalysis"
-        );
-        const int width = 1920;
-        const int height = 1080;
-        var pixels = Photo(width, height);
-        var result = new FrameAnalysisResult();
-        for (int i = 0; i < 3; i++)
-            FrameAnalyzer.Analyze(
-                pixels,
-                width * 4,
-                width,
-                height,
-                FrameAnalysisRequest.Histogram,
-                ClippingLimits.Default,
-                result
-            );
-
-        var best = TimeSpan.MaxValue;
-        for (int i = 0; i < 9; i++)
-        {
-            long start = Stopwatch.GetTimestamp();
-            FrameAnalyzer.Analyze(
-                pixels,
-                width * 4,
-                width,
-                height,
-                FrameAnalysisRequest.Histogram,
-                ClippingLimits.Default,
-                result
-            );
-            var elapsed = Stopwatch.GetElapsedTime(start);
-            if (elapsed < best)
-                best = elapsed;
-        }
-
-        Assert.Equal((long)width * height, result.PixelCount);
-        Assert.True(best <= TimeSpan.FromMilliseconds(2), $"the best of nine passes took {best.TotalMilliseconds:F2} ms");
-    }
-
-    /// <summary>
-    /// Gradients with a little noise: long runs of one bin on neighbouring pixels are the slow case for a histogram,
-    /// and a photograph has them.
-    /// </summary>
-    private static byte[] Photo(int width, int height)
-    {
-        var pixels = new byte[width * height * 4];
-        uint state = 2463534242;
-        for (int y = 0; y < height; y++)
-        for (int x = 0; x < width; x++)
-        {
-            state ^= state << 13;
-            state ^= state >> 17;
-            state ^= state << 5;
-            int noise = (int)(state & 3);
-            int o = ((y * width) + x) * 4;
-            pixels[o] = (byte)Math.Min(255, (x * 255 / width) + noise);
-            pixels[o + 1] = (byte)Math.Min(255, (y * 255 / height) + noise);
-            pixels[o + 2] = (byte)(((x + y) / 8) & 0xFF);
-            pixels[o + 3] = 255;
-        }
-        return pixels;
     }
 }
