@@ -286,15 +286,21 @@ public sealed class UIElement : IDisposable
     }
 
     /// <summary>Expands a collapsed element (e.g. tree node, combo box).</summary>
+    /// <exception cref="AutomationException">The element refused its default action.</exception>
+    /// <exception cref="ObjectDisposedException">The element is disposed.</exception>
     public void Expand()
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         if (IsCollapsed)
             Invoke(); // accDoDefaultAction typically toggles expand/collapse
     }
 
     /// <summary>Collapses an expanded element.</summary>
+    /// <exception cref="AutomationException">The element refused its default action.</exception>
+    /// <exception cref="ObjectDisposedException">The element is disposed.</exception>
     public void Collapse()
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         if (IsExpanded)
             Invoke();
     }
@@ -473,9 +479,10 @@ public sealed class UIElement : IDisposable
     }
 
     /// <summary>
-    /// <see cref="Children"/>, checking <paramref name="cancellationToken"/> before each call into the object and before
-    /// each child is wrapped; the children made so far are disposed when it is cancelled. An object without
-    /// <c>IEnumVARIANT</c> is read one <c>get_accChild</c> at a time; one with it is read in one batched call.
+    /// <see cref="Children"/>, checking <paramref name="cancellationToken"/> before reading the child count, before
+    /// reading the children and before each child is wrapped; the children made so far are disposed when it is
+    /// cancelled. No single call into the object is interrupted: an object with <c>IEnumVARIANT</c> hands over every
+    /// child in one batched <c>AccessibleChildren</c> call, and one without it is read one <c>get_accChild</c> at a time.
     /// </summary>
     internal UIElement[] ReadChildren(CancellationToken cancellationToken)
     {
