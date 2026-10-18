@@ -41,6 +41,16 @@ public class CommandPaletteTests
         }
     }
 
+    private sealed class PrefixedSource : ICommandPaletteSource
+    {
+        public string? Prefix => ">";
+        public string Title => "Files";
+        public string Placeholder => "Search files";
+
+        public Task<IReadOnlyList<CommandPaletteItem>> GetItemsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<CommandPaletteItem>>([]);
+    }
+
     private sealed record Host(CommandPalette Palette, Window Window, InputRouter Router, StaticSource Source)
     {
         public CommandPaletteOverlay Overlay => Palette.OverlayForTest!;
@@ -81,11 +91,25 @@ public class CommandPaletteTests
     [Fact]
     public void ThePlaceholderFollowsTheActiveSource()
     {
-        var host = Open(Items("Save"));
+        var window = new Window { IsVisualNode = true };
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+        var palette = new CommandPalette { PostToUi = action => action() };
+        palette.Sources.Add(new StaticSource(Items("Save")));
+        palette.Sources.Add(new PrefixedSource());
+        palette.Open(window);
+        var overlay = palette.OverlayForTest!;
+        overlay.ArrangeOverride(new Rectangle(0, 0, 1000, 700));
 
-        Assert.Equal("Type a command", host.Overlay.Search.Placeholder);
-        Assert.Same(host.Overlay.Search, host.Router.FocusedControl);
-        Assert.True(host.Overlay.Search.PlaceholderVisible);
+        Assert.Equal("Type a command", overlay.Search.Placeholder);
+        Assert.Same(overlay.Search, router.FocusedControl);
+        Assert.True(overlay.Search.PlaceholderVisible);
+
+        Type(overlay, ">");
+        Assert.Equal("Search files", overlay.Search.Placeholder);
+
+        Type(overlay, "");
+        Assert.Equal("Type a command", overlay.Search.Placeholder);
     }
 
     [Fact]
