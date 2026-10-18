@@ -10,6 +10,8 @@ public sealed class GitRunnerOptions
 
     // Null: the runner's own kill by parent id is the only containment.
     public IGitProcessContainment? Containment { get; init; }
+
+    public IGitRunObserver? Observer { get; init; }
 }
 
 public sealed record GitIsolation(string HomeDirectory)
@@ -18,3 +20,28 @@ public sealed record GitIsolation(string HomeDirectory)
 
     public string UserEmail { get; init; } = "test@darkraise.invalid";
 }
+
+// OnStarted runs on the thread that starts git; OnCompleted may run on any thread, so a UI observer marshals to its
+// own. Exceptions are swallowed.
+public interface IGitRunObserver
+{
+    void OnStarted(GitRunStarted run);
+
+    void OnCompleted(GitRunCompleted run);
+}
+
+public sealed record GitRunStarted(
+    string OperationId,
+    string WorkingDirectory,
+    IReadOnlyList<string> Arguments,
+    DateTimeOffset StartedAt
+);
+
+public sealed record GitRunCompleted(
+    string OperationId,
+    int? ExitCode,
+    bool Cancelled,
+    TimeSpan Duration,
+    string StandardError,
+    string? StandardOutputPreview
+);
