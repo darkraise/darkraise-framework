@@ -56,6 +56,32 @@ public class SplitButtonTests
     }
 
     [Fact]
+    public void TheChevronRaisesNoClick()
+    {
+        int clicked = 0;
+        var split = Make();
+        split.Click += () => clicked++;
+
+        split.ChevronForTest.PerformClick();
+
+        Assert.True(split.Menu.IsOpen);
+        Assert.Equal(0, clicked);
+    }
+
+    [Fact]
+    public void ABusyActionRaisesNoClick()
+    {
+        int clicked = 0;
+        var split = Make();
+        split.Click += () => clicked++;
+        split.IsBusy = true;
+
+        split.ActionForTest.PerformClick();
+
+        Assert.Equal(0, clicked);
+    }
+
+    [Fact]
     public void TheChevronHoldsItsPressedFillWhileTheMenuIsOpen()
     {
         var split = Make();

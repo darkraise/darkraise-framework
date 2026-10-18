@@ -53,6 +53,32 @@ public class BreadcrumbTests
     }
 
     [Fact]
+    public void ChoosingAnOverflowRowRaisesItsItem()
+    {
+        BreadcrumbItem? clicked = null;
+        var crumb = Trail(5);
+        crumb.ItemClicked += item => clicked = item;
+        crumb.ArrangeOverride(new Rectangle(0, 0, 1, 32));
+        int ellipsis = crumb.SlotsForTest(1).ToList().FindIndex(s => s.ItemIndex == -1);
+        crumb.ActivateSlotForTest(ellipsis);
+
+        crumb.OverflowMenuForTest!.ItemsForTest[1].Command!.Execute(null);
+
+        Assert.Equal(2, clicked?.Tag);
+    }
+
+    [Fact]
+    public void ACollapsedTrailPaintsTheEllipsisBetweenTheRootAndTheCurrentItem()
+    {
+        var crumb = Trail(5);
+
+        var ctx = Paint(crumb, width: 1);
+
+        Assert.Equal(["Level 0", "…", "Level 4"], ctx.Texts.Select(t => t.Text));
+        Assert.Equal(ThemeManager.Current.ForegroundMuted, Assert.Single(ctx.Texts, t => t.Text == "…").Color);
+    }
+
+    [Fact]
     public void ActivatingTheEllipsisAgainClosesItsMenuInsteadOfStackingAnother()
     {
         var crumb = Trail(5);

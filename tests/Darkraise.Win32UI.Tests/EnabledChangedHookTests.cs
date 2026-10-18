@@ -55,6 +55,8 @@ public class EnabledChangedHookTests
             Variant = ButtonVariant.Primary,
             HoldsPressed = true,
         };
+        // Read while latched, so the release has a cached pressed style to replace.
+        Assert.NotEqual(rest.CurrentBoxStyle.Background, button.CurrentBoxStyle.Background);
 
         button.HoldsPressed = false;
 
