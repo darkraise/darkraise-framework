@@ -8,6 +8,7 @@ namespace Darkraise.Git.Credentials;
 public sealed class AskpassServer : IAsyncDisposable
 {
     private static readonly TimeSpan ResponseWriteTimeout = TimeSpan.FromSeconds(5);
+    private const long MaxPromptTimeoutMilliseconds = uint.MaxValue - 1;
 
     private readonly IGitCredentialPrompt _prompt;
     private readonly CancellationTokenSource _stop = new();
@@ -27,8 +28,22 @@ public sealed class AskpassServer : IAsyncDisposable
 
     public string PipeName { get; }
 
-    // How long one prompt may stay unanswered before the helper is told to cancel.
-    public TimeSpan PromptTimeout { get; init; } = TimeSpan.FromMinutes(5);
+    // How long one prompt may stay unanswered before the helper is told to cancel. Checked against the range
+    // CancellationTokenSource.CancelAfter accepts, which would otherwise throw inside every prompt's handler.
+    public TimeSpan PromptTimeout
+    {
+        get;
+        init
+        {
+            if ((long)value.TotalMilliseconds is < -1 or > MaxPromptTimeoutMilliseconds)
+                throw new ArgumentOutOfRangeException(
+                    nameof(value),
+                    value,
+                    "Use a non-negative timeout or Timeout.InfiniteTimeSpan."
+                );
+            field = value;
+        }
+    } = TimeSpan.FromMinutes(5);
 
     public void Start()
     {

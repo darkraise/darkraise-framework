@@ -262,6 +262,19 @@ public sealed class AskpassServerTests
     }
 
     [Fact]
+    public async Task A_prompt_timeout_outside_what_a_timer_accepts_is_rejected()
+    {
+        var prompt = new ScriptedPrompt((_, _) => Task.FromResult<string?>("answer"));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => new AskpassServer(prompt) { PromptTimeout = TimeSpan.FromSeconds(-5) });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new AskpassServer(prompt) { PromptTimeout = TimeSpan.FromDays(60) });
+        await using var infinite = new AskpassServer(prompt) { PromptTimeout = Timeout.InfiniteTimeSpan };
+        await using var zero = new AskpassServer(prompt) { PromptTimeout = TimeSpan.Zero };
+        Assert.Equal(Timeout.InfiniteTimeSpan, infinite.PromptTimeout);
+        Assert.Equal(TimeSpan.Zero, zero.PromptTimeout);
+    }
+
+    [Fact]
     public void The_test_process_is_not_a_helper()
     {
         Assert.False(AskpassClient.IsHelperInvocation());
