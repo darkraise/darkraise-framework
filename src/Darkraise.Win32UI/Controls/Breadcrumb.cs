@@ -29,12 +29,16 @@ public sealed class Breadcrumb : Control
 {
     internal const int MaxLabelWidth = 160;
     private const string Ellipsis = "…";
+    private const int NoFocus = int.MinValue;
 
     internal readonly record struct Slot(int ItemIndex, float X, float Width, string Display);
 
     private IReadOnlyList<BreadcrumbItem> _items = [];
     private BreadcrumbSize _size = BreadcrumbSize.Md;
-    private int _focusSlot = -1;
+
+    // The focused item rather than its slot, so a resize that re-collapses the trail keeps the ring on it;
+    // -1 is the ellipsis.
+    private int _focusItem = NoFocus;
     private int _hoverSlot = -1;
     private int _pressSlot = -1;
     private DropdownMenu? _overflowMenu;
@@ -55,7 +59,7 @@ public sealed class Breadcrumb : Control
         set
         {
             _items = value ?? [];
-            _focusSlot = -1;
+            _focusItem = NoFocus;
             _hoverSlot = -1;
             RequestHostLayout();
             Invalidate();
@@ -177,6 +181,7 @@ public sealed class Breadcrumb : Control
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
         var slots = ComputeSlots(contentArea.Width);
+        int focusSlot = FocusSlot(slots);
         float glyphY = contentArea.Y + (contentArea.Height - GlyphSize) / 2f;
         uint clip = ctx.SaveState();
         ctx.SetClip(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height);
@@ -209,7 +214,7 @@ public sealed class Breadcrumb : Control
                     Tokens.RadiusSm,
                     Tokens.HoverStepFor(HostSurface)
                 );
-            if (i == _focusSlot && IsFocusVisible)
+            if (i == focusSlot && IsFocusVisible)
                 ctx.DrawRoundedRect(x, contentArea.Y, slot.Width, contentArea.Height, Tokens.RadiusSm, Tokens.BorderFocus, 1f);
 
             var color = isCurrent || hovered ? Tokens.Foreground : Tokens.ForegroundMuted;
@@ -248,6 +253,12 @@ public sealed class Breadcrumb : Control
             return;
         }
 
+        if (_overflowMenu is { IsOpen: true } open)
+        {
+            open.IsOpen = false;
+            return;
+        }
+        _overflowMenu?.Dispose();
         var shown = slots.Where(s => s.ItemIndex >= 0).Select(s => s.ItemIndex).ToHashSet();
         var menu = new DropdownMenu
         {
@@ -268,17 +279,38 @@ public sealed class Breadcrumb : Control
         menu.IsOpen = true;
     }
 
-    private int[] ClickableSlots()
+    private int[] ClickableSlots(List<Slot> slots) =>
+        Enumerable.Range(0, slots.Count).Where(i => IsClickable(slots[i])).ToArray();
+
+    /// <summary>
+    /// The slot showing the focused item; an item collapsed out of view falls to the ellipsis that lists it,
+    /// and a focus with no slot falls to the last clickable one. -1 when nothing is focused.
+    /// </summary>
+    private int FocusSlot(List<Slot> slots)
     {
-        var slots = CurrentSlots();
-        return Enumerable.Range(0, slots.Count).Where(i => IsClickable(slots[i])).ToArray();
+        if (_focusItem == NoFocus)
+            return -1;
+        int at = slots.FindIndex(s => s.ItemIndex == _focusItem);
+        if (at < 0 && _focusItem >= 0)
+            at = slots.FindIndex(s => s.ItemIndex < 0);
+        if (at >= 0 && IsClickable(slots[at]))
+            return at;
+        var clickable = ClickableSlots(slots);
+        return clickable.Length == 0 ? -1 : clickable[^1];
+    }
+
+    private void FocusSlotAt(List<Slot> slots, int slotIndex)
+    {
+        _focusItem = slots[slotIndex].ItemIndex;
+        Invalidate();
     }
 
     /// <inheritdoc />
     protected internal override void OnGotFocus()
     {
-        var clickable = ClickableSlots();
-        _focusSlot = clickable.Length == 0 ? -1 : clickable[^1];
+        var slots = CurrentSlots();
+        var clickable = ClickableSlots(slots);
+        _focusItem = clickable.Length == 0 ? NoFocus : slots[clickable[^1]].ItemIndex;
         Invalidate();
         base.OnGotFocus();
     }
@@ -286,34 +318,40 @@ public sealed class Breadcrumb : Control
     /// <inheritdoc />
     protected internal override bool OnKeyDown(int keyCode)
     {
-        var clickable = ClickableSlots();
+        var slots = CurrentSlots();
+        var clickable = ClickableSlots(slots);
         if (clickable.Length == 0)
             return base.OnKeyDown(keyCode);
-        int at = Math.Max(0, Array.IndexOf(clickable, _focusSlot));
+        int focus = FocusSlot(slots);
+        int at = Math.Max(0, Array.IndexOf(clickable, focus));
         switch (keyCode)
         {
             case VirtualKeys.Left:
-                _focusSlot = clickable[Math.Max(0, at - 1)];
-                Invalidate();
+                FocusSlotAt(slots, clickable[Math.Max(0, at - 1)]);
                 return true;
             case VirtualKeys.Right:
-                _focusSlot = clickable[Math.Min(clickable.Length - 1, at + 1)];
-                Invalidate();
+                FocusSlotAt(slots, clickable[Math.Min(clickable.Length - 1, at + 1)]);
                 return true;
             case VirtualKeys.Home:
-                _focusSlot = clickable[0];
-                Invalidate();
+                FocusSlotAt(slots, clickable[0]);
                 return true;
             case VirtualKeys.End:
-                _focusSlot = clickable[^1];
-                Invalidate();
+                FocusSlotAt(slots, clickable[^1]);
                 return true;
             case VirtualKeys.Return:
             case VirtualKeys.Space:
-                Activate(_focusSlot);
+                Activate(focus);
                 return true;
         }
         return base.OnKeyDown(keyCode);
+    }
+
+    /// <inheritdoc />
+    protected override void OnDisposing()
+    {
+        _overflowMenu?.Dispose();
+        _overflowMenu = null;
+        base.OnDisposing();
     }
 
     /// <inheritdoc />
@@ -378,7 +416,7 @@ public sealed class Breadcrumb : Control
         Activate(slotIndex);
     }
 
-    internal int FocusedSlotForTest => _focusSlot;
+    internal int FocusedSlotForTest => FocusSlot(CurrentSlots());
 
     internal DropdownMenu? OverflowMenuForTest => _overflowMenu;
 }

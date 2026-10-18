@@ -53,6 +53,39 @@ public class BreadcrumbTests
     }
 
     [Fact]
+    public void ActivatingTheEllipsisAgainClosesItsMenuInsteadOfStackingAnother()
+    {
+        var crumb = Trail(5);
+        crumb.ArrangeOverride(new Rectangle(0, 0, 1, 32));
+        int ellipsis = crumb.SlotsForTest(1).ToList().FindIndex(s => s.ItemIndex == -1);
+
+        crumb.ActivateSlotForTest(ellipsis);
+        var first = crumb.OverflowMenuForTest!;
+        crumb.ActivateSlotForTest(ellipsis);
+
+        Assert.False(first.IsOpen);
+
+        crumb.ActivateSlotForTest(ellipsis);
+
+        Assert.True(crumb.OverflowMenuForTest!.IsOpen);
+        Assert.True(first.IsDisposed);
+    }
+
+    [Fact]
+    public void DisposingTheBreadcrumbDisposesItsOverflowMenu()
+    {
+        var crumb = Trail(5);
+        crumb.ArrangeOverride(new Rectangle(0, 0, 1, 32));
+        int ellipsis = crumb.SlotsForTest(1).ToList().FindIndex(s => s.ItemIndex == -1);
+        crumb.ActivateSlotForTest(ellipsis);
+        var menu = crumb.OverflowMenuForTest!;
+
+        crumb.Dispose();
+
+        Assert.True(menu.IsDisposed);
+    }
+
+    [Fact]
     public void ClickingASegmentRaisesItsItem()
     {
         BreadcrumbItem? clicked = null;
@@ -133,6 +166,35 @@ public class BreadcrumbTests
         Assert.Equal(2, crumb.FocusedSlotForTest);
         crumb.OnKeyDown(VirtualKeys.Right);
         Assert.Equal(2, crumb.FocusedSlotForTest);
+    }
+
+    [Fact]
+    public void FocusFollowsItsItemIntoTheEllipsisWhenTheTrailCollapses()
+    {
+        var crumb = Trail(5);
+        crumb.ArrangeOverride(new Rectangle(0, 0, 4000, 32));
+        crumb.OnGotFocus();
+        crumb.OnKeyDown(VirtualKeys.Left);
+        Assert.Equal(2, crumb.FocusedSlotForTest);
+
+        crumb.ArrangeOverride(new Rectangle(0, 0, 1, 32));
+
+        Assert.Equal([0, -1, 4], crumb.SlotsForTest(1).Select(s => s.ItemIndex));
+        Assert.Equal(1, crumb.FocusedSlotForTest);
+    }
+
+    [Fact]
+    public void FocusStaysOnItsItemWhenTheTrailWidens()
+    {
+        var crumb = Trail(5);
+        crumb.ArrangeOverride(new Rectangle(0, 0, 1, 32));
+        crumb.OnGotFocus();
+        crumb.OnKeyDown(VirtualKeys.Home);
+        Assert.Equal(0, crumb.FocusedSlotForTest);
+
+        crumb.ArrangeOverride(new Rectangle(0, 0, 4000, 32));
+
+        Assert.Equal(0, crumb.FocusedSlotForTest);
     }
 
     [Fact]
