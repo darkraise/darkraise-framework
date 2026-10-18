@@ -22,7 +22,7 @@ internal enum HotkeyRecordResult
 }
 
 /// <summary>
-/// The recording state machine behind <c>HotkeyInput</c>, fed raw key-downs and key-ups with the
+/// The recording state machine behind <see cref="HotkeyInput"/>, fed raw key-downs and key-ups with the
 /// held modifiers. Modifier keys alone only preview; the first other key forms the chord. Auto-repeats,
 /// the Win keys and the IME's VK_PROCESSKEY are ignored.
 /// </summary>
