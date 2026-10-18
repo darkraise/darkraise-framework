@@ -12,6 +12,7 @@ public sealed class FilterChipGroup : Panel
 {
     private readonly List<FilterChip> _chips = [];
     private readonly Dictionary<FilterChip, Action> _handlers = [];
+    private readonly Dictionary<FilterChip, Action?> _exiting = [];
     private bool _singleSelection;
     private bool _syncing;
 
@@ -67,27 +68,47 @@ public sealed class FilterChipGroup : Panel
         UpdateTabStops();
     }
 
-    /// <summary>Fades the chip out, removes it, and moves focus to a neighbour if it had focus.</summary>
+    /// <summary>
+    /// Takes the chip out of <see cref="Chips"/> and the tab order at once, moving focus on if it had it
+    /// (to the tab stop in single selection, otherwise to a neighbour), then fades it out of the bar.
+    /// </summary>
     /// <param name="chip">The chip to remove; ignored when it is not in the group.</param>
-    /// <param name="removed">Invoked after the chip has left <see cref="Chips"/> and focus has moved.</param>
+    /// <param name="removed">
+    /// Invoked once the chip has faded out and left the bar. Removing a chip that is still fading adds this
+    /// callback to the pending removal instead of starting another.
+    /// </param>
     public void RemoveChip(FilterChip chip, Action? removed = null)
     {
         ArgumentNullException.ThrowIfNull(chip);
+        if (_exiting.TryGetValue(chip, out var pending))
+        {
+            _exiting[chip] = pending + removed;
+            return;
+        }
         int index = _chips.IndexOf(chip);
         if (index < 0)
             return;
         var router = (OwnerWindow ?? FindOwnerWindow())?.InputRouter;
         bool hadFocus = router is not null && ReferenceEquals(router.FocusedControl, chip);
+        if (_handlers.Remove(chip, out var handler))
+            chip.SelectedChanged -= handler;
+        _chips.RemoveAt(index);
+        chip.Focusable = false;
+        chip.IsHitTestVisible = false;
+        UpdateTabStops();
+        if (hadFocus && _chips.Count > 0)
+        {
+            var next = _singleSelection
+                ? _chips.FirstOrDefault(other => other.Focusable) ?? _chips[Math.Min(index, _chips.Count - 1)]
+                : _chips[Math.Min(index, _chips.Count - 1)];
+            router!.SetFocus(next, focusVisible: true);
+        }
+        _exiting[chip] = removed;
         chip.BeginExit(() =>
         {
-            if (_handlers.Remove(chip, out var handler))
-                chip.SelectedChanged -= handler;
-            _chips.Remove(chip);
+            _exiting.Remove(chip, out var callbacks);
             Remove(chip);
-            UpdateTabStops();
-            if (hadFocus && _chips.Count > 0)
-                router!.SetFocus(_chips[Math.Min(index, _chips.Count - 1)], focusVisible: true);
-            removed?.Invoke();
+            callbacks?.Invoke();
         });
     }
 

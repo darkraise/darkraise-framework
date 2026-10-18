@@ -145,6 +145,43 @@ public class FilterChipTests
     }
 
     [Theory]
+    [InlineData(VirtualKeys.Delete)]
+    [InlineData(VirtualKeys.Back)]
+    public void DeleteAndBackspaceDoNothingOnADisabledChip(int key)
+    {
+        int removed = 0;
+        var chip = new FilterChip
+        {
+            Text = "Owner: Alice",
+            Mode = FilterChipMode.Removable,
+            Enabled = false,
+        };
+        chip.RemoveRequested += () => removed++;
+
+        chip.OnKeyDown(key);
+
+        Assert.Equal(0, removed);
+    }
+
+    [Fact]
+    public void ReplacingTheMenuDetachesTheOldOne()
+    {
+        var first = new DropdownMenu();
+        var second = new DropdownMenu();
+        var chip = new FilterChip
+        {
+            Text = "Owner",
+            Mode = FilterChipMode.Dropdown,
+            Menu = first,
+        };
+
+        chip.Menu = second;
+
+        Assert.Null(first.Target);
+        Assert.Same(chip, second.Target);
+    }
+
+    [Theory]
     [InlineData(VirtualKeys.Return)]
     [InlineData(VirtualKeys.AltDown)]
     public void DropdownKeysOpenTheMenu(int key)
