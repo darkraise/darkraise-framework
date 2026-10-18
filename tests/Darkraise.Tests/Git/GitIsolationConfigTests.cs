@@ -6,10 +6,12 @@ public sealed class GitIsolationConfigTests : IDisposable
 {
     private readonly GitTestEnvironment _environment = new();
 
+    private static string UnusedHome => Path.Combine(Path.GetTempPath(), "darkraise-unused-home");
+
     [Fact]
     public void Extra_config_follows_the_fixed_isolation_settings()
     {
-        var isolation = new GitIsolation(@"C:\temp\home") { ExtraConfig = ["core.autocrlf=true", "user.useConfigOnly=true"] };
+        var isolation = new GitIsolation(UnusedHome) { ExtraConfig = ["core.autocrlf=true", "user.useConfigOnly=true"] };
 
         var arguments = GitEnvironment.BuildArguments(["status"], isRead: true, isolation);
 
@@ -22,7 +24,7 @@ public sealed class GitIsolationConfigTests : IDisposable
     [Fact]
     public void Isolation_has_no_extra_config_by_default()
     {
-        Assert.Empty(new GitIsolation(@"C:\temp\home").ExtraConfig);
+        Assert.Empty(new GitIsolation(UnusedHome).ExtraConfig);
     }
 
     [Fact]
