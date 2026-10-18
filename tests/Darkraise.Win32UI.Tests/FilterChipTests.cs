@@ -221,6 +221,57 @@ public class FilterChipTests
     }
 
     [Fact]
+    public void BusyIconlessDropdownReservesTheSpinnerSlot()
+    {
+        var chip = new FilterChip { Text = "Owner", Mode = FilterChipMode.Dropdown };
+        int idle = chip.Measure(new Win32UI.Layout.Size(400, 100)).Width;
+
+        chip.IsBusy = true;
+        int busy = chip.Measure(new Win32UI.Layout.Size(400, 100)).Width;
+
+        Assert.Equal(idle + 16 + (int)ThemeManager.Current.SpacingXs, busy);
+        Paint(chip);
+        Assert.True(chip.PaintedSpinnerForTest);
+    }
+
+    [Fact]
+    public void DenseBusyChipPaintsNoSpinner()
+    {
+        var chip = new FilterChip
+        {
+            Text = "Owner",
+            Mode = FilterChipMode.Dropdown,
+            Dense = true,
+            IsBusy = true,
+        };
+
+        Paint(chip);
+
+        Assert.False(chip.PaintedSpinnerForTest);
+    }
+
+    [Fact]
+    public void BeginExitSettlesSynchronouslyWithoutAScheduler()
+    {
+        int settled = 0;
+        var chip = new FilterChip { Text = "Images" };
+
+        chip.BeginExit(() => settled++);
+
+        Assert.Equal(1, settled);
+    }
+
+    [Fact]
+    public void BeginEnterLeavesTheChipOpaqueWithoutAScheduler()
+    {
+        var chip = new FilterChip { Text = "Images" };
+
+        chip.BeginEnter();
+
+        Assert.Equal(1f, chip.Opacity);
+    }
+
+    [Fact]
     public void DisabledIgnoresActivation()
     {
         var chip = new FilterChip { Text = "Images", Enabled = false };
