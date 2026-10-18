@@ -682,4 +682,39 @@ public class SegmentedDateTimeFieldTests
 
         Assert.Equal(0, field.ActiveIndexForTest); // nothing filled — first empty is index 0
     }
+
+    [Fact]
+    public void MouseDown_WithPadding_OnThePaintedSegment_SetsThatSegmentActive()
+    {
+        var (window, _) = WireWindow();
+        var field = new SegmentedDateTimeField
+        {
+            IsVisualNode = true,
+            Width = 300,
+            Height = 32,
+            Padding = new Padding(80, 0, 0, 0),
+        };
+        field.OwnerWindow = window;
+        field.SetPattern("yyyy-MM-dd");
+        field.SetDate(new DateOnly(2026, 3, 28));
+        var ctx = new RecordingDrawingContext();
+
+        Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(field, ctx, field.Width, field.Height);
+
+        var month = Assert.Single(ctx.Texts, t => t.Text == "03");
+        Assert.Equal(month.X, field.SegmentRectForTest(1).X, 2);
+        field.OnMouseDown(MouseButton.Left, (int)month.X + 2, 16);
+        Assert.Equal(1, field.ActiveIndexForTest);
+    }
+
+    [Fact]
+    public void Measure_WithPadding_GrowsByTheInsets()
+    {
+        var plain = new SegmentedDateTimeField().MeasureOverride(new Size(400, 100));
+
+        var padded = new SegmentedDateTimeField { Padding = new Padding(80, 3, 5, 4) }.MeasureOverride(new Size(400, 100));
+
+        Assert.Equal(plain.Width + 85, padded.Width);
+        Assert.Equal(plain.Height + 7, padded.Height);
+    }
 }
