@@ -10,7 +10,7 @@ namespace Darkraise.Win32UI.Tests.Automation.Support;
 /// an element over another application's object.
 /// </summary>
 [GeneratedComClass]
-internal sealed partial class FakeAccessible(string name, ElementRole role = ElementRole.PushButton) : IAccessible
+internal partial class FakeAccessible(string name, ElementRole role = ElementRole.PushButton) : IAccessible
 {
     public const int S_OK = 0;
     public const int S_FALSE = 1;

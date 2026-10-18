@@ -292,4 +292,28 @@ public class UIElementComTests
         }
         FakeAccessible.AssertReleased(root.SelfAndDescendants);
     }
+
+    [Fact]
+    public void Children_OfAnEnumeratingObject_AreReadFromTheBatchedCall()
+    {
+        var child = new FakeAccessible("child").Add(new FakeAccessible("a"), new FakeAccessible("b"));
+        var root = new EnumeratingAccessible("root");
+        root.Add(child);
+        using (var element = root.ToElement())
+        {
+            var children = element.Children;
+            try
+            {
+                Assert.Single(children);
+                Assert.Equal(2, children[0].ChildCount);
+                Assert.Equal("child", children[0].Name);
+            }
+            finally
+            {
+                foreach (var found in children)
+                    found.Dispose();
+            }
+        }
+        FakeAccessible.AssertReleased(root.SelfAndDescendants);
+    }
 }
