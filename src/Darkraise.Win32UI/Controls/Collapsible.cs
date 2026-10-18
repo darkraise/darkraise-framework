@@ -155,11 +155,15 @@ public class Collapsible : Panel, IFrameTickable
     }
 
     private Control? _headerSummaryContent;
+    private bool _summaryWasVisible;
+    private bool _summaryWasHitTestVisible;
+    private bool _summaryWasHitTestTransparent;
 
     /// <summary>
     /// A control shown in place of <see cref="HeaderSummary"/> (a swatch, a chip), seated at the trailing end of the
     /// header inboard of <see cref="HeaderActions"/>, visible only while collapsed. Display only: it is made
-    /// hit-test-transparent, so a press on it toggles the header like any other press on the strip.
+    /// hit-test-transparent, so a press on it toggles the header like any other press on the strip. Replacing or
+    /// clearing it hands the old control back with the visibility and hit-test flags it had when it was set.
     /// </summary>
     public Control? HeaderSummaryContent
     {
@@ -168,14 +172,19 @@ public class Collapsible : Panel, IFrameTickable
         {
             if (ReferenceEquals(_headerSummaryContent, value))
                 return;
-            if (_headerSummaryContent is not null)
+            if (_headerSummaryContent is { } old)
             {
-                _headerSummaryContent.IsHitTestTransparent = false;
-                Remove(_headerSummaryContent);
+                Remove(old);
+                old.IsHitTestTransparent = _summaryWasHitTestTransparent;
+                old.IsHitTestVisible = _summaryWasHitTestVisible;
+                old.Visible = _summaryWasVisible;
             }
             _headerSummaryContent = value;
             if (value is not null)
             {
+                _summaryWasVisible = value.Visible;
+                _summaryWasHitTestVisible = value.IsHitTestVisible;
+                _summaryWasHitTestTransparent = value.IsHitTestTransparent;
                 value.IsHitTestVisible = false;
                 value.IsHitTestTransparent = true;
                 value.Visible = !_isOpen;
