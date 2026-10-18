@@ -294,6 +294,24 @@ public sealed class GitRemoteOperationsTests : IDisposable
         Assert.Equal(await RevParseAsync(local, "v2"), await RevParseAsync(Remote, "v2"));
     }
 
+    [Theory]
+    [InlineData("refs/heads/main", null)]
+    [InlineData("main:main", null)]
+    [InlineData("main", "refs/heads/main")]
+    [InlineData("main", "main:other")]
+    public async Task Pushing_refuses_anything_but_short_branch_names(string localBranch, string? remoteBranch)
+    {
+        var (_, layout) = await CloneAsync();
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            GitRemoteOperations.PushAsync(
+                _environment.Runner,
+                layout,
+                new PushRequest("origin", localBranch) { RemoteBranch = remoteBranch }
+            )
+        );
+    }
+
     [Fact]
     public async Task An_unreachable_remote_is_a_network_failure()
     {
