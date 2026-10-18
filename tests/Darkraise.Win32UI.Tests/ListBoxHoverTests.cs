@@ -18,7 +18,7 @@ public class ListBoxHoverTests
 {
     public ListBoxHoverTests() => ThemeManager.Initialize();
 
-    // ItemHeight 20 -> ItemStride 22; item i spans y in [2 + i*22, 2 + (i+1)*22), same arithmetic
+    // ItemHeight 20 -> ItemStride 22; item i spans y in [3 + i*22, 3 + (i+1)*22), same arithmetic
     // ListBoxActivateTests documents for OnMouseMove.
     private static ListBox MakeList(int items = 3, int height = 200)
     {
@@ -58,7 +58,7 @@ public class ListBoxHoverTests
         var raised = new List<int>();
         list.HoveredIndexChanged += raised.Add;
 
-        list.OnMouseMove(10, 30); // row 1 spans [24, 46)
+        list.OnMouseMove(10, 30); // row 1 spans [25, 47)
 
         Assert.Equal([1], raised);
         Assert.Equal(1, list.HoveredIndexForTest);
@@ -134,8 +134,8 @@ public class ListBoxHoverTests
         var raised = new List<int>();
         list.HoveredIndexChanged += raised.Add;
 
-        // (y - 2 + offset) / ItemStride = (10 - 2 + 100) / 26 = 4. An app-side subclass computing
-        // this from outside without the scroll offset would land on row (10 - 2) / 26 = 0 instead —
+        // (y - 3 + offset) / ItemStride = (10 - 3 + 100) / 26 = 4. An app-side subclass computing
+        // this from outside without the scroll offset would land on row (10 - 3) / 26 = 0 instead —
         // the exact divergence this event exists to make impossible.
         list.OnMouseMove(10, 10);
 
