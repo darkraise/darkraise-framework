@@ -22,7 +22,8 @@ public sealed class EpubPackageProbe
             throw new ArgumentOutOfRangeException(nameof(options), "At least one wrapper entry must be allowed.");
         }
 
-        if (_options.MaximumWrapperUncompressedBytes < 1 || _options.MaximumXmlDocumentBytes < 1)
+        if (_options.MaximumWrapperUncompressedBytes < 1 || _options.MaximumXmlDocumentBytes < 1
+            || _options.MaximumCoverEntryUncompressedBytes < 1)
         {
             throw new ArgumentOutOfRangeException(nameof(options), "Probe size limits must be positive.");
         }
@@ -65,6 +66,99 @@ public sealed class EpubPackageProbe
         catch (Exception exception) when (IsExpectedArchiveException(exception))
         {
             return Task.FromResult(Unreadable("ArchiveUnreadable", "The file cannot be opened as a ZIP archive."));
+        }
+    }
+
+    /// <summary>
+    /// Reads the cover image the package declares, without loading any other publication resource.
+    /// Returns null when no cover is declared or it cannot be read as one; I/O failures propagate
+    /// because they say nothing about the package.
+    /// </summary>
+    public Task<EpubCoverImage?> ReadCoverAsync(string path, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        try
+        {
+            using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false, Format.Constants.DefaultEncoding);
+
+            var wrapper = InspectWrapper(archive);
+            if (wrapper.DiagnosticCode != null)
+            {
+                return Task.FromResult<EpubCoverImage?>(null);
+            }
+
+            if (wrapper.Entry != null)
+            {
+                using var wrappedStream = CopyWrapperEntry(wrapper.Entry, cancellationToken);
+                using var wrappedArchive = new ZipArchive(
+                    wrappedStream,
+                    ZipArchiveMode.Read,
+                    leaveOpen: false,
+                    Format.Constants.DefaultEncoding
+                );
+                return Task.FromResult(ReadCover(wrappedArchive, cancellationToken));
+            }
+
+            return Task.FromResult(ReadCover(archive, cancellationToken));
+        }
+        catch (Exception exception) when (exception is InvalidDataException or XmlDocumentTooLargeException)
+        {
+            return Task.FromResult<EpubCoverImage?>(null);
+        }
+    }
+
+    private EpubCoverImage? ReadCover(ZipArchive archive, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var containerEntry = archive.TryGetEntryImproved(Format.Constants.OcfPath);
+            if (containerEntry == null)
+            {
+                return null;
+            }
+
+            var opfPath = OcfReader.Read(ReadXml(containerEntry, cancellationToken)).RootFilePath;
+            if (string.IsNullOrWhiteSpace(opfPath))
+            {
+                return null;
+            }
+
+            var opfEntry = archive.TryGetEntryImproved(opfPath);
+            if (opfEntry == null)
+            {
+                return null;
+            }
+
+            var opfXml = ReadXml(opfEntry, cancellationToken);
+            var opf = ReadOpf(opfXml, (string?)opfXml.Root?.Attribute("version"), []);
+            var href = opf.FindCoverPath();
+            if (string.IsNullOrWhiteSpace(href))
+            {
+                return null;
+            }
+
+            var entry = archive.TryGetEntryImproved(href.ToAbsolutePath(opfPath));
+            if (entry == null || entry.Length > _options.MaximumCoverEntryUncompressedBytes)
+            {
+                return null;
+            }
+
+            using var source = entry.Open();
+            using var content = new MemoryStream((int)entry.Length);
+            CopyBounded(source, content, _options.MaximumCoverEntryUncompressedBytes, cancellationToken);
+            var mediaType = opf.Manifest.Items.FirstOrDefault(item => item.Href == href)?.MediaType;
+            return new EpubCoverImage(href, mediaType, content.ToArray());
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception) when (exception is not (IOException or UnauthorizedAccessException))
+        {
+            return null;
         }
     }
 
