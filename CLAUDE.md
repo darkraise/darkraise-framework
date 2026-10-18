@@ -406,7 +406,7 @@ var open = await RepositoryLocator.OpenAsync(runner, @"D:\repo");
 if (!open.Success) return;                             // open.Error: NotFound, NotARepository, DubiousOwnership
 var refs = await RefStore.ReadAsync(runner, open.Layout);
 var lanes = new LaneLayoutBuilder();
-await foreach (var commit in GitLog.ReadAsync(runner, open.Layout, LogQuery.AllRefs(refs)))
+await foreach (var commit in GitHistory.ReadAsync(runner, open.Layout, LogQuery.AllRefs(refs)))
 {
     var row = lanes.Add(commit.Sha, commit.Parents);   // lane, color and edges for one graph row
 }
@@ -433,6 +433,11 @@ if (ObjectStoreSupport.Check(open.Layout) == ObjectStoreUnsupportedReason.None)
 }
 // obj is null: the session is disposed, so read the object with git instead
 ```
+
+`GitHistory.ReadAsync` reads history without git (refs, commit-graph, multi-pack-index, objects) and yields exactly
+what `git log --topo-order` would; it falls back to `GitLog` by itself when `GitHistory.Resolve` says `Git` or the
+walk cannot finish, and `LogSource.Git` forces git. `tests/Darkraise.Tests/Git/CrossCheck/` holds the harness that
+enforces the equality; set `DARKRAISE_GIT_CROSSCHECK_REPOS` to `;`-separated repository paths to check real ones.
 
 Namespaces: `Darkraise.Git.Execution`, `.Layout`, `.Refs`, `.Log`, `.Graph`, `.Objects`. Reads set `GIT_OPTIONAL_LOCKS=0`;
 pass `IsRead = false` on a `GitInvocation` that writes. Tests use `GitRunnerOptions.Isolation` so they never read the
