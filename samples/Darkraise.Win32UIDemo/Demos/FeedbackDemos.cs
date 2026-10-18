@@ -69,6 +69,16 @@ internal static class FeedbackDemos
             IconKind.ChevronsRight,
             () => Page("Marquee", "Continuously scrolling text ticker.", BuildMarquee())
         );
+        yield return new Entry(
+            "EmptyState",
+            IconKind.Inbox,
+            () =>
+                Page(
+                    "EmptyState",
+                    "The invitation shown when a list, grid or pane is empty: one line of what belongs here and the action that puts it there.",
+                    BuildEmptyState()
+                )
+        );
     }
 
     private static Control BuildAlert()
@@ -1029,6 +1039,92 @@ internal static class FeedbackDemos
             )
         );
 
+        return stack;
+    }
+
+    private static Control BuildEmptyState()
+    {
+        static Control Pane(EmptyState empty)
+        {
+            empty.Width = 420;
+            empty.Height = 220;
+            var card = new Card();
+            card.Add(empty);
+            return card;
+        }
+
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
+        stack.Add(
+            Section(
+                "Functional, in a pane",
+                """
+                new EmptyState { Icon = IconKind.Inbox, Text = "No files in this folder", ActionText = "Add file" }
+                """,
+                Pane(
+                    new EmptyState
+                    {
+                        Icon = IconKind.Inbox,
+                        Text = "No files in this folder",
+                        ActionText = "Add file",
+                    }
+                )
+            )
+        );
+        stack.Add(
+            Section(
+                "No matches, with a hint",
+                """
+                new EmptyState
+                {
+                    Icon = IconKind.Search,
+                    Text = "No matching files",
+                    Hint = "Try a shorter search or clear the filters",
+                    ActionText = "Clear filters",
+                }
+                """,
+                Pane(
+                    new EmptyState
+                    {
+                        Icon = IconKind.Search,
+                        Text = "No matching files",
+                        Hint = "Try a shorter search or clear the filters",
+                        ActionText = "Clear filters",
+                    }
+                )
+            )
+        );
+        stack.Add(
+            Section(
+                "Illustrative, for a whole page",
+                """
+                new EmptyState
+                {
+                    Kind = EmptyStateKind.Illustrative,
+                    Icon = IconKind.FolderOpen,
+                    Text = "Open a folder to start",
+                    ActionText = "Open folder",
+                }
+                """,
+                Pane(
+                    new EmptyState
+                    {
+                        Kind = EmptyStateKind.Illustrative,
+                        Icon = IconKind.FolderOpen,
+                        Text = "Open a folder to start",
+                        ActionText = "Open folder",
+                    }
+                )
+            )
+        );
+        stack.Add(
+            Section(
+                "Text only",
+                """
+                new EmptyState { Text = "Nothing scheduled" }
+                """,
+                Pane(new EmptyState { Text = "Nothing scheduled" })
+            )
+        );
         return stack;
     }
 
