@@ -21,6 +21,8 @@ public static class GitLog
         ArgumentNullException.ThrowIfNull(runner);
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(query);
+        if (query.Follow && query.Paths.Count != 1)
+            throw new ArgumentException("Follow needs exactly one path.", nameof(query));
 
         if (query.Revisions.Count == 0)
             yield break;
@@ -28,8 +30,11 @@ public static class GitLog
         var arguments = new List<string> { "log", "--topo-order", "--no-show-signature", "-z", "--format=" + Format };
         if (query.MaxCount is { } maxCount)
             arguments.Add("--max-count=" + maxCount.ToString(CultureInfo.InvariantCulture));
+        AddFilters(arguments, query);
         arguments.AddRange(query.Revisions);
         arguments.Add("--");
+        foreach (var path in query.Paths)
+            arguments.Add(":(literal)" + path);
 
         var process = runner.Start(new GitInvocation(layout.CommandDirectory, arguments), cancellationToken);
         await using (process.ConfigureAwait(false))
@@ -42,6 +47,24 @@ public static class GitLog
             var result = await process.Completion.ConfigureAwait(false);
             if (!result.Success)
                 throw new GitCommandException(result);
+        }
+    }
+
+    // Patterns are git basic regular expressions, matched case-insensitively; both together must match.
+    // --no-follow and --basic-regexp keep log.follow and grep.patternType in the user's config from changing that.
+    private static void AddFilters(List<string> arguments, LogQuery query)
+    {
+        if (query.FirstParent)
+            arguments.Add("--first-parent");
+        arguments.Add(query.Follow ? "--follow" : "--no-follow");
+        if (!string.IsNullOrEmpty(query.MessagePattern))
+            arguments.Add("--grep=" + query.MessagePattern);
+        if (!string.IsNullOrEmpty(query.AuthorPattern))
+            arguments.Add("--author=" + query.AuthorPattern);
+        if (!string.IsNullOrEmpty(query.MessagePattern) || !string.IsNullOrEmpty(query.AuthorPattern))
+        {
+            arguments.Add("--basic-regexp");
+            arguments.Add("-i");
         }
     }
 }
