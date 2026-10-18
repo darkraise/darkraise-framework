@@ -1687,8 +1687,15 @@ public abstract partial class Control : IDisposable
 
     // ── Rendering helpers ──
 
+    /// <summary>
+    /// Test seam: how many times <see cref="Invalidate"/> has run on this control. A repaint request has no other
+    /// observable without a live HWND, so this is what lets a test pin that a paint-only setter repaints.
+    /// </summary>
+    internal int InvalidateCountForTest { get; private set; }
+
     public void Invalidate()
     {
+        InvalidateCountForTest++;
         if (IsVisualNode)
         {
             InvalidateRenderHost();
