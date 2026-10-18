@@ -1,0 +1,202 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using Darkraise.Git.Watching;
+
+namespace Darkraise.Tests.Git;
+
+public sealed class ChangeDebouncerTests
+{
+    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(3);
+
+    private sealed class Recorder : IDisposable
+    {
+        private readonly Stopwatch _clock = Stopwatch.StartNew();
+
+        public Recorder(TimeSpan debounce) =>
+            Debouncer = new ChangeDebouncer(debounce, kinds => Reports.Add((kinds, _clock.Elapsed)));
+
+        public ChangeDebouncer Debouncer { get; }
+
+        public BlockingCollection<(RepositoryChangeKind Kinds, TimeSpan At)> Reports { get; } = [];
+
+        public RepositoryChangeKind Next()
+        {
+            Assert.True(Reports.TryTake(out var report, Wait), "no change was reported");
+            return report.Kinds;
+        }
+
+        public void AssertQuiet(TimeSpan period) =>
+            Assert.False(Reports.TryTake(out var report, period), $"unexpected report {report.Kinds}");
+
+        public void Dispose() => Debouncer.Dispose();
+    }
+
+    [Fact]
+    public void A_burst_of_changes_is_reported_once_with_every_kind()
+    {
+        using var recorder = new Recorder(TimeSpan.FromMilliseconds(100));
+
+        for (var i = 0; i < 10; i++)
+        {
+            recorder.Debouncer.Add(RepositoryChangeKind.Refs);
+            recorder.Debouncer.Add(RepositoryChangeKind.Head);
+            recorder.Debouncer.Add(RepositoryChangeKind.Index);
+            recorder.Debouncer.Add(RepositoryChangeKind.None);
+        }
+
+        Assert.Equal(RepositoryChangeKind.Refs | RepositoryChangeKind.Head | RepositoryChangeKind.Index, recorder.Next());
+        recorder.AssertQuiet(TimeSpan.FromMilliseconds(400));
+    }
+
+    [Fact]
+    public void Changes_separated_by_a_quiet_interval_are_reported_separately()
+    {
+        using var recorder = new Recorder(TimeSpan.FromMilliseconds(50));
+
+        recorder.Debouncer.Add(RepositoryChangeKind.Refs);
+        Assert.Equal(RepositoryChangeKind.Refs, recorder.Next());
+        recorder.Debouncer.Add(RepositoryChangeKind.WorkingTree);
+
+        Assert.Equal(RepositoryChangeKind.WorkingTree, recorder.Next());
+    }
+
+    [Fact]
+    public void A_stream_that_never_goes_quiet_is_still_reported()
+    {
+        using var recorder = new Recorder(TimeSpan.FromMilliseconds(50));
+        var clock = Stopwatch.StartNew();
+
+        while (clock.Elapsed < TimeSpan.FromMilliseconds(1500))
+        {
+            recorder.Debouncer.Add(RepositoryChangeKind.WorkingTree);
+            Thread.Sleep(20);
+        }
+
+        Assert.True(recorder.Reports.Count >= 1, "nothing was reported while changes kept arriving");
+        Assert.True(
+            recorder.Reports.First().At < TimeSpan.FromMilliseconds(1200),
+            $"first report at {recorder.Reports.First().At}"
+        );
+    }
+
+    [Fact]
+    public void A_suppressed_write_reports_one_full_change_when_it_ends()
+    {
+        using var recorder = new Recorder(TimeSpan.FromMilliseconds(50));
+
+        recorder.Debouncer.Add(RepositoryChangeKind.Head);
+        var suppression = recorder.Debouncer.Suppress();
+        recorder.Debouncer.Add(RepositoryChangeKind.Refs);
+        recorder.Debouncer.Add(RepositoryChangeKind.Index);
+        recorder.AssertQuiet(TimeSpan.FromMilliseconds(300));
+        suppression.Dispose();
+
+        Assert.Equal(RepositoryChangeKind.Full, recorder.Next());
+        recorder.AssertQuiet(TimeSpan.FromMilliseconds(300));
+    }
+
+    [Fact]
+    public void Nested_suppressions_end_with_the_last_one_and_a_second_dispose_is_ignored()
+    {
+        using var recorder = new Recorder(TimeSpan.FromMilliseconds(50));
+
+        var outer = recorder.Debouncer.Suppress();
+        var inner = recorder.Debouncer.Suppress();
+        inner.Dispose();
+        inner.Dispose();
+        recorder.Debouncer.Add(RepositoryChangeKind.Refs);
+        recorder.AssertQuiet(TimeSpan.FromMilliseconds(300));
+        outer.Dispose();
+
+        Assert.Equal(RepositoryChangeKind.Full, recorder.Next());
+    }
+
+    // A report handler that stops inside the report until released, to hold a report in flight.
+    private sealed class BlockingReports : IDisposable
+    {
+        private readonly ManualResetEventSlim _entered = new();
+        private readonly ManualResetEventSlim _release = new();
+
+        public BlockingReports() =>
+            Debouncer = new ChangeDebouncer(
+                TimeSpan.FromMilliseconds(20),
+                kinds =>
+                {
+                    Reports.Add(kinds);
+                    if (Reports.Count == 1)
+                    {
+                        _entered.Set();
+                        _release.Wait(Wait);
+                    }
+                }
+            );
+
+        public ChangeDebouncer Debouncer { get; }
+
+        public BlockingCollection<RepositoryChangeKind> Reports { get; } = [];
+
+        public void WaitUntilInsideReport() => Assert.True(_entered.Wait(Wait), "the report never started");
+
+        public void Release() => _release.Set();
+
+        public void Dispose()
+        {
+            _release.Set();
+            Debouncer.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task Suppress_waits_for_a_report_in_flight_and_no_report_starts_after_it()
+    {
+        using var reports = new BlockingReports();
+        reports.Debouncer.Add(RepositoryChangeKind.Refs);
+        reports.WaitUntilInsideReport();
+
+        var suppressing = Task.Run(reports.Debouncer.Suppress);
+        Thread.Sleep(300);
+        Assert.False(suppressing.IsCompleted, "Suppress returned while a report was still running");
+        reports.Release();
+        var suppression = await suppressing.WaitAsync(Wait);
+        reports.Debouncer.Add(RepositoryChangeKind.Head);
+        Thread.Sleep(300);
+
+        Assert.Equal(new[] { RepositoryChangeKind.Refs }, reports.Reports.ToArray());
+        suppression.Dispose();
+        Assert.True(SpinWait.SpinUntil(() => reports.Reports.Count == 2, Wait));
+        Assert.Equal(RepositoryChangeKind.Full, reports.Reports.ToArray()[1]);
+    }
+
+    [Fact]
+    public async Task Dispose_waits_for_a_report_in_flight_and_no_report_starts_after_it()
+    {
+        using var reports = new BlockingReports();
+        reports.Debouncer.Add(RepositoryChangeKind.Refs);
+        reports.WaitUntilInsideReport();
+
+        var disposing = Task.Run(reports.Debouncer.Dispose);
+        Thread.Sleep(300);
+        Assert.False(disposing.IsCompleted, "Dispose returned while a report was still running");
+        reports.Release();
+        await disposing.WaitAsync(Wait);
+        reports.Debouncer.Add(RepositoryChangeKind.Head);
+        Thread.Sleep(300);
+
+        Assert.Equal(new[] { RepositoryChangeKind.Refs }, reports.Reports.ToArray());
+    }
+
+    [Fact]
+    public void Nothing_is_reported_after_dispose()
+    {
+        var recorder = new Recorder(TimeSpan.FromMilliseconds(50));
+        var suppression = recorder.Debouncer.Suppress();
+
+        recorder.Debouncer.Add(RepositoryChangeKind.Refs);
+        recorder.Dispose();
+        recorder.Debouncer.Add(RepositoryChangeKind.Head);
+        suppression.Dispose();
+
+        recorder.AssertQuiet(TimeSpan.FromMilliseconds(300));
+        Assert.Throws<ObjectDisposedException>(() => recorder.Debouncer.Suppress());
+    }
+}
