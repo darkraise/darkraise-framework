@@ -740,7 +740,7 @@ and folder paths, document outlines, an app bar's "Jobs › Overview". Don't use
 | Hover | The hovered ancestor or "…" chip gets the host's hover step as a `RadiusSm` pill and its text goes `Foreground`. |
 | Pressed | Activation happens on release. |
 | Focus-visible | A 1px `BorderFocus` rounded rect around the focused segment; mouse focus shows nothing. |
-| Disabled | No hover, no activation. The control does not dim itself; a host that wants the 45% look sets the opacity. |
+| Disabled | 45% opacity; no hover, no activation. |
 
 ### Motion
 
