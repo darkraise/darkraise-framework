@@ -198,7 +198,7 @@ public sealed class Breadcrumb : Control
 
             bool isCurrent = IsCurrent(slot.ItemIndex);
             bool clickable = IsClickable(slot);
-            bool hovered = clickable && i == _hoverSlot;
+            bool hovered = Enabled && clickable && i == _hoverSlot;
             if (hovered)
                 ctx.FillRoundedRect(
                     x,

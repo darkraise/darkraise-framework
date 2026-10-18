@@ -173,6 +173,25 @@ public class BreadcrumbTests
         Assert.NotEqual(first.FontStyle, last.FontStyle);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void HoverPillAndTextColourFollowEnabled(bool enabled)
+    {
+        var crumb = Trail(3);
+        crumb.Enabled = enabled;
+        var tokens = ThemeManager.Current;
+        Paint(crumb);
+        crumb.OnMouseMove(4, 16);
+
+        var ctx = Paint(crumb);
+
+        bool pill = ctx.Rects.Any(r => r.Op == "FillRoundedRect" && r.Color == tokens.HoverStepFor(crumb.HostSurface));
+        var first = Assert.Single(ctx.Texts, t => t.Text == "Level 0");
+        Assert.Equal(enabled, pill);
+        Assert.Equal(enabled ? tokens.Foreground : tokens.ForegroundMuted, first.Color);
+    }
+
     [Fact]
     public void TheCurrentSlotIsMeasuredAtTheEmphasisSize()
     {
