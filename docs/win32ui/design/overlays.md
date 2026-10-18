@@ -398,8 +398,9 @@ holds an overlay and a session, so it is `IDisposable`: `Dispose` closes it, the
 
 ### Variants & sizes
 
-One size. Sources choose the content: the source with no prefix is the default; typing another source's prefix (such
-as ">") switches to it, and the prefix is not matched.
+One size. Sources choose the content: the source whose `Prefix` is null or empty is the default; typing another source's
+prefix (such as ">") switches to it, and the prefix is not matched. `MaxResults` caps the rows (200 by default) and must
+be positive; zero or a negative value throws.
 
 ### States
 
@@ -421,9 +422,10 @@ Labels are commands in verb form ("Save all") or the item's own name. Details ar
 ### Keyboard & accessibility
 
 Focus goes to the search field and is trapped in the overlay. Up and Down move the highlight and wrap; Page Up and Page
-Down move by the visible page and stop at the ends (the page size counts rows, ignoring group headers); Enter runs the
-highlighted row and closes; Esc closes. Closing returns focus to where it was before opening. A click outside the card
-closes it on mouse-down; a click on a row runs it on mouse-up. `Closed` is raised on every close, including `Dispose`.
+Down move by the visible page and stop at the ends (the page is measured in height, so group headers use up room); Enter
+runs the highlighted row and closes; Esc closes. `Open(window, query)` prefills the field with the caret after the
+query, so typing continues it. Closing returns focus to where it was before opening. A click outside the card closes it
+on mouse-down; a click on a row runs it on mouse-up. `Closed` is raised on every close, including `Dispose`.
 
 The overlay is not removed if the owner window is torn down while the palette is open; close the palette first.
 

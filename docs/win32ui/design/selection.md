@@ -575,8 +575,15 @@ a status (`Badge`).
 - **Choice** — a single-select group (radio semantics) where exactly one chip is selected; prefer `SegmentedControl` for a
   fixed 2–5 options in tight space — Choice chips are for the wrap-many case.
 - **Dropdown** — a chip whose trailing chevron opens a `Popover`/`DropdownMenu` to pick the facet value ("Owner: Alice ▾").
-- One size (`Cell` 32px). A `CellSm` (24px) dense variant drops the leading slot for toolbar filter rows.
-- `FilterChipGroup` hosts the chips in a wrapping bar; with `SingleSelection` it is the Choice group — one tab stop, arrows move selection and focus together. `Chips` is read-only: add and remove chips with `AddChip`/`RemoveChip`. The group does not act on `RemoveRequested`, so the app wires it, for example `chip.RemoveRequested += () => group.RemoveChip(chip);`.
+- One size (`Cell` 32px). A `CellSm` (24px) `Dense` variant drops the whole leading slot (check, icon and busy spinner)
+  for toolbar filter rows, so a selected Dense chip reads from its fill and border alone.
+- `FilterChipGroup` hosts the chips in a wrapping bar; with `SingleSelection` it is the Choice group — one tab stop,
+  arrows move selection and focus together. `Chips` is read-only: add and remove chips with `AddChip`/`RemoveChip`. The
+  group does not act on `RemoveRequested`, so the app wires it, for example `chip.RemoveRequested += () =>
+  group.RemoveChip(chip);`. `RemoveChip` takes the chip out of `Chips`, the tab order and hit-testing at once, moves
+  focus on at once if the chip had it (to the single-selection tab stop, otherwise to the neighbour), and only then
+  fades the chip out; its optional `removed` callback runs when the fade ends, and removing a chip that is still fading
+  adds the callback to the pending removal.
 
 ### States
 
@@ -586,18 +593,20 @@ a status (`Badge`).
 | Hover | Fill `Surface2` (on base) / `Surface3` (on overlay), border `BorderHover` (90ms in / 140ms out). |
 | Pressed | Fill steps one surface darker instantly (0ms in / 90ms out). |
 | Focus-visible | 1px `BorderFocus` + 3px 25%-alpha halo around the pill; mouse focus shows nothing. |
-| Selected | `Primary` 14% fill + `Primary` border + `Foreground` text; a 16px leading check fades in (150ms) in Filter, Removable and Choice modes, so selection is never colour alone. A hovered selected chip paints its neutral hover step (`Surface2`/`Surface3` per host) *beneath* the constant `SelectionFill`; the accent alpha stays 14% and never deepens to 20%. |
+| Selected | `Primary` 14% fill + `Primary` border + `Foreground` text; a 16px leading check fades in (150ms) in Filter, Removable and Choice modes, so selection is never colour alone; a Dense chip has no leading slot and shows selection from fill and border. A hovered selected chip paints its neutral hover step (`Surface2`/`Surface3` per host) *beneath* the constant `SelectionFill`; the accent alpha stays 14% and never deepens to 20%. |
 | Disabled | 45% opacity, border `BorderSubtle`, no hover/press, cursor default; a disabled selected chip keeps its accent fill at 45%. |
 | Invalid | Not applicable — a filter chip cannot be invalid; the surrounding form owns validation. |
-| Busy | Optional — an async (server-side) facet swaps the leading slot to a 16px `Spinner` until results land; the chip stays interactive. |
+| Busy | Optional — an async (server-side) facet swaps the leading slot to a 16px spinner glyph until results land; the chip stays interactive. A Dense chip has no leading slot and shows no spinner. |
 
 ### Motion
 
-- Toggle: fill and border crossfade 150ms; the optional leading check Pops in / fades out 150ms as selection flips —
-  **reserve the check's width from rest** so toggling never reflows the bar.
-- Remove: the chip fades out over 150ms, then the bar re-flows instantly (no scale: the framework has no render-scale transform).
+- Toggle: fill and border crossfade 150ms; the leading check fades in or out over 150ms as selection flips (alpha only,
+  no scale) — **reserve the check's width from rest** so toggling never reflows the bar.
+- Remove: `RemoveChip` takes the chip out of the tab order and hit-testing and moves focus at once, then the chip fades
+  out over 150ms and the bar re-flows instantly (no scale: the framework has no render-scale transform).
 - Add: a new chip fades in 90ms in place.
-- Reduced motion: fills swap instantly; add/remove skip the scale.
+- Reduced motion: when OS animations are off (`MotionSettings.AnimationsEnabled`) every duration above is 0, so fills
+  and the check swap instantly and add and remove complete at once; the `removed` callback still runs.
 
 ### Content & copy
 
@@ -609,17 +618,18 @@ a status (`Badge`).
 ### Keyboard & accessibility
 
 - Each chip is a tab stop in the bar; a long bar may use roving focus (one outer tab stop, Left/Right between chips).
-  Space/Enter toggles (or activates an assist chip); Delete/Backspace raises `RemoveRequested` on a removable chip; once the
-  app removes it, focus moves to the neighbor.
+  Space/Enter toggles (or activates an assist chip); Delete/Backspace raises `RemoveRequested` on an enabled removable
+  chip (a disabled chip ignores the key); `RemoveChip` moves focus to the neighbor at once.
 - The **Choice** variant is a single-select group with radio semantics: the group is one tab stop, Left/Right (and
   Up/Down) move the selection *and* focus together so exactly one chip is ever selected, and Space/Enter is redundant
   with arrow movement rather than a toggle. This differs from Filter/Removable chips, where arrows only move focus and
   Space toggles the focused chip independently.
 - Selection is not color-only: the selected chip pairs the `Primary` 14% fill with the `Primary` border and the optional
-  leading check; the check-free variant may append "✓" to the label.
+  leading check; the check-free Dense variant has only the fill and border, so an app that needs more may append "✓" to
+  the label.
 - Dropdown chips open with Alt+Down/Enter and follow the `Popover` focus contract.
-- The × is not a separate tab stop by default (Delete removes); expose it as one only in a removal-heavy summary bar, and
-  give it its own "Remove" name.
+- The × is not a separate tab stop by default (Delete requests removal); expose it as one only in a removal-heavy
+  summary bar, and give it its own "Remove" name.
 
 ### Do / Don't
 
