@@ -284,6 +284,9 @@ internal static class OverlayDemos
                     "Blends sampled texture into the target.",
                     new Icon { Kind = IconKind.Bandage, IconSize = 32 }
                 );
+                // A title longer than the width wraps; the shortcut chip stays beside it.
+                var spot = new Button { Icon = IconKind.Bandage, Variant = ButtonVariant.Ghost };
+                RichTooltip.Attach(spot, "Healing Brush that blends sampled texture into the target area", "J");
                 // Same 500 ms dwell and cursor anchoring as a plain Tooltip; 264 px wide.
                 """,
                 WrapRow(
@@ -295,7 +298,14 @@ internal static class OverlayDemos
                         "Blends sampled texture into the target.",
                         new Icon { Kind = IconKind.Bandage, IconSize = 32 }
                     ),
-                    RichTipButton(IconKind.Move, "Move", null, null, null)
+                    RichTipButton(IconKind.Move, "Move", null, null, null),
+                    RichTipButton(
+                        IconKind.Bandage,
+                        "Healing Brush that blends sampled texture into the target area",
+                        "J",
+                        null,
+                        null
+                    )
                 )
             )
         );
