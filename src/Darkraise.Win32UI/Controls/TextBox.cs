@@ -220,45 +220,13 @@ public class TextBox : Control, IFrameTickable
             pasteOwner.SyncAndInvalidate();
             return IntPtr.Zero;
         }
-        else if (msg == NativeConstants.WM_CHAR && _editInstances.TryGetValue(hWnd, out var charOwner))
+        else if (
+            msg == NativeConstants.WM_CHAR
+            && _editInstances.TryGetValue(hWnd, out var charOwner)
+            && charOwner.SwallowsEditChar((int)wParam)
+        )
         {
-            // Swallow the Enter/Esc character only when we handled it, so the EDIT does not beep.
-            // A multi-line field must still receive a plain Enter to insert the newline.
-            int ch = (int)wParam;
-            if (ch == VkReturn)
-            {
-                if (charOwner.SwallowsEnterChar(InputState.IsKeyDown(VkShift), InputState.IsKeyDown(VkControl)))
-                    return IntPtr.Zero;
-            }
-            else if (ch == VkLineFeed && charOwner.TakePendingEnterCharSwallow())
-            {
-                return IntPtr.Zero;
-            }
-            else if (ch == VkEscape && charOwner.Cancelled is not null)
-            {
-                return IntPtr.Zero;
-            }
-            else if (ch == VirtualKeys.Back && charOwner._pendingBackspaceCharSwallow)
-            {
-                charOwner._pendingBackspaceCharSwallow = false;
-                return IntPtr.Zero;
-            }
-            else if (ch == VkPasteChar && TryConsumePaste(charOwner.PasteInterceptor))
-            {
-                charOwner.SyncAndInvalidate();
-                return IntPtr.Zero;
-            }
-            else if (ch == VkTab && charOwner.TabMovesFocus(InputState.IsKeyDown(VkShift)))
-            {
-                // Focus already moved on the key-down; drop the tab char so a multi-line field
-                // never inserts a literal \t. (A single-line EDIT ignores it anyway — swallowing
-                // keeps both paths symmetric with the Enter/Esc char handling above.)
-                return IntPtr.Zero;
-            }
-            else if (RejectsCharacter(charOwner.CharacterFilter, (char)ch))
-            {
-                return IntPtr.Zero;
-            }
+            return IntPtr.Zero;
         }
 
         return _editOrigProcs.TryGetValue(hWnd, out var orig) && orig != IntPtr.Zero
@@ -629,6 +597,51 @@ public class TextBox : Control, IFrameTickable
     /// <summary>Whether the WM_CHAR carriage return paired with an Enter key-down is dropped.</summary>
     internal bool SwallowsEnterChar(bool shift, bool ctrl) =>
         TakePendingEnterCharSwallow() || (EnterSubmits(IsMultiline, SubmitOnEnter, shift, ctrl) && Submitted is not null);
+
+    /// <summary>
+    /// The <c>WM_CHAR</c> branch of <see cref="EditSubclassProc"/>, extracted like <see cref="HandleEnterKeyDown"/> so it
+    /// runs without a live EDIT: whether a character of <paramref name="ch"/> is dropped instead of reaching the EDIT.
+    /// </summary>
+    internal bool SwallowsEditChar(int ch)
+    {
+        // Swallow the Enter/Esc character only when we handled it, so the EDIT does not beep.
+        // A multi-line field must still receive a plain Enter to insert the newline.
+        if (ch == VkReturn)
+        {
+            if (SwallowsEnterChar(InputState.IsKeyDown(VkShift), InputState.IsKeyDown(VkControl)))
+                return true;
+        }
+        else if (ch == VkLineFeed && TakePendingEnterCharSwallow())
+        {
+            return true;
+        }
+        else if (ch == VkEscape && Cancelled is not null)
+        {
+            return true;
+        }
+        else if (ch == VirtualKeys.Back && _pendingBackspaceCharSwallow)
+        {
+            _pendingBackspaceCharSwallow = false;
+            return true;
+        }
+        else if (ch == VkPasteChar && TryConsumePaste(PasteInterceptor))
+        {
+            SyncAndInvalidate();
+            return true;
+        }
+        else if (ch == VkTab && TabMovesFocus(InputState.IsKeyDown(VkShift)))
+        {
+            // Focus already moved on the key-down; drop the tab char so a multi-line field
+            // never inserts a literal \t. (A single-line EDIT ignores it anyway — swallowing
+            // keeps both paths symmetric with the Enter/Esc char handling above.)
+            return true;
+        }
+        else if (RejectsCharacter(CharacterFilter, (char)ch))
+        {
+            return true;
+        }
+        return false;
+    }
 
     /// <summary>
     /// VK_ESCAPE branch of <see cref="EditSubclassProc"/>, extracted so this is exercisable without
