@@ -102,6 +102,142 @@ public class NodeGraphConnectionTests
     }
 
     [Fact]
+    public void ReleasingOnEmptyCanvasReportsTheDrop()
+    {
+        var graph = TwoNodes();
+        GraphConnectionDroppedEventArgs? dropped = null;
+        graph.ConnectionDropped += (_, e) => dropped = e;
+
+        Connect(graph, 300, 125);
+
+        Assert.NotNull(dropped);
+        Assert.Same(graph.Nodes["a"], dropped.Source);
+        Assert.Equal("out", dropped.SourceHandleId);
+        Assert.Equal(new GraphPoint(300f, 125f), dropped.CanvasPoint);
+    }
+
+    [Fact]
+    public void TheDropPointIsInGraphSpace()
+    {
+        var graph = TwoNodes();
+        graph.SetViewport(new GraphViewport(-100f, -50f, 2f));
+        GraphConnectionDroppedEventArgs? dropped = null;
+        graph.ConnectionDropped += (_, e) => dropped = e;
+        var (node, handle) = SourceOf(graph, "a");
+
+        // Node a's "out" handle, graph (200, 125), is at screen (300, 200) under this viewport; screen (400, 350) is
+        // graph (250, 200), empty canvas below the nodes.
+        graph.BeginConnectionForTests(node, handle, 300, 200);
+        graph.OnMouseMove(400, 350);
+        graph.OnMouseUp(MouseButton.Left, 400, 350);
+
+        Assert.NotNull(dropped);
+        Assert.Equal(new GraphPoint(250f, 200f), dropped.CanvasPoint);
+        Assert.Empty(graph.Edges);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ADropOnATargetIsNotReportedAsDropped(bool hookAccepts)
+    {
+        var graph = TwoNodes();
+        graph.Options.Interaction.IsValidConnection = _ => hookAccepts;
+        var raised = false;
+        graph.ConnectionDropped += (_, _) => raised = true;
+
+        Connect(graph, 400, 125);
+
+        Assert.False(raised);
+        Assert.Equal(hookAccepts ? 1 : 0, graph.Edges.Count);
+    }
+
+    [Fact]
+    public void EscapeRaisesNoDrop()
+    {
+        var graph = TwoNodes();
+        var raised = false;
+        graph.ConnectionDropped += (_, _) => raised = true;
+        var (node, handle) = SourceOf(graph, "a");
+
+        graph.BeginConnectionForTests(node, handle, 200, 125);
+        graph.OnMouseMove(300, 125);
+        graph.CancelConnectionForTests();
+
+        Assert.False(raised);
+    }
+
+    [Fact]
+    public void ADragFromATargetEndRaisesNoDrop()
+    {
+        var graph = TwoNodes();
+        var raised = false;
+        graph.ConnectionDropped += (_, _) => raised = true;
+        var node = graph.Nodes["b"]!;
+        var input = node.Handles.First(h => h.Kind == HandleKind.Target);
+
+        graph.BeginConnectionForTests(node, input, 400, 125);
+        graph.OnMouseMove(300, 300);
+        graph.OnMouseUp(MouseButton.Left, 300, 300);
+
+        Assert.False(raised);
+        Assert.Empty(graph.Edges);
+    }
+
+    [Fact]
+    public void APerimeterAttachedSourceReportsNoHandle()
+    {
+        var graph = TwoNodes();
+        graph.Nodes["a"]!.EdgeAttachment = EdgeAttachment.Perimeter;
+        GraphConnectionDroppedEventArgs? dropped = null;
+        graph.ConnectionDropped += (_, e) => dropped = e;
+
+        Connect(graph, 300, 125);
+
+        Assert.NotNull(dropped);
+        Assert.Null(dropped.SourceHandleId);
+    }
+
+    [Fact]
+    public void ADragFromTheSyntheticGripReportsTheRealSourceHandle()
+    {
+        var graph = TwoNodes();
+        graph.Options.Interaction.ConnectMode = GraphConnectMode.Center;
+        var node = graph.Nodes["a"]!;
+        var grip = graph.CenterGripAtForTests(node, 150f, 125f);
+        Assert.NotNull(grip);
+        Assert.Equal("perimeter-out", grip.Id);
+        GraphConnectionDroppedEventArgs? dropped = null;
+        graph.ConnectionDropped += (_, e) => dropped = e;
+
+        graph.BeginConnectionForTests(node, grip, 150, 125);
+        graph.OnMouseMove(300, 300);
+        graph.OnMouseUp(MouseButton.Left, 300, 300);
+
+        Assert.NotNull(dropped);
+        Assert.Equal("out", dropped.SourceHandleId);
+    }
+
+    [Fact]
+    public void ADragFromTheSyntheticGripOfANodeWithNoSourceHandleRaisesNoDrop()
+    {
+        var graph = TwoNodes();
+        graph.Options.Interaction.ConnectMode = GraphConnectMode.Center;
+        var node = graph.Nodes["a"]!;
+        var grip = graph.CenterGripAtForTests(node, 150f, 125f);
+        Assert.NotNull(grip);
+        node.Handles.Remove(node.Handles.First(h => h.Kind == HandleKind.Source));
+        var raised = false;
+        graph.ConnectionDropped += (_, _) => raised = true;
+
+        graph.BeginConnectionForTests(node, grip, 150, 125);
+        graph.OnMouseMove(300, 300);
+        graph.OnMouseUp(MouseButton.Left, 300, 300);
+
+        Assert.False(raised);
+    }
+
+    [Fact]
     public void SelfLoopsAreRejected()
     {
         var graph = TwoNodes();
@@ -431,6 +567,144 @@ public class NodeGraphConnectionTests
 
         Assert.Empty(graph.Edges);
         Assert.Equal(0, created);
+    }
+
+    [Fact]
+    public void AClickOnASourceHandleRaisesNoDrop()
+    {
+        var graph = TwoNodes();
+        var raised = false;
+        graph.ConnectionDropped += (_, _) => raised = true;
+        var (node, handle) = SourceOf(graph, "a");
+
+        graph.BeginConnectionForTests(node, handle, 200, 125);
+        graph.OnMouseUp(MouseButton.Left, 200, 125);
+
+        Assert.False(raised);
+        Assert.Empty(graph.Edges);
+    }
+
+    [Fact]
+    public void ASubThresholdWiggleRaisesNoDrop()
+    {
+        var graph = TwoNodes();
+        graph.SetDragThresholdForTests(4, 4);
+        var raised = false;
+        graph.ConnectionDropped += (_, _) => raised = true;
+        var (node, handle) = SourceOf(graph, "a");
+
+        graph.BeginConnectionForTests(node, handle, 200, 125);
+        graph.OnMouseMove(202, 125);
+        graph.OnMouseUp(MouseButton.Left, 202, 125);
+
+        Assert.False(raised);
+        Assert.Empty(graph.Edges);
+    }
+
+    [Fact]
+    public void ReleasingOverTheSourceNodeRaisesNoDrop()
+    {
+        var graph = TwoNodes();
+        var raised = false;
+        graph.ConnectionDropped += (_, _) => raised = true;
+        var (node, handle) = SourceOf(graph, "a");
+
+        graph.BeginConnectionForTests(node, handle, 200, 125);
+        graph.OnMouseMove(150, 125);
+        graph.OnMouseUp(MouseButton.Left, 150, 125);
+
+        Assert.False(raised);
+        Assert.Empty(graph.Edges);
+    }
+
+    [Fact]
+    public void ReleasingOverANodeWithNoTargetHandleRaisesNoDrop()
+    {
+        var graph = TwoNodes();
+        var target = graph.Nodes["b"]!;
+        target.Handles.Remove(target.Handles.First(h => h.Kind == HandleKind.Target));
+        var raised = false;
+        graph.ConnectionDropped += (_, _) => raised = true;
+
+        Connect(graph, 450, 125);
+
+        Assert.False(raised);
+        Assert.Empty(graph.Edges);
+    }
+
+    [Fact]
+    public void ReleasingOverANonConnectableNodeRaisesNoDrop()
+    {
+        var graph = TwoNodes();
+        graph.Nodes["b"]!.Connectable = false;
+        var raised = false;
+        graph.ConnectionDropped += (_, _) => raised = true;
+
+        Connect(graph, 450, 125);
+
+        Assert.False(raised);
+        Assert.Empty(graph.Edges);
+    }
+
+    [Fact]
+    public void ReleasingOverAHiddenNodeReportsTheDrop()
+    {
+        var graph = TwoNodes();
+        graph.Nodes["b"]!.Visible = false;
+        var raised = false;
+        graph.ConnectionDropped += (_, _) => raised = true;
+
+        Connect(graph, 450, 125);
+
+        Assert.True(raised);
+        Assert.Empty(graph.Edges);
+    }
+
+    [Fact]
+    public void ADragFromABothHandleReportsTheDrop()
+    {
+        var graph = TwoFourWayCards();
+        var node = graph.Nodes["a"]!;
+        var handle = node.Handles.First(h => h.Id == "e");
+        GraphConnectionDroppedEventArgs? dropped = null;
+        graph.ConnectionDropped += (_, e) => dropped = e;
+
+        graph.BeginConnectionForTests(node, handle, 200, 125);
+        graph.OnMouseMove(300, 300);
+        graph.OnMouseUp(MouseButton.Left, 300, 300);
+
+        Assert.NotNull(dropped);
+        Assert.Same(node, dropped.Source);
+        Assert.Equal("e", dropped.SourceHandleId);
+    }
+
+    [Fact]
+    public void TheGestureHasEndedWhenTheDropIsReported()
+    {
+        var graph = TwoNodes();
+        bool? connectingInHandler = null;
+        graph.ConnectionDropped += (_, _) => connectingInHandler = graph.IsConnectingForTests;
+
+        Connect(graph, 300, 300);
+
+        Assert.False(connectingInHandler);
+    }
+
+    [Fact]
+    public void AViewportChangeBeforeReleaseMovesTheReportedDropPoint()
+    {
+        var graph = TwoNodes();
+        GraphConnectionDroppedEventArgs? dropped = null;
+        graph.ConnectionDropped += (_, e) => dropped = e;
+        var (node, handle) = SourceOf(graph, "a");
+
+        graph.BeginConnectionForTests(node, handle, 200, 125);
+        graph.OnMouseMove(300, 300);
+        graph.SetViewport(new GraphViewport(100f, 0f, 1f));
+        graph.OnMouseUp(MouseButton.Left, 300, 300);
+
+        Assert.NotNull(dropped);
+        Assert.Equal(new GraphPoint(200f, 300f), dropped.CanvasPoint);
     }
 
     // ── HandleKind.Both ──

@@ -324,7 +324,7 @@ public static partial class QuestPlayer
             ["ToPlanet"] = subs.ToPlanet,
             ["ToStar"] = subs.ToStar,
             ["Money"] = subs.Money,
-            ["Date"] = SrDate(DaysToPassQuest, subs),
+            ["Date"] = subs.DateText ?? SrDate(DaysToPassQuest, subs),
             ["Day"] = Id(DaysToPassQuest - state.DaysPassed),
             ["CurDate"] = SrDate(state.DaysPassed, subs),
         };

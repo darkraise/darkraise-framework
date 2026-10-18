@@ -163,6 +163,16 @@ public class QuestPlayerViewTests
     }
 
     [Fact]
+    public void A_date_text_replaces_the_computed_date_but_not_the_current_one()
+    {
+        var doc = Q.Doc();
+        doc.TaskText = "<Date> <CurDate>";
+        Q.Loc(doc, 1, QuestLocationType.Start, "a");
+        var view = QuestPlayer.View(doc, QuestPlayer.Init(doc, "s"), Q.Subs with { DateText = "the deadline" });
+        Assert.Equal("<clr>the deadline<clrEnd> <clr>1 January 4300<clrEnd>", view.Text);
+    }
+
+    [Fact]
     public void Old_tge_headers_are_the_three_qm_words_and_0x069F6BD7()
     {
         Assert.True(QuestPlayer.IsOldTge(0x423A35D2));
