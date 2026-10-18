@@ -46,6 +46,18 @@ public class CommandPaletteSessionTests
     }
 
     [Fact]
+    public void AnEmptyPrefixIsTheDefaultSource()
+    {
+        var files = new FakeSource("", "Files");
+        var commands = new FakeSource(">", "Commands");
+        var session = Session(200, files, commands);
+
+        session.SetQuery("rep");
+
+        Assert.Same(files, session.ActiveSource);
+    }
+
+    [Fact]
     public void PrefixSelectsItsSourceAndIsStripped()
     {
         var files = new FakeSource(null, "Files");

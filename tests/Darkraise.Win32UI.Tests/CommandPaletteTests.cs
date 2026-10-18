@@ -136,6 +136,32 @@ public class CommandPaletteTests
     }
 
     [Fact]
+    public void PageDownCountsGroupHeadersInThePage()
+    {
+        var items = Enumerable
+            .Range(0, 40)
+            .Select(i => new CommandPaletteItem($"Item {i:00}") { Group = $"Group {i / 2}" })
+            .ToArray();
+        var host = Open(items);
+        int rowsOnly = host.Overlay.List.VisibleRowCountForTest;
+
+        host.Overlay.Search.KeyInterceptor!(VirtualKeys.Next);
+
+        int moved = host.Overlay.List.HighlightedIndexForTest;
+        Assert.InRange(moved, 1, rowsOnly - 1);
+    }
+
+    [Fact]
+    public void MaxResultsRejectsZeroAndNegative()
+    {
+        var palette = new CommandPalette();
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => palette.MaxResults = 0);
+        Assert.Throws<ArgumentOutOfRangeException>(() => palette.MaxResults = -1);
+        Assert.Equal(200, palette.MaxResults);
+    }
+
+    [Fact]
     public void EnterInvokesClosesAndRaisesItemInvoked()
     {
         int invoked = 0;

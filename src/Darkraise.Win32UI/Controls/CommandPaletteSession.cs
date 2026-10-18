@@ -82,7 +82,7 @@ internal sealed class CommandPaletteSession(IReadOnlyList<ICommandPaletteSource>
             return best;
         }
         stripped = text.Trim();
-        return sources.FirstOrDefault(source => source.Prefix is null);
+        return sources.FirstOrDefault(source => string.IsNullOrEmpty(source.Prefix));
     }
 
     private void Load(ICommandPaletteSource source)

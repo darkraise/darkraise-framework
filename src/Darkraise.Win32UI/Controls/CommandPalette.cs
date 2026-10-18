@@ -13,12 +13,22 @@ public sealed class CommandPalette : IDisposable
     private CommandPaletteOverlay? _overlay;
     private CommandPaletteSession? _session;
     private InputRouter? _router;
+    private int _maxResults = 200;
 
-    /// <summary>The sources searched; the one with a null prefix is the default, the others are reached by typing their prefix.</summary>
+    /// <summary>The sources searched; the one with a null or empty prefix is the default, the others are reached by typing their prefix.</summary>
     public IList<ICommandPaletteSource> Sources => _sources;
 
     /// <summary>The most rows shown; the status line reports how many matched in all.</summary>
-    public int MaxResults { get; set; } = 200;
+    /// <exception cref="ArgumentOutOfRangeException">The value is zero or negative.</exception>
+    public int MaxResults
+    {
+        get => _maxResults;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
+            _maxResults = value;
+        }
+    }
 
     /// <summary>Whether the palette is currently showing.</summary>
     public bool IsOpen => _overlay is { IsDisposed: false };
@@ -26,7 +36,10 @@ public sealed class CommandPalette : IDisposable
     /// <summary>Raised after a row is chosen, the palette has closed, and its <see cref="CommandPaletteItem.Invoke"/> has run.</summary>
     public event Action<CommandPaletteItem>? ItemInvoked;
 
-    /// <summary>Raised after the palette has been removed from the window, whether a row was chosen or not.</summary>
+    /// <summary>
+    /// Raised after the palette has been removed from the window, whether a row was chosen or not. A press
+    /// outside the card closes it on the press, as other light-dismiss popups do.
+    /// </summary>
     public event Action? Closed;
 
     internal Action<Action> PostToUi { get; set; } = MessageLoop.BeginInvoke;
@@ -76,7 +89,7 @@ public sealed class CommandPalette : IDisposable
         Closed?.Invoke();
     }
 
-    /// <summary>Closes the palette if it is open, as <see cref="Close"/> does.</summary>
+    /// <summary>Closes the palette if it is open, as <see cref="Close"/> does, so an open palette raises <see cref="Closed"/>.</summary>
     public void Dispose() => Close();
 
     private void Choose(CommandPaletteItem item)
