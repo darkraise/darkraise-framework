@@ -69,4 +69,30 @@ public class InputStateTests
         Assert.Equal(10, shifted.Value);
         Assert.NotEqual(unshifted.Value, shifted.Value);
     }
+
+    [Fact]
+    public void ShiftHeld_StepsARangeSliderThumbTenSteps()
+    {
+        var slider = new RangeSlider
+        {
+            Min = 0,
+            Max = 100,
+            Step = 1,
+            Low = 20,
+            High = 80,
+        };
+
+        InputState.KeyDownOverrideForTest = vk => vk == VkShift;
+        try
+        {
+            Assert.True(slider.OnKeyDown(VkRight));
+            Assert.Equal(30, slider.Low);
+            Assert.True(slider.OnKeyDown(VirtualKeys.Left));
+            Assert.Equal(20, slider.Low);
+        }
+        finally
+        {
+            InputState.KeyDownOverrideForTest = _ => false;
+        }
+    }
 }
