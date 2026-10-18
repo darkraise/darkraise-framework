@@ -29,3 +29,4 @@
 - 2026-10-14 `docs/superpowers/plans/2026-10-14-editor-visual-polish.md` — merged into `master` at f7ccbff9
 - 2026-10-16 `docs/superpowers/plans/2026-10-15-editor-redesign.md` — merged into `master` at a1bb098a
 - 2026-10-18 `docs/superpowers/plans/2026-10-17-win32ui-proposed-controls.md` — merged into `master` at 195f06dd
+- 2026-10-18 `docs/superpowers/plans/2026-10-18-closeout-analysis-worker.md` — merged into `master` at 17ba6e5f
