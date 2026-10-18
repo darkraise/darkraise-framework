@@ -390,6 +390,85 @@ public class NodeGraphReconnectOptionsTests
         Assert.Empty(graph.ReconnectGripEdges());
     }
 
+    [Fact]
+    public void ReconnectingEdgeNamesTheEdgeInFlightAndItsGripsStopPainting()
+    {
+        var graph = GripDots();
+        Assert.Null(graph.ReconnectingEdge);
+        var (x, y) = Screen(graph.ReconnectGrips(Edge(graph))!.Value.Target);
+
+        graph.OnMouseDownForTests(MouseButton.Left, x, y);
+
+        Assert.Same(Edge(graph), graph.ReconnectingEdge);
+        Assert.Empty(graph.ReconnectGripEdges());
+        graph.OnMouseUp(MouseButton.Left, 300, 300);
+        Assert.Null(graph.ReconnectingEdge);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void AModifierPressOnASetBackGripIsLeftToSelection(bool shift, bool control)
+    {
+        var graph = GripDots();
+        var (x, y) = Screen(graph.ReconnectGrips(Edge(graph))!.Value.Target);
+
+        graph.OnMouseDownForTests(MouseButton.Left, x, y, shift: shift, control: control);
+
+        Assert.NotEqual(NodeGraph.InteractionMode.Reconnecting, graph.CurrentModeForTests);
+    }
+
+    /// <summary>With b at x 16 the target grip's disc reaches into b (see the overlapping-grip test above), so this press
+    /// arrives through b's host, which must read Shift as well as Ctrl.</summary>
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void AModifierPressOnASetBackGripThroughTheHostIsLeftToSelection(bool shift, bool control)
+    {
+        var graph = GripDots(bX: 16f);
+        var host = NodeGraphCenterConnectTests.HostOf(graph, "b");
+
+        graph.OnHostPressedForTests(host, MouseButton.Left, 17 - host.X, 5 - host.Y, control: control, shift: shift);
+
+        Assert.NotEqual(NodeGraph.InteractionMode.Reconnecting, graph.CurrentModeForTests);
+    }
+
+    [Fact]
+    public void WithoutAGripOffsetAControlPressStillReconnects()
+    {
+        var graph = Dots();
+
+        graph.OnMouseDownForTests(MouseButton.Left, 200, 5, control: true);
+
+        Assert.Equal(NodeGraph.InteractionMode.Reconnecting, graph.CurrentModeForTests);
+    }
+
+    [Fact]
+    public void ADoubleClickOnAGripEndsTheReconnectBeforeOpeningTheEdge()
+    {
+        var graph = GripDots();
+        GraphEdge? opened = null;
+        NodeGraph.InteractionMode? modeWhenOpened = null;
+        bool? capturedWhenOpened = null;
+        graph.EdgeActivated += (_, e) =>
+        {
+            opened = e.Edge;
+            modeWhenOpened = graph.CurrentModeForTests;
+            capturedWhenOpened = graph.HasMouseCapture;
+        };
+        var (x, y) = Screen(graph.ReconnectGrips(Edge(graph))!.Value.Target);
+        graph.OnMouseDownForTests(MouseButton.Left, x, y);
+        Assert.Equal(NodeGraph.InteractionMode.Reconnecting, graph.CurrentModeForTests);
+        Assert.True(graph.HasMouseCapture);
+
+        graph.OnMouseDoubleClick(MouseButton.Left, x, y);
+
+        Assert.Same(Edge(graph), opened);
+        Assert.Equal(NodeGraph.InteractionMode.None, modeWhenOpened);
+        Assert.False(capturedWhenOpened);
+        Assert.Null(graph.ReconnectingEdge);
+    }
+
     /// <summary>A teardrop under a dot, legs 10 units either side of its centre and apex 30 units below, as the quest
     /// canvas's loop router draws a self-jump; the routing context is ignored.</summary>
     private sealed class TestLoopRouter(GraphPoint centre) : IEdgeRouter

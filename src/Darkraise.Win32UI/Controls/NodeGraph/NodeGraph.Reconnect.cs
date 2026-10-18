@@ -17,6 +17,10 @@ public partial class NodeGraph
 
     public event EventHandler<GraphEdgeReconnectEventArgs>? EdgeReconnected;
 
+    /// <summary>The edge a reconnect drag is moving, or null. NodeGraph hides it while the drag runs; a subclass that
+    /// paints over edges reads this to hide its own decorations with it.</summary>
+    public GraphEdge? ReconnectingEdge => _mode == InteractionMode.Reconnecting ? _reconnectingEdge : null;
+
     /// <summary>
     /// The reconnectable, SELECTED edge whose source or target endpoint sits under a screen point,
     /// or null. Must be tested before <see cref="HandleAt"/> in <see cref="PressCanvas"/>: an edge
@@ -30,8 +34,13 @@ public partial class NodeGraph
     /// means to grab it rather than start something new; an unselected edge's endpoint behaves
     /// exactly like any other point on the handle.
     /// </summary>
-    internal (GraphEdge Edge, bool AtEnd)? ReconnectTargetAt(float screenX, float screenY)
+    internal (GraphEdge Edge, bool AtEnd)? ReconnectTargetAt(float screenX, float screenY, bool modifier = false)
     {
+        // Set-back grips sit on the edge itself, where a modified press means selection (Ctrl toggles, Shift marquees);
+        // the plain endpoint grip keeps its old behaviour.
+        if (modifier && Options.Edges.ReconnectGripOffset > 0f)
+            return null;
+
         var p = ScreenToGraph(screenX, screenY);
 
         // Selected edges paint on top regardless of list position (see OnPaintContent), and only
