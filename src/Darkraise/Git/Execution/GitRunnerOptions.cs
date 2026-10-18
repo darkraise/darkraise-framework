@@ -19,6 +19,9 @@ public sealed record GitIsolation(string HomeDirectory)
     public string UserName { get; init; } = "Darkraise Test";
 
     public string UserEmail { get; init; } = "test@darkraise.invalid";
+
+    // "key=value" settings passed with -c after the fixed isolation settings, so a test can override them.
+    public IReadOnlyList<string> ExtraConfig { get; init; } = [];
 }
 
 // OnStarted runs on the thread that starts git; OnCompleted may run on any thread, so a UI observer marshals to its
