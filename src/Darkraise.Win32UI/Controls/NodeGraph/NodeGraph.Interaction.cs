@@ -146,6 +146,9 @@ public partial class NodeGraph
                 }
                 else
                 {
+                    // As for a node above: the press before this one may have armed a gesture (a reconnect on a grip) and
+                    // taken capture, and a consumer opening a modal dialog here would never see its mouse-up.
+                    CancelActiveGesture();
                     EdgeActivated?.Invoke(this, new GraphEdgeEventArgs(edge));
                 }
 
@@ -265,7 +268,11 @@ public partial class NodeGraph
         // Checked before HandleAt: an edge endpoint sits at the same point as its node's connection
         // handle, so without this ordering a drag on an edge end would always be swallowed by the
         // handle check below and start a fresh connection instead of repointing the edge.
-        if (Options.Interaction.Interactive && button == MouseButton.Left && ReconnectTargetAt(x, y) is { } detach)
+        if (
+            Options.Interaction.Interactive
+            && button == MouseButton.Left
+            && ReconnectTargetAt(x, y, shift || control) is { } detach
+        )
         {
             BeginReconnect(detach.Edge, detach.AtEnd, x, y);
             return;
@@ -378,7 +385,7 @@ public partial class NodeGraph
     }
 
     internal void OnHostPressed(GraphNodeHost host, MouseButton button, int hostX, int hostY) =>
-        PressHost(host, button, hostX, hostY, IsControlDown(), IsSpaceDown());
+        PressHost(host, button, hostX, hostY, IsControlDown(), IsSpaceDown(), IsShiftDown());
 
     /// <summary>Test seam: headless callers have no real keyboard state to synthesise modifiers from.</summary>
     internal void OnHostPressedForTests(
@@ -387,10 +394,11 @@ public partial class NodeGraph
         int hostX,
         int hostY,
         bool control = false,
-        bool space = false
-    ) => PressHost(host, button, hostX, hostY, control, space);
+        bool space = false,
+        bool shift = false
+    ) => PressHost(host, button, hostX, hostY, control, space, shift);
 
-    private void PressHost(GraphNodeHost host, MouseButton button, int hostX, int hostY, bool control, bool space)
+    private void PressHost(GraphNodeHost host, MouseButton button, int hostX, int hostY, bool control, bool space, bool shift)
     {
         if (button is not (MouseButton.Left or MouseButton.Middle or MouseButton.Right))
             return;
@@ -433,7 +441,7 @@ public partial class NodeGraph
         // endpoint sits exactly on its node's handle, and the inner half of that hit disc lies
         // inside the host, so those presses arrive here. Without this the outer half of an endpoint
         // reconnected while the inner half started a brand-new edge from the same pixel-neighbourhood.
-        if (ReconnectTargetAt(screenX, screenY) is { } detach)
+        if (ReconnectTargetAt(screenX, screenY, shift || control) is { } detach)
         {
             BeginReconnect(detach.Edge, detach.AtEnd, screenX, screenY);
             return;
