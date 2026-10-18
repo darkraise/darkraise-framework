@@ -15,6 +15,9 @@ public class TabCollectionTests
         coll.Add(tab);
 
         Assert.Single(coll);
+        // Assert.Single counts through the enumerator; the Count property is a separate member.
+        int count = coll.Count;
+        Assert.Equal(1, count);
         Assert.Same(tab, added);
         Assert.Same(tab, coll[0]);
     }
@@ -39,6 +42,8 @@ public class TabCollectionTests
         coll.RemoveAt(0);
 
         Assert.Single(coll);
+        int count = coll.Count;
+        Assert.Equal(1, count);
         Assert.Same(a, removed);
         Assert.Equal(0, removedIndex);
         Assert.Same(b, coll[0]);
