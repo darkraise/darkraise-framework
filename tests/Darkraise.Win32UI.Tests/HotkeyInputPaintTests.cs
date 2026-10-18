@@ -2,6 +2,7 @@ namespace Darkraise.Win32UI.Tests;
 
 using System.Linq;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Theming;
 
 [Collection("ThemeManager")]
@@ -57,6 +58,24 @@ public class HotkeyInputPaintTests
         input.PaintForTest(ctx);
 
         Assert.Contains(ctx.Texts, t => t.Text == "Press a shortcut" && t.Color == ThemeManager.Current.ForegroundSubtle);
+    }
+
+    [Theory]
+    [InlineData(true, 102)]
+    [InlineData(false, 255)]
+    public void TheRecordDotPulsesOnlyWithMotion(bool animations, int expectedAlpha)
+    {
+        using var motion = new MotionSettingsScope(animations);
+        var input = new HotkeyInput();
+        input.ArrangeOverride(new Darkraise.Win32UI.Layout.Rectangle(0, 0, 200, 32));
+        input.StartRecording();
+        ((IFrameTickable)input).OnFrameTick(600f);
+        var ctx = new RecordingDrawingContext();
+
+        input.PaintForTest(ctx);
+
+        var dot = Assert.Single(ctx.Rects, r => r.Op == "FillEllipse" && r.W == 8f);
+        Assert.Equal(expectedAlpha, dot.Color.A);
     }
 
     [Fact]

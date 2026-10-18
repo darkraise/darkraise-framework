@@ -133,12 +133,16 @@ public sealed class HotkeyInput : Control, IFrameTickable
     protected internal override bool WantsTabKey => IsRecording;
 
     /// <summary>
-    /// Starts listening for the next chord. Does nothing when the input is disabled or already recording.
+    /// Starts listening for the next chord, moving keyboard focus to the input first when it sits in a
+    /// window, because only the focused control receives the keys. Does nothing when the input is disabled
+    /// or already recording.
     /// </summary>
     public void StartRecording()
     {
         if (!Enabled || IsRecording)
             return;
+        if ((OwnerWindow ?? FindOwnerWindow())?.InputRouter is { } router && router.FocusedControl != this)
+            router.SetFocus(this, focusVisible: true);
         _recorder.Start(_startingKey);
         _startingKey = 0;
         _pulseMs = 0f;
@@ -515,7 +519,7 @@ public sealed class HotkeyInput : Control, IFrameTickable
 
         if (IsRecording)
         {
-            float phase = 0.5f - 0.5f * MathF.Cos(2f * MathF.PI * _pulseMs / PulseMs);
+            float phase = ThemeTokens.MotionStateMs <= 0f ? 0f : 0.5f - 0.5f * MathF.Cos(2f * MathF.PI * _pulseMs / PulseMs);
             byte alpha = (byte)MathF.Round(255f * (1f - 0.6f * phase));
             ctx.FillEllipse(
                 slotX + (SlotSize - DotSize) / 2f,
