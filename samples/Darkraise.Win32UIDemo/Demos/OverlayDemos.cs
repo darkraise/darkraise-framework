@@ -62,6 +62,16 @@ internal static class OverlayDemos
                     BuildLargeListDropdownMenu()
                 )
         );
+        yield return new Entry(
+            "CommandPalette",
+            IconKind.Command,
+            () =>
+                Page(
+                    "CommandPalette",
+                    "A Ctrl+K overlay that fuzzy-filters commands and files into a grouped, keyboard-driven list.",
+                    BuildCommandPalette()
+                )
+        );
     }
 
     private sealed class RelayCommand(Action execute) : ICommand
@@ -1518,5 +1528,106 @@ internal static class OverlayDemos
         for (int i = 1; i <= count; i++)
             dm.AddItem($"Item {i}", () => { });
         return target;
+    }
+
+    // ── CommandPalette ──
+
+    private sealed class DemoSource(string? prefix, string title, string placeholder, int delayMs, CommandPaletteItem[] items)
+        : ICommandPaletteSource
+    {
+        public string? Prefix => prefix;
+        public string Title => title;
+        public string Placeholder => placeholder;
+
+        public async Task<IReadOnlyList<CommandPaletteItem>> GetItemsAsync(CancellationToken cancellationToken = default)
+        {
+            if (delayMs > 0)
+                await Task.Delay(delayMs, cancellationToken);
+            return items;
+        }
+    }
+
+    private static Control BuildCommandPalette()
+    {
+        var last = new Label { Text = "Nothing chosen yet", TextColor = ThemeColor.Muted };
+        CommandPaletteItem Command(string label, string group, string? shortcut = null) =>
+            new(label)
+            {
+                Group = group,
+                Shortcut = shortcut,
+                Invoke = () => last.Text = $"Ran: {label}",
+            };
+        CommandPaletteItem File(string name, string folder) =>
+            new(name)
+            {
+                Detail = folder,
+                Icon = IconKind.FileText,
+                Invoke = () => last.Text = $"Opened: {name}",
+            };
+
+        var commands = new DemoSource(
+            ">",
+            "Commands",
+            "Type a command",
+            0,
+            [
+                Command("Save", "File", "Ctrl+S"),
+                Command("Save all", "File", "Ctrl+K S"),
+                Command("Close editor", "File", "Ctrl+W"),
+                Command("Toggle theme", "View"),
+                Command("Go to definition", "Go", "F12"),
+                Command("Open settings", "Preferences", "Ctrl+,"),
+            ]
+        );
+        var files = new DemoSource(
+            null,
+            "Files",
+            "Search files by name (type > for commands)",
+            300,
+            [
+                File("Breadcrumb.cs", "src/Darkraise.Win32UI/Controls"),
+                File("CommandPalette.cs", "src/Darkraise.Win32UI/Controls"),
+                File("FuzzyMatcher.cs", "src/Darkraise/Text/Matching"),
+                File("README.md", "docs/win32ui/design"),
+            ]
+        );
+        var palette = new CommandPalette();
+        palette.Sources.Add(files);
+        palette.Sources.Add(commands);
+
+        var open = new Button { Text = "Open command palette", Icon = IconKind.Command };
+        open.Click += () =>
+            palette.Open(Window.MainWindow ?? throw new InvalidOperationException("The demo has no main window."));
+        var openCommands = new Button { Text = "Open in command mode", Variant = ButtonVariant.Secondary };
+        openCommands.Click += () => palette.Open(Window.MainWindow!, ">");
+
+        var page = new PalettePage(palette) { Gap = LPC.StackGap.Lg };
+        page.Add(
+            Section(
+                "Files by default, commands after >",
+                """
+                var palette = new CommandPalette();
+                palette.Sources.Add(filesSource);     // Prefix null: the default
+                palette.Sources.Add(commandsSource);  // Prefix ">"
+                palette.Open(window);                 // from the app's own Ctrl+K
+                palette.Open(window, ">");            // from its Ctrl+Shift+P
+                """,
+                Row(open, openCommands, last)
+            )
+        );
+        return page;
+    }
+
+    /// <summary>Lets <c>tools/capture.sh --state files,commands</c> capture the open palette.</summary>
+    private sealed class PalettePage(CommandPalette palette) : LPC.StackPanel, ICaptureStates
+    {
+        public IReadOnlyList<string> States { get; } = ["files", "commands"];
+
+        public async Task EnterAsync(string state)
+        {
+            palette.Close();
+            palette.Open(Window.MainWindow!, state == "commands" ? ">sa" : null);
+            await Task.Delay(400);
+        }
     }
 }
