@@ -5,11 +5,11 @@
 
 | # | Item | Assigned | Acceptance | State | Note |
 |---|---|---|---|---|---|
-| 1 | SplitButton | docs/superpowers/plans/2026-10-17-win32ui-proposed-controls.md | its tests, demo entry with dark and light captures, and design-doc section per spec section 12 | planned | - |
-| 2 | public Breadcrumb | docs/superpowers/plans/2026-10-17-win32ui-proposed-controls.md | its tests, demo entry with dark and light captures, and design-doc section per spec section 12 | planned | - |
-| 3 | CommandPalette | docs/superpowers/plans/2026-10-17-win32ui-proposed-controls.md | its tests, demo entry with dark and light captures, and design-doc section per spec section 12 | planned | - |
-| 4 | EmptyState | docs/superpowers/plans/2026-10-17-win32ui-proposed-controls.md | its tests, demo entry with dark and light captures, and design-doc section per spec section 12 | planned | - |
-| 5 | RangeSlider | docs/superpowers/plans/2026-10-17-win32ui-proposed-controls.md | its tests, demo entry with dark and light captures, and design-doc section per spec section 12 | planned | - |
-| 6 | HotkeyInput | docs/superpowers/plans/2026-10-17-win32ui-proposed-controls.md | its tests, demo entry with dark and light captures, and design-doc section per spec section 12 | planned | - |
-| 7 | FilterChip | docs/superpowers/plans/2026-10-17-win32ui-proposed-controls.md | its tests, demo entry with dark and light captures, and design-doc section per spec section 12 | planned | - |
-| 8 | SettingRow is listed as proposed but ships (docs fix) | docs/superpowers/plans/2026-10-17-win32ui-proposed-controls.md | SettingRow no longer listed in the catalog's Proposed table (spec section 12, closing 1) | planned | - |
+| 1 | SplitButton | docs/superpowers/plans/2026-10-17-win32ui-proposed-controls.md | its tests, demo entry with dark and light captures, and design-doc section per spec section 12 | doing | - |
+| 2 | public Breadcrumb | docs/superpowers/plans/2026-10-17-win32ui-proposed-controls.md | its tests, demo entry with dark and light captures, and design-doc section per spec section 12 | doing | - |
+| 3 | CommandPalette | docs/superpowers/plans/2026-10-17-win32ui-proposed-controls.md | its tests, demo entry with dark and light captures, and design-doc section per spec section 12 | doing | - |
+| 4 | EmptyState | docs/superpowers/plans/2026-10-17-win32ui-proposed-controls.md | its tests, demo entry with dark and light captures, and design-doc section per spec section 12 | doing | - |
+| 5 | RangeSlider | docs/superpowers/plans/2026-10-17-win32ui-proposed-controls.md | its tests, demo entry with dark and light captures, and design-doc section per spec section 12 | doing | - |
+| 6 | HotkeyInput | docs/superpowers/plans/2026-10-17-win32ui-proposed-controls.md | its tests, demo entry with dark and light captures, and design-doc section per spec section 12 | doing | - |
+| 7 | FilterChip | docs/superpowers/plans/2026-10-17-win32ui-proposed-controls.md | its tests, demo entry with dark and light captures, and design-doc section per spec section 12 | doing | - |
+| 8 | SettingRow is listed as proposed but ships (docs fix) | docs/superpowers/plans/2026-10-17-win32ui-proposed-controls.md | SettingRow no longer listed in the catalog's Proposed table (spec section 12, closing 1) | doing | - |
