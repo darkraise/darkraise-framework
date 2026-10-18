@@ -27,28 +27,20 @@ public static class RichTooltip
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(title);
 
-        var tokens = ThemeManager.Current;
-        var insets = new Padding(tokens.SpacingSm);
-        var tip = new Tooltip
+        var titleLabel = new Label
         {
-            ContentInsets = insets,
-            MaxWidth = Width,
-            Content = BuildContent(tokens, title, shortcut, description, illustration, Width - insets.Horizontal),
+            Text = title,
+            FontSizeKind = FontSize.Sm,
+            Wrap = true,
         };
+        var tip = new RichTip(BuildContent(titleLabel, shortcut, description, illustration), titleLabel);
         tip.Target = target;
         return tip;
     }
 
-    private static StackPanel BuildContent(
-        ThemeTokens tokens,
-        string title,
-        string? shortcut,
-        string? description,
-        Control? illustration,
-        int contentWidth
-    )
+    private static StackPanel BuildContent(Label title, string? shortcut, string? description, Control? illustration)
     {
-        var root = new StackPanel { Gap = StackGap.Xs, Width = contentWidth };
+        var root = new StackPanel { Gap = StackGap.Xs };
 
         var header = new DockPanel();
         if (!string.IsNullOrEmpty(shortcut))
@@ -57,14 +49,7 @@ public static class RichTooltip
             header.Add(chip);
             header.SetDock(chip, DockPosition.Right);
         }
-        header.Add(
-            new Label
-            {
-                Text = title,
-                FontSizeKind = FontSize.Sm,
-                FontWeight = tokens.FontWeightBold,
-            }
-        );
+        header.Add(title);
         root.Add(header);
 
         if (!string.IsNullOrEmpty(description))
@@ -82,5 +67,45 @@ public static class RichTooltip
             root.Add(illustration);
 
         return root;
+    }
+
+    /// <summary>
+    /// The insets, the content width and the title weight come from the theme, so they are read again before every
+    /// open and on every theme change: a density switch after <see cref="Attach"/> reaches the next showing.
+    /// </summary>
+    private sealed class RichTip : Tooltip
+    {
+        private readonly StackPanel _root;
+        private readonly Label _title;
+
+        public RichTip(StackPanel root, Label title)
+        {
+            _root = root;
+            _title = title;
+            MaxWidth = RichTooltip.Width;
+            Content = root;
+            ApplyTokens();
+        }
+
+        protected override void Open()
+        {
+            ApplyTokens();
+            base.Open();
+        }
+
+        protected internal override void OnThemeChanged()
+        {
+            ApplyTokens();
+            base.OnThemeChanged();
+        }
+
+        private void ApplyTokens()
+        {
+            var tokens = ThemeManager.Current;
+            var insets = new Padding(tokens.SpacingSm);
+            ContentInsets = insets;
+            _root.Width = RichTooltip.Width - insets.Horizontal;
+            _title.FontWeight = tokens.FontWeightBold;
+        }
     }
 }

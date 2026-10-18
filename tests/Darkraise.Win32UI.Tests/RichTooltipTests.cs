@@ -93,4 +93,44 @@ public class RichTooltipTests
         Assert.Equal(RichTooltip.Width - insets.Horizontal, Root(tip).Width);
         Assert.Equal(RichTooltip.Width, tip.MaxWidth);
     }
+
+    [Fact]
+    public void ALongTitleWrapsWithinTheContentWidth()
+    {
+        var tip = RichTooltip.Attach(new Button(), "Healing Brush that blends sampled texture into the target area", "J");
+        var shortTip = RichTooltip.Attach(new Button(), "Healing Brush", "J");
+
+        var header = Assert.IsType<DockPanel>(Root(tip).Children[0]);
+        var title = Assert.Single(header.Children.OfType<Label>());
+        Assert.True(title.Wrap);
+        var size = tip.MeasurePopupContentForTest();
+        Assert.Equal(RichTooltip.Width, size.Width);
+        Assert.True(size.Height > shortTip.MeasurePopupContentForTest().Height, "a wrapped title takes a second line");
+    }
+
+    [Theory]
+    [InlineData(Density.Compact)]
+    [InlineData(Density.Spacious)]
+    public void InsetsAndContentWidthFollowADensityChangeMadeAfterAttach(Density density)
+    {
+        var tip = RichTooltip.Attach(new Button(), "Move", "V");
+        tip.HwndFreeOpenForTest = true;
+        int before = ThemeManager.Current.SpacingSm;
+        try
+        {
+            ThemeManager.SetDensity(density);
+            int spacing = ThemeManager.Current.SpacingSm;
+            Assert.NotEqual(before, spacing); // precondition: the density step changes the token
+
+            tip.IsOpen = true;
+
+            Assert.Equal(IntPtr.Zero, tip.Handle);
+            Assert.Equal(new Padding(spacing), tip.ContentInsets);
+            Assert.Equal(RichTooltip.Width - 2 * spacing, Root(tip).Width);
+        }
+        finally
+        {
+            ThemeManager.Initialize();
+        }
+    }
 }
