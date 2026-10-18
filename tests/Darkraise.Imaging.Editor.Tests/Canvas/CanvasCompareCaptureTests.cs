@@ -69,7 +69,7 @@ public sealed class CanvasCompareCaptureTests
         capture.Enabled = true;
         await capture.DrainForTest();
 
-        // Measured on the render lane (preview frames are asked for), then withheld as the before picture.
+        // Preview frames are asked for, so only the withholding keeps this frame from being measured.
         surface.Frames.Emit(new FakeFramePayload([0, 0, 200, 255], 4, new RectI(0, 0, 1, 1), preview: true));
 
         Assert.Same(presented, canvas.LatestAnalysis);
@@ -79,7 +79,7 @@ public sealed class CanvasCompareCaptureTests
     }
 
     [Fact]
-    public async Task AWithheldFramesAnalysis_GoesBackToThePumpsPool()
+    public async Task AWithheldFrame_IsNotMeasured()
     {
         var surface = new FakeDocumentSurface();
         using var canvas = NewCanvas();
@@ -96,12 +96,11 @@ public sealed class CanvasCompareCaptureTests
         await capture.DrainForTest();
 
         surface.Frames.Emit(new FakeFramePayload([0, 0, 200, 255], 4, new RectI(0, 0, 1, 1), preview: true));
-        Assert.Equal(2, ResultsCreated(canvas));
-        Assert.Same(presented, canvas.LatestAnalysis);
         surface.Frames.Emit(new FakeFramePayload([0, 0, 90, 255], 4, new RectI(0, 0, 1, 1), preview: true));
 
-        // The first withheld frame's result was rented again for the second, not a third object built.
-        Assert.Equal(2, ResultsCreated(canvas));
+        // Withheld frames are the before picture: neither was copied for the worker, so no second result exists.
+        Assert.Equal(1, ResultsCreated(canvas));
+        Assert.Same(presented, canvas.LatestAnalysis);
     }
 
     [Fact]

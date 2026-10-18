@@ -2,8 +2,10 @@ using System.Diagnostics;
 using System.Reflection;
 using Darkraise.Imaging.Adjustments;
 using Darkraise.Imaging.Editor.Canvas;
+using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Testing;
 using Xunit;
+using RectI = Darkraise.Imaging.Primitives.RectI;
 
 namespace Darkraise.Imaging.Editor.Tests.Canvas;
 
@@ -22,6 +24,7 @@ public sealed class FrameAnalysisTimingTests
 {
     private const int Width = 1920;
     private const int Height = 1080;
+    private const int DrainBudgetMs = 1;
 
     private static bool IsDebugBuild =>
         typeof(FrameAnalysisResult).Assembly.GetCustomAttribute<DebuggableAttribute>()?.IsJITOptimizerDisabled == true;
@@ -73,6 +76,50 @@ public sealed class FrameAnalysisTimingTests
 
         Assert.Equal((long)Width * Height, result.PixelCount);
         Assert.True(best <= TimeSpan.FromMilliseconds(2), $"the best of nine passes took {best.TotalMilliseconds:F2} ms");
+    }
+
+    /// <summary>
+    /// What the drain pays for a shown, measured frame since measurement moved to the worker: copying a two-megapixel
+    /// frame for it. The budget is four times the best of nine measured when this test landed (0.16 ms on the
+    /// development machine, 2026-10-18), rounded up to whole milliseconds; a Release figure, so a Debug build skips, and
+    /// not hardware-gated.
+    /// </summary>
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void DrainingATwoMegapixelFrameForAnalysis_FitsItsBudget()
+    {
+        Assert.SkipWhen(
+            IsDebugBuild,
+            "The drain budget is measured in Release: run tools/test.sh --project editor -c Release FrameAnalysisTiming"
+        );
+        var pixels = new byte[Width * Height * 4];
+        var source = new FakeFrameSource();
+        var posted = new Queue<Action>();
+        var runs = new Queue<Action>();
+        using var pump = new ViewportFramePump(source, (_, _) => true, _ => { }, posted.Enqueue)
+        {
+            Analysis = FrameAnalysisRequest.Histogram,
+            AnalyseOnForTest = runs.Enqueue,
+        };
+
+        var best = TimeSpan.MaxValue;
+        for (int i = 0; i < 12; i++)
+        {
+            source.Emit(new FakeFramePayload(pixels, Width * 4, new RectI(0, 0, Width, Height)));
+            long start = Stopwatch.GetTimestamp();
+            posted.Dequeue()();
+            var elapsed = Stopwatch.GetElapsedTime(start);
+            if (i >= 3 && elapsed < best)
+                best = elapsed;
+        }
+
+        // Each drain after the first replaced the unstarted job, so one run was dispatched and one buffer is held.
+        Assert.Single(runs);
+        Assert.Equal(1, pump.BuffersOutstandingForTest);
+        Assert.True(
+            best <= TimeSpan.FromMilliseconds(DrainBudgetMs),
+            $"the best of nine drains took {best.TotalMilliseconds:F2} ms"
+        );
     }
 
     /// <summary>
