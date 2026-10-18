@@ -579,4 +579,32 @@ public class ScrubFieldTests
         field.IsPlain = false;
         Assert.NotNull(field.CurrentBoxStyle.Background);
     }
+
+    [Fact]
+    public void AFocusVisiblePlainField_ShowsTheRing_AndStaysBoxless()
+    {
+        var field = NewPlainField();
+
+        field.IsFocusVisible = true;
+
+        Assert.NotNull(field.CurrentBoxStyle.FocusRing);
+        Assert.Null(field.CurrentBoxStyle.Background);
+        Assert.Equal<Color?>(Color.Transparent, field.CurrentBoxStyle.BorderColor);
+    }
+
+    [Fact]
+    public void ADisabledPlainField_ShowsNoRing_StaysBoxless_AndIgnoresAScrub()
+    {
+        var field = NewPlainField();
+        field.IsFocusVisible = true;
+
+        field.Enabled = false;
+        Press(field);
+        field.ScrubMoveForTest(PressX + 40, PressY, shift: false, alt: false);
+
+        Assert.Null(field.CurrentBoxStyle.FocusRing);
+        Assert.Null(field.CurrentBoxStyle.Background);
+        Assert.Equal<Color?>(Color.Transparent, field.CurrentBoxStyle.BorderColor);
+        Assert.Equal(50, field.Value);
+    }
 }

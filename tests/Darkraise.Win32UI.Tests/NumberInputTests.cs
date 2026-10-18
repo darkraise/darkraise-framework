@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Tests;
 
+using System.Globalization;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Theming;
 
@@ -42,5 +43,30 @@ public class NumberInputTests
     {
         var ni = new NumberInput();
         Assert.Equal(ThemeManager.Current.SurfaceSunken, ni.CurrentBoxStyle.Background);
+    }
+
+    [Theory]
+    [InlineData("Min")]
+    [InlineData("Max")]
+    [InlineData("Format")]
+    public void TheBoundAndFormatSetters_Repaint(string property)
+    {
+        var ni = new NumberInput { Value = 5 };
+        int before = ni.InvalidateCountForTest;
+
+        switch (property)
+        {
+            case "Min":
+                ni.Min = 0;
+                break;
+            case "Max":
+                ni.Max = 10;
+                break;
+            default:
+                ni.Format = v => v.ToString("0", CultureInfo.InvariantCulture) + " px";
+                break;
+        }
+
+        Assert.True(ni.InvalidateCountForTest > before, $"setting {property} must repaint the field");
     }
 }
