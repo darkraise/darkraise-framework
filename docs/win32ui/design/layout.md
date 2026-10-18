@@ -484,7 +484,8 @@ A text run in a content box:
   background (the §3.4 subtle recipe) behind the matching glyphs to mark a search query inside a longer string
   (command palette results, filtered list rows, find-in-tree). The run stays one Label — ranges do not split it into
   separate controls, do not change weight or color role, and never alter measurement or wrapping. Empty range list =
-  ordinary Label.
+  ordinary Label. `Highlight.Ranges` draws several runs for a fuzzy match; the command palette's rows use the same
+  painter.
 
 No padding of its own; the parent gap positions it (`SpacingXs` to the control it captions).
 
