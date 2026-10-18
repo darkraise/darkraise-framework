@@ -132,7 +132,20 @@ public class UniformGridLayout : ILayoutManager
             int cellX = bounds.X + padding.Left + col * (cellW + HSpacing);
             int cellY = bounds.Y + padding.Top + row * (cellH + VSpacing);
 
-            child.ArrangeOverride(MarginMath.Deflate(new Rectangle(cellX, cellY, cellW, cellH), child.Margin));
+            var cell = MarginMath.Deflate(new Rectangle(cellX, cellY, cellW, cellH), child.Margin);
+            child.ArrangeOverride(child.HasExplicitWidth || child.HasExplicitHeight ? AlignInCell(child, cell) : cell);
         }
+    }
+
+    /// <summary>
+    /// Explicit Width/Height beats the stretch: that axis keeps the child's measured size, capped at the cell, at the
+    /// cell's start, as Grid and StackLayout place it. An axis without one fills the cell.
+    /// </summary>
+    private static Rectangle AlignInCell(Controls.Control child, Rectangle cell)
+    {
+        var desired = child.Measure(new Size(cell.Width, cell.Height));
+        int w = child.HasExplicitWidth ? Math.Min(desired.Width, cell.Width) : cell.Width;
+        int h = child.HasExplicitHeight ? Math.Min(desired.Height, cell.Height) : cell.Height;
+        return new Rectangle(cell.X, cell.Y, w, h);
     }
 }

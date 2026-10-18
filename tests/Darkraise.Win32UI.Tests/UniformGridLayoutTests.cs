@@ -94,6 +94,22 @@ public class UniformGridLayoutTests
     }
 
     [Fact]
+    public void Arrange_AnExplicitSizeBeatsTheStretch_AtTheCellStart_AndCappedAtIt()
+    {
+        var grid = new UniformGridLayout { Columns = 3 };
+        var tall = new TestControl(0, 40) { Height = 40 };
+        var narrow = new TestControl(60, 0) { Width = 60 };
+        var tooWide = new TestControl(150, 0) { Width = 150 };
+
+        grid.Arrange([tall, narrow, tooWide], new Rectangle(0, 0, 300, 100), Padding.Zero);
+
+        // Three 100 x 100 cells. Only the explicit axis keeps its size; the other still fills the cell.
+        Assert.Equal(new Rectangle(0, 0, 100, 40), tall.ArrangedBounds);
+        Assert.Equal(new Rectangle(100, 0, 60, 100), narrow.ArrangedBounds);
+        Assert.Equal(new Rectangle(200, 0, 100, 100), tooWide.ArrangedBounds);
+    }
+
+    [Fact]
     public void Measure_CellWidthSet_ReportsHeightForComputedRowCount()
     {
         var grid = new UniformGridLayout
