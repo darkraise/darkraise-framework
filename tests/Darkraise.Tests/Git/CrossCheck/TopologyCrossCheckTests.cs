@@ -41,6 +41,20 @@ public sealed class TopologyCrossCheckTests : IDisposable
     }
 
     [Fact]
+    public async Task A_branch_whose_name_ends_in_uppercase_LOCK_is_read_like_git()
+    {
+        var repository = await _environment.InitRepositoryAsync("upper-lock");
+        await CommitAsync(repository, "base");
+        await _environment.GitAsync(repository, "checkout", "-q", "-b", "topic.LOCK");
+        await CommitAsync(repository, "only on the LOCK branch");
+        await _environment.GitAsync(repository, "checkout", "-q", "main");
+
+        var records = await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, repository);
+
+        Assert.Contains(records, record => record.EndsWith("\nonly on the LOCK branch", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task An_octopus_merge_matches_git()
     {
         var repository = await _environment.InitRepositoryAsync("octopus");

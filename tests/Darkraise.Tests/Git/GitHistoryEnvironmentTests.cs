@@ -1,0 +1,89 @@
+using Darkraise.Git.Log;
+using Darkraise.Tests.Git.CrossCheck;
+
+namespace Darkraise.Tests.Git;
+
+[CollectionDefinition(nameof(GitHistoryEnvironmentTests), DisableParallelization = true)]
+public sealed class GitHistoryEnvironmentCollectionDefinition { }
+
+// These tests set process-wide variables that every git process started meanwhile would inherit, so they run
+// alone.
+[Collection(nameof(GitHistoryEnvironmentTests))]
+public sealed class GitHistoryEnvironmentTests : IDisposable
+{
+    private readonly GitTestEnvironment _environment = new();
+
+    private async Task<string> CreateAsync()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "a.txt", "1", "one");
+        await _environment.CommitFileAsync(repository, "a.txt", "2", "two");
+        await _environment.CommitFileAsync(repository, "a.txt", "3", "three");
+        return repository;
+    }
+
+    private static async Task WithVariableAsync(string name, string value, Func<Task> action)
+    {
+        Environment.SetEnvironmentVariable(name, value);
+        try
+        {
+            await action();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(name, null);
+        }
+    }
+
+    [Theory]
+    [InlineData("GIT_SHALLOW_FILE")]
+    [InlineData("GIT_GRAFT_FILE")]
+    [InlineData("GIT_REPLACE_REF_BASE")]
+    public async Task A_variable_that_changes_ancestry_resolves_to_git(string variable)
+    {
+        var repository = await CreateAsync();
+        var layout = await CrossCheckHarness.LayoutAsync(_environment, repository);
+        var query = new LogQuery(["HEAD"]);
+        Assert.Equal(LogSource.Managed, GitHistory.Resolve(layout, query, LogSource.Managed));
+
+        await WithVariableAsync(
+            variable,
+            Path.Combine(_environment.Root, "elsewhere"),
+            () =>
+            {
+                Assert.Equal(LogSource.Git, GitHistory.Resolve(layout, query, LogSource.Managed));
+                return Task.CompletedTask;
+            }
+        );
+
+        Assert.Equal(LogSource.Managed, GitHistory.Resolve(layout, query, LogSource.Managed));
+    }
+
+    [Fact]
+    public async Task An_inherited_shallow_file_cuts_the_history_like_git()
+    {
+        var repository = await CreateAsync();
+        var layout = await CrossCheckHarness.LayoutAsync(_environment, repository);
+        var query = new LogQuery(["HEAD"]);
+        var shallowFile = Path.Combine(_environment.Root, "shallow-elsewhere");
+        await File.WriteAllTextAsync(shallowFile, await _environment.GitAsync(repository, "rev-parse", "HEAD") + "\n");
+
+        await WithVariableAsync(
+            "GIT_SHALLOW_FILE",
+            shallowFile,
+            async () =>
+            {
+                var expected = await CrossCheckHarness.GitRecordsAsync(_environment.Runner, layout, query);
+                Assert.Single(expected);
+
+                var records = new List<string>();
+                await foreach (var commit in GitHistory.ReadAsync(_environment.Runner, layout, query))
+                    records.Add(CrossCheckHarness.FormatRecord(commit));
+
+                CrossCheckHarness.AssertSameRecords(expected, records);
+            }
+        );
+    }
+
+    public void Dispose() => _environment.Dispose();
+}
