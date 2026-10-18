@@ -45,11 +45,7 @@ internal static class ImageEncoder
             "IDAT"u8,
             writer =>
             {
-                // zlib header
-                writer.WriteByte(0x78);
-                writer.WriteByte(0x01);
-
-                using var deflate = new DeflateStream(writer, CompressionLevel.Fastest, leaveOpen: true);
+                using var deflate = new ZLibStream(writer, CompressionLevel.Fastest, leaveOpen: true);
                 var row = new byte[1 + w * 4]; // filter byte + RGBA
                 for (int y = 0; y < h; y++)
                 {
