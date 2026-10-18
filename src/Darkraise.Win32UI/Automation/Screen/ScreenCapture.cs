@@ -20,7 +20,15 @@ public static class ScreenCapture
         var hdcScreen = NativeMethods.GetDC(0);
         try
         {
-            return CaptureFromDC(hdcScreen, rect.Left, rect.Top, rect.Width, rect.Height);
+            return CaptureFromDC(
+                hdcScreen,
+                rect.Left,
+                rect.Top,
+                rect.Width,
+                rect.Height,
+                NativeMethods.BitBlt,
+                throwOnFailure: false
+            );
         }
         finally
         {
@@ -36,6 +44,40 @@ public static class ScreenCapture
         var w = NativeMethods.GetSystemMetrics(NativeConstants.SM_CXSCREEN);
         var h = NativeMethods.GetSystemMetrics(NativeConstants.SM_CYSCREEN);
         return CaptureScreen(AutoRect.FromXYWH(0, 0, w, h));
+    }
+
+    /// <summary>
+    /// The virtual screen, the bounding rectangle of every monitor, in screen coordinates.
+    /// </summary>
+    public static AutoRect VirtualScreenRect =>
+        AutoRect.FromXYWH(
+            NativeMethods.GetSystemMetrics(NativeConstants.SM_XVIRTUALSCREEN),
+            NativeMethods.GetSystemMetrics(NativeConstants.SM_YVIRTUALSCREEN),
+            NativeMethods.GetSystemMetrics(NativeConstants.SM_CXVIRTUALSCREEN),
+            NativeMethods.GetSystemMetrics(NativeConstants.SM_CYVIRTUALSCREEN)
+        );
+
+    /// <summary>
+    /// Captures every monitor. Pixel (0, 0) of the image is the top-left corner of <see cref="VirtualScreenRect"/>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The screen could not be copied.</exception>
+    public static ImageData CaptureVirtualScreen() => CaptureVirtualScreen(VirtualScreenRect, NativeMethods.BitBlt);
+
+    /// <summary>Copies a rectangle between device contexts, with <c>BitBlt</c>'s signature.</summary>
+    internal delegate bool BitBlit(nint hdcDest, int x, int y, int cx, int cy, nint hdcSrc, int x1, int y1, int rop);
+
+    /// <summary><see cref="CaptureVirtualScreen()"/> of <paramref name="rect"/>, copying with <paramref name="blit"/>.</summary>
+    internal static ImageData CaptureVirtualScreen(AutoRect rect, BitBlit blit)
+    {
+        var hdcScreen = NativeMethods.GetDC(0);
+        try
+        {
+            return CaptureFromDC(hdcScreen, rect.Left, rect.Top, rect.Width, rect.Height, blit, throwOnFailure: true);
+        }
+        finally
+        {
+            _ = NativeMethods.ReleaseDC(0, hdcScreen);
+        }
     }
 
     /// <summary>
@@ -109,7 +151,7 @@ public static class ScreenCapture
         var hdc = NativeMethods.GetDC(window.Handle);
         try
         {
-            return CaptureFromDC(hdc, rect.Left, rect.Top, rect.Width, rect.Height);
+            return CaptureFromDC(hdc, rect.Left, rect.Top, rect.Width, rect.Height, NativeMethods.BitBlt, throwOnFailure: false);
         }
         finally
         {
@@ -221,26 +263,27 @@ public static class ScreenCapture
         }
     }
 
-    static ImageData CaptureFromDC(nint hdcSource, int x, int y, int width, int height)
+    static ImageData CaptureFromDC(nint hdcSource, int x, int y, int width, int height, BitBlit blit, bool throwOnFailure)
     {
         if (width <= 0 || height <= 0)
-            return ImageData.Empty;
+            return Failed(throwOnFailure, "the region is empty");
 
         var hdcMem = NativeMethods.CreateCompatibleDC(hdcSource);
         if (hdcMem == 0)
-            return ImageData.Empty;
+            return Failed(throwOnFailure, "CreateCompatibleDC failed");
 
         var hBitmap = NativeMethods.CreateCompatibleBitmap(hdcSource, width, height);
         if (hBitmap == 0)
         {
             NativeMethods.DeleteDC(hdcMem);
-            return ImageData.Empty;
+            return Failed(throwOnFailure, "CreateCompatibleBitmap failed");
         }
 
         var hOld = NativeMethods.SelectObject(hdcMem, hBitmap);
         try
         {
-            NativeMethods.BitBlt(hdcMem, 0, 0, width, height, hdcSource, x, y, NativeConstants.SRCCOPY);
+            if (!blit(hdcMem, 0, 0, width, height, hdcSource, x, y, NativeConstants.SRCCOPY) && throwOnFailure)
+                return Failed(throwOnFailure, "BitBlt failed");
 
             var bmi = new BITMAPINFO
             {
@@ -276,7 +319,7 @@ public static class ScreenCapture
             }
 
             if (copiedLines == 0)
-                return ImageData.Empty;
+                return Failed(throwOnFailure, "GetDIBits copied nothing");
 
             ConvertBgraToArgb(pixels);
             return new ImageData(pixels, width, height);
@@ -288,6 +331,11 @@ public static class ScreenCapture
             NativeMethods.DeleteDC(hdcMem);
         }
     }
+
+    // The existing captures have always answered a failure with an empty image, and their callers rely on it; the
+    // virtual-screen capture throws so that its caller can tell a failed capture from a real one.
+    static ImageData Failed(bool throwOnFailure, string reason) =>
+        throwOnFailure ? throw new InvalidOperationException($"The screen could not be captured: {reason}.") : ImageData.Empty;
 
     static void ConvertBgraToArgb(uint[] pixels)
     {
