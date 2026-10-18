@@ -93,6 +93,23 @@ public sealed class GitEnvironmentTests
         Assert.Equal("pipe-123", bridged[GitEnvironment.AskpassPipeVariable]);
     }
 
+    [Theory]
+    [InlineData(@"C:\Apps\Host.exe", null)]
+    [InlineData(@"C:\Apps\Host.exe", "")]
+    [InlineData(null, "pipe-123")]
+    [InlineData("", "pipe-123")]
+    public void Askpass_variables_are_not_set_from_half_a_configuration(string? executable, string? pipeName)
+    {
+        var environment = Inherited();
+        var options = new GitRunnerOptions { AskpassExecutable = executable, AskpassPipeName = pipeName };
+
+        GitEnvironment.Apply(environment, options, isRead: true, "op-1");
+
+        foreach (var name in new[] { "GIT_ASKPASS", "SSH_ASKPASS", "SSH_ASKPASS_REQUIRE", "DISPLAY" })
+            Assert.False(environment.ContainsKey(name), name);
+        Assert.False(environment.ContainsKey(GitEnvironment.AskpassPipeVariable));
+    }
+
     [Fact]
     public void Isolation_points_config_and_identity_at_the_test_home()
     {
