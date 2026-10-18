@@ -117,6 +117,22 @@ public class SplitButtonTests
         Assert.False(split.ChevronForTest.HoldsPressed);
     }
 
+    [Fact]
+    public void DisablingAKeyboardOpenedSplitDoesNotFocusTheDisabledChevron()
+    {
+        var window = new Window { IsVisualNode = true };
+        var split = Make();
+        window.Add(split);
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+        split.OpenMenu(keyboard: true);
+
+        split.Enabled = false;
+
+        Assert.False(split.Menu.IsOpen);
+        Assert.NotSame(split.ChevronForTest, router.FocusedControl);
+    }
+
     [Theory]
     [InlineData(SplitButtonVariant.Primary, ButtonVariant.Primary)]
     [InlineData(SplitButtonVariant.Secondary, ButtonVariant.Secondary)]

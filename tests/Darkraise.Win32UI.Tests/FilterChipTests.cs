@@ -112,6 +112,25 @@ public class FilterChipTests
         Assert.False(chip.IsSelected);
     }
 
+    [Fact]
+    public void ARemovePressReleasedOutsideTheChipDoesNotSwallowTheNextKeyboardActivation()
+    {
+        int removed = 0;
+        var chip = new FilterChip { Text = "Owner: Alice", Mode = FilterChipMode.Removable };
+        chip.RemoveRequested += () => removed++;
+        Paint(chip);
+        var glyph = chip.RemoveGlyphRectForTest;
+        int x = (int)(glyph.X + glyph.Width / 2);
+        int y = (int)(glyph.Y + glyph.Height / 2);
+
+        chip.OnMouseDown(MouseButton.Left, x, y);
+        chip.OnMouseUp(MouseButton.Left, chip.Width + 40, y);
+        chip.OnKeyDown(VirtualKeys.Return);
+
+        Assert.Equal(0, removed);
+        Assert.True(chip.IsSelected);
+    }
+
     [Theory]
     [InlineData(VirtualKeys.Delete)]
     [InlineData(VirtualKeys.Back)]

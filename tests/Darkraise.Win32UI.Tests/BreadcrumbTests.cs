@@ -66,6 +66,26 @@ public class BreadcrumbTests
     }
 
     [Fact]
+    public void AMousePressDraggedOntoAnotherSegmentActivatesNeither()
+    {
+        var clicked = new List<object?>();
+        var crumb = Trail(3);
+        crumb.ItemClicked += item => clicked.Add(item.Tag);
+        crumb.ArrangeOverride(new Rectangle(0, 0, 4000, 32));
+        var slots = crumb.SlotsForTest(4000);
+        int first = (int)(slots[0].X + slots[0].Width / 2);
+        int second = (int)(slots[1].X + slots[1].Width / 2);
+
+        crumb.OnMouseDown(MouseButton.Left, first, 16);
+        crumb.OnMouseUp(MouseButton.Left, second, 16);
+        Assert.Empty(clicked);
+
+        crumb.OnMouseDown(MouseButton.Left, second, 16);
+        crumb.OnMouseUp(MouseButton.Left, second, 16);
+        Assert.Equal([1], clicked);
+    }
+
+    [Fact]
     public void TheCurrentItemRaisesNothing()
     {
         int clicked = 0;

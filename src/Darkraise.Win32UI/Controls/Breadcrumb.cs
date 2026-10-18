@@ -36,6 +36,7 @@ public sealed class Breadcrumb : Control
     private BreadcrumbSize _size = BreadcrumbSize.Md;
     private int _focusSlot = -1;
     private int _hoverSlot = -1;
+    private int _pressSlot = -1;
     private DropdownMenu? _overflowMenu;
 
     /// <summary>Creates an empty, focusable breadcrumb.</summary>
@@ -335,11 +336,24 @@ public sealed class Breadcrumb : Control
     }
 
     /// <inheritdoc />
+    protected internal override void OnMouseDown(MouseButton button, int x, int y)
+    {
+        base.OnMouseDown(button, x, y);
+        if (button == MouseButton.Left)
+            _pressSlot = SlotAt(x);
+    }
+
+    /// <inheritdoc />
     protected internal override void OnMouseUp(MouseButton button, int x, int y)
     {
         base.OnMouseUp(button, x, y);
-        if (button == MouseButton.Left)
-            Activate(SlotAt(x));
+        if (button != MouseButton.Left)
+            return;
+        int slot = SlotAt(x);
+        int pressed = _pressSlot;
+        _pressSlot = -1;
+        if (slot == pressed)
+            Activate(slot);
     }
 
     private int SlotAt(int x)
