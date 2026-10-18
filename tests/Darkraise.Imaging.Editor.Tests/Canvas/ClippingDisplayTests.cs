@@ -90,7 +90,12 @@ public sealed class ClippingDisplayTests
     public async Task GainingAMeasure_AsksForAFullFrame_SoNoStaleFlagsAreDrawn()
     {
         var surface = new FakeDocumentSurface();
-        using var canvas = new CanvasControl(post: action => action()) { Width = 800, Height = 600 };
+        using var canvas = new CanvasControl(post: action => action())
+        {
+            Width = 800,
+            Height = 600,
+            AnalyseOnForTest = action => action(),
+        };
         await using var workspace = new EditorDocument(surface, "photo.jpg", post: action => action());
         canvas.Workspace = workspace;
         int before = surface.Frames!.FullFrameCount;
@@ -109,7 +114,12 @@ public sealed class ClippingDisplayTests
     public async Task TheOverlayAsTheOnlyRequest_StillPublishesClipResults()
     {
         var surface = new FakeDocumentSurface();
-        using var canvas = new CanvasControl(post: action => action()) { Width = 800, Height = 600 };
+        using var canvas = new CanvasControl(post: action => action())
+        {
+            Width = 800,
+            Height = 600,
+            AnalyseOnForTest = action => action(),
+        };
         await using var workspace = new EditorDocument(surface, "photo.jpg", post: action => action());
         canvas.Workspace = workspace;
 
@@ -128,7 +138,12 @@ public sealed class ClippingDisplayTests
     public async Task ANewAnalysis_InvalidatesTheCachedClippingPicture_EvenWhenThePoolHandsBackTheSameObject()
     {
         var surface = new FakeDocumentSurface();
-        using var canvas = new CanvasControl(post: action => action()) { Width = 800, Height = 600 };
+        using var canvas = new CanvasControl(post: action => action())
+        {
+            Width = 800,
+            Height = 600,
+            AnalyseOnForTest = action => action(),
+        };
         await using var workspace = new EditorDocument(surface, "photo.jpg", post: action => action());
         canvas.Workspace = workspace;
         canvas.ClippingDisplay = ClippingDisplayMode.Overlay;

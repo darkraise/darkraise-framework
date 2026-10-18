@@ -364,7 +364,7 @@ public sealed class DevelopCompareWiringTests
     private static void Present(ImageEditorWorkspace workspace, FakeFramePayload payload) =>
         typeof(CanvasControl)
             .GetMethod("ApplyFrame", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(workspace.Canvas, [payload, payload.DirtyRect, null]);
+            .Invoke(workspace.Canvas, [payload, payload.DirtyRect]);
 
     private static DevelopPresetsViewModel PresetsOf(ImageEditorWorkspace workspace) =>
         (DevelopPresetsViewModel)

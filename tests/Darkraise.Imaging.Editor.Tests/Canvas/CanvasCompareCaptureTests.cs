@@ -387,7 +387,13 @@ public sealed class CanvasCompareCaptureTests
             (_, _) => Task.CompletedTask
         );
 
-    private static CanvasControl NewCanvas() => new(post: action => action()) { Width = LogicalWidth, Height = LogicalHeight };
+    private static CanvasControl NewCanvas() =>
+        new(post: action => action())
+        {
+            Width = LogicalWidth,
+            Height = LogicalHeight,
+            AnalyseOnForTest = action => action(),
+        };
 
     private static EditorDocument NewWorkspace(FakeDocumentSurface surface) =>
         new(surface, "photo.jpg", post: action => action());
