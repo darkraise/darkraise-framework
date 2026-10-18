@@ -71,29 +71,24 @@ public class Kbd : Control
         // hairline, never a shadow). The -1.5 pixel-snaps the stroke onto the
         // row just inside the 1px border; the RadiusSm inset keeps it clear of
         // the corner arcs.
-        float y = Height - 1.5f;
-        ctx.DrawLine(Tokens.RadiusSm, y, Width - Tokens.RadiusSm, y, Tokens.BorderSubtle, 1f);
+        KbdCapPainter.PaintHairline(ctx, 0, 0, Width, Height);
     }
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
         if (string.IsNullOrEmpty(Text))
             return;
-        var fontSize = FontSizeFor(Size);
         // Monospace font — the framework's FontFamilyMono token (Cascadia Mono, falling
         // back to Consolas via FontRegistry). Web uses font-mono = JetBrains Mono.
-        ctx.DrawText(
+        KbdCapPainter.PaintText(
+            ctx,
             Text,
-            ThemeTokens.FontFamilyMono,
-            fontSize,
-            fontStyle: 1,
+            Size,
             Tokens.Foreground,
             contentArea.X,
             contentArea.Y,
             contentArea.Width,
-            contentArea.Height,
-            hAlign: 1,
-            vAlign: 1
+            contentArea.Height
         );
     }
 
@@ -102,18 +97,10 @@ public class Kbd : Control
         if (HasExplicitWidth && HasExplicitHeight)
             return new Layout.Size(AuthoredWidth, AuthoredHeight);
 
-        var fontSize = FontSizeFor(Size);
-        var (padX, padY) = PaddingFor(Size);
-        if (string.IsNullOrEmpty(Text))
-            return new Layout.Size(padX * 2, (int)fontSize + padY * 2);
-
-        // Measure with the same monospace family and bold weight used in
-        // OnPaintContent; the proportional UI font would under-measure the
-        // wider monospace glyphs and clip the keycap text.
-        var (tw, th) = ThemeRenderer.MeasureText(Text, ThemeTokens.FontFamilyMono, fontSize, fontWeight: Tokens.FontWeightBold);
+        var natural = KbdCapPainter.Measure(Text, Size);
         return new Layout.Size(
-            HasExplicitWidth ? AuthoredWidth : (int)System.Math.Ceiling(tw) + padX * 2,
-            HasExplicitHeight ? AuthoredHeight : (int)System.Math.Ceiling(th) + padY * 2
+            HasExplicitWidth ? AuthoredWidth : natural.Width,
+            HasExplicitHeight ? AuthoredHeight : natural.Height
         );
     }
 
@@ -131,22 +118,4 @@ public class Kbd : Control
             )
         );
     }
-
-    private static float FontSizeFor(KbdSize s) =>
-        s switch
-        {
-            KbdSize.Sm => ThemeManager.Current.FontSizeCaption,
-            KbdSize.Md => ThemeManager.Current.FontSizeSmall,
-            KbdSize.Lg => ThemeManager.Current.FontSizeBody,
-            _ => ThemeManager.Current.FontSizeSmall,
-        };
-
-    private static (int X, int Y) PaddingFor(KbdSize s) =>
-        s switch
-        {
-            KbdSize.Sm => (4, 1),
-            KbdSize.Md => (6, 2),
-            KbdSize.Lg => (8, 3),
-            _ => (6, 2),
-        };
 }
