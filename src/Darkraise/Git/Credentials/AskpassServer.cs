@@ -7,6 +7,8 @@ namespace Darkraise.Git.Credentials;
 // for each other. The pipe accepts the current user only.
 public sealed class AskpassServer : IAsyncDisposable
 {
+    private static readonly TimeSpan ResponseWriteTimeout = TimeSpan.FromSeconds(5);
+
     private readonly IGitCredentialPrompt _prompt;
     private readonly CancellationTokenSource _stop = new();
     private readonly object _gate = new();
@@ -98,9 +100,10 @@ public sealed class AskpassServer : IAsyncDisposable
                 continue;
             }
 
-            // The next instance listens before this prompt is served.
+            // Served on its own task, and before the next instance exists: a host prompt that does blocking work
+            // before returning its task must not stall this loop, and a failing creation must not delay this helper.
+            Track(Task.Run(() => HandleAsync(server)));
             next = await CreateInstanceAsync().ConfigureAwait(false);
-            Track(HandleAsync(server));
         }
     }
 
@@ -177,11 +180,12 @@ public sealed class AskpassServer : IAsyncDisposable
                     answer = null;
                 }
 
+                using var write = new CancellationTokenSource(ResponseWriteTimeout);
                 await server
-                    .WriteAsync(new[] { answer is null ? AskpassProtocol.Cancelled : AskpassProtocol.Answered })
+                    .WriteAsync(new[] { answer is null ? AskpassProtocol.Cancelled : AskpassProtocol.Answered }, write.Token)
                     .ConfigureAwait(false);
-                await AskpassProtocol.WriteStringAsync(server, answer ?? "", CancellationToken.None).ConfigureAwait(false);
-                await server.FlushAsync().ConfigureAwait(false);
+                await AskpassProtocol.WriteStringAsync(server, answer ?? "", write.Token).ConfigureAwait(false);
+                await server.FlushAsync(write.Token).ConfigureAwait(false);
             }
             catch (Exception)
             {

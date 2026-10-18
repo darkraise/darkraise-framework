@@ -86,6 +86,37 @@ public sealed class AskpassServerTests
     }
 
     [Fact]
+    public async Task A_prompt_that_blocks_before_returning_does_not_stall_other_prompts()
+    {
+        var arrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        // Blocks the calling thread before it returns its task, as a host that does synchronous work first would.
+        var prompt = new ScriptedPrompt(
+            (request, _) =>
+            {
+                if (request.OperationId == "op-block")
+                {
+                    arrived.TrySetResult();
+                    release.Wait(TimeSpan.FromSeconds(10), CancellationToken.None);
+                }
+                return Task.FromResult<string?>("answer for " + request.OperationId);
+            }
+        );
+        await using var server = new AskpassServer(prompt);
+        server.Start();
+
+        var blocked = AskAsync(server.PipeName, "Username: ", "op-block");
+        await arrived.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(
+            (0, "answer for op-free\n"),
+            await AskAsync(server.PipeName, "Username: ", "op-free").WaitAsync(TimeSpan.FromSeconds(10))
+        );
+        release.Set();
+        Assert.Equal((0, "answer for op-block\n"), await blocked.WaitAsync(TimeSpan.FromSeconds(10)));
+    }
+
+    [Fact]
     public async Task An_unanswered_prompt_times_out_as_a_cancel()
     {
         var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -164,6 +195,41 @@ public sealed class AskpassServerTests
         Assert.Equal((1, ""), afterClose);
         Assert.Throws<ObjectDisposedException>(server.Start);
         await server.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task A_helper_that_never_reads_its_answer_does_not_hang_disposal()
+    {
+        var received = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Large enough that the write blocks whatever the operating system buffers, and still under MaxStringBytes.
+        var server = new AskpassServer(
+            new ScriptedPrompt(
+                (_, _) =>
+                {
+                    received.TrySetResult();
+                    return Task.FromResult<string?>(new string('x', 60_000));
+                }
+            )
+        );
+        server.Start();
+
+        await using var client = new NamedPipeClientStream(
+            ".",
+            server.PipeName,
+            PipeDirection.InOut,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly
+        );
+        await client.ConnectAsync(2000);
+        using (var request = new CancellationTokenSource(TimeSpan.FromSeconds(10)))
+        {
+            await AskpassProtocol.WriteStringAsync(client, "op-stuck", request.Token);
+            await AskpassProtocol.WriteStringAsync(client, "Password: ", request.Token);
+            await client.FlushAsync(request.Token);
+        }
+        await received.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        // The client stays open and never reads, so only the server's own write limit lets disposal finish.
+        await server.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(15));
     }
 
     [Fact]
