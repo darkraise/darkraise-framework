@@ -1274,14 +1274,16 @@ public class Slider : Control
     }
 
     /// <summary>Shared axis-parameterized hit mapper (replaces the old X-only UpdateValueFromX):
-    /// horizontal maps left→right, vertical maps bottom→top (bottom = Min, range-pickers.md:44).</summary>
+    /// horizontal maps left→right, vertical maps bottom→top (bottom = Min, range-pickers.md:44).
+    /// The track spans the content box exactly as the paint pass lays it out.</summary>
     private void UpdateValueFromPoint(int x, int y)
     {
+        var box = LocalContentBox();
         double fraction;
         if (Orientation == Orientation.Vertical)
         {
-            var trackTop = ThumbInset;
-            var trackBottom = Height - ThumbInset;
+            var trackTop = box.Y + ThumbInset;
+            var trackBottom = box.Y + box.Height - ThumbInset;
             var trackLength = trackBottom - trackTop;
             if (trackLength <= 0)
                 return;
@@ -1289,8 +1291,8 @@ public class Slider : Control
         }
         else
         {
-            var trackLeft = ThumbInset;
-            var trackRight = Width - ThumbInset;
+            var trackLeft = box.X + ThumbInset;
+            var trackRight = box.X + box.Width - ThumbInset;
             var trackWidth = trackRight - trackLeft;
             if (trackWidth <= 0)
                 return;
@@ -1304,26 +1306,29 @@ public class Slider : Control
 
     public override Size MeasureOverride(Size available)
     {
+        // The length axis takes the offer as it stands; only its floor and its unbounded fallback are
+        // content lengths that the insets sit outside of.
+        var insets = InflateByBoxInsets(Size.Empty);
         if (Orientation == Orientation.Vertical)
         {
             var h =
                 HasExplicitHeight ? AuthoredHeight
-                : available.Height < int.MaxValue / 2 ? Math.Max(available.Height, MinLengthVertical)
-                : DefaultLength;
-            var w = HasExplicitWidth ? AuthoredWidth : Tokens.ControlHeight;
+                : available.Height < int.MaxValue / 2 ? Math.Max(available.Height, MinLengthVertical + insets.Height)
+                : DefaultLength + insets.Height;
+            var w = HasExplicitWidth ? AuthoredWidth : Tokens.ControlHeight + insets.Width;
             if (ShowValueTooltip)
                 w += VerticalTooltipReserve; // the bubble sits beside the thumb — cross axis is width here
             if (ShowTicks || ShowTickLabels)
-                w += VerticalRulerReserve(h); // the ruler strip sits beside the rail too — cross axis is width here
+                w += VerticalRulerReserve(h - insets.Height); // the ruler strip sits beside the rail too — cross axis is width here
             return new Size(w, h);
         }
         else
         {
             var w =
                 HasExplicitWidth ? AuthoredWidth
-                : available.Width < int.MaxValue / 2 ? Math.Max(available.Width, MinLengthHorizontal)
-                : DefaultLength;
-            var h = HasExplicitHeight ? AuthoredHeight : Tokens.ControlHeight;
+                : available.Width < int.MaxValue / 2 ? Math.Max(available.Width, MinLengthHorizontal + insets.Width)
+                : DefaultLength + insets.Width;
+            var h = HasExplicitHeight ? AuthoredHeight : Tokens.ControlHeight + insets.Height;
             if (ShowValueTooltip)
                 h += HorizontalTooltipReserve; // the bubble sits above the thumb — cross axis is height here
             if (ShowTicks || ShowTickLabels)
