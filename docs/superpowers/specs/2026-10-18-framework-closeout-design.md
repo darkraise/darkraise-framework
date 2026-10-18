@@ -1,8 +1,10 @@
 # Framework closeout: every deferred framework item resolved
 
-**Status:** draft, revision 1 (2026-10-18), for owner approval.
+**Status:** approved, revision 2 (2026-10-18). Owner ruling: "let fable review and decide". A Fable review seat checked the spec against the code (verdict "ready after the listed changes", fifteen findings, all folded in) and ruled on every owner call (section 12).
 
-**Source:** owner, 2026-10-18, framework session: "Resolve all remaining items to finish the framework part". The owner chose every deferred framework row, building all eight large items, and triage before the spec. Per-item record: `docs/superpowers/notes/2026-10-18-framework-closeout-triage.md` (657 rows). Item register: `docs/superpowers/registers/2026-10-18-framework-closeout.md`.
+**Revision 2 (2026-10-18):** XP-141 closes popups synchronously through the router's overlay list; the reference-machine fingerprint stays portable; the canvas-capture and palette seams are named; checkerboard cost is measured before an API is added; plan order runs captures before the editor plan, so canvas fixes can be seen; owner calls ruled.
+
+**Source:** owner, 2026-10-18, framework session: "Resolve all remaining items to finish the framework part". The owner chose every deferred framework row, building all eight large items, and triage before the spec. Per-item record: `docs/superpowers/notes/2026-10-18-framework-closeout-triage.md` (643 items). Item register: `docs/superpowers/registers/2026-10-18-framework-closeout.md`.
 
 **Execution strategy:** sequential. `tools/test.sh` and `tools/capture.sh` kill every darkraise process started since their run began and shut the shared build servers down (`tools/lib.sh`), so two plans running at once would kill each other's runs (the proposed-controls spec, revision 3, found the same).
 
@@ -43,6 +45,7 @@ The triage note gives each item its status (holds, fixed, partly, cannot-tell), 
 Duplicates (one fix closes both):
 
 - ER-T17-5, ER-T19-4 and ER-D-T17-a are ER-T15-1 (`ToggleTab` ignores the tab restriction).
+- ER-D-T17-b is ER-T17-2 (`PanelTabGroup.Restrict` raises no `ColumnChanged`); triage's close reason for it is withdrawn.
 - ER-D-T18 is ER-T18-1 (`TextBox.TabMovesFocus` ignores `WantsShiftTabKey`).
 - ER-D-T91-a is ER-D-T83-a (`SelectionVersion.Next` restarts at 1).
 - ER-FR-04 is ER-T04-4 (RichTooltip values read once at attach).
@@ -52,7 +55,7 @@ Duplicates (one fix closes both):
 Promoted (triage called them tidy or near-miss; they change behaviour a person can hit):
 
 - **IS4-6 becomes a defect:** the benchmark runner (`tests/Darkraise.Imaging.Benchmarks.Runner/Program.cs`) ignores unknown `--` flags, so a mistyped `--gate` silently turns gating off. Fix: an unknown flag prints usage and exits 2. The flag names stay as they are (renaming is cross-repo).
-- **XP-35-2 becomes a defect:** the editor recognises the "no text backend" refusal by matching the message text "EngineOptions.Text". Fix: the engine throws a dedicated exception type (or `NotSupportedException` with a stable `HResult`/data key) and the editor matches on that.
+- **XP-35-2 becomes a defect:** the editor recognises the "no text backend" refusal by matching the message text "EngineOptions.Text". Fix: the engine (`Document.cs`, the text-edit refusal) throws a dedicated exception type derived from `NotSupportedException`, so hosts that already catch that type keep working, and the editor (`TypeToolController`) matches on the type.
 - **XP-21-1 becomes a fix:** `portable-tests.yml` gets `timeout-minutes` on the job and passes `--timeout 3600` like `ci.yml` and `publish.yml`. The original ruling ("matches the existing workflows") no longer holds.
 
 Added (found during triage, not on any list):
@@ -86,7 +89,7 @@ Closed by triage as internal: ERR-43 (`CascadeLevelRows`) and ERR-48 (`MenuItems
 | ER-D-T44-a | `UniformGridLayout.Arrange` stretches a child with an explicit Width or Height; it honours `HasExplicitWidth`/`HasExplicitHeight` and aligns the child in its cell (latent) | S |
 | ER-P-T50-b | A right press dragged off a control and released elsewhere still raises its right-click (tiles, preset thumbnails, rail slots); section 5.3 | M |
 | NEW-2 | FilterChipGroup in single mode loses its tab stop when the tab-stop chip is disabled; the tab stop is recomputed on a chip's enabled change | M |
-| XP-141 | A MenuPopup open when its window is destroyed stays on screen holding capture and leaks its HWND; the window's `WM_DESTROY` closes every root MenuPopup opened for it, through each popup's `CloseAll` (the window tracks its open root popups); tested through the `*ForTest` seams, with no real popup HWND | S |
+| XP-141 | A MenuPopup open when its window is destroyed stays on screen holding capture and leaks its HWND. `CloseAll` will not do: on a live HWND it only starts the leave fade and defers `Teardown` to the popup's own `WM_TIMER`, which never fires once the last window's `WM_DESTROY` exits the message loop. The window's `WM_DESTROY` closes every open overlay synchronously before `DisposeContentTree`, walking a snapshot of `InputRouter`'s open-overlay list (every root popup is already pushed there by `PushOverlay`) through a new internal close-now member on `IDismissibleOverlay`; for MenuPopup it disposes at once (`Dispose` → `Teardown`, the `Popover.OnDisposing` pattern) without touching the router being disposed. Tested through the `*ForTest` seams, with no real popup HWND | S |
 
 ### 5.2 Padding in every public control (rows 42 to 54, NEW-1)
 
@@ -130,7 +133,7 @@ All Win32UI items with disposition test-gap or tidy in the triage note: proposed
 | ER-T86-1, ER-T86-2 | Workspace teardown removes the command-search card without disposing it and sends focus to the dying canvas; teardown disposes the card and returns no focus | S |
 | ER-T86-3 | The command-search card is not re-centred when the window resizes | S |
 | ER-FR-03 | The Navigator thumbnail (and the preset source) composites level 0; it reads the pyramid level nearest the thumbnail size | M |
-| ER-T26-2, ER-FR-07 | The checkerboard draws one rectangle per square (hundreds of thousands at Small on 4K); it paints from a cached pattern tile. An unknown `CheckerSize` name reads as the property default, Medium (owner call OC-6) | M |
+| ER-T26-2, ER-FR-07 | The checkerboard draws one rectangle per square (hundreds of thousands at Small on 4K). Measure the paint cost first. If it warrants a change, add a tiled bitmap-brush fill to `IDrawingContext` (none exists today) with a per-square fallback for contexts that cannot tile, such as the headless capture context. An unknown `CheckerSize` name reads as Medium (owner call OC-6) | M |
 | ER-FR-09 | Develop preset thumbnails render while the presets grid is hidden; rendering waits until the group is shown | S |
 
 ### 6.2 Test gaps and tidy
@@ -151,15 +154,15 @@ Facts: `FrameAnalysisTests.BinningATwoMegapixelFrame_FitsTheTwoMillisecondBudget
 
 Work, in order:
 
-1. Measure first (systematic debugging): put the test in a `DisableParallelization` collection and run it alone, to separate contention from a real regression. A regression is debugged before step 2.
+1. Measure first (systematic debugging): put the test in a `DisableParallelization` collection and run it alone, to separate contention from a real regression. A regression found here is filed as its own register row and debugged there; it does not block steps 2 and 3.
 2. Build spec 6.1's fallback. The pump copies the surviving frame's pixels into a pooled buffer and hands it to one dedicated analysis worker, latest-wins (a newer frame replaces a queued one, never queues behind it). The render lane's cost becomes the copy. `PublishAnalysis` on the UI thread, the result pooling and `LatestAnalysis` keep their contracts. Disposal joins the worker and returns every rented buffer. Tests: a slow analyser does not delay frame delivery; a newer frame supersedes a queued one; dispose mid-analysis releases everything; no result is delivered twice.
-3. The 2 ms test then pins `FrameAnalyzer.Analyze` itself and runs only on the reference machine. The hardware fingerprint the benchmark harness uses (`tests/Darkraise.Imaging.Benchmarks/HardwareFingerprint.cs`, matched against the reference machine in `tests/Darkraise.Imaging.Benchmarks/targets/imaging-benchmarks.json`) moves to `Darkraise.Imaging.Testing`, which both the benchmarks and the editor tests reference, and the test skips elsewhere with a message naming the machine. A second test, `Category=Timing` in the same non-parallel collection but not hardware-gated, pins the render-lane cost: handing a 2-megapixel frame to the worker stays under a budget set from step 1's measurement with a generous margin.
+3. The 2 ms test then pins `FrameAnalyzer.Analyze` itself and runs only on the reference machine. The hardware fingerprint the benchmark harness uses (`tests/Darkraise.Imaging.Benchmarks/HardwareFingerprint.cs`) moves to `Darkraise.Imaging.Testing`, which both the benchmarks and the editor tests reference. That project is `net10.0` and loads in `Darkraise.Tests` on Ubuntu and macOS, so the move drops the type's kernel32 `GlobalMemoryStatusEx` import: memory comes from `GC.GetGCMemoryInfo().TotalAvailableMemoryBytes`, and the `X86Base.CpuId` read keeps its existing `X86Base.IsSupported` guard (Apple silicon has no x86 CPUID). The reference fingerprint, today only in `tests/Darkraise.Imaging.Benchmarks/targets/imaging-benchmarks.json`, becomes a constant in `Darkraise.Imaging.Testing` that the benchmarks' JSON is checked against by a test. The 2 ms test skips elsewhere with a message naming the machine. A second test, `Category=Timing` in the same non-parallel collection with the same Debug skip but not hardware-gated, pins the render-lane cost: handing a 2-megapixel frame to the worker stays under a budget set from step 1's measurement with a generous margin.
 
 ## 9. Part E: deterministic captures and canvas pixels
 
-- **ERR-56, determinism.** Before each capture the harness parks the pointer outside the window and freezes animation phases, so two captures of the same page are identical. Freezing needs a clock seam: the frame scheduler and the spinner read time through an internal clock the capture harness can pin. Acceptance: two consecutive `tools/capture.sh` runs of the MultiSelect page and the showcase code-editor and data-manager pages produce identical PNGs.
-- **ECO-8, canvas pixels.** `Window.CaptureClient` deliberately builds its drawing context without a render target manager, so a retained bitmap cannot be drawn and the canvas paints a bare checkerboard. The canvas keeps a CPU copy of the last presented frame. When the context cannot draw the retained bitmap, the canvas draws the copy through `IDrawingContext.DrawImageData`, and the capture harness waits until the canvas reports a first frame. The harness arms capture before it shows the page, and the copy is made only while capture is armed, so live painting pays nothing. Acceptance: the Image Editor demo pages show the picture in dark and light captures.
-- **ER-FR-02, palette after a killed run.** The capture harness applies its surface palette without persisting it, so a run killed by `capture.sh`'s timeout leaves the demo's saved palette unchanged.
+- **ERR-56, determinism.** Before each capture the harness parks the pointer outside the window and freezes animation phases, so two captures of the same page are identical. Freezing needs one clock seam: `FrameScheduler` is the only reader of time (`Environment.TickCount64`), and the spinner and the other animations are tick-driven from it, so the scheduler reads time through an internal clock the capture harness can pin. Acceptance: two consecutive `tools/capture.sh` runs of the MultiSelect page and the showcase code-editor and data-manager pages produce identical PNGs.
+- **ECO-8, canvas pixels.** `Window.CaptureClient` deliberately builds its drawing context without a render target manager, so a retained bitmap cannot be drawn and the canvas paints a bare checkerboard. A new public `ImageEditorWorkspace.KeepPresentedFrameCopy` (default false; the editor cannot reference the demo, so the seam lives on the editor's public surface) makes the canvas keep the last presented frame's pixels, which can be the retained payload's `PixelsBgra` rather than a fresh copy. When the context cannot draw the retained bitmap, the canvas draws those pixels through `IDrawingContext.DrawImageData`, and requests a frame even when no retained bitmap could be allocated. The demo's capture harness sets the flag before it shows an editor page and waits until the workspace reports a first frame. Live painting is unchanged while the flag is false. Acceptance: the Image Editor demo pages show the picture in dark and light captures.
+- **ER-FR-02, palette after a killed run.** The persisting party is the framework: when `ApplicationConfiguration.PersistTheme` is set, `DarkraiseApplication` saves the theme on every `ThemeManager.TokensChanged`, which every `SetSurface` raises. A new Win32UI seam, `DarkraiseApplication.SuspendThemePersistence()` returning an `IDisposable` scope, skips persistence while it is open. The capture harness opens it for the whole run, so a run killed by `capture.sh`'s timeout leaves the saved palette unchanged.
 
 ## 10. Parts F and G: tall menus and banded interlaced PNG
 
@@ -171,9 +174,9 @@ Work, in order:
 - a scroll offset applied to paint, `IndexFromY`, `ItemYFromIndex` and the submenu anchor;
 - wheel handling;
 - scroll-into-view from arrow keys, Home, End and type-ahead;
-- the shared scrollbar painter.
+- the shared scrollbar painter (`Controls/Scrolling/ScrollbarPainter.cs`).
 
-Paint and hit-testing touch only the visible rows. Item heights vary (separators), so rows are located by a prefix sum of item heights. That meets the old T-4.17 acceptance: a 2,000-item ContextMenu opens without a visible delay. `MenuItemsView` is the pattern to reuse. The root popup holds capture and never activates, so the first task confirms where its wheel messages arrive (the popup or the owner's focus window) and routes them; `Popover.RouteMouseWheel` is the precedent. A demo entry adds a long context menu.
+Paint and hit-testing touch only the visible rows. Item heights vary (separators), so rows are located by a prefix sum of item heights. That meets the old T-4.17 acceptance: a 2,000-item ContextMenu opens without a visible delay. `MenuItemsView` is the pattern to reuse. MenuPopup handles no wheel message today, and Windows sends the wheel to the focus window, not to the capture holder, so the owner `Window`'s WndProc forwards `WM_MOUSEWHEEL` to the open root popup (`Popover.RouteMouseWheel` is the precedent). The first task confirms this with a probe in the running demo. A demo entry adds a long context menu.
 
 ### 10.2 Part G: banded interlaced PNG decode (XP-48)
 
@@ -182,7 +185,7 @@ Paint and hit-testing touch only the visible rows. Item heights vary (separators
 - Decode Adam7 passes 1 to 6 into a buffer holding only the even rows, which is half the image.
 - Then stream pass 7, which carries every odd row, band by band. Each band interleaves its even rows from the buffer with its odd rows from pass 7 and writes through `WriteRows`.
 
-Peak memory halves, the `IRasterSink` contract and the WIC and BMP decoders stay untouched, and the IDAT plausibility check stays. `PngDecoderTests` and `PngWicParityTests` stay green. A new test shows a tall interlaced image writes in more than one band and that peak allocation stays under 60 percent of the full image.
+Peak memory halves, the `IRasterSink` contract and the WIC and BMP decoders stay untouched, and the IDAT plausibility check stays. When pass 7 has no rows (an image one row tall), the even-row buffer is flushed in bands on its own. `PngDecoderTests` and `PngWicParityTests` stay green. A new test, through a recording sink, shows a tall interlaced image arrives in more than one `WriteRows` band. It also checks that the decoder's largest single buffer stays under 60 percent of the full image: band buffers are pooled, and the even-row buffer is the largest allocation. (`GC.GetAllocatedBytesForCurrentThread` counts a total, not a peak, so it is not the measure.)
 
 ## 11. Follow-on specs (queued, each brought to the owner)
 
@@ -194,25 +197,25 @@ Each is written after Parts A to G land, through the normal brainstorm and appro
 
 ## 12. Owner calls
 
-Product preferences triage could not decide. Each has a recommended default; the owner accepts or overturns it when approving this spec.
+Product preferences triage could not decide. Ruled 2026-10-18 by the Fable review seat on the owner's delegation ("let fable review and decide").
 
-| # | Item | Recommended default |
-|---|---|---|
-| OC-1 | ER-T05-1: the light tone ramp's white end and E5E5E5 stop are nearly invisible | Slider stop mode draws a faint track outline |
-| OC-2 | ER-T05-3: ScrubField Sm 22 and Md 26 read similar | Keep |
-| OC-3 | ER-T14-1: the Layers tab strip claims the header's empty area with a hand cursor and does nothing on a click there | The strip measures to its tabs only; the empty area belongs to the header and toggles collapse |
-| OC-4 | ER-T16-2: the Properties summary truncates at 280 px | Keep the ellipsis |
-| OC-5 | ER-T16-3: a black foreground swatch has no outline on the dark surface | Colour swatches get a 1 px `Border` outline |
-| OC-6 | ER-T26-2: an unknown `CheckerSize` falls to Small, the costliest | It falls to Medium, the property default |
-| OC-7 | ER-T26-4: `DocumentRect` is not snapped to device pixels | Snap it |
-| OC-8 | ER-T64-1: the compare capture keeps a frame buffer (about 33 MB at 4K) while compare is Single | Release it on Single and on disable; the next Split recaptures |
-| OC-9 | ER-FR-01: the Slider origin notch uses `BorderHover` | Keep |
-| OC-10 | ER-FR-11: the Curves channel colours differ from the histogram hues | Keep: the curves need saturated lines |
-| OC-11 | ER-D-T61: the demo ships no starter Develop presets | Seed three starter presets in the demo |
-| OC-12 | ER-P-T38, ER-T63-5, ER-T58-3: light histogram overlap contrast, the sunken plot, tone-track end contrast | Judge in the live-check pass; change only what is unreadable |
-| OC-13 | Row 69: the 2 ms budget | Section 8: build the worker; the budget test runs only on the reference machine |
-| OC-14 | XP-48 approach | Section 10.2: buffer the even rows, stream pass 7 |
-| OC-15 | XP-9: the unused public Automation TrayIcon | Decided in its own spec |
+| # | Item | Ruling | Reason |
+|---|---|---|---|
+| OC-1 | ER-T05-1: the light tone ramp's white end and E5E5E5 stop are nearly invisible | Slider stop mode only draws a 1 px `BorderSubtle` hairline around the track; `range-pickers.md` notes it | The rail has no border because its host-step fill guarantees 3:1 contrast (`range-pickers.md`); a ramp ending at the surface colour loses that guarantee |
+| OC-2 | ER-T05-3: ScrubField Sm 22 and Md 26 read similar | Keep | The editor redesign spec fixes the two heights |
+| OC-3 | ER-T14-1: the Layers tab strip claims the header's empty area with a hand cursor and does nothing on a click there | The strip measures to its tabs only; the empty area belongs to the header and toggles collapse | `containers.md`: the whole row is the toggle, and only the chevron must not be the hit target |
+| OC-4 | ER-T16-2: the Properties summary truncates at 280 px | Keep the ellipsis | 280 is the column default, and a collapsed summary is a hint, not the content |
+| OC-5 | ER-T16-3: a black foreground swatch has no outline on the dark surface | Colour swatches get a 1 px `Border` outline | `range-pickers.md`: stroke every swatch with 1 px `Border` |
+| OC-6 | ER-T26-2: an unknown `CheckerSize` falls to Small, the costliest | It falls to Medium, through a per-member fallback parameter on `LenientEnumConverter`, not an enum reorder | `LayerThumbnailSize` documents that an unknown name reads as the first size, so the fallback must be per member |
+| OC-7 | ER-T26-4: `DocumentRect` is not snapped to device pixels | Snap it, together with ER-T26-3; the frame blit, checkerboard and grid share the snapped rectangle | The editor spec requires whole-device-pixel strokes, and unshared rectangles leave a 1 px seam |
+| OC-8 | ER-T64-1: the compare capture keeps a frame buffer (about 33 MB at 4K) while compare is Single | Release it on Single and on disable; the next Split recaptures | Editor spec 6.5: compare costs nothing otherwise |
+| OC-9 | ER-FR-01: the Slider origin notch uses `BorderHover` | Keep | The editor spec mandates `BorderHover` for the notch |
+| OC-10 | ER-FR-11: the Curves channel colours differ from the histogram hues | Keep | Histogram hues are alpha area fills built to screen-blend; curves are 1 px lines that need saturation; no spec asks for parity |
+| OC-11 | ER-D-T61: the demo ships no starter Develop presets | Seed three starter presets in the demo | The presets grid, ER-FR-09 and ER-T61-1 cannot be looked at against an empty store, and every state ships with a demo entry |
+| OC-12 | ER-P-T38, ER-T63-5, ER-T58-3: light histogram overlap contrast, the sunken plot, tone-track end contrast | The implementer measures with `ColorHelper` contrast in the live-check pass and changes only what fails; screenshots recorded | Criteria: light-theme overlap fills at least 3:1 against the plot background; the plot fill is `SurfaceSunken` and one visible step from its host (`HoverStepFor`); tone-track ends at least 3:1 against the panel, else OC-1 covers them |
+| OC-13 | Row 69: the 2 ms budget | Section 8 as written | Step 3's gating alone turns the local run green, so a regression found in step 1 is its own row and does not block plan 1 |
+| OC-14 | XP-48 approach | Section 10.2: buffer the even rows, stream pass 7 | The split is exact: passes 1 to 6 start on even rows with even steps, pass 7 is every odd row |
+| OC-15 | XP-9: the unused public Automation TrayIcon | Its own spec decides; the steer is `[Obsolete]` first and removal a release later | No consumer in this repo, darkfoto or the modder, but it is public API |
 
 ## 13. Plans, order and registers
 
@@ -220,9 +223,9 @@ Product preferences triage could not decide. Each has a recommended default; the
 |---|---|---|
 | 1 | D | Row 69 measurement and the analysis worker (first: it clears the red local editor run every later plan depends on) |
 | 2 | A | Win32UI defects, Padding, right-release check, test gaps, tidy, owner call OC-1 |
-| 3 | B | Editor defects, test gaps, tidy, then the live-check pass and owner calls OC-2 to OC-12 |
-| 4 | C | Engine, core, tooling and CI |
-| 5 | E | Capture determinism, canvas pixels, palette restore |
+| 3 | E | Capture determinism, canvas pixels, palette restore (before plan 4, so the editor's canvas fixes can be seen in a capture) |
+| 4 | B | Editor defects, test gaps, tidy, then the live-check pass and owner calls OC-2 to OC-12 |
+| 5 | C | Engine, core, tooling and CI |
 | 6 | F | Tall menus |
 | 7 | G | Banded interlaced PNG |
 
@@ -233,7 +236,7 @@ Registers: the new register `docs/superpowers/registers/2026-10-18-framework-clo
 ## 14. Acceptance
 
 1. Every triage item has a final state in the registers: fixed (commit), closed (ruling) or moved to a follow-on spec row.
-2. `tools/test.sh --project all` passes in Release on this machine, with the reference-machine-only timing tests skipping by name.
+2. `tools/test.sh --project all` passes in Release on this machine, with the reference-machine-only timing tests skipping by name (and `--exclude-trait Category=Corpus` where the LFS corpus is not checked out).
 3. `tools/warnings.sh core` and `tools/warnings.sh win32ui` show no warning the programme added.
 4. Dark and light captures of every page a visual change touched have been opened and looked at, and the live-check pass records what it saw.
 5. No darkraise process started by the programme is left running (`tools/orphans.ps1`).
