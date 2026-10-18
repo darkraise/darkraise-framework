@@ -5,12 +5,13 @@ using Darkraise.Win32UI.Layout;
 
 /// <summary>
 /// A wrapping bar of <see cref="FilterChip"/>s. With <see cref="SingleSelection"/> it behaves like a
-/// radio group: exactly one chip is selected, the bar is one tab stop, and the arrow keys move
+/// radio group: at most one chip is selected (Choice chips never deselect, so a group that starts with one selected keeps exactly one), the bar is one tab stop, and the arrow keys move
 /// selection and focus together.
 /// </summary>
 public sealed class FilterChipGroup : Panel
 {
     private readonly List<FilterChip> _chips = [];
+    private readonly Dictionary<FilterChip, Action> _handlers = [];
     private bool _singleSelection;
     private bool _syncing;
 
@@ -19,20 +20,25 @@ public sealed class FilterChipGroup : Panel
 
     /// <summary>
     /// Raised when the selection changes through a chip, after the other chips have been deselected
-    /// (single selection) and the tab stop has moved.
+    /// (single selection) and the tab stop has moved. In single selection it also fires when the
+    /// selected chip deselects itself.
     /// </summary>
     public event Action? SelectionChanged;
 
     /// <summary>
-    /// Whether the group keeps exactly one chip selected and acts as one tab stop. Setting it
-    /// recomputes which chip is focusable but does not change any selection.
+    /// Whether the group keeps at most one chip selected and acts as one tab stop. Setting it
+    /// recomputes which chip is focusable; turning it on keeps the first selected chip and deselects
+    /// the rest; it raises no <see cref="SelectionChanged"/>.
     /// </summary>
     public bool SingleSelection
     {
         get => _singleSelection;
         set
         {
+            bool turningOn = value && !_singleSelection;
             _singleSelection = value;
+            if (turningOn)
+                KeepOnly(SelectedChip);
             UpdateTabStops();
         }
     }
@@ -44,14 +50,20 @@ public sealed class FilterChipGroup : Panel
     public FilterChip? SelectedChip => _chips.FirstOrDefault(chip => chip.IsSelected);
 
     /// <summary>Appends a chip to the bar and fades it in.</summary>
-    /// <param name="chip">The chip to add.</param>
+    /// <param name="chip">The chip to add. Ignored when the chip is already in the group.</param>
     public void AddChip(FilterChip chip)
     {
         ArgumentNullException.ThrowIfNull(chip);
+        if (_chips.Contains(chip))
+            return;
         _chips.Add(chip);
         Add(chip);
-        chip.SelectedChanged += () => OnChipSelectedChanged(chip);
+        Action handler = () => OnChipSelectedChanged(chip);
+        _handlers[chip] = handler;
+        chip.SelectedChanged += handler;
         chip.BeginEnter();
+        if (_singleSelection && chip.IsSelected)
+            KeepOnly(chip);
         UpdateTabStops();
     }
 
@@ -68,6 +80,8 @@ public sealed class FilterChipGroup : Panel
         bool hadFocus = router is not null && ReferenceEquals(router.FocusedControl, chip);
         chip.BeginExit(() =>
         {
+            if (_handlers.Remove(chip, out var handler))
+                chip.SelectedChanged -= handler;
             _chips.Remove(chip);
             Remove(chip);
             UpdateTabStops();
@@ -87,16 +101,31 @@ public sealed class FilterChipGroup : Panel
             return;
         }
         if (!chip.IsSelected)
-            return;
-        _syncing = true;
-        foreach (var other in _chips)
         {
-            if (!ReferenceEquals(other, chip))
-                other.IsSelected = false;
+            UpdateTabStops();
+            SelectionChanged?.Invoke();
+            return;
         }
-        _syncing = false;
+        KeepOnly(chip);
         UpdateTabStops();
         SelectionChanged?.Invoke();
+    }
+
+    private void KeepOnly(FilterChip? keep)
+    {
+        _syncing = true;
+        try
+        {
+            foreach (var other in _chips)
+            {
+                if (!ReferenceEquals(other, keep))
+                    other.IsSelected = false;
+            }
+        }
+        finally
+        {
+            _syncing = false;
+        }
     }
 
     private void UpdateTabStops()
