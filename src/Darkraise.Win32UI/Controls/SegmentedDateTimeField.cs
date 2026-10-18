@@ -699,7 +699,7 @@ internal sealed class SegmentedDateTimeField : Control, IFrameTickable
         if (!Enabled || button != MouseButton.Left || _segments.Count == 0)
             return;
 
-        foreach (var run in BuildRuns(0))
+        foreach (var run in BuildRuns(LocalContentBox().X))
         {
             if (run.IsSegment && x >= run.X && x < run.X + run.Width)
             {
@@ -907,14 +907,15 @@ internal sealed class SegmentedDateTimeField : Control, IFrameTickable
 
     public override Size MeasureOverride(Size available)
     {
-        var h = HasExplicitHeight ? AuthoredHeight : Tokens.ControlHeight;
-        if (HasExplicitWidth)
-            return new Size(AuthoredWidth, h);
-
-        var runs = BuildRuns(0);
-        float contentW = runs.Count > 0 ? runs[^1].X + runs[^1].Width : 0f;
-        var w = (int)MathF.Ceiling(contentW) + Tokens.SpacingMd;
-        return new Size(w, h);
+        int w = 0;
+        if (!HasExplicitWidth)
+        {
+            var runs = BuildRuns(0);
+            float contentW = runs.Count > 0 ? runs[^1].X + runs[^1].Width : 0f;
+            w = (int)MathF.Ceiling(contentW) + Tokens.SpacingMd;
+        }
+        var box = InflateByBoxInsets(new Size(w, Tokens.ControlHeight));
+        return new Size(HasExplicitWidth ? AuthoredWidth : box.Width, HasExplicitHeight ? AuthoredHeight : box.Height);
     }
 
     // ── Test seams (HWND-free) ──
@@ -949,7 +950,7 @@ internal sealed class SegmentedDateTimeField : Control, IFrameTickable
 
     internal (float X, float Width) SegmentRectForTest(int index)
     {
-        foreach (var run in BuildRuns(0))
+        foreach (var run in BuildRuns(LocalContentBox().X))
         {
             if (run.IsSegment && run.SegmentIndex == index)
                 return (run.X, run.Width);
