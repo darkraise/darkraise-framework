@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Automation.Interop;
 
@@ -32,6 +33,35 @@ public static class AutomationDialog
 
         var uType = ToMbButtons(buttons) | ToMbIcon(icon);
         var raw = NativeMethods.MessageBoxW(nint.Zero, text, title, uType);
+        return ToDialogResult(raw);
+    }
+
+    /// <summary>
+    /// Displays a Win32 MessageBox on a thread of its own and returns the button the user clicked, or closes the box
+    /// when <paramref name="cancellationToken"/> is cancelled. Blocks the calling thread until one of the two happens.
+    /// </summary>
+    /// <param name="text">The message to display.</param>
+    /// <param name="title">Caption of the dialog window; null for none.</param>
+    /// <param name="buttons">Which buttons to show.</param>
+    /// <param name="icon">Which icon to display.</param>
+    /// <param name="cancellationToken">Closes the box when cancelled.</param>
+    /// <exception cref="OperationCanceledException">
+    /// The token was cancelled, before the box was shown or while it was open.
+    /// </exception>
+    public static DialogResult Show(
+        string text,
+        string? title,
+        DialogButtons buttons,
+        DialogIcon icon,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var uType = ToMbButtons(buttons) | ToMbIcon(icon);
+        var raw = RunOnDialogThread(() => ShowMessageBoxUntilCancelled(text, title, uType, cancellationToken));
+        cancellationToken.ThrowIfCancellationRequested();
         return ToDialogResult(raw);
     }
 
@@ -320,6 +350,58 @@ public static class AutomationDialog
     // -------------------------------------------------------------------------
     // Private helpers
     // -------------------------------------------------------------------------
+
+    /// <summary>How often an open token-aware dialog checks its token.</summary>
+    internal const uint CancelPollMilliseconds = 50;
+
+    static T RunOnDialogThread<T>(Func<T> show)
+    {
+        T result = default!;
+        ExceptionDispatchInfo? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                result = show();
+            }
+            catch (Exception exception)
+            {
+                failure = ExceptionDispatchInfo.Capture(exception);
+            }
+        })
+        {
+            IsBackground = true,
+        };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        failure?.Throw();
+        return result;
+    }
+
+    // MessageBox offers no handle to close it by, and a box without a Cancel button ignores WM_CLOSE. A thread timer
+    // runs inside the box's own modal loop instead, and WM_QUIT ends that loop whatever the buttons are; the box has
+    // this thread to itself, so the quit ends nothing else.
+    static int ShowMessageBoxUntilCancelled(string text, string? title, uint type, CancellationToken cancellationToken)
+    {
+        TimerProc poll = (_, _, _, _) =>
+        {
+            if (cancellationToken.IsCancellationRequested)
+                NativeMethods.PostQuitMessage(0);
+        };
+        var timer = NativeMethods.SetTimer(0, 0, CancelPollMilliseconds, Marshal.GetFunctionPointerForDelegate(poll));
+        if (timer == 0)
+            throw new InvalidOperationException("SetTimer failed, so the message box could not be made cancellable.");
+        try
+        {
+            return NativeMethods.MessageBoxW(nint.Zero, text, title, type);
+        }
+        finally
+        {
+            NativeMethods.KillTimer(0, timer);
+            GC.KeepAlive(poll);
+        }
+    }
 
     const int FileBufferSize = 8192;
     const int MaxPathLength = 260;
