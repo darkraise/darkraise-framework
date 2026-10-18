@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using Darkraise.Win32UI.Automation.Elements;
-using Darkraise.Win32UI.Automation.Interop;
 using Darkraise.Win32UI.Automation.Ocr;
 using Darkraise.Win32UI.Automation.Screen;
 using Darkraise.Win32UI.Automation.Types;
@@ -195,71 +194,11 @@ public class OcrFinderCancellationTests
 
 public class UIElementFinderCancellationTests
 {
-    /// <summary>An in-memory MSAA node; reading its name records the visit and runs an optional hook.</summary>
-    sealed class FakeAccessible(string name, List<string> visits, Action? onNameRead = null) : IAccessible
-    {
-        public List<FakeAccessible> Children { get; } = [];
-
-        public object? get_accParent() => null;
-
-        public int get_accChildCount() => Children.Count;
-
-        public object? get_accChild(object varChild) => Children[(int)varChild - 1];
-
-        public string? get_accName(object varChild)
-        {
-            visits.Add(name);
-            onNameRead?.Invoke();
-            return name;
-        }
-
-        public string? get_accValue(object varChild) => null;
-
-        public string? get_accDescription(object varChild) => null;
-
-        public object? get_accRole(object varChild) => (int)ElementRole.PushButton;
-
-        public object? get_accState(object varChild) => 0;
-
-        public string? get_accHelp(object varChild) => null;
-
-        public int get_accHelpTopic(out string pszHelpFile, object varChild)
-        {
-            pszHelpFile = "";
-            return 0;
-        }
-
-        public string? get_accKeyboardShortcut(object varChild) => null;
-
-        public object? get_accFocus() => null;
-
-        public object? get_accSelection() => null;
-
-        public string? get_accDefaultAction(object varChild) => null;
-
-        public void accSelect(int flagsSelect, object varChild) { }
-
-        public void accLocation(out int pxLeft, out int pyTop, out int pcxWidth, out int pcyHeight, object varChild)
-        {
-            pxLeft = pyTop = pcxWidth = pcyHeight = 0;
-        }
-
-        public object? accNavigate(int navDir, object varStart) => null;
-
-        public object? accHitTest(int xLeft, int yTop) => null;
-
-        public void accDoDefaultAction(object varChild) { }
-
-        public void set_accName(object varChild, string szName) { }
-
-        public void set_accValue(object varChild, string szValue) { }
-    }
-
     static FakeAccessible FlatTree(int count, int cancelAt, List<string> visits, CancellationTokenSource cts)
     {
-        var root = new FakeAccessible("root", visits);
+        var root = new FakeAccessible("root") { Visits = visits };
         for (var i = 0; i < count; i++)
-            root.Children.Add(new FakeAccessible($"item-{i}", visits, i == cancelAt ? cts.Cancel : null));
+            root.Add(new FakeAccessible($"item-{i}") { Visits = visits, OnNameRead = i == cancelAt ? cts.Cancel : null });
         return root;
     }
 
@@ -271,7 +210,7 @@ public class UIElementFinderCancellationTests
         var visits = new List<string>();
         using var cts = new CancellationTokenSource();
         var root = FlatTree(100, -1, visits, cts);
-        var found = new UIElementFinder(WindowHandle.Null).WithName("item-50").FindFrom(new UIElement(root), cts.Token);
+        using var found = new UIElementFinder(WindowHandle.Null).WithName("item-50").FindFrom(root.ToElement(), cts.Token);
         Assert.NotNull(found);
         Assert.Equal("item-50", found.Name);
     }
@@ -282,7 +221,7 @@ public class UIElementFinderCancellationTests
         var visits = new List<string>();
         using var cts = new CancellationTokenSource();
         var root = FlatTree(10_000, 5, visits, cts);
-        Assert.ThrowsAny<OperationCanceledException>(() => NeverMatching().FindFrom(new UIElement(root), cts.Token));
+        Assert.ThrowsAny<OperationCanceledException>(() => NeverMatching().FindFrom(root.ToElement(), cts.Token));
         Assert.Equal(["root", "item-0", "item-1", "item-2", "item-3", "item-4", "item-5"], visits);
     }
 
@@ -291,16 +230,16 @@ public class UIElementFinderCancellationTests
     {
         var visits = new List<string>();
         using var cts = new CancellationTokenSource();
-        var root = new FakeAccessible("root", visits);
+        var root = new FakeAccessible("root") { Visits = visits };
         var parent = root;
         for (var level = 1; level <= 10; level++)
         {
-            var node = new FakeAccessible($"level-{level}", visits, level == 3 ? cts.Cancel : null);
-            parent.Children.Add(node);
+            var node = new FakeAccessible($"level-{level}") { Visits = visits, OnNameRead = level == 3 ? cts.Cancel : null };
+            parent.Add(node);
             parent = node;
         }
 
-        Assert.ThrowsAny<OperationCanceledException>(() => NeverMatching().FindFrom(new UIElement(root), cts.Token));
+        Assert.ThrowsAny<OperationCanceledException>(() => NeverMatching().FindFrom(root.ToElement(), cts.Token));
         Assert.Equal(["root", "level-1", "level-2", "level-3"], visits);
     }
 
@@ -311,7 +250,7 @@ public class UIElementFinderCancellationTests
         using var cts = new CancellationTokenSource();
         var root = FlatTree(10_000, 5, visits, cts);
         Assert.ThrowsAny<OperationCanceledException>(() =>
-            new UIElementFinder(WindowHandle.Null).WithName("item-*").FindAllFrom(new UIElement(root), cts.Token)
+            new UIElementFinder(WindowHandle.Null).WithName("item-*").FindAllFrom(root.ToElement(), cts.Token)
         );
         Assert.Equal(["root", "item-0", "item-1", "item-2", "item-3", "item-4", "item-5"], visits);
     }
