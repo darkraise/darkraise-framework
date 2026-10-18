@@ -21,7 +21,7 @@ internal sealed class CommandPaletteOverlay : ContainerControl
         _session = session;
         _choose = choose;
         _close = close;
-        Search = new TextBox();
+        Search = new TextBox { PlaceholderWhileFocused = true };
         Search.TextChanged += text => _session.SetQuery(text);
         Search.Submitted += ChooseHighlighted;
         Search.KeyInterceptor = Intercept;

@@ -84,6 +84,8 @@ public class CommandPaletteTests
         var host = Open(Items("Save"));
 
         Assert.Equal("Type a command", host.Overlay.Search.Placeholder);
+        Assert.Same(host.Overlay.Search, host.Router.FocusedControl);
+        Assert.True(host.Overlay.Search.PlaceholderVisible);
     }
 
     [Fact]

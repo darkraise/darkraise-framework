@@ -444,6 +444,12 @@ public class TextBox : Control, IFrameTickable
     private static string ToCrlf(string s) => s.Contains('\n') ? s.Replace("\r\n", "\n").Replace("\n", "\r\n") : s;
 
     public string Placeholder { get; set; } = "";
+
+    /// <summary>Keeps the <see cref="Placeholder"/> painted while the field is focused and empty, for fields that are always focused.</summary>
+    internal bool PlaceholderWhileFocused { get; set; }
+
+    internal bool PlaceholderVisible =>
+        string.IsNullOrEmpty(_text) && !string.IsNullOrEmpty(Placeholder) && (!_editHasFocus || PlaceholderWhileFocused);
     public int MaxLength { get; set; }
     public bool IsReadOnly { get; set; }
 
@@ -976,7 +982,7 @@ public class TextBox : Control, IFrameTickable
         string displayText = IsPassword && !string.IsNullOrEmpty(_text) ? new string(PasswordChar, _text.Length) : _text;
 
         // Placeholder
-        if (string.IsNullOrEmpty(_text) && !_editHasFocus && !string.IsNullOrEmpty(Placeholder))
+        if (PlaceholderVisible)
         {
             ThemeRenderer.DrawText(
                 ctx,
@@ -991,7 +997,8 @@ public class TextBox : Control, IFrameTickable
                 hAlign: 0,
                 vAlign: 1
             );
-            return;
+            if (!_editHasFocus)
+                return;
         }
 
         // Get selection range from the offscreen EDIT
