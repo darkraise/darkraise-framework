@@ -42,14 +42,59 @@ public sealed record QuestSubstitutes(
     IReadOnlyList<string> Months,
     string IAgree,
     string Next,
-    string GoBackToShip
+    string GoBackToShip,
+    string? DateText = null
 );
 
-/// <summary>JavaScript's number-to-string for the values the player prints: integers without a decimal point.</summary>
+/// <summary>JavaScript's <c>Number.prototype.toString</c> for the values the player prints: the shortest round-trip
+/// digits, laid out by ECMA-262's Number::toString, so 2^60 prints 1152921504606847000 as a browser does.</summary>
 internal static class JsNumber
 {
-    public static string Format(double value) =>
-        value == Math.Floor(value) && Math.Abs(value) < 1e21
-            ? ((decimal)value).ToString(CultureInfo.InvariantCulture)
-            : value.ToString("R", CultureInfo.InvariantCulture);
+    public static string Format(double value)
+    {
+        if (value == 0)
+            return "0";
+        if (double.IsNaN(value))
+            return "NaN";
+        if (double.IsInfinity(value))
+            return value > 0 ? "Infinity" : "-Infinity";
+
+        string sign = value < 0 ? "-" : "";
+        (string digits, int n) = Decompose(Math.Abs(value).ToString("R", CultureInfo.InvariantCulture));
+        int k = digits.Length;
+
+        if (k <= n && n <= 21)
+            return sign + digits + new string('0', n - k);
+        if (0 < n && n <= 21)
+            return sign + digits[..n] + "." + digits[n..];
+        if (-6 < n && n <= 0)
+            return sign + "0." + new string('0', -n) + digits;
+
+        string exponent = (n - 1 >= 0 ? "+" : "-") + Math.Abs(n - 1).ToString(CultureInfo.InvariantCulture);
+        return sign + (k == 1 ? digits : digits[..1] + "." + digits[1..]) + "e" + exponent;
+    }
+
+    /// <summary>Splits .NET's shortest round-trip text into its significant digits and the decimal exponent n of
+    /// ECMA-262 (value = 0.digits × 10^n).</summary>
+    private static (string Digits, int N) Decompose(string text)
+    {
+        int exp = 0;
+        int e = text.IndexOfAny(['E', 'e']);
+        if (e >= 0)
+        {
+            exp = int.Parse(text[(e + 1)..], CultureInfo.InvariantCulture);
+            text = text[..e];
+        }
+        int dot = text.IndexOf('.');
+        string intPart = dot >= 0 ? text[..dot] : text;
+        string fracPart = dot >= 0 ? text[(dot + 1)..] : "";
+        string all = intPart + fracPart;
+        int n = intPart.Length + exp;
+        int lead = 0;
+        while (lead < all.Length - 1 && all[lead] == '0')
+            lead++;
+        all = all[lead..];
+        n -= lead;
+        return (all.TrimEnd('0') is { Length: > 0 } trimmed ? trimmed : "0", n);
+    }
 }
