@@ -18,6 +18,18 @@ public class SplitButtonTests
     }
 
     [Fact]
+    public void DisposingDisposesTheMenuAndTheChevronTooltip()
+    {
+        var split = Make();
+        var tooltip = split.ChevronTooltipForTest;
+
+        split.Dispose();
+
+        Assert.True(split.Menu.IsDisposed);
+        Assert.True(tooltip.IsDisposed);
+    }
+
+    [Fact]
     public void TheActionRaisesClickWithoutOpeningTheMenu()
     {
         int clicked = 0;
