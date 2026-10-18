@@ -36,6 +36,11 @@ internal static class ButtonsDemos
             IconKind.ArrowLeftRight,
             () => Page("Swap", "Click to swap between two states, with a fade, scale, rotate, or flip transition.", BuildSwap())
         );
+        yield return new Entry(
+            "SplitButton",
+            IconKind.ChevronDown,
+            () => Page("SplitButton", "A default action fused with a chevron that opens its alternatives.", BuildSplitButton())
+        );
     }
 
     private static Control BuildButton()
@@ -1422,5 +1427,78 @@ internal static class ButtonsDemos
             row.Add(col);
         }
         return row;
+    }
+
+    private static Control BuildSplitButton()
+    {
+        static SplitButton Save(SplitButtonVariant variant = SplitButtonVariant.Primary, ButtonSize size = ButtonSize.Md)
+        {
+            var split = new SplitButton
+            {
+                Text = "Save",
+                Variant = variant,
+                Size = size,
+                ChevronTooltip = "More save options",
+            };
+            split.Menu.AddItem("Save as…", null, () => { });
+            split.Menu.AddItem("Save all", null, () => { });
+            return split;
+        }
+
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
+        stack.Add(
+            Section(
+                "Primary and Secondary",
+                """
+                var split = new SplitButton { Text = "Save", ChevronTooltip = "More save options" };
+                split.Menu.AddItem("Save as…", null, SaveAs);
+                split.Menu.AddItem("Save all", null, SaveAll);
+                """,
+                Row(Save(), Save(SplitButtonVariant.Secondary))
+            )
+        );
+        stack.Add(
+            Section(
+                "Sizes",
+                """
+                new SplitButton { Text = "Save", Size = ButtonSize.Sm }
+                """,
+                Row(Save(size: ButtonSize.Sm), Save(), Save(size: ButtonSize.Lg))
+            )
+        );
+
+        var run = new SplitButton
+        {
+            Text = "Run",
+            Icon = IconKind.Play,
+            ChevronTooltip = "More run options",
+        };
+        run.Menu.AddItem("Run without debugging", null, () => { });
+        run.Menu.AddItem("Profile", null, () => { });
+        stack.Add(
+            Section(
+                "With an icon",
+                """
+                new SplitButton { Text = "Run", Icon = IconKind.Play }
+                """,
+                Row(run)
+            )
+        );
+
+        var busy = Save();
+        busy.IsBusy = true;
+        var disabled = Save();
+        disabled.Enabled = false;
+        stack.Add(
+            Section(
+                "Busy and disabled",
+                """
+                split.IsBusy = true;   // the chevron stays live
+                split.Enabled = false; // both segments
+                """,
+                Row(busy, disabled)
+            )
+        );
+        return stack;
     }
 }
