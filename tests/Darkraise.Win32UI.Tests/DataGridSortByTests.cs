@@ -240,6 +240,22 @@ public class DataGridSortByTests
     }
 
     [Fact]
+    public void SortBy_WithSortsItemsOff_RaisesSortChanged_WithoutReordering()
+    {
+        var grid = MakeGrid();
+        grid.SortsItems = false;
+        SortDirection? raised = null;
+        grid.SortChanged += (_, direction) => raised = direction;
+
+        grid.SortBy(1, SortDirection.Descending);
+
+        Assert.Equal(SortDirection.Descending, raised);
+        Assert.Equal(SortDirection.Descending, grid.Columns[1].SortDirection);
+        for (var row = 0; row < 4; row++)
+            Assert.Equal(row, grid.SourceIndexForTest(row));
+    }
+
+    [Fact]
     public void SortBy_ColumnWithoutSortKey_FallsBackToDisplayText()
     {
         var grid = MakeGrid();

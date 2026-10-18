@@ -320,6 +320,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `Darkraise.Win32UI`: `Window.PreviewKeyDown`, `Window.AppPreviewKeyDown` and the app zoom chords fire while a
+  `TextBox` with a native EDIT has focus. The EDIT holds OS focus, so its keys never reached the window's preview;
+  it now offers each key-down there first, and a claimed key's character is swallowed so Ctrl+S or '/' does not
+  also type into the field. A preview handler that claims an editing chord such as Ctrl+C now takes it from the
+  field as well.
 - `Darkraise.Win32UI`: a control on an overlay surface shows a pressed fill again in light mode. Eleven of the
   twelve built-in light palettes author `BorderHover` equal to `Surface3`, so the press fill matched the hover
   fill; where `BorderHover` is not a visible step past `Surface3` the press now continues the surface ladder by

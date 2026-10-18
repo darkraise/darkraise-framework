@@ -451,6 +451,14 @@ public sealed class GraphNode
         }
     }
 
+    /// <summary>
+    /// Takes the dragged end of a reconnect even when not <see cref="Connectable"/>, so a consumer can let edges be
+    /// re-pointed onto a node that must never start a connection of its own. Only a reconnect drop reads it; the
+    /// <see cref="GraphInteractionOptions.AllowSelfReconnect"/> and
+    /// <see cref="GraphInteractionOptions.ReconnectDropRadius"/> switches apply to such nodes only.
+    /// </summary>
+    public bool AcceptsReconnect { get; set; }
+
     public bool Deletable { get; set; } = true;
 
     private bool _resizable;
