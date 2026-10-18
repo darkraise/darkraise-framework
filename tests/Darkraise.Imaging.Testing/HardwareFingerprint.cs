@@ -3,9 +3,17 @@ using System.Runtime.Intrinsics.X86;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace Darkraise.Imaging.Benchmarks;
+namespace Darkraise.Imaging.Testing;
 
-public sealed partial class HardwareFingerprint
+/// <summary>The least a machine must have to count as the machine the timing budgets were set on.</summary>
+public readonly record struct ReferenceFingerprint(string CpuBrandRegex, long MinRamBytes, int MinOsBuild);
+
+/// <summary>
+/// What this machine is, for figures that hold on the reference machine only. Portable, because this assembly also
+/// loads on Linux and macOS: memory is the GC's figure, which is the operating system's physical total unless a
+/// container or heap limit is set, and the brand string is read only where x86 CPUID exists.
+/// </summary>
+public sealed class HardwareFingerprint
 {
     public string CpuBrand { get; }
     public long RamBytes { get; }
@@ -20,10 +28,7 @@ public sealed partial class HardwareFingerprint
 
     public static HardwareFingerprint Current()
     {
-        long ram = 0;
-        var status = new MemoryStatusEx { dwLength = (uint)Marshal.SizeOf<MemoryStatusEx>() };
-        if (GlobalMemoryStatusEx(ref status))
-            ram = (long)status.ullTotalPhys;
+        long ram = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
         int build = int.TryParse(
             RuntimeInformation.OSDescription.Split(' ').LastOrDefault()?.Split('.').LastOrDefault(),
             out var b
@@ -60,22 +65,4 @@ public sealed partial class HardwareFingerprint
         }
         return sb.ToString().Trim();
     }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct MemoryStatusEx
-    {
-        public uint dwLength;
-        public uint dwMemoryLoad;
-        public ulong ullTotalPhys,
-            ullAvailPhys,
-            ullTotalPageFile,
-            ullAvailPageFile,
-            ullTotalVirtual,
-            ullAvailVirtual,
-            ullAvailExtendedVirtual;
-    }
-
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool GlobalMemoryStatusEx(ref MemoryStatusEx buffer);
 }
