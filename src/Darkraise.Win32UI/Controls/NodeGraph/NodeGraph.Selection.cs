@@ -168,11 +168,15 @@ public partial class NodeGraph
     /// Hold every <see cref="SelectionChanged"/> raised until the matching <see cref="EndSelectionBatch"/>,
     /// then raise at most one. Removing a node cascades through its edges, and each of those removals
     /// prunes the selection on its own — without this, deleting one node with five selected incident
-    /// edges would raise the event six times and re-style every host each time.
+    /// edges would raise the event six times and re-style every host each time. A host that selects many
+    /// nodes or edges in one go wraps the calls the same way; batches nest, and every
+    /// <see cref="BeginSelectionBatch"/> needs its <see cref="EndSelectionBatch"/> (use try/finally).
     /// </summary>
-    internal void BeginSelectionBatch() => _selectionBatchDepth++;
+    public void BeginSelectionBatch() => _selectionBatchDepth++;
 
-    internal void EndSelectionBatch()
+    /// <summary>Ends the innermost <see cref="BeginSelectionBatch"/>; the outermost one raises
+    /// <see cref="SelectionChanged"/> once if the selection changed meanwhile.</summary>
+    public void EndSelectionBatch()
     {
         if (--_selectionBatchDepth > 0 || !_selectionChangePending)
             return;
