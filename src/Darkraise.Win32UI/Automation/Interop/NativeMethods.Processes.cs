@@ -6,6 +6,7 @@ internal static partial class NativeMethods
 {
     internal const uint JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x2000;
     internal const int JobObjectExtendedLimitInformation = 9;
+    internal const uint JOB_OBJECT_LIMIT_BREAKAWAY_OK = 0x00000800;
 
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     internal static extern nint CreateJobObjectW(nint lpJobAttributes, string? lpName);
@@ -31,10 +32,33 @@ internal static partial class NativeMethods
         [MarshalAs(UnmanagedType.Bool)] out bool result
     );
 
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool QueryInformationJobObject(
+        nint hJob,
+        int jobObjectInformationClass,
+        ref JOBOBJECT_EXTENDED_LIMIT_INFORMATION lpJobObjectInformation,
+        uint cbJobObjectInformationLength,
+        out uint lpReturnLength
+    );
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool TerminateJobObject(nint hJob, uint uExitCode);
+
     internal const uint CREATE_NEW_PROCESS_GROUP = 0x00000200;
     internal const uint CREATE_NO_WINDOW = 0x08000000;
     internal const uint CREATE_BREAKAWAY_FROM_JOB = 0x01000000;
     internal const int ERROR_ACCESS_DENIED = 5;
+    internal const uint CREATE_NEW_CONSOLE = 0x00000010;
+    internal const uint WAIT_OBJECT_0 = 0;
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    internal static extern uint WaitForSingleObject(nint hHandle, uint dwMilliseconds);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool GetExitCodeProcess(nint hProcess, out uint lpExitCode);
 
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     [return: MarshalAs(UnmanagedType.Bool)]

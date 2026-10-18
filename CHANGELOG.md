@@ -119,6 +119,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   console window, in its own process group and outside the caller's job when the job allows it;
   `ProcessHelper.AllowSetForeground` passes this process's foreground right to another;
   `ConsoleControl.EnableCtrlC()` undoes an inherited "ignore Ctrl+C".
+- `Darkraise.Win32UI` automation: `AutomationDialog.Show` and `AutomationDialog.ShowInput` take a
+  `CancellationToken`; cancelling it closes the open dialog and throws `OperationCanceledException`, whatever buttons a
+  message box has. `JobObject(allowBreakaway)` lets the job's processes start children outside it, and
+  `JobObject.Terminate(exitCode)` ends every process in the job. `DetachedProcess.StartTracked` starts a program like
+  `Start` and returns a `StartedProcess` that reports its exit and exit code; `showWindow` gives a console program a
+  console window of its own.
+- `LogView` (`Darkraise.Win32UI.Controls`): a virtualized, append-only list of log lines with Info, Warning and Error
+  levels, a line cap (`MaxLines`, default 10000), tail following while scrolled to the bottom, and `LineActivated` on
+  click or Enter. The Win32UI Demo shows it under LogView.
+- `NodeGraph.ConnectionDropped`: a drag-to-connect from a source handle released on empty canvas (past the drag
+  threshold, over no visible node) reports the source node, its handle and the drop point in graph space.
 
 ### Changed
 

@@ -645,6 +645,7 @@ public partial class NodeGraph
             if (button != _gestureButton)
                 return;
 
+            UpdateConnection(x, y);
             CompleteConnection();
             return;
         }
