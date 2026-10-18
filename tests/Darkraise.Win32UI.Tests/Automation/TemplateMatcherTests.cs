@@ -29,6 +29,33 @@ public class TemplateMatcherTests
         Assert.Equal(expected.Value.Score, match.Score);
     }
 
+    static void AssertAllSameAsExhaustive(
+        ImageData haystack,
+        ImageData template,
+        double minScore,
+        IReadOnlyList<ImageMatch> matches
+    ) =>
+        Assert.Equal(
+            TestImages
+                .ExhaustiveAll(haystack, template, minScore)
+                .Select(e => (AutoRect.FromXYWH(e.X, e.Y, template.Width, template.Height), e.Score)),
+            matches.Select(m => (m.Rect, m.Score))
+        );
+
+    public static TheoryData<int, int, int, int, bool> BorderPlacements()
+    {
+        var data = new TheoryData<int, int, int, int, bool>();
+        foreach (var (hayW, hayH) in new[] { (64, 48), (63, 47) })
+        {
+            foreach (var (w, h) in new[] { (16, 16), (17, 13), (6, 6) })
+            {
+                foreach (var farCorner in new[] { false, true })
+                    data.Add(hayW, hayH, w, h, farCorner);
+            }
+        }
+        return data;
+    }
+
     [Theory]
     [MemberData(nameof(Placements))]
     public void Match_AnExactCopy_ScoresOneAtItsPosition(int x, int y, int width, int height)
@@ -129,6 +156,49 @@ public class TemplateMatcherTests
             for (var j = i + 1; j < matches.Count; j++)
                 Assert.False(matches[i].Rect.IntersectsWith(matches[j].Rect));
         }
+        AssertAllSameAsExhaustive(haystack, template, 0.9, matches);
+    }
+
+    [Theory]
+    [MemberData(nameof(BorderPlacements))]
+    public void MatchAndMatchAll_AtTheHaystackBorder_MatchTheExhaustiveScan(int hayW, int hayH, int w, int h, bool farCorner)
+    {
+        var haystack = TestImages.Noise(hayW, hayH, seed: 21);
+        var template = TestImages.Gradient(w, h);
+        var x = farCorner ? hayW - w : 0;
+        var y = farCorner ? hayH - h : 0;
+        TestImages.Plant(haystack, template, x, y);
+        var match = TemplateMatcher.Match(haystack, template, 0.95, Token);
+        AssertSameAsExhaustive(haystack, template, 0.95, match);
+        Assert.Equal(AutoRect.FromXYWH(x, y, w, h), match!.Rect);
+        Assert.Equal(1, match.Score);
+        AssertAllSameAsExhaustive(haystack, template, 0.95, TemplateMatcher.MatchAll(haystack, template, 0.95, Token));
+    }
+
+    [Theory]
+    [InlineData(16, 16)]
+    [InlineData(17, 13)]
+    public void MatchAndMatchAll_OfATemplateTheSizeOfTheHaystack_MatchTheExhaustiveScan(int w, int h)
+    {
+        var haystack = TestImages.Noise(w, h, seed: 23);
+        var template = TestImages.Gradient(w, h);
+        TestImages.Plant(haystack, template, 0, 0, noise: 6, seed: 4);
+        var match = TemplateMatcher.Match(haystack, template, 0.9, Token);
+        AssertSameAsExhaustive(haystack, template, 0.9, match);
+        Assert.Equal(AutoRect.FromXYWH(0, 0, w, h), match!.Rect);
+        AssertAllSameAsExhaustive(haystack, template, 0.9, TemplateMatcher.MatchAll(haystack, template, 0.9, Token));
+    }
+
+    [Fact]
+    public void MatchAndMatchAll_OfASinglePixelTemplate_MatchTheExhaustiveScan()
+    {
+        var haystack = TestImages.Noise(63, 47, seed: 25);
+        var template = TestImages.Solid(1, 1, TestImages.Argb(255, 30, 120, 200));
+        TestImages.Plant(haystack, template, 62, 46);
+        var match = TemplateMatcher.Match(haystack, template, 0.95, Token);
+        AssertSameAsExhaustive(haystack, template, 0.95, match);
+        Assert.Equal(1, match!.Score);
+        AssertAllSameAsExhaustive(haystack, template, 0.95, TemplateMatcher.MatchAll(haystack, template, 0.95, Token));
     }
 
     [Fact]
