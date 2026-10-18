@@ -32,15 +32,7 @@ public static class GitDiff
                 cancellationToken
             )
             .ConfigureAwait(false);
-        FileChange? change = null;
-        foreach (var candidate in NameStatusParser.Parse(changes))
-        {
-            if (candidate.Path == path)
-            {
-                change = candidate;
-                break;
-            }
-        }
+        var change = FindChange(changes, path);
         if (change is null)
             return null;
 
@@ -59,17 +51,7 @@ public static class GitDiff
         }
 
         // With IgnoreWhitespace, diff-tree prints nothing at all for a whitespace-only change.
-        return new FileDiff(
-            change.Kind == ChangeKind.Added ? null : change.OldPath ?? change.Path,
-            change.Kind == ChangeKind.Deleted ? null : change.Path,
-            change.Kind,
-            false,
-            null,
-            null,
-            change.Similarity,
-            [],
-            false
-        );
+        return HunklessDiff(change);
     }
 
     public static async Task<IReadOnlyList<FileDiff>> ReadCommitAsync(
@@ -115,13 +97,165 @@ public static class GitDiff
         return UnifiedDiffParser.Parse(patch, options);
     }
 
-    internal static string[] PatchArguments(DiffOptions options)
+    // Unstaged: index against work tree (diff-files). Staged: HEAD, or the empty tree on an unborn branch, against
+    // the index (diff-index --cached), with rename detection. Both are plumbing, so the user's diff.* settings do not
+    // change the patch. Null for a path without changes and for a conflicted path.
+    public static async Task<FileDiff?> ReadWorkTreeAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        string path,
+        bool staged,
+        DiffOptions options,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(runner);
+        ArgumentNullException.ThrowIfNull(layout);
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(options);
+
+        string[] command = staged ? ["diff-index", "--cached", "--ita-invisible-in-index", "-M"] : ["diff-files"];
+        string[] baseTree = staged ? [await StagedBaseAsync(runner, layout, cancellationToken).ConfigureAwait(false)] : [];
+        var changes = await RunAsync(
+                runner,
+                layout,
+                [.. command, "-r", "-z", "--name-status", .. baseTree, "--"],
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+        var change = FindChange(changes, path);
+        // A conflicted path has no two-sided diff; the conflict resolver reads its stages instead.
+        if (change is null || change.Kind == ChangeKind.Unmerged)
+            return null;
+
+        string[] pathspec = change.OldPath is { } oldPath ? [oldPath, change.Path] : [change.Path];
+        var patch = await RunAsync(
+                runner,
+                layout,
+                [.. command, .. WorkTreePatchArguments(options), .. baseTree, .. Literal(pathspec)],
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+        foreach (var diff in UnifiedDiffParser.Parse(patch, options))
+        {
+            if ((diff.NewPath ?? diff.OldPath) == change.Path)
+                return diff;
+        }
+
+        // -w prints nothing for a whitespace-only change; without -w an empty patch means the file only looked
+        // modified because its stat data changed. With -w the two cannot be told apart, so a stat-only change also
+        // reads as a hunk-less entry; git status (which refreshes the stat data) does not list such a file.
+        return options.IgnoreWhitespace ? HunklessDiff(change) : null;
+    }
+
+    // An untracked file as an all-added diff. diff --no-index is porcelain, so the prefixes, external drivers and
+    // textconv are pinned explicitly; it exits 1 when the files differ.
+    public static async Task<FileDiff?> ReadUntrackedAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        string path,
+        DiffOptions options,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(runner);
+        ArgumentNullException.ThrowIfNull(layout);
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(options);
+
+        var workTree = layout.WorkTree ?? throw new InvalidOperationException("A bare repository has no untracked files.");
+        var file = new FileInfo(Path.Combine(workTree, path));
+        if (!file.Exists)
+            return null;
+        if (file.Length > options.MaxBytes)
+            return new FileDiff(null, path, ChangeKind.Added, false, null, null, null, [], true);
+
+        var result = await runner
+            .RunAsync(
+                new GitInvocation(
+                    layout.CommandDirectory,
+                    [
+                        "diff",
+                        "--no-index",
+                        "--no-color",
+                        "--no-ext-diff",
+                        "--no-textconv",
+                        "--src-prefix=a/",
+                        "--dst-prefix=b/",
+                        .. ContextArguments(options),
+                        "--",
+                        "/dev/null",
+                        path,
+                    ]
+                ),
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+        if (result.ExitCode is not (0 or 1))
+            throw new GitCommandException(result);
+        foreach (var diff in UnifiedDiffParser.Parse(result.StandardOutput, options))
+        {
+            if (diff.NewPath == path)
+                return diff;
+        }
+        return null;
+    }
+
+    private static FileChange? FindChange(ReadOnlySpan<byte> nameStatus, string path)
+    {
+        foreach (var candidate in NameStatusParser.Parse(nameStatus))
+        {
+            if (candidate.Path == path)
+                return candidate;
+        }
+        return null;
+    }
+
+    private static FileDiff HunklessDiff(FileChange change) =>
+        new(
+            change.Kind == ChangeKind.Added ? null : change.OldPath ?? change.Path,
+            change.Kind == ChangeKind.Deleted ? null : change.Path,
+            change.Kind,
+            false,
+            null,
+            null,
+            change.Similarity,
+            [],
+            false
+        );
+
+    private static string[] WorkTreePatchArguments(DiffOptions options) => ["-p", "--no-color", .. ContextArguments(options)];
+
+    private static string[] ContextArguments(DiffOptions options)
     {
         var context = "-U" + Math.Max(0, options.ContextLines).ToString(CultureInfo.InvariantCulture);
-        return options.IgnoreWhitespace
-            ? ["diff-tree", "-r", "-p", "-M", "--no-color", context, "-w"]
-            : ["diff-tree", "-r", "-p", "-M", "--no-color", context];
+        return options.IgnoreWhitespace ? [context, "-w"] : [context];
     }
+
+    private static async Task<string> StagedBaseAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        CancellationToken cancellationToken
+    )
+    {
+        var head = await runner
+            .RunAsync(
+                new GitInvocation(layout.CommandDirectory, ["rev-parse", "-q", "--verify", "HEAD^{commit}"]),
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+        if (head.Success)
+            return head.OutputText.Trim();
+        if (head.ExitCode != 1)
+            throw new GitCommandException(head);
+        return layout.ObjectFormat == ObjectFormat.Sha256 ? EmptyTreeSha256 : EmptyTreeSha1;
+    }
+
+    private const string EmptyTreeSha1 = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+    private const string EmptyTreeSha256 = "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321";
+
+    internal static string[] PatchArguments(DiffOptions options) =>
+        ["diff-tree", "-r", "-p", "-M", "--no-color", .. ContextArguments(options)];
 
     // Changes are against the first parent, and a root commit against the empty tree, as in GitCommitDetails.
     private static string[] CommitRange(CommitInfo commit) =>
