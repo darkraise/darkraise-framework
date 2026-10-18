@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `NodeGraph.BeginSelectionBatch` and `EndSelectionBatch` are public: a host that selects many nodes or edges in one go
+  holds `SelectionChanged` until the outermost batch ends, then raises it once. Batches nest.
 - `Window.AppActivationChanged`: raised from `WM_ACTIVATEAPP` with true when the application gains the foreground and
   false when it loses it, after open popups have been dismissed on a loss.
 - `Darkraise.Imaging.Formats.PngImage.DecodeRgba8` and `Rgba8Image`: the engine's managed PNG decoder as straight 8-bit
