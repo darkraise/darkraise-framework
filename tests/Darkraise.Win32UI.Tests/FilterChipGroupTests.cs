@@ -95,13 +95,31 @@ public class FilterChipGroupTests
     }
 
     [Fact]
+    public void ArrowsSkipADisabledChip()
+    {
+        var (group, a, b, c) = Choice();
+        b.Enabled = false;
+        var router = Host(group);
+        router.SetFocus(a);
+
+        Assert.True(group.OnKeyDown(VirtualKeys.Right));
+
+        Assert.False(b.IsSelected);
+        Assert.True(c.IsSelected);
+        Assert.False(a.IsSelected);
+        Assert.Same(c, router.FocusedControl);
+    }
+
+    [Fact]
     public void MultiSelectionAllowsSeveral()
     {
+        int changed = 0;
         var group = new FilterChipGroup();
         var a = new FilterChip { Text = "Mine" };
         var b = new FilterChip { Text = "Starred" };
         group.AddChip(a);
         group.AddChip(b);
+        group.SelectionChanged += () => changed++;
 
         a.ActivateForTest();
         b.ActivateForTest();
@@ -110,6 +128,7 @@ public class FilterChipGroupTests
         Assert.True(b.IsSelected);
         Assert.True(a.Focusable);
         Assert.True(b.Focusable);
+        Assert.Equal(2, changed);
     }
 
     [Fact]
