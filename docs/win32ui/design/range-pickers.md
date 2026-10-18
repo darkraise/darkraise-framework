@@ -206,7 +206,7 @@ the track with two `NumberInput`s, or use the inputs alone).
 ### Departures from this spec
 
 - Hover is not faded: the hovered thumb switches to `Primary.Hover` at once instead of easing 90ms in and 140ms out.
-- Disabled is not painted by the control: it carries no 45% opacity or `BorderSubtle` stroke recipe of its own. The disabled slider in the demo renders dimmed by the framework's general disabled treatment.
+- Disabled: the 45% opacity comes from the framework's generic disabled layer, not from the control. Two differences remain: the thumb stroke stays `Border` (it dims with the control) instead of switching to `BorderSubtle`, and the rail dims with everything else instead of staying `SurfaceSunken`.
 - `ShowTicks` draws detent dots only when `Step` is positive and the range holds at most 60 steps.
 
 ## AngleSlider
