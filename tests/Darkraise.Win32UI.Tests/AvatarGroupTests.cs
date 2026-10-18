@@ -278,6 +278,47 @@ public class AvatarGroupTests
         Assert.Equal(0, m.Height);
     }
 
+    // ── Padding: the discs paint inside the content box, so hit-test and arrange read the same box ──
+
+    [Fact]
+    public void Padding_APressOnThePaintedRightmostDisc_HitsIt_AndArrangeFollows()
+    {
+        var g = Group(10, Avatar.AvatarSize.Md, "AB", "CD", "EF");
+        g.Padding = new Padding(6, 4, 3, 5);
+        g.BorderThickness = new Darkraise.Win32UI.Graphics.BorderThickness(2f);
+        g.Width = 200;
+        g.Height = 60;
+        var ctx = new RecordingDrawingContext();
+
+        Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(g, ctx, 200, 60);
+
+        // Each ring is its disc grown by 2px per side; the rightmost ring belongs to the rightmost disc.
+        var rings = ctx.Rects.Where(r => r.Op == "FillEllipse" && r.W == g.DiscSize + 4f).OrderBy(r => r.X).ToList();
+        Assert.Equal(3, rings.Count);
+        var rightmost = rings[^1];
+        int x = (int)(rightmost.X + rightmost.W) - 4; // 2px inside the painted disc's right edge
+        int y = (int)(rightmost.Y + rightmost.H / 2f);
+        Assert.Same(g.Slots[2], g.AvatarAt(x, y));
+
+        g.PerformLayout();
+        Assert.Equal(8, g.Slots[0].X); // border 2 + Padding.Left 6
+        Assert.Equal(6, g.Slots[0].Y); // border 2 + Padding.Top 4
+    }
+
+    [Fact]
+    public void Padding_MeasureGrowsByTheInsets()
+    {
+        var plain = Group(10, Avatar.AvatarSize.Md, "AB", "CD", "EF").MeasureOverride(new Size(0, 0));
+        var g = Group(10, Avatar.AvatarSize.Md, "AB", "CD", "EF");
+        g.Padding = new Padding(6, 4, 3, 5);
+        g.BorderThickness = new Darkraise.Win32UI.Graphics.BorderThickness(2f);
+
+        var padded = g.MeasureOverride(new Size(0, 0));
+
+        Assert.Equal(plain.Width + 13, padded.Width); // 6 + 3 + 2 * 2
+        Assert.Equal(plain.Height + 13, padded.Height); // 4 + 5 + 2 * 2
+    }
+
     // ── Sizes: every disc shares the group's size from the Avatar ramp ──────────────────────────────
 
     [Fact]
