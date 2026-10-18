@@ -3,6 +3,7 @@ namespace Darkraise.Win32UI.Tests;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using Darkraise.Win32UI.Binding;
+using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Layout;
@@ -38,6 +39,81 @@ public class RangeSliderTests
         var b = new RangeSlider { Max = -10 };
         Assert.Equal(0, b.Low);
         Assert.Equal(0, b.High);
+    }
+
+    [Fact]
+    public void AnUnsetHighFollowsMaxSoALowerBoundLargerThanTheDefaultSticks()
+    {
+        var slider = new RangeSlider
+        {
+            Max = 1000,
+            Low = 250,
+            High = 750,
+        };
+
+        Assert.Equal(250, slider.Low);
+        Assert.Equal(750, slider.High);
+    }
+
+    [Fact]
+    public void RaisingMinAndMaxKeepsAnUnsetHighAtMax()
+    {
+        var slider = new RangeSlider { Min = 200, Max = 300 };
+
+        Assert.Equal(200, slider.Low);
+        Assert.Equal(300, slider.High);
+    }
+
+    [Fact]
+    public void GrowingMaxRaisesValueChangedWhenItMovesAnUnsetHigh()
+    {
+        int changed = 0;
+        var slider = new RangeSlider();
+        slider.ValueChanged += () => changed++;
+
+        slider.Max = 1000;
+
+        Assert.Equal(1000, slider.High);
+        Assert.Equal(1, changed);
+    }
+
+    [Fact]
+    public void AnExplicitHighStaysPutWhenMaxGrows()
+    {
+        var slider = new RangeSlider { High = 50 };
+
+        slider.Max = 1000;
+
+        Assert.Equal(50, slider.High);
+    }
+
+    [Fact]
+    public void AnExplicitHighEqualToTheDefaultStaysPutWhenMaxGrows()
+    {
+        var slider = new RangeSlider { High = 100 };
+
+        slider.Max = 1000;
+
+        Assert.Equal(100, slider.High);
+    }
+
+    [Fact]
+    public void TheFactorySetsBothEndsOfABandAboveTheDefaultMax()
+    {
+        var slider = View.RangeSlider(0, 1000, 250, 750);
+
+        Assert.Equal(250, slider.Low);
+        Assert.Equal(750, slider.High);
+    }
+
+    [Fact]
+    public void BindPushesTheModelBandOntoASliderWithAWiderRange()
+    {
+        var model = new RangeModel { Low = 250, High = 750 };
+        var slider = new RangeSlider { Max = 1000 }.Bind(model, m => m.Low, m => m.High);
+
+        Assert.Equal(250, slider.Low);
+        Assert.Equal(750, slider.High);
     }
 
     [Fact]

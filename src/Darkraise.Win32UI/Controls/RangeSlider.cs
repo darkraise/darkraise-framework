@@ -37,6 +37,7 @@ public sealed class RangeSlider : Control, IFrameTickable
 
     private double _low;
     private double _high = 100;
+    private bool _highFollowsMax = true;
     private double _min;
     private double _max = 100;
     private double _step = 1;
@@ -83,7 +84,10 @@ public sealed class RangeSlider : Control, IFrameTickable
         set => SetEnd(Thumb.Low, value);
     }
 
-    /// <summary>The upper end of the band; clamped to Max and to at least Low plus MinGap, and setting it never moves Low.</summary>
+    /// <summary>
+    /// The upper end of the band; clamped to Max and to at least Low plus MinGap, and setting it never moves Low.
+    /// Until it is set, it follows <see cref="Max"/>.
+    /// </summary>
     public double High
     {
         get => _high;
@@ -102,14 +106,17 @@ public sealed class RangeSlider : Control, IFrameTickable
         }
     }
 
-    /// <summary>The largest value the track represents.</summary>
+    /// <summary>The largest value the track represents; an unset <see cref="High"/> moves with it.</summary>
     public double Max
     {
         get => _max;
         set
         {
+            double previousHigh = _high;
             _max = value;
-            Normalize();
+            if (_highFollowsMax)
+                _high = value;
+            Normalize(previousHigh);
             RequestHostLayout();
         }
     }
@@ -195,8 +202,10 @@ public sealed class RangeSlider : Control, IFrameTickable
         }
     }
 
+    /// <inheritdoc />
     protected internal override bool WantsTabKey => _focus == Thumb.Low;
 
+    /// <inheritdoc />
     protected internal override bool WantsShiftTabKey => _focus == Thumb.High;
 
     private double KeyStep => _step > 0 ? _step : (_max - _min) / 100;
@@ -210,6 +219,8 @@ public sealed class RangeSlider : Control, IFrameTickable
 
     private void SetEnd(Thumb thumb, double value)
     {
+        if (thumb == Thumb.High)
+            _highFollowsMax = false;
         double next =
             thumb == Thumb.Low
                 ? Math.Clamp(Snap(value), _min, Math.Max(_min, _high - _minGap))
@@ -232,7 +243,7 @@ public sealed class RangeSlider : Control, IFrameTickable
 
     private double GetEnd(Thumb thumb) => thumb == Thumb.Low ? _low : _high;
 
-    private void Normalize()
+    private void Normalize(double? previousHigh = null)
     {
         double upper = Math.Max(_min, _max);
         double low = Math.Clamp(Snap(_low), _min, upper);
@@ -242,7 +253,7 @@ public sealed class RangeSlider : Control, IFrameTickable
             high = Math.Min(upper, low + _minGap);
             low = Math.Max(_min, high - _minGap);
         }
-        bool changed = low != _low || high != _high;
+        bool changed = low != _low || high != (previousHigh ?? _high);
         _low = low;
         _high = high;
         Invalidate();
