@@ -369,7 +369,7 @@ internal sealed partial class InputRouter
                 return;
 
             var (localX, localY) = ToLocal(target, windowX, windowY);
-            target.OnMouseUp(button, localX, localY);
+            target.DispatchMouseUp(button, localX, localY, landedOutside: hit != target);
 
             if (button == MouseButton.Left && armed is not null && hit == armed)
                 armed.OnClick();

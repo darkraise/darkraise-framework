@@ -1365,6 +1365,30 @@ public abstract partial class Control : IDisposable
 
     protected internal virtual void OnMouseUp(MouseButton button, int x, int y) { }
 
+    /// <summary>
+    /// True only while <see cref="OnMouseUp"/> runs for a release the router hands this control although the pointer
+    /// is over another control (the press armed this control, or it holds capture). A right-click handler raises only
+    /// when this is false; left clicks are already filtered by the router.
+    /// </summary>
+    protected bool ReleaseLandedOutside { get; private set; }
+
+    internal void DispatchMouseUp(MouseButton button, int x, int y, bool landedOutside)
+    {
+        ReleaseLandedOutside = landedOutside;
+        try
+        {
+            OnMouseUp(button, x, y);
+        }
+        finally
+        {
+            ReleaseLandedOutside = false;
+        }
+    }
+
+    /// <summary>Test seam: runs <see cref="OnMouseUp"/> as the router would for a release that landed inside or outside.</summary>
+    protected void MouseUpForTest(MouseButton button, int x, int y, bool landedOutside) =>
+        DispatchMouseUp(button, x, y, landedOutside);
+
     /// <summary>Double-click on this control; fired in addition to a plain <see cref="OnMouseDown"/>. FX-04.</summary>
     protected internal virtual void OnMouseDoubleClick(MouseButton button, int x, int y) { }
 
