@@ -196,6 +196,16 @@ public sealed class FilterChip : Control, IFrameTickable
     /// <summary>Raised when the remove glyph is clicked or Delete/Backspace is pressed on a removable chip.</summary>
     public event Action? RemoveRequested;
 
+    /// <summary>Raised after <see cref="Control.Enabled"/> changes, so a single-selection group can move its tab stop.</summary>
+    internal event Action? EnabledChanged;
+
+    /// <inheritdoc />
+    protected override void OnEnabledChanged()
+    {
+        base.OnEnabledChanged();
+        EnabledChanged?.Invoke();
+    }
+
     /// <inheritdoc />
     protected override bool ActivatesOnEnter => true;
 

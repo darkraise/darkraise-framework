@@ -61,6 +61,25 @@ public class FilterChipGroupTests
     }
 
     [Fact]
+    public void DisablingTheTabStopChip_MovesTheStopToTheFirstEnabledChip_AndEnablingItMovesItBack()
+    {
+        var (_, a, b, c) = Choice();
+
+        a.Enabled = false;
+
+        Assert.False(a.Focusable);
+        Assert.True(b.Focusable);
+        Assert.False(c.Focusable);
+        Assert.True(a.IsSelected); // disabling moves the tab stop, not the selection
+
+        a.Enabled = true;
+
+        Assert.True(a.Focusable);
+        Assert.False(b.Focusable);
+        Assert.False(c.Focusable);
+    }
+
+    [Fact]
     public void ArrowsMoveSelectionAndFocusTogether()
     {
         var (group, a, b, _) = Choice();
