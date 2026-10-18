@@ -154,6 +154,60 @@ public sealed class GitStagingTests : IDisposable
     }
 
     [Fact]
+    public async Task Discarding_an_intent_to_add_file_paired_with_a_deleted_file_never_empties_it()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        const string committed = "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten\n";
+        const string edited = "one\ntwo\nthree\nfour\nFIVE EDITED\nsix\nseven\neight\nnine\nten\n";
+        await _environment.CommitFileAsync(repository, "old.txt", committed, "base");
+        File.Delete(Path.Combine(repository, "old.txt"));
+        await WriteAsync(repository, "new.txt", edited);
+        await _environment.GitAsync(repository, "add", "-N", "new.txt");
+        var layout = await LayoutAsync(repository);
+        var before = (await StatusAsync(layout))["new.txt"];
+
+        var kept = await GitStaging.DiscardAsync(_environment.Runner, layout, ["new.txt"], includeUntracked: false);
+        var keptContent = await File.ReadAllTextAsync(Path.Combine(repository, "new.txt"));
+        var restoredContent = await File.ReadAllTextAsync(Path.Combine(repository, "old.txt"));
+        var deleted = await GitStaging.DiscardAsync(_environment.Runner, layout, ["new.txt"], includeUntracked: true);
+
+        Assert.Equal((FileState.None, FileState.Renamed, "old.txt"), (before.Index, before.WorkTree, before.OriginalPath));
+        Assert.True(kept.Success, kept.Run.StandardError);
+        Assert.Equal(edited, keptContent);
+        Assert.Equal(committed, restoredContent);
+        Assert.DoesNotContain(":(literal)new.txt", kept.Run.Arguments);
+        Assert.True(deleted.Success, deleted.Run.StandardError);
+        Assert.False(File.Exists(Path.Combine(repository, "new.txt")));
+        var status = await StatusAsync(layout);
+        Assert.False(status.ContainsKey("new.txt"));
+        Assert.False(status.ContainsKey("old.txt"));
+    }
+
+    [Fact]
+    public async Task Discarding_a_deleted_intent_to_add_file_does_not_recreate_it()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "base.txt", "base\n", "base");
+        await WriteAsync(repository, "ita.txt", "intent to add\n");
+        await _environment.GitAsync(repository, "add", "-N", "ita.txt");
+        File.Delete(Path.Combine(repository, "ita.txt"));
+        var layout = await LayoutAsync(repository);
+        var before = (await StatusAsync(layout))["ita.txt"];
+
+        var kept = await GitStaging.DiscardAsync(_environment.Runner, layout, ["ita.txt"], includeUntracked: false);
+        var existsAfterKept = File.Exists(Path.Combine(repository, "ita.txt"));
+        var deleted = await GitStaging.DiscardAsync(_environment.Runner, layout, ["ita.txt"], includeUntracked: true);
+
+        Assert.Equal((FileState.None, FileState.Deleted), (before.Index, before.WorkTree));
+        Assert.True(kept.Success, kept.Run.StandardError);
+        Assert.False(existsAfterKept);
+        Assert.Empty(kept.Run.Arguments);
+        Assert.True(deleted.Success, deleted.Run.StandardError);
+        Assert.False(File.Exists(Path.Combine(repository, "ita.txt")));
+        Assert.False((await StatusAsync(layout)).ContainsKey("ita.txt"));
+    }
+
+    [Fact]
     public async Task Discarding_more_untracked_files_than_fit_inline_deletes_them_all()
     {
         var repository = await _environment.InitRepositoryAsync("repo");

@@ -27,9 +27,11 @@ public static class GitStaging
     ) => RunWithPathsAsync(runner, layout, ["reset", "-q"], paths, cancellationToken);
 
     // Discards work-tree changes, keeping staged ones. Untracked and intent-to-add files are deleted only with
-    // includeUntracked: git restore would empty an intent-to-add file rather than remove it. Conflicted paths and
-    // paths without changes are left alone. When nothing needed discarding, Run is a synthetic success with no
-    // arguments.
+    // includeUntracked: git restore would empty an intent-to-add file rather than remove it, so no intent-to-add
+    // path ever reaches restore. Intent-to-add is recognised from the status shape (a work-tree add, or a
+    // work-tree rename or copy, which only intent-to-add pairing produces) or, for a work-tree deletion, from the
+    // path's absence in HEAD. Conflicted paths and paths without changes are left alone. When nothing needed
+    // discarding, Run is a synthetic success with no arguments.
     public static async Task<GitOperationResult> DiscardAsync(
         GitRunner runner,
         RepositoryLayout layout,
@@ -46,10 +48,16 @@ public static class GitStaging
         var entries = new Dictionary<string, StatusEntry>(StringComparer.Ordinal);
         foreach (var entry in status.Entries)
             entries[entry.Path] = entry;
+        foreach (var entry in status.Entries)
+        {
+            if (IsWorkTreePairing(entry))
+                entries[entry.OriginalPath!] = entry;
+        }
 
         var tracked = new List<string>();
         var intentToAdd = new List<string>();
         var newFiles = new List<string>();
+        var deletedCandidates = new List<string>();
         foreach (var path in paths.Distinct(StringComparer.Ordinal))
         {
             if (!entries.TryGetValue(path, out var entry) || entry.IsConflicted)
@@ -57,15 +65,42 @@ public static class GitStaging
             if (entry.IsUntracked)
             {
                 newFiles.Add(path);
+                continue;
             }
-            else if (entry is { Index: FileState.None, WorkTree: FileState.Added })
+            if (IsWorkTreePairing(entry))
+            {
+                // Restoring the paired deletion brings back the HEAD file, which cannot lose data.
+                if (!tracked.Contains(entry.OriginalPath!, StringComparer.Ordinal))
+                    tracked.Add(entry.OriginalPath!);
+                if (path == entry.OriginalPath)
+                    continue;
+            }
+
+            if (entry.Index == FileState.None && (entry.WorkTree & WorkTreeIntentToAdd) != FileState.None)
             {
                 intentToAdd.Add(path);
                 newFiles.Add(path);
             }
+            else if (entry is { Index: FileState.None, WorkTree: FileState.Deleted })
+            {
+                deletedCandidates.Add(path);
+            }
             else if (entry.WorkTree != FileState.None)
             {
                 tracked.Add(path);
+            }
+        }
+
+        if (deletedCandidates.Count > 0)
+        {
+            var notInHead = await PathsNotInHeadAsync(runner, layout, cancellationToken).ConfigureAwait(false);
+            foreach (var path in deletedCandidates)
+            {
+                // A deleted intent-to-add file is already gone, so it is unindexed but never passed to clean.
+                if (notInHead is null || notInHead.Contains(path))
+                    intentToAdd.Add(path);
+                else
+                    tracked.Add(path);
             }
         }
 
@@ -78,7 +113,7 @@ public static class GitStaging
                 return last;
         }
 
-        if (includeUntracked && newFiles.Count > 0)
+        if (includeUntracked)
         {
             if (intentToAdd.Count > 0)
             {
@@ -99,6 +134,50 @@ public static class GitStaging
         }
 
         return last ?? new GitOperationResult(new GitRunResult([], 0, [], "", TimeSpan.Zero), GitErrorKind.None);
+    }
+
+    private const FileState WorkTreeIntentToAdd = FileState.Added | FileState.Renamed | FileState.Copied;
+
+    // git status pairs an intent-to-add file with a deleted tracked file into a work-tree rename (or copy).
+    private static bool IsWorkTreePairing(StatusEntry entry) =>
+        entry is { IsConflicted: false, IsUntracked: false, Index: FileState.None, OriginalPath: not null }
+        && (entry.WorkTree & (FileState.Renamed | FileState.Copied)) != FileState.None;
+
+    // The paths the index has and HEAD does not, intent-to-add ones included; null when HEAD is unborn.
+    private static async Task<HashSet<string>?> PathsNotInHeadAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        CancellationToken cancellationToken
+    )
+    {
+        var head = await runner
+            .RunAsync(
+                new GitInvocation(layout.CommandDirectory, ["rev-parse", "-q", "--verify", "HEAD^{commit}"]),
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+        if (head.ExitCode == 1)
+            return null;
+        if (!head.Success)
+            throw new GitCommandException(head);
+
+        string[] arguments =
+        [
+            "diff-index",
+            "--cached",
+            "--ita-visible-in-index",
+            "--no-renames",
+            "--diff-filter=A",
+            "--name-only",
+            "-z",
+            "HEAD",
+        ];
+        var added = await runner
+            .RunAsync(new GitInvocation(layout.CommandDirectory, arguments), cancellationToken)
+            .ConfigureAwait(false);
+        if (!added.Success)
+            throw new GitCommandException(added);
+        return new HashSet<string>(added.OutputText.Split('\0', StringSplitOptions.RemoveEmptyEntries), StringComparer.Ordinal);
     }
 
     // The patch comes from PartialPatchBuilder for the same mode and is fed on stdin from the work-tree root.
