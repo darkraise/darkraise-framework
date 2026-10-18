@@ -213,4 +213,57 @@ public class CommandPaletteTests
 
         Assert.True(source.Token.IsCancellationRequested);
     }
+
+    private static Host OpenScrolledWithStatus()
+    {
+        var window = new Window { IsVisualNode = true };
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+        var source = new StaticSource(Items(Enumerable.Range(0, 40).Select(i => $"Item {i:00}").ToArray()));
+        var palette = new CommandPalette { PostToUi = action => action(), MaxResults = 30 };
+        palette.Sources.Add(source);
+        palette.Open(window);
+        palette.OverlayForTest!.ArrangeOverride(new Rectangle(0, 0, 1000, 700));
+        var host = new Host(palette, window, router, source);
+        host.Overlay.Search.KeyInterceptor!(VirtualKeys.Up);
+        return host;
+    }
+
+    [Fact]
+    public void TheStatusBandIsNotARowWhenScrolled()
+    {
+        var host = OpenScrolledWithStatus();
+        var list = host.Overlay.List;
+
+        Assert.Equal("30 of 40", list.StatusForTest);
+        Assert.True(list.StatusHeightForTest > 0);
+        Assert.Equal(-1, list.RowAtForTest(0));
+        Assert.Equal(-1, list.RowAtForTest(list.StatusHeightForTest - 1));
+        Assert.True(list.RowAtForTest(list.StatusHeightForTest + 1) >= 0);
+    }
+
+    [Fact]
+    public void PressingTheStatusBandWhenScrolledInvokesNothing()
+    {
+        var host = OpenScrolledWithStatus();
+        int invoked = 0;
+        host.Palette.ItemInvoked += _ => invoked++;
+
+        host.Overlay.List.OnMouseUp(MouseButton.Left, 10, 2);
+
+        Assert.Equal(0, invoked);
+        Assert.True(host.Palette.IsOpen);
+    }
+
+    [Fact]
+    public void RowsArePaintedUnderAClipBelowTheStatusBand()
+    {
+        var host = OpenScrolledWithStatus();
+        var list = host.Overlay.List;
+        var ctx = new RecordingDrawingContext();
+
+        list.OnPaintContent(ctx, new Rectangle(0, 0, list.Width, list.Height));
+
+        Assert.Contains(ctx.Clips, c => c.Y == list.StatusHeightForTest);
+    }
 }

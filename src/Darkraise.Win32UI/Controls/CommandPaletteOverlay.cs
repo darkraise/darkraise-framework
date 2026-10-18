@@ -201,6 +201,8 @@ internal sealed class CommandPaletteList : Control
 
     private int RowAt(int y)
     {
+        if (y < StatusHeight)
+            return -1;
         int at = y + _scrollY;
         for (int i = 0; i < _rows.Count; i++)
         {
@@ -260,6 +262,7 @@ internal sealed class CommandPaletteList : Control
                 trim: true
             );
 
+        ctx.SetClip(0, StatusHeight, Width, Height - StatusHeight);
         for (int i = 0; i < _rows.Count; i++)
         {
             int y = TopOf(i) - _scrollY;
@@ -367,4 +370,8 @@ internal sealed class CommandPaletteList : Control
     internal int HighlightedIndexForTest => _highlight;
 
     internal int VisibleRowCountForTest => VisibleRowCount;
+
+    internal int StatusHeightForTest => StatusHeight;
+
+    internal int RowAtForTest(int y) => RowAt(y);
 }
