@@ -909,6 +909,36 @@ internal static class TextInputDemos
             )
         );
 
+        stack.Add(
+            Section(
+                "Padding",
+                """
+                new Textarea
+                {
+                    Width = 320,
+                    Height = 120,
+                    Padding = new Padding(16, 12, 16, 12),
+                    Resize = TextareaResize.Vertical,
+                    Text = "Padding insets the text, the caret, the wrap width and the grip.",
+                }
+                """,
+                WrapRow(
+                    LabelOver(
+                        "Padding 16 x 12",
+                        new Textarea
+                        {
+                            Width = 320,
+                            Height = 120,
+                            Padding = new Padding(16, 12, 16, 12),
+                            Resize = TextareaResize.Vertical,
+                            Text =
+                                "Padding insets the text, the caret, the wrap width and the grip. Type past the end of this line: the wrap stays inside the padded box.",
+                        }
+                    )
+                )
+            )
+        );
+
         stack.Add(Section("Submit (Ctrl+Enter)", SubmitDemoCode, BuildSubmitDemo()));
 
         stack.Add(

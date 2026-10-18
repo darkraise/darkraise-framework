@@ -2,6 +2,7 @@ namespace Darkraise.Win32UI.Tests;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 using Xunit;
@@ -218,5 +219,49 @@ public class TextareaTests
         );
 
         Assert.Empty(ctx.Texts);
+    }
+
+    // ── Padding: the content box drives hit-testing and measure (spec 5.2) ──
+
+    [Fact]
+    public void Padding_grows_the_measure()
+    {
+        var plain = Make().MeasureOverride(new Size(400, 1000));
+        var padded = new Textarea { LineHeightOverrideForTest = Lh, Padding = new Padding(10, 6, 14, 8) }.MeasureOverride(
+            new Size(400, 1000)
+        );
+
+        Assert.Equal((24, 14), (padded.Width - plain.Width, padded.Height - plain.Height));
+    }
+
+    [Fact]
+    public void Resize_grip_press_lands_on_the_painted_grip_with_padding()
+    {
+        var spy = new RelayoutSpyHost { IsVisualNode = false };
+        var ta = new Textarea
+        {
+            LineHeightOverrideForTest = Lh,
+            Width = 200,
+            Height = 120,
+            Resize = TextareaResize.Vertical,
+            Padding = new Padding(0, 0, 24, 24),
+        };
+        spy.Add(ta);
+        ta.IsVisualNode = true;
+        ta.CursorScreenYForTests = 500;
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(ta, ctx, ta.Width, ta.Height);
+        var grip = ctx.Rects.Where(r => r.Op == "DrawLine" && r.Thickness == 1.5f).ToList();
+        Assert.Equal(3, grip.Count);
+        int right = (int)grip.Max(r => r.X + r.W);
+        int bottom = (int)grip.Max(r => r.Y + r.H);
+
+        ta.OnMouseDown(MouseButton.Left, right - 2, bottom - 2);
+        ta.CursorScreenYForTests = 540;
+        ta.OnMouseMove(right - 2, bottom + 38);
+        ta.OnMouseUp(MouseButton.Left, right - 2, bottom + 38);
+
+        Assert.Equal(160, ta.Height);
     }
 }
