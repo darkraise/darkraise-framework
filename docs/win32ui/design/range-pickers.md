@@ -111,7 +111,7 @@ options) or `ComboBox`.
 
 ## RangeSlider
 
-_Status: proposed — spec-complete, not yet implemented. Shares the Slider track/thumb machinery._
+_Status: shipped (`RangeSlider`, `View.RangeSlider`). Shares the Slider rail, thumb and bubble painting (`SliderPainter`)._
 
 ### Purpose & when to use
 
@@ -125,7 +125,7 @@ the track with two `NumberInput`s, or use the inputs alone).
 
 - **Hit box** — the whole row, `Cell` (32px) tall horizontal (`Cell` wide vertical), same as `Slider`. Unlike Slider a
   track click does *not* jump a thumb to the point — it would be ambiguous which end moves; instead pointer-down grabs
-  the **nearer** thumb and begins its drag.
+  the **nearer** thumb, which eases to the press point over 150ms and then follows the drag.
 - **Rail** — a 4px (`SpacingXs`) `SurfaceSunken` pill, inset half a thumb from each end so neither thumb overhangs.
 - **Range band** — `Primary.Base` fill drawn *only between the two thumb centers*, not from the minimum end. Both ends
   are squared because a thumb covers each seam. Outside the band, the `[Min..low]` and `[high..Max]` rail segments show
@@ -157,7 +157,7 @@ the track with two `NumberInput`s, or use the inputs alone).
 | Focus-visible | Per-thumb: 1px `BorderFocus` + 3px 25%-alpha halo around the **focused thumb only**. The low and high thumbs are two tab stops; mouse focus shows nothing. |
 | Selected / checked | Not applicable — the band extent *is* the selection. |
 | Disabled | Band, thumbs, and ticks at 45% opacity; strokes drop to `BorderSubtle`; rail stays `SurfaceSunken`; cursor default. |
-| Invalid | Band and thumbs switch to `Destructive.Base` with a 12px message below; rare (a range is usually valid) — use for a `MinGap` or bound violation surfaced by a paired field. |
+| Invalid | Not shipped — a paired field owns validation. |
 | Busy | Not applicable — range changes are synchronous. |
 
 ### Motion
@@ -167,7 +167,7 @@ the track with two `NumberInput`s, or use the inputs alone).
 - Thumbs never swap identity when they meet: at contact the pushed thumb stops, and the band re-anchors continuously so
   its fill can never invert. Releasing and re-grabbing picks the thumb by proximity.
 - The merged/split tooltip crossfades 90ms as the thumbs approach or separate.
-- Programmatic changes tween the moved end(s) over 150ms; reduced motion applies them instantly (the tooltip still shows).
+- Programmatic changes apply at once.
 
 ### Content & copy
 
@@ -201,8 +201,13 @@ the track with two `NumberInput`s, or use the inputs alone).
   touching pair.
 - Pixel-snap the rail's axis so the 4px band doesn't straddle half-pixels; invalidate only the union of the moved thumb
   and the changed band segment during a drag, never the whole row.
-- The merged tooltip is a single overlay window repositioned to the band midpoint; dismiss it on capture loss, not just
-  mouse-up.
+- The merged tooltip is painted inside the control at the band midpoint, like Slider's value bubble; it hides on capture loss, not just mouse-up.
+
+### Departures from this spec
+
+- Hover is not faded: the hovered thumb switches to `Primary.Hover` at once instead of easing 90ms in and 140ms out.
+- Disabled is not painted by the control: it carries no 45% opacity or `BorderSubtle` stroke recipe of its own. The disabled slider in the demo renders dimmed by the framework's general disabled treatment.
+- `ShowTicks` draws detent dots only when `Step` is positive and the range holds at most 60 steps.
 
 ## AngleSlider
 

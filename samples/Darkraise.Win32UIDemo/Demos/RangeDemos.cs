@@ -18,6 +18,11 @@ internal static class RangeDemos
             () => Page("Slider", "Continuous range input with stepped values and thumb shapes.", BuildSlider())
         );
         yield return new Entry(
+            "RangeSlider",
+            IconKind.SlidersHorizontal,
+            () => Page("RangeSlider", "Two thumbs selecting a low–high band on one track.", BuildRangeSlider())
+        );
+        yield return new Entry(
             "AngleSlider",
             IconKind.Compass,
             () =>
@@ -663,6 +668,123 @@ internal static class RangeDemos
         );
         card.Add(field);
         return card;
+    }
+
+    private static Control BuildRangeSlider()
+    {
+        static Control WithReadout(RangeSlider slider, string unit)
+        {
+            var readout = new Label { TextColor = ThemeColor.Muted };
+            void Update() => readout.Text = $"{unit}{slider.Low:0} – {unit}{slider.High:0}";
+            slider.ValueChanged += Update;
+            Update();
+            var row = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
+            row.Add(slider);
+            row.Add(readout);
+            return row;
+        }
+
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
+        stack.Add(
+            Section(
+                "Default, with a readout",
+                """
+                new RangeSlider { Min = 0, Max = 200, Low = 40, High = 120, Width = 320 }
+                """,
+                WithReadout(
+                    new RangeSlider
+                    {
+                        Min = 0,
+                        Max = 200,
+                        Low = 40,
+                        High = 120,
+                        Width = 320,
+                    },
+                    "$"
+                )
+            )
+        );
+        stack.Add(
+            Section(
+                "Value tooltips (they merge when the thumbs meet)",
+                """
+                new RangeSlider { Low = 45, High = 55, ShowValueTooltip = true, Width = 320 }
+                """,
+                new RangeSlider
+                {
+                    Low = 45,
+                    High = 55,
+                    ShowValueTooltip = true,
+                    Width = 320,
+                }
+            )
+        );
+        stack.Add(
+            Section(
+                "Stepped, with ticks",
+                """
+                new RangeSlider { Step = 10, Low = 20, High = 70, ShowTicks = true, Size = RangeSliderSize.Lg, Width = 320 }
+                """,
+                new RangeSlider
+                {
+                    Step = 10,
+                    Low = 20,
+                    High = 70,
+                    ShowTicks = true,
+                    Size = RangeSliderSize.Lg,
+                    Width = 320,
+                }
+            )
+        );
+        stack.Add(
+            Section(
+                "Minimum gap",
+                """
+                new RangeSlider { Low = 30, High = 50, MinGap = 20, Width = 320 }
+                """,
+                new RangeSlider
+                {
+                    Low = 30,
+                    High = 50,
+                    MinGap = 20,
+                    Width = 320,
+                }
+            )
+        );
+        stack.Add(
+            Section(
+                "Small, vertical and disabled",
+                """
+                new RangeSlider { Size = RangeSliderSize.Sm, Width = 200 }
+                new RangeSlider { Orientation = Orientation.Vertical, Height = 160 }
+                new RangeSlider { Enabled = false, Width = 200 }
+                """,
+                Row(
+                    new RangeSlider
+                    {
+                        Size = RangeSliderSize.Sm,
+                        Low = 25,
+                        High = 75,
+                        Width = 200,
+                    },
+                    new RangeSlider
+                    {
+                        Orientation = Orientation.Vertical,
+                        Low = 20,
+                        High = 60,
+                        Height = 160,
+                    },
+                    new RangeSlider
+                    {
+                        Enabled = false,
+                        Low = 25,
+                        High = 75,
+                        Width = 200,
+                    }
+                )
+            )
+        );
+        return stack;
     }
 
     private static Control BuildAngleSlider()
