@@ -1,0 +1,68 @@
+namespace Darkraise.Win32UI.Tests;
+
+using System;
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Theming;
+using Xunit;
+
+/// <summary>
+/// XP-141: a popup still open when its window is destroyed must go with it, at once. A MenuPopup is an unowned
+/// WS_POPUP, so the OS does not take it down with the window, and its leave animation runs on a WM_TIMER that never
+/// fires once the last window's WM_DESTROY has ended the message loop. Everything here is HWND-free: the popups are
+/// opened through their test seams and closed through <see cref="IDismissibleOverlay.CloseNow"/>.
+/// </summary>
+[Collection("ThemeManager")]
+public class OverlayCloseNowTests
+{
+    public OverlayCloseNowTests() => ThemeManager.Initialize();
+
+    private const int VkEscape = 0x1B;
+
+    private static Window NewWindow() => new() { Width = 800, Height = 600 };
+
+    private static InputRouter Wire(Window window)
+    {
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+        return router;
+    }
+
+    private static MenuItem Leaf(string text) => new() { Text = text };
+
+    // ── MenuPopup ──
+
+    [Fact]
+    public void MenuPopup_CloseNow_DisposesTheWholeChain_WithoutDismissingThroughItsHost()
+    {
+        int dismissals = 0;
+        var root = new MenuPopup([Leaf("one")], () => dismissals++);
+        var sub = new MenuPopup([Leaf("two")], onDismiss: null);
+        var subSub = new MenuPopup([Leaf("three")], onDismiss: null);
+        root.AttachSubmenuForTest(sub);
+        sub.AttachSubmenuForTest(subSub);
+
+        ((IDismissibleOverlay)root).CloseNow();
+
+        Assert.True(root.IsDisposed);
+        Assert.True(sub.IsDisposed);
+        Assert.True(subSub.IsDisposed);
+        Assert.Null(root.SubPopupForTest);
+        Assert.Equal(0, dismissals);
+    }
+
+    [Fact]
+    public void MenuPopup_CloseNow_LeavesTheRouterBeingDisposedAlone()
+    {
+        var window = NewWindow();
+        var router = Wire(window);
+        var root = new MenuPopup([Leaf("one")], onDismiss: null) { OwnerWindow = window };
+        root.RunShowSequenceForTest();
+        Assert.True(router.TopmostOverlayIsMenu); // precondition: the open chain is on the window's Esc stack
+
+        ((IDismissibleOverlay)root).CloseNow();
+
+        Assert.True(root.IsDisposed);
+        Assert.True(router.TopmostOverlayIsMenu); // the window empties its own stack; the popup never reaches into it
+    }
+}

@@ -18,4 +18,12 @@ internal interface IDismissibleOverlay
     /// — a submenu-only close, or a trigger that isn't a valid focus target.
     /// </summary>
     Control? DismissForEscape();
+
+    /// <summary>
+    /// Close at once, with no leave animation, because the owner window is being destroyed: when this returns the
+    /// overlay holds no window, render target or capture registration. The window walks a snapshot of its overlay
+    /// stack and empties it, so an implementation may pop itself but must rely on nothing else the router does. The
+    /// default does nothing, for an overlay with no window of its own.
+    /// </summary>
+    void CloseNow() { }
 }

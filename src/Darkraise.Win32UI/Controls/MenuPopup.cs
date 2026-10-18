@@ -1012,6 +1012,24 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
         return Trigger;
     }
 
+    /// <summary>
+    /// The owner window is being destroyed, so the chain goes now, deepest submenu first. Not through
+    /// <see cref="Dismiss"/> or <see cref="CloseAll"/>: the host callback and the router pop would reach into a window
+    /// mid-teardown, and the leave animation runs on a WM_TIMER that never fires once the last window's WM_DESTROY has
+    /// ended the message loop. <see cref="Teardown"/> runs before <see cref="Control.Dispose"/> because
+    /// <see cref="OnDisposing"/> skips it without a live window, and the arbiter and surface registrations must go
+    /// either way.
+    /// </summary>
+    void IDismissibleOverlay.CloseNow()
+    {
+        var sub = _subPopup;
+        _subPopup = null;
+        if (sub is not null)
+            ((IDismissibleOverlay)sub).CloseNow();
+        Teardown();
+        Dispose();
+    }
+
     // ── Test seams ──
 
     /// <summary>Wire <paramref name="sub"/> as this popup's open submenu without driving real mouse hover.</summary>
