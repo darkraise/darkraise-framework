@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Tests;
+﻿namespace Darkraise.Win32UI.Tests;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
@@ -205,6 +205,25 @@ public class NodeGraphReconnectOptionsTests
     }
 
     private static (int X, int Y) Screen(GraphPoint p) => ((int)MathF.Round(p.X), (int)MathF.Round(p.Y));
+
+    [Fact]
+    public void APressAndReleaseInPlaceOnAGripRepointsNothing()
+    {
+        var graph = GripDots();
+        graph.Options.Interaction.ReconnectDropRadius = 12f;
+        var neighbour = Dot("f", 185f, acceptsReconnect: true);
+        neighbour.Y = 10f;
+        graph.Nodes.Add(neighbour);
+        bool reconnecting = false;
+        graph.EdgeReconnecting += (_, _) => reconnecting = true;
+        var (x, y) = Screen(graph.ReconnectGrips(Edge(graph))!.Value.Target);
+
+        graph.OnMouseDownForTests(MouseButton.Left, x, y);
+        graph.OnMouseUp(MouseButton.Left, x, y);
+
+        Assert.Equal("b", Edge(graph).TargetId);
+        Assert.False(reconnecting);
+    }
 
     [Fact]
     public void GripsSitTheOffsetAlongThePath()
