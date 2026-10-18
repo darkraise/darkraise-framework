@@ -201,6 +201,9 @@ public partial class NodeGraph
         _connectionPinnedRole = atEnd ? HandleKind.Source : HandleKind.Target;
         _connectionSnap = null;
         _connectionFreeEnd = ScreenToGraph(screenX, screenY);
+        _pressX = screenX;
+        _pressY = screenY;
+        _connectionMoved = false;
         _mode = InteractionMode.Reconnecting;
 
         // Mirrors BeginConnection: OnMouseUp's button guard must see the button that actually
@@ -218,13 +221,15 @@ public partial class NodeGraph
         var pinnedHandle = _connectionSourceHandle;
         var snap = _connectionSnap;
         var role = _connectionPinnedRole;
+        var moved = _connectionMoved;
         _reconnectingEdge = null;
         ResetConnectionState();
 
         if (edge is null || pinnedNode is null || pinnedHandle is null)
             return;
 
-        if (snap is null)
+        // A press and release in place is a click on the grip: the drop reach could otherwise snap to a neighbouring port.
+        if (snap is null || !moved)
         {
             ApplyConnection(edge, original);
             return;
