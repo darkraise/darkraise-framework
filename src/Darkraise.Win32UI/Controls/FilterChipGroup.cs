@@ -62,6 +62,7 @@ public sealed class FilterChipGroup : Panel
         Action handler = () => OnChipSelectedChanged(chip);
         _handlers[chip] = handler;
         chip.SelectedChanged += handler;
+        chip.EnabledChanged += UpdateTabStops;
         chip.BeginEnter();
         if (_singleSelection && chip.IsSelected)
             KeepOnly(chip);
@@ -92,6 +93,7 @@ public sealed class FilterChipGroup : Panel
         bool hadFocus = router is not null && ReferenceEquals(router.FocusedControl, chip);
         if (_handlers.Remove(chip, out var handler))
             chip.SelectedChanged -= handler;
+        chip.EnabledChanged -= UpdateTabStops;
         _chips.RemoveAt(index);
         chip.Focusable = false;
         chip.IsHitTestVisible = false;
@@ -157,7 +159,7 @@ public sealed class FilterChipGroup : Panel
                 chip.Focusable = true;
             return;
         }
-        var stop = SelectedChip ?? _chips.FirstOrDefault(chip => chip.Enabled);
+        var stop = SelectedChip is { Enabled: true } selected ? selected : _chips.FirstOrDefault(chip => chip.Enabled);
         foreach (var chip in _chips)
             chip.Focusable = ReferenceEquals(chip, stop);
     }
