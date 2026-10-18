@@ -36,6 +36,13 @@ public partial class NodeGraph
 
     public event EventHandler<GraphConnectionEventArgs>? ConnectionCreated;
 
+    /// <summary>
+    /// A drag-to-connect from a source end was released where no handle or node takes it, such as empty canvas.
+    /// Raised after the gesture has ended, so a handler can open a picker at the drop point and add the node and the
+    /// edge itself. A drag pinned at a target end, a drop a target refuses, and Escape raise nothing.
+    /// </summary>
+    public event EventHandler<GraphConnectionDroppedEventArgs>? ConnectionDropped;
+
     internal bool IsConnecting => _mode == InteractionMode.Connecting;
 
     internal bool IsConnectingForTests => IsConnecting;
@@ -294,10 +301,20 @@ public partial class NodeGraph
         var sourceHandle = _connectionSourceHandle;
         var snap = _connectionSnap;
         var role = _connectionPinnedRole;
+        var freeEnd = _connectionFreeEnd;
         ResetConnectionState();
 
-        if (source is null || sourceHandle is null || snap is null)
+        if (source is null || sourceHandle is null)
             return;
+
+        if (snap is null)
+        {
+            // A source end dropped on nothing reads as "wire this to something new"; a target end has no node to
+            // wire from.
+            if (role == HandleKind.Source && TryResolveDroppedHandle(source, sourceHandle, freeEnd, out var handleId))
+                ConnectionDropped?.Invoke(this, new GraphConnectionDroppedEventArgs(source, handleId, freeEnd));
+            return;
+        }
 
         // Abandon outright when the pinned end has no real handle to resolve to — a dead edge is
         // worse than no edge.
@@ -322,6 +339,24 @@ public partial class NodeGraph
         };
         Edges.Add(edge);
         ConnectionCreated?.Invoke(this, new GraphConnectionEventArgs(connection) { Edge = edge });
+    }
+
+    /// <summary>
+    /// The handle id an edge from this source end would record, resolved the way a real drop resolves it. False when a
+    /// body-started end of a fixed node has no source handle to resolve to, the case a real drop abandons.
+    /// </summary>
+    private bool TryResolveDroppedHandle(GraphNode node, GraphHandle handle, GraphPoint dropPoint, out string? handleId)
+    {
+        handleId = null;
+        if (node.EdgeAttachment == EdgeAttachment.Perimeter)
+            return true;
+        if (!IsSyntheticPerimeterHandle(handle))
+        {
+            handleId = handle.Id;
+            return true;
+        }
+        handleId = NearestHandleToward(node, dropPoint, HandleKind.Source)?.Id;
+        return handleId is not null;
     }
 
     private void CancelConnection() => ResetConnectionState();
