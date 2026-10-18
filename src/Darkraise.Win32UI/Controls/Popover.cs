@@ -896,6 +896,20 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
         return _target;
     }
 
+    /// <summary>
+    /// The owner window is being destroyed: close without the leave animation, as <see cref="OnDisposing"/> does.
+    /// Not <see cref="Close"/>: on a live window that hands the teardown to the leave animation's WM_TIMER, which never
+    /// fires once the message loop has ended. The router pop inside <see cref="LogicalClose"/> is safe, because the
+    /// window walks a snapshot of its overlay stack.
+    /// </summary>
+    void IDismissibleOverlay.CloseNow()
+    {
+        if (_isOpen)
+            LogicalClose();
+        if (_leaving || Handle != IntPtr.Zero || _d2dManager is not null)
+            Teardown();
+    }
+
     // Forward in-menu navigation keys/chars to the content only when it is a menu target
     // (DropdownMenu's MenuItemsView). A generic popover hosting a form returns false, so the
     // router lets those keys bubble to the focused control (or its native EDIT) untouched.
