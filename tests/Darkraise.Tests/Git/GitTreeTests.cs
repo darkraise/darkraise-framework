@@ -1,0 +1,127 @@
+using Darkraise.Git.Execution;
+using Darkraise.Git.Layout;
+using Darkraise.Git.Trees;
+
+namespace Darkraise.Tests.Git;
+
+public sealed class GitTreeTests : IDisposable
+{
+    private readonly GitTestEnvironment _environment = new();
+
+    private async Task<RepositoryLayout> LayoutAsync(string path)
+    {
+        var result = await RepositoryLocator.OpenAsync(_environment.Runner, path);
+        Assert.True(result.Success, result.Message);
+        return result.Layout;
+    }
+
+    private async Task<string> BuildTreeAsync()
+    {
+        var library = await _environment.InitRepositoryAsync("library");
+        await _environment.CommitFileAsync(library, "lib.txt", "lib", "library");
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "a.txt", "12345", "a");
+        await _environment.CommitFileAsync(repository, "dir a/one.txt", "1", "one");
+        await _environment.CommitFileAsync(repository, "dir a/inner/two.txt", "22", "two");
+        await _environment.CommitFileAsync(repository, "tài liệu/ghi chú.md", "xin chào", "vi");
+        await _environment.GitAsync(repository, "submodule", "add", "-q", library, "mod");
+        await _environment.GitAsync(repository, "commit", "-q", "-m", "submodule");
+        return repository;
+    }
+
+    [Fact]
+    public async Task The_root_lists_blobs_trees_and_submodules()
+    {
+        var repository = await BuildTreeAsync();
+        var layout = await LayoutAsync(repository);
+
+        var entries = await GitTree.ListAsync(_environment.Runner, layout, "HEAD");
+
+        Assert.Equal(new[] { ".gitmodules", "a.txt", "dir a", "mod", "tài liệu" }, entries.Select(entry => entry.Path));
+        var file = entries[1];
+        Assert.Equal(("100644", GitObjectKind.Blob, 5L), (file.Mode, file.Kind, file.Size));
+        Assert.Equal(await _environment.GitAsync(repository, "rev-parse", "HEAD:a.txt"), file.Sha);
+        Assert.Equal(("040000", GitObjectKind.Tree, (long?)null), (entries[2].Mode, entries[2].Kind, entries[2].Size));
+        Assert.Equal(("160000", GitObjectKind.Commit, (long?)null), (entries[3].Mode, entries[3].Kind, entries[3].Size));
+    }
+
+    [Fact]
+    public async Task A_directory_lists_its_entries_with_full_paths()
+    {
+        var layout = await LayoutAsync(await BuildTreeAsync());
+
+        var direct = await GitTree.ListAsync(_environment.Runner, layout, "HEAD", "dir a");
+        var slashed = await GitTree.ListAsync(_environment.Runner, layout, "HEAD", "dir a/");
+        var unicode = await GitTree.ListAsync(_environment.Runner, layout, "HEAD", "tài liệu");
+
+        Assert.Equal(new[] { "dir a/inner", "dir a/one.txt" }, direct.Select(entry => entry.Path));
+        Assert.Equal(direct, slashed);
+        Assert.Equal(new[] { "tài liệu/ghi chú.md" }, unicode.Select(entry => entry.Path));
+    }
+
+    [Fact]
+    public async Task Recursive_listing_returns_files_only()
+    {
+        var layout = await LayoutAsync(await BuildTreeAsync());
+
+        var all = await GitTree.ListAsync(_environment.Runner, layout, "HEAD", recursive: true);
+        var under = await GitTree.ListAsync(_environment.Runner, layout, "HEAD", "dir a", recursive: true);
+
+        Assert.Equal(
+            new[] { ".gitmodules", "a.txt", "dir a/inner/two.txt", "dir a/one.txt", "mod", "tài liệu/ghi chú.md" },
+            all.Select(entry => entry.Path)
+        );
+        Assert.Equal(new[] { "dir a/inner/two.txt", "dir a/one.txt" }, under.Select(entry => entry.Path));
+    }
+
+    [Fact]
+    public async Task An_older_revision_and_a_missing_directory_are_handled()
+    {
+        var layout = await LayoutAsync(await BuildTreeAsync());
+
+        var old = await GitTree.ListAsync(_environment.Runner, layout, "HEAD~4");
+        var missing = await GitTree.ListAsync(_environment.Runner, layout, "HEAD", "no-such-dir");
+
+        Assert.Equal(new[] { "a.txt" }, old.Select(entry => entry.Path));
+        Assert.Empty(missing);
+        await Assert.ThrowsAsync<GitCommandException>(() => GitTree.ListAsync(_environment.Runner, layout, "no-such-ref"));
+    }
+
+    [Fact]
+    public async Task Blobs_are_returned_byte_for_byte()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        byte[] binary = [0, 1, 2, 0xFF, 13, 10];
+        await File.WriteAllBytesAsync(Path.Combine(repository, "bin.dat"), binary);
+        await File.WriteAllTextAsync(Path.Combine(repository, "crlf.txt"), "x\r\ny\r\n");
+        await _environment.GitAsync(repository, "add", "-A");
+        await _environment.GitAsync(repository, "commit", "-q", "-m", "files");
+        await _environment.CommitFileAsync(repository, "crlf.txt", "changed", "change");
+        var layout = await LayoutAsync(repository);
+
+        Assert.Equal(binary, await GitTree.ReadBlobAsync(_environment.Runner, layout, "HEAD", "bin.dat"));
+        Assert.Equal("x\r\ny\r\n"u8.ToArray(), await GitTree.ReadBlobAsync(_environment.Runner, layout, "HEAD~1", "crlf.txt"));
+        await Assert.ThrowsAsync<GitCommandException>(() =>
+            GitTree.ReadBlobAsync(_environment.Runner, layout, "HEAD", "missing.txt")
+        );
+    }
+
+    [Fact]
+    public void Records_parse_mode_kind_sha_size_and_a_path_with_a_tab()
+    {
+        var entries = GitTree.Parse(
+            "100644 blob bca70f35318f31dd1d1d1d2d2e64c19b880899ff       2\tnew\tname.txt\0040000 tree c5486ad88cd1e112deacc4bffa778c3e6868a3e4       -\tdir a\0"u8
+        );
+
+        Assert.Equal(
+            new[]
+            {
+                new TreeEntry("100644", GitObjectKind.Blob, "bca70f35318f31dd1d1d1d2d2e64c19b880899ff", "new\tname.txt", 2),
+                new TreeEntry("040000", GitObjectKind.Tree, "c5486ad88cd1e112deacc4bffa778c3e6868a3e4", "dir a", null),
+            },
+            entries
+        );
+    }
+
+    public void Dispose() => _environment.Dispose();
+}

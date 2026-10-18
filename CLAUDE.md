@@ -439,9 +439,16 @@ what `git log --topo-order` would; it falls back to `GitLog` by itself when `Git
 walk cannot finish, and `LogSource.Git` forces git. `tests/Darkraise.Tests/Git/CrossCheck/` holds the harness that
 enforces the equality; set `DARKRAISE_GIT_CROSSCHECK_REPOS` to `;`-separated repository paths to check real ones.
 
-Namespaces: `Darkraise.Git.Execution`, `.Layout`, `.Refs`, `.Log`, `.Graph`, `.Objects`. Reads set `GIT_OPTIONAL_LOCKS=0`;
+Namespaces: `Darkraise.Git.Execution`, `.Layout`, `.Refs`, `.Log`, `.Graph`, `.Objects`, `.Watching`, `.Diff`, `.Blame`, `.Trees`, `.Listing`, `.State`, `.Scanning`. Reads set `GIT_OPTIONAL_LOCKS=0`;
 pass `IsRead = false` on a `GitInvocation` that writes. Tests use `GitRunnerOptions.Isolation` so they never read the
 owner's git config.
+
+Browsing readers are static classes over the same runner and layout: `GitDiff` + `UnifiedDiffParser`
+(`FileDiff`/`DiffHunk`/`DiffLine`, truncated at `DiffOptions.MaxLines`/`MaxBytes`), `GitBlame`, `GitTree`,
+`GitListing` (branches, remotes, tags, stashes, submodules, worktrees), `OperationStateReader` (files only) and
+`RepositoryScanner`. `RepositoryWatcher` raises debounced `RepositoryChangeKind` flags on a thread-pool thread;
+wrap the host's own writes in `SuppressDuringWrite()` to get one `Full` change afterwards. The `CommitGraph`
+control lives in `Darkraise.Win32UI.Controls`.
 
 ### Proxy Service
 
@@ -532,7 +539,7 @@ DarkraiseTheme.ResetPrimaryColor();
 ## Namespace Conventions
 
 Namespaces follow folder structure. Root: `Darkraise`. Key sub-namespaces:
-`DependencyInjection`, `DataProvider` (`.Repository`, `.Interceptor`), `Entities` (`.Tracking`), `Extensions`, `Helpers`, `Logging`, `Business` (`.Cqrs`, `.Actions`, `.Audit`), `Configurations`, `Settings`, `Modules`, `Mvvm` (`.Attributes`), `Dialogs`, `Mailing`, `Translation`, `Text` (`.Ini`, `.Structured`, `.Epub`, `.Html`+sub), `Git` (`.Execution`, `.Layout`, `.Refs`, `.Log`, `.Graph`, `.Objects`), `Net` (`.Http`+sub, `.Routing`, `.Watching`, `.ProxyProviders`), `Telegram` (+sub), `Jobs` (`.Cron`, `.Storage`, `.Server`, `.Client`), `RateLimitation`, `Games.SpaceRanger` (+sub).
+`DependencyInjection`, `DataProvider` (`.Repository`, `.Interceptor`), `Entities` (`.Tracking`), `Extensions`, `Helpers`, `Logging`, `Business` (`.Cqrs`, `.Actions`, `.Audit`), `Configurations`, `Settings`, `Modules`, `Mvvm` (`.Attributes`), `Dialogs`, `Mailing`, `Translation`, `Text` (`.Ini`, `.Structured`, `.Epub`, `.Html`+sub), `Git` (`.Execution`, `.Layout`, `.Refs`, `.Log`, `.Graph`, `.Objects`, `.Watching`, `.Diff`, `.Blame`, `.Trees`, `.Listing`, `.State`, `.Scanning`), `Net` (`.Http`+sub, `.Routing`, `.Watching`, `.ProxyProviders`), `Telegram` (+sub), `Jobs` (`.Cron`, `.Storage`, `.Server`, `.Client`), `RateLimitation`, `Games.SpaceRanger` (+sub).
 
 WpfEx root namespace: `Darkraise.WpfEx`. Key sub-namespaces: `Theming`, `Mvvm`, `Dialogs` (`.ViewModels`, `.Views`) (types exported to root namespace via file-scoped `namespace Darkraise.WpfEx`).
 

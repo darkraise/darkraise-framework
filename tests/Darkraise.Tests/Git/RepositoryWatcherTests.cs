@@ -1,0 +1,309 @@
+using System.Diagnostics;
+using System.Threading.Channels;
+using Darkraise.Git.Layout;
+using Darkraise.Git.Watching;
+
+namespace Darkraise.Tests.Git;
+
+public sealed class RepositoryWatcherTests : IDisposable
+{
+    private static readonly RepositoryWatcherOptions Fast = new() { Debounce = TimeSpan.FromMilliseconds(150) };
+
+    private readonly GitTestEnvironment _environment = new();
+    private readonly List<RepositoryWatcher> _watchers = [];
+
+    private sealed class Events
+    {
+        private readonly Channel<RepositoryChangeKind> _channel = Channel.CreateUnbounded<RepositoryChangeKind>();
+
+        public Events(RepositoryWatcher watcher) => watcher.Changed += (_, e) => _channel.Writer.TryWrite(e.Kinds);
+
+        public int Count { get; private set; }
+
+        // Ors reported kinds together until the condition holds or the time runs out.
+        public async Task<RepositoryChangeKind> WaitForAsync(RepositoryChangeKind expected, TimeSpan? timeout = null)
+        {
+            var seen = RepositoryChangeKind.None;
+            using var cancellation = new CancellationTokenSource(timeout ?? TimeSpan.FromSeconds(5));
+            try
+            {
+                while ((seen & expected) != expected)
+                {
+                    seen |= await _channel.Reader.ReadAsync(cancellation.Token);
+                    Count++;
+                }
+            }
+            catch (OperationCanceledException) { }
+            return seen;
+        }
+
+        public async Task<RepositoryChangeKind> CollectAsync(TimeSpan period)
+        {
+            var seen = RepositoryChangeKind.None;
+            using var cancellation = new CancellationTokenSource(period);
+            try
+            {
+                while (true)
+                {
+                    seen |= await _channel.Reader.ReadAsync(cancellation.Token);
+                    Count++;
+                }
+            }
+            catch (OperationCanceledException) { }
+            return seen;
+        }
+    }
+
+    private async Task<RepositoryLayout> LayoutAsync(string path)
+    {
+        var result = await RepositoryLocator.OpenAsync(_environment.Runner, path);
+        Assert.True(result.Success, result.Message);
+        return result.Layout;
+    }
+
+    private async Task<string> RepositoryAsync(string name = "repo")
+    {
+        var repository = await _environment.InitRepositoryAsync(name);
+        await _environment.CommitFileAsync(repository, "a.txt", "a\n", "first");
+        return repository;
+    }
+
+    private (RepositoryWatcher Watcher, Events Events) Start(
+        RepositoryLayout layout,
+        RepositoryWatcherOptions? options = null,
+        bool forcePolling = false
+    )
+    {
+        var watcher = new RepositoryWatcher(layout, options ?? Fast, forcePolling);
+        _watchers.Add(watcher);
+        var events = new Events(watcher);
+        watcher.Start();
+        return (watcher, events);
+    }
+
+    [Fact]
+    public async Task A_work_tree_edit_is_reported_as_a_working_tree_change_only()
+    {
+        var repository = await RepositoryAsync();
+        var (_, events) = Start(await LayoutAsync(repository));
+
+        await File.WriteAllTextAsync(Path.Combine(repository, "a.txt"), "edited\n");
+
+        Assert.Equal(RepositoryChangeKind.WorkingTree, await events.WaitForAsync(RepositoryChangeKind.WorkingTree));
+        Assert.Equal(RepositoryChangeKind.None, await events.CollectAsync(TimeSpan.FromSeconds(1)));
+    }
+
+    [Fact]
+    public async Task Git_writes_are_classified_by_what_they_touch()
+    {
+        var repository = await RepositoryAsync();
+        var (_, events) = Start(await LayoutAsync(repository));
+
+        await _environment.GitAsync(repository, "branch", "feature");
+        var branch = await events.WaitForAsync(RepositoryChangeKind.Refs);
+        branch |= await events.CollectAsync(TimeSpan.FromMilliseconds(600));
+        await _environment.GitAsync(repository, "config", "user.name", "Someone");
+        var config = await events.WaitForAsync(RepositoryChangeKind.Config);
+        await _environment.GitAsync(repository, "symbolic-ref", "HEAD", "refs/heads/feature");
+        var head = await events.WaitForAsync(RepositoryChangeKind.Head);
+
+        Assert.Equal(RepositoryChangeKind.Refs, branch);
+        Assert.Equal(RepositoryChangeKind.Config, config);
+        Assert.True(head.HasFlag(RepositoryChangeKind.Head), head.ToString());
+    }
+
+    [Fact]
+    public async Task Lock_files_and_visual_studio_state_are_ignored()
+    {
+        var repository = await RepositoryAsync();
+        var (_, events) = Start(await LayoutAsync(repository));
+
+        var lockFile = Path.Combine(repository, ".git", "refs", "heads", "feature.lock");
+        await File.WriteAllTextAsync(lockFile, "");
+        File.Delete(lockFile);
+        Directory.CreateDirectory(Path.Combine(repository, ".vs"));
+        await File.WriteAllTextAsync(Path.Combine(repository, ".vs", "state.json"), "{}");
+
+        Assert.Equal(RepositoryChangeKind.None, await events.CollectAsync(TimeSpan.FromSeconds(1)));
+    }
+
+    [Fact]
+    public async Task A_flood_of_changes_becomes_one_event()
+    {
+        var repository = await RepositoryAsync();
+        var (_, events) = Start(
+            await LayoutAsync(repository),
+            new RepositoryWatcherOptions { Debounce = TimeSpan.FromMilliseconds(400) }
+        );
+
+        var folder = Path.Combine(repository, "node_modules");
+        Directory.CreateDirectory(folder);
+        for (var i = 0; i < 300; i++)
+            await File.WriteAllTextAsync(Path.Combine(folder, $"f{i}.js"), "x");
+
+        Assert.Equal(RepositoryChangeKind.WorkingTree, await events.CollectAsync(TimeSpan.FromSeconds(2)));
+        Assert.Equal(1, events.Count);
+    }
+
+    [Fact]
+    public async Task A_suppressed_write_ends_with_one_full_refresh()
+    {
+        var repository = await RepositoryAsync();
+        var (watcher, events) = Start(await LayoutAsync(repository));
+
+        using (watcher.SuppressDuringWrite())
+        {
+            await _environment.CommitFileAsync(repository, "b.txt", "b\n", "second");
+            Assert.Equal(RepositoryChangeKind.None, await events.CollectAsync(TimeSpan.FromSeconds(1)));
+        }
+
+        Assert.Equal(RepositoryChangeKind.Full, await events.CollectAsync(TimeSpan.FromSeconds(1)));
+        Assert.Equal(1, events.Count);
+    }
+
+    [Fact]
+    public async Task A_buffer_overflow_asks_for_a_full_refresh()
+    {
+        var (watcher, events) = Start(await LayoutAsync(await RepositoryAsync()));
+
+        watcher.OverflowForTest();
+
+        Assert.Equal(RepositoryChangeKind.Full, await events.WaitForAsync(RepositoryChangeKind.Full));
+    }
+
+    [Fact]
+    public async Task A_linked_worktree_watches_its_work_tree_and_the_shared_git_dir()
+    {
+        var repository = await RepositoryAsync();
+        var linked = Path.Combine(_environment.Root, "linked");
+        await _environment.GitAsync(repository, "worktree", "add", "-q", "-b", "side", linked);
+        var layout = await LayoutAsync(linked);
+        var (watcher, events) = Start(layout);
+
+        await File.WriteAllTextAsync(Path.Combine(repository, "main-only.txt"), "not ours\n");
+        var mainWorkTree = await events.CollectAsync(TimeSpan.FromSeconds(1));
+        await _environment.GitAsync(repository, "branch", "from-main");
+        var sharedRefs = await events.WaitForAsync(RepositoryChangeKind.Refs);
+        await File.WriteAllTextAsync(Path.Combine(linked, "a.txt"), "edited\n");
+        var ownWorkTree = await events.WaitForAsync(RepositoryChangeKind.WorkingTree);
+
+        Assert.Equal(2, watcher.Roots.Count);
+        Assert.Equal(RepositoryChangeKind.None, mainWorkTree);
+        Assert.True(sharedRefs.HasFlag(RepositoryChangeKind.Refs), sharedRefs.ToString());
+        Assert.True(ownWorkTree.HasFlag(RepositoryChangeKind.WorkingTree), ownWorkTree.ToString());
+    }
+
+    [Fact]
+    public async Task Polling_mode_reports_git_dir_changes_and_asks_for_status()
+    {
+        var repository = await RepositoryAsync();
+        var (watcher, events) = Start(
+            await LayoutAsync(repository),
+            new RepositoryWatcherOptions
+            {
+                Debounce = TimeSpan.FromMilliseconds(50),
+                PollingInterval = TimeSpan.FromMilliseconds(200),
+            },
+            forcePolling: true
+        );
+
+        await _environment.GitAsync(repository, "branch", "polled");
+        var kinds = await events.WaitForAsync(RepositoryChangeKind.Refs | RepositoryChangeKind.WorkingTree);
+
+        Assert.True(watcher.UsesPolling);
+        Assert.Equal(
+            RepositoryChangeKind.Refs | RepositoryChangeKind.WorkingTree,
+            kinds & (RepositoryChangeKind.Refs | RepositoryChangeKind.WorkingTree)
+        );
+    }
+
+    [Fact]
+    public async Task A_throwing_handler_neither_stops_later_events_nor_starves_other_handlers()
+    {
+        var repository = await RepositoryAsync();
+        var watcher = new RepositoryWatcher(await LayoutAsync(repository), Fast);
+        _watchers.Add(watcher);
+        var failing = 0;
+        var healthy = 0;
+        watcher.Changed += (_, _) =>
+        {
+            Interlocked.Increment(ref failing);
+            throw new InvalidOperationException("handler failure");
+        };
+        watcher.Changed += (_, _) => Interlocked.Increment(ref healthy);
+        watcher.Start();
+
+        watcher.NotifyForTest(Path.Combine(repository, "a.txt"));
+        await WaitUntilAsync(() => Volatile.Read(ref healthy) == 1);
+        watcher.NotifyForTest(Path.Combine(repository, "a.txt"));
+        await WaitUntilAsync(() => Volatile.Read(ref healthy) == 2);
+
+        Assert.Equal((2, 2), (failing, healthy));
+    }
+
+    [Fact]
+    public async Task A_start_that_fails_on_one_root_leaves_nothing_running_and_can_be_retried()
+    {
+        var workTree = _environment.CreateDirectory("work");
+        var gitDir = Path.Combine(_environment.Root, "elsewhere", "git");
+        var layout = new RepositoryLayout(workTree, gitDir, gitDir, false, false, true, ObjectFormat.Sha1, RefStorage.Files);
+        var watcher = new RepositoryWatcher(layout, Fast);
+        _watchers.Add(watcher);
+        var events = new Events(watcher);
+
+        Assert.ThrowsAny<ArgumentException>(watcher.Start);
+        await File.WriteAllTextAsync(Path.Combine(workTree, "before.txt"), "x");
+        var whileFailed = await events.CollectAsync(TimeSpan.FromSeconds(1));
+        Directory.CreateDirectory(gitDir);
+        watcher.Start();
+        await File.WriteAllTextAsync(Path.Combine(workTree, "after.txt"), "x");
+        var afterRetry = await events.WaitForAsync(RepositoryChangeKind.WorkingTree);
+
+        Assert.Equal(RepositoryChangeKind.None, whileFailed);
+        Assert.Equal(RepositoryChangeKind.WorkingTree, afterRetry);
+    }
+
+    [Fact]
+    public async Task Disposing_stops_events_and_start_is_idempotent_until_then()
+    {
+        var repository = await RepositoryAsync();
+        var (watcher, events) = Start(await LayoutAsync(repository));
+
+        watcher.Start();
+        watcher.Dispose();
+        await File.WriteAllTextAsync(Path.Combine(repository, "a.txt"), "after dispose\n");
+
+        Assert.Equal(RepositoryChangeKind.None, await events.CollectAsync(TimeSpan.FromSeconds(1)));
+        Assert.Throws<ObjectDisposedException>(() => watcher.Start());
+        watcher.Dispose();
+    }
+
+    [Fact]
+    public async Task Options_are_validated()
+    {
+        var layout = await LayoutAsync(await RepositoryAsync());
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new RepositoryWatcher(layout, new RepositoryWatcherOptions { PollingInterval = TimeSpan.Zero })
+        );
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new RepositoryWatcher(layout, new RepositoryWatcherOptions { Debounce = TimeSpan.FromSeconds(-1) })
+        );
+        Assert.Equal(TimeSpan.FromMilliseconds(300), new RepositoryWatcherOptions().Debounce);
+        Assert.Equal(TimeSpan.FromSeconds(5), new RepositoryWatcherOptions().PollingInterval);
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        var clock = Stopwatch.StartNew();
+        while (!condition() && clock.Elapsed < TimeSpan.FromSeconds(5))
+            await Task.Delay(20);
+    }
+
+    public void Dispose()
+    {
+        foreach (var watcher in _watchers)
+            watcher.Dispose();
+        _environment.Dispose();
+    }
+}

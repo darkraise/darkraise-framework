@@ -14,6 +14,16 @@ public sealed record CommitInfo(
 
 public sealed record LogQuery(IReadOnlyList<string> Revisions, int? MaxCount = null)
 {
+    public IReadOnlyList<string> Paths { get; init; } = [];
+
+    public bool Follow { get; init; }
+
+    public string? MessagePattern { get; init; }
+
+    public string? AuthorPattern { get; init; }
+
+    public bool FirstParent { get; init; }
+
     public static LogQuery AllRefs(RefSnapshot refs)
     {
         ArgumentNullException.ThrowIfNull(refs);
