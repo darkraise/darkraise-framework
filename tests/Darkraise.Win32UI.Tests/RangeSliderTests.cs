@@ -29,6 +29,32 @@ public class RangeSliderTests
     }
 
     [Fact]
+    public void MinAndMaxOutsideTheDefaultsDoNotThrow()
+    {
+        var a = new RangeSlider { Min = 200, Max = 300 };
+        Assert.InRange(a.Low, 200, 300);
+        Assert.InRange(a.High, 200, 300);
+
+        var b = new RangeSlider { Max = -10 };
+        Assert.Equal(0, b.Low);
+        Assert.Equal(0, b.High);
+    }
+
+    [Fact]
+    public void VerticalMeasureDoesNotDependOnTheValues()
+    {
+        var slider = new RangeSlider { Orientation = Orientation.Vertical, ShowValueTooltip = true };
+        int before = slider.MeasureOverride(new Size(500, 500)).Width;
+
+        slider.Low = 5;
+        slider.High = 5;
+        Assert.Equal(before, slider.MeasureOverride(new Size(500, 500)).Width);
+
+        slider.Max = 100000;
+        Assert.True(slider.MeasureOverride(new Size(500, 500)).Width > before);
+    }
+
+    [Fact]
     public void DefaultsSpanTheWholeRange()
     {
         var slider = new RangeSlider();

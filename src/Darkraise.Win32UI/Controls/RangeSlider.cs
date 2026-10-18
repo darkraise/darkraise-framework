@@ -9,8 +9,13 @@ using Darkraise.Win32UI.Theming;
 /// <summary>Row height, thumb and rail size of a <see cref="RangeSlider"/>.</summary>
 public enum RangeSliderSize
 {
+    /// <summary>The compact size.</summary>
     Sm,
+
+    /// <summary>The default size.</summary>
     Md,
+
+    /// <summary>The large size.</summary>
     Lg,
 }
 
@@ -53,27 +58,39 @@ public sealed class RangeSlider : Control, IFrameTickable
     private float _mergeT;
     private bool _mergeTarget;
 
+    /// <summary>Creates a focusable range slider spanning 0 to 100.</summary>
     public RangeSlider() => Focusable = true;
 
     /// <summary>Raised when <see cref="Low"/> or <see cref="High"/> changes.</summary>
     public event Action? ValueChanged;
 
+    /// <summary>
+    /// Raised when a pointer drag or click on a thumb ends with the button released. Not raised for
+    /// keyboard changes or a cancelled drag.
+    /// </summary>
     public event Action? DragCompleted;
 
+    /// <summary>
+    /// Raised on Escape or loss of mouse capture during a drag, after the grabbed thumb's pre-drag value
+    /// is restored. <see cref="ValueChanged"/> has already fired by then, if the restore changed the value.
+    /// </summary>
     public event Action? DragCancelled;
 
+    /// <summary>The lower end of the band; clamped to Min and to High minus MinGap, and setting it never moves High.</summary>
     public double Low
     {
         get => _low;
         set => SetEnd(Thumb.Low, value);
     }
 
+    /// <summary>The upper end of the band; clamped to Max and to at least Low plus MinGap, and setting it never moves Low.</summary>
     public double High
     {
         get => _high;
         set => SetEnd(Thumb.High, value);
     }
 
+    /// <summary>The smallest value the track represents.</summary>
     public double Min
     {
         get => _min;
@@ -81,9 +98,11 @@ public sealed class RangeSlider : Control, IFrameTickable
         {
             _min = value;
             Normalize();
+            RequestHostLayout();
         }
     }
 
+    /// <summary>The largest value the track represents.</summary>
     public double Max
     {
         get => _max;
@@ -91,9 +110,11 @@ public sealed class RangeSlider : Control, IFrameTickable
         {
             _max = value;
             Normalize();
+            RequestHostLayout();
         }
     }
 
+    /// <summary>The snapping increment of both ends; 0 allows continuous values.</summary>
     public double Step
     {
         get => _step;
@@ -115,6 +136,7 @@ public sealed class RangeSlider : Control, IFrameTickable
         }
     }
 
+    /// <summary>Whether the track runs horizontally or vertically.</summary>
     public Orientation Orientation
     {
         get => _orientation;
@@ -126,6 +148,7 @@ public sealed class RangeSlider : Control, IFrameTickable
         }
     }
 
+    /// <summary>The row height, thumb and rail size.</summary>
     public RangeSliderSize Size
     {
         get => _size;
@@ -137,6 +160,7 @@ public sealed class RangeSlider : Control, IFrameTickable
         }
     }
 
+    /// <summary>Whether a dot is drawn at each step along the track.</summary>
     public bool ShowTicks
     {
         get => _showTicks;
@@ -147,6 +171,7 @@ public sealed class RangeSlider : Control, IFrameTickable
         }
     }
 
+    /// <summary>Whether value bubbles are shown above (or beside) the thumbs while dragging, or for the focused thumb.</summary>
     public bool ShowValueTooltip
     {
         get => _showValueTooltip;
@@ -165,6 +190,7 @@ public sealed class RangeSlider : Control, IFrameTickable
         set
         {
             _valueFormat = value ?? "0";
+            RequestHostLayout();
             Invalidate();
         }
     }
@@ -208,11 +234,12 @@ public sealed class RangeSlider : Control, IFrameTickable
 
     private void Normalize()
     {
-        double low = Math.Clamp(Snap(_low), _min, _max);
-        double high = Math.Clamp(Snap(_high), _min, _max);
+        double upper = Math.Max(_min, _max);
+        double low = Math.Clamp(Snap(_low), _min, upper);
+        double high = Math.Clamp(Snap(_high), _min, upper);
         if (high - low < _minGap)
         {
-            high = Math.Min(_max, low + _minGap);
+            high = Math.Min(upper, low + _minGap);
             low = Math.Max(_min, high - _minGap);
         }
         bool changed = low != _low || high != _high;
@@ -451,6 +478,14 @@ public sealed class RangeSlider : Control, IFrameTickable
 
     private string Format(double value) => value.ToString(_valueFormat, CultureInfo.CurrentCulture);
 
+    private string WidestReadout()
+    {
+        string a = Format(_min),
+            b = Format(_max);
+        string w = BubbleWidth(a) >= BubbleWidth(b) ? a : b;
+        return $"{w} – {w}";
+    }
+
     private string MergedText() => $"{Format(_low)} – {Format(_high)}";
 
     private static float BubbleWidth(string text) =>
@@ -471,7 +506,7 @@ public sealed class RangeSlider : Control, IFrameTickable
     {
         if (_orientation == Orientation.Vertical)
         {
-            int side = _showValueTooltip ? (int)MathF.Ceiling(BubbleWidth(MergedText()) + Tokens.SpacingXs) : 0;
+            int side = _showValueTooltip ? (int)MathF.Ceiling(BubbleWidth(WidestReadout()) + Tokens.SpacingXs) : 0;
             return new Size(
                 HasExplicitWidth ? AuthoredWidth : RowHeight + side,
                 HasExplicitHeight ? AuthoredHeight : MinLengthVertical
