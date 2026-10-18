@@ -439,4 +439,56 @@ public class SegmentedControlTests
 
         Assert.Null(seg.TooltipForTest?.Target);
     }
+
+    // ── Padding: segments paint inside the content box, and hover/press map within the same box ──
+
+    private static SegmentedControl ThreeItems(Orientation orientation, Padding padding)
+    {
+        var seg = new SegmentedControl { Orientation = orientation, Padding = padding };
+        seg.AddItem("A");
+        seg.AddItem("B");
+        seg.AddItem("C");
+        return seg;
+    }
+
+    [Fact]
+    public void Padding_Horizontal_PaintsAtTheContentOrigin_AndAPressOnBSelectsB()
+    {
+        var seg = ThreeItems(Orientation.Horizontal, new Padding(60, 4, 0, 4));
+        var ctx = Render(seg, 300, 44); // content box (60, 4, 240, 36): 80px segments
+
+        var b = Assert.Single(ctx.Texts, t => t.Text == "B");
+        Assert.Equal(140f, b.X); // 60 + 1 * 80
+        seg.OnMouseMove((int)b.X + 2, (int)(b.Y + b.H / 2f));
+        seg.OnClick();
+
+        Assert.Equal(1, seg.SelectedIndex);
+    }
+
+    [Fact]
+    public void Padding_Vertical_PaintsAtTheContentOrigin_AndAPressOnBSelectsB()
+    {
+        var seg = ThreeItems(Orientation.Vertical, new Padding(4, 60, 4, 0));
+        var ctx = Render(seg, 120, 300); // content box (4, 60, 112, 240): 80px segments
+
+        var b = Assert.Single(ctx.Texts, t => t.Text == "B");
+        Assert.Equal(140f, b.Y); // 60 + 1 * 80
+        seg.OnMouseMove((int)(b.X + b.W / 2f), (int)b.Y + 2);
+        seg.OnClick();
+
+        Assert.Equal(1, seg.SelectedIndex);
+    }
+
+    [Theory]
+    [InlineData(Orientation.Horizontal)]
+    [InlineData(Orientation.Vertical)]
+    public void Padding_MeasureGrowsByTheInsets(Orientation orientation)
+    {
+        var plain = ThreeItems(orientation, new Padding(0)).MeasureOverride(new Size(int.MaxValue, int.MaxValue));
+
+        var padded = ThreeItems(orientation, new Padding(60, 4, 0, 5)).MeasureOverride(new Size(int.MaxValue, int.MaxValue));
+
+        Assert.Equal(plain.Width + 60, padded.Width);
+        Assert.Equal(plain.Height + 9, padded.Height);
+    }
 }
