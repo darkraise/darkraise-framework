@@ -616,7 +616,7 @@ it for an error (that is `Alert`) or for loading (that is `Skeleton`; a skeleton
 - A centred vertical stack at `SpacingSm`, at most 360px wide, centred in the space its parent gives it.
 - **Icon** (optional) — Functional: a 20px outline icon in `ForegroundMuted`. Illustrative: 48px in `ForegroundSubtle`,
   never `Primary`.
-- **Line** — Body, `ForegroundMuted`, wrapping, centred.
+- **Line** — Body, `ForegroundMuted`, wrapping, centred. An empty `Text` hides the line and it takes no stack slot.
 - **Hint** (optional) — Small 12, `ForegroundSubtle`.
 - **Action** (optional) — a Secondary `Button`, `SpacingMd` below the text.
 
@@ -632,8 +632,9 @@ Static. The action button runs the Button state matrix. The icon and the text ar
 
 ### Motion
 
-Fades in over 180ms (the fade half of Pop) the first time it is arranged in a live window. It does not re-fade when
-hidden and shown again; it has no hook to detect a later hide and show. Reduced motion: instant.
+Fades in over 180ms (the open duration, opacity only on the entrance curve; the control has no scale) the first time it
+is arranged inside a window; arranging it while detached does not use the fade up. It does not re-fade when hidden and
+shown again; it has no hook to detect a later hide and show. Reduced motion: instant.
 
 ### Content & copy
 

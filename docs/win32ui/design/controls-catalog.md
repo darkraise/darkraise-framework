@@ -5,7 +5,7 @@ reference when polishing or revamping the framework: match the purpose and funct
 per-control spec in this folder for the exact token recipes. The [design system](../design-system.md) is the visual contract;
 this catalog is the inventory.
 
-**116 controls** across **16 categories**. Browsable, themed version: the design-system artifact.
+**117 controls** across **16 categories**. Browsable, themed version: the design-system artifact.
 
 ## Actions
 
@@ -144,6 +144,7 @@ this catalog is the inventory.
 | **Panel** | The generic surface box and structural primitive every region is built from (page sections, toolbars, wells, form groups, sidebar inner regions), used whenever content needs a background role, optional hairline boundary, or just a padded layout box. | Fill from a surface role, optional 1px border, optional corner radius, padding, and a layout (stack by default); every visual property is opt-in so an undecorated Panel is a pure layout node; decorated region recipe adds role surface, border, RadiusLg, and ContainerPadding; never casts a shadow (hierarchy comes from the surface raise ladder); disabled-group state dims children to 45% and drops the border to BorderSubtle; busy state replaces content with Skeleton blocks matching the layout; non-interactive and never a tab stop; children clip by default but clipping must be disabled to host Card shadows | base, raised, sunken, sidebar/header, surface1/2/3 (component-internal); no size axis |
 | **ScrollViewer** | The unified scrolling host that clips content and provides wheel, drag, and keyboard scrolling with the system-wide scrollbar chrome, used around any content taller or wider than its region. | Clipping viewport with an overlay gutter that reserves no layout width; 4px capsule thumb at 35% Primary alpha at rest that thickens in place on gutter hover; expanded chrome fades in a sunken track with hairline and 8px thumb plus end stepper buttons when long enough; corner square when both bars are active; wheel scrolling glides through the shared SmoothScroller (150ms per notch) while thumb drag is 1:1 with capture; the viewport is one keyboard focus stop with Up/Down line, PageUp/PageDown, Home/End, and Shift+wheel horizontal; chrome only exists when overflow is possible; one framework-wide scrollbar design controls cannot restyle | vertical, horizontal, both, hidden; one size only |
 | **DockPane** | An inline edge-docked panel that takes layout space and pushes its siblings aside instead of overlaying them (unlike Drawer/Sheet), for persistent side or bottom work regions — inspectors, tool panels, console strips — that survive page navigation. | Docks to the right or bottom edge at a content-sized or fixed Extent, hosting a single Content control inside an internal ScrollViewer; IsOpen animates the docked extent open and closed with a 200ms ease-out slide that pushes siblings live; an optional drag-to-resize grip in fixed-extent mode clamps to MinExtent/MaxExtent with a synchronous repaint that tracks the pointer; CollapsedExtent leaves a peek strip carrying a Title/Icon tab instead of fully hiding; sits on the Sidebar surface with a 1px Border divider on the inner edge; clips only while sliding so a resting pane keeps overflow visible. | right (default) or bottom edge; content-sized or fixed Extent; collapsible-to-peek or fully hidden; optional resize grip |
+| **SettingRow** | One row of a settings card or inspector: a title over a muted description on the left and the control that sets the value on the right, for preferences pages and property panes. | A `Panel` that composes a semibold Body title over a Small muted wrapping description (`Title`, `Description`) beside the control in `Content` (several controls go in one horizontal stack), or a custom `Info` block in place of the text; rows carry no border, the card composes dividers between them; vertical `SpacingMd` padding; the content cluster docks right and the text fills the rest, wrapping. | beside (default) or `Stacked` with the content full-width under the text; no content (text only) |
 
 ## Navigation
 
@@ -205,7 +206,7 @@ this catalog is the inventory.
 
 ## Set rationalization — forward direction
 
-Everything in the category tables above ships today. This section is **not** the current inventory — it records where the set should converge and which patterns still need building, so the docs stay honest about what is real versus aspirational.
+Everything in the category tables above ships today. This section is **not** the current inventory — it records where the set should converge, so the docs stay honest about what is real versus aspirational. Nothing is proposed or unbuilt at present.
 
 ### Fold candidates
 
@@ -220,10 +221,6 @@ The controls below each ship today as a separate public class and keep their row
 | HoverCard | Tooltip (rich content) | HoverCard is a `: Tooltip` subclass that only adds arbitrary content plus a slightly longer open delay and a directional slide on top of Tooltip's own hover-open / leave-to-close machinery, so a rich-content Tooltip mode absorbs it. |
 | Swap | Toggle (two-content swap) | Swap is a clickable two-state crossfade between an on-glyph and off-glyph that duplicates Toggle's pressable boolean role (Toggle already hosts a Swap internally as its checked-state glyph), so a Toggle content-swap presentation covers the standalone theme and play/pause uses. |
 | Marquee | (remove) | A looping horizontal scroll conflicts with the motion rule (motion is causality; no ambient loops). Use a Banner or Toast. |
-
-### Proposed / not yet built
-
-None at present.
 
 ### Guidance
 

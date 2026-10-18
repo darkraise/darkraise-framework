@@ -720,7 +720,7 @@ and folder paths, document outlines, an app bar's "Jobs › Overview". Don't use
 
 ### Anatomy
 
-- **Segments** — text buttons, Body (Md) or Small (Sm), with an optional 16px leading icon. Ancestors in
+- **Segments** — text buttons, Body (Md) or Small (Sm), with an optional leading icon (16px, 14px at Sm). Ancestors in
   `ForegroundMuted`; the last item is the current page, `Foreground` at Emphasis weight, and not clickable.
 - **Separators** — a 16px (14px at Sm) chevron-right glyph in `ForegroundSubtle` between segments.
 - **Truncation** — a label shows in full up to 160px, then truncates in the middle ("Quarterly…region").
@@ -730,7 +730,7 @@ and folder paths, document outlines, an app bar's "Jobs › Overview". Don't use
 ### Variants & sizes
 
 - **Md** (default) — `Cell` row, Body text, 16px glyphs.
-- **Sm** — `CellSm` row, Small text, 14px glyphs; for app bars and dense headers.
+- **Sm** — `CellSm` row, Small text, 14px glyphs (leading icons and separators alike); for app bars and dense headers.
 
 ### States
 
@@ -756,9 +756,11 @@ One tab stop. On focus the nearest ancestor is focused; Left and Right move betw
 included), Home and End go to the first and last; Enter or Space activates. The current item is announced but not
 actionable.
 
-The focus ring tracks a slot position, not an item. If the window is resized so the trail re-collapses while the
-control has focus, the ring can land on the current item until the next arrow key moves it. Each activation of the "…"
-chip opens a fresh menu without closing one that is already open.
+The focus ring tracks an item, not a slot position. If the window is resized so the trail re-collapses while the control
+has focus, a focused item that collapses out of view moves the ring to the "…" chip that lists it and returns to the
+item when it reappears; focus never lands on the non-clickable current item. Activating the "…" chip while its menu is
+open closes that menu, otherwise it disposes the previous menu and opens a fresh one, so at most one overflow menu
+exists; the control disposes it with itself.
 
 ### Do / Don't
 

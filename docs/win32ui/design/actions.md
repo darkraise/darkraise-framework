@@ -219,12 +219,14 @@ fixed (act / reveal) rather than peer.
 ### States
 
 The action segment runs the full Button state matrix (rest / hover / pressed / disabled / busy). The chevron segment
-runs its own hover and pressed independently, so hovering the chevron does not light the action segment and vice
-versa; the divider never recolors. **Open**: while the DropdownMenu is open the chevron segment holds its pressed fill
-so the pair reads as active. **Busy**: the action segment swaps its content to a Spinner while the chevron stays live
-(you can still pick an alternate mid-run) unless the operation must lock the whole control. **Disabled**: usually
-whole-control; a live chevron over a disabled action is allowed only when the alternates remain valid. Focus-visible:
-each segment draws its own ring + halo and bumps z-order so the halo is not clipped by its neighbor.
+runs its own hover and pressed independently, so hovering the chevron does not light the action segment and vice versa;
+the divider never recolors. **Open**: while the DropdownMenu is open the chevron segment holds its pressed fill so the
+pair reads as active. **Busy**: the action segment swaps its content to a Spinner while the chevron stays live (you can
+still pick an alternate mid-run); an operation that must lock the whole control also sets `Enabled = false`.
+**Disabled**: always whole-control. `Enabled = false` disables both segments, closes an open menu and releases the
+chevron's held pressed fill; a live chevron over a disabled action is not shipped (the action segment has no separate
+enabled state). Focus-visible: each segment draws its own ring + halo and bumps z-order so the halo is not clipped by
+its neighbor.
 
 ### Motion
 
