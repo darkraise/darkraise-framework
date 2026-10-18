@@ -179,6 +179,8 @@ public sealed class FilterChip : Control, IFrameTickable
         get => _menu;
         set
         {
+            if (_menu is { } old && !ReferenceEquals(old, value) && ReferenceEquals(old.Target, this))
+                old.Target = null;
             _menu = value;
             if (value is null)
                 return;
@@ -249,7 +251,8 @@ public sealed class FilterChip : Control, IFrameTickable
     {
         if (Mode == FilterChipMode.Removable && keyCode is VirtualKeys.Delete or VirtualKeys.Back)
         {
-            RemoveRequested?.Invoke();
+            if (Enabled)
+                RemoveRequested?.Invoke();
             return true;
         }
         if (Mode == FilterChipMode.Dropdown && keyCode == VirtualKeys.AltDown)

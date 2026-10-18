@@ -107,6 +107,81 @@ public class FilterChipGroupTests
         Assert.Empty(group.Chips);
     }
 
+    private static (FilterChipGroup Group, FilterChip A, FilterChip B, FilterChip C, InputRouter Router) Fading()
+    {
+        var group = new FilterChipGroup();
+        var a = new FilterChip { Text = "A", Mode = FilterChipMode.Removable };
+        var b = new FilterChip { Text = "B", Mode = FilterChipMode.Removable };
+        var c = new FilterChip { Text = "C", Mode = FilterChipMode.Removable };
+        group.AddChip(a);
+        group.AddChip(b);
+        group.AddChip(c);
+        var window = new Window { IsVisualNode = true };
+        window.Add(group);
+        window.EnsureFrameScheduler();
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+        Assert.NotNull(b.OwnerWindow);
+        return (group, a, b, c, router);
+    }
+
+    [Fact]
+    public void RemovingAFadingChipAgainRunsEachCallbackOnceWhenItSettles()
+    {
+        var (group, _, b, _, _) = Fading();
+        int first = 0;
+        int second = 0;
+
+        group.RemoveChip(b, () => first++);
+        group.RemoveChip(b, () => second++);
+        Assert.Equal(0, first);
+
+        ((Graphics.IFrameTickable)b).OnFrameTick(10_000f);
+
+        Assert.Equal(1, first);
+        Assert.Equal(1, second);
+        Assert.DoesNotContain(b, group.Chips);
+        Assert.Null(b.Parent);
+    }
+
+    [Fact]
+    public void AFadingChipLeavesTheChipsAndTheArrowOrderAtOnce()
+    {
+        var (group, a, b, c, router) = Fading();
+        router.SetFocus(b);
+
+        group.RemoveChip(b);
+
+        Assert.Equal([a, c], group.Chips);
+        Assert.Same(c, router.FocusedControl);
+        group.OnKeyDown(VirtualKeys.Left);
+        Assert.Same(a, router.FocusedControl);
+    }
+
+    [Fact]
+    public void RemovingTheFocusedSelectedChoiceFocusesTheTabStop()
+    {
+        var group = new FilterChipGroup { SingleSelection = true };
+        var a = new FilterChip { Text = "A", Mode = FilterChipMode.Choice };
+        var b = new FilterChip
+        {
+            Text = "B",
+            Mode = FilterChipMode.Choice,
+            IsSelected = true,
+        };
+        var c = new FilterChip { Text = "C", Mode = FilterChipMode.Choice };
+        group.AddChip(a);
+        group.AddChip(b);
+        group.AddChip(c);
+        var router = Host(group);
+        router.SetFocus(b);
+
+        group.RemoveChip(b);
+
+        Assert.True(a.Focusable);
+        Assert.Same(a, router.FocusedControl);
+    }
+
     [Fact]
     public void RemovedChipNoLongerDrivesTheGroup()
     {
