@@ -1,4 +1,5 @@
 using Darkraise.Win32UI.Automation.Screen;
+using Darkraise.Win32UI.Automation.Types;
 
 namespace Darkraise.Win32UI.Tests.Automation.Support;
 
@@ -61,24 +62,65 @@ internal static class TestImages
         {
             for (var x = 0; x <= haystack.Width - template.Width; x++)
             {
-                long error = 0;
-                for (var ty = 0; ty < template.Height; ty++)
-                {
-                    for (var tx = 0; tx < template.Width; tx++)
-                    {
-                        var t = template.Pixels[ty * template.Width + tx];
-                        if ((t >> 24) == 0)
-                            continue;
-                        var h = haystack.Pixels[(y + ty) * haystack.Width + x + tx];
-                        for (var shift = 0; shift <= 16; shift += 8)
-                            error += Math.Abs((int)((h >> shift) & 0xFF) - (int)((t >> shift) & 0xFF));
-                    }
-                }
-                var score = 1 - (double)error / (3L * 255 * opaque);
+                var score = ExhaustiveScore(haystack, template, x, y, opaque);
                 if (score >= minScore && (best is null || score > best.Value.Score))
                     best = (x, y, score);
             }
         }
         return best;
+    }
+
+    public static IReadOnlyList<(int X, int Y, double Score)> ExhaustiveAll(
+        ImageData haystack,
+        ImageData template,
+        double minScore
+    )
+    {
+        var opaque = template.Pixels.Count(p => (p >> 24) != 0);
+        var found = new List<(int X, int Y, double Score)>();
+        for (var y = 0; y <= haystack.Height - template.Height; y++)
+        {
+            for (var x = 0; x <= haystack.Width - template.Width; x++)
+            {
+                var score = ExhaustiveScore(haystack, template, x, y, opaque);
+                if (score >= minScore)
+                    found.Add((x, y, score));
+            }
+        }
+        found.Sort(
+            (a, b) =>
+                a.Score != b.Score ? b.Score.CompareTo(a.Score)
+                : a.Y != b.Y ? a.Y.CompareTo(b.Y)
+                : a.X.CompareTo(b.X)
+        );
+        var kept = new List<(int X, int Y, double Score)>();
+        var keptRects = new List<AutoRect>();
+        foreach (var candidate in found)
+        {
+            var rect = AutoRect.FromXYWH(candidate.X, candidate.Y, template.Width, template.Height);
+            if (keptRects.Any(other => other.IntersectsWith(rect)))
+                continue;
+            keptRects.Add(rect);
+            kept.Add(candidate);
+        }
+        return kept;
+    }
+
+    static double ExhaustiveScore(ImageData haystack, ImageData template, int x, int y, int opaque)
+    {
+        long error = 0;
+        for (var ty = 0; ty < template.Height; ty++)
+        {
+            for (var tx = 0; tx < template.Width; tx++)
+            {
+                var t = template.Pixels[ty * template.Width + tx];
+                if ((t >> 24) == 0)
+                    continue;
+                var h = haystack.Pixels[(y + ty) * haystack.Width + x + tx];
+                for (var shift = 0; shift <= 16; shift += 8)
+                    error += Math.Abs((int)((h >> shift) & 0xFF) - (int)((t >> shift) & 0xFF));
+            }
+        }
+        return 1 - (double)error / (3L * 255 * opaque);
     }
 }
