@@ -455,10 +455,11 @@ Writes return `GitOperationResult` (`Run` plus a `GitErrorKind` from `GitErrorCl
 backups), `GitCommits` (message through `-F -`), `GitRemoteOperations` (fetch, pull `--ff-only` by default, push,
 with `IProgress<GitProgress>`). `GitStatus` reads porcelain v2; `GitDiff.ReadWorkTreeAsync`/`ReadUntrackedAsync`
 read local changes. Pass long path lists through `PathspecArguments`. Run a host's writes through
-`GitWriteQueue.For(layout)` inside `RepositoryWatcher.SuppressDuringWrite()`; `GitOperationControl.AbortAsync` ends the operation `OperationStateReader` reports. A host that wants in-app credential
-prompts runs an `AskpassServer`, sets `GitRunnerOptions.AskpassExecutable` to its own exe and `AskpassPipeName` to
-the server's pipe, and returns `AskpassClient.Run(args)` from `Main` when `AskpassClient.IsHelperInvocation()`;
-`GitRunnerOptions.Observer` sees every run for a command log.
+`GitWriteQueue.For(layout)`, and take `RepositoryWatcher.SuppressDuringWrite()` inside the queued turn, not around
+the wait for it. `GitOperationControl.AbortAsync` ends the operation `OperationStateReader` reports. A host that
+wants in-app credential prompts runs an `AskpassServer`, sets `GitRunnerOptions.AskpassExecutable` to its own exe
+and `AskpassPipeName` to the server's pipe, and returns `AskpassClient.Run(args)` from `Main` when
+`AskpassClient.IsHelperInvocation()`; `GitRunnerOptions.Observer` sees every run for a command log.
 
 ### Proxy Service
 
