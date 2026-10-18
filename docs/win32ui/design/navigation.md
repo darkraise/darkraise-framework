@@ -704,3 +704,68 @@ content; the detached (cached) view holds no focus. Focus is never stranded on a
 Zero draw calls — a pure host. The cache holds detached view roots that are NOT in `Children`, so it disposes them
 itself on cleanup/dispose (they would otherwise leak). View resolution crosses the one reflection boundary of the MVVM
 path (`DataTemplateBinder`), suppressed for the AOT gate.
+
+---
+
+## Breadcrumb
+
+_Status: shipped (`Breadcrumb`, `View.Breadcrumb`). The file dialog's internal `BreadcrumbBar` (modals.md) shares its
+collapse algorithm but keeps its own anatomy._
+
+### Purpose & when to use
+
+Shows where the current page sits in a hierarchy and lets the user jump to any ancestor: drill-down admin screens, file
+and folder paths, document outlines, an app bar's "Jobs › Overview". Don't use it for a flat set of peers (that is
+`TabControl` or `SegmentedControl`) or for step progress (that is `Steps`).
+
+### Anatomy
+
+- **Segments** — text buttons, Body (Md) or Small (Sm), with an optional 16px leading icon. Ancestors in
+  `ForegroundMuted`; the last item is the current page, `Foreground` at Emphasis weight, and not clickable.
+- **Separators** — a 16px (14px at Sm) chevron-right glyph in `ForegroundSubtle` between segments.
+- **Truncation** — a label shows in full up to 160px, then truncates in the middle ("Quarterly…region").
+- **Overflow** — when the trail does not fit, the root and the current item stay and the middle collapses into one "…"
+  chip that opens a `DropdownMenu` listing the hidden items in trail order.
+
+### Variants & sizes
+
+- **Md** (default) — `Cell` row, Body text, 16px glyphs.
+- **Sm** — `CellSm` row, Small text, 14px glyphs; for app bars and dense headers.
+
+### States
+
+| State | Recipe |
+|---|---|
+| Rest | Ancestors `ForegroundMuted`, current item `Foreground` Emphasis. |
+| Hover | The hovered ancestor or "…" chip gets the host's hover step as a `RadiusSm` pill and its text goes `Foreground`. |
+| Pressed | Activation happens on release. |
+| Focus-visible | A 1px `BorderFocus` rounded rect around the focused segment; mouse focus shows nothing. |
+| Disabled | No hover, no activation. The control does not dim itself; a host that wants the 45% look sets the opacity. |
+
+### Motion
+
+None of its own; the overflow menu uses the standard menu Pop.
+
+### Content & copy
+
+Each label is the destination's own title, in its own case. Don't add a trailing separator after the current item.
+
+### Keyboard & accessibility
+
+One tab stop. On focus the nearest ancestor is focused; Left and Right move between clickable segments (the "…" chip
+included), Home and End go to the first and last; Enter or Space activates. The current item is announced but not
+actionable.
+
+The focus ring tracks a slot position, not an item. If the window is resized so the trail re-collapses while the
+control has focus, the ring can land on the current item until the next arrow key moves it. Each activation of the "…"
+chip opens a fresh menu without closing one that is already open.
+
+### Do / Don't
+
+- **Do** keep the root and the current item visible. **Don't** drop the current item to make room.
+- **Do** make every ancestor clickable. **Don't** make the current item a link to itself.
+
+### D2D notes
+
+One control paints every segment; the collapse algorithm (`BreadcrumbCollapse`) is shared with the file dialog. Hit
+testing, painting and keyboard focus all read the same slot geometry.
