@@ -108,7 +108,7 @@ public static class GitDiff
         var patch = await RunAsync(
                 runner,
                 layout,
-                [.. PatchArguments(options), "--end-of-options", fromRevision, toRevision],
+                [.. PatchArguments(options), "--end-of-options", fromRevision, toRevision, "--"],
                 cancellationToken
             )
             .ConfigureAwait(false);

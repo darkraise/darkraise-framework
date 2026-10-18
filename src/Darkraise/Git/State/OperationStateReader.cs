@@ -108,8 +108,7 @@ public static class OperationStateReader
             }
             return null;
         }
-        catch (Exception exception)
-            when (exception is FileNotFoundException or DirectoryNotFoundException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             return null;
         }
