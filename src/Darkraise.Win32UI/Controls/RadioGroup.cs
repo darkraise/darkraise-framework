@@ -71,6 +71,7 @@ public class RadioGroup : Panel
             if (_options[i].Button.IsSelected != selected)
                 _options[i].Button.IsSelected = selected;
         }
+        SyncFocusRing();
         return this;
     }
 
