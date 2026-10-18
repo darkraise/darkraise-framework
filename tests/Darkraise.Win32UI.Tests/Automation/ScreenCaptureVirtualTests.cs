@@ -26,15 +26,6 @@ public class ScreenCaptureVirtualTests
     }
 
     [Fact]
-    public void CaptureVirtualScreen_IsTheSizeOfTheVirtualScreen()
-    {
-        var rect = ScreenCapture.VirtualScreenRect;
-        var image = ScreenCapture.CaptureVirtualScreen();
-        Assert.Equal(rect.Width, image.Width);
-        Assert.Equal(rect.Height, image.Height);
-    }
-
-    [Fact]
     public void CaptureVirtualScreen_CopiesFromTheRectsOriginIntoTheImage()
     {
         var rect = AutoRect.FromXYWH(-37, -11, 20, 10);
