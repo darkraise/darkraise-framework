@@ -451,6 +451,9 @@ public static class ToolRailView
 
     internal static void RightClickSlotForTest(ToolRail rail, string key) => ((RailButton)rail.Slots[key]).RightClickForTest();
 
+    internal static void RightReleaseSlotOutsideForTest(ToolRail rail, string key) =>
+        ((RailButton)rail.Slots[key]).RightReleaseOutsideForTest();
+
     internal static void PressSlotForTest(ToolRail rail, string key) => ((RailButton)rail.Slots[key]).PressForTest();
 
     internal static void AdvancePressClockForTest(ToolRail rail, string key, float deltaMs) =>
@@ -707,7 +710,7 @@ public static class ToolRailView
         {
             base.OnMouseUp(button, x, y);
             DisarmLongPress();
-            if (button == MouseButton.Right && _hasVariants)
+            if (button == MouseButton.Right && _hasVariants && !ReleaseLandedOutside)
                 FlyoutRequested?.Invoke();
         }
 
@@ -755,6 +758,8 @@ public static class ToolRailView
         internal void PaintForegroundForTest(IDrawingContext ctx) => OnPaintForeground(ctx, new Rectangle(0, 0, Width, Height));
 
         internal void RightClickForTest() => OnMouseUp(MouseButton.Right, 1, 1);
+
+        internal void RightReleaseOutsideForTest() => MouseUpForTest(MouseButton.Right, 1, 1, landedOutside: true);
 
         internal void PressForTest() => OnMouseDown(MouseButton.Left, 1, 1);
 

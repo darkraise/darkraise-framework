@@ -399,6 +399,16 @@ public class ToolRailViewTests
     }
 
     [Fact]
+    public void ARightReleaseOutsideASlot_OpensNoFlyout()
+    {
+        var (_, rail, opened) = RailWithFlyouts();
+
+        ToolRailView.RightReleaseSlotOutsideForTest(rail, "M");
+
+        Assert.Empty(opened);
+    }
+
+    [Fact]
     public void TheFlyout_MarksOnlyTheSlotsCurrentVariant()
     {
         var (manager, rail, opened) = RailWithFlyouts();

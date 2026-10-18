@@ -222,6 +222,18 @@ public sealed class AdjustmentsPanelViewTests
     }
 
     [Fact]
+    public async Task ARightReleaseOutsideATile_ShowsNoPresets()
+    {
+        var (host, attachment, _) = AttachWithPresets();
+        using var handle = attachment;
+
+        AdjustmentsPanelView.TileForTest(host, AdjustmentKind.Exposure).RightReleaseOutsideForTest();
+        await AdjustmentsPanelView.PresetLoadForTest(attachment);
+
+        Assert.False(AdjustmentsPanelView.PresetRowVisibleForTest(host));
+    }
+
+    [Fact]
     public async Task RightClickingAnotherTile_ReplacesTheRowWithThatKindsPresets()
     {
         var (host, attachment, _) = AttachWithPresets();

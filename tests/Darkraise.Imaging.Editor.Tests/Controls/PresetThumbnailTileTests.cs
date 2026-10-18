@@ -77,6 +77,20 @@ public sealed class PresetThumbnailTileTests
     }
 
     [Fact]
+    public void ARightReleaseOutsideTheTile_RaisesNoRightClicked()
+    {
+        var tile = new PresetThumbnailTile();
+        int rightClicks = 0;
+        tile.RightClicked += () => rightClicks++;
+
+        tile.RightReleaseOutsideForTest();
+        Assert.Equal(0, rightClicks);
+
+        tile.RightClickForTest();
+        Assert.Equal(1, rightClicks);
+    }
+
+    [Fact]
     public void HoverRaisesEnterAndLeave()
     {
         var tile = new PresetThumbnailTile();

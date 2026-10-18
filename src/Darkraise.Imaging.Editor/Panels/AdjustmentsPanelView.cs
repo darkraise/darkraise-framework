@@ -95,6 +95,8 @@ public static class AdjustmentsPanelView
 
         internal void RightClickForTest() => OnMouseUp(MouseButton.Right, 0, 0);
 
+        internal void RightReleaseOutsideForTest() => MouseUpForTest(MouseButton.Right, 0, 0, landedOutside: true);
+
         internal void ClickForTest() => OnClick();
 
         internal void CaptureLostForTest() => OnMouseCaptureLost();
@@ -116,7 +118,10 @@ public static class AdjustmentsPanelView
         {
             base.OnMouseUp(button, x, y);
             if (button == MouseButton.Right)
-                RightClicked?.Invoke();
+            {
+                if (!ReleaseLandedOutside)
+                    RightClicked?.Invoke();
+            }
             else if (button == MouseButton.Left)
                 EndPress();
         }
