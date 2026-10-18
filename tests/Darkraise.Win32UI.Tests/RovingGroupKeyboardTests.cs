@@ -79,6 +79,20 @@ public class RovingGroupKeyboardTests
     }
 
     [Fact]
+    public void RadioGroup_Select_MovesTheFocusRingWithTheSelection()
+    {
+        var (window, router) = WireWindow();
+        var group = ThreeOptionGroup(window);
+        router.SetFocus(group, focusVisible: true);
+        Assert.True(group.Children[0].IsFocusVisible);
+
+        group.Select("default");
+
+        Assert.False(group.Children[0].IsFocusVisible);
+        Assert.True(group.Children[2].IsFocusVisible);
+    }
+
+    [Fact]
     public void RadioGroup_DownArrow_MovesToNextOption_AndSelectsIt()
     {
         var (window, router) = WireWindow();

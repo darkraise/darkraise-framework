@@ -114,36 +114,9 @@ public static class QuestSubstitution
                 scanIndex++;
             else if (at == ':')
             {
-                scanIndex++;
-                int formulaStart = scanIndex;
-                int formulaEnd = formulaStart;
-                while (scanIndex < str.Length && str[scanIndex] == ' ')
-                    scanIndex++;
-                int brackets = 0;
-                while (true)
-                {
-                    char c = scanIndex < str.Length ? str[scanIndex] : '\0';
-                    if (c == '[')
-                        brackets++;
-                    else if (c == ']')
-                    {
-                        if (brackets == 0)
-                        {
-                            formulaEnd = scanIndex;
-                            scanIndex++;
-                            break;
-                        }
-                        brackets--;
-                    }
-                    scanIndex++;
-                    if (scanIndex > str.Length)
-                        break;
-                }
-                string formula = str[formulaStart..formulaEnd];
-                var curly = CurlyInside.Match(formula);
-                if (curly.Success)
-                    formula = curly.Groups[1].Value;
-                paramValue = PlayFormula.Calc(formula, paramValues, random, "text");
+                var read = ReadFormula(str, scanIndex + 1);
+                scanIndex = read.Next;
+                paramValue = PlayFormula.Calc(read.Formula, paramValues, random, "text");
             }
             else
                 break;
@@ -179,4 +152,83 @@ public static class QuestSubstitution
             );
         return str;
     }
+
+    /// <summary>The [dN] and [dN:formula] references in a text as written, found by the same scan
+    /// the substitution uses, for a checker that has no values to substitute. A slot is reported whatever its
+    /// number; upstream renders one outside the quest's slots as UNKNOWN_PARAM. Like upstream, the scan stops at a
+    /// "[dN" followed by neither "]" nor ":".</summary>
+    public static IEnumerable<QuestDiamondReference> DiamondReferences(string text)
+    {
+        int searchPosition = 0;
+        while (true)
+        {
+            int dIndex = text.IndexOf("[d", Math.Min(searchPosition, text.Length), StringComparison.Ordinal);
+            if (dIndex == -1)
+                yield break;
+            int scanIndex = dIndex + 2;
+            while (scanIndex < text.Length && char.IsAsciiDigit(text[scanIndex]))
+                scanIndex++;
+            string indexText = text[(dIndex + 2)..scanIndex];
+            if (indexText.Length == 0)
+            {
+                searchPosition = scanIndex;
+                continue;
+            }
+            long slot = long.TryParse(indexText, NumberStyles.None, CultureInfo.InvariantCulture, out long n) ? n : long.MaxValue;
+            char at = scanIndex < text.Length ? text[scanIndex] : '\0';
+            if (at == ']')
+            {
+                yield return new QuestDiamondReference(dIndex, slot, null, false, true);
+                searchPosition = scanIndex + 1;
+            }
+            else if (at == ':')
+            {
+                var read = ReadFormula(text, scanIndex + 1);
+                yield return new QuestDiamondReference(dIndex, slot, read.Formula, read.Curly, read.Closed);
+                searchPosition = read.Next;
+            }
+            else
+                yield break;
+        }
+    }
+
+    /// <summary>Reads a [dN: formula from just after its colon to the "]" that balances it. An unclosed one reads as
+    /// empty, as upstream evaluates it. A {…} inside is unwrapped.</summary>
+    private static (string Formula, int Next, bool Curly, bool Closed) ReadFormula(string str, int formulaStart)
+    {
+        int scanIndex = formulaStart;
+        int formulaEnd = formulaStart;
+        bool closed = false;
+        while (scanIndex < str.Length && str[scanIndex] == ' ')
+            scanIndex++;
+        int brackets = 0;
+        while (true)
+        {
+            char c = scanIndex < str.Length ? str[scanIndex] : '\0';
+            if (c == '[')
+                brackets++;
+            else if (c == ']')
+            {
+                if (brackets == 0)
+                {
+                    formulaEnd = scanIndex;
+                    scanIndex++;
+                    closed = true;
+                    break;
+                }
+                brackets--;
+            }
+            scanIndex++;
+            if (scanIndex > str.Length)
+                break;
+        }
+        string formula = str[formulaStart..formulaEnd];
+        var curly = CurlyInside.Match(formula);
+        return curly.Success ? (curly.Groups[1].Value, scanIndex, true, closed) : (formula, scanIndex, false, closed);
+    }
 }
+
+/// <summary>One [dN] or [dN:formula] reference: where it starts, the slot it names (1-based, any number), the formula
+/// as the game evaluates it (null for a plain [dN]), whether that formula was written inside {…}, and whether its
+/// closing "]" was found.</summary>
+public readonly record struct QuestDiamondReference(int Start, long Slot, string? Formula, bool Curly, bool Closed);
