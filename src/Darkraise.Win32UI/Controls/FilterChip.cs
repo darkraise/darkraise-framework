@@ -151,10 +151,8 @@ public sealed class FilterChip : Control, IFrameTickable
             if (_isBusy == value)
                 return;
             _isBusy = value;
-            if (value)
-                StartFrameTicks();
-            else
-                SettleTicksIfIdle();
+            SyncSpinnerTicks();
+            RequestHostLayout();
             Invalidate();
         }
     }
@@ -168,6 +166,7 @@ public sealed class FilterChip : Control, IFrameTickable
             if (_dense == value)
                 return;
             _dense = value;
+            SyncSpinnerTicks();
             RequestHostLayout();
             Invalidate();
         }
@@ -199,6 +198,7 @@ public sealed class FilterChip : Control, IFrameTickable
 
     internal Rectangle RemoveGlyphRectForTest { get; private set; }
     internal bool PaintedCheckForTest { get; private set; }
+    internal bool PaintedSpinnerForTest { get; private set; }
 
     internal void ActivateForTest() => Activate();
 
@@ -388,7 +388,7 @@ public sealed class FilterChip : Control, IFrameTickable
             }
         }
 
-        if (IsBusy)
+        if (SpinnerActive)
         {
             _spinDegrees = (_spinDegrees + deltaMs * 0.36f) % 360f;
             Invalidate();
@@ -397,9 +397,19 @@ public sealed class FilterChip : Control, IFrameTickable
         SettleTicksIfIdle();
     }
 
+    private bool SpinnerActive => IsBusy && !Dense;
+
+    private void SyncSpinnerTicks()
+    {
+        if (SpinnerActive)
+            StartFrameTicks();
+        else
+            SettleTicksIfIdle();
+    }
+
     private void SettleTicksIfIdle()
     {
-        if (!_checkAnimating && _motion == Motion.None && !IsBusy)
+        if (!_checkAnimating && _motion == Motion.None && !SpinnerActive)
             StopFrameTicks();
     }
 
@@ -428,7 +438,8 @@ public sealed class FilterChip : Control, IFrameTickable
         float pad = Tokens.SpacingSm;
         float gap = Tokens.SpacingXs;
         bool hasLeading =
-            !Dense && (Icon is not null || Mode is FilterChipMode.Filter or FilterChipMode.Removable or FilterChipMode.Choice);
+            !Dense
+            && (IsBusy || Icon is not null || Mode is FilterChipMode.Filter or FilterChipMode.Removable or FilterChipMode.Choice);
 
         float x = pad;
         float leadingX = x;
@@ -506,11 +517,13 @@ public sealed class FilterChip : Control, IFrameTickable
             ctx.FillRoundedRect(1, 1, Width - 2, Height - 2, (Height - 2) / 2f, Tokens.SelectionFill);
 
         PaintedCheckForTest = false;
+        PaintedSpinnerForTest = false;
         if (g.HasLeading)
         {
             float lx = contentArea.X + g.LeadingX;
             bool checkMode = Mode is FilterChipMode.Filter or FilterChipMode.Removable or FilterChipMode.Choice;
             if (IsBusy)
+            {
                 IconPainter.Stroke(
                     ctx,
                     IconKind.LoaderCircle,
@@ -520,6 +533,8 @@ public sealed class FilterChip : Control, IFrameTickable
                     Tokens.ForegroundMuted,
                     rotationDeg: _spinDegrees
                 );
+                PaintedSpinnerForTest = true;
+            }
             else if (checkMode && (IsSelected || _checkProgress > 0f))
             {
                 byte alpha = (byte)Math.Clamp(Tokens.Foreground.A * _checkProgress, 0f, 255f);
