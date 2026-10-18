@@ -37,10 +37,12 @@ public class FuzzyMatcherTests
     [Fact]
     public void CamelCaseHumpsAreBoundaries()
     {
-        var match = FuzzyMatcher.Match("gtd", "goToDefinition");
+        // "gtd" also fits "getToDo" as g, t, D (0, 2, 5); only the hump bonus moves it onto T and D. In
+        // "goToDefinition" 0, 2, 4 is the only alignment, so that candidate could not tell the two apart.
+        var match = FuzzyMatcher.Match("gtd", "getToDo");
 
         Assert.NotNull(match);
-        Assert.Equal([new MatchSpan(0, 1), new MatchSpan(2, 1), new MatchSpan(4, 1)], match.Spans);
+        Assert.Equal([new MatchSpan(0, 1), new MatchSpan(3, 1), new MatchSpan(5, 1)], match.Spans);
     }
 
     [Fact]
