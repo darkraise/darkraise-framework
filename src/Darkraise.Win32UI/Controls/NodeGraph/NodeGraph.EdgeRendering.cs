@@ -1016,7 +1016,10 @@ public partial class NodeGraph
             PaintGuides(ctx);
 
         if (hasGrips)
+        {
             PaintWaypointGrips(ctx);
+            PaintReconnectGrips(ctx);
+        }
 
         ctx.RestoreState(state);
     }

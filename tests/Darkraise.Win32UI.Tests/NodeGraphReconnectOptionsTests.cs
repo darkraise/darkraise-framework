@@ -195,4 +195,226 @@ public class NodeGraphReconnectOptionsTests
         Assert.Throws<ArgumentOutOfRangeException>(() => options.ReconnectDropRadius = -1f);
         Assert.Throws<ArgumentOutOfRangeException>(() => options.ReconnectDropRadius = float.NaN);
     }
+
+    private static NodeGraph GripDots(float bX = 200f)
+    {
+        var graph = Dots(bX: bX);
+        graph.Options.Edges.ReconnectGripRadius = 6f;
+        graph.Options.Edges.ReconnectGripOffset = 12f;
+        return graph;
+    }
+
+    private static (int X, int Y) Screen(GraphPoint p) => ((int)MathF.Round(p.X), (int)MathF.Round(p.Y));
+
+    [Fact]
+    public void GripsSitTheOffsetAlongThePath()
+    {
+        var graph = GripDots();
+        var line = graph.RenderedPolylineFor("e");
+
+        var grips = graph.ReconnectGrips(Edge(graph));
+
+        Assert.NotNull(grips);
+        Assert.Equal(line[0].X + 12f, grips!.Value.Source.X, 3);
+        Assert.Equal(line[^1].X - 12f, grips.Value.Target.X, 3);
+        Assert.Equal(5f, grips.Value.Target.Y, 3);
+    }
+
+    [Fact]
+    public void APressOnTheTargetGripBeginsTheReconnect()
+    {
+        var graph = GripDots();
+        var (x, y) = Screen(graph.ReconnectGrips(Edge(graph))!.Value.Target);
+
+        graph.OnMouseDownForTests(MouseButton.Left, x, y);
+
+        Assert.Equal(NodeGraph.InteractionMode.Reconnecting, graph.CurrentModeForTests);
+    }
+
+    [Fact]
+    public void WithAGripOffsetThePlainEndpointNoLongerGrabs()
+    {
+        var graph = GripDots();
+
+        graph.OnMouseDownForTests(MouseButton.Left, 200, 5);
+
+        Assert.NotEqual(NodeGraph.InteractionMode.Reconnecting, graph.CurrentModeForTests);
+    }
+
+    [Fact]
+    public void APressOnTheDotBodyThroughItsHostMovesNoEnd()
+    {
+        var graph = GripDots();
+
+        NodeGraphCenterConnectTests.PressAt(graph, "b", 205f, 5f);
+
+        Assert.NotEqual(NodeGraph.InteractionMode.Reconnecting, graph.CurrentModeForTests);
+    }
+
+    /// <summary>With b at x 16 the path a to b runs 10..16, so both grips clamp to a third of its 6 units and their discs
+    /// reach into b; a press inside b arrives through b's host, and the target end is tested first.</summary>
+    [Fact]
+    public void AGripOverlappingTheDotGrabsThroughTheHostAndTheTargetEndWins()
+    {
+        var graph = GripDots(bX: 16f);
+
+        NodeGraphCenterConnectTests.PressAt(graph, "b", 17f, 5f);
+        Assert.Equal(NodeGraph.InteractionMode.Reconnecting, graph.CurrentModeForTests);
+        graph.OnMouseMove(405, 5);
+        graph.OnMouseUp(MouseButton.Left, 405, 5);
+
+        Assert.Equal("a", Edge(graph).SourceId);
+        Assert.Equal("c", Edge(graph).TargetId);
+    }
+
+    /// <summary>Legs 28.8 units long, so both grips sit 12 along their leg, about 11.7 apart: each press lands within
+    /// its own grip's radius of 6 and outside the other's.</summary>
+    [Fact]
+    public void ASelfEdgeWithALoopRouterHasTwoSeparateGrips()
+    {
+        var graph = GripDots();
+        var loop = new GraphEdge
+        {
+            Id = "loop",
+            SourceId = "c",
+            TargetId = "c",
+            CustomRouter = new TestLoopRouter(new GraphPoint(405f, 5f)),
+        };
+        graph.Edges.Add(loop);
+        graph.SelectEdge(loop);
+
+        var grips = graph.ReconnectGrips(loop);
+
+        Assert.NotNull(grips);
+        Assert.True(
+            grips!.Value.Target.X - grips.Value.Source.X > 10f,
+            $"grips at {grips.Value.Source} and {grips.Value.Target}"
+        );
+        var (sx, sy) = Screen(grips.Value.Source);
+        var (tx, ty) = Screen(grips.Value.Target);
+        Assert.Equal<(GraphEdge, bool)?>((loop, false), graph.ReconnectTargetAt(sx, sy));
+        Assert.Equal<(GraphEdge, bool)?>((loop, true), graph.ReconnectTargetAt(tx, ty));
+
+        graph.OnMouseDownForTests(MouseButton.Left, sx, sy);
+        Assert.Equal(NodeGraph.InteractionMode.Reconnecting, graph.CurrentModeForTests);
+        graph.CancelActiveGestureForTests();
+        graph.SelectEdge(loop);
+        graph.OnMouseDownForTests(MouseButton.Left, tx, ty);
+        Assert.Equal(NodeGraph.InteractionMode.Reconnecting, graph.CurrentModeForTests);
+    }
+
+    /// <summary>Two subpaths, 60 and 6 units: the target grip sits 12 back from the end of the painted line, at
+    /// (100, 154), not on the unpainted jump between the subpaths.</summary>
+    [Fact]
+    public void GripsWalkThePaintedSegmentsAndSkipTheGapBetweenSubpaths()
+    {
+        var graph = GripDots();
+        Edge(graph).CustomRouter = new TestTwoPieceRouter();
+
+        var grips = graph.ReconnectGrips(Edge(graph));
+
+        Assert.NotNull(grips);
+        Assert.Equal(100f, grips!.Value.Source.X, 3);
+        Assert.Equal(112f, grips.Value.Source.Y, 3);
+        Assert.Equal(100f, grips.Value.Target.X, 3);
+        Assert.Equal(154f, grips.Value.Target.Y, 3);
+    }
+
+    [Fact]
+    public void EverySelectedEdgePaintsTwoGripDiscsAndNoneWhileReconnecting()
+    {
+        var graph = GripDots();
+        var second = new GraphEdge
+        {
+            Id = "e2",
+            SourceId = "c",
+            TargetId = "d",
+            Routing = GraphEdgeRouting.Straight,
+        };
+        graph.Edges.Add(second);
+        graph.SelectEdge(second, additive: true);
+
+        var ctx = new RecordingDrawingContext();
+        graph.OnPaintForeground(ctx, new Rectangle(0, 0, 800, 600));
+
+        foreach (var edge in new[] { Edge(graph), second })
+        {
+            var grips = graph.ReconnectGrips(edge)!.Value;
+            Assert.Equal(1, DiscsAt(ctx, grips.Source));
+            Assert.Equal(1, DiscsAt(ctx, grips.Target));
+        }
+
+        var moving = graph.ReconnectGrips(Edge(graph))!.Value;
+        var (x, y) = Screen(moving.Target);
+        graph.OnMouseDownForTests(MouseButton.Left, x, y);
+        Assert.Equal(NodeGraph.InteractionMode.Reconnecting, graph.CurrentModeForTests);
+        var during = new RecordingDrawingContext();
+        graph.OnPaintForeground(during, new Rectangle(0, 0, 800, 600));
+
+        Assert.Equal(0, DiscsAt(during, moving.Source));
+        Assert.Equal(0, DiscsAt(during, moving.Target));
+    }
+
+    /// <summary>Filled ellipses centred on a graph point (zoom 1 at the origin, so graph and screen agree).</summary>
+    private static int DiscsAt(RecordingDrawingContext ctx, GraphPoint at) =>
+        ctx.Rects.Count(r =>
+            r.Op == "FillEllipse" && MathF.Abs(r.X + r.W / 2f - at.X) < 0.5f && MathF.Abs(r.Y + r.H / 2f - at.Y) < 0.5f
+        );
+
+    [Fact]
+    public void AGripOffsetNeedsARadiusFirst()
+    {
+        var edges = new NodeGraph().Options.Edges;
+        Assert.Throws<InvalidOperationException>(() => edges.ReconnectGripOffset = 12f);
+        edges.ReconnectGripRadius = 6f;
+        edges.ReconnectGripOffset = 12f;
+        Assert.Throws<InvalidOperationException>(() => edges.ReconnectGripRadius = 0f);
+        Assert.Throws<ArgumentOutOfRangeException>(() => edges.ReconnectGripOffset = -1f);
+        Assert.Throws<ArgumentOutOfRangeException>(() => edges.ReconnectGripRadius = float.PositiveInfinity);
+    }
+
+    [Fact]
+    public void OnlySelectedReconnectableEdgesPaintGripsAndOnlyWithAnOffset()
+    {
+        var graph = Dots();
+        Assert.Empty(graph.ReconnectGripEdges());
+
+        graph.Options.Edges.ReconnectGripRadius = 6f;
+        graph.Options.Edges.ReconnectGripOffset = 12f;
+        Assert.Equal(new[] { Edge(graph) }, graph.ReconnectGripEdges());
+
+        Edge(graph).Reconnectable = false;
+        Assert.Empty(graph.ReconnectGripEdges());
+        Edge(graph).Reconnectable = true;
+        graph.ClearSelection();
+        Assert.Empty(graph.ReconnectGripEdges());
+    }
+
+    /// <summary>A teardrop under a dot, legs 10 units either side of its centre and apex 30 units below, as the quest
+    /// canvas's loop router draws a self-jump; the routing context is ignored.</summary>
+    private sealed class TestLoopRouter(GraphPoint centre) : IEdgeRouter
+    {
+        public EdgePath Route(in EdgeRouteContext context)
+        {
+            var path = new EdgePath();
+            path.Add(new EdgeSegment(EdgeSegmentKind.MoveTo, new GraphPoint(centre.X - 10f, centre.Y + 3f)));
+            path.Add(new EdgeSegment(EdgeSegmentKind.LineTo, new GraphPoint(centre.X, centre.Y + 30f)));
+            path.Add(new EdgeSegment(EdgeSegmentKind.LineTo, new GraphPoint(centre.X + 10f, centre.Y + 3f)));
+            return path;
+        }
+    }
+
+    /// <summary>(100, 100) to (100, 160), then a separate subpath (200, 160) to (200, 154); the context is ignored.</summary>
+    private sealed class TestTwoPieceRouter : IEdgeRouter
+    {
+        public EdgePath Route(in EdgeRouteContext context)
+        {
+            var path = new EdgePath();
+            path.Add(new EdgeSegment(EdgeSegmentKind.MoveTo, new GraphPoint(100f, 100f)));
+            path.Add(new EdgeSegment(EdgeSegmentKind.LineTo, new GraphPoint(100f, 160f)));
+            path.Add(new EdgeSegment(EdgeSegmentKind.MoveTo, new GraphPoint(200f, 160f)));
+            path.Add(new EdgeSegment(EdgeSegmentKind.LineTo, new GraphPoint(200f, 154f)));
+            return path;
+        }
+    }
 }
