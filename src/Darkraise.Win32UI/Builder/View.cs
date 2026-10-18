@@ -7,7 +7,7 @@ using Darkraise.Win32UI.Layout;
 /// <summary>
 /// Static factory for creating controls via the fluent builder API.
 /// </summary>
-public static class View
+public static partial class View
 {
     // ── Primitives ──
 
