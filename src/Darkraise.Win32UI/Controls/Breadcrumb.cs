@@ -1,0 +1,361 @@
+namespace Darkraise.Win32UI.Controls;
+
+using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Dialogs;
+using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+/// <summary>One level of a <see cref="Breadcrumb"/> trail.</summary>
+/// <param name="Label">The text shown for the level; a long label is truncated in the middle.</param>
+/// <param name="Icon">An optional glyph drawn before the label.</param>
+/// <param name="Tag">Caller data handed back untouched through <see cref="Breadcrumb.ItemClicked"/>.</param>
+public sealed record BreadcrumbItem(string Label, IconKind? Icon = null, object? Tag = null);
+
+/// <summary>Text and row size of a <see cref="Breadcrumb"/>.</summary>
+public enum BreadcrumbSize
+{
+    /// <summary>Compact row height and 14px glyphs.</summary>
+    Sm,
+
+    /// <summary>Standard row height and 16px glyphs.</summary>
+    Md,
+}
+
+/// <summary>
+/// A trail of clickable ancestors joined by chevrons; the last item is the current page. When the trail
+/// does not fit, the middle collapses into a "…" chip that lists the hidden items in a menu.
+/// </summary>
+public sealed class Breadcrumb : Control
+{
+    internal const int MaxLabelWidth = 160;
+    private const string Ellipsis = "…";
+
+    internal readonly record struct Slot(int ItemIndex, float X, float Width, string Display);
+
+    private IReadOnlyList<BreadcrumbItem> _items = [];
+    private BreadcrumbSize _size = BreadcrumbSize.Md;
+    private int _focusSlot = -1;
+    private int _hoverSlot = -1;
+    private DropdownMenu? _overflowMenu;
+
+    /// <summary>Creates an empty, focusable breadcrumb.</summary>
+    public Breadcrumb() => Focusable = true;
+
+    /// <summary>
+    /// Raised when a clickable item is chosen, from the bar or from the overflow menu. It fires after the
+    /// overflow menu (if the choice came from it) has been asked to close; the current item never raises it.
+    /// </summary>
+    public event Action<BreadcrumbItem>? ItemClicked;
+
+    /// <summary>The trail from root to current page; the last item is the current page.</summary>
+    public IReadOnlyList<BreadcrumbItem> Items
+    {
+        get => _items;
+        set
+        {
+            _items = value ?? [];
+            _focusSlot = -1;
+            _hoverSlot = -1;
+            RequestHostLayout();
+            Invalidate();
+        }
+    }
+
+    /// <summary>Text and row size.</summary>
+    public BreadcrumbSize Size
+    {
+        get => _size;
+        set
+        {
+            _size = value;
+            RequestHostLayout();
+            Invalidate();
+        }
+    }
+
+    private float FontSize => _size == BreadcrumbSize.Sm ? Tokens.FontSizeSm : Tokens.FontSizeMd;
+
+    private float GlyphSize => _size == BreadcrumbSize.Sm ? 14f : 16f;
+
+    private int RowHeight => _size == BreadcrumbSize.Sm ? Tokens.CellSm : Tokens.Cell;
+
+    private static float PadX => Tokens.SpacingXs;
+
+    private float SeparatorWidth => GlyphSize + 2 * Tokens.SpacingXs;
+
+    private float EllipsisWidth => MeasureText(Ellipsis) + 2 * PadX;
+
+    private static int CurrentWeight => Tokens.FontWeightBold;
+
+    private float MeasureText(string text, bool bold = false) =>
+        ThemeRenderer.MeasureText(text, FontSize, bold ? CurrentWeight : Tokens.FontWeightNormal).Width;
+
+    internal static string TruncateMiddle(string text, float maxWidth, Func<string, float> measure)
+    {
+        if (measure(text) <= maxWidth)
+            return text;
+        int lo = 0;
+        int hi = text.Length - 1;
+        string best = Ellipsis;
+        while (lo <= hi)
+        {
+            int keep = (lo + hi) / 2;
+            int head = (keep + 1) / 2;
+            int tail = keep / 2;
+            string candidate = text[..head] + Ellipsis + text[(text.Length - tail)..];
+            if (measure(candidate) <= maxWidth)
+            {
+                best = candidate;
+                lo = keep + 1;
+            }
+            else
+            {
+                hi = keep - 1;
+            }
+        }
+        return best;
+    }
+
+    private string Display(int index) => TruncateMiddle(_items[index].Label, MaxLabelWidth, s => MeasureText(s));
+
+    private float NaturalWidth(int index) =>
+        2 * PadX
+        + (_items[index].Icon is null ? 0f : GlyphSize + Tokens.SpacingXs)
+        + MeasureText(Display(index), index == _items.Count - 1);
+
+    private List<Slot> ComputeSlots(float available)
+    {
+        if (_items.Count == 0)
+            return [];
+        var widths = new float[_items.Count];
+        for (int i = 0; i < widths.Length; i++)
+            widths[i] = NaturalWidth(i);
+        var indices = FileBrowserLogic.CollapseBreadcrumb(widths, SeparatorWidth, EllipsisWidth, available);
+        var slots = new List<Slot>(indices.Count);
+        float x = 0f;
+        foreach (int index in indices)
+        {
+            if (slots.Count > 0)
+                x += SeparatorWidth;
+            float w = index < 0 ? EllipsisWidth : widths[index];
+            slots.Add(new Slot(index, x, w, index < 0 ? Ellipsis : Display(index)));
+            x += w;
+        }
+        return slots;
+    }
+
+    private bool IsClickable(Slot slot) => slot.ItemIndex < 0 || slot.ItemIndex < _items.Count - 1;
+
+    private List<Slot> CurrentSlots() => ComputeSlots(Width);
+
+    /// <inheritdoc />
+    public override Size MeasureOverride(Size available)
+    {
+        if (_items.Count == 0)
+            return new Size(HasExplicitWidth ? AuthoredWidth : 0, HasExplicitHeight ? AuthoredHeight : RowHeight);
+        float natural = (_items.Count - 1) * SeparatorWidth;
+        for (int i = 0; i < _items.Count; i++)
+            natural += NaturalWidth(i);
+        return new Size(
+            HasExplicitWidth ? AuthoredWidth : (int)MathF.Ceiling(natural),
+            HasExplicitHeight ? AuthoredHeight : RowHeight
+        );
+    }
+
+    /// <inheritdoc />
+    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
+    {
+        var slots = ComputeSlots(contentArea.Width);
+        float glyphY = contentArea.Y + (contentArea.Height - GlyphSize) / 2f;
+        uint clip = ctx.SaveState();
+        ctx.SetClip(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height);
+        for (int i = 0; i < slots.Count; i++)
+        {
+            var slot = slots[i];
+            float x = contentArea.X + slot.X;
+            if (i > 0)
+            {
+                IconPainter.Stroke(
+                    ctx,
+                    IconKind.ChevronRight,
+                    x - SeparatorWidth + (SeparatorWidth - GlyphSize) / 2f,
+                    glyphY,
+                    GlyphSize,
+                    Tokens.ForegroundSubtle,
+                    1.35f
+                );
+            }
+
+            bool isCurrent = slot.ItemIndex == _items.Count - 1;
+            bool clickable = IsClickable(slot);
+            bool hovered = clickable && i == _hoverSlot;
+            if (hovered)
+                ctx.FillRoundedRect(
+                    x,
+                    contentArea.Y,
+                    slot.Width,
+                    contentArea.Height,
+                    Tokens.RadiusSm,
+                    Tokens.HoverStepFor(HostSurface)
+                );
+            if (i == _focusSlot && IsFocusVisible)
+                ctx.DrawRoundedRect(x, contentArea.Y, slot.Width, contentArea.Height, Tokens.RadiusSm, Tokens.BorderFocus, 1f);
+
+            var color = isCurrent || hovered ? Tokens.Foreground : Tokens.ForegroundMuted;
+            float textX = x + PadX;
+            if (slot.ItemIndex >= 0 && _items[slot.ItemIndex].Icon is { } icon)
+            {
+                IconPainter.Stroke(ctx, icon, textX, glyphY, GlyphSize, color, 1.35f);
+                textX += GlyphSize + Tokens.SpacingXs;
+            }
+            ThemeRenderer.DrawText(
+                ctx,
+                slot.Display,
+                color,
+                textX,
+                contentArea.Y,
+                x + slot.Width - PadX - textX,
+                contentArea.Height,
+                FontSize,
+                isCurrent ? CurrentWeight : Tokens.FontWeightNormal,
+                hAlign: 0,
+                vAlign: 1
+            );
+        }
+        ctx.RestoreState(clip);
+    }
+
+    private void Activate(int slotIndex)
+    {
+        var slots = CurrentSlots();
+        if (!Enabled || slotIndex < 0 || slotIndex >= slots.Count || !IsClickable(slots[slotIndex]))
+            return;
+        var slot = slots[slotIndex];
+        if (slot.ItemIndex >= 0)
+        {
+            ItemClicked?.Invoke(_items[slot.ItemIndex]);
+            return;
+        }
+
+        var shown = slots.Where(s => s.ItemIndex >= 0).Select(s => s.ItemIndex).ToHashSet();
+        var menu = new DropdownMenu
+        {
+            Target = this,
+            AttachTriggerEvents = false,
+            Placement = PopoverPlacement.BottomStart,
+            AnchorRect = new Rectangle((int)slot.X, 0, (int)MathF.Ceiling(slot.Width), Height),
+            HwndFreeOpenForTest = HwndFreeMenusForTest,
+        };
+        for (int i = 0; i < _items.Count; i++)
+        {
+            if (shown.Contains(i))
+                continue;
+            var item = _items[i];
+            menu.AddItem(item.Label, item.Icon, () => ItemClicked?.Invoke(item));
+        }
+        _overflowMenu = menu;
+        menu.IsOpen = true;
+    }
+
+    private int[] ClickableSlots()
+    {
+        var slots = CurrentSlots();
+        return Enumerable.Range(0, slots.Count).Where(i => IsClickable(slots[i])).ToArray();
+    }
+
+    /// <inheritdoc />
+    protected internal override void OnGotFocus()
+    {
+        var clickable = ClickableSlots();
+        _focusSlot = clickable.Length == 0 ? -1 : clickable[^1];
+        Invalidate();
+        base.OnGotFocus();
+    }
+
+    /// <inheritdoc />
+    protected internal override bool OnKeyDown(int keyCode)
+    {
+        var clickable = ClickableSlots();
+        if (clickable.Length == 0)
+            return base.OnKeyDown(keyCode);
+        int at = Math.Max(0, Array.IndexOf(clickable, _focusSlot));
+        switch (keyCode)
+        {
+            case VirtualKeys.Left:
+                _focusSlot = clickable[Math.Max(0, at - 1)];
+                Invalidate();
+                return true;
+            case VirtualKeys.Right:
+                _focusSlot = clickable[Math.Min(clickable.Length - 1, at + 1)];
+                Invalidate();
+                return true;
+            case VirtualKeys.Home:
+                _focusSlot = clickable[0];
+                Invalidate();
+                return true;
+            case VirtualKeys.End:
+                _focusSlot = clickable[^1];
+                Invalidate();
+                return true;
+            case VirtualKeys.Return:
+            case VirtualKeys.Space:
+                Activate(_focusSlot);
+                return true;
+        }
+        return base.OnKeyDown(keyCode);
+    }
+
+    /// <inheritdoc />
+    protected internal override void OnMouseMove(int x, int y)
+    {
+        base.OnMouseMove(x, y);
+        int hover = SlotAt(x);
+        if (hover == _hoverSlot)
+            return;
+        _hoverSlot = hover;
+        Invalidate();
+    }
+
+    /// <inheritdoc />
+    protected internal override void OnMouseLeave()
+    {
+        base.OnMouseLeave();
+        _hoverSlot = -1;
+        Invalidate();
+    }
+
+    /// <inheritdoc />
+    protected internal override void OnMouseUp(MouseButton button, int x, int y)
+    {
+        base.OnMouseUp(button, x, y);
+        if (button == MouseButton.Left)
+            Activate(SlotAt(x));
+    }
+
+    private int SlotAt(int x)
+    {
+        var slots = CurrentSlots();
+        for (int i = 0; i < slots.Count; i++)
+        {
+            if (x >= slots[i].X && x < slots[i].X + slots[i].Width)
+                return i;
+        }
+        return -1;
+    }
+
+    /// <summary>Test switch: this breadcrumb's overflow menus open without a popup window.</summary>
+    internal bool HwndFreeMenusForTest { get; set; }
+
+    internal IReadOnlyList<Slot> SlotsForTest(int width) => ComputeSlots(width);
+
+    internal void ActivateSlotForTest(int slotIndex)
+    {
+        HwndFreeMenusForTest = true;
+        Activate(slotIndex);
+    }
+
+    internal int FocusedSlotForTest => _focusSlot;
+
+    internal DropdownMenu? OverflowMenuForTest => _overflowMenu;
+}
