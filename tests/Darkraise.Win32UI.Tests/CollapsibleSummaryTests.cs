@@ -124,6 +124,43 @@ public class CollapsibleSummaryTests
     }
 
     [Fact]
+    public void SettingHeaderStyleOnALivePane_RepaintsItAsCaps_AndTheSameValueDoesNot()
+    {
+        var pane = new Collapsible { IsVisualNode = true, Title = "Layers" };
+        int before = pane.InvalidateCountForTest;
+
+        pane.HeaderStyle = CollapsibleHeaderStyle.Caps;
+
+        Assert.True(pane.InvalidateCountForTest > before, "a new header style must repaint the header");
+        Assert.Equal("L A Y E R S", Assert.Single(PaintHeader(pane).Texts).Text);
+
+        int settled = pane.InvalidateCountForTest;
+        pane.HeaderStyle = CollapsibleHeaderStyle.Caps;
+        Assert.Equal(settled, pane.InvalidateCountForTest);
+    }
+
+    [Fact]
+    public void SettingHeaderSummaryOnALivePane_RepaintsItAndShowsIt_AndClearingItHidesIt()
+    {
+        var pane = new Collapsible
+        {
+            IsVisualNode = true,
+            Title = "Layers",
+            IsOpen = false,
+        };
+        int before = pane.InvalidateCountForTest;
+
+        pane.HeaderSummary = "3 layers";
+
+        Assert.True(pane.InvalidateCountForTest > before, "a new summary must repaint the header");
+        Assert.Contains(PaintHeader(pane).Texts, t => t.Text == "3 layers");
+
+        pane.HeaderSummary = null;
+
+        Assert.DoesNotContain(PaintHeader(pane).Texts, t => t.Text == "3 layers");
+    }
+
+    [Fact]
     public void SummaryContent_IsAHitTestTransparentChild_ShownOnlyWhileCollapsed()
     {
         var swatch = new Probe(40, 12);
