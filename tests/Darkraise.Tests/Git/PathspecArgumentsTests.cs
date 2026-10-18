@@ -74,10 +74,11 @@ public sealed class PathspecArgumentsTests : IDisposable
     [Fact]
     public async Task Git_reads_both_forms_and_treats_glob_characters_literally()
     {
-        var many = Names(150).Append("a[1].txt").ToArray();
-        var repository = await RepositoryWithFilesAsync([.. many, "a1.txt", "tài liệu.md"]);
+        var inlinePaths = new[] { "tài liệu.md", "b[1].txt" };
+        var many = Names(150).Append("a[1].txt").Append("ghi chú.md").ToArray();
+        var repository = await RepositoryWithFilesAsync([.. many, .. inlinePaths, "a1.txt", "b1.txt"]);
 
-        var inline = await AddAsync(repository, ["tài liệu.md"]);
+        var inline = await AddAsync(repository, inlinePaths);
         var fromStdin = await AddAsync(repository, many);
 
         Assert.True(inline.Success, inline.StandardError);
@@ -86,10 +87,13 @@ public sealed class PathspecArgumentsTests : IDisposable
             '\0',
             StringSplitOptions.RemoveEmptyEntries
         );
-        Assert.Equal(152, staged.Length);
+        Assert.Equal(154, staged.Length);
         Assert.Contains("a[1].txt", staged);
+        Assert.Contains("b[1].txt", staged);
         Assert.Contains("tài liệu.md", staged);
+        Assert.Contains("ghi chú.md", staged);
         Assert.DoesNotContain("a1.txt", staged);
+        Assert.DoesNotContain("b1.txt", staged);
     }
 
     public void Dispose() => _environment.Dispose();
