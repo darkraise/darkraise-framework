@@ -24,12 +24,12 @@ public sealed record CommandPaletteItem(string Label)
 }
 
 /// <summary>
-/// A list of items the command palette can search. The source with a null <see cref="Prefix"/> is the
+/// A list of items the command palette can search. The source with a null or empty <see cref="Prefix"/> is the
 /// default; typing another source's prefix switches to it.
 /// </summary>
 public interface ICommandPaletteSource
 {
-    /// <summary>The leading text that selects this source, such as "&gt;"; null for the default source.</summary>
+    /// <summary>The leading text that selects this source, such as "&gt;"; null or empty for the default source.</summary>
     string? Prefix { get; }
 
     /// <summary>The name of this source, also the heading for items that have no group.</summary>

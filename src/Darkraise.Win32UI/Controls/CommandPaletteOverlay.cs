@@ -183,7 +183,19 @@ internal sealed class CommandPaletteList : Control
     {
         if (_rows.Count == 0)
             return true;
-        _highlight = Math.Clamp(_highlight + direction * VisibleRowCount, 0, _rows.Count - 1);
+        int visible = Math.Max(RowHeight, Height - StatusHeight);
+        int next = Math.Max(0, _highlight);
+        int used = 0;
+        while (next + direction >= 0 && next + direction < _rows.Count)
+        {
+            used += HeightOf(next + direction);
+            if (used > visible)
+                break;
+            next += direction;
+        }
+        if (next == _highlight)
+            next = Math.Clamp(_highlight + direction, 0, _rows.Count - 1);
+        _highlight = next;
         EnsureVisible();
         Invalidate();
         return true;
