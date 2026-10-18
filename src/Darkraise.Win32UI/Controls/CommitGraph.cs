@@ -1,0 +1,623 @@
+using Darkraise.Win32UI.Controls.Scrolling;
+using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+using static Darkraise.Win32UI.Controls.CommitGraphGeometry;
+
+namespace Darkraise.Win32UI.Controls;
+
+// A virtualized, custom-painted commit list: lanes, ref badges and columns, with only the visible rows painted.
+public sealed class CommitGraph : Control
+{
+    private const int VkApps = 0x5D;
+    private const float LineThickness = 2f;
+
+    [ThemeExempt("gap between the graph lanes and the first badge or subject: part of the row geometry")]
+    private const float TextGap = 2f;
+
+    private readonly List<CommitGraphRow> _rows = [];
+    private readonly ScrollbarPainter _scrollbar = new();
+    private int _offset;
+    private int _selected = -1;
+    private int _hovered = -1;
+    private int _pendingReveal = -1;
+    private float _rowHeight = 22f;
+    private float _laneWidth = 14f;
+    private float _authorColumnWidth = 130f;
+    private float _shaColumnWidth = 74f;
+    private float _dateColumnWidth = 120f;
+    private Func<int, Color>? _laneColor;
+
+    public CommitGraph()
+    {
+        Focusable = true;
+    }
+
+    public event EventHandler? SelectionChanged;
+
+    public event EventHandler<CommitGraphRowEventArgs>? RowActivated;
+
+    public event EventHandler<CommitGraphRowEventArgs>? ContextMenuRequested;
+
+    // Replaces every row: scroll returns to the top and the selection is cleared.
+    public IReadOnlyList<CommitGraphRow> Rows
+    {
+        get => _rows;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            var copy = value.ToArray();
+            _rows.Clear();
+            _rows.AddRange(copy);
+            _hovered = -1;
+            _offset = 0;
+            _pendingReveal = -1;
+            var hadSelection = _selected != -1;
+            _selected = -1;
+            if (hadSelection)
+                SelectionChanged?.Invoke(this, EventArgs.Empty);
+            Invalidate();
+        }
+    }
+
+    public int SelectedIndex
+    {
+        get => _selected;
+        set
+        {
+            var index = _rows.Count == 0 ? -1 : Math.Clamp(value, -1, _rows.Count - 1);
+            if (index == _selected)
+                return;
+            _selected = index;
+            if (index >= 0)
+                ScrollToIndex(index);
+            SelectionChanged?.Invoke(this, EventArgs.Empty);
+            Invalidate();
+        }
+    }
+
+    public float RowHeight
+    {
+        get => _rowHeight;
+        set => SetMetric(ref _rowHeight, value);
+    }
+
+    public float LaneWidth
+    {
+        get => _laneWidth;
+        set => SetMetric(ref _laneWidth, value);
+    }
+
+    public float AuthorColumnWidth
+    {
+        get => _authorColumnWidth;
+        set => SetMetric(ref _authorColumnWidth, value);
+    }
+
+    public float ShaColumnWidth
+    {
+        get => _shaColumnWidth;
+        set => SetMetric(ref _shaColumnWidth, value);
+    }
+
+    public float DateColumnWidth
+    {
+        get => _dateColumnWidth;
+        set => SetMetric(ref _dateColumnWidth, value);
+    }
+
+    // Maps a GraphRow or RefBadge color to a paint color; null uses the theme's chart palette.
+    public Func<int, Color>? LaneColor
+    {
+        get => _laneColor;
+        set
+        {
+            _laneColor = value;
+            Invalidate();
+        }
+    }
+
+    internal int ScrollOffset => _offset;
+
+    private int ViewportHeight => Height;
+
+    private int ContentHeight => CommitGraphGeometry.ContentHeight(_rows.Count, _rowHeight);
+
+    private bool Overflowing => ContentHeight > ViewportHeight;
+
+    private Rectangle Track =>
+        Overflowing
+            ? new Rectangle(Width - ScrollbarPainter.StripWidth, 0, ScrollbarPainter.StripWidth, ViewportHeight)
+            : default;
+
+    // Appends without moving the scroll position or the selection, so streaming batches do not disturb the user.
+    public void AppendRows(IReadOnlyList<CommitGraphRow> rows)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        if (rows.Count == 0)
+            return;
+        _rows.AddRange(rows);
+        Invalidate();
+    }
+
+    public void ScrollToIndex(int index)
+    {
+        if (index < 0 || index >= _rows.Count)
+            return;
+
+        // Before the first arrangement there is no viewport to reveal into; do it once there is one.
+        if (ViewportHeight <= 0)
+        {
+            _pendingReveal = index;
+            return;
+        }
+        _pendingReveal = -1;
+        ScrollTo(RevealOffset(index, _offset, ViewportHeight, _rowHeight));
+    }
+
+    public override void ArrangeOverride(Rectangle bounds)
+    {
+        base.ArrangeOverride(bounds);
+        if (_pendingReveal >= 0 && ViewportHeight > 0)
+            ScrollToIndex(_pendingReveal);
+    }
+
+    public override Size MeasureOverride(Size available) =>
+        new(
+            HasExplicitWidth ? AuthoredWidth
+                : available.Width < int.MaxValue / 2 ? available.Width
+                : 600,
+            HasExplicitHeight ? AuthoredHeight
+                : available.Height < int.MaxValue / 2 ? available.Height
+                : 400
+        );
+
+    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
+    {
+        var tokens = Tokens;
+        var state = ctx.SaveState();
+        ctx.SetClip(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height);
+        ctx.FillRectangle(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height, tokens.SurfaceBase);
+
+        _offset = ClampOffset(_offset, ContentHeight, ViewportHeight);
+        var rowWidth = contentArea.Width - (Overflowing ? ScrollbarPainter.StripWidth : 0);
+        var columns = Columns(rowWidth, _authorColumnWidth, _shaColumnWidth, _dateColumnWidth);
+        var (first, last) = VisibleRows(_offset, ViewportHeight, _rowHeight, _rows.Count);
+        for (var i = first; i <= last; i++)
+            PaintRow(ctx, tokens, i, contentArea.X, contentArea.Y + i * _rowHeight - _offset, rowWidth, columns);
+
+        if (Overflowing)
+        {
+            _scrollbar.Paint(ctx, Track, _offset, ContentHeight, ViewportHeight, tokens);
+            if (_scrollbar.IsAnimating)
+                Invalidate();
+        }
+
+        if (IsFocusVisible)
+            ctx.DrawRectangle(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height, tokens.BorderFocus, 1f);
+        ctx.RestoreState(state);
+    }
+
+    private void PaintRow(
+        IDrawingContext ctx,
+        ThemeTokens tokens,
+        int index,
+        float left,
+        float top,
+        float width,
+        ColumnLayout columns
+    )
+    {
+        var row = _rows[index];
+        var background = tokens.SurfaceBase;
+        if (index == _selected)
+            ctx.FillRectangle(left, top, width, _rowHeight, tokens.SelectionFill);
+        else if (index == _hovered)
+            ctx.FillRectangle(left, top, width, _rowHeight, tokens.SubtleHoverFill);
+
+        foreach (var segment in Segments(row.Graph, top, _rowHeight, _laneWidth))
+            PaintSegment(ctx, segment, left);
+        PaintDot(ctx, tokens, row, left, top, background, index);
+
+        var fontSize = tokens.FontSizeSmall;
+        var textLeft = left + GraphWidth(row.Graph, _laneWidth) + TextGap;
+        var subjectRight = left + columns.SubjectRight;
+        var placements = LayoutBadges(
+            row.Refs,
+            textLeft,
+            subjectRight,
+            badge => ThemeRenderer.MeasureText(ctx, badge.Text, fontSize, BadgeWeight(tokens, badge)).Width
+        );
+        foreach (var placement in placements)
+            PaintBadge(ctx, tokens, placement, top, fontSize);
+
+        PaintSubject(ctx, tokens, row, SubjectLeft(placements, textLeft), subjectRight, top, fontSize);
+
+        if (left + columns.AuthorX >= textLeft)
+            PaintAuthor(ctx, tokens, row.Author, left + columns.AuthorX, top, fontSize);
+        if (left + columns.ShaX >= textLeft)
+        {
+            ctx.DrawText(
+                row.ShortSha,
+                ThemeTokens.FontFamilyMono,
+                fontSize,
+                0,
+                tokens.ForegroundMuted,
+                left + columns.ShaX,
+                top,
+                _shaColumnWidth,
+                _rowHeight,
+                hAlign: 0,
+                vAlign: 1,
+                trim: true
+            );
+        }
+        if (left + columns.DateX >= textLeft)
+        {
+            ThemeRenderer.DrawText(
+                ctx,
+                FormatDate(row.When, TimeZoneInfo.Local),
+                tokens.ForegroundMuted,
+                left + columns.DateX,
+                top,
+                _dateColumnWidth,
+                _rowHeight,
+                fontSize,
+                tokens.FontWeightNormal,
+                hAlign: 2,
+                vAlign: 1,
+                trim: true
+            );
+        }
+    }
+
+    private void PaintSegment(IDrawingContext ctx, GraphSegment segment, float left)
+    {
+        var color = ColorFor(segment.Color);
+        var x1 = left + segment.X1;
+        var x2 = left + segment.X2;
+        if (x1 == x2)
+        {
+            ctx.DrawLine(x1, segment.Y1, x2, segment.Y2, color, LineThickness);
+            return;
+        }
+
+        // A lane change bends with vertical tangents at both ends, so it meets the straight lanes smoothly.
+        var middle = (segment.Y1 + segment.Y2) / 2f;
+        using var path = ctx.CreatePath();
+        path.MoveTo(x1, segment.Y1);
+        path.BezierTo(x1, middle, x2, middle, x2, segment.Y2);
+        ctx.StrokePath(path, color, LineThickness, lineCap: 2, lineJoin: 2);
+    }
+
+    private void PaintDot(
+        IDrawingContext ctx,
+        ThemeTokens tokens,
+        CommitGraphRow row,
+        float left,
+        float top,
+        Color background,
+        int index
+    )
+    {
+        var color = ColorFor(row.Graph.Color);
+        var x = left + LaneX(row.Graph.Lane, _laneWidth) - DotRadius;
+        var y = top + _rowHeight / 2f - DotRadius;
+        var size = DotRadius * 2f;
+        if (!IsMerge(row.Graph))
+        {
+            ctx.FillEllipse(x, y, size, size, color);
+            return;
+        }
+
+        // A merge commit is drawn hollow: the fill hides the lanes that meet at its centre.
+        ctx.FillEllipse(x, y, size, size, background);
+        if (index == _selected)
+            ctx.FillEllipse(x, y, size, size, tokens.SelectionFill);
+        ctx.DrawEllipse(x, y, size, size, color, LineThickness);
+    }
+
+    private static int BadgeWeight(ThemeTokens tokens, RefBadge badge) =>
+        badge.Kind is RefBadgeKind.CurrentBranch or RefBadgeKind.Head ? tokens.FontWeightBold : tokens.FontWeightNormal;
+
+    private void PaintBadge(IDrawingContext ctx, ThemeTokens tokens, BadgePlacement placement, float top, float fontSize)
+    {
+        var badge = placement.Badge;
+        var color = ColorFor(badge.Color);
+        var y = top + (_rowHeight - BadgeHeight) / 2f;
+        var fill = badge.Kind switch
+        {
+            RefBadgeKind.CurrentBranch or RefBadgeKind.Head => color.WithAlpha(56),
+            RefBadgeKind.LocalBranch or RefBadgeKind.Worktree => color.WithAlpha(28),
+            _ => Color.Transparent,
+        };
+#pragma warning disable DRUI020 // badge corner radius is badge-shape geometry at the fixed 16 px badge height
+        ctx.FillRoundedRectWithBorder(placement.X, y, placement.Width, BadgeHeight, 3f, fill, color, 1f);
+#pragma warning restore DRUI020
+
+        var x = placement.X + BadgePadding;
+        if (IconFor(badge.Kind) is { } icon)
+        {
+            ListBoxItemContext.DrawIcon(ctx, icon, x, y + (BadgeHeight - BadgeIconSize) / 2f, BadgeIconSize, tokens.Foreground);
+            x += BadgeIconSize + BadgeIconGap;
+        }
+        ThemeRenderer.DrawText(
+            ctx,
+            badge.Text,
+            tokens.Foreground,
+            x,
+            y,
+            placement.X + placement.Width - x,
+            BadgeHeight,
+            fontSize,
+            BadgeWeight(tokens, badge),
+            vAlign: 1
+        );
+    }
+
+    private static IconKind? IconFor(RefBadgeKind kind) =>
+        kind switch
+        {
+            RefBadgeKind.CurrentBranch => IconKind.Check,
+            RefBadgeKind.RemoteBranch => IconKind.Cloud,
+            RefBadgeKind.Tag => IconKind.Tag,
+            RefBadgeKind.Stash => IconKind.Archive,
+            RefBadgeKind.Worktree => IconKind.Folder,
+            _ => null,
+        };
+
+    private void PaintSubject(
+        IDrawingContext ctx,
+        ThemeTokens tokens,
+        CommitGraphRow row,
+        float x,
+        float right,
+        float top,
+        float fontSize
+    )
+    {
+        if (right - x <= 0f)
+            return;
+
+        var weight = row.IsHead ? tokens.FontWeightBold : tokens.FontWeightNormal;
+        var prefixLength = ConventionalPrefixLength(row.Subject);
+        if (prefixLength > 0)
+        {
+            var prefix = row.Subject[..prefixLength];
+            var prefixWidth = ThemeRenderer.MeasureText(ctx, prefix, fontSize, tokens.FontWeightBold).Width;
+            ThemeRenderer.DrawText(
+                ctx,
+                prefix,
+                tokens.Foreground,
+                x,
+                top,
+                Math.Min(prefixWidth + 1f, right - x),
+                _rowHeight,
+                fontSize,
+                tokens.FontWeightBold,
+                vAlign: 1,
+                trim: true
+            );
+            x += prefixWidth;
+        }
+
+        if (right - x > 0f)
+        {
+            ThemeRenderer.DrawText(
+                ctx,
+                row.Subject[prefixLength..],
+                tokens.Foreground,
+                x,
+                top,
+                right - x,
+                _rowHeight,
+                fontSize,
+                weight,
+                vAlign: 1,
+                trim: true
+            );
+        }
+    }
+
+    private void PaintAuthor(IDrawingContext ctx, ThemeTokens tokens, string author, float x, float top, float fontSize)
+    {
+        var y = top + (_rowHeight - AvatarSize) / 2f;
+#pragma warning disable DRUI020 // avatar corner radius is avatar-shape geometry at the fixed 14 px avatar size
+        ctx.FillRoundedRect(x, y, AvatarSize, AvatarSize, 2f, ColorFor(AuthorColor(author)));
+#pragma warning restore DRUI020
+        ThemeRenderer.DrawText(
+            ctx,
+            Initial(author),
+            tokens.Primary.Foreground,
+            x,
+            y,
+            AvatarSize,
+            AvatarSize,
+            tokens.FontSizeCaption - 1f,
+            tokens.FontWeightBold,
+            hAlign: 1,
+            vAlign: 1
+        );
+        var nameX = x + AvatarSize + 6f;
+        ThemeRenderer.DrawText(
+            ctx,
+            author,
+            tokens.Foreground,
+            nameX,
+            top,
+            Math.Max(0f, x + _authorColumnWidth - nameX - ColumnGap),
+            _rowHeight,
+            fontSize,
+            tokens.FontWeightNormal,
+            vAlign: 1,
+            trim: true
+        );
+    }
+
+    // Without a LaneColor hook the theme's chart palette stands in, so the control carries no color literals.
+    private Color ColorFor(int color)
+    {
+        if (_laneColor is { } laneColor)
+            return laneColor(color);
+        var palette = Tokens.ChartColors;
+        return palette.Length == 0 ? Tokens.Primary.Base : palette[((color % palette.Length) + palette.Length) % palette.Length];
+    }
+
+    protected internal override void OnMouseDown(MouseButton button, int x, int y)
+    {
+        base.OnMouseDown(button, x, y);
+        if (button == MouseButton.Left && _scrollbar.BeginDrag(Track, x, y, _offset, ContentHeight, ViewportHeight) is int offset)
+        {
+            ScrollTo(offset);
+            if (_scrollbar.IsDragging)
+                CaptureMouse();
+            return;
+        }
+        if (InScrollbar(x, y))
+            return;
+
+        var row = RowAt(y, _offset, _rowHeight, _rows.Count);
+        if (row < 0)
+            return;
+        SelectedIndex = row;
+        if (button == MouseButton.Right)
+            ContextMenuRequested?.Invoke(this, new CommitGraphRowEventArgs(row));
+    }
+
+    protected internal override void OnMouseDoubleClick(MouseButton button, int x, int y)
+    {
+        base.OnMouseDoubleClick(button, x, y);
+        if (button != MouseButton.Left || InScrollbar(x, y))
+            return;
+        var row = RowAt(y, _offset, _rowHeight, _rows.Count);
+        if (row >= 0)
+            RowActivated?.Invoke(this, new CommitGraphRowEventArgs(row));
+    }
+
+    protected internal override void OnMouseMove(int x, int y)
+    {
+        base.OnMouseMove(x, y);
+        if (_scrollbar.IsDragging)
+        {
+            ScrollTo(_scrollbar.DragTo(Track, x, y, ContentHeight, ViewportHeight));
+            return;
+        }
+
+        var scrollbarChanged = Overflowing ? _scrollbar.UpdateHover(Track, x, y) : _scrollbar.ClearHover();
+        var row = _scrollbar.IsHovered ? -1 : RowAt(y, _offset, _rowHeight, _rows.Count);
+        if (row != _hovered)
+        {
+            _hovered = row;
+            Invalidate();
+        }
+        else if (scrollbarChanged)
+        {
+            Invalidate();
+        }
+    }
+
+    protected internal override void OnMouseUp(MouseButton button, int x, int y)
+    {
+        base.OnMouseUp(button, x, y);
+        if (!_scrollbar.IsDragging)
+            return;
+        _scrollbar.EndDrag();
+        ReleaseMouseCapture();
+        Invalidate();
+    }
+
+    protected internal override void OnMouseCaptureLost()
+    {
+        base.OnMouseCaptureLost();
+        if (!_scrollbar.IsDragging)
+            return;
+        _scrollbar.EndDrag();
+        Invalidate();
+    }
+
+    protected internal override void OnMouseLeave()
+    {
+        base.OnMouseLeave();
+        var changed = _scrollbar.ClearHover() | _hovered != -1;
+        _hovered = -1;
+        if (changed)
+            Invalidate();
+    }
+
+    // Three rows per wheel notch; returning false at an edge lets an outer scroller take the wheel.
+    protected internal override bool OnMouseWheel(in MouseWheelInput e)
+    {
+        if (e.Horizontal || !Overflowing)
+            return false;
+        return ScrollTo(_offset - (int)MathF.Round(e.Delta / 120f * 3f * _rowHeight));
+    }
+
+    protected internal override bool OnKeyDown(int keyCode)
+    {
+        if (keyCode == VkReturn || keyCode == VkApps)
+        {
+            if (_selected < 0)
+                return base.OnKeyDown(keyCode);
+            var args = new CommitGraphRowEventArgs(_selected);
+            if (keyCode == VkReturn)
+                RowActivated?.Invoke(this, args);
+            else
+                ContextMenuRequested?.Invoke(this, args);
+            return true;
+        }
+
+        var target = NavigationTarget(keyCode, _selected, _rows.Count, PageRows(ViewportHeight, _rowHeight));
+        if (target == int.MinValue)
+            return base.OnKeyDown(keyCode);
+        SelectedIndex = target;
+        return true;
+    }
+
+    protected internal override void OnGotFocus()
+    {
+        base.OnGotFocus();
+        Invalidate();
+    }
+
+    protected internal override void OnLostFocus()
+    {
+        base.OnLostFocus();
+        Invalidate();
+    }
+
+    internal void PaintForTest(IDrawingContext ctx) => OnPaintContent(ctx, new Rectangle(0, 0, Width, Height));
+
+    internal void MouseDownForTest(MouseButton button, int x, int y) => OnMouseDown(button, x, y);
+
+    internal void MouseDoubleClickForTest(MouseButton button, int x, int y) => OnMouseDoubleClick(button, x, y);
+
+    internal bool KeyDownForTest(int keyCode) => OnKeyDown(keyCode);
+
+    internal bool MouseWheelForTest(int delta) =>
+        OnMouseWheel(new MouseWheelInput(delta, Horizontal: false, KeyModifiers.None, 0, 0));
+
+    private bool InScrollbar(int x, int y)
+    {
+        var track = Track;
+        return Overflowing && x >= track.X && x < track.Right && y >= track.Y && y < track.Bottom;
+    }
+
+    private bool ScrollTo(int offset)
+    {
+        var clamped = ClampOffset(offset, ContentHeight, ViewportHeight);
+        if (clamped == _offset)
+            return false;
+        _offset = clamped;
+        Invalidate();
+        return true;
+    }
+
+    private void SetMetric(ref float field, float value)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
+        if (field == value)
+            return;
+        field = value;
+        Invalidate();
+    }
+}
