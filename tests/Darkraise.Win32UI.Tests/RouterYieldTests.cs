@@ -25,6 +25,17 @@ public class RouterYieldTests
         }
     }
 
+    private sealed class FakeOverlay : IDismissibleOverlay
+    {
+        public int Dismissals;
+
+        public Control? DismissForEscape()
+        {
+            Dismissals++;
+            return null;
+        }
+    }
+
     private static (InputRouter Router, Recorder Recorder, Button Other) Host()
     {
         var window = new Window { IsVisualNode = true };
@@ -72,5 +83,32 @@ public class RouterYieldTests
         var button = new Button();
 
         Assert.False(button.YieldsPreviewChords);
+    }
+
+    [Fact]
+    public void EscapeReachesTheRecorderWhileAnOverlayIsOpen()
+    {
+        var (router, recorder, _) = Host();
+        var overlay = new FakeOverlay();
+        router.PushOverlay(overlay);
+
+        Assert.True(router.HandleKeyDown(VirtualKeys.Escape));
+
+        Assert.Equal([VirtualKeys.Escape], recorder.Keys);
+        Assert.Equal(0, overlay.Dismissals);
+    }
+
+    [Fact]
+    public void AppsReachesTheRecorderInsteadOfItsContextMenu()
+    {
+        var (router, recorder, _) = Host();
+        var cm = new ContextMenu();
+        cm.Items.Add(new MenuItem { Text = "Copy", IsEnabled = true });
+        recorder.ContextMenu = cm;
+
+        Assert.True(router.HandleKeyDown(VirtualKeys.Apps));
+
+        Assert.Equal([VirtualKeys.Apps], recorder.Keys);
+        Assert.Null(cm.PopupForTest);
     }
 }
