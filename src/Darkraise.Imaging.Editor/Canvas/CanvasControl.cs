@@ -2190,7 +2190,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
             // This runs on the UI thread from the pump's drain, so an escape here leaves the message
             // loop, not just this upload. Skipping leaves the bitmap as it was and _bitmapFilled
             // untouched, so a never-filled bitmap still paints as checkerboard rather than garbage.
-            // The frame is still the current picture, so it counts as shown.
+            // Counted as shown, as before; the next frame re-measures.
             return true;
         }
 
