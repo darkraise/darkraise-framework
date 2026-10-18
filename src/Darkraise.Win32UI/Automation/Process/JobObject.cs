@@ -20,13 +20,24 @@ public sealed class JobObject : IDisposable
     /// <summary>Creates an anonymous job that kills its processes when it closes.</summary>
     /// <exception cref="Win32Exception">The job could not be created or configured.</exception>
     public JobObject()
+        : this(allowBreakaway: false) { }
+
+    /// <summary>Creates an anonymous job that kills its processes when it closes.</summary>
+    /// <param name="allowBreakaway">
+    /// Whether a process in the job may start a child outside it by passing <c>CREATE_BREAKAWAY_FROM_JOB</c>. Such a
+    /// child survives the job's close and <see cref="Terminate"/>; every other child joins the job.
+    /// </param>
+    /// <exception cref="Win32Exception">The job could not be created or configured.</exception>
+    public JobObject(bool allowBreakaway)
     {
         var handle = NativeMethods.CreateJobObjectW(0, null);
         if (handle == 0)
             throw new Win32Exception(Marshal.GetLastPInvokeError(), "CreateJobObject failed.");
 
         var info = new JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
-        info.BasicLimitInformation.LimitFlags = NativeMethods.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        info.BasicLimitInformation.LimitFlags =
+            NativeMethods.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+            | (allowBreakaway ? NativeMethods.JOB_OBJECT_LIMIT_BREAKAWAY_OK : 0u);
         if (
             !NativeMethods.SetInformationJobObject(
                 handle,
@@ -68,6 +79,40 @@ public sealed class JobObject : IDisposable
             if (!NativeMethods.IsProcessInJob(processHandle, Handle, out var inJob))
                 throw new Win32Exception(Marshal.GetLastPInvokeError(), $"Job membership of process {process.Id} is unknown.");
             return inJob;
+        }
+    }
+
+    /// <summary>
+    /// Ends every process still in the job, each with <paramref name="exitCode"/>. The job stays open: later
+    /// processes can still be assigned, and closing it still kills them.
+    /// </summary>
+    /// <exception cref="Win32Exception">Windows refused.</exception>
+    public void Terminate(uint exitCode)
+    {
+        lock (_lock)
+        {
+            if (!NativeMethods.TerminateJobObject(Handle, exitCode))
+                throw new Win32Exception(Marshal.GetLastPInvokeError(), "TerminateJobObject failed.");
+        }
+    }
+
+    /// <summary>The job's limit flags as Windows reports them.</summary>
+    internal uint QueryLimitFlagsForTest()
+    {
+        lock (_lock)
+        {
+            var info = new JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
+            if (
+                !NativeMethods.QueryInformationJobObject(
+                    Handle,
+                    NativeMethods.JobObjectExtendedLimitInformation,
+                    ref info,
+                    (uint)Marshal.SizeOf<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>(),
+                    out _
+                )
+            )
+                throw new Win32Exception(Marshal.GetLastPInvokeError(), "QueryInformationJobObject failed.");
+            return info.BasicLimitInformation.LimitFlags;
         }
     }
 
