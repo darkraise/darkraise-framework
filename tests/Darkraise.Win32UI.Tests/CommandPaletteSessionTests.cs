@@ -27,6 +27,20 @@ public class CommandPaletteSessionTests
         public void Complete(params CommandPaletteItem[] items) => Pending.SetResult(items);
     }
 
+    private sealed class ThrowingSource : ICommandPaletteSource
+    {
+        public int Calls;
+        public string? Prefix => null;
+        public string Title => "Broken";
+        public string Placeholder => "Search Broken";
+
+        public Task<IReadOnlyList<CommandPaletteItem>> GetItemsAsync(CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            throw new InvalidOperationException("Source offline");
+        }
+    }
+
     private static CommandPaletteItem Item(string label, string? group = null) => new(label) { Group = group };
 
     private static CommandPaletteSession Session(int max, params ICommandPaletteSource[] sources) =>
@@ -233,6 +247,35 @@ public class CommandPaletteSessionTests
         session.Cancel();
 
         Assert.True(files.LastToken.IsCancellationRequested);
+    }
+
+    [Fact]
+    public void ASourceThatThrowsBeforeReturningATask_ShowsItsMessage_AndIsNotAskedAgain()
+    {
+        var broken = new ThrowingSource();
+        var session = Session(200, broken);
+
+        session.SetQuery("x");
+        session.SetQuery("xy");
+
+        Assert.Equal("Source offline", session.Status);
+        Assert.Empty(session.Rows);
+        Assert.Equal(1, broken.Calls);
+    }
+
+    [Fact]
+    public void DisposeCancelsThePendingLoad_AndDropsItsResult()
+    {
+        var files = new FakeSource(null, "Files");
+        var session = Session(200, files);
+        session.SetQuery("x");
+        var pending = files.Pending;
+
+        session.Dispose();
+        pending.SetResult([Item("x-file")]);
+
+        Assert.True(files.LastToken.IsCancellationRequested);
+        Assert.Empty(session.Rows);
     }
 
     [Fact]
