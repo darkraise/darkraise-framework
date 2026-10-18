@@ -121,5 +121,6 @@ public static class GitCommits
     }
 
     // A Windows text box gives CRLF; under commit.cleanup=verbatim git would keep every CR.
-    internal static byte[] EncodeMessage(string message) => Utf8NoBom.GetBytes(message.ReplaceLineEndings("\n"));
+    internal static byte[] EncodeMessage(string message) =>
+        Utf8NoBom.GetBytes(message.Replace("\r\n", "\n", StringComparison.Ordinal));
 }
