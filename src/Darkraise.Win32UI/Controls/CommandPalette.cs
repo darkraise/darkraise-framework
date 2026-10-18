@@ -21,7 +21,7 @@ public sealed class CommandPalette : IDisposable
     public int MaxResults { get; set; } = 200;
 
     /// <summary>Whether the palette is currently showing.</summary>
-    public bool IsOpen => _overlay is not null;
+    public bool IsOpen => _overlay is { IsDisposed: false };
 
     /// <summary>Raised after a row is chosen, the palette has closed, and its <see cref="CommandPaletteItem.Invoke"/> has run.</summary>
     public event Action<CommandPaletteItem>? ItemInvoked;
@@ -41,11 +41,16 @@ public sealed class CommandPalette : IDisposable
     /// </summary>
     /// <param name="owner">The window the overlay covers.</param>
     /// <param name="query">The text to pre-fill the search field with, or null to start empty.</param>
+    /// <exception cref="InvalidOperationException"><paramref name="owner"/> has a <c>Layout</c> assigned.</exception>
     public void Open(Window owner, string? query = null)
     {
         ArgumentNullException.ThrowIfNull(owner);
-        if (_overlay is not null)
+        if (owner.Layout is not null)
+            throw new InvalidOperationException("The window has a Layout, so it cannot give the palette its whole client area.");
+        if (IsOpen)
             return;
+        // A window torn down while the palette was open leaves a disposed overlay behind; clear it.
+        Close();
         _session = new CommandPaletteSession([.. _sources], MaxResults, PostToUi);
         _overlay = new CommandPaletteOverlay(_session, Choose, Close);
         owner.Add(_overlay);
