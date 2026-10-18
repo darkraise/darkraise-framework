@@ -145,11 +145,14 @@ public class ImageView : Control
     {
         get
         {
-            if (!HasImage || Width <= 0 || Height <= 0)
+            if (!HasImage)
                 return false;
-            var (dest, _) = ImageFit.Compute(SizeMode, _imgW, _imgH, Width, Height);
+            var box = LocalContentBox();
+            if (box.Width <= 0 || box.Height <= 0)
+                return false;
+            var (dest, _) = ImageFit.Compute(SizeMode, _imgW, _imgH, box.Width, box.Height);
             float native = SizeMode == ImageSizeMode.None ? UiScale : 1f;
-            return dest.Width * _zoom / native > Width + 0.5f || dest.Height * _zoom / native > Height + 0.5f;
+            return dest.Width * _zoom / native > box.Width + 0.5f || dest.Height * _zoom / native > box.Height + 0.5f;
         }
     }
 
@@ -170,8 +173,10 @@ public class ImageView : Control
         if (_zoom == previous || !CanPan)
             return;
         float ratio = _zoom / previous;
-        _panX = previousPanX * ratio + (x - Width / 2f) * (1f - ratio);
-        _panY = previousPanY * ratio + (y - Height / 2f) * (1f - ratio);
+        // ComputeDrawRect centres the image on the content box, so the anchor is measured from its centre.
+        var box = LocalContentBox();
+        _panX = previousPanX * ratio + (x - (box.X + box.Width / 2f)) * (1f - ratio);
+        _panY = previousPanY * ratio + (y - (box.Y + box.Height / 2f)) * (1f - ratio);
         Invalidate();
     }
 
