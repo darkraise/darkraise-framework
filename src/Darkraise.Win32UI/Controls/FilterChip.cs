@@ -60,6 +60,7 @@ public sealed class FilterChip : Control, IFrameTickable
     private bool _pressOnRemove;
     private bool _removeHovered;
 
+    /// <summary>Creates a focusable filter chip with an empty label.</summary>
     public FilterChip()
     {
         Focusable = true;
@@ -193,7 +194,10 @@ public sealed class FilterChip : Control, IFrameTickable
     /// <summary>Raised when the remove glyph is clicked or Delete/Backspace is pressed on a removable chip.</summary>
     public event Action? RemoveRequested;
 
+    /// <inheritdoc />
     protected override bool ActivatesOnEnter => true;
+
+    /// <inheritdoc />
     protected override bool ActivatesOnSpace => true;
 
     internal Rectangle RemoveGlyphRectForTest { get; private set; }
@@ -266,8 +270,13 @@ public sealed class FilterChip : Control, IFrameTickable
     protected internal override void OnMouseUp(MouseButton button, int x, int y)
     {
         base.OnMouseUp(button, x, y);
-        if (button == MouseButton.Left && _pressOnRemove && RemoveGlyphHit(x, y))
+        if (button != MouseButton.Left || !_pressOnRemove)
+            return;
+        if (RemoveGlyphHit(x, y))
             RemoveRequested?.Invoke();
+        // A release off the chip raises no click for OnClick to consume the flag.
+        if (x < 0 || y < 0 || x >= Width || y >= Height)
+            _pressOnRemove = false;
     }
 
     protected internal override void OnMouseMove(int x, int y)
@@ -470,6 +479,7 @@ public sealed class FilterChip : Control, IFrameTickable
         return new ChipGeometry(x + pad, height, leadingX, hasLeading, labelX, labelWidth, countX, countWidth, glyphX, hasGlyph);
     }
 
+    /// <inheritdoc />
     public override Size MeasureOverride(Size available)
     {
         var g = Geometry();

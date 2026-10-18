@@ -127,7 +127,7 @@ public sealed class SplitButton : ContainerControl
     private void OnMenuClosed()
     {
         _chevron.HoldsPressed = false;
-        if (_openedFromKeyboard)
+        if (_openedFromKeyboard && _chevron.Enabled)
             (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.SetFocus(_chevron, focusVisible: true);
         _openedFromKeyboard = false;
     }
