@@ -103,6 +103,8 @@ internal sealed class HotkeyRecorder(HotkeyInputMode mode, TimeSpan secondStroke
         var chord = new KeyChord(vk, ctrl, shift, alt);
         if (Mode == HotkeyInputMode.ChordRequired && !ctrl && !alt)
         {
+            // Forgotten at once: if its key-up is lost, the next press would otherwise read as a repeat.
+            _down.Remove(vk);
             Error = "Add Ctrl or Alt to this shortcut.";
             return HotkeyRecordResult.Rejected;
         }

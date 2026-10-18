@@ -48,6 +48,85 @@ public class HotkeyInputTests : IDisposable
 
     private static KeySequence CtrlS => new(new KeyChord(KeyS, true, false, false));
 
+    private sealed class CharGrabbingMenu : IKeyboardNavigableOverlay
+    {
+        public int Chars;
+
+        public bool IsMenuKeyboardTarget => true;
+
+        public Control? DismissForEscape() => null;
+
+        public bool HandleNavigationKey(int keyCode) => false;
+
+        public bool HandleNavigationChar(char c)
+        {
+            Chars++;
+            return true;
+        }
+    }
+
+    private (Window Window, InputRouter Router, HotkeyInput Input) Hosted()
+    {
+        var window = new Window { IsVisualNode = true };
+        var input = Make();
+        window.Add(input);
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+        router.SetFocus(input);
+        return (window, router, input);
+    }
+
+    [Fact]
+    public void DetachingARecordingInputEndsTheRecording()
+    {
+        var (window, _, input) = Hosted();
+        input.StartRecording();
+
+        window.Detach(input);
+
+        Assert.False(input.IsRecording);
+    }
+
+    [Fact]
+    public void TypedCharactersReachTheRecordingInputBeforeAnOpenMenu()
+    {
+        var (_, router, input) = Hosted();
+        var menu = new CharGrabbingMenu();
+        input.StartRecording();
+        router.PushOverlay(menu);
+
+        router.HandleChar('a');
+
+        Assert.Equal(0, menu.Chars);
+    }
+
+    [Fact]
+    public void ChangingModeWhileRecordingCancelsTheRecording()
+    {
+        var input = Make(HotkeyInputMode.Sequence);
+        input.StartRecording();
+        _held.Add(Ctrl);
+        input.OnKeyDown(Ctrl);
+        input.OnKeyDown(KeyK);
+
+        input.Mode = HotkeyInputMode.Default;
+
+        Assert.False(input.IsRecording);
+        Assert.Null(input.Value);
+    }
+
+    [Fact]
+    public void AWidePlaceholderWidensTheField()
+    {
+        const string placeholder = "Press the shortcut that opens the command palette";
+        var input = new HotkeyInput { Placeholder = placeholder };
+
+        var size = input.Measure(new Win32UI.Layout.Size(4000, 100));
+
+        float text = Graphics.ThemeRenderer.MeasureText(placeholder, ThemeManager.Current.FontSizeMd).Width;
+        Assert.True(size.Width >= text + 2 * ThemeManager.Current.SpacingSm, $"{size.Width} < {text}");
+    }
+
     [Fact]
     public void EnterStartsRecordingAndTabPassesWhileIdle()
     {

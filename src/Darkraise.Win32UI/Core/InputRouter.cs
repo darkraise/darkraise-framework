@@ -766,6 +766,13 @@ internal sealed partial class InputRouter
 
     public void HandleChar(char c)
     {
+        // A recording control takes characters ahead of any overlay, as it takes key-downs in HandleKeyDown.
+        if (FocusedControl is { YieldsPreviewChords: true } recorder)
+        {
+            recorder.OnChar(c);
+            return;
+        }
+
         // Type-ahead: an open menu overlay gets the character first; only an unconsumed char
         // falls through to the focused control (a form field inside a plain popover keeps typing).
         if (_openOverlays.Count > 0 && _openOverlays[^1] is IKeyboardNavigableOverlay nav && nav.HandleNavigationChar(c))
