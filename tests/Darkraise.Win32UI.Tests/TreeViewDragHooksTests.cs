@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Tests;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -30,7 +31,7 @@ public class TreeViewDragHooksTests
     }
 
     // Row geometry, as TreeViewDragDropTests: border 1 + i * 24, centres 13, 37, 61, 85; x = 50 avoids the arrow.
-    private static T Tree<T>(out List<TreeNode> nodes)
+    private static T Tree<T>(out List<TreeNode> nodes, int count = 4)
         where T : TreeView, new()
     {
         var tree = new T
@@ -41,7 +42,7 @@ public class TreeViewDragHooksTests
             AllowDragDrop = true,
         };
         nodes = [];
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < count; i++)
         {
             var node = new TreeNode { Text = $"N{i}" };
             nodes.Add(node);
@@ -155,5 +156,64 @@ public class TreeViewDragHooksTests
         tree.OnPaintForeground(ctx, new Rectangle(0, 0, 200, 300));
 
         Assert.Contains(ctx.Rects, r => r.Op == "DrawLine" && r.Y == 48 && r.Thickness == 2f);
+    }
+
+    [Fact]
+    public void APointerBelowTheLastRow_LeavesNoPendingDrop_AndPaintsNoIndicator()
+    {
+        var tree = Tree<HookTree>(out var nodes);
+        tree.OnMouseDown(MouseButton.Left, 50, 12);
+        tree.OnMouseMove(50, 61);
+        Assert.Equal((nodes[2], TreeDropPosition.Into), tree.Drop);
+
+        tree.OnMouseMove(50, 200);
+        tree.OnPaintForeground(new RecordingDrawingContext(), new Rectangle(0, 0, 200, 300));
+
+        Assert.True(tree.Dragging);
+        Assert.Null(tree.Drop);
+        Assert.Equal(0, tree.IndicatorPaints);
+    }
+
+    [Fact]
+    public void RowBounds_LeavesTheScrollbarStrip_WhenTheTreeOverflows()
+    {
+        var tree = Tree<HookTree>(out var nodes, count: 20);
+        var content = new Rectangle(1, 1, 198, 298);
+
+        Assert.Equal(new Rectangle(1, 49, 198 - ScrollbarPainter.StripWidth, 24), tree.Row(nodes[2], content));
+    }
+
+    [Fact]
+    public void RowContentBounds_IsWhatTheTemplateIsHanded_WithTheScrollbarStripAndTheCheckboxColumn()
+    {
+        var tree = Tree<HookTree>(out var nodes, count: 20);
+        var content = new Rectangle(1, 1, 198, 298);
+        var withoutBoxes = Assert.NotNull(tree.ContentRow(nodes[0], content));
+        tree.ShowCheckBoxes = true;
+        var seen = new Dictionary<TreeNode, Rectangle>();
+        tree.ItemTemplate = (_, c) => seen[c.Node] = c.Bounds;
+
+        tree.OnPaintContent(new RecordingDrawingContext(), content);
+
+        Assert.Equal(seen[nodes[0]], tree.ContentRow(nodes[0], content));
+        Assert.Equal(seen[nodes[1]], tree.ContentRow(nodes[1], content));
+        Assert.True(seen[nodes[0]].X > withoutBoxes.X, "the checkbox column pushes the content right");
+        // The trailing 4 px and the scrollbar strip both come off the right edge.
+        Assert.Equal(1 + 198 - 4 - ScrollbarPainter.StripWidth, seen[nodes[0]].X + seen[nodes[0]].Width);
+    }
+
+    [Fact]
+    public void ThePlainTree_OutlinesARowBeingDroppedInto()
+    {
+        var tree = Tree<TreeView>(out _);
+        tree.OnMouseDown(MouseButton.Left, 50, 12);
+        tree.OnMouseMove(50, 61); // the middle third of row 2: Into
+        var ctx = new RecordingDrawingContext();
+
+        tree.OnPaintForeground(ctx, new Rectangle(0, 0, 200, 300));
+
+        var outline = Assert.Single(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Thickness == 2f);
+        Assert.Equal(ThemeManager.Current.Primary.Base, outline.Color);
+        Assert.Equal((0f, 48f, 200f, 24f), (outline.X, outline.Y, outline.W, outline.H));
     }
 }
