@@ -29,6 +29,21 @@ public class RangeSliderTests
         return slider;
     }
 
+    private static RangeSlider ArrangedVertical()
+    {
+        var slider = new RangeSlider
+        {
+            Orientation = Orientation.Vertical,
+            Min = 0,
+            Max = 100,
+            Step = 1,
+            Low = 20,
+            High = 80,
+        };
+        slider.ArrangeOverride(new Rectangle(0, 0, 32, 216));
+        return slider;
+    }
+
     [Fact]
     public void MinAndMaxOutsideTheDefaultsDoNotThrow()
     {
@@ -367,6 +382,150 @@ public class RangeSliderTests
         slider.ArrangeOverride(new Rectangle(0, 0, 32, 216));
 
         Assert.True(slider.ThumbPositionForTest(high: false) > slider.ThumbPositionForTest(high: true));
+    }
+
+    [Fact]
+    public void MinEqualToMaxPinsBothEnds_AndNeverDividesByZero()
+    {
+        var slider = new RangeSlider { Min = 50, Max = 50 };
+        slider.ArrangeOverride(new Rectangle(0, 0, 216, 32));
+
+        Assert.Equal(8f, slider.ThumbPositionForTest(high: false));
+        Assert.Equal(8f, slider.ThumbPositionForTest(high: true));
+
+        slider.OnKeyDown(VirtualKeys.Right);
+        slider.OnMouseDown(MouseButton.Left, 150, 16);
+        slider.OnMouseUp(MouseButton.Left, 150, 16);
+
+        Assert.Equal(50, slider.Low);
+        Assert.Equal(50, slider.High);
+    }
+
+    [Fact]
+    public void StepZeroKeepsUnroundedValues_KeysStepAHundredthOfTheRange_AndDrawsNoTicks()
+    {
+        var slider = new RangeSlider
+        {
+            Min = 0,
+            Max = 200,
+            Step = 0,
+            Low = 12.5,
+            High = 150,
+            ShowTicks = true,
+        };
+        slider.ArrangeOverride(new Rectangle(0, 0, 216, 32));
+        Assert.Equal(12.5, slider.Low);
+
+        slider.OnKeyDown(VirtualKeys.Right);
+        var ctx = new RecordingDrawingContext();
+        slider.OnPaintContent(ctx, new Rectangle(0, 0, 216, 32));
+
+        Assert.Equal(14.5, slider.Low);
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillEllipse" && r.W == 4f);
+    }
+
+    [Fact]
+    public void AMinGapWiderThanTheRangePinsTheBandToTheWholeTrack_AndNeverThrows()
+    {
+        var slider = new RangeSlider
+        {
+            Min = 0,
+            Max = 10,
+            MinGap = 50,
+        };
+        slider.ArrangeOverride(new Rectangle(0, 0, 216, 32));
+
+        slider.Low = 5;
+        slider.High = 5;
+        slider.OnKeyDown(VirtualKeys.End);
+        slider.OnKeyDown(VirtualKeys.Tab);
+        slider.OnKeyDown(VirtualKeys.Home);
+
+        Assert.Equal(0, slider.Low);
+        Assert.Equal(10, slider.High);
+    }
+
+    [Fact]
+    public void AVerticalTrackPressMapsUpwardFromMin()
+    {
+        var slider = ArrangedVertical();
+
+        slider.OnMouseDown(MouseButton.Left, 16, slider.PositionForValueForTest(30));
+
+        Assert.Equal(30, slider.Low);
+        Assert.Equal(80, slider.High);
+    }
+
+    [Fact]
+    public void AVerticalDragMovesTheGrabbedThumbUpward()
+    {
+        var slider = ArrangedVertical();
+        int y = (int)slider.ThumbPositionForTest(high: true);
+
+        slider.OnMouseDown(MouseButton.Left, 16, y);
+        slider.OnMouseMove(16, slider.PositionForValueForTest(90));
+        slider.OnMouseUp(MouseButton.Left, 16, slider.PositionForValueForTest(90));
+
+        Assert.Equal(20, slider.Low);
+        Assert.Equal(90, slider.High);
+    }
+
+    [Fact]
+    public void AVerticalBubbleSitsBesideTheFocusedThumb()
+    {
+        var tokens = ThemeManager.Current;
+        var slider = ArrangedVertical();
+        slider.ShowValueTooltip = true;
+        slider.IsFocusVisible = true;
+        var ctx = new RecordingDrawingContext();
+
+        slider.OnPaintForeground(ctx, new Rectangle(0, 0, 32, 216));
+
+        var bubble = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == tokens.SurfaceOverlay);
+        Assert.Equal(slider.ThumbPositionForTest(high: false), bubble.Y + bubble.H / 2f, 3);
+        Assert.Equal(tokens.Cell / 2f + 8f + tokens.SpacingXs, bubble.X, 3);
+    }
+
+    [Fact]
+    public void TicksMarkEachInnerStep_InBandOnesInThePrimaryForeground()
+    {
+        var tokens = ThemeManager.Current;
+        var slider = new RangeSlider
+        {
+            Min = 0,
+            Max = 10,
+            Step = 1,
+            Low = 2,
+            High = 6,
+            ShowTicks = true,
+        };
+        slider.ArrangeOverride(new Rectangle(0, 0, 216, 32));
+        var ctx = new RecordingDrawingContext();
+
+        slider.OnPaintContent(ctx, new Rectangle(0, 0, 216, 32));
+
+        var dots = ctx.Rects.Where(r => r.Op == "FillEllipse" && r.W == 4f).ToList();
+        Assert.Equal(9, dots.Count);
+        Assert.Equal(5, dots.Count(d => d.Color == tokens.Primary.Foreground));
+        Assert.Equal(4, dots.Count(d => d.Color == tokens.ForegroundMuted));
+    }
+
+    [Fact]
+    public void TicksAreDroppedPastSixtySteps()
+    {
+        var slider = new RangeSlider
+        {
+            Min = 0,
+            Max = 100,
+            Step = 1,
+            ShowTicks = true,
+        };
+        slider.ArrangeOverride(new Rectangle(0, 0, 216, 32));
+        var ctx = new RecordingDrawingContext();
+
+        slider.OnPaintContent(ctx, new Rectangle(0, 0, 216, 32));
+
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillEllipse" && r.W == 4f);
     }
 
     [Fact]
