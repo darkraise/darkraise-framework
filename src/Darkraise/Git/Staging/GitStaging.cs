@@ -303,7 +303,8 @@ public static class GitStaging
         if (path is null)
             return null;
 
-        string[] blobs = mode == ApplyMode.Unstage ? ["HEAD:" + path, ":" + path] : [":" + path];
+        // ":0:" names the stage explicitly: a bare ":" before a path such as "1:a.txt" would read as stage 1.
+        string[] blobs = mode == ApplyMode.Unstage ? ["HEAD:" + path, ":0:" + path] : [":0:" + path];
         foreach (var blob in blobs)
         {
             var result = await runner
