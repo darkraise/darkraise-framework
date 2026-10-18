@@ -224,6 +224,48 @@ public class HotkeyInputTests : IDisposable
     }
 
     [Fact]
+    public void StartingFromOutsideMovesFocusToTheInput()
+    {
+        var window = new Window { IsVisualNode = true };
+        var record = new Button { Text = "Record" };
+        var input = Make();
+        window.Add(record);
+        window.Add(input);
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+        router.SetFocus(record);
+
+        input.StartRecording();
+
+        Assert.True(input.IsRecording);
+        Assert.Same(input, router.FocusedControl);
+        Assert.True(input.YieldsPreviewChords);
+    }
+
+    [Fact]
+    public void StartingFromOutsideRecordsTheNextKeyInsteadOfTheButton()
+    {
+        var window = new Window { IsVisualNode = true };
+        var record = new Button { Text = "Record" };
+        var input = Make();
+        window.Add(record);
+        window.Add(input);
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+        router.SetFocus(record);
+        input.StartRecording();
+        _held.Add(Ctrl);
+        _held.Add(KeyS);
+
+        router.HandleKeyDown(Ctrl);
+        router.HandleKeyDown(KeyS);
+        router.HandleKeyUp(KeyS);
+        router.HandleKeyUp(Ctrl);
+
+        Assert.Equal(CtrlS, input.Value);
+    }
+
+    [Fact]
     public void DisabledDoesNotStart()
     {
         var input = Make();
