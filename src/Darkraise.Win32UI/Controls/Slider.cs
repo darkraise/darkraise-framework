@@ -487,27 +487,16 @@ public class Slider : Control
     /// </summary>
     private void PaintValueBubble(IDrawingContext ctx, float thumbCx, float thumbCy)
     {
-        var text = FormatValue();
-        var fontSize = Tokens.FontSizeSm;
-        var textWidth = ThemeRenderer.MeasureText(ctx, text, fontSize).Width;
-        var bubbleW = textWidth + 2 * Tokens.SpacingSm;
-        var bubbleH = TooltipBubbleHeight;
-
-        float bx,
-            by;
-        if (Orientation == Orientation.Vertical)
-        {
-            bx = thumbCx + ThumbRadius + TooltipGap;
-            by = thumbCy - bubbleH / 2f;
-        }
-        else
-        {
-            bx = thumbCx - bubbleW / 2f;
-            by = thumbCy - ThumbRadius - TooltipGap - bubbleH;
-        }
-
-        ctx.FillRoundedRect(bx, by, bubbleW, bubbleH, Tokens.RadiusSm, Tokens.SurfaceOverlay);
-        ThemeRenderer.DrawText(ctx, text, Tokens.Foreground, bx, by, bubbleW, bubbleH, fontSize, hAlign: 1, vAlign: 1);
+        SliderPainter.PaintBubble(
+            ctx,
+            FormatValue(),
+            thumbCx,
+            thumbCy,
+            Orientation == Orientation.Vertical,
+            ThumbRadius,
+            Tokens.Foreground,
+            1f
+        );
     }
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
@@ -552,7 +541,7 @@ public class Slider : Control
         }
         else
         {
-            ctx.FillRoundedRect(trackLeft, trackY, trackWidth, TrackHeight, trackRadius, TrackColor);
+            SliderPainter.FillRail(ctx, trackLeft, trackY, trackWidth, TrackHeight, TrackColor);
 
             // Fill spans origin..thumb (origin = Min unless FillOrigin is set). Round only an end that sits
             // on the track's own end; the thumb covers the other seam, and a mid-track origin is square.
@@ -625,7 +614,7 @@ public class Slider : Control
         }
         else
         {
-            ctx.FillRoundedRect(trackX, trackTop, TrackHeight, trackLength, trackRadius, TrackColor);
+            SliderPainter.FillRail(ctx, trackX, trackTop, TrackHeight, trackLength, TrackColor);
 
             // Fill spans origin..thumb, measured up from the bottom (bottom = Min).
             if (trackLength > 0)
@@ -692,16 +681,7 @@ public class Slider : Control
         {
             case SliderThumbShape.Circle:
             {
-                float x = cx - ThumbRadius;
-                float y = cy - ThumbRadius;
-                ctx.FillEllipse(x, y, ThumbDiameter, ThumbDiameter, border);
-                ctx.FillEllipse(
-                    x + ThumbStroke,
-                    y + ThumbStroke,
-                    ThumbDiameter - 2 * ThumbStroke,
-                    ThumbDiameter - 2 * ThumbStroke,
-                    fill
-                );
+                SliderPainter.PaintDisc(ctx, cx, cy, ThumbDiameter, ThumbStroke, fill, border);
                 break;
             }
 

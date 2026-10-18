@@ -518,41 +518,6 @@ public sealed class RangeSlider : Control, IFrameTickable
         );
     }
 
-    private static void PaintRail(IDrawingContext ctx, float x, float y, float w, float h, Color color) =>
-        ctx.FillRoundedRect(x, y, w, h, Math.Min(w, h) / 2f, color);
-
-    private static void PaintDisc(IDrawingContext ctx, float cx, float cy, float diameter, float stroke, Color fill, Color border)
-    {
-        float x = cx - diameter / 2f;
-        float y = cy - diameter / 2f;
-        ctx.FillEllipse(x, y, diameter, diameter, border);
-        ctx.FillEllipse(x + stroke, y + stroke, diameter - 2 * stroke, diameter - 2 * stroke, fill);
-    }
-
-    private static void PaintBubble(
-        IDrawingContext ctx,
-        string text,
-        float anchorX,
-        float anchorY,
-        bool vertical,
-        float thumbRadius,
-        Color textColor,
-        float alpha
-    )
-    {
-        var tokens = ThemeManager.Current;
-        float fontSize = tokens.FontSizeSm;
-        float bubbleW = ThemeRenderer.MeasureText(ctx, text, fontSize).Width + 2 * tokens.SpacingSm;
-        float bubbleH = fontSize + 2 * tokens.SpacingXs;
-        float gap = tokens.SpacingXs;
-        float bx = vertical ? anchorX + thumbRadius + gap : anchorX - bubbleW / 2f;
-        float by = vertical ? anchorY - bubbleH / 2f : anchorY - thumbRadius - gap - bubbleH;
-        var fill = alpha >= 1f ? tokens.SurfaceOverlay : tokens.SurfaceOverlay.WithAlpha((byte)(255 * alpha));
-        var ink = alpha >= 1f ? textColor : textColor.WithAlpha((byte)(255 * alpha));
-        ctx.FillRoundedRect(bx, by, bubbleW, bubbleH, tokens.RadiusSm, fill);
-        ThemeRenderer.DrawText(ctx, text, ink, bx, by, bubbleW, bubbleH, fontSize, hAlign: 1, vAlign: 1);
-    }
-
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
         bool vertical = _orientation == Orientation.Vertical;
@@ -562,9 +527,9 @@ public sealed class RangeSlider : Control, IFrameTickable
         float highPos = PositionOf(_high);
 
         if (vertical)
-            PaintRail(ctx, cross, Inset, RailThickness, TrackLength, Tokens.HoverStepFor(HostSurface));
+            SliderPainter.FillRail(ctx, cross, Inset, RailThickness, TrackLength, Tokens.HoverStepFor(HostSurface));
         else
-            PaintRail(ctx, Inset, cross, TrackLength, RailThickness, Tokens.HoverStepFor(HostSurface));
+            SliderPainter.FillRail(ctx, Inset, cross, TrackLength, RailThickness, Tokens.HoverStepFor(HostSurface));
 
         if (_showTicks && _step > 0 && (_max - _min) / _step <= 60)
         {
@@ -597,7 +562,7 @@ public sealed class RangeSlider : Control, IFrameTickable
                 : Tokens.Primary.Base;
             float cx = vertical ? centre : at;
             float cy = vertical ? at : centre;
-            PaintDisc(ctx, cx, cy, ThumbDiameter, 1f, fill, Tokens.Border);
+            SliderPainter.PaintDisc(ctx, cx, cy, ThumbDiameter, 1f, fill, Tokens.Border);
         }
     }
 
@@ -642,7 +607,7 @@ public sealed class RangeSlider : Control, IFrameTickable
         if (!dragging)
         {
             bool onHigh = _focus == Thumb.High;
-            PaintBubble(
+            SliderPainter.PaintBubble(
                 ctx,
                 Format(GetEnd(_focus)),
                 onHigh ? highX : lowX,
@@ -659,14 +624,14 @@ public sealed class RangeSlider : Control, IFrameTickable
         if (_mergeT < 1f)
         {
             float alpha = 1f - _mergeT;
-            PaintBubble(ctx, Format(_low), lowX, lowY, vertical, radius, Tokens.Foreground, alpha);
-            PaintBubble(ctx, Format(_high), highX, highY, vertical, radius, Tokens.Foreground, alpha);
+            SliderPainter.PaintBubble(ctx, Format(_low), lowX, lowY, vertical, radius, Tokens.Foreground, alpha);
+            SliderPainter.PaintBubble(ctx, Format(_high), highX, highY, vertical, radius, Tokens.Foreground, alpha);
         }
         if (_mergeT > 0f)
         {
             float midX = vertical ? centre : (lowPos + highPos) / 2f;
             float midY = vertical ? (lowPos + highPos) / 2f : centre;
-            PaintBubble(ctx, MergedText(), midX, midY, vertical, radius, Tokens.Foreground, _mergeT);
+            SliderPainter.PaintBubble(ctx, MergedText(), midX, midY, vertical, radius, Tokens.Foreground, _mergeT);
         }
     }
 
