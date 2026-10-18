@@ -129,6 +129,51 @@ public class HotkeyRecorderTests
     }
 
     [Fact]
+    public void ASecondStrokeAfterTheTimeoutCommitsTheFirstChordAlone()
+    {
+        var recorder = Recording(HotkeyInputMode.Sequence);
+        recorder.KeyDown(Ctrl, true, false, false, T0);
+        recorder.KeyDown(KeyK, true, false, false, T0);
+        recorder.KeyUp(KeyK, true, false, false);
+
+        // No Tick ran between the strokes, which is what a busy message loop does to the frame clock.
+        Assert.Equal(HotkeyRecordResult.Committed, recorder.KeyDown(KeyS, true, false, false, TimeSpan.FromSeconds(2)));
+
+        Assert.Equal(new KeySequence(new KeyChord(KeyK, true, false, false)), recorder.Result);
+        Assert.False(recorder.IsRecording);
+    }
+
+    [Fact]
+    public void EscapeAsTheSecondStrokeCancelsTheWholeSequence()
+    {
+        var recorder = Recording(HotkeyInputMode.Sequence);
+        recorder.KeyDown(Ctrl, true, false, false, T0);
+        recorder.KeyDown(KeyK, true, false, false, T0);
+        recorder.KeyUp(KeyK, true, false, false);
+        recorder.KeyUp(Ctrl, false, false, false);
+
+        Assert.Equal(HotkeyRecordResult.Cancelled, recorder.KeyDown(VirtualKeys.Escape, false, false, false, T0));
+
+        Assert.Null(recorder.Result);
+        Assert.Null(recorder.PendingFirst);
+        Assert.False(recorder.IsRecording);
+    }
+
+    [Fact]
+    public void TheSameChordTwiceIsATwoStrokeSequence()
+    {
+        var recorder = Recording(HotkeyInputMode.Sequence);
+        var ctrlK = new KeyChord(KeyK, true, false, false);
+        recorder.KeyDown(Ctrl, true, false, false, T0);
+        recorder.KeyDown(KeyK, true, false, false, T0);
+        recorder.KeyUp(KeyK, true, false, false);
+
+        Assert.Equal(HotkeyRecordResult.Committed, recorder.KeyDown(KeyK, true, false, false, T0));
+
+        Assert.Equal(new KeySequence(ctrlK, ctrlK), recorder.Result);
+    }
+
+    [Fact]
     public void RepeatedKeyDownsAreIgnored()
     {
         var recorder = Recording();
