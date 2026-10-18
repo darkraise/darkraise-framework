@@ -73,6 +73,27 @@ public class RichTooltipTests
     }
 
     [Fact]
+    public void ALongDescriptionWrapsAt264Wide_AndGrowsThePopup()
+    {
+        var oneLine = RichTooltip.Attach(new Button(), "Brush", "B", "Paints.");
+        var wrapped = RichTooltip.Attach(
+            new Button(),
+            "Brush",
+            "B",
+            "Paints with the foreground color. Hold Alt to sample a color from the canvas, and Shift to draw a straight line from the last point."
+        );
+
+        var (_, oneLineHeight) = oneLine.MeasurePopupContentForTest();
+        var (wrappedWidth, wrappedHeight) = wrapped.MeasurePopupContentForTest();
+
+        Assert.Equal(RichTooltip.Width, wrappedWidth);
+        Assert.True(
+            wrappedHeight > oneLineHeight,
+            $"{wrappedHeight} <= {oneLineHeight}: the description must wrap onto more lines"
+        );
+    }
+
+    [Fact]
     public void PartsThatAreNotGivenAreNotBuilt()
     {
         var tip = RichTooltip.Attach(new Button(), "Move");
