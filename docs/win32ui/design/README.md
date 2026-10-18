@@ -5,7 +5,7 @@ Per-control design specifications, one file per category. Every spec complies wi
 §2 current-item marker. If a spec and the design system disagree, the design system wins.
 
 For a single-page inventory of every control (purpose, functionality, variants) plus the set-rationalization notes
-(consolidation candidates and proposed additions), see the [controls catalog](controls-catalog.md).
+(consolidation candidates and the direction of the set), see the [controls catalog](controls-catalog.md).
 
 | Spec                                | Controls                                                                                            | Description                                                                                     |
 |-------------------------------------|-----------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------|

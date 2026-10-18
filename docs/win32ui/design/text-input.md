@@ -592,43 +592,43 @@ shortcut (that is inline `Kbd`), and do NOT use it for free text that merely men
   between caps and the "+" separator glyph, vertically centered on the cap-height block. The empty state shows the
   placeholder "Press a shortcut" in `ForegroundSubtle`.
 - **Record affordance** — the whole well is the record target; a trailing 16px slot shows a keyboard glyph
-  (`ForegroundMuted`) at rest, swaps to a pulsing record dot while listening, and to a clear (×) when a binding exists
-  and the well is hovered or focused.
-- **Recording indicator** — while armed the border is `BorderFocus`, the display shows the live modifier chord as it is
-  held (or "Listening…" in `ForegroundMuted` before anything is pressed), and a `Primary` hairline signals capture. The
-  next non-modifier key commits the chord; pressing only modifiers and releasing cancels.
+  (`ForegroundSubtle`) at rest, swaps to a pulsing record dot while listening, and to a clear (×, `ForegroundMuted`) when
+  a binding exists and the well is hovered or keyboard-focused.
+- **Recording indicator** — while armed the border is `BorderFocus` and the display shows the live modifier chord as it
+  is held (or "Listening…" in `ForegroundMuted` before anything is pressed). The next non-modifier key commits the
+  chord; pressing only modifiers and releasing cancels.
 
 ### Variants & sizes
 
 - **Default** — records a full chord (modifiers + key).
-- **Chord-required** — rejects a bare key with no modifier (global shortcuts that must not collide with typing); shows
-  the "needs a modifier" hint.
-- **Sequence** — captures a two-chord sequence (`Ctrl`+`K` `Ctrl`+`S`) joined by a space, for editors that support them.
-  The two chords are drawn as caps separated by a space.
-- Sizes: `Cell` (default), `CellLg`. No `CellSm` — `Kbd` caps need the height.
+- **Chord-required** — rejects a chord that holds neither Ctrl nor Alt (global shortcuts that must not collide with
+  typing), keeps listening, turns the border `Destructive` and exposes "Add Ctrl or Alt to this shortcut." as
+  `RejectionMessage` for the hosting `Field`.
+- **Sequence** — captures a two-chord sequence (`Ctrl`+`K` `Ctrl`+`S`), for editors that support them. The two chords
+  are drawn as caps separated by a gap; the first commits alone if no second chord arrives within
+  `SecondStrokeTimeout` (1.5s by default).
+- Sizes: `Cell` (default, `HotkeyInputSize.Md`) and `CellLg` (`HotkeyInputSize.Lg`). No `CellSm` — `Kbd` caps need the
+  height.
 
 ### States
 
 | State | Recipe |
 |---|---|
-| Rest | Well per the input recipe; binding as `Kbd` caps or the placeholder; trailing keyboard glyph `ForegroundMuted`. |
+| Rest | Well per the input recipe; binding as `Kbd` caps or the placeholder; trailing keyboard glyph `ForegroundSubtle`. |
 | Hover | Border `BorderHover`; the clear (×) appears if a binding exists. |
-| Pressed | The instant the well is clicked to arm: border deepens to `BorderFocus` and the fill steps one surface darker (0ms in / 90ms out) — the momentary press cue before the field enters Recording on release. A press that lands on the trailing clear (×) presses that glyph instead and does not arm. |
-| Focus | `BorderFocus` border (any focus, mouse or keyboard) plus the keyboard-only 3px halo; Enter/Space arms recording. |
+| Pressed | No separate pressed fill. A press on the well arms recording at once, on mouse-down. A press that lands on the trailing clear (×) clears the binding on mouse-down instead and does not arm. |
+| Focus | The keyboard-only focus ring (`FocusRing.Default`); the border does not change for focus alone (`BorderFocus` is the Recording border). Enter/Space arms recording. |
 | Recording | `BorderFocus` border, record dot pulsing, live chord or "Listening…"; captures the next chord; Esc cancels and restores the prior binding. |
 | Selected / checked | Not applicable. |
-| Disabled | 45% opacity, border `BorderSubtle`, cannot arm. |
-| Invalid | `Destructive` border plus a `Field` message when the captured chord collides with an existing binding ("Ctrl+S is already used by Save") or violates chord-required; the offending caps tint `Destructive`. |
-| Busy | Rare — when validating against a remote keymap, the trailing slot shows a 16px `Spinner`. |
+| Disabled | 45% opacity from the framework's generic disabled layer; cannot arm. |
+| Invalid | `Destructive` border when the captured chord collides with an existing binding or violates chord-required; the offending caps tint `Destructive`. The message ("Ctrl+S is already used by Save.", "Add Ctrl or Alt to this shortcut.") is exposed as `ConflictMessage` / `RejectionMessage` for a hosting `Field` to show. |
 
 ### Motion
 
 - The record dot pulses (opacity 1 → 0.4 → 1, 1200ms) *only* while listening. It is the one sanctioned loop here because
   it signals a live capture (causality), and it stops the instant a chord commits or recording cancels.
-- Committing a chord Pops the new caps in (150ms), replacing the placeholder or the old binding with no width jump beyond
-  the caps' own measure.
-- The clear (×) fades the caps out 90ms, then shows the placeholder.
-- Reduced motion: the dot holds static; commits apply instantly.
+- Committing a chord and clearing the binding both apply at once; the caps and the placeholder swap with no animation.
+- Reduced motion: the dot holds static at full opacity.
 
 ### Content & copy
 
@@ -638,16 +638,17 @@ shortcut (that is inline `Kbd`), and do NOT use it for free text that merely men
   app sees them.
 - The conflict message names the owner: "Ctrl+Shift+P is already used by Command palette." The control exposes the text
   as `ConflictMessage` and paints the Invalid border and tinted caps; the hosting `Field` shows the message.
-- The clear affordance's tooltip: "Remove shortcut".
 
 ### Keyboard & accessibility
 
-- Tab focuses the well as one stop. Enter/Space arms recording; the next chord commits; Esc cancels recording (or clears
-  focus if idle); Delete/Backspace removes the binding.
+- Tab focuses the well as one stop. Enter/Space arms recording; the next chord commits; Esc cancels recording (while
+  idle it is left to the window as for any control); Delete/Backspace removes the binding.
+- A host's own "Record" button may call `StartRecording()`; the control moves keyboard focus to itself first, because only
+  the focused control receives the keys.
 - While recording, the control swallows all key input — including Tab and Enter, which are legal chord parts — until a
   non-modifier commits or Esc cancels; document that Tab will not move focus mid-record.
-- The binding is announced as text ("Current shortcut: Ctrl plus Shift plus P"), not glyphs alone; the conflict state
-  pairs the `Destructive` border with the mandatory `Field` message (never color alone).
+- The conflict state pairs the `Destructive` border with the `ConflictMessage` for the hosting `Field` (never color
+  alone).
 - Caps meet contrast as normal `Kbd`; the record dot is paired with the "Listening…" text so the state is not
   motion-only.
 
@@ -668,6 +669,21 @@ shortcut (that is inline `Kbd`), and do NOT use it for free text that merely men
 - Pixel-snap each cap so the "+" separators and caps share one baseline.
 - Raw key capture is a message-loop concern (`WM_KEYDOWN`/`WM_SYSKEYDOWN` with modifier state), not a paint concern; the
   control only renders the resolved chord.
+
+### Departures from this spec
+
+- No Busy state and no spinner: the control has no async validation hook.
+- No "Remove shortcut" tooltip on the clear (×).
+- No `Primary` capture hairline while recording; the `BorderFocus` border and the pulsing dot signal capture.
+- No Pressed fill, and no arm-on-release: a click arms recording on mouse-down, and a press on the × clears on
+  mouse-down.
+- The border is `BorderFocus` only while recording, not for focus alone; keyboard focus shows the focus ring.
+- The keyboard glyph at rest is `ForegroundSubtle`, not `ForegroundMuted`.
+- No Pop on commit and no 90ms caps fade on clear: both apply at once.
+- A disabled input keeps the `Border` colour and dims with the generic 45% layer; it does not switch to `BorderSubtle`.
+- Esc while idle is not handled by the control, so it does not clear focus.
+- The binding is not announced as text: the framework has no accessibility provider, so a screen reader does not read
+  "Current shortcut: …".
 
 ## Field
 
