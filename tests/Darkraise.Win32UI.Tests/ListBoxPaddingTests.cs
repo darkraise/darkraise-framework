@@ -77,6 +77,17 @@ public class ListBoxPaddingTests
     }
 
     [Fact]
+    public void AHoverInTheTopPadding_HitsNoRow()
+    {
+        var list = MakeList(new Padding(30, 24, 10, 6), items: 3, height: 200);
+        _ = PaintedSelection(list);
+
+        list.OnMouseMove(60, 10);
+
+        Assert.Equal(-1, list.HoveredIndexForTest);
+    }
+
+    [Fact]
     public void TheMeasureAddsThePaddingToTheRowsAndTheDefaultWidth()
     {
         var available = new Size(400, 1000);

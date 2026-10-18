@@ -1166,7 +1166,10 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
     /// <summary>The row index under a control-local y, or -1 when outside the item set.</summary>
     private int ItemIndexAt(int y)
     {
-        int index = (y - LocalContentBox().Y - 2 + _scroller.Offset) / ItemStride;
+        var box = LocalContentBox();
+        if (y < box.Y || y >= box.Y + box.Height)
+            return -1;
+        int index = (y - box.Y - 2 + _scroller.Offset) / ItemStride;
         return index >= 0 && index < _items.Count ? index : -1;
     }
 
