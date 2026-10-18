@@ -122,8 +122,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `LogView` (`Darkraise.Win32UI.Controls`): a virtualized, append-only list of log lines with Info, Warning and Error
   levels, a line cap (`MaxLines`, default 10000), tail following while scrolled to the bottom, and `LineActivated` on
   click or Enter. The Win32UI Demo shows it under LogView.
-- `NodeGraph.ConnectionDropped`: a drag-to-connect from a source handle released with no snap target reports the
-  source node, its handle and the drop point in graph space.
+- `NodeGraph.ConnectionDropped`: a drag-to-connect from a source handle released on empty canvas (past the drag
+  threshold, over no visible node) reports the source node, its handle and the drop point in graph space.
 
 ### Changed
 

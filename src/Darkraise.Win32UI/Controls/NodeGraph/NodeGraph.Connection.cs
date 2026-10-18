@@ -19,6 +19,8 @@ public partial class NodeGraph
 
     private bool _connectionSnapIsValid;
 
+    private bool _connectionMoved;
+
     /// <summary>
     /// Which end of the edge the pinned handle stands for. A Source or Target handle says so itself,
     /// a <see cref="HandleKind.Both"/> handle does not, and a reconnect pins whichever end the drag
@@ -37,9 +39,10 @@ public partial class NodeGraph
     public event EventHandler<GraphConnectionEventArgs>? ConnectionCreated;
 
     /// <summary>
-    /// A drag-to-connect from a source end was released where no handle or node takes it, such as empty canvas.
-    /// Raised after the gesture has ended, so a handler can open a picker at the drop point and add the node and the
-    /// edge itself. A drag pinned at a target end, a drop a target refuses, and Escape raise nothing.
+    /// A drag-to-connect from a source end was released, after moving past the drag threshold, over no visible node
+    /// and no handle that takes it. Raised after the gesture has ended, so a handler can open a picker at the drop
+    /// point and add the node and the edge itself. A click on a handle without dragging, a drag pinned at a target
+    /// end, a drop a target refuses, and Escape raise nothing.
     /// </summary>
     public event EventHandler<GraphConnectionDroppedEventArgs>? ConnectionDropped;
 
@@ -80,6 +83,9 @@ public partial class NodeGraph
         _connectionPinnedRole = handle.Kind == HandleKind.Target ? HandleKind.Target : HandleKind.Source;
         _connectionSnap = null;
         _connectionFreeEnd = ScreenToGraph(screenX, screenY);
+        _pressX = screenX;
+        _pressY = screenY;
+        _connectionMoved = false;
         _mode = InteractionMode.Connecting;
 
         // Every entry path (canvas press, host press) starts a connection on the left button only,
@@ -97,6 +103,7 @@ public partial class NodeGraph
 
     private void UpdateConnection(int screenX, int screenY)
     {
+        _connectionMoved |= ExceedsDragThreshold(screenX, screenY);
         _connectionFreeEnd = ScreenToGraph(screenX, screenY);
         _connectionSnap = FindSnapTarget(_connectionFreeEnd);
         _connectionSnapIsValid = _connectionSnap is { } candidate && UserHookAccepts(candidate);
@@ -302,6 +309,7 @@ public partial class NodeGraph
         var snap = _connectionSnap;
         var role = _connectionPinnedRole;
         var freeEnd = _connectionFreeEnd;
+        var moved = _connectionMoved;
         ResetConnectionState();
 
         if (source is null || sourceHandle is null)
@@ -309,9 +317,14 @@ public partial class NodeGraph
 
         if (snap is null)
         {
-            // A source end dropped on nothing reads as "wire this to something new"; a target end has no node to
-            // wire from.
-            if (role == HandleKind.Source && TryResolveDroppedHandle(source, sourceHandle, freeEnd, out var handleId))
+            // A source end dragged onto bare canvas reads as "wire this to something new"; a target end has no node
+            // to wire from, and a click or a release over a node is not a request for a new one.
+            if (
+                role == HandleKind.Source
+                && moved
+                && !AnyVisibleNodeAt(freeEnd)
+                && TryResolveDroppedHandle(source, sourceHandle, freeEnd, out var handleId)
+            )
                 ConnectionDropped?.Invoke(this, new GraphConnectionDroppedEventArgs(source, handleId, freeEnd));
             return;
         }
@@ -359,6 +372,19 @@ public partial class NodeGraph
         return handleId is not null;
     }
 
+    private bool AnyVisibleNodeAt(GraphPoint point)
+    {
+        foreach (var node in Nodes)
+        {
+            if (!node.Visible)
+                continue;
+            var bounds = VisualBounds(node);
+            if (point.X >= bounds.X && point.X <= bounds.Right && point.Y >= bounds.Y && point.Y <= bounds.Bottom)
+                return true;
+        }
+        return false;
+    }
+
     private void CancelConnection() => ResetConnectionState();
 
     /// <summary>
@@ -375,6 +401,7 @@ public partial class NodeGraph
         _connectionPinnedRole = HandleKind.Source;
         _connectionSnap = null;
         _connectionSnapIsValid = false;
+        _connectionMoved = false;
         _mode = InteractionMode.None;
         RestoreCursor();
         ReleaseMouseCapture();
