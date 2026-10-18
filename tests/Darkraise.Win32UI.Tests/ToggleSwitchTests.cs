@@ -456,6 +456,44 @@ public class ToggleSwitchTests
         Assert.True(toggle.IsOn, $"x={trackWidth + 4} should be outside the {size} switch column and not toggle");
     }
 
+    // ── Padding: the track paints at the content origin, so the hit gate must start there too ──
+
+    [Fact]
+    public void Padding_PressHitsThePaintedTrack_NotThePadding()
+    {
+        var toggle = new ToggleSwitch { Padding = new Padding(30, 6, 4, 6), BorderThickness = new BorderThickness(2f) };
+        toggle.ArrangeOverride(new Rectangle(0, 0, 200, 50));
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(toggle, ctx, 200, 50);
+
+        var track = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect" && r.W == toggle.TrackWidth);
+        Assert.Equal(32f, track.X); // border 2 + Padding.Left 30
+        int midY = (int)(track.Y + track.H / 2f);
+
+        toggle.OnMouseDown(MouseButton.Left, 10, midY); // in the left padding, left of the painted track
+        toggle.OnClick();
+        Assert.False(toggle.IsOn);
+
+        toggle.OnMouseDown(MouseButton.Left, (int)(track.X + track.W) - 2, midY); // the painted track's right end
+        toggle.OnClick();
+        Assert.True(toggle.IsOn);
+    }
+
+    [Fact]
+    public void Padding_MeasureGrowsByTheInsets()
+    {
+        var plain = new ToggleSwitch { Label = "Notifications" }.MeasureOverride(new Size(400, 400));
+        var padded = new ToggleSwitch
+        {
+            Label = "Notifications",
+            Padding = new Padding(30, 6, 4, 6),
+            BorderThickness = new BorderThickness(2f),
+        }.MeasureOverride(new Size(400, 400));
+
+        Assert.Equal(plain.Width + 38, padded.Width); // 30 + 4 + 2 * 2
+        Assert.Equal(plain.Height + 16, padded.Height); // 6 + 6 + 2 * 2
+    }
+
     // ── Focus ring: must hug the ramped track, not the fixed 44x24 Md rect, at every size
     // (A-26 — "ring + halo drawn around the track only, following the pill radius"). ──
 
