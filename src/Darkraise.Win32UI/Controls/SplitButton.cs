@@ -116,6 +116,8 @@ public sealed class SplitButton : ContainerControl
 
     internal Button ChevronForTest => _chevron;
 
+    internal Tooltip ChevronTooltipForTest => _chevronTooltip;
+
     internal void OpenMenu(bool keyboard)
     {
         if (!Enabled || Menu.IsOpen)
@@ -143,6 +145,14 @@ public sealed class SplitButton : ContainerControl
                 Menu.IsOpen = false;
             _chevron.HoldsPressed = false;
         }
+    }
+
+    /// <inheritdoc />
+    protected override void OnDisposing()
+    {
+        Menu.Dispose();
+        _chevronTooltip.Dispose();
+        base.OnDisposing();
     }
 
     /// <inheritdoc />
