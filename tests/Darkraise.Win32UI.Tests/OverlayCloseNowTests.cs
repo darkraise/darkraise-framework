@@ -65,4 +65,39 @@ public class OverlayCloseNowTests
         Assert.True(root.IsDisposed);
         Assert.True(router.TopmostOverlayIsMenu); // the window empties its own stack; the popup never reaches into it
     }
+
+    // ── Popover ──
+
+    [Fact]
+    public void Popover_CloseNow_ClosesAtOnce_RaisesClosedOnce_AndIsSafeTwice()
+    {
+        var popover = new Popover { HwndFreeOpenForTest = true };
+        int closed = 0;
+        popover.Closed += () => closed++;
+        popover.MarkOpenForTest();
+
+        ((IDismissibleOverlay)popover).CloseNow();
+        ((IDismissibleOverlay)popover).CloseNow();
+
+        Assert.False(popover.IsOpen);
+        Assert.Equal(1, closed);
+        Assert.Equal(IntPtr.Zero, popover.Handle);
+    }
+
+    [Fact]
+    public void Popover_CloseNow_TakesItselfOffItsWindowsEscStack()
+    {
+        var window = NewWindow();
+        var router = Wire(window);
+        var trigger = new Button();
+        trigger.OwnerWindow = window;
+        trigger.IsVisualNode = true;
+        var popover = new Popover { Target = trigger };
+        popover.MarkOpenForTest();
+
+        ((IDismissibleOverlay)popover).CloseNow();
+
+        Assert.False(popover.IsOpen);
+        Assert.False(router.HandleKeyDown(VkEscape)); // nothing left on the stack for Esc to close
+    }
 }
