@@ -5,7 +5,7 @@
 
 | # | Item | Assigned | Acceptance | State | Note |
 |---|---|---|---|---|---|
-| 1 | Part D: editor-redesign row 69 measurement and the analysis worker (spec section 8) | plan 1 (not yet written) | spec section 8 steps 1 to 3; editor suite green in Release | open | runs first |
+| 1 | Part D: editor-redesign row 69 measurement and the analysis worker (spec section 8) | docs/superpowers/plans/2026-10-18-closeout-analysis-worker.md | spec section 8 steps 1 to 3; editor suite green in Release | planned | runs first |
 | 2 | Part A: Win32UI defects, Padding in every public control, right-release check, test gaps, tidy, owner call OC-1 (spec section 5) | plan 2 (not yet written) | each defect red then green; spec section 5.2 per-control Padding test; captures | open | |
 | 3 | Part B: editor defects, test gaps, tidy, live-check pass, owner calls OC-2 to OC-12 (spec section 6) | plan 4 (not yet written) | each defect red then green; live-check record with screenshots | open | |
 | 4 | Part C: engine, core, tooling and CI (spec section 7) | plan 5 (not yet written) | each defect red then green; core suite green | open | |
