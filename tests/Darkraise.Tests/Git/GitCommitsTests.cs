@@ -1,3 +1,4 @@
+using System.Text;
 using Darkraise.Git.Commits;
 using Darkraise.Git.Errors;
 using Darkraise.Git.Execution;
@@ -186,6 +187,15 @@ public sealed class GitCommitsTests : IDisposable
     {
         Assert.Equal("a\nb\n"u8.ToArray(), GitCommits.EncodeMessage("a\r\nb\r\n"));
         Assert.Equal("ệ"u8.ToArray(), GitCommits.EncodeMessage("ệ"));
+    }
+
+    [Fact]
+    public void Only_crlf_pairs_are_rewritten_in_a_message()
+    {
+        const string Others = "lone\rcr\u0085nel\u2028ls\u2029ps";
+
+        Assert.Equal(Encoding.UTF8.GetBytes(Others), GitCommits.EncodeMessage(Others));
+        Assert.Equal("a\n\rb"u8.ToArray(), GitCommits.EncodeMessage("a\r\n\rb"));
     }
 
     public void Dispose() => _environment.Dispose();
