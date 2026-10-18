@@ -174,6 +174,31 @@ public class CollapsibleSummaryTests
     }
 
     [Fact]
+    public void ReplacingTheSummaryContent_HandsTheOldControlBackAsItWasGiven()
+    {
+        var pane = new Collapsible { Title = "Color" }; // open, so the summary content is hidden
+        var first = new Probe(10, 10);
+        var keptOff = new Probe(10, 10) { IsHitTestVisible = false, Visible = false };
+
+        pane.HeaderSummaryContent = first;
+        Assert.False(first.Visible);
+        Assert.False(first.IsHitTestVisible);
+
+        pane.HeaderSummaryContent = keptOff;
+        Assert.True(first.Visible);
+        Assert.True(first.IsHitTestVisible);
+        Assert.False(first.IsHitTestTransparent);
+
+        pane.IsOpen = false;
+        Assert.True(keptOff.Visible); // shown while collapsed
+
+        pane.HeaderSummaryContent = null;
+        Assert.False(keptOff.Visible);
+        Assert.False(keptOff.IsHitTestVisible);
+        Assert.False(keptOff.IsHitTestTransparent);
+    }
+
+    [Fact]
     public void SummaryContent_IsSeatedInTheHeaderStrip_InboardOfTheChevron_AndBoundsTheTitle()
     {
         var swatch = new Probe(40, 12);
