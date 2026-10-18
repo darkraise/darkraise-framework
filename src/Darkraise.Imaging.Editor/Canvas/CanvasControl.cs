@@ -560,6 +560,12 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         set => _clipSource = value;
     }
 
+    /// <summary>
+    /// Runs the frame pump's analyses on the caller's schedule instead of the pump's worker thread, so a test sees each
+    /// result in order on its own thread; null, the default, is the worker.
+    /// </summary>
+    internal Action<Action>? AnalyseOnForTest { get; set; }
+
     private void OnClippingBitmapContentLost()
     {
         _clipSource = null;
@@ -2101,20 +2107,32 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         // Reachable on every switch BACK to a document that has been on screen before, because detaching
         // the workspace disposes the pump while the workspace keeps its frame source.
         if (_pump is null && workspace.Frames is { } existing)
-            _pump = new ViewportFramePump(existing, ApplyFrame, _post) { Analysis = _analysis };
+            _pump = new ViewportFramePump(existing, ShowFrame, _post) { Analysis = _analysis };
 
         var frames = workspace.EnsureFrames(size, MonitorProfileId.Default);
         _framePx = workspace.View.ToViewportSpec(size, MonitorProfileId.Default).OutputPixels;
         _specView = workspace.View;
         _compareCapture?.Invalidate();
-        _pump ??= new ViewportFramePump(frames, ApplyFrame, _post) { Analysis = _analysis };
+        _pump ??= new ViewportFramePump(frames, ShowFrame, _post) { Analysis = _analysis };
     }
 
     /// <summary>D28: the framework keeps no CPU shadow copy, so lost content has to be re-rendered.</summary>
     internal void OnBitmapContentLost() => _workspace?.Frames?.RequestFullFrame();
 
     // UI thread, via the pump.
-    private void ApplyFrame(IFramePayload payload, RectI dirty, FrameAnalysisResult? analysis)
+    private void ShowFrame(IFramePayload payload, RectI dirty, FrameAnalysisResult? analysis)
+    {
+        if (ApplyFrame(payload, dirty))
+            PublishAnalysis(analysis);
+        else
+            DropAnalysis(analysis);
+    }
+
+    /// <summary>
+    /// Uploads a frame's pixels. True when the frame is now the shown picture, so a measurement of it describes what
+    /// is on screen; false when it was withheld or could not be uploaded.
+    /// </summary>
+    private bool ApplyFrame(IFramePayload payload, RectI dirty)
     {
         // Before the bitmap branch below: the selection outline is independent of whether these pixels
         // could be uploaded, and a frame that returns early for a superseded spec still carries the
@@ -2123,13 +2141,10 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         SyncAnts(payload.Selection);
 
         // A withheld frame is the before picture, or may be: it is neither uploaded nor published, and it does not
-        // promote _renderedView, since the bitmap still holds the after picture the pan offset is measured from. Its
-        // measurement describes the before picture, so it goes back to the pool rather than into LatestAnalysis.
+        // promote _renderedView, since the bitmap still holds the after picture the pan offset is measured from. A
+        // measurement of it would describe the before picture, so it does not count as shown.
         if (_compareCapture is { } capture && capture.Withhold(payload, _framePx, _specView))
-        {
-            DropAnalysis(analysis);
-            return;
-        }
+            return false;
 
         if (_bitmap is not { } bitmap)
         {
@@ -2139,19 +2154,16 @@ public sealed partial class CanvasControl : Control, IFrameTickable
             // content do exist — _bitmapFilled, untouched here, is what keeps this from ever reaching
             // an actual draw before then, so this cannot promote a blit of undefined bitmap memory.
             // No bitmap yet: this frame is still the current picture.
-            PublishAnalysis(analysis);
             _renderedView = _specView;
-            return;
+            return true;
         }
 
         var pixels = payload.PixelsBgra;
         if (UploadRegion(dirty, payload.Stride, pixels.Length, new SizeI(bitmap.Width, bitmap.Height)) is not { } rows)
         {
-            // A superseded spec's frame: its measurement describes pixels never shown.
-            DropAnalysis(analysis);
-            return;
+            // A superseded spec's frame: its pixels are never shown.
+            return false;
         }
-        PublishAnalysis(analysis);
 
         // Whole rows rather than the dirty rect's columns: CopyFromMemory reads the span as beginning
         // at the destination rect's first pixel and demands stride x height bytes behind it, which a
@@ -2175,7 +2187,8 @@ public sealed partial class CanvasControl : Control, IFrameTickable
             // This runs on the UI thread from the pump's drain, so an escape here leaves the message
             // loop, not just this upload. Skipping leaves the bitmap as it was and _bitmapFilled
             // untouched, so a never-filled bitmap still paints as checkerboard rather than garbage.
-            return;
+            // The frame is still the current picture, so it counts as shown.
+            return true;
         }
 
         _bitmapFilled = true;
@@ -2183,6 +2196,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         // the PREVIOUS view's content, and offsetting against the newer view would shift the wrong image.
         _renderedView = _specView;
         Invalidate();
+        return true;
     }
 
     /// <summary>

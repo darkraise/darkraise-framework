@@ -21,7 +21,12 @@ public sealed class HistogramPanelViewTests
     {
         public Rig(SizeI documentSize, Func<TimeSpan, CancellationToken, Task>? delay = null, Action<Action>? post = null)
         {
-            Canvas = new CanvasControl(Posted.Enqueue) { Width = 800, Height = 600 };
+            Canvas = new CanvasControl(Posted.Enqueue)
+            {
+                Width = 800,
+                Height = 600,
+                AnalyseOnForTest = Posted.Enqueue,
+            };
             Surface = new FakeDocumentSurface { CanvasSize = documentSize };
             Workspace = new EditorDocument(Surface, "photo.jpg", post: action => action());
             Documents.Add(Workspace);
@@ -36,6 +41,14 @@ public sealed class HistogramPanelViewTests
         }
 
         public Queue<Action> Posted { get; } = new();
+
+        /// <summary>Runs what the canvas posted, including what that posts in turn: a drain, its analysis, the delivery.</summary>
+        public void DrainPosted()
+        {
+            while (Posted.Count > 0)
+                Posted.Dequeue()();
+        }
+
         public CanvasControl Canvas { get; }
         public FakeDocumentSurface Surface { get; }
         public EditorDocument Workspace { get; }
@@ -104,7 +117,7 @@ public sealed class HistogramPanelViewTests
         rig.Attachment.IsShowing = true;
 
         rig.Surface.Frames!.Emit(Frame(200));
-        rig.Posted.Dequeue()();
+        rig.DrainPosted();
 
         var plot = rig.Attachment.PlotForTest;
         Assert.True(plot.HasData);
@@ -120,7 +133,7 @@ public sealed class HistogramPanelViewTests
         await using var rig = new Rig(new SizeI(1600, 1200));
         rig.Attachment.IsShowing = true;
         rig.Surface.Frames!.Emit(Frame(200));
-        rig.Posted.Dequeue()();
+        rig.DrainPosted();
 
         var ctx = new RecordingDrawingContext();
         rig.Attachment.PlotForTest.PaintForTest(ctx, new Rectangle(0, 0, 100, 96));

@@ -160,13 +160,14 @@ public sealed class DevelopClippingSwitchTests
     {
         await using var h = new EditorTestHost();
         var workspace = h.AddWorkspace();
+        workspace.Canvas.AnalyseOnForTest = action => action();
         var surface = NewSurface();
         await using var document = new EditorDocument(surface, "photo.png", post: a => a());
         await EnterDevelopAsync(h, workspace, document);
         var white = new byte[800 * 600 * 4];
         Array.Fill(white, byte.MaxValue);
 
-        // Spec §6.1: the pump bins a refined frame in its own callback and the result reaches the canvas with it.
+        // Spec §6.1: a shown frame's measurement reaches the histogram's clipping triangles.
         surface.Frames!.Emit(new FakeFramePayload(white, 800 * 4, new RectI(0, 0, 800, 600)));
 
         Assert.True(Histogram(workspace).HighlightsClipped);
