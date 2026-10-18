@@ -185,9 +185,13 @@ public class ToggleSwitch : Control, IFrameTickable
 
     public event Action<bool>? IsOnChanged;
 
-    // The switch graphic occupies the left TrackWidth column at the content origin (no border/padding,
-    // so a control-local x maps straight through). Only this column is interactive.
-    private bool InSwitchArea(int x) => x >= 0 && x < TrackWidth;
+    // The switch graphic occupies the left TrackWidth column of the content box, where OnPaintContent
+    // draws it. Only this column is interactive.
+    private bool InSwitchArea(int x)
+    {
+        int localX = x - LocalContentBox().X;
+        return localX >= 0 && localX < TrackWidth;
+    }
 
     protected internal override void OnClick()
     {
@@ -405,12 +409,11 @@ public class ToggleSwitch : Control, IFrameTickable
 
     public override Size MeasureOverride(Size available)
     {
-        var h = HasExplicitHeight ? AuthoredHeight : Tokens.ControlHeight;
-        if (string.IsNullOrEmpty(Label))
-            return new Size(HasExplicitWidth ? AuthoredWidth : TrackWidth, h);
-
-        var labelW = (int)ThemeRenderer.MeasureText(Label, Tokens.FontSizeMd).Width;
-        return new Size(HasExplicitWidth ? AuthoredWidth : TrackWidth + Tokens.SpacingSm + labelW, h);
+        int contentW = TrackWidth;
+        if (!string.IsNullOrEmpty(Label))
+            contentW += Tokens.SpacingSm + (int)ThemeRenderer.MeasureText(Label, Tokens.FontSizeMd).Width;
+        var box = InflateByBoxInsets(new Size(contentW, Tokens.ControlHeight));
+        return new Size(HasExplicitWidth ? AuthoredWidth : box.Width, HasExplicitHeight ? AuthoredHeight : box.Height);
     }
 
     // ── Animation ──
