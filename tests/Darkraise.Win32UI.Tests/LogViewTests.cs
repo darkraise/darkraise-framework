@@ -225,4 +225,83 @@ public class LogViewTests
         view.Append(Line(5));
         Assert.False(view.OnKeyDown(VkEnter));
     }
+
+    [Fact]
+    public void AClickAfterAnAppendActivatesTheLineNowUnderThePointer()
+    {
+        var view = Make(100);
+        LogViewLine? activated = null;
+        view.LineActivated += (_, e) => activated = e.Line;
+
+        view.OnMouseMove(10, 5 * RowH + RowH / 2);
+        view.Append(Line(100));
+        view.OnClick();
+
+        Assert.Equal("line 96", activated?.Text);
+        Assert.Equal(96, activated?.Tag);
+    }
+
+    [Fact]
+    public void WithPadding_TheNewestLinesStayReachable()
+    {
+        var view = Make(100);
+        view.Padding = new Padding(0, RowH, 0, RowH);
+        view.ArrangeOverride(new Rectangle(0, 0, W, VisibleRows * RowH));
+
+        Assert.Equal(Enumerable.Range(92, 8), PaintedLines(view));
+        Assert.Equal(view.MaxScrollForTest, view.ScrollOffsetForTest);
+    }
+
+    [Fact]
+    public void WithPadding_AClickHitsTheRowUnderThePointer()
+    {
+        var view = Make(100);
+        view.Padding = new Padding(0, RowH, 0, RowH);
+        view.ArrangeOverride(new Rectangle(0, 0, W, VisibleRows * RowH));
+        Render(view);
+        LogViewLine? activated = null;
+        view.LineActivated += (_, e) => activated = e.Line;
+
+        view.OnMouseMove(10, RowH + RowH / 2);
+        view.OnClick();
+
+        Assert.Equal("line 92", activated?.Text);
+    }
+
+    [Fact]
+    public void LosingCaptureMidDrag_EndsTheScrollbarDrag()
+    {
+        static LogView Dragging()
+        {
+            var view = Make(100);
+            view.SnapScrollForTest(0);
+            Render(view);
+            view.OnMouseDown(MouseButton.Left, W - 2, 20);
+            return view;
+        }
+
+        var control = Dragging();
+        control.OnMouseMove(W - 2, 60);
+        Assert.True(control.ScrollOffsetForTest > 0, "the drag fixture must really be dragging");
+
+        var lost = Dragging();
+        lost.OnMouseCaptureLost();
+        lost.OnMouseMove(W - 2, 60);
+        Assert.Equal(0, lost.ScrollOffsetForTest);
+    }
+
+    [Fact]
+    public void GrowingTheViewDownToTheBottom_ResumesFollowingTheTail()
+    {
+        var view = Make(100);
+        Render(view);
+        view.SnapScrollForTest(80 * RowH);
+        view.Height = 20 * RowH;
+        view.ArrangeOverride(new Rectangle(0, 0, W, 20 * RowH));
+        VisualTreeRenderer.Render(view, new RecordingDrawingContext(), W, 20 * RowH);
+
+        view.Append(Line(100));
+
+        Assert.Equal(view.MaxScrollForTest, view.ScrollOffsetForTest);
+    }
 }

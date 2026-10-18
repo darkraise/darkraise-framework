@@ -52,6 +52,10 @@ public class LogView : Control, IScrollable, IFrameTickable
     private readonly SmoothScroller _scroller = new();
     private readonly ScrollbarPainter _scrollbar = new();
     private Layout.Rectangle _scrollbarTrack;
+    private Layout.Rectangle _contentArea;
+    private int _pointerX;
+    private int _pointerY;
+    private bool _pointerInside;
 
     public LogView()
     {
@@ -96,6 +100,7 @@ public class LogView : Control, IScrollable, IFrameTickable
             ForgetOldest(dropped);
         if (_followTail)
             _scroller.SnapTo(MaxScroll);
+        RefreshHover();
         Invalidate();
     }
 
@@ -174,7 +179,11 @@ public class LogView : Control, IScrollable, IFrameTickable
 
     private static int RowHeight => Tokens.ControlHeightSm;
     private int ContentHeight => _count * RowHeight;
-    private int MaxScroll => Math.Max(0, ContentHeight - Height);
+
+    // Painting works in the content area, which padding and a border shrink; until the first paint the whole control
+    // is the best guess.
+    private int ViewHeight => _contentArea.Height > 0 ? _contentArea.Height : Height;
+    private int MaxScroll => Math.Max(0, ContentHeight - ViewHeight);
 
     private void ScrollSnapTo(int offset)
     {
@@ -185,7 +194,8 @@ public class LogView : Control, IScrollable, IFrameTickable
 
     private int RowAt(int y)
     {
-        if (y < 0)
+        y -= _contentArea.Y;
+        if (y < 0 || y >= ViewHeight)
             return -1;
         var index = (y + _scroller.Offset) / RowHeight;
         return index < _count ? index : -1;
@@ -208,10 +218,17 @@ public class LogView : Control, IScrollable, IFrameTickable
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
+        _contentArea = contentArea;
         if (_followTail)
+        {
             _scroller.SnapTo(MaxScroll);
+        }
         else
+        {
             _scroller.ClampTo(MaxScroll);
+            if (!_scroller.IsAnimating && _scroller.Offset >= MaxScroll)
+                _followTail = true;
+        }
 
         var rowHeight = RowHeight;
         var padding = Tokens.SpacingSm;
@@ -316,7 +333,7 @@ public class LogView : Control, IScrollable, IFrameTickable
         if (button != MouseButton.Left)
             return;
 
-        if (_scrollbar.BeginDrag(_scrollbarTrack, x, y, _scroller.Offset, ContentHeight, Height) is int offset)
+        if (_scrollbar.BeginDrag(_scrollbarTrack, x, y, _scroller.Offset, ContentHeight, ViewHeight) is int offset)
         {
             ScrollSnapTo(offset);
             _suppressClick = true;
@@ -329,18 +346,36 @@ public class LogView : Control, IScrollable, IFrameTickable
     protected internal override void OnMouseMove(int x, int y)
     {
         base.OnMouseMove(x, y);
+        _pointerX = x;
+        _pointerY = y;
+        _pointerInside = true;
 
         if (_scrollbar.IsDragging)
         {
-            ScrollSnapTo(_scrollbar.DragTo(_scrollbarTrack, x, y, ContentHeight, Height));
+            ScrollSnapTo(_scrollbar.DragTo(_scrollbarTrack, x, y, ContentHeight, ViewHeight));
             Invalidate();
             return;
         }
 
         if (MaxScroll > 0 ? _scrollbar.UpdateHover(_scrollbarTrack, x, y) : _scrollbar.ClearHover())
             Invalidate();
-        SetHovered(_scrollbar.IsHovered || InScrollbarStrip(x) ? -1 : RowAt(y));
+        RefreshHover();
     }
+
+    protected internal override void OnMouseCaptureLost()
+    {
+        base.OnMouseCaptureLost();
+        if (_scrollbar.IsDragging)
+        {
+            _scrollbar.EndDrag();
+            Invalidate();
+        }
+        _suppressClick = false;
+    }
+
+    // The row under the pointer changes whenever the content moves, not only when the pointer does.
+    private void RefreshHover() =>
+        SetHovered(!_pointerInside || _scrollbar.IsHovered || InScrollbarStrip(_pointerX) ? -1 : RowAt(_pointerY));
 
     protected internal override void OnMouseUp(MouseButton button, int x, int y)
     {
@@ -356,6 +391,7 @@ public class LogView : Control, IScrollable, IFrameTickable
     protected internal override void OnMouseLeave()
     {
         base.OnMouseLeave();
+        _pointerInside = false;
         if (_scrollbar.ClearHover())
             Invalidate();
         SetHovered(-1);
@@ -424,8 +460,8 @@ public class LogView : Control, IScrollable, IFrameTickable
         var offset = _scroller.Offset;
         if (top < offset)
             ScrollSnapTo(top);
-        else if (bottom > offset + Height)
-            ScrollSnapTo(bottom - Height);
+        else if (bottom > offset + ViewHeight)
+            ScrollSnapTo(bottom - ViewHeight);
     }
 
     private void Activate(int index) => LineActivated?.Invoke(this, new LogViewLineEventArgs(LineAt(index)));
