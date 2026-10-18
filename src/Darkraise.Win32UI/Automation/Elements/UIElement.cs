@@ -36,6 +36,14 @@ public sealed class UIElement : IDisposable
         _childId = childId;
     }
 
+    /// <summary>
+    /// The element's path from its window's client root, for example <c>window "Save"/push button "Save"</c>, set by
+    /// <see cref="UIElementFinder"/> on the elements it returns. Null for the elements of <see cref="FromWindow"/>,
+    /// <see cref="FromPoint(int, int)"/>, <see cref="Children"/> and navigation, and for an element whose role, or an
+    /// ancestor's, has no canonical name.
+    /// </summary>
+    public string? Path { get; internal set; }
+
     /// <summary>Gets the element name.</summary>
     public string? Name => !_disposed && _acc.get_accName(Self, out var name) >= 0 ? name : null;
 
