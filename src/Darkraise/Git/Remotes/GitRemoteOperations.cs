@@ -109,6 +109,9 @@ public static class GitRemoteOperations
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(request.Remote);
         ArgumentNullException.ThrowIfNull(request.LocalBranch);
+        RequireShortBranchName(request.LocalBranch, nameof(request));
+        if (request.RemoteBranch is { } remoteBranch)
+            RequireShortBranchName(remoteBranch, nameof(request));
 
         var arguments = new List<string> { "push", "--progress" };
         if (request.SetUpstream)
@@ -125,6 +128,13 @@ public static class GitRemoteOperations
             $"refs/heads/{request.LocalBranch}:refs/heads/{request.RemoteBranch ?? request.LocalBranch}",
         ]);
         return RunAsync(runner, layout, arguments, progress, cancellationToken);
+    }
+
+    // PushAsync prepends refs/heads/ itself, so a full ref name or a refspec would name a different ref.
+    private static void RequireShortBranchName(string branch, string parameterName)
+    {
+        if (branch.StartsWith("refs/", StringComparison.Ordinal) || branch.Contains(':', StringComparison.Ordinal))
+            throw new ArgumentException($"'{branch}' is not a short branch name.", parameterName);
     }
 
     private static async Task<GitOperationResult> RunAsync(
