@@ -59,6 +59,75 @@ public class DetachedProcessTests
             DetachedProcess.Start(Path.Combine(Path.GetTempPath(), $"missing-{Guid.NewGuid():N}.exe"), [])
         );
 
+    static string Cmd => Path.Combine(Environment.SystemDirectory, "cmd.exe");
+
+    [Theory]
+    [InlineData(false, 0x08000200u)] // CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
+    [InlineData(true, 0x00000210u)] // CREATE_NEW_CONSOLE | CREATE_NEW_PROCESS_GROUP
+    public void CreationFlags_ShowWindowTradesNoWindowForANewConsole(bool showWindow, uint expected) =>
+        Assert.Equal(expected, DetachedProcess.CreationFlags(showWindow));
+
+    [Fact]
+    public async Task StartTracked_ReturnsTheExitCode()
+    {
+        using var process = DetachedProcess.StartTracked(Cmd, ["/c", "exit", "7"]);
+        var exitCode = await process
+            .WaitForExitAsync(TestContext.Current.CancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        Assert.Equal(7, exitCode);
+        Assert.True(process.HasExited);
+    }
+
+    [Fact]
+    public async Task StartTracked_RunsWithoutAWindowAndOutlivesACancelledWait()
+    {
+        using var process = DetachedProcess.StartTracked(
+            Path.Combine(Environment.SystemDirectory, "PING.EXE"),
+            ["-n", "30", "127.0.0.1"]
+        );
+        using var system = SysProcess.GetProcessById(process.Id);
+        try
+        {
+            Assert.Equal("PING", system.ProcessName, ignoreCase: true);
+            Assert.DoesNotContain((uint)process.Id, ConsoleProcessIds());
+            Assert.False(process.HasExited);
+
+            using var cts = new CancellationTokenSource();
+            var wait = process.WaitForExitAsync(cts.Token);
+            await cts.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                wait.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken)
+            );
+            Assert.False(process.HasExited);
+        }
+        finally
+        {
+            system.Kill(entireProcessTree: true);
+            system.WaitForExit(5000);
+        }
+    }
+
+    [Fact]
+    public void StartedProcess_AfterDispose_RefusesUseAndKeepsItsId()
+    {
+        var process = DetachedProcess.StartTracked(Cmd, ["/c", "exit", "0"]);
+        var id = process.Id;
+        process.Dispose();
+        process.Dispose();
+        Assert.Equal(id, process.Id);
+        Assert.Throws<ObjectDisposedException>(() => process.HasExited);
+        Assert.Throws<ObjectDisposedException>(() =>
+        {
+            _ = process.WaitForExitAsync(TestContext.Current.CancellationToken);
+        });
+    }
+
+    [Fact]
+    public void StartTracked_MissingProgram_ThrowsWin32Exception() =>
+        Assert.Throws<System.ComponentModel.Win32Exception>(() =>
+            DetachedProcess.StartTracked(Path.Combine(Path.GetTempPath(), $"missing-{Guid.NewGuid():N}.exe"), [])
+        );
+
     static string[] Parse(string commandLine)
     {
         var argv = CommandLineToArgvW(commandLine, out var count);
