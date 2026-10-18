@@ -99,6 +99,30 @@ public class EmptyStateTests
     }
 
     [Fact]
+    public void AFirstArrangeWithoutAWindowLeavesTheFadeForTheWindow()
+    {
+        var empty = new EmptyState { Text = "x" };
+        empty.ArrangeOverride(new Darkraise.Win32UI.Layout.Rectangle(0, 0, 400, 300));
+        var window = new Window { IsVisualNode = true };
+        window.EnsureFrameScheduler();
+
+        window.Add(empty);
+        empty.ArrangeOverride(new Darkraise.Win32UI.Layout.Rectangle(0, 0, 400, 300));
+
+        Assert.True(empty.IsAnimatingForTest);
+    }
+
+    [Fact]
+    public void AnEmptyTextTakesNoStackSlot()
+    {
+        var empty = new EmptyState { Text = "" };
+        Assert.False(empty.TextForTest.Visible);
+
+        empty.Text = "No files";
+        Assert.True(empty.TextForTest.Visible);
+    }
+
+    [Fact]
     public void FadeRunsFromZeroToOne()
     {
         var empty = new EmptyState { Text = "x" };

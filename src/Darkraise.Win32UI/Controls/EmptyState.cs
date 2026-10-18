@@ -33,6 +33,7 @@ public sealed class EmptyState : Panel, IFrameTickable
         Wrap = true,
         HAlign = 1,
         MaxWidth = MaxContentWidth,
+        Visible = false,
     };
     private readonly Label _hint = new()
     {
@@ -86,7 +87,11 @@ public sealed class EmptyState : Panel, IFrameTickable
     public string Text
     {
         get => _text.Text;
-        set => _text.Text = value ?? "";
+        set
+        {
+            _text.Text = value ?? "";
+            _text.Visible = _text.Text.Length > 0;
+        }
     }
 
     /// <summary>An optional second, quieter line.</summary>
@@ -139,15 +144,15 @@ public sealed class EmptyState : Panel, IFrameTickable
 
     internal void TickForTest(float deltaMs) => Tick(deltaMs);
 
-    /// <summary>Arranges the stack and, the first time it is arranged, starts the fade-in.</summary>
+    /// <summary>Arranges the stack and, the first time it is arranged in a window, starts the fade-in.</summary>
     /// <param name="bounds">The rectangle the control fills.</param>
     public override void ArrangeOverride(Rectangle bounds)
     {
         base.ArrangeOverride(bounds);
-        if (_entered)
+        if (_entered || OwnerWindow is null)
             return;
         _entered = true;
-        var scheduler = OwnerWindow?.FrameScheduler;
+        var scheduler = OwnerWindow.FrameScheduler;
         if (scheduler is null || ThemeTokens.MotionOpenMs <= 0f)
         {
             Opacity = 1f;
