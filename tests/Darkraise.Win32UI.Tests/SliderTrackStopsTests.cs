@@ -154,16 +154,20 @@ public class SliderTrackStopsTests
             Orientation = Orientation.Vertical,
             Min = -100,
             Max = 100,
-            FillOrigin = 0,
+            FillOrigin = -50,
             ShowOriginNotch = true,
+            TrackStops = Temperature,
         };
 
         var ctx = Paint(slider, new Rectangle(0, 0, 32, 220));
 
+        var track = Assert.Single(ctx.Gradients);
         var notch = Assert.Single(ctx.Rects, r => r.Op == "FillRectangle" && r.Color == ThemeManager.Current.BorderHover);
         Assert.Equal(10f, notch.W);
         Assert.Equal(1f, notch.H);
         Assert.Equal(11f, notch.X);
+        // -50 is a quarter of the way up from Min, so three quarters of the way down from the track's top.
+        Assert.Equal(MathF.Round(track.Y + track.H * 0.75f), notch.Y);
     }
 
     [Fact]

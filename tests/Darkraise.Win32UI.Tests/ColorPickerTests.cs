@@ -261,6 +261,20 @@ public class ColorPickerTests
         // fill would reintroduce a second, mismatched AA edge inside the clip.
         Assert.All(ctx.Rects.Where(r => r.Op == "FillRoundedRect"), r => Assert.Equal(0f, r.Radius));
 
+        // The saturation and value layers are gradients, which the recorder keeps apart from the rects:
+        // both must be flat, cover the whole area and sit inside the clip bracket.
+        int reset = Assert.Single(ctx.ResetClipSequences);
+        Assert.Equal(2, ctx.Gradients.Count);
+        Assert.All(
+            ctx.Gradients,
+            g =>
+            {
+                Assert.Equal(CornerRadius.Zero, g.Radius);
+                Assert.Equal((0f, 0f, 240f, 160f), (g.X, g.Y, g.W, g.H));
+                Assert.True(clip.Sequence < g.Sequence && g.Sequence < reset);
+            }
+        );
+
         // The clip is pushed before any background fill and popped again before painting returns.
         var backgroundFills = ctx.Rects.Where(r => r.Op is "FillRectangle" or "FillRoundedRect").ToList();
         Assert.NotEmpty(backgroundFills);
