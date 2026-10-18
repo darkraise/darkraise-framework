@@ -42,14 +42,14 @@ public static class GitEnvironment
         if (isRead)
             environment["GIT_OPTIONAL_LOCKS"] = "0";
 
-        if (options.AskpassExecutable is { } askpass)
+        // Both or neither: a helper started without the pipe variable does not know it is one and runs the whole host.
+        if (!string.IsNullOrEmpty(options.AskpassExecutable) && !string.IsNullOrEmpty(options.AskpassPipeName))
         {
-            environment["GIT_ASKPASS"] = askpass;
-            environment["SSH_ASKPASS"] = askpass;
+            environment["GIT_ASKPASS"] = options.AskpassExecutable;
+            environment["SSH_ASKPASS"] = options.AskpassExecutable;
             environment["SSH_ASKPASS_REQUIRE"] = "force";
             environment["DISPLAY"] = "1";
-            if (options.AskpassPipeName is { } pipe)
-                environment[AskpassPipeVariable] = pipe;
+            environment[AskpassPipeVariable] = options.AskpassPipeName;
         }
 
         if (options.Isolation is { } isolation)
@@ -101,6 +101,11 @@ public static class GitEnvironment
                 "-c",
                 "protocol.file.allow=always",
             ]);
+            foreach (var setting in isolation.ExtraConfig)
+            {
+                arguments.Add("-c");
+                arguments.Add(setting);
+            }
         }
 
         arguments.AddRange(commandArguments);

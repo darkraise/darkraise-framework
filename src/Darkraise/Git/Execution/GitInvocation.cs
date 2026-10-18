@@ -9,6 +9,9 @@ public sealed record GitInvocation(string WorkingDirectory, IReadOnlyList<string
     public ReadOnlyMemory<byte>? StandardInput { get; init; }
 
     public IProgress<GitProgress>? Progress { get; init; }
+
+    // Ties the run to its command-log entry and its askpass prompts; the runner generates one when null.
+    public string? OperationId { get; init; }
 }
 
 public sealed record GitRunResult(
@@ -19,6 +22,8 @@ public sealed record GitRunResult(
     TimeSpan Duration
 )
 {
+    public string OperationId { get; init; } = "";
+
     public bool Success => ExitCode == 0;
 
     public string OutputText => Encoding.UTF8.GetString(StandardOutput);
