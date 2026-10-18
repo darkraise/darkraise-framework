@@ -1621,12 +1621,13 @@ internal static class OverlayDemos
     /// <summary>Lets <c>tools/capture.sh --state files,commands</c> capture the open palette.</summary>
     private sealed class PalettePage(CommandPalette palette) : LPC.StackPanel, ICaptureStates
     {
-        public IReadOnlyList<string> States { get; } = ["files", "commands"];
+        public IReadOnlyList<string> States { get; } = ["page", "files", "commands"];
 
         public async Task EnterAsync(string state)
         {
             palette.Close();
-            palette.Open(Window.MainWindow!, state == "commands" ? ">sa" : null);
+            if (state != "page")
+                palette.Open(Window.MainWindow!, state == "commands" ? ">sa" : null);
             await Task.Delay(400);
         }
     }

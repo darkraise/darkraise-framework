@@ -391,7 +391,7 @@ holds an overlay and a session, so it is `IDisposable`: `Dispose` closes it, the
 - **Card** — 640 wide (narrower windows keep a `SpacingLg` gutter), its top edge at 20% of the window height, at most
   420 tall, painted like a `ModalDialog` card.
 - **Search field** — a `Cell` `TextBox` at the top; its placeholder is the active source's.
-- **Status line** — Caption `ForegroundMuted`: "Loading…", "No matching results", or "200 of 1,340".
+- **Status line** — Caption `ForegroundMuted`: "Loading…", "No matching results", or "200 of 1340".
 - **Rows** — `Cell` tall: a 16px icon, the label with every matched run in `Primary` on a `HighlightFill` pill (layout.md,
   Label match highlight), a muted detail, and the shortcut right-aligned in `ForegroundMuted` text (not `Kbd` caps).
 - **Group headers** — Caption `ForegroundSubtle`, shown only when more than one group is matched.
@@ -407,7 +407,7 @@ as ">") switches to it, and the prefix is not matched.
 |---|---|
 | Loading | The status line reads "Loading…" until the source's items arrive. Items load once per opening. |
 | Results | The first row is highlighted after every query change; the highlighted row has the `Surface3` menu pill. Hovering a row moves the highlight to it. |
-| Empty | "No matching results". |
+| Empty | "No matching results". A palette with no default source shows only the search field (no status, no rows) until a prefix is typed; open it with that prefix, as `Open(window, ">")`. |
 | Error | A source that throws or is cancelled shows its error message in the status line, or "Loading failed" when the message is empty, and no rows. Reopening the palette is the retry. |
 
 ### Motion
