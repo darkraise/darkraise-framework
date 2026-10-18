@@ -1,4 +1,6 @@
+using System.Buffers.Binary;
 using System.Globalization;
+using System.Text;
 using Darkraise.Git.Log;
 using Darkraise.Git.Objects;
 
@@ -124,6 +126,65 @@ public sealed class StorageCrossCheckTests : IDisposable
 
         Assert.False(CommitGraph.Load(ObjectDatabase.Open(layout).Directories)!.TryFind(Convert.FromHexString(head), out _));
         await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, repository);
+    }
+
+    [Fact]
+    public async Task A_commit_graph_is_ignored_when_core_commit_graph_is_false()
+    {
+        var repository = await _environment.InitRepositoryAsync("graph-off");
+        foreach (var message in new[] { "first", "second", "third" })
+            await _environment.CommitFileAsync(repository, "file.txt", message, message);
+        await _environment.GitAsync(repository, "commit-graph", "write", "--reachable");
+        SkipAParentInTheGraph(
+            Path.Combine(repository, ".git", "objects", "info", "commit-graph"),
+            child: await _environment.GitAsync(repository, "rev-parse", "HEAD"),
+            parent: await _environment.GitAsync(repository, "rev-parse", "HEAD~2")
+        );
+
+        // The graph now claims the newest commit's parent is the oldest: only a reader that skips it matches git.
+        await _environment.GitAsync(repository, "config", "core.commitGraph", "false");
+
+        Assert.Equal(3, (await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, repository)).Count);
+    }
+
+    // Points the first parent of `child` at `parent` in a single commit-graph file.
+    private static void SkipAParentInTheGraph(string graphPath, string child, string parent)
+    {
+        var data = File.ReadAllBytes(graphPath);
+        int fanout = -1,
+            lookup = -1,
+            commitData = -1;
+        for (var i = 0; i < data[6]; i++)
+        {
+            var entry = 8 + i * 12;
+            var offset = (int)BinaryPrimitives.ReadUInt64BigEndian(data.AsSpan(entry + 4));
+            switch (Encoding.ASCII.GetString(data, entry, 4))
+            {
+                case "OIDF":
+                    fanout = offset;
+                    break;
+                case "OIDL":
+                    lookup = offset;
+                    break;
+                case "CDAT":
+                    commitData = offset;
+                    break;
+            }
+        }
+        var count = (int)BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(fanout + 255 * 4));
+        int PositionOf(string sha)
+        {
+            var id = Convert.FromHexString(sha);
+            for (var i = 0; i < count; i++)
+            {
+                if (data.AsSpan(lookup + i * 20, 20).SequenceEqual(id))
+                    return i;
+            }
+            throw new InvalidOperationException($"{sha} is not in the commit-graph.");
+        }
+        BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(commitData + PositionOf(child) * 36 + 20), (uint)PositionOf(parent));
+        File.SetAttributes(graphPath, FileAttributes.Normal);
+        File.WriteAllBytes(graphPath, data);
     }
 
     public void Dispose() => _environment.Dispose();

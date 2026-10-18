@@ -216,6 +216,33 @@ public sealed class GitHistoryTests : IDisposable
     }
 
     [Fact]
+    public async Task A_later_fallback_after_a_mailmap_edit_fails_instead_of_mixing_identities()
+    {
+        var layout = await CreateVersionOneIndexRepositoryAsync(multiPackIndex: true);
+        var commits = GitHistory.ReadAsync(_environment.Runner, layout, new LogQuery(["HEAD"])).GetAsyncEnumerator();
+        try
+        {
+            // The first batch is read with the mailmap as it is now (none).
+            Assert.True(await commits.MoveNextAsync());
+            await File.WriteAllTextAsync(
+                Path.Combine(_environment.Root, "v1-index", ".mailmap"),
+                "Renamed <renamed@example.invalid> <bench@example.invalid>\n"
+            );
+
+            // The second batch reaches the rejected pack and the stream continues from git log, whose identities
+            // now differ from the ones already produced.
+            await Assert.ThrowsAsync<InvalidDataException>(async () =>
+            {
+                while (await commits.MoveNextAsync()) { }
+            });
+        }
+        finally
+        {
+            await commits.DisposeAsync();
+        }
+    }
+
+    [Fact]
     public async Task Cancelling_between_commits_stops_the_stream()
     {
         var repository = await _environment.InitRepositoryAsync("cancel");

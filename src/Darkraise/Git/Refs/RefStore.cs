@@ -126,7 +126,7 @@ public static class RefStore
         foreach (var file in Directory.EnumerateFiles(refsRoot, "*", SearchOption.AllDirectories))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (file.EndsWith(".lock", StringComparison.OrdinalIgnoreCase))
+            if (file.EndsWith(".lock", StringComparison.Ordinal))
                 continue;
 
             var name = "refs/" + Path.GetRelativePath(refsRoot, file).Replace('\\', '/');

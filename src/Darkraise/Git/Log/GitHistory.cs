@@ -20,6 +20,10 @@ public static class GitHistory
     internal const int FirstBatchSize = 500;
     internal const int BatchSize = 5000;
 
+    // Variables git reads to change which commits are parents of which; the managed reader reads only the default
+    // files and ref namespace.
+    private static readonly string[] AncestryVariables = ["GIT_SHALLOW_FILE", "GIT_GRAFT_FILE", "GIT_REPLACE_REF_BASE"];
+
     private static readonly Comparer<byte[]> ByteOrder = Comparer<byte[]>.Create((x, y) => x.AsSpan().SequenceCompareTo(y));
 
     // Reads config files and object directories: call it off the UI thread.
@@ -68,7 +72,7 @@ public static class GitHistory
             yield break;
         }
 
-        var produced = 0;
+        var produced = new List<CommitInfo>();
         var failed = false;
         var managed = history.ReadAsync(cancellationToken).GetAsyncEnumerator(cancellationToken);
         try
@@ -85,7 +89,7 @@ public static class GitHistory
                     failed = true;
                     break;
                 }
-                produced++;
+                produced.Add(managed.Current);
                 yield return managed.Current;
             }
         }
@@ -98,16 +102,17 @@ public static class GitHistory
             yield break;
 
         // git emits the same sequence, so skip what was already produced, checking that each skipped commit
-        // is the one produced at that position.
+        // is the one produced at that position, identities included: a mailmap edited since the managed
+        // reader loaded it would otherwise leave a stream that mixes two snapshots.
         var skipped = 0;
         await foreach (var commit in GitLog.ReadAsync(runner, layout, query, cancellationToken).ConfigureAwait(false))
         {
-            if (skipped < produced)
+            if (skipped < produced.Count)
             {
-                if (commit.Sha != history.ShaAt(skipped))
+                if (!SameCommit(commit, produced[skipped]))
                 {
                     throw new InvalidDataException(
-                        $"git log has {commit.Sha} at position {skipped} where the managed reader produced {history.ShaAt(skipped)}; the history changed while it was read."
+                        $"git log has {commit.Sha} at position {skipped} where the managed reader produced {produced[skipped].Sha}; the history changed while it was read."
                     );
                 }
                 skipped++;
@@ -116,13 +121,20 @@ public static class GitHistory
             yield return commit;
         }
 
-        if (skipped < produced)
+        if (skipped < produced.Count)
         {
             throw new InvalidDataException(
-                $"git log returned {skipped} commits where the managed reader had already produced {produced}; the history changed while it was read."
+                $"git log returned {skipped} commits where the managed reader had already produced {produced.Count}; the history changed while it was read."
             );
         }
     }
+
+    private static bool SameCommit(CommitInfo git, CommitInfo managed) =>
+        git.Sha == managed.Sha
+        && git.Subject == managed.Subject
+        && git.Author == managed.Author
+        && git.Committer == managed.Committer
+        && git.Parents.SequenceEqual(managed.Parents);
 
     // The managed path alone, for the cross-check harness: throws where ReadAsync would fall back to git.
     internal static async IAsyncEnumerable<CommitInfo> ReadManagedAsync(
@@ -147,6 +159,12 @@ public static class GitHistory
         // is not equal to this rebuilt copy, so it goes to git until the walker implements that filter.
         if (query != new LogQuery(query.Revisions, query.MaxCount))
             return "the query uses filters the managed reader does not implement";
+        // GitRunner hands git this process's environment, so what is set here is what git would see.
+        foreach (var name in AncestryVariables)
+        {
+            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable(name)))
+                return $"{name} is set";
+        }
         // git reads HEAD:.mailmap in a bare repository, a blob this reader does not load.
         if (layout.IsBare)
             return "bare repository";
@@ -183,15 +201,14 @@ public static class GitHistory
         var refs = await RefStore.ReadAsync(runner, layout, cancellationToken).ConfigureAwait(false);
         var starts = StartObjects(refs, query.Revisions);
         var database = ObjectDatabase.Open(layout);
-        var settings = ReadMailmapSettingsAsync(runner, layout, cancellationToken);
-        var walk = Task.Run(() => Walk(layout, database, starts, cancellationToken), cancellationToken);
-        await Task.WhenAll(settings, walk).ConfigureAwait(false);
-
-        var (mailmapFile, hasMailmapBlob) = await settings.ConfigureAwait(false);
+        // The walk needs core.commitGraph, so the settings are read first.
+        var (mailmapFile, hasMailmapBlob, commitGraphEnabled) = await ReadSettingsAsync(runner, layout, cancellationToken)
+            .ConfigureAwait(false);
         if (hasMailmapBlob)
             throw new ManagedHistoryUnavailableException("mailmap.blob is configured");
 
-        var order = await walk.ConfigureAwait(false);
+        var order = await Task.Run(() => Walk(layout, database, starts, commitGraphEnabled, cancellationToken), cancellationToken)
+            .ConfigureAwait(false);
         if (query.MaxCount is int maxCount && maxCount >= 0 && order.Count > maxCount)
             order.RemoveRange(maxCount, order.Count - maxCount);
         return new ManagedHistory(database, order, Mailmap.Load(layout, mailmapFile));
@@ -285,18 +302,20 @@ public static class GitHistory
         RepositoryLayout layout,
         ObjectDatabase database,
         IReadOnlyList<string> starts,
+        bool commitGraphEnabled,
         CancellationToken cancellationToken
     )
     {
         // git ignores the commit-graph in a shallow repository: the graph would still hold the cut parents.
         var shallow = ShallowFile.Read(layout);
-        var graph = shallow is null ? CommitGraph.Load(database.Directories) : null;
+        var graph = shallow is null && commitGraphEnabled ? CommitGraph.Load(database.Directories) : null;
         using var session = database.OpenSession();
         return HistoryWalker.Walk(session, graph, shallow, starts, cancellationToken);
     }
 
-    // git log applies mailmap.file and mailmap.blob from every config layer, so ask git for them.
-    private static async Task<(string? File, bool HasBlob)> ReadMailmapSettingsAsync(
+    // git log applies mailmap.file, mailmap.blob and core.commitGraph from every config layer, so ask git for
+    // them.
+    private static async Task<(string? File, bool HasBlob, bool CommitGraphEnabled)> ReadSettingsAsync(
         GitRunner runner,
         RepositoryLayout layout,
         CancellationToken cancellationToken
@@ -306,18 +325,19 @@ public static class GitHistory
             .RunAsync(
                 new GitInvocation(
                     layout.CommandDirectory,
-                    ["config", "-z", "--type=path", "--get-regexp", @"^mailmap\.(file|blob)$"]
+                    ["config", "-z", "--type=path", "--get-regexp", @"^(mailmap\.(file|blob)|core\.commitgraph)$"]
                 ),
                 cancellationToken
             )
             .ConfigureAwait(false);
         if (result.ExitCode == 1)
-            return (null, false);
+            return (null, false, true);
         if (!result.Success)
             throw new GitCommandException(result);
 
         string? file = null;
         var hasBlob = false;
+        var commitGraphEnabled = true;
         foreach (var record in result.OutputText.Split('\0', StringSplitOptions.RemoveEmptyEntries))
         {
             var newline = record.IndexOf('\n');
@@ -327,16 +347,16 @@ public static class GitHistory
                 file = value;
             else if (key == "mailmap.blob" && value.Length > 0)
                 hasBlob = true;
+            else if (key == "core.commitgraph")
+                commitGraphEnabled = ObjectStoreSupport.IsTrue(value);
         }
-        return (file, hasBlob);
+        return (file, hasBlob, commitGraphEnabled);
     }
 }
 
 internal sealed class ManagedHistory(ObjectDatabase database, IReadOnlyList<HistoryNode> order, Mailmap mailmap)
 {
     public int Count => order.Count;
-
-    public string ShaAt(int index) => order[index].Sha;
 
     // Each batch opens and disposes its own read session, so no pack handle is held between batches or
     // while the consumer is idle.
