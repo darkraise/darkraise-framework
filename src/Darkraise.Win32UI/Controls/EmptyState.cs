@@ -135,12 +135,7 @@ public sealed class EmptyState : Panel, IFrameTickable
     internal Button ActionForTest => _action;
     internal bool IsAnimatingForTest => _animating;
 
-    internal void StartEnterForTest()
-    {
-        Opacity = 0f;
-        _elapsedMs = 0f;
-        _animating = true;
-    }
+    internal void StartEnterForTest() => StartEnter();
 
     internal void TickForTest(float deltaMs) => Tick(deltaMs);
 
@@ -158,12 +153,19 @@ public sealed class EmptyState : Panel, IFrameTickable
             Opacity = 1f;
             return;
         }
-        StartEnterForTest();
+        StartEnter();
         TickScheduler = scheduler;
         scheduler.RegisterContinuous(this);
     }
 
     void IFrameTickable.OnFrameTick(float deltaMs) => Tick(deltaMs);
+
+    private void StartEnter()
+    {
+        Opacity = 0f;
+        _elapsedMs = 0f;
+        _animating = true;
+    }
 
     private void Tick(float deltaMs)
     {

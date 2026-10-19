@@ -228,14 +228,6 @@ internal static class FileBrowserLogic
         return list;
     }
 
-    /// <summary>Decide which breadcrumb segments stay visible; see <see cref="Controls.BreadcrumbCollapse"/>.</summary>
-    public static IReadOnlyList<int> CollapseBreadcrumb(
-        IReadOnlyList<float> chipWidths,
-        float separatorWidth,
-        float ellipsisWidth,
-        float available
-    ) => Controls.BreadcrumbCollapse.Collapse(chipWidths, separatorWidth, ellipsisWidth, available);
-
     /// <summary>Quick-access shortcuts — the user's common folders that exist on disk.</summary>
     public static IReadOnlyList<(string Label, string Path)> BuildQuickAccess()
     {

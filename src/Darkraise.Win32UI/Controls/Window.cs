@@ -441,6 +441,13 @@ public partial class Window : ContainerControl
         _inputRouter?.HandleKeyDown(vk);
     }
 
+    /// <summary>Hands a key release to the yielding focused control, disarming Alt so the release opens no menu bar.</summary>
+    internal void DeliverYieldedKeyUp(int vk)
+    {
+        _inputRouter?.DisarmAlt();
+        _inputRouter?.HandleKeyUp(vk);
+    }
+
     /// <summary>Ends a recording when the window loses activation; Alt+Tab moves no focus inside the window.</summary>
     internal void OnDeactivatedForInput()
     {
@@ -1492,8 +1499,7 @@ public partial class Window : ContainerControl
                 {
                     if (FocusedControlYieldsKeys)
                     {
-                        _inputRouter.DisarmAlt();
-                        _inputRouter.HandleKeyUp((int)wParam);
+                        DeliverYieldedKeyUp((int)wParam);
                         return IntPtr.Zero;
                     }
                     if (_inputRouter.HandleSystemKeyUp((int)wParam))
@@ -1508,8 +1514,7 @@ public partial class Window : ContainerControl
                 {
                     if (FocusedControlYieldsKeys)
                     {
-                        _inputRouter.DisarmAlt();
-                        _inputRouter.HandleKeyUp((int)wParam);
+                        DeliverYieldedKeyUp((int)wParam);
                         return IntPtr.Zero;
                     }
                     if (_inputRouter.HandleSystemKeyUp((int)wParam))

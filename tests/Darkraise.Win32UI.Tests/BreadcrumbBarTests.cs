@@ -204,7 +204,7 @@ public class BreadcrumbBarTests
         bar.Height = 28;
         float available = bar.Width - BreadcrumbBar.EditAffordanceWidth;
 
-        // Precondition: this width forces CollapseBreadcrumb's overflow branch, whose "root › … ›
+        // Precondition: this width forces BreadcrumbCollapse.Collapse's overflow branch, whose "root › … ›
         // current" layout is WIDER than `available` by construction — the branch that lays the last
         // chip straight through the reserved tail. Proven from the uncollapsed geometry: even the
         // root chip + two chevrons + the current-folder chip (ellipsis width omitted, so this is a
