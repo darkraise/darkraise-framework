@@ -1166,7 +1166,9 @@ public class TextBox : Control, IFrameTickable
         var h = e.ClipBounds.Height;
 
         VisualTreeRenderer.PaintBoxChrome(e.Context, style, w, h);
-        OnPaintContent(e.Context, new Layout.Rectangle(0, 0, w, h));
+        // The renderer hands a visual node its content box; this path paints into the same box, or the border and
+        // Padding are painted over and a press lands off the character drawn under it.
+        OnPaintContent(e.Context, LocalContentBox());
         VisualTreeRenderer.PaintFocusRing(e.Context, w, h, style);
     }
 
@@ -1403,12 +1405,12 @@ public class TextBox : Control, IFrameTickable
         Invalidate();
     }
 
-    /// <summary>Hit-test the clear button: a forgiving strip on the right edge spanning its reserve.</summary>
+    /// <summary>Hit-test the clear button: a forgiving strip from just before the painted glyph to the content edge.</summary>
     private bool ClearButtonHit(int x, int y)
     {
-        int padding = InnerTextPadding;
-        int zoneLeft = Width - padding - ClearButtonSize - Tokens.SpacingXs;
-        return x >= zoneLeft && x <= Width && y >= 0 && y <= Height;
+        var box = LocalContentBox();
+        int zoneLeft = box.Right - InnerTextPadding - ClearButtonSize - Tokens.SpacingXs;
+        return x >= zoneLeft && x <= box.Right && y >= 0 && y <= Height;
     }
 
     /// <summary>Empty the field via the clear button (a user action — notifies and keeps focus).</summary>
@@ -1428,6 +1430,9 @@ public class TextBox : Control, IFrameTickable
 
     /// <summary>Test seam — simulate a clear-button click without a live message loop.</summary>
     internal void ClickClearForTest() => OnClearClicked();
+
+    /// <summary>Test seam — the character index a press at local (x, y) places the caret before.</summary>
+    internal int CharIndexFromPointForTest(int x, int y) => CharIndexFromPoint(x, y);
 
     /// <summary>Right-click clipboard menu (Cut/Copy/Paste/Select All) wired to the native EDIT.</summary>
     private void ShowEditContextMenu()
@@ -1507,7 +1512,8 @@ public class TextBox : Control, IFrameTickable
     /// TextBox ignores <paramref name="y"/>; <see cref="Textarea"/> overrides this to resolve the
     /// clicked line before measuring the column.
     /// </summary>
-    protected virtual int CharIndexFromPoint(int x, int y) => GetCharIndexFromX(x - InnerTextPadding + _scrollX);
+    protected virtual int CharIndexFromPoint(int x, int y) =>
+        GetCharIndexFromX(x - LocalContentBox().X - InnerTextPadding + _scrollX);
 
     private int GetCharIndexFromX(float clickX)
     {
