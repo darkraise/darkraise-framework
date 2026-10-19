@@ -177,6 +177,31 @@ public class BreadcrumbTests
     }
 
     [Fact]
+    public void WithPaddingTheOverflowMenuAnchorsUnderThePaintedEllipsis()
+    {
+        var crumb = Trail(5);
+        crumb.Padding = new Padding(120, 3, 5, 4);
+        crumb.ArrangeOverride(new Rectangle(0, 0, 126, 32)); // a 1 px content box: root, ellipsis, current item
+        var slots = crumb.SlotsForTest(1);
+        int ellipsis = slots.ToList().FindIndex(s => s.ItemIndex == -1);
+
+        crumb.ActivateSlotForTest(ellipsis);
+
+        var anchor = crumb.OverflowMenuForTest!.AnchorRect!.Value;
+        Assert.Equal(120 + (int)slots[ellipsis].X, anchor.X);
+    }
+
+    [Fact]
+    public void WithPaddingAnEmptyTrailMeasuresToTheInsetsAlone()
+    {
+        var plain = new Breadcrumb().MeasureOverride(new Size(4000, 200));
+        var padded = new Breadcrumb { Padding = new Padding(120, 3, 5, 4) }.MeasureOverride(new Size(4000, 200));
+
+        Assert.Equal(0, plain.Width);
+        Assert.Equal((125, plain.Height + 7), (padded.Width, padded.Height));
+    }
+
+    [Fact]
     public void TheCurrentItemRaisesNothing()
     {
         int clicked = 0;
