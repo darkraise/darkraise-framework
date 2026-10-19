@@ -155,4 +155,98 @@ public class MenuPopupScrollTests
         NativeMethods.GetMonitorInfo(monitor, ref info);
         Assert.True(height <= info.rcWork.Height, $"rendered {height} px tall, work area {info.rcWork.Height}");
     }
+
+    // ── Keys and type-ahead scroll the highlight into view ──
+
+    private static void AssertRowShows(MenuPopup popup, int index, int height = 400)
+    {
+        int top = popup.ItemYFromIndexForTest(index);
+        Assert.True(top >= 1 && top + RowH <= height - 1, $"row {index} is at local y {top}");
+    }
+
+    [Fact]
+    public void DownPastTheBottomEdge_ScrollsTheNewRowFlushWithIt()
+    {
+        var popup = Tall(100);
+        int whole = (400 - 2) / RowH; // rows the viewport shows whole
+        popup.SetHighlightForTest(whole - 1);
+
+        popup.HandleNavigationKeyForTest(VirtualKeys.Down);
+
+        Assert.Equal(whole, popup.HighlightedIndexForTest);
+        Assert.Equal((whole + 1) * RowH - (400 - 2), popup.ScrollOffsetForTest);
+    }
+
+    [Fact]
+    public void UpAboveTheTopEdge_ScrollsTheNewRowFlushWithIt()
+    {
+        var popup = Tall(100);
+        popup.ScrollToForTest(50 * RowH);
+        popup.SetHighlightForTest(50);
+
+        popup.HandleNavigationKeyForTest(VirtualKeys.Up);
+
+        Assert.Equal(49 * RowH, popup.ScrollOffsetForTest);
+    }
+
+    [Fact]
+    public void EndScrollsToTheLastRow_AndHomeBackToTheFirst()
+    {
+        var popup = Tall(100);
+
+        popup.HandleNavigationKeyForTest(VirtualKeys.End);
+        Assert.Equal(99, popup.HighlightedIndexForTest);
+        Assert.Equal(popup.MaxScrollForTest, popup.ScrollOffsetForTest);
+
+        popup.HandleNavigationKeyForTest(VirtualKeys.Home);
+        Assert.Equal(0, popup.HighlightedIndexForTest);
+        Assert.Equal(0, popup.ScrollOffsetForTest);
+    }
+
+    [Fact]
+    public void UpFromNothing_LandsOnTheLastRow_AndShowsIt()
+    {
+        var popup = Tall(100);
+
+        popup.HandleNavigationKeyForTest(VirtualKeys.Up);
+
+        Assert.Equal(99, popup.HighlightedIndexForTest);
+        AssertRowShows(popup, 99);
+    }
+
+    [Fact]
+    public void HomeOnTheHighlightedFirstRow_StillBringsItBack()
+    {
+        var popup = Tall(100);
+        popup.HandleNavigationKeyForTest(VirtualKeys.Home);
+        popup.ScrollToForTest(30 * RowH); // the wheel moved the rows away
+
+        popup.HandleNavigationKeyForTest(VirtualKeys.Home);
+
+        Assert.Equal(0, popup.ScrollOffsetForTest);
+    }
+
+    [Fact]
+    public void TypeAheadScrollsTheMatchIntoView()
+    {
+        var items = Items(100);
+        items[70] = Leaf("Zebra");
+        var popup = new MenuPopup(items, onDismiss: null);
+        popup.LayOutForTest(400);
+
+        popup.HandleNavigationCharForTest('z');
+
+        Assert.Equal(70, popup.HighlightedIndexForTest);
+        AssertRowShows(popup, 70);
+    }
+
+    [Fact]
+    public void AMouseSetHighlightNeverScrolls()
+    {
+        var popup = Tall(100);
+
+        popup.SetMouseHighlightForTest(60);
+
+        Assert.Equal(0, popup.ScrollOffsetForTest);
+    }
 }
