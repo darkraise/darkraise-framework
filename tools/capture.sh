@@ -8,11 +8,13 @@
 #   tools/capture.sh --all                       every page (slow)
 #   tools/capture.sh --no-build Card             demo was built already
 #   tools/capture.sh --state dialog-ImageSize "Image Editor: Surfaces"   some states of a page with states
+#   tools/capture.sh --showcase                  every Win32UI Showcase window, dark and light (no pages, no --mode)
 # Options: --preset default|glass|scifi[,..]  --mode dark|light[,..]  --surface <SurfacePalette>  --radius <Radius>  --out DIR  --settle <ms>  --state <s>[,..]  --size <w>x<h>
+# Two runs of the same pages write identical PNGs: both harnesses pin the animation clock and park the pointer.
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-PRESETS="default"; MODES="dark"; RADIUS=""; OUT=""; NOBUILD=""; PAGES=(); ALL=""; SETTLE=""; STATES=""; SIZE=""; SURFACE=""
+PRESETS="default"; MODES="dark"; RADIUS=""; OUT=""; NOBUILD=""; PAGES=(); ALL=""; SETTLE=""; STATES=""; SIZE=""; SURFACE=""; SHOWCASE=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --preset) PRESETS="$2"; shift 2 ;;
@@ -23,20 +25,27 @@ while [ $# -gt 0 ]; do
     --state) STATES="$2"; shift 2 ;;
     --size) SIZE="$2"; shift 2 ;;
     --surface) SURFACE="$2"; shift 2 ;;
+    --showcase) SHOWCASE=1; shift ;;
     --no-build) NOBUILD=1; shift ;;
     --all) ALL=1; shift ;;
-    -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
     *) PAGES+=("$1"); shift ;;
   esac
 done
-if [ -z "$ALL" ] && [ ${#PAGES[@]} -eq 0 ]; then echo "usage: tools/capture.sh <page label|index>... (or --all)"; exit 2; fi
+if [ -n "$SHOWCASE" ]; then
+  if [ -n "$ALL" ] || [ ${#PAGES[@]} -gt 0 ]; then echo "--showcase captures every showcase window and takes no pages or --all"; exit 2; fi
+  PROJ="$SHOWCASE_PROJ"; IMAGE='Darkraise.Win32UIShowcase'
+else
+  if [ -z "$ALL" ] && [ ${#PAGES[@]} -eq 0 ]; then echo "usage: tools/capture.sh <page label|index>... (or --all, or --showcase)"; exit 2; fi
+  PROJ="$DEMO_PROJ"; IMAGE='Darkraise.Win32UIDemo'
+fi
 
 STAMP=$(date +%Y%m%d-%H%M%S)
 [ -z "$OUT" ] && OUT="$RUN_DIR/capture-$STAMP"
 mkdir -p "$OUT"
 
 if [ -z "$NOBUILD" ]; then
-  "$ROOT/tools/build.sh" "$DEMO_PROJ" >"$RUN_DIR/capture-build.log" 2>&1 || { tail -30 "$RUN_DIR/capture-build.log"; echo "demo build failed"; exit 1; }
+  "$ROOT/tools/build.sh" "$PROJ" >"$RUN_DIR/capture-build.log" 2>&1 || { tail -30 "$RUN_DIR/capture-build.log"; echo "$IMAGE build failed"; exit 1; }
 fi
 
 PAGE_CSV=""
@@ -45,9 +54,9 @@ START=$(date +%s)
 DRUI_CAPTURE_DIR="$(winpath "$OUT")" DRUI_CAPTURE_PRESETS="$PRESETS" DRUI_CAPTURE_MODES="$MODES" \
 DRUI_CAPTURE_PAGES="$PAGE_CSV" DRUI_RADIUS="$RADIUS" DRUI_CAPTURE_SETTLE_MS="$SETTLE" \
 DRUI_CAPTURE_STATES="$STATES" DRUI_WINDOW_SIZE="$SIZE" DRUI_CAPTURE_SURFACE="$SURFACE" \
-  timeout 300 dotnet run --project "$DEMO_PROJ" --no-build >"$RUN_DIR/capture-run.log" 2>&1
+  timeout 300 dotnet run --project "$PROJ" --no-build >"$RUN_DIR/capture-run.log" 2>&1
 RC=$?
-kill_spawned_since 'Darkraise.Win32UIDemo' "$START"
+kill_spawned_since "$IMAGE" "$START"
 
 MANIFEST="$OUT/manifest.tsv"
 if [ ! -f "$MANIFEST" ]; then
@@ -55,11 +64,22 @@ if [ ! -f "$MANIFEST" ]; then
 fi
 if grep -q "ERROR:" "$MANIFEST"; then echo "capture errors:"; grep "ERROR:" "$MANIFEST"; fi
 N=$(grep -vc "ERROR:" "$MANIFEST")
-if [ "$N" -eq 0 ]; then echo "no page matched: ${PAGE_CSV:-<all>} (labels are matched case-insensitively against the sidebar names)"; exit 1; fi
+if [ "$N" -eq 0 ]; then
+  if [ -n "$SHOWCASE" ]; then echo "the showcase captured nothing"; else echo "no page matched: ${PAGE_CSV:-<all>} (labels are matched case-insensitively against the sidebar names)"; fi
+  exit 1
+fi
 echo "captured $N page(s):"
 WOUT=$(winpath "$OUT")
-while IFS=$'\t' read -r preset mode idx label file _; do
-  case "$file" in ERROR:*) continue ;; esac
-  printf '  %s/%s  #%s  %s\n' "$preset" "$mode" "$idx" "$label"
-  printf '%s\\%s\n' "$WOUT" "$file"
-done <"$MANIFEST"
+if [ -n "$SHOWCASE" ]; then
+  while IFS=$'\t' read -r target mode file _; do
+    case "$file" in ERROR:*) continue ;; esac
+    printf '  %s/%s\n' "$target" "$mode"
+    printf '%s\\%s\n' "$WOUT" "$file"
+  done <"$MANIFEST"
+else
+  while IFS=$'\t' read -r preset mode idx label file _; do
+    case "$file" in ERROR:*) continue ;; esac
+    printf '  %s/%s  #%s  %s\n' "$preset" "$mode" "$idx" "$label"
+    printf '%s\\%s\n' "$WOUT" "$file"
+  done <"$MANIFEST"
+fi

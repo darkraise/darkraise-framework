@@ -4,6 +4,7 @@ using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Theming;
 using Darkraise.Win32UIShowcase.Launcher;
 using Darkraise.Win32UIShowcase.Shared;
@@ -22,6 +23,14 @@ internal sealed partial class ShowcaseCaptureHarness
 
     private static readonly (string Name, AppTheme Mode)[] Modes = [("dark", AppTheme.Dark), ("light", AppTheme.Light)];
 
+    // Before every capture the animations advance by this much, in whole frames of a pinned clock: longer than any
+    // finite animation (the longest motion token is 320 ms), so each has finished, and an endless one stands at a
+    // phase that depends only on the walk, not on how the timers fell (ERR-56).
+    private static readonly TimeSpan CaptureAdvance = TimeSpan.FromSeconds(1);
+
+    // The owner's cursor, put back when the walk ends; the walk parks it outside each window it captures.
+    private ScreenPoint? _cursorAtStart;
+
     private ShowcaseCaptureHarness(Window launcherWindow, string outDir)
     {
         _launcherWindow = launcherWindow;
@@ -36,7 +45,11 @@ internal sealed partial class ShowcaseCaptureHarness
             return false;
 
         Directory.CreateDirectory(dir);
+        // From here on only a capture moves an animation, so two runs capture the same frame of it.
+        AnimationClock.Pin();
         var harness = new ShowcaseCaptureHarness(launcherWindow, dir);
+        if (GetCursorPos(out var cursor))
+            harness._cursorAtStart = cursor;
         harness.ScheduleAfter(700, () => harness.RunTarget(-1, 0));
         return true;
     }
@@ -74,12 +87,15 @@ internal sealed partial class ShowcaseCaptureHarness
             window = app.Open(); // idempotent: activates when already open
         }
 
+        // Out of the window now that it exists, so nothing on it is hovered; the settle time lets the leave arrive.
+        ParkPointer(window);
         ThemeManager.SetTheme(mode);
         ForceRepaint(window);
         ScheduleAfter(
             targetIdx < 0 ? 400 : ShowcaseApps.All[targetIdx].CaptureSettleMs,
             () =>
             {
+                AnimationClock.Advance(window, CaptureAdvance);
                 ForceRepaint(window);
                 var file = Path.Combine(_outDir, $"{targetName}_{modeName}.png");
                 try
@@ -104,6 +120,8 @@ internal sealed partial class ShowcaseCaptureHarness
             File.WriteAllText(Path.Combine(_outDir, "manifest.tsv"), _manifest.ToString());
         }
         catch { }
+        if (_cursorAtStart is { } cursor)
+            SetCursorPos(cursor.X, cursor.Y);
         MessageLoop.Exit();
     }
 
@@ -111,6 +129,17 @@ internal sealed partial class ShowcaseCaptureHarness
     {
         // RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW
         RedrawWindow(window.Handle, IntPtr.Zero, IntPtr.Zero, 0x0001 | 0x0004 | 0x0080 | 0x0100);
+    }
+
+    // The real cursor stands wherever its owner left it, and a window under it shows hover. The primary screen's
+    // last pixel is outside the window unless the window reaches that corner; then its first pixel is used.
+    private static void ParkPointer(Window window)
+    {
+        int x = GetSystemMetrics(SmCxScreen) - 1;
+        int y = GetSystemMetrics(SmCyScreen) - 1;
+        if (GetWindowRect(window.Handle, out var rect) && x >= rect.Left && x < rect.Right && y >= rect.Top && y < rect.Bottom)
+            (x, y) = (0, 0);
+        SetCursorPos(x, y);
     }
 
     /// <summary>One-shot timer that posts <paramref name="action"/> to the UI thread after <paramref name="ms"/>.</summary>
@@ -257,4 +286,28 @@ internal sealed partial class ShowcaseCaptureHarness
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool RedrawWindow(IntPtr hwnd, IntPtr lprcUpdate, IntPtr hrgnUpdate, uint flags);
+
+    private const int SmCxScreen = 0;
+    private const int SmCyScreen = 1;
+
+    [LibraryImport("user32.dll")]
+    private static partial int GetSystemMetrics(int index);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetWindowRect(IntPtr hwnd, out ScreenRect rect);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetCursorPos(out ScreenPoint point);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetCursorPos(int x, int y);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private record struct ScreenPoint(int X, int Y);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private record struct ScreenRect(int Left, int Top, int Right, int Bottom);
 }
