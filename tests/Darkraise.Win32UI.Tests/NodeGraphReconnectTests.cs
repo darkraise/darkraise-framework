@@ -316,6 +316,35 @@ public class NodeGraphReconnectTests
         Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
     }
 
+    /// <summary>A host ends a drag before an undo from a toolbar or a menu, where Esc cannot reach an unfocused canvas;
+    /// a foreign capture loss means the pointer-up is never coming. Both must put the edge back as Esc does.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ACancelFromOutsideRevertsAReconnect(bool captureLost)
+    {
+        var graph = ThreeNodes();
+        var edge = graph.Edges["e"]!;
+        graph.SelectEdge(edge);
+        var targetHandle = graph.HandlePosition(
+            graph.Nodes["b"]!,
+            graph.Nodes["b"]!.Handles.First(h => h.Kind == HandleKind.Target)
+        );
+        graph.OnMouseDownForTests(MouseButton.Left, (int)targetHandle.X, (int)targetHandle.Y);
+        graph.OnMouseMove(600, 400);
+        Assert.Equal(NodeGraph.InteractionMode.Reconnecting, graph.CurrentModeForTests);
+
+        if (captureLost)
+            graph.OnMouseCaptureLost();
+        else
+            graph.CancelGesture();
+
+        Assert.Equal("b", edge.TargetId);
+        Assert.Null(graph.ReconnectingEdge);
+        Assert.False(graph.HasMouseCapture);
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+    }
+
     /// <summary>
     /// Fix round 1, finding 1's regression test. Node b exposes two distinct target handles; the
     /// edge starts pinned to "in1". Dragging that same end onto "in2" — still node b — must repoint
