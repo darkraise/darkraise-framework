@@ -28,7 +28,7 @@ internal sealed class ElementLookup : IDisposable
     System.Threading.Timer? _pickTimer;
 
     // Cleared on Dispose: an abandoned worker still blocked in a lookup keeps this object alive, and these delegates
-    // reach the overlay and its snapshot of the whole screen.
+    // and the Found and NotResponding subscribers reach the overlay and its snapshot of the whole screen.
     Action<Action> _post;
     Func<nint, string> _describe;
     Worker _worker;
@@ -98,6 +98,8 @@ internal sealed class ElementLookup : IDisposable
         _worker.Stop();
         _post = static _ => { };
         _describe = static _ => "";
+        Found = null;
+        NotResponding = null;
     }
 
     long Submit(nint window, AutoPoint point)
