@@ -113,11 +113,12 @@ internal static class MenuRendering
     /// <summary>The glyph a row paints in its icon column: a check mark wins over the row's own icon.</summary>
     internal static IconKind? RowIcon(MenuItem item) => item.IsChecked ? IconKind.Check : item.Icon;
 
-    /// <summary>Paint the item rows starting at <paramref name="startY"/> within a list
-    /// <paramref name="width"/> wide. <paramref name="highlightedIndex"/> draws the hover fill.
+    /// <summary>Paint the item rows from row <paramref name="firstIndex"/>, whose top is at <paramref name="startY"/>,
+    /// within a list <paramref name="width"/> wide. <paramref name="highlightedIndex"/> draws the hover fill.
     /// Rows whose vertical span falls entirely outside [<paramref name="clipTop"/>,
     /// <paramref name="clipBottom"/>] are skipped — this windows a scrolled list so a huge menu
-    /// only draws its visible rows (the caller still clips; this avoids the off-screen draw work).</summary>
+    /// only draws its visible rows (the caller still clips; this avoids the off-screen draw work). A caller that
+    /// knows the first visible row passes it as <paramref name="firstIndex"/>, so the rows above it are not walked.</summary>
     public static void Paint(
         IDrawingContext ctx,
         IReadOnlyList<MenuItem> items,
@@ -126,12 +127,13 @@ internal static class MenuRendering
         int highlightedIndex,
         SurfaceLevel host,
         int clipTop = int.MinValue,
-        int clipBottom = int.MaxValue
+        int clipBottom = int.MaxValue,
+        int firstIndex = 0
     )
     {
         int itemHeight = Tokens.ControlHeight;
         int y = startY;
-        for (int i = 0; i < items.Count; i++)
+        for (int i = Math.Max(0, firstIndex); i < items.Count; i++)
         {
             var item = items[i];
             int rowH = item.IsSeparator ? SeparatorHeight : itemHeight;
