@@ -170,6 +170,7 @@ Pure Win32/Direct2D desktop UI framework — zero WPF/WinForms dependencies, Nat
 - **Binding/** - `BindingEngine`, `Binding`, `CollectionBinding`, `BindingExtensions`
 - **Dialogs/** - `DialogService`, `MessageDialog`
 - **Core/** - `MessageLoop`, `NativeWindow`, `WindowClass`, `InputRouter`, `HitTestEngine`, `FocusManager`, P/Invoke: `NativeMethods.{User32,Gdi32,Dwm,Kernel32}`, `NativeConstants`, `NativeStructs`
+- **Input/** - `DragSession` (a drag from one control to another inside a window), `IDropTarget`, `DragData`, `DragEffects`; opting a control in: `docs/win32ui/extending-controls.md` section 6
 - **Forms/** - Form-model infrastructure (`FormModel`) for structured form data
 - **Registration/** - `Win32UIRegistration.AddWin32UI()`
 - **Generators** (`Darkraise.Win32UI.Generators`) - Source generator project: `DruiGenerator` (`IIncrementalGenerator`) compiles `.drui` XML markup into Win32UI control trees (schema in `DruiSchema.xsd`)
@@ -439,7 +440,7 @@ what `git log --topo-order` would; it falls back to `GitLog` by itself when `Git
 walk cannot finish, and `LogSource.Git` forces git. `tests/Darkraise.Tests/Git/CrossCheck/` holds the harness that
 enforces the equality; set `DARKRAISE_GIT_CROSSCHECK_REPOS` to `;`-separated repository paths to check real ones.
 
-Namespaces: `Darkraise.Git.Execution`, `.Layout`, `.Refs`, `.Log`, `.Graph`, `.Objects`, `.Watching`, `.Diff`, `.Blame`, `.Trees`, `.Listing`, `.State`, `.Scanning`, `.Status`, `.Staging`, `.Commits`, `.Remotes`, `.Credentials`, `.Errors`, `.Writing`. Reads set `GIT_OPTIONAL_LOCKS=0`;
+Namespaces: `Darkraise.Git.Execution`, `.Layout`, `.Refs`, `.Log`, `.Graph`, `.Objects`, `.Watching`, `.Diff`, `.Blame`, `.Trees`, `.Listing`, `.State`, `.Scanning`, `.Status`, `.Staging`, `.Commits`, `.Remotes`, `.Credentials`, `.Errors`, `.Writing`, `.Branching`, `.Stash`, `.Reflog`. Reads set `GIT_OPTIONAL_LOCKS=0`;
 pass `IsRead = false` on a `GitInvocation` that writes. Tests use `GitRunnerOptions.Isolation` so they never read the
 owner's git config.
 
@@ -460,6 +461,12 @@ the wait for it. `GitOperationControl.AbortAsync` ends the operation `OperationS
 wants in-app credential prompts runs an `AskpassServer`, sets `GitRunnerOptions.AskpassExecutable` to its own exe
 and `AskpassPipeName` to the server's pipe, and returns `AskpassClient.Run(args)` from `Main` when
 `AskpassClient.IsHelperInvocation()`; `GitRunnerOptions.Observer` sees every run for a command log.
+
+Branching writes return `GitOperationResult` too: `GitBranching` (checkout, branches, tags, merge, rebase,
+cherry-pick, revert, reset, and `ContinueAsync`/`SkipAsync`/`AbortAsync` for the operation `OperationStateReader`
+reports) and `GitStash`; `DeleteBranchAsync` and `GitStash.DropAsync` also return the commit they removed, so the
+host can offer to restore it. `GitReflog.ReadAsync` lists entries newest first with both values (from the log file;
+through `reflog show` for reftable).
 
 ### Proxy Service
 
@@ -550,8 +557,8 @@ DarkraiseTheme.ResetPrimaryColor();
 ## Namespace Conventions
 
 Namespaces follow folder structure. Root: `Darkraise`. Key sub-namespaces:
-`DependencyInjection`, `DataProvider` (`.Repository`, `.Interceptor`), `Entities` (`.Tracking`), `Extensions`, `Helpers`, `Logging`, `Business` (`.Cqrs`, `.Actions`, `.Audit`), `Configurations`, `Settings`, `Modules`, `Mvvm` (`.Attributes`), `Dialogs`, `Mailing`, `Translation`, `Text` (`.Ini`, `.Structured`, `.Epub`, `.Html`+sub), `Git` (`.Execution`, `.Layout`, `.Refs`, `.Log`, `.Graph`, `.Objects`, `.Watching`, `.Diff`, `.Blame`, `.Trees`, `.Listing`, `.State`, `.Scanning`, `.Status`, `.Staging`, `.Commits`, `.Remotes`, `.Credentials`, `.Errors`, `.Writing`), `Net` (`.Http`+sub, `.Routing`, `.Watching`, `.ProxyProviders`), `Telegram` (+sub), `Jobs` (`.Cron`, `.Storage`, `.Server`, `.Client`), `RateLimitation`, `Games.SpaceRanger` (+sub).
+`DependencyInjection`, `DataProvider` (`.Repository`, `.Interceptor`), `Entities` (`.Tracking`), `Extensions`, `Helpers`, `Logging`, `Business` (`.Cqrs`, `.Actions`, `.Audit`), `Configurations`, `Settings`, `Modules`, `Mvvm` (`.Attributes`), `Dialogs`, `Mailing`, `Translation`, `Text` (`.Ini`, `.Structured`, `.Epub`, `.Html`+sub), `Git` (`.Execution`, `.Layout`, `.Refs`, `.Log`, `.Graph`, `.Objects`, `.Watching`, `.Diff`, `.Blame`, `.Trees`, `.Listing`, `.State`, `.Scanning`, `.Status`, `.Staging`, `.Commits`, `.Remotes`, `.Credentials`, `.Errors`, `.Writing`, `.Branching`, `.Stash`, `.Reflog`), `Net` (`.Http`+sub, `.Routing`, `.Watching`, `.ProxyProviders`), `Telegram` (+sub), `Jobs` (`.Cron`, `.Storage`, `.Server`, `.Client`), `RateLimitation`, `Games.SpaceRanger` (+sub).
 
 WpfEx root namespace: `Darkraise.WpfEx`. Key sub-namespaces: `Theming`, `Mvvm`, `Dialogs` (`.ViewModels`, `.Views`) (types exported to root namespace via file-scoped `namespace Darkraise.WpfEx`).
 
-Win32UI root namespace: `Darkraise.Win32UI`. Key sub-namespaces: `Application`, `Controls`, `Builder`, `Layout`, `Graphics` (`.Direct2D`), `Theming`, `Mvvm`, `Binding`, `Dialogs`, `Core`, `Registration`, `Automation` (+sub), `AutomationApp` (+sub), `Diagnostics`.
+Win32UI root namespace: `Darkraise.Win32UI`. Key sub-namespaces: `Application`, `Controls`, `Builder`, `Layout`, `Graphics` (`.Direct2D`), `Theming`, `Mvvm`, `Binding`, `Dialogs`, `Core`, `Input`, `Registration`, `Automation` (+sub), `AutomationApp` (+sub), `Diagnostics`.
