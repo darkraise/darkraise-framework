@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Automation;
+using Darkraise.Win32UI.Automation.Interop;
 using Darkraise.Win32UI.Tests.Automation.Support;
 
 namespace Darkraise.Win32UI.Tests.Automation.Elements;
@@ -55,11 +56,26 @@ public class UIElementActionTests
     }
 
     [Fact]
-    public void ScrollIntoView_StillIgnoresARefusal()
+    public void ScrollIntoView_GivesTheFocus_AndStillIgnoresARefusal()
     {
         var node = new FakeAccessible("x") { SelectResult = FakeAccessible.E_FAIL };
         using var element = node.ToElement();
         element.ScrollIntoView();
-        Assert.Equal([0x10], node.SelectFlags);
+        Assert.Equal([0x1], node.SelectFlags);
+    }
+
+    [Fact]
+    public void TheSelectionFlags_TakeTheirOleaccValues()
+    {
+        Assert.Equal(
+            [0x1, 0x2, 0x4, 0x8, 0x10],
+            [
+                NativeConstants.SELFLAG_TAKEFOCUS,
+                NativeConstants.SELFLAG_TAKESELECTION,
+                NativeConstants.SELFLAG_EXTENDSELECTION,
+                NativeConstants.SELFLAG_ADDSELECTION,
+                NativeConstants.SELFLAG_REMOVESELECTION,
+            ]
+        );
     }
 }
