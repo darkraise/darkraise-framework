@@ -144,3 +144,62 @@ public class OverlayCloseNowTests
         Assert.False(router.HandleKeyDown(VkEscape));
     }
 }
+
+/// <summary>
+/// An overlay's CloseNow runs consumer code inside WM_DESTROY (Popover raises Closed), and WindowClass swallows an
+/// exception that escapes the window procedure. A throwing overlay must not skip the rest of the teardown.
+/// </summary>
+[Collection("MessageLoop")]
+public class OverlayCloseNowFaultTests
+{
+    public OverlayCloseNowFaultTests() => ThemeManager.Initialize();
+
+    private sealed class ThrowingOverlay(string message) : IDismissibleOverlay
+    {
+        public Control? DismissForEscape() => null;
+
+        public void CloseNow() => throw new InvalidOperationException(message);
+    }
+
+    private sealed class RecordingOverlay(List<string> log) : IDismissibleOverlay
+    {
+        public Control? DismissForEscape() => null;
+
+        public void CloseNow() => log.Add("closed");
+    }
+
+    [Fact]
+    public void WindowDestroy_ContinuesPastAThrowingOverlay_AndReportsIt()
+    {
+        var window = new Window { Width = 800, Height = 600 };
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+        var content = new Button();
+        window.Add(content);
+        var log = new List<string>();
+        router.PushOverlay(new RecordingOverlay(log));
+        router.PushOverlay(new ThrowingOverlay("consumer handler failed"));
+
+        var seen = new List<Exception>();
+        EventHandler<DispatchExceptionEventArgs> handler = (_, e) =>
+        {
+            seen.Add(e.Exception);
+            e.Handled = true;
+        };
+        MessageLoop.UnhandledDispatchException += handler;
+        try
+        {
+            var thrown = Record.Exception(() => window.HandleMessage(NativeConstants.WM_DESTROY, IntPtr.Zero, IntPtr.Zero));
+
+            Assert.Null(thrown);
+        }
+        finally
+        {
+            MessageLoop.UnhandledDispatchException -= handler;
+        }
+
+        Assert.Equal(["closed"], log);
+        Assert.Equal("consumer handler failed", Assert.Single(seen).Message);
+        Assert.True(content.IsDisposed);
+    }
+}

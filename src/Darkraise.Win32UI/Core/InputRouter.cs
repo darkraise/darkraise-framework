@@ -592,14 +592,26 @@ internal sealed partial class InputRouter
     /// <summary>
     /// Close every open overlay at once, newest first, and empty the Esc stack: the window is being destroyed, so
     /// nothing may wait for a leave animation. The stack is emptied before the walk, so an overlay that pops itself
-    /// while closing finds nothing to pop.
+    /// while closing finds nothing to pop. An overlay that throws is reported through
+    /// <see cref="MessageLoop.HandleDispatchException"/> and the walk goes on.
     /// </summary>
     internal void CloseOverlaysNow()
     {
         var open = _openOverlays.ToArray();
         _openOverlays.Clear();
         for (int i = open.Length - 1; i >= 0; i--)
-            open[i].CloseNow();
+        {
+            try
+            {
+                open[i].CloseNow();
+            }
+            catch (Exception ex)
+            {
+                // CloseNow runs consumer code (Popover raises Closed) inside WM_DESTROY, where an escaping exception
+                // would skip the content-tree disposal and the last window's loop exit and leave the other popups open.
+                MessageLoop.HandleDispatchException(ex);
+            }
+        }
     }
 
     /// <summary>
