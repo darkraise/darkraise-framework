@@ -357,4 +357,32 @@ public class BreadcrumbTests
             ThemeRenderer.MeasureText(label, tokens.FontSizeEmphasis, tokens.FontWeightBold).Width <= Breadcrumb.MaxLabelWidth
         );
     }
+
+    [Fact]
+    public void TheSlotsFollowTheItemsTheWidthTheSizeAndTheTheme()
+    {
+        var items = Enumerable.Range(0, 3).Select(i => new BreadcrumbItem($"Level {i}", Tag: i)).ToList();
+        var crumb = new Breadcrumb { Items = items };
+
+        Assert.Equal([0, 1, 2], crumb.SlotsForTest(4000).Select(s => s.ItemIndex));
+        Assert.Equal([0, -1, 2], crumb.SlotsForTest(1).Select(s => s.ItemIndex));
+
+        items.Add(new BreadcrumbItem("Level 3", Tag: 3));
+        Assert.Equal([0, 1, 2, 3], crumb.SlotsForTest(4000).Select(s => s.ItemIndex));
+
+        float mediumSecondX = crumb.SlotsForTest(4000)[1].X;
+        crumb.Size = BreadcrumbSize.Sm;
+        Assert.NotEqual(mediumSecondX, crumb.SlotsForTest(4000)[1].X);
+
+        float firstWidth = crumb.SlotsForTest(4000)[0].Width;
+        try
+        {
+            ThemeManager.SetDensity(Density.Spacious);
+            Assert.NotEqual(firstWidth, crumb.SlotsForTest(4000)[0].Width);
+        }
+        finally
+        {
+            ThemeManager.SetDensity(Density.Comfortable);
+        }
+    }
 }
