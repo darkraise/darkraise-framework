@@ -2,7 +2,7 @@ namespace Darkraise.Win32UI.Controls;
 
 public partial class TreeView
 {
-    // All selected nodes (the primary is _selectedNode). In Single mode this never exceeds one.
+    // All selected nodes (the primary is _selectedNode). With TreeSelectionMode.One this never exceeds one.
     private readonly List<TreeNode> _selected = [];
 
     // The Shift-range anchor — the last node selected without Shift.

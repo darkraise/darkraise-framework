@@ -256,7 +256,7 @@ public record ThemeTokens
     /// <summary>Vertical padding inside data-grid / list rows.</summary>
     public int RowPaddingY { get; init; }
 
-    /// <summary>Framework default gap between Stack children (the <c>StackGap.Density</c> value).</summary>
+    /// <summary>Framework default gap between StackPanel children (the <c>StackGap.Density</c> value).</summary>
     public int StackGap { get; init; }
 
     // ── Shadow ramp (design-system.md §5) ──

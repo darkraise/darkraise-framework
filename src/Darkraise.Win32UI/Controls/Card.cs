@@ -389,7 +389,7 @@ public class Card : Panel
         // OnThemeChanged() again. Requesting layout first left the stamp uncommitted during that
         // re-entrant pass, recursing indefinitely (stack overflow) whenever a Card lived inside a
         // Transition during a live theme change. Every other OnThemeChanged override in the framework
-        // follows base-first (see Stack/Grid/AdornedInput/Collapsible) — keep this one consistent.
+        // follows base-first (see StackPanel/Grid/AdornedInput/Collapsible) — keep this one consistent.
         base.OnThemeChanged();
         RequestHostLayout();
     }

@@ -206,7 +206,7 @@ public class Calendar : Control, IFrameTickable
 
     private CultureInfo EffectiveCulture => _culture ?? CultureInfo.CurrentCulture;
 
-    /// <summary>Selection behavior: Single (default), Range (two-press start/end machine), or None
+    /// <summary>Selection behavior: One (default), Range (two-press start/end machine), or None
     /// (display/browse only — all selection interaction is gated off).</summary>
     public CalendarSelectionMode SelectionMode
     {
@@ -1380,7 +1380,7 @@ public class Calendar : Control, IFrameTickable
 
     private int GridColumns => _displayMode == CalendarDisplayMode.Month ? Cols : YearCols;
 
-    /// <summary>Enter/Space: select the focused day (Single/Range) or zoom into the focused tile.</summary>
+    /// <summary>Enter/Space: select the focused day (One/Range) or zoom into the focused tile.</summary>
     private bool ActivateFocused()
     {
         switch (_displayMode)

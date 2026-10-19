@@ -16,6 +16,19 @@ using Darkraise.Win32UI.Controls;
 /// </summary>
 public static class LayoutOrderRepair
 {
+    /// <summary>
+    /// Repairs <paramref name="positions"/> in place, in the caller's own integer coordinates, moving a node one unit at
+    /// a time.
+    /// </summary>
+    /// <typeparam name="TKey">The node id type.</typeparam>
+    /// <param name="positions">The positions to repair, keyed by node id; every moved node is written back.</param>
+    /// <param name="constraints">The (before, after) order constraints; a pair naming a key that is not in
+    /// <paramref name="positions"/> is skipped.</param>
+    /// <param name="rank">Every key of <paramref name="positions"/> in rank order; an exact tie moves the later-ranked
+    /// key.</param>
+    /// <returns>True when the repair settled within the guard; false must be treated as a refusal.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">A key of <paramref name="positions"/> is not in <paramref name="rank"/>.</exception>
     public static bool Apply<TKey>(
         IDictionary<TKey, (int X, int Y)> positions,
         IReadOnlyList<(TKey Before, TKey After)> constraints,
