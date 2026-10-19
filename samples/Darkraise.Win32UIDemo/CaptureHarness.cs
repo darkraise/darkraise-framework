@@ -2,6 +2,7 @@ namespace Darkraise.Win32UIDemo;
 
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
+using Darkraise.Win32UI.Application;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
@@ -25,10 +26,12 @@ internal sealed partial class CaptureHarness
     private readonly Radius? _radius;
     private readonly string[] _states;
 
-    // DRUI_CAPTURE_SURFACE: a capture under another surface palette than the demo's own Neutral. The palette the
-    // demo started with is put back at the end, because the demo persists its theme.
+    // DRUI_CAPTURE_SURFACE: a capture under another surface palette than the demo's own Neutral.
     private readonly SurfacePalette? _surface;
-    private readonly SurfacePalette _surfaceAtStart;
+
+    // The demo saves its theme on every change. Held for the whole walk, so the modes, radius and palette the walk
+    // sets never reach the saved theme, even when tools/capture.sh kills the run at its timeout (ER-FR-02).
+    private IDisposable? _themePersistence;
 
     // How long a page gets between navigation and its capture, for the work it starts. A page that starts an engine
     // and opens a document needs more than the default. The page transition itself finishes in Capture's advance.
@@ -69,7 +72,6 @@ internal sealed partial class CaptureHarness
             && palette != SurfacePalette.Custom
                 ? palette
                 : null;
-        _surfaceAtStart = ThemeManager.Surface;
         _settleMs =
             int.TryParse(Environment.GetEnvironmentVariable("DRUI_CAPTURE_SETTLE_MS"), out int settle) && settle > 0
                 ? settle
@@ -87,6 +89,7 @@ internal sealed partial class CaptureHarness
         // From here on only Capture moves an animation, so two runs capture the same frame of it.
         AnimationClock.Pin();
         var harness = new CaptureHarness(window, shell, dir);
+        harness._themePersistence = DarkraiseApplication.Current?.SuspendThemePersistence();
         if (GetCursorPos(out var cursor))
             harness._cursorAtStart = cursor;
         // Let the first frame settle, then begin the walk.
@@ -262,8 +265,9 @@ internal sealed partial class CaptureHarness
 
     private void Finish()
     {
-        if (_surface is not null)
-            ThemeManager.SetSurface(_surfaceAtStart);
+        // Nothing to put back: the walk's theme changes were never saved, and the save at exit writes the theme the
+        // demo started with.
+        _themePersistence?.Dispose();
         try
         {
             File.WriteAllText(Path.Combine(_outDir, "manifest.tsv"), _manifest.ToString());
