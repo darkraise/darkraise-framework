@@ -24,7 +24,7 @@ internal static class PopoverPositioner
     {
         int totalOffset = offset + (showArrow ? ArrowHeight : 0);
 
-        var workArea = GetWorkArea(triggerScreenRect);
+        var workArea = WorkAreaFor(triggerScreenRect);
 
         var (x, y) = ComputeRawPosition(triggerScreenRect, popoverWidth, popoverHeight, placement, totalOffset);
 
@@ -50,9 +50,10 @@ internal static class PopoverPositioner
         return new PopoverPosition(x, y, resolved, arrowOffset);
     }
 
-    private static RECT GetWorkArea(RECT triggerRect)
+    /// <summary>The work area of the monitor nearest <paramref name="anchor"/>'s top-left corner — what a popup opened there must fit.</summary>
+    internal static RECT WorkAreaFor(RECT anchor)
     {
-        var pt = new POINT { X = triggerRect.Left, Y = triggerRect.Top };
+        var pt = new POINT { X = anchor.Left, Y = anchor.Top };
         var monitor = NativeMethods.MonitorFromPoint(pt, NativeConstants.MONITOR_DEFAULTTONEAREST);
         var info = new MONITORINFO { cbSize = (uint)System.Runtime.InteropServices.Marshal.SizeOf<MONITORINFO>() };
         NativeMethods.GetMonitorInfo(monitor, ref info);
