@@ -135,6 +135,86 @@ public static partial class GitUndo
         return entries;
     }
 
+    // Moves entry.Reference back to entry.RestoreTarget. The current branch moves with reset --keep and a checkout is
+    // undone with switch; both change nothing when a local change (staged, unstaged, or an untracked file in the way)
+    // would be overwritten, and git's refusal comes back as the failed result. A branch that is not checked out moves
+    // with branch --force, which leaves the work tree alone. Refused without running git, as a failed result with
+    // empty arguments: an operation in progress, a detached-HEAD entry once HEAD is on a branch again, and a
+    // Reference that no longer exists or no longer points at ResultSha (undoing it would discard later work).
+    public static async Task<GitOperationResult> UndoAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        UndoEntry entry,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(runner);
+        ArgumentNullException.ThrowIfNull(layout);
+        ArgumentNullException.ThrowIfNull(entry);
+        if (entry.Kind is UndoKind.BranchDelete or UndoKind.Discard or UndoKind.StashDrop)
+            throw new ArgumentException(
+                $"A {entry.Kind} entry comes from the host's backup log; the host restores it.",
+                nameof(entry)
+            );
+
+        var operation = OperationStateReader.Read(layout);
+        if (operation.Kind != OperationKind.None)
+            return Refused($"A {Describe(operation.Kind)} is in progress; finish or abort it before undoing.");
+
+        var refs = await RefStore.ReadAsync(runner, layout, cancellationToken).ConfigureAwait(false);
+        var head = refs.Head;
+        var target = entry.RestoreTarget;
+        string[] arguments;
+        if (entry.Kind == UndoKind.Checkout)
+        {
+            arguments = IsObjectId(target)
+                ? ["switch", "--detach", "--end-of-options", target]
+                : ["switch", "--no-guess", "--end-of-options", target];
+        }
+        else if (entry.Reference == "HEAD")
+        {
+            if (!head.IsDetached)
+                return Refused($"HEAD is on branch '{head.Branch}' now; this entry undoes a change made on a detached HEAD.");
+            arguments = ["reset", "--keep", "--end-of-options", target];
+        }
+        else if (entry.Reference.StartsWith(HeadsPrefix, StringComparison.Ordinal))
+        {
+            var name = entry.Reference[HeadsPrefix.Length..];
+            arguments =
+                !head.IsDetached && head.Branch == name
+                    ? ["reset", "--keep", "--end-of-options", target]
+                    : ["branch", "--force", "--end-of-options", name, target];
+        }
+        else
+        {
+            throw new ArgumentException($"'{entry.Reference}' is neither HEAD nor a local branch.", nameof(entry));
+        }
+
+        var current = entry.Reference == "HEAD" ? head.Sha : refs.Refs.FirstOrDefault(r => r.Name == entry.Reference)?.Target;
+        if (current is null)
+            return Refused($"{entry.Reference} no longer exists.");
+        if (current != entry.ResultSha)
+            return Refused($"{entry.Reference} has moved since this step; undo the later steps first.");
+
+        var run = await runner
+            .RunAsync(new GitInvocation(layout.CommandDirectory, arguments) { IsRead = false }, cancellationToken)
+            .ConfigureAwait(false);
+        return GitOperationResult.From(run);
+    }
+
+    private static GitOperationResult Refused(string message) =>
+        new(new GitRunResult([], 1, [], message, TimeSpan.Zero), GitErrorKind.Unknown);
+
+    private static string Describe(OperationKind kind) =>
+        kind switch
+        {
+            OperationKind.Merge => "merge",
+            OperationKind.Rebase => "rebase",
+            OperationKind.CherryPick => "cherry-pick",
+            OperationKind.Revert => "revert",
+            _ => "bisect",
+        };
+
     internal static UndoKind? Classify(string message)
     {
         if (message.StartsWith("reset: moving to ", StringComparison.Ordinal))
