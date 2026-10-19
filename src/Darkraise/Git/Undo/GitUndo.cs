@@ -62,6 +62,7 @@ public static partial class GitUndo
         var operation = OperationStateReader.Read(layout);
         string? branch = refs.Head.IsDetached ? null : refs.Head.Branch;
         string? rebasing = operation.Kind == OperationKind.Rebase ? operation.HeadName : null;
+        string? rebasedFrom = null;
         var branchLogs = new Dictionary<string, IReadOnlyList<ReflogEntry>>(StringComparer.Ordinal);
         var entries = new List<UndoEntry>();
 
@@ -80,14 +81,20 @@ public static partial class GitUndo
                     continue;
                 if (step == "start")
                 {
-                    // Before the rebase started, HEAD was on the branch it rewrote.
-                    branch = rebasing;
+                    // "git rebase <upstream> <branch>" run from another branch writes no checkout of <branch>, so HEAD
+                    // was on the rebased branch only when the start left that branch's pre-rebase tip; otherwise the
+                    // branch is unknown and the entries before it name HEAD.
+                    branch =
+                        rebasing is not null && rebasedFrom is not null && entry.PreviousSha == rebasedFrom ? rebasing : null;
                     rebasing = null;
+                    rebasedFrom = null;
                     continue;
                 }
 
                 var returning = ReturningTo().Match(rebase.Groups["rest"].Value);
                 rebasing = returning.Success ? returning.Groups["branch"].Value : null;
+                // An abort returns HEAD to the branch's tip from before the rebase.
+                rebasedFrom = step == "abort" ? entry.Sha : null;
                 branch = null;
                 if (step == "finish" && rebasing is not null)
                 {
@@ -102,6 +109,7 @@ public static partial class GitUndo
                             cancellationToken
                         )
                         .ConfigureAwait(false);
+                    rebasedFrom = tip;
                     if (tip is not null && tip != entry.Sha)
                         entries.Add(new UndoEntry(UndoKind.Rebase, message, HeadsPrefix + rebasing, tip, entry.Sha, entry.When));
                 }
