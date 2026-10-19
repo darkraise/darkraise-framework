@@ -105,6 +105,9 @@ public sealed class DirectWriteTextBackendTests
         Assert.Throws<ObjectDisposedException>(() =>
             layout.RasterizeToBuffer(region, 1.0, new byte[8 * 8 * 4], TileFormat.Bgra8, CancellationToken.None)
         );
+        // The guard runs before the target is touched, so no surface writer is needed.
+        var request = new ContentRasterRequest(region, 1.0, null!, CancellationToken.None);
+        Assert.Throws<ObjectDisposedException>(() => layout.Rasterize(request));
     }
 
     [Fact]
