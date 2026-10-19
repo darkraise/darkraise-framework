@@ -70,6 +70,21 @@ public partial class NodeGraph
     internal void CancelActiveGestureForTests() => CancelActiveGesture();
 
     /// <summary>
+    /// Ends the gesture in flight exactly as Esc does, whatever holds the focus. A host calls it before it changes the
+    /// model under a live drag, such as an undo from a toolbar button or a menu, which Esc cannot reach while the
+    /// canvas is unfocused. A gesture that has completed has already reset itself, so this never undoes a commit.
+    /// </summary>
+    public void CancelGesture() => CancelActiveGesture();
+
+    /// <summary>Every capture this graph takes is its own, so a foreign capture loss means the pointer-up that would
+    /// finish the gesture is never coming. A gesture's own release never reaches here.</summary>
+    protected internal override void OnMouseCaptureLost()
+    {
+        CancelActiveGesture();
+        base.OnMouseCaptureLost();
+    }
+
+    /// <summary>
     /// Raised when a node is double-clicked. The canvas has no opinion on what "open" means — a
     /// consumer might rename in place, show an inspector, or drill into a sub-graph — so it reports
     /// the gesture rather than acting on it.
