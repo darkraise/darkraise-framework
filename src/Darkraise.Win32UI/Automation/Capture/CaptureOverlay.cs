@@ -79,7 +79,16 @@ internal sealed unsafe class CaptureOverlay : IDisposable
         var excludedProcess = ExcludedProcessForTest ?? (uint)Environment.ProcessId;
         var thread = new Thread(() =>
         {
-            var overlay = new CaptureOverlay();
+            CaptureOverlay overlay;
+            try
+            {
+                overlay = new CaptureOverlay();
+            }
+            catch (Exception exception)
+            {
+                completion.TrySetException(exception);
+                return;
+            }
             try
             {
                 overlay.Run(createGesture, excludedProcess, cancellationToken);
@@ -88,9 +97,13 @@ internal sealed unsafe class CaptureOverlay : IDisposable
             {
                 overlay._error ??= exception;
             }
-            finally
+            try
             {
                 overlay.Dispose();
+            }
+            catch (Exception exception)
+            {
+                overlay._error ??= exception;
             }
             if (overlay._error is { } error)
                 completion.TrySetException(error);
