@@ -195,7 +195,7 @@ public sealed class DiffView : Control
 
     private int ViewportHeight => Height;
 
-    private bool Overflowing => ContentHeight > ViewportHeight;
+    private bool Overflowing => DiffLayout.PlaceholderFor(_diff) == DiffPlaceholder.None && ContentHeight > ViewportHeight;
 
     private int RowWidth => Width - (Overflowing ? ScrollbarPainter.StripWidth : 0);
 
