@@ -1,0 +1,249 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.IO.Pipes;
+using Darkraise.Git.Editing;
+
+namespace Darkraise.Tests.Git;
+
+public sealed class EditorServerTests : IDisposable
+{
+    private static readonly TimeSpan Connect = TimeSpan.FromSeconds(2);
+
+    // The helper has no response timeout, so every test server bounds its edits; a hang fails instead of stalling.
+    private static EditorServer Server(IGitEditor editor) => new(editor) { EditTimeout = TimeSpan.FromSeconds(60) };
+
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "darkraise-git-tests", Guid.NewGuid().ToString("N"));
+
+    public EditorServerTests() => Directory.CreateDirectory(_root);
+
+    private sealed class ScriptedEditor(Func<EditorRequest, CancellationToken, Task<bool>> edit) : IGitEditor
+    {
+        public ConcurrentQueue<EditorRequest> Received { get; } = new();
+
+        public Task<bool> EditAsync(EditorRequest request, CancellationToken cancellationToken)
+        {
+            Received.Enqueue(request);
+            return edit(request, cancellationToken);
+        }
+    }
+
+    private string File(string name, string content)
+    {
+        var path = Path.Combine(_root, name);
+        System.IO.File.WriteAllText(path, content);
+        return path;
+    }
+
+    private static Task<int> EditAsync(string pipeName, string path, string operationId = "op-1") =>
+        EditorClient.RunAsync(["--darkraise-editor", path], pipeName, operationId, Connect);
+
+    [Fact]
+    public async Task An_accepted_edit_reaches_the_host_and_the_helper_succeeds()
+    {
+        var todo = File("git-rebase-todo", "pick 1234567 # one\n");
+        var editor = new ScriptedEditor(
+            async (request, token) =>
+            {
+                await System.IO.File.WriteAllTextAsync(request.FilePath, "drop 1234567 # one\n", token);
+                return true;
+            }
+        );
+        await using var server = Server(editor);
+        server.Start();
+
+        var exitCode = await EditAsync(server.PipeName, todo, "op-42");
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal("drop 1234567 # one\n", await System.IO.File.ReadAllTextAsync(todo));
+        Assert.Equal(new EditorRequest("op-42", todo, EditorRequestKind.RebaseTodo), Assert.Single(editor.Received));
+    }
+
+    [Fact]
+    public async Task A_declined_or_failing_edit_makes_the_helper_fail()
+    {
+        var message = File("COMMIT_EDITMSG", "subject\n");
+        await using var declining = Server(new ScriptedEditor((_, _) => Task.FromResult(false)));
+        await using var failing = Server(
+            new ScriptedEditor((_, _) => Task.FromException<bool>(new InvalidOperationException("editor failed")))
+        );
+        declining.Start();
+        failing.Start();
+
+        Assert.Equal(1, await EditAsync(declining.PipeName, message));
+        Assert.Equal(1, await EditAsync(failing.PipeName, message));
+    }
+
+    [Fact]
+    public async Task Requests_from_parallel_operations_are_served_at_the_same_time()
+    {
+        var bothArrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var arrived = 0;
+        var editor = new ScriptedEditor(
+            async (_, token) =>
+            {
+                if (Interlocked.Increment(ref arrived) == 2)
+                    bothArrived.SetResult();
+                // A server that served one request at a time would never let the second one arrive.
+                await bothArrived.Task.WaitAsync(TimeSpan.FromSeconds(10), token);
+                return true;
+            }
+        );
+        await using var server = Server(editor);
+        server.Start();
+
+        var first = EditAsync(server.PipeName, File("a", "a"), "op-a");
+        var second = EditAsync(server.PipeName, File("b", "b"), "op-b");
+
+        Assert.Equal(0, await first);
+        Assert.Equal(0, await second);
+        Assert.Equal(new[] { "op-a", "op-b" }, editor.Received.Select(request => request.OperationId).Order());
+    }
+
+    [Fact]
+    public async Task An_edit_that_outlasts_the_timeout_is_cancelled()
+    {
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Ignores its token and never completes, so only the server's own timeout can answer the helper.
+        var editor = new ScriptedEditor(
+            (_, token) =>
+            {
+                token.Register(() => cancelled.TrySetResult());
+                return new TaskCompletionSource<bool>().Task;
+            }
+        );
+        var server = new EditorServer(editor) { EditTimeout = TimeSpan.FromMilliseconds(300) };
+        server.Start();
+        var stopwatch = Stopwatch.StartNew();
+
+        var exitCode = await EditAsync(server.PipeName, File("COMMIT_EDITMSG", "subject\n"));
+        var elapsed = stopwatch.Elapsed;
+        // Bounded, so a server still waiting on the abandoned edit fails the test instead of hanging it.
+        await server.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(1, exitCode);
+        Assert.True(elapsed < TimeSpan.FromSeconds(10), $"took {elapsed}");
+        await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public void Edits_have_no_time_limit_by_default()
+    {
+        var server = new EditorServer(new ScriptedEditor((_, _) => Task.FromResult(true)));
+
+        Assert.Equal(Timeout.InfiniteTimeSpan, server.EditTimeout);
+    }
+
+    [Fact]
+    public async Task A_helper_without_a_server_a_pipe_or_exactly_one_file_fails_quickly()
+    {
+        var file = File("COMMIT_EDITMSG", "subject\n");
+        var stopwatch = Stopwatch.StartNew();
+
+        var noServer = await EditAsync($"darkraise-editor-nobody-{Guid.NewGuid():N}", file);
+        var noPipe = await EditorClient.RunAsync(["--darkraise-editor", file], null, "op", Connect);
+        var noFile = await EditorClient.RunAsync(["--darkraise-editor"], "pipe", "op", Connect);
+        var twoFiles = await EditorClient.RunAsync(["--darkraise-editor", file, file], "pipe", "op", Connect);
+
+        Assert.Equal((1, 1, 1, 1), (noServer, noPipe, noFile, twoFiles));
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(10), $"took {stopwatch.Elapsed}");
+    }
+
+    [Fact]
+    public async Task A_helper_started_without_the_marker_still_sends_its_file()
+    {
+        var editor = new ScriptedEditor((_, _) => Task.FromResult(true));
+        await using var server = Server(editor);
+        server.Start();
+        var file = File("MERGE_MSG", "merge\n");
+
+        var exitCode = await EditorClient.RunAsync([file], server.PipeName, "op-plain", Connect);
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal(new EditorRequest("op-plain", file, EditorRequestKind.CommitMessage), Assert.Single(editor.Received));
+    }
+
+    [Fact]
+    public async Task Each_server_answers_on_its_own_pipe()
+    {
+        var first = new ScriptedEditor((_, _) => Task.FromResult(true));
+        var second = new ScriptedEditor((_, _) => Task.FromResult(false));
+        await using var firstServer = Server(first);
+        await using var secondServer = Server(second);
+        firstServer.Start();
+        secondServer.Start();
+        var file = File("COMMIT_EDITMSG", "subject\n");
+
+        Assert.NotEqual(firstServer.PipeName, secondServer.PipeName);
+        Assert.Contains(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture), firstServer.PipeName);
+        Assert.Equal(0, await EditAsync(firstServer.PipeName, file));
+        Assert.Equal(1, await EditAsync(secondServer.PipeName, file));
+        Assert.Single(first.Received);
+        Assert.Single(second.Received);
+    }
+
+    [Fact]
+    public async Task Closing_the_server_cancels_a_pending_edit_and_refuses_later_ones()
+    {
+        var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var server = Server(
+            new ScriptedEditor(
+                async (_, token) =>
+                {
+                    waiting.TrySetResult();
+                    await Task.Delay(Timeout.Infinite, token);
+                    return true;
+                }
+            )
+        );
+        server.Start();
+        var file = File("git-rebase-todo", "noop\n");
+        var pending = EditAsync(server.PipeName, file);
+        await waiting.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        await server.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+        var afterClose = await EditAsync(server.PipeName, file);
+
+        Assert.Equal(1, await pending.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Equal(1, afterClose);
+        Assert.Throws<ObjectDisposedException>(server.Start);
+        await server.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task A_malformed_request_does_not_stop_the_server()
+    {
+        await using var server = Server(new ScriptedEditor((_, _) => Task.FromResult(true)));
+        server.Start();
+        server.Start();
+
+        await using (var rogue = new NamedPipeClientStream(".", server.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous))
+        {
+            await rogue.ConnectAsync(2000);
+            await rogue.WriteAsync(new byte[] { 0xFF, 0xFF, 0xFF, 0x7F });
+            await rogue.FlushAsync();
+        }
+
+        Assert.Equal(0, await EditAsync(server.PipeName, File("COMMIT_EDITMSG", "subject\n")));
+    }
+
+    [Fact]
+    public async Task The_server_keeps_listening_after_failing_to_create_a_pipe_instance()
+    {
+        await using var server = Server(new ScriptedEditor((_, _) => Task.FromResult(true)));
+        server.Start();
+        server.FailInstanceCreationForTest(3);
+        var file = File("COMMIT_EDITMSG", "subject\n");
+
+        // The first edit uses the instance Start created; the next one needs the instance created after three failures.
+        Assert.Equal(0, await EditAsync(server.PipeName, file));
+        Assert.Equal(0, await EditAsync(server.PipeName, file));
+    }
+
+    [Fact]
+    public void The_test_process_is_not_an_editor_helper()
+    {
+        Assert.False(EditorClient.IsHelperInvocation());
+    }
+
+    public void Dispose() => GitTestEnvironment.DeleteDirectory(_root);
+}
