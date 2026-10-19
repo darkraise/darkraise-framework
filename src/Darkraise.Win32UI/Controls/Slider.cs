@@ -107,7 +107,8 @@ public class Slider : Control
     /// <summary>
     /// Paints the track as one gradient through these stops (positions 0..1, Min to Max) instead of the rail and the
     /// accent fill, for a scale whose colours say what the value means (temperature, tint, a tone ramp). Null (the
-    /// default) keeps the rail and the fill.
+    /// default) keeps the rail and the fill. The stops are copied when set, so editing the list afterwards changes
+    /// nothing, and assigning the same list again is ignored: assign a new list to change the track.
     /// </summary>
     public IReadOnlyList<GradientStop>? TrackStops
     {
@@ -299,7 +300,7 @@ public class Slider : Control
     /// <see cref="TooltipBubbleHeight"/> — plus that <see cref="ThumbRadius"/>/<see cref="TooltipGap"/>
     /// offset. Measured from the worst case of <see cref="Min"/>/<see cref="Max"/> (the widest text this
     /// slider can ever show, not just whatever <see cref="Value"/> happens to be at measure time) via
-    /// the ctx-less <see cref="Darkraise.Win32UI.Graphics.ThemeRenderer.MeasureText(string, float?, int, float, bool, bool)"/> overload,
+    /// the ctx-less <see cref="ThemeRenderer.MeasureText(string, float?, int, float, bool, bool)"/> overload,
     /// which exists precisely for measuring outside the paint pass — <see cref="MeasureOverride"/> has
     /// no live <see cref="IDrawingContext"/> to measure through. Doubled for the same dead-centering
     /// reason <see cref="HorizontalTooltipReserve"/> is.
@@ -412,7 +413,7 @@ public class Slider : Control
     /// <paramref name="ctx"/> mirrors <see cref="AlongTrackLabelExtent"/>'s null-ctx convention: paint
     /// has a live context to measure through; <see cref="MeasureOverride"/> (and this control's own
     /// reserve properties) do not, so they fall back to the ctx-less
-    /// <see cref="Darkraise.Win32UI.Graphics.ThemeRenderer.MeasureText(string, float?, int, float, bool, bool)"/> overload — a process-wide
+    /// <see cref="ThemeRenderer.MeasureText(string, float?, int, float, bool, bool)"/> overload — a process-wide
     /// DirectWrite singleton (the <c>Field</c> auto-width precedent) that lazily creates its own
     /// factories on first use, so it needs no window or live device and is safe to call from headless
     /// layout.
@@ -1146,8 +1147,8 @@ public class Slider : Control
     /// governs crowding there). Using text width for both orientations made dense VERTICAL sliders
     /// over-thin, dropping labels that would have fit perfectly well stacked by height.
     /// <paramref name="ctx"/> may be null (measuring for <see cref="MeasureOverride"/>, which has no
-    /// live render target), in which case the ctx-less <see
-    /// cref="Darkraise.Win32UI.Graphics.ThemeRenderer.MeasureText(string, float?, int, float, bool, bool)"/> overload is used instead
+    /// live render target), in which case the ctx-less
+    /// <see cref="ThemeRenderer.MeasureText(string, float?, int, float, bool, bool)"/> overload is used instead
     /// (forwarded through <see cref="TickLabelLineHeight(IDrawingContext?)"/> for the vertical branch).
     /// </summary>
     private float AlongTrackLabelExtent(IDrawingContext? ctx, string text) =>

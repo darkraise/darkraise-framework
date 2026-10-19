@@ -6,7 +6,10 @@ using Darkraise.Win32UI.Theming;
 /// <summary>The rail, disc thumb and value bubble shared by <see cref="Slider"/> and <see cref="RangeSlider"/>.</summary>
 internal static class SliderPainter
 {
-    /// <summary>Fills a pill-shaped rail whose corner radius is half its shorter side. Painted immediately, during the caller's paint pass.</summary>
+    /// <summary>
+    /// Fills a pill-shaped rail whose corner radius is half its shorter side. Painted immediately, during the caller's
+    /// paint pass.
+    /// </summary>
     /// <param name="ctx">The drawing context to paint into.</param>
     /// <param name="x">Left edge of the rail.</param>
     /// <param name="y">Top edge of the rail.</param>
@@ -16,7 +19,10 @@ internal static class SliderPainter
     internal static void FillRail(IDrawingContext ctx, float x, float y, float w, float h, Color color) =>
         ctx.FillRoundedRect(x, y, w, h, Math.Min(w, h) / 2f, color);
 
-    /// <summary>Paints a round thumb as a border-coloured disc with a smaller fill-coloured disc inside it. Painted immediately, during the caller's paint pass.</summary>
+    /// <summary>
+    /// Paints a round thumb as a border-coloured disc with a smaller fill-coloured disc inside it. Painted immediately,
+    /// during the caller's paint pass.
+    /// </summary>
     /// <param name="ctx">The drawing context to paint into.</param>
     /// <param name="cx">Centre X of the disc.</param>
     /// <param name="cy">Centre Y of the disc.</param>

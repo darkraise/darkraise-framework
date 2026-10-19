@@ -1,4 +1,3 @@
-// tests/Darkraise.Win32UI.Tests/RichTooltipTests.cs
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.LayoutPrimitives;
 using Darkraise.Win32UI.Layout;

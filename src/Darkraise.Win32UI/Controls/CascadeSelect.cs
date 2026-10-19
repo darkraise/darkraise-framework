@@ -177,7 +177,7 @@ public class CascadeSelect : Control, IFrameTickable
     /// <summary>
     /// Own minimal middle-truncation (BreadcrumbBar is visual precedent only, not shared code): the
     /// leaf always survives; ancestors elide from the front first. Measures with the same
-    /// <see cref="Darkraise.Win32UI.Graphics.ThemeRenderer.MeasureText(string, float?, int, float, bool, bool)"/> API used to draw.
+    /// <see cref="ThemeRenderer.MeasureText(string, float?, int, float, bool, bool)"/> API used to draw.
     /// </summary>
     private (string Prefix, string Leaf) ComputeDisplaySegments(float availableWidth)
     {
