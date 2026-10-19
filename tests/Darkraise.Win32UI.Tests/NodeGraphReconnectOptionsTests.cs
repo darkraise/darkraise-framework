@@ -435,6 +435,13 @@ public class NodeGraphReconnectOptionsTests
         graph.OnMouseDownForTests(MouseButton.Left, x, y, shift: shift, control: control);
 
         Assert.NotEqual(NodeGraph.InteractionMode.Reconnecting, graph.CurrentModeForTests);
+        if (control)
+            Assert.Empty(graph.SelectedEdges);
+        else
+        {
+            Assert.Equal(new[] { Edge(graph) }, graph.SelectedEdges);
+            Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+        }
     }
 
     /// <summary>With b at x 16 the target grip's disc reaches into b (see the overlapping-grip test above), so this press
@@ -446,10 +453,24 @@ public class NodeGraphReconnectOptionsTests
     {
         var graph = GripDots(bX: 16f);
         var host = NodeGraphCenterConnectTests.HostOf(graph, "b");
+        var b = graph.Nodes["b"]!;
 
         graph.OnHostPressedForTests(host, MouseButton.Left, 17 - host.X, 5 - host.Y, control: control, shift: shift);
 
         Assert.NotEqual(NodeGraph.InteractionMode.Reconnecting, graph.CurrentModeForTests);
+        if (control)
+        {
+            Assert.Contains(b, graph.SelectedNodes);
+            Assert.Equal(new[] { Edge(graph) }, graph.SelectedEdges);
+        }
+        else
+        {
+            // The path a to b is only 6 units long, so this press also lands on the selected edge's midpoint grip.
+            // Only Ctrl skips the waypoint grips, so Shift starts a waypoint drag, as the same press off the grip would.
+            Assert.Empty(graph.SelectedNodes);
+            Assert.Equal(new[] { Edge(graph) }, graph.SelectedEdges);
+            Assert.Equal(NodeGraph.InteractionMode.DraggingWaypoint, graph.CurrentModeForTests);
+        }
     }
 
     [Fact]
