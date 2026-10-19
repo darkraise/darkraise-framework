@@ -298,6 +298,19 @@ public sealed class DiffViewTests
         Assert.Equal(0, requests);
     }
 
+    [Fact]
+    public void A_placeholder_in_a_short_view_has_no_scrollbar_to_grab_or_wheel()
+    {
+        var view = Arranged(Sample() with { IsBinary = true, Hunks = [] }, height: 60);
+
+        view.MouseDownForTest(MouseButton.Left, 790, 55);
+        view.MouseUpForTest(MouseButton.Left, 790, 55);
+
+        Assert.Equal(0, view.ScrollOffset);
+        Assert.False(view.MouseWheelForTest(-120));
+        Assert.Equal(0, view.ScrollOffset);
+    }
+
     private static IReadOnlyList<string> Painted(DiffView view)
     {
         var (context, recorder) = CommitGraphRecorder.Create();
