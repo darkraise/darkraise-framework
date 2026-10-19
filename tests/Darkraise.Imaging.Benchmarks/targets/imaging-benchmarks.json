@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "reference": { "cpuBrandRegex": "Ryzen 7 5800X|Core.* i7-12700", "minRamBytes": 34359738368, "minOsBuild": 22631 },
+  "reference": { "cpuBrandRegex": "Ryzen 7 5800X|Core.* i7-12700", "minRamBytes": 32212254720, "minOsBuild": 22631 },
   "rows": [
     { "id": "blend.tile", "target": 3.0, "unit": "ms-per-megapixel", "gated": true },
     { "id": "open.jpeg24", "target": 1000, "unit": "ms", "gated": true },

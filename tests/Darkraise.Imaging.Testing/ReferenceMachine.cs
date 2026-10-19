@@ -6,7 +6,7 @@ namespace Darkraise.Imaging.Testing;
 /// </summary>
 public static class ReferenceMachine
 {
-    public static ReferenceFingerprint Fingerprint { get; } = new("Ryzen 7 5800X|Core.* i7-12700", 34_359_738_368, 22631);
+    public static ReferenceFingerprint Fingerprint { get; } = new("Ryzen 7 5800X|Core.* i7-12700", 32_212_254_720, 22631);
 
     public static bool IsCurrent => HardwareFingerprint.Current().Matches(Fingerprint);
 
