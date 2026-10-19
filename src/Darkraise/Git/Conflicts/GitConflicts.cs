@@ -146,8 +146,7 @@ public static class GitConflicts
         CancellationToken cancellationToken
     )
     {
-        var directory = Path.Combine(Path.GetTempPath(), "darkraise-merge-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = Directory.CreateTempSubdirectory("darkraise-merge-").FullName;
         try
         {
             var ours = Path.Combine(directory, "ours");
