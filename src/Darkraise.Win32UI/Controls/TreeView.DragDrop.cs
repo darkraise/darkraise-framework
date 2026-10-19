@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Controls;
 
+using System.Collections.ObjectModel;
 using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
@@ -16,7 +17,7 @@ public partial class TreeView
     private TreeNode? _dragPressNode;
 
     private bool _dragging;
-    private List<TreeNode> _dragNodes = [];
+    private ReadOnlyCollection<TreeNode> _dragNodes = ReadOnlyCollection<TreeNode>.Empty;
     private TreeNode? _dropTarget;
     private TreeDropPosition _dropPos;
 
@@ -119,7 +120,8 @@ public partial class TreeView
     {
         _dragging = true;
         var pressNode = _dragPressNode!;
-        _dragNodes = _selected.Contains(pressNode) ? new List<TreeNode>(_selected) : [pressNode];
+        List<TreeNode> carried = _selected.Contains(pressNode) ? new List<TreeNode>(_selected) : [pressNode];
+        _dragNodes = carried.AsReadOnly();
         (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.Capture(this);
     }
 
@@ -172,7 +174,7 @@ public partial class TreeView
         bool had = _dragging || _dragArmed;
         _dragArmed = false;
         _dragging = false;
-        _dragNodes = [];
+        _dragNodes = ReadOnlyCollection<TreeNode>.Empty;
         _dropTarget = null;
         _dragPressNode = null;
         _hoverExpandNode = null;
@@ -236,14 +238,12 @@ public partial class TreeView
 
     private void DrawDropIndicator(IDrawingContext ctx, Rectangle contentArea)
     {
-        int index = IndexOfFlat(_dropTarget);
-        if (index < 0)
+        if (_dropTarget is null || RowBounds(_dropTarget, contentArea) is not { } row)
             return;
 
-        var itemHeight = ItemHeight;
-        int top = contentArea.Y + _reveal.RowTop(index, itemHeight) - _scroller.Offset;
-        int reserve = VisualContentHeight > contentArea.Height ? ScrollbarPainter.StripWidth : 0;
-        int w = contentArea.Width - reserve;
+        int top = row.Y;
+        int itemHeight = row.Height;
+        int w = row.Width;
         var color = Tokens.Primary.Base;
 
         var state = ctx.SaveState();
