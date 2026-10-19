@@ -5,7 +5,6 @@ using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats.Png;
 
-[Portable]
 public sealed class PngEncoderTests
 {
     private static MemoryRasterSink Decode(byte[] file)

@@ -4,7 +4,6 @@ using Darkraise.Imaging.Testing;
 
 namespace Darkraise.Imaging.Tests.Verification;
 
-[Portable]
 public sealed class HardwareFingerprintTests
 {
     [Fact]
