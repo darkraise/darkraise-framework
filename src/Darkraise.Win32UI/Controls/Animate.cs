@@ -124,12 +124,6 @@ public class Animate : ContainerControl, IFrameTickable, IVisualEffect
         ApplyTransform(ctx, w, h);
     }
 
-    /// <summary>Apply opacity/scale effects AFTER children are painted.</summary>
-    internal static void ApplyAnimationPostEffects(IDrawingContext ctx, float w, float h)
-    {
-        // No post-effects — Pulse and Ping now use transforms (opacity/scale), not overlays
-    }
-
     private void ApplyTransform(IDrawingContext ctx, float w, float h)
     {
         // Pivot on the child's own centre, not the wrapper's: a vertical stack

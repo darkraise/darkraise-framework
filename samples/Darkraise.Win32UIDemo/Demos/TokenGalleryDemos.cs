@@ -219,10 +219,10 @@ internal static class TokenGalleryDemos
     private static Control BuildScrims() =>
         Section(
             "§3.6 Per-role scrims",
-            new TokenRow("ScrimOwnerDim", t => ThemeTokens.ScrimOwnerDim, Specimen.Overlay, "Owner blocked by its modal"),
-            new TokenRow("ScrimModalBackdrop", t => ThemeTokens.ScrimModalBackdrop, Specimen.Overlay, "Modal-dialog backdrop"),
-            new TokenRow("ScrimMediaHover", t => ThemeTokens.ScrimMediaHover, Specimen.Overlay, "Over-media plate, hovered"),
-            new TokenRow("ScrimMediaRest", t => ThemeTokens.ScrimMediaRest, Specimen.Overlay, "Over-media plate at rest"),
+            new TokenRow("ScrimOwnerDim", _ => ThemeTokens.ScrimOwnerDim, Specimen.Overlay, "Owner blocked by its modal"),
+            new TokenRow("ScrimModalBackdrop", _ => ThemeTokens.ScrimModalBackdrop, Specimen.Overlay, "Modal-dialog backdrop"),
+            new TokenRow("ScrimMediaHover", _ => ThemeTokens.ScrimMediaHover, Specimen.Overlay, "Over-media plate, hovered"),
+            new TokenRow("ScrimMediaRest", _ => ThemeTokens.ScrimMediaRest, Specimen.Overlay, "Over-media plate at rest"),
             Note(
                 "Deliberately black in both themes — a scrim darkens regardless of mode — and each role keeps its own "
                     + "alpha: the near-identical values are separate treatments, never unified."
