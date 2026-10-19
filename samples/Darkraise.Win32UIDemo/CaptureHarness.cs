@@ -4,6 +4,7 @@ using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Theming;
 using Darkraise.Win32UIDemo.ViewModels;
 
@@ -29,10 +30,18 @@ internal sealed partial class CaptureHarness
     private readonly SurfacePalette? _surface;
     private readonly SurfacePalette _surfaceAtStart;
 
-    // How long a page gets between navigation and its capture. A page that starts an engine and opens a
-    // document needs more than the default, which only covers the 150 ms page transition.
+    // How long a page gets between navigation and its capture, for the work it starts. A page that starts an engine
+    // and opens a document needs more than the default. The page transition itself finishes in Capture's advance.
     private readonly int _settleMs;
     private readonly System.Text.StringBuilder _manifest = new();
+
+    // Before every capture the animations advance by this much, in whole frames of a pinned clock: longer than any
+    // finite animation (the longest motion token is 320 ms), so each has finished, and an endless one (a busy
+    // spinner) stands at a phase that depends only on the walk, not on how the timers fell (ERR-56).
+    private static readonly TimeSpan CaptureAdvance = TimeSpan.FromSeconds(1);
+
+    // The owner's cursor, put back when the walk ends; the walk parks it outside the window.
+    private ScreenPoint? _cursorAtStart;
 
     private CaptureHarness(Window window, ShellViewModel shell, string outDir)
     {
@@ -75,7 +84,11 @@ internal sealed partial class CaptureHarness
             return false;
 
         Directory.CreateDirectory(dir);
+        // From here on only Capture moves an animation, so two runs capture the same frame of it.
+        AnimationClock.Pin();
         var harness = new CaptureHarness(window, shell, dir);
+        if (GetCursorPos(out var cursor))
+            harness._cursorAtStart = cursor;
         // Let the first frame settle, then begin the walk.
         harness.ScheduleAfter(700, () => harness.RunCell(0, 0, 0));
         return true;
@@ -104,6 +117,10 @@ internal sealed partial class CaptureHarness
         var (modeName, mode) = _modes[modeIdx];
         int page = _pageIndices[pageIdx];
 
+        // Out of the window before the page arrives, so nothing on it comes out hovered. A page with states may move
+        // the cursor while it enters one; it puts the cursor back here.
+        ParkPointer();
+
         // Apply theme axes, then navigate. Both mutate the live shell.
         ThemeManager.SetTheme(mode);
         ThemeManager.SetPreset(preset);
@@ -112,9 +129,12 @@ internal sealed partial class CaptureHarness
         if (_surface is { } surface)
             ThemeManager.SetSurface(surface);
         _ = _shell.NavigateAsync(_shell.Pages[page].Key);
+        // Before the settle, so what the page's own animations change (a panel's slide, a group's height) is in place
+        // while the page does its follow-up work, not only inside the capture.
+        AnimationClock.Advance(_window, CaptureAdvance);
 
-        // Force a synchronous repaint (main window + native children), allow the
-        // 150ms transition to settle, then capture and advance.
+        // Force a synchronous repaint (main window + native children), give the page its settle time, then capture
+        // and advance.
         ForceRepaint();
         ScheduleAfter(
             _settleMs,
@@ -144,6 +164,7 @@ internal sealed partial class CaptureHarness
 
     private void Capture(string stem, string prefix, string label)
     {
+        AnimationClock.Advance(_window, CaptureAdvance);
         ForceRepaint();
         var file = Path.Combine(_outDir, stem + ".png");
         try
@@ -207,6 +228,8 @@ internal sealed partial class CaptureHarness
                         RunState(page, states, index + 1, stem, prefix, label, done);
                         return;
                     }
+                    // The state's own animations finish before its settle, as a page's do after navigation.
+                    AnimationClock.Advance(_window, CaptureAdvance);
                     ForceRepaint();
                     ScheduleAfter(
                         _settleMs,
@@ -246,6 +269,8 @@ internal sealed partial class CaptureHarness
             File.WriteAllText(Path.Combine(_outDir, "manifest.tsv"), _manifest.ToString());
         }
         catch { }
+        if (_cursorAtStart is { } cursor)
+            SetCursorPos(cursor.X, cursor.Y);
         MessageLoop.Exit();
     }
 
@@ -253,6 +278,18 @@ internal sealed partial class CaptureHarness
     {
         // RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW
         RedrawWindow(_window.Handle, IntPtr.Zero, IntPtr.Zero, 0x0001 | 0x0004 | 0x0080 | 0x0100);
+    }
+
+    // The capture window is hidden, but after a scroll or a zoom the router maps the live cursor into it, so a control
+    // under the cursor could come out hovered. The primary screen's last pixel is outside the window unless the window
+    // reaches that corner; then its first pixel is used.
+    private void ParkPointer()
+    {
+        int x = GetSystemMetrics(SmCxScreen) - 1;
+        int y = GetSystemMetrics(SmCyScreen) - 1;
+        if (GetWindowRect(_window.Handle, out var rect) && x >= rect.Left && x < rect.Right && y >= rect.Top && y < rect.Bottom)
+            (x, y) = (0, 0);
+        SetCursorPos(x, y);
     }
 
     /// <summary>One-shot timer that posts <paramref name="action"/> to the UI thread after <paramref name="ms"/>.</summary>
@@ -468,4 +505,28 @@ internal sealed partial class CaptureHarness
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool RedrawWindow(IntPtr hwnd, IntPtr lprcUpdate, IntPtr hrgnUpdate, uint flags);
+
+    private const int SmCxScreen = 0;
+    private const int SmCyScreen = 1;
+
+    [LibraryImport("user32.dll")]
+    private static partial int GetSystemMetrics(int index);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetWindowRect(IntPtr hwnd, out ScreenRect rect);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetCursorPos(out ScreenPoint point);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetCursorPos(int x, int y);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private record struct ScreenPoint(int X, int Y);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private record struct ScreenRect(int Left, int Top, int Right, int Bottom);
 }
