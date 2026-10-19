@@ -191,10 +191,9 @@ done
 # Runs on every exit, an interrupt included: bash runs it once the command in flight returns.
 cleanup() {
   trap - EXIT
-  kill_spawned_since "^($IMAGES)\\.exe\$" "$START"
+  kill_own_descendants "^($IMAGES)\\.exe\$"
   build_server_shutdown
 }
-START=$(date +%s)
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
