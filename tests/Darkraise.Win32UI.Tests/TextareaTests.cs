@@ -264,4 +264,35 @@ public class TextareaTests
 
         Assert.Equal(160, ta.Height);
     }
+
+    [Fact]
+    public void HwndModePaint_PutsTheResizeGripInsideThePadding_WherePressesFindIt()
+    {
+        var spy = new RelayoutSpyHost { IsVisualNode = false };
+        var ta = new Textarea
+        {
+            LineHeightOverrideForTest = Lh,
+            Width = 200,
+            Height = 120,
+            Resize = TextareaResize.Vertical,
+            Padding = new Padding(0, 0, 24, 24),
+        };
+        spy.Add(ta); // stays an HWND-mode control: IsVisualNode is left false
+        ta.CursorScreenYForTests = 500;
+
+        var ctx = new RecordingDrawingContext();
+        ta.OnPaint(new PaintEventArgs(ctx, new Rectangle(0, 0, ta.Width, ta.Height)));
+        var grip = ctx.Rects.Where(r => r.Op == "DrawLine" && r.Thickness == 1.5f).ToList();
+        Assert.Equal(3, grip.Count);
+        int right = (int)grip.Max(r => r.X + r.W);
+        int bottom = (int)grip.Max(r => r.Y + r.H);
+        Assert.True(right <= 200 - 1 - 24 && bottom <= 120 - 1 - 24, $"the grip ends at ({right}, {bottom})");
+
+        ta.OnMouseDown(MouseButton.Left, right - 2, bottom - 2);
+        ta.CursorScreenYForTests = 540;
+        ta.OnMouseMove(right - 2, bottom + 38);
+        ta.OnMouseUp(MouseButton.Left, right - 2, bottom + 38);
+
+        Assert.Equal(160, ta.Height);
+    }
 }

@@ -242,10 +242,10 @@ public class Textarea : TextBox, IScrollable
     }
 
     /// <summary>
-    /// The box <see cref="OnPaintContent"/> receives: the content box when the renderer paints this field as a
-    /// visual node, the whole client when <see cref="TextBox"/>'s own HWND paint path does.
+    /// The box <see cref="OnPaintContent"/> receives: the content box, which the renderer hands a visual node and
+    /// <see cref="TextBox"/>'s own HWND paint path now paints into as well.
     /// </summary>
-    private Rectangle PaintedArea() => IsVisualNode ? LocalContentBox() : new Rectangle(0, 0, Width, Height);
+    private Rectangle PaintedArea() => LocalContentBox();
 
     /// <summary>The text region inside border/padding, above the counter strip.</summary>
     private (float X, float Y, float W, float H) TextRegion(Rectangle area)
