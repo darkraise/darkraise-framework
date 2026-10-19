@@ -21,10 +21,11 @@ internal static class DiffViewDemos
         view.SelectionChanged += (_, _) => status.Text = $"{view.SelectedLines.Count} line(s) selected";
         view.HunkActionRequested += (_, e) =>
         {
+            var mode = e.Action == DiffHunkAction.Discard ? ApplyMode.DiscardWorkTree : ApplyMode.Stage;
             var lines = view.SelectedLines.Where(line => line.Hunk == e.HunkIndex).ToHashSet();
             var patch = lines.Count > 0
-                ? PartialPatchBuilder.Build(diffs[0], lines, ApplyMode.Stage)
-                : PartialPatchBuilder.BuildHunk(diffs[0], e.HunkIndex, ApplyMode.Stage);
+                ? PartialPatchBuilder.Build(diffs[0], lines, mode)
+                : PartialPatchBuilder.BuildHunk(diffs[0], e.HunkIndex, mode);
         };
         """;
 
@@ -37,7 +38,8 @@ internal static class DiffViewDemos
         new DiffView { Diff = binaryDiff };                 // IsBinary
         var large = new DiffView { Diff = truncatedDiff };  // IsTruncated: offers "Show anyway"
         large.ShowFullDiffRequested += async (_, _) =>
-            large.Diff = await GitDiff.ReadCommitFileAsync(runner, layout, commit, path, new DiffOptions { MaxLines = int.MaxValue });
+            large.Diff = await GitDiff.ReadCommitFileAsync(
+                runner, layout, commit, path, new DiffOptions { MaxLines = int.MaxValue, MaxBytes = int.MaxValue });
         new DiffView { Diff = modeOnlyDiff };               // no hunks: says what changed instead
         """;
 
