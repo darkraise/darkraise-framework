@@ -36,6 +36,8 @@ public static class FuzzyMatcher
             return new FuzzyMatch(0, []);
         if (m > n)
             return null;
+        if (!IsSubsequence(query, candidate))
+            return null;
 
         var score = new int[m * n];
         var from = new int[m * n];
@@ -142,6 +144,17 @@ public static class FuzzyMatcher
         bool prefix = candidate.StartsWith(query, StringComparison.OrdinalIgnoreCase);
         int total = top + (prefix ? PrefixBonus : 0) + (prefix && n == m ? ExactBonus : 0);
         return new FuzzyMatch(total, spans);
+    }
+
+    private static bool IsSubsequence(string query, string candidate)
+    {
+        int i = 0;
+        for (int j = 0; j < candidate.Length && i < query.Length; j++)
+        {
+            if (char.ToLowerInvariant(candidate[j]) == char.ToLowerInvariant(query[i]))
+                i++;
+        }
+        return i == query.Length;
     }
 
     private static bool IsBoundary(string text, int index)
