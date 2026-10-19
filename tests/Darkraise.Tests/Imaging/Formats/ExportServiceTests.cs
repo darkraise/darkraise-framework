@@ -53,7 +53,6 @@ public sealed class ExportServiceTests
 
     // No backend: PNG is the engine's own encoder, at either depth.
     [Theory]
-    [Portable]
     [InlineData(PixelDepthOption.Bpc8)]
     [InlineData(PixelDepthOption.Bpc16)]
     public async Task ExportAsync_Png_WithoutAnyBackend_WritesAFileTheEngineDecodes(PixelDepthOption depth)

@@ -133,7 +133,6 @@ public sealed class RelaunchTests
     // real EngineRuntime's dispose); this exercises both arms directly, as cross-task fact 6 requires: a
     // held lock reads alive, a released one reads dead.
     [Fact]
-    [Portable]
     public void SessionLock_IsDead_FalseWhileHeld_TrueAfterRelease()
     {
         string lockPath = Path.Combine(
@@ -152,7 +151,6 @@ public sealed class RelaunchTests
     // misread as a live holder. Hold the lock briefly on another thread, then release; IsDead has to retry
     // past the sharing violation and read the (dead) session as dead once the transient handle is gone.
     [Fact]
-    [Portable]
     public void IsDead_TransientHolderReleasesQuickly_ReadsDead()
     {
         string dir = Directory.CreateTempSubdirectory("darkraise-imaging-probe-").FullName;
@@ -185,7 +183,6 @@ public sealed class RelaunchTests
     // the holder only releases after the assertion, via an event the test controls, so the outcome depends
     // on no timing margin at all.
     [Fact]
-    [Portable]
     public void IsDead_PersistentHolder_ReadsAlive()
     {
         string dir = Directory.CreateTempSubdirectory("darkraise-imaging-probe-").FullName;
@@ -228,7 +225,6 @@ public sealed class RelaunchTests
     // deleting the directory after creating it but before Acquire — the acquire must re-create it and
     // succeed rather than throwing DirectoryNotFoundException.
     [Fact]
-    [Portable]
     public void SessionLock_Acquire_ReCreatesSessionDir_DeletedBeforeAcquire()
     {
         string sessionDir = Directory.CreateTempSubdirectory("darkraise-imaging-nascent-").FullName;

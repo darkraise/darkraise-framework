@@ -331,7 +331,6 @@ public sealed class ClipboardCodecTests
 
     // No backend anywhere near these two: the codec's PNG side is the engine's own.
     [Fact]
-    [Portable]
     public async Task DecodePng_WithoutAnyBackend_RoundTripsThePixels()
     {
         var size = new SizeI(300, 270);
@@ -351,7 +350,6 @@ public sealed class ClipboardCodecTests
     }
 
     [Fact]
-    [Portable]
     public async Task EncodePng_WithoutAnyBackend_HoldsThePixelsTheDibHolds()
     {
         var (store, revision) = TestDocs.TwoLayerRgb8(px: 64);

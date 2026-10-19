@@ -33,7 +33,6 @@ file sealed class FillTileCommand(TileIndex tile, byte value) : DocumentCommand
 // What an engine with no backend at all must still do on every OS: save a .dfp with its PNG preview and open
 // it again, and snapshot a dirty document for recovery and recover it in the next session. Saves join the
 // VerificationHooks collection like every other class that saves.
-[Portable]
 [Collection("VerificationHooks")]
 public sealed class PortableEngineRoundTripTests
 {

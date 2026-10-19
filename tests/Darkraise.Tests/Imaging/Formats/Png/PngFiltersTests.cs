@@ -3,7 +3,6 @@ using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats.Png;
 
-[Portable]
 public sealed class PngFiltersTests
 {
     private static byte[] Bytes(int length, int seed) =>

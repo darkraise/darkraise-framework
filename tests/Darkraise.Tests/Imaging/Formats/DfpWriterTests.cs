@@ -52,7 +52,6 @@ public sealed class DfpWriterTests
 
     // No backend: the preview is a PNG the engine's own decoder reads back, the canvas box-downscaled to fit.
     [Fact]
-    [Portable]
     public void Write_WithoutAnyBackend_EmbedsAPreviewTheEngineDecodes()
     {
         var (store, revision) = TestDocs.TwoLayerRgb8(px: 1024);
