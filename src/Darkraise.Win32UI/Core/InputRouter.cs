@@ -49,6 +49,8 @@ internal sealed partial class InputRouter
     private bool _lastInputWasKeyboard;
 
     private const int VkEscape = 0x1B;
+    private const int VkShift = 0x10;
+    private const int VkControl = 0x11;
 
     public InputRouter(Window window)
     {
@@ -115,6 +117,7 @@ internal sealed partial class InputRouter
     /// </summary>
     internal void HandleCaptureLost()
     {
+        _pointerSession?.Cancel();
         var lost = _capturedControl;
         _capturedControl = null;
         _pressCaptureHeld = false;
@@ -164,9 +167,53 @@ internal sealed partial class InputRouter
     /// there instead, which is why a new press un-presses the stale one), and a gesture keyed on the
     /// arming alone would then never end.</para>
     /// </summary>
-    internal bool GestureInProgress => _capturedControl is not null || (_pressedControl is not null && _pressCaptureHeld);
+    internal bool GestureInProgress =>
+        _pointerSession is not null || _capturedControl is not null || (_pressedControl is not null && _pressCaptureHeld);
 
     private bool _gestureNotified;
+
+    // The gesture that owns the pointer (a cross-control drag), or null. See IPointerSession.
+    private IPointerSession? _pointerSession;
+
+    internal bool IsPointerSessionActive => _pointerSession is not null;
+
+    /// <summary>
+    /// Hand the pointer to <paramref name="session"/> until <see cref="EndPointerSession"/>. The press that started
+    /// the gesture is disarmed, so its control sees no mouse-up or click for it, and a control holding the capture
+    /// loses it and hears <see cref="Control.OnMouseCaptureLost"/> (as in <see cref="HandleCaptureLost"/>) before the
+    /// session takes the OS capture, so a release it makes there cannot drop the session's. The window keeps the OS
+    /// capture, so moves outside it still arrive.
+    /// </summary>
+    internal void BeginPointerSession(IPointerSession session)
+    {
+        if (_pointerSession is not null)
+            throw new InvalidOperationException("A pointer session is already active.");
+        if (_pressedControl is not null)
+        {
+            _pressedControl.IsPressed = false;
+            _pressedControl = null;
+        }
+        _pressCaptureHeld = false;
+        var lost = _capturedControl;
+        _capturedControl = null;
+        lost?.OnMouseCaptureLost();
+        _pointerSession = session;
+        NativeMethods.SetCapture(_window.Handle);
+        PushOverlay(session);
+        SyncGestureState();
+    }
+
+    /// <summary>Give the pointer back. A no-op unless <paramref name="session"/> is the active one.</summary>
+    internal void EndPointerSession(IPointerSession session)
+    {
+        if (!ReferenceEquals(_pointerSession, session))
+            return;
+        _pointerSession = null;
+        PopOverlay(session);
+        NativeMethods.ReleaseCapture();
+        SyncGestureState();
+        RefreshHoverAtCursor();
+    }
 
     private bool _pressCaptureHeld;
 
@@ -197,6 +244,12 @@ internal sealed partial class InputRouter
 
     public void HandleMouseMove(int windowX, int windowY)
     {
+        if (_pointerSession is { } session)
+        {
+            session.PointerMoved(windowX, windowY);
+            return;
+        }
+
         var hit = HitTestEngine.HitTest(_window, windowX, windowY);
         var target = _capturedControl ?? hit;
 
@@ -288,6 +341,14 @@ internal sealed partial class InputRouter
     {
         DisarmAlt();
         _lastInputWasKeyboard = false;
+
+        // A second button pressed during a pointer session cancels it, and the press goes nowhere.
+        if (_pointerSession is { } session)
+        {
+            session.Cancel();
+            return;
+        }
+
         var target = _capturedControl ?? HitTestEngine.HitTest(_window, windowX, windowY);
         if (target is null)
             return;
@@ -346,6 +407,12 @@ internal sealed partial class InputRouter
 
     public void HandleMouseUp(MouseButton button, int windowX, int windowY)
     {
+        if (_pointerSession is { } session)
+        {
+            session.PointerReleased(windowX, windowY);
+            return;
+        }
+
         var hit = HitTestEngine.HitTest(_window, windowX, windowY);
         var armed = _pressedControl;
         var target = _capturedControl ?? armed;
@@ -445,6 +512,13 @@ internal sealed partial class InputRouter
     public bool HandleKeyDown(int keyCode)
     {
         _lastInputWasKeyboard = true;
+
+        // Ctrl and Shift change what a pointer session would do, and belong to it while it runs.
+        if (_pointerSession is { } session && keyCode is VkControl or VkShift)
+        {
+            session.ModifiersChanged();
+            return true;
+        }
 
         // VK_ESCAPE is checked ahead of Tab and the general bubble — see HandleEscape.
         if (keyCode == VkEscape)
@@ -755,6 +829,12 @@ internal sealed partial class InputRouter
 
     public void HandleKeyUp(int keyCode)
     {
+        if (_pointerSession is { } session && keyCode is VkControl or VkShift)
+        {
+            session.ModifiersChanged();
+            return;
+        }
+
         FocusedControl?.OnKeyUp(keyCode);
     }
 
@@ -780,6 +860,13 @@ internal sealed partial class InputRouter
     /// </summary>
     internal bool HandleSystemKeyDown(int keyCode, bool isRepeat, bool ctrlHeld)
     {
+        // Alt during a pointer session is a modifier for it; it must not also arm the menu bar.
+        if (_pointerSession is { } session && keyCode == VirtualKeys.Alt)
+        {
+            session.ModifiersChanged();
+            return true;
+        }
+
         if (keyCode != VirtualKeys.Alt)
             DisarmAlt();
 
@@ -797,6 +884,12 @@ internal sealed partial class InputRouter
     /// <summary>An Alt release toggles menubar focus only when its own press armed and nothing came between.</summary>
     internal bool HandleSystemKeyUp(int keyCode)
     {
+        if (_pointerSession is { } session && keyCode == VirtualKeys.Alt)
+        {
+            session.ModifiersChanged();
+            return true;
+        }
+
         if (keyCode != VirtualKeys.Alt || !_altArmed)
             return false;
         _altArmed = false;
