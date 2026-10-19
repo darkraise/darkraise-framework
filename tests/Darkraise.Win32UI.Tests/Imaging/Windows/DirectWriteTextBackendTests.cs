@@ -76,6 +76,36 @@ public sealed class DirectWriteTextBackendTests
         Assert.Equal(content.ContentBoundsDoc, new RectD(8 + m.X, 8 + m.Y, m.Width, m.Height));
     }
 
+    // Point text has no box, and its alignment places each line about the anchor: starting at it, centred on it,
+    // or ending at it (doc 07, Point text).
+    [Theory]
+    [InlineData(TextAlignment.Left)]
+    [InlineData(TextAlignment.Center)]
+    [InlineData(TextAlignment.Right)]
+    public void PointText_IsAlignedAboutItsAnchor(TextAlignment alignment)
+    {
+        var point = Point();
+        var content = point with { Style = point.Style with { Alignment = alignment }, Anchor = new PointD(400, 8) };
+        using var layout = new DirectWriteTextBackend().CreateLayout(content, TextParametricContent.DefaultPpi);
+        var m = layout.Metrics;
+        double expectedLeft = alignment switch
+        {
+            TextAlignment.Center => -m.Width / 2,
+            TextAlignment.Right => -m.Width,
+            _ => 0,
+        };
+
+        Assert.True(
+            Math.Abs(m.X - expectedLeft) < 1,
+            $"{alignment}: the line starts {m.X:F1} px from the anchor, expected about {expectedLeft:F1}"
+        );
+
+        var region = new RectI(0, 0, 800, 128);
+        var pixels = new byte[region.Width * region.Height * 4];
+        layout.RasterizeToBuffer(region, 1.0, pixels, TileFormat.Bgra8, CancellationToken.None);
+        Assert.Contains(pixels, b => b != 0);
+    }
+
     [Fact]
     public void HitTesting_RoundTripsACaret()
     {
