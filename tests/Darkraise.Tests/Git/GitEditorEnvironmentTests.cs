@@ -49,11 +49,22 @@ public sealed class GitEditorEnvironmentTests
     }
 
     [Fact]
-    public void An_editor_without_a_pipe_sets_no_pipe_variable()
+    public void A_half_configured_bridge_keeps_the_accepting_editor()
     {
-        var environment = Apply(new GitRunnerOptions { EditorExecutable = @"C:\Apps\Host.exe" }, useEditor: true);
+        GitRunnerOptions[] halfBridged =
+        [
+            new() { EditorExecutable = @"C:\Apps\Host.exe" },
+            new() { EditorExecutable = @"C:\Apps\Host.exe", EditorPipeName = "" },
+            new() { EditorExecutable = "", EditorPipeName = "pipe-7" },
+        ];
 
-        Assert.Equal(@"'C:\Apps\Host.exe' --darkraise-editor", environment["GIT_EDITOR"]);
-        Assert.False(environment.ContainsKey(GitEnvironment.EditorPipeVariable));
+        foreach (var options in halfBridged)
+        {
+            var environment = Apply(options, useEditor: true);
+
+            Assert.Equal("true", environment["GIT_EDITOR"]);
+            Assert.Equal("true", environment["GIT_SEQUENCE_EDITOR"]);
+            Assert.False(environment.ContainsKey(GitEnvironment.EditorPipeVariable));
+        }
     }
 }
