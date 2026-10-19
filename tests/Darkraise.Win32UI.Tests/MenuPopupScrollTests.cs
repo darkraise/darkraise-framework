@@ -1,0 +1,158 @@
+namespace Darkraise.Win32UI.Tests;
+
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.InteropServices;
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Controls.Scrolling;
+using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Theming;
+using Xunit;
+
+/// <summary>
+/// XP-151: a MenuPopup taller than the work area caps at it and scrolls. HWND-free: each popup is sized through
+/// <c>LayOutForTest</c>, the same step <c>Show</c> runs with the monitor's work-area height, and is driven through its
+/// seams; none is ever shown.
+/// </summary>
+[Collection("ThemeManager")]
+public class MenuPopupScrollTests
+{
+    public MenuPopupScrollTests() => ThemeManager.Initialize();
+
+    private static int RowH => ThemeManager.Current.ControlHeight;
+
+    private static MenuItem Leaf(string text) => new() { Text = text };
+
+    /// <summary>Leaves named "Item 0", "Item 1", ...</summary>
+    private static List<MenuItem> Items(int count) => Enumerable.Range(0, count).Select(i => Leaf($"Item {i}")).ToList();
+
+    /// <summary>A popup over <paramref name="count"/> leaves, laid out for a work area 400 logical pixels tall.</summary>
+    private static MenuPopup Tall(int count)
+    {
+        var popup = new MenuPopup(Items(count), onDismiss: null);
+        popup.LayOutForTest(400);
+        return popup;
+    }
+
+    // ── Height cap and scroll offset ──
+
+    [Fact]
+    public void AMenuThatFits_KeepsItsNaturalSize_AndDoesNotScroll()
+    {
+        var items = Items(5);
+        var popup = new MenuPopup(items, onDismiss: null);
+
+        var (width, height) = popup.LayOutForTest(1000);
+
+        Assert.Equal(2 + 5 * RowH, height);
+        Assert.Equal(MenuRendering.ContentWidth(items, null), width);
+        Assert.Equal(0, popup.MaxScrollForTest);
+    }
+
+    [Fact]
+    public void AMenuTallerThanTheWorkArea_CapsAtIt_AndWidensByTheScrollbarStrip()
+    {
+        var items = Items(100);
+        var popup = new MenuPopup(items, onDismiss: null);
+
+        var (width, height) = popup.LayOutForTest(400);
+
+        Assert.Equal(400, height);
+        Assert.Equal(MenuRendering.ContentWidth(items, null) + ScrollbarPainter.StripWidth, width);
+        Assert.Equal(100 * RowH - (400 - 2), popup.MaxScrollForTest);
+    }
+
+    [Fact]
+    public void TheScrollOffsetClampsToTheRows()
+    {
+        var popup = Tall(100);
+
+        popup.ScrollToForTest(-50);
+        Assert.Equal(0, popup.ScrollOffsetForTest);
+
+        popup.ScrollToForTest(int.MaxValue);
+        Assert.Equal(popup.MaxScrollForTest, popup.ScrollOffsetForTest);
+    }
+
+    [Fact]
+    public void HitTestingReadsThroughTheScrollOffset()
+    {
+        var popup = Tall(100);
+        popup.ScrollToForTest(10 * RowH + 5);
+
+        // Local y 1 is the first pixel inside the top border: the viewport's top edge, 5 px into row 10.
+        Assert.Equal(10, popup.IndexFromYForTest(1));
+        Assert.Equal(11, popup.IndexFromYForTest(1 + RowH - 5));
+        Assert.Equal(-1, popup.IndexFromYForTest(0)); // the top border
+        Assert.Equal(-1, popup.IndexFromYForTest(399)); // the bottom border
+    }
+
+    [Fact]
+    public void ARowsTopAndTheSubmenuAnchor_FollowTheScrollOffset()
+    {
+        var popup = Tall(100);
+        popup.ScrollToForTest(10 * RowH);
+
+        Assert.Equal(1 + 2 * RowH, popup.ItemYFromIndexForTest(12));
+
+        // Never shown, so the scale is 1 and local pixels are physical ones.
+        var anchor = popup.SubmenuAnchorForTest(
+            new RECT
+            {
+                Left = 100,
+                Top = 50,
+                Right = 300,
+                Bottom = 450,
+            },
+            12
+        );
+        Assert.Equal(50 + 1 + 2 * RowH, anchor.Top);
+        Assert.Equal(anchor.Top, anchor.Bottom);
+        Assert.Equal((100, 300), (anchor.Left, anchor.Right));
+    }
+
+    [Fact]
+    public void PaintDrawsOnlyTheRowsTheViewportShows_AndTheScrollbarThumb()
+    {
+        var popup = new MenuPopup(Items(2000), onDismiss: null);
+        var (width, height) = popup.LayOutForTest(400);
+        popup.ScrollToForTest(1000 * RowH);
+        var ctx = new RecordingDrawingContext();
+
+        popup.OnPaintContent(ctx, new Darkraise.Win32UI.Layout.Rectangle(0, 0, width, height));
+
+        var painted = ctx.Texts.Select(t => t.Text).ToList();
+        Assert.Equal("Item 1000", painted[0]);
+        Assert.True(painted.Count <= (height - 2) / RowH + 2, $"painted {painted.Count} rows");
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRect" && r.X >= width - 1 - ScrollbarPainter.StripWidth);
+    }
+
+    [Fact]
+    public void AMenuThatFits_PaintsNoScrollbar()
+    {
+        var popup = new MenuPopup(Items(5), onDismiss: null);
+        var (width, height) = popup.LayOutForTest(1000);
+        var ctx = new RecordingDrawingContext();
+
+        popup.OnPaintContent(ctx, new Darkraise.Win32UI.Layout.Rectangle(0, 0, width, height));
+
+        Assert.Equal(5, ctx.Texts.Count);
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRoundedRect");
+    }
+
+    [Fact]
+    public void AnOffscreenRenderOfATallMenu_StopsAtThePrimaryWorkArea()
+    {
+        var menu = new ContextMenu();
+        menu.Items.AddRange(Items(2000));
+
+        // Null only on a host without Direct2D, which is the documented contract.
+        if (menu.RenderToBitmap(out _, out int height) is null)
+            return;
+
+        var monitor = NativeMethods.MonitorFromPoint(new POINT { X = 0, Y = 0 }, NativeConstants.MONITOR_DEFAULTTONEAREST);
+        var info = new MONITORINFO { cbSize = (uint)Marshal.SizeOf<MONITORINFO>() };
+        NativeMethods.GetMonitorInfo(monitor, ref info);
+        Assert.True(height <= info.rcWork.Height, $"rendered {height} px tall, work area {info.rcWork.Height}");
+    }
+}

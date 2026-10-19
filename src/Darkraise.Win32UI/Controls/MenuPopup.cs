@@ -1,5 +1,6 @@
 ﻿namespace Darkraise.Win32UI.Controls;
 
+using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Graphics.Direct2D;
@@ -49,6 +50,37 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
     private MenuPopup? _subPopup;
     private MenuPopup? _parent; // null for the root popup (which owns mouse capture)
     private readonly MenuTypeAhead _typeAhead = new();
+
+    // ── Height cap and scrolling (XP-151) ──
+
+    private MenuRowLayout? _rows;
+    private int _popupWidth;
+    private int _popupHeight; // logical; 0 until LayOut runs, so a popup that was never sized never scrolls
+    private int _scrollOffset;
+    private readonly ScrollbarPainter _scrollbar = new();
+
+    private MenuRowLayout Rows => _rows ??= new MenuRowLayout(_items, Tokens.ControlHeight, MenuRendering.SeparatorHeight);
+
+    /// <summary>The rows show between the 1 px top and bottom borders.</summary>
+    private int ViewportHeight => Math.Max(0, _popupHeight - 2);
+
+    private int MaxScroll => _popupHeight <= 0 ? 0 : Math.Max(0, Rows.TotalHeight - ViewportHeight);
+
+    private int ScrollbarReserve => MaxScroll > 0 ? ScrollbarPainter.StripWidth : 0;
+
+    private Layout.Rectangle ScrollbarTrack =>
+        new(_popupWidth - 1 - ScrollbarPainter.StripWidth, 1, ScrollbarPainter.StripWidth, ViewportHeight);
+
+    /// <summary>Move the rows to <paramref name="offset"/>, clamped to the scrollable range; true when they moved.</summary>
+    private bool SetScrollOffset(int offset)
+    {
+        int clamped = Math.Clamp(offset, 0, MaxScroll);
+        if (clamped == _scrollOffset)
+            return false;
+        _scrollOffset = clamped;
+        Invalidate();
+        return true;
+    }
 
     /// <summary>
     /// The control that opened this chain (root popup only) — a Menu bar, or whatever control
@@ -153,6 +185,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
     protected internal override void OnThemeChanged()
     {
         base.OnThemeChanged();
+        _rows = null; // a density change moves ControlHeight, so the row tops move
         _d2dContext?.ClearBrushCache();
         PushDwmBorderColor();
         PushCornerPreference();
@@ -197,9 +230,12 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
     public void Show(RECT anchorScreenRect, PopoverPlacement placement, IDrawingContext? measureContext = null)
     {
         _dpiScale = DpiUtil.ScaleFor(_parent?.Handle ?? OwnerHandle);
-        var (w, h) = CalculateSize(measureContext);
+        var work = PopoverPositioner.WorkAreaFor(anchorScreenRect);
+        // Floored, not rounded: a logical height that rounds up comes back one physical pixel taller than the work
+        // area, and the positioner's clamp then pushes the top row above the screen again.
+        var (w, h) = LayOut((int)MathF.Floor(work.Height / _dpiScale), measureContext);
         int pw = DpiUtil.ToPhysical(w, _dpiScale),
-            ph = DpiUtil.ToPhysical(h, _dpiScale);
+            ph = Math.Min(DpiUtil.ToPhysical(h, _dpiScale), work.Height);
         var pos = PopoverPositioner.Calculate(anchorScreenRect, pw, ph, placement, offset: 0, showArrow: false);
         CreateHandleCore(IntPtr.Zero, pos.X, pos.Y, pw, ph);
         PopupSurfaces.Register(this);
@@ -487,14 +523,21 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
         NativeMethods.EndPaint(Handle, in ps);
     }
 
-    private (int Width, int Height) CalculateSize(IDrawingContext? measureContext)
+    /// <summary>
+    /// Size the popup for a work area <paramref name="maxHeight"/> logical pixels tall: a menu that does not fit keeps
+    /// that height and scrolls, widened by the scrollbar strip so its rows keep their width. The popup is measured
+    /// before its HWND exists, so callers may pass no render context — the shared renderer then falls back to
+    /// windowless DirectWrite measurement.
+    /// </summary>
+    private (int Width, int Height) LayOut(int maxHeight, IDrawingContext? measureContext)
     {
-        // Border top + bottom around the shared item rows. The popup is measured
-        // before its HWND exists, so callers may pass no render context — the
-        // shared renderer falls back to windowless DirectWrite measurement.
-        int height = 2 + MenuRendering.ItemsHeight(_items);
-        int width = MenuRendering.ContentWidth(_items, measureContext);
-        return (width, height);
+        _rows = null;
+        int natural = 2 + Rows.TotalHeight; // border top + bottom around the shared item rows
+        _popupHeight = Math.Min(natural, Math.Max(2, maxHeight));
+        _popupWidth =
+            MenuRendering.ContentWidth(_items, measureContext) + (natural > _popupHeight ? ScrollbarPainter.StripWidth : 0);
+        _scrollOffset = Math.Clamp(_scrollOffset, 0, MaxScroll);
+        return (_popupWidth, _popupHeight);
     }
 
     // ── Box model ──
@@ -610,23 +653,44 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
         clipPath.AddRoundedRect(1, 1, w - 2, h - 2, Math.Max(radius - 1, 0));
         ctx.SetClipPath(clipPath);
 
-        // Rows start at y=1, just inside the 1px border. DropdownMenu uses the same
-        // shared renderer so the two menus look identical.
-        MenuRendering.Paint(ctx, _items, w, startY: 1, _highlightedIndex, HostSurface);
+        // Rows start at y=1, just inside the 1px border, and scroll under it: painting starts at the row at the
+        // viewport's top and stops at its bottom, so a 2,000-item menu draws only what shows. DropdownMenu uses the
+        // same shared renderer so the two menus look identical.
+        int first = Math.Max(0, Rows.RowAt(_scrollOffset));
+        MenuRendering.Paint(
+            ctx,
+            _items,
+            w - ScrollbarReserve,
+            startY: 1 + Rows.Top(first) - _scrollOffset,
+            _highlightedIndex,
+            HostSurface,
+            clipTop: 1,
+            clipBottom: h - 1,
+            firstIndex: first
+        );
+
+        if (MaxScroll > 0)
+        {
+            _scrollbar.Paint(ctx, ScrollbarTrack, _scrollOffset, Rows.TotalHeight, ViewportHeight, Tokens);
+            if (_scrollbar.IsAnimating)
+                Invalidate(); // the hover fade advances only while something repaints it
+        }
 
         ctx.RestoreState(clipState);
     }
 
     /// <summary>
     /// Paint this popup to an offscreen bitmap at its natural size, without a window.
-    /// <para>Everything needed is already windowless: <see cref="CalculateSize"/> is documented to run
+    /// <para>Everything needed is already windowless: <see cref="LayOut"/> is documented to run
     /// before the HWND exists, and the paint below is the same pair <see cref="OnPaint"/> runs. A
     /// documentation capture of a menu therefore never has to show one — which matters because a real
     /// popup would take mouse capture and put itself on screen, and captures here run hidden.</para>
     /// </summary>
     internal (byte[] Bgra, int Width, int Height)? RenderOffscreen()
     {
-        var (w, h) = CalculateSize(measureContext: null);
+        // The size it would open at on the primary monitor; a monitor-less host reports an empty work area.
+        int workHeight = PopoverPositioner.WorkAreaFor(default).Height;
+        var (w, h) = LayOut(workHeight > 0 ? workHeight : int.MaxValue, measureContext: null);
         return Graphics.ControlRasterizer.Render(
             w,
             h,
@@ -1080,6 +1144,26 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
 
     internal bool HandleNavigationCharForTest(char c) => HandleNavChar(c);
 
+    /// <summary>Size the popup as <c>Show</c> does, for a work area <paramref name="maxHeight"/> logical pixels tall.</summary>
+    internal (int Width, int Height) LayOutForTest(int maxHeight) => LayOut(maxHeight, measureContext: null);
+
+    internal int ScrollOffsetForTest => _scrollOffset;
+
+    internal int MaxScrollForTest => MaxScroll;
+
+    internal void ScrollToForTest(int offset) => SetScrollOffset(offset);
+
+    internal int IndexFromYForTest(int y) => IndexFromY(y);
+
+    internal int ItemYFromIndexForTest(int index) => ItemYFromIndex(index);
+
+    internal RECT SubmenuAnchorForTest(RECT popupRect, int parentIndex) => SubmenuAnchor(popupRect, parentIndex);
+
+    internal Layout.Rectangle ScrollbarTrackForTest => ScrollbarTrack;
+
+    internal Layout.Rectangle ThumbRectForTest =>
+        _scrollbar.ThumbRect(ScrollbarTrack, _scrollOffset, Rows.TotalHeight, ViewportHeight);
+
     private void OpenSubPopup(int parentIndex)
     {
         CancelSubmenuDwell();
@@ -1094,21 +1178,33 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
             return;
 
         NativeMethods.GetWindowRect(Handle, out var popupRect);
-        int itemY = DpiUtil.ToPhysical(ItemYFromIndex(parentIndex), _dpiScale);
 
         // Anchor to the parent item's screen rect so the submenu opens to its right, flipping to the left
         // (and clamping vertically) when it would otherwise overflow the screen edge.
-        var anchor = new RECT
+        _subPopup.Show(SubmenuAnchor(popupRect, parentIndex), PopoverPlacement.RightStart);
+    }
+
+    /// <summary>The parent row's edge on screen, through the scroll offset, for a submenu to open beside.</summary>
+    private RECT SubmenuAnchor(RECT popupRect, int parentIndex)
+    {
+        int itemY = DpiUtil.ToPhysical(ItemYFromIndex(parentIndex), _dpiScale);
+        return new RECT
         {
             Left = popupRect.Left,
             Top = popupRect.Top + itemY,
             Right = popupRect.Right,
             Bottom = popupRect.Top + itemY,
         };
-        _subPopup.Show(anchor, PopoverPlacement.RightStart);
     }
 
-    private int IndexFromY(int y) => MenuRendering.IndexFromY(_items, y, startY: 1);
+    /// <summary>The item under local <paramref name="y"/>, through the scroll offset: -1 over a separator, a border, or below the rows.</summary>
+    private int IndexFromY(int y)
+    {
+        if (y < 1 || (_popupHeight > 0 && y >= _popupHeight - 1))
+            return -1;
+        return Rows.IndexAt(y - 1 + _scrollOffset);
+    }
 
-    private int ItemYFromIndex(int index) => MenuRendering.ItemTop(_items, index, startY: 1);
+    /// <summary>Local top of row <paramref name="index"/>: less than 1 once it has scrolled up out of view.</summary>
+    private int ItemYFromIndex(int index) => 1 + Rows.Top(index) - _scrollOffset;
 }
