@@ -466,7 +466,8 @@ Branching writes return `GitOperationResult` too: `GitBranching` (checkout, bran
 cherry-pick, revert, reset, and `ContinueAsync`/`SkipAsync`/`AbortAsync` for the operation `OperationStateReader`
 reports) and `GitStash`; `DeleteBranchAsync` and `GitStash.DropAsync` also return the commit they removed, so the
 host can offer to restore it. `GitReflog.ReadAsync` lists entries newest first with both values (from the log file;
-through `reflog show` for reftable).
+through `reflog show` for reftable, where `PreviousSha` is the next older retained entry's `Sha` and zeros mean the
+oldest retained entry, which can differ from git's stored old value after an expiry or a delete).
 
 ### Proxy Service
 
