@@ -26,8 +26,8 @@ public class ModalDialogTests
     public void TitlePainter_ReservesTheSameSlotAsATitleIcon()
     {
         var bounds = new Rectangle(0, 0, 1200, 900);
-        var withIcon = new ModalDialog { Title = "Ship", TitleIcon = IconKind.Rocket };
-        var withPainter = new ModalDialog { Title = "Ship", TitlePainter = (_, _, _, _, _) => { } };
+        using var withIcon = new ModalDialog { Title = "Ship", TitleIcon = IconKind.Rocket };
+        using var withPainter = new ModalDialog { Title = "Ship", TitlePainter = (_, _, _, _, _) => { } };
 
         Assert.Equal(withIcon.CardRectForTests(bounds).Width, withPainter.CardRectForTests(bounds).Width);
     }
@@ -37,8 +37,8 @@ public class ModalDialogTests
     {
         var bounds = new Rectangle(0, 0, 1200, 900);
         // Long enough on both sides to clear the MinCardW floor, or the clamp hides the difference.
-        var bare = new ModalDialog { Title = "Ship configuration" };
-        var named = new ModalDialog { Title = "Ship configuration", Subtitle = "PlayerFleetAlphaEscortWing" };
+        using var bare = new ModalDialog { Title = "Ship configuration" };
+        using var named = new ModalDialog { Title = "Ship configuration", Subtitle = "PlayerFleetAlphaEscortWing" };
 
         Assert.True(
             named.CardRectForTests(bounds).Width > bare.CardRectForTests(bounds).Width,
@@ -73,7 +73,7 @@ public class ModalDialogTests
     {
         // MS-30: the × is a REAL child control now — hover state lives on it, and its box style
         // paints the same SubtleHoverFill chip at RadiusSm the hand-painted version used.
-        var dialog = new ModalDialog { Title = "", BackdropBlur = 0 };
+        using var dialog = new ModalDialog { Title = "", BackdropBlur = 0 };
         dialog.IsVisualNode = true;
         dialog.ArrangeOverride(new Rectangle(0, 0, 800, 600));
         dialog.IsOpen = true; // no FrameScheduler -> snaps to shown
@@ -90,7 +90,7 @@ public class ModalDialogTests
     {
         // MS-30 (modals.md): the close X is individually focusable with the §6 ring; Enter/Space
         // dismiss even when Dismissible=false — it's an explicit affordance.
-        var dialog = new ModalDialog { Dismissible = false };
+        using var dialog = new ModalDialog { Dismissible = false };
         dialog.IsVisualNode = true;
         dialog.ArrangeOverride(new Rectangle(0, 0, 800, 600));
         dialog.IsOpen = true;
@@ -119,7 +119,7 @@ public class ModalDialogTests
     [InlineData(SemanticVariant.Info)]
     public void CardBorder_IsAlwaysTokensBorder_RegardlessOfVariant(SemanticVariant variant)
     {
-        var dialog = new ModalDialog { Variant = variant };
+        using var dialog = new ModalDialog { Variant = variant };
         var t = ThemeManager.Current;
         Assert.Equal(t.Border, ModalDialog.CardBorderColorForTests);
     }
@@ -133,7 +133,7 @@ public class ModalDialogTests
     [InlineData(SemanticVariant.Info)]
     public void TitleTextColor_IsAlwaysForeground_RegardlessOfVariant(SemanticVariant variant)
     {
-        var dialog = new ModalDialog { Variant = variant };
+        using var dialog = new ModalDialog { Variant = variant };
         var t = ThemeManager.Current;
         Assert.Equal(t.Foreground, ModalDialog.TitleTextColorForTests);
     }
@@ -141,7 +141,7 @@ public class ModalDialogTests
     [Fact]
     public void TitleIconColor_TracksVariantAccent()
     {
-        var dialog = new ModalDialog { Variant = SemanticVariant.Destructive };
+        using var dialog = new ModalDialog { Variant = SemanticVariant.Destructive };
         var t = ThemeManager.Current;
         Assert.Equal(t.Destructive.Base, dialog.TitleIconColorForTests);
     }
@@ -149,7 +149,7 @@ public class ModalDialogTests
     [Fact]
     public void TitleIconColor_DefaultVariant_FallsBackToNeutralBorder()
     {
-        var dialog = new ModalDialog { Variant = SemanticVariant.Default };
+        using var dialog = new ModalDialog { Variant = SemanticVariant.Default };
         var t = ThemeManager.Current;
         Assert.Equal(t.Border, dialog.TitleIconColorForTests);
     }
@@ -166,7 +166,7 @@ public class ModalDialogTests
     [Fact]
     public void FrameTick_OpeningMidFlight_SettlesOneTickAfterAnimationsAreDisabled()
     {
-        var dialog = new ModalDialog { IsVisualNode = true };
+        using var dialog = new ModalDialog { IsVisualNode = true };
         dialog.OwnerWindow = WireWindow();
         dialog.ArrangeOverride(new Rectangle(0, 0, 800, 600));
 
@@ -224,7 +224,7 @@ public class ModalDialogTests
         // (header-only, no footer/content) — see CloseButton_Hover_...'s documented math. A value
         // that "would be true anyway" from that default would be a tautological pin; 250 is neither
         // the default (56) nor MaxCardH (600), so only an actually-wired CardHeight produces it.
-        var dialog = new ModalDialog
+        using var dialog = new ModalDialog
         {
             Title = "",
             BackdropBlur = 0,
@@ -241,7 +241,7 @@ public class ModalDialogTests
         // 5000. Bypass-like-CardWidth's old behaviour would paint a 5000-tall card inside a
         // 200-tall window; the controller ruling says that is a bug, so the card must clamp to
         // bounds.Height - Margin*2 (here Max(200-80, headerH+Pad) = 120).
-        var dialog = new ModalDialog
+        using var dialog = new ModalDialog
         {
             Title = "",
             BackdropBlur = 0,
@@ -263,7 +263,7 @@ public class ModalDialogTests
         // 300x200 owner cannot tell "clamped to the window" apart from "CardWidth ignored", since
         // both the windowMaxW path and the null-CardWidth path bottom out at the same MinCardW
         // floor there — see the MinCardW-floor case below.)
-        var dialog = new ModalDialog
+        using var dialog = new ModalDialog
         {
             Title = "",
             BackdropBlur = 0,
@@ -278,7 +278,7 @@ public class ModalDialogTests
     {
         // A 300x200 owner is narrower than MinCardW + Margin*2, so the retro-clamp bottoms out
         // at the MinCardW floor itself: Max(300 - Margin*2, MinCardW) = 280.
-        var dialog = new ModalDialog
+        using var dialog = new ModalDialog
         {
             Title = "",
             BackdropBlur = 0,
@@ -296,7 +296,7 @@ public class ModalDialogTests
         // footer-less and so never exercises this branch. bounds.Height=100, Margin*2=80 =>
         // windowMaxH = Max(20, 76) = 76; maxH = Min(200, 76) = 76; the real floor is
         // Max(76, headerH + FooterH) = Max(76, 116) = 116, taller than the window's own clamp.
-        var dialog = new ModalDialog
+        using var dialog = new ModalDialog
         {
             Title = "",
             BackdropBlur = 0,
