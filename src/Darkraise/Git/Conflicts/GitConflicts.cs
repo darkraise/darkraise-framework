@@ -90,6 +90,73 @@ public static class GitConflicts
         return new ConflictDocument(path, regions, ConflictDocumentBuilder.DetectLineEnding(sample));
     }
 
+    // Writes the resolved content to the work tree as given (the host joins lines with the document's LineEnding)
+    // and stages it, which ends the conflict for that path.
+    public static async Task<GitOperationResult> ResolveAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        string path,
+        byte[] content,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(runner);
+        ArgumentNullException.ThrowIfNull(layout);
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        ArgumentNullException.ThrowIfNull(content);
+        var workTree = layout.WorkTree ?? throw new InvalidOperationException("A bare repository has no work tree.");
+
+        var file = Path.Combine(workTree, path);
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        await File.WriteAllBytesAsync(file, content, cancellationToken).ConfigureAwait(false);
+        return await RunWithPathAsync(runner, layout, ["add"], path, cancellationToken).ConfigureAwait(false);
+    }
+
+    // Keeps one side's version: checkout --ours/--theirs, then add. When that side deleted the file, the
+    // resolution is the deletion (git rm), since git has no version to check out.
+    public static async Task<GitOperationResult> TakeSideAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        string path,
+        bool ours,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(runner);
+        ArgumentNullException.ThrowIfNull(layout);
+        ArgumentException.ThrowIfNullOrEmpty(path);
+
+        var stages = await ReadIndexStagesAsync(runner, layout, path, cancellationToken).ConfigureAwait(false);
+        if (stages.Count == 0)
+            throw new InvalidOperationException($"'{path}' is not conflicted.");
+        if (!stages.ContainsKey(ours ? 2 : 3))
+            return await RunWithPathAsync(runner, layout, ["rm", "-q"], path, cancellationToken).ConfigureAwait(false);
+
+        var checkout = await RunWithPathAsync(runner, layout, ["checkout", ours ? "--ours" : "--theirs"], path, cancellationToken)
+            .ConfigureAwait(false);
+        if (!checkout.Success)
+            return checkout;
+        return await RunWithPathAsync(runner, layout, ["add"], path, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<GitOperationResult> RunWithPathAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        string[] command,
+        string path,
+        CancellationToken cancellationToken
+    )
+    {
+        var (pathspec, input) = PathspecArguments.Build([path]);
+        var run = await runner
+            .RunAsync(
+                new GitInvocation(layout.CommandDirectory, [.. command, .. pathspec]) { IsRead = false, StandardInput = input },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+        return GitOperationResult.From(run);
+    }
+
     // ls-files -u prints "<mode> <sha> <stage>\t<path>" per stage; a literal pathspec still matches files below a
     // directory of that name, so only the exact path counts.
     private static async Task<Dictionary<int, string>> ReadIndexStagesAsync(
