@@ -118,7 +118,7 @@ public static class ColorFinder
     /// Returns true if the packed 0xAARRGGBB pixel value matches the target color
     /// within the per-channel tolerance.
     /// </summary>
-    static bool PixelMatches(uint argbPixel, PixelColor target, int tolerance)
+    internal static bool PixelMatches(uint argbPixel, PixelColor target, int tolerance)
     {
         var r = (byte)(argbPixel >> 16);
         var g = (byte)(argbPixel >> 8);

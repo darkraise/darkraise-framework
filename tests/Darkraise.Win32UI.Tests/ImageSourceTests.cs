@@ -48,6 +48,28 @@ public class ImageSourceTests
         return (shadow[o], shadow[o + 1], shadow[o + 2], shadow[o + 3]);
     }
 
+    [Fact]
+    public void CopyPixels_returns_an_independent_copy_of_the_decoded_bgra()
+    {
+        using var source = ImageSource.FromBytes(TwoTonePng())!;
+
+        var pixels = source.CopyPixels();
+        pixels[0] = 0;
+
+        Assert.Equal(source.Width * source.Height * 4, pixels.Length);
+        Assert.NotEqual(0, ShadowPixel(source, 0, 0).B);
+        Assert.Equal(ShadowPixel(source, 0, source.Height - 1), (pixels[^4], pixels[^3], pixels[^2], pixels[^1]));
+    }
+
+    [Fact]
+    public void CopyPixels_after_dispose_throws()
+    {
+        var source = ImageSource.FromBytes(TwoTonePng())!;
+        source.Dispose();
+
+        Assert.Throws<ObjectDisposedException>(() => source.CopyPixels());
+    }
+
     // ── CPU factory paths ───────────────────────────────────────────────────────────────────────
 
     [Fact]
