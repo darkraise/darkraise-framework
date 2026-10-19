@@ -249,4 +249,137 @@ public class MenuPopupScrollTests
 
         Assert.Equal(0, popup.ScrollOffsetForTest);
     }
+
+    // ── Wheel ──
+
+    /// <summary>A WM_MOUSEWHEEL wParam: the delta in the high word, the key state in the low word.</summary>
+    private static nint WheelParam(int delta, int keys = 0) => unchecked((nint)((delta << 16) | (keys & 0xFFFF)));
+
+    [Fact]
+    public void TheWheelScrollsThreeRowsADetent_AndStopsAtTheEnds()
+    {
+        var popup = Tall(100);
+
+        popup.RouteWheel(-120, horizontal: false, 0, 0);
+        Assert.Equal(3 * RowH, popup.ScrollOffsetForTest);
+
+        popup.RouteWheel(240, horizontal: false, 0, 0);
+        Assert.Equal(0, popup.ScrollOffsetForTest);
+
+        for (int i = 0; i < 100; i++)
+            popup.RouteWheel(-120, horizontal: false, 0, 0);
+        Assert.Equal(popup.MaxScrollForTest, popup.ScrollOffsetForTest);
+    }
+
+    [Fact]
+    public void ASubDetentWheelStillScrolls()
+    {
+        var popup = Tall(100);
+
+        popup.RouteWheel(-30, horizontal: false, 0, 0);
+
+        Assert.Equal((int)(30 / 120.0 * RowH * 3), popup.ScrollOffsetForTest);
+    }
+
+    [Fact]
+    public void AHorizontalWheelIsIgnored()
+    {
+        var popup = Tall(100);
+
+        popup.RouteWheel(-120, horizontal: true, 0, 0);
+
+        Assert.Equal(0, popup.ScrollOffsetForTest);
+    }
+
+    [Fact]
+    public void TheWheelBesideTheChain_ScrollsTheDeepestOpenPopup()
+    {
+        var root = Tall(100);
+        var sub = Tall(100);
+        root.AttachSubmenuForTest(sub);
+
+        root.RouteWheel(-120, horizontal: false, 0, 0);
+
+        Assert.Equal(0, root.ScrollOffsetForTest);
+        Assert.Equal(3 * RowH, sub.ScrollOffsetForTest);
+    }
+
+    [Fact]
+    public void TheMenusOwnWheelMessage_ScrollsIt_AndASubmenusGoesThroughTheRoot()
+    {
+        var root = Tall(100);
+        root.HandleMessage(NativeConstants.WM_MOUSEWHEEL, WheelParam(-120), IntPtr.Zero);
+        Assert.Equal(3 * RowH, root.ScrollOffsetForTest);
+
+        var sub = Tall(100);
+        root.AttachSubmenuForTest(sub);
+        sub.HandleMessage(NativeConstants.WM_MOUSEWHEEL, WheelParam(-120), IntPtr.Zero);
+        Assert.Equal(3 * RowH, sub.ScrollOffsetForTest);
+        Assert.Equal(3 * RowH, root.ScrollOffsetForTest); // unchanged: the deepest popup took it
+    }
+
+    [Fact]
+    public void ShiftWheelOnTheMenu_IsHorizontal_AndIgnored()
+    {
+        var popup = Tall(100);
+
+        popup.HandleMessage(NativeConstants.WM_MOUSEWHEEL, WheelParam(-120, NativeConstants.MK_SHIFT), IntPtr.Zero);
+
+        Assert.Equal(0, popup.ScrollOffsetForTest);
+    }
+
+    [Fact]
+    public void TheOwnerWindowHandsTheWheelToAnOpenMenu_AndRoutesNothingItself()
+    {
+        var window = new Window { Width = 800, Height = 600 };
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+        int routed = 0;
+        window.WheelRouted += (_, _, _) => routed++;
+        var popup = new MenuPopup(Items(100), onDismiss: null) { OwnerWindow = window };
+        popup.LayOutForTest(400);
+        popup.RunShowSequenceForTest(); // registers the chain on the window's overlay stack
+        Assert.True(router.TopmostOverlayIsMenu); // precondition
+
+        window.HandleMessage(NativeConstants.WM_MOUSEWHEEL, WheelParam(-120), IntPtr.Zero);
+
+        Assert.Equal(3 * RowH, popup.ScrollOffsetForTest);
+        Assert.Equal(0, routed);
+        popup.CloseAll();
+    }
+
+    [Fact]
+    public void APopoverHandsTheWheelToAMenuOpenedOverIt()
+    {
+        var window = new Window { Width = 800, Height = 600 };
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+        var trigger = new Button();
+        trigger.OwnerWindow = window;
+        trigger.IsVisualNode = true;
+        var popover = new Popover { Target = trigger };
+        popover.MarkOpenForTest(); // the popover is on the window's overlay stack
+        var menu = new MenuPopup(Items(100), onDismiss: null) { OwnerWindow = window };
+        menu.LayOutForTest(400);
+        menu.RunShowSequenceForTest(); // the menu opened over it is now the topmost overlay
+        Assert.True(router.TopmostOverlayIsMenu); // precondition
+
+        popover.RouteMouseWheelForTest(NativeConstants.WM_MOUSEWHEEL, WheelParam(-120), IntPtr.Zero);
+
+        Assert.Equal(3 * RowH, menu.ScrollOffsetForTest);
+        menu.CloseAll();
+    }
+
+    [Fact]
+    public void WithNoMenuOpen_TheOwnerWindowRoutesTheWheelAsBefore()
+    {
+        var window = new Window { Width = 800, Height = 600 };
+        window.SetInputRouterForTest(new InputRouter(window));
+        int routed = 0;
+        window.WheelRouted += (_, _, _) => routed++;
+
+        window.HandleMessage(NativeConstants.WM_MOUSEWHEEL, WheelParam(-120), IntPtr.Zero);
+
+        Assert.Equal(1, routed);
+    }
 }
