@@ -78,6 +78,12 @@ internal sealed partial class CaptureHarness
                 : 240;
     }
 
+    /// <summary>
+    /// True once the harness has started. A page reads it while it is built, for a setting only a capture needs, such
+    /// as the image editor's kept frame copy.
+    /// </summary>
+    internal static bool IsActive { get; private set; }
+
     /// <summary>Start the harness if DRUI_CAPTURE_DIR is set. Returns true if capture mode is active.</summary>
     public static bool TryStart(Window window, ShellViewModel shell)
     {
@@ -86,6 +92,7 @@ internal sealed partial class CaptureHarness
             return false;
 
         Directory.CreateDirectory(dir);
+        IsActive = true;
         // From here on only Capture moves an animation, so two runs capture the same frame of it.
         AnimationClock.Pin();
         var harness = new CaptureHarness(window, shell, dir);
@@ -146,21 +153,28 @@ internal sealed partial class CaptureHarness
                 var label = _shell.Pages[page].Label;
                 var stem = $"{presetName}_{modeName}_{page:D3}_{Sanitize(label)}";
                 var prefix = $"{presetName}\t{modeName}\t{page:D3}";
-                if (FindStates(_window) is { } states)
-                {
-                    RunState(
-                        states,
-                        SelectStates(states.States),
-                        0,
-                        stem,
-                        prefix,
-                        label,
-                        () => RunCell(presetIdx, modeIdx, pageIdx + 1)
-                    );
-                    return;
-                }
-                Capture(stem, prefix, label);
-                RunCell(presetIdx, modeIdx, pageIdx + 1);
+                WhenReady(
+                    prefix,
+                    label,
+                    () =>
+                    {
+                        if (FindPart<ICaptureStates>(_window) is { } states)
+                        {
+                            RunState(
+                                states,
+                                SelectStates(states.States),
+                                0,
+                                stem,
+                                prefix,
+                                label,
+                                () => RunCell(presetIdx, modeIdx, pageIdx + 1)
+                            );
+                            return;
+                        }
+                        Capture(stem, prefix, label);
+                        RunCell(presetIdx, modeIdx, pageIdx + 1);
+                    }
+                );
             }
         );
     }
@@ -252,15 +266,47 @@ internal sealed partial class CaptureHarness
     private string[] SelectStates(IReadOnlyList<string> all) =>
         _states.Length == 0 ? [.. all] : [.. all.Where(s => _states.Contains(s, StringComparer.OrdinalIgnoreCase))];
 
-    private static ICaptureStates? FindStates(Control control)
+    private static T? FindPart<T>(Control control)
+        where T : class
     {
-        if (control is ICaptureStates states)
-            return states;
+        if (control is T part)
+            return part;
         if (control is ContainerControl container)
             foreach (var child in container.Children)
-                if (FindStates(child) is { } found)
+                if (FindPart<T>(child) is { } found)
                     return found;
         return null;
+    }
+
+    // A page that says when its picture has arrived is waited for, then given its settle time again for what follows
+    // the first picture (an editor's fitted frame lands just after its first one). A page that fails or never gets
+    // there is recorded as an error and captured as it is, so the walk moves on.
+    private void WhenReady(string prefix, string label, Action next)
+    {
+        if (FindPart<ICaptureReady>(_window) is not { } ready)
+        {
+            next();
+            return;
+        }
+        Task waiting;
+        try
+        {
+            waiting = ready.WhenReadyAsync().WaitAsync(StateTimeout);
+        }
+        catch (Exception ex)
+        {
+            waiting = Task.FromException(ex);
+        }
+        waiting.ContinueWith(
+            t =>
+                MessageLoop.BeginInvoke(() =>
+                {
+                    if (t.Exception is { } failure)
+                        _manifest.AppendLine($"{prefix}\t{label} [ready]\tERROR: {failure.GetBaseException().Message}");
+                    ScheduleAfter(_settleMs, next);
+                }),
+            TaskScheduler.Default
+        );
     }
 
     private void Finish()

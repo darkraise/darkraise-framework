@@ -36,7 +36,7 @@ internal static partial class ImageEditorSurfacesDemo
                 )
         );
 
-    private sealed partial class SurfacesFrame : LPC.StackPanel, ICaptureStates
+    private sealed partial class SurfacesFrame : LPC.StackPanel, ICaptureStates, ICaptureReady
     {
         private const int ViewHeight = 760;
         private const string DevelopPanel = "panel-Develop";
@@ -163,6 +163,9 @@ internal static partial class ImageEditorSurfacesDemo
         }
 
         public IReadOnlyList<string> States { get; }
+
+        // The capture harness waits for the editor's picture before it enters the first state.
+        public Task WhenReadyAsync() => _run.WhenShownAsync();
 
         public Task EnterAsync(string state) => EnterAsync(state, placeCursor: true);
 

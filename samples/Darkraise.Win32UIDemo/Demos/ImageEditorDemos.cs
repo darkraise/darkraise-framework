@@ -216,7 +216,7 @@ internal static class ImageEditorDemos
     /// One page's editor: the flag checkboxes, the editor's menus and its view. Changing a checkbox disposes the
     /// workspace and session and builds new ones with the chosen flags; leaving the page disposes them.
     /// </summary>
-    private sealed class EditorFrame : LPC.StackPanel
+    private sealed class EditorFrame : LPC.StackPanel, ICaptureReady
     {
         // Tall enough for EditorFeatures.All's full rail and its colour chips, as the Surfaces page's editor is.
         private const int ViewHeight = 760;
@@ -308,6 +308,9 @@ internal static class ImageEditorDemos
             _ = ReportOpenFailureAsync(run);
         }
 
+        // The capture harness waits for the running editor's picture before it captures the page.
+        public Task WhenReadyAsync() => _running?.WhenShownAsync() ?? Task.CompletedTask;
+
         private void Stop()
         {
             if (_running is not { } running)
@@ -386,6 +389,9 @@ internal static class ImageEditorDemos
             );
             Documents = new DocumentRegistry();
             Workspace = new ImageEditorWorkspace(Session, Documents);
+            // An offscreen capture cannot draw the canvas's GPU bitmap, so under the capture harness the canvas keeps a
+            // copy of the shown frame for it (ECO-8).
+            Workspace.KeepPresentedFrameCopy = CaptureHarness.IsActive;
             var workspace = Workspace;
 
             string? ShortcutText(CommandId command)
@@ -425,6 +431,19 @@ internal static class ImageEditorDemos
 
         /// <summary>Completes once the sample picture is the active document; cancelled if this run is disposed first.</summary>
         public Task Opened { get; }
+
+        /// <summary>
+        /// Completes once the sample picture is open and, when the canvas keeps a frame copy, once that copy exists, so
+        /// a capture shows the picture. Throws when no copy arrives within ten seconds.
+        /// </summary>
+        public async Task WhenShownAsync()
+        {
+            await Opened;
+            for (int i = 0; i < 200 && Workspace.KeepPresentedFrameCopy && !Workspace.HasPresentedFrameCopy; i++)
+                await Task.Delay(50);
+            if (Workspace.KeepPresentedFrameCopy && !Workspace.HasPresentedFrameCopy)
+                throw new InvalidOperationException("The sample picture never reached the canvas.");
+        }
 
         // Started on the UI thread, whose synchronization context brings each continuation back to it.
         private async Task OpenSampleAsync()
