@@ -174,7 +174,7 @@ public class Collapsible : Panel, IFrameTickable
                 return;
             if (_headerSummaryContent is { } old)
             {
-                Remove(old);
+                Detach(old);
                 old.IsHitTestTransparent = _summaryWasHitTestTransparent;
                 old.IsHitTestVisible = _summaryWasHitTestVisible;
                 old.Visible = _summaryWasVisible;

@@ -222,6 +222,8 @@ public class CollapsibleSummaryTests
         Assert.False(first.IsHitTestVisible);
 
         pane.HeaderSummaryContent = keptOff;
+        Assert.False(first.IsDisposed);
+        Assert.Null(first.Parent);
         Assert.True(first.Visible);
         Assert.True(first.IsHitTestVisible);
         Assert.False(first.IsHitTestTransparent);
@@ -230,6 +232,7 @@ public class CollapsibleSummaryTests
         Assert.True(keptOff.Visible); // shown while collapsed
 
         pane.HeaderSummaryContent = null;
+        Assert.False(keptOff.IsDisposed);
         Assert.False(keptOff.Visible);
         Assert.False(keptOff.IsHitTestVisible);
         Assert.False(keptOff.IsHitTestTransparent);
