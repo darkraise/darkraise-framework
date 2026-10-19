@@ -295,6 +295,15 @@ public sealed class PngChunkReaderTests
     }
 
     [Fact]
+    public void Read_AnIccChunkWithAWrongChecksumOverIntactData_IsNoProfile()
+    {
+        byte[] stream = PngFixture.Zlib(Noise(4000, 42));
+        stream[^1] ^= 0xFF;
+
+        Assert.Null(PngChunkReader.Read(Rgba(PngFixture.Chunk("iCCP", [(byte)'n', 0, 0, .. stream]), Idat())).IccProfile);
+    }
+
+    [Fact]
     public void Read_AnXmpChunkCutShort_IsNoPacket()
     {
         byte[] stream = PngFixture.Zlib(Noise(4000, 7));
