@@ -246,6 +246,27 @@ public class NodeGraphWaypointTests
     }
 
     [Fact]
+    public void LosingCaptureMidWaypointDragPutsTheWaypointBack()
+    {
+        var (graph, edge) = SelectedStraightEdge();
+        edge.Waypoints.Add(new GraphPoint(200f, 60f));
+        int raised = 0;
+        graph.EdgeWaypointsChanged += (_, _) => raised++;
+
+        graph.OnMouseDownForTests(MouseButton.Left, 200, 60);
+        graph.OnMouseMoveForTests(250, 90);
+        Assert.Equal(NodeGraph.InteractionMode.DraggingWaypoint, graph.CurrentModeForTests);
+
+        graph.OnMouseCaptureLost();
+
+        var wp = Assert.Single(edge.Waypoints);
+        Assert.Equal(200f, wp.X, 1);
+        Assert.Equal(60f, wp.Y, 1);
+        Assert.Equal(0, raised);
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+    }
+
+    [Fact]
     public void DeletingTheEdgeMidDragCancelsTheGesture()
     {
         var (graph, edge) = SelectedStraightEdge();
