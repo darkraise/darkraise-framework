@@ -625,6 +625,19 @@ public sealed class TypeToolControllerTests
     }
 
     [Fact]
+    public void ARefusalIsRecognisedByItsType_WhateverItsWording()
+    {
+        var h = New();
+        h.Port.RefuseNewWith = "Kein Textmodul installiert.";
+
+        h.Tool.PointerDown(At(80, 90));
+        h.Tool.PointerUp(At(80, 90));
+
+        Assert.Null(h.Tool.LiveSession);
+        Assert.Equal("Kein Textmodul installiert.", Assert.Single(h.Reports));
+    }
+
+    [Fact]
     public void ADoubleClickOnBareCanvas_StartsNothing()
     {
         var h = New(); // nothing under the point at all

@@ -65,7 +65,7 @@ public sealed class DocumentTextPort : IDocumentTextPort
         }
         // An engine with no text backend refuses every session (EngineOptions.Text is null); any other
         // NotSupportedException is an engine fault and still propagates.
-        catch (NotSupportedException ex) when (ex.Message.Contains("EngineOptions.Text", StringComparison.Ordinal))
+        catch (TextBackendUnavailableException ex)
         {
             return TextEditStart.Refused(ex.Message);
         }
