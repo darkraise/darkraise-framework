@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.Intrinsics.X86;
 using Darkraise.Imaging.Testing;
 
 namespace Darkraise.Imaging.Tests.Verification;
@@ -13,6 +14,11 @@ public sealed class HardwareFingerprintTests
 
         Assert.True(current.RamBytes > 0, current.Describe());
         Assert.NotEmpty(current.CpuBrand);
+        // "unknown" is the brand only where no x86 CPUID exists to read one, so on x86 it would mean the read failed.
+        if (X86Base.IsSupported)
+            Assert.NotEqual("unknown", current.CpuBrand);
+        else
+            Assert.Equal("unknown", current.CpuBrand);
     }
 
     [Fact]
