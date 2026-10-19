@@ -10,7 +10,8 @@ public enum EditorRequestKind
 public sealed record EditorRequest(string OperationId, string FilePath, EditorRequestKind Kind);
 
 // The host's editor UI. Edit the file at FilePath in place, then return true to let git go on, or false to cancel,
-// which makes git abort the command. Honour the token: it is cancelled on timeout and when the server closes.
+// which makes git abort the command. Honour the token: it is cancelled on timeout, when the server closes, and when
+// the helper goes away because the git run was cancelled.
 public interface IGitEditor
 {
     Task<bool> EditAsync(EditorRequest request, CancellationToken cancellationToken);

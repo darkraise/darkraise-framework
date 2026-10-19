@@ -186,6 +186,8 @@ public sealed class EditorServer : IAsyncDisposable
                 var operationId = await AskpassProtocol.ReadStringAsync(server, timeout.Token).ConfigureAwait(false);
                 var filePath = await AskpassProtocol.ReadStringAsync(server, timeout.Token).ConfigureAwait(false);
 
+                using var stopWatching = new CancellationTokenSource();
+                var watcher = CancelOnDisconnectAsync(server, timeout, stopWatching.Token);
                 bool accepted;
                 try
                 {
@@ -195,9 +197,11 @@ public sealed class EditorServer : IAsyncDisposable
                 }
                 catch (Exception)
                 {
-                    // Timeout, shutdown or a failing editor all mean git is told to abort.
+                    // Timeout, shutdown, a helper that went away or a failing editor all mean git is told to abort.
                     accepted = false;
                 }
+                await stopWatching.CancelAsync().ConfigureAwait(false);
+                await watcher.ConfigureAwait(false);
 
                 using var write = new CancellationTokenSource(ResponseWriteTimeout);
                 await server
@@ -210,5 +214,26 @@ public sealed class EditorServer : IAsyncDisposable
                 // A helper that went away or sent a malformed request; the server keeps serving others.
             }
         }
+    }
+
+    // The helper sends nothing after its request, so this read ends only when the helper goes away: cancelling the
+    // git run kills its process tree, helper included. The edit is then cancelled, so the host's editor closes
+    // instead of staying open for an operation that no longer exists.
+    private static async Task CancelOnDisconnectAsync(Stream server, CancellationTokenSource edit, CancellationToken stop)
+    {
+        try
+        {
+            await server.ReadAsync(new byte[1], stop).ConfigureAwait(false);
+        }
+        catch (Exception) when (stop.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception)
+        {
+            // A broken pipe is a helper that went away too.
+        }
+        if (!stop.IsCancellationRequested)
+            await edit.CancelAsync().ConfigureAwait(false);
     }
 }
