@@ -58,6 +58,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
     private int _popupHeight; // logical; 0 until LayOut runs, so a popup that was never sized never scrolls
     private int _scrollOffset;
     private readonly ScrollbarPainter _scrollbar = new();
+    private MenuPopup? _scrollbarPress; // root only: the popup whose strip the held left button pressed
 
     private MenuRowLayout Rows => _rows ??= new MenuRowLayout(_items, Tokens.ControlHeight, MenuRendering.SeparatorHeight);
 
@@ -363,6 +364,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
     {
         if (_parent is null)
         {
+            _scrollbarPress = null;
             // Bookkeeping first, capture last: the capture move below re-enters this window's
             // WM_CAPTURECHANGED synchronously and must find a fully unregistered popup.
             OwnerWindow?.InputRouter?.PopOverlay(this);
@@ -606,12 +608,20 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
             case NativeConstants.WM_MOUSEMOVE:
                 if (_parent is null)
                 {
-                    RouteMove();
+                    if (!RootDragScrollbar())
+                        RouteMove();
                     return IntPtr.Zero;
                 }
                 break;
 
             case NativeConstants.WM_LBUTTONDOWN:
+                if (_parent is null)
+                {
+                    RootLeftDown(HitPopupAtCursor());
+                    return IntPtr.Zero;
+                }
+                break;
+
             case NativeConstants.WM_RBUTTONDOWN:
                 if (_parent is null)
                 {
@@ -624,7 +634,8 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
             case NativeConstants.WM_LBUTTONUP:
                 if (_parent is null)
                 {
-                    RouteClick();
+                    if (!RootLeftUpEndsScrollbarPress())
+                        RouteClick();
                     return IntPtr.Zero;
                 }
                 break;
@@ -757,13 +768,28 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
     private void RouteMove()
     {
         var hit = HitPopupAtCursor();
+        for (MenuPopup? p = this; p is not null; p = p._subPopup)
+        {
+            if (hit is not { } over || !ReferenceEquals(over.Popup, p))
+                p.ClearScrollbarHover();
+        }
+
         int cursorId = NativeConstants.IDC_ARROW;
         if (hit is { } h)
         {
-            int idx = h.Popup.IndexFromY(h.LocalY);
-            if (idx >= 0 && idx < h.Popup._items.Count && h.Popup._items[idx].IsEnabled && !h.Popup._items[idx].IsSeparator)
-                cursorId = NativeConstants.IDC_HAND;
-            h.Popup.UpdateHighlight(idx);
+            h.Popup.HoverScrollbar(h.LocalX, h.LocalY);
+            if (!h.Popup.IsOverScrollbar(h.LocalX, h.LocalY))
+            {
+                int idx = h.Popup.IndexFromY(h.LocalY);
+                if (
+                    idx >= 0
+                    && idx < h.Popup._items.Count
+                    && h.Popup._items[idx].IsEnabled
+                    && !h.Popup._items[idx].IsSeparator
+                )
+                    cursorId = NativeConstants.IDC_HAND;
+                h.Popup.UpdateHighlight(idx);
+            }
         }
         else
         {
@@ -807,6 +833,79 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
         return SetScrollOffset(_scrollOffset - amount);
     }
 
+    private bool IsOverScrollbar(int x, int y)
+    {
+        if (MaxScroll <= 0)
+            return false;
+        var track = ScrollbarTrack;
+        return x >= track.X && x < track.Right && y >= track.Y && y < track.Bottom;
+    }
+
+    private void HoverScrollbar(int x, int y)
+    {
+        bool changed = MaxScroll > 0 ? _scrollbar.UpdateHover(ScrollbarTrack, x, y) : _scrollbar.ClearHover();
+        if (changed)
+            Invalidate();
+    }
+
+    private void ClearScrollbarHover()
+    {
+        if (_scrollbar.ClearHover())
+            Invalidate();
+    }
+
+    /// <summary>A left press at local (x, y): on the strip a stepper steps and the thumb or track starts a drag, and
+    /// the press is consumed; elsewhere it is not.</summary>
+    private bool PressScrollbar(int x, int y)
+    {
+        if (!IsOverScrollbar(x, y))
+            return false;
+        if (_scrollbar.BeginDrag(ScrollbarTrack, x, y, _scrollOffset, Rows.TotalHeight, ViewportHeight) is int offset)
+            SetScrollOffset(offset);
+        Invalidate();
+        return true;
+    }
+
+    private void DragScrollbar(int x, int y) =>
+        SetScrollOffset(_scrollbar.DragTo(ScrollbarTrack, x, y, Rows.TotalHeight, ViewportHeight));
+
+    /// <summary>The root's left press, resolved to the popup under the pointer (null: outside every popup).</summary>
+    private void RootLeftDown((MenuPopup Popup, int LocalX, int LocalY)? hit)
+    {
+        if (hit is not { } h)
+        {
+            Dismiss(); // clicked outside every popup in the chain
+            return;
+        }
+        if (h.Popup.PressScrollbar(h.LocalX, h.LocalY))
+            _scrollbarPress = h.Popup;
+    }
+
+    /// <summary>While a thumb drag is held, the cursor drives it, wherever it is; false when no drag is held.</summary>
+    private bool RootDragScrollbar()
+    {
+        if (_scrollbarPress is not { } p || !p._scrollbar.IsDragging || p.Handle == IntPtr.Zero)
+            return false;
+        NativeMethods.GetCursorPos(out var pt);
+        NativeMethods.GetWindowRect(p.Handle, out var r);
+        p.DragScrollbar(DpiUtil.ToLogical(pt.X - r.Left, p._dpiScale), DpiUtil.ToLogical(pt.Y - r.Top, p._dpiScale));
+        return true;
+    }
+
+    /// <summary>The root's left release: true when it ends a scrollbar press, which activates no row.</summary>
+    private bool RootLeftUpEndsScrollbarPress()
+    {
+        if (_scrollbarPress is not { } p)
+            return false;
+        _scrollbarPress = null;
+        if (p._scrollbar.IsDragging)
+        {
+            p._scrollbar.EndDrag();
+            p.Invalidate();
+        }
+        return true;
+    }
+
     private static int LowWord(IntPtr value) => unchecked((short)(long)value);
 
     private static int HighWord(IntPtr value) => unchecked((short)((long)value >> 16));
@@ -840,6 +939,10 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
             Dismiss(); // released outside every popup
             return;
         }
+
+        // A press on the rows released over the scrollbar strip activates nothing.
+        if (h.Popup.IsOverScrollbar(h.LocalX, h.LocalY))
+            return;
 
         int index = h.Popup.IndexFromY(h.LocalY);
         if (index < 0 || index >= h.Popup._items.Count)
@@ -1229,6 +1332,21 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
 
     internal Layout.Rectangle ThumbRectForTest =>
         _scrollbar.ThumbRect(ScrollbarTrack, _scrollOffset, Rows.TotalHeight, ViewportHeight);
+
+    internal bool PressScrollbarForTest(int x, int y) => PressScrollbar(x, y);
+
+    internal void DragScrollbarForTest(int x, int y) => DragScrollbar(x, y);
+
+    internal void HoverScrollbarForTest(int x, int y) => HoverScrollbar(x, y);
+
+    internal bool IsScrollbarDraggingForTest => _scrollbar.IsDragging;
+
+    internal bool IsScrollbarHoveredForTest => _scrollbar.IsHovered;
+
+    /// <summary>The root's left press as <c>WM_LBUTTONDOWN</c> resolves it, with the hit given instead of read from the cursor.</summary>
+    internal void RootLeftDownForTest(MenuPopup? popup, int x, int y) => RootLeftDown(popup is null ? null : (popup, x, y));
+
+    internal bool RootLeftUpForTest() => RootLeftUpEndsScrollbarPress();
 
     private void OpenSubPopup(int parentIndex)
     {
