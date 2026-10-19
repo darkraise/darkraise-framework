@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using Darkraise.Win32UI.Automation.Capture;
 using Darkraise.Win32UI.Automation.Types;
 using Darkraise.Win32UI.Automation.Windows;
@@ -276,6 +277,46 @@ public sealed class ElementLookupTests : IDisposable
         _hang.Set();
         await Task.Delay(200, Token);
         Assert.Equal(before, Volatile.Read(ref posts));
+    }
+
+    [Fact]
+    public async Task AfterDispose_AHungLookup_DoesNotKeepTheSubscribersAlive()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var lookup = Lookup(
+            (window, point, _) =>
+            {
+                started.TrySetResult();
+                _hang.Wait(CancellationToken.None);
+                return Element(window, point);
+            }
+        );
+        var subscriber = Subscribe(lookup);
+        await _overlay.Run(() => lookup.Hover(WindowA, default));
+        await started.Task.WaitAsync(Five, Token);
+        await _overlay.Run(lookup.Dispose);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.False(subscriber.IsAlive);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static WeakReference Subscribe(ElementLookup lookup)
+    {
+        var subscriber = new Subscriber();
+        lookup.Found += subscriber.OnFound;
+        lookup.NotResponding += subscriber.OnNotResponding;
+        return new WeakReference(subscriber);
+    }
+
+    sealed class Subscriber
+    {
+        int _calls;
+
+        public void OnFound(PickedElement? element) => _calls++;
+
+        public void OnNotResponding() => _calls++;
     }
 
     [Fact]
