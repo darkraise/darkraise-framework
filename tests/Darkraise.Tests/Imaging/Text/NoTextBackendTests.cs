@@ -104,11 +104,15 @@ public sealed class NoTextBackendTests
             BackgroundFill.Color(OpaqueRedBgra),
             Ct
         );
-        var ex = Assert.Throws<NotSupportedException>(() =>
+        var ex = Assert.Throws<TextBackendUnavailableException>(() =>
             doc.BeginTextEdit(TextEditDescriptor.NewPointText(new PointD(4, 20), Ink().Style))
         );
         Assert.Equal("Text editing needs a text backend; set EngineOptions.Text.", ex.Message);
     }
+
+    [Fact]
+    public void TheRefusal_IsANotSupportedException_SoAHostCatchingThatStillCatchesIt() =>
+        Assert.True(typeof(NotSupportedException).IsAssignableFrom(typeof(TextBackendUnavailableException)));
 
     private static LayerCommon Common() =>
         new(new LayerId(99), "t", true, 1f, 1f, BlendMode.Normal, LayerLocks.None, false, null, LayerEffectStack.Empty, 0);
