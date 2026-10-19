@@ -38,8 +38,12 @@ public static class GitEnvironment
         // C.UTF-8 keeps git's messages in English while MSYS2 tools (ssh, gpg, hook shells) stay UTF-8 clean.
         environment["LC_ALL"] = "C.UTF-8";
         environment["GIT_TERMINAL_PROMPT"] = "0";
-        // The bridge is used only by a run that opted in; every other write keeps `true`, which accepts git's text.
-        var bridge = useEditor ? options.EditorExecutable : null;
+        // Both or neither, as for askpass: a helper started without the pipe variable does not know it is one and
+        // runs the whole host. Only a run that opted in uses the bridge; every other write keeps `true`.
+        var bridge =
+            useEditor && !string.IsNullOrEmpty(options.EditorExecutable) && !string.IsNullOrEmpty(options.EditorPipeName)
+                ? options.EditorExecutable
+                : null;
         var editor = bridge is null ? "true" : EditorCommand(bridge);
         environment["GIT_EDITOR"] = editor;
         environment["GIT_SEQUENCE_EDITOR"] = editor;
@@ -60,8 +64,8 @@ public static class GitEnvironment
             environment[AskpassPipeVariable] = options.AskpassPipeName;
         }
 
-        if (bridge is not null && options.EditorPipeName is { } editorPipe)
-            environment[EditorPipeVariable] = editorPipe;
+        if (bridge is not null)
+            environment[EditorPipeVariable] = options.EditorPipeName;
 
         if (options.Isolation is { } isolation)
         {
