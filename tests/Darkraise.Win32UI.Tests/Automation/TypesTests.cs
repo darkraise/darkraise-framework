@@ -208,4 +208,19 @@ public class CoordTests
         Coord c = 0.25;
         Assert.Equal(25, c.Resolve(0, 100));
     }
+
+    [Fact]
+    public void ToString_UnderAGermanCulture_WritesTheInvariantForms()
+    {
+        string fraction = "";
+        string reverse = "";
+        TestCulture.RunUnderGerman(() =>
+        {
+            fraction = Coord.Fraction(0.5).ToString();
+            reverse = Coord.Reverse(12).ToString();
+        });
+
+        Assert.Equal("0.50f", fraction);
+        Assert.Equal("-12", reverse);
+    }
 }
