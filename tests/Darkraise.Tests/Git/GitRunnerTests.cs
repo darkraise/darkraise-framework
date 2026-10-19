@@ -16,7 +16,7 @@ public sealed class GitRunnerTests : IDisposable
         File.WriteAllText(Path.Combine(home, ".gitconfig"), string.Empty);
         var git =
             GitExecutable.ResolveAsync().GetAwaiter().GetResult()
-            ?? throw new InvalidOperationException("git 2.40+ is required to run these tests.");
+            ?? throw new InvalidOperationException("git 2.43.1+ is required to run these tests.");
         _runner = new GitRunner(git, new GitRunnerOptions { Isolation = new GitIsolation(home) });
     }
 

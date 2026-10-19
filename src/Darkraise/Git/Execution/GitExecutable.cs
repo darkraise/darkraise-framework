@@ -6,7 +6,8 @@ namespace Darkraise.Git.Execution;
 
 public sealed record GitExecutable(string Path, Version Version)
 {
-    public static readonly Version MinimumVersion = new(2, 40);
+    // git 2.40.0-2.43.0 reject --end-of-options on switch and reset; 2.43.1 fixed it.
+    public static readonly Version MinimumVersion = new(2, 43, 1);
 
     public bool MeetsMinimum => Version >= MinimumVersion;
 

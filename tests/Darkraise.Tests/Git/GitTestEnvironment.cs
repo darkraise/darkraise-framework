@@ -7,7 +7,7 @@ internal sealed class GitTestEnvironment : IDisposable
 {
     private static readonly Version RequiredVersion = new(2, 45);
 
-    // The tests create reftable repositories, which need git 2.45 even though the engine supports 2.40.
+    // The tests create reftable repositories, which need git 2.45 even though the engine supports 2.43.1.
     private static readonly Lazy<GitExecutable> Git = new(() =>
     {
         var git =
