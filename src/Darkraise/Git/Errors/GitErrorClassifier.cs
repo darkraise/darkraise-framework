@@ -45,6 +45,7 @@ public static class GitErrorClassifier
         "could not apply",
         "you need to resolve your current index first",
         "because you have unmerged files",
+        "You must edit all merge conflicts",
     ];
 
     private static readonly string[] NonFastForwardTexts =
@@ -122,8 +123,12 @@ public static class GitErrorClassifier
         var command = Subcommand(result.Arguments);
         if (command == "commit")
             return result.ExitCode == 1 && !Has(error, "Aborting commit");
+        // "src refspec <ref> does not match any" means the ref to push does not exist locally: no hook ran.
         if (command == "push")
-            return Has(error, "failed to push some refs") && !Has(error, "[rejected]") && !Has(error, "[remote rejected]");
+            return Has(error, "failed to push some refs")
+                && !Has(error, "[rejected]")
+                && !Has(error, "[remote rejected]")
+                && !Has(error, "src refspec");
         return false;
     }
 
