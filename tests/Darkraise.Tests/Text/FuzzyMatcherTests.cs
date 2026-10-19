@@ -22,6 +22,13 @@ public class FuzzyMatcherTests
     }
 
     [Fact]
+    public void OutOfOrderCharactersReturnNull_AndCaseDoesNotBreakASubsequence()
+    {
+        Assert.Null(FuzzyMatcher.Match("evas", "Save"));
+        Assert.NotNull(FuzzyMatcher.Match("SV", "save"));
+    }
+
+    [Fact]
     public void ExactBeatsPrefixBeatsBoundaryBeatsMidWord()
     {
         int exact = FuzzyMatcher.Match("save", "Save")!.Score;
