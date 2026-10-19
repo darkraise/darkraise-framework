@@ -27,7 +27,6 @@ public sealed class AtomicFileTests
     private static void Disarm() => VerificationHooks.ResetForTests(new Dictionary<string, string?>());
 
     [Fact]
-    [Portable]
     public void Replace_WithNoDestination_CreatesTheFile()
     {
         string path = NewPath();
@@ -45,7 +44,6 @@ public sealed class AtomicFileTests
     }
 
     [Fact]
-    [Portable]
     public void Replace_OverAnExistingFile_SwapsTheBytes()
     {
         string path = NewPath();
@@ -64,7 +62,6 @@ public sealed class AtomicFileTests
     }
 
     [Fact]
-    [Portable]
     public void Replace_OnInjectedDiskFull_ThrowsDiskFull_AndLeavesTheOldFile()
     {
         string path = NewPath();

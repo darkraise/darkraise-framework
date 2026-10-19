@@ -7,7 +7,6 @@ using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats.Png;
 
-[Portable]
 public sealed class PngImageTests
 {
     private const int W = 23;

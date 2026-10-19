@@ -5,7 +5,6 @@ using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats.Png;
 
-[Portable]
 public sealed class PngChunkReaderTests
 {
     private static readonly byte[] Data = [1, 2, 3];

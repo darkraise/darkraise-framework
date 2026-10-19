@@ -11,7 +11,6 @@ namespace Darkraise.Imaging.Tests.Formats.Bmp;
 // Expected pixels are worked out by hand from the BMP layout and the channel rules the reader pins (a narrow
 // channel widens by bit replication, alpha counts only for 32-bit B-G-R-A bitfields with a V4 or V5 header,
 // an unpainted pixel is opaque black). The Windows suite compares the same files with WIC.
-[Portable]
 public sealed class BmpDecoderTests
 {
     private const int W = 5;
