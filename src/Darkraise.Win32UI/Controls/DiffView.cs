@@ -193,16 +193,47 @@ public sealed class DiffView : Control
         set => _shiftDown = value;
     }
 
-    private int ViewportHeight => Height;
+    // The renderer's content box (border and padding inset) in control coordinates: the one rectangle that painting,
+    // hit testing and the scrollbar share, since mouse coordinates are relative to the control's outer edge.
+    private Rectangle ContentBounds
+    {
+        get
+        {
+            var border = CurrentBoxStyle.EffectiveBorderThickness;
+            var left = (int)MathF.Ceiling(border.Left);
+            var top = (int)MathF.Ceiling(border.Top);
+            var right = (int)MathF.Ceiling(border.Right);
+            var bottom = (int)MathF.Ceiling(border.Bottom);
+            return new Rectangle(
+                left + Padding.Left,
+                top + Padding.Top,
+                Math.Max(0, Width - left - right - Padding.Horizontal),
+                Math.Max(0, Height - top - bottom - Padding.Vertical)
+            );
+        }
+    }
+
+    private int ViewportHeight => ContentBounds.Height;
 
     private bool Overflowing => DiffLayout.PlaceholderFor(_diff) == DiffPlaceholder.None && ContentHeight > ViewportHeight;
 
-    private int RowWidth => Width - (Overflowing ? ScrollbarPainter.StripWidth : 0);
+    private int RowWidth => ContentBounds.Width - (Overflowing ? ScrollbarPainter.StripWidth : 0);
 
-    private Rectangle Track =>
-        Overflowing
-            ? new Rectangle(Width - ScrollbarPainter.StripWidth, 0, ScrollbarPainter.StripWidth, ViewportHeight)
-            : default;
+    private Rectangle Track
+    {
+        get
+        {
+            var content = ContentBounds;
+            return Overflowing
+                ? new Rectangle(
+                    content.X + content.Width - ScrollbarPainter.StripWidth,
+                    content.Y,
+                    ScrollbarPainter.StripWidth,
+                    content.Height
+                )
+                : default;
+        }
+    }
 
     public override Size MeasureOverride(Size available) =>
         new(
@@ -567,7 +598,7 @@ public sealed class DiffView : Control
             return;
         }
         if (_allowLineSelection)
-            BeginSelecting(y);
+            BeginSelecting(y - ContentBounds.Y);
     }
 
     protected internal override void OnMouseMove(int x, int y)
@@ -575,7 +606,7 @@ public sealed class DiffView : Control
         base.OnMouseMove(x, y);
         if (_selecting)
         {
-            DragSelection(y);
+            DragSelection(y - ContentBounds.Y);
             return;
         }
         if (_scrollbar.IsDragging)
@@ -669,7 +700,7 @@ public sealed class DiffView : Control
         Invalidate();
     }
 
-    internal void PaintForTest(IDrawingContext ctx) => OnPaintContent(ctx, new Rectangle(0, 0, Width, Height));
+    internal void PaintForTest(IDrawingContext ctx) => OnPaintContent(ctx, ContentBounds);
 
     internal void MouseDownForTest(MouseButton button, int x, int y) => OnMouseDown(button, x, y);
 
