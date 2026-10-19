@@ -15,6 +15,9 @@ public class CommitGraphRecorder : DispatchProxy
         return (context, (CommitGraphRecorder)(object)context);
     }
 
+    // Replaces the 6 px per character measure, for tests that need glyphs of different widths.
+    public Func<string, float>? TextWidth { get; set; }
+
     // Text measures 6 px per character and 14 px high, so badge and prefix layout is deterministic.
     protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
     {
@@ -22,7 +25,7 @@ public class CommitGraphRecorder : DispatchProxy
         args ??= [];
         Calls.Add((targetMethod.Name, args));
         if (targetMethod.Name == nameof(IDrawingContext.MeasureText))
-            return (((string)args[0]!).Length * 6f, 14f);
+            return (TextWidth?.Invoke((string)args[0]!) ?? ((string)args[0]!).Length * 6f, 14f);
         if (targetMethod.Name == nameof(IDrawingContext.CreatePath))
             return DispatchProxy.Create<IPathBuilder, CommitGraphPathRecorder>();
         if (targetMethod.Name == "get_PixelScale")

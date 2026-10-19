@@ -201,4 +201,25 @@ public sealed class DiffLayoutTests
             DiffLayout.ActionButtons([DiffHunkAction.Stage, DiffHunkAction.Discard], 500f, text => text.Length * 6f)
         );
     }
+
+    [Fact]
+    public void The_widest_line_counts_full_width_characters_as_two_cells()
+    {
+        var diff = Diff(new DiffHunk(1, 2, 1, 2, "@@", [Context(1, 1, "abcdefg"), Context(2, 2, "界界界界")]));
+
+        var layout = DiffLayout.Build(diff, DiffViewMode.Unified);
+
+        Assert.Equal("界界界界", layout.WidestText);
+        Assert.Equal(7, layout.MaxTextLength);
+    }
+
+    [Theory]
+    [InlineData("", 0)]
+    [InlineData("ab", 2)]
+    [InlineData("界a", 3)]
+    [InlineData("𠀀", 2)]
+    public void Display_cells_double_the_full_width_characters(string text, int expected)
+    {
+        Assert.Equal(expected, DiffLayout.DisplayCells(text));
+    }
 }

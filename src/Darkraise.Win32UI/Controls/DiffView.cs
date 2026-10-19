@@ -44,6 +44,9 @@ public sealed class DiffView : Control
     private int _offset;
     private int _horizontal;
     private float _charWidth = 7f;
+    private DiffLayoutResult? _measuredLayout;
+    private float _measuredFontSize;
+    private float _measuredWidth;
     private (float X, float Y, float Width, float Height)? _showAnyway;
     private readonly DiffSelection _selection = new();
     private bool _allowLineSelection;
@@ -264,6 +267,7 @@ public sealed class DiffView : Control
         else
         {
             _offset = DiffLayout.ClampOffset(_offset, ContentHeight, ViewportHeight);
+            MeasureWidestLine(ctx, fontSize);
             _horizontal = Math.Clamp(_horizontal, 0, MaxHorizontalOffset());
             var colors = _palette?.Invoke() ?? DefaultColors(tokens);
             var columns = DiffLayout.Columns(_layout.NumberDigits, _charWidth, RowWidth);
@@ -469,7 +473,10 @@ public sealed class DiffView : Control
         if (!cell.Highlight.IsEmpty)
         {
             var word = cell.Kind == DiffLineKind.Added ? colors.AddedWord : colors.DeletedWord;
-            ctx.FillRectangle(x + cell.Highlight.Start * _charWidth, top, cell.Highlight.Length * _charWidth, _rowHeight, word);
+            var span = cell.Highlight;
+            var start = TextWidth(ctx, cell.Text[..span.Start], fontSize);
+            var length = TextWidth(ctx, cell.Text.Substring(span.Start, span.Length), fontSize);
+            ctx.FillRectangle(x + start, top, length, _rowHeight, word);
         }
         var color = cell.Kind == DiffLineKind.NoNewlineMarker ? tokens.ForegroundMuted : tokens.Foreground;
         ctx.DrawText(
@@ -480,7 +487,7 @@ public sealed class DiffView : Control
             color,
             x,
             top,
-            cell.Text.Length * _charWidth + _charWidth,
+            right - x,
             _rowHeight,
             hAlign: 0,
             vAlign: 1
@@ -744,8 +751,23 @@ public sealed class DiffView : Control
         var columns = DiffLayout.Columns(_layout.NumberDigits, _charWidth, RowWidth);
         var textStart = columns.Gutter * (_mode == DiffViewMode.Unified ? 2f : 1f) + columns.Marker + DiffLayout.TextPadding;
         var visible = (_mode == DiffViewMode.Unified ? RowWidth : columns.Half) - textStart;
-        return Math.Max(0, (int)MathF.Ceiling(_layout.MaxTextLength * _charWidth - visible));
+        var extent = ReferenceEquals(_measuredLayout, _layout) ? _measuredWidth : _layout.MaxTextLength * _charWidth;
+        return Math.Max(0, (int)MathF.Ceiling(extent - visible));
     }
+
+    // Wide glyphs make a line longer than its character count says, so the scroll range comes from the measured
+    // width of the widest line, once per layout and font size.
+    private void MeasureWidestLine(IDrawingContext ctx, float fontSize)
+    {
+        if (ReferenceEquals(_measuredLayout, _layout) && _measuredFontSize == fontSize)
+            return;
+        _measuredLayout = _layout;
+        _measuredFontSize = fontSize;
+        _measuredWidth = TextWidth(ctx, _layout.WidestText, fontSize);
+    }
+
+    private static float TextWidth(IDrawingContext ctx, string text, float fontSize) =>
+        text.Length == 0 ? 0f : ctx.MeasureText(text, ThemeTokens.FontFamilyMono, fontSize, 0).Width;
 
     private bool ScrollHorizontally(int offset)
     {
