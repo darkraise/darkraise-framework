@@ -1,26 +1,47 @@
+using System;
 using System.Buffers.Binary;
-using System.IO;
 using System.Text;
 using Darkraise.Games.SpaceRanger.Quests.Model;
+using Darkraise.Games.SpaceRanger.Res;
 
-namespace Darkraise.Tests.Games.SpaceRanger.Quests.Player;
+namespace Darkraise.Games.SpaceRanger.Quests.Io;
 
-/// <summary>Reads upstream's legacy .qm test quests into the model, test-only: the product opens .qmm alone. Change and
-/// condition lists come out dense (one entry per slot), as .qm stores them. A location setting fail and death together
-/// is a death location, as upstream's player reads it; any other combination of type flags cannot be held by the
-/// model's single Type, so it throws rather than guess.</summary>
-internal static class QmLoader
+/// <summary>Reads a legacy <c>.qm</c> quest (versions 2, 3 and 4) into the model, following upstream's
+/// <c>src/lib/qmreader.ts</c> (see <c>UPSTREAM.md</c>). The <c>.qm</c> header stays in <see cref="QuestDocument.Header"/>,
+/// so the player keeps the old-TGE rules and <see cref="QuestWriter"/> refuses the document; <c>QmConversion.ToQmm</c>
+/// makes a copy it accepts. Change and condition lists come out dense (one entry per slot), as <c>.qm</c> stores them, and an
+/// absent string reads as null. A location setting fail and death together is a death location, as upstream's player reads
+/// it; any other pair of type flags cannot be held by the model's single type and is refused.</summary>
+public static class QmReader
 {
-    public static QuestDocument Read(byte[] data)
+    public const uint HeaderV2 = 0x423A35D2u;
+    public const uint HeaderV3 = 0x423A35D3u;
+    public const uint HeaderV4 = 0x423A35D4u;
+
+    public static bool IsQmHeader(uint header) => header is HeaderV2 or HeaderV3 or HeaderV4;
+
+    public static QuestDocument Read(ReadOnlySpan<byte> data)
     {
-        var r = new Reader(data);
+        var r = new Reader(data.ToArray());
+        try
+        {
+            return ReadDocument(r);
+        }
+        catch (Exception ex) when (ex is ArgumentOutOfRangeException or IndexOutOfRangeException or ArgumentException)
+        {
+            throw new ResFormatException("qm", r.Position, "Unexpected end of quest data.");
+        }
+    }
+
+    private static QuestDocument ReadDocument(Reader r)
+    {
         uint header = (uint)r.Int32();
         int paramsCount = header switch
         {
-            0x423A35D2u => 24,
-            0x423A35D3u => 48,
-            0x423A35D4u => 96,
-            _ => throw new InvalidDataException($"Not a .qm header: 0x{header:X8}"),
+            HeaderV2 => 24,
+            HeaderV3 => 48,
+            HeaderV4 => 96,
+            _ => throw new ResFormatException("qm", 0, $"Unknown quest header 0x{header:X8}."),
         };
         var doc = new QuestDocument { Header = header };
         r.Int32();
@@ -61,8 +82,31 @@ internal static class QmLoader
         for (int i = 0; i < jumps; i++)
             doc.Jumps.Add(ReadJump(r, paramsCount));
         if (!r.AtEnd)
-            throw new InvalidDataException("Bytes after the last jump.");
+            throw new ResFormatException("qm", r.Position, "Bytes after the last jump.");
         return doc;
+    }
+
+    /// <summary>The one type a <c>.qm</c> location's five flags name. Upstream reads fail plus death as dead (funcs.ts:371),
+    /// so that pair is one type; any other pair is refused.</summary>
+    internal static QuestLocationType LocationType(
+        int id,
+        long offset,
+        bool start,
+        bool success,
+        bool fail,
+        bool death,
+        bool empty
+    )
+    {
+        int flags = (start ? 1 : 0) + (success ? 1 : 0) + (fail && !death ? 1 : 0) + (death ? 1 : 0) + (empty ? 1 : 0);
+        if (flags > 1)
+            throw new ResFormatException("qm", offset, $"Location {id} sets {flags} type flags; the quest model holds one.");
+        return death ? QuestLocationType.Death
+            : fail ? QuestLocationType.Fail
+            : success ? QuestLocationType.Success
+            : empty ? QuestLocationType.Empty
+            : start ? QuestLocationType.Start
+            : QuestLocationType.Ordinary;
     }
 
     private static byte Flag(byte value) => value != 0 ? (byte)1 : (byte)0;
@@ -108,22 +152,13 @@ internal static class QmLoader
             Y = r.Int32(),
             Id = r.Int32(),
         };
+        long flagsAt = r.Position;
         bool start = r.Byte() != 0;
         bool success = r.Byte() != 0;
         bool fail = r.Byte() != 0;
         bool death = r.Byte() != 0;
         bool empty = r.Byte() != 0;
-        // Upstream reads fail+death as dead (funcs.ts:371): the deadly flag wins, so the pair is one type.
-        int flags = (start ? 1 : 0) + (success ? 1 : 0) + (fail && !death ? 1 : 0) + (death ? 1 : 0) + (empty ? 1 : 0);
-        if (flags > 1)
-            throw new NotSupportedException($"Location {location.Id} sets {flags} type flags; the model holds one.");
-        location.Type =
-            death ? QuestLocationType.Death
-            : fail ? QuestLocationType.Fail
-            : success ? QuestLocationType.Success
-            : empty ? QuestLocationType.Empty
-            : start ? QuestLocationType.Start
-            : QuestLocationType.Ordinary;
+        location.Type = LocationType(location.Id, flagsAt, start, success, fail, death, empty);
         for (int i = 0; i < paramsCount; i++)
         {
             r.Skip(12);
@@ -133,9 +168,9 @@ internal static class QmLoader
             bool percentage = r.Byte() != 0;
             bool value = r.Byte() != 0;
             bool formula = r.Byte() != 0;
-            string changingFormula = r.String();
+            string? changingFormula = r.String();
             r.Skip(10);
-            string critText = r.String();
+            string? critText = r.String();
             location.Changes.Add(
                 new QuestParameterChange
                 {
@@ -183,7 +218,7 @@ internal static class QmLoader
             bool percentage = r.Byte() != 0;
             bool value = r.Byte() != 0;
             bool formula = r.Byte() != 0;
-            string changingFormula = r.String();
+            string? changingFormula = r.String();
             var condition = new QuestJumpCondition
             {
                 ParameterNumber = i + 1,
@@ -198,7 +233,7 @@ internal static class QmLoader
             condition.MustModValuesMod = Flag(r.Byte());
             for (int k = 0; k < modCount; k++)
                 condition.MustModValues.Add(r.Int32());
-            string critText = r.String();
+            string? critText = r.String();
             jump.Changes.Add(
                 new QuestParameterChange
                 {
@@ -218,9 +253,11 @@ internal static class QmLoader
         return jump;
     }
 
-    private sealed class Reader(byte[] data)
+    internal sealed class Reader(byte[] data)
     {
         private int _at;
+
+        public int Position => _at;
 
         public bool AtEnd => _at == data.Length;
 
@@ -242,11 +279,12 @@ internal static class QmLoader
 
         public void Skip(int count) => _at += count;
 
-        /// <summary>Upstream readString: a non-zero flag, then a UTF-16 length and the code units; absent reads "".</summary>
-        public string String()
+        /// <summary>Upstream readString: a non-zero flag, then a UTF-16 length and the code units. Absent reads as null,
+        /// where upstream reads <c>""</c>, so the model's tri-state holds for <c>.qm</c> as it does for <c>.qmm</c>.</summary>
+        public string? String()
         {
             if (Int32() == 0)
-                return "";
+                return null;
             int length = Int32();
             string text = Encoding.Unicode.GetString(data, _at, length * 2);
             _at += length * 2;
