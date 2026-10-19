@@ -488,6 +488,26 @@ public class NodeGraphReconnectOptionsTests
         Assert.Null(graph.ReconnectingEdge);
     }
 
+    /// <summary>A waypoint under the target grip: the press starts a reconnect (the grip wins the press), and the
+    /// double-click that removes the waypoint must end that reconnect too, not only a waypoint drag.</summary>
+    [Fact]
+    public void ADoubleClickThatRemovesAWaypointUnderAGripEndsTheReconnect()
+    {
+        var graph = GripDots();
+        Edge(graph).Waypoints.Add(graph.ReconnectGrips(Edge(graph))!.Value.Target);
+        var (x, y) = Screen(graph.ReconnectGrips(Edge(graph))!.Value.Target);
+        graph.OnMouseDownForTests(MouseButton.Left, x, y);
+        Assert.Equal(NodeGraph.InteractionMode.Reconnecting, graph.CurrentModeForTests);
+
+        graph.OnMouseDoubleClick(MouseButton.Left, x, y);
+
+        Assert.Empty(Edge(graph).Waypoints);
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+        Assert.False(graph.HasMouseCapture);
+        Assert.Null(graph.ReconnectingEdge);
+        Assert.Equal("b", Edge(graph).TargetId);
+    }
+
     /// <summary>A teardrop under a dot, legs 10 units either side of its centre and apex 30 units below, as the quest
     /// canvas's loop router draws a self-jump; the routing context is ignored.</summary>
     private sealed class TestLoopRouter(GraphPoint centre) : IEdgeRouter
