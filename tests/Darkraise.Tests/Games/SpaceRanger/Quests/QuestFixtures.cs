@@ -24,7 +24,7 @@ internal static class QuestFixtures
         "test9-loop.qmm",
     ];
 
-    /// <summary>Legacy .qm test quests: the product reads .qmm only, so they load through the test-only QmLoader.</summary>
+    /// <summary>Legacy .qm test quests, read through the product's QmReader.</summary>
     public static IReadOnlyList<string> QmNames { get; } =
     [
         "test.qm",
@@ -46,7 +46,7 @@ internal static class QuestFixtures
     ];
 
     public static QuestDocument LoadQuest(string name) =>
-        name.EndsWith(".qm", StringComparison.Ordinal) ? Player.QmLoader.Read(Load(name)) : QuestReader.Read(Load(name));
+        name.EndsWith(".qm", StringComparison.Ordinal) ? QmReader.Read(Load(name)) : QuestReader.Read(Load(name));
 
     public static IEnumerable<object[]> All()
     {

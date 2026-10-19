@@ -16,7 +16,8 @@ outside this repository: to re-check a port, fetch that commit again.
 | `Player/QuestGameState.cs`, `Player/QuestPlayTypes.cs` | `src/lib/qmplayer/funcs.ts` (`GameState`, `PlayerState`), `player.ts`, `defs.ts` |
 | `Player/QuestPlayer.cs`, `Player/QuestPlayer.Jump.cs` | `src/lib/qmplayer/funcs.ts` |
 | `Player/QuestSubstitution.cs` | `src/lib/substitution.ts` |
-| `tests/.../Quests/Player/QmLoader.cs` (test-only) | `src/lib/qmreader.ts` (the `.qm` paths) |
+| `Io/QmReader.cs` | `src/lib/qmreader.ts` (the `.qm` paths) |
+| `Io/QmConversion.cs` | none: turns a `.qm` document into one `QuestWriter` accepts |
 | `tests/.../Quests/Player/*Tests.cs` | `src/test/08-…`, `09-…`, `10-…`, `11-…`, `12-…` |
 
 ## Names
@@ -80,6 +81,7 @@ Departures:
   such call and computes choices only on arrival. The recompute draws from a copy of the random state, so showing-order
   ties, same-question picks and priority rolls may come out differently from the arrival's.
 - **Seeds in tests.** Upstream's test player seeds each start with `Math.random`; the ports pin `upstream-test`.
-- **Test fixtures.** The test-only `.qm` loader reads a location with both the fail and the death flag as a death
-  location, as upstream's player does (`isFailyDeadly` wins). Three of upstream's `.qm` fixtures (`test.qm`, `test2.qm`,
-  `test3.qm`) carry such a location.
+- **`.qm` quests.** `QmReader` reads a location with both the fail and the death flag as a death location, as
+  upstream's player does (`isFailyDeadly` wins), and refuses any other pair of type flags, which the model's single
+  type cannot hold; upstream's `test.qm`, `test2.qm` and `test3.qm` carry the fail-and-death pair. An absent string
+  reads as null where upstream's `readString` returns `""`, as `QuestReader` does for `.qmm`.
