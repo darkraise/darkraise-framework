@@ -34,6 +34,13 @@ Recorded on `closeout-remaining` before any source change (master content).
 
 ## Baseline captures
 
+Captured on branch closeout-remaining (no source change from master) with `tools/capture.sh --mode dark,light --out .superpowers/run/xp9-captures/master Label CodeDisplay "Code Editor" "Tray icon"`.
+
+- `.superpowers/run/xp9-captures/master/default_dark_071_Label.png`, `.superpowers/run/xp9-captures/master/default_light_071_Label.png`: Label: text renders (page clips at the window height, as the capture window is fixed).
+- `.superpowers/run/xp9-captures/master/default_dark_025_CodeDisplay.png`, `.superpowers/run/xp9-captures/master/default_light_025_CodeDisplay.png`: CodeDisplay: text renders, highlighted C# with gutter and fold markers.
+- `.superpowers/run/xp9-captures/master/default_dark_024_Code-Editor.png`, `.superpowers/run/xp9-captures/master/default_light_024_Code-Editor.png`: Code Editor: text renders (long description, toolbar, find and go-to-line sections; editor body is below the clamped window height).
+- `.superpowers/run/xp9-captures/master/default_dark_132_Tray-icon.png`, `.superpowers/run/xp9-captures/master/default_light_132_Tray-icon.png`: Tray icon: text renders (buttons, notification sections, status line).
+
 ## Deviations
 
 ## End-of-branch checks
