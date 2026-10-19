@@ -550,6 +550,7 @@ internal sealed partial class InputRouter
     /// </summary>
     internal bool HandleEnter(Control? bubbleStart)
     {
+        // HandleKeyDown has already set this; a native EDIT's forwarded Enter has not.
         _lastInputWasKeyboard = true;
         return BubbleDialogKey(bubbleStart, VirtualKeys.Return);
     }

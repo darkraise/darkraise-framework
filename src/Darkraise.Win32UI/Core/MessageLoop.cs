@@ -104,8 +104,10 @@ public static class MessageLoop
         );
     }
 
-    // Test seam: returns the static loop to its never-initialized state, which nothing in production
-    // can do, so a test of the Initialize lifecycle holds whichever test ran before it.
+    // Test seam: clears the UI-thread id and the stopped flag, which nothing in production can do, so a
+    // test of the Initialize lifecycle holds whichever test ran before it. The dispatcher HWND and the
+    // calling thread's SynchronizationContext survive: the next Initialize reuses the HWND and installs a
+    // new context, so this is not a return to the never-initialized state.
     internal static void ResetForTest()
     {
         _uiThreadId = 0;

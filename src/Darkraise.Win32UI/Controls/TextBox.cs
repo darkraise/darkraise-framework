@@ -595,6 +595,9 @@ public class TextBox : Control, IFrameTickable
     }
 
     /// <summary>Whether the WM_CHAR carriage return paired with an Enter key-down is dropped.</summary>
+    // Keep the Submitted fallback: a box with a Submitted handler must drop the carriage return even when no
+    // swallow is pending, because a handler that runs a nested message loop can let a key-down on this EDIT
+    // clear the pending swallow before this character arrives.
     internal bool SwallowsEnterChar(bool shift, bool ctrl) =>
         TakePendingEnterCharSwallow() || (EnterSubmits(IsMultiline, SubmitOnEnter, shift, ctrl) && Submitted is not null);
 

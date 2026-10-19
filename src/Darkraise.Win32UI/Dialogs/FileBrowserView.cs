@@ -254,7 +254,7 @@ internal sealed class FileBrowserView : ContainerControl
         // Starting a new folder discards any pending multi-selection — Explorer does the same when it
         // begins a rename/new-item edit — rather than trying to reindex a HashSet of raw indices around
         // the insertion above (Insert does not shift ListBox.SelectedIndices). SelectedIndices.Add is
-        // needed in its own right too: SelectedIndex's setter only reconciles SelectedIndices in Single
+        // needed in its own right too: SelectedIndex's setter only reconciles SelectedIndices in One
         // mode, so Multiple mode would otherwise leave the placeholder unhighlighted.
         _list.ClearMultiSelection();
         _list.SelectedIndices.Add(row);
@@ -301,7 +301,7 @@ internal sealed class FileBrowserView : ContainerControl
             if (idx >= 0)
             {
                 _list.SelectedIndex = idx;
-                // SelectedIndex's setter only reconciles SelectedIndices in Single mode (mirrors the
+                // SelectedIndex's setter only reconciles SelectedIndices in One mode (mirrors the
                 // SelectedIndices.Add in BeginNewFolder above) — without this the new row would be
                 // focused but never highlighted, since paint reads SelectedIndices.
                 if (_multiSelect)
@@ -1334,7 +1334,7 @@ internal sealed class FileBrowserView : ContainerControl
         foreach (var e in _entries)
             _list.Items.Add(e.Name);
         // A rebuilt listing invalidates every absolute index a multi-selection was holding — clearing
-        // explicitly (SelectedIndex's setter alone only reconciles SelectedIndices in Single mode)
+        // explicitly (SelectedIndex's setter alone only reconciles SelectedIndices in One mode)
         // stops a stale selection from surviving a navigation into a wholly different directory.
         _list.ClearMultiSelection();
         _list.SelectedIndex = -1;

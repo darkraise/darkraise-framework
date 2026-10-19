@@ -10,8 +10,8 @@ using Xunit;
 /// invalidate from their setter; SIZE-affecting props must additionally RequestHostLayout — a repaint
 /// alone leaves stale layout until something else re-arranges (design-system §13.8). The observable
 /// HWND-free contract is the host PerformLayout call (RequestHostLayout) and the cached-box-style
-/// refresh (InvalidateBoxStyle); a plain Invalidate has no HWND-free observable, so pure-repaint
-/// setters are pinned only via their same-value guard where a side effect exists.
+/// refresh (InvalidateBoxStyle); a plain Invalidate is observable only through
+/// Control.InvalidateCountForTest, which the setter tests of NumberInput and Collapsible read.
 /// </summary>
 [Collection("ThemeManager")]
 public class InvalidationHygieneTests
