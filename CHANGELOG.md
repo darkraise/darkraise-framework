@@ -38,8 +38,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   which a host sets on `EngineOptions`; `Darkraise.Win32UI` supplies the Windows ones (WIC, DirectWrite)
   through `EngineOptions.UseWindowsImaging()`. An engine without a text backend loads and saves documents
   with text layers unchanged and draws the text transparent.
-- `Darkraise.Imaging.Testing`: image comparison, tolerance tables, asset registers and a deterministic fake text backend for imaging tests, portable (`net10.0`)
-  (not packed).
+- `Darkraise.Imaging.Testing`: image comparison, tolerance tables, asset registers and a deterministic fake text
+  backend for imaging tests, portable (`net10.0`) (not packed).
 - `Darkraise.Imaging.Editor`: an embeddable image editor over `Darkraise.Imaging` (canvas, rulers, tool rail
   and tools, options bar, the Layers, History, Properties, Color, Adjustments and Develop panels, free
   transform, content-aware fill, and the New, Image Size, Canvas Size, Fill, Rotate, Gradient Editor and
@@ -48,8 +48,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Darkraise.Imaging.Editor.Testing`: drivers over the editor's internal seams, shared fakes and a test theme,
   for a host's own tests (not packed).
 - `tools/test.sh --project editor` runs the editor's suite shard by shard.
-- Benchmark rows `export.estimate.ms` (the size estimate's latency), `open.png24` and `export.png24` (a 24 MP PNG
-  through the engine's own codec), gated on the reference machine.
 - `Darkraise.Imaging` codec plug-ins can own a format of their own: `FileFormat.Plugin`,
   `IImageCodecPlugin.FormatId` and `IImageCodecPlugin.Probe(header, extension)` (default interface members,
   so an existing plug-in compiles unchanged), `ProbeResult.PluginId` and `CodecDescriptor.PluginId`. The
@@ -101,16 +99,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Darkraise.Imaging.Editor`: `DocumentRegistry`, a ready `IEditorDocuments` with ordered documents, an
   always-registered active document, untitled numbering and one close path, and `DocumentAdoptionGuard`,
   which closes an adopted document back out of the engine when registering it throws. Moved from darkfoto.
-- `Darkraise.Win32UI.Diagnostics.CrashDump` (in `Darkraise.Win32UI`): local minidumps of this process through a helper copy of the
-  executable (`TryWriteSelf`, `TryRunHelper` for the helper's own `Main`) or of another process
+- `Darkraise.Win32UI.Diagnostics.CrashDump` (in `Darkraise.Win32UI`): local minidumps of this process through a
+  helper copy of the executable (`TryWriteSelf`, `TryRunHelper` for the helper's own `Main`) or of another process
   (`TryWriteFor`), retrying `ERROR_PARTIAL_COPY`. Moved from darkfoto.
 - `Darkraise.Win32UI`: `ApplicationConfiguration.ForwardArguments`. With `SingleInstance`, a second launch
   sends its arguments to the running copy over a current-user named pipe and exits; the running copy brings
   its window forward and receives them in `OnArgumentsForwarded`, never before `OnStarted` has returned.
   `Run(string[])`, `RunAot(string[])` and `Arguments` carry the command line.
 - `Darkraise.Imaging.Benchmarks` (not packed): the engine's benchmark harness and its nineteen rows with
-  their targets, moved from darkfoto (three more rows are added below), and `tools/bench-imaging.sh` to run them. `BenchmarkTargets.Load`
+  their targets, moved from darkfoto, and `tools/bench-imaging.sh` to run them. `BenchmarkTargets.Load`
   reads several targets files, so a host measures the engine's rows beside its own.
+- Benchmark rows `export.estimate.ms` (the size estimate's latency), `open.png24` and `export.png24` (a 24 MP PNG
+  through the engine's own codec), gated on the reference machine.
 - `PkgPackOptions.Include`: an optional filter `PkgBuilder.BuildAsync` asks with each file's full path; a
   file it rejects is left out of the archive and of the progress total.
 - `DataTemplateBinder.RegisterAppShellAot<TShell>()` binds an `AppShellViewModel` subclass to the framework's
@@ -179,6 +179,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   capture harnesses pin the animation clock, park the pointer outside the window and put it back at the end, so two
   runs of the same page write identical PNGs.
 
+- `Darkraise.Imaging.Text.TextBackendUnavailableException`: what `Document.BeginTextEdit` throws when
+  `EngineOptions.Text` is null. It derives from `NotSupportedException`, so a host that catches that keeps working;
+  the editor now recognises the refusal by this type instead of by its message, and
+  `IDocumentTextPort.BeginPointText` and `BeginParagraphText` are documented to throw it.
+
 ### Changed
 
 - Win32UI layout honours child margins everywhere: `DockLayout`, `GridLayout` and `CanvasLayout` now offer a child the
@@ -245,9 +250,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   children come from `AccessibleChildren`), so `UIElement` and `UIElementFinder` are NativeAOT-safe and lose their
   `RequiresDynamicCode` and `RequiresUnreferencedCode` attributes. `UIElement.Invoke`, `SetValue`, `Select` and
   `Focus` (and `Expand`, `Collapse` and `Toggle`, which invoke) throw `AutomationException` when the element refuses,
-  instead of doing nothing, and `ObjectDisposedException` on a disposed element. `UIElementFinder` skips invisible and offscreen elements by default, and skips an element
-  whose role, state or name cannot be read, with its subtree, instead of ending the search (an object that has no
-  name to give stays readable). `UIElementFinder.FindAll` also returns the matches below a match, in pre-order. The
+  instead of doing nothing, and `ObjectDisposedException` on a disposed element. `UIElementFinder` skips invisible
+  and offscreen elements by default, and skips an element whose role, state or name cannot be read, with its subtree,
+  instead of ending the search (an object that has no name to give stays readable). `UIElementFinder.FindAll` also
+  returns the matches below a match, in pre-order. The
   `ImageMatch` constructor throws `ArgumentOutOfRangeException` for a score that is NaN or outside 0 to 1. The
   `tolerance` searches of `ImageFinder` fill `ImageMatch.Score`.
 - `Keyboard.SendKeys`: a brace key's repeat count above 1000, such as `{Enter 2000}`, throws `ArgumentException`
@@ -368,8 +374,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `EpubChapter.RelativePath`, `EpubChapter.HashLocation`, `EpubChapter.Title`, `EpubChapter.Parent`,
   `EpubChapter.Previous`, `EpubChapter.Next`, `EpubArchive.FindEntry`, `ZipArchiveExt.TryGetEntryImproved`,
   `EpubWriter.AddChapter` parameter `fileId`, and the members of the format models.
-- `Darkraise.Text.Ini` (and `.Core`) and `Darkraise.Text.Structured` (and `.Models`, `.Builders`): lookups that can miss and members that can be absent
-  are now annotated nullable. `Block.Children` is now an empty list instead of null.
+- `Darkraise.Text.Ini` (and `.Core`) and `Darkraise.Text.Structured` (and `.Models`, `.Builders`): lookups that
+  can miss and members that can be absent are now annotated nullable. `Block.Children` is now an empty list
+  instead of null.
 - HTML node, child and attribute collections guard their state with `System.Threading.Lock` instead of a
   `ReaderWriterLockSlim` each, so an element no longer holds two undisposed reader-writer locks; concurrent
   readers of one collection now take turns.
@@ -441,6 +448,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `Darkraise.Imaging`: on Linux and macOS a save that fails because the user's disk quota is exhausted (EDQUOT)
+  reports the disk-full error, as one that runs out of space already did, instead of a generic IO failure.
+- `Darkraise.Win32UI.Automation`: `Coord.ToString` writes its fraction and reverse forms in the invariant culture,
+  so `0.50f` reads the same under every locale.
+- `Darkraise.Imaging`: a file whose embedded profile is CMYK or Gray (a CMYK JPEG, for one) opens as an sRGB
+  document instead of one tagged with a profile no document may have.
+- `Darkraise.Win32UI`: the DirectWrite text backend places centred and right-aligned point text about its anchor,
+  where it was drawn half or all of a 1,000,000 px box away.
 - `Darkraise.Win32UI`: a `Panel` without a layout manager places its children after its left and top border, not
   over it.
 - `Darkraise.Win32UI`: a `ContainerControl` with both sizes explicit, and a horizontal `SegmentedControl` with an
@@ -519,9 +534,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   document opens as sRGB) instead of producing NaN pixels; `ImagingProcess.Configure` updates the name and the
   verification hooks under one lock.
 - `Darkraise.Imaging`: a JPEG export stamps EXIF orientation 1 whenever it carries a metadata carrier or the
-  document holds stored EXIF or XMP, under any metadata policy, as a TIFF export already did; a document reopened from a `.dfp` exported the
-  source's rotation over pixels that were already turned upright. The `eXIf` block of a PNG source is stored
-  on the document, but WIC does not accept its TIFF-header form, so a JPEG export does not carry it.
+  document holds stored EXIF or XMP, under any metadata policy, as a TIFF export already did; a document
+  reopened from a `.dfp` exported the source's rotation over pixels that were already turned upright. The
+  `eXIf` block of a PNG source is stored on the document, but WIC does not accept its TIFF-header form, so a
+  JPEG export does not carry it.
 - A script's logger is not recreated after the script's teardown, so a body that outlives the teardown wait no longer
   holds a log file open until the process exits.
 - `Image` and `Avatar` draw their picture in offscreen captures (`Window.CaptureClient`, `ControlRasterizer`),
