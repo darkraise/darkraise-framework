@@ -106,6 +106,12 @@ public static class GitConflicts
         ArgumentNullException.ThrowIfNull(content);
         var workTree = layout.WorkTree ?? throw new InvalidOperationException("A bare repository has no work tree.");
 
+        // Only an exact conflicted index path is written. Index paths are relative and never contain "..", so this
+        // also keeps a rooted or escaping path from overwriting a file outside the work tree.
+        var stages = await ReadIndexStagesAsync(runner, layout, path, cancellationToken).ConfigureAwait(false);
+        if (stages.Count == 0)
+            throw new InvalidOperationException($"'{path}' is not conflicted.");
+
         var file = Path.Combine(workTree, path);
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         await File.WriteAllBytesAsync(file, content, cancellationToken).ConfigureAwait(false);
