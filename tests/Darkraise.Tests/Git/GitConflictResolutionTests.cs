@@ -67,6 +67,14 @@ public sealed class GitConflictResolutionTests : IDisposable
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             GitConflicts.TakeSideAsync(_environment.Runner, layout, "no-such-file.txt", ours: true)
         );
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            GitConflicts.ResolveAsync(_environment.Runner, layout, "no-such-file.txt", "x\n"u8.ToArray())
+        );
+        await Assert.ThrowsAnyAsync<Exception>(() =>
+            GitConflicts.ResolveAsync(_environment.Runner, layout, "../outside.txt", "x\n"u8.ToArray())
+        );
+        Assert.False(File.Exists(Path.Combine(repository, "no-such-file.txt")));
+        Assert.False(File.Exists(Path.Combine(repository, "..", "outside.txt")));
     }
 
     [Fact]
@@ -86,6 +94,7 @@ public sealed class GitConflictResolutionTests : IDisposable
         Assert.Equal("one\nTWO both\nthree\n", await File.ReadAllTextAsync(Path.Combine(repository, "text.txt")));
         Assert.Equal("one\nTWO both\nthree", await _environment.GitAsync(repository, "show", ":text.txt"));
         Assert.Equal("", await UnmergedAsync(repository, "text.txt"));
+        Assert.NotEqual("", await UnmergedAsync(repository, "moddel.txt"));
     }
 
     [Fact]
