@@ -99,5 +99,19 @@ public sealed class GitBisectTests : IDisposable
         Assert.Contains("git bisect start", result.Run.StandardError + result.Run.OutputText);
     }
 
+    [Fact]
+    public async Task A_revision_starting_with_a_dash_or_empty_is_refused()
+    {
+        var (_, layout, commits) = await HistoryAsync();
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            GitBisect.StartAsync(_environment.Runner, layout, "--no-checkout", commits[0])
+        );
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            GitBisect.MarkAsync(_environment.Runner, layout, BisectMark.Good, "--first-parent")
+        );
+        await Assert.ThrowsAsync<ArgumentException>(() => GitBisect.MarkAsync(_environment.Runner, layout, BisectMark.Good, ""));
+        Assert.Equal(OperationKind.None, OperationStateReader.Read(layout).Kind);
+    }
+
     public void Dispose() => _environment.Dispose();
 }
