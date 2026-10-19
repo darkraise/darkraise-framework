@@ -3,7 +3,6 @@ using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats;
 
-[Portable]
 public sealed class IoErrorsTests
 {
     [Theory]
