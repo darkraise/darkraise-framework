@@ -50,7 +50,20 @@ public static class DragSession
 
         var drag = new ActiveDrag(window, router, data, allowed, caption);
         _current = drag;
-        router.BeginPointerSession(drag);
+        try
+        {
+            router.BeginPointerSession(drag);
+        }
+        catch
+        {
+            if (ReferenceEquals(_current, drag))
+                _current = null;
+            throw;
+        }
+
+        // A capture-lost handler run by BeginPointerSession may have cancelled this drag before the router registered it.
+        if (!ReferenceEquals(_current, drag))
+            router.EndPointerSession(drag);
     }
 
     /// <summary>End the active session without dropping; the target under the pointer hears <see cref="IDropTarget.OnDragLeave"/>.</summary>
