@@ -124,6 +124,7 @@ public sealed class DiffView : Control
         set
         {
             _showHunkActions = value;
+            _buttons.Clear();
             Invalidate();
         }
     }
@@ -136,6 +137,7 @@ public sealed class DiffView : Control
         {
             ArgumentNullException.ThrowIfNull(value);
             _hunkActions = value;
+            _buttons.Clear();
             Invalidate();
         }
     }
@@ -686,6 +688,8 @@ public sealed class DiffView : Control
                 ? DiffLayout.Build(_diff, _mode)
                 : new DiffLayoutResult([], 3, 0);
         _offset = DiffLayout.ClampOffset(_offset, ContentHeight, ViewportHeight);
+        _buttons.Clear();
+        _showAnyway = null;
         RequestHostLayout();
         Invalidate();
     }

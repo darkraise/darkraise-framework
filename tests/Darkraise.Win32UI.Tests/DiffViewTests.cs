@@ -245,6 +245,59 @@ public sealed class DiffViewTests
         Assert.True(renderer.LastRenderMilliseconds >= 0);
     }
 
+    [Fact]
+    public void Hunk_buttons_stop_firing_when_the_diff_is_replaced()
+    {
+        var view = Arranged(Sample());
+        view.ShowHunkActions = true;
+        view.HunkActions = [DiffHunkAction.Stage, DiffHunkAction.Discard];
+        var requests = 0;
+        view.HunkActionRequested += (_, _) => requests++;
+        Painted(view);
+
+        view.Diff = Long(5);
+        view.MouseDownForTest(MouseButton.Left, 752, 10);
+
+        Assert.Equal(0, requests);
+    }
+
+    [Fact]
+    public void Hunk_buttons_stop_firing_when_they_are_switched_off_or_replaced()
+    {
+        var off = Arranged(Sample());
+        off.ShowHunkActions = true;
+        off.HunkActions = [DiffHunkAction.Stage, DiffHunkAction.Discard];
+        var replaced = Arranged(Sample());
+        replaced.ShowHunkActions = true;
+        replaced.HunkActions = [DiffHunkAction.Stage, DiffHunkAction.Discard];
+        var requests = 0;
+        off.HunkActionRequested += (_, _) => requests++;
+        replaced.HunkActionRequested += (_, _) => requests++;
+        Painted(off);
+        Painted(replaced);
+
+        off.ShowHunkActions = false;
+        replaced.HunkActions = [DiffHunkAction.Discard];
+        off.MouseDownForTest(MouseButton.Left, 752, 10);
+        replaced.MouseDownForTest(MouseButton.Left, 666, 10);
+
+        Assert.Equal(0, requests);
+    }
+
+    [Fact]
+    public void Show_anyway_stops_firing_when_the_diff_is_replaced()
+    {
+        var view = Arranged(Sample() with { IsTruncated = true, Hunks = [] });
+        var requests = 0;
+        view.ShowFullDiffRequested += (_, _) => requests++;
+        Painted(view);
+
+        view.Diff = Sample();
+        view.MouseDownForTest(MouseButton.Left, 400, 50);
+
+        Assert.Equal(0, requests);
+    }
+
     private static IReadOnlyList<string> Painted(DiffView view)
     {
         var (context, recorder) = CommitGraphRecorder.Create();
