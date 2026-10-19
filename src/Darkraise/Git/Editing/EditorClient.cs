@@ -60,7 +60,7 @@ public static class EditorClient
                 await pipe.FlushAsync().ConfigureAwait(false);
 
                 // No response timeout: the user edits for as long as they need, and cancelling the git operation
-                // kills this helper through the runner's job object.
+                // kills this helper with the rest of git's process tree.
                 var status = new byte[1];
                 await pipe.ReadExactlyAsync(status).ConfigureAwait(false);
                 return status[0] == AskpassProtocol.Answered ? 0 : 1;
