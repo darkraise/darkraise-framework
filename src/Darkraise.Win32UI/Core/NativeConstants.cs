@@ -508,6 +508,13 @@ internal static class NativeConstants
     internal const int OBJID_CLIENT = -4;
     internal const int CHILDID_SELF = 0;
 
+    // accSelect flags (oleacc.h).
+    internal const int SELFLAG_TAKEFOCUS = 0x1;
+    internal const int SELFLAG_TAKESELECTION = 0x2;
+    internal const int SELFLAG_EXTENDSELECTION = 0x4;
+    internal const int SELFLAG_ADDSELECTION = 0x8;
+    internal const int SELFLAG_REMOVESELECTION = 0x10;
+
     // PrintWindow flags
     internal const uint PW_CLIENTONLY = 0x1;
     internal const uint PW_RENDERFULLCONTENT = 0x2;
