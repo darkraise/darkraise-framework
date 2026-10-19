@@ -14,12 +14,20 @@ public partial class DataGrid
 
     /// <summary>
     /// The <see cref="ItemsSource"/> index of the item whose row holds (<paramref name="x"/>, <paramref name="y"/>)
-    /// in the grid's own coordinates, after sorting; -1 over the header, outside the grid or below the last row.
+    /// in the grid's own coordinates, after sorting; -1 over the header, the scrollbar, outside the grid or below the
+    /// last row.
     /// </summary>
     public int RowIndexAt(int x, int y)
     {
         int border = BorderWidth;
-        if (_itemsSource is null || x < 0 || x >= Width || y < border + HeaderHeight || y >= Height - border)
+        if (
+            _itemsSource is null
+            || x < 0
+            || x >= Width - border
+            || InScrollbarStrip(x)
+            || y < border + HeaderHeight
+            || y >= Height - border
+        )
             return -1;
         int row = RowFromY(y, border);
         return row >= 0 && row < _itemsSource.Count ? SourceIndex(row) : -1;

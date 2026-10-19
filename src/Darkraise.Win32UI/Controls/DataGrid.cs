@@ -95,6 +95,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             _checkedRows.Clear(); // the checked set is independent of row selection but still keyed to source indices
             _hoveredRow = -1;
             _hoverCol = -1;
+            _dropHighlightIndex = -1; // keyed to a source index, like the selection above
             _scroller.SnapTo(0);
             _pendingScroll = -1; // a row index asked for under the old source names nothing in the new one
             _sortedIndices = null;

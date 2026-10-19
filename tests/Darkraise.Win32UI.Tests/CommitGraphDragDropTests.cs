@@ -238,6 +238,26 @@ public class CommitGraphDragDropTests : IDisposable
     }
 
     [Fact]
+    public void Drag_started_names_a_ref_chip_pressed_on_a_partly_visible_row()
+    {
+        var graph = new CommitGraph { Rows = Rows(5) };
+        graph.ArrangeOverride(new Rectangle(0, 0, 800, 38));
+        graph.SetDragThresholdForTest(4, 4);
+        var chip = PaintChips(graph)[0];
+        var raised = new List<CommitGraphDragEventArgs>();
+        graph.DragStarted += (_, e) => raised.Add(e);
+        var x = (int)(chip.X + chip.W / 2f);
+
+        // Row 1 starts at y 22 and the viewport ends at 38, so selecting it scrolls it fully into view.
+        graph.MouseDownForTest(MouseButton.Left, x, 36);
+        graph.MouseMoveForTest(x + 20, 36);
+
+        var args = Assert.Single(raised);
+        Assert.Equal((1, 0), (args.Row, args.Badge));
+        Assert.Equal(1, graph.SelectedIndex);
+    }
+
+    [Fact]
     public void No_drag_starts_after_release_a_second_button_or_below_the_rows()
     {
         var graph = Arranged(3);

@@ -115,11 +115,10 @@ public sealed partial class CommitGraph
         _badgeBounds[index] = bounds;
     }
 
-    private void ArmDrag(int row, int x, int y)
+    private void ArmDrag(int row, int badge, int x, int y)
     {
-        var (badgeRow, badge) = RefBadgeAt(x, y);
         _pressRow = row;
-        _pressBadge = badgeRow == row ? badge : -1;
+        _pressBadge = badge;
         _pressX = x;
         _pressY = y;
     }

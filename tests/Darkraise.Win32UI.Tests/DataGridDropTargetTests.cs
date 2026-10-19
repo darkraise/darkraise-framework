@@ -80,6 +80,30 @@ public class DataGridDropTargetTests : IDisposable
     }
 
     [Fact]
+    public void Row_index_at_ignores_the_scrollbar_strip_and_the_right_border()
+    {
+        var grid = MakeGrid();
+        grid.ItemsSource = Enumerable.Range(0, 40).Select(i => (object)new Row($"row {i}", i)).ToList();
+        grid.PaintContentForTest(new RecordingDrawingContext(), new Rectangle(1, 1, 398, 298));
+        var y = RowY(grid, 1);
+
+        Assert.Equal(1, grid.RowIndexAt(20, y));
+        Assert.Equal(-1, grid.RowIndexAt(grid.Width - 1 - 7, y));
+        Assert.Equal(-1, grid.RowIndexAt(grid.Width - 1, y));
+    }
+
+    [Fact]
+    public void Replacing_the_items_forgets_the_drop_highlight()
+    {
+        var grid = MakeGrid();
+        grid.DropHighlightIndex = 2;
+
+        grid.ItemsSource = new List<object> { new Row("delta", 4) };
+
+        Assert.Equal(-1, grid.DropHighlightIndex);
+    }
+
+    [Fact]
     public void A_drag_from_outside_highlights_and_drops_on_a_row()
     {
         var scene = DragSessionTests.Arrange();
