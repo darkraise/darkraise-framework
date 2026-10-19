@@ -468,6 +468,56 @@ public sealed class DiffViewTests
         Assert.Contains("Discard 2 selected lines", recorder.Texts);
     }
 
+    private static float WideAwareWidth(string text) => text.Sum(character => character >= '　' ? 12f : 6f);
+
+    private static (IDrawingContext Context, CommitGraphRecorder Recorder) WideRecorder()
+    {
+        var (context, recorder) = CommitGraphRecorder.Create();
+        recorder.TextWidth = WideAwareWidth;
+        return (context, recorder);
+    }
+
+    [Fact]
+    public void Wide_characters_are_not_clipped_to_the_single_width_estimate()
+    {
+        var wide = Diff(new DiffHunk(1, 1, 1, 1, "@@ -1 +1 @@", [Context(1, 1, "界界界界")]));
+        var view = Arranged(wide);
+        var (context, recorder) = WideRecorder();
+
+        view.PaintForTest(context);
+
+        var call = recorder.Calls.First(call =>
+            call.Method == nameof(IDrawingContext.DrawText) && (string)call.Arguments[0]! == "界界界界"
+        );
+        Assert.True((float)call.Arguments[7]! >= 48f);
+    }
+
+    [Fact]
+    public void The_horizontal_range_follows_the_measured_width_of_the_widest_line()
+    {
+        var wide = Diff(new DiffHunk(1, 1, 1, 1, "@@ -1 +1 @@", [Context(1, 1, new string('界', 100))]));
+        var view = Arranged(wide, width: 400);
+        var (context, _) = WideRecorder();
+        view.PaintForTest(context);
+
+        view.MouseWheelForTest(-120 * 50, modifiers: KeyModifiers.Shift);
+
+        Assert.Equal(880, view.HorizontalOffset);
+    }
+
+    [Fact]
+    public void An_intra_line_highlight_starts_after_the_measured_prefix()
+    {
+        var diff = Diff(new DiffHunk(1, 1, 1, 1, "@@ -1 +1 @@", [Deleted(1, "界界a"), Added(1, "界界b")]));
+        var view = Arranged(diff);
+        var (context, recorder) = WideRecorder();
+
+        view.PaintForTest(context);
+
+        Assert.Contains(recorder.Rectangles, r => r == (104f, 20f, 6f, 20f, Colors.DeletedWord));
+        Assert.Contains(recorder.Rectangles, r => r == (104f, 40f, 6f, 20f, Colors.AddedWord));
+    }
+
     private static IReadOnlyList<string> Painted(DiffView view)
     {
         var (context, recorder) = CommitGraphRecorder.Create();

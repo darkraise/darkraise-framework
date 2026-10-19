@@ -65,7 +65,29 @@ internal sealed record DiffCell(
 // Left, the new side in Right, either null where the other side has more lines; a context cell sits on both sides.
 internal sealed record DiffRow(DiffRowKind Kind, int HunkIndex, string Header, DiffCell? Left, DiffCell? Right);
 
-internal sealed record DiffLayoutResult(IReadOnlyList<DiffRow> Rows, int NumberDigits, int MaxTextLength);
+// MaxTextLength is the longest line in characters; WidestText is the line that takes the most display cells, the
+// one a view measures to find how far the text can scroll.
+internal sealed record DiffLayoutResult(IReadOnlyList<DiffRow> Rows, int NumberDigits, int MaxTextLength, string WidestText = "");
+
+// Tracks the longest and the widest line while a layout is built.
+internal sealed class DiffTextExtent
+{
+    private int _widestCells;
+
+    public int MaxLength { get; private set; }
+
+    public string WidestText { get; private set; } = "";
+
+    public void Add(string text)
+    {
+        MaxLength = Math.Max(MaxLength, text.Length);
+        var cells = DiffLayout.DisplayCells(text);
+        if (cells <= _widestCells)
+            return;
+        _widestCells = cells;
+        WidestText = text;
+    }
+}
 
 // Unified: [old number][new number][marker][text]. Side by side: each half is [number][marker][text].
 internal readonly record struct DiffColumns(float Gutter, float Marker, float Half);
@@ -110,12 +132,12 @@ internal static class DiffLayout
 
         var rows = new List<DiffRow>();
         var maxNumber = 0;
-        var maxText = 0;
+        var extent = new DiffTextExtent();
         for (var hunkIndex = 0; hunkIndex < diff.Hunks.Count; hunkIndex++)
         {
             var hunk = diff.Hunks[hunkIndex];
             maxNumber = Math.Max(maxNumber, Math.Max(hunk.OldStart + hunk.OldCount, hunk.NewStart + hunk.NewCount));
-            maxText = Math.Max(maxText, hunk.Header.Length);
+            extent.Add(hunk.Header);
             rows.Add(new DiffRow(DiffRowKind.HunkHeader, hunkIndex, hunk.Header, null, null));
 
             var deleted = new List<(DiffLine Line, int Index)>();
@@ -128,7 +150,7 @@ internal static class DiffLayout
                 {
                     case DiffLineKind.Deleted:
                         if (added.Count > 0)
-                            Flush(rows, hunkIndex, mode, deleted, added, ref maxText);
+                            Flush(rows, hunkIndex, mode, deleted, added, extent);
                         deleted.Add((line, lineIndex));
                         break;
                     case DiffLineKind.Added:
@@ -141,9 +163,9 @@ internal static class DiffLayout
                         added.Add((line, lineIndex));
                         break;
                     default:
-                        Flush(rows, hunkIndex, mode, deleted, added, ref maxText);
+                        Flush(rows, hunkIndex, mode, deleted, added, extent);
                         var cell = Cell(line, lineIndex, DiffSpan.None);
-                        maxText = Math.Max(maxText, cell.Text.Length);
+                        extent.Add(cell.Text);
                         rows.Add(
                             mode == DiffViewMode.Unified
                                 ? new DiffRow(DiffRowKind.Line, hunkIndex, "", cell, null)
@@ -154,11 +176,11 @@ internal static class DiffLayout
                 if (line.Kind != DiffLineKind.NoNewlineMarker)
                     previous = line.Kind;
             }
-            Flush(rows, hunkIndex, mode, deleted, added, ref maxText);
+            Flush(rows, hunkIndex, mode, deleted, added, extent);
         }
 
         var digits = Math.Max(3, maxNumber.ToString(CultureInfo.InvariantCulture).Length);
-        return new DiffLayoutResult(rows, digits, maxText);
+        return new DiffLayoutResult(rows, digits, extent.MaxLength, extent.WidestText);
     }
 
     // A change block is a run of deleted lines and the added lines that replace them. Pairing the n-th deleted line
@@ -169,7 +191,7 @@ internal static class DiffLayout
         DiffViewMode mode,
         List<(DiffLine Line, int Index)> deleted,
         List<(DiffLine Line, int Index)> added,
-        ref int maxText
+        DiffTextExtent extent
     )
     {
         if (deleted.Count == 0 && added.Count == 0)
@@ -191,7 +213,7 @@ internal static class DiffLayout
         var oldCells = Cells(deleted, oldSpans);
         var newCells = Cells(added, newSpans);
         foreach (var cell in oldCells.Concat(newCells))
-            maxText = Math.Max(maxText, cell.Text.Length);
+            extent.Add(cell.Text);
 
         if (mode == DiffViewMode.Unified)
         {
@@ -290,6 +312,31 @@ internal static class DiffLayout
         }
         return builder.ToString();
     }
+
+    // Full-width characters take two cells. Only used to pick the line a view measures, so a rough East Asian Width
+    // table is enough: the measured width of that line is what decides how far the text scrolls.
+    public static int DisplayCells(string text)
+    {
+        var cells = 0;
+        foreach (var rune in text.EnumerateRunes())
+            cells += IsFullWidth(rune.Value) ? 2 : 1;
+        return cells;
+    }
+
+    private static bool IsFullWidth(int codePoint) =>
+        codePoint >= 0x1100
+        && (
+            codePoint <= 0x115F
+            || codePoint is >= 0x2E80 and <= 0xA4CF
+            || codePoint is >= 0xAC00 and <= 0xD7A3
+            || codePoint is >= 0xF900 and <= 0xFAFF
+            || codePoint is >= 0xFE30 and <= 0xFE6F
+            || codePoint is >= 0xFF00 and <= 0xFF60
+            || codePoint is >= 0xFFE0 and <= 0xFFE6
+            || codePoint is >= 0x1F300 and <= 0x1F64F
+            || codePoint is >= 0x1F900 and <= 0x1F9FF
+            || codePoint is >= 0x20000 and <= 0x3FFFD
+        );
 
     public static DiffColumns Columns(int numberDigits, float charWidth, float width) =>
         new(numberDigits * charWidth + NumberPadding * 2f, MarkerWidth, MathF.Floor(width / 2f));
