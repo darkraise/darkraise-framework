@@ -309,8 +309,11 @@ internal static class DragDropDemos
 
         public void OnDrop(DragData data, Point position, DragEffects effect)
         {
-            var item = (WorkItem)ItemsSource![RowIndexAt(position.X, position.Y)]!;
-            _dropped($"{data.Payload} linked to {item.Key} ({effect})");
+            if (RowIndexAt(position.X, position.Y) is >= 0 and var row)
+            {
+                var item = (WorkItem)ItemsSource![row]!;
+                _dropped($"{data.Payload} linked to {item.Key} ({effect})");
+            }
             DropHighlightIndex = -1;
         }
     }
