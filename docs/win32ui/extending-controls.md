@@ -385,3 +385,36 @@ A control change is complete when all of the following hold, in order:
 
 If a rule in the design system blocks a control you believe is right, do not fork the rule locally: propose the
 change in `design-system.md` first (§12) and land the control after the contract moves.
+
+## 6. Cross-control drag and drop
+
+`Darkraise.Win32UI.Input.DragSession` drags something from one control to another inside one window (a branch onto
+a tree node, a row onto a grid). It is not an OLE drag and never leaves the window.
+
+- **Source.** Track the press yourself; once the pointer has moved past the drag threshold with the button down,
+  call `DragSession.Begin(this, new DragData(format, payload), allowed, caption)` from `OnMouseMove`. From then on
+  the input router hands every pointer event to the session, so the source gets no mouse-up or click for that press.
+  `format` is your own name for the payload's kind (for example `"sourced/branch"`).
+- **Target.** Implement `IDropTarget` on the control (or on an ancestor, which then takes drops for its children).
+  `OnDragOver` runs on every move and modifier change and returns the effects accepted at that point
+  (`DragEffects.None` refuses, which shows the no-drop cursor); `OnDragLeave` clears your feedback; `OnDrop` receives
+  one accepted effect. Positions are in the target's own coordinates. The session clears itself before `OnDrop`, so a
+  drop handler may open a dialog or start another drag.
+- **Effects.** The session intersects the target's accepted effects with the source's allowed ones and lets the
+  modifiers choose: Ctrl+Shift or Alt asks for Link, Ctrl for Copy, Shift for Move; otherwise the first of Move,
+  Copy, Link that remains. Escape, a second button or a lost capture cancel the drag.
+- **Opting a framework control in.** `TreeView` and `DataGrid` keep their own internal drags (tree reorder, column
+  reorder) unchanged and are not drop targets by themselves. Subclass one and implement `IDropTarget` with its
+  lookup and highlight: `TreeView.NodeAt(x, y)` and `DropHighlightNode`, or `DataGrid.RowIndexAt(x, y)` and
+  `DropHighlightIndex` (an `ItemsSource` index, so sorting does not move the outline). Set the highlight in
+  `OnDragOver` and clear it in `OnDragLeave` and `OnDrop`. `CommitGraph` is sealed: implement `IDropTarget` on a
+  container around it and use `RowIndexAt(x, y)`, `RefBadgeAt(x, y)` and `DropHighlightRow`; to drag from it, handle
+  `DragStarted` (raised once a press on a row passes the drag threshold; `Badge` is the pressed ref chip or -1) and
+  call `DragSession.Begin` there. The demo's "Drag and drop" page shows all three.
+- **Known limitation.** The session hears Ctrl and Shift through the window's own key handling. While a native
+  text box (`TextBox`) has keyboard focus it takes those keys, so the caption and cursor keep the old effect until the
+  pointer next moves. The drop is unaffected: the release re-reads the modifiers before it drops. Escape still
+  cancels, because the text box forwards it to the window, unless that text box handles `Cancelled` itself, which
+  takes Escape first.
+- **Name clash.** `Darkraise.Win32UI.Core` has an internal COM `IDropTarget` for Explorer file drops. Code that
+  imports both namespaces aliases the public one: `using IDropTarget = Darkraise.Win32UI.Input.IDropTarget;`.
