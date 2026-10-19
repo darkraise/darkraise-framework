@@ -1,0 +1,33 @@
+# Win32 interop dedupe (XP-9): inventory record
+
+Spec: docs/superpowers/specs/2026-10-19-win32-interop-dedupe-design.md. Base: HEAD 0be3b3cc. The per-entry-point
+inventory (spec 4.2, appendices A and B, rule 9 and rule 2 checks) is the tables of the plan's XP-9 tasks for phases
+3 to 5; this note holds what was measured.
+
+## Guard red output (master)
+
+`InteropDeclarationTests` with every allowlist empty, on the branch before any dedupe change:
+
+```text
+fact 1, one declaring type per entry point: offenders not in the allowlist (remove the duplicate): [DWRITE!DWriteCreateFactory, GDI32!BitBlt, GDI32!CreateCompatibleBitmap, GDI32!CreateCompatibleDC, GDI32!CreateDIBSection, GDI32!CreateFont, GDI32!CreatePen, GDI32!CreateSolidBrush, GDI32!DeleteDC, GDI32!DeleteObject, GDI32!SelectObject, GDI32!SetBkMode, GDI32!SetTextColor, GDIPLUS!GdipBitmapLockBits, GDIPLUS!GdipBitmapUnlockBits, GDIPLUS!GdipDisposeImage, GDIPLUS!GdipGetImageHeight, GDIPLUS!GdipGetImageWidth, GDIPLUS!GdiplusStartup, KERNEL32!GetCurrentThreadId, KERNEL32!GetModuleHandle, KERNEL32!GlobalAlloc, KERNEL32!GlobalFree, KERNEL32!GlobalLock, KERNEL32!GlobalUnlock, KERNEL32!OpenProcess, SHELL32!DragQueryFile, SHELL32!Shell_NotifyIcon, SHLWAPI!SHCreateMemStream, USER32!AllowSetForegroundWindow, USER32!BeginPaint, USER32!ClientToScreen, USER32!CloseClipboard, USER32!CreateWindowEx, USER32!DefWindowProc, USER32!DestroyIcon, USER32!DestroyWindow, USER32!DispatchMessage, USER32!EmptyClipboard, USER32!EnableWindow, USER32!EndPaint, USER32!FillRect, USER32!FlashWindowEx, USER32!GetAncestor, USER32!GetClassName, USER32!GetClientRect, USER32!GetClipboardData, USER32!GetCursorPos, USER32!GetDC, USER32!GetDlgItem, USER32!GetDpiForWindow, USER32!GetForegroundWindow, USER32!GetKeyState, USER32!GetKeyboardLayout, USER32!GetKeyboardState, USER32!GetMessage, USER32!GetMonitorInfo, USER32!GetParent, USER32!GetSystemMetrics, USER32!GetWindowLongPtr, USER32!GetWindowRect, USER32!GetWindowText, USER32!GetWindowTextLength, USER32!InvalidateRect, USER32!IsClipboardFormatAvailable, USER32!IsIconic, USER32!IsWindow, USER32!IsWindowEnabled, USER32!IsWindowVisible, USER32!IsZoomed, USER32!KillTimer, USER32!LoadCursor, USER32!MessageBox, USER32!MonitorFromPoint, USER32!MonitorFromWindow, USER32!MoveWindow, USER32!OpenClipboard, USER32!PostMessage, USER32!PostQuitMessage, USER32!RegisterClassEx, USER32!ReleaseDC, USER32!ScreenToClient, USER32!SendMessage, USER32!SendMessageTimeout, USER32!SetClipboardData, USER32!SetFocus, USER32!SetForegroundWindow, USER32!SetLayeredWindowAttributes, USER32!SetTimer, USER32!SetWindowLongPtr, USER32!SetWindowPos, USER32!ShowWindow, USER32!SystemParametersInfo, USER32!ToUnicodeEx, USER32!TranslateMessage, USER32!UpdateWindow]; allowlisted but no longer offenders (remove them from the allowlist): []
+fact 2, one method name and one SetLastError setting per entry point: offenders not in the allowlist (remove the duplicate): [USER32!GetMonitorInfo, USER32!SendMessage]; allowlisted but no longer offenders (remove them from the allowlist): []
+fact 3, one interface per COM IID: offenders not in the allowlist (remove the duplicate): [53737037-6d14-410b-9bfe-0b182bb70961, 9c906818-31d7-4fd3-a151-7c5e225db55a, a84cee02-3eea-4eee-a827-87c1a02a0fcc, b859ee5a-d838-4b5b-a2e8-1adc7d93db48, eaf3a2da-ecf4-4d24-b644-b34f6842024b, ef8a8135-5cc6-45fe-8825-c5a0724eb819]; allowlisted but no longer offenders (remove them from the allowlist): []
+fact 4, one interop type per simple name: offenders not in the allowlist (remove the duplicate): [BITMAPINFOHEADER, FLASHWINFO, GdiplusStartupInput, ICONINFO, IDWriteFactory, IDWriteFontCollection, IDWritePixelSnapping, IDWriteTextFormat, IDWriteTextLayout, IDWriteTextRenderer, MONITORINFO, MSG, NativeConstants, NativeMethods, PAINTSTRUCT, POINT, RECT, SIZE]; allowlisted but no longer offenders (remove them from the allowlist): []
+fact 5, every DirectWrite type in Darkraise.Win32UI.Graphics.Direct2D: offenders not in the allowlist (remove the duplicate): [Darkraise.Win32UI.Imaging.DWrite, Darkraise.Win32UI.Imaging.DWriteClusterMetrics, Darkraise.Win32UI.Imaging.DWriteGlyphOffset, Darkraise.Win32UI.Imaging.DWriteGlyphRun, Darkraise.Win32UI.Imaging.DWriteHitTestMetrics, Darkraise.Win32UI.Imaging.DWriteMatrix, Darkraise.Win32UI.Imaging.DWriteTextMetrics, Darkraise.Win32UI.Imaging.DWriteTextRange, Darkraise.Win32UI.Imaging.IDWriteFactory, Darkraise.Win32UI.Imaging.IDWriteFontCollection, Darkraise.Win32UI.Imaging.IDWriteFontFamily, Darkraise.Win32UI.Imaging.IDWriteGlyphRunAnalysis, Darkraise.Win32UI.Imaging.IDWriteLocalizedStrings, Darkraise.Win32UI.Imaging.IDWritePixelSnapping, Darkraise.Win32UI.Imaging.IDWriteTextFormat, Darkraise.Win32UI.Imaging.IDWriteTextLayout, Darkraise.Win32UI.Imaging.IDWriteTextRenderer]; allowlisted but no longer offenders (remove them from the allowlist): []
+```
+
+Cross-check: fact 1 lists 96 keys (spec section 2 counted 95 at 1f2cacb0; the upstream merge 0be3b3cc added
+USER32!AllowSetForegroundWindow), fact 4 lists the 18 struct, holder and COM names of the plan's Contracts.
+Automation's LOGFONT is reachable only through CHOOSEFONT.LpLogFont (an nint), so fact 4 cannot see it; nor can it
+see copies under another name (WINRECT, the imaging Rect, GdipRect, BitmapData, WNDCLASSEX), which the end-of-branch
+rg checks cover.
+
+## Baselines
+
+## Baseline captures
+
+## Deviations
+
+## End-of-branch checks
+
+## Live checks
