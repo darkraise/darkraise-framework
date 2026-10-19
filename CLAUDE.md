@@ -23,9 +23,16 @@ Prefer the scripts: they encode the gotchas listed under "Testing & Build Gotcha
 **Merge finished work to master before starting a new branch.** Before cutting a branch
 for new work, check whether the current branch holds finished, unmerged commits. If it
 does, ask the owner to merge it to `master` first — never cut the new branch off a stale
-`master`. `darkraise-modder` consumes this repo through a source `ProjectReference`, so a
-fix stranded on an unmerged branch silently disappears from the app the moment any other
-branch is checked out, and the bug it fixed comes back.
+`master`. `darkraise-modder` consumes this repo through a source `ProjectReference` to its
+worktree `../darkraise-framework-modder`, so a fix stranded on an unmerged branch there
+silently disappears from the app the moment any other branch is checked out, and the bug it
+fixed comes back.
+
+**One worktree per project.** Several projects share this repository: the modder works in
+`../darkraise-framework-modder`, and sourced, automator and darkminal in their own
+`../darkraise-framework-*` worktrees. The primary checkout (`../darkraise-framework`) stays on
+`master` and is only where branches are merged into `master`: never switch it to another
+branch or cut a branch there, because that changes what the other projects see.
 
 ## Standing Rules (owner decisions, not derivable from the code)
 
@@ -34,7 +41,7 @@ branch is checked out, and the bug it fixed comes back.
 - **A visual change is looked at before it is reported done:** `tools/capture.sh --mode dark,light "<Page>"`, then open the PNGs. "Fixed" without a capture is not fixed.
 - **Every new control, variant, size or state ships with a demo entry** (`/demo-entry`): `samples/Darkraise.Win32UIDemo/Demos/*Demos.cs`, sections via `ComponentDemos.Section(heading, code, ...)` so each has the code popover.
 - **Sample app names:** Theme Demo = `Darkraise.ThemeDemo` (WPF); Win32UI Demo = `Darkraise.Win32UIDemo`; Showcase = `Darkraise.Win32UIShowcase`; Automation Helper = `Darkraise.AutomationHelper`. "Demo app" alone means the Win32UI Demo.
-- **The modder** (`../darkraise-modder`) references this repo by relative project path. Cross-repo work uses an in-place branch, never a worktree, or the modder silently builds against `master`.
+- **The modder** (`../darkraise-modder`) references this repo through `../darkraise-framework-modder` (its `Directory.Build.props` and `scripts/framework-root.ps1`). Modder cross-repo work is a branch in that worktree, cut from a fresh `git switch --detach master`; the worktree idles detached at `master` between branches. Work done in any other checkout never reaches the modder's build until it is merged and the worktree is refreshed.
 - **Waiting** on subagents or long commands: background task plus the Monitor tool. Never `sleep N && echo tick` loops.
 - **Process control from Git Bash:** `taskkill /F` is unusable (MSYS rewrites `/F` into a path). Use `pwsh -NoProfile -Command "Stop-Process -Id <pid> -Force"`. Kill only PIDs you started; `tools/app.sh` records them.
 - **Recovery:** `/resume` after a usage limit, crash or connection drop; `/pause` before a limit or a machine switch. State lives in `.superpowers/sdd/<plan>/progress.md`, and `docs/superpowers/` is git-ignored (tracked files were force-added; new ones need `git add -f`).
