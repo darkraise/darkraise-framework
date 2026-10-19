@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `Darkraise.Win32UI` automation capture pickers (`Darkraise.Win32UI.Automation.Capture`): `WindowPicker`,
+  `ElementPicker`, `RegionPicker` and `PointPicker` show a full-screen, per-monitor-v2 overlay that paints a snapshot
+  of the virtual screen, and return a `PickedWindow`, a `PickedElement` (with a path `UIElementFinder.WithPath`
+  resolves), a `PickedRegion` (the pixels cropped from the snapshot; `RegionPickerOptions.MatchMinScore` shows a live
+  match count) or a `PickedPoint`, or null when the user cancels (Esc, a right-click) or the token is cancelled. A
+  pick completes on the button's release, so no click reaches the window beneath. Elements are read on abandonable
+  worker threads; a pick whose element cannot be read within 2 s faults with `TimeoutException`.
 - `Darkraise.Win32UI` automation, for NativeAOT element and image automation: `ElementRoleNames` maps every
   `ElementRole` to and from its canonical English MSAA role name (`push button`, `editable text`, …) whatever the
   display language. `UIElement.Path` names an element from its window's client root (`window "Save"/push button
