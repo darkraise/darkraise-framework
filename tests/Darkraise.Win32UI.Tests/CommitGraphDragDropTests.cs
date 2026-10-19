@@ -305,6 +305,56 @@ public class CommitGraphDragDropTests : IDisposable
         Assert.Equal(-1, graph.DropHighlightRow);
     }
 
+    [Fact]
+    public void A_capture_lost_before_the_threshold_cancels_the_press()
+    {
+        var (scene, graph, _) = ArrangeScene();
+        var started = 0;
+        graph.DragStarted += (_, _) => started++;
+
+        scene.Router.HandleMouseDown(MouseButton.Left, 410, 335);
+        scene.Router.HandleMouseMove(411, 336);
+        scene.Router.HandleCaptureLost();
+        scene.Router.HandleMouseMove(440, 360);
+
+        Assert.Equal(0, started);
+        Assert.False(DragSession.IsActive);
+    }
+
+    [Fact]
+    public void A_hover_after_a_lost_press_does_not_start_a_drag()
+    {
+        var (scene, graph, _) = ArrangeScene();
+        var started = 0;
+        graph.DragStarted += (_, _) => started++;
+
+        scene.Router.HandleMouseDown(MouseButton.Left, 410, 335);
+        scene.Router.HandleCaptureLost();
+        scene.Router.HandleMouseMove(450, 380);
+        scene.Router.HandleMouseMove(500, 420);
+        var afterHover = started;
+        scene.Router.HandleMouseDown(MouseButton.Left, 410, 335);
+        scene.Router.HandleMouseMove(440, 360);
+        scene.Router.HandleMouseUp(MouseButton.Left, 440, 360);
+
+        Assert.Equal(0, afterHover);
+        Assert.Equal(1, started);
+    }
+
+    [Fact]
+    public void A_press_handed_to_a_popup_does_not_start_a_drag()
+    {
+        var (scene, graph, _) = ArrangeScene();
+        var started = 0;
+        graph.DragStarted += (_, _) => started++;
+
+        scene.Router.HandleMouseDown(MouseButton.Left, 410, 335);
+        scene.Router.NotifyCaptureHandedOff();
+        scene.Router.HandleMouseMove(450, 380);
+
+        Assert.Equal(0, started);
+    }
+
     public void Dispose()
     {
         DragSession.Cancel();

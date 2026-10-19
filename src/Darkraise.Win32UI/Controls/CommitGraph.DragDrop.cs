@@ -127,6 +127,10 @@ public sealed partial class CommitGraph
     // True when the move raised DragStarted; the press is spent either way once it has.
     private bool TryStartDrag(int x, int y)
     {
+        // A press whose capture was lost or handed to a popup never sees its mouse-up, and must not start a drag on a later hover.
+        if (_pressRow >= 0 && (OwnerWindow ?? FindOwnerWindow())?.InputRouter is { } router && !router.IsPressHeldBy(this))
+            _pressRow = -1;
+
         if (_pressRow < 0 || !SystemDragThreshold.Exceeds(x - _pressX, y - _pressY, _dragThresholdX, _dragThresholdY))
             return false;
         var args = new CommitGraphDragEventArgs(_pressRow, _pressBadge, new Point(_pressX, _pressY));
