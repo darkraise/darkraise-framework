@@ -208,6 +208,77 @@ public sealed class ElementLookupTests : IDisposable
     }
 
     [Fact]
+    public async Task ARequestQueuedForTheHungWindow_IsNotHandedToTheLastWorker()
+    {
+        var asked = new ConcurrentQueue<nint>();
+        var found = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var lookup = Lookup(
+            (window, point, _) =>
+            {
+                asked.Enqueue(window);
+                if (window == WindowA)
+                    _hang.Wait(CancellationToken.None);
+                return Element(window, point);
+            },
+            budget: TimeSpan.FromMilliseconds(50)
+        );
+        lookup.Found += element => found.TrySetResult(element?.Name);
+        await _overlay.Run(() => lookup.Hover(WindowA, new AutoPoint(0, 0)));
+        await WaitOnOverlay(() => asked.Count == 1);
+        for (var i = 1; i <= ElementLookup.MaxAbandonedWorkers; i++)
+        {
+            var abandoned = i;
+            await _overlay.Run(() => lookup.Hover(WindowA, new AutoPoint(abandoned, 0)));
+            await WaitOnOverlay(() => lookup.AbandonedWorkers == abandoned);
+            if (abandoned < ElementLookup.MaxAbandonedWorkers)
+                await WaitOnOverlay(() => asked.Count == abandoned + 1);
+        }
+        await Task.Delay(100, Token);
+        await _overlay.Run(() => lookup.Hover(WindowB, new AutoPoint(5, 0)));
+        Assert.Equal("at 5", await found.Task.WaitAsync(Five, Token));
+        await _overlay.Run(lookup.Dispose);
+    }
+
+    [Fact]
+    public async Task ALookupThatThrowsItsOwnCancellation_FailsThePick_InsteadOfWaitingForTheTimeout()
+    {
+        var failed = new TaskCompletionSource<Exception>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var lookup = Lookup((_, _, _) => throw new OperationCanceledException(), pickTimeout: TimeSpan.FromSeconds(30));
+        await _overlay.Run(() => lookup.Pick(WindowA, default, _ => { }, exception => failed.TrySetResult(exception)));
+        Assert.IsType<OperationCanceledException>(await failed.Task.WaitAsync(Five, Token));
+        await _overlay.Run(lookup.Dispose);
+    }
+
+    [Fact]
+    public async Task AfterDispose_ALookupReturningLate_PostsNothing()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var posts = 0;
+        var lookup = new ElementLookup(
+            (window, point, _) =>
+            {
+                started.TrySetResult();
+                _hang.Wait(CancellationToken.None);
+                return Element(window, point);
+            },
+            action =>
+            {
+                Interlocked.Increment(ref posts);
+                _overlay.Post(action);
+            },
+            window => $"'Window {window}' (FakeClass)",
+            TimeSpan.FromSeconds(10)
+        );
+        await _overlay.Run(() => lookup.Hover(WindowA, default));
+        await started.Task.WaitAsync(Five, Token);
+        await _overlay.Run(lookup.Dispose);
+        var before = Volatile.Read(ref posts);
+        _hang.Set();
+        await Task.Delay(200, Token);
+        Assert.Equal(before, Volatile.Read(ref posts));
+    }
+
+    [Fact]
     public async Task Pick_CompletesWithTheElementAtThePoint()
     {
         var picked = new TaskCompletionSource<PickedElement?>(TaskCreationOptions.RunContinuationsAsynchronously);
