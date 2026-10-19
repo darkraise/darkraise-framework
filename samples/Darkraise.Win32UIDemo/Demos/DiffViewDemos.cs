@@ -68,7 +68,7 @@ internal static class DiffViewDemos
     private static DiffLine Added(int newLine, string text) => new(DiffLineKind.Added, null, newLine, text);
 
     // Three hunks of one C# file: an added using and a changed signature, a rewritten block, and a last line
-    // that gains its final newline.
+    // whose comment text changes and which gains its final newline.
     private static FileDiff Sample() =>
         new(
             "src/Engine/GitRunner.cs",
