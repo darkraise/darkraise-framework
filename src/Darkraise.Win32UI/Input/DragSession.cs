@@ -150,15 +150,25 @@ public static class DragSession
 
             // The session is gone before any target code runs, so a drop handler may open a dialog or start a drag.
             _current = null;
-            router.EndPointerSession(this);
-            Window.ApplyDragCursor(CursorType.Arrow);
-            Window.InvalidateVisual();
+            // A zoom change held for the drag applies once the target has run: it re-lays the tree out, and the drop
+            // handler resolves its row or node from the layout the user dropped on.
+            var priorHold = router.HoldGestureSync();
+            try
+            {
+                router.EndPointerSession(this);
+                Window.ApplyDragCursor(CursorType.Arrow);
+                Window.InvalidateVisual();
 
-            var target = Target;
-            if (drop && target is not null && Effect != DragEffects.None)
-                target.OnDrop(Data, _position, Effect);
-            else
-                target?.OnDragLeave();
+                var target = Target;
+                if (drop && target is not null && Effect != DragEffects.None)
+                    target.OnDrop(Data, _position, Effect);
+                else
+                    target?.OnDragLeave();
+            }
+            finally
+            {
+                router.ReleaseGestureSync(priorHold);
+            }
         }
 
         void IPointerSession.PointerMoved(int windowX, int windowY) => Move(windowX, windowY);
@@ -179,9 +189,14 @@ public static class DragSession
         {
             var pointer = Pointer!.Value;
             var targetControl = FindTarget(HitTestEngine.HitTest(Window, pointer.X, pointer.Y));
+            // A target may cancel the drag from any callback; the session is then over and must not touch anything more.
             if (!ReferenceEquals(targetControl, _targetControl))
             {
-                Target?.OnDragLeave();
+                var previous = Target;
+                _targetControl = null;
+                previous?.OnDragLeave();
+                if (!ReferenceEquals(_current, this))
+                    return;
                 _targetControl = targetControl;
             }
 
@@ -190,7 +205,10 @@ public static class DragSession
                 var (localX, localY) = CoordinateMapper.FromWindow(_targetControl!, pointer.X, pointer.Y);
                 _position = new Point((int)localX, (int)localY);
                 var modifiers = DragEffectRules.Current();
-                Effect = DragEffectRules.Resolve(Allowed & target.OnDragOver(Data, _position, modifiers), modifiers);
+                var accepted = target.OnDragOver(Data, _position, modifiers);
+                if (!ReferenceEquals(_current, this))
+                    return;
+                Effect = DragEffectRules.Resolve(Allowed & accepted, modifiers);
             }
             else
             {

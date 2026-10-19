@@ -120,20 +120,49 @@ internal sealed partial class InputRouter
         _pointerSession?.Cancel();
         var lost = _capturedControl;
         _capturedControl = null;
-        _pressCaptureHeld = false;
+        DisarmPress();
         lost?.OnMouseCaptureLost();
         SyncGestureState();
     }
 
     /// <summary>
     /// The capture went to a popup this window raised, so the press that took it will never see its
-    /// mouse-up here. The arming itself stands — the next press un-presses it — but it no longer
-    /// holds the window against a re-layout.
+    /// mouse-up here: the press ends without a click, and a pointer session ends without a drop and
+    /// without taking the capture back from the popup. A control holding an explicit capture stays
+    /// pressed — a handoff does not take that capture from it (see <see cref="Window.NotifyCaptureChanged"/>).
     /// </summary>
     internal void NotifyCaptureHandedOff()
     {
-        _pressCaptureHeld = false;
+        if (_pointerSession is { } session)
+        {
+            _keepCaptureOnSessionEnd = true;
+            try
+            {
+                session.Cancel();
+            }
+            finally
+            {
+                _keepCaptureOnSessionEnd = false;
+            }
+        }
+
+        if (_pressedControl is not null && _pressedControl == _capturedControl)
+            _pressCaptureHeld = false;
+        else
+            DisarmPress();
         SyncGestureState();
+    }
+
+    // Ends the armed press the way a mouse-up does, without the up or the click: its release will never reach this window.
+    private void DisarmPress()
+    {
+        if (_pressedControl is not null)
+        {
+            _pressedControl.IsPressed = false;
+            _pressedControl = null;
+        }
+        _pressCaptureHeld = false;
+        _pressedButton = null;
     }
 
     /// <summary>True when <paramref name="control"/> currently owns the mouse capture.</summary>
@@ -191,12 +220,8 @@ internal sealed partial class InputRouter
     {
         if (_pointerSession is not null)
             throw new InvalidOperationException("A pointer session is already active.");
-        if (_pressedControl is not null)
-        {
-            _pressedControl.IsPressed = false;
-            _pressedControl = null;
-        }
-        _pressCaptureHeld = false;
+        _pointerSessionButton = _pressedButton;
+        DisarmPress();
         var lost = _capturedControl;
         _capturedControl = null;
         lost?.OnMouseCaptureLost();
@@ -212,13 +237,42 @@ internal sealed partial class InputRouter
         if (!ReferenceEquals(_pointerSession, session))
             return;
         _pointerSession = null;
+        _pointerSessionButton = null;
         PopOverlay(session);
-        NativeMethods.ReleaseCapture();
+        if (!_keepCaptureOnSessionEnd)
+            NativeMethods.ReleaseCapture();
         SyncGestureState();
         RefreshHoverAtCursor();
     }
 
+    /// <summary>
+    /// Hold back the gesture-end notification — and with it a deferred zoom change — until
+    /// <see cref="ReleaseGestureSync"/>, so a callback running after a gesture's end sees the layout the gesture had.
+    /// </summary>
+    /// <returns>The hold as it stood on entry, to hand back to <see cref="ReleaseGestureSync"/>.</returns>
+    internal bool HoldGestureSync()
+    {
+        bool prior = _syncDeferred;
+        _syncDeferred = true;
+        return prior;
+    }
+
+    internal void ReleaseGestureSync(bool prior)
+    {
+        _syncDeferred = prior;
+        SyncGestureState();
+    }
+
     private bool _pressCaptureHeld;
+
+    // The button whose press armed _pressedControl, and the one that armed the pointer session's gesture: only its
+    // release ends the session. Null when nothing armed the session (a session begun without a press).
+    private MouseButton? _pressedButton;
+    private MouseButton? _pointerSessionButton;
+
+    // Set while a hand-off cancels the pointer session: the capture now belongs to the popup, and releasing it
+    // here would take it back.
+    private bool _keepCaptureOnSessionEnd;
 
     // Set for the length of HandleMouseUp: releasing the press capture there sends a synchronous
     // WM_CAPTURECHANGED, and letting that sync the gesture state would end the gesture — and apply a
@@ -257,9 +311,11 @@ internal sealed partial class InputRouter
         var target = _capturedControl ?? hit;
 
         // Press follows hover — except under explicit capture, where the control owns the
-        // whole drag: a resize grip must stay pressed while the cursor runs ahead of it.
+        // whole drag: a resize grip must stay pressed while the cursor runs ahead of it. Hover alone
+        // re-presses only while this window still holds the press's capture; a press whose capture is
+        // gone has no button down behind it.
         if (_pressedControl is not null)
-            _pressedControl.IsPressed = _capturedControl == _pressedControl || hit == _pressedControl;
+            _pressedControl.IsPressed = _capturedControl == _pressedControl || (_pressCaptureHeld && hit == _pressedControl);
 
         // Handle hover enter/leave
         if (target != _hoveredControl)
@@ -375,6 +431,7 @@ internal sealed partial class InputRouter
                 _pressedControl.IsPressed = false;
 
             _pressedControl = target;
+            _pressedButton = button;
             target.IsPressed = true;
 
             // Capture so the matching mouse-up reaches this window even when released outside it;
@@ -412,6 +469,8 @@ internal sealed partial class InputRouter
     {
         if (_pointerSession is { } session)
         {
+            if (_pointerSessionButton is { } armingButton && armingButton != button)
+                return;
             session.PointerReleased(windowX, windowY);
             return;
         }
@@ -431,6 +490,7 @@ internal sealed partial class InputRouter
             armed.IsPressed = false;
             _pressedControl = null;
             _pressCaptureHeld = false;
+            _pressedButton = null;
         }
 
         try
