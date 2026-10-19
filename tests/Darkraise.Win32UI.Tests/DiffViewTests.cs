@@ -1,4 +1,5 @@
 using Darkraise.Git.Diff;
+using Darkraise.Git.Staging;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
@@ -343,6 +344,73 @@ public sealed class DiffViewTests
         Painted(view);
 
         Assert.Equal(880, view.HorizontalOffset);
+    }
+
+    private static DiffView Padded(int width, int height)
+    {
+        var view = new DiffView
+        {
+            Diff = Sample(),
+            Palette = () => Colors,
+            AllowLineSelection = true,
+            ShiftDown = () => false,
+            Padding = new Padding(10, 20),
+        };
+        view.ArrangeOverride(new Rectangle(0, 0, width, height));
+        return view;
+    }
+
+    [Fact]
+    public void Padding_shifts_painted_rows_and_clicks_together()
+    {
+        var view = Padded(400, 240);
+        var (context, recorder) = CommitGraphRecorder.Create();
+
+        view.PaintForTest(context);
+        view.MouseDownForTest(MouseButton.Left, 50, 65);
+        view.MouseUpForTest(MouseButton.Left, 50, 65);
+
+        Assert.Contains(recorder.Rectangles, r => r == (10f, 60f, 380f, 20f, Colors.DeletedLine));
+        Assert.Equal([new DiffLineRef(0, 1)], view.SelectedLines);
+    }
+
+    [Fact]
+    public void A_click_in_the_padding_selects_nothing()
+    {
+        var view = Padded(400, 240);
+
+        view.MouseDownForTest(MouseButton.Left, 50, 10);
+        view.MouseUpForTest(MouseButton.Left, 50, 10);
+
+        Assert.Empty(view.SelectedLines);
+    }
+
+    [Fact]
+    public void Padding_moves_the_scrollbar_track_with_the_content()
+    {
+        var inside = Arranged(Long(100), width: 400, height: 220);
+        inside.Padding = new Padding(10);
+        var beside = Arranged(Long(100), width: 400, height: 220);
+        beside.Padding = new Padding(10);
+
+        inside.MouseDownForTest(MouseButton.Left, 383, 205);
+        inside.MouseUpForTest(MouseButton.Left, 383, 205);
+        beside.MouseDownForTest(MouseButton.Left, 395, 205);
+        beside.MouseUpForTest(MouseButton.Left, 395, 205);
+
+        Assert.True(inside.ScrollOffset > 0);
+        Assert.Equal(0, beside.ScrollOffset);
+    }
+
+    [Fact]
+    public void Padding_shrinks_the_scrollable_viewport()
+    {
+        var view = Arranged(Long(100), width: 400, height: 220);
+        view.Padding = new Padding(10);
+
+        view.KeyDownForTest(VkEnd);
+
+        Assert.Equal(1820, view.ScrollOffset);
     }
 
     private static IReadOnlyList<string> Painted(DiffView view)
