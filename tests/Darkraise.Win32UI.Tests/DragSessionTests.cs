@@ -303,6 +303,69 @@ public class DragSessionTests : IDisposable
             DragSession.Begin(source, data, DragEffects.Move);
     }
 
+    private sealed class CancellingSource : Control
+    {
+        protected internal override void OnMouseCaptureLost()
+        {
+            if (DragSession.IsActive)
+                DragSession.Cancel();
+        }
+    }
+
+    private sealed class HeldSession : IPointerSession
+    {
+        public void PointerMoved(int windowX, int windowY) { }
+
+        public void PointerReleased(int windowX, int windowY) { }
+
+        public void Cancel() { }
+
+        public void ModifiersChanged() { }
+
+        public Control? DismissForEscape() => null;
+    }
+
+    [Fact]
+    public void A_capture_lost_handler_that_cancels_the_drag_leaves_no_pointer_session_behind()
+    {
+        var scene = Arrange();
+        var cancelling = new CancellingSource();
+        scene.Window.Add(cancelling);
+        cancelling.IsVisualNode = true;
+        cancelling.ArrangeOverride(new Rectangle(500, 300, 100, 100));
+        scene.Router.Capture(cancelling);
+
+        DragSession.Begin(cancelling, new DragData("test/item", "payload"), DragEffects.Move);
+
+        Assert.False(DragSession.IsActive);
+        Assert.False(scene.Router.IsPointerSessionActive);
+        Assert.False(scene.Router.GestureInProgress);
+
+        StartDrag(scene);
+        scene.Router.HandleMouseMove(250, 50);
+        scene.Router.HandleMouseUp(MouseButton.Left, 260, 60);
+        Assert.Equal("drop 60,60 Move payload", scene.Target.Log[^1]);
+    }
+
+    [Fact]
+    public void A_refused_begin_does_not_leave_the_drag_active()
+    {
+        var scene = Arrange();
+        var held = new HeldSession();
+        scene.Router.BeginPointerSession(held);
+        try
+        {
+            Assert.Throws<InvalidOperationException>(() =>
+                DragSession.Begin(scene.Source, new DragData("test/item", "payload"), DragEffects.Move)
+            );
+            Assert.False(DragSession.IsActive);
+        }
+        finally
+        {
+            scene.Router.EndPointerSession(held);
+        }
+    }
+
     public void Dispose()
     {
         DragSession.Cancel();
