@@ -504,6 +504,9 @@ internal sealed partial class InputRouter
     internal bool TopmostOverlayIsMenu =>
         _openOverlays.Count > 0 && _openOverlays[^1] is IKeyboardNavigableOverlay { IsMenuKeyboardTarget: true };
 
+    /// <summary>The newest open overlay on this window's Esc stack, or null when none is open.</summary>
+    internal IDismissibleOverlay? TopmostOverlay => _openOverlays.Count > 0 ? _openOverlays[^1] : null;
+
     /// <summary>
     /// The single crossing point for VK_ESCAPE — reached both from <see cref="HandleKeyDown"/>'s own
     /// WM_KEYDOWN dispatch and from a native-EDIT host's forwarded Esc (<c>TextBox.HandleEscapeKey</c>,

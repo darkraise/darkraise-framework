@@ -2541,6 +2541,18 @@ public partial class Window : ContainerControl
     private void HandleRetainedMouseWheel(uint msg, IntPtr wParam, IntPtr lParam)
     {
         InputRouter?.DisarmAlt();
+        // An open menu chain holds the mouse capture and is modal for the wheel, but Windows may deliver the wheel to
+        // the focus window, which is this one: hand it to the menu instead of scrolling what lies behind it.
+        if (_inputRouter?.TopmostOverlay is MenuPopup menu)
+        {
+            menu.RouteWheel(
+                HighWord(wParam),
+                msg == NativeConstants.WM_MOUSEHWHEEL || (LowWord(wParam) & NativeConstants.MK_SHIFT) != 0,
+                LowWord(lParam),
+                HighWord(lParam)
+            );
+            return;
+        }
         int screenX = LowWord(lParam);
         int screenY = HighWord(lParam);
         var pt = new POINT { X = screenX, Y = screenY };

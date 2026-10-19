@@ -1661,6 +1661,19 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
     // CodeDisplay or ListBox). Without this, a popup HWND only scrolls via its scrollbar.
     private void RouteMouseWheel(uint msg, IntPtr wParam, IntPtr lParam)
     {
+        // A menu opened over this popover holds the mouse capture and is modal for the wheel, but the wheel can still
+        // arrive here: from Windows with the pointer over the popover, or from a focused EDIT inside it, which sends its
+        // wheel to this window. Hand it to the menu instead of scrolling the content behind it.
+        if ((_overlayOwnerWindow ?? ResolveOwnerWindow())?.InputRouter?.TopmostOverlay is MenuPopup menu)
+        {
+            menu.RouteWheel(
+                HighWord(wParam),
+                msg == NativeConstants.WM_MOUSEHWHEEL || (LowWord(wParam) & NativeConstants.MK_SHIFT) != 0,
+                LowWord(lParam),
+                HighWord(lParam)
+            );
+            return;
+        }
         // WM_MOUSEWHEEL/HWHEEL carry SCREEN coordinates in lParam — convert to popup-client space.
         var pt = new POINT { X = LowWord(lParam), Y = HighWord(lParam) };
         NativeMethods.ScreenToClient(Handle, ref pt);
@@ -1675,6 +1688,9 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
             current = current.Parent;
         }
     }
+
+    /// <summary>Test seam — the wheel as this popup window receives it.</summary>
+    internal void RouteMouseWheelForTest(uint msg, nint wParam, IntPtr lParam) => RouteMouseWheel(msg, wParam, lParam);
 
     private static int LowWord(IntPtr value) => unchecked((short)(long)value);
 
