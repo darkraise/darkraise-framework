@@ -21,7 +21,7 @@ done
 
 LOG="$RUN_DIR/build-$(date +%Y%m%d-%H%M%S).log"
 echo "dotnet build \"$TARGET\" (timeout ${TIMEOUT}s, log: $(winpath "$LOG"))"
-timeout "$TIMEOUT" dotnet build "$TARGET" --nologo -v q >"$LOG" 2>&1
+timeout "$TIMEOUT" dotnet build "$TARGET" "${BUILD_FLAGS[@]}" --nologo -v q >"$LOG" 2>&1
 RC=$?
 
 ERRORS=$(grep -E ": error " "$LOG" | sed -E 's/ \[[^]]*\]$//' | awk '!seen[$0]++')

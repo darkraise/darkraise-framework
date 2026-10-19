@@ -210,7 +210,7 @@ for suite in "${SUITES[@]}"; do
   echo "=== $suite: $SUITE_ASM ($config, $SUITE_MODE, timeout ${TIMEOUT}s per process, log: $(winpath "$LOG"))"
 
   if [ -z "$NOBUILD" ]; then
-    if ! timeout 900 dotnet build "$ROOT/tests/$SUITE_ASM/$SUITE_ASM.csproj" -c "$config" -v q -nologo >"$LOG" 2>&1; then
+    if ! timeout 900 dotnet build "$ROOT/tests/$SUITE_ASM/$SUITE_ASM.csproj" "${BUILD_FLAGS[@]}" -c "$config" -v q -nologo >"$LOG" 2>&1; then
       echo "--- $suite: build errors"
       grep -E ": error " "$LOG" | sed -E 's/ \[[^]]*\]$//' | awk '!seen[$0]++' | head -50
       echo "$suite: build failed"; OVERALL=1; continue
