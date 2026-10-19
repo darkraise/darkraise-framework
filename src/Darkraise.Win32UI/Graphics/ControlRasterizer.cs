@@ -21,19 +21,28 @@ internal static class ControlRasterizer
     /// <para>The delegate exists for things the visual-tree renderer does not reach. A menu popup is
     /// the case in hand: it is a top-level window that paints its own chrome and rows, so it has to
     /// say how it draws rather than be walked.</para>
+    /// <para><paramref name="width"/> and <paramref name="height"/> are logical; <paramref name="scale"/> rasterises
+    /// them at 96 DPI times that factor, so the bitmap is the logical size times the scale.</para>
     /// </summary>
-    internal static (byte[] Bgra, int Width, int Height)? Render(int width, int height, Action<IDrawingContext, int, int> paint)
+    internal static (byte[] Bgra, int Width, int Height)? Render(
+        int width,
+        int height,
+        Action<IDrawingContext, int, int> paint,
+        float scale = 1f
+    )
     {
-        if (width <= 0 || height <= 0)
+        if (width <= 0 || height <= 0 || scale <= 0f)
             return null;
+        int pixelWidth = (int)MathF.Round(width * scale),
+            pixelHeight = (int)MathF.Round(height * scale);
 
         IntPtr screenDc = NativeMethods.GetDC(IntPtr.Zero);
         IntPtr memDc = NativeMethods.CreateCompatibleDC(screenDc);
         var bmi = new BITMAPINFOHEADER
         {
             biSize = (uint)Marshal.SizeOf<BITMAPINFOHEADER>(),
-            biWidth = width,
-            biHeight = -height, // top-down
+            biWidth = pixelWidth,
+            biHeight = -pixelHeight, // top-down
             biPlanes = 1,
             biBitCount = 32,
             biCompression = 0, // BI_RGB
@@ -55,8 +64,8 @@ internal static class ControlRasterizer
                     Format = DxgiFormat.B8G8R8A8_UNORM,
                     AlphaMode = D2D1_ALPHA_MODE.Premultiplied,
                 },
-                DpiX = 96,
-                DpiY = 96,
+                DpiX = 96f * scale,
+                DpiY = 96f * scale,
                 Usage = D2D1_RENDER_TARGET_USAGE.None,
                 MinLevel = D2D1_FEATURE_LEVEL.Default,
             };
@@ -67,8 +76,8 @@ internal static class ControlRasterizer
             {
                 Left = 0,
                 Top = 0,
-                Right = width,
-                Bottom = height,
+                Right = pixelWidth,
+                Bottom = pixelHeight,
             };
             dcRt.BindDC(memDc, in bindRect);
 
@@ -89,7 +98,7 @@ internal static class ControlRasterizer
             if (D2DErrors.RenderFailed(endHr))
                 return null;
 
-            pixels = new byte[width * height * 4];
+            pixels = new byte[pixelWidth * pixelHeight * 4];
             Marshal.Copy(bits, pixels, 0, pixels.Length);
         }
         catch
@@ -107,6 +116,6 @@ internal static class ControlRasterizer
             _ = NativeMethods.ReleaseDC(IntPtr.Zero, screenDc);
         }
 
-        return (pixels, width, height);
+        return (pixels, pixelWidth, pixelHeight);
     }
 }

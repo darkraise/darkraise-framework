@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -16,7 +17,12 @@ public class DarkraiseAzureVisionEngine(
     HttpClient? httpClient = null
 ) : IOcrEngine
 {
-    private readonly HttpClient _httpClient = httpClient ?? new HttpClient();
+    // IOcrEngine has no disposal boundary; the default transport lives for the process.
+    private static readonly HttpClient DefaultClient = new(CreateDefaultHandler());
+    private readonly HttpClient _httpClient = httpClient ?? DefaultClient;
+
+    // A process-lifetime client must still recycle pooled connections, or DNS changes never reach it.
+    internal static SocketsHttpHandler CreateDefaultHandler() => new() { PooledConnectionLifetime = TimeSpan.FromMinutes(2) };
 
     public OcrWord[] Recognize(byte[] pngImageData, double scale)
     {
@@ -31,25 +37,52 @@ public class DarkraiseAzureVisionEngine(
             AzureOcrJsonContext.Default.DictionaryStringString
         );
 
-        var request = new HttpRequestMessage(HttpMethod.Post, url);
-        request.Content = new StringContent(json, Encoding.UTF8, "application/json");
-        request.Headers.Add("Ocp-Apim-Subscription-Key", apiKey);
-
-        var response = _httpClient.Send(request);
-        if (!response.IsSuccessStatusCode)
+        HttpRequestMessage? request = null;
+        HttpResponseMessage? response = null;
+        ExceptionDispatchInfo? failure = null;
+        OcrWord[] words = [];
+        try
         {
-            var errorText = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
-            throw new AutomationException($"Azure Vision API error: {response.StatusCode} - {errorText}");
+            request = new HttpRequestMessage(HttpMethod.Post, url);
+            request.Content = new StringContent(json, Encoding.UTF8, "application/json");
+            request.Headers.Add("Ocp-Apim-Subscription-Key", apiKey);
+
+            response = _httpClient.Send(request);
+            if (!response.IsSuccessStatusCode)
+            {
+                var errorText = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+                throw new AutomationException($"Azure Vision API error: {response.StatusCode} - {errorText}");
+            }
+            var ocrResponse = response
+                .Content.ReadFromJsonAsync(AzureOcrJsonContext.Default.AzureOcrResponse)
+                .GetAwaiter()
+                .GetResult();
+            if (ocrResponse is not null)
+                words = ParseResponse(ocrResponse, scale);
+        }
+        catch (Exception exception)
+        {
+            failure = ExceptionDispatchInfo.Capture(exception);
         }
 
-        var ocrResponse = response
-            .Content.ReadFromJsonAsync(AzureOcrJsonContext.Default.AzureOcrResponse)
-            .GetAwaiter()
-            .GetResult();
-        if (ocrResponse == null)
-            return [];
-
-        return ParseResponse(ocrResponse, scale);
+        try
+        {
+            response?.Dispose();
+        }
+        catch (Exception exception)
+        {
+            failure ??= ExceptionDispatchInfo.Capture(exception);
+        }
+        try
+        {
+            request?.Dispose();
+        }
+        catch (Exception exception)
+        {
+            failure ??= ExceptionDispatchInfo.Capture(exception);
+        }
+        failure?.Throw();
+        return words;
     }
 
     private static OcrWord[] ParseResponse(AzureOcrResponse ocrResponse, double scale)

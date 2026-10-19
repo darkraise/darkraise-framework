@@ -45,6 +45,7 @@ public sealed class EpubPackageProbeOptions
     public long MaximumXmlDocumentBytes { get; init; } = 2L * 1024 * 1024;
     public long MaximumArchiveEntryUncompressedBytes { get; init; } = 256L * 1024 * 1024;
     public long MaximumArchiveUncompressedBytes { get; init; } = 1024L * 1024 * 1024;
+    public long MaximumCoverEntryUncompressedBytes { get; init; } = 16L * 1024 * 1024;
 }
 
 public sealed class EpubPackageProbeResult
@@ -59,3 +60,6 @@ public sealed class EpubPackageProbeResult
     public IReadOnlyList<EpubProbeFinding> Findings =>
         EpubPackageMetadata.ReadOnly(CompatibilityFindings.Concat(StrictFindings).Concat(Diagnostics));
 }
+
+/// <summary>The cover image a package declares: its manifest href as written, media type and bytes.</summary>
+public sealed record EpubCoverImage(string Href, string? MediaType, byte[] Content);

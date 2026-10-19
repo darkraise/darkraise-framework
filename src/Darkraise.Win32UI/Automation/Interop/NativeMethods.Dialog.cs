@@ -121,6 +121,12 @@ internal static partial class NativeMethods
     internal const uint CF_EFFECTS = 0x00000100;
 }
 
+/// <summary>
+/// A TIMERPROC: the callback of a timer created with <c>SetTimer</c>, called from whichever message loop on the
+/// timer's thread retrieves its WM_TIMER, a dialog's modal loop included.
+/// </summary>
+internal delegate void TimerProc(nint hWnd, uint msg, nuint idEvent, uint time);
+
 // ---------------------------------------------------------------------------
 // OPENFILENAME structure
 // ---------------------------------------------------------------------------

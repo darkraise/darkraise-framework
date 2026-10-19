@@ -11,6 +11,20 @@ public sealed class GraphConnectionEventArgs(GraphConnection connection) : Event
     public bool Cancel { get; set; }
 }
 
+/// <summary>
+/// A drag-to-connect from a source end released with no snap target. <see cref="CanvasPoint"/> is in graph space,
+/// like <see cref="GraphContextEventArgs.Position"/>, so a node added there lands under the pointer at any pan or zoom.
+/// </summary>
+public sealed class GraphConnectionDroppedEventArgs(GraphNode source, string? sourceHandleId, GraphPoint canvasPoint) : EventArgs
+{
+    public GraphNode Source { get; } = source;
+
+    /// <summary>The handle an edge from this end would record; null for a perimeter-attached node, which records none.</summary>
+    public string? SourceHandleId { get; } = sourceHandleId;
+
+    public GraphPoint CanvasPoint { get; } = canvasPoint;
+}
+
 /// <summary>Raised before and after nodes, edges and annotations are deleted. Cancel the "deleting"
 /// phase to veto it. The annotation list is a third parameter with a default so every existing
 /// two-argument construction keeps compiling.</summary>
