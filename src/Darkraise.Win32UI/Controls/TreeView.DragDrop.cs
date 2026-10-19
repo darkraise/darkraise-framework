@@ -190,9 +190,9 @@ public partial class TreeView
             ScrollToY(_scroller.Offset + LineScrollAmount);
     }
 
-    private void DrawDropIndicator(IDrawingContext ctx, Rectangle contentArea)
+    private void DrawDropIndicator(IDrawingContext ctx, Rectangle contentArea, TreeNode target, TreeDropPosition position)
     {
-        int index = IndexOfFlat(_dropTarget);
+        int index = IndexOfFlat(target);
         if (index < 0)
             return;
 
@@ -210,13 +210,13 @@ public partial class TreeView
             contentArea.Height,
             new CornerRadius(InnerClipRadius)
         );
-        if (_dropPos == TreeDropPosition.Into)
+        if (position == TreeDropPosition.Into)
         {
             ctx.DrawRoundedRect(contentArea.X, top, w, itemHeight, SelectionRadius, color, 2f);
         }
         else
         {
-            int lineY = _dropPos == TreeDropPosition.Before ? top : top + itemHeight;
+            int lineY = position == TreeDropPosition.Before ? top : top + itemHeight;
             ctx.DrawLine(contentArea.X, lineY, contentArea.X + w, lineY, color, 2f);
         }
         ctx.RestoreState(state);
