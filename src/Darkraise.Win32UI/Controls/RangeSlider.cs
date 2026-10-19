@@ -58,6 +58,7 @@ public sealed class RangeSlider : Control, IFrameTickable
     private float _easeMs;
     private float _mergeT;
     private bool _mergeTarget;
+    private static readonly Thumb[] BothThumbs = [Thumb.Low, Thumb.High];
 
     /// <summary>Creates a focusable range slider spanning 0 to 100.</summary>
     public RangeSlider() => Focusable = true;
@@ -480,6 +481,9 @@ public sealed class RangeSlider : Control, IFrameTickable
 
     private float AxisPosition(int x, int y) => _orientation == Orientation.Vertical ? y : x;
 
+    private (float X, float Y) Anchor(float along, float cross) =>
+        _orientation == Orientation.Vertical ? (cross, along) : (along, cross);
+
     private double ValueAt(float position)
     {
         float t = TrackLength <= 0f ? 0f : Math.Clamp((position - Inset) / TrackLength, 0f, 1f);
@@ -498,19 +502,23 @@ public sealed class RangeSlider : Control, IFrameTickable
         return $"{w} – {w}";
     }
 
-    private string MergedText() => $"{Format(_low)} – {Format(_high)}";
+    private string MergedText() => MergedText(Format(_low), Format(_high));
+
+    private static string MergedText(string lowText, string highText) => $"{lowText} – {highText}";
 
     private static float BubbleWidth(string text) =>
         ThemeRenderer.MeasureText(text, Tokens.FontSizeSm).Width + 2 * Tokens.SpacingSm;
 
-    private bool TooltipsOverlap()
+    private bool TooltipsOverlap() => TooltipsOverlap(Format(_low), Format(_high));
+
+    private bool TooltipsOverlap(string lowText, string highText)
     {
         float lowPos = PositionOf(_low);
         float highPos = PositionOf(_high);
         if (_orientation == Orientation.Vertical)
             return Math.Abs(lowPos - highPos) < TooltipBubbleHeight + Tokens.SpacingXs;
-        float halfLow = BubbleWidth(Format(_low)) / 2f;
-        float halfHigh = BubbleWidth(Format(_high)) / 2f;
+        float halfLow = BubbleWidth(lowText) / 2f;
+        float halfHigh = BubbleWidth(highText) / 2f;
         return highPos - halfHigh - (lowPos + halfLow) < Tokens.SpacingXs;
     }
 
@@ -565,15 +573,14 @@ public sealed class RangeSlider : Control, IFrameTickable
         else
             ctx.FillRectangle(MathF.Min(lowPos, highPos), cross, MathF.Abs(highPos - lowPos), RailThickness, band);
 
-        foreach (var thumb in new[] { Thumb.Low, Thumb.High })
+        foreach (var thumb in BothThumbs)
         {
             float at = thumb == Thumb.Low ? lowPos : highPos;
             var fill =
                 _active == thumb ? Tokens.Primary.Pressed
                 : _hover == thumb ? Tokens.Primary.Hover
                 : Tokens.Primary.Base;
-            float cx = vertical ? centre : at;
-            float cy = vertical ? at : centre;
+            var (cx, cy) = Anchor(at, centre);
             SliderPainter.PaintDisc(ctx, cx, cy, ThumbDiameter, 1f, fill, Tokens.Border);
         }
     }
@@ -587,9 +594,7 @@ public sealed class RangeSlider : Control, IFrameTickable
 
         if (IsFocusVisible)
         {
-            float at = PositionOf(GetEnd(_focus));
-            float cx = vertical ? centre : at;
-            float cy = vertical ? at : centre;
+            var (cx, cy) = Anchor(PositionOf(GetEnd(_focus)), centre);
             var ring = FocusRing.Default(Tokens);
             VisualTreeRenderer.PaintFocusRingAt(
                 ctx,
@@ -611,10 +616,8 @@ public sealed class RangeSlider : Control, IFrameTickable
 
         float lowPos = PositionOf(_low);
         float highPos = PositionOf(_high);
-        float lowX = vertical ? centre : lowPos;
-        float lowY = vertical ? lowPos : centre;
-        float highX = vertical ? centre : highPos;
-        float highY = vertical ? highPos : centre;
+        var (lowX, lowY) = Anchor(lowPos, centre);
+        var (highX, highY) = Anchor(highPos, centre);
 
         if (!dragging)
         {
@@ -632,18 +635,30 @@ public sealed class RangeSlider : Control, IFrameTickable
             return;
         }
 
-        SetMergeTarget(TooltipsOverlap());
+        string lowText = Format(_low);
+        string highText = Format(_high);
+        // Paint decides the merge because the overlap depends on the texts and positions this frame paints;
+        // SetMergeTarget registers for frame ticks only while the merge has not reached its target.
+        SetMergeTarget(TooltipsOverlap(lowText, highText));
         if (_mergeT < 1f)
         {
             float alpha = 1f - _mergeT;
-            SliderPainter.PaintBubble(ctx, Format(_low), lowX, lowY, vertical, radius, Tokens.Foreground, alpha);
-            SliderPainter.PaintBubble(ctx, Format(_high), highX, highY, vertical, radius, Tokens.Foreground, alpha);
+            SliderPainter.PaintBubble(ctx, lowText, lowX, lowY, vertical, radius, Tokens.Foreground, alpha);
+            SliderPainter.PaintBubble(ctx, highText, highX, highY, vertical, radius, Tokens.Foreground, alpha);
         }
         if (_mergeT > 0f)
         {
-            float midX = vertical ? centre : (lowPos + highPos) / 2f;
-            float midY = vertical ? (lowPos + highPos) / 2f : centre;
-            SliderPainter.PaintBubble(ctx, MergedText(), midX, midY, vertical, radius, Tokens.Foreground, _mergeT);
+            var (midX, midY) = Anchor((lowPos + highPos) / 2f, centre);
+            SliderPainter.PaintBubble(
+                ctx,
+                MergedText(lowText, highText),
+                midX,
+                midY,
+                vertical,
+                radius,
+                Tokens.Foreground,
+                _mergeT
+            );
         }
     }
 
