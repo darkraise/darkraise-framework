@@ -382,4 +382,90 @@ public class MenuPopupScrollTests
 
         Assert.Equal(1, routed);
     }
+
+    // ── Scrollbar ──
+
+    [Fact]
+    public void TheIncrementStepper_ScrollsOneStep_WithoutStartingADrag()
+    {
+        var popup = Tall(100);
+        var track = popup.ScrollbarTrackForTest;
+
+        Assert.True(popup.PressScrollbarForTest(track.X + track.Width / 2, track.Bottom - 2));
+
+        Assert.Equal(48, popup.ScrollOffsetForTest); // ScrollbarPainter's stepper step
+        Assert.False(popup.IsScrollbarDraggingForTest);
+    }
+
+    [Fact]
+    public void DraggingTheThumbPastTheTrackBottom_ScrollsToTheLastRow()
+    {
+        var popup = Tall(100);
+        var track = popup.ScrollbarTrackForTest;
+        var thumb = popup.ThumbRectForTest;
+        int x = thumb.X + thumb.Width / 2;
+
+        Assert.True(popup.PressScrollbarForTest(x, thumb.Y + thumb.Height / 2));
+        Assert.True(popup.IsScrollbarDraggingForTest);
+        popup.DragScrollbarForTest(x, track.Bottom + 200);
+
+        Assert.Equal(popup.MaxScrollForTest, popup.ScrollOffsetForTest);
+    }
+
+    [Fact]
+    public void APressOnTheRows_IsNoScrollbarPress()
+    {
+        var popup = Tall(100);
+
+        Assert.False(popup.PressScrollbarForTest(20, 50));
+        Assert.Equal(0, popup.ScrollOffsetForTest);
+    }
+
+    [Fact]
+    public void AMenuThatFits_HasNoScrollbarToPress()
+    {
+        var popup = new MenuPopup(Items(3), onDismiss: null);
+        var (width, _) = popup.LayOutForTest(1000);
+
+        Assert.False(popup.PressScrollbarForTest(width - 5, 10));
+    }
+
+    [Fact]
+    public void TheReleaseOfAScrollbarPress_EndsTheDrag_AndActivatesNoRow()
+    {
+        var popup = Tall(100);
+        var thumb = popup.ThumbRectForTest;
+
+        popup.RootLeftDownForTest(popup, thumb.X + 1, thumb.Y + 1);
+        Assert.True(popup.IsScrollbarDraggingForTest);
+
+        Assert.True(popup.RootLeftUpForTest()); // consumed: RouteClick never runs for it
+        Assert.False(popup.IsScrollbarDraggingForTest);
+        Assert.False(popup.RootLeftUpForTest()); // the next release is a row click again
+    }
+
+    [Fact]
+    public void ALeftPressOutsideTheChain_StillDismisses()
+    {
+        int dismissals = 0;
+        var popup = new MenuPopup(Items(100), () => dismissals++);
+        popup.LayOutForTest(400);
+
+        popup.RootLeftDownForTest(null, 0, 0);
+
+        Assert.Equal(1, dismissals);
+    }
+
+    [Fact]
+    public void HoveringTheTrack_LightsTheScrollbar_AndMovingOffItClearsIt()
+    {
+        var popup = Tall(100);
+        var track = popup.ScrollbarTrackForTest;
+
+        popup.HoverScrollbarForTest(track.X + 2, track.Y + 40);
+        Assert.True(popup.IsScrollbarHoveredForTest);
+
+        popup.HoverScrollbarForTest(20, 40);
+        Assert.False(popup.IsScrollbarHoveredForTest);
+    }
 }
