@@ -42,6 +42,9 @@ internal partial class FakeAccessible(string name, ElementRole role = ElementRol
 
     public int SimpleChildren { get; set; }
 
+    /// <summary>What <c>accLocation</c> answers: left, top, width and height in screen pixels.</summary>
+    public (int Left, int Top, int Width, int Height) Location { get; set; } = (10, 20, 30, 40);
+
     public List<string>? Visits { get; init; }
 
     public Action? OnNameRead { get; init; }
@@ -238,10 +241,7 @@ internal partial class FakeAccessible(string name, ElementRole role = ElementRol
 
     public int accLocation(out int pxLeft, out int pyTop, out int pcxWidth, out int pcyHeight, ComVariant varChild)
     {
-        pxLeft = 10;
-        pyTop = 20;
-        pcxWidth = 30;
-        pcyHeight = 40;
+        (pxLeft, pyTop, pcxWidth, pcyHeight) = Location;
         return S_OK;
     }
 
