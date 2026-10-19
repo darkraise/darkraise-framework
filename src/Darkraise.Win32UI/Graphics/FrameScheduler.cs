@@ -12,7 +12,7 @@ using Darkraise.Win32UI.Core;
 internal sealed class FrameScheduler
 {
     private const int TimerId = 0x4452; // 'DR' — avoid collision with user timer IDs
-    private const int FrameIntervalMs = 8;
+    internal const int FrameIntervalMs = 8;
 
     private readonly Window _owner;
     private readonly HashSet<Control> _transitionControls = [];
@@ -54,10 +54,22 @@ internal sealed class FrameScheduler
     /// <summary>Called from Window.HandleMessage on WM_TIMER with TimerId.</summary>
     public void Tick()
     {
+        // A timer tick's timing is wall time, so under a pinned clock it moves nothing — not by its delta and not by
+        // the cold-start frame below. AnimationClock.Advance is the only thing that steps a pinned clock.
+        if (AnimationClock.IsPinned)
+            return;
         long now = Environment.TickCount64;
         float deltaMs = _lastTickMs == 0 ? FrameIntervalMs : MathF.Min(now - _lastTickMs, 100f);
         _lastTickMs = now;
+        Step(deltaMs);
+    }
 
+    /// <summary>
+    /// Advances every registered animation by <paramref name="deltaMs"/>, drops the ones that finished, and
+    /// invalidates the window once if any is still running.
+    /// </summary>
+    internal void Step(float deltaMs)
+    {
         // Transition-based controls (finite animations)
         var snapshot = _transitionControls.ToArray();
         foreach (var control in snapshot)
