@@ -27,7 +27,8 @@ rg checks cover.
 Recorded on `closeout-remaining` before any source change (master content).
 
 - Strict-level warnings (`tools/warnings.sh win32ui`): `total: 0`; there is no per-rule block (the file holds only that line).
-- Trim, AOT and interop-generator diagnostics (Darkraise.Win32UI build, SARIF rule ids; the SARIF double-emits per target, so counts are raw occurrences): IL2026 4, IL2075 1, IL3050 3, SYSLIB1054 224, SYSLIB1092 7, SYSLIB1096 1.
+- Trim, AOT and interop-generator diagnostics (Darkraise.Win32UI build, SARIF rule ids; counts are `ruleId` matches in the SARIF, which has one run and one results array, so each diagnostic appears once (single build target)): IL2026 4, IL2075 1, IL3050 3, SYSLIB1054 224, SYSLIB1092 7, SYSLIB1096 1. All 8 IL2026, IL3050 and IL2075 entries are level `error` and carry in-source `suppressions`, so those counts are raw rule-id matches including suppressed diagnostics and a later comparison must count the same way; the SYSLIB entries are level `note` with no suppressions.
+- `.superpowers/run/xp9-surface-master.txt` has CRLF line endings, so anchored `rg` checks against it use `\r?$`.
 - Public and protected surface of `Darkraise.Win32UI.dll`: 16623 lines.
 - Files (git-ignored): `.superpowers/run/xp9-warnings-master.txt`, `.superpowers/run/xp9-analyzers-master.sarif`, `.superpowers/run/xp9-surface-master.txt`.
 
