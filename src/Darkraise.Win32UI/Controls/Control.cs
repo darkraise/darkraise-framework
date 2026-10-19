@@ -1548,7 +1548,8 @@ public abstract partial class Control : IDisposable
     /// <summary>
     /// True while this control records raw keys (a listening HotkeyInput). The input router then hands it
     /// every key before its own Escape, Tab, Apps-key and menu handling, and the window skips its
-    /// shortcut hooks and Alt menu handling, so a shortcut can be recorded instead of run.
+    /// shortcut hooks and Alt menu handling, so a shortcut can be recorded instead of run. A key its
+    /// <see cref="OnKeyDown"/> leaves unhandled goes no further: the router does not bubble it to the ancestors.
     /// </summary>
     internal virtual bool YieldsPreviewChords => false;
 

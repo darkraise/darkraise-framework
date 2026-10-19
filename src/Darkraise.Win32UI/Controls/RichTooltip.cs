@@ -5,8 +5,8 @@ using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>
-/// Fills a plain <see cref="Tooltip"/> with a richer layout: a bold title with an optional shortcut chip, one line of
-/// description and an optional illustration, at a fixed width. The tooltip keeps its own dwell, cursor anchoring,
+/// Fills a plain <see cref="Tooltip"/> with a richer layout: a bold title with an optional shortcut chip, a description
+/// that wraps within the fixed width, and an optional illustration. The tooltip keeps its own dwell, cursor anchoring,
 /// warm chain and dismissal; this only builds what it shows.
 /// </summary>
 public static class RichTooltip
