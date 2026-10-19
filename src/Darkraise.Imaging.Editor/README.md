@@ -257,6 +257,15 @@ Features are opt-in, which breaks a host written against the earlier options:
   Perspective are in Edit after Free Transform, not in Layer ▸ Transform.
 - `FakeEditorSettingsStore` (testing library) is `InMemoryEditorSettingsStore` (editor).
 
+## Offscreen captures
+
+An offscreen capture of the window (`Window.CaptureClient`) draws through a context that cannot hold the canvas's
+GPU bitmap, so the canvas shows a bare checkerboard there. A host that captures, such as a visual-test harness, sets
+`workspace.KeepPresentedFrameCopy = true` before the workspace is shown: the canvas then keeps a CPU copy of every
+frame it shows and draws that copy in the capture. `HasPresentedFrameCopy` turns true once the first copy exists,
+which is when a capture shows the picture. The copy costs one frame of memory (about 8 MB at 1080p) and one copy per
+shown frame; live painting is the same with it on or off.
+
 ## Namespaces
 
 | Namespace | Was | Holds |
