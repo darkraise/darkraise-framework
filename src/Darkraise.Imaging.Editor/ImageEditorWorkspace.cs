@@ -2506,6 +2506,24 @@ public sealed class ImageEditorWorkspace : IDisposable
     public CanvasControl Canvas { get; }
 
     /// <summary>
+    /// Keeps a CPU copy of the picture the canvas last showed, so an offscreen capture of the window
+    /// (<c>Window.CaptureClient</c>, whose drawing context cannot hold the canvas's GPU bitmap) shows the picture
+    /// instead of a bare checkerboard. Off by default; while on, it costs one frame of memory (about 8 MB at 1080p)
+    /// and one copy per shown frame. Live painting is the same either way. Set it before the workspace is shown.
+    /// </summary>
+    public bool KeepPresentedFrameCopy
+    {
+        get => Canvas.KeepPresentedFrameCopy;
+        set => Canvas.KeepPresentedFrameCopy = value;
+    }
+
+    /// <summary>
+    /// True once the canvas has kept a shown frame under <see cref="KeepPresentedFrameCopy"/>: a capture taken from
+    /// then on shows the picture.
+    /// </summary>
+    public bool HasPresentedFrameCopy => Canvas.HasPresentedFrameCopy;
+
+    /// <summary>
     /// The canvas inside a host with a floating layer above it (spec §5.6). The zoom capsule and the editor's other
     /// floating chrome live in its <see cref="CanvasHostView.Overlay"/>. <see cref="CreateView"/> docks this; a host
     /// that docks <see cref="Canvas"/> itself gets the canvas without the floating chrome.
