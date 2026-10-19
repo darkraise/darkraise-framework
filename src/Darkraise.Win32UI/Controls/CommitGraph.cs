@@ -7,7 +7,7 @@ using static Darkraise.Win32UI.Controls.CommitGraphGeometry;
 namespace Darkraise.Win32UI.Controls;
 
 // A virtualized, custom-painted commit list: lanes, ref badges and columns, with only the visible rows painted.
-public sealed class CommitGraph : Control
+public sealed partial class CommitGraph : Control
 {
     private const int VkApps = 0x5D;
     private const float LineThickness = 2f;
@@ -49,6 +49,7 @@ public sealed class CommitGraph : Control
             var copy = value.ToArray();
             _rows.Clear();
             _rows.AddRange(copy);
+            ResetDragState();
             _hovered = -1;
             _offset = 0;
             _pendingReveal = -1;
@@ -175,6 +176,7 @@ public sealed class CommitGraph : Control
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
         var tokens = Tokens;
+        _badgeBounds.Clear();
         var state = ctx.SaveState();
         ctx.SetClip(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height);
         ctx.FillRectangle(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height, tokens.SurfaceBase);
@@ -185,6 +187,7 @@ public sealed class CommitGraph : Control
         var (first, last) = VisibleRows(_offset, ViewportHeight, _rowHeight, _rows.Count);
         for (var i = first; i <= last; i++)
             PaintRow(ctx, tokens, i, contentArea.X, contentArea.Y + i * _rowHeight - _offset, rowWidth, columns);
+        PaintDropHighlight(ctx, contentArea.X, contentArea.Y, rowWidth, first, last);
 
         if (Overflowing)
         {
@@ -230,6 +233,7 @@ public sealed class CommitGraph : Control
         );
         foreach (var placement in placements)
             PaintBadge(ctx, tokens, placement, top, fontSize);
+        RecordBadges(index, placements, left);
 
         PaintSubject(ctx, tokens, row, SubjectLeft(placements, textLeft), subjectRight, top, fontSize);
 
@@ -466,6 +470,7 @@ public sealed class CommitGraph : Control
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
         base.OnMouseDown(button, x, y);
+        _pressRow = -1;
         if (button == MouseButton.Left && _scrollbar.BeginDrag(Track, x, y, _offset, ContentHeight, ViewportHeight) is int offset)
         {
             ScrollTo(offset);
@@ -480,6 +485,8 @@ public sealed class CommitGraph : Control
         if (row < 0)
             return;
         SelectedIndex = row;
+        if (button == MouseButton.Left)
+            ArmDrag(row, x, y);
         if (button == MouseButton.Right)
             ContextMenuRequested?.Invoke(this, new CommitGraphRowEventArgs(row));
     }
@@ -502,6 +509,8 @@ public sealed class CommitGraph : Control
             ScrollTo(_scrollbar.DragTo(Track, x, y, ContentHeight, ViewportHeight));
             return;
         }
+        if (TryStartDrag(x, y))
+            return;
 
         var scrollbarChanged = Overflowing ? _scrollbar.UpdateHover(Track, x, y) : _scrollbar.ClearHover();
         var row = _scrollbar.IsHovered ? -1 : RowAt(y, _offset, _rowHeight, _rows.Count);
@@ -519,6 +528,7 @@ public sealed class CommitGraph : Control
     protected internal override void OnMouseUp(MouseButton button, int x, int y)
     {
         base.OnMouseUp(button, x, y);
+        _pressRow = -1;
         if (!_scrollbar.IsDragging)
             return;
         _scrollbar.EndDrag();
@@ -529,6 +539,7 @@ public sealed class CommitGraph : Control
     protected internal override void OnMouseCaptureLost()
     {
         base.OnMouseCaptureLost();
+        _pressRow = -1;
         if (!_scrollbar.IsDragging)
             return;
         _scrollbar.EndDrag();
