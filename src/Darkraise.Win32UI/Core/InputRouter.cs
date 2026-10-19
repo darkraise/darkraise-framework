@@ -139,6 +139,9 @@ internal sealed partial class InputRouter
     /// <summary>True when <paramref name="control"/> currently owns the mouse capture.</summary>
     internal bool IsCapturedBy(Control control) => _capturedControl == control;
 
+    /// <summary>True while <paramref name="control"/> is the armed press and this window still holds that press's capture.</summary>
+    internal bool IsPressHeldBy(Control control) => _pressedControl == control && _pressCaptureHeld;
+
     /// <summary>
     /// P0.5 seam: whether <paramref name="scope"/> is currently on the focus-scope stack.
     /// <c>_focusScopes</c> holds tuples, not bare controls, so this compares the Scope member.
