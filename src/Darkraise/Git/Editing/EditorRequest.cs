@@ -18,10 +18,14 @@ public interface IGitEditor
 
 internal static class EditorProtocol
 {
+    // Both separators on every OS: EditorClient sends Path.GetFullPath, which uses '\' on Windows, while
+    // Path.GetFileName splits only on '/' elsewhere, so the result would otherwise depend on the server's OS.
+    private static readonly char[] Separators = ['/', '\\'];
+
     // git names the file after its purpose: the interactive rebase to-do list, or the message of a commit, reword,
     // squash or merge. Anything else (a tag message, a hunk to edit) is Other.
     internal static EditorRequestKind Classify(string filePath) =>
-        Path.GetFileName(filePath).ToUpperInvariant() switch
+        filePath[(filePath.LastIndexOfAny(Separators) + 1)..].ToUpperInvariant() switch
         {
             "GIT-REBASE-TODO" => EditorRequestKind.RebaseTodo,
             "COMMIT_EDITMSG" or "MERGE_MSG" or "SQUASH_MSG" => EditorRequestKind.CommitMessage,
