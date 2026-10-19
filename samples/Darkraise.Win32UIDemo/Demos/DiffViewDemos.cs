@@ -1,0 +1,198 @@
+namespace Darkraise.Win32UIDemo.Demos;
+
+using Darkraise.Git.Diff;
+using Darkraise.Git.Log;
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Theming;
+using static Darkraise.Win32UIDemo.ComponentDemos;
+
+internal static class DiffViewDemos
+{
+    private const string UnifiedCode = """
+        var diffs = await GitDiff.ReadCommitAsync(runner, layout, commit, new DiffOptions());
+        var view = new DiffView
+        {
+            Height = 220,
+            Diff = diffs[0],                 // Mode defaults to Unified
+            AllowLineSelection = true,       // click, shift-click or drag over added and deleted lines
+            ShowHunkActions = true,
+            HunkActions = [DiffHunkAction.Stage, DiffHunkAction.Discard],
+        };
+        view.SelectionChanged += (_, _) => status.Text = $"{view.SelectedLines.Count} line(s) selected";
+        view.HunkActionRequested += (_, e) =>
+        {
+            var lines = view.SelectedLines.Where(line => line.Hunk == e.HunkIndex).ToHashSet();
+            var patch = lines.Count > 0
+                ? PartialPatchBuilder.Build(diffs[0], lines, ApplyMode.Stage)
+                : PartialPatchBuilder.BuildHunk(diffs[0], e.HunkIndex, ApplyMode.Stage);
+        };
+        """;
+
+    private const string SideBySideCode = """
+        var view = new DiffView { Height = 220, Diff = diff, Mode = DiffViewMode.SideBySide };
+        """;
+
+    private const string PlaceholderCode = """
+        new DiffView { Diff = null, EmptyText = "Select a file to see its changes." };
+        new DiffView { Diff = binaryDiff };                 // IsBinary
+        var large = new DiffView { Diff = truncatedDiff };  // IsTruncated: offers "Show anyway"
+        large.ShowFullDiffRequested += async (_, _) =>
+            large.Diff = await GitDiff.ReadCommitFileAsync(runner, layout, commit, path, new DiffOptions { MaxLines = int.MaxValue });
+        new DiffView { Diff = modeOnlyDiff };               // no hunks: says what changed instead
+        """;
+
+    public static IEnumerable<Entry> Entries()
+    {
+        yield return new Entry(
+            "DiffView",
+            IconKind.FileDiff,
+            () =>
+                Page(
+                    "DiffView",
+                    "Virtualized diff of one file: unified or side by side, line numbers, intra-line highlights, "
+                        + "hunk action buttons and line selection for partial staging. Wheel or arrow keys scroll; "
+                        + "Shift+wheel scrolls long lines sideways.",
+                    BuildUnified(),
+                    BuildSideBySide(),
+                    BuildPlaceholders()
+                )
+        );
+    }
+
+    private static DiffLine Context(int oldLine, int newLine, string text) => new(DiffLineKind.Context, oldLine, newLine, text);
+
+    private static DiffLine Deleted(int oldLine, string text) => new(DiffLineKind.Deleted, oldLine, null, text);
+
+    private static DiffLine Added(int newLine, string text) => new(DiffLineKind.Added, null, newLine, text);
+
+    // Three hunks of one C# file: an added using and a changed signature, a rewritten block, and a last line
+    // that gains its final newline.
+    private static FileDiff Sample() =>
+        new(
+            "src/Engine/GitRunner.cs",
+            "src/Engine/GitRunner.cs",
+            ChangeKind.Modified,
+            false,
+            "100644",
+            "100644",
+            null,
+            [
+                new DiffHunk(
+                    1,
+                    8,
+                    1,
+                    9,
+                    "@@ -1,8 +1,9 @@",
+                    [
+                        Context(1, 1, "using System.Diagnostics;"),
+                        Context(2, 2, "using System.Text;"),
+                        Added(3, "using System.Threading.Channels;"),
+                        Context(3, 4, ""),
+                        Context(4, 5, "namespace Darkraise.Git.Execution;"),
+                        Context(5, 6, ""),
+                        Deleted(6, "public sealed class GitRunner(GitExecutable git)"),
+                        Added(7, "public sealed class GitRunner(GitExecutable git, GitRunnerOptions? options = null)"),
+                        Context(7, 8, "{"),
+                        Context(8, 9, "    private readonly GitExecutable _git = git;"),
+                    ]
+                ),
+                new DiffHunk(
+                    40,
+                    10,
+                    41,
+                    12,
+                    "@@ -40,10 +41,12 @@ public sealed class GitRunner",
+                    [
+                        Context(
+                            40,
+                            41,
+                            "    public async Task<GitRunResult> RunAsync(GitInvocation invocation, CancellationToken ct = default)"
+                        ),
+                        Context(41, 42, "    {"),
+                        Deleted(42, "        var process = Start(invocation, ct);"),
+                        Deleted(43, "        var output = await process.ReadAllAsync(ct);"),
+                        Added(43, "        using var process = Start(invocation, ct);"),
+                        Added(44, "        var output = await process.ReadAllAsync(ct).ConfigureAwait(false);"),
+                        Added(45, "        options?.Observer?.OnCompleted(process.Completed);"),
+                        Context(44, 46, "        return new GitRunResult("),
+                        Context(45, 47, "            invocation.Arguments,"),
+                        Context(46, 48, "            process.ExitCode,"),
+                        Context(47, 49, "            output,"),
+                        Deleted(48, "            process.StandardError);"),
+                        Added(50, "            process.StandardError"),
+                        Added(51, "        );"),
+                        Context(49, 52, "    }"),
+                    ]
+                ),
+                new DiffHunk(
+                    88,
+                    3,
+                    90,
+                    3,
+                    "@@ -88,3 +90,3 @@",
+                    [
+                        Context(88, 90, "    }"),
+                        Context(89, 91, "}"),
+                        Deleted(90, "// end of file"),
+                        new DiffLine(DiffLineKind.NoNewlineMarker, null, null, "No newline at end of file"),
+                        Added(92, "// end of GitRunner.cs"),
+                    ]
+                ),
+            ],
+            false
+        );
+
+    private static FileDiff Placeholder(string path, bool binary = false, bool truncated = false, string? newMode = null) =>
+        new(path, path, ChangeKind.Modified, binary, "100644", newMode ?? "100644", null, [], truncated);
+
+    private static Control BuildUnified()
+    {
+        var status = new Label { Text = "Click, shift-click or drag over changed lines.", TextColor = ThemeColor.Muted };
+        var view = new DiffView
+        {
+            Height = 220,
+            Diff = Sample(),
+            AllowLineSelection = true,
+            ShowHunkActions = true,
+            HunkActions = [DiffHunkAction.Stage, DiffHunkAction.Discard],
+        };
+        view.SelectionChanged += (_, _) => status.Text = $"{view.SelectedLines.Count} line(s) selected";
+        view.HunkActionRequested += (_, e) =>
+        {
+            var lines = view.SelectedLines.Count(line => line.Hunk == e.HunkIndex);
+            status.Text =
+                lines > 0
+                    ? $"{e.Action} {lines} selected line(s) of hunk {e.HunkIndex + 1}"
+                    : $"{e.Action} hunk {e.HunkIndex + 1}";
+        };
+        return Section("Unified, with hunk actions and line selection", UnifiedCode, view, status);
+    }
+
+    private static Control BuildSideBySide() =>
+        Section(
+            "Side by side",
+            SideBySideCode,
+            new DiffView
+            {
+                Height = 220,
+                Diff = Sample(),
+                Mode = DiffViewMode.SideBySide,
+            }
+        );
+
+    private static Control BuildPlaceholders()
+    {
+        var status = new Label { Text = "", TextColor = ThemeColor.Muted };
+        var large = new DiffView { Height = 80, Diff = Placeholder("data/large.json", truncated: true) };
+        large.ShowFullDiffRequested += (_, _) => status.Text = "Show anyway: the host reloads the diff without limits.";
+        return Section(
+            "Placeholders",
+            PlaceholderCode,
+            new DiffView { Height = 80, EmptyText = "Select a file to see its changes." },
+            new DiffView { Height = 80, Diff = Placeholder("assets/logo.png", binary: true) },
+            large,
+            status,
+            new DiffView { Height = 80, Diff = Placeholder("tools/build.sh", newMode: "100755") }
+        );
+    }
+}

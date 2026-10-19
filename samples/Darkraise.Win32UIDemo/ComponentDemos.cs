@@ -46,6 +46,7 @@ internal static class ComponentDemos
         .. DataDemos.Entries(),
         .. DragDropDemos.Entries(),
         .. CommitGraphDemos.Entries(),
+        .. DiffViewDemos.Entries(),
         .. CodeDisplayDemos.Entries(),
         .. CodeEditorDemos.Entries(),
         .. InCategory("Graph", NodeGraphDemos.Entries()),
