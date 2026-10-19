@@ -13,7 +13,7 @@ internal sealed class TextLayoutBuilder
     private const string DefaultLocale = "en-us";
     private const double PointsPerInch = 72.0;
 
-    // Point text has no wrapping box; a large finite extent stands in for "unbounded" so wrapping never triggers.
+    // Point text has no box height; a large finite extent stands in for "unbounded".
     private const float UnboundedExtent = 1_000_000f;
 
     private readonly IDWriteFactory _factory;
@@ -54,10 +54,13 @@ internal sealed class TextLayoutBuilder
                 Marshal.ThrowExceptionForHR(format.SetLineSpacing(DWrite.LineSpacingUniform, lineSpacing, lineSpacing * 0.8f));
             }
 
+            // Point text gets a zero-width box with wrapping off: DirectWrite aligns each line to that box's start,
+            // centre or end, all at x = 0, which is the anchor. A wide stand-in box would put centred and
+            // right-aligned lines half or all of its width away from the anchor.
             (float maxWidth, float maxHeight) =
                 content.Kind == TextKind.Paragraph
                     ? ((float)content.BoxSize.Width, (float)content.BoxSize.Height)
-                    : (UnboundedExtent, UnboundedExtent);
+                    : (0f, UnboundedExtent);
 
             int lhr = _factory.CreateTextLayout(
                 content.Text,
