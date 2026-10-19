@@ -148,6 +148,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `EditorStatus.Modifiers`, `IToolController.HintFor`); the canvas surround, checker size and pixel grid
   (`ViewSettings.Surround`, `CustomSurroundR`/`G`/`B`, `CheckerSize`, `PixelGrid`); `PanelLayoutSettings.ActiveTabs`;
   `EditorMetrics` and `EditorGlyphs`. The Win32UI Demo's "Image Editor: Surfaces" page shows each as a capture state.
+- `Darkraise.Win32UI`: `AnimationClock.Pin()` and `AnimationClock.Advance(window, duration)`, for a capture harness.
+  Once pinned, a frame-timer tick advances no animation, and time moves only through `Advance`, in whole 8 ms frames,
+  so two captures of the same state are identical.
+- `Darkraise.Win32UI`: `DarkraiseApplication.SuspendThemePersistence()`, a scope during which theme changes are not
+  saved. The Win32UI Demo's capture harness holds it for its whole run, so a run killed at its timeout no longer
+  leaves the demo on the capture's mode or palette.
+- `Darkraise.Imaging.Editor`: `ImageEditorWorkspace.KeepPresentedFrameCopy` and `HasPresentedFrameCopy`. The canvas
+  keeps a CPU copy of the shown frame and draws it in an offscreen capture (`Window.CaptureClient`), which cannot
+  draw its GPU bitmap, so captures show the picture. Off by default.
+- `tools/capture.sh --showcase` captures every Win32UI Showcase window in dark and light. The demo and showcase
+  capture harnesses pin the animation clock, park the pointer outside the window and put it back at the end, so two
+  runs of the same page write identical PNGs.
 
 ### Changed
 
