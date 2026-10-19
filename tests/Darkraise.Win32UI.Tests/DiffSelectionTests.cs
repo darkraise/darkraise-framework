@@ -138,4 +138,28 @@ public sealed class DiffSelectionTests
 
         Assert.Equal((DiffHunkAction.Stage, 348f, 148f), Assert.Single(buttons));
     }
+
+    [Fact]
+    public void Buttons_that_would_cross_the_left_edge_are_not_placed()
+    {
+        var actions = new[] { DiffHunkAction.Stage, DiffHunkAction.Discard };
+
+        var narrow = DiffLayout.ActionButtons(actions, 100f, text => text.Length * 6f);
+        var inset = DiffLayout.ActionButtons(actions, 500f, text => text.Length * 6f, left: 400f);
+
+        Assert.Equal((DiffHunkAction.Discard, 8f, 88f), Assert.Single(narrow));
+        Assert.Equal((DiffHunkAction.Discard, 408f, 88f), Assert.Single(inset));
+    }
+
+    [Theory]
+    [InlineData(800f, 3, 3)]
+    [InlineData(300f, 3, 0)]
+    [InlineData(100f, 3, 0)]
+    [InlineData(300f, 0, 0)]
+    public void The_selected_lines_label_is_used_only_when_every_button_fits_with_it(float right, int selected, int expected)
+    {
+        var actions = new[] { DiffHunkAction.Stage, DiffHunkAction.Discard };
+
+        Assert.Equal(expected, DiffLayout.LabelLines(actions, right, 0f, text => text.Length * 6f, selected));
+    }
 }

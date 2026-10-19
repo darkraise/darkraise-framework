@@ -413,6 +413,61 @@ public sealed class DiffViewTests
         Assert.Equal(1820, view.ScrollOffset);
     }
 
+    private static DiffView WithTwoSelectedLines(int width)
+    {
+        var view = Arranged(Sample(), width: width);
+        view.AllowLineSelection = true;
+        view.ShiftDown = () => false;
+        view.ShowHunkActions = true;
+        view.HunkActions = [DiffHunkAction.Stage, DiffHunkAction.Discard];
+        view.MouseDownForTest(MouseButton.Left, 50, 50);
+        view.MouseUpForTest(MouseButton.Left, 50, 50);
+        view.ShiftDown = () => true;
+        view.MouseDownForTest(MouseButton.Left, 50, 70);
+        view.MouseUpForTest(MouseButton.Left, 50, 70);
+        return view;
+    }
+
+    private static CommitGraphRecorder PaintRecorded(DiffView view)
+    {
+        var (context, recorder) = CommitGraphRecorder.Create();
+        view.PaintForTest(context);
+        return recorder;
+    }
+
+    [Fact]
+    public void A_narrow_header_shows_the_short_labels_instead_of_the_selected_line_labels()
+    {
+        var recorder = PaintRecorded(WithTwoSelectedLines(300));
+
+        Assert.Contains("Stage hunk", recorder.Texts);
+        Assert.Contains("Discard hunk", recorder.Texts);
+        Assert.DoesNotContain("Stage 2 selected lines", recorder.Texts);
+    }
+
+    [Fact]
+    public void A_very_narrow_header_drops_the_buttons_that_do_not_fit()
+    {
+        var recorder = PaintRecorded(WithTwoSelectedLines(100));
+
+        var buttonXs = recorder
+            .Calls.Where(call => call.Method == nameof(IDrawingContext.FillRoundedRectWithBorder))
+            .Select(call => (float)call.Arguments[0]!)
+            .ToArray();
+        Assert.Contains("Discard hunk", recorder.Texts);
+        Assert.DoesNotContain("Stage hunk", recorder.Texts);
+        Assert.All(buttonXs, x => Assert.True(x >= 0f));
+    }
+
+    [Fact]
+    public void A_header_that_fits_keeps_the_selected_line_labels()
+    {
+        var recorder = PaintRecorded(WithTwoSelectedLines(800));
+
+        Assert.Contains("Stage 2 selected lines", recorder.Texts);
+        Assert.Contains("Discard 2 selected lines", recorder.Texts);
+    }
+
     private static IReadOnlyList<string> Painted(DiffView view)
     {
         var (context, recorder) = CommitGraphRecorder.Create();
