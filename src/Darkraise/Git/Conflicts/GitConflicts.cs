@@ -1,0 +1,222 @@
+using System.Globalization;
+using System.Text;
+using Darkraise.Git.Diff;
+using Darkraise.Git.Errors;
+using Darkraise.Git.Execution;
+using Darkraise.Git.Layout;
+using Darkraise.Git.Status;
+
+namespace Darkraise.Git.Conflicts;
+
+public static class GitConflicts
+{
+    // The conflicted entries of git status, in its order. Which stages exist follows from the two sides' codes:
+    // AA has no base, DU and UA no ours, UD and AU no theirs, DD only a base.
+    public static async Task<IReadOnlyList<ConflictFile>> ListAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(runner);
+        ArgumentNullException.ThrowIfNull(layout);
+
+        var status = await GitStatus
+            .ReadAsync(runner, layout, new StatusOptions { IncludeUntracked = false }, cancellationToken)
+            .ConfigureAwait(false);
+        var files = new List<ConflictFile>();
+        foreach (var entry in status.Entries)
+        {
+            if (!entry.IsConflicted)
+                continue;
+            var ours = entry.Index & ~FileState.Unmerged;
+            var theirs = entry.WorkTree & ~FileState.Unmerged;
+            files.Add(
+                new ConflictFile(
+                    entry.Path,
+                    HasBase: ours != FileState.Added && theirs != FileState.Added,
+                    HasOurs: ours == FileState.Added || (ours == FileState.None && theirs != FileState.Added),
+                    HasTheirs: theirs == FileState.Added || (theirs == FileState.None && ours != FileState.Added)
+                )
+            );
+        }
+        return files;
+    }
+
+    // The raw blob of each index stage. Throws InvalidOperationException when the path is not conflicted.
+    public static async Task<ConflictStages> ReadStagesAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        string path,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(runner);
+        ArgumentNullException.ThrowIfNull(layout);
+        ArgumentException.ThrowIfNullOrEmpty(path);
+
+        var stages = await ReadIndexStagesAsync(runner, layout, path, cancellationToken).ConfigureAwait(false);
+        if (stages.Count == 0)
+            throw new InvalidOperationException($"'{path}' is not conflicted.");
+
+        return new ConflictStages(
+            await ReadStageAsync(runner, layout, stages, 1, cancellationToken).ConfigureAwait(false),
+            await ReadStageAsync(runner, layout, stages, 2, cancellationToken).ConfigureAwait(false),
+            await ReadStageAsync(runner, layout, stages, 3, cancellationToken).ConfigureAwait(false)
+        );
+    }
+
+    // Regions come from `git merge-file --diff3` over the three stages, so the user's merge.conflictStyle and any
+    // edits to the conflicted file do not matter. A missing stage gives one whole-file conflict. The line ending is
+    // the one the conflicted work-tree file uses (git wrote it through core.autocrlf and eol attributes), else the
+    // stages'. Throws BinaryConflictException for binary content.
+    public static async Task<ConflictDocument> BuildDocumentAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        string path,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var stages = await ReadStagesAsync(runner, layout, path, cancellationToken).ConfigureAwait(false);
+        if (ConflictDocumentBuilder.IsBinary(stages))
+            throw new BinaryConflictException(path);
+
+        var regions = stages is { Base: not null, Ours: not null, Theirs: not null }
+            ? await MergeAsync(runner, layout, path, stages, cancellationToken).ConfigureAwait(false)
+            : ConflictDocumentBuilder.WholeFile(stages);
+        var sample =
+            await ReadWorkTreeFileAsync(layout, path, cancellationToken).ConfigureAwait(false)
+            ?? [.. stages.Ours ?? [], .. stages.Theirs ?? [], .. stages.Base ?? []];
+        return new ConflictDocument(path, regions, ConflictDocumentBuilder.DetectLineEnding(sample));
+    }
+
+    // ls-files -u prints "<mode> <sha> <stage>\t<path>" per stage; a literal pathspec still matches files below a
+    // directory of that name, so only the exact path counts.
+    private static async Task<Dictionary<int, string>> ReadIndexStagesAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        string path,
+        CancellationToken cancellationToken
+    )
+    {
+        var run = await runner
+            .RunAsync(
+                new GitInvocation(layout.CommandDirectory, ["ls-files", "-u", "-z", "--", ":(literal)" + path]),
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+        if (!run.Success)
+            throw new GitCommandException(run);
+
+        var stages = new Dictionary<int, string>();
+        foreach (var record in Encoding.UTF8.GetString(run.StandardOutput).Split('\0', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var tab = record.IndexOf('\t');
+            if (tab < 0 || record[(tab + 1)..] != path)
+                continue;
+            var fields = record[..tab].Split(' ');
+            if (fields.Length == 3 && int.TryParse(fields[2], NumberStyles.None, CultureInfo.InvariantCulture, out var stage))
+                stages[stage] = fields[1];
+        }
+        return stages;
+    }
+
+    private static async Task<byte[]?> ReadStageAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        Dictionary<int, string> stages,
+        int stage,
+        CancellationToken cancellationToken
+    )
+    {
+        if (!stages.TryGetValue(stage, out var sha))
+            return null;
+        var run = await runner
+            .RunAsync(new GitInvocation(layout.CommandDirectory, ["cat-file", "blob", sha]), cancellationToken)
+            .ConfigureAwait(false);
+        return run.Success ? run.StandardOutput : throw new GitCommandException(run);
+    }
+
+    // git merge-file needs files; they go to a private temporary directory that is removed afterwards.
+    private static async Task<IReadOnlyList<ConflictRegion>> MergeAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        string path,
+        ConflictStages stages,
+        CancellationToken cancellationToken
+    )
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "darkraise-merge-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var ours = Path.Combine(directory, "ours");
+            var @base = Path.Combine(directory, "base");
+            var theirs = Path.Combine(directory, "theirs");
+            await File.WriteAllBytesAsync(ours, stages.Ours!, cancellationToken).ConfigureAwait(false);
+            await File.WriteAllBytesAsync(@base, stages.Base!, cancellationToken).ConfigureAwait(false);
+            await File.WriteAllBytesAsync(theirs, stages.Theirs!, cancellationToken).ConfigureAwait(false);
+
+            var markerSize = ConflictDocumentBuilder.MarkerSize(stages);
+            string[] arguments =
+            [
+                "merge-file",
+                "-p",
+                "--diff3",
+                "--marker-size=" + markerSize.ToString(CultureInfo.InvariantCulture),
+                "-L",
+                ConflictDocumentBuilder.OursLabel,
+                "-L",
+                ConflictDocumentBuilder.BaseLabel,
+                "-L",
+                ConflictDocumentBuilder.TheirsLabel,
+                "--end-of-options",
+                ours,
+                @base,
+                theirs,
+            ];
+            var run = await runner
+                .RunAsync(new GitInvocation(layout.CommandDirectory, arguments), cancellationToken)
+                .ConfigureAwait(false);
+            // The exit code counts conflicts (0 when clean); a negative result, such as refusing binary content
+            // that LooksBinary let through (UTF-16 text), comes back as 255.
+            if (run.ExitCode is < 0 or > 127)
+            {
+                throw run.StandardError.Contains("Cannot merge binary files", StringComparison.Ordinal)
+                    ? new BinaryConflictException(path)
+                    : new GitCommandException(run);
+            }
+            return ConflictDocumentBuilder.ParseMerged(TextDecoding.Decode(run.StandardOutput), markerSize);
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // A scanner or indexer holding a file open must not turn a finished merge into a failure; the
+                // directory is in the temp folder and holds only copies of index blobs.
+            }
+        }
+    }
+
+    private static async Task<byte[]?> ReadWorkTreeFileAsync(
+        RepositoryLayout layout,
+        string path,
+        CancellationToken cancellationToken
+    )
+    {
+        if (layout.WorkTree is null)
+            return null;
+        try
+        {
+            return await File.ReadAllBytesAsync(Path.Combine(layout.WorkTree, path), cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return null;
+        }
+    }
+}
