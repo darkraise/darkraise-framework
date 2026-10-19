@@ -323,11 +323,13 @@ public sealed class HotkeyInput : Control, IFrameTickable
     void IFrameTickable.OnFrameTick(float deltaMs)
     {
         _pulseMs = (_pulseMs + deltaMs) % PulseMs;
-        TickForTest();
+        TickRecorder();
         Invalidate();
     }
 
-    internal void TickForTest() => Apply(_recorder.Tick(Clock()));
+    internal void TickForTest() => TickRecorder();
+
+    private void TickRecorder() => Apply(_recorder.Tick(Clock()));
 
     internal void PaintForTest(IDrawingContext ctx) => OnPaintContent(ctx, new Rectangle(0, 0, Width, Height));
 

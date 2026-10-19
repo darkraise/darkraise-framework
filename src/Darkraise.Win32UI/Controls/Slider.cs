@@ -240,7 +240,16 @@ public class Slider : Control
         }
 
         if (ShowValueTooltip && (IsPressed || IsFocusVisible))
-            PaintValueBubble(ctx, cx, cy);
+            SliderPainter.PaintBubble(
+                ctx,
+                FormatValue(),
+                cx,
+                cy,
+                Orientation == Orientation.Vertical,
+                ThumbRadius,
+                Tokens.Foreground,
+                1f
+            );
     }
 
     /// <summary>Thumb center in <paramref name="contentArea"/> space — the same fraction math
@@ -283,7 +292,7 @@ public class Slider : Control
     /// <summary>
     /// Extra HEIGHT <see cref="MeasureOverride"/> adds for <see cref="Orientation.Horizontal"/> when
     /// <see cref="ShowValueTooltip"/> is on. The bubble sits directly above the thumb there
-    /// (<see cref="PaintValueBubble"/>), so only its own height needs reserving — its width grows
+    /// (<see cref="SliderPainter.PaintBubble"/>), so only its own height needs reserving — its width grows
     /// sideways from the thumb's X, which this axis doesn't constrain. <see cref="OnPaintContent"/>
     /// is untouched, so the thumb stays dead-centered in whatever height <see cref="MeasureOverride"/>
     /// returns — doubling the reservation (rather than adding it once) is what guarantees a full
@@ -294,7 +303,7 @@ public class Slider : Control
 
     /// <summary>
     /// Extra WIDTH <see cref="MeasureOverride"/> adds for <see cref="Orientation.Vertical"/> when
-    /// <see cref="ShowValueTooltip"/> is on. Unlike the horizontal case, <see cref="PaintValueBubble"/>
+    /// <see cref="ShowValueTooltip"/> is on. Unlike the horizontal case, <see cref="SliderPainter.PaintBubble"/>
     /// offsets the bubble SIDEWAYS from the thumb (<c>thumbCx + ThumbRadius + TooltipGap</c>), so what
     /// must fit on this axis is the bubble's own WIDTH — which depends on the formatted text, unlike
     /// <see cref="TooltipBubbleHeight"/> — plus that <see cref="ThumbRadius"/>/<see cref="TooltipGap"/>
@@ -479,26 +488,6 @@ public class Slider : Control
 
     private string FormatValue(double value) =>
         ValueFormat?.Invoke(value) ?? value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
-
-    /// <summary>
-    /// Paints the floating value bubble anchored at the thumb centre: above the thumb for
-    /// <see cref="Orientation.Horizontal"/> (the room <see cref="MeasureOverride"/> reserves as
-    /// extra height), beside it for <see cref="Orientation.Vertical"/> (reserved as extra width —
-    /// range-pickers.md's "rotated 90°" anatomy applied to the tooltip too).
-    /// </summary>
-    private void PaintValueBubble(IDrawingContext ctx, float thumbCx, float thumbCy)
-    {
-        SliderPainter.PaintBubble(
-            ctx,
-            FormatValue(),
-            thumbCx,
-            thumbCy,
-            Orientation == Orientation.Vertical,
-            ThumbRadius,
-            Tokens.Foreground,
-            1f
-        );
-    }
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {

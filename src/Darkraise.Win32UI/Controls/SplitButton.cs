@@ -106,7 +106,7 @@ public sealed class SplitButton : ContainerControl
     public string ChevronTooltip
     {
         get => _chevronTooltip.Text ?? "";
-        set => _chevronTooltip.Text = value;
+        set => _chevronTooltip.Text = value ?? "";
     }
 
     /// <summary>The alternatives; add rows with its AddItem and AddSeparator.</summary>
