@@ -12,7 +12,8 @@ namespace Darkraise.Win32UI.Tests.Automation.Elements;
 /// MSAA reads a control by sending it messages, so its window must pump them; it must be shown because the client of
 /// a hidden window, and so everything under it, reads as invisible. The window procedure is an
 /// <c>[UnmanagedCallersOnly]</c> function, so no delegate has to stay alive; it records each button's
-/// <c>BN_CLICKED</c>.
+/// <c>BN_CLICKED</c> and counts the mouse button messages the window and its child controls receive; each child is
+/// subclassed with an <c>[UnmanagedCallersOnly]</c> procedure that counts them and calls the control's own.
 /// </remarks>
 internal sealed unsafe class MsaaTestWindow : IDisposable
 {
@@ -31,12 +32,16 @@ internal sealed unsafe class MsaaTestWindow : IDisposable
     const uint WS_EX_TOOLWINDOW = 0x00000080;
     const uint WS_EX_NOACTIVATE = 0x08000000;
     const uint BS_DEFPUSHBUTTON = 0x00000001;
+    const uint WM_LBUTTONDOWN = 0x0201;
+    const uint WM_MBUTTONDBLCLK = 0x0209;
     const uint WM_COMMAND = 0x0111;
     const uint WM_QUIT = 0x0012;
     const uint PM_NOREMOVE = 0x0000;
     const int BN_CLICKED = 0;
+    const int GWLP_WNDPROC = -4;
 
     static readonly ConcurrentDictionary<nint, MsaaTestWindow> s_windows = new();
+    static readonly ConcurrentDictionary<nint, (MsaaTestWindow Owner, nint Previous)> s_children = new();
 
     readonly Thread _thread;
     readonly ManualResetEventSlim _ready = new();
@@ -45,9 +50,13 @@ internal sealed unsafe class MsaaTestWindow : IDisposable
     volatile bool _stopping;
     uint _threadId;
     bool _disposed;
+    readonly bool _hiddenSaveFirst;
+    int _buttonMessages;
 
-    public MsaaTestWindow()
+    /// <param name="hiddenSaveFirst">Adds a hidden <c>BUTTON</c> "Save" before the default Save button.</param>
+    public MsaaTestWindow(bool hiddenSaveFirst = false)
     {
+        _hiddenSaveFirst = hiddenSaveFirst;
         _thread = new Thread(Run) { IsBackground = true, Name = nameof(MsaaTestWindow) };
         _thread.Start();
         if (!_ready.Wait(TimeSpan.FromSeconds(10)) || Handle == 0 || QuotedButton == 0)
@@ -70,6 +79,12 @@ internal sealed unsafe class MsaaTestWindow : IDisposable
     public nint HiddenButton { get; private set; }
 
     public nint QuotedButton { get; private set; }
+
+    /// <summary>The hidden "Save" button before the default one; 0 unless the window was made with it.</summary>
+    public nint HiddenSaveButton { get; private set; }
+
+    /// <summary>The mouse button messages (<c>WM_LBUTTONDOWN</c> to <c>WM_MBUTTONDBLCLK</c>) the window and its child controls have received.</summary>
+    public int ButtonMessages => Volatile.Read(ref _buttonMessages);
 
     /// <summary>Whether the button with <paramref name="controlId"/> reports a click within <paramref name="timeout"/>.</summary>
     public bool WaitForClick(int controlId, TimeSpan timeout)
@@ -135,6 +150,8 @@ internal sealed unsafe class MsaaTestWindow : IDisposable
             {
                 s_windows.TryRemove(Handle, out _);
                 DestroyWindow(Handle);
+                foreach (var child in s_children.Where(entry => entry.Value.Owner == this).Select(entry => entry.Key).ToList())
+                    s_children.TryRemove(child, out _);
             }
             if (registered)
                 UnregisterClassW(_className, instance);
@@ -163,21 +180,43 @@ internal sealed unsafe class MsaaTestWindow : IDisposable
         Handle = handle;
         Label = Child("STATIC", LabelText, WS_VISIBLE, 10, 10, 80, 20, 101);
         Edit = Child("EDIT", "", WS_VISIBLE | WS_BORDER, 100, 10, 300, 20, 102);
+        if (_hiddenSaveFirst)
+            HiddenSaveButton = Child("BUTTON", SaveText, 0, 10, 85, 80, 25, 106);
         SaveButton = Child("BUTTON", SaveText, WS_VISIBLE | BS_DEFPUSHBUTTON, 10, 50, 80, 25, SaveButtonId);
         SecondSaveButton = Child("BUTTON", SaveText, WS_VISIBLE, 100, 50, 80, 25, 103);
         HiddenButton = Child("BUTTON", HiddenText, 0, 190, 50, 80, 25, 104);
         QuotedButton = Child("BUTTON", QuotedText, WS_VISIBLE, 280, 50, 120, 25, 105);
 
-        nint Child(string className, string text, uint style, int x, int y, int width, int height, int id) =>
-            CreateWindowExW(0, className, text, WS_CHILD | style, x, y, width, height, handle, id, instance, 0);
+        nint Child(string className, string text, uint style, int x, int y, int width, int height, int id)
+        {
+            var child = CreateWindowExW(0, className, text, WS_CHILD | style, x, y, width, height, handle, id, instance, 0);
+            if (child != 0)
+            {
+                var procedure = (nint)(delegate* unmanaged<nint, uint, nint, nint, nint>)&ChildProc;
+                s_children[child] = (this, SetWindowLongPtrW(child, GWLP_WNDPROC, procedure));
+            }
+            return child;
+        }
     }
 
     [UnmanagedCallersOnly]
     static nint WindowProc(nint hwnd, uint msg, nint wParam, nint lParam)
     {
+        if (msg is >= WM_LBUTTONDOWN and <= WM_MBUTTONDBLCLK && s_windows.TryGetValue(hwnd, out var target))
+            Interlocked.Increment(ref target._buttonMessages);
         if (msg == WM_COMMAND && (int)((wParam >> 16) & 0xFFFF) == BN_CLICKED && s_windows.TryGetValue(hwnd, out var window))
             window._clicks.AddOrUpdate((int)(wParam & 0xFFFF), 1, (_, count) => count + 1);
         return DefWindowProcW(hwnd, msg, wParam, lParam);
+    }
+
+    [UnmanagedCallersOnly]
+    static nint ChildProc(nint hwnd, uint msg, nint wParam, nint lParam)
+    {
+        if (!s_children.TryGetValue(hwnd, out var child))
+            return DefWindowProcW(hwnd, msg, wParam, lParam);
+        if (msg is >= WM_LBUTTONDOWN and <= WM_MBUTTONDBLCLK)
+            Interlocked.Increment(ref child.Owner._buttonMessages);
+        return CallWindowProcW(child.Previous, hwnd, msg, wParam, lParam);
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -233,6 +272,12 @@ internal sealed unsafe class MsaaTestWindow : IDisposable
 
     [DllImport("user32.dll")]
     static extern nint DefWindowProcW(nint hwnd, uint msg, nint wParam, nint lParam);
+
+    [DllImport("user32.dll")]
+    static extern nint SetWindowLongPtrW(nint hwnd, int index, nint value);
+
+    [DllImport("user32.dll")]
+    static extern nint CallWindowProcW(nint previous, nint hwnd, uint msg, nint wParam, nint lParam);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     static extern nint GetModuleHandleW(string? moduleName);
