@@ -70,7 +70,8 @@ public partial class NodeGraph
     internal void CancelActiveGestureForTests() => CancelActiveGesture();
 
     /// <summary>
-    /// Ends the gesture in flight exactly as Esc does, whatever holds the focus. A host calls it before it changes the
+    /// Ends the gesture in flight as Esc does, whatever holds the focus, but leaves an armed note draw and the selection
+    /// alone, which Esc would disarm or clear; a pan is left alone by both. A host calls it before it changes the
     /// model under a live drag, such as an undo from a toolbar button or a menu, which Esc cannot reach while the
     /// canvas is unfocused. A gesture that has completed has already reset itself, so this never undoes a commit.
     /// </summary>
