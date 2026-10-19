@@ -7,7 +7,9 @@ namespace Darkraise.Git.Reflog;
 
 // Sha is the value the entry set and PreviousSha the value before it (all zeros when the entry created the ref);
 // Message is git's reflog message as written ("reset: moving to HEAD~1"); Selector names the entry for git
-// ("HEAD@{2}", "refs/heads/main@{0}").
+// ("HEAD@{2}", "refs/heads/main@{0}"). On a reftable repository PreviousSha is the next older retained entry's Sha
+// and zeros mean the oldest retained entry, which after an expiry or a delete that did not rewrite the log can differ
+// from the old value git stored.
 public sealed record ReflogEntry(string Sha, string PreviousSha, string Selector, string Message, DateTimeOffset When);
 
 public static class GitReflog
@@ -15,8 +17,8 @@ public static class GitReflog
     // Newest first, at most maxCount entries; empty when the reference has no reflog (an unborn branch, a bare
     // repository). The files backend is read directly: `reflog show` has no placeholder for the old value and skips
     // entries whose commit is gone, so only the log file gives PreviousSha exactly. A reftable repository goes
-    // through `reflog show`, where PreviousSha is the next older entry's Sha and Selector counts the entries git
-    // printed.
+    // through `reflog show`, where PreviousSha is the next older retained entry's Sha (zeros for the oldest one kept,
+    // not necessarily the ref's creation) and Selector counts the entries git printed.
     public static async Task<IReadOnlyList<ReflogEntry>> ReadAsync(
         GitRunner runner,
         RepositoryLayout layout,
@@ -53,7 +55,9 @@ public static class GitReflog
                         stream.CopyTo(buffer);
                         content = buffer.ToArray();
                     }
-                    catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+                    // UnauthorizedAccessException: the name is a namespace (refs/heads), whose log path is a directory.
+                    catch (Exception exception)
+                        when (exception is FileNotFoundException or DirectoryNotFoundException or UnauthorizedAccessException)
                     {
                         return (IReadOnlyList<ReflogEntry>)[];
                     }
@@ -182,6 +186,9 @@ public static class GitReflog
         return true;
     }
 
+    // The last second DateTimeOffset holds (9999-12-31T23:59:59Z); a parsed second count is never negative.
+    private const long MaxUnixSeconds = 253402300799;
+
     // "<seconds> <+hhmm>", git's raw date.
     private static bool TryParseTime(string text, out DateTimeOffset when)
     {
@@ -197,13 +204,19 @@ public static class GitReflog
         )
             return false;
 
+        // A damaged entry can name a time DateTimeOffset cannot hold; it is skipped rather than aborting the whole read.
+        if (seconds > MaxUnixSeconds)
+            return false;
+
         var offset = new TimeSpan(hours, minutes, 0);
         if (parts[1][0] == '-')
             offset = -offset;
-        // DateTimeOffset only holds offsets up to 14 hours; git stores whatever the committing machine said.
+        // DateTimeOffset only holds offsets up to 14 hours.
         if (offset.Duration() > TimeSpan.FromHours(14))
             offset = TimeSpan.Zero;
-        when = DateTimeOffset.FromUnixTimeSeconds(seconds).ToOffset(offset);
+        var instant = DateTimeOffset.FromUnixTimeSeconds(seconds);
+        // At the end of the range the local time can overflow even for an offset that is allowed.
+        when = instant.UtcTicks + offset.Ticks <= DateTime.MaxValue.Ticks ? instant.ToOffset(offset) : instant;
         return true;
     }
 
@@ -245,7 +258,7 @@ public static class GitReflog
                 return false;
             foreach (var character in segment)
             {
-                if (char.IsControl(character) || character is '\\' or ':')
+                if (char.IsControl(character) || character is '\\' or ':' or '<' or '>' or '|' or '"' or '?' or '*')
                     return false;
             }
         }

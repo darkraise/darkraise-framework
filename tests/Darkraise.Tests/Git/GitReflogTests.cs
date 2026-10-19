@@ -156,6 +156,47 @@ public sealed class GitReflogTests : IDisposable
     }
 
     [Fact]
+    public void A_line_with_a_time_beyond_the_date_range_is_skipped()
+    {
+        const string a = "1111111111111111111111111111111111111111";
+        const string b = "2222222222222222222222222222222222222222";
+        var log =
+            $"{Zero} {a} A U Thor <a@example.com> 1700000000 +0000\tcommit (initial): one\n"
+            + $"{a} {b} A U Thor <a@example.com> 99999999999999 +0000\tcommit: damaged\n"
+            + $"{b} {a} A U Thor <a@example.com> 253402300799 +1400\tcommit: last instant\n";
+
+        var entries = GitReflog.ParseLog(Encoding.UTF8.GetBytes(log), "HEAD", 10);
+
+        Assert.Equal(
+            new[] { ("HEAD@{0}", "commit: last instant"), ("HEAD@{1}", "commit (initial): one") },
+            entries.Select(entry => (entry.Selector, entry.Message))
+        );
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(253402300799), entries[0].When);
+    }
+
+    [Fact]
+    public async Task A_namespace_reference_reads_empty()
+    {
+        var (_, layout, _, _) = await HistoryAsync();
+
+        Assert.Empty(await GitReflog.ReadAsync(_environment.Runner, layout, "refs/heads"));
+    }
+
+    [Theory]
+    [InlineData("refs/heads/a<b")]
+    [InlineData("refs/heads/a>b")]
+    [InlineData("refs/heads/a|b")]
+    [InlineData("refs/heads/a\"b")]
+    [InlineData("refs/heads/a?b")]
+    [InlineData("refs/heads/a*b")]
+    public async Task A_name_no_log_file_can_carry_is_refused(string reference)
+    {
+        var (_, layout, _, _) = await HistoryAsync();
+
+        await Assert.ThrowsAsync<ArgumentException>(() => GitReflog.ReadAsync(_environment.Runner, layout, reference));
+    }
+
+    [Fact]
     public void Show_output_is_read_in_groups_of_three_fields()
     {
         const string a = "1111111111111111111111111111111111111111";
