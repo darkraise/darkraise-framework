@@ -20,6 +20,18 @@ public sealed class GitTagCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task A_lightweight_tag_ignores_tag_gpgSign()
+    {
+        var (repository, layout, _) = await BranchingFixture.DivergedAsync(_environment);
+        await _environment.GitAsync(repository, "config", "tag.gpgSign", "true");
+
+        var result = await GitBranching.CreateTagAsync(_environment.Runner, layout, "v1", "main", null);
+
+        Assert.True(result.Success, result.Run.StandardError);
+        Assert.Equal("commit", await _environment.GitAsync(repository, "cat-file", "-t", "refs/tags/v1"));
+    }
+
+    [Fact]
     public async Task A_tag_with_a_message_is_annotated_and_keeps_hash_lines()
     {
         var (repository, layout, commits) = await BranchingFixture.DivergedAsync(_environment);

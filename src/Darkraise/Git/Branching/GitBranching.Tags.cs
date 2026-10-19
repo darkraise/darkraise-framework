@@ -9,6 +9,7 @@ public static partial class GitBranching
 {
     // A null message makes a lightweight tag; any other message an annotated one, read from stdin. git's tag
     // cleanup would strip '#' lines from -F input, which commits keep, so the cleanup is set to whitespace.
+    // tag.gpgSign=true would turn a lightweight tag into a signed annotated one needing a message, so it is switched off.
     public static Task<GitOperationResult> CreateTagAsync(
         GitRunner runner,
         RepositoryLayout layout,
@@ -22,7 +23,7 @@ public static partial class GitBranching
         ArgumentException.ThrowIfNullOrEmpty(target);
 
         if (message is null)
-            return WriteAsync(runner, layout, ["tag", "--end-of-options", name, target], cancellationToken);
+            return WriteAsync(runner, layout, ["tag", "--no-sign", "--end-of-options", name, target], cancellationToken);
         return WriteAsync(
             runner,
             layout,
