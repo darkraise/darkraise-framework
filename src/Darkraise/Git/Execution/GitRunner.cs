@@ -67,7 +67,7 @@ public sealed class GitRunner(GitExecutable git, GitRunnerOptions? options = nul
         };
         foreach (var argument in arguments)
             startInfo.ArgumentList.Add(argument);
-        GitEnvironment.Apply(startInfo.Environment, Options, invocation.IsRead, operationId);
+        GitEnvironment.Apply(startInfo.Environment, Options, invocation.IsRead, operationId, invocation.UseEditor);
 
         var observer = Options.Observer;
         GitRunNotifier.Started(
