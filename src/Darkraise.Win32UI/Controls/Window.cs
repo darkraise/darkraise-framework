@@ -1958,6 +1958,12 @@ public partial class Window : ContainerControl
     /// from a control's <see cref="CursorType"/> calls into this one switch, so a cursor added here
     /// is available everywhere at once instead of needing a matching edit in each host.
     /// </summary>
+    /// <summary>
+    /// Show <paramref name="cursor"/> now. A cross-control drag holds the capture, and Windows sends no
+    /// WM_SETCURSOR to a capturing window, so the drag session sets its cursor on every move.
+    /// </summary>
+    internal void ApplyDragCursor(CursorType cursor) => SetCursorHandle(StockCursorHandle(MapCursorId(cursor)));
+
     internal static int MapCursorId(CursorType cursor) =>
         cursor switch
         {

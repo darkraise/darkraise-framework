@@ -1,0 +1,171 @@
+namespace Darkraise.Win32UI.Input;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Layout;
+
+/// <summary>
+/// A drag from one control to another inside one window. The source calls <see cref="Begin"/> from its
+/// <see cref="Control.OnMouseMove"/> once the pointer has moved past the drag threshold with the button down; from
+/// then on the window's input router hands every pointer event to the session instead of to the control under the
+/// pointer, so the source gets no mouse-up or click for that press. On each move the session hit-tests the window,
+/// offers the drag to the nearest enabled <see cref="IDropTarget"/> among the control under the pointer and its
+/// ancestors, shows the outcome as a caption next to the pointer and a no-drop cursor, and drops on release.
+/// Escape, a second mouse button, or a lost capture cancel it.
+/// <para>
+/// The effect is the target's accepted effects intersected with the source's allowed ones, chosen by the held
+/// modifiers: Ctrl+Shift or Alt asks for Link, Ctrl for Copy, Shift for Move; without one (or when the one asked for
+/// is not available) the first of Move, Copy, Link that remains.
+/// </para>
+/// <para>One session at a time per UI thread. It never leaves the window; it is not an OLE drag.</para>
+/// </summary>
+public static class DragSession
+{
+    [ThreadStatic]
+    private static ActiveDrag? _current;
+
+    /// <summary>True between <see cref="Begin"/> and the drop or cancel that ends the session.</summary>
+    public static bool IsActive => _current is not null;
+
+    /// <summary>
+    /// Start a drag from <paramref name="source"/>, which must be in a window. <paramref name="caption"/> labels the
+    /// pointer's adorner (for example a branch name); without one the adorner shows only the effect.
+    /// </summary>
+    public static void Begin(Control source, DragData data, DragEffects allowed, string? caption = null)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(data);
+        if (allowed == DragEffects.None)
+            throw new ArgumentException("A drag must allow at least one effect.", nameof(allowed));
+        if (_current is not null)
+            throw new InvalidOperationException("A drag session is already active.");
+
+        var window =
+            source as Window
+            ?? source.OwnerWindow
+            ?? source.FindOwnerWindow()
+            ?? throw new InvalidOperationException("The drag source is not in a window.");
+        var router =
+            window.InputRouter ?? throw new InvalidOperationException("The drag source's window does not take input yet.");
+
+        var drag = new ActiveDrag(window, router, data, allowed, caption);
+        _current = drag;
+        router.BeginPointerSession(drag);
+    }
+
+    /// <summary>End the active session without dropping; the target under the pointer hears <see cref="IDropTarget.OnDragLeave"/>.</summary>
+    public static void Cancel() => _current?.End(drop: false);
+
+    internal static ActiveDrag? Current => _current;
+
+    internal sealed class ActiveDrag(Window window, InputRouter router, DragData data, DragEffects allowed, string? caption)
+        : IPointerSession
+    {
+        private Control? _targetControl;
+        private Point _position;
+
+        internal Window Window { get; } = window;
+
+        internal DragData Data { get; } = data;
+
+        internal DragEffects Allowed { get; } = allowed;
+
+        internal string? Caption { get; } = caption;
+
+        /// <summary>The effect a release would drop with now; None when nothing under the pointer accepts the drag.</summary>
+        internal DragEffects Effect { get; private set; }
+
+        internal IDropTarget? Target => _targetControl as IDropTarget;
+
+        /// <summary>The last pointer position in window coordinates; null before the first move.</summary>
+        internal Point? Pointer { get; private set; }
+
+        internal void Move(int windowX, int windowY)
+        {
+            Pointer = new Point(windowX, windowY);
+            Update();
+        }
+
+        /// <summary>A modifier changed while the pointer stood still: ask the target again.</summary>
+        internal void Refresh()
+        {
+            if (Pointer is not null)
+                Update();
+        }
+
+        internal void Release(int windowX, int windowY)
+        {
+            Move(windowX, windowY);
+            End(drop: true);
+        }
+
+        internal void End(bool drop)
+        {
+            if (!ReferenceEquals(_current, this))
+                return;
+
+            // The session is gone before any target code runs, so a drop handler may open a dialog or start a drag.
+            _current = null;
+            router.EndPointerSession(this);
+            Window.ApplyDragCursor(CursorType.Arrow);
+            Window.InvalidateVisual();
+
+            var target = Target;
+            if (drop && target is not null && Effect != DragEffects.None)
+                target.OnDrop(Data, _position, Effect);
+            else
+                target?.OnDragLeave();
+        }
+
+        void IPointerSession.PointerMoved(int windowX, int windowY) => Move(windowX, windowY);
+
+        void IPointerSession.PointerReleased(int windowX, int windowY) => Release(windowX, windowY);
+
+        void IPointerSession.Cancel() => End(drop: false);
+
+        void IPointerSession.ModifiersChanged() => Refresh();
+
+        Control? IDismissibleOverlay.DismissForEscape()
+        {
+            End(drop: false);
+            return null;
+        }
+
+        private void Update()
+        {
+            var pointer = Pointer!.Value;
+            var targetControl = FindTarget(HitTestEngine.HitTest(Window, pointer.X, pointer.Y));
+            if (!ReferenceEquals(targetControl, _targetControl))
+            {
+                Target?.OnDragLeave();
+                _targetControl = targetControl;
+            }
+
+            if (Target is { } target)
+            {
+                var (localX, localY) = CoordinateMapper.FromWindow(_targetControl!, pointer.X, pointer.Y);
+                _position = new Point((int)localX, (int)localY);
+                var modifiers = DragEffectRules.Current();
+                Effect = DragEffectRules.Resolve(Allowed & target.OnDragOver(Data, _position, modifiers), modifiers);
+            }
+            else
+            {
+                Effect = DragEffects.None;
+            }
+
+            // Windows sends no WM_SETCURSOR while the window holds the capture, so the session sets it on every move.
+            Window.ApplyDragCursor(Effect == DragEffects.None ? CursorType.No : CursorType.Arrow);
+            Window.InvalidateVisual();
+        }
+
+        private static Control? FindTarget(Control? hit)
+        {
+            for (var control = hit; control is not null; control = control.Parent)
+            {
+                if (control is IDropTarget && control.Enabled)
+                    return control;
+            }
+            return null;
+        }
+    }
+}
