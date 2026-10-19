@@ -2,7 +2,9 @@ namespace Darkraise.Win32UI.Input;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 /// <summary>
 /// A drag from one control to another inside one window. The source calls <see cref="Begin"/> from its
@@ -70,6 +72,35 @@ public static class DragSession
     public static void Cancel() => _current?.End(drop: false);
 
     internal static ActiveDrag? Current => _current;
+
+    /// <summary>
+    /// The adorner, painted last by <paramref name="window"/>'s foreground pass while its session runs;
+    /// <paramref name="area"/> is the window's client area, which the adorner stays inside.
+    /// </summary>
+    internal static void PaintAdorner(Window window, IDrawingContext ctx, Rectangle area)
+    {
+        if (_current is { } drag && ReferenceEquals(drag.Window, window))
+            drag.PaintAdorner(ctx, area);
+    }
+
+    /// <summary>Where the adorner sits: below and right of the pointer, flipped to stay inside the area.</summary>
+    internal static Rectangle AdornerBounds(Point pointer, int width, int height, int areaWidth, int areaHeight)
+    {
+        int x = pointer.X + AdornerPointerGap;
+        int y = pointer.Y + AdornerPointerGap;
+        if (x + width > areaWidth)
+            x = pointer.X - AdornerPointerGap - width;
+        if (y + height > areaHeight)
+            y = pointer.Y - AdornerPointerGap - height;
+        return new Rectangle(Math.Max(0, x), Math.Max(0, y), width, height);
+    }
+
+    // Clears the arrow cursor, which covers about 16 logical units below and right of its hot spot.
+    internal const int AdornerPointerGap = 16;
+
+    internal const int AdornerIconSize = 16;
+
+    internal const int AdornerMaxCaptionWidth = 280;
 
     internal sealed class ActiveDrag(Window window, InputRouter router, DragData data, DragEffects allowed, string? caption)
         : IPointerSession
@@ -179,6 +210,66 @@ public static class DragSession
                     return control;
             }
             return null;
+        }
+
+        internal void PaintAdorner(IDrawingContext ctx, Rectangle area)
+        {
+            if (Pointer is not { } pointer)
+                return;
+
+            var tokens = ThemeManager.Current;
+            float fontSize = tokens.FontSizeSm;
+            int captionWidth = Caption is null
+                ? 0
+                : (int)MathF.Ceiling(MathF.Min(ThemeRenderer.MeasureText(ctx, Caption, fontSize).Width, AdornerMaxCaptionWidth));
+            int padding = tokens.SpacingSm;
+            int width = padding + AdornerIconSize + (Caption is null ? 0 : tokens.SpacingXs + captionWidth) + padding;
+            int height = tokens.ControlHeightSm;
+            var bounds = AdornerBounds(pointer, width, height, area.Width, area.Height);
+
+            foreach (var shadow in tokens.Raise2.Span)
+                ctx.DrawBoxShadow(bounds.X, bounds.Y, bounds.Width, bounds.Height, tokens.RadiusMd, shadow);
+            ctx.FillRoundedRectWithBorder(
+                bounds.X,
+                bounds.Y,
+                bounds.Width,
+                bounds.Height,
+                tokens.RadiusMd,
+                tokens.SurfaceOverlay,
+                tokens.Border
+            );
+
+            var (glyph, glyphColor) = Effect switch
+            {
+                DragEffects.Copy => (IconKind.Plus, tokens.Foreground),
+                DragEffects.Move => (IconKind.MoveRight, tokens.Foreground),
+                DragEffects.Link => (IconKind.Link, tokens.Foreground),
+                _ => (IconKind.Ban, tokens.Destructive.Base),
+            };
+            IconPainter.Stroke(
+                ctx,
+                glyph,
+                bounds.X + padding,
+                bounds.Y + (height - AdornerIconSize) / 2f,
+                AdornerIconSize,
+                glyphColor
+            );
+
+            if (Caption is not null)
+            {
+                ThemeRenderer.DrawText(
+                    ctx,
+                    Caption,
+                    Effect == DragEffects.None ? tokens.ForegroundMuted : tokens.Foreground,
+                    bounds.X + padding + AdornerIconSize + tokens.SpacingXs,
+                    bounds.Y,
+                    captionWidth,
+                    height,
+                    fontSize,
+                    vAlign: 1,
+                    trim: true
+                );
+            }
         }
     }
 }
