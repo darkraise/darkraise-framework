@@ -235,7 +235,9 @@ internal sealed unsafe class CaptureOverlay : IDisposable
                 NativeMethods.PostQuitMessage(0);
                 return 0;
             case WM_APP_CLOSE:
-                _ = NativeMethods.DestroyWindow(_window);
+                // A press that arrived after the close was posted holds a button; its release posts the close again.
+                if (_held == 0)
+                    _ = NativeMethods.DestroyWindow(_window);
                 return 0;
             case NativeConstants.WM_MOUSEMOVE:
                 _cursor = Point(lParam);
