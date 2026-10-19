@@ -380,15 +380,6 @@ public class NumberInput : Panel, IScrollable
             Value = bound.Value;
     }
 
-    public override void ArrangeOverride(Rectangle bounds)
-    {
-        // Propagate the control's enabled state to the field and steppers (Enabled isn't virtual,
-        // so this layout pass is the sync point — the demo sets Enabled in an object initializer).
-        _input.Enabled = Enabled;
-        _stepper.Enabled = Enabled;
-        base.ArrangeOverride(bounds);
-    }
-
     /// <summary>
     /// Disabling mid-edit cancels the edit, as Esc does: the value and text go back to where the edit started, and the
     /// field gives up focus, so a disabled field neither takes more keys nor commits what was typed on a later blur.
