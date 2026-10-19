@@ -329,7 +329,7 @@ public sealed class DiffView : Control
                 vAlign: 1
             );
             if (_showHunkActions && _hunkActions.Count > 0)
-                PaintButtons(ctx, tokens, row.HunkIndex, left + width, top, fontSize);
+                PaintButtons(ctx, tokens, row.HunkIndex, left, left + width, top, fontSize);
             return;
         }
 
@@ -488,18 +488,20 @@ public sealed class DiffView : Control
         ctx.RestoreState(state);
     }
 
-    private void PaintButtons(IDrawingContext ctx, ThemeTokens tokens, int hunk, float right, float top, float fontSize)
+    private void PaintButtons(
+        IDrawingContext ctx,
+        ThemeTokens tokens,
+        int hunk,
+        float left,
+        float right,
+        float top,
+        float fontSize
+    )
     {
         var y = top + (_rowHeight - ButtonHeight) / 2f;
-        var selected = _selection.CountInHunk(hunk);
-        foreach (
-            var (action, x, width) in DiffLayout.ActionButtons(
-                _hunkActions,
-                right,
-                text => ctx.MeasureText(text, tokens.FontFamily, fontSize, 0).Width,
-                selected
-            )
-        )
+        float Measure(string text) => ctx.MeasureText(text, tokens.FontFamily, fontSize, 0).Width;
+        var selected = DiffLayout.LabelLines(_hunkActions, right, left, Measure, _selection.CountInHunk(hunk));
+        foreach (var (action, x, width) in DiffLayout.ActionButtons(_hunkActions, right, Measure, selected, left))
         {
             var border = action == DiffHunkAction.Discard ? tokens.Destructive.Base : tokens.Border;
 #pragma warning disable DRUI020 // hunk-button corner radius is button-shape geometry at the fixed 16 px button height

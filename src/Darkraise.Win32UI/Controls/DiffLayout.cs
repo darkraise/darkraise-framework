@@ -326,24 +326,42 @@ internal static class DiffLayout
 
     // Hunk action buttons sit at the right end of a hunk header row, laid out right to left in list order.
     // With lines selected in the hunk, the buttons name them ("Stage 2 selected lines") instead of the hunk.
+    // A button that would cross `left` is not placed, so the first actions of a narrow row drop out.
     public static IReadOnlyList<(DiffHunkAction Action, float X, float Width)> ActionButtons(
         IReadOnlyList<DiffHunkAction> actions,
         float right,
         Func<string, float> measureText,
-        int selectedLines = 0
+        int selectedLines = 0,
+        float left = 0f
     )
     {
-        var buttons = new (DiffHunkAction, float, float)[actions.Count];
+        var buttons = new List<(DiffHunkAction, float, float)>(actions.Count);
         var x = right - ActionGap;
         for (var i = actions.Count - 1; i >= 0; i--)
         {
             var width = measureText(ActionText(actions[i], selectedLines)) + ActionPadding * 2f;
             x -= width;
-            buttons[i] = (actions[i], x, width);
+            if (x < left)
+                break;
+            buttons.Add((actions[i], x, width));
             x -= ActionGap;
         }
+        buttons.Reverse();
         return buttons;
     }
+
+    // The selected-line labels are the long ones: unless every button still fits with them, the short "hunk"
+    // labels stand in (0 selected lines).
+    public static int LabelLines(
+        IReadOnlyList<DiffHunkAction> actions,
+        float right,
+        float left,
+        Func<string, float> measureText,
+        int selectedLines
+    ) =>
+        selectedLines > 0 && ActionButtons(actions, right, measureText, selectedLines, left).Count == actions.Count
+            ? selectedLines
+            : 0;
 
     public static string ActionText(DiffHunkAction action, int selectedLines = 0)
     {
