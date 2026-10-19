@@ -448,9 +448,9 @@ Browsing readers are static classes over the same runner and layout: `GitDiff` +
 (`FileDiff`/`DiffHunk`/`DiffLine`, truncated at `DiffOptions.MaxLines`/`MaxBytes`), `GitBlame`, `GitTree`,
 `GitListing` (branches, remotes, tags, stashes, submodules, worktrees), `OperationStateReader` (files only) and
 `RepositoryScanner`. `RepositoryWatcher` raises debounced `RepositoryChangeKind` flags on a thread-pool thread;
-wrap the host's own writes in `SuppressDuringWrite()` to get one `Full` change afterwards. The `CommitGraph` and `DiffView`
-controls live in `Darkraise.Win32UI.Controls`; `DiffView` paints one `FileDiff` and reports selected lines
-as `DiffLineRef`s for `PartialPatchBuilder`.
+wrap the host's own writes in `SuppressDuringWrite()` to get one `Full` change afterwards. The `CommitGraph` and
+`DiffView` controls live in `Darkraise.Win32UI.Controls`; `DiffView` paints one `FileDiff` and reports selected
+lines as `DiffLineRef`s for `PartialPatchBuilder`.
 
 Writes return `GitOperationResult` (`Run` plus a `GitErrorKind` from `GitErrorClassifier`): `GitStaging` (paths,
 `ApplyPatchAsync` with a `PartialPatchBuilder` patch for hunks and lines, `CreateSnapshotAsync` for discard
