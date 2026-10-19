@@ -791,6 +791,9 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             }
         }
 
+        if (DropHighlightIndex >= 0)
+            DrawDropHighlight(ctx, originX, dataAreaTop, totalWidth, firstVisible, lastVisible);
+
         // Scrollbar thumb
         if (overflowing)
         {
