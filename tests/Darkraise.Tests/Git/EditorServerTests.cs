@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO.Pipes;
+using Darkraise.Git.Credentials;
 using Darkraise.Git.Editing;
 
 namespace Darkraise.Tests.Git;
@@ -207,6 +208,44 @@ public sealed class EditorServerTests : IDisposable
         Assert.Equal(1, afterClose);
         Assert.Throws<ObjectDisposedException>(server.Start);
         await server.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task A_helper_that_goes_away_cancels_its_pending_edit()
+    {
+        var editing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var server = Server(
+            new ScriptedEditor(
+                async (_, token) =>
+                {
+                    token.Register(() => cancelled.TrySetResult());
+                    editing.TrySetResult();
+                    await Task.Delay(Timeout.Infinite, token);
+                    return true;
+                }
+            )
+        );
+        server.Start();
+
+        // What a cancelled git run leaves behind: the runner kills the helper, so its end of the pipe closes mid-edit.
+        await using (
+            var helper = new NamedPipeClientStream(
+                ".",
+                server.PipeName,
+                PipeDirection.InOut,
+                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly
+            )
+        )
+        {
+            await helper.ConnectAsync(2000);
+            await AskpassProtocol.WriteStringAsync(helper, "op-gone", CancellationToken.None);
+            await AskpassProtocol.WriteStringAsync(helper, File("git-rebase-todo", "noop\n"), CancellationToken.None);
+            await helper.FlushAsync();
+            await editing.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+
+        await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(10));
     }
 
     [Fact]
