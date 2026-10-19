@@ -16,7 +16,9 @@ internal enum IoPlatform
 
 // What an IOException means, per OS. Windows puts the Win32 error in the low 16 bits of an 0x8007xxxx
 // HResult. On Unix .NET builds the IOException with the raw errno as its whole HResult, and FileShare.None is
-// an flock whose conflict surfaces as EWOULDBLOCK (11 on Linux, 35 on macOS and the BSDs).
+// an flock whose conflict surfaces as EWOULDBLOCK (11 on Linux, 35 on macOS and the BSDs). A write past the
+// user's quota fails with EDQUOT, not ENOSPC, and is just as full for the writer; its number differs per OS
+// (122 on Linux, 69 on macOS and the BSDs, where the other one means something else).
 internal static class IoErrors
 {
     private const int WindowsSharingViolation = 0x20;
@@ -24,6 +26,8 @@ internal static class IoErrors
     private const int WindowsHandleDiskFull = 0x27;
     private const int WindowsDiskFull = 0x70;
     private const int UnixNoSpace = 28;
+    private const int LinuxQuotaExceeded = 122;
+    private const int BsdQuotaExceeded = 69;
     private const int LinuxWouldBlock = 11;
     private const int BsdWouldBlock = 35;
 
@@ -52,9 +56,10 @@ internal static class IoErrors
                 _ => IoFailure.Other,
             };
         }
-        if (hResult == UnixNoSpace)
+        bool linux = platform == IoPlatform.Linux;
+        if (hResult == UnixNoSpace || hResult == (linux ? LinuxQuotaExceeded : BsdQuotaExceeded))
             return IoFailure.DiskFull;
-        int wouldBlock = platform == IoPlatform.Linux ? LinuxWouldBlock : BsdWouldBlock;
+        int wouldBlock = linux ? LinuxWouldBlock : BsdWouldBlock;
         return hResult == wouldBlock ? IoFailure.InUse : IoFailure.Other;
     }
 
