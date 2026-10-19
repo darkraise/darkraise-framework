@@ -240,6 +240,191 @@ public class DragSessionTests : IDisposable
     }
 
     [Fact]
+    public void A_capture_handed_to_a_popup_ends_the_drag_and_the_release_that_follows_drops_nothing()
+    {
+        var scene = Arrange();
+        StartDrag(scene);
+        scene.Router.HandleMouseMove(250, 50);
+
+        scene.Router.NotifyCaptureHandedOff();
+        scene.Router.HandleMouseUp(MouseButton.Left, 260, 60);
+
+        Assert.False(DragSession.IsActive);
+        Assert.False(scene.Router.IsPointerSessionActive);
+        Assert.False(scene.Router.GestureInProgress);
+        Assert.Equal(new[] { "over 50,50 None", "leave" }, scene.Target.Log);
+    }
+
+    [Fact]
+    public void Releasing_a_button_other_than_the_one_that_armed_the_drag_neither_drops_nor_ends_it()
+    {
+        var scene = Arrange();
+        scene.Router.HandleMouseDown(MouseButton.Right, 10, 10);
+        scene.Router.HandleMouseDown(MouseButton.Left, 10, 10);
+        scene.Router.HandleMouseMove(30, 30);
+        Assert.True(DragSession.IsActive);
+        scene.Router.HandleMouseMove(250, 50);
+
+        scene.Router.HandleMouseUp(MouseButton.Right, 250, 50);
+        var stillActive = DragSession.IsActive;
+        var logAfterOtherButton = scene.Target.Log.ToList();
+        scene.Router.HandleMouseUp(MouseButton.Left, 250, 50);
+
+        Assert.True(stillActive);
+        Assert.DoesNotContain(logAfterOtherButton, entry => entry.StartsWith("drop", StringComparison.Ordinal));
+        Assert.Equal("drop 50,50 Move payload", scene.Target.Log[^1]);
+        Assert.False(DragSession.IsActive);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_lost_press_does_not_start_a_drag_when_the_pointer_moves_back(bool handedToPopup)
+    {
+        var scene = Arrange();
+        scene.Router.HandleMouseDown(MouseButton.Left, 10, 10);
+        Assert.True(scene.Source.IsPressed);
+
+        if (handedToPopup)
+            scene.Router.NotifyCaptureHandedOff();
+        else
+            scene.Router.HandleCaptureLost();
+        scene.Router.HandleMouseMove(250, 50);
+        scene.Router.HandleMouseMove(30, 30);
+
+        Assert.False(scene.Source.IsPressed);
+        Assert.False(DragSession.IsActive);
+    }
+
+    [Fact]
+    public void A_handed_off_press_keeps_a_control_that_holds_an_explicit_capture_pressed()
+    {
+        var scene = Arrange();
+        var grip = new Panel();
+        scene.Window.Add(grip);
+        grip.IsVisualNode = true;
+        grip.ArrangeOverride(new Rectangle(500, 500, 100, 100));
+        scene.Router.HandleMouseDown(MouseButton.Left, 550, 550);
+        scene.Router.Capture(grip);
+
+        scene.Router.NotifyCaptureHandedOff();
+        scene.Router.HandleMouseMove(250, 50);
+
+        Assert.True(grip.IsPressed);
+        Assert.Same(grip, scene.Router.CapturedControl);
+    }
+
+    private sealed class ZoomRecordingTarget(Window window) : Control, IDropTarget
+    {
+        public float ZoomAtDrop = -1f;
+
+        public DragEffects OnDragOver(DragData data, Point position, KeyModifiers modifiers) => DragEffects.Move;
+
+        public void OnDragLeave() { }
+
+        public void OnDrop(DragData data, Point position, DragEffects effect) => ZoomAtDrop = window.AppliedZoom;
+    }
+
+    [Fact]
+    public void A_zoom_requested_during_the_drag_waits_until_the_drop_handler_returns()
+    {
+        var scene = Arrange();
+        scene.Window.SetScalesForTest(monitorScale: 1f, zoom: 1f);
+        var zoomTarget = new ZoomRecordingTarget(scene.Window);
+        scene.Window.Add(zoomTarget);
+        zoomTarget.IsVisualNode = true;
+        zoomTarget.ArrangeOverride(new Rectangle(500, 0, 100, 100));
+        StartDrag(scene);
+        scene.Window.RequestZoom(1.44f);
+        var heldDuringDrag = scene.Window.AppliedZoom;
+
+        scene.Router.HandleMouseMove(550, 50);
+        scene.Router.HandleMouseUp(MouseButton.Left, 550, 50);
+
+        Assert.Equal(1f, heldDuringDrag);
+        Assert.Equal(1f, zoomTarget.ZoomAtDrop);
+        Assert.Equal(1.44f, scene.Window.AppliedZoom);
+    }
+
+    // Cancels the drag from the callback named by the constructor argument. Refusing the drag from OnDragOver is what
+    // would turn the cursor into the no-drop one if the session carried on after the cancel.
+    private sealed class CancellingTarget(bool inLeave) : Control, IDropTarget
+    {
+        public List<string> Log { get; } = [];
+
+        public DragEffects OnDragOver(DragData data, Point position, KeyModifiers modifiers)
+        {
+            Log.Add("over");
+            if (inLeave)
+                return DragEffects.Move;
+            DragSession.Cancel();
+            return DragEffects.None;
+        }
+
+        public void OnDragLeave()
+        {
+            Log.Add("leave");
+            if (inLeave)
+                DragSession.Cancel();
+        }
+
+        public void OnDrop(DragData data, Point position, DragEffects effect) => Log.Add("drop");
+    }
+
+    private static CancellingTarget AddCancellingTarget(Scene scene, bool inLeave)
+    {
+        var target = new CancellingTarget(inLeave);
+        scene.Window.Add(target);
+        target.IsVisualNode = true;
+        target.ArrangeOverride(new Rectangle(500, 300, 100, 100));
+        return target;
+    }
+
+    [Fact]
+    public void A_target_that_cancels_in_its_leave_hears_it_once_and_the_next_target_hears_nothing()
+    {
+        var scene = Arrange();
+        var canceller = AddCancellingTarget(scene, inLeave: true);
+        StartDrag(scene);
+
+        scene.Router.HandleMouseMove(550, 350);
+        scene.Router.HandleMouseMove(250, 50);
+
+        Assert.False(DragSession.IsActive);
+        Assert.Equal(new[] { "over", "leave" }, canceller.Log);
+        Assert.Empty(scene.Target.Log);
+    }
+
+    [Fact]
+    public void A_target_that_cancels_in_its_over_leaves_the_arrow_cursor_and_hears_one_leave()
+    {
+        var scene = Arrange();
+        var canceller = AddCancellingTarget(scene, inLeave: false);
+        StartDrag(scene);
+        var arrow = Window.StockCursorHandle(NativeConstants.IDC_ARROW);
+
+        scene.Router.HandleMouseMove(550, 350);
+
+        Assert.False(DragSession.IsActive);
+        Assert.Equal(new[] { "over", "leave" }, canceller.Log);
+        Assert.Equal(arrow, scene.Cursors[^1]);
+    }
+
+    [Fact]
+    public void Destroying_the_window_mid_drag_ends_the_session()
+    {
+        var scene = Arrange();
+        StartDrag(scene);
+        scene.Router.HandleMouseMove(250, 50);
+
+        scene.Window.HandleMessageForTest(NativeConstants.WM_DESTROY, IntPtr.Zero, IntPtr.Zero);
+
+        Assert.False(DragSession.IsActive);
+        Assert.False(scene.Router.IsPointerSessionActive);
+        Assert.False(scene.Router.GestureInProgress);
+    }
+
+    [Fact]
     public void A_container_takes_drops_for_a_child_in_its_own_coordinates()
     {
         var scene = Arrange();

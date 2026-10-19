@@ -1612,6 +1612,8 @@ public partial class Window : ContainerControl
             // by WM_DESTROY the window is already going and nothing can call it back.
             UnsubscribeFromAmbientChanges();
             TeardownWindowResources();
+            // A drag still running would otherwise outlive its window and refuse every later drag on this thread.
+            InputRouter?.HandleCaptureLost();
             DisposeContentTree();
             // Before NotifyWindowDestroyed: that returns early for a window the shutdown registry
             // never held, which is every dialog.
