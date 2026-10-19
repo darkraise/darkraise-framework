@@ -1294,21 +1294,25 @@ public partial class Window : ContainerControl
         // ApplyWindowTheme; this paints at the client edge, which the non-client frame
         // insets from the true window edge, so it reads as an inner accent. Never
         // painted when maximized.
-        if (_chrome.BorderThickness <= 0 || IsMaximized)
-            return;
-        var color = _chrome.ResolveBorderColor(Tokens);
-        if (_chrome.CornerRadius.HasRounding)
-            ctx.DrawRoundedRect(
-                0.5f,
-                0.5f,
-                contentArea.Width - 1f,
-                contentArea.Height - 1f,
-                _chrome.CornerRadius,
-                color,
-                _chrome.BorderThickness
-            );
-        else
-            ctx.DrawRectangle(0.5f, 0.5f, contentArea.Width - 1f, contentArea.Height - 1f, color, _chrome.BorderThickness);
+        if (_chrome.BorderThickness > 0 && !IsMaximized)
+        {
+            var color = _chrome.ResolveBorderColor(Tokens);
+            if (_chrome.CornerRadius.HasRounding)
+                ctx.DrawRoundedRect(
+                    0.5f,
+                    0.5f,
+                    contentArea.Width - 1f,
+                    contentArea.Height - 1f,
+                    _chrome.CornerRadius,
+                    color,
+                    _chrome.BorderThickness
+                );
+            else
+                ctx.DrawRectangle(0.5f, 0.5f, contentArea.Width - 1f, contentArea.Height - 1f, color, _chrome.BorderThickness);
+        }
+
+        // Last, so a drag's caption sits above every child, the disabled scrim and the border.
+        Input.DragSession.PaintAdorner(this, ctx, contentArea);
     }
 
     internal override IntPtr HandleMessage(uint msg, nint wParam, IntPtr lParam)
