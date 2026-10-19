@@ -67,6 +67,16 @@ public sealed class ImageSource : IDisposable
     internal byte[]? ShadowForTest => _shadow;
 
     /// <summary>
+    /// A copy of the decoded pixels in this type's pixel format contract (premultiplied BGRA8,
+    /// top-down, stride = <see cref="Width"/> * 4), for callers that re-encode or inspect the image.
+    /// </summary>
+    public byte[] CopyPixels()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return (byte[])_shadow!.Clone();
+    }
+
+    /// <summary>
     /// Default longest-side cap applied by every factory that does not take an explicit <c>maxDim</c>.
     /// Bounds VRAM for arbitrarily large sources. Note this exceeds the 2048-texel limit of
     /// feature-level-9.1 devices — see <see cref="GetBitmap"/>.

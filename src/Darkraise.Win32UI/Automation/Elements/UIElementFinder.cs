@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-using Darkraise.Win32UI.Automation.Interop;
 using Darkraise.Win32UI.Automation.Windows;
 
 namespace Darkraise.Win32UI.Automation.Elements;
@@ -8,8 +6,14 @@ namespace Darkraise.Win32UI.Automation.Elements;
 /// Builder for finding UI elements using IAccessible.
 /// </summary>
 /// <remarks>
-/// Searches accept a <see cref="CancellationToken"/>, checked before each element is inspected, so a cancelled
-/// search ends with an <see cref="OperationCanceledException"/> instead of walking the rest of the tree.
+/// <para>The search walks the window's client tree top-down, reads each element's role, name and state once, and gives
+/// every element it returns a <see cref="UIElement.Path"/>. An element whose role, state or name cannot be read is
+/// skipped with everything under it, and so, unless <see cref="VisibleOnly"/> is off, is an invisible or offscreen one.
+/// <see cref="FindAll"/> returns every match in tree order, matches below matches included.</para>
+/// <para>Searches accept a <see cref="CancellationToken"/>, checked between the calls into the application, so a
+/// cancelled search ends with an <see cref="OperationCanceledException"/> instead of walking the rest of the tree. A
+/// single call into a hung application cannot be interrupted. Every element the search creates and does not return is
+/// disposed, whether it ends normally or by an exception.</para>
 /// </remarks>
 public sealed class UIElementFinder
 {
@@ -19,6 +23,8 @@ public sealed class UIElementFinder
     string? _value;
     ElementState? _stateMask;
     ElementState? _stateValue;
+    string? _path;
+    bool _visibleOnly = true;
     int _maxDepth = 20;
     FindWindowOptions _matchFlags;
 
@@ -56,6 +62,28 @@ public sealed class UIElementFinder
         return this;
     }
 
+    /// <summary>
+    /// Starts the search at the element <paramref name="path"/> names, walked from the window's client root; the empty
+    /// path is the root itself. Nothing is found when a segment does not resolve or the path does not parse. The other
+    /// criteria are checked against the reached element first, then its descendants.
+    /// </summary>
+    public UIElementFinder WithPath(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        _path = path;
+        return this;
+    }
+
+    /// <summary>
+    /// Whether an element whose state is <see cref="ElementState.Invisible"/> or <see cref="ElementState.Offscreen"/>
+    /// is skipped, neither matched nor searched below, the starting element included. Default true.
+    /// </summary>
+    public UIElementFinder VisibleOnly(bool visibleOnly)
+    {
+        _visibleOnly = visibleOnly;
+        return this;
+    }
+
     /// <summary>Maximum depth to search. Default 20.</summary>
     public UIElementFinder MaxDepth(int depth)
     {
@@ -71,12 +99,6 @@ public sealed class UIElementFinder
     }
 
     /// <summary>Finds the first matching element.</summary>
-    [RequiresUnreferencedCode(
-        "Resolving MSAA accessible objects marshals COM interfaces through the oleacc P/Invokes, which is not compatible with trimming."
-    )]
-    [RequiresDynamicCode(
-        "Resolving MSAA accessible objects relies on built-in COM interop, which is not supported with full ahead-of-time compilation."
-    )]
     public UIElement? Find(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -87,13 +109,7 @@ public sealed class UIElementFinder
         return FindFrom(root, cancellationToken);
     }
 
-    /// <summary>Finds all matching elements.</summary>
-    [RequiresUnreferencedCode(
-        "Resolving MSAA accessible objects marshals COM interfaces through the oleacc P/Invokes, which is not compatible with trimming."
-    )]
-    [RequiresDynamicCode(
-        "Resolving MSAA accessible objects relies on built-in COM interop, which is not supported with full ahead-of-time compilation."
-    )]
+    /// <summary>Finds all matching elements, in tree order.</summary>
     public UIElement[] FindAll(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -105,46 +121,55 @@ public sealed class UIElementFinder
     }
 
     /// <summary>Waits for a matching element to appear.</summary>
-    [RequiresUnreferencedCode(
-        "Resolving MSAA accessible objects marshals COM interfaces through the oleacc P/Invokes, which is not compatible with trimming."
-    )]
-    [RequiresDynamicCode(
-        "Resolving MSAA accessible objects relies on built-in COM interop, which is not supported with full ahead-of-time compilation."
-    )]
     public UIElement Wait(double timeoutSeconds, CancellationToken cancellationToken = default)
     {
         var result = AutomationWait.WaitFor<UIElement>(timeoutSeconds, () => Find(cancellationToken), cancellationToken);
         return result ?? throw new TimeoutException($"UI element not found within {timeoutSeconds}s");
     }
 
-    /// <summary>Searches the tree under <paramref name="root"/>, which this call owns and disposes unless it matches.</summary>
+    /// <summary>Searches the tree under <paramref name="root"/>, which this call owns and disposes unless it is returned.</summary>
     internal UIElement? FindFrom(UIElement root, CancellationToken cancellationToken)
     {
-        if (Matches(root))
-            return root;
-
+        UIElement? start = null;
         try
         {
-            return SearchChildren(root, 0, cancellationToken);
+            start = Start(root, cancellationToken, out var role, out var name, out var state);
+            if (start is null)
+                return null;
+            if (Matches(start, role, name, state))
+            {
+                var found = start;
+                start = null;
+                return found;
+            }
+            return SearchChildren(start, 0, cancellationToken);
         }
         finally
         {
-            root.Dispose(); // always dispose root — found element has its own IAccessible
+            start?.Dispose();
         }
     }
 
-    /// <summary>Collects matches under <paramref name="root"/>, which this call owns and disposes unless it matches.</summary>
+    /// <summary>Collects the matches under <paramref name="root"/>, which this call owns and disposes unless it is returned.</summary>
     internal UIElement[] FindAllFrom(UIElement root, CancellationToken cancellationToken)
     {
-        if (Matches(root))
-            return [root];
-
         var results = new List<UIElement>();
+        UIElement? start = null;
         try
         {
-            CollectChildren(root, 0, results, cancellationToken);
+            start = Start(root, cancellationToken, out var role, out var name, out var state);
+            if (start is null)
+                return [];
+            var origin = start;
+            if (Matches(origin, role, name, state))
+            {
+                results.Add(origin);
+                start = null;
+            }
+            CollectChildren(origin, 0, results, cancellationToken);
+            return [.. results];
         }
-        catch (OperationCanceledException)
+        catch (Exception)
         {
             foreach (var element in results)
                 element.Dispose();
@@ -152,67 +177,212 @@ public sealed class UIElementFinder
         }
         finally
         {
-            root.Dispose(); // dispose root if it wasn't a match
+            start?.Dispose();
         }
-        return [.. results];
+    }
+
+    // Takes ownership of root. Returns the element the search starts at, with its role, name and state, or null when
+    // that element is skipped or the path does not resolve; every other element it made is disposed, also on an
+    // exception.
+    UIElement? Start(
+        UIElement root,
+        CancellationToken cancellationToken,
+        out ElementRole role,
+        out string? name,
+        out ElementState state
+    )
+    {
+        role = ElementRole.None;
+        name = null;
+        state = ElementState.None;
+        UIElement? current = root;
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            List<ElementPath.Segment>? segments = _path is null ? [] : ElementPath.Parse(_path);
+            if (segments is null || !current.TryReadIdentity(out role, out name, out state, cancellationToken) || Hidden(state))
+                return null;
+
+            current.Path = "";
+            foreach (var segment in segments)
+            {
+                var next = Step(current, segment, cancellationToken, out role, out name, out state);
+                current.Dispose();
+                current = next;
+                if (current is null)
+                    return null;
+            }
+            var reached = current;
+            current = null;
+            return reached;
+        }
+        finally
+        {
+            current?.Dispose();
+        }
+    }
+
+    // The child of parent that segment names, read once and given its path, or null.
+    UIElement? Step(
+        UIElement parent,
+        ElementPath.Segment segment,
+        CancellationToken cancellationToken,
+        out ElementRole role,
+        out string? name,
+        out ElementState state
+    )
+    {
+        role = ElementRole.None;
+        name = null;
+        state = ElementState.None;
+        var children = parent.ReadChildren(cancellationToken);
+        var next = 0;
+        try
+        {
+            var seen = 0;
+            for (; next < children.Length; next++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var child = children[next];
+                if (
+                    child.TryReadIdentity(out role, out name, out state, cancellationToken)
+                    && role == segment.Role
+                    && (name ?? "") == segment.Name
+                    && ++seen == segment.Occurrence
+                )
+                {
+                    next++;
+                    if (Hidden(state))
+                    {
+                        child.Dispose();
+                        return null;
+                    }
+                    child.Path = ElementPath.Append(parent.Path, role, segment.Name, segment.Occurrence);
+                    return child;
+                }
+                child.Dispose();
+            }
+            return null;
+        }
+        finally
+        {
+            for (var i = next; i < children.Length; i++)
+                children[i].Dispose();
+        }
     }
 
     UIElement? SearchChildren(UIElement parent, int depth, CancellationToken cancellationToken)
     {
         if (depth >= _maxDepth)
             return null;
-
-        foreach (var child in parent.Children)
+        var children = parent.ReadChildren(cancellationToken);
+        var next = 0;
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (Matches(child))
-                return child;
-            var found = SearchChildren(child, depth + 1, cancellationToken);
-            if (found is not null)
+            var occurrences = new Dictionary<(ElementRole, string), int>();
+            for (; next < children.Length; next++)
             {
-                child.Dispose(); // dispose non-matching intermediate node
-                return found;
+                cancellationToken.ThrowIfCancellationRequested();
+                var child = children[next];
+                if (!Admit(child, parent.Path, occurrences, out var role, out var name, out var state, cancellationToken))
+                {
+                    child.Dispose();
+                    continue;
+                }
+                if (Matches(child, role, name, state))
+                {
+                    next++;
+                    return child;
+                }
+                var found = SearchChildren(child, depth + 1, cancellationToken);
+                child.Dispose();
+                if (found is not null)
+                {
+                    next++;
+                    return found;
+                }
             }
-            child.Dispose(); // dispose non-matching leaf node
+            return null;
         }
-        return null;
+        finally
+        {
+            for (var i = next; i < children.Length; i++)
+                children[i].Dispose();
+        }
     }
 
+    // A matching child joins results and is still searched below; a child that does not match is disposed once
+    // searched. When something throws, the children not yet handed over are disposed here and results by FindAllFrom
+    // (disposing twice is harmless).
     void CollectChildren(UIElement parent, int depth, List<UIElement> results, CancellationToken cancellationToken)
     {
         if (depth >= _maxDepth)
             return;
-
-        foreach (var child in parent.Children)
+        var children = parent.ReadChildren(cancellationToken);
+        var next = 0;
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (Matches(child))
-                results.Add(child);
-            else
+            var occurrences = new Dictionary<(ElementRole, string), int>();
+            for (; next < children.Length; next++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
+                var child = children[next];
+                if (!Admit(child, parent.Path, occurrences, out var role, out var name, out var state, cancellationToken))
+                {
+                    child.Dispose();
+                    continue;
+                }
+                var matched = Matches(child, role, name, state);
+                if (matched)
+                    results.Add(child);
                 CollectChildren(child, depth + 1, results, cancellationToken);
-                child.Dispose(); // dispose non-matching intermediate node
+                if (!matched)
+                    child.Dispose();
             }
+        }
+        finally
+        {
+            for (var i = next; i < children.Length; i++)
+                children[i].Dispose();
         }
     }
 
-    bool Matches(UIElement element)
+    // Reads child once and names it; false when it cannot be read or is skipped. A child that cannot be read takes no
+    // occurrence number; a hidden one does, so a path does not depend on VisibleOnly.
+    bool Admit(
+        UIElement child,
+        string? parentPath,
+        Dictionary<(ElementRole, string), int> occurrences,
+        out ElementRole role,
+        out string? name,
+        out ElementState state,
+        CancellationToken cancellationToken
+    )
     {
-        if (_role.HasValue && element.Role != _role.Value)
+        if (!child.TryReadIdentity(out role, out name, out state, cancellationToken))
+            return false;
+        var key = (role, name ?? "");
+        var occurrence = occurrences.TryGetValue(key, out var seen) ? seen + 1 : 1;
+        occurrences[key] = occurrence;
+        child.Path = ElementPath.Append(parentPath, role, name ?? "", occurrence);
+        return !Hidden(state);
+    }
+
+    bool Hidden(ElementState state) => _visibleOnly && (state & (ElementState.Invisible | ElementState.Offscreen)) != 0;
+
+    bool Matches(UIElement element, ElementRole role, string? name, ElementState state)
+    {
+        if (_role.HasValue && role != _role.Value)
             return false;
 
-        if (_name is not null && !WildcardMatcher.IsMatch(element.Name, _name, _matchFlags))
+        if (_name is not null && !WildcardMatcher.IsMatch(name, _name, _matchFlags))
             return false;
 
         if (_value is not null && !WildcardMatcher.IsMatch(element.Value, _value, _matchFlags))
             return false;
 
-        if (_stateMask.HasValue && _stateValue.HasValue)
-        {
-            var state = element.State;
-            if ((state & _stateMask.Value) != _stateValue.Value)
-                return false;
-        }
+        if (_stateMask.HasValue && _stateValue.HasValue && (state & _stateMask.Value) != _stateValue.Value)
+            return false;
 
         return true;
     }

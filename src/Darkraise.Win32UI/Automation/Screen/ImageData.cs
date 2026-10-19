@@ -53,6 +53,20 @@ public sealed class ImageData
         return new ImageData(pixels, width, height);
     }
 
+    /// <summary>Writes the image to <paramref name="path"/> as a PNG, creating the parent folder.</summary>
+    /// <exception cref="InvalidOperationException">The image is empty.</exception>
+    public void SaveAsPng(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        if (Width == 0 || Height == 0)
+            throw new InvalidOperationException("An empty image cannot be saved as a PNG.");
+        var fullPath = Path.GetFullPath(path);
+        var folder = Path.GetDirectoryName(fullPath);
+        if (!string.IsNullOrEmpty(folder))
+            Directory.CreateDirectory(folder);
+        File.WriteAllBytes(fullPath, ImageEncoder.EncodePng(this));
+    }
+
     /// <summary>
     /// Creates ImageData from a region of another ImageData.
     /// </summary>
