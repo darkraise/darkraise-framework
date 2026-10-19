@@ -175,5 +175,35 @@ public sealed class GitUndoReadTests : IDisposable
         );
     }
 
+    [Fact]
+    public async Task A_rebase_of_another_branch_does_not_claim_the_steps_made_before_it()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        var baseSha = await _environment.CommitFileAsync(repository, "base.txt", "base\n", "base");
+        await _environment.GitAsync(repository, "checkout", "-q", "-b", "topic");
+        var topic = await _environment.CommitFileAsync(repository, "t.txt", "t\n", "topic1");
+        await _environment.GitAsync(repository, "checkout", "-q", "main");
+        var main1 = await _environment.CommitFileAsync(repository, "m1.txt", "1\n", "main1");
+        var main2 = await _environment.CommitFileAsync(repository, "m2.txt", "2\n", "main2");
+        await _environment.GitAsync(repository, "reset", "-q", "--hard", "HEAD~1");
+        await _environment.GitAsync(repository, "rebase", "-q", "main", "topic");
+        var rebased = await ShaAsync(repository);
+
+        var entries = await GitUndo.ReadAsync(_environment.Runner, await LayoutAsync(repository));
+
+        // git 2.53 writes "rebase (start): checkout main" straight after the reset, with no checkout of topic, so the
+        // reset (made on main) must not be given to topic.
+        Assert.Equal(
+            new[]
+            {
+                (UndoKind.Rebase, "refs/heads/topic", topic, rebased, "rebase (finish): returning to refs/heads/topic"),
+                (UndoKind.Reset, "HEAD", main2, main1, "reset: moving to HEAD~1"),
+                (UndoKind.Checkout, "HEAD", "topic", baseSha, "checkout: moving from topic to main"),
+                (UndoKind.Checkout, "HEAD", "main", baseSha, "checkout: moving from main to topic"),
+            },
+            Shape(entries)
+        );
+    }
+
     public void Dispose() => _environment.Dispose();
 }
