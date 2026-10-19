@@ -67,6 +67,7 @@ internal sealed class ElementLookup : IDisposable
             return;
         if (AbandonedWorkers >= MaxAbandonedWorkers && window == _hungWindow)
         {
+            _hoverId = 0;
             NotResponding?.Invoke();
             return;
         }

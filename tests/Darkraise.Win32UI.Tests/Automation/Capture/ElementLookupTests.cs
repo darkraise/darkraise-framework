@@ -153,6 +153,61 @@ public sealed class ElementLookupTests : IDisposable
     }
 
     [Fact]
+    public async Task OnceTheHungWindowIsHovered_AnOlderHoverOfAnotherWindowIsNotReported()
+    {
+        const nint WindowC = 0xC;
+        using var startedB = new ManualResetEventSlim();
+        using var releaseB = new ManualResetEventSlim();
+        var postedB = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var first = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var lookup = new ElementLookup(
+            (window, point, _) =>
+            {
+                if (window == WindowA)
+                    _hang.Wait(CancellationToken.None);
+                if (window == WindowB)
+                {
+                    startedB.Set();
+                    releaseB.Wait(CancellationToken.None);
+                }
+                return Element(window, point);
+            },
+            action =>
+            {
+                _overlay.Post(action);
+                // Timers post from the thread pool; a worker posts a lookup's completion from its own thread.
+                if (!Thread.CurrentThread.IsThreadPoolThread && releaseB.IsSet)
+                    postedB.TrySetResult();
+            },
+            window => $"'Window {window}' (FakeClass)",
+            TimeSpan.FromMilliseconds(50)
+        );
+        lookup.Found += element => first.TrySetResult(element?.Name);
+        for (var i = 1; i <= ElementLookup.MaxAbandonedWorkers; i++)
+        {
+            var abandoned = i;
+            await _overlay.Run(() => lookup.Hover(WindowA, new AutoPoint(abandoned, 0)));
+            await WaitOnOverlay(() => lookup.AbandonedWorkers == abandoned);
+        }
+        var saidNotResponding = await _overlay.Run(() =>
+        {
+            var notResponding = false;
+            lookup.NotResponding += () => notResponding = true;
+            // The budget check runs on this thread too, so holding it here keeps B's lookup from being judged hung.
+            lookup.Hover(WindowB, new AutoPoint(7, 0));
+            startedB.Wait(Five, CancellationToken.None);
+            lookup.Hover(WindowA, new AutoPoint(9, 0));
+            releaseB.Set();
+            return notResponding;
+        });
+        Assert.True(saidNotResponding);
+        await postedB.Task.WaitAsync(Five, Token);
+        await _overlay.Run(() => lookup.Hover(WindowC, new AutoPoint(8, 0)));
+        Assert.Equal("at 8", await first.Task.WaitAsync(Five, Token));
+        await _overlay.Run(lookup.Dispose);
+    }
+
+    [Fact]
     public async Task Pick_CompletesWithTheElementAtThePoint()
     {
         var picked = new TaskCompletionSource<PickedElement?>(TaskCreationOptions.RunContinuationsAsynchronously);
