@@ -629,6 +629,18 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
                 }
                 break;
 
+            case NativeConstants.WM_MOUSEWHEEL:
+            case NativeConstants.WM_MOUSEHWHEEL:
+                // Delivered here when this popup holds capture or sits under the pointer; the owner window forwards
+                // the wheel Windows sends to it instead. Either way the root decides which popup scrolls.
+                Root.RouteWheel(
+                    HighWord(wParam),
+                    msg == NativeConstants.WM_MOUSEHWHEEL || (LowWord(wParam) & NativeConstants.MK_SHIFT) != 0,
+                    LowWord(lParam),
+                    HighWord(lParam)
+                );
+                return IntPtr.Zero;
+
             case NativeConstants.WM_CAPTURECHANGED:
                 // Capture lost (outside our teardown) — e.g. alt-tab — so close the menu.
                 if (_parent is null && !_dismissing)
@@ -719,18 +731,25 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
     // ── Mouse interaction (root owns capture; routes across the chain by screen coordinate) ──
 
     /// <summary>The deepest popup in the chain whose window contains the cursor, with the
-    /// cursor's Y relative to that popup, or <c>null</c> when the cursor is outside every popup.</summary>
-    private (MenuPopup Popup, int LocalY)? HitPopupAtCursor()
+    /// cursor's position relative to that popup, or <c>null</c> when the cursor is outside every popup.</summary>
+    private (MenuPopup Popup, int LocalX, int LocalY)? HitPopupAtCursor()
     {
         NativeMethods.GetCursorPos(out var pt);
-        (MenuPopup, int)? result = null;
+        return PopupAtScreen(pt.X, pt.Y);
+    }
+
+    /// <summary>The deepest shown popup in the chain whose window contains the screen point, with the point in its
+    /// logical coordinates, or <c>null</c> outside every popup (always, for popups never shown).</summary>
+    private (MenuPopup Popup, int LocalX, int LocalY)? PopupAtScreen(int screenX, int screenY)
+    {
+        (MenuPopup, int, int)? result = null;
         for (MenuPopup? p = this; p is not null; p = p._subPopup)
         {
             if (p.Handle == IntPtr.Zero)
                 continue;
             NativeMethods.GetWindowRect(p.Handle, out var r);
-            if (pt.X >= r.Left && pt.X < r.Right && pt.Y >= r.Top && pt.Y < r.Bottom)
-                result = (p, DpiUtil.ToLogical(pt.Y - r.Top, p._dpiScale));
+            if (screenX >= r.Left && screenX < r.Right && screenY >= r.Top && screenY < r.Bottom)
+                result = (p, DpiUtil.ToLogical(screenX - r.Left, p._dpiScale), DpiUtil.ToLogical(screenY - r.Top, p._dpiScale));
         }
         return result;
     }
@@ -762,6 +781,35 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
         Deepest().ClearMouseHighlight();
         TryTransferHoverToBar();
     }
+
+    /// <summary>
+    /// The wheel while this chain is open (called on the root), wherever Windows delivered it: the popup under the
+    /// point scrolls, or the deepest open one — the popup the keys act on — when the point is beside the chain. Always
+    /// consumed: the chain holds the mouse, so nothing behind it may scroll. A horizontal wheel does nothing.
+    /// </summary>
+    internal void RouteWheel(int delta, bool horizontal, int screenX, int screenY)
+    {
+        if (_leaving || horizontal)
+            return;
+        var target = PopupAtScreen(screenX, screenY)?.Popup ?? Deepest();
+        if (target.ScrollByWheel(delta) && Handle != IntPtr.Zero)
+            RouteMove(); // the rows moved under a still pointer: the row now beneath it takes the hover
+    }
+
+    /// <summary>Three rows per detent, as the dropdown's list scrolls, without easing: an ownerless popup has no frame
+    /// scheduler to repaint an eased scroll until it settles.</summary>
+    private bool ScrollByWheel(int delta)
+    {
+        if (MaxScroll <= 0)
+            return false;
+        // Scaled in floating point: a sub-detent delta (every precision touchpad sends them) must not floor to zero.
+        int amount = (int)((double)delta / NativeConstants.WHEEL_DELTA * Tokens.ControlHeight * 3);
+        return SetScrollOffset(_scrollOffset - amount);
+    }
+
+    private static int LowWord(IntPtr value) => unchecked((short)(long)value);
+
+    private static int HighWord(IntPtr value) => unchecked((short)((long)value >> 16));
 
     /// <summary>
     /// The pointer is off every popup but may be over the menubar that opened this chain. The root popup
