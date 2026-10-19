@@ -484,9 +484,11 @@ public sealed partial class CommitGraph : Control
         var row = RowAt(y, _offset, _rowHeight, _rows.Count);
         if (row < 0)
             return;
+        // Before the selection: it can scroll the row into view, and the chips are found at the offset the press landed on.
+        var (badgeRow, badge) = RefBadgeAt(x, y);
         SelectedIndex = row;
         if (button == MouseButton.Left)
-            ArmDrag(row, x, y);
+            ArmDrag(row, badgeRow == row ? badge : -1, x, y);
         if (button == MouseButton.Right)
             ContextMenuRequested?.Invoke(this, new CommitGraphRowEventArgs(row));
     }

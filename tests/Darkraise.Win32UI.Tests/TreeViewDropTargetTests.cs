@@ -67,6 +67,20 @@ public class TreeViewDropTargetTests : IDisposable
     }
 
     [Fact]
+    public void Node_at_ignores_the_scrollbar_strip()
+    {
+        var tree = new BranchTree { NodeHeight = 24 };
+        for (int i = 0; i < 20; i++)
+            tree.Nodes.Add(new TreeNode { Text = $"N{i}" });
+        tree.RefreshNodes();
+        tree.ArrangeOverride(new Rectangle(0, 0, 200, 300));
+        tree.OnPaintContent(new RecordingDrawingContext(), new Rectangle(0, 0, tree.Width, tree.Height));
+
+        Assert.Equal("N1", tree.NodeAt(50, 30)?.Text);
+        Assert.Null(tree.NodeAt(tree.Width - 7, 30));
+    }
+
+    [Fact]
     public void A_drag_from_outside_highlights_and_drops_on_a_node()
     {
         var (scene, tree, nodes) = Arrange();

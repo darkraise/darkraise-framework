@@ -13,11 +13,11 @@ public partial class TreeView
 
     /// <summary>
     /// The visible node whose row holds (<paramref name="x"/>, <paramref name="y"/>) in the tree's own coordinates,
-    /// or null outside the tree or below the last row.
+    /// or null outside the tree, over its scrollbar or below the last row.
     /// </summary>
     public TreeNode? NodeAt(int x, int y)
     {
-        if (x < 0 || x >= Width || y < 0 || y >= Height)
+        if (x < 0 || x >= Width || y < 0 || y >= Height || InScrollbarStrip(x, y))
             return null;
         return NodeAt(y);
     }
