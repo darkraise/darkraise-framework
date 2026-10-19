@@ -60,6 +60,17 @@ public sealed class CaptureOverlayDesktopTests : IAsyncDisposable
         public override void Move(AutoPoint point) => throw new InvalidOperationException("gesture failed");
     }
 
+    sealed class DisposeThrowingGesture(CaptureContext context) : CaptureGesture<PickedPoint>(context)
+    {
+        public override CaptureScene Scene => CaptureScene.Empty;
+
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            throw new InvalidOperationException("dispose failed");
+        }
+    }
+
     sealed class SceneGesture(CaptureContext context, CaptureScene scene) : CaptureGesture<PickedPoint>(context)
     {
         public ImageData Snapshot => Context.Snapshot;
@@ -187,5 +198,16 @@ public sealed class CaptureOverlayDesktopTests : IAsyncDisposable
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => pick.WaitAsync(Five, Token));
         Assert.Equal("gesture failed", error.Message);
         Assert.False(NativeMethods.IsWindow(await _shown.Task));
+    }
+
+    [Fact]
+    public async Task AnExceptionDisposingTheGesture_FaultsTheTask()
+    {
+        var pick = Run<PickedPoint>(context => new DisposeThrowingGesture(context));
+        var window = await _shown.Task.WaitAsync(Five, Token);
+        await _cancellation.CancelAsync();
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => pick.WaitAsync(Five, Token));
+        Assert.Equal("dispose failed", error.Message);
+        Assert.False(NativeMethods.IsWindow(window));
     }
 }
