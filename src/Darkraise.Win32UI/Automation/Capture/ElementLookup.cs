@@ -20,14 +20,17 @@ internal sealed class ElementLookup : IDisposable
     internal const int MaxAbandonedWorkers = 3;
 
     readonly Func<nint, AutoPoint, CancellationToken, PickedElement?> _lookup;
-    readonly Action<Action> _post;
-    readonly Func<nint, string> _describe;
     readonly TimeSpan _budget;
     readonly TimeSpan _pickTimeout;
 
     // Qualified: the enclosing namespace Darkraise.Win32UI.Automation has a Timer of its own.
     readonly System.Threading.Timer _budgetTimer;
     System.Threading.Timer? _pickTimer;
+
+    // Cleared on Dispose: an abandoned worker still blocked in a lookup keeps this object alive, and these delegates
+    // reach the overlay and its snapshot of the whole screen.
+    Action<Action> _post;
+    Func<nint, string> _describe;
     Worker _worker;
     long _lastId;
     long _hoverId;
@@ -93,6 +96,8 @@ internal sealed class ElementLookup : IDisposable
         _budgetTimer.Dispose();
         _pickTimer?.Dispose();
         _worker.Stop();
+        _post = static _ => { };
+        _describe = static _ => "";
     }
 
     long Submit(nint window, AutoPoint point)
@@ -122,7 +127,12 @@ internal sealed class ElementLookup : IDisposable
         if (AbandonedWorkers == MaxAbandonedWorkers)
             _hungWindow = running.Window;
         _worker = new Worker(this);
-        if (pending is not null)
+        if (pending is null)
+            return;
+        // The last worker is never abandoned, so a request for the window that just hung would block it for good.
+        if (AbandonedWorkers >= MaxAbandonedWorkers && pending.Window == _hungWindow)
+            pending.Dispose();
+        else
             _worker.Submit(pending);
     }
 
@@ -268,7 +278,7 @@ internal sealed class ElementLookup : IDisposable
                 {
                     element = _owner._lookup(request.Window, request.Point, request.Token);
                 }
-                catch (OperationCanceledException)
+                catch (OperationCanceledException) when (request.Token.IsCancellationRequested)
                 {
                     cancelled = true;
                 }
