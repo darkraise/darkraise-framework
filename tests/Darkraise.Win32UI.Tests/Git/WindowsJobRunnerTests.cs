@@ -19,7 +19,7 @@ public sealed class WindowsJobRunnerTests : IDisposable
         File.WriteAllText(Path.Combine(home, ".gitconfig"), string.Empty);
         var git =
             await GitExecutable.ResolveAsync()
-            ?? throw new InvalidOperationException("git 2.40+ is required to run these tests.");
+            ?? throw new InvalidOperationException("git 2.43.1+ is required to run these tests.");
         var runner = new GitRunner(
             git,
             new GitRunnerOptions { Isolation = new GitIsolation(home), Containment = new WindowsJobContainment() }

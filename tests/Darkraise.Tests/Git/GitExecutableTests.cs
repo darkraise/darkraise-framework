@@ -22,6 +22,17 @@ public sealed class GitExecutableTests
         Assert.Null(GitExecutable.ParseVersion(output));
     }
 
+    [Theory]
+    [InlineData(2, 43, 0, false)]
+    [InlineData(2, 43, 1, true)]
+    [InlineData(2, 53, 0, true)]
+    public void MeetsMinimum_starts_at_git_2_43_1(int major, int minor, int build, bool expected)
+    {
+        var git = new GitExecutable("git", new Version(major, minor, build));
+
+        Assert.Equal(expected, git.MeetsMinimum);
+    }
+
     [Fact]
     public void FindOnPath_returns_the_first_directory_containing_git()
     {
