@@ -185,6 +185,37 @@ public sealed class GitConflictsTests : IDisposable
     }
 
     [Fact]
+    public async Task A_symbolic_link_conflict_has_no_text_document()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        // With core.symlinks off git keeps each link as a plain file holding its target, so this runs on every OS;
+        // the index stages are mode 120000 all the same.
+        await _environment.GitAsync(repository, "config", "core.symlinks", "false");
+        async Task CommitLinkAsync(string target, string message)
+        {
+            await WriteAsync(repository, "link", target);
+            var blob = await _environment.GitAsync(repository, "hash-object", "-w", "--", "link");
+            await _environment.GitAsync(repository, "update-index", "--add", "--cacheinfo", $"120000,{blob},link");
+            await _environment.GitAsync(repository, "commit", "-q", "-m", message);
+        }
+        await CommitLinkAsync("a.txt", "base");
+        await _environment.GitAsync(repository, "branch", "topic");
+        await CommitLinkAsync("b.txt", "main");
+        await _environment.GitAsync(repository, "checkout", "-q", "topic");
+        await CommitLinkAsync("c.txt", "topic");
+        await _environment.GitAsync(repository, "checkout", "-q", "main");
+        await MergeExpectingConflictAsync(_environment.Runner, repository);
+        Assert.StartsWith("120000 ", await _environment.GitAsync(repository, "ls-files", "-u", "--", "link"));
+
+        var error = await Assert.ThrowsAsync<BinaryConflictException>(async () =>
+            await GitConflicts.BuildDocumentAsync(_environment.Runner, await LayoutAsync(repository), "link")
+        );
+
+        Assert.Equal("link", error.Path);
+        Assert.Contains("symbolic link", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Changes_on_one_side_merge_and_content_that_looks_like_markers_stays_content()
     {
         var repository = await _environment.InitRepositoryAsync("repo");
