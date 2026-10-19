@@ -23,8 +23,14 @@ public sealed record ConflictRegion(
 // LineEnding ("\n" or "\r\n") is the one the work-tree file uses, for joining a resolution's lines.
 public sealed record ConflictDocument(string Path, IReadOnlyList<ConflictRegion> Regions, string LineEnding);
 
-public sealed class BinaryConflictException(string path)
-    : Exception($"'{path}' is a binary file, so its conflict cannot be shown as text; take one side instead.")
+// Also thrown for a symbolic link: either way the host offers only taking one side.
+public sealed class BinaryConflictException : Exception
 {
-    public string Path { get; } = path;
+    public BinaryConflictException(string path)
+        : this(path, $"'{path}' is a binary file, so its conflict cannot be shown as text; take one side instead.") { }
+
+    internal BinaryConflictException(string path, string message)
+        : base(message) => Path = path;
+
+    public string Path { get; }
 }

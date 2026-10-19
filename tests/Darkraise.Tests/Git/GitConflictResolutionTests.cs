@@ -120,6 +120,68 @@ public sealed class GitConflictResolutionTests : IDisposable
     }
 
     [Fact]
+    public async Task Resolving_a_conflicted_symbolic_link_replaces_the_link_instead_of_writing_through_it()
+    {
+        Assert.SkipUnless(
+            CanCreateSymbolicLinks(_environment.Root),
+            "Creating a symbolic link on Windows needs developer mode or administrator rights."
+        );
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.GitAsync(repository, "config", "core.symlinks", "true");
+        var outside = Path.Combine(_environment.Root, "outside.txt");
+        await File.WriteAllTextAsync(outside, "outside\n");
+        var link = Path.Combine(repository, "link");
+        async Task CommitLinkAsync(string target, string message)
+        {
+            File.Delete(link);
+            File.CreateSymbolicLink(link, target);
+            await _environment.GitAsync(repository, "add", "-A");
+            await _environment.GitAsync(repository, "commit", "-q", "-m", message);
+        }
+        await File.WriteAllTextAsync(Path.Combine(repository, "a.txt"), "a\n");
+        await File.WriteAllTextAsync(Path.Combine(repository, "b.txt"), "b\n");
+        await CommitLinkAsync("a.txt", "base");
+        await _environment.GitAsync(repository, "branch", "topic");
+        await CommitLinkAsync(Path.Combine("..", "outside.txt"), "main");
+        await _environment.GitAsync(repository, "checkout", "-q", "topic");
+        await CommitLinkAsync("b.txt", "topic");
+        await _environment.GitAsync(repository, "checkout", "-q", "main");
+        await GitConflictsTests.MergeExpectingConflictAsync(_environment.Runner, repository);
+        var layout = await LayoutAsync(repository);
+        // git leaves our side's link in the work tree, pointing outside it.
+        Assert.NotNull(new FileInfo(link).LinkTarget);
+
+        await Assert.ThrowsAsync<BinaryConflictException>(() =>
+            GitConflicts.BuildDocumentAsync(_environment.Runner, layout, "link")
+        );
+        var result = await GitConflicts.ResolveAsync(_environment.Runner, layout, "link", "resolved\n"u8.ToArray());
+
+        Assert.True(result.Success, result.Run.StandardError);
+        Assert.Equal("outside\n", await File.ReadAllTextAsync(outside));
+        Assert.Null(new FileInfo(link).LinkTarget);
+        Assert.Equal("resolved\n", await File.ReadAllTextAsync(link));
+        Assert.StartsWith("100644 ", await _environment.GitAsync(repository, "ls-files", "-s", "--", "link"));
+        Assert.Equal("", await UnmergedAsync(repository, "link"));
+    }
+
+    private static bool CanCreateSymbolicLinks(string directory)
+    {
+        if (!OperatingSystem.IsWindows())
+            return true;
+        var probe = Path.Combine(directory, "symlink-probe");
+        try
+        {
+            File.CreateSymbolicLink(probe, "target");
+            File.Delete(probe);
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    [Fact]
     public async Task A_resolution_joined_with_the_documents_line_ending_keeps_the_work_trees_crlf()
     {
         var runner = new GitRunner(
