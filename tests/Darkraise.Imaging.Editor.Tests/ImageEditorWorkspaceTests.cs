@@ -13,6 +13,19 @@ namespace Darkraise.Imaging.Editor.Tests;
 public sealed class ImageEditorWorkspaceTests
 {
     [Fact]
+    public async Task KeepPresentedFrameCopy_IsTheCanvasCopy_AndNoCopyExistsBeforeAFrameIsShown()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        Assert.False(workspace.KeepPresentedFrameCopy);
+
+        workspace.KeepPresentedFrameCopy = true;
+
+        Assert.True(workspace.Canvas.KeepPresentedFrameCopy);
+        Assert.False(workspace.HasPresentedFrameCopy);
+    }
+
+    [Fact]
     public async Task ASessionHoldsSeveralWorkspaces_EachWithItsOwnDispatcherAndStatus()
     {
         await using var h = new EditorTestHost();

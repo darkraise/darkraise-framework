@@ -76,6 +76,13 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     private FrameAnalysisRequest _analysis;
     private RetainedBitmap? _bitmap;
     private bool _bitmapFilled;
+    private bool _keepPresentedFrameCopy;
+
+    /// <summary>
+    /// The last shown frame's pixels under <see cref="KeepPresentedFrameCopy"/>, tightly packed at their own size,
+    /// which is <see cref="_framePx"/> as it was when the frame landed.
+    /// </summary>
+    private (byte[] Pixels, SizeI Size)? _presentedCopy;
 
     /// <summary>
     /// The engine's frame size under the current spec, and so the blit's source rectangle. It is smaller
@@ -1657,7 +1664,10 @@ public sealed partial class CanvasControl : Control, IFrameTickable
             return;
 
         if (_bitmap is { } owned && !ctx.CanDrawRetainedBitmap(owned))
+        {
+            PaintPresentedCopy(ctx, viewport, workspace);
             return;
+        }
 
         if (_bitmap is null || _bitmap.Width != size.Width || _bitmap.Height != size.Height)
         {
@@ -1692,6 +1702,15 @@ public sealed partial class CanvasControl : Control, IFrameTickable
                 )
             {
                 // Leave the field null so a later live paint retries cleanly.
+                if (_keepPresentedFrameCopy)
+                {
+                    // A context that cannot allocate never reaches the full-frame request below, so without a copy to
+                    // show, a capture-only run would wait for a frame nobody asked for.
+                    if (_presentedCopy is null)
+                        workspace.Frames?.RequestFullFrame();
+                    else
+                        PaintPresentedCopy(ctx, viewport, workspace);
+                }
                 return;
             }
             fresh.ContentLost += OnBitmapContentLost;
@@ -1812,6 +1831,77 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     internal void PaintForegroundForTest(IDrawingContext ctx, Rectangle contentArea) => OnPaintForeground(ctx, contentArea);
 
     internal void PaintContentForTest(IDrawingContext ctx, Rectangle contentArea) => OnPaintContent(ctx, contentArea);
+
+    /// <summary>
+    /// Keeps a CPU copy of every frame that becomes the shown picture and draws it where the drawing context cannot
+    /// draw the retained bitmap: the offscreen capture contexts, which have no render target manager. Off by default,
+    /// because the copy costs one frame of memory and one copy per shown frame. Turning it on asks for a full frame,
+    /// so a copy arrives without waiting for an edit; turning it off drops the copy.
+    /// </summary>
+    internal bool KeepPresentedFrameCopy
+    {
+        get => _keepPresentedFrameCopy;
+        set
+        {
+            if (_keepPresentedFrameCopy == value)
+                return;
+            _keepPresentedFrameCopy = value;
+            if (value)
+                _workspace?.Frames?.RequestFullFrame();
+            else
+                _presentedCopy = null;
+        }
+    }
+
+    /// <summary>True once a shown frame has been copied under <see cref="KeepPresentedFrameCopy"/>.</summary>
+    internal bool HasPresentedFrameCopy => _presentedCopy is not null;
+
+    // A new array every time: DrawImageData may cache its upload against the array reference, so reusing one array
+    // could show an older frame. A frame whose size is not the current spec's belongs to a superseded spec.
+    private void CopyShownFrame(IFramePayload payload)
+    {
+        if (!_keepPresentedFrameCopy)
+            return;
+        var size = _framePx;
+        int rowBytes = size.Width * 4;
+        var pixels = payload.PixelsBgra;
+        if (size.Width <= 0 || size.Height <= 0 || payload.Stride != rowBytes || pixels.Length < rowBytes * size.Height)
+            return;
+        _presentedCopy = (pixels[..(rowBytes * size.Height)].ToArray(), size);
+    }
+
+    /// <summary>
+    /// The kept copy, drawn where <see cref="PaintViewportContent"/> blits the retained bitmap: the same destination,
+    /// pan offset, clip and sampling. Draws nothing without a copy, or with one whose size is not the current spec's.
+    /// </summary>
+    private void PaintPresentedCopy(IDrawingContext ctx, Rectangle viewport, EditorDocument workspace)
+    {
+        if (_presentedCopy is not { } copy)
+            return;
+        // A copy from before a re-spec (a resize, a zoom, a panel that slid open) would be stretched into the new
+        // viewport; the capture shows the checkerboard instead and asks for the current frame.
+        if (copy.Size != _framePx)
+        {
+            workspace.Frames?.RequestFullFrame();
+            return;
+        }
+        var offset = PendingPanOffset;
+        var offsetX = (float)(offset.X / DpiScale);
+        var offsetY = (float)(offset.Y / DpiScale);
+        var clip = ctx.SaveState();
+        ctx.SetClip(viewport.X, viewport.Y, viewport.Width, viewport.Height);
+        ctx.DrawImageData(
+            copy.Pixels,
+            copy.Size.Width,
+            copy.Size.Height,
+            viewport.X + offsetX,
+            viewport.Y + offsetY,
+            viewport.Width,
+            viewport.Height,
+            workspace.View.Scale > CrispAboveScale ? BitmapInterpolation.NearestNeighbor : BitmapInterpolation.Linear
+        );
+        ctx.RestoreState(clip);
+    }
 
     /// <summary>
     /// The grid, in DOCUMENT pixels, so it scrolls and zooms with the picture. Cell edges are drawn a
@@ -2158,6 +2248,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
             // an actual draw before then, so this cannot promote a blit of undefined bitmap memory.
             // No bitmap yet: this frame is still the current picture.
             _renderedView = _specView;
+            CopyShownFrame(payload);
             return true;
         }
 
@@ -2195,6 +2286,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         }
 
         _bitmapFilled = true;
+        CopyShownFrame(payload);
         // Promoted here rather than at spec time: until pixels actually arrive, the bitmap still holds
         // the PREVIOUS view's content, and offsetting against the newer view would shift the wrong image.
         _renderedView = _specView;
@@ -2343,6 +2435,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         _framePx = default;
         _specView = null;
         _renderedView = null;
+        _presentedCopy = null;
         _specViewport = default;
         ReleaseBitmap();
         ReleaseBeforeBitmap();
