@@ -827,6 +827,10 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
     private void UpdateHighlight(int idx, bool openSubmenu = true, HighlightSource source = HighlightSource.Mouse)
     {
         _highlightSource = source;
+        // Keys and type-ahead can land on a row the viewport does not show; the pointer can only reach one it does.
+        // Before the same-index return: Home on the highlighted first row must still bring it back after a wheel.
+        if (source == HighlightSource.Keyboard)
+            ScrollIntoView(idx);
         if (idx == _highlightedIndex)
             return;
 
@@ -844,6 +848,20 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
 
         if (openSubmenu && idx >= 0 && idx < _items.Count && _items[idx].HasChildren && _items[idx].IsEnabled)
             ArmSubmenuDwell(idx);
+    }
+
+    /// <summary>Show row <paramref name="index"/> whole, by the shortest move. Keyboard jumps land at once, not
+    /// animated (overlays.md:394), as <see cref="MenuItemsView"/> does.</summary>
+    private void ScrollIntoView(int index)
+    {
+        if (index < 0 || MaxScroll <= 0)
+            return;
+        int top = Rows.Top(index);
+        int bottom = top + Rows.RowHeight(index);
+        if (top < _scrollOffset)
+            SetScrollOffset(top);
+        else if (bottom > _scrollOffset + ViewportHeight)
+            SetScrollOffset(bottom - ViewportHeight);
     }
 
     // ── Submenu hover dwell ──
