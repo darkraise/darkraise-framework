@@ -233,6 +233,7 @@ public sealed class DiffView : Control
         else
         {
             _offset = DiffLayout.ClampOffset(_offset, ContentHeight, ViewportHeight);
+            _horizontal = Math.Clamp(_horizontal, 0, MaxHorizontalOffset());
             var colors = _palette?.Invoke() ?? DefaultColors(tokens);
             var columns = DiffLayout.Columns(_layout.NumberDigits, _charWidth, RowWidth);
             var (first, last) = DiffLayout.VisibleRows(_offset, ViewportHeight, _rowHeight, _layout.Rows.Count);
@@ -705,13 +706,17 @@ public sealed class DiffView : Control
     }
 
     // The widest line decides how far the text can scroll; side by side, each half has its own text column.
-    private bool ScrollHorizontally(int offset)
+    private int MaxHorizontalOffset()
     {
         var columns = DiffLayout.Columns(_layout.NumberDigits, _charWidth, RowWidth);
         var textStart = columns.Gutter * (_mode == DiffViewMode.Unified ? 2f : 1f) + columns.Marker + DiffLayout.TextPadding;
         var visible = (_mode == DiffViewMode.Unified ? RowWidth : columns.Half) - textStart;
-        var max = Math.Max(0, (int)MathF.Ceiling(_layout.MaxTextLength * _charWidth - visible));
-        var clamped = Math.Clamp(offset, 0, max);
+        return Math.Max(0, (int)MathF.Ceiling(_layout.MaxTextLength * _charWidth - visible));
+    }
+
+    private bool ScrollHorizontally(int offset)
+    {
+        var clamped = Math.Clamp(offset, 0, MaxHorizontalOffset());
         if (clamped == _horizontal)
             return false;
         _horizontal = clamped;

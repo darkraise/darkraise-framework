@@ -311,6 +311,40 @@ public sealed class DiffViewTests
         Assert.Equal(0, view.ScrollOffset);
     }
 
+    private static DiffView LongLine(int width, DiffViewMode mode)
+    {
+        var wide = Diff(new DiffHunk(1, 1, 1, 1, "@@ -1 +1 @@", [Context(1, 1, new string('x', 200))]));
+        var view = Arranged(wide, width: width);
+        view.Mode = mode;
+        Painted(view);
+        view.MouseWheelForTest(-120 * 50, modifiers: KeyModifiers.Shift);
+        return view;
+    }
+
+    [Fact]
+    public void A_wider_view_pulls_the_horizontal_offset_back_in_range()
+    {
+        var view = LongLine(400, DiffViewMode.Unified);
+        Assert.Equal(880, view.HorizontalOffset);
+
+        view.ArrangeOverride(new Rectangle(0, 0, 1000, 200));
+        Painted(view);
+
+        Assert.Equal(280, view.HorizontalOffset);
+    }
+
+    [Fact]
+    public void Switching_to_unified_pulls_the_horizontal_offset_back_in_range()
+    {
+        var view = LongLine(400, DiffViewMode.SideBySide);
+        Assert.Equal(1050, view.HorizontalOffset);
+
+        view.Mode = DiffViewMode.Unified;
+        Painted(view);
+
+        Assert.Equal(880, view.HorizontalOffset);
+    }
+
     private static IReadOnlyList<string> Painted(DiffView view)
     {
         var (context, recorder) = CommitGraphRecorder.Create();
