@@ -43,6 +43,14 @@ public sealed class Breadcrumb : Control
     private int _pressSlot = -1;
     private DropdownMenu? _overflowMenu;
 
+    // The last layout and every input it was laid out from: paint, every pointer move, key and focus change read
+    // the slots, and each layout measures every label.
+    private List<Slot>? _slots;
+    private float _slotsAvailable;
+    private int _slotsThemeGeneration;
+    private BreadcrumbSize _slotsSize;
+    private BreadcrumbItem[] _slotsItems = [];
+
     /// <summary>Creates an empty, focusable breadcrumb.</summary>
     public Breadcrumb() => Focusable = true;
 
@@ -90,13 +98,13 @@ public sealed class Breadcrumb : Control
 
     private float EllipsisWidth => MeasureText(Ellipsis) + 2 * PadX;
 
-    private static int CurrentWeight => Tokens.FontWeightBold;
+    private static int CurrentItemWeight => Tokens.FontWeightBold;
 
     private static float EmphasisSize => ResolveFontSize(Theming.FontSize.Emphasis);
 
     private float MeasureText(string text, bool current = false) =>
         ThemeRenderer
-            .MeasureText(text, current ? EmphasisSize : FontSize, current ? CurrentWeight : Tokens.FontWeightNormal)
+            .MeasureText(text, current ? EmphasisSize : FontSize, current ? CurrentItemWeight : Tokens.FontWeightNormal)
             .Width;
 
     internal static string TruncateMiddle(string text, float maxWidth, Func<string, float> measure)
@@ -139,6 +147,38 @@ public sealed class Breadcrumb : Control
         + MeasureText(Display(index), IsCurrent(index));
 
     private List<Slot> ComputeSlots(float available)
+    {
+        if (_slots is not null && SlotInputsMatch(available))
+            return _slots;
+        _slots = LayOutSlots(available);
+        _slotsAvailable = available;
+        _slotsThemeGeneration = ThemeManager.Generation;
+        _slotsSize = _size;
+        _slotsItems = [.. _items];
+        return _slots;
+    }
+
+    // Items is compared item by item rather than by reference, because a caller may edit the list it handed over in
+    // place; BreadcrumbItem is an immutable record, so reference equality per item is enough. Width and Padding reach
+    // the key through the available width, and every theme or density change bumps the generation.
+    private bool SlotInputsMatch(float available)
+    {
+        if (
+            available != _slotsAvailable
+            || _slotsThemeGeneration != ThemeManager.Generation
+            || _slotsSize != _size
+            || _slotsItems.Length != _items.Count
+        )
+            return false;
+        for (int i = 0; i < _slotsItems.Length; i++)
+        {
+            if (!ReferenceEquals(_slotsItems[i], _items[i]))
+                return false;
+        }
+        return true;
+    }
+
+    private List<Slot> LayOutSlots(float available)
     {
         if (_items.Count == 0)
             return [];
@@ -234,7 +274,7 @@ public sealed class Breadcrumb : Control
                 x + slot.Width - PadX - textX,
                 contentArea.Height,
                 isCurrent ? EmphasisSize : FontSize,
-                isCurrent ? CurrentWeight : Tokens.FontWeightNormal,
+                isCurrent ? CurrentItemWeight : Tokens.FontWeightNormal,
                 hAlign: 0,
                 vAlign: 1
             );
