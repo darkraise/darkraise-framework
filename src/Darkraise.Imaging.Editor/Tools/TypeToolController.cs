@@ -248,7 +248,7 @@ public sealed class TypeToolController : IToolController, IDisposable
                 : text.BeginPointText(from, _options.ToStyle());
         }
         // An engine with no text backend refuses every new text layer; say so instead of crashing the tool.
-        catch (NotSupportedException ex) when (ex.Message.Contains("EngineOptions.Text", StringComparison.Ordinal))
+        catch (TextBackendUnavailableException ex)
         {
             _report?.Invoke(ex.Message);
             return;

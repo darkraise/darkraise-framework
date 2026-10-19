@@ -26,13 +26,13 @@ public sealed class FakeDocumentTextPort : IDocumentTextPort
     public string? RefuseReEntryWith { get; set; }
 
     /// <summary>When set, <see cref="BeginPointText"/> and <see cref="BeginParagraphText"/> throw
-    /// <see cref="NotSupportedException"/> with this message, as an engine without a text backend does.</summary>
+    /// <see cref="TextBackendUnavailableException"/> with this message, as an engine without a text backend does.</summary>
     public string? RefuseNewWith { get; set; }
 
     public ITextEditHandle BeginPointText(PointD anchor, TextStyle style)
     {
         if (RefuseNewWith is { } refusal)
-            throw new NotSupportedException(refusal);
+            throw new TextBackendUnavailableException(refusal);
         LastPointAnchor = anchor;
         LastStyle = style;
         return Track();
@@ -41,7 +41,7 @@ public sealed class FakeDocumentTextPort : IDocumentTextPort
     public ITextEditHandle BeginParagraphText(RectD box, TextStyle style)
     {
         if (RefuseNewWith is { } refusal)
-            throw new NotSupportedException(refusal);
+            throw new TextBackendUnavailableException(refusal);
         LastParagraphBox = box;
         LastStyle = style;
         NextKind = TextKind.Paragraph;
