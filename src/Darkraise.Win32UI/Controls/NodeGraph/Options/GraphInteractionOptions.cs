@@ -16,6 +16,10 @@ public sealed class GraphInteractionOptions : GraphOptionsGroup
     [ThemeExempt("connect grip radius in graph units - interaction geometry, not themed chrome")]
     private float _centerGripRadius = 12f;
 
+    private bool _allowSelfReconnect;
+
+    private float _reconnectDropRadius;
+
     /// <summary>Show and snap to helper lines against other visible nodes during node drag and resize. Default true.</summary>
     public bool AlignmentGuides
     {
@@ -77,6 +81,37 @@ public sealed class GraphInteractionOptions : GraphOptionsGroup
         {
             ThrowIfNotDrawable(value);
             Set(ref _centerGripRadius, value);
+        }
+    }
+
+    /// <summary>
+    /// During a reconnect, an <see cref="GraphNode.AcceptsReconnect"/> node at the pinned end takes the drop, so the edge
+    /// becomes or stays a self-edge. Fresh connections keep refusing self-connections. Default false.
+    /// </summary>
+    public bool AllowSelfReconnect
+    {
+        get => _allowSelfReconnect;
+        set => Set(ref _allowSelfReconnect, value);
+    }
+
+    /// <summary>
+    /// Screen pixels. During a reconnect, the <see cref="GraphNode.AcceptsReconnect"/> node with the nearest centre takes
+    /// the drop, among those under the pointer and those whose centre lies within this reach (or within half their own
+    /// short side, whichever is larger); the release point decides. Zero keeps the plain rule that the pointer must be
+    /// inside the node: a small dot is otherwise a target of a few pixels.
+    /// </summary>
+    public float ReconnectDropRadius
+    {
+        get => _reconnectDropRadius;
+        set
+        {
+            if (!float.IsFinite(value) || value < 0f)
+                throw new ArgumentOutOfRangeException(
+                    nameof(ReconnectDropRadius),
+                    value,
+                    "A reconnect drop radius must be finite and not negative."
+                );
+            Set(ref _reconnectDropRadius, value);
         }
     }
 

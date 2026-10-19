@@ -26,4 +26,7 @@ internal class InputSink
         NativeMethods.GetCursorPos(out var pt);
         return new AutoPoint(pt.X, pt.Y);
     }
+
+    /// <summary>Whether a key or mouse button is physically down right now, by virtual-key code.</summary>
+    public virtual bool IsKeyDown(int virtualKey) => (NativeMethods.GetAsyncKeyState(virtualKey) & 0x8000) != 0;
 }

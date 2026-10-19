@@ -44,4 +44,8 @@ internal static partial class NativeMethods
 
     [DllImport("kernel32.dll")]
     internal static extern nuint GlobalSize(nint hMem);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool SetConsoleCtrlHandler(nint handlerRoutine, [MarshalAs(UnmanagedType.Bool)] bool add);
 }

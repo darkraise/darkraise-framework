@@ -1,26 +1,32 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 
 namespace Darkraise.Win32UI.Automation.Interop;
 
 internal static partial class NativeMethods
 {
-    [DllImport("oleacc.dll")]
-    internal static extern int AccessibleObjectFromWindow(
-        nint hwnd,
-        uint dwId,
-        ref Guid riid,
-        [MarshalAs(UnmanagedType.Interface)] out object ppvObject
-    );
+    [LibraryImport("oleacc.dll")]
+    internal static partial int AccessibleObjectFromWindow(nint hwnd, uint dwId, in Guid riid, out nint ppvObject);
 
-    [DllImport("oleacc.dll")]
-    internal static extern int AccessibleObjectFromPoint(
+    [LibraryImport("oleacc.dll")]
+    internal static partial int AccessibleObjectFromPoint(
         POINT pt,
-        [MarshalAs(UnmanagedType.Interface)] out object ppacc,
-        out object pvarChild
+        out nint ppacc,
+        [MarshalUsing(typeof(ComVariantPassThrough))] out ComVariant pvarChild
     );
 
-    [DllImport("oleacc.dll")]
-    internal static extern int WindowFromAccessibleObject([MarshalAs(UnmanagedType.Interface)] object pacc, out nint phwnd);
+    [LibraryImport("oleacc.dll")]
+    internal static partial int WindowFromAccessibleObject(nint pacc, out nint phwnd);
+
+    [LibraryImport("oleacc.dll")]
+    internal static unsafe partial int AccessibleChildren(
+        nint paccContainer,
+        int iChildStart,
+        int cChildren,
+        ComVariant* rgvarChildren,
+        out int pcObtained
+    );
 
     [DllImport("oleacc.dll", CharSet = CharSet.Unicode)]
     internal static extern int GetRoleTextW(uint lRole, char[]? lpszRole, uint cchRoleMax);
@@ -29,75 +35,162 @@ internal static partial class NativeMethods
     internal static extern int GetStateTextW(uint lStateBit, char[]? lpszState, uint cchState);
 
     internal static readonly Guid IID_IAccessible = new("618736E0-3C3D-11CF-810C-00AA00389B71");
+    internal static readonly Guid IID_IUnknown = new("00000000-0000-0000-C000-000000000046");
+    internal static readonly Guid IID_IEnumVARIANT = new("00020404-0000-0000-C000-000000000046");
 }
 
-[ComImport]
-[Guid("618736E0-3C3D-11CF-810C-00AA00389B71")]
-[InterfaceType(ComInterfaceType.InterfaceIsDual)]
-internal interface IAccessible
+[StructLayout(LayoutKind.Sequential)]
+internal struct VARIANT
 {
-    [return: MarshalAs(UnmanagedType.IDispatch)]
-    object? get_accParent();
+    public ushort Vt;
+    public ushort Reserved1;
+    public ushort Reserved2;
+    public ushort Reserved3;
+    public nint Data1;
+    public nint Data2;
+}
 
-    int get_accChildCount();
+// A ComVariant crosses a generated stub on its own only when runtime marshalling is disabled for the whole assembly,
+// which this one cannot do (its DllImports rely on it); copying its bits to the identical VARIANT layout is the same
+// call.
+[CustomMarshaller(typeof(ComVariant), MarshalMode.Default, typeof(ComVariantPassThrough))]
+internal static class ComVariantPassThrough
+{
+    public static VARIANT ConvertToUnmanaged(ComVariant managed) => Unsafe.BitCast<ComVariant, VARIANT>(managed);
 
-    [return: MarshalAs(UnmanagedType.IDispatch)]
-    object? get_accChild([MarshalAs(UnmanagedType.Struct)] object varChild);
+    public static ComVariant ConvertToManaged(VARIANT unmanaged) => Unsafe.BitCast<VARIANT, ComVariant>(unmanaged);
+}
 
-    [return: MarshalAs(UnmanagedType.BStr)]
-    string? get_accName([MarshalAs(UnmanagedType.Struct)] object varChild);
+[GeneratedComInterface]
+[Guid("618736E0-3C3D-11CF-810C-00AA00389B71")]
+internal partial interface IAccessible
+{
+    // IDispatch's slots, declared so the IAccessible methods land at their vtable positions; never called.
+    [PreserveSig]
+    int GetTypeInfoCount(out uint pctinfo);
 
-    [return: MarshalAs(UnmanagedType.BStr)]
-    string? get_accValue([MarshalAs(UnmanagedType.Struct)] object varChild);
+    [PreserveSig]
+    int GetTypeInfo(uint iTInfo, uint lcid, out nint ppTInfo);
 
-    [return: MarshalAs(UnmanagedType.BStr)]
-    string? get_accDescription([MarshalAs(UnmanagedType.Struct)] object varChild);
+    [PreserveSig]
+    int GetIDsOfNames(in Guid riid, nint rgszNames, uint cNames, uint lcid, nint rgDispId);
 
-    [return: MarshalAs(UnmanagedType.Struct)]
-    object? get_accRole([MarshalAs(UnmanagedType.Struct)] object varChild);
-
-    [return: MarshalAs(UnmanagedType.Struct)]
-    object? get_accState([MarshalAs(UnmanagedType.Struct)] object varChild);
-
-    [return: MarshalAs(UnmanagedType.BStr)]
-    string? get_accHelp([MarshalAs(UnmanagedType.Struct)] object varChild);
-
-    int get_accHelpTopic(
-        [MarshalAs(UnmanagedType.BStr)] out string pszHelpFile,
-        [MarshalAs(UnmanagedType.Struct)] object varChild
+    [PreserveSig]
+    int Invoke(
+        int dispIdMember,
+        in Guid riid,
+        uint lcid,
+        ushort wFlags,
+        nint pDispParams,
+        nint pVarResult,
+        nint pExcepInfo,
+        nint puArgErr
     );
 
-    [return: MarshalAs(UnmanagedType.BStr)]
-    string? get_accKeyboardShortcut([MarshalAs(UnmanagedType.Struct)] object varChild);
+    [PreserveSig]
+    int get_accParent(out nint ppdispParent);
 
-    [return: MarshalAs(UnmanagedType.Struct)]
-    object? get_accFocus();
+    [PreserveSig]
+    int get_accChildCount(out int pcountChildren);
 
-    [return: MarshalAs(UnmanagedType.Struct)]
-    object? get_accSelection();
+    [PreserveSig]
+    int get_accChild([MarshalUsing(typeof(ComVariantPassThrough))] ComVariant varChild, out nint ppdispChild);
 
-    [return: MarshalAs(UnmanagedType.BStr)]
-    string? get_accDefaultAction([MarshalAs(UnmanagedType.Struct)] object varChild);
+    [PreserveSig]
+    int get_accName(
+        [MarshalUsing(typeof(ComVariantPassThrough))] ComVariant varChild,
+        [MarshalUsing(typeof(BStrStringMarshaller))] out string? pszName
+    );
 
-    void accSelect(int flagsSelect, [MarshalAs(UnmanagedType.Struct)] object varChild);
+    [PreserveSig]
+    int get_accValue(
+        [MarshalUsing(typeof(ComVariantPassThrough))] ComVariant varChild,
+        [MarshalUsing(typeof(BStrStringMarshaller))] out string? pszValue
+    );
 
-    void accLocation(
+    [PreserveSig]
+    int get_accDescription(
+        [MarshalUsing(typeof(ComVariantPassThrough))] ComVariant varChild,
+        [MarshalUsing(typeof(BStrStringMarshaller))] out string? pszDescription
+    );
+
+    [PreserveSig]
+    int get_accRole(
+        [MarshalUsing(typeof(ComVariantPassThrough))] ComVariant varChild,
+        [MarshalUsing(typeof(ComVariantPassThrough))] out ComVariant pvarRole
+    );
+
+    [PreserveSig]
+    int get_accState(
+        [MarshalUsing(typeof(ComVariantPassThrough))] ComVariant varChild,
+        [MarshalUsing(typeof(ComVariantPassThrough))] out ComVariant pvarState
+    );
+
+    [PreserveSig]
+    int get_accHelp(
+        [MarshalUsing(typeof(ComVariantPassThrough))] ComVariant varChild,
+        [MarshalUsing(typeof(BStrStringMarshaller))] out string? pszHelp
+    );
+
+    [PreserveSig]
+    int get_accHelpTopic(
+        [MarshalUsing(typeof(BStrStringMarshaller))] out string? pszHelpFile,
+        [MarshalUsing(typeof(ComVariantPassThrough))] ComVariant varChild,
+        out int pidTopic
+    );
+
+    [PreserveSig]
+    int get_accKeyboardShortcut(
+        [MarshalUsing(typeof(ComVariantPassThrough))] ComVariant varChild,
+        [MarshalUsing(typeof(BStrStringMarshaller))] out string? pszKeyboardShortcut
+    );
+
+    [PreserveSig]
+    int get_accFocus([MarshalUsing(typeof(ComVariantPassThrough))] out ComVariant pvarChild);
+
+    [PreserveSig]
+    int get_accSelection([MarshalUsing(typeof(ComVariantPassThrough))] out ComVariant pvarChildren);
+
+    [PreserveSig]
+    int get_accDefaultAction(
+        [MarshalUsing(typeof(ComVariantPassThrough))] ComVariant varChild,
+        [MarshalUsing(typeof(BStrStringMarshaller))] out string? pszDefaultAction
+    );
+
+    [PreserveSig]
+    int accSelect(int flagsSelect, [MarshalUsing(typeof(ComVariantPassThrough))] ComVariant varChild);
+
+    [PreserveSig]
+    int accLocation(
         out int pxLeft,
         out int pyTop,
         out int pcxWidth,
         out int pcyHeight,
-        [MarshalAs(UnmanagedType.Struct)] object varChild
+        [MarshalUsing(typeof(ComVariantPassThrough))] ComVariant varChild
     );
 
-    [return: MarshalAs(UnmanagedType.Struct)]
-    object? accNavigate(int navDir, [MarshalAs(UnmanagedType.Struct)] object varStart);
+    [PreserveSig]
+    int accNavigate(
+        int navDir,
+        [MarshalUsing(typeof(ComVariantPassThrough))] ComVariant varStart,
+        [MarshalUsing(typeof(ComVariantPassThrough))] out ComVariant pvarEndUpAt
+    );
 
-    [return: MarshalAs(UnmanagedType.Struct)]
-    object? accHitTest(int xLeft, int yTop);
+    [PreserveSig]
+    int accHitTest(int xLeft, int yTop, [MarshalUsing(typeof(ComVariantPassThrough))] out ComVariant pvarChild);
 
-    void accDoDefaultAction([MarshalAs(UnmanagedType.Struct)] object varChild);
+    [PreserveSig]
+    int accDoDefaultAction([MarshalUsing(typeof(ComVariantPassThrough))] ComVariant varChild);
 
-    void set_accName([MarshalAs(UnmanagedType.Struct)] object varChild, [MarshalAs(UnmanagedType.BStr)] string szName);
+    [PreserveSig]
+    int put_accName(
+        [MarshalUsing(typeof(ComVariantPassThrough))] ComVariant varChild,
+        [MarshalUsing(typeof(BStrStringMarshaller))] string? szName
+    );
 
-    void set_accValue([MarshalAs(UnmanagedType.Struct)] object varChild, [MarshalAs(UnmanagedType.BStr)] string szValue);
+    [PreserveSig]
+    int put_accValue(
+        [MarshalUsing(typeof(ComVariantPassThrough))] ComVariant varChild,
+        [MarshalUsing(typeof(BStrStringMarshaller))] string? szValue
+    );
 }

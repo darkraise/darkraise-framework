@@ -3,6 +3,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using Darkraise.Net.Http.Auth;
+using Darkraise.Net.Http.Internal;
 using Darkraise.Net.Http.Middleware;
 using Darkraise.Net.Http.Retry;
 using Darkraise.Net.Http.Serialization;
@@ -76,16 +77,26 @@ public sealed class RestClient : IRestClient
         try
         {
             HttpResponseMessage httpResponse = _retryPolicy is not null
-                ? await _retryPolicy.ExecuteAsync(() => SendAsync(request, cancellationToken), cancellationToken)
-                : await SendAsync(request, cancellationToken);
+                ? await _retryPolicy.ExecuteAsync(() => SendBufferedAsync(request, cancellationToken), cancellationToken)
+                : await SendBufferedAsync(request, cancellationToken);
 
+            var failed = false;
             try
             {
                 return await BuildResponseAsync(httpResponse);
             }
+            catch
+            {
+                failed = true;
+                throw;
+            }
             finally
             {
-                httpResponse.Dispose();
+                try
+                {
+                    httpResponse.Dispose();
+                }
+                catch when (failed) { }
             }
         }
         catch (TaskCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -150,6 +161,71 @@ public sealed class RestClient : IRestClient
         };
     }
 
+    public async Task<RestStreamResponse> OpenResponseAsync(RestRequest request, CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return await OpenResponseCoreAsync(request, useRetry: true, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<RestStreamResponse> OpenResponseCoreAsync(
+        RestRequest request,
+        bool useRetry,
+        CancellationToken cancellationToken
+    )
+    {
+        CancellationTokenSource? deadline = null;
+        HttpResponseMessage? httpResponse = null;
+        var failed = false;
+        try
+        {
+            async Task<HttpResponseMessage> SendAttemptAsync()
+            {
+                deadline?.Dispose();
+                deadline = CreateDeadline(request, cancellationToken);
+                return await SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false);
+            }
+
+            httpResponse =
+                useRetry && _retryPolicy is not null
+                    ? await _retryPolicy.ExecuteAsync(SendAttemptAsync, cancellationToken).ConfigureAwait(false)
+                    : await SendAttemptAsync().ConfigureAwait(false);
+            var content = await httpResponse.Content.ReadAsStreamAsync(deadline!.Token).ConfigureAwait(false);
+            var readTimeout = Timeout.InfiniteTimeSpan;
+            if (!HasRequestTimeout(request))
+            {
+                // A caller-owned stream can legitimately outlive the client-wide timeout (large
+                // downloads, slow consumers), so without a per-request deadline that timeout bounds
+                // each read instead: only a stalled body fails.
+                deadline.CancelAfter(Timeout.InfiniteTimeSpan);
+                readTimeout = _httpClient.Timeout;
+            }
+            var response = new RestStreamResponse(httpResponse, new DeadlineReadStream(content, deadline, readTimeout));
+            httpResponse = null;
+            deadline = null;
+            return response;
+        }
+        catch
+        {
+            failed = true;
+            throw;
+        }
+        finally
+        {
+            try
+            {
+                try
+                {
+                    httpResponse?.Dispose();
+                }
+                catch when (failed) { }
+            }
+            finally
+            {
+                deadline?.Dispose();
+            }
+        }
+    }
+
     public async Task<Stream> DownloadStreamAsync(RestRequest request, CancellationToken cancellationToken = default)
     {
         // Fix #3: Guard against use after disposal.
@@ -157,17 +233,41 @@ public sealed class RestClient : IRestClient
 
         // Fix #1: Wrap both the response and the content stream so the HttpResponseMessage
         // is disposed when the caller disposes the returned stream, preventing a resource leak.
-        var httpResponse = await SendAsync(request, cancellationToken);
-
-        if (!httpResponse.IsSuccessStatusCode)
+        var response = await OpenResponseCoreAsync(request, useRetry: false, cancellationToken).ConfigureAwait(false);
+        if ((int)response.StatusCode is < 200 or >= 300)
         {
-            var statusCode = httpResponse.StatusCode;
-            httpResponse.Dispose();
+            var statusCode = response.StatusCode;
+            try
+            {
+                response.Dispose();
+            }
+            catch { }
             throw new HttpRequestException($"Response status code does not indicate success: {(int)statusCode} ({statusCode}).");
         }
+        return new ResponseStream(response.Content, response);
+    }
 
-        var contentStream = await httpResponse.Content.ReadAsStreamAsync(cancellationToken);
-        return new ResponseStream(contentStream, httpResponse);
+    private static bool HasRequestTimeout(RestRequest request) =>
+        request.Timeout is { } requested && requested != Timeout.InfiniteTimeSpan;
+
+    private CancellationTokenSource CreateDeadline(RestRequest request, CancellationToken cancellationToken)
+    {
+        var timeout = _httpClient.Timeout;
+        if (
+            request.Timeout is { } requested
+            && requested != Timeout.InfiniteTimeSpan
+            && (timeout == Timeout.InfiniteTimeSpan || requested < timeout)
+        )
+            timeout = requested;
+        var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(timeout);
+        return deadline;
+    }
+
+    private async Task<HttpResponseMessage> SendBufferedAsync(RestRequest request, CancellationToken cancellationToken)
+    {
+        using var deadline = CreateDeadline(request, cancellationToken);
+        return await SendAsync(request, HttpCompletionOption.ResponseContentRead, deadline.Token).ConfigureAwait(false);
     }
 
     // Fix #2: Do NOT use `using` on the HttpRequestMessage here. When a retry policy is
@@ -175,7 +275,11 @@ public sealed class RestClient : IRestClient
     // The HttpRequestMessage (and its content) is manually disposed after the response
     // is received. HttpContent is not re-sent once consumed, so each attempt in the retry
     // loop calls BuildHttpRequest to produce a fresh HttpRequestMessage.
-    private async Task<HttpResponseMessage> SendAsync(RestRequest request, CancellationToken cancellationToken)
+    private async Task<HttpResponseMessage> SendAsync(
+        RestRequest request,
+        HttpCompletionOption completionOption,
+        CancellationToken cancellationToken
+    )
     {
         var httpRequest = BuildHttpRequest(request);
 
@@ -200,23 +304,22 @@ public sealed class RestClient : IRestClient
                 httpRequest.RequestUri = uriBuilder.Uri;
             }
 
-            CancellationTokenSource? cts = request.Timeout.HasValue
-                ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)
-                : null;
-
-            if (cts is not null)
-                cts.CancelAfter(request.Timeout!.Value);
-
+            var httpResponse = await _httpClient
+                .SendAsync(httpRequest, completionOption, cancellationToken)
+                .ConfigureAwait(false);
             try
             {
-                var token = cts?.Token ?? cancellationToken;
-                var httpResponse = await _httpClient.SendAsync(httpRequest, token);
                 await Middleware.ProcessResponseAsync(httpResponse);
                 return httpResponse;
             }
-            finally
+            catch
             {
-                cts?.Dispose();
+                try
+                {
+                    httpResponse.Dispose();
+                }
+                catch { }
+                throw;
             }
         }
         finally
@@ -332,7 +435,7 @@ public sealed class RestClient : IRestClient
     // Fix #1: Wraps a content stream together with its owning HttpResponseMessage so that
     // when the caller disposes the stream the response is also disposed, releasing the
     // underlying connection back to the pool and freeing unmanaged resources.
-    private sealed class ResponseStream(Stream inner, HttpResponseMessage response) : Stream
+    private sealed class ResponseStream(Stream inner, RestStreamResponse response) : Stream
     {
         public override bool CanRead => inner.CanRead;
         public override bool CanSeek => inner.CanSeek;
@@ -389,19 +492,27 @@ public sealed class RestClient : IRestClient
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing)
+            try
             {
-                inner.Dispose();
-                response.Dispose();
+                if (disposing)
+                    response.Dispose();
             }
-            base.Dispose(disposing);
+            finally
+            {
+                base.Dispose(disposing);
+            }
         }
 
         public override async ValueTask DisposeAsync()
         {
-            await inner.DisposeAsync();
-            response.Dispose();
-            await base.DisposeAsync();
+            try
+            {
+                await response.DisposeAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                await base.DisposeAsync().ConfigureAwait(false);
+            }
         }
     }
 }

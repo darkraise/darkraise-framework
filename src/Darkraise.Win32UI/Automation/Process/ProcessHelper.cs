@@ -245,6 +245,13 @@ public static class ProcessHelper
         }
     }
 
+    /// <summary>
+    /// Lets another process bring a window to the foreground, passing on this process's own right to do so. Returns
+    /// false when this process has no such right to pass on, or the process does not exist.
+    /// </summary>
+    public static bool AllowSetForeground(int processId) =>
+        processId > 0 && Interop.NativeMethods.AllowSetForegroundWindow((uint)processId);
+
     // -------------------------------------------------------------------------
     // Private helpers
     // -------------------------------------------------------------------------

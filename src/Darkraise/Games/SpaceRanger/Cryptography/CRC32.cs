@@ -54,7 +54,9 @@ public static class CRC32
             row <<= 1;
         }
 
+        // Two zero bits, then four, so the first square in the loop is the operator for one zero byte (zlib crc32_combine).
         GF2MatrixSquare(even, odd);
+        GF2MatrixSquare(odd, even);
 
         do
         {

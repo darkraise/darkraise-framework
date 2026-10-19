@@ -25,6 +25,11 @@ internal static class DataDemos
             IconKind.ListTree,
             () => Page("TreeView", "Hierarchical, expandable node tree.", BuildTreeView())
         );
+        yield return new Entry(
+            "LogView",
+            IconKind.ScrollText,
+            () => Page("LogView", "Virtualized, append-only log lines.", BuildLogView())
+        );
         yield return new Entry("Chart", IconKind.BarChart3, () => Page("Chart", "Line, Area, and Bar plots.", BuildChart()));
     }
 
@@ -2799,6 +2804,36 @@ internal static class DataDemos
         var c = new Chart { Width = width, Height = height };
         configure(c);
         return c;
+    }
+
+    private static Control BuildLogView()
+    {
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
+
+        var log = new LogView { Width = 520, Height = 220 };
+        for (var i = 1; i <= 40; i++)
+        {
+            var level =
+                i % 13 == 0 ? LogViewLevel.Error
+                : i % 7 == 0 ? LogViewLevel.Warning
+                : LogViewLevel.Info;
+            log.Append(new LogViewLine(level, $"[{level}] step {i}", i));
+        }
+        stack.Add(
+            Section(
+                "Levels, tail following and activation (scroll up, then click a line or press Enter)",
+                """
+                var log = new LogView { Width = 520, Height = 220 };
+                log.Append(new LogViewLine(LogViewLevel.Info, "Run started."));
+                log.Append(new LogViewLine(LogViewLevel.Warning, "Retrying 'Find window' (attempt 2)."));
+                log.Append(new LogViewLine(LogViewLevel.Error, "'Save As' was not found within 5 s.", "n7"));
+                log.LineActivated += (_, e) => Select(e.Line.Tag);
+                """,
+                log
+            )
+        );
+
+        return stack;
     }
 
     private static Control BuildChart()

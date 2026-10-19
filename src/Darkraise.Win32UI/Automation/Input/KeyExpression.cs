@@ -18,6 +18,9 @@ internal sealed record KeyTextAction(string Text) : KeyAction;
 /// </summary>
 internal static class KeyExpression
 {
+    /// <summary>The largest repeat count a brace key such as <c>{Enter 3}</c> accepts.</summary>
+    internal const int MaxRepeat = 1000;
+
     /// <summary>Parses the <c>Keyboard.Send(string)</c> format. Returns null for an empty string.</summary>
     public static KeyAction? ParseCombo(string keys)
     {
@@ -128,7 +131,13 @@ internal static class KeyExpression
                 {
                     keyName = inner[..spaceIdx].Trim();
                     var countStr = inner[(spaceIdx + 1)..].Trim();
-                    repeat = int.TryParse(countStr, out var n) && n > 0 ? n : 1;
+                    // A run of digits too long for a long is still a count, just an absurd one.
+                    var tooLarge = long.TryParse(countStr, out var n)
+                        ? n > MaxRepeat
+                        : countStr.Length > 0 && countStr.All(char.IsAsciiDigit);
+                    if (tooLarge)
+                        throw new ArgumentException($"Repeat count {countStr} for '{keyName}' exceeds {MaxRepeat}.");
+                    repeat = n > 0 ? (int)n : 1;
                 }
                 else
                 {

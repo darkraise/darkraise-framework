@@ -22,12 +22,20 @@ public sealed class EpubPackageProbe
             throw new ArgumentOutOfRangeException(nameof(options), "At least one wrapper entry must be allowed.");
         }
 
-        if (_options.MaximumWrapperUncompressedBytes < 1 || _options.MaximumXmlDocumentBytes < 1)
+        if (
+            _options.MaximumWrapperUncompressedBytes < 1
+            || _options.MaximumXmlDocumentBytes < 1
+            || _options.MaximumCoverEntryUncompressedBytes < 1
+        )
         {
             throw new ArgumentOutOfRangeException(nameof(options), "Probe size limits must be positive.");
         }
     }
 
+    /// <remarks>
+    /// The archive is read synchronously and the returned task is already complete, so a UI-thread
+    /// caller blocks for the whole read; run it on a worker thread.
+    /// </remarks>
     public Task<EpubPackageProbeResult> ProbeAsync(string path, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
@@ -68,6 +76,103 @@ public sealed class EpubPackageProbe
         }
     }
 
+    /// <summary>
+    /// Reads the cover image the package declares, without loading any other publication resource.
+    /// Returns null when no cover is declared or it cannot be read as one; I/O failures propagate
+    /// because they say nothing about the package.
+    /// </summary>
+    /// <remarks>
+    /// The archive is read synchronously and the returned task is already complete, so a UI-thread
+    /// caller blocks for the whole read; run it on a worker thread.
+    /// </remarks>
+    public Task<EpubCoverImage?> ReadCoverAsync(string path, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        try
+        {
+            using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false, Format.Constants.DefaultEncoding);
+
+            var wrapper = InspectWrapper(archive);
+            if (wrapper.DiagnosticCode != null)
+            {
+                return Task.FromResult<EpubCoverImage?>(null);
+            }
+
+            if (wrapper.Entry != null)
+            {
+                using var wrappedStream = CopyWrapperEntry(wrapper.Entry, cancellationToken);
+                using var wrappedArchive = new ZipArchive(
+                    wrappedStream,
+                    ZipArchiveMode.Read,
+                    leaveOpen: false,
+                    Format.Constants.DefaultEncoding
+                );
+                return Task.FromResult(ReadCover(wrappedArchive, cancellationToken));
+            }
+
+            return Task.FromResult(ReadCover(archive, cancellationToken));
+        }
+        catch (Exception exception) when (exception is InvalidDataException or XmlDocumentTooLargeException)
+        {
+            return Task.FromResult<EpubCoverImage?>(null);
+        }
+    }
+
+    private EpubCoverImage? ReadCover(ZipArchive archive, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var containerEntry = archive.TryGetEntryImproved(Format.Constants.OcfPath);
+            if (containerEntry == null)
+            {
+                return null;
+            }
+
+            var opfPath = OcfReader.Read(ReadXml(containerEntry, cancellationToken)).RootFilePath;
+            if (string.IsNullOrWhiteSpace(opfPath))
+            {
+                return null;
+            }
+
+            var opfEntry = archive.TryGetEntryImproved(opfPath);
+            if (opfEntry == null)
+            {
+                return null;
+            }
+
+            var opfXml = ReadXml(opfEntry, cancellationToken);
+            var opf = ReadOpf(opfXml, (string?)opfXml.Root?.Attribute("version"), []);
+            var href = opf.FindCoverPath();
+            if (string.IsNullOrWhiteSpace(href))
+            {
+                return null;
+            }
+
+            var entry = archive.TryGetEntryImproved(href.ToAbsolutePath(opfPath));
+            if (entry == null || entry.Length > _options.MaximumCoverEntryUncompressedBytes)
+            {
+                return null;
+            }
+
+            using var source = entry.Open();
+            using var content = new MemoryStream((int)entry.Length);
+            CopyBounded(source, content, _options.MaximumCoverEntryUncompressedBytes, cancellationToken);
+            var mediaType = opf.Manifest.Items.FirstOrDefault(item => item.Href == href)?.MediaType;
+            return new EpubCoverImage(href, mediaType, content.ToArray());
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception) when (exception is not (IOException or UnauthorizedAccessException))
+        {
+            return null;
+        }
+    }
+
     private EpubPackageProbeResult ProbeArchive(
         ZipArchive archive,
         EpubPackageKind packageKind,
@@ -98,11 +203,11 @@ public sealed class EpubPackageProbe
 
             var opfXml = ReadXml(opfEntry, cancellationToken);
             var version = (string?)opfXml.Root?.Attribute("version");
-            var opf = ReadOpf(opfXml, version);
-            var metadata = opf.Metadata;
-
             var compatibilityFindings = new List<EpubProbeFinding>();
             var strictFindings = new List<EpubProbeFinding>();
+            var opf = ReadOpf(opfXml, version, strictFindings);
+            var metadata = opf.Metadata;
+
             var compatibility = Classify(version, opf.EpubVersion, compatibilityFindings, strictFindings);
             if (
                 opf.EpubVersion == EpubVersion.Epub3
@@ -252,16 +357,37 @@ public sealed class EpubPackageProbe
         }
     }
 
-    private static OpfDocument ReadOpf(XDocument xml, string? version)
+    private static OpfDocument ReadOpf(XDocument xml, string? version, List<EpubProbeFinding> strictFindings)
     {
-        if (version is not "3.2" and not "3.3")
+        if (version is "3.2" or "3.3")
         {
-            return OpfReader.Read(xml);
+            return OpfReader.Read(WithVersion(xml, "3.1"));
         }
 
+        // Some producers stamp an OEB-era version such as "1.0" on an otherwise ordinary EPUB 2 package.
+        if (
+            !string.IsNullOrWhiteSpace(version)
+            && version is not ("2.0" or "3.0" or "3.0.1" or "3.1")
+            && xml.Root?.Name.Namespace == Format.Constants.OpfNamespace
+        )
+        {
+            strictFindings.Add(
+                new EpubProbeFinding(
+                    "NonstandardEpubVersion",
+                    $"The package declares EPUB version {version}, which no EPUB specification defines; it was read as EPUB 2."
+                )
+            );
+            return OpfReader.Read(WithVersion(xml, "2.0"));
+        }
+
+        return OpfReader.Read(xml);
+    }
+
+    private static XDocument WithVersion(XDocument xml, string version)
+    {
         var normalized = new XDocument(xml);
-        normalized.Root!.SetAttributeValue("version", "3.1");
-        return OpfReader.Read(normalized);
+        normalized.Root!.SetAttributeValue("version", version);
+        return normalized;
     }
 
     private static DateTimeOffset? ParseModifiedUtc(OpfMetadata metadata)

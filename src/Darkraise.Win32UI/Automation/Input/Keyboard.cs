@@ -15,6 +15,27 @@ public static class Keyboard
 {
     static readonly Dictionary<string, KeyCode> _keyNames = BuildKeyNameMap();
 
+    static readonly KeyCode[] ReleasableModifiers =
+    [
+        KeyCode.LShift,
+        KeyCode.RShift,
+        KeyCode.LControl,
+        KeyCode.RControl,
+        KeyCode.LAlt,
+        KeyCode.RAlt,
+        KeyCode.LWin,
+        KeyCode.RWin,
+    ];
+
+    static readonly (MouseButton Button, KeyCode Key)[] ReleasableButtons =
+    [
+        (MouseButton.Left, KeyCode.LButton),
+        (MouseButton.Right, KeyCode.RButton),
+        (MouseButton.Middle, KeyCode.MButton),
+        (MouseButton.X1, KeyCode.XButton1),
+        (MouseButton.X2, KeyCode.XButton2),
+    ];
+
     /// <summary>
     /// Sends a key combination string.
     /// Format: "Ctrl+A", "Alt+F4", "Tab", "Shift+Enter", "A", "Hello" (as individual keys).
@@ -56,7 +77,9 @@ public static class Keyboard
     /// </summary>
     /// <param name="expression">The key-sequence expression to evaluate and send.</param>
     /// <param name="cancellationToken">Stops sending between key events; keys already pressed are released.</param>
-    /// <exception cref="ArgumentException">A key name is unknown. The whole expression is parsed first, so nothing is sent.</exception>
+    /// <exception cref="ArgumentException">
+    /// A key name is unknown, or a repeat count exceeds 1000. The whole expression is parsed first, so nothing is sent.
+    /// </exception>
     public static void SendKeys(string expression, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -162,6 +185,45 @@ public static class Keyboard
         }
 
         Delay(speed, cancellationToken);
+    }
+
+    /// <summary>
+    /// Releases every modifier key and mouse button that is down, whoever pressed it. Call it after work that may
+    /// have stopped between a press and its release, such as a cancelled or killed automation run.
+    /// </summary>
+    /// <returns>The number of release events sent.</returns>
+    public static int ReleaseAll()
+    {
+        var sink = InputSink.Current;
+        var released = 0;
+
+        foreach (var key in ReleasableModifiers)
+        {
+            if (!sink.IsKeyDown((int)key))
+                continue;
+            SendKey(key, true);
+            released++;
+        }
+
+        foreach (var (button, key) in ReleasableButtons)
+        {
+            if (!sink.IsKeyDown((int)key))
+                continue;
+            var (_, up, data) = Mouse.GetButtonFlags(button);
+            sink.SendInput([
+                new INPUT
+                {
+                    Type = NativeConstants.INPUT_MOUSE,
+                    Union = new INPUTUNION
+                    {
+                        Mouse = new MOUSEINPUT { Flags = up, MouseData = data },
+                    },
+                },
+            ]);
+            released++;
+        }
+
+        return released;
     }
 
     static void PressDown(KeyCode key, KeyCode[] pressed, ref int count, CancellationToken cancellationToken)

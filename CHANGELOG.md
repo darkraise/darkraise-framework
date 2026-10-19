@@ -7,6 +7,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `Darkraise.Win32UI` automation, for NativeAOT element and image automation: `ElementRoleNames` maps every
+  `ElementRole` to and from its canonical English MSAA role name (`push button`, `editable text`, …) whatever the
+  display language. `UIElement.Path` names an element from its window's client root (`window "Save"/push button
+  "Save"`); `UIElementFinder` sets it on every element it returns, starts at one with `WithPath`, and skips invisible
+  and offscreen subtrees unless `VisibleOnly(false)`. `ImageMatch.Score` (0 to 1) rates a match by colour difference
+  over the template's opaque pixels; `ImageFinder.Match` and `MatchAll` search an image by `minScore` with a
+  half-size pre-pass and early abandon, and `Find`, `FindAll`, `Wait` and `WaitDisappear` gain `minScore` overloads.
+  `TemplateCache` keeps up to 64 decoded templates by path and last-write time. `ScreenCapture.CaptureVirtualScreen`
+  and `ScreenCapture.VirtualScreenRect` cover every monitor, and `CaptureVirtualScreen` throws
+  `InvalidOperationException` when the copy fails instead of returning an empty image; `ImageData.SaveAsPng` writes an
+  image as PNG.
+- `NodeGraph.BeginSelectionBatch` and `EndSelectionBatch` are public: a host that selects many nodes or edges in one go
+  holds `SelectionChanged` until the outermost batch ends, then raises it once. Batches nest.
+- `Window.AppActivationChanged`: raised from `WM_ACTIVATEAPP` with true when the application gains the foreground and
+  false when it loses it, after open popups have been dismissed on a loss.
+- `Darkraise.Imaging.Formats.PngImage.DecodeRgba8` and `Rgba8Image`: the engine's managed PNG decoder as straight 8-bit
+  RGBA for a host that needs pixels rather than a document. Every colour type, bit depth and Adam7 decode as a document
+  open decodes them; 16-bit samples reduce with `DepthMath.Reduce16To8`, and an embedded ICC profile is left unapplied.
 - `SettingsOptions.UserFolderName` and `ApplicationConfiguration.SettingsUserFolderName`: opt in to a per-user
   settings file, `ApplicationData/<name>/settings.json`, which starts from an existing `settings.json` beside the
   executable and leaves that file unchanged. The default stays beside the executable.
@@ -204,6 +222,37 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `CommandDispatcher`, `ShortcutManager`, `ShortcutResolver.Resolve` and `LayerActions` each gained an optional
   parameter, which is source compatible but needs a rebuild of code compiled against an earlier package.
   `ToolManager.OptionsFor` returns null for a tool the features disable.
+- `Darkraise.Win32UI` automation: `Keyboard.ReleaseAll()` releases every held modifier key and mouse button;
+  `JobObject` kills every process assigned to it when it closes; `DetachedProcess.Start` starts a program with no
+  console window, in its own process group and outside the caller's job when the job allows it;
+  `ProcessHelper.AllowSetForeground` passes this process's foreground right to another;
+  `ConsoleControl.EnableCtrlC()` undoes an inherited "ignore Ctrl+C".
+- `Darkraise.Win32UI` automation: `AutomationDialog.Show` and `AutomationDialog.ShowInput` take a
+  `CancellationToken`; cancelling it closes the open dialog and throws `OperationCanceledException`, whatever buttons a
+  message box has. `JobObject(allowBreakaway)` lets the job's processes start children outside it, and
+  `JobObject.Terminate(exitCode)` ends every process in the job. `DetachedProcess.StartTracked` starts a program like
+  `Start` and returns a `StartedProcess` that reports its exit and exit code; `showWindow` gives a console program a
+  console window of its own.
+- `LogView` (`Darkraise.Win32UI.Controls`): a virtualized, append-only list of log lines with Info, Warning and Error
+  levels, a line cap (`MaxLines`, default 10000), tail following while scrolled to the bottom, and `LineActivated` on
+  click or Enter. The Win32UI Demo shows it under LogView.
+- `NodeGraph.ConnectionDropped`: a drag-to-connect from a source handle released on empty canvas (past the drag
+  threshold, over no visible node) reports the source node, its handle and the drop point in graph space.
+
+### Changed
+
+- `Darkraise.Win32UI` automation: MSAA runs on source-generated COM (`IAccessible` is a `[GeneratedComInterface]`,
+  children come from `AccessibleChildren`), so `UIElement` and `UIElementFinder` are NativeAOT-safe and lose their
+  `RequiresDynamicCode` and `RequiresUnreferencedCode` attributes. `UIElement.Invoke`, `SetValue`, `Select` and
+  `Focus` (and `Expand`, `Collapse` and `Toggle`, which invoke) throw `AutomationException` when the element refuses,
+  instead of doing nothing, and `ObjectDisposedException` on a disposed element. `UIElementFinder` skips invisible and offscreen elements by default, and skips an element
+  whose role, state or name cannot be read, with its subtree, instead of ending the search (an object that has no
+  name to give stays readable). `UIElementFinder.FindAll` also returns the matches below a match, in pre-order. The
+  `ImageMatch` constructor throws `ArgumentOutOfRangeException` for a score that is NaN or outside 0 to 1. The
+  `tolerance` searches of `ImageFinder` fill `ImageMatch.Score`.
+- `Keyboard.SendKeys`: a brace key's repeat count above 1000, such as `{Enter 2000}`, throws `ArgumentException`
+  before anything is sent, instead of pressing the key that many times.
+
 - Dialog Enter and Escape routing. The focused control now gets both keys before the dialog does:
   - On a `WindowDialog`, Enter on a focused button activates that button and Escape closes an open dropdown first.
     `Window.PreviewKeyDown` and `Window.AppPreviewKeyDown` are offered both keys on a `WindowDialog`, as on any
@@ -403,6 +452,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Darkraise.Win32UI`: a `ModalDialog` measured before it had a size reordered its close button while the pass was
   enumerating its children, which threw "Collection was modified" when a `ColorPicker` was built during the first
   measure; the close button now stays last as children are added.
+- `Darkraise.Win32UI` automation: a simple MSAA child (an element with a child id) has no children and its `Parent`
+  is the object that owns it, instead of repeating that object's children; disposing one `UIElement` no longer
+  invalidates another over the same object. `UIElement.Navigate`, `FindAll`, `FindByName` and `FindByRole` dispose
+  every element they visit and do not return, including when the predicate throws. The automation PNG encoder ends
+  its zlib stream with the Adler-32 checksum, which strict PNG readers require.
+- `Darkraise.Win32UI`: `Window.PreviewKeyDown`, `Window.AppPreviewKeyDown` and the app zoom chords fire while a
+  `TextBox` with a native EDIT has focus. The EDIT holds OS focus, so its keys never reached the window's preview;
+  it now offers each key-down there first, and a claimed key's character is swallowed so Ctrl+S or '/' does not
+  also type into the field. A preview handler that claims an editing chord such as Ctrl+C now takes it from the
+  field as well.
 - `Darkraise.Win32UI`: a control on an overlay surface shows a pressed fill again in light mode. Eleven of the
   twelve built-in light palettes author `BorderHover` equal to `Surface3`, so the press fill matched the hover
   fill; where `BorderHover` is not a visible step past `Surface3` the press now continues the surface ladder by
