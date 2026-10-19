@@ -20,6 +20,11 @@ public sealed class IoErrorsTests
     [InlineData("Bsd", 28, "DiskFull")]
     [InlineData("Bsd", 35, "InUse")]
     [InlineData("Bsd", 11, "Other")]
+    [InlineData("Linux", 122, "DiskFull")]
+    [InlineData("Linux", 69, "Other")]
+    [InlineData("Bsd", 69, "DiskFull")]
+    [InlineData("Bsd", 122, "Other")]
+    [InlineData("Windows", 122, "Other")]
     public void Classify_ReadsTheHResultTheWayThePlatformWritesIt(string platform, int hResult, string expected) =>
         Assert.Equal(Enum.Parse<IoFailure>(expected), IoErrors.Classify(hResult, Enum.Parse<IoPlatform>(platform)));
 
@@ -30,6 +35,8 @@ public sealed class IoErrorsTests
     [InlineData("Linux", 28, "DiskFull")]
     [InlineData("Linux", 11, "InUse")]
     [InlineData("Bsd", 35, "InUse")]
+    [InlineData("Linux", 122, "DiskFull")]
+    [InlineData("Bsd", 69, "DiskFull")]
     public void ToHResult_GivesTheShapeClassifyReads(string platform, int nativeError, string expected)
     {
         var os = Enum.Parse<IoPlatform>(platform);
