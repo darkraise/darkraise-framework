@@ -4,6 +4,10 @@ public static class GitEnvironment
 {
     public const string AskpassPipeVariable = "DARKRAISE_ASKPASS_PIPE";
     public const string OperationIdVariable = "DARKRAISE_GIT_OPERATION_ID";
+    public const string EditorPipeVariable = "DARKRAISE_EDITOR_PIPE";
+
+    // git appends the file to edit; the marker in front of it tells the host it is an editor request.
+    public const string EditorArgument = "--darkraise-editor";
 
     internal static readonly string[] RemovedVariables =
     [
@@ -21,7 +25,8 @@ public static class GitEnvironment
         IDictionary<string, string?> environment,
         GitRunnerOptions options,
         bool isRead,
-        string operationId
+        string operationId,
+        bool useEditor = false
     )
     {
         ArgumentNullException.ThrowIfNull(environment);
@@ -33,8 +38,11 @@ public static class GitEnvironment
         // C.UTF-8 keeps git's messages in English while MSYS2 tools (ssh, gpg, hook shells) stay UTF-8 clean.
         environment["LC_ALL"] = "C.UTF-8";
         environment["GIT_TERMINAL_PROMPT"] = "0";
-        environment["GIT_EDITOR"] = "true";
-        environment["GIT_SEQUENCE_EDITOR"] = "true";
+        // The bridge is used only by a run that opted in; every other write keeps `true`, which accepts git's text.
+        var bridge = useEditor ? options.EditorExecutable : null;
+        var editor = bridge is null ? "true" : EditorCommand(bridge);
+        environment["GIT_EDITOR"] = editor;
+        environment["GIT_SEQUENCE_EDITOR"] = editor;
         environment[OperationIdVariable] = operationId;
 
         // Reads must not refresh the index: that takes index.lock and races the host's own writes.
@@ -52,6 +60,9 @@ public static class GitEnvironment
             environment[AskpassPipeVariable] = options.AskpassPipeName;
         }
 
+        if (bridge is not null && options.EditorPipeName is { } editorPipe)
+            environment[EditorPipeVariable] = editorPipe;
+
         if (options.Isolation is { } isolation)
         {
             environment["HOME"] = isolation.HomeDirectory;
@@ -63,6 +74,11 @@ public static class GitEnvironment
             environment["GIT_COMMITTER_EMAIL"] = isolation.UserEmail;
         }
     }
+
+    // git runs the editor through sh, which splits on spaces and eats backslashes, so the path is single-quoted
+    // (a quote inside it is closed, escaped and reopened). git appends the file after the marker argument.
+    internal static string EditorCommand(string executable) =>
+        "'" + executable.Replace("'", @"'\''", StringComparison.Ordinal) + "' " + EditorArgument;
 
     internal static IReadOnlyList<string> BuildArguments(
         IReadOnlyList<string> commandArguments,

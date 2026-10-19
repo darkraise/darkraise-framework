@@ -6,6 +6,10 @@ public sealed class GitRunnerOptions
 
     public string? AskpassPipeName { get; init; }
 
+    public string? EditorExecutable { get; init; }
+
+    public string? EditorPipeName { get; init; }
+
     public GitIsolation? Isolation { get; init; }
 
     // Null: the runner's own kill by parent id is the only containment.
