@@ -59,20 +59,17 @@ internal static partial class NativeMethods
     );
 
     // Timer
-    [DllImport("user32.dll")]
-    internal static extern nuint SetTimer(nint hWnd, nuint nIDEvent, uint uElapse, nint lpTimerFunc);
+    [DllImport("user32.dll", SetLastError = true)]
+    internal static extern nint SetTimer(nint hWnd, nint nIDEvent, uint uElapse, nint lpTimerFunc);
 
-    [DllImport("user32.dll")]
+    [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool KillTimer(nint hWnd, nuint uIDEvent);
+    internal static extern bool KillTimer(nint hWnd, nint uIDEvent);
 
     // UpdateLayeredWindow constants
     internal const uint ULW_ALPHA = 0x00000002;
     internal const byte AC_SRC_OVER = 0x00;
     internal const byte AC_SRC_ALPHA = 0x01;
-
-    // Timer message
-    internal const uint WM_TIMER = 0x0113;
 
     // HWND_BROADCAST for SendMessage
     internal static readonly nint HWND_BROADCAST = 0xFFFF;
@@ -99,15 +96,6 @@ internal static partial class NativeMethods
         int nHeight,
         [MarshalAs(UnmanagedType.Bool)] bool bRepaint
     );
-
-    // SetLayeredWindowAttributes flags
-    internal const uint LWA_COLORKEY = 0x00000001;
-    internal const uint LWA_ALPHA = 0x00000002;
-
-    // Paint messages
-    internal const uint WM_PAINT = 0x000F;
-    internal const uint WM_ERASEBKGND = 0x0014;
-    internal const uint WM_DESTROY = 0x0002;
 
     [DllImport("user32.dll")]
     internal static extern void PostQuitMessage(int nExitCode);

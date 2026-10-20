@@ -215,7 +215,7 @@ public readonly partial struct WindowHandle
     public WindowHandle Parent => new(NativeMethods.GetParent(_handle));
 
     /// <summary>Gets the top-level ancestor window.</summary>
-    public WindowHandle TopLevelWindow => new(NativeMethods.GetAncestor(_handle, NativeMethods.GA_ROOT));
+    public WindowHandle TopLevelWindow => new(NativeMethods.GetAncestor(_handle, NativeConstants.GA_ROOT));
 
     /// <summary>Gets the root owner window.</summary>
     public WindowHandle RootOwner => new(NativeMethods.GetAncestor(_handle, NativeMethods.GA_ROOTOWNER));

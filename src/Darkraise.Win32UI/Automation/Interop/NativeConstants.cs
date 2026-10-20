@@ -4,37 +4,37 @@ internal static class NativeConstants
 {
     // Window Messages
     internal const int WM_NULL = 0x0000;
-    internal const int WM_CLOSE = 0x0010;
+    internal const uint WM_CLOSE = 0x0010;
     internal const int WM_QUIT = 0x0012;
-    internal const int WM_GETTEXT = 0x000D;
-    internal const int WM_GETTEXTLENGTH = 0x000E;
-    internal const int WM_SETTEXT = 0x000C;
-    internal const int WM_KEYDOWN = 0x0100;
-    internal const int WM_KEYUP = 0x0101;
-    internal const int WM_SYSKEYDOWN = 0x0104;
-    internal const int WM_SYSKEYUP = 0x0105;
-    internal const int WM_CHAR = 0x0102;
-    internal const int WM_SYSCHAR = 0x0106;
-    internal const int WM_LBUTTONDOWN = 0x0201;
-    internal const int WM_LBUTTONUP = 0x0202;
-    internal const int WM_LBUTTONDBLCLK = 0x0203;
-    internal const int WM_RBUTTONDOWN = 0x0204;
-    internal const int WM_RBUTTONUP = 0x0205;
-    internal const int WM_RBUTTONDBLCLK = 0x0206;
-    internal const int WM_MBUTTONDOWN = 0x0207;
-    internal const int WM_MBUTTONUP = 0x0208;
-    internal const int WM_MBUTTONDBLCLK = 0x0209;
-    internal const int WM_MOUSEWHEEL = 0x020A;
-    internal const int WM_MOUSEMOVE = 0x0200;
+    internal const uint WM_GETTEXT = 0x000D;
+    internal const uint WM_GETTEXTLENGTH = 0x000E;
+    internal const uint WM_SETTEXT = 0x000C;
+    internal const uint WM_KEYDOWN = 0x0100;
+    internal const uint WM_KEYUP = 0x0101;
+    internal const uint WM_SYSKEYDOWN = 0x0104;
+    internal const uint WM_SYSKEYUP = 0x0105;
+    internal const uint WM_CHAR = 0x0102;
+    internal const uint WM_SYSCHAR = 0x0106;
+    internal const uint WM_LBUTTONDOWN = 0x0201;
+    internal const uint WM_LBUTTONUP = 0x0202;
+    internal const uint WM_LBUTTONDBLCLK = 0x0203;
+    internal const uint WM_RBUTTONDOWN = 0x0204;
+    internal const uint WM_RBUTTONUP = 0x0205;
+    internal const uint WM_RBUTTONDBLCLK = 0x0206;
+    internal const uint WM_MBUTTONDOWN = 0x0207;
+    internal const uint WM_MBUTTONUP = 0x0208;
+    internal const uint WM_MBUTTONDBLCLK = 0x0209;
+    internal const uint WM_MOUSEWHEEL = 0x020A;
+    internal const uint WM_MOUSEMOVE = 0x0200;
     internal const int WM_HOTKEY = 0x0312;
-    internal const int WM_COPY = 0x0301;
-    internal const int WM_CUT = 0x0300;
-    internal const int WM_PASTE = 0x0302;
-    internal const int WM_COMMAND = 0x0111;
-    internal const int WM_ACTIVATE = 0x0006;
-    internal const int WM_ACTIVATEAPP = 0x001C;
-    internal const int WM_SETFOCUS = 0x0007;
-    internal const int WM_KILLFOCUS = 0x0008;
+    internal const uint WM_COPY = 0x0301;
+    internal const uint WM_CUT = 0x0300;
+    internal const uint WM_PASTE = 0x0302;
+    internal const uint WM_COMMAND = 0x0111;
+    internal const uint WM_ACTIVATE = 0x0006;
+    internal const uint WM_ACTIVATEAPP = 0x001C;
+    internal const uint WM_SETFOCUS = 0x0007;
+    internal const uint WM_KILLFOCUS = 0x0008;
     internal const int WM_SHOWWINDOW = 0x0018;
     internal const int WM_WINDOWPOSCHANGING = 0x0046;
     internal const int WM_WINDOWPOSCHANGED = 0x0047;
@@ -148,11 +148,11 @@ internal static class NativeConstants
 
     // Monitor flags
     internal const int MONITOR_DEFAULTTONULL = 0;
-    internal const int MONITOR_DEFAULTTOPRIMARY = 1;
-    internal const int MONITOR_DEFAULTTONEAREST = 2;
+    internal const uint MONITOR_DEFAULTTOPRIMARY = 1;
+    internal const uint MONITOR_DEFAULTTONEAREST = 2;
 
     // GDI constants
-    internal const int SRCCOPY = 0x00CC0020;
+    internal const uint SRCCOPY = 0x00CC0020;
     internal const int DIB_RGB_COLORS = 0;
     internal const int BI_RGB = 0;
 
@@ -193,4 +193,17 @@ internal static class NativeConstants
     internal const int SM_CYVIRTUALSCREEN = 79;
     internal const int SM_CXSCREEN = 0;
     internal const int SM_CYSCREEN = 1;
+
+    // Core declares these in NativeConstants with these types; NativeMethods held them here before the merge.
+    internal const uint WM_DESTROY = 0x0002;
+    internal const uint WM_PAINT = 0x000F;
+    internal const uint WM_ERASEBKGND = 0x0014;
+    internal const uint WM_SYSCOMMAND = 0x0112;
+    internal const uint WM_TIMER = 0x0113;
+    internal const uint GA_ROOT = 2;
+    internal const uint LWA_COLORKEY = 0x00000001;
+    internal const uint LWA_ALPHA = 0x00000002;
+    internal const int TRANSPARENT = 1;
+    internal const int DEFAULT_CHARSET = 1;
+    internal const int CLEARTYPE_QUALITY = 5;
 }

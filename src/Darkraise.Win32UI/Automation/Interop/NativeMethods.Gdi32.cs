@@ -15,7 +15,7 @@ internal static partial class NativeMethods
 
     [DllImport("gdi32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool BitBlt(nint hdc, int x, int y, int cx, int cy, nint hdcSrc, int x1, int y1, int rop);
+    internal static extern bool BitBlt(nint hdc, int x, int y, int cx, int cy, nint hdcSrc, int x1, int y1, uint rop);
 
     [DllImport("gdi32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -105,16 +105,13 @@ internal static partial class NativeMethods
     internal const int NULL_PEN = 8;
 
     // GDI constants
-    internal const int TRANSPARENT = 1;
     internal const uint DT_CENTER = 0x00000001;
     internal const uint DT_VCENTER = 0x00000004;
     internal const uint DT_SINGLELINE = 0x00000020;
     internal const uint DT_CALCRECT = 0x00000400;
     internal const int FW_NORMAL = 400;
     internal const int FW_BOLD = 700;
-    internal const uint DEFAULT_CHARSET = 1;
     internal const uint OUT_DEFAULT_PRECIS = 0;
     internal const uint CLIP_DEFAULT_PRECIS = 0;
-    internal const uint CLEARTYPE_QUALITY = 5;
     internal const uint DEFAULT_PITCH = 0;
 }
