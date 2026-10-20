@@ -1,3 +1,4 @@
+using System.Reflection;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Testing.Fakes;
@@ -417,6 +418,52 @@ public sealed class CanvasControlTests
         Assert.False(canvas.WantsShiftTabKeyForTest); // Shift+Tab still moves focus off the canvas
         Assert.True(canvas.HandleKeyDown(CanvasControl.TabKeyCode));
         Assert.Equal(1, toggles);
+    }
+
+    /// <summary>A real <c>InputRouter</c> over a window with no HWND, scoped to <paramref name="first"/> and
+    /// <paramref name="second"/>, as Win32UI's <c>WantsShiftTabKeyTests.Scope</c> builds one. The router and its seams are
+    /// internal to Win32UI, so they are reached by reflection.</summary>
+    private static (Window Window, Func<bool, bool> Tab, Func<Control?> Focused) RouterOver(Control first, Control second)
+    {
+        var window = new Window { Width = 800, Height = 600 };
+        var routerType = typeof(Window).Assembly.GetType("Darkraise.Win32UI.Core.InputRouter", throwOnError: true)!;
+        var router = Activator.CreateInstance(routerType, window)!;
+        typeof(Window).GetMethod("SetInputRouterForTest", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, [router]);
+        var scope = new ContainerControl();
+        typeof(Control).GetProperty("OwnerWindow", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(scope, window);
+        typeof(Control).GetProperty("IsVisualNode", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(scope, true);
+        scope.Add(first);
+        scope.Add(second);
+        routerType.GetMethod("PushFocusScope")!.Invoke(router, [scope, null]);
+        var handleTab = routerType.GetMethod("HandleTabKey", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var focused = routerType.GetProperty("FocusedControl")!;
+        return (
+            window,
+            shift => (bool)handleTab.Invoke(router, [false, shift])!,
+            () => (Control?)focused.GetValue(router)
+        );
+    }
+
+    [Fact]
+    public void TheRouter_HandsPlainTabToTheCanvas_AndShiftTabToTraversal()
+    {
+        using var canvas = NewCanvas();
+        int toggles = 0;
+        canvas.TogglePanels = () => toggles++;
+        var other = new Button();
+        var (window, tab, focused) = RouterOver(canvas, other);
+        using var _ = window;
+        Assert.Same(canvas, focused());
+
+        Assert.True(tab(false));
+        Assert.Equal(1, toggles);
+        Assert.Same(canvas, focused());
+        // A real keyboard releases Tab before the next press; without it the one-toggle-per-press latch swallows it.
+        canvas.HandleKeyUp(CanvasControl.TabKeyCode);
+
+        Assert.True(tab(true));
+        Assert.Equal(1, toggles);
+        Assert.Same(other, focused());
     }
 
     [Fact]
