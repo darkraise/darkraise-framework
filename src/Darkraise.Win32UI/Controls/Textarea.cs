@@ -200,6 +200,12 @@ public class Textarea : TextBox, IScrollable
 
     internal bool EffectiveResizeEnabledForTest => Resize == TextareaResize.Vertical && !AutoGrow;
 
+    /// <summary>Test seam: whether the text overflows the region paint lays it out in (no EDIT is needed to read it).</summary>
+    internal bool ContentOverflowsForTest => ContentOverflows();
+
+    /// <summary>Test seam: the scrollbar track the paint and a press both read.</summary>
+    internal Rectangle ScrollbarTrackForTest => ScrollbarTrack(PaintedArea());
+
     /// <summary>
     /// Test seam mirroring <see cref="Core.InputRouter.CursorWindowPositionForTests"/>: the resize
     /// drag reads the LIVE screen cursor via <c>GetCursorPos</c>, which a test cannot pin — a
