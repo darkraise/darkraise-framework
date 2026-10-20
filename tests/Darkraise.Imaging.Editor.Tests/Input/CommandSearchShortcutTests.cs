@@ -92,7 +92,6 @@ public sealed class CommandSearchShortcutTests
         var settings = new InMemoryEditorSettingsStore().Current with { RecentCommands = eleven };
 
         Assert.Equal(EditorSettings.MaxRecentCommands, settings.RecentCommands.Length);
-        Assert.Equal(10, EditorSettings.MaxRecentCommands);
         Assert.Equal(eleven.Take(10), settings.RecentCommands);
     }
 
