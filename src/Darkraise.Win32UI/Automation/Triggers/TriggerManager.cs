@@ -339,16 +339,20 @@ public sealed class TriggerManager : IDisposable
         return blocked;
     }
 
-    static char? ResolveTypedChar(KeyboardHookData data)
+    static unsafe char? ResolveTypedChar(KeyboardHookData data)
     {
         // Use ToUnicodeEx to resolve the typed character based on the active keyboard layout.
         // This correctly handles all keyboard layouts (US, UK, German, etc.)
         var keyState = new byte[256];
-        NativeMethods.GetKeyboardState(keyState);
         var chars = new char[4];
-        var layout = NativeMethods.GetKeyboardLayout(0);
-        var result = NativeMethods.ToUnicodeEx((uint)data.Key, data.ScanCode, keyState, chars, chars.Length, 0, layout);
-        return result == 1 ? chars[0] : null;
+        fixed (byte* state = keyState)
+        fixed (char* text = chars)
+        {
+            NativeMethods.GetKeyboardState(state);
+            var layout = NativeMethods.GetKeyboardLayout(0);
+            var result = NativeMethods.ToUnicodeEx((uint)data.Key, data.ScanCode, state, text, chars.Length, 0, layout);
+            return result == 1 ? chars[0] : null;
+        }
     }
 
     void CheckAutotextTriggers(AutotextTrigger[] triggers, AutotextPostfix postfixType)

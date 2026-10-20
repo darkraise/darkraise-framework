@@ -38,10 +38,9 @@ internal static partial class NativeMethods
 [StructLayout(LayoutKind.Sequential)]
 internal struct ICONINFO
 {
-    [MarshalAs(UnmanagedType.Bool)]
-    public bool FIcon;
-    public uint XHotspot;
-    public uint YHotspot;
-    public nint HbmMask;
-    public nint HbmColor;
+    public int fIcon; // BOOL: 1 = icon, 0 = cursor
+    public int xHotspot;
+    public int yHotspot;
+    public IntPtr hbmMask;
+    public IntPtr hbmColor;
 }

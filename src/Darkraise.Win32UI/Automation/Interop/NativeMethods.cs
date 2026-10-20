@@ -181,14 +181,14 @@ internal static partial class NativeMethods
     internal static extern uint MapVirtualKeyW(uint uCode, uint uMapType);
 
     [DllImport("user32.dll")]
-    internal static extern int ToUnicodeEx(
-        uint wVirtKey,
-        uint wScanCode,
-        byte[] lpKeyState,
-        [MarshalAs(UnmanagedType.LPWStr)] char[] pwszBuff,
-        int cchBuff,
-        uint wFlags,
-        nint dwhkl
+    internal static extern unsafe int ToUnicodeEx(
+        uint key,
+        uint scan,
+        byte* state,
+        char* text,
+        int capacity,
+        uint flags,
+        nint layout
     );
 
     [DllImport("user32.dll")]
@@ -196,7 +196,7 @@ internal static partial class NativeMethods
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool GetKeyboardState(byte[] lpKeyState);
+    internal static extern unsafe bool GetKeyboardState(byte* state);
 
     // Monitor
     [DllImport("user32.dll")]
