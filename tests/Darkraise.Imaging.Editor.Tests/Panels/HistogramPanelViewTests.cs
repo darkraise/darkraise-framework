@@ -127,19 +127,31 @@ public sealed class HistogramPanelViewTests
         Assert.Contains(ctx.Texts, t => t.Value == "View");
     }
 
+    /// <summary>Under 256 px the bins are merged to whole-pixel columns. Width alone cannot show it, because every bar is
+    /// at least a pixel wide anyway; the spacing between bar starts is what the merge changes.</summary>
     [Fact]
     public async Task APlotNarrowerThan256_DrawsNoBinNarrowerThanAPixel()
     {
         await using var rig = new Rig(new SizeI(1600, 1200));
         rig.Attachment.IsShowing = true;
-        rig.Surface.Frames!.Emit(Frame(200));
+        // A ramp: every red value once, so every merged column has a bar.
+        var ramp = new byte[256 * 4];
+        for (int x = 0; x < 256; x++)
+        {
+            ramp[x * 4 + 2] = (byte)x;
+            ramp[x * 4 + 3] = 255;
+        }
+        rig.Surface.Frames!.Emit(new FakeFramePayload(ramp, 256 * 4, new RectI(0, 0, 256, 1)));
         rig.DrainPosted();
 
         var ctx = new RecordingDrawingContext();
         rig.Attachment.PlotForTest.PaintForTest(ctx, new Rectangle(0, 0, 100, 96));
 
-        Assert.Contains(ctx.Fills, f => f.X > 0f);
-        Assert.All(ctx.Fills.Skip(1), f => Assert.True(f.W >= 1f));
+        // The first fill is the plot's own background.
+        var starts = ctx.Fills.Skip(1).Select(f => f.X).Distinct().Order().ToList();
+        Assert.Equal(100, starts.Count);
+        for (int i = 1; i < starts.Count; i++)
+            Assert.True(starts[i] - starts[i - 1] >= 0.99f, $"bars start {starts[i - 1]} and {starts[i]}");
     }
 
     [Fact]
