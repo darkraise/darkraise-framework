@@ -595,7 +595,11 @@ public sealed class TriggerManager : IDisposable
             return blocked;
 
         // The ending comes first: keyboard layouts resolve Space, Tab and Enter to characters too.
-        if (IsPostfixKey(data.Key) && MatchAutotext(autotextSnapshot, ending: true) is { } ended)
+        if (
+            IsPostfixKey(data.Key)
+            && (_environment.Modifiers() & (ModifierKeys.Ctrl | ModifierKeys.Alt | ModifierKeys.Win)) == 0
+            && MatchAutotext(autotextSnapshot, ending: true) is { } ended
+        )
             return blocked || (ended.Flags & AutotextOptions.DontErase) == 0;
 
         var typedChar = _environment.TypedChar(data);
