@@ -29,6 +29,9 @@ public sealed class TriggerManager : IDisposable
     uint _messageThreadId;
     int _running; // 0 = not running, 1 = running; accessed via Interlocked
     bool _disposed;
+    readonly AutoResetEvent _wake = new(false);
+    int _waitCount;
+    volatile bool _isWaiting;
 
     // Autotext state
     readonly List<char> _typedChars = [];
@@ -41,6 +44,10 @@ public sealed class TriggerManager : IDisposable
         : this(new TriggerOptions()) { }
 
     public TriggerManager(TriggerOptions options) => _options = options;
+
+    internal int WaitCount => Volatile.Read(ref _waitCount);
+
+    internal bool IsWaiting => _isWaiting;
 
     /// <summary>Adds a hotkey trigger.</summary>
     public HotkeyTrigger AddHotkey(KeyCode key, ModifierKeys modifiers, Action action)
@@ -150,6 +157,9 @@ public sealed class TriggerManager : IDisposable
     public void Stop()
     {
         Interlocked.Exchange(ref _running, 0);
+        // The loop may not have a message queue yet; the event reaches it either way.
+        if (!_disposed)
+            _wake.Set();
         var tid = _messageThreadId;
         if (tid != 0)
             NativeMethods.PostThreadMessageW(tid, NativeConstants.WM_QUIT, 0, 0);
@@ -161,42 +171,74 @@ public sealed class TriggerManager : IDisposable
         _messageThreadId = 0;
     }
 
-    internal void EnqueueForTest(Action action) => _actionQueue.Enqueue(action);
+    internal void EnqueueForTest(Action action)
+    {
+        _actionQueue.Enqueue(action);
+        _wake.Set();
+    }
 
     void MessageLoop()
     {
         _messageThreadId = NativeMethods.GetCurrentThreadId();
+        // Creates the thread's message queue, so a WM_QUIT posted from now on is not lost.
+        NativeMethods.PeekMessageW(out _, 0, 0, 0, NativeConstants.PM_NOREMOVE);
         InstallHooks();
 
         try
         {
-            while (Interlocked.CompareExchange(ref _running, 1, 1) == 1)
+            while (Volatile.Read(ref _running) == 1)
             {
-                // Process Windows messages (required for hooks)
-                while (NativeMethods.PeekMessageW(out var msg, 0, 0, 0, 1)) // PM_REMOVE
-                {
-                    if (msg.Message == NativeConstants.WM_QUIT)
-                    {
-                        Interlocked.Exchange(ref _running, 0);
-                        break;
-                    }
-                    NativeMethods.TranslateMessage(ref msg);
-                    NativeMethods.DispatchMessageW(ref msg);
-                }
+                if (!PumpMessages())
+                    break;
 
-                // Process queued actions
                 while (_actionQueue.TryDequeue(out var action))
-                {
                     ExecuteAction(action);
-                }
 
-                Thread.Sleep(10);
+                if (Volatile.Read(ref _running) == 0)
+                    break;
+                Wait(WaitTimeout());
             }
         }
         finally
         {
             UninstallHooks();
         }
+    }
+
+    // Hook callbacks run inside this call: low-level hooks are delivered as sent messages.
+    bool PumpMessages()
+    {
+        while (NativeMethods.PeekMessageW(out var msg, 0, 0, 0, NativeConstants.PM_REMOVE))
+        {
+            if (msg.Message == NativeConstants.WM_QUIT)
+            {
+                Interlocked.Exchange(ref _running, 0);
+                return false;
+            }
+            NativeMethods.TranslateMessage(ref msg);
+            NativeMethods.DispatchMessageW(ref msg);
+        }
+        return true;
+    }
+
+    static uint WaitTimeout() => NativeConstants.INFINITE;
+
+    void Wait(uint timeout)
+    {
+        var handle = _wake.SafeWaitHandle.DangerousGetHandle();
+        Interlocked.Increment(ref _waitCount);
+        _isWaiting = true;
+        var result = NativeMethods.MsgWaitForMultipleObjectsEx(
+            1,
+            ref handle,
+            timeout,
+            NativeConstants.QS_ALLINPUT,
+            NativeConstants.MWMO_INPUTAVAILABLE
+        );
+        _isWaiting = false;
+        // WAIT_FAILED returns at once; without a pause a persistent failure would spin the loop.
+        if (result == uint.MaxValue)
+            Thread.Sleep(10);
     }
 
     void InstallHooks()
@@ -577,11 +619,14 @@ public sealed class TriggerManager : IDisposable
 
     public void Dispose()
     {
-        if (!_disposed)
-        {
-            Stop();
-            _disposed = true;
-            GC.SuppressFinalize(this);
-        }
+        if (_disposed)
+            return;
+        var thread = _messageThread;
+        Stop();
+        _disposed = true;
+        // A loop that did not stop in time may still be waiting on the event.
+        if (thread is null || !thread.IsAlive)
+            _wake.Dispose();
+        GC.SuppressFinalize(this);
     }
 }
