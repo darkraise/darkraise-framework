@@ -314,15 +314,28 @@ public static class ToolRailView
 
         RefreshHighlight();
 
-        void OnActiveChanged(object? sender, EventArgs e) => RefreshHighlight();
+        // Develop's rail hides every tool but Crop, Hand and Zoom, so a hidden tool must not stay active behind it: its
+        // press would still edit the layers Develop hides, and the hint row would still describe it. Hand stands in
+        // for it until the Edit view returns, whether it was active on entry or a host selected it during Develop.
+        ToolId? editTool = null;
+
+        bool HiddenInDevelop(ToolId id) =>
+            tools.Rail.FirstOrDefault(g => g.Variants.Contains(id)) is { } group && !DevelopKeys.Contains(group.Key);
+
+        void OnActiveChanged(object? sender, EventArgs e)
+        {
+            if (developing && HiddenInDevelop(tools.Active.Id) && tools.Rail.FirstOrDefault(g => g.Key == "H") is { } hand)
+            {
+                editTool = tools.Active.Id;
+                tools.Select(hand.Primary);
+                return;
+            }
+            RefreshHighlight();
+        }
         tools.ActiveChanged += OnActiveChanged;
 
         // A hairline shows only between two visible slots, and only the one nearest the later slot, so hiding
         // whole groups never leaves a doubled or dangling line.
-        // Develop's rail hides every tool but Crop, Hand and Zoom, so a hidden tool must not stay active behind it: its
-        // press would still edit the layers Develop hides, and the hint row would still describe it. Hand stands in
-        // for it until the Edit view returns.
-        ToolId? editTool = null;
         void SwapForDevelopView(bool value)
         {
             if (value)
