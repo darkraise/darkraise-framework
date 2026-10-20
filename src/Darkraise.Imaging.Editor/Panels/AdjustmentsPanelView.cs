@@ -58,6 +58,8 @@ public static class AdjustmentsPanelView
 
     internal static Task PresetApplyForTest(IDisposable attachment) => ((Attachment)attachment).Applying;
 
+    internal static IReadOnlyList<Tooltip> TooltipsForTest(IDisposable attachment) => ((Attachment)attachment).Tooltips;
+
     private const string PresetRowName = "PresetRow";
 
     private static IEnumerable<T> Descendants<T>(Control control)
@@ -247,6 +249,8 @@ public static class AdjustmentsPanelView
 
         /// <summary>The thumbnails of the row on show, for tests; a completed task when none is loading.</summary>
         internal Task Loading { get; private set; } = Task.CompletedTask;
+
+        internal IReadOnlyList<Tooltip> Tooltips => _tooltips;
 
         private void HookPresets(AdjustmentTile tile, AdjustmentKind kind)
         {
