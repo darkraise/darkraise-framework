@@ -9,14 +9,8 @@ namespace Darkraise.Win32UI.Imaging;
 // font catalog never calls, because a skipped slot would corrupt the offset of every method after it.
 // Methods that return HRESULT and those that return a value by-copy (UINT32/enum) are both [PreserveSig]
 // so the caller checks each HRESULT explicitly and no by-copy return is mistaken for an error code.
-internal static partial class DWrite
+internal static class DWrite
 {
-    internal enum FactoryType
-    {
-        Shared = 0,
-        Isolated = 1,
-    }
-
     // DWRITE_FONT_STRETCH_NORMAL — no stretch axis in the model yet, so every resolve queries the normal stretch.
     internal const int FontStretchNormal = 5;
 
@@ -40,9 +34,6 @@ internal static partial class DWrite
 
     // DWRITE_TEXTURE_CLEARTYPE_3x1 — three subpixel coverage bytes per pixel, averaged to one scalar.
     internal const int TextureClearType3x1 = 1;
-
-    [LibraryImport("dwrite.dll")]
-    internal static partial int DWriteCreateFactory(FactoryType factoryType, in Guid iid, out nint factory);
 }
 
 // RECT (windows.h) — LONG left/top/right/bottom; glyph-run analysis reports and consumes texture bounds here.
