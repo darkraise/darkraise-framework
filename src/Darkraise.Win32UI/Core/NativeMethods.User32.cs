@@ -328,4 +328,49 @@ internal static partial class NativeMethods
     [LibraryImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool SystemParametersInfo(uint uiAction, uint uiParam, ref int pvParam, uint fWinIni);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    internal static extern bool DrawIconEx(
+        nint hdc,
+        int xLeft,
+        int yTop,
+        nint hIcon,
+        int cxWidth,
+        int cyWidth,
+        int istepIfAniCur = 0,
+        nint hbrFlickerFreeDraw = default,
+        uint diFlags = 3u
+    );
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern unsafe int DrawTextExW(
+        nint hdc,
+        char* lpchText,
+        int cchText,
+        ref RECT lprc,
+        TFFlags format,
+        void* lpdtp
+    );
+
+    internal static unsafe int DrawText(nint hdc, ReadOnlySpan<char> s, ref RECT lprc, TFFlags format)
+    {
+        if (format.HasFlag(TFFlags.MODIFYSTRING))
+            throw new NotSupportedException("MODIFYSTRING");
+
+        fixed (char* lpchText = s)
+        {
+            return DrawTextExW(hdc, lpchText, s.Length, ref lprc, format, null);
+        }
+    }
+
+    // The callback form keeps runtime delegate marshalling; the caller keeps the delegate alive.
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    internal static extern nint SetTimer(nint hWnd, nint nIDEvent, uint uElapse, TimerProc lpTimerFunc);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    internal static extern bool DrawEdge(IntPtr hdc, ref RECT qrc, uint edge, uint grfFlags);
+
+    [LibraryImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool SystemParametersInfo(uint uiAction, uint uiParam, nint pvParam, uint fWinIni);
 }
