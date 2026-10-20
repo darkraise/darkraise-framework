@@ -1,7 +1,10 @@
+using System.Reflection;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Testing.Fakes;
+using Darkraise.Imaging.Editor.Tools;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests.Canvas;
@@ -150,5 +153,113 @@ public sealed class CanvasSurroundMenuTests
 
         Assert.Same(h.Settings.Current.View, workspace.Canvas.ViewOptions!());
         Assert.NotNull(workspace.Canvas.SurroundMenu);
+    }
+
+    private static CanvasControl NewCanvas() => new(post: _ => { }) { Width = 800, Height = 600 };
+
+    // A 400 x 300 picture centred in the 800 x 600 canvas: (10, 10) is surround.
+    private static EditorDocument NewDocument() =>
+        new(new FakeDocumentSurface { CanvasSize = new SizeI(400, 300) }, "photo.jpg", post: action => action());
+
+    [Fact]
+    public async Task AModalGesture_KeepsTheRightButton_OnTheSurround()
+    {
+        using var canvas = NewCanvas();
+        int opened = 0;
+        canvas.SurroundMenu = () => opened++;
+        await using var document = NewDocument();
+        canvas.Workspace = document;
+        canvas.ApplyView(new CanvasViewState(1.0, new PointD(-200, -150)));
+        var gesture = new PointerLog();
+        canvas.ActiveGesture = gesture;
+
+        canvas.HandleMouseDown(MouseButton.Right, 10, 10);
+        canvas.HandleMouseUp(MouseButton.Right, 10, 10);
+
+        Assert.Equal(0, opened);
+        Assert.Equal(PointerButton.Right, Assert.Single(gesture.Downs).Button);
+        Assert.Equal(PointerButton.Right, Assert.Single(gesture.Ups).Button);
+    }
+
+    [Fact]
+    public async Task WithoutASurroundMenu_ARightClickOnTheSurround_ReachesTheTool()
+    {
+        using var canvas = NewCanvas();
+        await using var document = NewDocument();
+        canvas.Workspace = document;
+        canvas.ApplyView(new CanvasViewState(1.0, new PointD(-200, -150)));
+        var tool = new PointerLog();
+        canvas.ActiveTool = tool;
+
+        canvas.HandleMouseDown(MouseButton.Right, 10, 10);
+        canvas.HandleMouseUp(MouseButton.Right, 10, 10);
+
+        Assert.Equal(PointerButton.Right, Assert.Single(tool.Downs).Button);
+        Assert.Equal(PointerButton.Right, Assert.Single(tool.Ups).Button);
+    }
+
+    [Fact]
+    public async Task LosingFocusBetweenThePressAndTheRelease_DisarmsTheSurroundMenu()
+    {
+        using var canvas = NewCanvas();
+        int opened = 0;
+        canvas.SurroundMenu = () => opened++;
+        await using var document = NewDocument();
+        canvas.Workspace = document;
+        canvas.ApplyView(new CanvasViewState(1.0, new PointD(-200, -150)));
+
+        canvas.HandleMouseDown(MouseButton.Right, 10, 10);
+        canvas.HandleLostFocus();
+        canvas.HandleMouseUp(MouseButton.Right, 10, 10);
+
+        Assert.Equal(0, opened);
+    }
+
+    [Fact]
+    public async Task AViewSettingsWrite_RepaintsTheWorkspacesCanvas()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        int before = InvalidateCount(workspace.Canvas);
+
+        h.Settings.Update(s => s with { View = s.View with { Surround = CanvasSurround.Black } });
+
+        Assert.NotEqual(before, InvalidateCount(workspace.Canvas));
+    }
+
+    // Win32UI keeps its repaint counter internal; without a live window it is the only trace a repaint leaves.
+    private static int InvalidateCount(Control control) =>
+        (int)
+            typeof(Control)
+                .GetProperty("InvalidateCountForTest", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .GetValue(control)!;
+
+    private sealed class PointerLog : IToolController
+    {
+        public List<CanvasPointerEvent> Downs { get; } = [];
+
+        public List<CanvasPointerEvent> Ups { get; } = [];
+
+        public ToolId Id => ToolId.Hand;
+
+        public CustomCursor? Cursor => null;
+
+        public CursorType SystemCursor => CursorType.Cross;
+
+        public ToolOptionsViewModel? Options => null;
+
+        public void Activate(ToolContext context) { }
+
+        public void Deactivate() { }
+
+        public void PointerDown(in CanvasPointerEvent e) => Downs.Add(e);
+
+        public void PointerMove(in CanvasPointerEvent e) { }
+
+        public void PointerUp(in CanvasPointerEvent e) => Ups.Add(e);
+
+        public bool HandleKey(in KeyChord chord) => false;
+
+        public void PaintOverlay(IDrawingContext dc, CanvasViewState view, double dpiScale) { }
     }
 }
