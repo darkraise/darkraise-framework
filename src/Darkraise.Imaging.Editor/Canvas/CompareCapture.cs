@@ -116,6 +116,7 @@ internal sealed class CompareCapture : IDisposable
             else
             {
                 Stop();
+                Release();
             }
         }
     }
@@ -259,6 +260,7 @@ internal sealed class CompareCapture : IDisposable
         _generation++;
         Phase = CompareCapturePhase.Idle;
         CompleteLeft();
+        Release();
         if (owned)
             _work = RestoreOffAsync();
     }
@@ -441,6 +443,17 @@ internal sealed class CompareCapture : IDisposable
         IsCurrent = true;
         Revision++;
         _changed();
+    }
+
+    // Compare costs nothing while it is not on screen (spec §6.5): the kept frame goes with Single and with the end of
+    // the capture, and the next split or side by side captures a fresh one. Stop has already moved a capture in
+    // flight to Leaving, so no frame can be stored after this.
+    private void Release()
+    {
+        _pixels = [];
+        Stride = 0;
+        FrameSize = default;
+        View = null;
     }
 
     // The session reads CompareMode only after a switch lands, so an Off asked while Before is pending would be

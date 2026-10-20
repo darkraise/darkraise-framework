@@ -226,6 +226,47 @@ public sealed class CompareCaptureTests
     }
 
     [Fact]
+    public async Task DisablingAfterACapture_ReleasesTheKeptFrame_AndTheNextEnableCapturesAFreshOne()
+    {
+        using var h = new Harness();
+        await h.StartCaptureAsync();
+        h.Capture.Withhold(Exact(), Frame, new CanvasViewState(1.0, new PointD(3, 4)));
+        await h.Capture.DrainForTest();
+        h.Capture.Withhold(Exact(), Frame, null);
+        Assert.True(h.Capture.HasFrame);
+
+        h.Capture.Enabled = false;
+
+        Assert.False(h.Capture.HasFrame);
+        Assert.True(h.Capture.Pixels.IsEmpty);
+        Assert.Equal(0, h.Capture.Stride);
+        Assert.Null(h.Capture.View);
+
+        h.Capture.Enabled = true;
+        await h.ElapseAsync();
+        Assert.True(h.Capture.Withhold(Exact(), Frame, null));
+        await h.Capture.DrainForTest();
+
+        Assert.True(h.Capture.HasFrame);
+        Assert.Equal(2, h.Capture.Revision);
+    }
+
+    [Fact]
+    public async Task DisposingReleasesTheKeptFrame()
+    {
+        var h = new Harness();
+        await h.StartCaptureAsync();
+        h.Capture.Withhold(Exact(), Frame, null);
+        await h.Capture.DrainForTest();
+        Assert.True(h.Capture.HasFrame);
+
+        h.Capture.Dispose();
+
+        Assert.False(h.Capture.HasFrame);
+        Assert.True(h.Capture.Pixels.IsEmpty);
+    }
+
+    [Fact]
     public async Task DisposingMidCapture_PutsTheSessionBackOnOff()
     {
         var h = new Harness();
