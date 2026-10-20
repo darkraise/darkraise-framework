@@ -28,6 +28,34 @@ internal static partial class NativeMethods
     internal const int SECURITY_MANDATORY_HIGH_RID = 0x3000;
     internal const int SECURITY_MANDATORY_SYSTEM_RID = 0x4000;
     internal const int SECURITY_MANDATORY_PROTECTED_PROCESS_RID = 0x5000;
+
+    // Token privileges - advapi32.dll
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool OpenProcessToken(nint ProcessHandle, uint DesiredAccess, out nint TokenHandle);
+
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool LookupPrivilegeValueW(string? lpSystemName, string lpName, out LUID lpLuid);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool AdjustTokenPrivileges(
+        nint TokenHandle,
+        [MarshalAs(UnmanagedType.Bool)] bool DisableAllPrivileges,
+        ref TOKEN_PRIVILEGES NewState,
+        uint BufferLength,
+        nint PreviousState,
+        nint ReturnLength
+    );
+
+    // Token access rights
+    internal const uint TOKEN_ADJUST_PRIVILEGES = 0x0020;
+    internal const uint TOKEN_QUERY = 0x0008;
+
+    // Privilege constants
+    internal const uint SE_PRIVILEGE_ENABLED = 0x00000002;
+    internal const string SE_SHUTDOWN_NAME = "SeShutdownPrivilege";
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -46,5 +74,26 @@ internal struct TOKEN_MANDATORY_LABEL
 internal struct SID_AND_ATTRIBUTES
 {
     public nint Sid;
+    public uint Attributes;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct LUID
+{
+    public uint LowPart;
+    public int HighPart;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct TOKEN_PRIVILEGES
+{
+    public uint PrivilegeCount;
+    public LUID_AND_ATTRIBUTES Privileges;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct LUID_AND_ATTRIBUTES
+{
+    public LUID Luid;
     public uint Attributes;
 }

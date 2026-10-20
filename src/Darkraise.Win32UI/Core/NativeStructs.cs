@@ -201,6 +201,12 @@ internal struct SCROLLINFO
 [UnmanagedFunctionPointer(CallingConvention.StdCall)]
 internal delegate IntPtr WndProcDelegate(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 
+/// <summary>
+/// A TIMERPROC: the callback of a timer created with <c>SetTimer</c>, called from whichever message loop on the
+/// timer's thread retrieves its WM_TIMER, a dialog's modal loop included.
+/// </summary>
+internal delegate void TimerProc(nint hWnd, uint msg, nuint idEvent, uint time);
+
 [StructLayout(LayoutKind.Sequential)]
 internal struct MONITORINFO
 {

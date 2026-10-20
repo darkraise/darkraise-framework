@@ -139,32 +139,6 @@ internal static partial class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool UnregisterHotKey(nint hWnd, int id);
 
-    // Clipboard
-    [DllImport("user32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool OpenClipboard(nint hWndNewOwner);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool CloseClipboard();
-
-    [DllImport("user32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool EmptyClipboard();
-
-    [DllImport("user32.dll", SetLastError = true)]
-    internal static extern nint GetClipboardData(uint uFormat);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    internal static extern nint SetClipboardData(uint uFormat, nint hMem);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool IsClipboardFormatAvailable(uint format);
-
-    [DllImport("user32.dll")]
-    internal static extern uint GetClipboardSequenceNumber();
-
     // Message loop
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -209,4 +183,24 @@ internal static partial class NativeMethods
     internal const uint MOD_SHIFT = 0x0004;
     internal const uint MOD_WIN = 0x0008;
     internal const uint MOD_NOREPEAT = 0x4000;
+
+    // Power management - user32.dll
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool ExitWindowsEx(uint uFlags, uint dwReason);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool LockWorkStation();
+
+    // ExitWindowsEx flags
+    internal const uint EWX_LOGOFF = 0x00000000;
+    internal const uint EWX_SHUTDOWN = 0x00000001;
+    internal const uint EWX_REBOOT = 0x00000002;
+    internal const uint EWX_FORCE = 0x00000004;
+    internal const uint EWX_POWEROFF = 0x00000008;
+    internal const uint EWX_FORCEIFHUNG = 0x00000010;
+
+    // WM_SYSCOMMAND constants for monitor power
+    internal const int SC_MONITORPOWER = 0xF170;
 }
