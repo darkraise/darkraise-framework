@@ -117,6 +117,11 @@ run_process() {
   [ $rc -eq 8 ] && return 8
   [ $rc -eq 0 ] && return 0
   [ $rc -eq 124 ] && echo "  TIMED OUT after ${TIMEOUT}s"
+  # Git Bash also reports 127 for a Windows process that could not load a DLL, so say which case this was.
+  if [ $rc -eq 127 ]; then
+    if [ -e "$exe" ]; then echo "  $exe exists: a DLL it loads was probably not found"; else echo "  $exe is missing"; fi
+    [ -z "$out" ] && echo "  (no output)"
+  fi
   printf '%s\n' "$out" | grep -E "^failed " | awk '!seen[$0]++' | head -100
   echo "  exit $rc"
   return 1
