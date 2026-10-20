@@ -44,6 +44,19 @@ internal struct DWRITE_LINE_METRICS
     public int IsTrimmed;
 }
 
+// DWRITE_MATRIX: m11, m12, m21, m22, dx, dy, the same six-float layout as D2D1_MATRIX_3X2_F, which is why a
+// text renderer can report either through IDWritePixelSnapping.GetCurrentTransform.
+[StructLayout(LayoutKind.Sequential)]
+internal struct DWRITE_MATRIX
+{
+    public float M11;
+    public float M12;
+    public float M21;
+    public float M22;
+    public float Dx;
+    public float Dy;
+}
+
 [GeneratedComInterface]
 [Guid("eaf3a2da-ecf4-4d24-b644-b34f6842024b")]
 internal partial interface IDWritePixelSnapping

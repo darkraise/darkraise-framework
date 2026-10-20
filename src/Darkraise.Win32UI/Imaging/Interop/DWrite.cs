@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
+using Darkraise.Win32UI.Graphics.Direct2D;
 
 namespace Darkraise.Win32UI.Imaging;
 
@@ -34,52 +35,6 @@ internal static class DWrite
 
     // DWRITE_TEXTURE_CLEARTYPE_3x1 — three subpixel coverage bytes per pixel, averaged to one scalar.
     internal const int TextureClearType3x1 = 1;
-}
-
-// RECT (windows.h) — LONG left/top/right/bottom; glyph-run analysis reports and consumes texture bounds here.
-[StructLayout(LayoutKind.Sequential)]
-internal struct Rect
-{
-    public int Left;
-    public int Top;
-    public int Right;
-    public int Bottom;
-}
-
-// DWRITE_MATRIX — 3x2 affine (m11,m12,m21,m22,dx,dy) of FLOATs; supplied to CreateGlyphRunAnalysis for scale/transform.
-[StructLayout(LayoutKind.Sequential)]
-internal struct DWriteMatrix
-{
-    public float M11;
-    public float M12;
-    public float M21;
-    public float M22;
-    public float Dx;
-    public float Dy;
-}
-
-// DWRITE_GLYPH_OFFSET — per-glyph advance/ascender offset (FLOATs); part of a glyph run.
-[StructLayout(LayoutKind.Sequential)]
-internal struct DWriteGlyphOffset
-{
-    public float AdvanceOffset;
-    public float AscenderOffset;
-}
-
-// DWRITE_GLYPH_RUN — exact native layout (x64): fontFace@0(8), fontEmSize@8(4), glyphCount@12(4),
-// glyphIndices@16(8), glyphAdvances@24(8), glyphOffsets@32(8), isSideways@40(4), bidiLevel@44(4) = 48 bytes.
-// Blittable (nint/float/uint/int) so it reads/writes directly from the callback pointer and pins under `in`.
-[StructLayout(LayoutKind.Sequential)]
-internal struct DWriteGlyphRun
-{
-    public nint FontFace;
-    public float FontEmSize;
-    public uint GlyphCount;
-    public nint GlyphIndices;
-    public nint GlyphAdvances;
-    public nint GlyphOffsets;
-    public int IsSideways;
-    public uint BidiLevel;
 }
 
 // Slots 4-14 and 16-22 are declared as zero-parameter slot-holders: the vtable is offset-sensitive
@@ -169,9 +124,9 @@ internal partial interface IDWriteFactory
 
     [PreserveSig]
     int CreateGlyphRunAnalysis( // slot 23
-        in DWriteGlyphRun glyphRun,
+        in DWRITE_GLYPH_RUN glyphRun,
         float pixelsPerDip,
-        nint transform, // NULL ⇒ identity; else pointer to a DWriteMatrix
+        nint transform, // NULL ⇒ identity; else pointer to a DWRITE_MATRIX
         int renderingMode,
         int measuringMode,
         float baselineOriginX,
