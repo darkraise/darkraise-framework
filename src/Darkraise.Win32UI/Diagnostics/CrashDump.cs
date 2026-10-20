@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using Darkraise.Win32UI.Core;
 using Microsoft.Win32.SafeHandles;
 
 namespace Darkraise.Win32UI.Diagnostics;
@@ -148,7 +149,12 @@ public static partial class CrashDump
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
 
         bool ok = false;
-        using (SafeProcessHandle target = OpenProcess(ProcessQueryInformation | ProcessVmRead, bInheritHandle: false, processId))
+        using (
+            SafeProcessHandle target = new(
+                NativeMethods.OpenProcess(ProcessQueryInformation | ProcessVmRead, bInheritHandle: false, (uint)processId),
+                ownsHandle: true
+            )
+        )
         {
             if (target.IsInvalid)
             {
@@ -249,13 +255,6 @@ public static partial class CrashDump
     // documents as the minimum for a target handle.
     private const uint ProcessQueryInformation = 0x0400;
     private const uint ProcessVmRead = 0x0010;
-
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    private static partial SafeProcessHandle OpenProcess(
-        uint dwDesiredAccess,
-        [MarshalAs(UnmanagedType.Bool)] bool bInheritHandle,
-        int dwProcessId
-    );
 
     [LibraryImport("dbghelp.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
