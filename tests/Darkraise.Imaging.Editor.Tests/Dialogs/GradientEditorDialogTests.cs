@@ -1,9 +1,9 @@
-using System.Reflection;
 using Darkraise.Imaging.Editor.Controls;
 using Darkraise.Imaging.Editor.Dialogs;
 using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Win32UI.Controls;
 using Xunit;
+using static Darkraise.Imaging.Editor.Tests.ControlClicks;
 
 namespace Darkraise.Imaging.Editor.Tests.Dialogs;
 
@@ -26,14 +26,6 @@ public sealed class GradientEditorDialogTests
 
     private static Button ButtonIn(Control root, string text) =>
         DialogFixtures.Descendants(root).OfType<Button>().Single(b => b.Text == text);
-
-    /// <summary>Raises <see cref="Control.Click"/> as a real click would; the field-like event can only be
-    /// raised from inside <see cref="Control"/>.</summary>
-    private static void RaiseClick(Control control)
-    {
-        var field = typeof(Control).GetField(nameof(Control.Click), BindingFlags.NonPublic | BindingFlags.Instance);
-        ((Action?)field!.GetValue(control))?.Invoke();
-    }
 
     [Fact]
     public void TheFirstColorStopIsSelectedWhenItOpens()
