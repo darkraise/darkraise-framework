@@ -1,0 +1,132 @@
+using System.Runtime.CompilerServices;
+using Darkraise.Git.Layout;
+using Darkraise.Git.Lfs;
+
+namespace Darkraise.Tests.Git;
+
+// The suite must pass on a machine without git-lfs, so the tests that run lfs commands skip there.
+public sealed class LfsFactAttribute : FactAttribute
+{
+    private static readonly Lazy<bool> Available = new(() =>
+    {
+        using var environment = new GitTestEnvironment();
+        try
+        {
+            return environment
+                .GitAsync(environment.Root, "lfs", "version")
+                .GetAwaiter()
+                .GetResult()
+                .StartsWith("git-lfs/", StringComparison.Ordinal);
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    });
+
+    public LfsFactAttribute([CallerFilePath] string? sourceFilePath = null, [CallerLineNumber] int sourceLineNumber = -1)
+        : base(sourceFilePath, sourceLineNumber)
+    {
+        if (!Available.Value)
+            Skip = "git-lfs is not installed.";
+    }
+}
+
+public sealed class GitLfsTests : IDisposable
+{
+    private readonly GitTestEnvironment _environment = new();
+
+    private async Task<RepositoryLayout> LayoutAsync(string path)
+    {
+        var result = await RepositoryLocator.OpenAsync(_environment.Runner, path);
+        Assert.True(result.Success, result.Message);
+        return result.Layout;
+    }
+
+    [Fact]
+    public async Task Status_reads_the_filter_the_hook_and_the_patterns_from_config_and_files()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await File.WriteAllTextAsync(
+            Path.Combine(repository, ".gitattributes"),
+            "*.bin filter=lfs diff=lfs merge=lfs -text\r\n*.txt text\r\n"
+        );
+        var layout = await LayoutAsync(repository);
+
+        var plain = await GitLfs.StatusAsync(_environment.Runner, layout);
+        await _environment.GitAsync(repository, "config", "filter.lfs.process", "git-lfs filter-process");
+        var filterOnly = await GitLfs.StatusAsync(_environment.Runner, layout);
+        var hooks = _environment.CreateDirectory("custom hooks");
+        await File.WriteAllTextAsync(Path.Combine(hooks, "pre-push"), "#!/bin/sh\ngit lfs pre-push \"$@\"\n");
+        await _environment.GitAsync(repository, "config", "core.hooksPath", hooks);
+        var enabled = await GitLfs.StatusAsync(_environment.Runner, layout);
+
+        Assert.False(plain.Enabled);
+        Assert.Equal(new[] { "*.bin" }, plain.TrackedPatterns);
+        Assert.False(filterOnly.Enabled);
+        Assert.True(enabled.Enabled);
+        var bare = await LayoutAsync(await _environment.InitRepositoryAsync("bare.git", "--bare"));
+        Assert.Empty((await GitLfs.StatusAsync(_environment.Runner, bare)).TrackedPatterns);
+    }
+
+    [LfsFact]
+    public async Task Install_track_and_untrack_edit_the_repository_setup()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        var layout = await LayoutAsync(repository);
+
+        var before = await GitLfs.StatusAsync(_environment.Runner, layout);
+        var installed = await GitLfs.InstallAsync(_environment.Runner, layout);
+        var bin = await GitLfs.TrackAsync(_environment.Runner, layout, "*.bin");
+        var spaced = await GitLfs.TrackAsync(_environment.Runner, layout, "my file.psd");
+        var again = await GitLfs.TrackAsync(_environment.Runner, layout, "*.bin");
+        var tracked = await GitLfs.StatusAsync(_environment.Runner, layout);
+        var untracked = await GitLfs.UntrackAsync(_environment.Runner, layout, "*.bin");
+        var unknown = await GitLfs.UntrackAsync(_environment.Runner, layout, "*.none");
+        var after = await GitLfs.StatusAsync(_environment.Runner, layout);
+
+        Assert.Equal((true, false), (before.Installed, before.Enabled));
+        Assert.All(
+            new[] { installed, bin, spaced, again, untracked, unknown },
+            result => Assert.True(result.Success, result.Run.StandardError)
+        );
+        Assert.Equal((true, true), (tracked.Installed, tracked.Enabled));
+        Assert.Equal(new[] { "*.bin", "my[[:space:]]file.psd" }, tracked.TrackedPatterns);
+        Assert.Equal(new[] { "my[[:space:]]file.psd" }, after.TrackedPatterns);
+    }
+
+    [LfsFact]
+    public async Task Fetch_and_pull_replace_pointer_files_from_a_local_remote()
+    {
+        var source = await _environment.InitRepositoryAsync("source");
+        var sourceLayout = await LayoutAsync(source);
+        Assert.True((await GitLfs.InstallAsync(_environment.Runner, sourceLayout)).Success);
+        Assert.True((await GitLfs.TrackAsync(_environment.Runner, sourceLayout, "*.bin")).Success);
+        await File.WriteAllTextAsync(Path.Combine(source, "a.bin"), "hello lfs\n");
+        await _environment.GitAsync(source, "add", ".gitattributes", "a.bin");
+        await _environment.GitAsync(source, "commit", "-q", "-m", "lfs");
+        var bare = await _environment.InitRepositoryAsync("remote.git", "--bare");
+        // git-lfs finds its endpoint through a named remote; pushing to a bare path fails with "missing protocol".
+        await _environment.GitAsync(source, "remote", "add", "origin", bare);
+        await _environment.GitAsync(source, "push", "-q", "origin", "main");
+        var clone = Path.Combine(_environment.Root, "clone");
+        // No lfs filter is configured in the isolated environment, so the clone checks out the pointer files.
+        await _environment.GitAsync(_environment.Root, "clone", "-q", bare, clone);
+        var file = Path.Combine(clone, "a.bin");
+        Assert.True(GitLfs.IsPointer(await File.ReadAllBytesAsync(file)));
+        var layout = await LayoutAsync(clone);
+        Assert.True((await GitLfs.InstallAsync(_environment.Runner, layout)).Success);
+        var fetched = await GitLfs.FetchAsync(_environment.Runner, layout);
+
+        Assert.True(fetched.Success, fetched.Run.StandardError);
+        Assert.True(GitLfs.IsPointer(await File.ReadAllBytesAsync(file)));
+
+        var pulled = await GitLfs.PullAsync(_environment.Runner, layout);
+
+        Assert.True(pulled.Success, pulled.Run.StandardError);
+        Assert.Equal("hello lfs\n", await File.ReadAllTextAsync(file));
+        Assert.Equal("", await _environment.GitAsync(clone, "status", "--porcelain"));
+    }
+
+    public void Dispose() => _environment.Dispose();
+}
