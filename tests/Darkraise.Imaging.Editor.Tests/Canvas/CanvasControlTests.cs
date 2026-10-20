@@ -428,7 +428,9 @@ public sealed class CanvasControlTests
         var window = new Window { Width = 800, Height = 600 };
         var routerType = typeof(Window).Assembly.GetType("Darkraise.Win32UI.Core.InputRouter", throwOnError: true)!;
         var router = Activator.CreateInstance(routerType, window)!;
-        typeof(Window).GetMethod("SetInputRouterForTest", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, [router]);
+        typeof(Window)
+            .GetMethod("SetInputRouterForTest", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(window, [router]);
         var scope = new ContainerControl();
         typeof(Control).GetProperty("OwnerWindow", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(scope, window);
         typeof(Control).GetProperty("IsVisualNode", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(scope, true);
@@ -437,11 +439,7 @@ public sealed class CanvasControlTests
         routerType.GetMethod("PushFocusScope")!.Invoke(router, [scope, null]);
         var handleTab = routerType.GetMethod("HandleTabKey", BindingFlags.Instance | BindingFlags.NonPublic)!;
         var focused = routerType.GetProperty("FocusedControl")!;
-        return (
-            window,
-            shift => (bool)handleTab.Invoke(router, [false, shift])!,
-            () => (Control?)focused.GetValue(router)
-        );
+        return (window, shift => (bool)handleTab.Invoke(router, [false, shift])!, () => (Control?)focused.GetValue(router));
     }
 
     [Fact]
