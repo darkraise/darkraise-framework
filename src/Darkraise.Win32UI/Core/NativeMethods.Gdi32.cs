@@ -88,4 +88,13 @@ internal static partial class NativeMethods
         uint iPitchAndFamily,
         string? lpszFace
     );
+
+    [DllImport("gdi32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetTextExtentPoint32W")]
+    internal static extern bool GetTextExtentPoint32(IntPtr hdc, string lpString, int c, out SIZE psizl);
+
+    [DllImport("gdi32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetTextExtentPoint32W")]
+    internal static extern unsafe bool GetTextExtentPoint32(IntPtr hdc, char* lpString, int c, out SIZE psizl);
+
+    [DllImport("gdi32.dll", CharSet = CharSet.Unicode, EntryPoint = "CreateFontIndirectW")]
+    internal static extern IntPtr CreateFontIndirect(in LOGFONT lplf);
 }

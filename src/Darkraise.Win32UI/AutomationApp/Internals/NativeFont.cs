@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
+using Darkraise.Win32UI.Core;
 
 namespace Darkraise.Win32UI.AutomationApp.Internals;
 
@@ -46,14 +47,14 @@ internal sealed class NativeFont : IDisposable
     {
         if (_h != IntPtr.Zero)
         {
-            WinApi.DeleteObject(_h);
+            NativeMethods.DeleteObject(_h);
             _h = default;
         }
     }
 
     public NativeFont(int dpi, string name, int height, bool bold = false, bool italic = false)
     {
-        _h = WinApi.CreateFontW(
+        _h = NativeMethods.CreateFontW(
             -(int)((long)height * dpi / 72),
             0,
             0,
@@ -73,15 +74,15 @@ internal sealed class NativeFont : IDisposable
 
     public unsafe NativeFont(int dpi, bool bold, bool italic, int height = 0)
     {
-        WinApi.LOGFONT lplf = default;
-        WinApi.SystemParametersInfo(WinApi.SPI_GETICONTITLELOGFONT, (uint)sizeof(WinApi.LOGFONT), (nint)(&lplf), 0);
+        LOGFONT lplf = default;
+        NativeMethods.SystemParametersInfo(NativeConstants.SPI_GETICONTITLELOGFONT, (uint)sizeof(LOGFONT), (nint)(&lplf), 0);
         if (bold)
             lplf.lfWeight = 700;
         if (italic)
             lplf.lfItalic = 1;
         if (height != 0)
             lplf.lfHeight = -(int)((long)height * dpi / 72);
-        _h = WinApi.CreateFontIndirect(in lplf);
+        _h = NativeMethods.CreateFontIndirect(in lplf);
     }
 
     private static NativeFont _CreateCached(int flags)
