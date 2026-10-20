@@ -121,6 +121,25 @@ public sealed class ToolReadoutTests
         Assert.Null(tool.Readout);
     }
 
+    /// <summary>Shift rounds the line's angle to the nearest 45 degrees and keeps its length: (100, 90) is 134.54 long
+    /// and nearest the diagonal, (30, 100) nearest the vertical, (-100, 90) the other diagonal.</summary>
+    [Theory]
+    [InlineData(100, 90, "95 px", "95 px")]
+    [InlineData(30, 100, "0 px", "104 px")]
+    [InlineData(-100, 90, "95 px", "95 px")]
+    public void AShiftLineDrag_ReadsTheSnappedLinesExtent(int x, int y, string width, string height)
+    {
+        var port = new FakeShapePort();
+        var options = new ShapeOptionsViewModel { Kind = ShapeKind.Line };
+        var tool = new ShapesToolController(ToolId.Shapes, options);
+        tool.Activate(Context(shapes: port));
+
+        tool.PointerDown(At(0, 0));
+        tool.PointerMove(At(x, y, KeyModifiers.Shift));
+
+        AssertRows(tool.Readout, ("W", width), ("H", height));
+    }
+
     [Fact]
     public void AMoveReadsItsOffset()
     {
@@ -153,6 +172,32 @@ public sealed class ToolReadoutTests
 
         controller.PointerUp(At(150, 75));
         Assert.Null(controller.Readout);
+    }
+
+    [Fact]
+    public void AFreeTransformScalePress_ReadsAHundredPercentBeforeAnyMovement()
+    {
+        var port = new FakeTransformPort { SourceBounds = new RectD(0, 0, 100, 50) };
+        var controller = new FreeTransformController(() => port, () => new LayerId(1), () => new FakeSelectionPort(), null);
+        controller.Begin();
+
+        controller.PointerDown(At(100, 50));
+
+        AssertRows(controller.Readout, ("W", "100.0%"), ("H", "100.0%"));
+    }
+
+    [Fact]
+    public void FlippingAFreeTransformAcrossItsEdge_ReadsANegativeWidth()
+    {
+        var port = new FakeTransformPort { SourceBounds = new RectD(0, 0, 100, 50) };
+        var controller = new FreeTransformController(() => port, () => new LayerId(1), () => new FakeSelectionPort(), null);
+        controller.Begin();
+
+        // The right edge's handle, dragged to half the width beyond the left edge.
+        controller.PointerDown(At(100, 25));
+        controller.PointerMove(At(-50, 25));
+
+        AssertRows(controller.Readout, ("W", "-50.0%"), ("H", "100.0%"));
     }
 
     [Fact]
