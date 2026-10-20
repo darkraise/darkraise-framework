@@ -1,30 +1,9 @@
 using System.Runtime.InteropServices;
 
-namespace Darkraise.Win32UI.Automation.Interop;
+namespace Darkraise.Win32UI.Core;
 
 internal static partial class NativeMethods
 {
-    [DllImport("gdi32.dll")]
-    internal static extern nint CreateCompatibleDC(nint hdc);
-
-    [DllImport("gdi32.dll")]
-    internal static extern nint CreateCompatibleBitmap(nint hdc, int cx, int cy);
-
-    [DllImport("gdi32.dll")]
-    internal static extern nint SelectObject(nint hdc, nint h);
-
-    [DllImport("gdi32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool BitBlt(nint hdc, int x, int y, int cx, int cy, nint hdcSrc, int x1, int y1, uint rop);
-
-    [DllImport("gdi32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool DeleteDC(nint hdc);
-
-    [DllImport("gdi32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool DeleteObject(nint ho);
-
     [DllImport("gdi32.dll")]
     internal static extern uint GetPixel(nint hdc, int x, int y);
 
@@ -50,44 +29,11 @@ internal static partial class NativeMethods
     );
 
     // GDI text and brush functions for OSD rendering
-    [DllImport("gdi32.dll")]
-    internal static extern nint CreateSolidBrush(uint color);
-
-    [DllImport("gdi32.dll", CharSet = CharSet.Unicode)]
-    internal static extern nint CreateFontW(
-        int cHeight,
-        int cWidth,
-        int cEscapement,
-        int cOrientation,
-        int cWeight,
-        uint bItalic,
-        uint bUnderline,
-        uint bStrikeOut,
-        uint iCharSet,
-        uint iOutPrecision,
-        uint iClipPrecision,
-        uint iQuality,
-        uint iPitchAndFamily,
-        string? pszFaceName
-    );
-
-    [DllImport("gdi32.dll")]
-    internal static extern int SetBkMode(nint hdc, int mode);
-
-    [DllImport("gdi32.dll")]
-    internal static extern uint SetTextColor(nint hdc, uint color);
-
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     internal static extern int DrawTextW(nint hdc, string lpchText, int cchText, ref RECT lprc, uint format);
 
     [DllImport("user32.dll")]
-    internal static extern int FillRect(nint hDC, in RECT lprc, nint hbr);
-
-    [DllImport("user32.dll")]
     internal static extern int FrameRect(nint hDC, ref RECT lprc, nint hbr);
-
-    [DllImport("gdi32.dll")]
-    internal static extern nint CreatePen(int iStyle, int cWidth, uint color);
 
     [DllImport("gdi32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

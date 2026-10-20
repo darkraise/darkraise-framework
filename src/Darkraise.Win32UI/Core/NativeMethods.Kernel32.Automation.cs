@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace Darkraise.Win32UI.Automation.Interop;
+namespace Darkraise.Win32UI.Core;
 
 internal static partial class NativeMethods
 {
@@ -24,9 +24,6 @@ internal static partial class NativeMethods
 
     [DllImport("kernel32.dll")]
     internal static extern ulong GetTickCount64();
-
-    [DllImport("kernel32.dll", EntryPoint = "GetModuleHandleW", SetLastError = true, CharSet = CharSet.Unicode)]
-    internal static extern nint GetModuleHandle(string? lpModuleName);
 
     // Global memory for clipboard
     [DllImport("kernel32.dll", SetLastError = true)]

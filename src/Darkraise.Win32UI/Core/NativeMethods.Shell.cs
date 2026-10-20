@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace Darkraise.Win32UI.Automation.Interop;
+namespace Darkraise.Win32UI.Core;
 
 internal static partial class NativeMethods
 {

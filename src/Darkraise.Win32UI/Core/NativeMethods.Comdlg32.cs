@@ -1,18 +1,12 @@
 using System.Runtime.InteropServices;
 
-namespace Darkraise.Win32UI.Automation.Interop;
+namespace Darkraise.Win32UI.Core;
 
 internal static partial class NativeMethods
 {
     // -------------------------------------------------------------------------
     // MessageBox
     // -------------------------------------------------------------------------
-
-    /// <summary>
-    /// Displays a modal message box. Returns the identifier of the button clicked.
-    /// </summary>
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    internal static extern int MessageBoxW(nint hWnd, string lpText, string? lpCaption, uint uType);
 
     // MB_* button type constants
     internal const uint MB_OK = 0x00000000U;

@@ -1,4 +1,4 @@
-using Darkraise.Win32UI.Automation.Interop;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Automation.Types;
 using Marshal = global::System.Runtime.InteropServices.Marshal;
 
