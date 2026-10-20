@@ -115,6 +115,19 @@ public class BoxInsetsTests
     }
 
     [Fact]
+    public void TheLocalContentBox_OfAControlSmallerThanItsInsets_IsEmpty_NotNegative()
+    {
+        var probe = new Probe(new BoxStyle { BorderWidth = 1f })
+        {
+            Padding = new Padding(20),
+            Width = 30,
+            Height = 10,
+        };
+
+        Assert.Equal(new Rectangle(21, 21, 0, 0), probe.LocalContentBox());
+    }
+
+    [Fact]
     public void RepeatedMeasures_ReuseTheCachedStyle()
     {
         var probe = new Probe(new BoxStyle { BorderWidth = 1f });
