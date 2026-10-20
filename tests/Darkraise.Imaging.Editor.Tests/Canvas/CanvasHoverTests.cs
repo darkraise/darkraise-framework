@@ -1,6 +1,7 @@
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Win32UI.Layout;
 using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests.Canvas;
@@ -119,6 +120,42 @@ public sealed class CanvasHoverTests
         canvas.Workspace = null;
 
         Assert.Null(canvas.HoverDocumentPoint);
+    }
+
+    [Fact]
+    public async Task OverTheSurroundOfASmallPicture_TheHoverPointLiesOutsideThePicture()
+    {
+        using var canvas = NewCanvas();
+        await using var workspace = NewWorkspace(new SizeI(400, 300));
+        canvas.Workspace = workspace;
+        canvas.ApplyView(new CanvasViewState(1.0, new PointD(-200, -150)));
+        int raised = 0;
+        canvas.HoverChanged += (_, _) => raised++;
+        Assert.True(canvas.IsOnSurround(10, 10));
+        Assert.True(canvas.IsOnSurround(790, 590));
+
+        canvas.HandleMouseMove(10, 10);
+        Assert.Equal(new PointD(-190, -140), canvas.HoverDocumentPoint);
+
+        canvas.HandleMouseMove(790, 590);
+        Assert.Equal(new PointD(590, 440), canvas.HoverDocumentPoint);
+        Assert.Equal(2, raised);
+    }
+
+    [Fact]
+    public async Task ACanvasPlacedAwayFromItsHostsOrigin_MapsItsOwnLocalPoints()
+    {
+        using var canvas = NewCanvas();
+        canvas.ArrangeOverride(new Rectangle(50, 30, 800, 600));
+        Assert.Equal((50, 30), (canvas.X, canvas.Y));
+        await using var workspace = NewWorkspace(new SizeI(4000, 3000));
+        canvas.Workspace = workspace;
+        canvas.ApplyView(new CanvasViewState(2.0, new PointD(10, 20)));
+
+        canvas.HandleMouseMove(100, 50);
+
+        // The same point as MovingThePointer_ReportsTheDocumentPointUnderIt: the canvas's place in its host plays no part.
+        Assert.Equal(new PointD(60, 45), canvas.HoverDocumentPoint);
     }
 
     [Fact]
