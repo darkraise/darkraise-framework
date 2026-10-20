@@ -231,6 +231,12 @@ public sealed class AdjustmentsPanelViewTests
         await AdjustmentsPanelView.PresetLoadForTest(attachment);
 
         Assert.False(AdjustmentsPanelView.PresetRowVisibleForTest(host));
+
+        // Positive control: the outside release left the tile able to raise a right click.
+        AdjustmentsPanelView.TileForTest(host, AdjustmentKind.Exposure).RightClickForTest();
+        await AdjustmentsPanelView.PresetLoadForTest(attachment);
+
+        Assert.True(AdjustmentsPanelView.PresetRowVisibleForTest(host));
     }
 
     [Fact]
