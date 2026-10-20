@@ -573,8 +573,7 @@ public class ToolRailViewTests
         return (manager, rail, colors, invoked, opened);
     }
 
-    private static Control ChipsOf(ToolRail rail) =>
-        ((Panel)rail.Foot!).Children.Single(c => c.GetType().Name == "ColorChips");
+    private static Control ChipsOf(ToolRail rail) => ((Panel)rail.Foot!).Children.Single(c => c.GetType().Name == "ColorChips");
 
     [Fact]
     public void ARailShorterThanItsTools_KeepsTheToolsAboveTheFoot_InAScrollingRegion()
