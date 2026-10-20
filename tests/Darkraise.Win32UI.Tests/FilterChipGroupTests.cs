@@ -80,6 +80,56 @@ public class FilterChipGroupTests
     }
 
     [Fact]
+    public void WithEveryChipDisabled_NoChipIsATabStop()
+    {
+        var (_, a, b, c) = Choice();
+
+        a.Enabled = false;
+        b.Enabled = false;
+        c.Enabled = false;
+
+        Assert.False(a.Focusable);
+        Assert.False(b.Focusable);
+        Assert.False(c.Focusable);
+    }
+
+    [Fact]
+    public void ASelectedChipThatIsNotFirst_IsTheTabStop_AndDisablingItMovesTheStopToTheFirstEnabledChip()
+    {
+        var (_, a, b, c) = Choice();
+        b.ActivateForTest();
+        Assert.True(b.IsSelected); // precondition: the selection moved off the first chip
+
+        Assert.False(a.Focusable);
+        Assert.True(b.Focusable);
+        Assert.False(c.Focusable);
+
+        b.Enabled = false;
+
+        Assert.True(a.Focusable);
+        Assert.False(b.Focusable);
+        Assert.True(b.IsSelected); // disabling moves the tab stop, not the selection
+
+        b.Enabled = true;
+
+        Assert.False(a.Focusable);
+        Assert.True(b.Focusable);
+    }
+
+    [Fact]
+    public void ARemovedChipsEnabledChange_NoLongerRecomputesTheTabStops()
+    {
+        var (group, a, b, _) = Choice();
+        group.RemoveChip(b); // no window, so it leaves at once
+
+        // Cleared by hand: a recompute would make the selected chip the stop again, which is what would show.
+        a.Focusable = false;
+        b.Enabled = false;
+
+        Assert.False(a.Focusable);
+    }
+
+    [Fact]
     public void ArrowsMoveSelectionAndFocusTogether()
     {
         var (group, a, b, _) = Choice();
