@@ -210,9 +210,7 @@ public sealed class CanvasBackdropTests
     private static Window WindowAtScale(float scale)
     {
         var window = new Window();
-        typeof(Window)
-            .GetMethod("SetScalesForTest", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(window, [scale, 1f]);
+        typeof(Window).GetMethod("SetScalesForTest", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, [scale, 1f]);
         return window;
     }
 
