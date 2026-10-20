@@ -1,4 +1,3 @@
-// src/Darkraise.Imaging.Editor/Canvas/CanvasHostView.cs
 using System.Globalization;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Win32UI.Controls;
@@ -49,6 +48,9 @@ public sealed class ZoomCapsule : Panel
     /// <summary>90 %: the picture shows faintly through, the controls stay legible over any of it.</summary>
     private const byte PlateAlpha = 0xE6;
 
+    // Label.HAlign takes DrawText's alignment: 0 near, 1 center, 2 far.
+    private const int CenterAligned = 1;
+
     private readonly Label _percent;
     private double _zoomPercent = 100;
 
@@ -58,7 +60,7 @@ public sealed class ZoomCapsule : Panel
         ArgumentNullException.ThrowIfNull(zoomIn);
         ArgumentNullException.ThrowIfNull(fit);
         ArgumentNullException.ThrowIfNull(actualPixels);
-        var tokens = ThemeManager.Current;
+        var tokens = Tokens;
         Name = "zoom-capsule";
         Layout = new StackLayout(Orientation.Horizontal, tokens.SpacingXs) { Align = StackAlign.Center };
         Padding = new Padding(tokens.SpacingXs);
@@ -70,7 +72,7 @@ public sealed class ZoomCapsule : Panel
         {
             Text = Format(_zoomPercent),
             FontSizeKind = FontSize.Sm,
-            HAlign = 1, // centred
+            HAlign = CenterAligned,
             Width = EditorMetrics.IconButton * 2,
         };
         ZoomInButton = SquareButton("Zoom in", CommandId.ZoomIn, zoomIn, icon: IconKind.Plus);
