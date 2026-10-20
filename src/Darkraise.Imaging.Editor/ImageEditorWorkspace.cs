@@ -2420,14 +2420,29 @@ public sealed class ImageEditorWorkspace : IDisposable
                 return false;
             }
 
+            void PlaceCommandSearch()
+            {
+                int gap = ThemeManager.Current.SpacingSm;
+                int width = Math.Max(0, Math.Min(EditorMetrics.SearchWidth, canvas.Width - 2 * gap));
+                commandSearch.Root.Width = width;
+                searchLayout.SetPosition(commandSearch.Root, left: (canvas.Width - width) / 2, top: gap);
+            }
+
+            // The canvas reports its resizes through ChromeInvalidated, so an open card follows a window resize.
+            void OnCanvasChromeForSearch(object? sender, EventArgs e)
+            {
+                if (!commandSearch.IsOpen)
+                    return;
+                PlaceCommandSearch();
+                searchOverlay.PerformLayout();
+            }
+
+            canvas.ChromeInvalidated += OnCanvasChromeForSearch;
             commands.Register(
                 CommandId.CommandSearch,
                 () =>
                 {
-                    int gap = ThemeManager.Current.SpacingSm;
-                    int width = Math.Max(0, Math.Min(EditorMetrics.SearchWidth, canvas.Width - 2 * gap));
-                    commandSearch.Root.Width = width;
-                    searchLayout.SetPosition(commandSearch.Root, left: (canvas.Width - width) / 2, top: gap);
+                    PlaceCommandSearch();
                     commandSearch.Open();
                     searchOverlay.PerformLayout();
                     return Task.CompletedTask;
@@ -2436,9 +2451,14 @@ public sealed class ImageEditorWorkspace : IDisposable
             );
             var commandSearchAttachment = new Attachment(() =>
             {
+                canvas.ChromeInvalidated -= OnCanvasChromeForSearch;
                 commands.Unregister(CommandId.CommandSearch);
-                commandSearch.Close();
+                // Hidden before the overlay removes it: removing the focused field raises its FocusLost, and an open
+                // card's Close would hand the keyboard to the canvas, which is being torn down too.
+                commandSearch.Root.Visible = false;
                 searchOverlay.Remove(commandSearch.Root);
+                // Disposed, not closed: Close hands the keyboard to the canvas, which is being torn down too.
+                commandSearch.Dispose();
             });
             undo.Push(commandSearchAttachment.Dispose);
             CommandSearch = commandSearch;
