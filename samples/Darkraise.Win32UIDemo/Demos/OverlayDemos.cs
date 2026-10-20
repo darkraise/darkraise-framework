@@ -985,6 +985,25 @@ internal static class OverlayDemos
 
         stack.Add(
             Section(
+                "Taller than the screen (2,000 items)",
+                """
+                var menu = new ContextMenu();
+                for (int i = 1; i <= 2000; i++)
+                {
+                    if (i > 1 && i % 50 == 1)
+                        menu.Items.Add(MenuItem.Separator());
+                    menu.Items.Add(new MenuItem { Text = $"Item {i}", Command = pickCommand });
+                }
+                // The menu stops at the screen's work area and scrolls: the wheel, the
+                // scrollbar, the arrow keys, Home / End and type-ahead reach every row.
+                menu.Show(IntPtr.Zero, region);
+                """,
+                BuildTallContextRegion()
+            )
+        );
+
+        stack.Add(
+            Section(
                 "In context (canvas)",
                 """
                 var menu = new ContextMenu();
@@ -1125,6 +1144,25 @@ internal static class OverlayDemos
             }
         );
 
+        return ContextRegionFor(menu, text, surface);
+    }
+
+    /// <summary>A 2,000-row context menu, far taller than any screen, so the cap and the scrolling can be tried (XP-151).</summary>
+    private static Control BuildTallContextRegion()
+    {
+        var menu = new ContextMenu();
+        var pick = new RelayCommand(() => { });
+        for (int i = 1; i <= 2000; i++)
+        {
+            if (i > 1 && i % 50 == 1)
+                menu.Items.Add(MenuItem.Separator());
+            menu.Items.Add(new MenuItem { Text = $"Item {i}", Command = pick });
+        }
+        return ContextRegionFor(menu, "Right-click inside this region to open a 2,000-item menu.", SurfaceLevel.Surface1);
+    }
+
+    private static Control ContextRegionFor(ContextMenu menu, string text, SurfaceLevel surface)
+    {
         var region = new ContextRegion(menu)
         {
             Surface = surface,
