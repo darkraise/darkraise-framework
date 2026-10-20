@@ -63,8 +63,10 @@ public sealed record EditorSettings(
     /// <summary>
     /// The command search's last run entries, newest first, at most <see cref="MaxRecentCommands"/> (spec §8.1): a
     /// command's id name, or a tool's or an adjustment preset's key. A file without the member reads as empty, as
-    /// does a default array assigned in code; a longer saved list is cut to the first ten on load.
+    /// do a null from a hand-edited file and a default array assigned in code; a longer saved list is cut to the
+    /// first ten on load.
     /// </summary>
+    [JsonConverter(typeof(NullAsEmptyArrayConverter<string>))]
     public ImmutableArray<string> RecentCommands
     {
         get => _recentCommands;
